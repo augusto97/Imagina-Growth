@@ -164,14 +164,16 @@ it('canjea puntos por un cupón único y emite points.redeemed', function () {
     $rows = $this->chRows($this->ws, "SELECT JSONExtractString(toJSONString(properties), 'coupon_code') AS c, JSONExtractInt(toJSONString(properties), 'points') AS p FROM events WHERE workspace_id = {workspace_id:UInt32} AND event = 'points.redeemed'");
     expect($rows)->toBe([['c' => $res->json('coupon.code'), 'p' => 500]]);
 
-    // Ya no alcanza para otro.
+    // Con ese cupón sin usar, canjear otra vez lo devuelve (0.84.0, MyCouponsTest); usado, ya no alcanza para otro.
+    DB::table('coupons_issued')->where('workspace_id', $this->ws->id)->update(['status' => 'redeemed']);
     loyaltyPost($this, 'me/redeem', ['token' => $this->token, 'reward_id' => $this->reward->publicId()])->assertStatus(422)->assertJsonPath('error.code', 'not_redeemed');
     loyaltyPost($this, 'me/redeem', ['token' => 'malo', 'reward_id' => $this->reward->publicId()])->assertStatus(401);
 });
 
-it('si la tienda no crea el cupón, los puntos vuelven', function () {
+it('si la tienda no logra crear el cupón, los puntos vuelven', function () {
     loyaltySiteDown(true);
-    loyaltyPost($this, 'me/redeem', ['token' => $this->token, 'reward_id' => $this->reward->publicId()])->assertStatus(422);
+    // La cola de las pruebas corre en el momento: aquí ya se dejó de intentar.
+    loyaltyPost($this, 'me/redeem', ['token' => $this->token, 'reward_id' => $this->reward->publicId()])->assertOk()->assertJsonMissingPath('coupon');
     loyaltyIn($this->ws, fn ($ledger) => expect($ledger->pointsBalance($this->contact->id))->toBe(700));
 });
 

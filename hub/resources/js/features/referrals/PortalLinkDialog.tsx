@@ -39,7 +39,7 @@ export function PortalLinkDialog({ affiliate, onClose }: { affiliate: Affiliate;
                 </DialogHeader>
                 {result ? (
                     <div className="igr:space-y-2">
-                        {!result.sent && result.reason !== null ? <p className="igr:text-xs igr:text-muted-foreground">{t(`referrals.portal.notSent.${result.reason === 'no_email' ? 'no_email' : 'other'}`)}</p> : null}
+                        {!result.sent && result.reason !== null ? <p className="igr:text-caption igr:text-muted-foreground">{t(`referrals.portal.notSent.${result.reason === 'no_email' ? 'no_email' : 'other'}`)}</p> : null}
                         <div className="igr:flex igr:gap-2">
                             <Input readOnly value={result.url} aria-label={t('referrals.portal.link')} onFocus={(e) => e.currentTarget.select()} />
                             <Button
@@ -50,10 +50,10 @@ export function PortalLinkDialog({ affiliate, onClose }: { affiliate: Affiliate;
                                 {t('referrals.portal.copy')}
                             </Button>
                         </div>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('referrals.portal.privateWarning')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('referrals.portal.privateWarning')}</p>
                     </div>
                 ) : (
-                    <p className="igr:text-[13px]">{affiliate.portal_sent_at ? t('referrals.portal.replaces') : t('referrals.portal.first')}</p>
+                    <p className="igr:text-support">{affiliate.portal_sent_at ? t('referrals.portal.replaces') : t('referrals.portal.first')}</p>
                 )}
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>

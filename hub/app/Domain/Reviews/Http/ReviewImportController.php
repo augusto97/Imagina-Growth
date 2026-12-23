@@ -30,12 +30,12 @@ final class ReviewImportController
         ]);
         $site = isset($data['site_id']) && $data['site_id'] !== ''
             ? Site::findByPublicId((string) $data['site_id'])
-            : Site::query()->orderBy('created_at')->first();
+            : Site::query()->listed()->storeFirst()->first();
         if ($site === null) {
             throw ValidationException::withMessages(['site_id' => __('Conecta un sitio antes de importar reseñas.')]);
         }
         $result = $import->handle($current->get(), $site, (string) $request->file('file')?->getRealPath(), $data['format']);
-        $audit->handle('reviews.imported', $site, ['format' => $data['format'], 'rows' => $result['rows'], 'created' => $result['created']], $current->id());
+        $audit->handle('reviews.imported', $site, ['format' => $data['format'], 'rows' => $result['rows'], 'created' => $result['created'], 'fixed' => $result['fixed']], $current->id());
 
         return response()->json($result);
     }

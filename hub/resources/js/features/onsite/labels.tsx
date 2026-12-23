@@ -1,6 +1,22 @@
-import { AppWindow, Disc3, Flame, Gift, ListChecks, ListOrdered, type LucideIcon, MessageCircle, MessagesSquare, PackagePlus, PanelLeft, PanelTop, ShoppingCart, TextCursorInput, Truck } from 'lucide-react';
+import {
+    AppWindow,
+    Disc3,
+    Flame,
+    Gift,
+    ListChecks,
+    ListOrdered,
+    type LucideIcon,
+    MessageCircle,
+    MessagesSquare,
+    PackagePlus,
+    PanelLeft,
+    PanelTop,
+    ShoppingCart,
+    TextCursorInput,
+    Truck,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusDot } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
 import type { WidgetKind, WidgetStatus } from './types';
 import { KIND_SHAPE } from './where';
@@ -40,6 +56,18 @@ export function StatusBadge({ status, live }: { status: WidgetStatus; live?: boo
     }
     const variant = status === 'active' ? 'success' : status === 'paused' ? 'warning' : status === 'archived' ? 'outline' : 'secondary';
     return <Badge variant={variant}>{t(`onsite.status.${status}`)}</Badge>;
+}
+
+/** El estado en una fila: «Activo» es lo normal y va con su punto; el que es distinto lleva su insignia (v5 §5). */
+export function StatusText({ status, live }: { status: WidgetStatus; live?: boolean }) {
+    const { t } = useTranslation();
+    if (status !== 'active' || live === false) return <StatusBadge status={status} live={live} />;
+    return (
+        <span className="igr:inline-flex igr:items-center igr:gap-2 igr:text-support igr:text-muted-foreground">
+            <StatusDot tone="success" />
+            {t('onsite.status.active')}
+        </span>
+    );
 }
 
 /**

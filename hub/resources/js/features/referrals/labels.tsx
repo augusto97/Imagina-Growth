@@ -34,13 +34,13 @@ export function ReferralStatusBadge({ referral }: { referral: Referral }) {
 export function SignalBadges({ signals }: { signals: FraudSignal[] }) {
     const { t } = useTranslation();
     if (signals.length === 0) {
-        return <span className="igr:text-xs igr:text-muted-foreground">{t('referrals.signals.none')}</span>;
+        return <span className="igr:text-caption igr:text-muted-foreground">{t('referrals.signals.none')}</span>;
     }
     return (
         <span className="igr:inline-flex igr:flex-wrap igr:gap-1">
             {signals.map((s) => (
                 <Badge key={s} variant="outline" title={t(`referrals.signals.help.${s}`)}>
-                    <ShieldAlert className="igr:size-3 igr:text-warning" aria-hidden />
+                    <ShieldAlert className="igr:size-3 igr:text-warning-icon" aria-hidden />
                     {t(`referrals.signals.${s}`)}
                 </Badge>
             ))}

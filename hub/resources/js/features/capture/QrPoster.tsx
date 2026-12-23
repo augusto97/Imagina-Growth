@@ -122,7 +122,7 @@ function PosterForm({
                         <Input id={`${id}-hint`} value={hint} maxLength={HINT_MAX} onChange={(e) => setHint(e.target.value)} />
                     </div>
                     <div className="igr:space-y-1.5">
-                        <p className="igr:text-[13px] igr:font-medium">{t('capture.poster.paper')}</p>
+                        <p className="igr:text-support igr:font-medium">{t('capture.poster.paper')}</p>
                         <SegmentedControl
                             label={t('capture.poster.paper')}
                             value={paper}

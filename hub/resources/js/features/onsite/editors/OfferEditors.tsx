@@ -25,13 +25,13 @@ export function ConsentEditor({ draft, options, onChange }: { draft: WidgetDraft
         <div className="igr:space-y-5">
             <Section title={t('onsite.consent.title')} description={t('onsite.consent.help')}>
                 <MultiCheck values={CHANNELS} selected={config.channels} onChange={(channels) => onChange({ ...config, channels, double_opt_in: channels.includes('email') && config.double_opt_in })} label={(c) => t(`onsite.channels.${c}`)} />
-                {orphan.length > 0 ? <p className="igr:text-xs igr:text-warning">{t('onsite.consent.orphan', { channels: orphan.map((c) => t(`onsite.channels.${c}`)).join(', ') })}</p> : null}
+                {orphan.length > 0 ? <p className="igr:text-caption igr:text-warning">{t('onsite.consent.orphan', { channels: orphan.map((c) => t(`onsite.channels.${c}`)).join(', ') })}</p> : null}
                 <div className="igr:space-y-2">
                     {config.channels.map((c) => {
                         const text = consentText(options, c);
                         return (
-                            <div key={c} className="igr:rounded-md igr:border igr:bg-muted/30 igr:p-3 igr:text-[13px]">
-                                <p className="igr:mb-1 igr:text-xs igr:font-medium igr:text-muted-foreground">
+                            <div key={c} className="igr:rounded-lg igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-support">
+                                <p className="igr:mb-0.5 igr:text-caption igr:text-muted-foreground">
                                     {t(`onsite.channels.${c}`)} · {text ? t('onsite.consent.version', { version: text.version }) : t('onsite.consent.noText')}
                                 </p>
                                 <p>{text?.label ?? '—'}</p>
@@ -39,7 +39,7 @@ export function ConsentEditor({ draft, options, onChange }: { draft: WidgetDraft
                         );
                     })}
                 </div>
-                <p className="igr:text-xs igr:text-muted-foreground">
+                <p className="igr:text-caption igr:text-muted-foreground">
                     {t('onsite.consent.unchecked')}{' '}
                     <Link to={`/w/${workspace.id}/consentimiento`} className="igr:underline">
                         {t('onsite.consent.editTexts')}
@@ -77,7 +77,7 @@ export function CouponEditor({ kind, coupon, onChange }: { kind: WidgetKind; cou
     if (kind === 'referral_welcome') {
         return (
             <Section title={t('onsite.coupon.title')}>
-                <p className="igr:text-[13px] igr:text-muted-foreground">{t('onsite.coupon.referral')}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{t('onsite.coupon.referral')}</p>
             </Section>
         );
     }
@@ -144,7 +144,7 @@ function PrizesEditor({ prizes, onChange }: { prizes: Prize[]; onChange: (p: Pri
         <Section title={t('onsite.coupon.prizes.title')} description={t('onsite.coupon.prizes.help')}>
             <div className="igr:space-y-3">
                 {prizes.map((p, i) => (
-                    <div key={i} className="igr:space-y-3 igr:rounded-md igr:border igr:p-3">
+                    <div key={i} className="igr:space-y-3 igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:sm:p-4">
                         <div className="igr:grid igr:grid-cols-[1fr_100px_auto] igr:items-end igr:gap-2">
                             <Field label={t('onsite.coupon.prizes.label')}>{(id) => <Input id={id} value={p.label} maxLength={40} onChange={(e) => set(i, { label: e.target.value })} />}</Field>
                             <Field label={t('onsite.coupon.prizes.weight')}>
@@ -154,7 +154,7 @@ function PrizesEditor({ prizes, onChange }: { prizes: Prize[]; onChange: (p: Pri
                                 <X />
                             </Button>
                         </div>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.coupon.prizes.odds', { value: formatPercent(odds[i] ?? 0, workspace.locale, 1) })}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.coupon.prizes.odds', { value: formatPercent(odds[i] ?? 0, workspace.locale, 1) })}</p>
                         <Check
                             checked={p.coupon !== null}
                             onChange={(on) => set(i, { coupon: on ? { kind: 'percent', amount: '10', expires_in_days: 3, prefix: 'RULETA', minimum_amount: null } : null })}

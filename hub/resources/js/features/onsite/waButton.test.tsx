@@ -177,6 +177,6 @@ describe('botón de WhatsApp: editor', () => {
             { wrapper: ({ children }) => <WorkspaceContext.Provider value={{ workspace, me }}>{children}</WorkspaceContext.Provider> },
         );
         expect(screen.getByText('Actualiza el plugin a la 0.1.10 para ver el botón como lo dejas aquí')).toBeTruthy();
-        expect(screen.getByText('Tienda (plugin 0.1.9)')).toBeTruthy();
+        expect(screen.getByText(/Tienda \(plugin 0\.1\.9\)/)).toBeTruthy();
     });
 });

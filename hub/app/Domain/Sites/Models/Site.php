@@ -36,8 +36,13 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $backfill_state
  * @property array<string, mixed>|null $health
  * @property Carbon|null $last_seen_at
+ * @property Carbon|null $address_seen_at
+ * @property array{from: string, url: string, rest_url: string|null, reason: string, at: string}|null $address_auto
  * @property Carbon|null $last_event_at
  * @property Carbon|null $connected_at
+ * @property Carbon|null $removed_at
+ * @property string|null $sales_excluded
+ * @property array<string, mixed>|null $alerts
  */
 class Site extends Model
 {
@@ -80,8 +85,12 @@ class Site extends Model
             'previous_secret_expires_at' => 'datetime',
             'connected_at' => 'datetime',
             'last_seen_at' => 'datetime',
+            'address_seen_at' => 'datetime',
+            'address_auto' => 'array',
             'last_event_at' => 'datetime',
             'removed_at' => 'datetime',
+            'sales_excluded_at' => 'datetime',
+            'alerts' => 'array',
         ];
     }
 
@@ -93,6 +102,27 @@ class Site extends Model
     public function scopeListed(Builder $query): void
     {
         $query->whereNull('removed_at');
+    }
+
+    /**
+     * El que responde por el negocio cuando nadie elige uno (0.84.0): la tienda, aunque la página corporativa se haya conectado antes;
+     * sin tienda, el primero conectado. A la página que no vende no se le pide un cupón, el costo del envío ni un enlace de pago.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeMainSite(Builder $query): void
+    {
+        $query->whereIn('status', [self::STATUS_CONNECTED, self::STATUS_DEGRADED])->storeFirst();
+    }
+
+    /**
+     * La tienda antes que las demás y, entre iguales, la más antigua.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeStoreFirst(Builder $query): void
+    {
+        $query->orderByRaw('case when platform = ? then 0 else 1 end', ['woocommerce'])->orderBy('created_at');
     }
 
     /**

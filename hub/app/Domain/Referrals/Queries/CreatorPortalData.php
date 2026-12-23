@@ -61,7 +61,7 @@ final class CreatorPortalData
                 SUM(affiliate_conversions.amount_ws) AS revenue, SUM(affiliate_conversions.commission_ws) AS commission")
             ->groupBy('campaign', 'how')->orderByDesc('revenue')->limit(10)->toBase()->get();
 
-        $sites = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get();
+        $sites = Site::query()->mainSite()->get();
         $settings = $this->programs->settings();
 
         return [

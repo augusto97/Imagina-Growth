@@ -59,7 +59,21 @@ final class LandingToken
     {
         $hours = (int) config('igr-capture.token.max_hours', 6);
 
-        return Cache::add(RedisKey::for($page->workspace_id, 'lp:token:'.sha1($token)), 1, now()->addHours($hours + 1));
+        return Cache::add(self::key($page, $token), 1, now()->addHours($hours + 1));
+    }
+
+    /**
+     * Devuelve el permiso cuando el envío no se guardó (0.84.0): un error, un dato por corregir o el tope del momento. Sin
+     * esto, al recargar la página la persona veía «Gracias» y sus datos no estaban en ninguna parte.
+     */
+    public static function giveBack(LandingPage $page, string $token): void
+    {
+        Cache::forget(self::key($page, $token));
+    }
+
+    private static function key(LandingPage $page, string $token): string
+    {
+        return RedisKey::for($page->workspace_id, 'lp:token:'.sha1($token));
     }
 
     private static function sign(LandingPage $page, int $at, string $nonce): string

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { errorMessage } from '@/features/contacts/errors';
+import { useStepFocus } from '@/hooks/useStepFocus';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { ScaleToFit } from '@/features/onsite/ScaleToFit';
@@ -39,6 +40,7 @@ export function NewPageWizard({ onClose, initialGoal }: { onClose: () => void; /
     const { create } = useLandingMutations(workspace.id);
     const canWrite = useCanWriteWithAi();
     const [step, setStep] = useState<Step>(initialGoal ? 'texts' : 'goal');
+    const stepTitle = useStepFocus<HTMLHeadingElement>(step);
     const [goal, setGoal] = useState<LandingGoal>(initialGoal ?? 'contact');
     const [template, setTemplate] = useState<LandingTemplate>(GOAL_TEMPLATE[initialGoal ?? 'contact']);
     const [name, setName] = useState('');
@@ -59,7 +61,7 @@ export function NewPageWizard({ onClose, initialGoal }: { onClose: () => void; /
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className={cn('igr:sm:max-w-2xl', step === 'texts' && 'igr:md:max-w-3xl')}>
                 <DialogHeader>
-                    <DialogTitle>{t(`capture.wizard.steps.${step}.title`)}</DialogTitle>
+                    <DialogTitle ref={stepTitle}>{t(`capture.wizard.steps.${step}.title`)}</DialogTitle>
                     <DialogDescription>{t(`capture.wizard.steps.${step}.description`)}</DialogDescription>
                 </DialogHeader>
                 <ol className="igr:mb-3 igr:flex igr:gap-1.5" aria-label={t('capture.wizard.progress', { current: index + 1, total: STEPS.length })}>
@@ -94,7 +96,7 @@ export function NewPageWizard({ onClose, initialGoal }: { onClose: () => void; /
                                             <Icon className="igr:size-4.5" aria-hidden />
                                         </span>
                                         <span className="igr:min-w-0">
-                                            <span className="igr:block igr:text-[13px] igr:font-medium">{t(`capture.wizard.goals.${g}.name`)}</span>
+                                            <span className="igr:block igr:text-support igr:font-medium">{t(`capture.wizard.goals.${g}.name`)}</span>
                                             <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`capture.wizard.goals.${g}.help`)}</span>
                                         </span>
                                     </label>
@@ -126,7 +128,7 @@ export function NewPageWizard({ onClose, initialGoal }: { onClose: () => void; /
                                     <p className="igr:text-caption igr:text-muted-foreground">{t('capture.wizard.titleHelp')}</p>
                                 </div>
                                 {canWrite ? (
-                                    <label className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-[13px]">
+                                    <label className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-support">
                                         <input type="checkbox" className="igr:mt-0.5 igr:size-4 igr:accent-primary" checked={withAi} onChange={(e) => setWithAi(e.target.checked)} />
                                         <span>
                                             <span className="igr:flex igr:items-center igr:gap-1.5 igr:font-medium">

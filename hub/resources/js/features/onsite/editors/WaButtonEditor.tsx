@@ -1,16 +1,15 @@
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Callout } from '@/components/ui/callout';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { describeHours } from '@/features/settings/hours';
-import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { hex } from '../launcher';
 import type { OnsiteOptions, WaContent, WidgetDesign } from '../types';
 import { callOldSites, callsOffered, shortHour, WA_DEFAULTS, WA_GREEN, waColors, waGreetings, waHours, waOldSites, waProductSample } from '../waButton';
 import { Check, Field } from './fields';
 import { ColorPick } from './LauncherFields';
+import { PluginNotice } from './PluginNotice';
 
 /**
  * El botón de WhatsApp con contexto (0.30.0, revisión de módulos W9): el saludo según tu horario y el texto de la ficha
@@ -33,7 +32,7 @@ export function WaButtonEditor({ wa, options, onChange }: { wa: WaContent | unde
                 </Check>
                 {wa?.greeting ? (
                     <>
-                        <p className="igr:text-xs igr:text-muted-foreground">
+                        <p className="igr:text-caption igr:text-muted-foreground">
                             {hours.saved
                                 ? t('onsite.waButton.hours', { schedule: describeHours(hours.hours, t, { holidays: true }) ?? '' })
                                 : t('onsite.waButton.hoursDefault', { schedule: describeHours(hours.hours, t, { holidays: true }) ?? '' })}{' '}
@@ -46,7 +45,9 @@ export function WaButtonEditor({ wa, options, onChange }: { wa: WaContent | unde
                                 {(id) => <Input id={id} value={wa.open_text ?? ''} placeholder={WA_DEFAULTS.open_text} maxLength={80} onChange={(e) => onChange({ open_text: e.target.value })} />}
                             </Field>
                             <Field label={t('onsite.waButton.closedText')} help={t('onsite.waButton.closedHelp', { when: '{cuando}', sample: greetings.closed })}>
-                                {(id) => <Input id={id} value={wa.closed_text ?? ''} placeholder={WA_DEFAULTS.closed_text} maxLength={80} onChange={(e) => onChange({ closed_text: e.target.value })} />}
+                                {(id) => (
+                                    <Input id={id} value={wa.closed_text ?? ''} placeholder={WA_DEFAULTS.closed_text} maxLength={80} onChange={(e) => onChange({ closed_text: e.target.value })} />
+                                )}
                             </Field>
                         </div>
                     </>
@@ -60,7 +61,11 @@ export function WaButtonEditor({ wa, options, onChange }: { wa: WaContent | unde
                 {wa?.product ? (
                     <Field
                         label={t('onsite.waButton.productText')}
-                        help={t('onsite.waButton.productTextHelp', { product: '{producto}', url: '{url}', sample: waProductSample(wa, t('onsite.waButton.sampleProduct'), 'https://tutienda.com/producto') })}
+                        help={t('onsite.waButton.productTextHelp', {
+                            product: '{producto}',
+                            url: '{url}',
+                            sample: waProductSample(wa, t('onsite.waButton.sampleProduct'), 'https://tutienda.com/producto'),
+                        })}
                     >
                         {(id) => <Input id={id} value={wa.product_text ?? ''} placeholder={WA_DEFAULTS.product_text} maxLength={300} onChange={(e) => onChange({ product_text: e.target.value })} />}
                     </Field>
@@ -95,7 +100,7 @@ export function WaColorField({
     const value = wa?.color === 'brand' || wa?.color === 'custom' ? wa.color : 'whatsapp';
     return (
         <div className="igr:space-y-1.5">
-            <p className="igr:text-[13px] igr:font-medium">{t('onsite.waButton.color')}</p>
+            <p className="igr:text-support igr:font-medium">{t('onsite.waButton.color')}</p>
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
                 <SegmentedControl
                     size="sm"
@@ -109,7 +114,11 @@ export function WaColorField({
                         { value: 'custom', label: t('onsiteLauncher.wa.custom') },
                     ]}
                 />
-                <span className="igr:inline-flex igr:items-center igr:rounded-full igr:px-3 igr:py-1.5 igr:text-xs igr:font-semibold igr:shadow-sm" style={{ background: colors.bg, color: colors.fg }} data-testid="wa-swatch">
+                <span
+                    className="igr:inline-flex igr:items-center igr:rounded-full igr:px-3 igr:py-1.5 igr:text-caption igr:font-semibold igr:shadow-sm"
+                    style={{ background: colors.bg, color: colors.fg }}
+                    data-testid="wa-swatch"
+                >
                     {t('onsite.waButton.sample')}
                 </span>
             </div>
@@ -119,9 +128,9 @@ export function WaColorField({
                     <ColorPick label={t('onsiteLauncher.colors.fg')} value={hex(design.launcher_fg)} fallback={colors.fg} onChange={(launcher_fg) => onChange({ design: { launcher_fg } })} />
                 </div>
             ) : null}
-            <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.waButton.colorHelp')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.waButton.colorHelp')}</p>
             {wa?.color === 'brand' && !info?.brand_color ? (
-                <p className="igr:text-xs igr:text-muted-foreground">
+                <p className="igr:text-caption igr:text-muted-foreground">
                     {t('onsite.waButton.noBrand')}{' '}
                     <Link to={`/w/${workspace.id}/ajustes#marca`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
                         {t('onsite.waButton.setBrand')}
@@ -141,8 +150,8 @@ export function CallOption({ on, options, onChange, help, siteId = null }: { on:
             <Check checked={on} onChange={onChange} help={help}>
                 {t('onsite.waButton.call')}
             </Check>
-            {on && options?.calls?.available === false ? <p className="igr:text-xs igr:text-warning">{t('onsite.waButton.callOff')}</p> : null}
-            {on && old.length > 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.waButton.callOldPlugin', { version: options?.calls?.plugin ?? '', count: old.length })}</p> : null}
+            {on && options?.calls?.available === false ? <p className="igr:text-caption igr:text-warning">{t('onsite.waButton.callOff')}</p> : null}
+            {on && old.length > 0 ? <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.waButton.callOldPlugin', { version: options?.calls?.plugin ?? '', count: old.length })}</p> : null}
         </div>
     );
 }
@@ -153,14 +162,5 @@ export function WaOldPlugin({ options, siteId }: { options: OnsiteOptions | unde
     const info = options?.wa_button;
     const sites = waOldSites(info, siteId);
     if (!info || sites.length === 0) return null;
-    return (
-        <Callout tone="info" className="igr:mb-4" title={t('onsite.waButton.oldPlugin.title', { version: info.plugin })} action={<PluginDownloadButton size="sm" />}>
-            <p>{t('onsite.waButton.oldPlugin.body', { count: sites.length })}</p>
-            <ul className="igr:mt-1 igr:list-disc igr:pl-4">
-                {sites.map((s) => (
-                    <li key={s.id}>{s.plugin_version ? t('onsite.webChat.outdated.site', { name: s.name, version: s.plugin_version }) : t('onsite.webChat.outdated.siteUnknown', { name: s.name })}</li>
-                ))}
-            </ul>
-        </Callout>
-    );
+    return <PluginNotice title={t('onsite.waButton.oldPlugin.title', { version: info.plugin })} detail={t('onsite.waButton.oldPlugin.body', { count: sites.length })} sites={sites} />;
 }

@@ -19,12 +19,28 @@ final class FakeReferralCoupons implements CouponIssuer
 
     public bool $fail = false;
 
+    /** La tienda no alcanza a responder: el cupón queda sin crear, con su código (`SiteCouponIssuer`). */
+    public bool $slow = false;
+
+    /** @var list<CouponSpec> */
+    public array $asked = [];
+
     public function issue(CouponSpec $spec): CouponIssued
     {
+        $this->asked[] = $spec;
         if ($this->fail) {
             throw new CouponIssueException('El sitio no responde.');
         }
+        if ($this->slow) {
+            throw new CouponIssueException('El sitio no responde.', coupon: $this->row($spec, 'failed'));
+        }
         $this->issued[] = $spec;
+
+        return $this->row($spec, 'active');
+    }
+
+    private function row(CouponSpec $spec, string $status): CouponIssued
+    {
         $site = $spec->siteId !== null ? Site::query()->find($spec->siteId) : Site::query()->orderBy('created_at')->first();
 
         return CouponIssued::query()->create([
@@ -37,7 +53,7 @@ final class FakeReferralCoupons implements CouponIssuer
             'amount' => $spec->amount,
             'rules' => array_filter(['minimum_amount' => $spec->minimumAmount]),
             'expires_at' => now()->addDays($spec->expiresInDays),
-            'status' => 'active',
+            'status' => $status,
         ]);
     }
 }

@@ -1,7 +1,8 @@
 import { Archive, CircleAlert, EyeOff, ImagePlus, Monitor, Pencil, QrCode, Rocket, Save, Sparkles, Trash2, Undo2, type LucideIcon, type LucideProps } from 'lucide-react';
-import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,8 +19,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorMessage } from '@/features/contacts/errors';
 import { MissingOrError } from '@/features/onsite/Missing';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
+import { dropUnsaved } from '@/lib/unsaved';
 import { toast } from '@/stores/toast';
 import { useCaptureOptions, useLandingMutations, useLandingPage } from './api';
 import { LandingFieldsEditor } from './LandingFieldsEditor';
@@ -52,7 +56,7 @@ const VIEW_PARAM: Record<View, string> = { design: 'diseno', results: 'resultado
 
 /** Ícono de una parte con algo por corregir, en rojo (el control segmentado pinta el ícono con el color del texto). */
 const ProblemIcon = forwardRef<SVGSVGElement, LucideProps>(function ProblemIcon({ className, ...props }, ref) {
-    return <CircleAlert ref={ref} {...props} className={cn(className, 'igr:text-destructive')} />;
+    return <CircleAlert ref={ref} {...props} className={cn(className, 'igr:text-destructive-icon')} />;
 }) as LucideIcon;
 
 /** Editor de una página de captura (modulos.md M12): diseño con vista previa en vivo, compartir (enlace y QR) y resultados. */
@@ -61,7 +65,7 @@ export function LandingEditorPage() {
     const { pageId } = useParams();
     const { workspace } = useWorkspace();
     const page = useLandingPage(workspace.id, pageId ?? null);
-    if (page.isError) {
+    if (blockedByError(page)) {
         return (
             <MissingOrError
                 error={page.error}
@@ -86,7 +90,12 @@ export function LandingEditorPage() {
             </div>
         );
     }
-    return <Editor key={page.data.id} page={page.data} />;
+    return (
+        <>
+            <StaleLine query={page} />
+            <Editor key={page.data.id} page={page.data} />
+        </>
+    );
 }
 
 function Editor({ page }: { page: LandingPageDetail }) {
@@ -139,13 +148,6 @@ function Editor({ page }: { page: LandingPageDetail }) {
     };
     const [confirm, setConfirm] = useState<'unpublish' | 'archive' | null>(null);
 
-    useEffect(() => {
-        if (!dirty) return;
-        const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-        window.addEventListener('beforeunload', warn);
-        return () => window.removeEventListener('beforeunload', warn);
-    }, [dirty]);
-
     const save = (then?: () => void) =>
         m.update.mutate(
             { id: page.id, data: patch },
@@ -157,6 +159,7 @@ function Editor({ page }: { page: LandingPageDetail }) {
                 onError: (e) => toast.error(t('capture.editor.saveFailed'), errorMessage(e, t)),
             },
         );
+    useUnsaved(canManage && dirty, invalid ? undefined : () => save());
     const publish = () => {
         const run = () =>
             m.publish.mutate(page.id, {
@@ -263,7 +266,7 @@ function Editor({ page }: { page: LandingPageDetail }) {
                                               goSection(s);
                                           }}
                                       >
-                                          <CircleAlert aria-hidden className="igr:text-destructive" />
+                                          <CircleAlert aria-hidden className="igr:text-destructive-icon" />
                                           {t('capture.editor.goTo', { section: t(`capture.editor.sections.${s}`) })}
                                       </Button>
                                   ))
@@ -338,6 +341,7 @@ function Editor({ page }: { page: LandingPageDetail }) {
                     m.remove.mutate(page.id, {
                         onSuccess: () => {
                             toast.info(t('capture.editor.archived'));
+                            dropUnsaved();
                             void navigate(`/w/${workspace.id}/paginas-de-captura`);
                         },
                         onError: (e) => toast.error(errorMessage(e, t)),
@@ -467,11 +471,11 @@ function Design({
                 </Part>
                 <Part title={t('capture.design.more')} description={t('capture.design.moreHelp')}>
                     <div className="igr:space-y-2">
-                        <p className="igr:text-[13px] igr:font-medium">{t('capture.design.benefits')}</p>
+                        <p className="igr:text-support igr:font-medium">{t('capture.design.benefits')}</p>
                         <BenefitsEditor value={draft.content.benefits} onChange={(benefits) => content({ benefits })} />
                     </div>
                     <div className="igr:space-y-2">
-                        <p className="igr:text-[13px] igr:font-medium">{t('capture.design.faq')}</p>
+                        <p className="igr:text-support igr:font-medium">{t('capture.design.faq')}</p>
                         <FaqEditor value={draft.content.faq} onChange={(faq) => content({ faq })} />
                     </div>
                     <ReviewsToggle value={draft.content.reviews} onChange={(reviews) => content({ reviews })} options={options} />
@@ -490,7 +494,7 @@ function Design({
                     {problem ? <FieldError message={t(`capture.fields.problems.${problem}`, { max: options?.max_fields ?? 12 })} /> : null}
                 </Part>
                 <Part title={t('capture.editor.whatsapp.title')} description={t('capture.editor.whatsapp.help')}>
-                    <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:font-medium">
+                    <label className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-medium">
                         <input
                             type="checkbox"
                             className="igr:size-4 igr:accent-primary"
@@ -578,7 +582,7 @@ function Design({
                         )}
                     </Field>
                 ) : null}
-                <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                     <input
                         type="checkbox"
                         className="igr:mt-0.5 igr:size-4 igr:accent-primary"
@@ -616,7 +620,7 @@ function Design({
                                 onChange={onSection}
                                 options={LANDING_SECTIONS.map((s) => ({ value: s, label: t(`capture.editor.sections.${s}`), icon: problems.includes(s) ? ProblemIcon : undefined }))}
                             />
-                            <p className="igr:text-xs igr:text-muted-foreground">
+                            <p className="igr:text-caption igr:text-muted-foreground">
                                 {t(`capture.editor.sectionHelp.${section}`)}
                                 {problems.includes(section) ? <span className="igr:font-medium igr:text-destructive"> {t('capture.editor.sectionProblem')}</span> : null}
                             </p>
@@ -665,7 +669,7 @@ function AfterSubmit({ draft, onContent }: { draft: LandingDraft; onContent: (pa
                             onChange={() => onContent({ redirect_url: mode === 'redirect' ? '' : null })}
                         />
                         <span>
-                            <span className="igr:block igr:text-[13px] igr:font-medium">{t(`capture.editor.after.${mode}`)}</span>
+                            <span className="igr:block igr:text-support igr:font-medium">{t(`capture.editor.after.${mode}`)}</span>
                             <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`capture.editor.after.${mode}Help`)}</span>
                         </span>
                     </label>
@@ -741,7 +745,7 @@ function ImageField({
     const busy = (m.uploadImage.isPending && m.uploadImage.variables.kind === kind) || (m.deleteImage.isPending && m.deleteImage.variables.kind === kind);
     return (
         <div className="igr:min-w-0 igr:space-y-2">
-            <p id={`${id}-label`} className="igr:text-[13px] igr:font-medium">
+            <p id={`${id}-label`} className="igr:text-support igr:font-medium">
                 {t(`capture.editor.brand.${kind}`)}
             </p>
             <div
@@ -846,8 +850,8 @@ function Part({ title, description, action, children }: { title?: string; descri
             {title ? (
                 <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-3">
                     <div className="igr:min-w-0 igr:flex-1">
-                        <h3 className="igr:text-sm igr:font-semibold">{title}</h3>
-                        {description ? <p className="igr:text-xs igr:text-muted-foreground">{description}</p> : null}
+                        <h2 className="igr:text-heading igr:font-semibold">{title}</h2>
+                        {description ? <p className="igr:text-caption igr:text-muted-foreground">{description}</p> : null}
                     </div>
                     {action}
                 </div>

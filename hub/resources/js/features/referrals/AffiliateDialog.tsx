@@ -109,20 +109,20 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
                         <div className="igr:space-y-1.5 igr:sm:col-span-2">
                             <Label htmlFor="af-email">{t('referrals.affiliates.email')}</Label>
                             <Input id="af-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('referrals.affiliates.emailHelp')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('referrals.affiliates.emailHelp')}</p>
                             <FieldError message={errors.email} />
                         </div>
                     ) : null}
                     <div className="igr:space-y-1.5">
                         <Label htmlFor="af-coupons">{t('referrals.affiliates.coupons')}</Label>
                         <Input id="af-coupons" value={coupons} onChange={(e) => setCoupons(e.target.value)} placeholder="LAURA15, LAURA-NAVIDAD" />
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('referrals.affiliates.couponsHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('referrals.affiliates.couponsHelp')}</p>
                         <FieldError message={errors.coupon_codes ?? errors['coupon_codes.0']} />
                     </div>
                     <div className="igr:space-y-1.5">
                         <Label htmlFor="af-link">{t('referrals.affiliates.linkCode')}</Label>
                         <Input id="af-link" value={linkCode} onChange={(e) => setLinkCode(e.target.value.toUpperCase())} placeholder={t('referrals.affiliates.linkCodeAuto')} maxLength={32} />
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('referrals.affiliates.linkCodeHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('referrals.affiliates.linkCodeHelp')}</p>
                         <FieldError message={errors.link_code} />
                     </div>
                     <div className="igr:space-y-1.5">
@@ -184,8 +184,10 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
                             </div>
                         ) : null}
                     </fieldset>
-                    <div className="igr:space-y-1.5 igr:sm:col-span-2">
-                        <Label>{t('referrals.affiliates.material')}</Label>
+                    <div role="group" aria-labelledby="af-material" className="igr:space-y-1.5 igr:sm:col-span-2">
+                        <p id="af-material" className="igr:text-support igr:font-medium">
+                            {t('referrals.affiliates.material')}
+                        </p>
                         {material.map((m, i) => (
                             <div key={i} className="igr:flex igr:gap-2">
                                 <Input aria-label={t('referrals.affiliates.materialLabel')} placeholder={t('referrals.affiliates.materialLabel')} value={m.label} onChange={(e) => setMaterial(material.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
@@ -205,7 +207,7 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
                         <div className="igr:space-y-1.5 igr:sm:col-span-2">
                             <Label htmlFor="af-payout">{t('referrals.affiliates.payout')}</Label>
                             <Textarea id="af-payout" className="igr:min-h-14" maxLength={500} value={payout} onChange={(e) => setPayout(e.target.value)} placeholder={t('referrals.affiliates.payoutPlaceholder')} />
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('referrals.affiliates.payoutHelp')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('referrals.affiliates.payoutHelp')}</p>
                         </div>
                     ) : null}
                     {affiliate ? (

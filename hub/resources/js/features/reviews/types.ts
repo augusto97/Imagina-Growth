@@ -243,6 +243,8 @@ export interface SurveyReport {
 export interface ImportResult {
     rows: number;
     created: number;
+    /** Las que una versión anterior guardó con la fecha o las tildes dañadas y se corrigieron con este archivo (0.84.0). */
+    fixed: number;
     duplicates: number;
     errors: { row: number; message: string }[];
 }

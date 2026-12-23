@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useMe } from '@/api/queries';
 import type { ConnectCode } from '@/api/types';
-import { Logo } from '@/components/layout/Logo';
+import { StandalonePage } from '@/components/layout/StandalonePage';
 import { FullPageSkeleton, needsTwoFactor } from '@/components/layout/guards';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/avatar';
@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { api, isApiError } from '@/lib/api';
 import { connectableWorkspaces, connectWorkspaceState, initialConnectWorkspace, sameNameAsSite } from './logic';
+import { SameSiteQuestion, useSameSite } from './SameSite';
 
 function hostOf(url: string | null): string | null {
     if (!url) {
@@ -31,7 +32,8 @@ function hostOf(url: string | null): string | null {
  * navegador vuelve al sitio con ?igr_code=…&igr_nonce=….
  *
  * Con más de un negocio no se elige ninguno por defecto (0.26.1, E13): la persona lo elige viendo el nombre de cada
- * uno y si ya tiene una web, y «Conectar» espera a que lo haga.
+ * uno y si ya tiene una web, y «Conectar» espera a que lo haga. Si ese negocio ya tiene otro sitio y esta dirección es
+ * nueva, pregunta si es el mismo que cambió de dirección (0.84.0, `SameSite`).
  */
 export function ConnectPage() {
     const { t } = useTranslation();
@@ -52,13 +54,14 @@ export function ConnectPage() {
     const selected = eligible.find((w) => w.id === chosenId) ?? null;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const invalid = !siteHost || !returnHost || siteHost !== returnHost || !nonce;
+    const same = useSameSite(invalid ? null : selected?.id, site);
 
     if (!me) {
         return <FullPageSkeleton />;
     }
 
     const self = `/connect?${params.toString()}`;
-    const invalid = !siteHost || !returnHost || siteHost !== returnHost || !nonce;
 
     const connect = async () => {
         if (!selected) {
@@ -77,6 +80,7 @@ export function ConnectPage() {
                 return_url: returnUrl,
                 platform,
                 name,
+                ...same.body,
             });
             if (res.redirect_url) {
                 window.location.assign(res.redirect_url);
@@ -95,96 +99,92 @@ export function ConnectPage() {
     };
 
     return (
-        <div className="igr:min-h-full igr:hero-surface igr:px-4 igr:py-12">
-            <div className="igr:mx-auto igr:max-w-lg">
-                <div className="igr:mb-6">
-                    <Logo />
-                </div>
-                <Card>
-                    <CardHeader>
-                        <div className="igr:mb-2 igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-lg igr:bg-primary/10">
-                            <Plug className="igr:size-4 igr:text-primary" />
+        <StandalonePage>
+            <Card>
+                <CardHeader>
+                    <div className="igr:mb-2 igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-lg igr:bg-primary/10">
+                        <Plug className="igr:size-4 igr:text-primary" />
+                    </div>
+                    <CardTitle as="h1" className="igr:text-section">{t('connect.title', { name: name ?? siteHost ?? '' })}</CardTitle>
+                    <CardDescription>{siteHost ? t('connect.description', { host: siteHost }) : t('connect.invalid')}</CardDescription>
+                </CardHeader>
+                <CardContent className="igr:space-y-4">
+                    {invalid ? (
+                        <div role="alert" className="igr:flex igr:gap-2 igr:rounded-lg igr:border igr:border-destructive-line igr:bg-destructive-soft igr:p-3 igr:text-support">
+                            <TriangleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-destructive-icon" />
+                            <p>{t('connect.invalidLink')}</p>
                         </div>
-                        <CardTitle className="igr:text-base">{t('connect.title', { name: name ?? siteHost ?? '' })}</CardTitle>
-                        <CardDescription>{siteHost ? t('connect.description', { host: siteHost }) : t('connect.invalid')}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="igr:space-y-4">
-                        {invalid ? (
-                            <div role="alert" className="igr:flex igr:gap-2 igr:rounded-lg igr:border igr:border-destructive/30 igr:bg-destructive/5 igr:p-3 igr:text-[13px]">
-                                <TriangleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-destructive" />
-                                <p>{t('connect.invalidLink')}</p>
-                            </div>
-                        ) : eligible.length === 0 ? (
-                            <div className="igr:space-y-3 igr:text-[13px]">
-                                <p>{t('connect.noWorkspace')}</p>
-                                <Button asChild>
-                                    <Link to={`/onboarding?next=${encodeURIComponent(self)}&nombre=${encodeURIComponent(name ?? '')}`}>{t('connect.createWorkspace')}</Link>
-                                </Button>
-                            </div>
-                        ) : (
-                            <>
-                                <fieldset className="igr:space-y-2">
-                                    <legend className="igr:mb-1.5 igr:text-sm igr:font-medium">
-                                        {eligible.length > 1 ? t('connect.chooseWorkspace') : t('connect.workspace')}
-                                    </legend>
-                                    {eligible.length > 1 ? <p className="igr:text-support igr:text-muted-foreground">{t('connect.chooseHelp')}</p> : null}
-                                    <div className="igr:max-h-80 igr:space-y-2 igr:overflow-y-auto igr:p-0.5">
-                                        {eligible.map((w) => (
-                                            <ChoiceCard
-                                                key={w.id}
-                                                name="connect-ws"
-                                                value={w.id}
-                                                size="sm"
-                                                checked={chosenId === w.id}
-                                                onChange={setWorkspaceId}
-                                                leading={<Avatar name={w.name} seed={w.id} size="md" />}
-                                                title={w.name}
-                                                description={t(`connect.state.${connectWorkspaceState(w)}`)}
-                                                badge={sameNameAsSite(w.name, name) ? <Badge variant="brand">{t('connect.sameName')}</Badge> : null}
-                                            />
-                                        ))}
-                                    </div>
-                                    <p className="igr:text-xs igr:text-muted-foreground">
-                                        {t('connect.orCreate')}{' '}
-                                        <Link
-                                            className="igr:underline igr:underline-offset-2"
-                                            to={`/onboarding?next=${encodeURIComponent(self)}&nombre=${encodeURIComponent(name ?? '')}`}
-                                        >
-                                            {t('connect.createWorkspace')}
-                                        </Link>
-                                    </p>
-                                </fieldset>
-                                <ul className="igr:space-y-1.5 igr:text-[13px] igr:text-muted-foreground">
-                                    <li className="igr:flex igr:gap-2">
-                                        <ShieldCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" />
-                                        {t('connect.point1')}
-                                    </li>
-                                    <li className="igr:flex igr:gap-2">
-                                        <ShieldCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" />
-                                        {t('connect.point2')}
-                                    </li>
-                                </ul>
-                                {error ? (
-                                    <p role="alert" className="igr:rounded-md igr:bg-destructive/10 igr:px-3 igr:py-2 igr:text-[13px] igr:text-destructive">
-                                        {error}
-                                    </p>
-                                ) : null}
-                            </>
-                        )}
-                    </CardContent>
-                    {!invalid && eligible.length > 0 ? (
-                        <CardFooter className="igr:justify-between">
-                            <span className="igr:text-xs igr:text-muted-foreground">
-                                {selected ? t('connect.returnTo', { host: returnHost }) : t('connect.pickFirst')}
-                            </span>
-                            <Button onClick={() => void connect()} loading={busy} disabled={!selected}>
-                                {t('connect.submit')}
-                                <ArrowRight />
+                    ) : eligible.length === 0 ? (
+                        <div className="igr:space-y-3 igr:text-support">
+                            <p>{t('connect.noWorkspace')}</p>
+                            <Button asChild>
+                                <Link to={`/onboarding?next=${encodeURIComponent(self)}&nombre=${encodeURIComponent(name ?? '')}`}>{t('connect.createWorkspace')}</Link>
                             </Button>
-                        </CardFooter>
-                    ) : null}
-                </Card>
-            </div>
-        </div>
+                        </div>
+                    ) : (
+                        <>
+                            <fieldset className="igr:space-y-2">
+                                <legend className="igr:mb-1.5 igr:text-body igr:font-medium">
+                                    {eligible.length > 1 ? t('connect.chooseWorkspace') : t('connect.workspace')}
+                                </legend>
+                                {eligible.length > 1 ? <p className="igr:text-support igr:text-muted-foreground">{t('connect.chooseHelp')}</p> : null}
+                                <div className="igr:max-h-80 igr:space-y-2 igr:overflow-y-auto igr:p-0.5">
+                                    {eligible.map((w) => (
+                                        <ChoiceCard
+                                            key={w.id}
+                                            name="connect-ws"
+                                            value={w.id}
+                                            size="sm"
+                                            checked={chosenId === w.id}
+                                            onChange={setWorkspaceId}
+                                            leading={<Avatar name={w.name} seed={w.id} size="md" />}
+                                            title={w.name}
+                                            description={t(`connect.state.${connectWorkspaceState(w)}`)}
+                                            badge={sameNameAsSite(w.name, name) ? <Badge variant="brand">{t('connect.sameName')}</Badge> : null}
+                                        />
+                                    ))}
+                                </div>
+                                <p className="igr:text-caption igr:text-muted-foreground">
+                                    {t('connect.orCreate')}{' '}
+                                    <Link
+                                        className="igr:underline igr:underline-offset-2"
+                                        to={`/onboarding?next=${encodeURIComponent(self)}&nombre=${encodeURIComponent(name ?? '')}`}
+                                    >
+                                        {t('connect.createWorkspace')}
+                                    </Link>
+                                </p>
+                            </fieldset>
+                            <SameSiteQuestion key={chosenId} same={same} locale={selected?.locale} />
+                            <ul className="igr:space-y-1.5 igr:text-support igr:text-muted-foreground">
+                                <li className="igr:flex igr:gap-2">
+                                    <ShieldCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" />
+                                    {t('connect.point1')}
+                                </li>
+                                <li className="igr:flex igr:gap-2">
+                                    <ShieldCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" />
+                                    {t('connect.point2')}
+                                </li>
+                            </ul>
+                            {error ? (
+                                <p role="alert" className="igr:rounded-md igr:bg-destructive-soft igr:px-3 igr:py-2 igr:text-support igr:text-destructive">
+                                    {error}
+                                </p>
+                            ) : null}
+                        </>
+                    )}
+                </CardContent>
+                {!invalid && eligible.length > 0 ? (
+                    <CardFooter className="igr:justify-between">
+                        <span className="igr:text-caption igr:text-muted-foreground">
+                            {!selected ? t('connect.pickFirst') : same.asking && !same.ready ? t('connect.same.pick') : t('connect.returnTo', { host: returnHost })}
+                        </span>
+                        <Button onClick={() => void connect()} loading={busy} disabled={!selected || !same.ready}>
+                            {t('connect.submit')}
+                            <ArrowRight />
+                        </Button>
+                    </CardFooter>
+                ) : null}
+            </Card>
+        </StandalonePage>
     );
 }

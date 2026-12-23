@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Sites\Health;
 
 use App\Analytics\Ch;
+use App\Domain\Consent\Support\CookieBanner;
+use App\Domain\Sites\Alerts\CouponTrouble;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Models\SiteAddress;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -20,6 +24,10 @@ use Throwable;
  * - El heartbeat horario del plugin (`sites.health`): WP-Cron atrasado y cola de envío trabada.
  * - La versión del plugin frente a `igr.min_plugin_version`.
  * - Rechazos de ingesta de las últimas 24 horas y la importación histórica detenida o con error.
+ * - Los cupones que la tienda no nos deja crear (0.84.0, `CouponTrouble`).
+ * - Un aviso de cookies que no se puede leer, con el que no se mide a nadie (0.84.0, `CookieBanner`).
+ * - Otra dirección que envía con las claves del sitio y espera respuesta (0.84.0, api-connector.md §4.3). Si el sitio ya no
+ *   envía desde la suya, es lo único que se dice: casi siempre cambió de dirección y sus datos esperan ahí.
  *
  * `igr:sites:health` (cada 10 minutos) guarda `sites.status` = degraded cuando el sitio no está al día y lo devuelve a
  * connected cuando se recupera. Las causas se calculan al vuelo en el panel (caché de un minuto por espacio de trabajo).
@@ -48,7 +56,7 @@ final class SiteHealth
     public const BACKFILL_STALL_MINUTES = 30;
 
     /** Causas que dejan el sitio sin datos (no solo atrasado). */
-    private const NO_DATA_CAUSES = ['disconnected', 'pending', 'never_received', 'waiting_first_data', 'server_silent'];
+    private const NO_DATA_CAUSES = ['disconnected', 'pending', 'never_received', 'waiting_first_data', 'server_silent', 'address_instead'];
 
     /**
      * El semáforo de varios sitios del mismo espacio de trabajo.
@@ -67,9 +75,15 @@ final class SiteHealth
             return [];
         }
         $signals = $this->signals($workspace, $list);
+        // Sin caché: al responder, el aviso se va enseguida.
+        $waiting = SiteAddress::query()->whereIn('site_id', array_map(fn (Site $s) => $s->id, $list))->where('status', SiteAddress::PENDING)
+            ->orderBy('last_seen_at')->get(['site_id', 'address', 'last_seen_at'])->keyBy('site_id');
         $out = [];
         foreach ($list as $site) {
-            $out[$site->id] = self::evaluate($site, $signals[$site->id] ?? [], $now);
+            $address = $waiting->get($site->id);
+            $out[$site->id] = self::evaluate($site, ($signals[$site->id] ?? []) + ($address === null ? [] : [
+                'address' => $address->address, 'address_at' => $address->last_seen_at?->toDateTimeString(),
+            ]), $now);
         }
 
         return $out;
@@ -132,7 +146,7 @@ final class SiteHealth
     /**
      * Regla del semáforo. Pura: recibe el sitio, sus señales y la hora.
      *
-     * @param  array{server_at?: string|null, browser_at?: string|null, clickhouse?: bool, rejections_24h?: int}  $signals
+     * @param  array{server_at?: string|null, browser_at?: string|null, clickhouse?: bool, rejections_24h?: int, address?: string, address_at?: string|null}  $signals
      * @return array{state: string, causes: list<array{key: string, severity: string, params: array<string, int|string>}>, checked_at: string}
      */
     public static function evaluate(Site $site, array $signals, CarbonImmutable $now): array
@@ -161,6 +175,16 @@ final class SiteHealth
         $health = $site->health ?? [];
         $heartbeat = $parse($health['heartbeat_at'] ?? null);
         $usesClickHouse = (bool) ($signals['clickhouse'] ?? false);
+
+        // Otra dirección espera respuesta. Si el sitio envía desde ahí y no desde la suya, lo demás sobra.
+        if (isset($signals['address'])) {
+            $elsewhere = $parse($signals['address_at'] ?? null);
+            $moved = $elsewhere !== null && ($hoursSince($lastSeen) ?? PHP_INT_MAX) >= self::SERVER_LAG_HOURS && ($lastSeen === null || $elsewhere->greaterThan($lastSeen));
+            $add($moved ? 'address_instead' : 'address_pending', $moved ? 'error' : 'warning', ['address' => $signals['address']]);
+            if ($moved) {
+                return self::result($causes, $now);
+            }
+        }
 
         if ($lastEvent === null && $heartbeat === null) {
             // Recién conectado: todavía no es un error, pero tampoco está «al día».
@@ -205,13 +229,25 @@ final class SiteHealth
             $add('plugin_outdated', 'warning', ['version' => $version, 'min' => $min]);
         }
 
+        // Un aviso de cookies que no se puede leer: no se mide a nadie, aunque acepte (0.84.0, S20).
+        $banner = CookieBanner::unreadable($site);
+        if ($banner !== null) {
+            $add('consent_unreadable', 'warning', ['banner' => $banner]);
+        }
+
         $rejections = (int) ($signals['rejections_24h'] ?? 0);
         if ($rejections > 0) {
             $add('rejections', 'warning', ['count' => $rejections]);
         }
         $dead = (int) ($health['outbox_dead'] ?? 0);
         if ($dead > 0) {
-            $add('outbox_dead', 'warning', ['count' => $dead]);
+            // Siguen guardados en el sitio: se vuelven a enviar desde aquí o, con un plugin anterior, desde su WordPress (S22).
+            $add('outbox_dead', 'warning', ['count' => $dead, 'reason' => PluginRelease::older(is_string($version) ? $version : null, PluginRelease::OUTBOX_RETRY) ? 'wordpress' : 'button']);
+        }
+
+        $coupons = CouponTrouble::of($site);
+        if ($coupons !== null) {
+            $add('coupons_failing', 'warning', ['count' => $coupons['fails'], 'reason' => $coupons['reason']]);
         }
 
         $backfill = $site->backfill_state ?? [];

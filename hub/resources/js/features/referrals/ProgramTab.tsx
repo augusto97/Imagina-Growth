@@ -2,6 +2,8 @@ import { Coins, Gift, Info, Percent, Plus, Ticket, Truck, Wallet } from 'lucide-
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
+import { SaveBar } from '@/components/SaveBar';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { ChoiceCard } from '@/components/ui/choice-card';
@@ -11,9 +13,11 @@ import { ErrorState, FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useProgram, useSaveProgram } from './api';
 import { shareHasLink, shareMessage } from './preview';
@@ -85,7 +89,7 @@ function Field({ id, label, help, error, children }: { id: string; label: string
         <div className="igr:space-y-1.5">
             <Label htmlFor={id}>{label}</Label>
             {children}
-            {help ? <p className="igr:text-xs igr:text-muted-foreground">{help}</p> : null}
+            {help ? <p className="igr:text-caption igr:text-muted-foreground">{help}</p> : null}
             <FieldError message={error} />
         </div>
     );
@@ -96,7 +100,7 @@ function Group({ title, help, children }: { title: string; help?: string; childr
     return (
         <section className="igr:space-y-3 igr:border-b igr:px-4 igr:py-5 igr:last:border-b-0 igr:sm:px-5">
             <div>
-                <h3 className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title}</h3>
+                <h3 className="igr:text-heading igr:font-semibold">{title}</h3>
                 {help ? <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{help}</p> : null}
             </div>
             {children}
@@ -122,7 +126,7 @@ export function ProgramTab({ onShowHeld }: { onShowHeld?: (tab: 'referidos' | 'c
             </div>
         );
     }
-    if (program.isError) {
+    if (blockedByError(program)) {
         return <ErrorState error={program.error} onRetry={() => void program.refetch()} />;
     }
 
@@ -131,6 +135,7 @@ export function ProgramTab({ onShowHeld }: { onShowHeld?: (tab: 'referidos' | 'c
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={program} />
             {waiting.length > 0 ? (
                 <Callout
                     tone="warning"
@@ -198,6 +203,7 @@ function ProgramForm({ program: p }: { program: Program }) {
             },
         });
     };
+    useUnsaved(dirty, submit, { within: ['tab'] });
     const addVariable = (v: string) => set('shareText', `${form.shareText.trim() === '' ? p.default_share_text : form.shareText}${form.shareText.endsWith(' ') || form.shareText === '' ? '' : ' '}${v}`.trim());
 
     return (
@@ -212,7 +218,7 @@ function ProgramForm({ program: p }: { program: Program }) {
                 <fieldset disabled={!canManage} className="igr:min-w-0">
                     <header className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-3 igr:border-b igr:px-4 igr:py-4 igr:sm:px-5">
                         <div className="igr:min-w-0 igr:max-w-2xl">
-                            <h2 className="igr:text-[15px] igr:font-semibold">{t('referrals.program.statusTitle')}</h2>
+                            <h2 className="igr:text-heading igr:font-semibold">{t('referrals.program.statusTitle')}</h2>
                             <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('referrals.program.statusDescription')}</p>
                         </div>
                         <SegmentedControl
@@ -225,7 +231,7 @@ function ProgramForm({ program: p }: { program: Program }) {
                         <FieldError message={errors.status} />
                     </header>
                     <div className="igr:border-b igr:bg-muted/40 igr:px-4 igr:py-3 igr:sm:px-5">
-                        <p className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                        <p className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                             <Gift className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
                             <span>
                                 <span className="igr:font-medium">{t('referrals.program.offer')}</span> {t('referrals.preview.inviteText', { friend: texts.friend, referrer: texts.referrer })}
@@ -300,7 +306,7 @@ function ProgramForm({ program: p }: { program: Program }) {
                             ) : null}
                         </div>
                         {form.rewardType === 'points' && !p.loyalty_active ? (
-                            <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+                            <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                                 <Info className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
                                 {t('referrals.program.loyaltyInactive')}
                             </p>
@@ -318,7 +324,7 @@ function ProgramForm({ program: p }: { program: Program }) {
                                     key={v}
                                     type="button"
                                     onClick={() => addVariable(v)}
-                                    className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:bg-background igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-[11.5px] igr:hover:bg-muted igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                    className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:bg-background igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-caption igr:hover:bg-muted igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                                     aria-label={t('referrals.program.insertVariable', { variable: v })}
                                 >
                                     <Plus className="igr:size-3" aria-hidden />
@@ -327,11 +333,11 @@ function ProgramForm({ program: p }: { program: Program }) {
                             ))}
                         </div>
                         {missingLink ? <Callout tone="warning">{t('referrals.program.shareNeedsLink')}</Callout> : null}
-                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                             <input type="checkbox" className="igr:mt-0.5" checked={form.inviteOnThanks} onChange={(e) => set('inviteOnThanks', e.target.checked)} />
                             <span>
                                 {t('referrals.program.inviteOnThanks')}
-                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('referrals.program.inviteOnThanksHelp')}</span>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('referrals.program.inviteOnThanksHelp')}</span>
                             </span>
                         </label>
                         {form.inviteOnThanks && (p.plugin?.old_sites.length ?? 0) > 0 ? (
@@ -358,29 +364,19 @@ function ProgramForm({ program: p }: { program: Program }) {
                             </Field>
                         </div>
                         {form.qualifyOn === 'completed' && p.rarely_completes ? <Callout tone="warning">{t('referrals.program.rarelyCompletes', { count: 30 + (Number(form.returnDays) || 0) })}</Callout> : null}
-                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                             <input type="checkbox" className="igr:mt-0.5" checked={form.reviewSuspicious} onChange={(e) => set('reviewSuspicious', e.target.checked)} />
                             <span>
                                 {t('referrals.program.reviewSuspicious')}
-                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('referrals.program.reviewSuspiciousHelp')}</span>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('referrals.program.reviewSuspiciousHelp')}</span>
                             </span>
                         </label>
                     </Group>
                 </fieldset>
                 {canManage ? (
-                    <div className="igr:sticky igr:bottom-0 igr:z-10 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:border-t igr:bg-card/95 igr:px-4 igr:py-3 igr:backdrop-blur igr:sm:px-5">
-                        {dirty ? <span className="igr:mr-auto igr:text-caption igr:text-muted-foreground">{t('referrals.program.unsaved')}</span> : null}
-                        {dirty ? (
-                            <Button type="button" variant="ghost" onClick={() => setForm(initial)} disabled={save.isPending}>
-                                {t('referrals.program.discard')}
-                            </Button>
-                        ) : null}
-                        <Button type="submit" loading={save.isPending} disabled={!dirty}>
-                            {t('referrals.program.save')}
-                        </Button>
-                    </div>
+                    <SaveBar dirty={dirty} saving={save.isPending} onDiscard={() => setForm(initial)} className="igr:mx-3 igr:mt-0 igr:mb-3" />
                 ) : (
-                    <p className="igr:border-t igr:px-4 igr:py-3 igr:text-xs igr:text-muted-foreground igr:sm:px-5">{t('referrals.program.readOnly')}</p>
+                    <p className="igr:border-t igr:px-4 igr:py-3 igr:text-caption igr:text-muted-foreground igr:sm:px-5">{t('referrals.program.readOnly')}</p>
                 )}
             </form>
             <ReferralPreviewAside

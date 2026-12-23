@@ -174,7 +174,6 @@ final class ReviewFormController
             $selected = $first !== null ? (string) $first : '';
         }
         $rating = (int) ($old['rating'] ?? $request->query('nota', 0));
-        $cfg = (array) config('igr-reviews.uploads');
         $rewards = app(RewardReview::class)->preview();
 
         return $this->view('reviews.form', $ctx['workspace'], [
@@ -187,8 +186,7 @@ final class ReviewFormController
             'author' => is_string($old['author_name'] ?? null) ? $old['author_name'] : SubmitReview::defaultAuthor($ctx['contact']),
             'errors' => array_map(fn ($e) => is_array($e) ? (string) ($e[0] ?? '') : (string) $e, $errors),
             'photos' => ReviewMediaStore::supportsImages(),
-            'maxFiles' => (int) $cfg['max_files'],
-            'videoMb' => intdiv((int) $cfg['video_max_kb'], 1024),
+            ...ReviewMediaStore::limits(),
             'rewards' => $rewards,
         ], $status);
     }

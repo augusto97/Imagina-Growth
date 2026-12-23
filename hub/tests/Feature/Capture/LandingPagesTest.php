@@ -234,6 +234,43 @@ it('campo trampa, token repetido o vencido y envíos de robots no crean nada', f
     expect(captureIn($this->ws, fn () => LandingSubmission::query()->count()))->toBe(1);
 });
 
+it('si el guardado falla, volver a enviar guarda los datos en lugar de decir «Gracias» sin haberlos recibido (0.84.0)', function () {
+    $page = capturePublishedPage($this);
+    $html = $this->get('/p/'.$page->slug)->assertOk();
+    $this->travel(5)->seconds();
+    $token = captureToken($html);
+    $form = ['f' => ['name' => 'Ana', 'phone' => '3001234567'], 't' => $token];
+    $broken = true;
+    LandingSubmission::creating(function () use (&$broken): void {
+        if ($broken) {
+            throw new RuntimeException('Sin base de datos.');
+        }
+    });
+    $saved = fn () => captureIn($this->ws, fn () => LandingSubmission::query()->count());
+    $this->post('/p/'.$page->slug, $form)->assertStatus(500);
+    expect($saved())->toBe(0);
+    // La persona recarga (el navegador reenvía lo mismo, con el mismo permiso): ahora sí se guarda, y una sola vez.
+    $broken = false;
+    $this->post('/p/'.$page->slug, $form)->assertStatus(303);
+    expect($saved())->toBe(1);
+    $this->post('/p/'.$page->slug, $form)->assertStatus(303);
+    expect($saved())->toBe(1);
+});
+
+it('un envío con un dato malo o en un momento de mucha gente tampoco gasta el permiso (0.84.0)', function () {
+    $page = capturePublishedPage($this);
+    $html = $this->get('/p/'.$page->slug)->assertOk();
+    $this->travel(5)->seconds();
+    $token = captureToken($html);
+    $saved = fn () => captureIn($this->ws, fn () => LandingSubmission::query()->count());
+    $this->post('/p/'.$page->slug, ['f' => ['name' => 'Ana', 'phone' => '12'], 't' => $token])->assertStatus(422);
+    config(['igr-public.forms.landing_per_network_per_hour' => 1]);
+    $this->post('/p/'.$page->slug, ['f' => ['name' => 'Ana', 'phone' => '3001234567'], 't' => $token])->assertStatus(429)->assertSee('Espera un minuto');
+    config(['igr-public.forms.landing_per_network_per_hour' => 60]);
+    $this->post('/p/'.$page->slug, ['f' => ['name' => 'Ana', 'phone' => '3001234567'], 't' => $token])->assertStatus(303);
+    expect($saved())->toBe(1);
+});
+
 it('los errores vuelven al formulario junto a cada campo, con lo que escribió y un token nuevo', function () {
     $page = capturePublishedPage($this);
     $res = captureSubmit($this, $page, ['f' => ['name' => '', 'phone' => '12', 'email' => 'no-es-correo', 'message' => '<b>Hola</b>'], 'consent' => ['email' => '1']])->assertStatus(422);

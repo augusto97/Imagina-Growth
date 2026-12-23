@@ -45,6 +45,27 @@ final class WidgetCoupons
     }
 
     /**
+     * El cupón que la tienda todavía no alcanzó a crear (0.84.0, `FinishCoupon`): ya es de la persona, aunque aún no sirva.
+     */
+    public static function pending(?WidgetCapture $capture): ?CouponIssued
+    {
+        return self::withStatus($capture, 'pending');
+    }
+
+    /** El que nunca se pudo crear: no cuenta como dado, así que se le crea otro si lo vuelve a pedir. */
+    public static function lost(?WidgetCapture $capture): bool
+    {
+        return self::withStatus($capture, 'failed') !== null;
+    }
+
+    private static function withStatus(?WidgetCapture $capture, string $status): ?CouponIssued
+    {
+        $coupon = $capture?->coupon_id !== null ? CouponIssued::query()->find($capture->coupon_id) : null;
+
+        return $coupon?->status === $status ? $coupon : null;
+    }
+
+    /**
      * ¿El regalo (o ese cupón) es solo para la primera compra y esta persona ya tiene un pedido pagado? No se le dice a
      * quien llena un formulario sin estar reconocido como esa persona (`SubmitWidget`).
      */

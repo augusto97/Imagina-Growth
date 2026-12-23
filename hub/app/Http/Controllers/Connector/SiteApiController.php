@@ -8,6 +8,7 @@ use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Sites\Actions\UpdateBackfillState;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Models\SiteAddress;
 use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Sites\Support\SiteConfig;
 use App\Domain\Sites\Support\SiteSignatures;
@@ -28,6 +29,8 @@ final class SiteApiController
     /**
      * GET /v1/s/config[?plugin_version=X.Y.Z]. Desde la 0.1.4 el plugin informa aquí su versión (va firmada en la
      * consulta con la v2): el hub la guarda enseguida, sin esperar al latido, y desde ahí le firma los comandos en v2.
+     *
+     * Desde otra dirección de la tienda (0.84.0, §4.3) `address` dice cómo va la pregunta y no se anota nada de quien lee.
      */
     public function config(Request $request): JsonResponse
     {
@@ -35,13 +38,17 @@ final class SiteApiController
         /** @var Workspace $ws */
         $ws = $this->current->get();
         $reported = $request->query('plugin_version');
-        if (is_string($reported) && preg_match('/^\d{1,4}\.\d{1,4}\.\d{1,4}$/', $reported) === 1 && $reported !== $site->getAttribute('plugin_version')) {
+        $address = $request->attributes->get('igr_address');
+        $address = $address instanceof SiteAddress ? $address : null;
+        if ($address === null && is_string($reported) && preg_match('/^\d{1,4}\.\d{1,4}\.\d{1,4}$/', $reported) === 1 && $reported !== $site->getAttribute('plugin_version')) {
             $site->forceFill(['plugin_version' => $reported])->save();
         }
 
         $config = $this->config->for($site, $ws);
         // Con esta huella el hub sabe si el plugin ya tiene los ajustes de hoy (`igr:sites:push-config`, 0.78.0).
-        SiteConfig::remember($site, 'read', SiteConfig::hash($config));
+        if ($address === null) {
+            SiteConfig::remember($site, 'read', SiteConfig::hash($config));
+        }
 
         return response()->json(['site_id' => $site->publicId()] + $config + [
             // La última versión del contrato de eventos que acepta este hub (0.75.0): el plugin no manda una más nueva.
@@ -50,6 +57,12 @@ final class SiteApiController
             'plugin' => PluginRelease::forSite($site),
             // Versiones de la firma que acepta y usa el hub (api-connector.md §2.3).
             'signature' => SiteSignatures::advertised(),
+            // ¿Esta es la tienda, una copia de prueba o falta que el dueño lo diga? (0.84.0, plugin 0.1.30)
+            'address' => [
+                'status' => $address === null ? 'ok' : ($address->isCopy() ? 'copy' : 'pending'),
+                'url' => $site->url,
+                'answer_url' => rtrim((string) config('app.url'), '/').'/w/'.$ws->publicId().'/sitios/'.$site->publicId(),
+            ],
         ]);
     }
 

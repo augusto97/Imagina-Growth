@@ -18,7 +18,7 @@ export function VariantPicker({ variants, variant, onVariant }: { variants: Widg
     if (variants.length < 2) return null;
     return (
         <div className="igr:flex igr:items-center igr:gap-2">
-            <p className="igr:text-[13px] igr:text-muted-foreground">{t('onsite.editor.variants.editing')}</p>
+            <p className="igr:text-support igr:text-muted-foreground">{t('onsite.editor.variants.editing')}</p>
             <SegmentedControl
                 size="sm"
                 label={t('onsite.editor.variants.editing')}
@@ -41,7 +41,7 @@ export function VariantsSection({ draft, variant, onVariant, onChange }: { draft
     if (draft.variants.length < 2) {
         return (
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5">
-                <p className="igr:text-[13px] igr:text-muted-foreground">{t('onsite.editor.variants.pitch')}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{t('onsite.editor.variants.pitch')}</p>
                 <Button type="button" variant="outline" size="sm" onClick={add}>
                     <FlaskConical />
                     {t('onsite.editor.variants.start')}
@@ -54,7 +54,7 @@ export function VariantsSection({ draft, variant, onVariant, onChange }: { draft
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                 {draft.variants.map((v, i) => (
                     <div key={v.key} className={i === variant ? 'igr:flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:border-primary igr:bg-primary/5 igr:py-1 igr:pr-1 igr:pl-2' : 'igr:flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:py-1 igr:pr-1 igr:pl-2'}>
-                        <button type="button" className="igr:text-[13px] igr:font-medium" onClick={() => onVariant(i)} aria-pressed={i === variant}>
+                        <button type="button" className="igr:text-support igr:font-medium" onClick={() => onVariant(i)} aria-pressed={i === variant}>
                             {t('onsite.editor.variants.name', { key: v.key.toUpperCase() })}
                         </button>
                         <Input
@@ -66,7 +66,7 @@ export function VariantsSection({ draft, variant, onVariant, onChange }: { draft
                             className="igr:h-7 igr:w-16"
                             onChange={(e) => onChange({ ...draft, variants: draft.variants.map((x, j) => (j === i ? { ...x, weight: Number(e.target.value) || 0 } : x)) })}
                         />
-                        <span className="igr:text-xs igr:text-muted-foreground">%</span>
+                        <span className="igr:text-caption igr:text-muted-foreground">%</span>
                         <Button
                             type="button"
                             variant="ghost"
@@ -89,7 +89,7 @@ export function VariantsSection({ draft, variant, onVariant, onChange }: { draft
                     </Button>
                 ) : null}
             </div>
-            {total !== 100 ? <p className="igr:text-xs igr:text-warning">{t('onsite.editor.variants.total', { total })}</p> : null}
+            {total !== 100 ? <p className="igr:text-caption igr:text-warning">{t('onsite.editor.variants.total', { total })}</p> : null}
             <Check checked={draft.ab_auto_winner} onChange={(v) => onChange({ ...draft, ab_auto_winner: v })} help={t('onsite.editor.variants.autoHelp')}>
                 {t('onsite.editor.variants.auto')}
             </Check>

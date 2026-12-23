@@ -2,6 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { SaveBar } from '@/components/SaveBar';
 import { Button } from '@/components/ui/button';
 import { IconTile } from '@/components/ui/icon-tile';
 import { Input, Select } from '@/components/ui/input';
@@ -9,15 +10,16 @@ import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Switch } from '@/components/ui/switch';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
-import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { EarnExamples } from './EarnExamples';
 import { useLoyaltyMutations } from './api';
 import { POINTS_NAME_MAX, singularOf, suggestSingular, unitOf } from './pointsName';
 import { previewProgram } from './preview';
-import { type ProgramDraft, pointsFor, programProblems, toProgramDraft, toProgramPayload, toTierDrafts } from './program';
+import { type ProgramDraft, programProblems, toProgramDraft, toProgramPayload, toTierDrafts } from './program';
 import { FIXED_REASONS, type LoyaltyOverview } from './types';
 import { FIXED_ICON } from './visuals';
 import { LoyaltyWidgetPreview, PreviewAside } from './WidgetPreview';
@@ -55,9 +57,9 @@ function NumberField({
             <Label htmlFor={id}>{label}</Label>
             <div className="igr:flex igr:items-center igr:gap-2">
                 <MoneyInput id={id} className={width} currency={currency} locale={workspace.locale} percent={percent} value={value} readOnly={readOnly} aria-invalid={error ? true : undefined} onValueChange={onChange} />
-                {suffix ? <span className="igr:text-[13px] igr:text-muted-foreground">{suffix}</span> : null}
+                {suffix ? <span className="igr:text-support igr:text-muted-foreground">{suffix}</span> : null}
             </div>
-            {help ? <p className="igr:text-xs igr:text-muted-foreground">{help}</p> : null}
+            {help ? <p className="igr:text-caption igr:text-muted-foreground">{help}</p> : null}
             <FieldError message={error} />
         </div>
     );
@@ -79,7 +81,6 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
     const server = isApiError(saveProgram.error) ? saveProgram.error.fieldErrors : {};
     const set = (patch: Partial<ProgramDraft>) => setDraft({ ...draft, ...patch });
     const readOnly = !canEdit;
-    const money = (v: number) => formatMoney(v, data.currency, workspace.locale);
     const err = (key: string, local?: string) => (showErrors && local ? local : server[key]);
 
     const save = () => {
@@ -100,6 +101,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
     };
 
     const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+    useUnsaved(dirty, save, { within: ['tab'] });
     const preview = previewProgram({ ...draft, rewards: data.rewards.filter((r) => r.status === 'active'), tiers: toTierDrafts(data.tiers) });
     const sample = [50, 100, 250].map((k) => k * (Number(initial.amount_per) || 1000));
 
@@ -124,7 +126,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                                 aria-describedby="lr-singular-help"
                                 onChange={(e) => set({ currency_singular: e.target.value })}
                             />
-                            <p id="lr-singular-help" className="igr:text-xs igr:text-muted-foreground">
+                            <p id="lr-singular-help" className="igr:text-caption igr:text-muted-foreground">
                                 {t('loyalty.rules.currencySingularHelp', { example: `1 ${unitOf(draft, 1)}` })}
                             </p>
                             <FieldError message={err('currency_singular')} />
@@ -158,19 +160,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                             </Select>
                         </div>
                     </div>
-                    <ul className="igr:grid igr:gap-2 igr:sm:grid-cols-3" aria-label={t('loyalty.wizard.examples')}>
-                        {sample.map((amount) => {
-                            const pts = pointsFor(amount, draft);
-                            return (
-                                <li key={amount} className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2">
-                                    <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.wizard.purchaseOf', { amount: money(amount) })}</p>
-                                    <p className="igr:text-[14px] igr:font-semibold igr:tabular-nums">
-                                        {formatNumber(pts, workspace.locale)} <span className="igr:text-[12px] igr:font-normal igr:text-muted-foreground">{unitOf(draft, pts)}</span>
-                                    </p>
-                                </li>
-                            );
-                        })}
-                    </ul>
+                    <EarnExamples amounts={sample} draft={draft} currency={data.currency} />
                 </Group>
 
                 <Group title={t('loyalty.rules.fixedTitle')} help={t('loyalty.rules.fixedHelp')}>
@@ -194,7 +184,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                             </li>
                         ))}
                     </ul>
-                    <p className="igr:text-xs igr:text-muted-foreground">
+                    <p className="igr:text-caption igr:text-muted-foreground">
                         {t('loyalty.rules.referralElsewhere')}{' '}
                         <Link to={`/w/${workspace.id}/referidos`} className="igr:font-medium igr:text-foreground igr:underline-offset-4 igr:hover:underline">
                             {t('loyalty.rules.referralLink')}
@@ -203,7 +193,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                 </Group>
                 <Group title={t('loyalty.rules.multipliersTitle')} help={t('loyalty.rules.multipliersHelp')}>
                     <fieldset className="igr:space-y-2">
-                        <legend className="igr:text-[13px] igr:font-medium">{t('loyalty.rules.categories')}</legend>
+                        <legend className="igr:text-support igr:font-medium">{t('loyalty.rules.categories')}</legend>
                         {draft.category_multipliers.map((m, i) => (
                             <div key={i} className="igr:flex igr:items-center igr:gap-2">
                                 <Select
@@ -219,7 +209,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                                         </option>
                                     ))}
                                 </Select>
-                                <span className="igr:text-[13px] igr:text-muted-foreground">×</span>
+                                <span className="igr:text-support igr:text-muted-foreground">×</span>
                                 <Input
                                     aria-label={t('loyalty.rules.multiplier')}
                                     className="igr:w-20"
@@ -251,10 +241,10 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                                 {t('loyalty.rules.addCategory')}
                             </Button>
                         ) : null}
-                        {data.categories.length === 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.rules.noCategories')}</p> : null}
+                        {data.categories.length === 0 ? <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.rules.noCategories')}</p> : null}
                     </fieldset>
                     <fieldset className="igr:space-y-2">
-                        <legend className="igr:text-[13px] igr:font-medium">{t('loyalty.rules.campaigns')}</legend>
+                        <legend className="igr:text-support igr:font-medium">{t('loyalty.rules.campaigns')}</legend>
                         {draft.campaigns.map((c, i) => (
                             <div key={i} className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                                 <Input
@@ -266,7 +256,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                                     readOnly={readOnly}
                                     onChange={(e) => set({ campaigns: draft.campaigns.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })}
                                 />
-                                <span className="igr:text-[13px] igr:text-muted-foreground">×</span>
+                                <span className="igr:text-support igr:text-muted-foreground">×</span>
                                 <Input
                                     aria-label={t('loyalty.rules.multiplier')}
                                     className="igr:w-16"
@@ -399,17 +389,16 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                     ) : null}
                 </Group>
                 {canEdit ? (
-                    <div className="igr:sticky igr:bottom-0 igr:z-10 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:border-t igr:bg-card/95 igr:px-4 igr:py-3 igr:backdrop-blur igr:sm:px-5">
-                        {dirty ? <span className="igr:mr-auto igr:text-caption igr:text-muted-foreground">{t('loyalty.rules.unsaved')}</span> : null}
-                        {dirty ? (
-                            <Button variant="ghost" onClick={() => setDraft(initial)} disabled={saveProgram.isPending}>
-                                {t('loyalty.rules.discard')}
-                            </Button>
-                        ) : null}
-                        <Button onClick={save} loading={saveProgram.isPending} disabled={!dirty && !showErrors}>
-                            {t('loyalty.rules.save')}
-                        </Button>
-                    </div>
+                    <SaveBar
+                        dirty={dirty}
+                        saving={saveProgram.isPending}
+                        onSave={save}
+                        onDiscard={() => {
+                            setDraft(initial);
+                            setShowErrors(false);
+                        }}
+                        className="igr:mx-3 igr:mt-0 igr:mb-3"
+                    />
                 ) : null}
             </div>
             <PreviewAside title={t('loyalty.preview.title')} description={t('loyalty.preview.help')}>
@@ -432,7 +421,7 @@ function Group({ title, help, children }: { title: string; help?: string; childr
     return (
         <section className="igr:space-y-3 igr:border-b igr:px-4 igr:py-5 igr:last:border-b-0 igr:sm:px-5">
             <div>
-                <h3 className="igr:text-caption igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{title}</h3>
+                <h3 className="igr:text-heading igr:font-semibold">{title}</h3>
                 {help ? <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{help}</p> : null}
             </div>
             {children}

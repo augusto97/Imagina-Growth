@@ -1,6 +1,8 @@
 import { Pause, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
+import { StoreOnly } from '@/components/StoreOnly';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -8,6 +10,7 @@ import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAudience } from '@/features/onsite/audience';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
@@ -23,6 +26,7 @@ import { StorefrontTab } from './StorefrontTab';
 import { TiersTab } from './TiersTab';
 import type { LoyaltyOverview, ProgramStatus } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { blockedByError } from '@/lib/staleQuery';
 
 const TABS = ['resumen', 'reglas', 'niveles', 'recompensas', 'miembros', 'pagina', 'tienda'] as const;
 type Tab = (typeof TABS)[number];
@@ -32,8 +36,9 @@ export function LoyaltyPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const loyalty = useLoyalty(workspace.id);
+    const { store } = useAudience();
 
-    if (loyalty.isError) {
+    if (blockedByError(loyalty)) {
         return (
             <>
                 <PageHeader title={t('loyalty.title')} description={t('loyalty.description')} />
@@ -55,6 +60,15 @@ export function LoyaltyPage() {
         );
     }
     if (loyalty.data.program.id === null) {
+        // Sin tienda no hay compras que den puntos; con un programa ya creado, se sigue viendo.
+        if (!store) {
+            return (
+                <>
+                    <PageHeader title={t('loyalty.title')} description={t('loyalty.description')} />
+                    <StoreOnly />
+                </>
+            );
+        }
         return (
             <>
                 <PageHeader title={t('loyalty.title')} description={t('loyalty.intro.body')} />
@@ -62,7 +76,12 @@ export function LoyaltyPage() {
             </>
         );
     }
-    return <Program data={loyalty.data} />;
+    return (
+        <>
+            <StaleLine query={loyalty} />
+            <Program data={loyalty.data} />
+        </>
+    );
 }
 
 function Program({ data }: { data: LoyaltyOverview }) {

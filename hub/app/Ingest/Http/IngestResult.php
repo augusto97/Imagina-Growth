@@ -18,8 +18,9 @@ final class IngestResult
         $this->rejected[] = ['event_id' => $eventId, 'reason' => $reason];
     }
 
-    public function toResponse(): JsonResponse
+    /** @param  string|null  $address  `pending` si llegó desde otra dirección y quedó guardado aparte (0.84.0) */
+    public function toResponse(?string $address = null): JsonResponse
     {
-        return response()->json(['accepted' => $this->accepted, 'rejected' => $this->rejected], 202);
+        return response()->json(['accepted' => $this->accepted, 'rejected' => $this->rejected] + ($address !== null ? ['address' => $address] : []), 202);
     }
 }

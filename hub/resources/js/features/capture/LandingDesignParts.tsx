@@ -75,7 +75,7 @@ export function TemplatePicker({ value, accent, onChange, disabled }: { value: L
                     <input type="radio" name={name} className="igr:sr-only" checked={value === template} disabled={disabled} onChange={() => onChange(template)} />
                     <TemplateThumb template={template} accent={accent} />
                     <span className="igr:px-0.5">
-                        <span className="igr:block igr:text-[13px] igr:font-medium">{t(`capture.design.templates.${template}.name`)}</span>
+                        <span className="igr:block igr:text-support igr:font-medium">{t(`capture.design.templates.${template}.name`)}</span>
                         <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`capture.design.templates.${template}.help`)}</span>
                     </span>
                 </label>
@@ -174,7 +174,7 @@ export function ReviewsToggle({ value, onChange, options }: { value: boolean; on
     const { workspace } = useWorkspace();
     const reviews = options?.reviews ?? null;
     return (
-        <label className={cn('igr:flex igr:items-start igr:gap-2 igr:text-[13px]', reviews === null && 'igr:opacity-70')}>
+        <label className={cn('igr:flex igr:items-start igr:gap-2 igr:text-support', reviews === null && 'igr:opacity-70')}>
             <input type="checkbox" className="igr:mt-0.5 igr:size-4 igr:accent-primary" checked={value} disabled={reviews === null && !value} onChange={(e) => onChange(e.target.checked)} />
             <span>
                 <span className="igr:font-medium">{t('capture.design.reviews')}</span>

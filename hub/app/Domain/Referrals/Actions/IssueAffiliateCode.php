@@ -7,11 +7,13 @@ namespace App\Domain\Referrals\Actions;
 use App\Domain\Commerce\Contracts\CouponIssuer;
 use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
+use App\Domain\Commerce\Jobs\FinishCoupon;
 use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Referrals\Models\Affiliate;
 use App\Domain\Referrals\Support\ReferralCodes;
 use App\Domain\Referrals\Support\UniqueCodes;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteLine;
 use App\Support\Net\ClientIp;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -24,6 +26,7 @@ use RuntimeException;
  * (`CouponIssuer`, `source_type: affiliate`, `source_id` = el afiliado). El mismo navegador (`anonymous_id`, guardado
  * solo como hash) con el mismo afiliado recibe el mismo código mientras siga activo, vigente y sin usar; eso no cuenta
  * en los topes. Un código nuevo cuenta en los topes de `UniqueCodes` (por IP con hash, por afiliado y por sitio).
+ * Si la tienda no lo crea en 3 segundos lo termina la cola, y lo recibe la siguiente página de esa visita (0.84.0).
  * Debe correr dentro del contexto del espacio de trabajo.
  *
  * Lanza RuntimeException con `getMessage()` = `not_available`, `rate_limited` o `coupon_failed`.
@@ -35,6 +38,9 @@ final class IssueAffiliateCode
     public const RATE_LIMITED = 'rate_limited';
 
     public const COUPON_FAILED = 'coupon_failed';
+
+    /** Después, esa visita ya se fue. */
+    private const GIVE_UP_HOURS = 2;
 
     public function __construct(private readonly ReferralCodes $codes, private readonly CouponIssuer $coupons) {}
 
@@ -54,7 +60,7 @@ final class IssueAffiliateCode
         $visitor = UniqueCodes::visitorHash($anonymousId);
         $existing = $this->existing($site, $affiliate, $visitor);
         if ($existing !== null) {
-            return ['coupon' => $existing, 'affiliate' => $affiliate, 'reused' => true];
+            return self::reuse($existing, $affiliate);
         }
 
         // Un código por navegador y afiliado aunque lleguen dos peticiones a la vez.
@@ -67,7 +73,7 @@ final class IssueAffiliateCode
         try {
             $existing = $this->existing($site, $affiliate, $visitor);
             if ($existing !== null) {
-                return ['coupon' => $existing, 'affiliate' => $affiliate, 'reused' => true];
+                return self::reuse($existing, $affiliate);
             }
             $this->guard($site, $affiliate, $ip);
             $settings = UniqueCodes::of($affiliate);
@@ -83,8 +89,15 @@ final class IssueAffiliateCode
                     restrictToContact: false,
                     siteId: $site->id,
                     description: mb_substr(__('Código único de :name (afiliado)', ['name' => $affiliate->name]), 0, 200),
+                    maxSeconds: SiteLine::VISIT_SECONDS,
                 ));
             } catch (CouponIssueException $e) {
+                if ($e->coupon !== null) {
+                    // La cola lo termina y la siguiente página de esta visita lo recibe, sin pedirle otro a la tienda.
+                    $e->coupon->forceFill(['visitor_hash' => $visitor])->save();
+                    FinishCoupon::later($e->coupon, hours: self::GIVE_UP_HOURS);
+                }
+
                 throw new RuntimeException(self::COUPON_FAILED, 0, $e);
             }
             $coupon->forceFill(['visitor_hash' => $visitor])->save();
@@ -95,11 +108,20 @@ final class IssueAffiliateCode
         }
     }
 
-    /** El código que ya tiene ese navegador con ese afiliado en ese sitio, si sigue sirviendo. */
+    /**
+     * @return array{coupon: CouponIssued, affiliate: Affiliate, reused: bool}
+     */
+    private static function reuse(CouponIssued $coupon, Affiliate $affiliate): array
+    {
+        // La tienda todavía lo está creando: la próxima página lo recibe.
+        return $coupon->status === 'active' ? ['coupon' => $coupon, 'affiliate' => $affiliate, 'reused' => true] : throw new RuntimeException(self::COUPON_FAILED);
+    }
+
+    /** El código que ya tiene ese navegador con ese afiliado en ese sitio, si sigue sirviendo o está en camino. */
     private function existing(Site $site, Affiliate $affiliate, string $visitor): ?CouponIssued
     {
         return CouponIssued::query()->where('source_type', UniqueCodes::SOURCE_TYPE)->where('source_id', $affiliate->id)->where('site_id', $site->id)
-            ->where('visitor_hash', $visitor)->where('status', 'active')->whereNull('redeemed_order_id')
+            ->where('visitor_hash', $visitor)->whereIn('status', ['active', 'pending'])->whereNull('redeemed_order_id')
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->latest('created_at')->first();
     }

@@ -13,6 +13,7 @@ use App\Domain\Loyalty\Ledger\Balances;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Loyalty\Models\LedgerEntry;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteLine;
 use App\Support\Money\Decimal;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -85,6 +86,8 @@ final class RedeemWallet
                 individualUse: false,
                 siteId: $site->id,
                 description: __('Saldo a favor'),
+                // El checkout espera 3 segundos. Si no alcanza, otro clic usa ese mismo código.
+                maxSeconds: SiteLine::VISIT_SECONDS,
             ));
             $this->ledger->debitWallet($contactId, $debitWs, 'order', 'wallet-redeem:'.$coupon->id, 'coupon', $coupon->id, pending: true, allowPartial: true);
 

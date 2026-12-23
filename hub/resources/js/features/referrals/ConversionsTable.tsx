@@ -49,7 +49,7 @@ export function ConversionsTable({
                         <TD>
                             <ConversionStatusBadge status={c.status} />
                             {c.held ? (
-                                <span className="igr:mt-1 igr:block igr:text-[11px] igr:text-muted-foreground">
+                                <span className="igr:mt-1 igr:block igr:text-caption igr:text-muted-foreground">
                                     {t('referrals.held.waiting')}
                                     {onDecide ? (
                                         <span className="igr:mt-1.5 igr:flex igr:gap-1.5">
@@ -63,8 +63,8 @@ export function ConversionsTable({
                                     ) : null}
                                 </span>
                             ) : null}
-                            {c.status === 'pending' && c.qualifies_at && !c.held ? <span className="igr:mt-1 igr:block igr:text-[11px] igr:text-muted-foreground">{t('referrals.conversions.approvesOn', { date: formatDate(c.qualifies_at, workspace.locale, workspace.timezone) })}</span> : null}
-                            {c.void_reason ? <span className="igr:mt-1 igr:block igr:text-[11px] igr:text-muted-foreground">{t(`referrals.rejectedReason.${c.void_reason}`)}</span> : null}
+                            {c.status === 'pending' && c.qualifies_at && !c.held ? <span className="igr:mt-1 igr:block igr:text-caption igr:text-muted-foreground">{t('referrals.conversions.approvesOn', { date: formatDate(c.qualifies_at, workspace.locale, workspace.timezone) })}</span> : null}
+                            {c.void_reason ? <span className="igr:mt-1 igr:block igr:text-caption igr:text-muted-foreground">{t(`referrals.rejectedReason.${c.void_reason}`)}</span> : null}
                         </TD>
                     </TR>
                 ))}

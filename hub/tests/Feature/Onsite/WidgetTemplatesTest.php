@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Onsite\Models\OnsiteWidget;
+use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Onsite\Support\WidgetTemplates;
 
 // Galería de plantillas de «Popups y formularios» (modulos.md M12): un widget listo para cada objetivo, en un clic.
@@ -72,4 +73,10 @@ it('un widget guardado a medias llega completo al constructor (los valores de su
         ->and($res->json('variants.0.content.fields'))->not->toBeEmpty()
         ->and($res->json('variants.0.design.theme'))->toHaveKeys(['background', 'text', 'accent', 'accent_text'])
         ->and($res->json('consent_config'))->toBe(['channels' => ['email'], 'double_opt_in' => false, 'template_id' => null]);
+});
+
+it('el quiz de fábrica no promete un número de preguntas que no trae (0.84.0)', function () {
+    $quiz = WidgetSchema::defaults('quiz');
+    expect($quiz['content']['body'])->not->toMatch('/\d/')->toContain('preguntas')
+        ->and($quiz['quiz']['questions'])->not->toBeEmpty();
 });

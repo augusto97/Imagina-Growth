@@ -2,6 +2,8 @@ import { ArrowDown, ArrowUp, MessageCircleQuestion, Plus, RefreshCw, ShoppingBag
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
+import { SaveBar } from '@/components/SaveBar';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,12 +14,14 @@ import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import type { StorePlugin } from '@/features/loyalty/types';
+import { blockedByError } from '@/lib/staleQuery';
 import { useGoogleFeed, useReviews, useReviewSettings, useReviewSummary, useSaveReviewSettings } from './api';
 import { CHANNELS, moveChannel, REVIEW_SHORTCODES, settingsPayload, settingsProblems, summaryNote, toggleChannel } from './logic';
 import { previewReviews } from './overview';
@@ -29,7 +33,7 @@ import type { GoogleFeedOptions, ReviewSettings, ReviewSettingsResponse, ReviewS
 export function SettingsTab() {
     const { workspace } = useWorkspace();
     const settings = useReviewSettings(workspace.id);
-    if (settings.isError) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
+    if (blockedByError(settings)) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
     if (settings.isPending) {
         return (
             <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_380px]" aria-hidden>
@@ -41,7 +45,12 @@ export function SettingsTab() {
             </div>
         );
     }
-    return <Editor key={JSON.stringify(settings.data.settings)} data={settings.data} />;
+    return (
+        <>
+            <StaleLine query={settings} />
+            <Editor key={JSON.stringify(settings.data.settings)} data={settings.data} />
+        </>
+    );
 }
 
 function Editor({ data }: { data: ReviewSettingsResponse }) {
@@ -72,6 +81,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
             onError: (e) => toast.error(errorMessage(e, t)),
         });
     };
+    useUnsaved(dirty, submit, { within: ['tab'] });
 
     return (
         <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -103,8 +113,8 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                         <FieldError message={err('days')} />
 
                         <div>
-                            <p className="igr:text-[13px] igr:font-medium">{t('reviews.settings.categoryDays')}</p>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.categoryDaysHelp')}</p>
+                            <p className="igr:text-support igr:font-medium">{t('reviews.settings.categoryDays')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('reviews.settings.categoryDaysHelp')}</p>
                             <div className="igr:mt-2 igr:space-y-2">
                                 {r.category_days.map((row, i) => (
                                     <div key={i} className="igr:flex igr:items-center igr:gap-2">
@@ -129,7 +139,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                                             value={row.days}
                                             onChange={(e) => setReq({ category_days: r.category_days.map((c, j) => (j === i ? { ...c, days: Number(e.target.value) } : c)) })}
                                         />
-                                        <span className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.daysUnit')}</span>
+                                        <span className="igr:text-caption igr:text-muted-foreground">{t('reviews.settings.daysUnit')}</span>
                                         <Button size="icon" variant="ghost" aria-label={t('reviews.settings.removeCategory', { n: i + 1 })} onClick={() => setReq({ category_days: r.category_days.filter((_, j) => j !== i) })}>
                                             <Trash2 aria-hidden />
                                         </Button>
@@ -144,8 +154,8 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                         </div>
 
                         <fieldset>
-                            <legend className="igr:text-[13px] igr:font-medium">{t('reviews.settings.channels')}</legend>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.channelsHelp')}</p>
+                            <legend className="igr:text-support igr:font-medium">{t('reviews.settings.channels')}</legend>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('reviews.settings.channelsHelp')}</p>
                             <ol className="igr:mt-2 igr:space-y-2">
                                 {[...r.channels, ...CHANNELS.filter((c) => !r.channels.includes(c))].map((c) => {
                                     const active = r.channels.includes(c);
@@ -154,9 +164,9 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                                     return (
                                         <li key={c} className="igr:rounded-md igr:border igr:p-2.5">
                                             <div className="igr:flex igr:items-center igr:gap-2">
-                                                <label className="igr:flex igr:flex-1 igr:items-center igr:gap-2 igr:text-[13px]">
+                                                <label className="igr:flex igr:flex-1 igr:items-center igr:gap-2 igr:text-support">
                                                     <input type="checkbox" className="igr:size-4" checked={active} onChange={() => setReq({ channels: toggleChannel(r.channels, c) })} />
-                                                    {active ? <span className="igr:text-xs igr:text-muted-foreground">{index + 1}.</span> : null}
+                                                    {active ? <span className="igr:text-caption igr:text-muted-foreground">{index + 1}.</span> : null}
                                                     {t(`reviews.channels.${c}`)}
                                                 </label>
                                                 {active ? (
@@ -200,11 +210,11 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                             <FieldError message={err('noChannel')} />
                         </fieldset>
 
-                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                             <input type="checkbox" className="igr:mt-0.5 igr:size-4" checked={r.skip_reviewed} onChange={(e) => setReq({ skip_reviewed: e.target.checked })} />
                             <span>
                                 {t('reviews.settings.skipReviewed')}
-                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('reviews.settings.skipReviewedHelp')}</span>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('reviews.settings.skipReviewedHelp')}</span>
                             </span>
                         </label>
 
@@ -214,7 +224,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                                 <option value="marketing">{t('reviews.settings.kinds.marketing')}</option>
                                 <option value="utility">{t('reviews.settings.kinds.utility')}</option>
                             </Select>
-                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('reviews.settings.kindHelp')}</p>
+                            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('reviews.settings.kindHelp')}</p>
                             {r.kind === 'utility' ? (
                                 <div className="igr:mt-2">
                                     <Label htmlFor="rs-reason">{t('reviews.settings.reclassifyReason')}</Label>
@@ -222,7 +232,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                                     <FieldError message={err('reclassifyReason') ?? serverErrors['request.reclassify_reason']} />
                                 </div>
                             ) : null}
-                            {!options.can_reclassify ? <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('reviews.settings.reclassifyOnlyAdmins')}</p> : null}
+                            {!options.can_reclassify ? <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('reviews.settings.reclassifyOnlyAdmins')}</p> : null}
                         </div>
                     </CardContent>
                 </Card>
@@ -234,19 +244,19 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                     </CardHeader>
                     <CardContent className="igr:space-y-3">
                         {(['manual', 'auto'] as const).map((mode) => (
-                            <label key={mode} className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                            <label key={mode} className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                                 <input type="radio" name="rs-mode" className="igr:mt-0.5 igr:size-4" checked={draft.moderation.mode === mode} onChange={() => setDraft({ ...draft, moderation: { mode } })} />
                                 <span>
                                     {t(`reviews.settings.modes.${mode}`)}
-                                    <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`reviews.settings.modesHelp.${mode}`)}</span>
+                                    <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`reviews.settings.modesHelp.${mode}`)}</span>
                                 </span>
                             </label>
                         ))}
-                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                             <input type="checkbox" className="igr:mt-0.5 igr:size-4" checked={draft.publish_to_store} onChange={(e) => setDraft({ ...draft, publish_to_store: e.target.checked })} />
                             <span>
                                 {t('reviews.settings.publishToStore')}
-                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('reviews.settings.publishToStoreHelp')}</span>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('reviews.settings.publishToStoreHelp')}</span>
                             </span>
                         </label>
                         <div>
@@ -265,25 +275,15 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                         <Label htmlFor="rs-google">{t('reviews.settings.googleUrl')}</Label>
                         <Input id="rs-google" className="igr:mt-1.5" type="url" inputMode="url" placeholder="https://g.page/r/…/review" value={draft.google_review_url ?? ''} onChange={(e) => setDraft({ ...draft, google_review_url: e.target.value })} />
                         <FieldError message={err('googleUrl') ?? serverErrors.google_review_url} />
-                        <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('reviews.settings.noGating')}</p>
+                        <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t('reviews.settings.noGating')}</p>
                     </CardContent>
                 </Card>
                 <StorefrontCard value={draft.storefront} options={options.storefront} onChange={(storefront) => setDraft({ ...draft, storefront })} />
                 {options.qa ? <QaCard value={draft.qa ?? { enabled: true }} options={options.qa} onChange={(qa) => setDraft({ ...draft, qa })} /> : null}
                 {canEdit ? (
-                    <div className="igr:sticky igr:bottom-0 igr:z-10 igr:-mx-1 igr:flex igr:items-center igr:justify-end igr:gap-3 igr:rounded-lg igr:border igr:bg-card/95 igr:px-4 igr:py-2.5 igr:shadow-sm igr:backdrop-blur">
-                        {dirty ? <span className="igr:mr-auto igr:text-[13px] igr:text-muted-foreground">{t('reviews.settings.unsaved')}</span> : null}
-                        {dirty ? (
-                            <Button variant="ghost" onClick={() => setDraft(data.settings)}>
-                                {t('reviews.settings.discard')}
-                            </Button>
-                        ) : null}
-                        <Button onClick={submit} loading={save.isPending}>
-                            {t('common.save')}
-                        </Button>
-                    </div>
+                    <SaveBar dirty={dirty} saving={save.isPending} onSave={submit} onDiscard={() => setDraft(data.settings)} />
                 ) : (
-                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('reviews.settings.readOnly')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('reviews.settings.readOnly')}</p>
                 )}
             </fieldset>
 
@@ -307,7 +307,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                         <CardTitle>{t('reviews.settings.howTitle')}</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <ol className="igr:list-decimal igr:space-y-1.5 igr:pl-4 igr:text-[13px] igr:text-muted-foreground">
+                        <ol className="igr:list-decimal igr:space-y-1.5 igr:pl-4 igr:text-support igr:text-muted-foreground">
                             <li>{t('reviews.settings.how1')}</li>
                             <li>{t('reviews.settings.how2')}</li>
                             <li>{t('reviews.settings.how3')}</li>
@@ -369,13 +369,13 @@ function StorefrontCard({ value, options, onChange }: { value: ReviewSettings['s
                         description={t('reviews.settings.storefront.aiSummaryHelp', { count: options.min_reviews })}
                     />
                     {note !== 'off' ? (
-                        <p className="igr:mt-1.5 igr:pl-12 igr:text-xs igr:text-muted-foreground" data-note={note}>
+                        <p className="igr:mt-1.5 igr:pl-12 igr:text-caption igr:text-muted-foreground" data-note={note}>
                             {t(`reviews.settings.storefront.notes.${note}`, { count: options.summaries })}
                         </p>
                     ) : null}
                 </div>
                 <Switch checked={value.write} onCheckedChange={(write) => onChange({ ...value, write })} label={t('reviews.settings.storefront.write')} description={t('reviews.settings.storefront.writeHelp')} />
-                <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.storefront.filters')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('reviews.settings.storefront.filters')}</p>
             </CardContent>
         </Card>
     );
@@ -417,7 +417,7 @@ function QaCard({ value, options, onChange }: { value: { enabled: boolean }; opt
                 <OldPlugin plugin={options.plugin} body="reviews.settings.qa.plugin" />
                 <Switch checked={value.enabled} onCheckedChange={(enabled) => onChange({ enabled })} label={t('reviews.settings.qa.switch')} description={t('reviews.settings.qa.switchHelp')} />
                 <CopyField mono label={t('reviews.settings.qa.shortcode')} value="[igr_preguntas]" />
-                <p className="igr:text-xs igr:text-muted-foreground">
+                <p className="igr:text-caption igr:text-muted-foreground">
                     {t('reviews.settings.qa.published', { count: options.published })}{' '}
                     <Link className="igr:font-medium igr:text-foreground igr:underline" to={`/w/${workspace.id}/resenas?tab=preguntas`}>
                         {t('reviews.settings.qa.link')}
@@ -459,12 +459,12 @@ function GoogleFeedCard({ feed, canEdit }: { feed: GoogleFeedOptions; canEdit: b
                     label={t('reviews.settings.googleFeed.switch')}
                     description={t('reviews.settings.googleFeed.switchHelp')}
                 />
-                <div className="igr:text-[13px]" data-note={note}>
+                <div className="igr:text-support" data-note={note}>
                     <p>
                         {t('reviews.settings.googleFeed.stats', { count: feed.stats.reviews })} · {t('reviews.settings.googleFeed.gtin', { count: feed.stats.products, gtin: feed.stats.with_gtin })}
                     </p>
                     {note !== 'ok' ? (
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
+                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
                             {t(`reviews.settings.googleFeed.notes.${note}`, { min: feed.min_for_stars, count: note === 'fewReviews' ? feed.min_for_stars - feed.stats.reviews : feed.stats.products - feed.stats.with_gtin })}
                         </p>
                     ) : null}
@@ -473,8 +473,8 @@ function GoogleFeedCard({ feed, canEdit }: { feed: GoogleFeedOptions; canEdit: b
                     <>
                         <CopyField mono label={t('reviews.settings.googleFeed.url')} value={feed.url} />
                         <div>
-                            <p className="igr:text-[13px] igr:font-medium">{t('reviews.settings.googleFeed.stepsTitle')}</p>
-                            <ol className="igr:mt-1.5 igr:list-decimal igr:space-y-1 igr:pl-4 igr:text-[13px] igr:text-muted-foreground">
+                            <p className="igr:text-support igr:font-medium">{t('reviews.settings.googleFeed.stepsTitle')}</p>
+                            <ol className="igr:mt-1.5 igr:list-decimal igr:space-y-1 igr:pl-4 igr:text-support igr:text-muted-foreground">
                                 <li>{t('reviews.settings.googleFeed.step1')}</li>
                                 <li>{t('reviews.settings.googleFeed.step2')}</li>
                                 <li>{t('reviews.settings.googleFeed.step3')}</li>
@@ -527,7 +527,7 @@ function WhereCard() {
                 {REVIEW_SHORTCODES.map((s) => (
                     <CopyField key={s.key} mono label={t(`reviews.settings.where.codes.${s.key}`)} value={s.code} />
                 ))}
-                <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.where.block')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('reviews.settings.where.block')}</p>
             </CardContent>
         </Card>
     );

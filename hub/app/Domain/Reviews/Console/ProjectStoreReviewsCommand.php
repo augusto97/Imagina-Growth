@@ -8,6 +8,8 @@ use App\Analytics\Ch;
 use App\Domain\Reviews\Actions\ProjectStoreReview;
 use App\Domain\Reviews\Models\Review;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Console\WorkspaceOption;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
@@ -28,10 +30,11 @@ final class ProjectStoreReviewsCommand extends Command
 
     public function handle(ProjectStoreReview $projector, CurrentWorkspace $current): int
     {
-        foreach (WorkspaceOption::resolve((array) $this->option('workspace')) as $workspace) {
+        // El que falla se queda sin marcar y se intenta en la siguiente vuelta; los demás siguen (0.84.0).
+        KeepGoing::each('reviews.project_store', WorkspaceOption::resolve((array) $this->option('workspace')), function (Workspace $workspace) use ($current, $projector): void {
             $done = 'igr:reviews:projected:'.$workspace->id;
             if ($this->option('pending') && Cache::has($done)) {
-                continue;
+                return;
             }
             $count = $current->run($workspace, function () use ($workspace, $projector): int {
                 $sites = Site::query()->get()->keyBy('ch_id');
@@ -58,7 +61,7 @@ final class ProjectStoreReviewsCommand extends Command
             });
             Cache::forever($done, true);
             $this->line(sprintf('%s: %d reseñas de la tienda proyectadas.', $workspace->name, $count));
-        }
+        }, fn (Workspace $workspace): array => ['workspace' => $workspace->id]);
 
         return self::SUCCESS;
     }

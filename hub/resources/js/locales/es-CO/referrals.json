@@ -259,10 +259,7 @@
             "shareTitle": "Mensaje para compartir",
             "shareDescription": "El texto que se abre en WhatsApp cuando el cliente comparte su enlace.",
             "shareText": "Texto",
-            "shareVariables": "Variables: {regalo}, {negocio}, {enlace} y {codigo}. Debe llevar {enlace} o {codigo}.",
-            "preview": "Así se verá",
             "previewHelp": "Con un enlace de ejemplo. Cada cliente ve el suyo.",
-            "save": "Guardar el programa",
             "saved": "Programa guardado",
             "saveFailed": "No se pudo guardar el programa",
             "readOnly": "Solo quien administra el marketing puede cambiar el programa.",
@@ -272,9 +269,7 @@
             "offer": "La oferta:",
             "insert": "Insertar:",
             "insertVariable": "Insertar {{variable}} en el texto",
-            "shareNeedsLink": "El mensaje debe llevar {enlace} o {codigo}: sin ellos, tu amigo no tiene cómo usar el regalo.",
-            "unsaved": "Tienes cambios sin guardar.",
-            "discard": "Descartar"
+            "shareNeedsLink": "El mensaje debe llevar {enlace} o {codigo}: sin ellos, tu amigo no tiene cómo usar el regalo."
         },
         "storeCoupon": {
             "open": "Crear cupón en la tienda",

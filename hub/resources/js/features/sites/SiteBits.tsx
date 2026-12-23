@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Backfill, SiteStatus } from '@/api/types';
 import { Badge, StatusDot } from '@/components/ui/badge';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { Progress } from '@/components/ui/progress';
 import { formatNumber } from '@/lib/format';
 
@@ -19,7 +20,7 @@ export function SiteStatusBadge({ status }: { status: SiteStatus }) {
 export function BackfillBadge({ backfill }: { backfill: Backfill | null }) {
     const { t } = useTranslation();
     if (!backfill?.status) {
-        return <span className="igr:text-xs igr:text-muted-foreground">{t('sites.backfill.none')}</span>;
+        return <span className="igr:text-support igr:text-muted-foreground">{t('sites.backfill.none')}</span>;
     }
     const variant = backfill.status === 'completed' ? 'success' : backfill.status === 'failed' ? 'destructive' : backfill.status === 'paused' ? 'warning' : 'default';
     return <Badge variant={variant}>{t(`sites.backfill.status.${backfill.status}`)}</Badge>;
@@ -33,9 +34,27 @@ export function BackfillProgress({ backfill, locale }: { backfill: Backfill; loc
     const entries = Object.entries(backfill.entities).sort(
         ([a], [b]) => (ENTITY_ORDER.indexOf(a) === -1 ? 99 : ENTITY_ORDER.indexOf(a)) - (ENTITY_ORDER.indexOf(b) === -1 ? 99 : ENTITY_ORDER.indexOf(b)),
     );
+    if (backfill.status === 'completed') {
+        // Ya terminó: lo que importa es cuánto llegó, no unas barras llenas.
+        return (
+            <FigureStrip label={t('sites.backfill.title')}>
+                {entries.map(([name, e]) => {
+                    const missing = (e.total ?? 0) > (e.sent ?? 0);
+                    return (
+                        <FigureItem
+                            key={name}
+                            label={t(`sites.entities.${name}`, { defaultValue: name })}
+                            value={formatNumber(e.sent ?? 0, locale)}
+                            hint={missing ? t('sites.backfill.of', { total: formatNumber(e.total ?? 0, locale) }) : undefined}
+                        />
+                    );
+                })}
+            </FigureStrip>
+        );
+    }
     return (
         <div className="igr:space-y-3">
-            <div className="igr:flex igr:items-center igr:justify-between igr:text-[13px]">
+            <div className="igr:flex igr:items-center igr:justify-between igr:text-support">
                 <span className="igr:font-medium">{t('sites.backfill.overall')}</span>
                 <span className="igr:tabular-nums igr:text-muted-foreground">{Math.round((backfill.progress ?? 0) * 100)} %</span>
             </div>
@@ -47,7 +66,7 @@ export function BackfillProgress({ backfill, locale }: { backfill: Backfill; loc
                     const active = backfill.phase === name && backfill.status === 'running';
                     return (
                         <li key={name}>
-                            <div className="igr:mb-1 igr:flex igr:items-center igr:justify-between igr:text-xs">
+                            <div className="igr:mb-1 igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-support">
                                 <span className={active ? 'igr:font-medium igr:text-foreground' : 'igr:text-muted-foreground'}>
                                     {t(`sites.entities.${name}`, { defaultValue: name })}
                                     {active ? ` · ${t('sites.backfill.inProgress')}` : ''}

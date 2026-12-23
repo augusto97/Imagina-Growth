@@ -1,11 +1,14 @@
-import { ArrowDownRight, ArrowUpRight, CircleHelp, MessageSquareText, Minus } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, MessageSquareText, Minus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { SaveBar } from '@/components/SaveBar';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import type { PreviewDevice } from '@/components/ui/device-frame';
+import { HelpTip } from '@/components/ui/help-tip';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError } from '@/components/ui/misc';
@@ -13,16 +16,18 @@ import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
-import { Tooltip } from '@/components/ui/tooltip';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDate, formatDateTime, formatRelative } from '@/lib/format';
+import { formatDate, formatDateTime, formatPoints, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { CategoryBars, Legend, LineTrend } from '@/features/analytics/components/charts';
 import { useFormatters } from '@/features/analytics/format';
 import { useChartTheme, type ChartTheme } from '@/features/analytics/theme';
 import { useAudience } from '@/features/onsite/audience';
+import { blockedByError } from '@/lib/staleQuery';
+import { leaveFor } from '@/lib/unsaved';
 import { useReviewSettings, useSaveSurvey, useSurvey, useSurveyReport } from './api';
 import { CATEGORY_ORDER, CHANNELS, parseEmails, surveyCategory, surveyDraft, surveyMoments, surveyProblems, toggleChannel, type SurveyDraft } from './logic';
 import { categoryShares, categoryTone, filterRecent, recentCounts, scoreDelta, scoreText, type CommentFilter } from './overview';
@@ -49,7 +54,7 @@ export function SurveysTab() {
                 <SegmentedControl<SurveyKind>
                     label={t('reviews.surveys.kind')}
                     value={kind}
-                    onChange={setKind}
+                    onChange={(next) => leaveFor(() => setKind(next))}
                     options={(['nps', 'csat'] as const).map((k) => ({ value: k, label: t(`reviews.surveys.kinds.${k}`) }))}
                 />
                 <SegmentedControl<string>
@@ -71,7 +76,7 @@ function Report({ kind, days }: { kind: SurveyKind; days: number }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const report = useSurveyReport(workspace.id, kind, days);
-    if (report.isError) return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
+    if (blockedByError(report)) return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
     if (report.isPending) {
         return (
             <div className="igr:space-y-4" aria-hidden>
@@ -94,6 +99,7 @@ function Report({ kind, days }: { kind: SurveyKind; days: number }) {
     const r = report.data;
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={report} />
             {r.responses > 0 ? <ScoreHero report={r} /> : null}
             {r.responses === 0 ? (
                 <EmptyState
@@ -154,20 +160,18 @@ function ScoreHero({ report: r }: { report: SurveyReport }) {
                 <div className="igr:p-5">
                     <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-medium igr:text-muted-foreground">
                         {t(`reviews.surveys.score.${r.kind}`)}
-                        <Tooltip content={t(`reviews.surveys.scoreHelp.${r.kind}`)}>
-                            <CircleHelp className="igr:size-3.5 igr:cursor-help" aria-label={t(`reviews.surveys.scoreHelp.${r.kind}`)} />
-                        </Tooltip>
+                        <HelpTip content={t(`reviews.surveys.scoreHelp.${r.kind}`)} label={t(`reviews.surveys.score.${r.kind}`)} />
                     </p>
-                    <p className="igr:mt-2 igr:text-[44px] igr:leading-none igr:font-semibold igr:tracking-tight igr:tabular-nums">{text(r.score)}</p>
-                    <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t(`reviews.surveys.scoreHint.${r.kind}`)}</p>
-                    <p className="igr:mt-3 igr:text-xs">
+                    <p className="igr:mt-2 igr:text-hero igr:leading-none igr:font-semibold igr:tracking-tight igr:tabular-nums">{text(r.score)}</p>
+                    <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t(`reviews.surveys.scoreHint.${r.kind}`)}</p>
+                    <p className="igr:mt-3 igr:text-caption">
                         {delta === null ? (
                             <span className="igr:text-muted-foreground">{r.previous && r.previous.responses === 0 ? t('reviews.surveys.noPrevious', { count: r.days }) : '\u00a0'}</span>
                         ) : (
                             <span
                                 className={cn(
                                     'igr:inline-flex igr:items-center igr:gap-1 igr:rounded-full igr:px-2 igr:py-0.5 igr:font-medium',
-                                    delta > 0 ? 'igr:bg-success/12 igr:text-success' : delta < 0 ? 'igr:bg-destructive/10 igr:text-destructive' : 'igr:bg-muted igr:text-muted-foreground',
+                                    delta > 0 ? 'igr:bg-success-soft igr:text-success' : delta < 0 ? 'igr:bg-destructive-soft igr:text-destructive' : 'igr:bg-muted igr:text-muted-foreground',
                                 )}
                             >
                                 {delta > 0 ? (
@@ -202,8 +206,8 @@ function ScoreHero({ report: r }: { report: SurveyReport }) {
                                 <li key={c.category} className="igr:flex igr:items-start igr:gap-2">
                                     <span className="igr:mt-1 igr:size-2.5 igr:shrink-0 igr:rounded-full" style={{ background: categoryColor(theme, c.category) }} aria-hidden />
                                     <span className="igr:min-w-0">
-                                        <span className="igr:block igr:text-[13px] igr:font-medium">{t(`reviews.surveys.categories.${c.category}`)}</span>
-                                        <span className="igr:block igr:text-xs igr:text-muted-foreground igr:tabular-nums">
+                                        <span className="igr:block igr:text-support igr:font-medium">{t(`reviews.surveys.categories.${c.category}`)}</span>
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                                             {fmt.percent(c.share, 0)} · {t('reviews.surveys.people', { count: c.count, n: fmt.number(c.count) })}
                                         </span>
                                     </span>
@@ -211,7 +215,7 @@ function ScoreHero({ report: r }: { report: SurveyReport }) {
                             ))}
                         </ul>
                     </div>
-                    <div className="igr:flex igr:flex-wrap igr:gap-x-8 igr:gap-y-2 igr:border-t igr:pt-3 igr:text-[13px]">
+                    <div className="igr:flex igr:flex-wrap igr:gap-x-8 igr:gap-y-2 igr:border-t igr:pt-3 igr:text-support">
                         <span>
                             <span className="igr:font-semibold igr:tabular-nums">{fmt.number(r.responses)}</span>{' '}
                             <span className="igr:text-muted-foreground">{t('reviews.surveys.responsesLabel', { count: r.responses })}</span>
@@ -219,7 +223,7 @@ function ScoreHero({ report: r }: { report: SurveyReport }) {
                         <span>
                             <span className="igr:font-semibold igr:tabular-nums">{fmt.percent(r.response_rate, 0)}</span>{' '}
                             <span className="igr:text-muted-foreground">{t('reviews.surveys.rateLabel')}</span>
-                            <span className="igr:ml-1 igr:text-xs igr:text-muted-foreground">({t('reviews.surveys.sent', { count: r.sent })})</span>
+                            <span className="igr:ml-1 igr:text-caption igr:text-muted-foreground">({t('reviews.surveys.sent', { count: r.sent })})</span>
                         </span>
                     </div>
                 </div>
@@ -243,7 +247,7 @@ function Comments({ report }: { report: SurveyReport }) {
                     <CardTitle>{t('reviews.surveys.recent')}</CardTitle>
                     <CardDescription>{t('reviews.surveys.recentHelp')}</CardDescription>
                 </div>
-                <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:whitespace-nowrap">
+                <label className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:whitespace-nowrap">
                     <input type="checkbox" className="igr:size-4" checked={onlyComments} onChange={(e) => setOnlyComments(e.target.checked)} />
                     {t('reviews.surveys.onlyComments')}
                 </label>
@@ -260,7 +264,7 @@ function Comments({ report }: { report: SurveyReport }) {
                     ))}
                 </ChipGroup>
                 {rows.length === 0 ? (
-                    <p className="igr:rounded-lg igr:border igr:border-dashed igr:px-4 igr:py-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">{t('reviews.surveys.noComments')}</p>
+                    <p className="igr:rounded-lg igr:border igr:border-dashed igr:px-4 igr:py-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('reviews.surveys.noComments')}</p>
                 ) : (
                     <ul className="igr:divide-y">
                         {rows.map((row) => {
@@ -269,23 +273,23 @@ function Comments({ report }: { report: SurveyReport }) {
                                 <li key={row.id} className="igr:flex igr:gap-3 igr:py-3">
                                     <span
                                         className={cn(
-                                            'igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:text-[15px] igr:font-semibold igr:tabular-nums',
-                                            tone === 'good' ? 'igr:bg-success/12 igr:text-success' : tone === 'bad' ? 'igr:bg-warning/15 igr:text-warning' : 'igr:bg-muted igr:text-muted-foreground',
+                                            'igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:text-heading igr:font-semibold igr:tabular-nums',
+                                            tone === 'good' ? 'igr:bg-success-soft igr:text-success' : tone === 'bad' ? 'igr:bg-warning-soft igr:text-warning' : 'igr:bg-muted igr:text-muted-foreground',
                                         )}
                                         aria-label={t('reviews.surveys.scoreTitle', { score: row.score })}
                                     >
                                         {row.score}
                                     </span>
-                                    <div className="igr:min-w-0 igr:flex-1 igr:text-[13px]">
+                                    <div className="igr:min-w-0 igr:flex-1 igr:text-support">
                                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
                                             <span className="igr:font-medium">{t(`reviews.surveys.category.${row.category}`)}</span>
-                                            <span className="igr:text-xs igr:text-muted-foreground" title={formatDateTime(row.created_at, workspace.locale, workspace.timezone)}>
+                                            <span className="igr:text-caption igr:text-muted-foreground" title={formatDateTime(row.created_at, workspace.locale, workspace.timezone)}>
                                                 {formatRelative(row.created_at, workspace.locale)}
                                             </span>
-                                            {row.order ? <span className="igr:text-xs igr:text-muted-foreground">{t('reviews.card.order', { number: row.order })}</span> : null}
-                                            {row.service ? <span className="igr:text-xs igr:text-muted-foreground">{row.service}</span> : null}
+                                            {row.order ? <span className="igr:text-caption igr:text-muted-foreground">{t('reviews.card.order', { number: row.order })}</span> : null}
+                                            {row.service ? <span className="igr:text-caption igr:text-muted-foreground">{row.service}</span> : null}
                                             {row.contact_id ? (
-                                                <Link className="igr:ml-auto igr:text-xs igr:text-primary igr:hover:underline" to={`/w/${workspace.id}/contactos/${row.contact_id}`}>
+                                                <Link className="igr:ml-auto igr:text-caption igr:text-primary igr:hover:underline" to={`/w/${workspace.id}/contactos/${row.contact_id}`}>
                                                     {t('reviews.card.profile')}
                                                 </Link>
                                             ) : null}
@@ -293,7 +297,7 @@ function Comments({ report }: { report: SurveyReport }) {
                                         {row.comment ? (
                                             <p className="igr:mt-1 igr:whitespace-pre-line igr:leading-relaxed">{row.comment}</p>
                                         ) : (
-                                            <p className="igr:mt-1 igr:text-xs igr:italic igr:text-muted-foreground">{t('reviews.surveys.noComment')}</p>
+                                            <p className="igr:mt-1 igr:text-caption igr:italic igr:text-muted-foreground">{t('reviews.surveys.noComment')}</p>
                                         )}
                                     </div>
                                 </li>
@@ -379,7 +383,7 @@ function Trend({ report }: { report: SurveyReport }) {
     const fmt = useFormatters();
     const color = theme.series[0] ?? '#2a78d6';
     const domain: [number, number] = report.kind === 'nps' ? [-100, 100] : [0, 100];
-    const label = (v: number) => (report.kind === 'nps' ? `${v > 0 ? '+' : ''}${fmt.decimal(v, 0)}` : `${fmt.decimal(v, 0)} %`);
+    const label = (v: number) => (report.kind === 'nps' ? formatPoints(v, workspace.locale, 0) : `${fmt.decimal(v, 0)} %`);
     return (
         <LineTrend
             data={report.trend}
@@ -406,9 +410,14 @@ function Trend({ report }: { report: SurveyReport }) {
 function SurveyForm({ kind }: { kind: SurveyKind }) {
     const { workspace } = useWorkspace();
     const survey = useSurvey(workspace.id, kind);
-    if (survey.isError) return <ErrorState error={survey.error} onRetry={() => void survey.refetch()} />;
+    if (blockedByError(survey)) return <ErrorState error={survey.error} onRetry={() => void survey.refetch()} />;
     if (survey.isPending) return <Skeleton className="igr:h-[32rem]" />;
-    return <SurveyEditor key={survey.data.id} kind={kind} survey={survey.data} />;
+    return (
+        <>
+            <StaleLine query={survey} />
+            <SurveyEditor key={survey.data.id} kind={kind} survey={survey.data} />
+        </>
+    );
 }
 
 function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettings }) {
@@ -425,6 +434,13 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
     const templates = settings.data?.options.templates;
     const audience = useAudience();
     const needsOrders = draft.after === 'completed' || draft.after === 'paid';
+    const initial = surveyDraft(survey);
+    const dirty = JSON.stringify({ ...draft, alert_emails: parseEmails(emails) }) !== JSON.stringify(initial);
+    const discard = () => {
+        setDraft(initial);
+        setEmails(survey.alert_emails.join(', '));
+        setShowErrors(false);
+    };
 
     const submit = () => {
         if (problems.length > 0) {
@@ -434,7 +450,10 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
         save.mutate(
             { ...draft, alert_emails: parseEmails(emails) },
             {
-                onSuccess: () => {
+                onSuccess: (fresh) => {
+                    // Como quedó en el servidor (sin espacios de más): si no, seguiría «sin guardar».
+                    setDraft(surveyDraft(fresh));
+                    setEmails(fresh.alert_emails.join(', '));
                     setShowErrors(false);
                     toast.success(t('reviews.surveys.saved'));
                 },
@@ -442,6 +461,7 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
             },
         );
     };
+    useUnsaved(dirty, submit, { within: ['tab'] });
 
     return (
         <div className="igr:space-y-4">
@@ -485,20 +505,20 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
                             </div>
                         </div>
                         {needsOrders && !audience.store ? (
-                            <p className="igr:text-xs igr:text-warning">{t('reviews.surveys.noOrders')}</p>
+                            <p className="igr:text-caption igr:text-warning">{t('reviews.surveys.noOrders')}</p>
                         ) : needsOrders ? null : (
-                            <p className="igr:text-xs igr:text-muted-foreground">{t(`reviews.surveys.momentHelp.${draft.after === 'appointment' ? 'appointment' : 'lead_won'}`)}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t(`reviews.surveys.momentHelp.${draft.after === 'appointment' ? 'appointment' : 'lead_won'}`)}</p>
                         )}
                         <fieldset>
-                            <legend className="igr:text-[13px] igr:font-medium">{t('reviews.surveys.channels')}</legend>
+                            <legend className="igr:text-support igr:font-medium">{t('reviews.surveys.channels')}</legend>
                             <div className="igr:mt-1.5 igr:space-y-2">
                                 {CHANNELS.map((c) => (
                                     <div key={c} className="igr:space-y-1.5">
-                                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                             <input type="checkbox" className="igr:size-4" checked={draft.channels.includes(c)} onChange={() => set({ channels: toggleChannel(draft.channels, c) })} />
                                             {t(`reviews.channels.${c}`)}
                                             {draft.channels.includes(c) ? (
-                                                <span className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.order', { n: draft.channels.indexOf(c) + 1 })}</span>
+                                                <span className="igr:text-caption igr:text-muted-foreground">{t('reviews.settings.order', { n: draft.channels.indexOf(c) + 1 })}</span>
                                             ) : null}
                                         </label>
                                         {draft.channels.includes(c) ? (
@@ -533,22 +553,21 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
                                 value={draft.alert_threshold}
                                 onChange={(e) => set({ alert_threshold: Number(e.target.value) })}
                             />
-                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('reviews.surveys.thresholdHelp')}</p>
+                            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('reviews.surveys.thresholdHelp')}</p>
                         </div>
                         <div>
                             <Label htmlFor={`sv-e-${kind}`}>{t('reviews.surveys.alertEmails')}</Label>
                             <Input id={`sv-e-${kind}`} className="igr:mt-1.5" value={emails} onChange={(e) => setEmails(e.target.value)} placeholder={t('reviews.surveys.alertEmailsPlaceholder')} />
-                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('reviews.surveys.alertEmailsHelp')}</p>
+                            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('reviews.surveys.alertEmailsHelp')}</p>
                             {showErrors && problems.includes('alertEmails') ? <FieldError message={t('reviews.surveys.problems.alertEmails')} /> : null}
                         </div>
                     </fieldset>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.surveys.noGating')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('reviews.surveys.noGating')}</p>
                     {canEdit ? (
-                        <Button onClick={submit} loading={save.isPending}>
-                            {t('common.save')}
-                        </Button>
+                        // La columna es angosta: como en el celular, bastan los dos botones.
+                        <SaveBar dirty={dirty} saving={save.isPending} onSave={submit} onDiscard={discard} className="igr:[&>button]:flex-1 igr:[&>p]:sr-only" />
                     ) : (
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.readOnly')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('reviews.settings.readOnly')}</p>
                     )}
                 </CardContent>
             </Card>

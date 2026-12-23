@@ -113,7 +113,7 @@ export function LivePreview({
             {problem ? <Callout tone="warning" title={t('onsite.preview.live.invalid')}>{problem}</Callout> : null}
             {failed && html !== null ? <Callout tone="warning">{t('onsite.preview.live.failed')}</Callout> : null}
             <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-2">
-                <p className="igr:min-w-0 igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('onsite.preview.live.note')}</p>
+                <p className="igr:min-w-0 igr:flex-1 igr:text-caption igr:text-muted-foreground">{t('onsite.preview.live.note')}</p>
                 {html !== null && !missing ? (
                     <Button size="sm" variant="ghost" onClick={() => setRound((r) => r + 1)}>
                         <RotateCcw aria-hidden />

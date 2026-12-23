@@ -84,20 +84,28 @@ final class LandingPageController
             if (! LandingToken::spend($page, (string) $token)) {
                 return $this->thanks($request, $workspace, $page); // doble clic o reenvío: ya se recibió
             }
-            // El tope de la página cuenta solo los envíos que pasaron la trampa y el token (0.67.0, B14): los POST vacíos
-            // de un robot ya no la cierran para todos. Una sola red no gasta más que su parte del tope de la página.
-            if ($this->public->limited($request, 'submit-page-net', (int) config('igr-public.forms.landing_per_network_per_hour', 60), 3600, $page->id.':'.ClientIp::key($request))
-                || $this->public->limited($request, 'submit-page', (int) config('igr-capture.limits.submits_per_hour_per_page', 600), 3600, $page->id)) {
-                return $this->busy($request, $workspace, $page, $carry, $old);
-            }
-            $result = $submit->handle($workspace, $page, $request->all(), [
-                'ip' => $request->ip(), 'user_agent' => (string) $request->userAgent(), 'url' => CaptureUrls::page($workspace, $page),
-            ], $carry);
-            if (isset($result['errors'])) {
-                return $this->page($request, $workspace, $page, $carry, $result['errors'], $old, 422);
-            }
+            $saved = false;
+            try {
+                // El tope de la página cuenta solo los envíos que pasaron la trampa y el token (0.67.0, B14): los POST vacíos
+                // de un robot ya no la cierran para todos. Una sola red no gasta más que su parte del tope de la página.
+                if ($this->public->limited($request, 'submit-page-net', (int) config('igr-public.forms.landing_per_network_per_hour', 60), 3600, $page->id.':'.ClientIp::key($request))
+                    || $this->public->limited($request, 'submit-page', (int) config('igr-capture.limits.submits_per_hour_per_page', 600), 3600, $page->id)) {
+                    return $this->busy($request, $workspace, $page, $carry, $old);
+                }
+                $result = $submit->handle($workspace, $page, $request->all(), [
+                    'ip' => $request->ip(), 'user_agent' => (string) $request->userAgent(), 'url' => CaptureUrls::page($workspace, $page),
+                ], $carry);
+                if (isset($result['errors'])) {
+                    return $this->page($request, $workspace, $page, $carry, $result['errors'], $old, 422);
+                }
+                $saved = true;
 
-            return $this->thanks($request, $workspace, $page);
+                return $this->thanks($request, $workspace, $page);
+            } finally {
+                if (! $saved) {
+                    LandingToken::giveBack($page, (string) $token); // no quedó nada guardado: volver a enviar tiene que servir
+                }
+            }
         });
     }
 

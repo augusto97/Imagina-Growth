@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Reconciliation } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { ReconciliationTable } from './ReconciliationTable';
+import { ReconciliationCard } from './ReconciliationTable';
 
 const base = {
     available: true as const,
@@ -14,12 +14,12 @@ const base = {
 function renderTable(rec: Reconciliation) {
     return render(
         <TooltipProvider>
-            <ReconciliationTable reconciliation={rec} currency="COP" locale="es-CO" timezone="America/Bogota" />
+            <ReconciliationCard reconciliation={rec} currency="COP" locale="es-CO" timezone="America/Bogota" />
         </TooltipProvider>,
     );
 }
 
-describe('ReconciliationTable', () => {
+describe('Conciliación con WooCommerce', () => {
     it('muestra que todo coincide al 100 %', () => {
         renderTable({
             ...base,

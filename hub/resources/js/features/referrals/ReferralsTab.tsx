@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -14,6 +15,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDate, formatMoney, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type ReferralFilter, useReferrals, useReviewReferral } from './api';
 import { ApproveHeldButton } from './ApproveHeldButton';
@@ -54,12 +56,12 @@ export function ReferralsTab() {
                     {t('referrals.list.all')}
                 </Chip>
                 <Chip pressed={filter.review} onClick={() => setFilter({ status: '', review: true, page: 1 })} count={n(list.data?.pending_review ?? 0)}>
-                    <ShieldAlert className="igr:size-3.5 igr:text-warning" aria-hidden />
+                    <ShieldAlert className="igr:size-3.5 igr:text-warning-icon" aria-hidden />
                     {t('referrals.list.toReview')}
                 </Chip>
                 {held > 0 || filter.held ? (
                     <Chip pressed={filter.held === true} onClick={() => setFilter({ status: '', review: false, held: true, page: 1 })} count={n(held)}>
-                        <Hourglass className="igr:size-3.5 igr:text-warning" aria-hidden />
+                        <Hourglass className="igr:size-3.5 igr:text-warning-icon" aria-hidden />
                         {t('referrals.held.filter')}
                     </Chip>
                 ) : null}
@@ -75,6 +77,7 @@ export function ReferralsTab() {
                     {t('referrals.held.referralsHelp')}
                 </Callout>
             ) : null}
+            <StaleLine query={list} />
             {list.isPending ? (
                 <Card className="igr:divide-y igr:overflow-hidden">
                     {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -86,7 +89,7 @@ export function ReferralsTab() {
                         </div>
                     ))}
                 </Card>
-            ) : list.isError ? (
+            ) : blockedByError(list) ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.data.data.length === 0 ? (
                 <EmptyState
@@ -110,20 +113,20 @@ export function ReferralsTab() {
                         </THead>
                         <TBody>
                             {list.data.data.map((r) => (
-                                <TR key={r.id} className={needsDecision(r) ? 'igr:bg-warning/5' : undefined}>
+                                <TR key={r.id} className={needsDecision(r) ? 'igr:bg-warning-soft' : undefined}>
                                     <TD className="igr:whitespace-nowrap igr:text-muted-foreground">{formatDate(r.created_at, workspace.locale, workspace.timezone)}</TD>
                                     <TD>
                                         <span className="igr:flex igr:items-center igr:gap-2">
                                             <Person person={r.referrer} sub={<span className="igr:font-mono">{r.code}</span>} />
                                             <ArrowRight className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-label={t('referrals.list.brought')} />
-                                            {r.friend ? <Person person={r.friend} sub={t('referrals.list.friend')} /> : <span className="igr:text-[12px] igr:text-muted-foreground">{t('referrals.list.noFriendYet')}</span>}
+                                            {r.friend ? <Person person={r.friend} sub={t('referrals.list.friend')} /> : <span className="igr:text-caption igr:text-muted-foreground">{t('referrals.list.noFriendYet')}</span>}
                                         </span>
                                     </TD>
                                     <TD>
                                         <ReferralStatusBadge referral={r} />
-                                        {r.rejected_reason ? <span className="igr:mt-1 igr:block igr:text-[11px] igr:text-muted-foreground">{t(`referrals.rejectedReason.${r.rejected_reason}`)}</span> : null}
+                                        {r.rejected_reason ? <span className="igr:mt-1 igr:block igr:text-caption igr:text-muted-foreground">{t(`referrals.rejectedReason.${r.rejected_reason}`)}</span> : null}
                                         {r.status === 'ordered' && r.qualifies_at && !isHeld(r) ? (
-                                            <span className="igr:mt-1 igr:block igr:text-[11px] igr:text-muted-foreground">{t('referrals.list.qualifiesOn', { date: formatDate(r.qualifies_at, workspace.locale, workspace.timezone) })}</span>
+                                            <span className="igr:mt-1 igr:block igr:text-caption igr:text-muted-foreground">{t('referrals.list.qualifiesOn', { date: formatDate(r.qualifies_at, workspace.locale, workspace.timezone) })}</span>
                                         ) : null}
                                     </TD>
                                     <TD>
@@ -133,13 +136,13 @@ export function ReferralsTab() {
                                         {r.order ? (
                                             <>
                                                 <span className="igr:block igr:font-medium">{formatMoney(r.order_amount_ws ?? 0, workspace.currency, workspace.locale)}</span>
-                                                <span className="igr:text-[11px] igr:text-muted-foreground">#{r.order.number}</span>
+                                                <span className="igr:text-caption igr:text-muted-foreground">#{r.order.number}</span>
                                             </>
                                         ) : (
                                             <span className="igr:text-muted-foreground">{r.friend_coupon ? t('referrals.list.couponSent') : '—'}</span>
                                         )}
                                     </TD>
-                                    <TD className="igr:text-xs">
+                                    <TD className="igr:text-caption">
                                         {r.reward?.state === 'done' ? (
                                             <span className="igr:first-letter:uppercase">{r.reward.label}</span>
                                         ) : r.reward?.state === 'failed' ? (
@@ -176,7 +179,7 @@ export function ReferralsTab() {
                 </Card>
             )}
             {list.data && list.data.data.length > 0 ? (
-                <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-xs igr:text-muted-foreground">
+                <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-caption igr:text-muted-foreground">
                     <span>{t('referrals.list.total', { count: list.data.meta.total, n: n(list.data.meta.total) })}</span>
                     {list.data.meta.last_page > 1 ? (
                         <span className="igr:flex igr:items-center igr:gap-2">
@@ -202,7 +205,7 @@ function Person({ person, sub }: { person: PersonRef | null; sub: ReactNode }) {
             <Avatar name={person?.name ?? '?'} seed={person?.id} size="sm" />
             <span className="igr:min-w-0">
                 <span className="igr:block igr:max-w-40 igr:truncate igr:font-medium">{person?.name ?? t('referrals.hiddenPerson')}</span>
-                <span className="igr:block igr:text-[11px] igr:text-muted-foreground">{sub}</span>
+                <span className="igr:block igr:text-caption igr:text-muted-foreground">{sub}</span>
             </span>
         </span>
     );

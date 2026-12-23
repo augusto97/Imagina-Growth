@@ -5,10 +5,12 @@ import { useTranslation } from 'react-i18next';
 import { keys, wsPath } from '@/api/queries';
 import type { SiteDetail } from '@/api/types';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { Checkbox, Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api, isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
@@ -26,9 +28,11 @@ export function SiteActions({ workspaceId, site, canManage, onRemoved }: { works
     const qc = useQueryClient();
     const [dialog, setDialog] = useState<Pending>(null);
     const [diagnostics, setDiagnostics] = useState<unknown>(null);
+    const [noAnswer, setNoAnswer] = useState<string | null>(null);
     const [from, setFrom] = useState('');
     const [restart, setRestart] = useState(false);
     const { workspace } = useWorkspace();
+    const hasStore = site.platform === 'woocommerce';
     const base = `${wsPath(workspaceId)}/sites/${site.id}`;
     const refresh = () => {
         void qc.invalidateQueries({ queryKey: keys.site(workspaceId, site.id) });
@@ -43,12 +47,13 @@ export function SiteActions({ workspaceId, site, canManage, onRemoved }: { works
 
     const runDiagnostics = () => {
         setDiagnostics(null);
+        setNoAnswer(null);
         setDialog('diagnostics');
         command.mutate(
             { command: 'site.diagnostics' },
             {
                 onSuccess: (res) => setDiagnostics(res.data),
-                onError: (e) => setDiagnostics({ error: errorText(e, t('sites.actions.unreachable')) }),
+                onError: (e) => setNoAnswer(errorText(e, t('sites.actions.unreachable'))),
             },
         );
     };
@@ -96,20 +101,22 @@ export function SiteActions({ workspaceId, site, canManage, onRemoved }: { works
                         <History />
                         {t('sites.actions.backfill')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={resync}>
-                        <PackageSearch />
-                        {t('sites.actions.resync')}
-                    </DropdownMenuItem>
+                    {hasStore ? (
+                        <DropdownMenuItem onSelect={resync}>
+                            <PackageSearch />
+                            {t('sites.actions.resync')}
+                        </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setDialog('rotate')}>
                         <RotateCcwKey />
                         {t('sites.actions.rotate')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setDialog('disconnect')} className="igr:text-destructive igr:[&_svg]:text-destructive">
+                    <DropdownMenuItem onSelect={() => setDialog('disconnect')} className="igr:text-destructive igr:[&_svg]:text-destructive-icon">
                         <Unplug />
                         {t('sites.actions.disconnect')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setDialog('remove')} className="igr:text-destructive igr:[&_svg]:text-destructive">
+                    <DropdownMenuItem onSelect={() => setDialog('remove')} className="igr:text-destructive igr:[&_svg]:text-destructive-icon">
                         <Trash2 />
                         {t('sites.actions.remove')}
                     </DropdownMenuItem>
@@ -122,10 +129,24 @@ export function SiteActions({ workspaceId, site, canManage, onRemoved }: { works
                         <DialogTitle>{t('sites.actions.diagnosticsTitle', { host: site.host })}</DialogTitle>
                         <DialogDescription>{t('sites.actions.diagnosticsDescription')}</DialogDescription>
                     </DialogHeader>
-                    {diagnostics === null ? (
-                        <p className="igr:text-[13px] igr:text-muted-foreground" aria-busy={command.isPending}>
-                            {t('common.loading')}
-                        </p>
+                    {noAnswer !== null ? (
+                        <Callout
+                            tone="danger"
+                            title={t('sites.actions.noAnswer')}
+                            action={
+                                <Button variant="outline" size="sm" onClick={runDiagnostics}>
+                                    {t('common.retry')}
+                                </Button>
+                            }
+                        >
+                            {noAnswer}
+                        </Callout>
+                    ) : diagnostics === null ? (
+                        <div aria-busy className="igr:space-y-3">
+                            <span className="igr:sr-only">{t('common.loading')}</span>
+                            <Skeleton className="igr:h-16" />
+                            <Skeleton className="igr:h-40" />
+                        </div>
                     ) : (
                         <DiagnosticsSummary data={diagnostics} locale={workspace.locale} />
                     )}
@@ -140,18 +161,16 @@ export function SiteActions({ workspaceId, site, canManage, onRemoved }: { works
                             <DialogDescription>{t('sites.actions.backfillDescription')}</DialogDescription>
                         </DialogHeader>
                         <div className="igr:space-y-3">
-                            <div className="igr:space-y-1.5">
-                                <Label htmlFor="bf-from">{t('sites.actions.backfillFrom')}</Label>
-                                <Input id="bf-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('sites.actions.backfillFromHelp')}</p>
-                            </div>
-                            <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
-                                <input type="checkbox" checked={restart} onChange={(e) => setRestart(e.target.checked)} className="igr:size-4 igr:accent-primary" />
+                            <Field label={t('sites.actions.backfillFrom')} hint={t('sites.actions.backfillFromHelp')}>
+                                {(field) => <Input {...field} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}
+                            </Field>
+                            <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
+                                <Checkbox checked={restart} onChange={(e) => setRestart(e.target.checked)} />
                                 {t('sites.actions.backfillRestart')}
                             </label>
                         </div>
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => setDialog(null)}>
+                            <Button type="button" variant="ghost" onClick={() => setDialog(null)}>
                                 {t('common.cancel')}
                             </Button>
                             <Button type="submit" loading={command.isPending}>
@@ -169,7 +188,7 @@ export function SiteActions({ workspaceId, site, canManage, onRemoved }: { works
                         <DialogDescription>{t('sites.actions.rotateDescription')}</DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setDialog(null)}>
+                        <Button variant="ghost" onClick={() => setDialog(null)}>
                             {t('common.cancel')}
                         </Button>
                         <Button
@@ -191,7 +210,7 @@ export function SiteActions({ workspaceId, site, canManage, onRemoved }: { works
                 </DialogContent>
             </Dialog>
 
-            <RemoveSiteDialog workspaceId={workspaceId} site={site} onRemoved={onRemoved} open={dialog === 'remove'} onOpenChange={(o) => setDialog(o ? 'remove' : null)} />
+            <RemoveSiteDialog workspaceId={workspaceId} site={site} onRemoved={onRemoved} locale={workspace.locale} open={dialog === 'remove'} onOpenChange={(o) => setDialog(o ? 'remove' : null)} />
 
             <Dialog open={dialog === 'disconnect'} onOpenChange={(o) => setDialog(o ? 'disconnect' : null)}>
                 <DialogContent>
@@ -200,7 +219,7 @@ export function SiteActions({ workspaceId, site, canManage, onRemoved }: { works
                         <DialogDescription>{t('sites.actions.disconnectDescription')}</DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setDialog(null)}>
+                        <Button variant="ghost" onClick={() => setDialog(null)}>
                             {t('common.cancel')}
                         </Button>
                         <Button

@@ -46,6 +46,17 @@
             "revoke": "Puedes desconectarlo cuando quieras en API e integraciones, y deja de servir si sales del equipo.",
             "cancel": "Cancelar",
             "submit": "Aprobar y volver"
+        },
+        "same": {
+            "question": "¿Es una de estas con otra dirección?",
+            "manualQuestion": "¿Es una web que ya tenías aquí?",
+            "help": "Si cambiaste de dominio, elígela: sigue con toda su historia y tus ventas no se cuentan dos veces.",
+            "orders_one": "{{n}} pedido",
+            "orders_other": "{{n}} pedidos",
+            "removed": "Lo quitaste",
+            "new": "No, es otro sitio",
+            "newHelp": "Se conecta aparte y se importa su historia.",
+            "pick": "Responde la pregunta para seguir"
         }
     }
 }

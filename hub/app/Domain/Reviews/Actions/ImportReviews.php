@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Reviews\Actions;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\CsvReader;
 use App\Domain\Reviews\Contracts\ReviewClassifier;
 use App\Domain\Reviews\Models\Review;
+use App\Domain\Reviews\Support\EarlierImport;
 use App\Domain\Reviews\Support\PublicReviewCache;
+use App\Domain\Reviews\Support\ReviewDate;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\BlindIndex;
@@ -15,7 +18,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use SplFileObject;
 use Throwable;
 
 /**
@@ -25,10 +27,14 @@ use Throwable;
  *   (`product_id`, `sku` o `product_handle`), `rating`, `title`, `body`,
  *   `reviewer_name`, `reviewer_email`, `review_date`, `picture_urls`, `reply` y,
  *   de Judge.me, `curated` (ok → publicada, spam → rechazada, otro → pendiente).
+ * - El archivo se lee como el de los contactos (`CsvReader`, 0.84.0): el Excel de la región separa con punto y coma, guarda
+ *   las tildes en otra codificación y escribe el día antes del mes (`ReviewDate`). Una fecha que no se entiende no se
+ *   cambia por la de hoy: esa fila no entra y se dice cuál es.
  * - El correo solo sirve para unir la reseña con el contacto (índice ciego) y
  *   marcarla de comprador verificado si compró ese producto; no se guarda.
  * - No duplica: `import_key` es una huella del sitio, el producto, el autor, la
- *   fecha y el texto. Volver a importar el mismo archivo no crea nada.
+ *   fecha (si la trae) y el texto. Volver a importar el mismo archivo no crea nada, y
+ *   corrige las que una versión anterior guardó con la fecha o las tildes dañadas.
  * - No pasa por WooCommerce ni da puntos: son reseñas del pasado.
  */
 final class ImportReviews
@@ -39,13 +45,13 @@ final class ImportReviews
         'product_id' => ['product_id', 'producto', 'producto_id', 'id_producto'],
         'sku' => ['sku', 'product_sku', 'referencia'],
         'handle' => ['product_handle', 'handle', 'slug'],
-        'rating' => ['rating', 'calificacion', 'calificación', 'estrellas', 'stars'],
-        'title' => ['title', 'titulo', 'título'],
-        'body' => ['body', 'comentario', 'review', 'texto', 'content'],
-        'author' => ['reviewer_name', 'author', 'autor', 'nombre', 'name'],
+        'rating' => ['rating', 'calificacion', 'puntuacion', 'estrellas', 'stars'],
+        'title' => ['title', 'titulo'],
+        'body' => ['body', 'comentario', 'review', 'resena', 'opinion', 'texto', 'content'],
+        'author' => ['reviewer_name', 'author', 'autor', 'nombre', 'cliente', 'name'],
         'email' => ['reviewer_email', 'email', 'correo'],
-        'date' => ['review_date', 'date', 'fecha', 'created_at'],
-        'photos' => ['picture_urls', 'photos', 'fotos', 'images', 'imagenes', 'imágenes'],
+        'date' => ['review_date', 'date', 'fecha', 'fecha_de_la_resena', 'created_at'],
+        'photos' => ['picture_urls', 'photos', 'fotos', 'images', 'imagenes'],
         'reply' => ['reply', 'respuesta'],
         'curated' => ['curated', 'estado', 'status'],
         'verified' => ['verified', 'verificada', 'verified_buyer'],
@@ -54,50 +60,47 @@ final class ImportReviews
     public function __construct(private readonly ReviewClassifier $classifier) {}
 
     /**
-     * @return array{rows: int, created: int, duplicates: int, errors: list<array{row: int, message: string}>}
+     * @return array{rows: int, created: int, fixed: int, duplicates: int, errors: list<array{row: int, message: string}>}
      */
     public function handle(Workspace $workspace, Site $site, string $path, string $format): array
     {
-        $file = new SplFileObject($path);
-        $file->setFlags(SplFileObject::READ_CSV | SplFileObject::SKIP_EMPTY | SplFileObject::READ_AHEAD | SplFileObject::DROP_NEW_LINE);
-        $first = strtok((string) file_get_contents($path, false, null, 0, 4096), "\n") ?: '';
-        $file->setCsvControl(substr_count($first, ';') > substr_count($first, ',') ? ';' : ',');
+        $csv = CsvReader::read((string) file_get_contents($path));
+        $out = ['rows' => 0, 'created' => 0, 'fixed' => 0, 'duplicates' => 0, 'errors' => []];
+        $map = $this->header($csv['headers']);
+        if (! isset($map['rating'])) {
+            $out['errors'][] = ['row' => 1, 'message' => __('Falta la columna de la calificación (rating).')];
 
-        $map = null;
-        $out = ['rows' => 0, 'created' => 0, 'duplicates' => 0, 'errors' => []];
-        foreach ($file as $i => $row) {
-            if (! is_array($row) || $row === [null]) {
+            return $out;
+        }
+        $rows = [];
+        foreach ($csv['rows'] as $line => $row) {
+            if (implode('', $row) === '') {
                 continue;
             }
-            if ($map === null) {
-                $map = $this->header($row);
-                if (! isset($map['rating'])) {
-                    $out['errors'][] = ['row' => 1, 'message' => __('Falta la columna de la calificación (rating).')];
-
-                    return $out;
-                }
-
-                continue;
-            }
-            if (++$out['rows'] > self::MAX_ROWS) {
-                $out['errors'][] = ['row' => (int) $i + 1, 'message' => __('Máximo :n filas por archivo.', ['n' => self::MAX_ROWS])];
+            if (count($rows) >= self::MAX_ROWS) {
+                $out['errors'][] = ['row' => $line, 'message' => __('Máximo :n filas por archivo.', ['n' => self::MAX_ROWS])];
                 break;
             }
+            $rows[$line] = $row;
+        }
+        $monthFirst = isset($map['date']) && ReviewDate::monthFirst(array_map(fn (array $row): string => $row[$map['date']] ?? '', $rows));
+        $again = Review::query()->where('site_id', $site->id)->where('source', 'import')->exists();
+        foreach ($rows as $line => $row) {
+            $out['rows']++;
             try {
-                $result = $this->row($workspace, $site, $map, $row, $format);
-                if ($result === 'created') {
-                    $out['created']++;
-                } elseif ($result === 'duplicate') {
-                    $out['duplicates']++;
-                } else {
-                    $out['errors'][] = ['row' => (int) $i + 1, 'message' => $result];
-                }
+                $result = $this->row($workspace, $site, $map, $row, $format, $monthFirst, $again);
+                match ($result) {
+                    'created' => $out['created']++,
+                    'fixed' => $out['fixed']++,
+                    'duplicate' => $out['duplicates']++,
+                    default => $out['errors'][] = ['row' => $line, 'message' => $result],
+                };
             } catch (Throwable $e) {
                 report($e);
-                $out['errors'][] = ['row' => (int) $i + 1, 'message' => __('No se pudo importar esta fila.')];
+                $out['errors'][] = ['row' => $line, 'message' => __('No se pudo importar esta fila.')];
             }
         }
-        if ($out['created'] > 0) {
+        if ($out['created'] + $out['fixed'] > 0) {
             PublicReviewCache::bump($site->id);
         }
         $out['errors'] = array_slice($out['errors'], 0, 100);
@@ -106,17 +109,17 @@ final class ImportReviews
     }
 
     /**
-     * @param  array<int, string|null>  $row
+     * @param  list<string>  $row
      * @return array<string, int>
      */
     private function header(array $row): array
     {
         $map = [];
         foreach ($row as $index => $name) {
-            $key = Str::lower(trim((string) preg_replace('/^\xEF\xBB\xBF/', '', (string) $name)));
+            $key = (string) preg_replace('/[\s_\-]+/', '_', Str::lower(Str::ascii(trim($name))));
             foreach (self::ALIASES as $field => $aliases) {
                 if (! isset($map[$field]) && in_array($key, $aliases, true)) {
-                    $map[$field] = (int) $index;
+                    $map[$field] = $index;
                 }
             }
         }
@@ -126,12 +129,13 @@ final class ImportReviews
 
     /**
      * @param  array<string, int>  $map
-     * @param  array<int, string|null>  $row
-     * @return 'created'|'duplicate'|string mensaje de error
+     * @param  list<string>  $row
+     * @param  bool  $again  si el sitio ya tenía reseñas importadas
+     * @return 'created'|'fixed'|'duplicate'|string mensaje de error
      */
-    private function row(Workspace $workspace, Site $site, array $map, array $row, string $format): string
+    private function row(Workspace $workspace, Site $site, array $map, array $row, string $format, bool $monthFirst, bool $again): string
     {
-        $get = fn (string $field): string => isset($map[$field]) ? trim((string) ($row[$map[$field]] ?? '')) : '';
+        $get = fn (string $field): string => isset($map[$field]) ? trim($row[$map[$field]] ?? '') : '';
         $rating = (int) round((float) str_replace(',', '.', $get('rating')));
         if ($rating < 1 || $rating > 5) {
             return __('Calificación inválida (debe ser de 1 a 5).');
@@ -140,13 +144,27 @@ final class ImportReviews
         if ($product === false) {
             return __('No encontramos el producto en el catálogo del sitio.');
         }
+        $written = $get('date');
+        $timezone = $site->timezone ?: ($workspace->timezone ?: 'America/Bogota');
+        $when = $written !== '' ? ReviewDate::parse($written, $timezone, $monthFirst) : null;
+        if ($written !== '' && $when === null) {
+            return __('No entendimos la fecha «:date». Escríbela así: 31/12/2025.', ['date' => mb_substr($written, 0, 40)]);
+        }
+        if ($when !== null && $when['at']->subHours(12)->isFuture()) {
+            return __('La fecha «:date» todavía no llega. Corrígela en el archivo.', ['date' => mb_substr($written, 0, 40)]);
+        }
         $body = mb_substr($get('body'), 0, 5000);
         $title = mb_substr($get('title'), 0, 200);
         $author = mb_substr($get('author'), 0, 120);
-        $date = $this->date($get('date')) ?? CarbonImmutable::now();
-        $key = hash('sha256', implode('|', [$site->id, $product['external'] ?? '', Str::lower($author), $date->toDateString(), $rating, md5($body)]));
+        $reply = mb_substr($get('reply'), 0, 3000);
+        $date = $when === null ? CarbonImmutable::now() : $when['at']->min(CarbonImmutable::now());
+        $key = hash('sha256', implode('|', ['0.84', $site->id, $product['external'] ?? '', Str::lower($author), $when['day'] ?? '', $rating, md5($body)]));
         if (Review::query()->where('import_key', $key)->exists()) {
             return 'duplicate';
+        }
+        $before = $again ? EarlierImport::find($site, $product['external'] ?? null, $rating, $body, $author, $written) : null;
+        if ($before !== null) {
+            return EarlierImport::repair($before, $key, $when === null ? null : $date, ['title' => $title, 'body' => $body, 'author_name' => $author, 'owner_reply' => $reply]) ? 'fixed' : 'duplicate';
         }
 
         $contactId = null;
@@ -173,7 +191,6 @@ final class ImportReviews
                 $photos[] = ['url' => $url, 'type' => 'image'];
             }
         }
-        $reply = mb_substr($get('reply'), 0, 3000);
 
         try {
             $review = new Review;
@@ -223,20 +240,6 @@ final class ImportReviews
         }
 
         return $row === null ? false : ['internal' => (string) $row->id, 'external' => (string) $row->external_id];
-    }
-
-    private function date(string $value): ?CarbonImmutable
-    {
-        if ($value === '') {
-            return null;
-        }
-        try {
-            $date = CarbonImmutable::parse($value)->utc();
-
-            return $date->isFuture() ? null : $date;
-        } catch (Throwable) {
-            return null;
-        }
     }
 
     /** «Ana María Rodríguez» → «Ana R.» (lo que se publica). */

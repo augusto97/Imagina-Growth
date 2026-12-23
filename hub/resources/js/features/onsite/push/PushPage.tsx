@@ -1,21 +1,25 @@
-import { ArrowRight, BellRing, Clock, Cookie, Gauge, MousePointerClick, Send, ShieldCheck, ShoppingBag, Smartphone, Workflow, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BellRing, Clock, Cookie, Gauge, ShieldCheck, ShoppingBag, Smartphone, Workflow, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { SaveBar } from '@/components/SaveBar';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardHeading, CardTitle } from '@/components/ui/card';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { LockedState } from '@/components/ui/locked-state';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
-import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Switch } from '@/components/ui/switch';
 import { errorMessage } from '@/features/contacts/errors';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { usePushOverview, useSavePushSettings } from './api';
 import { CountedField } from './PushFields';
@@ -56,16 +60,13 @@ export function PushPage() {
     return (
         <>
             <PageHeader title={t('webPush.title')} description={t('webPush.description')} />
-            {overview.isError ? (
+            <StaleLine query={overview} />
+            {blockedByError(overview) ? (
                 <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
             ) : overview.isPending ? (
                 <div className="igr:space-y-5" aria-busy="true">
-                    <StatGrid>
-                        {[0, 1, 2, 3].map((i) => (
-                            <StatCardSkeleton key={i} />
-                        ))}
-                    </StatGrid>
-                    <div className="igr:grid igr:gap-5 igr:lg:grid-cols-2">
+                    <Skeleton className="igr:h-24 igr:rounded-xl" />
+                    <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
                         <Skeleton className="igr:h-96 igr:rounded-xl" />
                         <Skeleton className="igr:h-96 igr:rounded-xl" />
                     </div>
@@ -88,13 +89,13 @@ function PushContent({ data }: { data: PushOverview }) {
     const plugin = pluginOf(data.plugin);
 
     return (
-        <div className="igr:space-y-5">
+        <div className="igr:space-y-4">
             <RateLimitNotice at={stats.rate_limited_at} />
             {plugin.old_sites.length > 0 ? <OldPluginNotice version={plugin.min} sites={plugin.old_sites} /> : null}
             <Stats stats={stats} />
             {/* La respuesta de guardar reemplaza los datos: el formulario vuelve a partir de lo que quedó en el hub. */}
             <SettingsForm key={JSON.stringify(saved)} saved={saved} limits={limits} />
-            <div className="igr:grid igr:items-start igr:gap-5 igr:lg:grid-cols-2">
+            <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-2">
                 <Notes limits={limits} />
                 <WhereUsed />
             </div>
@@ -177,44 +178,38 @@ function Stats({ stats }: { stats: PushStats }) {
         );
     }
     return (
-        <section aria-labelledby="push-stats" className="igr:space-y-2">
-            <h2 id="push-stats" className="igr:text-caption igr:font-medium igr:text-muted-foreground">
-                {t('webPush.stats.title', { days: stats.days })}
-            </h2>
-            <StatGrid>
-                <StatCard
+        <Card className="igr:overflow-hidden">
+            <CardHeading title={t('webPush.stats.title', { days: stats.days })} />
+            <FigureStrip bleed label={t('webPush.stats.title', { days: stats.days })}>
+                <FigureItem
+                    size="lg"
                     label={t('webPush.stats.active')}
                     value={n(stats.active)}
                     hint={t('webPush.stats.activeHint', { count: newTotal(stats) })}
                     help={t('webPush.stats.activeHelp', { cart: n(stats.new.cart), watch: n(stats.new.watch) })}
-                    icon={BellRing}
-                    tone="sky"
                 />
-                <StatCard
+                <FigureItem
+                    size="lg"
                     label={t('webPush.stats.sent')}
                     value={n(stats.sent)}
                     hint={t('webPush.stats.sentHint', { unsubscribed: n(stats.unsubscribed), expired: n(stats.expired) })}
                     help={t('webPush.stats.sentHelp')}
-                    icon={Send}
-                    tone="violet"
                 />
-                <StatCard
+                <FigureItem
+                    size="lg"
                     label={t('webPush.stats.clicked')}
                     value={n(stats.clicked)}
-                    hint={rate === null ? t('webPush.stats.noRate') : t('webPush.stats.clickedHint', { rate: formatPercent(rate, workspace.locale, 1) })}
-                    icon={MousePointerClick}
-                    tone="emerald"
+                    hint={rate === null ? undefined : t('webPush.stats.clickedHint', { rate: formatPercent(rate, workspace.locale, 1) })}
                 />
-                <StatCard
+                <FigureItem
+                    size="lg"
                     label={t('webPush.stats.sales')}
                     value={formatMoney(stats.sales.amount, stats.sales.currency, workspace.locale)}
                     hint={t('webPush.stats.salesHint', { count: stats.sales.count })}
                     help={t('webPush.stats.salesHelp')}
-                    icon={ShoppingBag}
-                    tone="amber"
                 />
-            </StatGrid>
-        </section>
+            </FigureStrip>
+        </Card>
     );
 }
 
@@ -247,9 +242,10 @@ function SettingsForm({ saved, limits }: { saved: PushSettings; limits: PushLimi
                 toast.error(errorMessage(error, t));
             },
         });
+    useUnsaved(canManage && dirty, blocked ? undefined : submit);
 
     return (
-        <div className="igr:grid igr:items-start igr:gap-5 igr:lg:grid-cols-2">
+        <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-2">
             <Card>
                 <CardHeader>
                     <CardTitle>{t('webPush.settings.title')}</CardTitle>
@@ -315,14 +311,21 @@ function SettingsForm({ saved, limits }: { saved: PushSettings; limits: PushLimi
                             ))}
                         </div>
                     </fieldset>
-                    {canManage ? (
-                        <Button onClick={submit} disabled={!dirty || blocked} loading={save.isPending}>
-                            {t('common.save')}
-                        </Button>
-                    ) : (
-                        <p className="igr:text-caption igr:text-muted-foreground">{t('webPush.settings.readOnly')}</p>
-                    )}
+                    {canManage ? null : <p className="igr:text-caption igr:text-muted-foreground">{t('webPush.settings.readOnly')}</p>}
                 </CardContent>
+                {canManage ? (
+                    <SaveBar
+                        dirty={dirty}
+                        saving={save.isPending}
+                        onSave={submit}
+                        onDiscard={() => {
+                            setDraft(saved);
+                            setServerErrors({});
+                        }}
+                        disabled={blocked}
+                        className="igr:mx-3 igr:mt-0 igr:mb-3"
+                    />
+                ) : null}
             </Card>
             <PreviewCard draft={draft} />
         </div>
@@ -359,7 +362,7 @@ function PreviewCard({ draft }: { draft: PushSettings }) {
                     </div>
                 )}
                 <div className="igr:space-y-2">
-                    <h4 className="igr:text-support igr:font-medium">{t('webPush.preview.notification')}</h4>
+                    <h3 className="igr:text-support igr:font-medium">{t('webPush.preview.notification')}</h3>
                     <p className="igr:text-caption igr:text-muted-foreground">{t('webPush.preview.notificationHelp')}</p>
                     <NotificationPreviewPanel title={t('webPush.sample.cartTitle')} body={t('webPush.sample.cartBody', { business: '{{ tienda.nombre }}' })} />
                 </div>

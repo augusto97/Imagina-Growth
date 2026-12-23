@@ -197,12 +197,18 @@ it('«Escribir reseña» frena a los robots y el abuso sin decirles nada', funct
     // Sin nombre: el error en el formulario.
     $this->post("/r/escribir/{$this->key}?p=88", ['t' => $old(), 'rating' => 5])->assertStatus(422);
 
-    RateLimiter::clear('igr-review-open:'.ClientIp::key('127.0.0.1'));
+    RateLimiter::clear('igr-review-open:'.$this->site->id.':'.ClientIp::key('127.0.0.1'));
+    // 0.84.0: con el wifi del local opinan muchas personas desde la misma red, y el tope de un negocio no le quita el suyo a otro.
+    expect(OpenReviewController::PER_HOUR)->toBe(30);
     for ($i = 0; $i < OpenReviewController::PER_HOUR; $i++) {
+        $this->travel(4)->seconds();   // la ruta deja pasar 20 por minuto
         $this->post("/r/escribir/{$this->key}?p=88", $base + ['t' => $old(), 'author_name' => 'Persona '.$i])->assertRedirect();
     }
     $this->post("/r/escribir/{$this->key}?p=88", $base + ['t' => $old()])->assertStatus(429)->assertSee('Inténtalo más tarde');
     expect($this->reviewsInWs(fn () => Review::query()->where('status', 'pending')->count()))->toBe(OpenReviewController::PER_HOUR);
+
+    [$other] = $this->connectedSite($this->workspaceFor($this->owner, 'Otro negocio'), 'otro-negocio.co');
+    $this->post("/r/escribir/{$other->public_key}", $base + ['t' => OpenReviewController::stamp($other, time() - 10)])->assertRedirect();
 });
 
 it('«Escribir reseña» no abre con el botón apagado, un producto que no es de la tienda o una clave que no existe', function () {

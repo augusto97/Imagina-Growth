@@ -42,7 +42,7 @@ export function ExplainerTab({ data }: { data: LoyaltyOverview }) {
         <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_22rem]">
             <div className="igr:min-w-0 igr:space-y-3">
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                    <h2 className="igr:text-[13px] igr:font-semibold">{t('loyalty.explainer.previewTitle')}</h2>
+                    <h2 className="igr:text-support igr:font-semibold">{t('loyalty.explainer.previewTitle')}</h2>
                     <SegmentedControl
                         size="sm"
                         iconOnly
@@ -60,12 +60,12 @@ export function ExplainerTab({ data }: { data: LoyaltyOverview }) {
                         <div className={device === 'mobile' ? 'igr:space-y-4 igr:p-4' : 'igr:mx-auto igr:max-w-2xl igr:space-y-4 igr:px-8 igr:py-8'}>
                             <div>
                                 <h3 className={device === 'mobile' ? 'igr:text-[20px] igr:font-bold igr:leading-tight' : 'igr:text-[26px] igr:font-bold igr:leading-tight'}>{e.title}</h3>
-                                <p className="igr:mt-2 igr:text-[14px] igr:text-[#374151]">{e.intro}</p>
+                                <p className="igr:mt-2 igr:text-body igr:text-[#374151]">{e.intro}</p>
                                 <p className="igr:mt-3 igr:flex igr:flex-wrap igr:gap-2">
-                                    <span className="igr:rounded-lg igr:px-4 igr:py-2 igr:text-[13px] igr:font-semibold" style={{ background: color, color: ink }}>
+                                    <span className="igr:rounded-lg igr:px-4 igr:py-2 igr:text-support igr:font-semibold" style={{ background: color, color: ink }}>
                                         {t('loyalty.explainer.create')}
                                     </span>
-                                    <span className="igr:rounded-lg igr:border igr:px-4 igr:py-2 igr:text-[13px] igr:font-semibold" style={{ borderColor: color, color }}>
+                                    <span className="igr:rounded-lg igr:border igr:px-4 igr:py-2 igr:text-support igr:font-semibold" style={{ borderColor: color, color }}>
                                         {t('loyalty.explainer.login')}
                                     </span>
                                 </p>
@@ -73,7 +73,7 @@ export function ExplainerTab({ data }: { data: LoyaltyOverview }) {
                             {sections.map((s) => (
                                 <section key={s.key} className="igr:rounded-xl igr:border igr:border-[#e5e7eb] igr:p-4">
                                     <h4 className="igr:text-[15px] igr:font-semibold">{s.title}</h4>
-                                    <ul className="igr:mt-1.5 igr:list-disc igr:space-y-1 igr:pl-5 igr:text-[13px] igr:text-[#374151]">
+                                    <ul className="igr:mt-1.5 igr:list-disc igr:space-y-1 igr:pl-5 igr:text-support igr:text-[#374151]">
                                         {s.items.map((item, i) => (
                                             <li key={i}>{item}</li>
                                         ))}

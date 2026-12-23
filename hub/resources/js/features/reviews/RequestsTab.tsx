@@ -2,6 +2,7 @@ import { CalendarClock, CheckCircle2, Mail, MessageCircle, MessageSquareText, Se
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Chip, ChipGroup } from '@/components/ui/chip';
@@ -12,6 +13,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { useFormatters } from '@/features/analytics/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useReviewRequests, useReviewSummary } from './api';
 import { Pager } from './ReviewsPage';
 import type { Channel, RequestStatus } from './types';
@@ -24,7 +26,7 @@ const CHANNEL_ICON: Record<Channel, typeof Mail> = { whatsapp: MessageCircle, em
  * omitieron en el periodo; debajo, cada solicitud con su canal y sus fechas, filtrada por estado con un clic.
  */
 export function RequestsTab({ onSettings }: { onSettings?: () => void }) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
     const fmt = useFormatters();
     const [status, setStatus] = useState<RequestStatus | ''>('');
@@ -37,10 +39,12 @@ export function RequestsTab({ onSettings }: { onSettings?: () => void }) {
         setPage(1);
     };
     const r = summary.data?.requests;
+    // Sin ninguna solicitud todavía, cuatro ceros y los filtros no dicen nada: basta con cómo empezar (0.84.0).
+    const never = status === '' && !list.isPlaceholderData && list.data?.data.length === 0;
 
     return (
         <div className="igr:space-y-4">
-            {summary.isPending ? (
+            {never ? null : summary.isPending || list.isPending ? (
                 <StatGrid>
                     {[0, 1, 2, 3].map((i) => (
                         <StatCardSkeleton key={i} />
@@ -48,33 +52,35 @@ export function RequestsTab({ onSettings }: { onSettings?: () => void }) {
                 </StatGrid>
             ) : r ? (
                 <StatGrid>
-                    <StatCard label={t('reviews.requests.kpi.scheduled')} value={fmt.number(r.scheduled)} hint={t('reviews.requests.kpi.scheduledHint')} icon={CalendarClock} tone="sky" />
-                    <StatCard label={t('reviews.requests.kpi.sent')} value={fmt.number(r.sent)} hint={t('reviews.requests.kpi.inDays', { count: r.days })} icon={Send} tone="violet" />
+                    <StatCard label={t('reviews.requests.kpi.scheduled')} value={fmt.number(r.scheduled)} hint={t('reviews.requests.kpi.scheduledHint')} icon={CalendarClock} />
+                    <StatCard label={t('reviews.requests.kpi.sent')} value={fmt.number(r.sent)} hint={t('reviews.requests.kpi.inDays', { count: r.days })} icon={Send} />
                     <StatCard
                         label={t('reviews.summary.completion')}
                         value={fmt.percent(r.completion_rate, 0)}
                         hint={r.sent > 0 ? t('reviews.requests.kpi.completedOf', { count: r.completed, sent: fmt.number(r.sent) }) : t('reviews.hero.noRequests')}
                         help={t('reviews.summary.completionHelp')}
                         icon={CheckCircle2}
-                        tone="emerald"
                     />
-                    <StatCard label={t('reviews.requests.kpi.skipped')} value={fmt.number(r.skipped)} hint={t('reviews.requests.kpi.skippedHint')} icon={SkipForward} tone="amber" />
+                    <StatCard label={t('reviews.requests.kpi.skipped')} value={fmt.number(r.skipped)} hint={t('reviews.requests.kpi.skippedHint')} icon={SkipForward} />
                 </StatGrid>
             ) : null}
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-x-4 igr:gap-y-2">
-                <ChipGroup label={t('reviews.requests.status')} scroll className="igr:min-w-0">
-                    <Chip pressed={status === ''} onClick={() => pick('')}>
-                        {t('reviews.requests.any')}
-                    </Chip>
-                    {STATUSES.map((s) => (
-                        <Chip key={s} pressed={status === s} onClick={() => pick(status === s ? '' : s)}>
-                            {t(`reviews.requests.statuses.${s}`)}
+            {never ? null : (
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-x-4 igr:gap-y-2">
+                    <ChipGroup label={t('reviews.requests.status')} scroll className="igr:min-w-0">
+                        <Chip pressed={status === ''} onClick={() => pick('')}>
+                            {t('reviews.requests.any')}
                         </Chip>
-                    ))}
-                </ChipGroup>
-                <p className="igr:max-w-xl igr:text-xs igr:text-muted-foreground">{t('reviews.requests.hint')}</p>
-            </div>
-            {list.isError ? (
+                        {STATUSES.map((s) => (
+                            <Chip key={s} pressed={status === s} onClick={() => pick(status === s ? '' : s)}>
+                                {t(`reviews.requests.statuses.${s}`)}
+                            </Chip>
+                        ))}
+                    </ChipGroup>
+                    <p className="igr:max-w-xl igr:text-caption igr:text-muted-foreground">{t('reviews.requests.hint')}</p>
+                </div>
+            )}
+            <StaleLine query={list} />
+            {blockedByError(list) ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.isPending ? (
                 <div className="igr:space-y-2" aria-hidden>
@@ -121,7 +127,7 @@ export function RequestsTab({ onSettings }: { onSettings?: () => void }) {
                                                 #{row.order.number}
                                             </Link>
                                             {row.products > 0 ? (
-                                                <span className="igr:ml-1 igr:text-xs igr:text-muted-foreground">{t('reviews.requests.products', { count: row.products })}</span>
+                                                <span className="igr:ml-1 igr:text-caption igr:text-muted-foreground">{t('reviews.requests.products', { count: row.products })}</span>
                                             ) : null}
                                         </TD>
                                         <TD className="igr:whitespace-nowrap">
@@ -139,8 +145,8 @@ export function RequestsTab({ onSettings }: { onSettings?: () => void }) {
                                                 {t(`reviews.requests.statuses.${row.status}`)}
                                             </Badge>
                                             {row.skip_reason ? (
-                                                <span className="igr:ml-1.5 igr:text-xs igr:text-muted-foreground">
-                                                    {t(`reviews.requests.reasons.${row.skip_reason}`, { defaultValue: row.skip_reason })}
+                                                <span className="igr:ml-1.5 igr:text-caption igr:text-muted-foreground">
+                                                    {i18n.exists(`reviews.requests.reasons.${row.skip_reason}`) ? t(`reviews.requests.reasons.${row.skip_reason}`) : t('reviews.requests.reasons.other')}
                                                 </span>
                                             ) : null}
                                         </TD>

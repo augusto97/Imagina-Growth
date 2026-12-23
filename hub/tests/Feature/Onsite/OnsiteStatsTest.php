@@ -8,6 +8,7 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Queries\WidgetStats;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -123,6 +124,19 @@ it('compara las variantes y el ganador automático se queda con todo el tráfico
     expect(array_column($public['variants'], 'weight'))->toBe([100, 0]);
     // Ya decidido: no vuelve a elegir.
     $this->artisan('igr:onsite:ab-winners')->expectsOutputToContain('Ganadoras elegidas: 0')->assertSuccessful();
+});
+
+it('un widget dañado en otro negocio no deja sin ganadora a los demás', function () {
+    onsiteViews($this, 'a', 200);
+    onsiteViews($this, 'b', 200);
+    onsiteCaptures($this, 'a', 40);
+    onsiteCaptures($this, 'b', 12, true);
+    $broken = $this->workspaceFor($this->userWith2fa(), 'Negocio con un dato dañado');
+    $row = (array) DB::table('onsite_widgets')->where('id', $this->widget->id)->first();
+    DB::table('onsite_widgets')->insert(['id' => '00000000000000000000000001', 'workspace_id' => $broken->id] + $row);
+    Workspace::retrieved(fn (Workspace $w) => throw_if($w->id === $broken->id, new RuntimeException('dato dañado')));
+
+    $this->artisan('igr:onsite:ab-winners')->expectsOutputToContain('Ganadoras elegidas: 1')->assertSuccessful();
 });
 
 it('con pocos datos no declara ganadora', function () {

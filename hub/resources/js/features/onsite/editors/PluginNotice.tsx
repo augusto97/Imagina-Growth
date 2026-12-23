@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Callout, type CalloutTone } from '@/components/ui/callout';
+import { InlineFold } from '@/components/ui/fold';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 
 interface Site {
@@ -18,7 +19,7 @@ export function PluginNotice({
     lead,
     detail,
     sites,
-    className = 'igr:mb-4',
+    className,
 }: {
     tone?: CalloutTone;
     title: string;
@@ -36,12 +37,15 @@ export function PluginNotice({
     return (
         <Callout tone={tone} className={className} title={title} action={<PluginDownloadButton size="sm" />}>
             {detail ? (
-                <details className="igr:group">
-                    <summary className="igr:cursor-pointer igr:list-none igr:[&::-webkit-details-marker]:hidden">
-                        {names} · <span className="igr:font-medium igr:text-foreground igr:underline-offset-4 igr:hover:underline">{t('onsite.pluginNotice.what')}</span>
-                    </summary>
+                <InlineFold
+                    label={
+                        <span>
+                            {names} · <span className="igr:font-medium igr:text-foreground igr:underline-offset-4 igr:hover:underline">{t('onsite.pluginNotice.what')}</span>
+                        </span>
+                    }
+                >
                     <p className="igr:mt-1">{detail}</p>
-                </details>
+                </InlineFold>
             ) : (
                 <p>{lead ? `${lead} ${names}` : names}</p>
             )}

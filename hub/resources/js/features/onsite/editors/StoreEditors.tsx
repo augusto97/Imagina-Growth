@@ -100,12 +100,12 @@ function StoreBarFields({ content: c, endsAt, onChange, onSchedule }: { content:
     const defaults: StoreBarTexts = { free_shipping: texts('free_shipping'), ships_today: texts('ships_today'), countdown: texts('countdown') };
     const problem = storeBarProblem(c, endsAt, now);
     const days = c.ship_days ?? DEFAULT_SHIP_DAYS;
-    const warn = (key: string) => <p className="igr:text-xs igr:font-medium igr:text-warning">{t(key)}</p>;
+    const warn = (key: string) => <p className="igr:text-caption igr:font-medium igr:text-warning">{t(key)}</p>;
 
     return (
         <Section title={t('onsite.store.content')}>
             <fieldset className="igr:space-y-2">
-                <legend className="igr:mb-1 igr:text-[13px] igr:font-medium">{t('onsite.store.bar.mode')}</legend>
+                <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('onsite.store.bar.mode')}</legend>
                 <div className="igr:grid igr:gap-2">
                     {STORE_BAR_MODES.map((m) => (
                         <ChoiceCard
@@ -121,7 +121,7 @@ function StoreBarFields({ content: c, endsAt, onChange, onSchedule }: { content:
                         />
                     ))}
                 </div>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.store.bar.modeHelp')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.store.bar.modeHelp')}</p>
             </fieldset>
 
             {mode === 'free_shipping' ? (
@@ -153,7 +153,7 @@ function StoreBarFields({ content: c, endsAt, onChange, onSchedule }: { content:
                         )}
                     </Field>
                     <fieldset className="igr:space-y-1.5">
-                        <legend className="igr:mb-1 igr:text-[13px] igr:font-medium">{t('onsite.store.bar.days')}</legend>
+                        <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('onsite.store.bar.days')}</legend>
                         <div className="igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-1.5">
                             {SHIP_DAYS.map((d) => (
                                 <Check key={d} checked={days.includes(d)} onChange={(on) => onChange({ ship_days: toggleShipDay(days, d, on) })}>
@@ -161,7 +161,7 @@ function StoreBarFields({ content: c, endsAt, onChange, onSchedule }: { content:
                                 </Check>
                             ))}
                         </div>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.store.bar.daysHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.store.bar.daysHelp')}</p>
                         {problem === 'days' ? warn('onsite.store.bar.daysMissing') : null}
                     </fieldset>
                 </>
@@ -307,7 +307,7 @@ function PopularityFields({ content: c, onChange }: { content: WidgetContent; on
                 {(id) => (
                     <>
                         <Input id={id} value={text} maxLength={STORE_LIMITS.popularityText} onChange={(e) => onChange({ text: e.target.value })} />
-                        {!text.includes('{n}') ? <p className="igr:text-xs igr:font-medium igr:text-warning">{t('onsite.store.popularity.textMissingN')}</p> : null}
+                        {!text.includes('{n}') ? <p className="igr:text-caption igr:font-medium igr:text-warning">{t('onsite.store.popularity.textMissingN')}</p> : null}
                     </>
                 )}
             </Field>

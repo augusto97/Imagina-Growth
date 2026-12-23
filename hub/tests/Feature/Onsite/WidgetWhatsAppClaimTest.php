@@ -6,6 +6,7 @@ use App\Domain\Capture\Support\WhatsAppOptIn;
 use App\Domain\Commerce\Contracts\CouponIssuer;
 use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
+use App\Domain\Commerce\Jobs\FinishCoupon;
 use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Contracts\ConversationAgent;
@@ -57,6 +58,7 @@ beforeEach(function () {
     $this->sent = FakeMessageDispatcher::install();
     $this->issued = new ArrayObject;
     $this->couponFails = false;
+    $this->couponSlow = false;
     $test = $this;
     app()->instance(CouponIssuer::class, new class($test) implements CouponIssuer
     {
@@ -68,12 +70,16 @@ beforeEach(function () {
                 throw new CouponIssueException('El sitio no respondió');
             }
             $this->test->issued[] = $spec;
-
-            return CouponIssued::query()->create([
+            $coupon = CouponIssued::query()->create([
                 'workspace_id' => $this->test->ws->id, 'site_id' => $spec->siteId, 'code' => $spec->prefix.'-WA'.count($this->test->issued),
                 'contact_id' => $spec->contactId, 'source_type' => $spec->sourceType, 'source_id' => $spec->sourceId,
-                'kind' => $spec->kind, 'amount' => $spec->amount, 'rules' => [], 'status' => 'active', 'expires_at' => now()->addDays($spec->expiresInDays),
+                'kind' => $spec->kind, 'amount' => $spec->amount, 'rules' => [], 'status' => $this->test->couponSlow ? 'failed' : 'active', 'expires_at' => now()->addDays($spec->expiresInDays),
             ]);
+            if ($this->test->couponSlow) {
+                throw new CouponIssueException('La tienda no alcanzó a responder', coupon: $coupon);
+            }
+
+            return $coupon;
         }
     });
 });
@@ -325,6 +331,34 @@ it('una promoción que terminó lo dice; si el cupón falla no cuenta la captura
     claimSays($this, 'Hola, quiero girar la ruleta (ref: WACDEF77)', '573007776655');
     expect(collect($this->sent->dispatched)->last()->context['text'])->toContain('Esta promoción ya terminó')
         ->and(claimIn($this, fn () => WidgetWaClaim::query()->where('code', 'WACDEF77')->sole()->status))->toBe('expired');
+});
+
+it('si la tienda tarda, el chat lo dice y el cupón llega por ahí apenas esté listo', function () {
+    Queue::fake([FinishCoupon::class]);
+    $this->couponSlow = true;
+    $popup = claimWidget($this, 'popup');
+    claimTap($this, $popup, ['code' => 'WACDEF34']);
+    claimSays($this, 'Hola, quiero mi cupón (ref: WACDEF34)');
+    expect(collect($this->sent->dispatched)->last()->context['text'])->toContain('Estamos creando tu cupón. Te lo mandamos por aquí apenas esté listo.');
+    $coupon = claimIn($this, fn () => CouponIssued::query()->sole());
+    expect($coupon->status)->toBe('pending')->and(claimIn($this, fn () => WidgetWaClaim::query()->sole()->status))->toBe('delivered');
+
+    // Quien mira los datos capturados sabe que ese cupón todavía no sirve.
+    $this->actingAs($this->owner)->getJson("{$this->base}/widgets/{$popup}/captures")->assertOk()->assertJsonPath('data.0.coupon', null)->assertJsonPath('data.0.coupon_state', 'pending');
+    expect($this->get("{$this->base}/widgets/{$popup}/captures/export")->assertOk()->streamedContent())->toContain('(en camino)')->not->toContain($coupon->code);
+
+    // Preguntar otra vez no crea otro.
+    claimTap($this, $popup, ['code' => 'WACDEF36']);
+    claimSays($this, 'Hola, quiero mi cupón (ref: WACDEF36)');
+    expect($this->issued)->toHaveCount(1)->and(collect($this->sent->dispatched)->last()->context['text'])->toContain('Seguimos creando tu cupón');
+
+    $job = Queue::pushed(FinishCoupon::class)->sole();
+    claimIn($this, function () use ($coupon, $job) {
+        $coupon->forceFill(['status' => 'active'])->save();
+        app()->call([$job->then, 'handle']);
+    });
+    expect(collect($this->sent->dispatched)->last()->context['text'])->toContain('Tu cupón ya está listo.')->toContain($coupon->code);
+    $this->actingAs($this->owner)->getJson("{$this->base}/widgets/{$popup}/captures")->assertOk()->assertJsonPath('data.0.coupon', $coupon->code)->assertJsonPath('data.0.coupon_state', null);
 });
 
 it('en un negocio de servicios el chat crea el lead con la fuente del widget', function () {

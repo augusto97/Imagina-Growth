@@ -50,6 +50,21 @@ final class ReviewMediaStore
     }
 
     /**
+     * Los topes que ve la página de la reseña (0.84.0), en MB: archivos, cada video, cada foto y todo junto (lo que recibe el
+     * servidor en un envío, menos un margen para los textos).
+     *
+     * @return array{maxFiles: int, videoMb: int, imageMb: int, totalMb: float}
+     */
+    public static function limits(): array
+    {
+        $cfg = (array) config('igr-reviews.uploads');
+        $video = intdiv((int) $cfg['video_max_kb'], 1024);
+        $post = ini_parse_quantity((string) ini_get('post_max_size')) / 1048576;
+
+        return ['maxFiles' => (int) $cfg['max_files'], 'videoMb' => $video, 'imageMb' => intdiv((int) $cfg['image_max_kb'], 1024), 'totalMb' => max($video, round($post - 0.1, 1))];
+    }
+
+    /**
      * Guarda todos los archivos de una reseña (como mucho `uploads.max_videos` videos). Si uno no sirve, borra lo que
      * ya guardó de esa reseña y lanza el error.
      *

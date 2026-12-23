@@ -1,4 +1,4 @@
-import type { TFunction } from 'i18next';
+import i18n, { type TFunction } from 'i18next';
 import { hoursRule } from './hours';
 import { hasFrequency, isConversion, onProductPage } from './store';
 import type { OnsiteOptions, Targeting, WidgetKind } from './types';
@@ -17,8 +17,16 @@ export interface RulesSummary {
     frequency: string | null;
 }
 
-const list = (items: string[], t: TFunction) =>
-    items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${t('onsite.rules.and')} ${items[items.length - 1] ?? ''}`;
+/** El país por su nombre («CO» → «Colombia»); si el navegador no lo sabe, su código. */
+export function countryName(code: string, locale: string): string {
+    try {
+        return new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code;
+    } catch {
+        return code;
+    }
+}
+
+const list = (items: string[], t: TFunction) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${t('onsite.rules.and')} ${items[items.length - 1] ?? ''}`);
 
 export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFunction, options?: Pick<OnsiteOptions, 'segments'>): RulesSummary {
     const always = kind === 'embedded_form';
@@ -87,7 +95,14 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
         conditions.push(targeting.new_visitors ? t('onsite.rules.newVisitors') : t('onsite.rules.returning'));
     }
     if (targeting.countries.length > 0) {
-        conditions.push(t('onsite.rules.countries', { list: list(targeting.countries, t) }));
+        conditions.push(
+            t('onsite.rules.countries', {
+                list: list(
+                    targeting.countries.map((c) => countryName(c, i18n.language || 'es-CO')),
+                    t,
+                ),
+            }),
+        );
     }
     const cities = targeting.cities ?? [];
     if (cities.length > 0) {
@@ -99,11 +114,7 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
     }
     if (targeting.segments.length > 0) {
         const names = targeting.segments.map((id) => options?.segments.find((s) => s.id === id)?.name).filter((n): n is string => typeof n === 'string');
-        conditions.push(
-            names.length === targeting.segments.length
-                ? t('onsite.rules.segmentsNamed', { list: list(names, t) })
-                : t('onsite.rules.segments', { count: targeting.segments.length }),
-        );
+        conditions.push(names.length === targeting.segments.length ? t('onsite.rules.segmentsNamed', { list: list(names, t) }) : t('onsite.rules.segments', { count: targeting.segments.length }));
     }
     if (targeting.cart_value_min !== null && targeting.cart_value_min !== '' && Number(targeting.cart_value_min) > 0) {
         conditions.push(t('onsite.rules.cart', { value: targeting.cart_value_min }));

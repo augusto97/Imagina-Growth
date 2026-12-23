@@ -142,7 +142,7 @@ final class CapturePresenter
     private static function waWarnings(Workspace $workspace, mixed $account, ?string $digits): array
     {
         if ($digits === null) {
-            return [['code' => 'no_whatsapp_number', 'message' => __('No hay un número de WhatsApp: conecta WhatsApp en Canales o escribe el número del negocio en su perfil.')]];
+            return [['code' => 'no_whatsapp_number', 'message' => __('No hay un número de WhatsApp: conecta WhatsApp en Conexiones o escribe el número del negocio en su perfil.')]];
         }
         if ($account === null) {
             return [['code' => 'whatsapp_not_connected', 'message' => __('El chat abre el WhatsApp del perfil del negocio, pero no está conectado: los mensajes no llegan a la bandeja ni se cuentan como leads del QR.')]];

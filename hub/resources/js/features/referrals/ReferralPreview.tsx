@@ -9,6 +9,7 @@ import { readableOn } from '@/lib/brand';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { WaBubble } from '@/features/templates/editor/MessageMock';
+import { WA_CHAT } from '@/features/templates/waColors';
 import { discountText, referrerRewardParts, type ReferrerRewardDraft } from './preview';
 import type { DiscountKind } from './types';
 
@@ -64,8 +65,8 @@ export function ReferralPreview({ view, device, data }: { view: ShareView; devic
                             <p className="igr:text-[11px] igr:leading-tight igr:text-white/80">{t('referrals.preview.online')}</p>
                         </div>
                     </div>
-                    <div className="igr:flex igr:min-h-[260px] igr:flex-col igr:gap-1.5 igr:bg-[#efeae2] igr:p-3">
-                        <span className="igr:self-center igr:rounded-md igr:bg-white/80 igr:px-2 igr:py-0.5 igr:text-[11px] igr:text-[#54656f]">{t('referrals.preview.today')}</span>
+                    <div className={cn('igr:flex igr:min-h-[260px] igr:flex-col igr:gap-1.5 igr:p-3', WA_CHAT)}>
+                        <span className="igr:self-center igr:rounded-md igr:bg-white/80 igr:px-2 igr:py-0.5 igr:text-[11px] igr:text-[#54656f] igr:dark:bg-[#182229] igr:dark:text-[#8696a0]">{t('referrals.preview.today')}</span>
                         {/* W7: el texto como le llega al amigo por WhatsApp. */}
                         <div data-testid="share-bubble" className="igr:flex igr:flex-col">
                             <WaBubble body={data.message} />

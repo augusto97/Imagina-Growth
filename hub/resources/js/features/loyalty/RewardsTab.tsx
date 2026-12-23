@@ -49,7 +49,7 @@ export function RewardsTab({ data }: { data: LoyaltyOverview }) {
         <div className="igr:space-y-4">
             <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3">
                 <div className="igr:min-w-0 igr:max-w-2xl">
-                    <h3 className="igr:text-[15px] igr:font-semibold">{t('loyalty.rewards.title', { count: active.length })}</h3>
+                    <h3 className="igr:text-heading igr:font-semibold">{t('loyalty.rewards.title', { count: active.length })}</h3>
                     <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('loyalty.rewards.help')}</p>
                 </div>
                 {canEdit && active.length > 0 ? (
@@ -64,7 +64,7 @@ export function RewardsTab({ data }: { data: LoyaltyOverview }) {
                     <div className="igr:flex igr:items-start igr:gap-3">
                         <IconTile icon={Gift} tone="brand" />
                         <div>
-                            <p className="igr:text-[15px] igr:font-semibold">{t('loyalty.rewards.emptyTitle')}</p>
+                            <p className="igr:text-heading igr:font-semibold">{t('loyalty.rewards.emptyTitle')}</p>
                             <p className="igr:text-support igr:text-muted-foreground">{t('loyalty.rewards.emptyHelp')}</p>
                         </div>
                     </div>
@@ -75,9 +75,9 @@ export function RewardsTab({ data }: { data: LoyaltyOverview }) {
                                 <li key={tpl.kind} className="igr:flex igr:flex-col igr:rounded-xl igr:border igr:p-4">
                                     <div className="igr:flex igr:items-center igr:gap-2.5">
                                         <IconTile icon={icon} tone={tone} size="sm" />
-                                        <p className="igr:min-w-0 igr:truncate igr:text-[14px] igr:font-semibold">{tpl.name}</p>
+                                        <p className="igr:min-w-0 igr:truncate igr:text-body igr:font-semibold">{tpl.name}</p>
                                     </div>
-                                    <p className="igr:mt-2 igr:text-[13px] igr:text-muted-foreground">
+                                    <p className="igr:mt-2 igr:text-support igr:text-muted-foreground">
                                         {t('loyalty.rewards.templateCost', { points: formatNumber(Number(tpl.points_cost), workspace.locale), name: unitOf(data.program, Number(tpl.points_cost)) })}
                                     </p>
                                     {canEdit ? (
@@ -100,7 +100,7 @@ export function RewardsTab({ data }: { data: LoyaltyOverview }) {
                                 <div className="igr:flex igr:items-start igr:gap-3">
                                     <IconTile icon={icon} tone={tone} />
                                     <div className="igr:min-w-0 igr:flex-1">
-                                        <p className="igr:truncate igr:text-[14px] igr:font-semibold">{r.name}</p>
+                                        <p className="igr:truncate igr:text-body igr:font-semibold">{r.name}</p>
                                         <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{rewardValue(t, r, data.currency, workspace.locale)}</p>
                                     </div>
                                     {canEdit ? (
@@ -117,9 +117,9 @@ export function RewardsTab({ data }: { data: LoyaltyOverview }) {
                                     ) : null}
                                 </div>
                                 <div className="igr:mt-4 igr:flex igr:items-end igr:justify-between igr:gap-2">
-                                    <p className="igr:text-[22px] igr:font-semibold igr:leading-none igr:tabular-nums">
+                                    <p className="igr:text-figure igr:font-semibold igr:leading-none igr:tabular-nums">
                                         {formatNumber(r.points_cost, workspace.locale)}{' '}
-                                        <span className="igr:text-[12px] igr:font-normal igr:text-muted-foreground">{unitOf(data.program, r.points_cost)}</span>
+                                        <span className="igr:text-caption igr:font-normal igr:text-muted-foreground">{unitOf(data.program, r.points_cost)}</span>
                                     </p>
                                     {back > 0 ? (
                                         <Badge variant="secondary" className="igr:shrink-0">
@@ -190,7 +190,7 @@ function ArchivedRewards({ rewards, data, canEdit }: { rewards: Reward[]; data: 
                     {rewards.map((r) => (
                         <li key={r.id} className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:px-4 igr:py-2.5">
                             <div className="igr:min-w-0">
-                                <p className="igr:truncate igr:text-[13px] igr:font-medium">{r.name}</p>
+                                <p className="igr:truncate igr:text-support igr:font-medium">{r.name}</p>
                                 <p className="igr:text-caption igr:text-muted-foreground">
                                     {rewardValue(t, r, data.currency, workspace.locale)} · {formatNumber(r.points_cost, workspace.locale)} {unitOf(data.program, r.points_cost)}
                                 </p>
@@ -314,7 +314,7 @@ function RewardDialog({ reward, initial, data, onClose }: { reward: Reward | nul
                         ) : null}
                         {draft.kind === 'free_product' ? (
                             <div className="igr:col-span-2 igr:space-y-1">
-                                <p className="igr:text-[13px] igr:font-medium">{t('loyalty.rewards.product')}</p>
+                                <p className="igr:text-support igr:font-medium">{t('loyalty.rewards.product')}</p>
                                 <RewardProduct id={draft.product_id} onChange={(product_id) => set({ product_id })} />
                                 <FieldError message={server['config.product_id']} />
                             </div>
@@ -340,18 +340,18 @@ function RewardDialog({ reward, initial, data, onClose }: { reward: Reward | nul
                     </div>
                     {Object.keys(server).length === 0 && mutation.isError ? <FieldError message={errorMessage(mutation.error, t)} /> : null}
                     <div className="igr:rounded-lg igr:bg-muted/60 igr:p-3">
-                        <p className="igr:mb-2 igr:text-caption igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t('loyalty.rewards.previewTitle')}</p>
+                        <p className="igr:mb-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('loyalty.rewards.previewTitle')}</p>
                         <div
                             className="igr:flex igr:items-center igr:justify-between igr:gap-3 igr:rounded-lg igr:border igr:border-[#e5e7eb] igr:bg-white igr:px-3 igr:py-2.5 igr:text-[#111827]"
                             data-testid="reward-preview"
                         >
                             <span className="igr:min-w-0">
-                                <strong className="igr:block igr:truncate igr:text-[13px]">{draft.name.trim() || t('loyalty.rewards.name')}</strong>
-                                <span className="igr:text-[12px] igr:text-[#4b5563]">
+                                <strong className="igr:block igr:truncate igr:text-support">{draft.name.trim() || t('loyalty.rewards.name')}</strong>
+                                <span className="igr:text-caption igr:text-[#4b5563]">
                                     {formatNumber(Number(draft.points_cost) || 0, workspace.locale)} {unitOf(data.program, Number(draft.points_cost) || 0)}
                                 </span>
                             </span>
-                            <span className="igr:shrink-0 igr:rounded-md igr:px-2.5 igr:py-1 igr:text-[12px] igr:font-semibold" style={{ background: brand, color: readableOn(brand) }}>
+                            <span className="igr:shrink-0 igr:rounded-md igr:px-2.5 igr:py-1 igr:text-caption igr:font-semibold" style={{ background: brand, color: readableOn(brand) }}>
                                 {t('loyalty.preview.redeemButton')}
                             </span>
                         </div>

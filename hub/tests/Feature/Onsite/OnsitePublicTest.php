@@ -333,9 +333,11 @@ it('si el sitio no crea el cupón, la persona queda capturada y puede pedirlo ot
     $w = onsiteWidget($this, 'popup');
     $this->couponFails = true;
     $res = onsiteSubmit($this, $w, ['anonymous_id' => 'c1', 'fields' => ['phone' => '3001234567']])->assertOk();
-    expect($res->json())->not->toHaveKey('coupon')->and($res->json('message'))->toContain('No pudimos generar tu cupón');
+    // `retry` (0.84.0): el navegador lo sabe y el popup le vuelve a salir; sin él, quedaba como enviado.
+    expect($res->json())->not->toHaveKey('coupon')->and($res->json('message'))->toContain('No pudimos generar tu cupón')->and($res->json('retry'))->toBeTrue();
     $this->couponFails = false;
-    expect(onsiteSubmit($this, $w, ['anonymous_id' => 'c1', 'fields' => ['phone' => '3001234567']])->assertOk()->json('coupon.code'))->toBe('BIENVENIDA-PRUEBA1');
+    $again = onsiteSubmit($this, $w, ['anonymous_id' => 'c1', 'fields' => ['phone' => '3001234567']])->assertOk();
+    expect($again->json('coupon.code'))->toBe('BIENVENIDA-PRUEBA1')->and($again->json())->not->toHaveKey('retry');
     expect(onsiteInWs($this, fn () => WidgetCapture::query()->count()))->toBe(1);
 });
 

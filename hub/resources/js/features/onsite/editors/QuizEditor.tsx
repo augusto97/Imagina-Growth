@@ -35,9 +35,9 @@ export function QuizEditor({ quiz, options, onChange, widgetId, canManage = fals
         <div className="igr:space-y-5">
             <Section title={t('onsite.quiz.questions')} description={t('onsite.quiz.questionsHelp')}>
                 {quiz.questions.map((q, i) => (
-                    <div key={q.id} className="igr:space-y-3 igr:rounded-md igr:border igr:p-3">
+                    <div key={q.id} className="igr:space-y-3 igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:sm:p-4">
                         <div className="igr:flex igr:items-start igr:gap-2">
-                            <span className="igr:mt-2 igr:rounded igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-xs">{q.id}</span>
+                            <span className="igr:mt-2 igr:rounded igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-caption">{q.id}</span>
                             <Field label={t('onsite.quiz.text')} className="igr:flex-1">
                                 {(id) => <Input id={id} value={q.text} maxLength={200} onChange={(e) => setQuestion(i, { text: e.target.value })} />}
                             </Field>
@@ -57,7 +57,7 @@ export function QuizEditor({ quiz, options, onChange, widgetId, canManage = fals
                             {(id) => <Input id={id} value={q.attribute ?? ''} placeholder="quiz_tipo_piel" onChange={(e) => setQuestion(i, { attribute: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') || undefined })} />}
                         </Field>
                         <div className="igr:space-y-2">
-                            <p className="igr:text-[13px] igr:font-medium">{t('onsite.quiz.options')}</p>
+                            <p className="igr:text-support igr:font-medium">{t('onsite.quiz.options')}</p>
                             {q.options.map((o, k) => (
                                 <div key={k} className="igr:space-y-1.5">
                                     <div className="igr:grid igr:grid-cols-[1fr_minmax(0,210px)_auto_auto] igr:items-center igr:gap-2">
@@ -114,7 +114,7 @@ export function QuizEditor({ quiz, options, onChange, widgetId, canManage = fals
                                     ) : null}
                                 </div>
                             ))}
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.quiz.optionImageHelp')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.quiz.optionImageHelp')}</p>
                             {q.options.length < 12 ? (
                                 <Button type="button" variant="ghost" size="sm" onClick={() => setQuestion(i, { options: [...q.options, { key: `o${q.options.length + 1}`, label: '' }] })}>
                                     <Plus />
@@ -139,7 +139,7 @@ export function QuizEditor({ quiz, options, onChange, widgetId, canManage = fals
 
             <Section title={t('onsite.quiz.outcomes')} description={t('onsite.quiz.outcomesHelp')}>
                 {quiz.outcomes.rules.map((rule, i) => (
-                    <div key={i} className="igr:space-y-3 igr:rounded-md igr:border igr:p-3">
+                    <div key={i} className="igr:space-y-3 igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:sm:p-4">
                         <div className="igr:flex igr:items-end igr:gap-2">
                             <Field label={t('onsite.quiz.ruleName')} className="igr:flex-1">
                                 {(id) => <Input id={id} value={rule.label} maxLength={120} onChange={(e) => setRule(i, { label: e.target.value })} />}
@@ -155,10 +155,10 @@ export function QuizEditor({ quiz, options, onChange, widgetId, canManage = fals
                             </Button>
                         </div>
                         <div className="igr:space-y-1">
-                            <p className="igr:text-[13px] igr:font-medium">{t('onsite.quiz.when')}</p>
+                            <p className="igr:text-support igr:font-medium">{t('onsite.quiz.when')}</p>
                             {quiz.questions.map((q) => (
-                                <div key={q.id} className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:text-[13px]">
-                                    <span className="igr:w-full igr:text-xs igr:text-muted-foreground igr:sm:w-40 igr:sm:truncate">{q.text || q.id}</span>
+                                <div key={q.id} className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:text-support">
+                                    <span className="igr:w-full igr:text-caption igr:text-muted-foreground igr:sm:w-40 igr:sm:truncate">{q.text || q.id}</span>
                                     {q.options.map((o) => (
                                         <Check
                                             key={o.key}
@@ -173,7 +173,7 @@ export function QuizEditor({ quiz, options, onChange, widgetId, canManage = fals
                                     ))}
                                 </div>
                             ))}
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.quiz.whenHelp')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.quiz.whenHelp')}</p>
                         </div>
                         <ProductRuleEditor rule={rule.products} options={options} onChange={(products) => setRule(i, { products })} />
                         <Field label={t('onsite.quiz.message')}>{(id) => <Input id={id} value={rule.message} maxLength={300} onChange={(e) => setRule(i, { message: e.target.value })} />}</Field>
@@ -188,8 +188,8 @@ export function QuizEditor({ quiz, options, onChange, widgetId, canManage = fals
                     <Plus />
                     {t('onsite.quiz.addRule')}
                 </Button>
-                <div className="igr:space-y-3 igr:rounded-md igr:border igr:border-dashed igr:p-3">
-                    <p className="igr:text-[13px] igr:font-medium">{t('onsite.quiz.fallback')}</p>
+                <div className="igr:space-y-3 igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:sm:p-4">
+                    <p className="igr:text-support igr:font-medium">{t('onsite.quiz.fallback')}</p>
                     <ProductRuleEditor rule={quiz.outcomes.fallback.products} options={options} allowKind onChange={(products) => onChange({ ...quiz, outcomes: { ...quiz.outcomes, fallback: { ...quiz.outcomes.fallback, products } } })} />
                     <Field label={t('onsite.quiz.message')}>
                         {(id) => <Input id={id} value={quiz.outcomes.fallback.message} maxLength={300} onChange={(e) => onChange({ ...quiz, outcomes: { ...quiz.outcomes, fallback: { ...quiz.outcomes.fallback, message: e.target.value } } })} />}

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { askedToLeave, forgetAsked } from '@/lib/unsaved';
 import { surveyMoments } from './logic';
 import { ReviewsPage } from './ReviewsPage';
 import type { SurveyAfter } from './types';
@@ -80,6 +81,22 @@ describe('encuestas de un negocio de servicios', () => {
         await waitFor(() => expect(saved[0]).toMatchObject({ after: 'appointment' }));
         // La respuesta dice de qué servicio fue.
         expect(await screen.findByText('Limpieza dental')).toBeTruthy();
+    });
+
+    it('«Guardar» sale solo con cambios, y pasar a CSAT pregunta antes de botarlos (0.84.0)', async () => {
+        show();
+        const select = await screen.findByLabelText('Cuándo sale');
+        expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull();
+        await userEvent.selectOptions(select, 'appointment');
+        await userEvent.click(screen.getByRole('radio', { name: 'CSAT' }));
+        expect(askedToLeave()).not.toBeNull();
+        expect(screen.getByRole('radio', { name: 'NPS' }).getAttribute('aria-checked')).toBe('true');
+        forgetAsked();
+        await userEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+        expect((select as HTMLSelectElement).value).toBe('completed');
+        expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull();
+        await userEvent.click(screen.getByRole('radio', { name: 'CSAT' }));
+        expect(screen.getByRole('radio', { name: 'CSAT' }).getAttribute('aria-checked')).toBe('true');
     });
 
     it('cada negocio ve los momentos que le aplican', () => {

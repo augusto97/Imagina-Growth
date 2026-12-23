@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Input, Select } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented';
+import { TOUCH_TALL } from '@/components/ui/touch';
 import { isoToWall, wallToIso } from '@/features/campaigns/time';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -37,7 +38,7 @@ export function ScheduleEditor({ kind, draft, options, onChange }: { kind: Widge
                         options={(['always', 'business', 'custom'] as const).map((m) => ({ value: m, label: t(`onsite.hours.modes.${m}`) }))}
                     />
                     {mode === 'business' ? (
-                        <p className="igr:text-[13px] igr:text-muted-foreground">
+                        <p className="igr:text-support igr:text-muted-foreground">
                             {options?.business_hours ? `${options.business_hours} ` : null}
                             <Link to={`/w/${workspace.id}/ajustes#horario`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
                                 {t('onsite.hours.change')}
@@ -47,7 +48,7 @@ export function ScheduleEditor({ kind, draft, options, onChange }: { kind: Widge
                     {hours?.mode === 'custom' ? (
                         <div className="igr:flex igr:flex-wrap igr:items-end igr:gap-x-4 igr:gap-y-3">
                             <div className="igr:space-y-1.5">
-                                <p className="igr:text-[13px] igr:font-medium">{t('onsite.hours.days')}</p>
+                                <p className="igr:text-support igr:font-medium">{t('onsite.hours.days')}</p>
                                 <div className="igr:flex igr:gap-1" role="group" aria-label={t('onsite.hours.days')}>
                                     {DAYS.map((d) => {
                                         const on = hours.days.includes(d);
@@ -59,7 +60,8 @@ export function ScheduleEditor({ kind, draft, options, onChange }: { kind: Widge
                                                 aria-label={t(`business.hours.long.${String(d)}`)}
                                                 onClick={() => setCustom({ days: toggleDay(hours.days, d) })}
                                                 className={cn(
-                                                    'igr:h-8 igr:w-11 igr:rounded-md igr:border igr:text-[13px] igr:font-medium igr:transition-colors',
+                                                    'igr:h-8 igr:w-11 igr:rounded-md igr:border igr:text-support igr:font-medium igr:transition-colors igr:max-sm:w-10',
+                                                    TOUCH_TALL,
                                                     on ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : 'igr:bg-background igr:text-muted-foreground igr:hover:bg-accent',
                                                 )}
                                             >
@@ -76,11 +78,11 @@ export function ScheduleEditor({ kind, draft, options, onChange }: { kind: Widge
                         </div>
                     ) : null}
                     {problem ? (
-                        <p className="igr:text-xs igr:font-medium igr:text-warning">{t(`onsite.hours.problem.${problem}`)}</p>
+                        <p className="igr:text-caption igr:font-medium igr:text-warning">{t(`onsite.hours.problem.${problem}`)}</p>
                     ) : hours?.mode === 'custom' && overnight(hours) ? (
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.hours.overnight')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.hours.overnight')}</p>
                     ) : null}
-                    {mode !== 'always' ? <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.hours.note', { tz })}</p> : null}
+                    {mode !== 'always' ? <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.hours.note', { tz })}</p> : null}
                 </Section>
             ) : null}
 
@@ -95,7 +97,7 @@ export function ScheduleEditor({ kind, draft, options, onChange }: { kind: Widge
                         {(id) => <Input id={id} type="datetime-local" value={isoToWall(draft.ends_at, tz)} onChange={(e) => onChange({ ...draft, ends_at: e.target.value ? wallToIso(e.target.value, tz) : null })} />}
                     </Field>
                 </div>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.schedule.timezone', { tz })}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.schedule.timezone', { tz })}</p>
             </Section>
 
             <Section title={t('onsite.schedule.placeTitle')}>

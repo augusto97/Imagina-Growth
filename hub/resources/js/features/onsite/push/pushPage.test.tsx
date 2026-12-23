@@ -109,7 +109,7 @@ describe('la pantalla «Avisos del navegador»', () => {
         expect(calls[0]).toMatchObject({ method: 'GET' });
         expect(calls[0]?.url).toContain('/api/w/ws_1/onsite/push');
 
-        const stats = screen.getByRole('region', { name: 'Últimos 30 días' });
+        const stats = screen.getByLabelText('Últimos 30 días');
         expect(within(stats).getByText('128')).toBeInTheDocument();
         expect(within(stats).getByText('32 nuevos')).toBeInTheDocument();
         expect(within(stats).getByText('400')).toBeInTheDocument();
@@ -133,8 +133,9 @@ describe('la pantalla «Avisos del navegador»', () => {
     it('enciende, cambia el título con su contador y guarda con PUT lo que dice el contrato', async () => {
         const user = userEvent.setup();
         show();
-        const save = await screen.findByRole('button', { name: 'Guardar cambios' });
-        expect(save).toBeDisabled();
+        expect(await screen.findByLabelText('Título')).toBeInTheDocument();
+        // Sin cambios no hay nada que guardar.
+        expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull();
 
         await user.click(screen.getByRole('switch', { name: 'Ofrecer los avisos del navegador en mi tienda' }));
         await user.click(screen.getByRole('switch', { name: 'En «Avísame» (stock y precio)' }));
@@ -146,7 +147,7 @@ describe('la pantalla «Avisos del navegador»', () => {
         expect(screen.queryByRole('radiogroup', { name: 'Qué ver' })).not.toBeInTheDocument();
         expect(within(document.querySelector('[data-push-card]') as HTMLElement).getByText('¿Te avisamos del carrito?')).toBeInTheDocument();
 
-        await user.click(save);
+        await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
         const put = calls.find((c) => c.method === 'PUT');
         expect(put?.url).toContain('/api/w/ws_1/onsite/push');
@@ -156,7 +157,7 @@ describe('la pantalla «Avisos del navegador»', () => {
             prompt: { title: '¿Te avisamos del carrito?', body: 'Te avisamos si tu carrito sigue esperando.', accept: 'Sí, avísame', dismiss: 'Ahora no' },
         });
         await waitFor(() => expect(screen.getByRole('switch', { name: 'Ofrecer los avisos del navegador en mi tienda' })).toHaveAttribute('aria-checked', 'true'));
-        expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull());
     });
 
     it('un texto vacío no deja guardar y el 422 del hub queda en su campo', async () => {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Commerce\Jobs\FinishCoupon;
 use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Referrals\Models\Affiliate;
@@ -9,6 +10,7 @@ use App\Domain\Referrals\Support\UniqueCodes;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Referrals\ReferralFixtures;
@@ -129,6 +131,24 @@ it('aplica los topes por IP, por afiliado y por sitio a los códigos nuevos, no 
     $this->travel(2)->minutes();
     affiliateCode($this, 'mario', 'aid-tope-sitio-01', '181.50.3.3')->assertOk();
     expect($mario->id)->not->toBe($laura->id);
+});
+
+it('si la tienda tarda, la visita no espera más de 3 segundos y en la página siguiente recibe ese mismo código', function () {
+    uniqueAffiliate($this);
+    Queue::fake([FinishCoupon::class]);
+    $this->coupons->slow = true;
+
+    affiliateCode($this, 'laura', 'aid-visita-000050')->assertStatus(502)->assertJsonPath('error.code', 'coupon_failed');
+    expect($this->coupons->asked[0]->maxSeconds)->toBe(3);
+    $pending = $this->inWs(fn () => CouponIssued::query()->firstOrFail());
+    expect($pending->status)->toBe('pending')->and($pending->visitor_hash)->toBe(UniqueCodes::visitorHash('aid-visita-000050'));
+    Queue::assertPushed(FinishCoupon::class, fn (FinishCoupon $job) => $job->couponId === $pending->id && $job->hours === 2);
+
+    // Mientras la tienda lo crea, cada página no le pide otro.
+    affiliateCode($this, 'laura', 'aid-visita-000050')->assertStatus(502);
+    expect($this->coupons->asked)->toHaveCount(1);
+    $this->inWs(fn () => $pending->forceFill(['status' => 'active'])->save());
+    expect(affiliateCode($this, 'laura', 'aid-visita-000050')->assertOk()->json('code'))->toBe($pending->code)->and($this->coupons->asked)->toHaveCount(1);
 });
 
 it('responde 502 coupon_failed si la tienda no crea el cupón', function () {

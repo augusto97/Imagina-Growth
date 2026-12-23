@@ -9,6 +9,7 @@ use App\Domain\Onsite\Queries\WidgetStats;
 use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -27,13 +28,15 @@ final class AbWinnersCommand extends Command
 
     public function handle(CurrentWorkspace $current, WidgetStats $stats, RecordAuditLog $audit): int
     {
-        $widgets = OnsiteWidget::withoutWorkspaceScope()->where('status', 'active')->get()
-            ->filter(fn (OnsiteWidget $w) => (bool) ($w->stats['auto_winner'] ?? false) && ! isset($w->stats['winner']) && count(WidgetSchema::variants($w)) > 1);
         $decided = 0;
-        foreach ($widgets as $widget) {
+        // Un widget con un dato dañado no deja sin ganadora a los de los demás negocios (0.84.0).
+        KeepGoing::each('onsite.ab_winners', OnsiteWidget::withoutWorkspaceScope()->where('status', 'active')->get(), function (OnsiteWidget $widget) use ($current, $stats, $audit, &$decided): void {
+            if (! (bool) ($widget->stats['auto_winner'] ?? false) || isset($widget->stats['winner']) || count(WidgetSchema::variants($widget)) < 2) {
+                return;
+            }
             $workspace = Workspace::query()->find($widget->workspace_id);
             if ($workspace === null) {
-                continue;
+                return;
             }
             $decided += (int) $current->run($workspace, function () use ($workspace, $widget, $stats, $audit): bool {
                 $now = CarbonImmutable::now();
@@ -52,7 +55,7 @@ final class AbWinnersCommand extends Command
 
                 return true;
             });
-        }
+        }, fn (OnsiteWidget $widget): array => ['workspace' => $widget->workspace_id, 'widget' => $widget->id]);
         $this->line("Ganadoras elegidas: {$decided}");
 
         return self::SUCCESS;

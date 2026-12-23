@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Referrals\Actions;
 
 use App\Domain\Commerce\Contracts\CouponIssuer;
+use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
 use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Commerce\Models\Order;
@@ -15,6 +16,7 @@ use App\Domain\Referrals\Support\Fingerprints;
 use App\Domain\Referrals\Support\Programs;
 use App\Domain\Referrals\Support\ProgramSettings;
 use App\Domain\Referrals\Support\ReferralCodes;
+use App\Domain\Sites\Support\SiteLine;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
@@ -91,10 +93,9 @@ final class FriendRewards implements ReferralRewards
         if ($referral->referrer_contact_id !== $referrer->id || $referral->status !== Referral::SIGNED_UP) {
             return null;
         }
-        if ($referral->friend_coupon_id !== null) {
-            $coupon = CouponIssued::query()->find($referral->friend_coupon_id);
-
-            return $coupon !== null && $coupon->status === 'active' ? $coupon : null;
+        $coupon = $referral->friend_coupon_id !== null ? CouponIssued::query()->find($referral->friend_coupon_id) : null;
+        if ($coupon !== null && $coupon->status !== 'failed') { // uno que nunca se pudo crear no cuenta como dado
+            return in_array($coupon->status, ['active', 'pending'], true) ? $coupon : null;
         }
 
         return $this->issue($referral, $settings, $siteId ?? $referral->site_id);
@@ -103,13 +104,14 @@ final class FriendRewards implements ReferralRewards
     private function issue(Referral $referral, ProgramSettings $settings, ?string $siteId): ?CouponIssued
     {
         try {
-            $coupon = $this->coupons->issue($settings->friendCoupon((string) $referral->friend_contact_id, $referral->id, $siteId));
-        } catch (CouponIssueException) {
+            $coupon = $this->coupons->issue(new CouponSpec(...['maxSeconds' => SiteLine::VISIT_SECONDS] + get_object_vars($settings->friendCoupon((string) $referral->friend_contact_id, $referral->id, $siteId))));
+        } catch (CouponIssueException $e) {
             Log::warning('igr.referrals.friend_coupon_failed', ['referral' => $referral->id]);
-
-            return null;
+            $coupon = $e->coupon; // la tienda no alcanzó: lo termina la cola (quien llama), y ya es el suyo
         }
-        $referral->forceFill(['friend_coupon_id' => $coupon->id])->save();
+        if ($coupon !== null) {
+            $referral->forceFill(['friend_coupon_id' => $coupon->id])->save();
+        }
 
         return $coupon;
     }

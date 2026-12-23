@@ -2,6 +2,7 @@ import { ArrowLeft, FileImage, HandCoins, KeyRound, Link2, Pencil, Plus, Receipt
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import { isApiError } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import { useFormatters } from '@/features/analytics/format';
 import { Breadcrumbs, useAutoCrumbs } from '@/components/ui/page-header';
+import { blockedByError } from '@/lib/staleQuery';
 import { AffiliateDialog } from './AffiliateDialog';
 import { CodeChip } from './AffiliatesTab';
 import { useAffiliate } from './api';
@@ -61,7 +63,7 @@ export function AffiliateDetailPage() {
             </>
         );
     }
-    if (detail.isError) {
+    if (blockedByError(detail)) {
         return (
             <>
                 {back}
@@ -91,6 +93,7 @@ export function AffiliateDetailPage() {
 
     return (
         <>
+            <StaleLine query={detail} />
             {/* El encabezado ya trae la miga: antes salía dos veces. */}
             <PageHeader
                 breadcrumb={crumbItems}
@@ -124,10 +127,10 @@ export function AffiliateDetailPage() {
             />
             <div className="igr:space-y-4">
                 <StatGrid>
-                    <StatCard label={t('referrals.affiliates.revenue')} value={fmt.money(Number(a.stats.revenue))} icon={ShoppingBag} tone="emerald" hint={t('referrals.affiliates.kpi.orders', { count: a.stats.orders, n: fmt.number(a.stats.orders) })} />
-                    <StatCard label={t('referrals.report.commission')} value={fmt.money(Number(a.stats.commission))} icon={HandCoins} tone="violet" hint={t('referrals.affiliates.kpi.paid', { amount: fmt.money(paid) })} />
-                    <StatCard label={t('referrals.affiliates.toApprove')} value={fmt.money(Number(a.stats.pending))} icon={Receipt} tone="amber" help={t('referrals.affiliates.kpi.toApproveHelp')} />
-                    <StatCard label={t('referrals.affiliates.toPay')} value={fmt.money(Number(a.stats.approved))} icon={Wallet} tone="sky" help={t('referrals.affiliates.kpi.toPayHelp')} />
+                    <StatCard label={t('referrals.affiliates.revenue')} value={fmt.money(Number(a.stats.revenue))} icon={ShoppingBag} hint={t('referrals.affiliates.kpi.orders', { count: a.stats.orders, n: fmt.number(a.stats.orders) })} />
+                    <StatCard label={t('referrals.report.commission')} value={fmt.money(Number(a.stats.commission))} icon={HandCoins} hint={t('referrals.affiliates.kpi.paid', { amount: fmt.money(paid) })} />
+                    <StatCard label={t('referrals.affiliates.toApprove')} value={fmt.money(Number(a.stats.pending))} icon={Receipt} help={t('referrals.affiliates.kpi.toApproveHelp')} />
+                    <StatCard label={t('referrals.affiliates.toPay')} value={fmt.money(Number(a.stats.approved))} icon={Wallet} help={t('referrals.affiliates.kpi.toPayHelp')} />
                 </StatGrid>
                 <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_22rem]">
                     <Card className="igr:overflow-hidden">
@@ -154,7 +157,7 @@ export function AffiliateDetailPage() {
                                     <CopyField key={l.url} label={l.site} value={l.url} mono />
                                 ))}
                                 <div>
-                                    <p className="igr:text-[13px] igr:font-medium">{t('referrals.affiliates.coupons')}</p>
+                                    <p className="igr:text-support igr:font-medium">{t('referrals.affiliates.coupons')}</p>
                                     <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-1">
                                         <CodeChip icon={Link2}>?ref={a.link_code}</CodeChip>
                                         {a.coupon_codes.map((c) => (
@@ -171,7 +174,7 @@ export function AffiliateDetailPage() {
                                     ) : null}
                                 </div>
                                 <UniqueCodesLine affiliate={a} />
-                                <p className="igr:text-xs igr:text-muted-foreground">
+                                <p className="igr:text-caption igr:text-muted-foreground">
                                     {a.portal_sent_at ? t('referrals.affiliates.portalSent', { when: formatRelative(a.portal_sent_at, workspace.locale) }) : t('referrals.affiliates.portalNever')}
                                 </p>
                             </CardContent>
@@ -182,9 +185,9 @@ export function AffiliateDetailPage() {
                             </CardHeader>
                             <CardContent>
                                 {a.material.length === 0 ? (
-                                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('referrals.affiliates.noMaterial')}</p>
+                                    <p className="igr:text-support igr:text-muted-foreground">{t('referrals.affiliates.noMaterial')}</p>
                                 ) : (
-                                    <ul className="igr:space-y-1.5 igr:text-[13px]">
+                                    <ul className="igr:space-y-1.5 igr:text-support">
                                         {a.material.map((m) => (
                                             <li key={m.url} className="igr:flex igr:items-center igr:gap-2">
                                                 <FileImage className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
@@ -218,7 +221,7 @@ function UniqueCodesLine({ affiliate }: { affiliate: AffiliateDetail }) {
     const stats = affiliate.unique_stats ?? { issued: 0, used: 0 };
     if (!settings?.enabled && stats.issued === 0) return null;
     return (
-        <p className="igr:text-xs igr:text-muted-foreground" data-testid="unique-codes-line">
+        <p className="igr:text-caption igr:text-muted-foreground" data-testid="unique-codes-line">
             <span className="igr:font-medium igr:text-foreground">{t('referrals.affiliates.unique.title')}</span>
             {': '}
             {settings?.enabled ? t('referrals.affiliates.unique.summary', { label: affiliate.unique_codes_label ?? '', count: settings.expires_in_days }) : t('referrals.affiliates.unique.off')}

@@ -1,0 +1,119 @@
+{
+    "sites": {
+        "address": {
+            "title": "¿Qué es {{address}}?",
+            "body": "Desde ahí llegan datos con las claves de {{host}}. Suele ser una copia para hacer pruebas, o la dirección nueva de tu sitio. Los guardamos aparte para no mezclarlos con tus ventas.",
+            "reason": {
+                "test_address": "Parece una copia: su dirección es de las que se usan para hacer pruebas.",
+                "store_was_test": "Parece que publicaste tu sitio: la dirección de antes era de pruebas.",
+                "former": "Es la dirección que tu sitio tenía antes de cambiarse.",
+                "store_sends": "Parece una copia: {{host}} sigue enviando sus datos como siempre.",
+                "store_stopped": "Parece que te cambiaste: desde {{host}} ya no llega nada."
+            },
+            "likely": "Lo más probable",
+            "answer": {
+                "copy": {
+                    "title": "Es una copia de prueba",
+                    "help": "Borramos lo que llegó de ahí y no recibimos nada más. {{host}} sigue igual."
+                },
+                "old": {
+                    "title": "Es el sitio viejo, ya no lo uso"
+                },
+                "moved": {
+                    "title": "Cambié de dirección",
+                    "help": "Tu sitio sigue con toda su historia, ahora en {{address}}. Sumamos lo que llegó, sin contar nada dos veces."
+                },
+                "both": {
+                    "title": "Las dos son mi sitio",
+                    "help": "El mismo sitio abre en las dos, por ejemplo por país o por idioma. Recibimos datos de ambas."
+                }
+            },
+            "held_one": "{{n}} dato espera tu respuesta. Lo guardamos {{days}} días.",
+            "held_other": "{{n}} datos esperan tu respuesta. Los guardamos {{days}} días.",
+            "nothingHeld": "Mientras respondes, nada de lo que llegue de ahí se mezcla con tus datos.",
+            "alone": "Si no respondes y desde {{host}} no llega nada en un día, seguimos en la nueva y te avisamos.",
+            "more_one": "Después te preguntamos por otra dirección.",
+            "more_other": "Después te preguntamos por {{count}} direcciones más.",
+            "askAdmin": "Pídele al dueño o a un administrador que responda.",
+            "save": "Guardar respuesta",
+            "saved": {
+                "copy": "Listo: no recibimos nada más de {{address}}",
+                "moved": "Listo: tu sitio ahora está en {{address}}",
+                "both": "Listo: recibimos datos de las dos direcciones"
+            },
+            "savedHelp": "Estamos sumando lo que esperaba. Puede tardar unos minutos.",
+            "moved": {
+                "title": "Tu sitio ahora está en {{address}}",
+                "reason": {
+                    "redirect": "Quien abre {{from}} llega a la dirección nueva.",
+                    "visits": "En {{from}} ya no hay visitas y los datos llegan de la nueva.",
+                    "silent": "Desde {{from}} no llegaba nada hacía un día y desde la nueva sí."
+                },
+                "body": "Seguimos en la nueva desde el {{date}}, con toda su historia y sin contar nada dos veces.",
+                "yes": "Sí, me cambié",
+                "no": "No, era una copia de prueba",
+                "confirmed": "Listo: tu sitio está en {{address}}",
+                "backTitle": "¿Volver a {{from}}?",
+                "backBody": "No recibimos nada más de {{address}} y le pedimos otra vez a {{from}} sus pedidos y productos de estos días. Lo que alguien haya comprado de prueba en la copia puede quedar en tus ventas.",
+                "back": "Volver a {{from}}",
+                "returned": "Listo: tu sitio sigue en {{from}}",
+                "returnedHelp": "Estamos trayendo otra vez sus pedidos y productos. Puede tardar unos minutos."
+            },
+            "listTitle": "Direcciones de tu sitio",
+            "listHelp": "Desde dónde recibimos datos con las claves de este sitio.",
+            "status": {
+                "current": "La dirección de tu sitio",
+                "copy": "Copia de prueba: no recibimos nada de ahí",
+                "allowed": "También es tu sitio: recibimos sus datos",
+                "former": "La que tenía antes"
+            },
+            "change": "Cambiar",
+            "changeOf": "Cambiar qué es {{address}}",
+            "changeHelp": "Lo que elijas vale desde ahora.",
+            "lastSeen": "El último dato de ahí llegó el {{date}}."
+        },
+        "sales": {
+            "question": "¿Qué hacemos con sus ventas?",
+            "recommended": "Recomendado",
+            "keep": {
+                "title": "Que sigan contando",
+                "help": "Tus resultados y lo que compró cada cliente quedan como están."
+            },
+            "repeated": {
+                "title": "Que no cuenten las repetidas",
+                "help": "{{repeated}} de sus {{orders}} pedidos también están en {{site}} y hoy se suman dos veces. Los demás siguen contando."
+            },
+            "all": {
+                "title": "Que no cuente ninguna",
+                "help_one": "Si era de pruebas o de otro negocio. Su pedido sale de tus resultados.",
+                "help_other": "Si era de pruebas o de otro negocio. Sus {{orders}} pedidos salen de tus resultados."
+            }
+        },
+        "removed": {
+            "title": "Sitios que quitaste",
+            "on": "Lo quitaste el {{date}}",
+            "empty": "Sin pedidos",
+            "counting_one": "Su pedido cuenta en tus ventas",
+            "counting_other": "Sus {{n}} pedidos cuentan en tus ventas",
+            "repeated": "{{repeated}} de sus {{orders}} pedidos están repetidos en {{site}}",
+            "partial_one": "{{n}} pedido repetido no cuenta",
+            "partial_other": "{{n}} pedidos repetidos no cuentan",
+            "none": "Sus ventas no cuentan",
+            "change": "Cambiar",
+            "changeOf": "Cambiar qué pasa con las ventas de {{host}}",
+            "dialogTitle": "Ventas de {{host}}",
+            "dialogHelp": "No se borra nada: solo cambia lo que suman tus resultados.",
+            "saved": "Listo. En unos minutos se actualizan tus ventas."
+        },
+        "actions": {
+            "removedSales": "En unos minutos se actualizan tus ventas."
+        },
+        "detail": {
+            "figures": "Cómo va el envío de datos",
+            "dead_one": "{{n}} no se pudo enviar",
+            "dead_other": "{{n}} no se pudieron enviar",
+            "plugin": "Versión del plugin",
+            "since": "Conectado desde"
+        }
+    }
+}

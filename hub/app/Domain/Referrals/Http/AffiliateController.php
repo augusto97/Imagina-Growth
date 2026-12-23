@@ -74,7 +74,7 @@ final class AffiliateController
             'stats' => self::stats($stats),
             // Códigos únicos por clic (0.56.0): cuántos se entregaron y cuántos se usaron, nunca cuáles.
             'unique_stats' => UniqueCodes::counts($this->current->id(), [$model->id])[$model->id] ?? ['issued' => 0, 'used' => 0],
-            'links' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get()
+            'links' => Site::query()->mainSite()->get()
                 ->map(fn (Site $s) => ['site' => $s->name ?: $s->host, 'url' => ReferralCodes::link($s, $model->link_code)])->values(),
             'conversions' => $conversions->map(fn (AffiliateConversion $c) => AffiliateConversionController::present($c, null, $orders->get($c->order_id)))->values(),
         ]);
@@ -168,7 +168,7 @@ final class AffiliateController
         $uses = (int) ($data['usage_limit'] ?? self::MAX_COUPON_USES);
         $code = strtoupper($data['code']);
         $this->assertCouponsFree([$code], $model->id);
-        $site = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
+        $site = Site::query()->mainSite()->first();
         if ($site === null) {
             throw ValidationException::withMessages(['code' => __('No hay un sitio conectado para crear el cupón.')]);
         }

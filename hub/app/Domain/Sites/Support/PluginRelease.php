@@ -194,6 +194,15 @@ final class PluginRelease
      */
     public const SHIPPING_QUOTE = '0.1.28';
 
+    /**
+     * El plugin entiende la orden `outbox.retry` (0.84.0, S22): volver a enviar, desde el panel, los datos que no se pudieron
+     * enviar. Con uno anterior se hace en WordPress («Volver a intentar los que fallaron»).
+     */
+    public const OUTBOX_RETRY = '0.1.30';
+
+    /** El plugin que reconoce también Cookie Notice, GDPR Cookie Compliance, Borlabs, iubenda y WP Cookie Consent (0.84.0). */
+    public const COOKIE_BANNERS = '0.1.30';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

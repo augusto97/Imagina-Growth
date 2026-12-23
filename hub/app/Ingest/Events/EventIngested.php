@@ -40,6 +40,18 @@ final class EventIngested
         return ($this->envelope['source']['type'] ?? null) === 'browser';
     }
 
+    /**
+     * ¿Es un dato de la tienda que llegó más de estas horas después de pasar? (0.84.0): esperaba en el plugin porque el hub no
+     * respondía, o la respuesta del dueño sobre otra dirección (api-connector.md §4.3). Cuenta en las cifras, pero ya no es
+     * momento de escribirle a nadie por eso.
+     */
+    public function lateBy(int $hours): bool
+    {
+        $at = is_string($this->envelope['occurred_at'] ?? null) ? strtotime($this->envelope['occurred_at']) : false;
+
+        return $at !== false && in_array($this->envelope['source']['type'] ?? null, ['server', 'browser'], true) && $at < now()->getTimestamp() - $hours * 3600;
+    }
+
     /** Consentimiento de marketing del evento (context.consent.marketing). */
     public function marketingConsent(): bool
     {

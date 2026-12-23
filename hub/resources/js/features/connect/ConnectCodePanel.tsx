@@ -9,11 +9,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { PLUGIN_DOWNLOAD_URL } from '@/features/sites/PluginDownload';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
+import { SameSiteQuestion, useSameSite } from './SameSite';
 
 /*
  * Conectar la web con el plugin (docs/api-connector.md §3.2, rediseño v2 §4.2 paso 2): descargar el plugin, el código
  * de un solo uso con «Copiar» y su vencimiento (10 minutos; se genera otro con un clic) y la espera en vivo mientras el
- * plugin lo canjea. Quien lo usa (el asistente) sabe cuándo quedó conectada y celebra.
+ * plugin lo canjea. Quien lo usa (el asistente) sabe cuándo quedó conectada y celebra. Si el negocio ya tuvo otra web,
+ * antes del código pregunta si es la misma (0.84.0, `SameSite`).
  */
 
 /** Segundos que le quedan al código (0 si venció). */
@@ -54,9 +57,11 @@ export function ConnectCodePanel({ workspaceId, waiting, store }: { workspaceId:
     const { t } = useTranslation();
     const [round, setRound] = useState(0);
     const [copied, setCopied] = useState(false);
+    const same = useSameSite(workspaceId);
     const code = useQuery({
-        queryKey: ['connect-code', workspaceId, round],
-        queryFn: () => api.post<ConnectCode>(`/api/w/${workspaceId}/sites/connect-codes`, {}),
+        queryKey: ['connect-code', workspaceId, round, same.answer],
+        queryFn: () => api.post<ConnectCode>(`/api/w/${workspaceId}/sites/connect-codes`, same.body),
+        enabled: same.ready,
         staleTime: Infinity,
         gcTime: 0,
         retry: false,
@@ -87,8 +92,13 @@ export function ConnectCodePanel({ workspaceId, waiting, store }: { workspaceId:
                 <p className="igr:text-caption igr:text-muted-foreground">{t('connect.panel.installHint')}</p>
             </Step>
             <Step n={3} title={t('connect.panel.paste')}>
-                <div className="igr:rounded-xl igr:border igr:bg-muted/40 igr:p-4">
-                    {code.isError ? (
+                {same.asking ? (
+                    <div className="igr:mb-4">
+                        <SameSiteQuestion same={same} manual />
+                    </div>
+                ) : null}
+                <div className={cn('igr:rounded-xl igr:border igr:bg-muted/40 igr:p-4', same.asking && !same.ready && 'igr:hidden')}>
+                    {blockedByError(code) ? (
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
                             <p className="igr:text-support igr:text-destructive">{t('connect.panel.error')}</p>
                             <Button variant="outline" size="sm" onClick={() => setRound((r) => r + 1)}>
@@ -99,7 +109,7 @@ export function ConnectCodePanel({ workspaceId, waiting, store }: { workspaceId:
                     ) : code.data && !expired ? (
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-4 igr:gap-y-3">
                             <p
-                                className="igr:font-mono igr:text-xl igr:leading-8 igr:font-semibold igr:tracking-[0.08em] igr:whitespace-nowrap igr:text-foreground igr:sm:text-[26px] igr:sm:tracking-[0.18em]"
+                                className="igr:font-mono igr:text-xl igr:leading-8 igr:font-semibold igr:tracking-[0.08em] igr:whitespace-nowrap igr:text-foreground igr:sm:text-2xl igr:sm:tracking-[0.18em]"
                                 data-testid="connect-code"
                                 aria-label={t('connect.panel.codeLabel')}
                             >

@@ -1,12 +1,14 @@
 import { ArrowDown, ArrowUp, Check, Crown, Gift as GiftIcon, type LucideIcon, Plus, Sparkles, Trash2, Truck, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SaveBar } from '@/components/SaveBar';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatPercent } from '@/lib/format';
@@ -82,6 +84,7 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
     // Sin `uid` (solo sirve de llave en la lista): JSON.stringify omite lo que vale undefined.
     const initial = JSON.stringify([type0, toTierDrafts(data.tiers).map((d) => ({ ...d, uid: undefined }))]);
     const dirty = JSON.stringify([type, drafts.map((d) => ({ ...d, uid: undefined }))]) !== initial;
+    useUnsaved(dirty, save, { within: ['tab'] });
     const totalMembers = data.tiers.reduce((a, x) => a + (x.members ?? 0), 0);
     const preview = previewProgram({ ...toProgramDraft(data.program), rewards: data.rewards.filter((r) => r.status === 'active'), tiers: drafts });
 
@@ -90,7 +93,7 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
             <div className="igr:min-w-0 igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card igr:shadow-xs">
                 <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3 igr:border-b igr:px-4 igr:py-4 igr:sm:px-5">
                     <div className="igr:min-w-0 igr:max-w-xl">
-                        <h3 className="igr:text-[15px] igr:font-semibold">{t('loyalty.tiers.title')}</h3>
+                        <h3 className="igr:text-heading igr:font-semibold">{t('loyalty.tiers.title')}</h3>
                         <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('loyalty.tiers.help')}</p>
                     </div>
                     <div className="igr:space-y-1">
@@ -160,7 +163,7 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
                                                 </Label>
                                                 <Input
                                                     id={`tier-name-${d.uid}`}
-                                                    className="igr:h-8 igr:max-w-60 igr:border-transparent igr:bg-transparent igr:px-1.5 igr:text-[15px] igr:font-semibold igr:shadow-none igr:hover:border-input igr:focus-visible:border-input"
+                                                    className="igr:h-8 igr:max-w-60 igr:border-transparent igr:bg-transparent igr:px-1.5 igr:text-heading igr:font-semibold igr:shadow-none igr:hover:border-input igr:focus-visible:border-input"
                                                     maxLength={80}
                                                     placeholder={t('loyalty.tiers.name')}
                                                     value={d.name}
@@ -253,7 +256,7 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
                                                 <Input
                                                     aria-label={t('loyalty.tiers.gifts')}
                                                     placeholder={t('loyalty.tiers.gifts')}
-                                                    className="igr:h-8 igr:pl-8 igr:text-[13px]"
+                                                    className="igr:h-8 igr:pl-8 igr:text-support"
                                                     maxLength={120}
                                                     value={d.gifts}
                                                     readOnly={readOnly}
@@ -266,14 +269,14 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
                             })}
                         </ol>
                     )}
-                    {showErrors && bad.length > 0 ? <p className="igr:text-xs igr:text-destructive">{t('loyalty.tiers.errors')}</p> : null}
-                    {givesShipping ? <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.tiers.shippingHelp')}</p> : null}
+                    {showErrors && bad.length > 0 ? <p className="igr:text-caption igr:text-destructive">{t('loyalty.tiers.errors')}</p> : null}
+                    {givesShipping ? <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.tiers.shippingHelp')}</p> : null}
                     {givesShipping && data.vip_shipping.old_sites.length > 0 ? (
                         <Callout tone="warning" action={<PluginDownloadButton size="sm" />}>
                             {t('loyalty.tiers.shippingOldPlugin', { version: data.vip_shipping.version, sites: data.vip_shipping.old_sites.map((s) => s.name).join(', ') })}
                         </Callout>
                     ) : null}
-                    {drafts.length > 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.tiers.roleHelp')}</p> : null}
+                    {drafts.length > 0 ? <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.tiers.roleHelp')}</p> : null}
                     {canEdit && drafts.length > 0 ? (
                         <Button
                             variant="outline"
@@ -288,26 +291,18 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
                         </Button>
                     ) : null}
                 </div>
-                {canEdit && (drafts.length > 0 || dirty) ? (
-                    <div className="igr:sticky igr:bottom-0 igr:z-10 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:border-t igr:bg-card/95 igr:px-4 igr:py-3 igr:backdrop-blur igr:sm:px-5">
-                        {dirty ? <span className="igr:mr-auto igr:text-caption igr:text-muted-foreground">{t('loyalty.rules.unsaved')}</span> : null}
-                        {dirty ? (
-                            <Button
-                                variant="ghost"
-                                disabled={saveTiers.isPending}
-                                onClick={() => {
-                                    setType(type0);
-                                    setDrafts(toTierDrafts(data.tiers));
-                                    setShowErrors(false);
-                                }}
-                            >
-                                {t('loyalty.rules.discard')}
-                            </Button>
-                        ) : null}
-                        <Button onClick={save} loading={saveTiers.isPending} disabled={!dirty}>
-                            {t('loyalty.tiers.save')}
-                        </Button>
-                    </div>
+                {canEdit ? (
+                    <SaveBar
+                        dirty={dirty}
+                        saving={saveTiers.isPending}
+                        onSave={save}
+                        onDiscard={() => {
+                            setType(type0);
+                            setDrafts(toTierDrafts(data.tiers));
+                            setShowErrors(false);
+                        }}
+                        className="igr:mx-3 igr:mt-0 igr:mb-3"
+                    />
                 ) : null}
             </div>
             <PreviewAside title={t('loyalty.preview.title')} description={t('loyalty.tiers.previewHelp')} views={false}>
@@ -330,7 +325,7 @@ function PerkToggle({ checked, disabled, onChange, icon: Icon, label }: { checke
     return (
         <label
             className={cn(
-                'igr:inline-flex igr:h-8 igr:cursor-pointer igr:items-center igr:gap-1.5 igr:rounded-full igr:border igr:px-3 igr:text-[12px] igr:font-medium igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
+                'igr:inline-flex igr:h-8 igr:cursor-pointer igr:items-center igr:gap-1.5 igr:rounded-full igr:border igr:px-3 igr:text-caption igr:font-medium igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
                 checked ? 'igr:border-primary/40 igr:bg-brand-soft igr:text-foreground' : 'igr:text-muted-foreground igr:hover:bg-muted',
                 disabled && 'igr:cursor-default igr:opacity-70',
             )}

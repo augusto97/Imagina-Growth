@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button';
 import { copyText } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SameSiteQuestion, useSameSite } from '@/features/connect/SameSite';
 import { api } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { PLUGIN_DOWNLOAD_URL } from './PluginDownload';
 
@@ -32,9 +34,11 @@ function ConnectCodeBody({ workspaceId, onConnected }: { workspaceId: string; on
     const [session] = useState(() => Date.now());
     const [copied, setCopied] = useState(false);
 
+    const same = useSameSite(workspaceId);
     const code = useQuery({
-        queryKey: ['connect-code', workspaceId, session],
-        queryFn: () => api.post<ConnectCode>(`/api/w/${workspaceId}/sites/connect-codes`, {}),
+        queryKey: ['connect-code', workspaceId, session, same.answer],
+        queryFn: () => api.post<ConnectCode>(`/api/w/${workspaceId}/sites/connect-codes`, same.body),
+        enabled: same.ready,
         staleTime: Infinity,
         gcTime: 0,
         retry: false,
@@ -78,16 +82,20 @@ function ConnectCodeBody({ workspaceId, onConnected }: { workspaceId: string; on
         }
     };
 
+    // Con otra web en el negocio, primero se dice si es la misma: el código sale con esa respuesta.
+    if (same.asking && !same.ready) {
+        return <SameSiteQuestion same={same} manual />;
+    }
     return (
-        <div className="igr:rounded-lg igr:border igr:bg-muted/40 igr:p-4 igr:text-center">
-            {code.isError ? (
-                <p className="igr:text-[13px] igr:text-destructive">{t('errors.generic')}</p>
+        <div className="igr:rounded-lg igr:bg-muted/60 igr:p-4 igr:text-center">
+            {blockedByError(code) ? (
+                <p className="igr:text-support igr:text-destructive">{t('errors.generic')}</p>
             ) : code.data && !expired ? (
                 <>
                     <p className="igr:font-mono igr:text-2xl igr:font-semibold igr:tracking-widest" data-testid="connect-code">
                         {code.data.code}
                     </p>
-                    <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('sites.manual.expiresIn', { time: `${mm}:${ss}` })}</p>
+                    <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('sites.manual.expiresIn', { time: `${mm}:${ss}` })}</p>
                     <Button variant="outline" size="sm" className="igr:mt-3" onClick={() => void copy()}>
                         {copied ? <Check /> : <Copy />}
                         {copied ? t('common.copied') : t('common.copy')}
@@ -95,7 +103,7 @@ function ConnectCodeBody({ workspaceId, onConnected }: { workspaceId: string; on
                 </>
             ) : expired ? (
                 <>
-                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('sites.manual.expired')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('sites.manual.expired')}</p>
                     <Button
                         variant="outline"
                         size="sm"
@@ -128,7 +136,7 @@ export function ConnectManualDialog({ workspaceId, open, onOpenChange }: { works
                     <DialogDescription>{t('sites.manual.description')}</DialogDescription>
                 </DialogHeader>
                 <ConnectCodeBody workspaceId={workspaceId} onConnected={() => onOpenChange(false)} />
-                <ol className="igr:mt-4 igr:list-decimal igr:space-y-1.5 igr:pl-5 igr:text-[13px] igr:text-muted-foreground">
+                <ol className="igr:mt-4 igr:list-decimal igr:space-y-1.5 igr:pl-5 igr:text-support igr:text-muted-foreground">
                     <li>
                         {t('sites.manual.step1')}{' '}
                         <a href={PLUGIN_DOWNLOAD_URL} download className="igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline">

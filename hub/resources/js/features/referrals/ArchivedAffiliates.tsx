@@ -31,7 +31,7 @@ export function ArchivedAffiliates() {
                     {list.map((a) => (
                         <li key={a.id} className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:px-4 igr:py-2.5">
                             <div className="igr:min-w-0">
-                                <Link to={`afiliados/${a.id}`} className="igr:block igr:truncate igr:text-[13px] igr:font-medium igr:hover:underline igr:focus-visible:underline">
+                                <Link to={`afiliados/${a.id}`} className="igr:block igr:truncate igr:text-support igr:font-medium igr:hover:underline igr:focus-visible:underline">
                                     {a.name}
                                 </Link>
                                 <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">

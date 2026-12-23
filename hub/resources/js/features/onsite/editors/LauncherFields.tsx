@@ -18,11 +18,11 @@ type DesignPatch = (patch: Partial<WidgetDesign>) => void;
 export function Choice<T extends string>({ label, help, value, onChange, options }: { label: string; help?: string; value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
     return (
         <div className="igr:min-w-0 igr:space-y-1.5">
-            <p className="igr:text-[13px] igr:font-medium" aria-hidden>
+            <p className="igr:text-support igr:font-medium" aria-hidden>
                 {label}
             </p>
             <SegmentedControl size="sm" label={label} value={value} onChange={onChange} options={options} />
-            {help ? <p className="igr:text-xs igr:text-muted-foreground">{help}</p> : null}
+            {help ? <p className="igr:text-caption igr:text-muted-foreground">{help}</p> : null}
         </div>
     );
 }
@@ -41,11 +41,11 @@ export function ColorPick({ label, value, fallback, onChange }: { label: string;
                         onChange={(e) => onChange(e.target.value.toUpperCase())}
                         className="igr:h-8 igr:w-10 igr:shrink-0 igr:cursor-pointer igr:rounded igr:border"
                     />
-                    <span className={cn('igr:text-xs', value ? 'igr:font-mono igr:text-foreground' : 'igr:text-muted-foreground')}>{value ?? t('onsiteLauncher.colors.auto')}</span>
+                    <span className={cn('igr:text-caption', value ? 'igr:font-mono igr:text-foreground' : 'igr:text-muted-foreground')}>{value ?? t('onsiteLauncher.colors.auto')}</span>
                     {value ? (
                         <button
                             type="button"
-                            className="igr:text-xs igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline"
+                            className="igr:text-caption igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline"
                             aria-label={t('onsiteLauncher.colors.resetLabel', { name: label.toLowerCase() })}
                             onClick={() => onChange(null)}
                         >
@@ -125,7 +125,7 @@ export function SizeField({ value, onChange }: { value: number; onChange: Design
                         onChange={(e) => onChange({ launcher_size: clamp(e.target.value, RANGE.size, value) })}
                         className="igr:min-w-0 igr:flex-1 igr:accent-primary"
                     />
-                    <span className="igr:w-12 igr:shrink-0 igr:text-right igr:font-mono igr:text-xs igr:text-muted-foreground">{t('onsiteLauncher.size.value', { px: value })}</span>
+                    <span className="igr:w-12 igr:shrink-0 igr:text-right igr:font-mono igr:text-caption igr:text-muted-foreground">{t('onsiteLauncher.size.value', { px: value })}</span>
                 </div>
             )}
         </Field>
@@ -162,7 +162,7 @@ export function ShadowAndAnimation({ s, onChange }: { s: LauncherSettings; onCha
                     </div>
                 ) : null}
             </div>
-            {s.animation !== 'none' ? <p className="igr:-mt-1 igr:text-xs igr:text-muted-foreground">{t('onsiteLauncher.animation.help')}</p> : null}
+            {s.animation !== 'none' ? <p className="igr:-mt-1 igr:text-caption igr:text-muted-foreground">{t('onsiteLauncher.animation.help')}</p> : null}
         </>
     );
 }
@@ -205,7 +205,7 @@ export function RuleField<T extends AppearMode | AutoOpenMode>({
                     </div>
                 ) : null}
             </div>
-            {help ? <p className="igr:text-xs igr:text-muted-foreground">{help}</p> : null}
+            {help ? <p className="igr:text-caption igr:text-muted-foreground">{help}</p> : null}
         </div>
     );
 }
@@ -220,7 +220,7 @@ export function PlacementFields({ s, side, onChange, sideHelp }: { s: LauncherSe
     return (
         <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
             <fieldset className="igr:min-w-0 igr:space-y-3">
-                <legend className="igr:mb-2 igr:text-xs igr:font-medium igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t('onsiteLauncher.behavior.desktop')}</legend>
+                <legend className="igr:mb-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('onsiteLauncher.behavior.desktop')}</legend>
                 <Choice label={t('onsite.editor.webChat.side')} help={sideHelp} value={side} onChange={(position) => onChange({ position })} options={sides} />
                 <div className="igr:grid igr:grid-cols-2 igr:gap-3">
                     <NumberField
@@ -240,7 +240,7 @@ export function PlacementFields({ s, side, onChange, sideHelp }: { s: LauncherSe
                 </div>
             </fieldset>
             <fieldset className="igr:min-w-0 igr:space-y-3">
-                <legend className="igr:mb-2 igr:text-xs igr:font-medium igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t('onsiteLauncher.behavior.mobile')}</legend>
+                <legend className="igr:mb-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('onsiteLauncher.behavior.mobile')}</legend>
                 <Choice
                     label={t('onsiteLauncher.behavior.mobileSide')}
                     value={s.mobilePosition ?? 'same'}
@@ -267,7 +267,7 @@ export function PlacementFields({ s, side, onChange, sideHelp }: { s: LauncherSe
                         onChange={(v) => onChange({ mobile_offset_side: v })}
                     />
                 </div>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('onsiteLauncher.behavior.mobileHelp')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('onsiteLauncher.behavior.mobileHelp')}</p>
             </fieldset>
         </div>
     );

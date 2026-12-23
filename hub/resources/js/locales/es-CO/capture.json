@@ -83,7 +83,7 @@
                 "title": "¿Para qué es tu primera página?",
                 "description": "Elige un objetivo: la página nace con sus textos, sus campos y el color de tu marca. Después cambias lo que quieras.",
                 "use": "Crear esta página",
-                "useNamed": "Crear una página para «{{name}}»",
+                "useNamed": "Crear esta página: {{name}}",
                 "thumb": "Ejemplo de la página para «{{name}}»"
             },
             "missing": {
@@ -630,7 +630,6 @@
             "formsButton": "Formularios y permisos",
             "meta": {
                 "name": "Facebook e Instagram",
-                "help": "Formularios instantáneos de Meta (Lead Ads).",
                 "status": {
                     "not_configured": "No disponible",
                     "not_connected": "Sin conectar",
@@ -657,7 +656,6 @@
             },
             "google": {
                 "name": "Google Ads",
-                "help": "Formularios de clientes potenciales de tus campañas.",
                 "status": {
                     "active": "Listo para recibir",
                     "not_configured": "Sin configurar"
@@ -684,7 +682,7 @@
             },
             "leads": {
                 "title": "Últimos leads de anuncios",
-                "help": "Los 50 más recientes, con su campaña, su permiso y si se procesaron bien.",
+                "help": "Los 50 más recientes, con su campaña y su permiso.",
                 "platform": "Plataforma",
                 "platforms": {
                     "all": "Todas",
@@ -715,15 +713,7 @@
                 "retry": "Reintentar",
                 "retried": "Reintentando: en un momento se actualiza",
                 "emptyFiltered": "No hay leads con estos filtros",
-                "emptyFilteredBody": "Prueba con otra plataforma o con «Cualquier estado».",
-                "example": {
-                    "badge": "Ejemplo",
-                    "when": "Hace 5 minutos",
-                    "name": "Laura Gómez",
-                    "form": "Valoración gratis",
-                    "campaign": "Campaña de diciembre",
-                    "ad": "Anuncio con video"
-                }
+                "emptyFilteredBody": "Prueba con otra plataforma o con «Cualquier estado»."
             },
             "forms": {
                 "title": "Formularios de {{name}}",
@@ -760,7 +750,6 @@
             },
             "linkedin": {
                 "name": "LinkedIn",
-                "help": "Formularios de clientes potenciales de LinkedIn (Lead Sync).",
                 "status": {
                     "not_configured": "No disponible",
                     "not_connected": "Sin conectar",
@@ -794,6 +783,13 @@
                 "archived": "Archivado",
                 "deleted": "Borrado",
                 "paused": "En pausa"
+            },
+            "missing": {
+                "title_one": "{{list}} todavía no está disponible en tu cuenta",
+                "title_other": "{{list}} todavía no están disponibles en tu cuenta",
+                "both": "Pídele a quien te dio acceso a la plataforma que los active. Mientras tanto, descarga esos leads en el Centro de anuncios de Meta y en Campaign Manager.",
+                "meta": "Pídele a quien te dio acceso a la plataforma que los active. Mientras tanto, descarga esos leads en el Centro de anuncios de Meta.",
+                "linkedin": "Pídele a quien te dio acceso a la plataforma que lo active. Mientras tanto, descarga esos leads en Campaign Manager."
             }
         },
         "miniature": {

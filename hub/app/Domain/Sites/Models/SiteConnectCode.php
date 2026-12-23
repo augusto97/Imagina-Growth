@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $return_url
  * @property string|null $platform
  * @property string|null $name
+ * @property string|null $replaces_site_id
+ * @property bool $new_site
  * @property Carbon $expires_at
  * @property Carbon|null $used_at
  */
@@ -29,12 +31,12 @@ class SiteConnectCode extends Model
 
     public const ID_PREFIX = 'scc';
 
-    protected $fillable = ['workspace_id', 'code_hash', 'site_url', 'site_host', 'nonce', 'return_url', 'platform', 'name', 'created_by', 'expires_at', 'used_at', 'site_id'];
+    protected $fillable = ['workspace_id', 'code_hash', 'site_url', 'site_host', 'nonce', 'return_url', 'platform', 'name', 'replaces_site_id', 'new_site', 'created_by', 'expires_at', 'used_at', 'site_id'];
 
     protected $hidden = ['code_hash', 'nonce'];
 
     protected function casts(): array
     {
-        return ['expires_at' => 'datetime', 'used_at' => 'datetime'];
+        return ['expires_at' => 'datetime', 'used_at' => 'datetime', 'new_site' => 'boolean'];
     }
 }

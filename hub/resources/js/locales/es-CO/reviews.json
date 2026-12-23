@@ -38,7 +38,7 @@
         },
         "source": {
             "request": "Por solicitud",
-            "widget": "Widget",
+            "widget": "Formulario de tu web",
             "import": "Importada",
             "woocommerce": "WooCommerce"
         },
@@ -100,8 +100,8 @@
         },
         "reply": {
             "title": "Responder a {{author}}",
-            "description": "Tu respuesta se muestra debajo de la reseña en los widgets.",
-            "onStore": "Tu respuesta se publica debajo de la reseña en los widgets y en tu tienda.",
+            "description": "Tu respuesta se muestra debajo de la reseña en tu web.",
+            "onStore": "Tu respuesta se publica debajo de la reseña en tu tienda.",
             "label": "Respuesta",
             "placeholder": "Gracias por tu compra y por contarnos tu experiencia…",
             "save": "Guardar respuesta",
@@ -178,7 +178,19 @@
                 "disabled": "solicitudes apagadas",
                 "suppressed": "en la lista de supresión",
                 "not_sent_in_time": "no salió a tiempo",
-                "no_channel": "sin canal"
+                "no_channel": "sin canal",
+                "unsubscribed": "se dio de baja",
+                "contact_blocked": "la bloqueaste en ese canal",
+                "not_customer": "es familia, del equipo o proveedor",
+                "excluded_registry": "en el registro de exclusión (RNE o REPEP)",
+                "outside_24h_window": "pasaron más de 24 horas desde su último mensaje",
+                "unofficial_marketing": "ese número de WhatsApp no permite este envío",
+                "quality_low": "calidad baja del número de WhatsApp",
+                "template_problem": "Meta no deja enviar la plantilla",
+                "template_other_number": "la plantilla es de otro número",
+                "template_error": "la plantilla tiene un error",
+                "account_cap": "llegaste al tope de envíos",
+                "other": "otro motivo"
             },
             "emptyTitle": "Aún no hay solicitudes",
             "emptyDescription": "Activa la solicitud automática en Ajustes. Cada pedido entregado programará la suya.",
@@ -312,7 +324,7 @@
                 "plugin_other": "{{count}} sitios tienen un plugin anterior: sus fichas no muestran las preguntas frecuentes.",
                 "switch": "Mostrar las preguntas frecuentes",
                 "switchHelp": "Apagado, la tienda las quita y el agente no las usa. Las preguntas no se borran.",
-                "shortcode": "En otro lugar de la ficha (shortcode)",
+                "shortcode": "En otro lugar de la ficha (código)",
                 "published_one": "{{count}} pregunta publicada.",
                 "published_other": "{{count}} preguntas publicadas.",
                 "link": "Ver las preguntas"
@@ -345,9 +357,7 @@
                 "rotateTitle": "¿Cambiar el enlace del feed?",
                 "rotateBody": "El enlace de ahora deja de funcionar. Pon el nuevo en Merchant Center para que Google siga leyendo tus reseñas.",
                 "rotated": "Enlace cambiado. Actualízalo en Merchant Center."
-            },
-            "unsaved": "Tienes cambios sin guardar",
-            "discard": "Descartar"
+            }
         },
         "surveys": {
             "kind": "Encuesta",
@@ -493,11 +503,15 @@
             "site": "Sitio",
             "firstSite": "El primer sitio conectado",
             "file": "Archivo CSV",
-            "fileHelp": "Hasta 5.000 filas y 5 MB. Separado por comas o punto y coma.",
+            "fileHelp": "Hasta 5.000 filas y 5 MB. Si lo tienes en Excel, guárdalo como «CSV» y súbelo tal cual.",
             "submit": "Importar",
             "done_one": "{{count}} reseña importada",
             "done_other": "{{count}} reseñas importadas",
             "result": "Nuevas: {{created}} · ya estaban: {{duplicates}} · filas: {{rows}}",
+            "fixed_one": "Corregimos {{count}} reseña que se había importado con la fecha o las tildes dañadas.",
+            "fixed_other": "Corregimos {{count}} reseñas que se habían importado con la fecha o las tildes dañadas.",
+            "skipped_one": "{{count}} fila no entró. Corrígela en el archivo y súbelo otra vez: las que ya entraron no se repiten.",
+            "skipped_other": "{{count}} filas no entraron. Corrígelas en el archivo y súbelo otra vez: las que ya entraron no se repiten.",
             "rowError": "Fila {{row}}: {{message}}",
             "columnsTitle": "Columnas que reconocemos",
             "columnsDescription": "En español o en inglés. Solo la calificación es obligatoria.",
@@ -528,7 +542,7 @@
                 },
                 "date": {
                     "name": "fecha",
-                    "help": "Fecha de la reseña."
+                    "help": "Cuándo la escribieron: día, mes y año, como 31/12/2025. Vacía = la de hoy."
                 },
                 "photos": {
                     "name": "fotos",

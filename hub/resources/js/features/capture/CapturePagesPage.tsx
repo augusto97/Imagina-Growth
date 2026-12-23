@@ -2,6 +2,7 @@ import { ArrowUpRight, Eye, Plus, QrCode, Send } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { CopyButton } from '@/components/ui/copy-field';
@@ -12,6 +13,7 @@ import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card'
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { ScaleToFit } from '@/features/onsite/ScaleToFit';
 import { formatNumber, formatPercent } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useLandingPages } from './api';
 import { LandingMiniature, MINIATURE_WIDTH } from './LandingMiniature';
 import { conversion, pageLook } from './model';
@@ -45,7 +47,8 @@ export function CapturePagesPage() {
                     ) : null
                 }
             />
-            {pages.isError ? (
+            <StaleLine query={pages} />
+            {blockedByError(pages) ? (
                 <ErrorState error={pages.error} onRetry={() => void pages.refetch()} />
             ) : pages.isPending ? (
                 <>
@@ -101,13 +104,12 @@ function Totals({ pages }: { pages: LandingPage[] }) {
     }
     return (
         <StatGrid className="igr:mb-6">
-            <StatCard label={t('capture.pages.totals.views')} value={formatNumber(sum.views, workspace.locale)} hint={t('capture.pages.totals.window')} icon={Eye} tone="sky" />
+            <StatCard label={t('capture.pages.totals.views')} value={formatNumber(sum.views, workspace.locale)} hint={t('capture.pages.totals.window')} icon={Eye} />
             <StatCard
                 label={t('capture.pages.totals.submissions')}
                 value={formatNumber(sum.submissions, workspace.locale)}
                 hint={t('capture.pages.totals.window')}
                 icon={Send}
-                tone="emerald"
             />
             <StatCard
                 label={t('capture.pages.totals.conversion')}
@@ -115,7 +117,6 @@ function Totals({ pages }: { pages: LandingPage[] }) {
                 help={t('capture.pages.totals.conversionHelp')}
                 hint={t('capture.pages.totals.window')}
                 icon={ArrowUpRight}
-                tone="violet"
             />
             <StatCard
                 label={t('capture.pages.totals.qr')}
@@ -123,7 +124,6 @@ function Totals({ pages }: { pages: LandingPage[] }) {
                 help={t('capture.pages.totals.qrHelp')}
                 hint={t('capture.pages.totals.published', { count: published })}
                 icon={QrCode}
-                tone="amber"
             />
         </StatGrid>
     );
@@ -147,7 +147,7 @@ function PageCard({ page }: { page: LandingPage }) {
             </Link>
             <div className="igr:flex igr:items-start igr:gap-3 igr:p-5 igr:pb-3">
                 <div className="igr:min-w-0 igr:flex-1">
-                    <Link to={to} className="igr:block igr:truncate igr:text-[15px] igr:font-semibold igr:tracking-tight igr:hover:underline igr:focus-visible:underline">
+                    <Link to={to} className="igr:block igr:truncate igr:text-heading igr:font-semibold igr:hover:underline igr:focus-visible:underline">
                         {page.name}
                     </Link>
                     <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground" title={page.url}>
@@ -187,7 +187,7 @@ function Metric({ label, value }: { label: string; value: string }) {
     return (
         <div className="igr:min-w-0 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2">
             <dt className="igr:truncate igr:text-caption igr:text-muted-foreground">{label}</dt>
-            <dd className="igr:text-[15px] igr:font-semibold igr:tabular-nums">{value}</dd>
+            <dd className="igr:text-heading igr:font-semibold igr:tabular-nums">{value}</dd>
         </div>
     );
 }
@@ -227,7 +227,7 @@ function GoalGallery({ canManage, onPick }: { canManage: boolean; onPick: (goal:
                                     <Icon className="igr:size-4.5" aria-hidden />
                                 </span>
                                 <span className="igr:min-w-0 igr:flex-1">
-                                    <span className="igr:block igr:text-sm igr:font-semibold">{t(`${k}.name`)}</span>
+                                    <span className="igr:block igr:text-body igr:font-semibold">{t(`${k}.name`)}</span>
                                     <span className="igr:block igr:text-support igr:text-muted-foreground">{t(`${k}.help`)}</span>
                                 </span>
                             </div>
@@ -242,7 +242,7 @@ function GoalGallery({ canManage, onPick }: { canManage: boolean; onPick: (goal:
                     );
                 })}
                 <li className="igr:flex igr:flex-col igr:justify-center igr:gap-4 igr:rounded-xl igr:bg-muted/60 igr:p-5">
-                    <p className="igr:text-sm igr:font-semibold">{t('capture.pages.empty.title')}</p>
+                    <p className="igr:text-body igr:font-semibold">{t('capture.pages.empty.title')}</p>
                     <ol className="igr:space-y-3">
                         {[1, 2, 3].map((n) => (
                             <li key={n} className="igr:flex igr:gap-3 igr:text-support">

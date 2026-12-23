@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Eye, EyeOff, MessageCircleQuestion, MessagesSquare,
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -12,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import { useProductQuestionActions, useProductQuestions } from './api';
 import { moveQuestion } from './qa';
 import { QuestionDialog, Thumb } from './QuestionDialog';
@@ -29,15 +31,16 @@ export function QuestionsTab() {
     const canManage = useCan('manageMarketing');
     const list = useProductQuestions(workspace.id);
     const [creating, setCreating] = useState(false);
-    if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+    if (blockedByError(list)) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
     if (list.isPending) return <Skeleton className="igr:h-80" />;
     const { data, meta } = list.data;
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={list} />
             <Notices meta={meta} />
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3">
-                <p className="igr:max-w-2xl igr:text-[13px] igr:text-muted-foreground">{t('reviews.questions.intro')}</p>
+                <p className="igr:max-w-2xl igr:text-support igr:text-muted-foreground">{t('reviews.questions.intro')}</p>
                 {canManage ? (
                     <Button size="sm" onClick={() => setCreating(true)}>
                         <Plus aria-hidden />
@@ -91,8 +94,8 @@ function ProductCard({ group, meta }: { group: ProductQuestionGroup; meta: Produ
             <div className="igr:flex igr:items-center igr:gap-3">
                 <Thumb src={p.image} />
                 <div className="igr:min-w-0 igr:flex-1">
-                    <p className="igr:truncate igr:text-[14px] igr:font-semibold">{p.name}</p>
-                    <p className="igr:text-xs igr:text-muted-foreground">
+                    <p className="igr:truncate igr:text-body igr:font-semibold">{p.name}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">
                         {t('reviews.questions.publishedOf', { count: group.published, max: meta.limits.items })}
                         {p.deleted ? ` · ${t('reviews.questions.productGone')}` : null}
                     </p>
@@ -129,18 +132,18 @@ function QuestionRow({ q, index, list, productId, aiAvailable }: { q: ProductQue
     return (
         <li className="igr:flex igr:flex-wrap igr:items-start igr:gap-3 igr:p-3">
             <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:text-[13px] igr:font-medium">{q.question}</p>
-                {q.answer ? <p className="igr:mt-0.5 igr:text-[13px] igr:whitespace-pre-wrap igr:text-muted-foreground">{q.answer}</p> : <p className="igr:mt-0.5 igr:text-xs igr:italic igr:text-muted-foreground">{t('reviews.questions.noAnswer')}</p>}
+                <p className="igr:text-support igr:font-medium">{q.question}</p>
+                {q.answer ? <p className="igr:mt-0.5 igr:text-support igr:whitespace-pre-wrap igr:text-muted-foreground">{q.answer}</p> : <p className="igr:mt-0.5 igr:text-caption igr:italic igr:text-muted-foreground">{t('reviews.questions.noAnswer')}</p>}
                 <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                     <Badge variant={q.status === 'published' ? 'success' : q.status === 'draft' ? 'secondary' : 'outline'}>{t(`reviews.questions.status.${q.status}`)}</Badge>
                     {q.source === 'chat' ? (
                         q.conversation_id ? (
-                            <Link className="igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:text-muted-foreground igr:hover:underline" to={`/w/${workspace.id}/bandeja/${q.conversation_id}`}>
+                            <Link className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground igr:hover:underline" to={`/w/${workspace.id}/bandeja/${q.conversation_id}`}>
                                 <MessagesSquare className="igr:size-3" aria-hidden />
                                 {t('reviews.questions.fromChat')}
                             </Link>
                         ) : (
-                            <span className="igr:text-xs igr:text-muted-foreground">{t('reviews.questions.fromChat')}</span>
+                            <span className="igr:text-caption igr:text-muted-foreground">{t('reviews.questions.fromChat')}</span>
                         )
                     ) : null}
                 </div>

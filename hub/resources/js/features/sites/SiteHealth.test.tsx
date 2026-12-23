@@ -1,12 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { Site } from '@/api/types';
 import { pluginUrl, SiteHealthPanel } from './SiteHealth';
 
 const del = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api')>()), api: { delete: del } }));
+const get = vi.hoisted(() => vi.fn());
+const post = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api')>()), api: { delete: del, get, post } }));
 const { RemoveSiteButton } = await import('./RemoveSite');
+
+afterEach(cleanup);
 
 const site = {
     id: 'st_1',
@@ -28,6 +32,7 @@ it('un sitio desconectado dice cómo volver a conectarlo y abre el plugin en su 
 
 it('eliminar pide confirmar, dice que los datos se conservan y después avisa', async () => {
     del.mockResolvedValue({ ok: true });
+    get.mockResolvedValue({ sales: { orders: 0, repeated: 0, repeated_in: null, excluded: null, excluded_orders: 0 } });
     const onRemoved = vi.fn();
     render(
         <QueryClientProvider client={new QueryClient()}>
@@ -37,8 +42,37 @@ it('eliminar pide confirmar, dice que los datos se conservan y después avisa', 
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar sitio' }));
     expect(del).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog', { name: '¿Eliminar tienda.test?' });
-    expect(dialog.textContent).toContain('Tus clientes, pedidos y ventas se conservan');
+    expect(dialog.textContent).toContain('Sus clientes y pedidos se conservan');
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Eliminar sitio' })).toBeEnabled());
     fireEvent.click(within(dialog).getByRole('button', { name: 'Eliminar sitio' }));
     await waitFor(() => expect(onRemoved).toHaveBeenCalled());
-    expect(del).toHaveBeenCalledWith('/api/w/ws_1/sites/st_1');
+    // Sin pedidos no hay nada que preguntar: todo queda como está (0.84.0).
+    expect(del).toHaveBeenCalledWith('/api/w/ws_1/sites/st_1?sales=keep');
+});
+
+it('lo que no se pudo enviar se vuelve a enviar con un botón o, con un plugin anterior, dice dónde está en WordPress (0.84.0)', async () => {
+    post.mockResolvedValue({ data: { retried: 4, dead: 0 } });
+    const lagging = (reason: string) =>
+        ({ ...site, status: 'connected', health_status: { state: 'lagging', causes: [{ key: 'outbox_dead', severity: 'warning', params: { count: 4, reason } }] } }) as unknown as Site;
+    const show = (reason: string, canManage = true) =>
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <SiteHealthPanel site={lagging(reason)} workspaceId="ws_1" canManage={canManage} />
+            </QueryClientProvider>,
+        );
+    const view = show('button');
+    expect(document.body.textContent).toContain('4 datos no se pudieron enviar desde tu sitio');
+    expect(document.body.textContent).not.toContain('reimporta');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a enviarlos' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/sites/st_1/commands/outbox.retry'));
+    view.unmount();
+
+    const old = show('wordpress');
+    expect(document.body.textContent).toContain('«Volver a intentar los que fallaron»');
+    expect(screen.queryByRole('button', { name: 'Volver a enviarlos' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Abrir el plugin en WordPress' })).toBeTruthy();
+    old.unmount();
+
+    show('button', false);
+    expect(screen.queryByRole('button', { name: 'Volver a enviarlos' })).toBeNull();
 });

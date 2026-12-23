@@ -23,7 +23,7 @@ import { REJECT_REASONS, type RejectReason, type Review } from './types';
 export function Stars({ rating, className }: { rating: number; className?: string }) {
     const { t } = useTranslation();
     return (
-        <span className={cn('igr:inline-flex igr:text-[15px] igr:leading-none igr:tracking-tight', className)} role="img" aria-label={t('reviews.stars', { count: Math.round(rating * 10) / 10 })}>
+        <span className={cn('igr:inline-flex igr:text-heading igr:leading-none', className)} role="img" aria-label={t('reviews.stars', { count: Math.round(rating * 10) / 10 })}>
             {[1, 2, 3, 4, 5].map((i) => {
                 const fill = Math.max(0, Math.min(1, rating - (i - 1)));
                 return (
@@ -62,7 +62,7 @@ export function ReviewCard({ review, selected, onSelect }: { review: Review; sel
             className={cn(
                 'igr:@container igr:flex igr:min-w-0 igr:flex-col igr:p-4',
                 selected && 'igr:ring-2 igr:ring-primary/40',
-                review.status === 'pending' && review.flags.length > 0 && 'igr:border-warning/40',
+                review.status === 'pending' && review.flags.length > 0 && 'igr:border-warning-line',
             )}
         >
             <div className="igr:flex igr:items-start igr:gap-3">
@@ -79,16 +79,16 @@ export function ReviewCard({ review, selected, onSelect }: { review: Review; sel
                 <div className="igr:min-w-0 igr:flex-1">
                     <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
                         <div className="igr:min-w-0">
-                            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-[13px]">
+                            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-support">
                                 <span className="igr:truncate igr:font-medium">{author}</span>
                                 {review.verified ? (
-                                    <span className="igr:inline-flex igr:shrink-0 igr:items-center igr:gap-0.5 igr:text-xs igr:text-success" title={t('reviews.card.verified')}>
+                                    <span className="igr:inline-flex igr:shrink-0 igr:items-center igr:gap-0.5 igr:text-caption igr:text-success" title={t('reviews.card.verified')}>
                                         <BadgeCheck className="igr:size-3.5" aria-hidden />
                                         <span className="igr:sr-only igr:@md:not-sr-only">{t('reviews.card.verified')}</span>
                                     </span>
                                 ) : null}
                             </p>
-                            <p className="igr:mt-0.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+                            <p className="igr:mt-0.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                                 <time className="igr:shrink-0" dateTime={review.created_at ?? undefined} title={formatDateTime(review.created_at, workspace.locale, workspace.timezone)}>
                                     {formatRelative(review.created_at, workspace.locale)}
                                 </time>
@@ -105,7 +105,7 @@ export function ReviewCard({ review, selected, onSelect }: { review: Review; sel
                         <StatusBadge review={review} />
                     </div>
 
-                    <div className="igr:mt-2.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+                    <div className="igr:mt-2.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                         {review.product ? (
                             <>
                                 {review.product.image ? (
@@ -120,7 +120,7 @@ export function ReviewCard({ review, selected, onSelect }: { review: Review; sel
                                     type="button"
                                     onClick={() => setAiSummary((v) => !v)}
                                     aria-expanded={aiSummary}
-                                    className="igr:inline-flex igr:shrink-0 igr:items-center igr:gap-0.5 igr:rounded igr:px-1 igr:text-xs igr:text-primary igr:hover:underline igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40"
+                                    className="igr:inline-flex igr:shrink-0 igr:items-center igr:gap-0.5 igr:rounded igr:px-1 igr:text-caption igr:text-primary igr:hover:underline igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40"
                                 >
                                     <Sparkles className="igr:size-3" aria-hidden />
                                     {t('intelligence.reviews.open')}
@@ -136,13 +136,13 @@ export function ReviewCard({ review, selected, onSelect }: { review: Review; sel
 
                     <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
                         <Stars rating={review.rating} />
-                        {review.title ? <span className="igr:text-[14px] igr:font-semibold">{review.title}</span> : null}
+                        {review.title ? <span className="igr:text-body igr:font-semibold">{review.title}</span> : null}
                     </div>
 
                     {review.body ? (
-                        <p className="igr:mt-1.5 igr:whitespace-pre-line igr:text-[13.5px] igr:leading-relaxed">{review.body}</p>
+                        <p className="igr:mt-1.5 igr:whitespace-pre-line igr:text-support igr:leading-relaxed">{review.body}</p>
                     ) : (
-                        <p className="igr:mt-1.5 igr:text-[13px] igr:italic igr:text-muted-foreground">{t('reviews.card.noText')}</p>
+                        <p className="igr:mt-1.5 igr:text-support igr:italic igr:text-muted-foreground">{t('reviews.card.noText')}</p>
                     )}
 
                     {review.media.length > 0 ? (
@@ -182,13 +182,13 @@ export function ReviewCard({ review, selected, onSelect }: { review: Review; sel
                     ) : null}
 
                     {review.reply ? (
-                        <div className="igr:mt-3 igr:rounded-md igr:border-l-2 igr:border-primary/40 igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-[13px]">
-                            <p className="igr:mb-0.5 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('reviews.card.yourReply')}</p>
+                        <div className="igr:mt-3 igr:rounded-md igr:border-l-2 igr:border-primary/40 igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-support">
+                            <p className="igr:mb-0.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('reviews.card.yourReply')}</p>
                             <p className="igr:whitespace-pre-line">{review.reply}</p>
                         </div>
                     ) : null}
 
-                    {review.sync_status === 'failed' ? <p className="igr:mt-2 igr:text-xs igr:text-destructive">{t('reviews.card.syncFailed', { error: review.sync_error ?? '' })}</p> : null}
+                    {review.sync_status === 'failed' ? <p className="igr:mt-2 igr:text-caption igr:text-destructive">{t('reviews.card.syncFailed', { error: review.sync_error ?? '' })}</p> : null}
                 </div>
             </div>
 
@@ -294,7 +294,7 @@ function RejectDialog({ review, open, onClose }: { review: Review; open: boolean
                         </option>
                     ))}
                 </Select>
-                {review.on_store ? <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('reviews.reject.onStore')}</p> : null}
+                {review.on_store ? <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t('reviews.reject.onStore')}</p> : null}
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>
                         {t('common.cancel')}

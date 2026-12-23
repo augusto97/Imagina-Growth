@@ -291,7 +291,7 @@ describe('páginas de captura: galería y miniatura (0.61.0)', () => {
         expect(await screen.findByText('¿Para qué es tu primera página?')).toBeInTheDocument();
         expect(screen.getAllByRole('img', { name: /Ejemplo de la página para/ })).toHaveLength(5);
         expect(screen.getAllByText('Quiero agendar').length).toBeGreaterThan(0);
-        await user.click(screen.getByRole('button', { name: 'Crear una página para «Agendar una cita o valoración»' }));
+        await user.click(screen.getByRole('button', { name: 'Crear esta página: Agendar una cita o valoración' }));
         expect(screen.getByRole('heading', { name: 'Nombre y título' })).toBeInTheDocument();
         expect(screen.getByPlaceholderText('Agenda tu valoración')).toBeInTheDocument();
         await user.type(screen.getByLabelText('Nombre de la página'), 'Valoración gratis');

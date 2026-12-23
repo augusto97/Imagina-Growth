@@ -9,11 +9,14 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Switch } from '@/components/ui/switch';
+import { useStepFocus } from '@/hooks/useStepFocus';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { EarnExamples } from './EarnExamples';
 import { useLoyaltyMutations } from './api';
 import { singularOf, unitOf } from './pointsName';
 import { previewProgram } from './preview';
@@ -37,6 +40,7 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
     const canManage = useCan('manageMarketing');
     const { saveProgram, createReward, saveTiers } = useLoyaltyMutations(workspace.id);
     const [step, setStep] = useState<Step>('basics');
+    const stepTitle = useStepFocus<HTMLHeadingElement>(step);
     const [visited, setVisited] = useState(0);
     const [draft, setDraft] = useState<ProgramDraft>(() => ({ ...toProgramDraft(data.program), currency_name: t('loyalty.wizard.defaultName') }));
     const money = (v: number) => formatMoney(v, data.currency, workspace.locale);
@@ -49,6 +53,7 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
         expires_in_days: '',
         product_id: '',
     });
+    const [opened] = useState({ draft, reward });
     const [nameTouched, setNameTouched] = useState(false);
     const [withTiers, setWithTiers] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -59,6 +64,30 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
     const [tiers] = useState(() => presetTiers('spend_12m', tierNames));
     const num = (v: number) => formatNumber(v, workspace.locale);
     const unit = (v: number) => unitOf(draft, v);
+
+    const finish = async (activate: boolean) => {
+        setSaving(true);
+        try {
+            await saveProgram.mutateAsync(toProgramPayload(draft, 'draft'));
+            if (reward.name.trim() !== '') {
+                await createReward.mutateAsync(toRewardPayload(reward));
+            }
+            if (withTiers) {
+                await saveTiers.mutateAsync(toTiersPayload(tiers, 'spend_12m'));
+            }
+            if (activate) {
+                await saveProgram.mutateAsync(toProgramPayload(draft, 'active'));
+            }
+            toast.success(t(activate ? 'loyalty.wizard.activated' : 'loyalty.wizard.savedDraft'));
+        } catch (error) {
+            toast.error(errorMessage(error, t));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const edited = draft !== opened.draft || reward !== opened.reward || !withTiers;
+    useUnsaved(edited, problems.length === 0 ? () => finish(false) : undefined);
 
     if (!canManage) {
         return <EmptyState icon={Gift} title={t('loyalty.wizard.notConfiguredTitle')} description={t('loyalty.wizard.notConfigured')} bordered />;
@@ -83,27 +112,6 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
     const setValue = (value: string) => {
         const next = { ...reward, value };
         setReward(nameTouched ? next : { ...next, name: suggestedRewardName(t, next, money) });
-    };
-
-    const finish = async (activate: boolean) => {
-        setSaving(true);
-        try {
-            await saveProgram.mutateAsync(toProgramPayload(draft, 'draft'));
-            if (reward.name.trim() !== '') {
-                await createReward.mutateAsync(toRewardPayload(reward));
-            }
-            if (withTiers) {
-                await saveTiers.mutateAsync(toTiersPayload(tiers, 'spend_12m'));
-            }
-            if (activate) {
-                await saveProgram.mutateAsync(toProgramPayload(draft, 'active'));
-            }
-            toast.success(t(activate ? 'loyalty.wizard.activated' : 'loyalty.wizard.savedDraft'));
-        } catch (error) {
-            toast.error(errorMessage(error, t));
-        } finally {
-            setSaving(false);
-        }
     };
 
     const preview = previewProgram({
@@ -135,21 +143,21 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                         disabled={!reachable}
                                         aria-current={s === step ? 'step' : undefined}
                                         className={cn(
-                                            'igr:flex igr:items-center igr:gap-2 igr:rounded-full igr:px-2.5 igr:py-1 igr:text-[13px] igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                            'igr:flex igr:items-center igr:gap-1.5 igr:rounded-full igr:px-2 igr:py-1 igr:text-support igr:transition-colors igr:pointer-coarse:py-2.5 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                                             s === step ? 'igr:bg-brand-soft igr:font-medium igr:text-foreground' : reachable ? 'igr:text-foreground igr:hover:bg-muted' : 'igr:text-muted-foreground',
                                         )}
                                     >
                                         <span
                                             className={cn(
-                                                'igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded-full igr:border igr:text-[11px] igr:tabular-nums',
+                                                'igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded-full igr:border igr:text-caption igr:tabular-nums',
                                                 done ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : s === step ? 'igr:border-primary igr:text-primary' : '',
                                             )}
                                         >
                                             {done ? <Check className="igr:size-3" strokeWidth={3} /> : i + 1}
                                         </span>
-                                        <span className={cn(s === step ? '' : 'igr:hidden igr:@3xl:inline')}>{t(`loyalty.wizard.step.${s}`)}</span>
+                                        <span className={cn(s === step ? '' : 'igr:sr-only igr:@xl:not-sr-only')}>{t(`loyalty.wizard.step.${s}`)}</span>
                                     </button>
-                                    {i < STEPS.length - 1 ? <span className="igr:block igr:h-px igr:w-3 igr:bg-border igr:@3xl:w-4" aria-hidden /> : null}
+                                    {i < STEPS.length - 1 ? <span className="igr:block igr:h-px igr:w-2 igr:bg-border igr:@2xl:w-4" aria-hidden /> : null}
                                 </li>
                             );
                         })}
@@ -158,7 +166,7 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                 <div className="igr:space-y-5 igr:px-4 igr:py-5 igr:sm:px-6">
                     <header>
                         <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('loyalty.wizard.stepOf', { n: index + 1, total: STEPS.length })}</p>
-                        <h2 id="wz-title" className="igr:mt-0.5 igr:text-[17px] igr:font-semibold igr:tracking-tight">
+                        <h2 id="wz-title" ref={stepTitle} className="igr:mt-0.5 igr:text-section igr:font-semibold igr:tracking-tight">
                             {t(`loyalty.wizard.title.${step}`)}
                         </h2>
                         <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t(`loyalty.wizard.help.${step}`)}</p>
@@ -173,8 +181,8 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                 <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.wizard.singularHint', { example: `1 ${singularOf(draft)}` })}</p>
                             </div>
                             <div className="igr:space-y-2">
-                                <p className="igr:text-[13px] igr:font-medium">{t('loyalty.wizard.ruleLabel')}</p>
-                                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:p-3 igr:text-[13px]">
+                                <p className="igr:text-support igr:font-medium">{t('loyalty.wizard.ruleLabel')}</p>
+                                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:p-3 igr:text-support">
                                     <span>{t('loyalty.wizard.ruleGive')}</span>
                                     <Input
                                         aria-label={t('loyalty.rules.points')}
@@ -206,7 +214,7 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                                 aria-pressed={active}
                                                 onClick={() => setDraft({ ...draft, points_per: String(p.points), amount_per: String(p.amount) })}
                                                 className={cn(
-                                                    'igr:rounded-full igr:border igr:px-2.5 igr:py-1 igr:text-[12px] igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                                    'igr:rounded-full igr:border igr:px-2.5 igr:py-1 igr:text-caption igr:transition-colors igr:pointer-coarse:py-3 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                                                     active ? 'igr:border-primary igr:bg-brand-soft igr:text-foreground' : 'igr:text-muted-foreground igr:hover:bg-muted',
                                                 )}
                                             >
@@ -217,20 +225,8 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                 </div>
                             </div>
                             <div>
-                                <p className="igr:mb-2 igr:text-caption igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t('loyalty.wizard.examples')}</p>
-                                <ul className="igr:grid igr:gap-2 igr:sm:grid-cols-3">
-                                    {sampleAmounts.map((amount) => {
-                                        const pts = pointsFor(amount, draft);
-                                        return (
-                                            <li key={amount} className="igr:rounded-lg igr:border igr:px-3 igr:py-2.5">
-                                                <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.wizard.purchaseOf', { amount: money(amount) })}</p>
-                                                <p className="igr:mt-0.5 igr:text-[15px] igr:font-semibold igr:tabular-nums">
-                                                    {num(pts)} <span className="igr:text-[13px] igr:font-normal igr:text-muted-foreground">{unit(pts)}</span>
-                                                </p>
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
+                                <p className="igr:mb-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('loyalty.wizard.examples')}</p>
+                                <EarnExamples amounts={sampleAmounts} draft={draft} currency={data.currency} />
                             </div>
                         </>
                     ) : null}
@@ -242,9 +238,9 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                 return (
                                     <li key={r} className="igr:flex igr:items-center igr:gap-3 igr:px-3 igr:py-2.5">
                                         <IconTile icon={FIXED_ICON[r].icon} tone={FIXED_ICON[r].tone} size="sm" />
-                                        <label htmlFor={`wz-${r}`} className="igr:min-w-0 igr:flex-1 igr:text-[13px]">
+                                        <label htmlFor={`wz-${r}`} className="igr:min-w-0 igr:flex-1 igr:text-support">
                                             <span className="igr:block igr:font-medium">{t(`loyalty.rules.fixed.${r}`)}</span>
-                                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{on ? t('loyalty.wizard.extraOn') : t('loyalty.wizard.extraOff')}</span>
+                                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{on ? t(`loyalty.wizard.extraOn.${r}`) : t('loyalty.wizard.extraOff')}</span>
                                         </label>
                                         <Input
                                             id={`wz-${r}`}
@@ -320,14 +316,9 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                             </div>
                             {giveBack > 0 && band !== null ? (
                                 <div className="igr:rounded-lg igr:bg-muted/60 igr:p-3">
-                                    <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-[13px]">
+                                    <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-support">
                                         <span>{t('loyalty.wizard.returnRate', { pct: formatPercent(giveBack, workspace.locale, 1) })}</span>
-                                        <span
-                                            className={cn(
-                                                'igr:shrink-0 igr:text-caption igr:font-semibold',
-                                                band === 'balanced' ? 'igr:text-emerald-700 igr:dark:text-emerald-400' : 'igr:text-amber-700 igr:dark:text-amber-400',
-                                            )}
-                                        >
+                                        <span className={cn('igr:shrink-0 igr:text-caption igr:font-semibold', band === 'balanced' ? 'igr:text-success' : 'igr:text-warning')}>
                                             {t(`loyalty.wizard.band.${band}`)}
                                         </span>
                                     </div>
@@ -343,11 +334,11 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                             <Switch checked={withTiers} onCheckedChange={setWithTiers} label={t('loyalty.wizard.useTiers')} description={t('loyalty.wizard.tiersLater')} />
                             <ul className={cn('igr:grid igr:gap-3 igr:sm:grid-cols-3', !withTiers && 'igr:opacity-50')}>
                                 {tiers.map((tier, i) => (
-                                    <li key={tier.uid} className="igr:rounded-xl igr:border igr:p-3.5">
+                                    <li key={tier.uid} className="igr:rounded-lg igr:border igr:p-3">
                                         <div className="igr:flex igr:items-center igr:gap-2.5">
                                             <TierMedal index={i} count={tiers.length} />
                                             <div className="igr:min-w-0">
-                                                <p className="igr:text-[14px] igr:font-semibold">{tier.name}</p>
+                                                <p className="igr:text-body igr:font-medium">{tier.name}</p>
                                                 <p className="igr:text-caption igr:text-muted-foreground">
                                                     {Number(tier.threshold) > 0 ? t('loyalty.wizard.tierFrom', { amount: money(Number(tier.threshold)) }) : t('loyalty.wizard.tierBase')}
                                                 </p>
@@ -418,14 +409,14 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
 }
 
 function Perk({ children }: { children: ReactNode }) {
-    return <li className="igr:rounded-md igr:bg-muted igr:px-1.5 igr:py-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground">{children}</li>;
+    return <li className="igr:rounded-md igr:bg-muted igr:px-1.5 igr:py-0.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{children}</li>;
 }
 
 function ReviewLine({ label, children, onEdit }: { label: string; children: ReactNode; onEdit?: () => void }) {
     const { t } = useTranslation();
     return (
-        <li className="igr:flex igr:items-start igr:gap-3 igr:px-3 igr:py-2.5 igr:text-[13px]">
-            <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-emerald-600" aria-hidden />
+        <li className="igr:flex igr:items-start igr:gap-3 igr:px-3 igr:py-2.5 igr:text-support">
+            <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
             <div className="igr:min-w-0 igr:flex-1">
                 <p className="igr:font-medium">{label}</p>
                 <p className="igr:text-muted-foreground">{children}</p>

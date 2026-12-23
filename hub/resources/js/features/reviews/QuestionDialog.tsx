@@ -126,7 +126,7 @@ export function QuestionDialog({
                         <Counter value={answer} max={QA_LIMITS.answer} />
                         <FieldError message={problem(['answerLong', 'answerMissing'])} />
                     </div>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.questions.dialog.privacy')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('reviews.questions.dialog.privacy')}</p>
                 </div>
                 <DialogFooter>
                     {aiAvailable ? (
@@ -144,7 +144,7 @@ export function QuestionDialog({
                         </Button>
                     ) : null}
                 </DialogFooter>
-                {!canPublish ? <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.questions.dialog.draftOnly')}</p> : null}
+                {!canPublish ? <p className="igr:text-caption igr:text-muted-foreground">{t('reviews.questions.dialog.draftOnly')}</p> : null}
             </DialogContent>
         </Dialog>
     );
@@ -152,7 +152,7 @@ export function QuestionDialog({
 
 function Counter({ value, max }: { value: string; max: number }) {
     const n = value.trim().length;
-    return <p className={cn('igr:mt-1 igr:text-right igr:text-[11px] igr:tabular-nums', n > max ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>{`${n}/${max}`}</p>;
+    return <p className={cn('igr:mt-1 igr:text-right igr:text-caption igr:tabular-nums', n > max ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>{`${n}/${max}`}</p>;
 }
 
 /** Buscar y elegir el producto (los publicados de la tienda, como «Productos» en el chat). */
@@ -165,10 +165,10 @@ function ProductPicker({ value, onChange, open, error }: { value: QaProduct | nu
     if (value) {
         return (
             <div>
-                <p className="igr:text-[13px] igr:font-medium">{t('reviews.questions.dialog.product')}</p>
+                <p className="igr:text-support igr:font-medium">{t('reviews.questions.dialog.product')}</p>
                 <div className="igr:mt-1.5 igr:flex igr:items-center igr:gap-2.5 igr:rounded-xl igr:bg-muted/50 igr:p-2">
                     <Thumb src={value.image} />
-                    <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-[13px] igr:font-medium">{value.name}</span>
+                    <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-support igr:font-medium">{value.name}</span>
                     <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
                         {t('reviews.questions.dialog.changeProduct')}
                     </Button>
@@ -182,7 +182,7 @@ function ProductPicker({ value, onChange, open, error }: { value: QaProduct | nu
             <Label htmlFor="qa-product">{t('reviews.questions.dialog.product')}</Label>
             <div className="igr:relative igr:mt-1.5">
                 <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
-                <Input id="qa-product" className="igr:pl-8" placeholder={t('reviews.questions.dialog.search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Input id="qa-product" type="search" className="igr:pl-8" placeholder={t('reviews.questions.dialog.search')} value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <ul className="igr:mt-2 igr:max-h-56 igr:space-y-1 igr:overflow-y-auto" aria-label={t('reviews.questions.dialog.results')}>
                 {rows.map((p) => (
@@ -190,13 +190,13 @@ function ProductPicker({ value, onChange, open, error }: { value: QaProduct | nu
                         <button type="button" className="igr:flex igr:w-full igr:items-center igr:gap-2.5 igr:rounded-xl igr:p-2 igr:text-left igr:hover:bg-muted/60" onClick={() => onChange(p)}>
                             <Thumb src={p.image} />
                             <span className="igr:min-w-0 igr:flex-1">
-                                <span className="igr:block igr:truncate igr:text-[13px] igr:font-medium">{p.name}</span>
-                                <span className="igr:block igr:text-[11px] igr:text-muted-foreground">{t('reviews.questions.dialog.publishedCount', { count: p.published ?? 0 })}</span>
+                                <span className="igr:block igr:truncate igr:text-support igr:font-medium">{p.name}</span>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('reviews.questions.dialog.publishedCount', { count: p.published ?? 0 })}</span>
                             </span>
                         </button>
                     </li>
                 ))}
-                {products.isSuccess && rows.length === 0 ? <li className="igr:p-2 igr:text-[13px] igr:text-muted-foreground">{t('reviews.questions.dialog.noProducts')}</li> : null}
+                {products.isSuccess && rows.length === 0 ? <li className="igr:p-2 igr:text-support igr:text-muted-foreground">{t('reviews.questions.dialog.noProducts')}</li> : null}
             </ul>
             <FieldError message={error} />
         </div>

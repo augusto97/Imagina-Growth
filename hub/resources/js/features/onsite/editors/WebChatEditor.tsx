@@ -99,7 +99,7 @@ export function WebChatEditor({ draft, variant, options, onChange, section: cont
                     onChange={go}
                     options={CHAT_SECTIONS.map((v) => ({ value: v, label: t(`onsiteLauncher.sections.${v}`) }))}
                 />
-                <p className="igr:text-xs igr:text-muted-foreground">{t(`onsiteLauncher.sectionHelp.${section}`)}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t(`onsiteLauncher.sectionHelp.${section}`)}</p>
             </div>
             <div className="igr:space-y-5 igr:border-t igr:pt-4">{parts[section]()}</div>
         </div>
@@ -126,7 +126,7 @@ function Look({ color, mode, font, onDesign }: { color: string; mode: ChatMode; 
                                 aria-pressed={color.toLowerCase() === sw}
                                 onClick={() => onDesign({ color: sw })}
                                 className={cn(
-                                    'igr:size-7 igr:rounded-full igr:ring-offset-2 igr:ring-offset-card igr:transition-shadow igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                    'igr:size-7 igr:rounded-full igr:border igr:border-black/10 igr:ring-offset-2 igr:ring-offset-card igr:transition-shadow igr:dark:border-white/25 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                                     color.toLowerCase() === sw ? 'igr:ring-2 igr:ring-foreground/70' : 'igr:hover:ring-2 igr:hover:ring-border',
                                 )}
                                 style={{ background: sw }}
@@ -140,11 +140,11 @@ function Look({ color, mode, font, onDesign }: { color: string; mode: ChatMode; 
                             onChange={(e) => onDesign({ color: e.target.value.toLowerCase() })}
                             className="igr:h-8 igr:w-10 igr:cursor-pointer igr:rounded igr:border"
                         />
-                        <span className="igr:font-mono igr:text-xs igr:text-muted-foreground">{color.toUpperCase()}</span>
+                        <span className="igr:font-mono igr:text-caption igr:text-muted-foreground">{color.toUpperCase()}</span>
                         {color.toLowerCase() !== CHAT_COLOR.toLowerCase() ? (
                             <button
                                 type="button"
-                                className="igr:text-xs igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline"
+                                className="igr:text-caption igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline"
                                 onClick={() => onDesign({ color: CHAT_COLOR.toLowerCase() })}
                             >
                                 {t('onsite.editor.webChat.colorReset')}
@@ -204,7 +204,7 @@ function ButtonPart({ imageRaw, c, s, l, color, options, update }: { imageRaw: s
                     <ColorPick label={t('onsiteLauncher.colors.bg')} value={l.bg} fallback={color} onChange={(launcher_bg) => setDesign({ launcher_bg })} />
                     <ColorPick label={t('onsiteLauncher.colors.fg')} value={l.fg} fallback={chatTextColor(l.bg ?? color)} onChange={(launcher_fg) => setDesign({ launcher_fg })} />
                 </div>
-                <p className="igr:-mt-1 igr:text-xs igr:text-muted-foreground">{t('onsiteLauncher.colors.help')}</p>
+                <p className="igr:-mt-1 igr:text-caption igr:text-muted-foreground">{t('onsiteLauncher.colors.help')}</p>
                 <ShadowAndAnimation s={l} onChange={setDesign} />
                 <Check checked={l.badge} onChange={(launcher_badge) => setDesign({ launcher_badge })} help={t('onsiteLauncher.badge.help')}>
                     {t('onsiteLauncher.badge.label')}
@@ -250,7 +250,7 @@ function IconPicker({ l, imageRaw: value, options, onDesign }: { l: Launcher; im
     const icons = Object.keys(LAUNCHER_ICONS) as LauncherIcon[];
     return (
         <div className="igr:space-y-2">
-            <p className="igr:text-[13px] igr:font-medium" id="chat-icon-label">
+            <p className="igr:text-support igr:font-medium" id="chat-icon-label">
                 {t('onsiteLauncher.icon.label')}
             </p>
             <div role="group" aria-labelledby="chat-icon-label" className={cn('igr:flex igr:flex-wrap igr:gap-1.5', l.image ? 'igr:opacity-50' : '')}>
@@ -288,7 +288,7 @@ function IconPicker({ l, imageRaw: value, options, onDesign }: { l: Launcher; im
                             onChange={(e) => onDesign({ launcher_image_url: e.target.value.trim() === '' ? null : e.target.value })}
                         />
                         {bad ? (
-                            <p id={`${id}-error`} className="igr:mt-1 igr:text-xs igr:text-destructive">
+                            <p id={`${id}-error`} className="igr:mt-1 igr:text-caption igr:text-destructive">
                                 {t('onsiteLauncher.icon.imageInvalid')}
                             </p>
                         ) : null}
@@ -351,7 +351,7 @@ function WindowPart({
                                 <ColorPick label={t('onsiteLauncher.window.headerColor2')} value={l.headerColor2} fallback={s.shade} onChange={(header_color2) => setDesign({ header_color2 })} />
                             ) : null}
                         </div>
-                        <p className="igr:-mt-1 igr:text-xs igr:text-muted-foreground">{t('onsiteLauncher.window.headerHelp')}</p>
+                        <p className="igr:-mt-1 igr:text-caption igr:text-muted-foreground">{t('onsiteLauncher.window.headerHelp')}</p>
                     </>
                 ) : null}
                 <Check checked={l.headerAlways} onChange={(header_always) => setDesign({ header_always })} help={t('onsiteLauncher.window.headerAlwaysHelp')}>
@@ -375,7 +375,7 @@ function WindowPart({
                         {(id) => (
                             <div className="igr:flex igr:items-center igr:gap-2">
                                 <span
-                                    className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:overflow-hidden igr:rounded-full igr:text-xs igr:font-semibold"
+                                    className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:overflow-hidden igr:rounded-full igr:text-caption igr:font-semibold"
                                     style={{ background: color, color: chatTextColor(color) }}
                                     aria-hidden
                                 >
@@ -394,7 +394,7 @@ function WindowPart({
                                         onChange={(e) => setDesign({ avatar_url: e.target.value.trim() === '' ? null : e.target.value })}
                                     />
                                     {avatarBad ? (
-                                        <p id={`${id}-error`} className="igr:mt-1 igr:text-xs igr:text-destructive">
+                                        <p id={`${id}-error`} className="igr:mt-1 igr:text-caption igr:text-destructive">
                                             {t('onsite.editor.webChat.avatarInvalid')}
                                         </p>
                                     ) : null}
@@ -407,7 +407,7 @@ function WindowPart({
                     {t('onsiteLauncher.window.status')}
                 </Check>
                 {c.status_hours ? (
-                    <p className="igr:text-xs igr:text-muted-foreground">
+                    <p className="igr:text-caption igr:text-muted-foreground">
                         {hours.saved ? t('onsiteLauncher.window.hours', { schedule }) : t('onsiteLauncher.window.hoursDefault', { schedule })}{' '}
                         <Link to={`/w/${workspace.id}/ajustes#horario`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
                             {t('onsiteLauncher.window.changeHours')}
@@ -453,8 +453,8 @@ function TextsPart({ c, s, store, options, update }: { c: WidgetContent; s: Sett
                 </div>
 
                 <fieldset className="igr:space-y-2">
-                    <legend className="igr:text-[13px] igr:font-medium">{t('onsite.editor.webChat.suggestions')}</legend>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.editor.webChat.suggestionsHelp', { count: CHAT_SUGGESTIONS.max })}</p>
+                    <legend className="igr:text-support igr:font-medium">{t('onsite.editor.webChat.suggestions')}</legend>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.editor.webChat.suggestionsHelp', { count: CHAT_SUGGESTIONS.max })}</p>
                     {suggestions.map((q, i) => (
                         <div key={i} className="igr:flex igr:items-center igr:gap-2">
                             <Input
@@ -480,7 +480,7 @@ function TextsPart({ c, s, store, options, update }: { c: WidgetContent; s: Sett
                     </Button>
                     {fresh.length > 0 ? (
                         <div className="igr:rounded-lg igr:bg-muted/60 igr:p-3">
-                            <p className="igr:mb-2 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground">
+                            <p className="igr:mb-2 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
                                 <Lightbulb className="igr:size-3.5" aria-hidden />
                                 {t('onsite.editor.webChat.ideasTitle')}
                             </p>
@@ -491,7 +491,7 @@ function TextsPart({ c, s, store, options, update }: { c: WidgetContent; s: Sett
                                         type="button"
                                         disabled={full}
                                         onClick={() => setSuggestions([...suggestions.filter((q) => q.trim() !== ''), idea])}
-                                        className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-full igr:border igr:bg-card igr:px-2.5 igr:py-1 igr:text-xs igr:hover:bg-accent igr:disabled:opacity-50"
+                                        className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-full igr:border igr:bg-card igr:px-2.5 igr:py-1 igr:text-caption igr:hover:bg-accent igr:disabled:opacity-50"
                                     >
                                         <Plus className="igr:size-3" aria-hidden />
                                         {idea}
@@ -585,21 +585,21 @@ function BehaviorPart({
 
             <Section title={t('onsite.editor.webChat.during')} description={t('onsite.editor.webChat.duringHelp')}>
                 <fieldset className="igr:space-y-2">
-                    <legend className="igr:text-[13px] igr:font-medium">{t('onsite.editor.webChat.contact')}</legend>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.editor.webChat.contactHelp')}</p>
+                    <legend className="igr:text-support igr:font-medium">{t('onsite.editor.webChat.contact')}</legend>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.editor.webChat.contactHelp')}</p>
                     <div className="igr:grid igr:gap-2 igr:lg:grid-cols-3">
                         {CONTACT_MODES.map((m) => (
                             <label
                                 key={m}
                                 className={cn(
-                                    'igr:flex igr:cursor-pointer igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-[13px] igr:transition-colors',
+                                    'igr:flex igr:cursor-pointer igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-support igr:transition-colors',
                                     s.contact === m ? 'igr:border-primary/50 igr:bg-brand-soft/60' : 'igr:hover:bg-accent/60',
                                 )}
                             >
                                 <input type="radio" name="web-chat-contact" className="igr:mt-0.5" checked={s.contact === m} onChange={() => update({ content: { contact: m } })} />
                                 <span>
                                     <span className="igr:block igr:font-medium">{t(`onsite.editor.webChat.contactModes.${m}.title`)}</span>
-                                    <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`onsite.editor.webChat.contactModes.${m}.help`)}</span>
+                                    <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`onsite.editor.webChat.contactModes.${m}.help`)}</span>
                                 </span>
                             </label>
                         ))}

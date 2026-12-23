@@ -2,6 +2,7 @@ import { Archive, ArrowRight, CreditCard, MessageCircle, MoreHorizontal, Newspap
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -10,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { FieldGroup } from '@/components/ui/field-group';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
@@ -20,6 +22,7 @@ import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card'
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useCaptureOptions, useWhatsAppLinkMutations, useWhatsAppLinks } from './api';
 import { waMessage } from './model';
@@ -76,7 +79,8 @@ export function WhatsAppLinksPage() {
                     {t('capture.wa.noNumberBody')}
                 </Callout>
             ) : null}
-            {links.isError ? (
+            <StaleLine query={links} />
+            {blockedByError(links) ? (
                 <ErrorState error={links.error} onRetry={() => void links.refetch()} />
             ) : links.isPending ? (
                 <>
@@ -152,7 +156,6 @@ function Totals({ links }: { links: WhatsAppLink[] }) {
                 hint={t('capture.wa.totals.window')}
                 help={t('capture.wa.totals.scansHelp')}
                 icon={ScanLine}
-                tone="sky"
             />
             <StatCard
                 label={t('capture.wa.totals.chats')}
@@ -160,9 +163,8 @@ function Totals({ links }: { links: WhatsAppLink[] }) {
                 hint={t('capture.wa.totals.window')}
                 help={t('capture.wa.totals.chatsHelp')}
                 icon={MessageCircle}
-                tone="emerald"
             />
-            <StatCard label={t('capture.wa.totals.leads')} value={n(sum.leads)} hint={t('capture.wa.totals.window')} icon={Target} tone="rose" />
+            <StatCard label={t('capture.wa.totals.leads')} value={n(sum.leads)} hint={t('capture.wa.totals.window')} icon={Target} />
         </StatGrid>
     );
 }
@@ -185,7 +187,7 @@ function LinkCard({ link, canManage, onEdit, onShare }: { link: WhatsAppLink; ca
                     <img src={link.qr.svg} alt="" width={64} height={64} className="igr:size-16" loading="lazy" />
                 </button>
                 <div className="igr:min-w-0 igr:flex-1">
-                    <h2 className="igr:truncate igr:text-[15px] igr:font-semibold igr:tracking-tight">{link.name}</h2>
+                    <h2 className="igr:truncate igr:text-heading igr:font-semibold">{link.name}</h2>
                     <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">
                         {link.number ? t('capture.wa.opens', { number: link.number }) : t('capture.wa.noNumberShort')}
                     </p>
@@ -226,7 +228,7 @@ function LinkCard({ link, canManage, onEdit, onShare }: { link: WhatsAppLink; ca
                 ).map(([key, value]) => (
                     <div key={key} className="igr:min-w-0 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2">
                         <dt className="igr:truncate igr:text-caption igr:text-muted-foreground">{t(`capture.wa.card.${key}`)}</dt>
-                        <dd className="igr:text-[15px] igr:font-semibold igr:tabular-nums">{n(value)}</dd>
+                        <dd className="igr:text-heading igr:font-semibold igr:tabular-nums">{n(value)}</dd>
                     </div>
                 ))}
             </dl>
@@ -266,7 +268,7 @@ function LinkCard({ link, canManage, onEdit, onShare }: { link: WhatsAppLink; ca
 export function ChatBubble({ text }: { text: string }) {
     return (
         <div className="igr:rounded-lg igr:bg-muted/60 igr:p-3">
-            <p className="igr:ml-auto igr:w-fit igr:max-w-[90%] igr:rounded-lg igr:rounded-tr-sm igr:bg-success/15 igr:px-3 igr:py-2 igr:text-[13px] igr:break-words igr:text-foreground">
+            <p className="igr:ml-auto igr:w-fit igr:max-w-[90%] igr:rounded-lg igr:rounded-tr-sm igr:bg-success-soft igr:px-3 igr:py-2 igr:text-support igr:break-words igr:text-foreground">
                 {text}
             </p>
         </div>
@@ -359,8 +361,7 @@ function LinkSheet({ link, idea, onClose, onCreated }: { link: WhatsAppLink | nu
                                 </Select>
                             </div>
                         ) : null}
-                        <fieldset className="igr:space-y-3 igr:rounded-lg igr:border igr:p-4">
-                            <legend className="igr:px-1 igr:text-[13px] igr:font-semibold">{t('capture.wa.form.whenArrives')}</legend>
+                        <FieldGroup title={t('capture.wa.form.whenArrives')}>
                             {leadsModule ? (
                                 <Check
                                     label={t('capture.wa.form.createLead')}
@@ -387,7 +388,7 @@ function LinkSheet({ link, idea, onClose, onCreated }: { link: WhatsAppLink | nu
                                     />
                                 </div>
                             ) : null}
-                        </fieldset>
+                        </FieldGroup>
                         {mutation.isError ? <FieldError message={errorMessage(mutation.error, t)} /> : null}
                     </SheetBody>
                     <SheetFooter>
@@ -409,7 +410,7 @@ function Check({ label, help, checked, onChange }: { label: string; help: string
         <label className="igr:flex igr:items-start igr:gap-2.5">
             <input type="checkbox" className="igr:mt-0.5 igr:size-4 igr:accent-primary" checked={checked} onChange={(e) => onChange(e.target.checked)} />
             <span>
-                <span className="igr:block igr:text-[13px] igr:font-medium">{label}</span>
+                <span className="igr:block igr:text-support igr:font-medium">{label}</span>
                 <span className="igr:block igr:text-caption igr:text-muted-foreground">{help}</span>
             </span>
         </label>
@@ -461,11 +462,11 @@ function QrEmpty({ canManage, onCreate }: { canManage: boolean; onCreate: (idea?
                                         onClick={() => onCreate(idea)}
                                         className="igr:flex igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-3 igr:text-left igr:shadow-xs igr:transition-colors igr:hover:border-primary/40 igr:hover:bg-accent/40 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                                     >
-                                        <span className="igr:grid igr:size-9 igr:shrink-0 igr:place-items-center igr:rounded-lg igr:bg-success/12 igr:text-success">
+                                        <span className="igr:grid igr:size-9 igr:shrink-0 igr:place-items-center igr:rounded-lg igr:bg-success-soft igr:text-success">
                                             <Icon className="igr:size-4.5" aria-hidden />
                                         </span>
                                         <span className="igr:min-w-0">
-                                            <span className="igr:block igr:text-[13px] igr:font-medium">{t(`capture.wa.ideas.${idea}.label`)}</span>
+                                            <span className="igr:block igr:text-support igr:font-medium">{t(`capture.wa.ideas.${idea}.label`)}</span>
                                             <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">«{t(`capture.wa.ideas.${idea}.message`)}»</span>
                                         </span>
                                     </button>

@@ -60,3 +60,8 @@ export const KIND_SHAPE: Record<WidgetKind, WidgetShape> = {
     cart_suggest: 'drawer',
     popularity: 'badge',
 };
+
+/** Dónde se revisa si tu web está conectada: el sitio, si es uno solo; si no, Conexiones (0.84.0). */
+export function reviewSitePath(workspaceId: string, sites: readonly { id: string }[]): string {
+    return `/w/${workspaceId}/${sites.length === 1 && sites[0] ? `sitios/${sites[0].id}` : 'conexiones'}`;
+}

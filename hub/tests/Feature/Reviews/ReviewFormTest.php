@@ -67,6 +67,9 @@ it('muestra el formulario con un token válido y responde 404 si está alterado 
         ->assertSee('La tienda en general')->assertSee('value="5" checked', false)->assertSee('Ana R.')
         // 0.59.0: subir fotos es una zona con su texto en español, no el botón nativo del navegador.
         ->assertSee('Agregar fotos o video')->assertSee('id="media"', false)
+        // 0.84.0: el navegador sabe cuánto puede pesar un video y todo junto antes de subirlo, y las estrellas van de 1 a 5.
+        ->assertSee('data-video="20" data-image="10" data-total="', false)->assertSee('id="stars" role="radiogroup"', false)->assertSee('data-n="5"', false)
+        ->assertSeeInOrder(['id="star-1"', 'id="star-5"'], false)
         ->assertHeader('X-Robots-Tag', 'noindex');
 
     $tampered = substr($path, 0, -1).(str_ends_with($path, 'a') ? 'b' : 'a');

@@ -94,12 +94,16 @@ describe('En tu tienda', () => {
         show(overview());
         expect(screen.getByText('Apagado: tus clientes ven sus recompensas solo en Mi cuenta.')).toBeTruthy();
         expect(screen.queryByRole('radio', { name: 'Derecha' })).toBeNull();
-        const save = screen.getByRole('button', { name: 'Guardar cambios' });
-        expect(save.hasAttribute('disabled')).toBe(true);
+        // Sin cambios no hay nada que guardar (0.84.0); «Descartar» lo deja como estaba.
+        expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull();
+        await user.click(screen.getByRole('switch', { name: 'Mostrar el botón en mi tienda' }));
+        await user.click(screen.getByRole('button', { name: 'Descartar' }));
+        expect(screen.getByRole('switch', { name: 'Mostrar el botón en mi tienda' }).getAttribute('aria-checked')).toBe('false');
+        expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull();
 
         await user.click(screen.getByRole('switch', { name: 'Mostrar el botón en mi tienda' }));
         await user.click(screen.getByRole('radio', { name: 'Derecha' }));
-        await user.click(save);
+        await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
         await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1));
         const put = calls.find((c) => c.method === 'PUT');
         expect(put?.url).toMatch(/\/api\/w\/ws_1\/loyalty\/storefront$/);

@@ -387,7 +387,7 @@ final class WidgetSchema
             ],
             'quiz' => [
                 'design' => ['position' => 'center', 'display' => 'popup', 'theme' => $theme],
-                'content' => ['title' => __('Encuentra tu producto ideal'), 'body' => __('Responde 3 preguntas y te recomendamos lo mejor para ti.'),
+                'content' => ['title' => __('Encuentra tu producto ideal'), 'body' => __('Responde unas preguntas cortas y te recomendamos lo mejor para ti.'),
                     'fields' => [$name, $email], 'cta' => __('Ver mi resultado'), 'success' => __('Esto es lo que te recomendamos'), 'footer' => '',
                     'start' => __('Empezar'), 'contact_optional' => false],
                 'consent' => ['channels' => ['email'], 'double_opt_in' => false, 'template_id' => null],

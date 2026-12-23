@@ -10,9 +10,15 @@ use App\Domain\Sites\Actions\DisconnectSite;
 use App\Domain\Sites\Actions\RemoveSite;
 use App\Domain\Sites\Actions\RotateSiteSecret;
 use App\Domain\Sites\Actions\SendSiteCommand;
+use App\Domain\Sites\Addresses\DecideSiteAddress;
+use App\Domain\Sites\Addresses\SiteAddressView;
 use App\Domain\Sites\Health\SiteHealth;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Models\SiteAddress;
+use App\Domain\Sites\Queries\ConnectOptions;
 use App\Domain\Sites\Queries\ReconciliationQuery;
+use App\Domain\Sites\Sales\SiteSales;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Sites\Support\RotationInProgress;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
@@ -39,6 +45,34 @@ final class SiteController
         return response()->json(['sites' => $sites->map(fn (Site $s) => Presenters::site($s) + ['health_status' => $status[$s->id] ?? null])]);
     }
 
+    /** GET /api/w/{workspace}/sites/removed — las tiendas que alguien quitó y si sus ventas siguen contando (0.84.0). */
+    public function removed(SiteSales $sales): JsonResponse
+    {
+        Gate::authorize('ws.manageSites');
+        $sites = Site::query()->whereNotNull('removed_at')->orderByDesc('removed_at')->limit(20)->get();
+
+        return response()->json(['sites' => $sites->map(fn (Site $s) => Presenters::site($s) + ['removed_at' => $s->removed_at?->toIso8601String(), 'sales' => $sales->summary($s)])]);
+    }
+
+    /** GET /api/w/{workspace}/sites/{site}/sales — cuántos pedidos tiene y cuántos están repetidos en otra tienda (0.84.0). */
+    public function sales(string $site, SiteSales $sales): JsonResponse
+    {
+        Gate::authorize('ws.manageSites');
+
+        return response()->json(['sales' => $sales->summary($this->find($site, removed: true))]);
+    }
+
+    /** PUT /api/w/{workspace}/sites/{site}/sales {sales: keep|repeated|all} — qué cuenta de una tienda que quitaste (0.84.0). */
+    public function saveSales(Request $request, string $site, SiteSales $sales): JsonResponse
+    {
+        Gate::authorize('ws.manageSites');
+        $model = $this->find($site, removed: true);
+        $data = $request->validate(['sales' => ['required', 'string', 'in:'.implode(',', SiteSales::CHOICES)]]);
+        $sales->decide($model, (string) $data['sales']);
+
+        return response()->json(['sales' => $sales->summary($model)]);
+    }
+
     /** GET /api/w/{workspace}/sites/{site} */
     public function show(string $site, ReconciliationQuery $reconciliation, SiteHealth $health): JsonResponse
     {
@@ -54,7 +88,9 @@ final class SiteController
         $events24h = [];
         try {
             $events24h = Ch::forWorkspace($this->current->get())->select(
-                'SELECT event, count() AS c FROM events WHERE workspace_id = {workspace_id:UInt32} AND site_id = {site:UInt32} AND received_at >= now() - INTERVAL 1 DAY GROUP BY event ORDER BY c DESC LIMIT 30',
+                // Solo lo que mandan su WordPress y sus visitas: lo que pasa en la plataforma no dice si el sitio envía datos (0.84.0).
+                "SELECT event, count() AS c FROM events WHERE workspace_id = {workspace_id:UInt32} AND site_id = {site:UInt32} AND source_type IN ('server', 'browser')
+                   AND received_at >= now() - INTERVAL 1 DAY GROUP BY event ORDER BY c DESC LIMIT 30",
                 ['site' => $model->ch_id],
             );
         } catch (Throwable) {
@@ -62,11 +98,34 @@ final class SiteController
         }
 
         return response()->json([
-            'site' => Presenters::site($model, detail: true) + ['health_status' => $health->forSite($this->current->get(), $model)],
+            'site' => $this->present($model, $health),
             'reconciliation' => $reconciliation->handle($model),
             'rejections' => $rejections,
             'events_24h' => $events24h,
         ]);
+    }
+
+    /** PUT /api/w/{workspace}/sites/{site}/addresses/{address} {answer: copy|moved|both} — qué es la otra dirección (0.84.0). */
+    public function address(Request $request, string $site, string $address, DecideSiteAddress $decide, SiteHealth $health): JsonResponse
+    {
+        Gate::authorize('ws.manageSites');
+        $model = $this->find($site);
+        $row = SiteAddress::findByPublicId($address);
+        abort_if($row === null || $row->site_id !== $model->id, 404);
+        $data = $request->validate(['answer' => ['required', 'string', 'in:'.implode(',', DecideSiteAddress::ANSWERS)]]);
+        /** @var User $user */
+        $user = $request->user();
+
+        return response()->json(['site' => $this->present($decide->handle($model, $row, (string) $data['answer'], $user->id), $health)]);
+    }
+
+    /** GET /api/w/{workspace}/sites/connect-options?site_url= — ¿es una tienda que ya tenías en otra dirección? (0.84.0). */
+    public function connectOptions(Request $request, ConnectOptions $options): JsonResponse
+    {
+        Gate::authorize('ws.manageSites');
+        $data = $request->validate(['site_url' => ['nullable', 'url', 'max:2048']]);
+
+        return response()->json($options->handle($data['site_url'] ?? null));
     }
 
     /** POST /api/w/{workspace}/sites/connect-codes */
@@ -79,6 +138,7 @@ final class SiteController
             'return_url' => ['nullable', 'url', 'max:2048'],
             'platform' => ['nullable', 'in:woocommerce,wordpress'],
             'name' => ['nullable', 'string', 'max:255'],
+            'same_as' => ['nullable', 'string', 'max:40'],
         ]);
         /** @var User $user */
         $user = $request->user();
@@ -110,11 +170,12 @@ final class SiteController
         return response()->json(['ok' => true]);
     }
 
-    /** DELETE /api/w/{workspace}/sites/{site} — lo quita de las listas; sus datos se conservan (0.79.0). */
-    public function destroy(string $site, RemoveSite $remove): JsonResponse
+    /** DELETE /api/w/{workspace}/sites/{site} {sales?: keep|repeated|all} — lo quita de las listas; sus datos se conservan (0.79.0). */
+    public function destroy(Request $request, string $site, RemoveSite $remove): JsonResponse
     {
         Gate::authorize('ws.manageSites');
-        $remove->handle($this->find($site));
+        $data = $request->validate(['sales' => ['nullable', 'string', 'in:'.implode(',', SiteSales::CHOICES)]]);
+        $remove->handle($this->find($site), (string) ($data['sales'] ?? SiteSales::KEEP));
 
         return response()->json(['ok' => true]);
     }
@@ -123,7 +184,7 @@ final class SiteController
     public function command(Request $request, string $site, string $command, SendSiteCommand $send, RecordAuditLog $audit): JsonResponse
     {
         // 0.67.0 (auditoría D7): el diagnóstico trae versiones de WordPress, PHP y los errores recientes del plugin.
-        $allowed = ['site.diagnostics' => 'ws.manageSites', 'catalog.resync' => 'ws.manageSites', 'backfill.start' => 'ws.manageSites'];
+        $allowed = ['site.diagnostics' => 'ws.manageSites', 'catalog.resync' => 'ws.manageSites', 'backfill.start' => 'ws.manageSites', 'outbox.retry' => 'ws.manageSites'];
         if (! isset($allowed[$command])) {
             return response()->json(['message' => __('Comando no disponible.')], 404);
         }
@@ -133,10 +194,17 @@ final class SiteController
             'from' => ['nullable', 'date_format:Y-m-d'],
             'restart' => ['nullable', 'boolean'],
         ]) : [];
+        if ($command === 'outbox.retry' && PluginRelease::older($model->getAttribute('plugin_version'), PluginRelease::OUTBOX_RETRY)) {
+            return response()->json(['message' => __('Tu sitio tiene un plugin anterior al :version. Actualízalo o, en tu WordPress, abre Imagina Growth y toca «Volver a intentar los que fallaron».', ['version' => PluginRelease::OUTBOX_RETRY])], 422);
+        }
         try {
             $data = $send->handle($model, $command, $args);
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 502);
+        }
+        if ($command === 'outbox.retry') {
+            // El aviso baja ya; el siguiente reporte del plugin (cada hora) trae la cifra que quede.
+            $model->forceFill(['health' => array_replace($model->health ?? [], ['outbox_dead' => max(0, (int) ($data['dead'] ?? 0))])])->save();
         }
         if ($command !== 'site.diagnostics') {
             $audit->handle('site.command', $model, ['command' => $command] + $args, $model->workspace_id);
@@ -145,10 +213,20 @@ final class SiteController
         return response()->json(['data' => $data]);
     }
 
-    private function find(string $publicId): Site
+    /** @return array<string, mixed> */
+    private function present(Site $site, SiteHealth $health): array
+    {
+        return Presenters::site($site, detail: true) + [
+            'health_status' => $health->forSite($this->current->get(), $site),
+            'addresses' => SiteAddressView::for($site),
+            'moved' => SiteAddressView::moved($site),
+        ];
+    }
+
+    private function find(string $publicId, bool $removed = false): Site
     {
         $site = Site::findByPublicId($publicId);
-        abort_if($site === null || $site->getAttribute('removed_at') !== null, 404);
+        abort_if($site === null || (! $removed && $site->removed_at !== null), 404);
 
         return $site;
     }

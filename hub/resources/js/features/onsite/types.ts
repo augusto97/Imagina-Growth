@@ -479,6 +479,8 @@ export interface WidgetCaptureRow {
     variant: string | null;
     was_known: boolean;
     coupon: string | null;
+    /** El cupón que la tienda todavía no crea (0.84.0): en camino, o no lo pudo crear. */
+    coupon_state?: 'pending' | 'failed' | null;
     prize: string | null;
     answers: Record<string, string> | null;
     captured_at: string;

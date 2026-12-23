@@ -4,28 +4,22 @@
         "description": "Popups, formularios, quiz y botón de WhatsApp para que tus visitantes te dejen sus datos con su consentimiento.",
         "new": "Crear",
         "empty": {
-            "title": "Aún no tienes widgets",
-            "description": "Crea un popup con cupón de bienvenida: es la forma más rápida de convertir visitantes anónimos en contactos con permiso para escribirles.",
-            "archived": "No hay widgets archivados"
+            "archived": "No tienes nada archivado."
         },
         "list": {
-            "name": "Widget",
-            "kind": "Tipo",
+            "name": "Nombre",
             "status": "Estado",
             "views": "Vistas",
-            "submissions": "Envíos",
-            "rate": "Tasa de envío",
-            "rateShort": "Tasa",
-            "revenue": "Ingresos atribuidos",
-            "revenueShort": "Ventas",
-            "ab_one": "A/B · {{count}} variante",
-            "ab_other": "A/B · {{count}} variantes",
+            "submissions": "Dejaron sus datos",
+            "rate": "Tasa",
+            "revenue": "Ventas",
+            "ab_one": "A/B {{count}} variante",
+            "ab_other": "A/B {{count}} variantes",
             "coupon": "Con cupón",
-            "window": "Últimos 30 días. Los ingresos son los pedidos pagados de quienes dejaron sus datos en el widget en los 7 días anteriores.",
+            "window": "Últimos 30 días",
             "showArchived": "Ver archivados",
             "hideArchived": "Ver activos y borradores",
-            "windowServices": "Últimos 30 días. Envíos: personas que dejaron sus datos en el widget.",
-            "mobile": "Tus widgets",
+            "mobile": "Tus popups y formularios",
             "filter": "Filtrar por estado",
             "filters": {
                 "all": "Todos · {{count}}",
@@ -33,6 +27,15 @@
                 "scheduled": "Programados · {{count}}",
                 "paused": "En pausa · {{count}}",
                 "draft": "Borradores · {{count}}"
+            },
+            "phone": {
+                "views_one": "{{n}} vista",
+                "views_other": "{{n}} vistas",
+                "submissions_one": "{{n}} dejó sus datos",
+                "submissions_other": "{{n}} dejaron sus datos",
+                "submissionsRate_one": "{{n}} dejó sus datos ({{rate}})",
+                "submissionsRate_other": "{{n}} dejaron sus datos ({{rate}})",
+                "revenue": "{{amount}} en ventas"
             }
         },
         "status": {
@@ -49,7 +52,7 @@
             },
             "embedded_form": {
                 "name": "Formulario incrustado",
-                "description": "Dentro de la página con el bloque, el shortcode o Elementor."
+                "description": "Dentro de la página, donde pongas su bloque o su código."
             },
             "bar": {
                 "name": "Barra superior",
@@ -72,7 +75,7 @@
                 "description": "Preguntas con lógica que terminan en productos recomendados."
             },
             "wa_widget": {
-                "name": "Widget de WhatsApp",
+                "name": "Botón de WhatsApp",
                 "description": "Botón flotante que abre el chat con atribución."
             },
             "web_chat": {
@@ -101,9 +104,7 @@
             }
         },
         "create": {
-            "title": "Nuevo widget",
-            "description": "Elige el tipo. Empieza con textos y diseño listos que puedes cambiar antes de activarlo.",
-            "kind": "Tipo de widget",
+            "kind": "Tipo",
             "name": "Nombre interno",
             "site": "Sitio",
             "allSites": "Todos los sitios del espacio de trabajo",
@@ -150,11 +151,28 @@
             "other": "Otras páginas"
         },
         "editor": {
-            "name": "Nombre del widget",
-            "save": "Guardar cambios",
+            "name": "Nombre",
             "saved": "Cambios guardados",
-            "activated": "Widget activo: ya se muestra en tu sitio (la caché tarda hasta 5 minutos).",
-            "archived": "Widget archivado",
+            "activated": "Listo: ya se muestra en tu web (puede tardar hasta 5 minutos).",
+            "after": {
+                "later": {
+                    "title": "Activo, pero hoy no se muestra",
+                    "body": "Aparece solo entre las fechas que le pusiste en Reglas."
+                },
+                "no_site": {
+                    "title": "Activo, pero todavía no se ve",
+                    "body": "Ningún sitio está conectado. Conéctalo en Configuración → Sitios para que aparezca."
+                },
+                "old": {
+                    "title": "Activo, pero todavía no se ve",
+                    "body": "Actualiza el plugin de {{sites}} a la versión {{plugin}} para que aparezca."
+                },
+                "some": {
+                    "title": "Activo: ya se muestra en parte de tus sitios",
+                    "body": "En {{sites}} aparecerá cuando actualices el plugin a la versión {{plugin}}."
+                }
+            },
+            "archived": "Quedó archivado",
             "tabs": {
                 "content": "Contenido",
                 "design": "Diseño",
@@ -189,7 +207,7 @@
                 "ctaQuiz": "Botón para ver el resultado",
                 "start": "Botón para empezar el quiz",
                 "success": "Mensaje de éxito",
-                "successHelp": "Usa {{code}} donde va el cupón. Si el widget no da cupón, esa frase no se muestra.",
+                "successHelp": "Usa {{code}} donde va el cupón. Si no da cupón, esa frase no se muestra.",
                 "successWheelHelp": "Usa {{prize}} y {{code}}: se llenan solos con lo que salió en la ruleta.",
                 "lose": "Mensaje si no gana premio",
                 "contactOptional": "Mostrar el resultado sin pedir datos",
@@ -211,7 +229,7 @@
             },
             "step2": {
                 "title": "Segundo paso",
-                "help": "Se muestra después del primero, en el mismo widget. El contacto se une al del primer paso.",
+                "help": "Se muestra después del primero, en el mismo lugar. Lo que deje queda en la misma persona.",
                 "skip": "Texto para saltar"
             },
             "fields": {
@@ -233,7 +251,7 @@
                     "right": "Derecha"
                 },
                 "display": "Cómo se muestra",
-                "displayHelp": "Incrustado usa el shortcode [igr_quiz id=\"…\"] o el bloque del plugin.",
+                "displayHelp": "Incrustado se ve donde pegues su código o pongas su bloque.",
                 "displays": {
                     "popup": "Como popup",
                     "embedded": "Incrustado en la página"
@@ -271,8 +289,8 @@
                 },
                 "styleOld": {
                     "title": "El estilo llega con el plugin {{version}}",
-                    "body_one": "{{sites}} tiene un plugin anterior: ahí el widget se ve con la forma clásica hasta que lo actualices (los colores, la imagen y los textos sí cambian).",
-                    "body_other": "{{sites}} tienen un plugin anterior: ahí el widget se ve con la forma clásica hasta que los actualices (los colores, la imagen y los textos sí cambian)."
+                    "body_one": "{{sites}} tiene un plugin anterior: ahí se ve con la forma clásica hasta que lo actualices (los colores, la imagen y los textos sí cambian).",
+                    "body_other": "{{sites}} tienen un plugin anterior: ahí se ve con la forma clásica hasta que los actualices (los colores, la imagen y los textos sí cambian)."
                 }
             },
             "webChat": {
@@ -306,8 +324,6 @@
                         "Quiero hablar con una persona"
                     ]
                 },
-                "appearance": "Apariencia",
-                "appearanceHelp": "Cómo se ven la burbuja y el chat en tu web.",
                 "swatch": "Usar el color {{color}}",
                 "mode": "Tema",
                 "modeHelp": "Automático sigue el modo claro u oscuro del dispositivo del visitante.",
@@ -317,11 +333,6 @@
                     "auto": "Automático"
                 },
                 "side": "Lado de la pantalla",
-                "launcher": "Botón",
-                "launchers": {
-                    "icon": "Solo el ícono",
-                    "label": "Con texto"
-                },
                 "launcherText": "Texto del botón",
                 "avatar": "Foto de tu agente",
                 "avatarHelp": "Enlace https de una imagen cuadrada. Sin foto, va la inicial del nombre de tu agente.",
@@ -329,8 +340,6 @@
                 "offsetBottom": "Separación de abajo (px)",
                 "offsetSide": "Separación del lado (px)",
                 "offsetHelp": "Súbela si la burbuja tapa otro botón de tu web, como el de subir o el de las cookies. De 8 a 160 px.",
-                "welcome": "Bienvenida",
-                "welcomeHelp": "Lo primero que ve el visitante al abrir el chat, antes de escribir.",
                 "titleHelp": "En grande, sobre el color de tu marca.",
                 "suggestions": "Preguntas sugeridas",
                 "suggestionsHelp": "Hasta {{count}}. El visitante las toca y se envían como su primer mensaje: pon las que más te hacen.",
@@ -403,7 +412,7 @@
             "trigger": {
                 "title": "Cuándo aparece",
                 "help": "Nunca aparece en el checkout ni a quien lo cerró hace poco.",
-                "type": "Disparador",
+                "type": "Momento",
                 "types": {
                     "exit_intent": "Al intentar salir",
                     "time": "Después de unos segundos",
@@ -414,19 +423,19 @@
                 "seconds": "Segundos",
                 "percent": "Porcentaje de la página",
                 "selector": "Selector del elemento",
-                "selectorHelp": "Selector CSS del botón o enlace de tu web que lo abre, por ejemplo .abrir-quiz. Si lo dejas vacío, aparece un botón flotante con el texto del widget."
+                "selectorHelp": "La clase o el selector CSS del botón o enlace de tu web que lo abre, por ejemplo .abrir-quiz. Vacío: sale un botón flotante."
             },
             "pages": {
                 "title": "Dónde aparece",
                 "help": "Sin nada marcado, aparece en todas las páginas.",
                 "types": "Tipos de página",
-                "typesHelp": "El checkout no está en la lista a propósito.",
-                "include": "Solo en estas rutas",
-                "exclude": "Nunca en estas rutas",
+                "include": "Solo en estas direcciones",
+                "exclude": "Nunca en estas direcciones",
                 "patternHelp": "Una por línea. Usa * al final para incluir todo lo de abajo (/tienda/*).",
                 "productOnly": "Solo en la ficha del producto",
-                "productOnlyHelp": "Este widget es parte de la ficha del producto: no sale en otras páginas.",
-                "cartSuggestHelp": "Sale donde se agrega al carrito. Nunca en la página del carrito ni en el pago."
+                "productOnlyHelp": "Es parte de la ficha del producto: no sale en otras páginas.",
+                "cartSuggestHelp": "Sale donde se agrega al carrito. Nunca en la página del carrito ni en el pago.",
+                "more": "Elegir páginas por su dirección"
             },
             "audience": {
                 "title": "A quién",
@@ -449,14 +458,15 @@
                 "segmentsHelp": "Funciona con visitantes ya identificados en ese navegador.",
                 "noSegments": "Todavía no tienes grupos de clientes.",
                 "hide": "No mostrar a quien ya está suscrito",
-                "hideHelp": "Si ya dio permiso por el canal que pide el widget, no lo ve.",
+                "hideHelp": "Quien ya te dio permiso por ese canal no lo ve.",
                 "referral": "Solo a quien llega con un enlace de referido",
                 "referralHelp": "Para la bienvenida del amigo referido (?ref=CODIGO).",
                 "cities": "Ciudades",
-                "citiesHelp": "Una por línea, hasta 30. Funciona con quien ya conoces (compró o te dejó sus datos) y, si usas Cloudflare con «Add visitor location headers» activado, también con visitantes anónimos. Si no sabemos la ciudad del visitante, el widget no se muestra. Vacío: todas.",
+                "citiesHelp": "Una por línea, hasta 30. Vale para quien ya conoces y, si tu web usa Cloudflare con «Add visitor location headers», también para quien llega por primera vez. Si no sabemos su ciudad, no se muestra.",
                 "citiesPlaceholder": "Medellín\nEnvigado",
                 "citiesCount": "{{count}} de {{max}} ciudades",
-                "citiesTooMany": "Escribiste {{count}}: se guardan solo las primeras {{max}}."
+                "citiesTooMany": "Escribiste {{count}}: se guardan solo las primeras {{max}}.",
+                "more": "Más condiciones"
             },
             "frequency": {
                 "title": "Frecuencia",
@@ -485,11 +495,11 @@
         },
         "coupon": {
             "title": "Regalo",
-            "help": "Un cupón único por persona, que crea tu tienda en el momento y se ve en la pantalla. Si alguien lo pide dos veces, ve el mismo. A quien aceptó tus mensajes y todavía no te compra también le llega por el WhatsApp o el correo que dejó (por WhatsApp, cuando Meta apruebe tu plantilla de bienvenida).",
+            "help": "Un cupón único por persona que crea tu tienda en el momento; quien lo pide otra vez ve el mismo. A quien aceptó tus mensajes y no ha comprado también le llega por WhatsApp o correo.",
             "enable": "Dar un cupón",
             "firstPurchase": "Solo para quien no ha comprado",
             "firstPurchaseHelp": "No se le ofrece a quien ya te compró, y la tienda lo rechaza si el correo del pedido ya tiene una compra (con el plugin 0.1.27 o más nuevo).",
-            "referral": "El regalo de este widget es el del programa de referidos (Referidos → regalo del amigo).",
+            "referral": "El regalo es el del programa de referidos (Referidos → regalo del amigo).",
             "kind": "Tipo de descuento",
             "kinds": {
                 "percent": "Porcentaje",
@@ -566,13 +576,13 @@
             "ends": "Termina",
             "site": "Sitio",
             "priority": "Prioridad",
-            "priorityHelp": "Si dos widgets coinciden, aparece primero el de número más bajo.",
+            "priorityHelp": "Si dos coinciden, aparece primero el de número más bajo.",
             "timezone": "Hora de {{tz}}.",
             "placeTitle": "Sitio y prioridad"
         },
         "preview": {
             "title": "Vista previa",
-            "aria": "Vista previa del widget {{kind}}",
+            "aria": "Vista previa: {{kind}}",
             "variant": "Variante de la vista previa",
             "state": "Momento de la vista previa",
             "device": "Dispositivo de la vista previa",
@@ -583,7 +593,7 @@
                 "chat_rating": "Al terminar",
                 "chat_closed": "Solo la burbuja"
             },
-            "noteChat": "En el inicio puedes escribir: te responde tu agente de verdad, con lo que sabe hoy (la prueba no queda en la bandeja). Los otros momentos son de ejemplo.",
+            "noteChat": "En el inicio puedes escribir: te responde tu agente de verdad y la prueba no queda en la bandeja. Los otros momentos son de ejemplo.",
             "chat": {
                 "title": "Chatea con nosotros",
                 "instant": "Responde al instante",
@@ -648,41 +658,31 @@
                     }
                 }
             },
-            "noteChatNoTry": "Los mensajes son de ejemplo. En tu web responde tu agente y el chat usa la tipografía del sitio.",
+            "noteChatNoTry": "Los mensajes son de ejemplo. En tu web responde tu agente.",
             "live": {
-                "note": "Así se ve en tu web: con el mismo archivo del plugin, sobre una ficha de producto de ejemplo, y lo puedes usar. Lo que escribas aquí no se guarda ni sale de la vista previa; el cupón y el producto son de ejemplo.",
+                "note": "Así se ve en tu web, con un producto de ejemplo. Puedes usarlo: nada de lo que escribas aquí se guarda.",
                 "restart": "Volver a empezar",
                 "loading": "Preparando la vista previa…",
                 "invalid": "La vista previa muestra lo último que se podía guardar",
                 "failed": "No pudimos preparar la vista previa. Revisa tu conexión: la volvemos a pedir con tu próximo cambio.",
                 "missingTitle": "La vista previa no está disponible en este servidor",
-                "missing": "Faltan los archivos de los widgets en el servidor de la plataforma. Tu widget funciona igual en tu web; avísale a quien administra la plataforma para que actualice la instalación."
+                "missing": "Faltan archivos en el servidor de la plataforma. En tu web funciona igual; avísale a quien la administra para que actualice la instalación."
             }
         },
         "stats": {
             "range": "Periodo",
-            "lastDays_one": "Último día",
-            "lastDays_other": "Últimos {{count}} días",
-            "attribution": "Ingresos: pedidos pagados de contactos captados por el widget en los 7 días anteriores.",
             "views": "Vistas",
-            "visitors": "{{value}} visitantes",
-            "submissions": "Envíos",
-            "newContacts": "{{value}} contactos nuevos",
-            "newContactsWhatsapp": "{{value}} contactos nuevos · {{whatsapp}} por WhatsApp",
+            "submissions": "Dejaron sus datos",
             "newShort": "Nuevos",
-            "submitRate": "Tasa de envío",
-            "submitRateHelp": "Envíos divididos entre vistas.",
-            "orders": "Pedidos atribuidos",
-            "buyers": "{{value}} compradores",
-            "conversion": "Conversión a compra",
-            "conversionHelp": "Personas que compraron después de dejar sus datos, entre todas las que los dejaron.",
-            "revenue": "Ingresos atribuidos",
-            "revenueHelp": "Total pagado menos reembolsos, en la moneda del espacio de trabajo.",
-            "daily": "Envíos por día",
-            "dailyHelp": "Cuántas personas dejaron sus datos cada día.",
+            "submitRate": "Tasa",
+            "submitRateHelp": "De cada 100 vistas, cuántas personas dejaron sus datos.",
+            "conversionHelp": "Personas que hicieron un pedido pagado en los 7 días después de dejar sus datos aquí.",
+            "revenue": "Ventas",
+            "revenueHelp": "Lo pagado menos lo reembolsado, en los 7 días después de dejar sus datos aquí.",
+            "daily": "Quienes dejaron sus datos, por día",
             "day": "Día",
             "variants": "Por variante",
-            "variantsHelp": "Compara la tasa de envío de cada variante.",
+            "variantsHelp": "Gana la que consigue más datos por cada 100 vistas.",
             "variant": "Variante",
             "winner": "Ganadora",
             "ab": {
@@ -690,43 +690,59 @@
                 "notYet": "Todavía no hay una diferencia clara (confianza {{confidence}}). Deja correr la prueba.",
                 "needData": "Hacen falta al menos 100 vistas por variante para comparar."
             },
-            "captures": "Datos capturados",
-            "capturesHelp": "Quiénes dejaron sus datos aquí, del más reciente al más antiguo.",
+            "captures": "Quiénes dejaron sus datos",
             "capturesMore": "Ver más",
             "capturesExport": "Exportar",
-            "noCaptures": "Todavía nadie ha dejado sus datos en este widget.",
-            "contact": "Contacto",
+            "noCaptures": "Todavía nadie ha dejado sus datos aquí.",
+            "contact": "Persona",
             "result": "Cupón o premio",
+            "couponPending": "En camino",
+            "couponPendingHelp": "La tienda no respondió a tiempo: seguimos intentando y, cuando el cupón exista, se lo enviamos.",
+            "couponFailed": "La tienda no lo creó",
+            "couponFailedHelp": "Revisa en Sitios que la tienda esté conectada y con WooCommerce activo.",
             "when": "Fecha",
             "known": "Ya era contacto",
             "hidden": "Oculto para tu rol",
             "unnamed": "Sin nombre",
-            "attributionServices": "Envíos: personas que dejaron sus datos en este widget.",
             "days_one": "{{count}} día",
             "days_other": "{{count}} días",
             "empty": {
                 "title_one": "Nadie lo ha visto en el último día",
                 "title_other": "Nadie lo ha visto en los últimos {{count}} días",
-                "active": "Está activo, pero el sitio no ha enviado vistas. Revisa que el plugin esté conectado y que las reglas digan en qué páginas se muestra. Aquí verás las vistas, los envíos, la tasa y las variantes.",
-                "off": "No está activo, así que no se muestra en tu web. Actívalo cuando quieras empezar a recibir datos."
-            }
+                "active": "Está activo, pero tu web no ha contado ninguna vista.",
+                "off": "No está activo, así que no se muestra en tu web.",
+                "check": "Revisar mi sitio"
+            },
+            "title": "Lo que consiguió",
+            "label_one": "Resultados del último día",
+            "label_other": "Resultados de los últimos {{count}} días",
+            "visitors_one": "{{value}} persona",
+            "visitors_other": "{{value}} personas",
+            "newContacts_one": "{{value}} contacto nuevo",
+            "newContacts_other": "{{value}} contactos nuevos",
+            "newContactsWhatsapp_one": "{{value}} contacto nuevo · {{whatsapp}} por WhatsApp",
+            "newContactsWhatsapp_other": "{{value}} contactos nuevos · {{whatsapp}} por WhatsApp",
+            "buyers": "Compraron",
+            "conversion": "{{value}} de quienes dejaron sus datos",
+            "orders_one": "{{value}} pedido",
+            "orders_other": "{{value}} pedidos",
+            "ordersShort": "Pedidos"
         },
         "descriptionServices": "Formularios de contacto, botón de WhatsApp y popups para que quien visita tu web te deje sus datos y te escriba.",
         "totals": {
             "views": "Vistas",
-            "active_one": "{{count}} activo ahora",
-            "active_other": "{{count}} activos ahora",
-            "captures": "Datos capturados",
-            "capturesHelp": "Personas que dejaron su correo o su WhatsApp en tus popups y formularios.",
-            "rate": "Tasa de captura",
-            "rateHelp": "De cada 100 veces que se mostró un widget, cuántas terminaron en un dato capturado.",
-            "revenue": "Ventas atribuidas",
-            "revenueHelp": "Pedidos pagados de quienes dejaron sus datos en un widget en los 7 días anteriores.",
-            "newContacts": "Contactos nuevos",
-            "newContactsHelp": "Personas que no estaban en tu base y llegaron por un widget.",
-            "window": "Últimos 30 días",
-            "noViews": "Todavía nadie los ha visto en los últimos 30 días. Revisa que el plugin esté conectado y que las reglas de cada uno digan dónde se muestra: aquí verás las vistas, los datos capturados y la tasa.",
-            "noneActive": "Activa uno para empezar a recibir datos: aquí verás las vistas, los datos capturados y la tasa."
+            "captures": "Dejaron sus datos",
+            "rate": "Tasa",
+            "rateHelp": "De cada 100 veces que se mostró uno, cuántas personas dejaron sus datos.",
+            "revenue": "Ventas",
+            "revenueHelp": "Pedidos pagados de quienes dejaron sus datos aquí en los 7 días anteriores.",
+            "noneActive": "Activa uno para empezar a recibir datos.",
+            "label": "Lo que consiguieron en los últimos 30 días",
+            "fresh_one": "{{n}} contacto nuevo",
+            "fresh_other": "{{n}} contactos nuevos",
+            "noViews_one": "Está activo, pero todavía nadie lo ha visto.",
+            "noViews_other": "Están activos, pero todavía nadie los ha visto.",
+            "check": "Revisa que tu web esté conectada"
         },
         "gallery": {
             "title": "¿Qué quieres lograr?",
@@ -748,11 +764,12 @@
             "use": "Usar esta plantilla",
             "created": "Plantilla lista",
             "createdBody": "Revisa los textos en la vista previa y préndela cuando quieras.",
-            "blank": "O empieza en blanco con un tipo de widget",
+            "blank": "O empieza en blanco",
             "thumbAria": "Así se ve «{{name}}» en tu tienda",
             "chatGreeting": "¡Hola! ¿En qué te puedo ayudar?",
             "chatInput": "Escribe tu mensaje…",
-            "thumbAriaWeb": "Así se ve «{{name}}» en tu web"
+            "thumbAriaWeb": "Así se ve «{{name}}» en tu web",
+            "withCoupon": "Da un cupón."
         },
         "templates": {
             "whatsapp_coupon": {
@@ -787,7 +804,7 @@
             },
             "newsletter": {
                 "name": "Suscripción en tu web",
-                "description": "Un formulario dentro de tu página (bloque o shortcode) para recibir novedades por correo.",
+                "description": "Un formulario dentro de tu página para recibir novedades por correo.",
                 "result": "Para el pie de página o tu blog."
             },
             "shipping_bar": {
@@ -854,7 +871,7 @@
         "rules": {
             "title": "Cuándo se muestra",
             "and": "y",
-            "embedded": "Siempre visible donde lo pongas en tu web (bloque, shortcode o Elementor)",
+            "embedded": "Siempre visible donde lo pongas en tu web",
             "waAlways": "Siempre visible en la esquina de la página",
             "chatAlways": "Siempre visible en la esquina de la página; se abre al tocar la burbuja",
             "exit_intent": "Cuando la persona va a salir de la página",
@@ -929,9 +946,9 @@
             }
         },
         "storePlugin": {
-            "title": "Actualiza el plugin a la {{version}} para ver este widget como lo dejas aquí",
-            "body_one": "Este sitio tiene un plugin anterior: el clic en un elemento no abre el widget, la barra de arriba puede tapar el menú de tu web y la ruleta no usa tu color. Lo demás funciona igual.",
-            "body_other": "Estos sitios tienen un plugin anterior: el clic en un elemento no abre el widget, la barra de arriba puede tapar el menú de tu web y la ruleta no usa tu color. Lo demás funciona igual."
+            "title": "Actualiza el plugin a la {{version}} para que se vea como lo dejas aquí",
+            "body_one": "Este sitio tiene un plugin anterior: el clic en un elemento no lo abre, la barra de arriba puede tapar el menú de tu web y la ruleta no usa tu color. Lo demás funciona igual.",
+            "body_other": "Estos sitios tienen un plugin anterior: el clic en un elemento no lo abre, la barra de arriba puede tapar el menú de tu web y la ruleta no usa tu color. Lo demás funciona igual."
         },
         "popupPlugin": {
             "title": "Actualiza el plugin a la {{version}} para ver este popup como lo dejas aquí",
@@ -958,8 +975,6 @@
             }
         },
         "chatStats": {
-            "about": "Chats que empezaron en este periodo en el sitio del widget. Ventas: pedidos pagados que salieron de estos chats.",
-            "aboutServices": "Chats que empezaron en este periodo en el sitio del widget.",
             "chats": "Chats",
             "chatsHelp": "Conversaciones en las que el visitante escribió al menos un mensaje en el periodo.",
             "aiOnly": "Los resolvió la IA",
@@ -969,8 +984,6 @@
             "withTeamHelp": "Chats en los que alguien de tu equipo escribió.",
             "handoffs_one": "{{value}} pasó a una persona",
             "handoffs_other": "{{value}} pasaron a una persona",
-            "handoffsTitle": "Pasaron a una persona",
-            "handoffsHelp": "Chats que tu agente pasó a tu equipo.",
             "contacts": "Dejaron sus datos",
             "contactRate": "{{value}} de los chats",
             "contactsHelp": "Chats en los que el visitante dejó su WhatsApp o su correo en la tarjeta del chat.",
@@ -978,15 +991,12 @@
             "ratingValue": "{{value}} de 5",
             "ratingHint_one": "{{value}} calificación · {{happy}} contentos",
             "ratingHint_other": "{{value}} calificaciones · {{happy}} contentos",
-            "noRatings": "Todavía sin calificaciones",
             "ratingHelp": "El promedio de las caras que eligieron los visitantes al cerrarse el chat (1 a 5). Contentos: los que eligieron 4 o 5.",
             "revenue": "Ventas desde el chat",
             "revenueHelp": "Pedidos pagados en el periodo que vinieron de un enlace de estos chats o de un carrito que armó tu agente, menos reembolsos.",
             "orders_one": "{{value}} pedido",
             "orders_other": "{{value}} pedidos",
             "daily": "Chats por día",
-            "dailyHelp": "Cuántas conversaciones empezaron cada día.",
-            "salesNote": "Las ventas también cuentan en el dinero generado del Inicio, dentro de Conversaciones.",
             "openInbox": "Abrir la bandeja",
             "empty": {
                 "title": "Todavía no hay chats en este periodo",
@@ -996,7 +1006,7 @@
         },
         "where": {
             "title": "Dónde aparece en tu tienda",
-            "required": "Este widget solo se ve donde pongas su código: pégalo en la página o la entrada que quieras.",
+            "required": "Solo se ve donde pongas su código: pégalo en la página o la entrada que quieras.",
             "optional": "Como popup se abre solo. Si también lo quieres dentro de una página, pega este código donde quieras que aparezca.",
             "code": {
                 "form": "Código del formulario",
@@ -1012,8 +1022,8 @@
             "content": "Textos",
             "plugin": {
                 "title": "Necesita el plugin {{version}} o más nuevo",
-                "body_one": "Este sitio tiene un plugin anterior y no muestra este widget hasta que lo actualices:",
-                "body_other": "Estos sitios tienen un plugin anterior y no muestran este widget hasta que los actualices:"
+                "body_one": "Este sitio tiene un plugin anterior y no lo muestra hasta que lo actualices:",
+                "body_other": "Estos sitios tienen un plugin anterior y no lo muestran hasta que los actualices:"
             },
             "bar": {
                 "mode": "Qué muestra la barra",
@@ -1029,7 +1039,7 @@
                     },
                     "countdown": {
                         "title": "Cuenta regresiva hasta el fin de la promo",
-                        "help": "El tiempo que le queda a tu promoción, hasta la fecha de fin del widget."
+                        "help": "El tiempo que le queda a tu promoción, hasta la fecha en que termina."
                     }
                 },
                 "defaults": {
@@ -1069,7 +1079,7 @@
                     "free_shipping": "Se muestra cuando el carrito llega al monto.",
                     "ships_today": "Después de la hora de corte o en un día sin despacho. {dia} es el siguiente día de despacho: «mañana» o «el lunes»."
                 },
-                "countdownNote": "Cuenta hacia atrás hasta la fecha en que termina este widget (Programación › Termina) y, al llegar a cero, la barra se quita. Es siempre el fin real de tu promo: nunca se reinicia para cada visitante.",
+                "countdownNote": "Cuenta hacia atrás hasta la fecha en que termina (Programación › Termina) y, al llegar a cero, la barra se quita. Nunca se reinicia para cada visitante.",
                 "endsAt": "Termina el {{date}}",
                 "endsMissing": "Sin fecha de fin no se puede activar.",
                 "endsPast": "Esa fecha ya pasó: la barra no se muestra.",
@@ -1222,8 +1232,10 @@
         "ideas": {
             "title": "Más ideas para tu web",
             "description": "Tipos que todavía no usas, listos para ajustar.",
-            "all": "Ver todas las plantillas",
-            "useNamed": "Usar la plantilla «{{name}}»"
+            "all": "Ver todas",
+            "useNamed": "Usar la plantilla «{{name}}»",
+            "allNamed": "Ver todas las plantillas",
+            "use": "Usar"
         },
         "missing": {
             "title": "No encontramos este popup o formulario",

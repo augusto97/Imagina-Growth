@@ -22,9 +22,9 @@ export function LinkChip({ url, live, previewUrl, className }: { url: string; li
                 className,
             )}
         >
-            <Icon className={cn('igr:size-3.5 igr:shrink-0', live ? 'igr:text-success' : 'igr:text-muted-foreground')} aria-hidden />
+            <Icon className={cn('igr:size-3.5 igr:shrink-0', live ? 'igr:text-success-icon' : 'igr:text-muted-foreground')} aria-hidden />
             <span
-                className={cn('igr:min-w-0 igr:truncate igr:px-1.5 igr:font-mono igr:text-xs', live ? 'igr:text-foreground' : 'igr:text-muted-foreground')}
+                className={cn('igr:min-w-0 igr:truncate igr:px-1.5 igr:font-mono igr:text-caption', live ? 'igr:text-foreground' : 'igr:text-muted-foreground')}
                 title={live ? url : t('capture.link.draft')}
             >
                 {displayUrl(url)}

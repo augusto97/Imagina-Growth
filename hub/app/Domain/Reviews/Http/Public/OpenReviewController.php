@@ -30,12 +30,13 @@ use Symfony\Component\HttpFoundation\Response;
  * sin `p`). El botón lo pinta el widget de reseñas con `write_url`. Sin sesión ni CSRF (no hay nada que robar: no
  * identifica a nadie). Contra el abuso: el formulario se apaga con «Botón Escribir reseña» (`storefront.write`), un
  * campo trampa oculto, una marca de tiempo firmada (un envío en menos de `MIN_SECONDS` o con la marca adulterada da las
- * gracias sin guardar nada), `PER_HOUR` envíos por hora por IP (con hash) y la reseña siempre queda en la cola de
- * moderación (`SubmitOpenReview`).
+ * gracias sin guardar nada), `PER_HOUR` envíos por hora por sitio y red (con hash) y la reseña siempre queda en la cola
+ * de moderación (`SubmitOpenReview`).
  */
 final class OpenReviewController
 {
-    public const PER_HOUR = 5;
+    /** Por sitio y por red (0.84.0): con el QR y el wifi del local opinan muchas personas desde la misma dirección. */
+    public const PER_HOUR = 30;
 
     public const MIN_SECONDS = 3;
 
@@ -72,7 +73,7 @@ final class OpenReviewController
             if ($stamp > self::MAX_SECONDS) {
                 return $this->form($ctx, ['rating' => __('La página llevaba mucho tiempo abierta. Revisa tu reseña y envíala otra vez.')], $request->except('media'), 422);
             }
-            $limiter = 'igr-review-open:'.ClientIp::key($request);
+            $limiter = 'igr-review-open:'.$ctx['site']->id.':'.ClientIp::key($request);
             if (RateLimiter::tooManyAttempts($limiter, self::PER_HOUR)) {
                 return $this->form($ctx, ['rating' => __('Ya recibimos varias reseñas desde aquí. Inténtalo más tarde.')], $request->except('media'), 429);
             }
@@ -160,7 +161,6 @@ final class OpenReviewController
      */
     private function form(array $ctx, array $errors, array $old, int $status = 200): Response
     {
-        $cfg = (array) config('igr-reviews.uploads');
         $p = $ctx['product'];
 
         return $this->view('reviews.form', $ctx['workspace'], [
@@ -175,8 +175,7 @@ final class OpenReviewController
             'author' => is_string($old['author_name'] ?? null) ? $old['author_name'] : '',
             'errors' => array_map(fn ($e) => is_array($e) ? (string) ($e[0] ?? '') : (string) $e, $errors),
             'photos' => ReviewMediaStore::supportsImages(),
-            'maxFiles' => (int) $cfg['max_files'],
-            'videoMb' => intdiv((int) $cfg['video_max_kb'], 1024),
+            ...ReviewMediaStore::limits(),
             'rewards' => [],
         ], $status);
     }

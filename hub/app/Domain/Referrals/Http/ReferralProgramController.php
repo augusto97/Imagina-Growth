@@ -100,7 +100,7 @@ final class ReferralProgramController
     private function present(ReferralProgram $program, bool $exists, LoyaltyLedger $ledger): array
     {
         $settings = new ProgramSettings($program, $this->current->get());
-        $site = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
+        $site = Site::query()->mainSite()->first();
         $example = $site !== null ? ReferralCodes::link($site, 'ANA7K2') : 'https://tienda.co/?ref=ANA7K2';
 
         return [

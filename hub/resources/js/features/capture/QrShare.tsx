@@ -77,7 +77,7 @@ export function QrShare({
                     </Button>
                 </div>
                 <div>
-                    <p className="igr:text-[13px] igr:font-medium">{t('capture.share.downloadTitle')}</p>
+                    <p className="igr:text-support igr:font-medium">{t('capture.share.downloadTitle')}</p>
                     <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t('capture.share.downloadHelp')}</p>
                     <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-2">
                         <Button asChild>

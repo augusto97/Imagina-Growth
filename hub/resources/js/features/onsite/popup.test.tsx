@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -235,16 +235,18 @@ describe('resultados del popup', () => {
             );
             return get;
         };
+        // La tabla de las tabletas en adelante; en el celular, las mismas personas en filas.
+        const people = () => within(screen.getByRole('list', { name: 'Quiénes dejaron sus datos' }));
         show(['viewDashboards', 'exportContacts']);
-        expect(await screen.findByText('Ana Ruiz')).toBeInTheDocument();
+        expect(await screen.findAllByText('Ana Ruiz')).toHaveLength(2);
         expect(screen.getByRole('link', { name: 'Exportar' })).toHaveAttribute('href', '/api/w/ws_1/onsite/widgets/wg_1/captures/export');
         fireEvent.click(screen.getByRole('button', { name: 'Ver más' }));
-        expect(await screen.findByText('Marta Díaz')).toBeInTheDocument();
-        expect(screen.getByText('Ana Ruiz')).toBeInTheDocument();
+        expect(await screen.findAllByText('Marta Díaz')).toHaveLength(2);
+        expect(people().getByText('Ana Ruiz')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Ver más' })).toBeNull();
         cleanup();
         show(['viewDashboards']);
-        expect(await screen.findByText('Ana Ruiz')).toBeInTheDocument();
+        expect(await screen.findAllByText('Ana Ruiz')).toHaveLength(2);
         expect(screen.queryByRole('link', { name: 'Exportar' })).toBeNull();
     });
 
@@ -252,8 +254,8 @@ describe('resultados del popup', () => {
         const zero = { ...detail(0), totals: { ...row(0), views: 0, visitors: 0, submissions: 0, new_contacts: 0, known_contacts: 0, orders: 0, buyers: 0, revenue: '0', submit_rate: null, conversion_rate: null } } as unknown as WidgetStatsDetail;
         renderStats(zero);
         expect(await screen.findByText('Nadie lo ha visto en los últimos 30 días')).toBeInTheDocument();
-        expect(screen.getByText(/Revisa que el plugin esté conectado/)).toBeInTheDocument();
-        expect(screen.queryByText('Envíos por día')).toBeNull();
+        expect(screen.getByRole('link', { name: 'Revisar mi sitio' })).toBeInTheDocument();
+        expect(screen.queryByText('Quienes dejaron sus datos, por día')).toBeNull();
         cleanup();
         renderStats(zero, 'paused');
         expect(await screen.findByText(/No está activo, así que no se muestra en tu web/)).toBeInTheDocument();

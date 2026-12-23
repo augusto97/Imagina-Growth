@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { chatPieces } from '@/features/agent/chatText';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { tightCurrency } from '@/lib/format';
+import { dateTimeFormat } from '@/lib/intlCache';
 import { type ChatTryMessage, useChatTry } from './api';
 import { useAudience } from './audience';
 import { chatOfflineText, chatVars, LAUNCHER_ICONS, launcherSettings } from './launcher';
@@ -213,10 +214,7 @@ export function ChatPreview({ content, design, mobile, moment, agentName: fallba
     }, [lines, sandbox.isPending, moment]);
 
     const time = (h: number, m: number) =>
-        new Date(2026, 0, 1, h, m).toLocaleTimeString(workspace.locale, {
-            hour: 'numeric',
-            minute: '2-digit',
-        });
+        dateTimeFormat(workspace.locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(2026, 0, 1, h, m));
     const money = (n: number) => {
         try {
             return tightCurrency(

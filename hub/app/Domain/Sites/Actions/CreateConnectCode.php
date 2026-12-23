@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Sites\Actions;
 
+use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Models\SiteConnectCode;
 use App\Domain\Sites\Support\SiteKeys;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -12,14 +13,15 @@ use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Crea un código de conexión (api-connector.md §3.1 y §3.2).
+ * Crea un código de conexión (api-connector.md §3.1 y §3.2). `same_as` es la respuesta a «¿Es una tienda que ya tenías?»
+ * (0.84.0, §3.3): la tienda que cambió de dirección o `new`.
  */
 final class CreateConnectCode
 {
     public function __construct(private RecordAuditLog $audit) {}
 
     /**
-     * @param  array{site_url?: string|null, nonce?: string|null, return_url?: string|null, platform?: string|null, name?: string|null}  $input
+     * @param  array{site_url?: string|null, nonce?: string|null, return_url?: string|null, platform?: string|null, name?: string|null, same_as?: string|null}  $input
      * @return array{code: string, redirect_url: string|null, expires_at: string}
      */
     public function handle(Workspace $workspace, User $user, array $input): array
@@ -42,6 +44,12 @@ final class CreateConnectCode
             $this->assertScheme($siteUrl, 'site_url');
         }
 
+        $sameAs = $input['same_as'] ?? null;
+        $replaces = $sameAs !== null && $sameAs !== 'new' ? Site::findByPublicId($sameAs) : null;
+        if ($sameAs !== null && $sameAs !== 'new' && $replaces === null) {
+            throw ValidationException::withMessages(['same_as' => __('Esa tienda ya no está en este negocio. Recarga la página y vuelve a intentarlo.')]);
+        }
+
         $code = SiteKeys::connectCode();
         $record = SiteConnectCode::query()->create([
             'workspace_id' => $workspace->id,
@@ -52,6 +60,8 @@ final class CreateConnectCode
             'return_url' => $returnUrl,
             'platform' => $input['platform'] ?? null,
             'name' => $input['name'] ?? null,
+            'replaces_site_id' => $replaces?->id,
+            'new_site' => $sameAs === 'new',
             'created_by' => $user->id,
             'expires_at' => now()->addMinutes((int) config('igr.connect.code_ttl_minutes')),
         ]);

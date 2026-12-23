@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { AffiliateDialog } from './AffiliateDialog';
 import { useAffiliateActions, useAffiliates } from './api';
@@ -49,7 +51,7 @@ export function AffiliatesTab() {
             </div>
         );
     }
-    if (affiliates.isError) {
+    if (blockedByError(affiliates)) {
         return <ErrorState error={affiliates.error} onRetry={() => void affiliates.refetch()} />;
     }
     const list = [...affiliates.data].sort((a, b) => Number(b.stats?.revenue ?? 0) - Number(a.stats?.revenue ?? 0));
@@ -96,11 +98,12 @@ export function AffiliatesTab() {
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={affiliates} />
             <StatGrid>
-                <StatCard label={t('referrals.affiliates.kpi.active')} value={formatNumber(totals.active, workspace.locale)} icon={Users} tone="sky" hint={t('referrals.affiliates.kpi.total', { count: list.length })} />
-                <StatCard label={t('referrals.affiliates.revenue')} value={money(totals.revenue)} icon={ShoppingBag} tone="emerald" hint={t('referrals.affiliates.kpi.orders', { count: totals.orders, n: formatNumber(totals.orders, workspace.locale) })} />
-                <StatCard label={t('referrals.affiliates.toApprove')} value={money(totals.pending)} icon={HandCoins} tone="amber" help={t('referrals.affiliates.kpi.toApproveHelp')} hint={t('referrals.affiliates.kpi.toApproveHint')} />
-                <StatCard label={t('referrals.affiliates.toPay')} value={money(totals.approved)} icon={Wallet} tone="violet" help={t('referrals.affiliates.kpi.toPayHelp')} hint={t('referrals.affiliates.kpi.paid', { amount: money(totals.paid) })} />
+                <StatCard label={t('referrals.affiliates.kpi.active')} value={formatNumber(totals.active, workspace.locale)} icon={Users} hint={t('referrals.affiliates.kpi.total', { count: list.length })} />
+                <StatCard label={t('referrals.affiliates.revenue')} value={money(totals.revenue)} icon={ShoppingBag} hint={t('referrals.affiliates.kpi.orders', { count: totals.orders, n: formatNumber(totals.orders, workspace.locale) })} />
+                <StatCard label={t('referrals.affiliates.toApprove')} value={money(totals.pending)} icon={HandCoins} help={t('referrals.affiliates.kpi.toApproveHelp')} hint={t('referrals.affiliates.kpi.toApproveHint')} />
+                <StatCard label={t('referrals.affiliates.toPay')} value={money(totals.approved)} icon={Wallet} help={t('referrals.affiliates.kpi.toPayHelp')} hint={t('referrals.affiliates.kpi.paid', { amount: money(totals.paid) })} />
             </StatGrid>
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                 <p className="igr:text-support igr:text-muted-foreground">{t('referrals.affiliates.listHelp')}</p>
@@ -152,7 +155,7 @@ export function AffiliatesTab() {
                                         ))}
                                     </span>
                                 </TD>
-                                <TD className="igr:max-w-56 igr:text-xs igr:text-muted-foreground">{a.commission_label}</TD>
+                                <TD className="igr:max-w-56 igr:text-caption igr:text-muted-foreground">{a.commission_label}</TD>
                                 <TD className="igr:text-right igr:tabular-nums">{formatNumber(a.stats?.orders ?? 0, workspace.locale)}</TD>
                                 <TD>
                                     <span className="igr:block igr:text-right igr:font-medium igr:tabular-nums">{money(a.stats?.revenue)}</span>
@@ -195,7 +198,7 @@ export function AffiliatesTab() {
 /** Un código del afiliado (enlace o cupón) en letra de máquina, con su ícono. */
 export function CodeChip({ icon: Icon, children }: { icon: typeof Ticket; children: ReactNode }) {
     return (
-        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:bg-muted/50 igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-[11.5px]">
+        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:bg-muted/50 igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-caption">
             <Icon className="igr:size-3 igr:text-muted-foreground" aria-hidden />
             {children}
         </span>
@@ -213,11 +216,11 @@ function StartAffiliates({ canManage, onAdd }: { canManage: boolean; onAdd: () =
         <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_24rem]">
             <Card className="igr:p-5 igr:sm:p-6">
                 <IconTile icon={Megaphone} tone="violet" />
-                <h2 className="igr:mt-3 igr:text-[17px] igr:font-semibold igr:tracking-tight">{t('referrals.affiliates.emptyTitle')}</h2>
+                <h2 className="igr:mt-3 igr:text-section igr:font-semibold igr:tracking-tight">{t('referrals.affiliates.emptyTitle')}</h2>
                 <p className="igr:mt-1 igr:max-w-xl igr:text-support igr:text-muted-foreground">{t('referrals.affiliates.emptyDescription')}</p>
                 <ul className="igr:mt-5 igr:space-y-2.5">
                     {points.map((p) => (
-                        <li key={p} className="igr:flex igr:gap-2.5 igr:text-[13px]">
+                        <li key={p} className="igr:flex igr:gap-2.5 igr:text-support">
                             <span className="igr:mt-1.5 igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-primary" aria-hidden />
                             {p}
                         </li>
@@ -231,7 +234,7 @@ function StartAffiliates({ canManage, onAdd }: { canManage: boolean; onAdd: () =
                 ) : null}
             </Card>
             <aside className="igr:space-y-3" aria-label={t('referrals.affiliates.start.exampleTitle')}>
-                <h2 className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:font-semibold">
+                <h2 className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-semibold">
                     {t('referrals.affiliates.start.exampleTitle')}
                     <Badge variant="outline">{t('referrals.preview.example')}</Badge>
                 </h2>

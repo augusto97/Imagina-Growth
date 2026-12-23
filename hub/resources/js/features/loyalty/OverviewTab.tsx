@@ -1,6 +1,7 @@
 import { ArrowRight, BarChart3, Coins, Gift, Megaphone, ShoppingBag, Sparkles, Store, Table2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checklist, type ChecklistStep, withCurrentStep } from '@/components/ui/checklist';
@@ -10,10 +11,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { formatChange, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { StackedBars } from '@/features/analytics/components/charts';
 import { useFormatters } from '@/features/analytics/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useLoyaltyStats } from './api';
 import { singularOf, unitOf } from './pointsName';
 import { change, memberLift, previewProgram } from './preview';
@@ -33,7 +35,7 @@ export function OverviewTab({ data, onTab }: { data: LoyaltyOverview; onTab?: Go
     const { workspace } = useWorkspace();
     const stats = useLoyaltyStats(workspace.id, 6);
 
-    if (stats.isError) {
+    if (blockedByError(stats)) {
         return <ErrorState error={stats.error} onRetry={() => void stats.refetch()} />;
     }
     if (stats.isPending) {
@@ -55,7 +57,12 @@ export function OverviewTab({ data, onTab }: { data: LoyaltyOverview; onTab?: Go
     if (s.members === 0) {
         return <FirstSteps data={data} onTab={onTab} />;
     }
-    return <Figures data={data} s={s} onTab={onTab} />;
+    return (
+        <>
+            <StaleLine query={stats} />
+            <Figures data={data} s={s} onTab={onTab} />
+        </>
+    );
 }
 
 function Figures({ data, s, onTab }: { data: LoyaltyOverview; s: LoyaltyStats; onTab?: GoTo }) {
@@ -63,7 +70,7 @@ function Figures({ data, s, onTab }: { data: LoyaltyOverview; s: LoyaltyStats; o
     const { workspace } = useWorkspace();
     const money = (v: string | number) => formatMoney(v, data.currency, workspace.locale);
     const num = (v: number) => formatNumber(v, workspace.locale);
-    const pct = (v: number | null) => (v === null ? null : `${v > 0 ? '+' : ''}${formatPercent(v, workspace.locale, 0)}`);
+    const pct = (v: number | null) => (v === null ? null : formatChange(v, workspace.locale));
     const p = s.period;
     const vs = t('loyalty.overview.vsPrevious', { days: p?.days ?? 30 });
     const issuedChange = p ? change(p.issued, p.issued_prev) : null;
@@ -77,7 +84,6 @@ function Figures({ data, s, onTab }: { data: LoyaltyOverview; s: LoyaltyStats; o
                     value={num(s.members)}
                     help={t('loyalty.overview.membersHelp')}
                     icon={Users}
-                    tone="sky"
                     changeLabel={p ? t('loyalty.overview.newMembers', { count: p.new_members, n: num(p.new_members) }) : undefined}
                     compareLabel={p ? t('loyalty.overview.inDays', { days: p.days }) : undefined}
                 />
@@ -86,7 +92,6 @@ function Figures({ data, s, onTab }: { data: LoyaltyOverview; s: LoyaltyStats; o
                     value={num(p?.issued ?? 0)}
                     help={t('loyalty.overview.issuedHelp')}
                     icon={Coins}
-                    tone="amber"
                     change={issuedChange}
                     changeLabel={pct(issuedChange) ?? undefined}
                     compareLabel={vs}
@@ -97,7 +102,6 @@ function Figures({ data, s, onTab }: { data: LoyaltyOverview; s: LoyaltyStats; o
                     value={num(s.redemptions_30d)}
                     help={t('loyalty.overview.redemptionsHelp', { revenue: money(s.redeemed_orders_revenue_30d) })}
                     icon={ShoppingBag}
-                    tone="emerald"
                     change={redemptionsChange}
                     changeLabel={pct(redemptionsChange) ?? undefined}
                     compareLabel={vs}
@@ -108,7 +112,6 @@ function Figures({ data, s, onTab }: { data: LoyaltyOverview; s: LoyaltyStats; o
                     value={num(s.points_outstanding)}
                     help={t('loyalty.overview.outstandingHelp', { count: s.points_pending, pending: num(s.points_pending), name: unitOf(data.program, s.points_pending) })}
                     icon={Gift}
-                    tone="violet"
                     hint={s.points_liability !== null ? t('loyalty.overview.worth', { value: money(s.points_liability) }) : t('loyalty.overview.liabilityNoRewards')}
                     hintLines={2}
                 />
@@ -170,8 +173,8 @@ function MemberRevenue({ s, currency }: { s: LoyaltyStats; currency: string }) {
                     {rows.map((r) => (
                         <li key={r.key}>
                             <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3">
-                                <span className="igr:text-[13px] igr:font-medium">{r.label}</span>
-                                <span className="igr:text-[15px] igr:font-semibold igr:tabular-nums">
+                                <span className="igr:text-support igr:font-medium">{r.label}</span>
+                                <span className="igr:text-heading igr:font-semibold igr:tabular-nums">
                                     {money(Math.round(r.per))} <span className="igr:text-caption igr:font-normal igr:text-muted-foreground">{t('loyalty.overview.perCustomer')}</span>
                                 </span>
                             </div>
@@ -220,11 +223,11 @@ function Owed({ s, data }: { s: LoyaltyStats; data: LoyaltyOverview }) {
                 <dl className="igr:divide-y igr:rounded-lg igr:bg-muted/50 igr:px-3">
                     {rows.map((r) => (
                         <div key={r.key} className="igr:flex igr:items-center igr:justify-between igr:gap-3 igr:py-2.5">
-                            <dt className="igr:flex igr:items-center igr:gap-1 igr:text-[13px] igr:text-muted-foreground">
+                            <dt className="igr:flex igr:items-center igr:gap-1 igr:text-support igr:text-muted-foreground">
                                 {r.label}
                                 <HelpTip content={r.help} label={r.label} />
                             </dt>
-                            <dd className="igr:truncate igr:text-[14px] igr:font-semibold igr:tabular-nums">{r.value}</dd>
+                            <dd className="igr:truncate igr:text-body igr:font-semibold igr:tabular-nums">{r.value}</dd>
                         </div>
                     ))}
                 </dl>
@@ -248,7 +251,7 @@ function TiersCard({ s, onTab }: { s: LoyaltyStats; onTab?: GoTo }) {
             </CardHeader>
             <CardContent>
                 {s.by_tier.length === 0 ? (
-                    <div className="igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:text-[13px]">
+                    <div className="igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:text-support">
                         <p className="igr:text-muted-foreground">{t('loyalty.overview.noTiers')}</p>
                         {onTab ? (
                             <Button variant="link" size="sm" className="igr:mt-1 igr:h-auto igr:p-0" onClick={() => onTab('niveles')}>
@@ -266,7 +269,7 @@ function TiersCard({ s, onTab }: { s: LoyaltyStats; onTab?: GoTo }) {
                                 <li key={r.id} className="igr:flex igr:items-center igr:gap-3">
                                     <TierMedal index={i} count={s.by_tier.length} size="sm" />
                                     <div className="igr:min-w-0 igr:flex-1">
-                                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-[13px]">
+                                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-support">
                                             <span className="igr:truncate igr:font-medium">{r.name}</span>
                                             <span className="igr:shrink-0 igr:tabular-nums">
                                                 {num(r.members)} <span className="igr:text-caption igr:text-muted-foreground">· {formatPercent(share, workspace.locale, 0)}</span>
@@ -308,13 +311,13 @@ function TopRewards({ data, onTab }: { data: LoyaltyOverview; onTab?: GoTo }) {
             </CardHeader>
             <CardContent>
                 {sorted.length === 0 || sorted.every((r) => (r.redeemed ?? 0) === 0) ? (
-                    <p className="igr:text-[13px] igr:text-muted-foreground">{sorted.length === 0 ? t('loyalty.rewards.emptyHelp') : t('loyalty.overview.noRedemptions')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{sorted.length === 0 ? t('loyalty.rewards.emptyHelp') : t('loyalty.overview.noRedemptions')}</p>
                 ) : (
                     <ul className="igr:space-y-2.5">
                         {sorted.map((r) => {
                             const Icon = REWARD_ICON[r.kind].icon;
                             return (
-                                <li key={r.id} className="igr:flex igr:items-center igr:gap-2.5 igr:text-[13px]">
+                                <li key={r.id} className="igr:flex igr:items-center igr:gap-2.5 igr:text-support">
                                     <Icon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                                     <div className="igr:min-w-0 igr:flex-1">
                                         <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
@@ -436,7 +439,7 @@ function MonthlyCard({ monthly, name }: { monthly: MonthlyStat[]; name: string }
             </CardHeader>
             <CardContent>
                 {empty ? (
-                    <p className="igr:py-10 igr:text-center igr:text-[13px] igr:text-muted-foreground">{t('loyalty.overview.noMovements')}</p>
+                    <p className="igr:py-10 igr:text-center igr:text-support igr:text-muted-foreground">{t('loyalty.overview.noMovements')}</p>
                 ) : asTable ? (
                     <Table>
                         <THead>

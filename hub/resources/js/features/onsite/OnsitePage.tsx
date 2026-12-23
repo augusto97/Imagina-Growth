@@ -1,19 +1,20 @@
-import { ArrowUpRight, Copy, Eye, Gift, Plus, Send, ShoppingBag, UserPlus } from 'lucide-react';
+import { Copy, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
-import { Badge } from '@/components/ui/badge';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CARD_ROWS } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { PageHeader } from '@/components/ui/page-header';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
-import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { TOUCH_LINE } from '@/components/ui/touch';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -21,16 +22,33 @@ import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useCreateWidget, useOnsiteOptions, useWidgetActions, useWidgets } from './api';
 import { useAudience } from './audience';
-import { KIND_ICON, KindGlyph, KindLabel, StatusBadge } from './labels';
+import { KIND_ICON, KindGlyph, StatusText } from './labels';
 import { PushEntry } from './push/PushEntry';
 import { TemplateThumb } from './TemplateThumb';
 import { filterCounts, filterRows, listRule, type ListFilter } from './list';
 import { CONVERSION_KINDS, isConversion } from './store';
 import { templatesFor, type TemplateObjective } from './templates';
 import type { WidgetKind, WidgetSummary, WidgetTemplate } from './types';
+import { reviewSitePath } from './where';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { blockedByError } from '@/lib/staleQuery';
 
-const KINDS: WidgetKind[] = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'web_chat', 'referral_welcome', 'store_bar', 'sticky_buy', 'cart_suggest', 'popularity'];
+const KINDS: WidgetKind[] = [
+    'popup',
+    'embedded_form',
+    'bar',
+    'spin_wheel',
+    'teaser',
+    'two_step',
+    'quiz',
+    'wa_widget',
+    'web_chat',
+    'referral_welcome',
+    'store_bar',
+    'sticky_buy',
+    'cart_suggest',
+    'popularity',
+];
 /** Los que solo tienen sentido con tienda (cupón, carrito o catálogo); los de conversión (0.55.0) también. */
 const STORE_ONLY: WidgetKind[] = ['spin_wheel', 'referral_welcome', 'bar', 'teaser', 'quiz', ...CONVERSION_KINDS];
 
@@ -71,53 +89,46 @@ export function OnsitePage() {
                 }
             />
             <StrategyPendingSteps screen="onsite" />
-            {widgets.isError ? (
+            <StaleLine query={widgets} />
+            {blockedByError(widgets) ? (
                 <ErrorState error={widgets.error} onRetry={() => void widgets.refetch()} />
             ) : widgets.isPending ? (
-                <>
-                    <StatGrid className="igr:mb-6">
-                        {[0, 1, 2, 3].map((i) => (
-                            <StatCardSkeleton key={i} />
-                        ))}
-                    </StatGrid>
+                <div className="igr:space-y-4" aria-busy>
+                    <Skeleton className="igr:h-22 igr:rounded-xl" />
                     <Skeleton className="igr:h-64 igr:rounded-xl" />
-                </>
+                </div>
             ) : rows.length === 0 ? (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="igr:text-section">{t('onsite.gallery.emptyTitle')}</CardTitle>
-                        <CardDescription>{servicesOnly ? t('onsite.gallery.emptyServices') : t('onsite.gallery.emptyStore')}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Gallery canManage={canManage} />
-                    </CardContent>
-                </Card>
+                <section aria-labelledby="onsite-start">
+                    <h2 id="onsite-start" className="igr:text-section igr:font-semibold">
+                        {t('onsite.gallery.emptyTitle')}
+                    </h2>
+                    <p className="igr:mt-1 igr:mb-4 igr:max-w-prose igr:text-support igr:text-muted-foreground">{servicesOnly ? t('onsite.gallery.emptyServices') : t('onsite.gallery.emptyStore')}</p>
+                    <Gallery canManage={canManage} />
+                </section>
             ) : (
                 <>
                     <Totals widgets={rows} store={audience.store} />
                     <WidgetList archived={false} />
+                    <div className="igr:mt-3">
+                        <button
+                            type="button"
+                            className={cn('igr:rounded-sm igr:text-support igr:font-medium igr:text-muted-foreground igr:underline-offset-4 igr:hover:text-foreground igr:hover:underline', TOUCH_LINE)}
+                            onClick={() => setShowArchived((v) => !v)}
+                            aria-expanded={showArchived}
+                        >
+                            {showArchived ? t('onsite.list.hideArchived') : t('onsite.list.showArchived')}
+                        </button>
+                        {showArchived ? (
+                            <div className="igr:mt-3">
+                                <WidgetList archived />
+                            </div>
+                        ) : null}
+                    </div>
                     {canManage ? <MoreIdeas widgets={rows} onAll={() => setGallery(true)} /> : null}
                 </>
             )}
-            {rows.length > 0 ? (
-                <div className="igr:mt-4">
-                    <button
-                        type="button"
-                        className="igr:rounded-sm igr:text-caption igr:font-medium igr:text-muted-foreground igr:underline-offset-2 igr:hover:text-foreground igr:hover:underline"
-                        onClick={() => setShowArchived((v) => !v)}
-                        aria-expanded={showArchived}
-                    >
-                        {showArchived ? t('onsite.list.hideArchived') : t('onsite.list.showArchived')}
-                    </button>
-                    {showArchived ? (
-                        <div className="igr:mt-3">
-                            <WidgetList archived />
-                        </div>
-                    ) : null}
-                </div>
-            ) : null}
             {audience.store ? (
-                <div className="igr:mt-6">
+                <div className="igr:mt-8">
                     <PushEntry />
                 </div>
             ) : null}
@@ -136,9 +147,14 @@ export function OnsitePage() {
     );
 }
 
+/** Se ha visto o ya dejó datos: sin eso, las cifras serían una fila de ceros. */
+const hasFigures = (w: Pick<WidgetSummary, 'stats'>) => (w.stats?.views ?? 0) > 0 || (w.stats?.submissions ?? 0) > 0;
+
+/** Lo que consiguieron entre todos en 30 días; si nadie los ha visto, una frase con lo que hay que revisar (0.84.0). */
 function Totals({ widgets, store }: { widgets: WidgetSummary[]; store: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const sites = useOnsiteOptions(workspace.id).data?.sites ?? [];
     const sum = widgets.reduce(
         (acc, w) => ({
             views: acc.views + (w.stats?.views ?? 0),
@@ -150,59 +166,41 @@ function Totals({ widgets, store }: { widgets: WidgetSummary[]; store: boolean }
         }),
         { views: 0, capViews: 0, submissions: 0, fresh: 0, revenue: 0 },
     );
-    const active = widgets.filter((w) => w.status === 'active').length;
     const n = (v: number) => formatNumber(v, workspace.locale);
-    if (sum.views === 0 && sum.submissions === 0) {
-        // Sin vistas todavía: una sola explicación en lugar de cuatro ceros (0.61.0).
+    if (!widgets.some(hasFigures)) {
+        const active = widgets.filter((w) => w.status === 'active').length;
         return (
-            <p className="igr:mb-6 igr:flex igr:items-start igr:gap-3 igr:rounded-xl igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
-                <Eye className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
-                <span>
-                    <span className="igr:font-medium igr:text-foreground">{t('onsite.totals.active', { count: active })}.</span>{' '}
-                    {active > 0 ? t('onsite.totals.noViews') : t('onsite.totals.noneActive')}
-                </span>
+            <p className="igr:mb-4 igr:text-support igr:text-muted-foreground">
+                {active > 0 ? t('onsite.totals.noViews', { count: active }) : t('onsite.totals.noneActive')}{' '}
+                {active > 0 ? (
+                    <Link to={reviewSitePath(workspace.id, sites)} className={cn('igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline', TOUCH_LINE)}>
+                        {t('onsite.totals.check')}
+                    </Link>
+                ) : null}
             </p>
         );
     }
     return (
-        <StatGrid className="igr:mb-6">
-            <StatCard label={t('onsite.totals.views')} value={n(sum.views)} hint={t('onsite.totals.active', { count: active })} icon={Eye} tone="sky" />
-            <StatCard
-                label={t('onsite.totals.captures')}
-                value={n(sum.submissions)}
-                hint={t('onsite.totals.window')}
-                help={t('onsite.totals.capturesHelp')}
-                icon={Send}
-                tone="emerald"
-            />
-            <StatCard
-                label={t('onsite.totals.rate')}
-                value={sum.capViews > 0 ? formatPercent(sum.submissions / sum.capViews, workspace.locale, 1) : '—'}
-                hint={t('onsite.totals.window')}
-                help={t('onsite.totals.rateHelp')}
-                icon={ArrowUpRight}
-                tone="violet"
-            />
-            {store ? (
-                <StatCard
-                    label={t('onsite.totals.revenue')}
-                    value={formatMoney(sum.revenue, workspace.currency, workspace.locale)}
-                    hint={t('onsite.totals.window')}
-                    help={t('onsite.totals.revenueHelp')}
-                    icon={ShoppingBag}
-                    tone="amber"
+        <Card className="igr:mb-6 igr:overflow-hidden">
+            <FigureStrip bleed label={t('onsite.totals.label')} className="igr:border-t-0">
+                <FigureItem size="lg" label={t('onsite.totals.views')} value={n(sum.views)} />
+                <FigureItem
+                    size="lg"
+                    label={t('onsite.totals.captures')}
+                    value={n(sum.submissions)}
+                    hint={sum.fresh > 0 ? t('onsite.totals.fresh', { count: sum.fresh, n: n(sum.fresh) }) : undefined}
                 />
-            ) : (
-                <StatCard
-                    label={t('onsite.totals.newContacts')}
-                    value={n(sum.fresh)}
-                    hint={t('onsite.totals.window')}
-                    help={t('onsite.totals.newContactsHelp')}
-                    icon={UserPlus}
-                    tone="amber"
+                <FigureItem
+                    size="lg"
+                    label={t('onsite.totals.rate')}
+                    value={sum.capViews > 0 ? formatPercent(sum.submissions / sum.capViews, workspace.locale, 1) : '—'}
+                    help={t('onsite.totals.rateHelp')}
                 />
-            )}
-        </StatGrid>
+                {store ? (
+                    <FigureItem size="lg" label={t('onsite.totals.revenue')} value={formatMoney(sum.revenue, workspace.currency, workspace.locale)} help={t('onsite.totals.revenueHelp')} />
+                ) : null}
+            </FigureStrip>
+        </Card>
     );
 }
 
@@ -221,7 +219,7 @@ function Gallery({ canManage }: { canManage: boolean }) {
     const create = useCreateWidget(workspace.id);
     const [objective, setObjective] = useState<'all' | TemplateObjective>('all');
     const [blank, setBlank] = useState(false);
-    if (options.isError) return <ErrorState error={options.error} onRetry={() => void options.refetch()} />;
+    if (blockedByError(options)) return <ErrorState error={options.error} onRetry={() => void options.refetch()} />;
     if (options.isPending) {
         return (
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-3">
@@ -248,6 +246,7 @@ function Gallery({ canManage }: { canManage: boolean }) {
         );
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={options} />
             {filters.length > 2 ? (
                 <SegmentedControl
                     size="sm"
@@ -262,37 +261,30 @@ function Gallery({ canManage }: { canManage: boolean }) {
                     const Icon = KIND_ICON[tpl.kind];
                     const busy = create.isPending && create.variables.template === tpl.key;
                     return (
-                        <li
-                            key={tpl.key}
-                            className="igr:flex igr:min-w-0 igr:flex-col igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:transition-[border-color,box-shadow] igr:hover:border-primary/25 igr:hover:shadow-sm"
-                        >
-                            <TemplateThumb templateKey={tpl.key} name={t(`onsite.templates.${tpl.key}.name`)} icon={Icon} />
-                            <div className="igr:mt-3 igr:flex igr:items-start igr:gap-3">
-                                <div className="igr:min-w-0 igr:flex-1">
-                                    <h3 className="igr:text-[14px] igr:font-semibold igr:leading-snug">{t(`onsite.templates.${tpl.key}.name`)}</h3>
-                                    <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t(`onsite.gallery.objectives.${tpl.objective}`)}</p>
+                        <li key={tpl.key} className="igr:min-w-0">
+                            <Card className="igr:flex igr:h-full igr:flex-col igr:p-3">
+                                <TemplateThumb templateKey={tpl.key} name={t(`onsite.templates.${tpl.key}.name`)} icon={Icon} />
+                                <div className="igr:mt-3 igr:flex-1 igr:px-1">
+                                    <h3 className="igr:text-body igr:font-medium">{t(`onsite.templates.${tpl.key}.name`)}</h3>
+                                    <p className="igr:text-support igr:text-muted-foreground">
+                                        {t(`onsite.templates.${tpl.key}.description`)}
+                                        {tpl.gives_coupon ? <span className="igr:text-foreground"> {t('onsite.gallery.withCoupon')}</span> : null}
+                                    </p>
                                 </div>
-                                {tpl.gives_coupon ? (
-                                    <Badge variant="brand" className="igr:shrink-0">
-                                        <Gift className="igr:size-3" aria-hidden />
-                                        {t('onsite.list.coupon')}
-                                    </Badge>
+                                {canManage ? (
+                                    <Button
+                                        className="igr:mt-3 igr:mb-1 igr:ml-1 igr:self-start"
+                                        size="sm"
+                                        variant="soft"
+                                        loading={busy}
+                                        disabled={create.isPending && !busy}
+                                        aria-label={t('onsite.ideas.useNamed', { name: t(`onsite.templates.${tpl.key}.name`) })}
+                                        onClick={() => use(tpl)}
+                                    >
+                                        {t('onsite.gallery.use')}
+                                    </Button>
                                 ) : null}
-                            </div>
-                            <p className="igr:mt-3 igr:flex-1 igr:text-support igr:text-muted-foreground">{t(`onsite.templates.${tpl.key}.description`)}</p>
-                            <p className="igr:mt-2 igr:text-caption igr:font-medium igr:text-foreground">{t(`onsite.templates.${tpl.key}.result`)}</p>
-                            {canManage ? (
-                                <Button
-                                    className="igr:mt-4 igr:self-start"
-                                    size="sm"
-                                    variant={tpl === shown[0] ? 'default' : 'outline'}
-                                    loading={busy}
-                                    disabled={create.isPending && !busy}
-                                    onClick={() => use(tpl)}
-                                >
-                                    {t('onsite.gallery.use')}
-                                </Button>
-                            ) : null}
+                            </Card>
                         </li>
                     );
                 })}
@@ -305,7 +297,7 @@ function Gallery({ canManage }: { canManage: boolean }) {
                         <button
                             type="button"
                             onClick={() => setBlank(true)}
-                            className="igr:rounded-sm igr:text-support igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline"
+                            className={cn('igr:rounded-sm igr:text-support igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline', TOUCH_LINE)}
                         >
                             {t('onsite.gallery.blank')}
                         </button>
@@ -334,10 +326,7 @@ function BlankForm() {
             className="igr:grid igr:gap-3 igr:sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] igr:sm:items-end"
             onSubmit={(e) => {
                 e.preventDefault();
-                create.mutate(
-                    { name: name.trim() || t(`onsite.kinds.${kind}.name`), kind, site_id: site || null },
-                    { onSuccess: (w) => void navigate(`/w/${workspace.id}/en-el-sitio/${w.id}`) },
-                );
+                create.mutate({ name: name.trim() || t(`onsite.kinds.${kind}.name`), kind, site_id: site || null }, { onSuccess: (w) => void navigate(`/w/${workspace.id}/en-el-sitio/${w.id}`) });
             }}
         >
             <div className="igr:space-y-1.5">
@@ -383,7 +372,7 @@ function WidgetList({ archived }: { archived: boolean }) {
     const options = useOnsiteOptions(workspace.id);
     const [filter, setFilter] = useState<ListFilter>('all');
 
-    if (widgets.isError) return <ErrorState error={widgets.error} onRetry={() => void widgets.refetch()} />;
+    if (blockedByError(widgets)) return <ErrorState error={widgets.error} onRetry={() => void widgets.refetch()} />;
     if (widgets.isPending) return <Skeleton className="igr:h-40 igr:rounded-xl" />;
     if (widgets.data.length === 0) {
         return <p className="igr:text-support igr:text-muted-foreground">{t('onsite.empty.archived')}</p>;
@@ -393,62 +382,81 @@ function WidgetList({ archived }: { archived: boolean }) {
     const active = counts.some((c) => c.filter === filter) ? filter : 'all';
     const rows = filterRows(widgets.data, active);
     const rule = (w: WidgetSummary) => listRule(w, t, options.data);
+    const seen = widgets.data.some(hasFigures);
     return (
         <>
-            {counts.length > 2 ? (
-                <SegmentedControl
-                    className="igr:mb-3"
-                    label={t('onsite.list.filter')}
-                    value={active}
-                    onChange={setFilter}
-                    options={counts.map((c) => ({ value: c.filter, label: t(`onsite.list.filters.${c.filter}`, { count: c.count }) }))}
-                />
+            <StaleLine query={widgets} />
+            {counts.length > 2 || seen ? (
+                <div className="igr:mb-3 igr:flex igr:flex-wrap igr:items-center igr:gap-x-4 igr:gap-y-2">
+                    {counts.length > 2 ? (
+                        <SegmentedControl
+                            label={t('onsite.list.filter')}
+                            value={active}
+                            onChange={setFilter}
+                            options={counts.map((c) => ({ value: c.filter, label: t(`onsite.list.filters.${c.filter}`, { count: c.count }) }))}
+                        />
+                    ) : null}
+                    {seen ? <p className="igr:ml-auto igr:text-caption igr:text-muted-foreground">{t('onsite.list.window')}</p> : null}
+                </div>
             ) : null}
             <Card className="igr:overflow-hidden">
-                {/* Tabla desde la tableta y tarjetas en el celular (0.34.0, W12): el mismo dato, sin desbordar. */}
+                {/* Tabla desde la tableta y filas en el celular (0.34.0, W12): el mismo dato, sin desbordar. */}
                 <div className="igr:hidden igr:md:block">
                     <Table>
                         <THead>
                             <TR>
                                 <TH>{t('onsite.list.name')}</TH>
-                                <TH>{t('onsite.list.status')}</TH>
-                                <TH className="igr:text-right">{t('onsite.list.views')}</TH>
-                                <TH className="igr:text-right">{t('onsite.list.submissions')}</TH>
-                                <TH className="igr:text-right">{t('onsite.list.rate')}</TH>
-                                {audience.store ? <TH className="igr:text-right">{t('onsite.list.revenue')}</TH> : null}
-                                <TH className="igr:w-10">
+                                <TH className="igr:w-36">{t('onsite.list.status')}</TH>
+                                {seen ? (
+                                    <>
+                                        <TH className="igr:text-right">{t('onsite.list.views')}</TH>
+                                        <TH className="igr:text-right">{t('onsite.list.submissions')}</TH>
+                                        <TH className="igr:text-right">{t('onsite.list.rate')}</TH>
+                                        {audience.store ? <TH className="igr:text-right">{t('onsite.list.revenue')}</TH> : null}
+                                    </>
+                                ) : null}
+                                <TH className="igr:w-12">
                                     <span className="igr:sr-only">{t('onsite.actions.more')}</span>
                                 </TH>
                             </TR>
                         </THead>
                         <TBody>
                             {rows.map((w) => (
-                                <WidgetRow key={w.id} widget={w} store={audience.store} rule={rule(w)} />
+                                <WidgetRow key={w.id} widget={w} store={audience.store} rule={rule(w)} figures={seen} />
                             ))}
                         </TBody>
                     </Table>
                 </div>
-                <ul className="igr:divide-y igr:md:hidden" aria-label={t('onsite.list.mobile')}>
+                <ul className={cn(CARD_ROWS, 'igr:md:hidden')} aria-label={t('onsite.list.mobile')}>
                     {rows.map((w) => (
                         <WidgetCard key={w.id} widget={w} store={audience.store} rule={rule(w)} />
                     ))}
                 </ul>
-                <p className="igr:border-t igr:px-4 igr:py-2.5 igr:text-caption igr:text-muted-foreground">
-                    {audience.store ? t('onsite.list.window') : t('onsite.list.windowServices')}
-                </p>
             </Card>
         </>
     );
 }
 
-function WidgetRow({ widget: w, store, rule }: { widget: WidgetSummary; store: boolean; rule: string }) {
+/** Lo que es, en una línea de texto: el tipo, si da cupón, la prueba A/B y cuándo se muestra. */
+function useAbout() {
+    const { t } = useTranslation();
+    return (w: Pick<WidgetSummary, 'kind' | 'gives_coupon' | 'variants_count'>, rule = '') =>
+        [t(`onsite.kinds.${w.kind}.name`), w.gives_coupon ? t('onsite.list.coupon') : null, w.variants_count > 1 ? t('onsite.list.ab', { count: w.variants_count }) : null, rule || null]
+            .filter(Boolean)
+            .join(' · ');
+}
+
+const NONE = <span className="igr:text-muted-foreground/60">—</span>;
+
+function WidgetRow({ widget: w, store, rule, figures }: { widget: WidgetSummary; store: boolean; rule: string; figures: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
     const canManage = useCan('manageMarketing');
     const actions = useWidgetActions(workspace.id, w.id);
-    const to = `/w/${workspace.id}/en-el-sitio/${w.id}`;
-    const s = w.stats;
+    const about = useAbout()(w, rule);
+    // Lo que nadie ha visto no tiene cifras: una raya tenue, no una fila de ceros.
+    const s = hasFigures(w) ? w.stats : null;
     // Los de la tienda (barra, botón fijo, sugeridos, popularidad) no piden datos: sin envíos ni tasa.
     const noData = isConversion(w.kind);
 
@@ -458,34 +466,30 @@ function WidgetRow({ widget: w, store, rule }: { widget: WidgetSummary; store: b
                 <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-3">
                     <KindGlyph kind={w.kind} />
                     <span className="igr:min-w-0">
-                        <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2">
-                            <Link to={to} className="igr:truncate igr:font-medium igr:hover:underline">
-                                {w.name}
-                            </Link>
-                            <Extras widget={w} />
-                        </span>
-                        {/* Una línea: el tipo y cuándo se muestra (la frase entera queda en el título). */}
-                        <span className="igr:mt-0.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground" title={rule || undefined}>
-                            <span className="igr:shrink-0">
-                                <KindLabel kind={w.kind} />
-                            </span>
-                            {rule ? <span className="igr:truncate">· {rule}</span> : null}
+                        <Link to={`/w/${workspace.id}/en-el-sitio/${w.id}`} className="igr:block igr:truncate igr:font-medium igr:text-foreground igr:hover:underline">
+                            {w.name}
+                        </Link>
+                        {/* Una línea; la frase entera queda en el título. */}
+                        <span className="igr:mt-0.5 igr:block igr:truncate igr:text-caption igr:text-muted-foreground" title={about}>
+                            {about}
                         </span>
                     </span>
                 </span>
             </TD>
             <TD>
-                <StatusBadge status={w.status} live={w.live} />
+                <StatusText status={w.status} live={w.live} />
             </TD>
-            <TD className="igr:text-right igr:tabular-nums">{s ? formatNumber(s.views, workspace.locale) : '—'}</TD>
-            <TD className="igr:text-right igr:tabular-nums">{s && !noData ? formatNumber(s.submissions, workspace.locale) : '—'}</TD>
-            <TD className="igr:text-right igr:tabular-nums">{!noData && s?.submit_rate !== null && s?.submit_rate !== undefined ? formatPercent(s.submit_rate, workspace.locale, 1) : '—'}</TD>
-            {store ? (
-                <TD className={cn('igr:text-right igr:tabular-nums', s && Number(s.revenue) > 0 && 'igr:font-medium')}>
-                    {s ? formatMoney(s.revenue, workspace.currency, workspace.locale) : '—'}
-                </TD>
+            {figures ? (
+                <>
+                    <TD className="igr:text-right igr:tabular-nums">{s ? formatNumber(s.views, workspace.locale) : NONE}</TD>
+                    <TD className="igr:text-right igr:tabular-nums">{s && !noData ? formatNumber(s.submissions, workspace.locale) : NONE}</TD>
+                    <TD className="igr:text-right igr:tabular-nums">{!noData && s?.submit_rate != null ? formatPercent(s.submit_rate, workspace.locale, 1) : NONE}</TD>
+                    {store ? (
+                        <TD className="igr:text-right igr:font-medium igr:tabular-nums">{s && Number(s.revenue) > 0 ? formatMoney(s.revenue, workspace.currency, workspace.locale) : NONE}</TD>
+                    ) : null}
+                </>
             ) : null}
-            <TD>
+            <TD className="igr:text-right">
                 {canManage && w.status !== 'archived' ? (
                     <Button
                         variant="ghost"
@@ -503,63 +507,45 @@ function WidgetRow({ widget: w, store, rule }: { widget: WidgetSummary; store: b
     );
 }
 
-/** La tarjeta de un widget en el celular: nombre, tipo y estado arriba; vistas, envíos, tasa y ventas en una línea. */
+/** La fila de un widget en el celular: nombre y estado, qué es y, si alguien ya lo vio, lo que consiguió en palabras. */
 export function WidgetCard({ widget: w, store, rule = '' }: { widget: WidgetSummary; store: boolean; rule?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const about = useAbout()(w, rule);
     const s = w.stats;
-    // Los de la tienda (barra, botón fijo, sugeridos, popularidad) no piden datos: sin envíos ni tasa.
-    const noData = isConversion(w.kind);
-    const figures = [
-        { key: 'views', label: t('onsite.list.views'), value: s ? formatNumber(s.views, workspace.locale) : '—' },
-        { key: 'submissions', label: t('onsite.list.submissions'), value: s && !noData ? formatNumber(s.submissions, workspace.locale) : '—' },
-        { key: 'rate', label: t('onsite.list.rateShort'), value: !noData && s?.submit_rate !== null && s?.submit_rate !== undefined ? formatPercent(s.submit_rate, workspace.locale, 1) : '—' },
-        ...(store ? [{ key: 'revenue', label: t('onsite.list.revenueShort'), value: s ? formatMoney(s.revenue, workspace.currency, workspace.locale) : '—' }] : []),
-    ];
+    const n = (v: number) => formatNumber(v, workspace.locale);
+    const figures =
+        !s || !hasFigures(w)
+            ? []
+            : [
+                  t('onsite.list.phone.views', { count: s.views, n: n(s.views) }),
+                  isConversion(w.kind)
+                      ? null
+                      : t(s.submit_rate != null ? 'onsite.list.phone.submissionsRate' : 'onsite.list.phone.submissions', {
+                            count: s.submissions,
+                            n: n(s.submissions),
+                            rate: formatPercent(s.submit_rate ?? 0, workspace.locale, 1),
+                        }),
+                  store && Number(s.revenue) > 0 ? t('onsite.list.phone.revenue', { amount: formatMoney(s.revenue, workspace.currency, workspace.locale) }) : null,
+              ].filter(Boolean);
     return (
         <li>
-            <Link to={`/w/${workspace.id}/en-el-sitio/${w.id}`} className="igr:block igr:px-4 igr:py-3 igr:outline-none igr:hover:bg-muted/40 igr:focus-visible:bg-muted/40">
-                <span className="igr:flex igr:items-start igr:justify-between igr:gap-3">
+            <Link to={`/w/${workspace.id}/en-el-sitio/${w.id}`} className="igr:block igr:px-4 igr:py-3 igr:outline-none igr:hover:bg-accent/60 igr:focus-visible:bg-accent/60">
+                <span className="igr:flex igr:items-start igr:gap-3">
                     <KindGlyph kind={w.kind} className="igr:mt-0.5" />
                     <span className="igr:min-w-0 igr:flex-1">
-                        <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2">
-                            <span className="igr:truncate igr:font-medium">{w.name}</span>
-                            <Extras widget={w} />
+                        <span className="igr:flex igr:min-w-0 igr:items-start igr:justify-between igr:gap-3">
+                            <span className="igr:min-w-0 igr:text-body igr:font-medium">{w.name}</span>
+                            <span className="igr:shrink-0">
+                                <StatusText status={w.status} live={w.live} />
+                            </span>
                         </span>
-                        <span className="igr:mt-0.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption">
-                            <KindLabel kind={w.kind} />
-                        </span>
-                        {rule ? <span className="igr:mt-0.5 igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{rule}</span> : null}
+                        <span className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{about}</span>
+                        {figures.length > 0 ? <span className="igr:mt-1 igr:block igr:text-support igr:tabular-nums">{figures.join(' · ')}</span> : null}
                     </span>
-                    <StatusBadge status={w.status} live={w.live} />
                 </span>
-                <dl className={cn('igr:mt-2 igr:grid igr:gap-2 igr:text-caption', store ? 'igr:grid-cols-4' : 'igr:grid-cols-3')}>
-                    {figures.map((f) => (
-                        <div key={f.key} className="igr:min-w-0">
-                            <dt className="igr:truncate igr:text-muted-foreground">{f.label}</dt>
-                            <dd className="igr:truncate igr:font-medium igr:tabular-nums">{f.value}</dd>
-                        </div>
-                    ))}
-                </dl>
             </Link>
         </li>
-    );
-}
-
-/** A/B y cupón como marcas chicas junto al nombre: no agrandan la fila. */
-function Extras({ widget: w }: { widget: Pick<WidgetSummary, 'variants_count' | 'gives_coupon'> }) {
-    const { t } = useTranslation();
-    if (w.variants_count < 2 && !w.gives_coupon) return null;
-    return (
-        <span className="igr:flex igr:shrink-0 igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium igr:leading-4 igr:text-muted-foreground">
-            {w.variants_count > 1 ? <span className="igr:rounded igr:bg-muted igr:px-1.5">{t('onsite.list.ab', { count: w.variants_count })}</span> : null}
-            {w.gives_coupon ? (
-                <span className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded igr:bg-muted igr:px-1.5">
-                    <Gift className="igr:size-3" aria-hidden />
-                    {t('onsite.list.coupon')}
-                </span>
-            ) : null}
-        </span>
     );
 }
 
@@ -582,50 +568,58 @@ function MoreIdeas({ widgets, onAll }: { widgets: WidgetSummary[]; onAll: () => 
     if (ideas.length === 0) return null;
     return (
         <section className="igr:mt-8 igr:space-y-3" aria-labelledby="onsite-more-ideas">
-            <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-2">
-                <div className="igr:min-w-0">
-                    <h2 id="onsite-more-ideas" className="igr:text-[15px] igr:font-semibold">
+            <div>
+                <div className="igr:flex igr:items-center igr:justify-between igr:gap-3">
+                    <h2 id="onsite-more-ideas" className="igr:min-w-0 igr:text-section igr:font-semibold">
                         {t('onsite.ideas.title')}
                     </h2>
-                    <p className="igr:text-support igr:text-muted-foreground">{t('onsite.ideas.description')}</p>
+                    <button
+                        type="button"
+                        onClick={onAll}
+                        aria-label={t('onsite.ideas.allNamed')}
+                        className={cn('igr:shrink-0 igr:rounded-sm igr:text-support igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline', TOUCH_LINE)}
+                    >
+                        {t('onsite.ideas.all')}
+                    </button>
                 </div>
-                <Button variant="ghost" size="sm" onClick={onAll}>
-                    {t('onsite.ideas.all')}
-                </Button>
+                <p className="igr:text-support igr:text-muted-foreground">{t('onsite.ideas.description')}</p>
             </div>
             <ul className="igr:grid igr:gap-3 igr:md:grid-cols-3">
                 {ideas.map((tpl) => {
                     const busy = create.isPending && create.variables.template === tpl.key;
                     return (
-                        <li key={tpl.key} className="igr:flex igr:min-w-0 igr:flex-col igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-3 igr:transition-[border-color,box-shadow] igr:hover:border-primary/25 igr:hover:shadow-sm">
-                            <TemplateThumb templateKey={tpl.key} name={t(`onsite.templates.${tpl.key}.name`)} icon={KIND_ICON[tpl.kind]} />
-                            <div className="igr:flex igr:items-center igr:gap-3">
-                                <div className="igr:min-w-0 igr:flex-1">
-                                    <p className="igr:truncate igr:text-[13px] igr:font-semibold">{t(`onsite.templates.${tpl.key}.name`)}</p>
-                                    <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{t(`onsite.templates.${tpl.key}.result`)}</p>
-                                </div>
-                                <Button
-                                    size="sm"
-                                    variant="soft"
-                                    loading={busy}
-                                    disabled={create.isPending && !busy}
-                                    aria-label={t('onsite.ideas.useNamed', { name: t(`onsite.templates.${tpl.key}.name`) })}
-                                    onClick={() =>
-                                        create.mutate(
-                                            { name: t(`onsite.templates.${tpl.key}.name`), template: tpl.key, site_id: null },
-                                            {
-                                                onSuccess: (w) => {
-                                                    toast.success(t('onsite.gallery.created'), t('onsite.gallery.createdBody'));
-                                                    void navigate(`/w/${workspace.id}/en-el-sitio/${w.id}`);
+                        <li key={tpl.key} className="igr:min-w-0">
+                            <Card className="igr:flex igr:h-full igr:flex-col igr:gap-3 igr:p-3">
+                                <TemplateThumb templateKey={tpl.key} name={t(`onsite.templates.${tpl.key}.name`)} icon={KIND_ICON[tpl.kind]} />
+                                <div className="igr:flex igr:flex-1 igr:items-start igr:gap-3 igr:px-1 igr:pb-1">
+                                    <div className="igr:min-w-0 igr:flex-1">
+                                        <p className="igr:text-body igr:font-medium">{t(`onsite.templates.${tpl.key}.name`)}</p>
+                                        <p className="igr:text-support igr:text-muted-foreground">{t(`onsite.templates.${tpl.key}.result`)}</p>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant="soft"
+                                        className="igr:shrink-0"
+                                        loading={busy}
+                                        disabled={create.isPending && !busy}
+                                        aria-label={t('onsite.ideas.useNamed', { name: t(`onsite.templates.${tpl.key}.name`) })}
+                                        onClick={() =>
+                                            create.mutate(
+                                                { name: t(`onsite.templates.${tpl.key}.name`), template: tpl.key, site_id: null },
+                                                {
+                                                    onSuccess: (w) => {
+                                                        toast.success(t('onsite.gallery.created'), t('onsite.gallery.createdBody'));
+                                                        void navigate(`/w/${workspace.id}/en-el-sitio/${w.id}`);
+                                                    },
+                                                    onError: (e) => toast.error(errorMessage(e, t)),
                                                 },
-                                                onError: (e) => toast.error(errorMessage(e, t)),
-                                            },
-                                        )
-                                    }
-                                >
-                                    {t('onsite.gallery.use')}
-                                </Button>
-                            </div>
+                                            )
+                                        }
+                                    >
+                                        {t('onsite.ideas.use')}
+                                    </Button>
+                                </div>
+                            </Card>
                         </li>
                     );
                 })}
@@ -633,4 +627,3 @@ function MoreIdeas({ widgets, onAll }: { widgets: WidgetSummary[]; onAll: () => 
         </section>
     );
 }
-

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ingest\Http;
 
+use App\Domain\Sites\Addresses\SiteAddresses;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Ingest\IngestStream;
@@ -16,6 +17,9 @@ use Illuminate\Http\Request;
  * Contrapresión (0.67.0, auditoría B4): si el stream de los eventos firmados del shard tiene demasiado pendiente, la
  * respuesta es 503 con `Retry-After` y no se agrega nada; el plugin conserva el lote en su outbox y reintenta, así que
  * nada se pierde (antes un recorte por `MAXLEN` podía borrar pedidos ya confirmados con 202).
+ *
+ * Otra dirección (0.84.0, §4.3): lo que llega con las claves de la tienda pero desde otra dirección no se aplica. Se guarda
+ * aparte (202 con `address: pending`) hasta que el dueño diga si es una copia de prueba (403 `site_copy`) o si se mudó.
  */
 final class ServerIngestController
 {
@@ -24,6 +28,7 @@ final class ServerIngestController
         private readonly EnvelopeChecker $checker,
         private readonly IngestStream $stream,
         private readonly SiteSignatures $signatures,
+        private readonly SiteAddresses $addresses,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -47,7 +52,11 @@ final class ServerIngestController
         if (! $site->isActive()) {
             return response()->json(['error' => 'site_disconnected'], 403);
         }
-        if ($this->stream->backlogged($wsChId, false)) {
+        $address = $this->addresses->other($site, $request->userAgent());
+        if ($address?->isCopy()) {
+            return response()->json(['error' => 'site_copy'], 403);
+        }
+        if ($address === null && $this->stream->backlogged($wsChId, false)) {
             return response()->json(['error' => 'busy'], 503)->header('Retry-After', '60');
         }
 
@@ -69,6 +78,13 @@ final class ServerIngestController
 
         $result = new IngestResult;
         $accepted = $this->checker->check(array_values($payload->events), $site, $result, 'server');
+        if ($address !== null) {
+            if (! $this->addresses->hold($site, $address, $accepted)) {
+                return response()->json(['error' => 'address_pending'], 503)->header('Retry-After', '900');
+            }
+
+            return $result->toResponse('pending');
+        }
         $this->stream->push($site, $wsChId, $accepted);
 
         if ($accepted !== []) {

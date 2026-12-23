@@ -2,9 +2,10 @@ import { ExternalLink, MessageCircle, Pencil, Star } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
+import { BrandGlyph } from '@/components/ui/brand-mark';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { CopyField } from '@/components/ui/copy-field';
 import { Input } from '@/components/ui/input';
@@ -13,8 +14,11 @@ import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
 import { PhoneMock, WaBubble } from '@/features/templates/editor/MessageMock';
+import { WA_FAINT, WA_SURFACE } from '@/features/templates/waColors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useReviewSettings, useSaveReviewSettings } from './api';
 import { settingsPayload } from './logic';
@@ -37,7 +41,7 @@ export function isReviewUrl(value: string): boolean {
 export function GoogleReviews() {
     const { workspace } = useWorkspace();
     const settings = useReviewSettings(workspace.id);
-    if (settings.isError) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
+    if (blockedByError(settings)) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
     if (settings.isPending) {
         return (
             <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
@@ -46,7 +50,12 @@ export function GoogleReviews() {
             </div>
         );
     }
-    return <Panel key={settings.data.settings.google_review_url ?? ''} data={settings.data} />;
+    return (
+        <>
+            <StaleLine query={settings} />
+            <Panel key={settings.data.settings.google_review_url ?? ''} data={settings.data} />
+        </>
+    );
 }
 
 function Panel({ data }: { data: ReviewSettingsResponse }) {
@@ -68,7 +77,7 @@ function Panel({ data }: { data: ReviewSettingsResponse }) {
                 <Card className="igr:min-w-0">
                     <CardHeader>
                         <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                            <Star className="igr:size-4 igr:text-warning" aria-hidden />
+                            <BrandGlyph brand="google" className="igr:size-4" />
                             {t('reviews.google.title')}
                         </CardTitle>
                         <CardDescription>{t('reviews.google.description')}</CardDescription>
@@ -154,7 +163,7 @@ function Panel({ data }: { data: ReviewSettingsResponse }) {
                         <ol className="igr:space-y-2.5 igr:text-support">
                             {(['tip1', 'tip2', 'tip3'] as const).map((key, i) => (
                                 <li key={key} className="igr:flex igr:gap-2.5">
-                                    <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-[11px] igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums">
+                                    <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums">
                                         {i + 1}
                                     </span>
                                     <span className="igr:text-muted-foreground">{t(`reviews.google.${key}`)}</span>
@@ -169,7 +178,7 @@ function Panel({ data }: { data: ReviewSettingsResponse }) {
                                 <Link to={`${base}/campanas`}>{t('reviews.google.toCampaign')}</Link>
                             </Button>
                         </div>
-                        <Callout tone="info">{t('reviews.google.policy')}</Callout>
+                        <p className="igr:text-support igr:text-muted-foreground">{t('reviews.google.policy')}</p>
                     </CardContent>
                 </Card>
             </div>
@@ -186,24 +195,24 @@ function AskPreview({ link }: { link: string }) {
     return (
         <div className="igr:space-y-3">
             <div>
-                <p className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:font-semibold">
+                <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-semibold">
                     {t('reviews.google.previewTitle')}
                     {example ? <Badge variant="outline">{t('reviews.preview.example')}</Badge> : null}
                 </p>
-                <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('reviews.google.previewHelp')}</p>
+                <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t('reviews.google.previewHelp')}</p>
             </div>
             <div role="img" aria-label={t('reviews.google.previewTitle')}>
                 <PhoneMock business={workspace.name}>
                     <WaBubble body={`${t('reviews.google.shareText')} ${example ? 'https://g.page/r/…/review' : link}`} />
-                    <div className="igr:mt-1 igr:max-w-[88%] igr:self-start igr:overflow-hidden igr:rounded-lg igr:bg-white igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">
-                        <div className="igr:flex igr:items-center igr:gap-2.5 igr:bg-[#f7f8fa] igr:px-3 igr:py-2.5">
-                            <span className="igr:grid igr:size-9 igr:shrink-0 igr:place-items-center igr:rounded-md igr:bg-white igr:shadow-sm" aria-hidden>
+                    <div className={cn('igr:mt-1 igr:max-w-[88%] igr:self-start igr:overflow-hidden igr:rounded-lg igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]', WA_SURFACE)}>
+                        <div className="igr:flex igr:items-center igr:gap-2.5 igr:bg-black/[0.03] igr:px-3 igr:py-2.5 igr:dark:bg-white/[0.04]">
+                            <span className="igr:grid igr:size-9 igr:shrink-0 igr:place-items-center igr:rounded-md igr:bg-white igr:shadow-sm igr:dark:bg-white/10" aria-hidden>
                                 <Star className="igr:size-4 igr:fill-amber-400 igr:text-amber-400" />
                             </span>
-                            <div className="igr:min-w-0 igr:text-[12px] igr:leading-tight">
-                                <p className="igr:truncate igr:font-semibold igr:text-[#111b21]">{workspace.name}</p>
-                                <p className="igr:mt-0.5 igr:text-[#667781]">{t('reviews.google.previewCard')}</p>
-                                <p className="igr:mt-0.5 igr:truncate igr:text-[#667781]">g.page</p>
+                            <div className="igr:min-w-0 igr:text-caption igr:leading-tight">
+                                <p className="igr:truncate igr:font-semibold">{workspace.name}</p>
+                                <p className={cn('igr:mt-0.5', WA_FAINT)}>{t('reviews.google.previewCard')}</p>
+                                <p className={cn('igr:mt-0.5 igr:truncate', WA_FAINT)}>g.page</p>
                             </div>
                         </div>
                     </div>

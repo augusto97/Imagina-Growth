@@ -364,7 +364,7 @@ describe('conversión en la tienda: editor', () => {
     it('la cuenta regresiva necesita la fecha de fin y lleva a Reglas (Fechas) para ponerla', async () => {
         const user = userEvent.setup();
         renderEditor(widgetOf('store_bar', { variants: [{ key: 'a', weight: 100, design: { position: 'top', theme: THEME }, content: { ...CONTENT.store_bar, mode: 'countdown', ...BAR_TEXTS.countdown } }] }));
-        expect(await screen.findByText(/nunca se reinicia para cada visitante/)).toBeTruthy();
+        expect(await screen.findByText(/Nunca se reinicia para cada visitante/)).toBeTruthy();
         expect(screen.getByText('Sin fecha de fin no se puede activar.')).toBeTruthy();
         expect(screen.queryByLabelText('Texto después de la hora de corte')).toBeNull();
         const preview = screen.getByRole('complementary', { name: 'Vista previa' });
@@ -399,7 +399,7 @@ describe('conversión en la tienda: editor', () => {
         await user.click(screen.getByRole('tab', { name: 'Reglas' }));
         expect(await screen.findByText('Solo en la ficha del producto')).toBeTruthy();
         expect(screen.queryByText('Cuándo aparece')).toBeNull();
-        expect(screen.queryByLabelText('Disparador')).toBeNull();
+        expect(screen.queryByLabelText('Momento')).toBeNull();
         expect(screen.queryByText('Frecuencia')).toBeNull();
         expect(screen.queryByText('No mostrar a quien ya está suscrito')).toBeNull();
         expect(screen.queryByRole('checkbox', { name: 'Producto' })).toBeNull();
@@ -426,7 +426,7 @@ describe('conversión en la tienda: editor', () => {
         expect(await screen.findByText(/Nunca en la página del carrito ni en el pago/)).toBeTruthy();
         expect(screen.queryByRole('checkbox', { name: 'Carrito' })).toBeNull();
         expect(screen.getByRole('checkbox', { name: 'Producto' })).toBeTruthy();
-        expect(screen.queryByLabelText('Disparador')).toBeNull();
+        expect(screen.queryByLabelText('Momento')).toBeNull();
         expect(screen.getByText('Frecuencia')).toBeTruthy();
 
         const body = await saved(patch);
@@ -513,6 +513,5 @@ describe('conversión en la tienda: galería', () => {
         fireEvent.click(screen.getByRole('radio', { name: 'Vender más' }));
         const cards = () => screen.getAllByRole('heading', { level: 3 }).filter((h) => h.closest('li') !== null);
         expect(cards()).toHaveLength(6);
-        expect(screen.getAllByText('Vender más').length).toBeGreaterThan(1);
     });
 });

@@ -1,6 +1,7 @@
 import { Coins, Gift, HandCoins, ShieldAlert, ShoppingBag, UserCheck, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,8 @@ import { StackedBars } from '@/features/analytics/components/charts';
 import { DataTable, type Column } from '@/features/analytics/components/DataTable';
 import { Section } from '@/features/analytics/components/Section';
 import { useFormatters } from '@/features/analytics/format';
+import { formatChange } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useAffiliates, useProgram, useReport } from './api';
 import { change, rangeWithPrevious, referralFunnel, shareMessage, shares } from './preview';
 import { ReferralPreviewAside } from './ReferralPreview';
@@ -53,7 +56,7 @@ export function ReportTab({ onConfigure, onReview }: { onConfigure: () => void; 
             </div>
         );
     }
-    if (report.isError) {
+    if (blockedByError(report)) {
         return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
     }
     const data = report.data;
@@ -64,7 +67,7 @@ export function ReportTab({ onConfigure, onReview }: { onConfigure: () => void; 
         return <StartPanel program={program.data} onConfigure={onConfigure} />;
     }
     const vs = t('referrals.report.vsPrevious', { count: days });
-    const pct = (c: number | null) => (c === null ? undefined : `${c > 0 ? '+' : ''}${fmt.percent(c, 0)}`);
+    const pct = (c: number | null) => (c === null ? undefined : formatChange(c, workspace.locale));
     const referralChange = p ? change(Number(k.referral_revenue), Number(p.referral_revenue)) : null;
     const affiliateChange = p ? change(Number(k.affiliate_revenue), Number(p.affiliate_revenue)) : null;
     const rewardedChange = p ? change(k.rewarded, p.rewarded) : null;
@@ -127,6 +130,7 @@ export function ReportTab({ onConfigure, onReview }: { onConfigure: () => void; 
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={report} />
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                 <p className="igr:text-support igr:text-muted-foreground">{t('referrals.report.rangeLine', { count: days })}</p>
                 <SegmentedControl
@@ -159,7 +163,6 @@ export function ReportTab({ onConfigure, onReview }: { onConfigure: () => void; 
                     value={fmt.money(Number(k.referral_revenue))}
                     help={t('referrals.report.kpi.referralRevenueHelp')}
                     icon={ShoppingBag}
-                    tone="emerald"
                     change={referralChange}
                     changeLabel={pct(referralChange)}
                     compareLabel={vs}
@@ -170,7 +173,6 @@ export function ReportTab({ onConfigure, onReview }: { onConfigure: () => void; 
                     value={fmt.money(Number(k.affiliate_revenue))}
                     help={t('referrals.report.kpi.affiliateRevenueHelp')}
                     icon={HandCoins}
-                    tone="violet"
                     change={affiliateChange}
                     changeLabel={pct(affiliateChange)}
                     compareLabel={vs}
@@ -181,7 +183,6 @@ export function ReportTab({ onConfigure, onReview }: { onConfigure: () => void; 
                     value={k.cost_per_referral === null ? '—' : fmt.money(Number(k.cost_per_referral))}
                     help={t('referrals.report.kpi.costPerReferralHelp')}
                     icon={Coins}
-                    tone="amber"
                     change={costChange}
                     better="down"
                     changeLabel={pct(costChange)}
@@ -201,7 +202,6 @@ export function ReportTab({ onConfigure, onReview }: { onConfigure: () => void; 
                     value={fmt.number(k.rewarded)}
                     help={t('referrals.report.kpi.rewardedHelp')}
                     icon={UserCheck}
-                    tone="sky"
                     change={rewardedChange}
                     changeLabel={pct(rewardedChange)}
                     compareLabel={vs}
@@ -246,14 +246,14 @@ function Funnel({ kpis }: { kpis: Report['kpis'] }) {
     const steps = referralFunnel(kpis);
     return (
         <Card className="igr:p-4 igr:sm:p-5">
-            <h3 className="igr:text-[15px] igr:font-semibold">{t('referrals.report.funnelTitle')}</h3>
+            <h3 className="igr:text-heading igr:font-semibold">{t('referrals.report.funnelTitle')}</h3>
             <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('referrals.report.funnelHelp')}</p>
             <ol className="igr:mt-4 igr:space-y-3.5">
                 {steps.map((s, i) => (
                     <li key={s.key}>
-                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-[13px]">
+                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-support">
                             <span className="igr:flex igr:items-center igr:gap-2">
-                                <span className="igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-[11px] igr:font-medium igr:tabular-nums">{i + 1}</span>
+                                <span className="igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-caption igr:font-medium igr:tabular-nums">{i + 1}</span>
                                 {t(`referrals.report.funnel.${s.key}`)}
                             </span>
                             <span className="igr:font-semibold igr:tabular-nums">{fmt.number(s.value)}</span>
@@ -267,11 +267,11 @@ function Funnel({ kpis }: { kpis: Report['kpis'] }) {
             <dl className="igr:mt-4 igr:grid igr:grid-cols-2 igr:gap-2 igr:border-t igr:pt-3 igr:text-caption">
                 <div>
                     <dt className="igr:text-muted-foreground">{t('referrals.report.funnel.rejected')}</dt>
-                    <dd className="igr:text-[13px] igr:font-medium igr:tabular-nums">{fmt.number(kpis.rejected)}</dd>
+                    <dd className="igr:text-support igr:font-medium igr:tabular-nums">{fmt.number(kpis.rejected)}</dd>
                 </div>
                 <div>
                     <dt className="igr:text-muted-foreground">{t('referrals.report.funnel.cost')}</dt>
-                    <dd className="igr:text-[13px] igr:font-medium igr:tabular-nums">{fmt.money(Number(kpis.reward_cost))}</dd>
+                    <dd className="igr:text-support igr:font-medium igr:tabular-nums">{fmt.money(Number(kpis.reward_cost))}</dd>
                 </div>
             </dl>
         </Card>
@@ -285,7 +285,7 @@ function TopReferrers({ rows }: { rows: Report['top_referrers'] }) {
     const bars = shares(rows.map((r) => Number(r.revenue)));
     return (
         <Card className="igr:p-4 igr:sm:p-5">
-            <h3 className="igr:text-[15px] igr:font-semibold">{t('referrals.report.topReferrers')}</h3>
+            <h3 className="igr:text-heading igr:font-semibold">{t('referrals.report.topReferrers')}</h3>
             <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('referrals.report.topReferrersDescription')}</p>
             {rows.length === 0 ? (
                 <div className="igr:mt-4 igr:flex igr:items-center igr:gap-3 igr:rounded-lg igr:border igr:border-dashed igr:p-4">
@@ -299,12 +299,12 @@ function TopReferrers({ rows }: { rows: Report['top_referrers'] }) {
                             <Avatar name={r.contact?.name ?? '?'} seed={r.contact?.id ?? String(i)} size="sm" />
                             <div className="igr:min-w-0 igr:flex-1">
                                 <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
-                                    <span className="igr:truncate igr:text-[13px] igr:font-medium">{r.contact?.name ?? t('referrals.hiddenPerson')}</span>
-                                    <span className="igr:shrink-0 igr:text-[13px] igr:font-semibold igr:tabular-nums">{fmt.money(r.revenue)}</span>
+                                    <span className="igr:truncate igr:text-support igr:font-medium">{r.contact?.name ?? t('referrals.hiddenPerson')}</span>
+                                    <span className="igr:shrink-0 igr:text-support igr:font-semibold igr:tabular-nums">{fmt.money(r.revenue)}</span>
                                 </div>
                                 <div className="igr:mt-1 igr:flex igr:items-center igr:gap-2">
                                     <div className="igr:h-1.5 igr:flex-1 igr:overflow-hidden igr:rounded-full igr:bg-muted">
-                                        <div className="igr:h-full igr:rounded-full igr:bg-emerald-500" style={{ width: `${Math.round((bars[i] ?? 0) * 100)}%` }} />
+                                        <div className="igr:h-full igr:rounded-full igr:bg-success" style={{ width: `${Math.round((bars[i] ?? 0) * 100)}%` }} />
                                     </div>
                                     <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{t('referrals.report.friendsBought', { count: r.referrals })}</span>
                                 </div>
@@ -330,13 +330,13 @@ function StartPanel({ program, onConfigure }: { program: Program; onConfigure: (
         <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_24rem]">
             <Card className="igr:p-5 igr:sm:p-6">
                 <IconTile icon={Gift} tone="violet" />
-                <h2 className="igr:mt-3 igr:text-[17px] igr:font-semibold igr:tracking-tight">{t('referrals.report.emptyTitle')}</h2>
+                <h2 className="igr:mt-3 igr:text-section igr:font-semibold igr:tracking-tight">{t('referrals.report.emptyTitle')}</h2>
                 <p className="igr:mt-1 igr:max-w-xl igr:text-support igr:text-muted-foreground">{t('referrals.report.emptyDescription')}</p>
                 <ol className="igr:mt-5 igr:space-y-3">
                     {steps.map((s, i) => (
                         <li key={s} className="igr:flex igr:gap-3">
-                            <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-[12px] igr:font-semibold igr:text-primary igr:tabular-nums">{i + 1}</span>
-                            <span className="igr:pt-0.5 igr:text-[13px]">{s}</span>
+                            <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-primary igr:tabular-nums">{i + 1}</span>
+                            <span className="igr:pt-0.5 igr:text-support">{s}</span>
                         </li>
                     ))}
                 </ol>

@@ -16,6 +16,10 @@ final class SiteHealthProjector
     {
         $p = $envelope['properties'] ?? [];
         if ($envelope['event'] === 'site.heartbeat') {
+            // Instaló WooCommerce después de conectarse (0.84.0): desde ya es una tienda. Al revés no: puede estar apagado un momento.
+            if (is_string($p['wc_version'] ?? null) && $p['wc_version'] !== '' && $site->platform !== 'woocommerce') {
+                $site->platform = 'woocommerce';
+            }
             $site->forceFill(array_filter([
                 'wp_version' => $p['wp_version'] ?? null,
                 'wc_version' => $p['wc_version'] ?? null,

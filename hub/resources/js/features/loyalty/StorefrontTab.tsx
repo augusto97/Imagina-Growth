@@ -1,12 +1,13 @@
 import { Gift, Store } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
+import { SaveBar } from '@/components/SaveBar';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CopyField } from '@/components/ui/copy-field';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
@@ -48,6 +49,7 @@ export function StorefrontTab({ data }: { data: LoyaltyOverview }) {
             onSuccess: () => toast.success(t(draft.launcher ? 'loyalty.storefront.savedOn' : 'loyalty.storefront.savedOff')),
             onError: (error) => toast.error(errorMessage(error, t)),
         });
+    useUnsaved(dirty, save, { within: ['tab'] });
     const preview = previewProgram({ ...toProgramDraft(data.program), rewards: data.rewards.filter((r) => r.status === 'active'), tiers: toTierDrafts(data.tiers) });
     const positions: { value: LauncherPosition; label: string }[] = [
         { value: 'left', label: t('loyalty.storefront.left') },
@@ -89,9 +91,7 @@ export function StorefrontTab({ data }: { data: LoyaltyOverview }) {
                                 </div>
                             ) : null}
                             {canManage ? (
-                                <Button onClick={save} disabled={!dirty} loading={saveStorefront.isPending}>
-                                    {t('common.save')}
-                                </Button>
+                                <SaveBar dirty={dirty} saving={saveStorefront.isPending} onSave={save} onDiscard={() => setDraft(data.storefront)} />
                             ) : (
                                 <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.storefront.readOnly')}</p>
                             )}

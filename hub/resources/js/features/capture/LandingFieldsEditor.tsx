@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { FieldGroup } from '@/components/ui/field-group';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { BUILTIN_TYPES, CHANNELS, consentField, CUSTOM_TYPES, customKey, fieldType, isCustom, keepPossible, missingBuiltins, moveField, possibleChannels } from './model';
@@ -91,8 +92,7 @@ export function LandingFieldsEditor({
             </DropdownMenu>
             <p className="igr:text-caption igr:text-muted-foreground">{t('capture.fields.limit', { used: fields.length, max })}</p>
 
-            <fieldset className="igr:space-y-3 igr:rounded-lg igr:border igr:p-4">
-                <legend className="igr:px-1 igr:text-[13px] igr:font-semibold">{t('capture.consent.title')}</legend>
+            <FieldGroup title={t('capture.consent.title')}>
                 <p className="igr:text-support igr:text-muted-foreground">{t('capture.consent.help')}</p>
                 {CHANNELS.map((channel) => {
                     const enabled = possible.includes(channel);
@@ -109,7 +109,7 @@ export function LandingFieldsEditor({
                                 }
                             />
                             <span className="igr:min-w-0">
-                                <span className="igr:text-[13px] igr:font-medium">{t('capture.consent.channel', { channel: t(`capture.channels.${channel}`) })}</span>
+                                <span className="igr:text-support igr:font-medium">{t('capture.consent.channel', { channel: t(`capture.channels.${channel}`) })}</span>
                                 <span className="igr:block igr:text-caption igr:text-muted-foreground">
                                     {enabled
                                         ? text
@@ -121,7 +121,7 @@ export function LandingFieldsEditor({
                         </label>
                     );
                 })}
-            </fieldset>
+            </FieldGroup>
         </div>
     );
 }
@@ -161,7 +161,7 @@ function FieldRow({
                         aria-invalid={field.label.trim() === '' || undefined}
                     />
                 </div>
-                <label className="igr:flex igr:h-9 igr:items-center igr:gap-2 igr:text-[13px]">
+                <label className="igr:flex igr:h-9 igr:items-center igr:gap-2 igr:text-support">
                     <input type="checkbox" className="igr:size-4 igr:accent-primary" checked={field.required ?? false} onChange={(e) => onChange({ required: e.target.checked })} />
                     {t('capture.fields.required')}
                 </label>

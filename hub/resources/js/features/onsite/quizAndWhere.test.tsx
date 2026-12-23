@@ -74,7 +74,7 @@ describe('dónde aparece en la tienda: pantalla', () => {
         expect(screen.getByDisplayValue('[igr_form id="wg_01ABC"]')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Copiar/ })).toBeInTheDocument();
         expect(screen.getByText(/Formulario de Imagina Growth.*wg_01ABC/)).toBeInTheDocument();
-        expect(screen.getByText(/solo se ve donde pongas su código/)).toBeInTheDocument();
+        expect(screen.getByText(/Solo se ve donde pongas su código/)).toBeInTheDocument();
     });
 
     it('el quiz como popup dice que el código es opcional; un popup no muestra nada', () => {
@@ -148,21 +148,21 @@ describe('widgets en tarjetas en el celular', () => {
         expect(link).toHaveAttribute('href', '/w/ws_1/en-el-sitio/wg_01ABC');
         expect(within(link).getByText('Cupón de bienvenida')).toBeInTheDocument();
         expect(within(link).getByText('Activo')).toBeInTheDocument();
-        const figures = link.querySelectorAll('dt');
-        expect(figures).toHaveLength(4);
-        expect(within(link).getByText('84')).toBeInTheDocument();
-        expect(within(link).getByText(/1\.250\.000/)).toBeInTheDocument();
+        // En palabras y en un renglón, sin repetir los nombres de las columnas en cada fila (0.84.0).
+        expect(link.textContent.replace(/\u00a0/g, ' ')).toContain('1.200 vistas · 84 dejaron sus datos (7%) · $1.250.000 en ventas');
+        expect(link).toHaveTextContent('Popup · Con cupón · A/B 2 variantes');
     });
 
-    it('sin tienda no muestra las ventas y sin cifras pone una raya', () => {
+    it('sin tienda no nombra las ventas y sin cifras no pone rayas', () => {
         render(
             <ul>
-                <WidgetCard widget={{ ...widget, stats: null }} store={false} />
+                <WidgetCard widget={{ ...widget, revenue: '9.00' } as WidgetSummary} store={false} />
+                <WidgetCard widget={{ ...widget, id: 'wg_2', stats: null }} store={false} />
             </ul>,
             { wrapper },
         );
-        const link = screen.getByRole('link');
-        expect(link.querySelectorAll('dt')).toHaveLength(3);
-        expect(within(link).getAllByText('—')).toHaveLength(3);
+        const [seen, none] = screen.getAllByRole('link');
+        expect(seen).not.toHaveTextContent('ventas');
+        expect(none).not.toHaveTextContent(/—|vistas/);
     });
 });

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Onsite\Http\Public;
 
+use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Consent\Actions\RecordConsent;
 use App\Domain\Onsite\Actions\ConfirmDoubleOptIn;
 use App\Domain\Onsite\Actions\SubmitWidget;
+use App\Domain\Onsite\Jobs\SendAskedCoupon;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Queries\VisitorProfile;
 use App\Domain\Onsite\Support\OptInToken;
@@ -22,7 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Endpoints públicos de captación (api-connector.md §8.3): `visitor.json`, el envío
- * de un widget y la página de doble opt-in. Sin sesión, CSRF ni firma: el sitio se
+ * de un widget, su cupón pendiente y la página de doble opt-in. Sin sesión, CSRF ni firma: el sitio se
  * identifica por su clave pública; límites por IP con hash y por navegador.
  */
 final class OnsitePublicController
@@ -91,6 +93,40 @@ final class OnsitePublicController
         }
 
         return response()->json($payload, $status)->withHeaders($cors);
+    }
+
+    /**
+     * GET /p/{publicKey}/coupons/{coupon} (0.84.0): si la tienda ya creó el cupón que quedó pendiente en el envío. Lo pregunta
+     * el mismo navegador unos segundos después; el ID es imposible de adivinar y solo sirve una hora.
+     */
+    public function coupon(Request $request, string $publicKey, string $coupon): JsonResponse
+    {
+        [$site, $workspace] = $this->sites->resolve($publicKey) ?? [null, null];
+        if ($site === null || $workspace === null) {
+            return response()->json(['error' => 'unknown_site'], 404);
+        }
+        $headers = PublicSite::cors($request, $site) + ['Cache-Control' => 'private, no-store'];
+        if (($wait = PublicLimit::attempt([[PublicLimit::network('coupon', $request), (int) config('igr-public.forms.coupon_checks_per_network_per_minute', 60), 60]])) !== null) {
+            return PublicLimit::response($wait, [], $headers);
+        }
+        $body = $this->current->run($workspace, function () use ($workspace, $site, $coupon): ?array {
+            $id = PrefixedId::decode(CouponIssued::ID_PREFIX, $coupon);
+            $model = $id !== null ? CouponIssued::query()->where('site_id', $site->id)->where('created_at', '>=', now()->subHour())->find($id) : null;
+            if ($model === null || $model->contact_id === null) {
+                return null;
+            }
+            if ($model->status !== 'active') {
+                return ['status' => $model->status === 'pending' ? 'pending' : 'failed'];
+            }
+            $ready = SubmitWidget::ready($site, $model);
+            if ($ready !== null) {
+                SendAskedCoupon::seen($workspace->id, $model->id);
+            }
+
+            return $ready === null ? null : ['status' => 'ready'] + $ready;
+        });
+
+        return response()->json($body ?? ['error' => 'unknown_coupon'], $body === null ? 404 : 200)->withHeaders($headers);
     }
 
     /**

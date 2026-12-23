@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useSites } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input, Select } from '@/components/ui/input';
+import { FileField } from '@/components/ui/file-field';
+import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
@@ -67,16 +68,18 @@ export function ImportTab() {
                     ) : null}
                     <div>
                         <Label htmlFor="rv-file">{t('reviews.import.file')}</Label>
-                        <Input id="rv-file" className="igr:mt-1.5" type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('reviews.import.fileHelp')}</p>
+                        <FileField id="rv-file" className="igr:mt-1.5" accept=".csv,text/csv" file={file} onChange={setFile} />
+                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('reviews.import.fileHelp')}</p>
                     </div>
                     <Button onClick={submit} disabled={file === null} loading={run.isPending}>
                         <FileUp aria-hidden />
                         {t('reviews.import.submit')}
                     </Button>
                     {result ? (
-                        <div className="igr:rounded-md igr:border igr:p-3 igr:text-[13px]" aria-live="polite">
+                        <div className="igr:rounded-md igr:border igr:p-3 igr:text-support" aria-live="polite">
                             <p className="igr:font-medium">{t('reviews.import.result', { created: result.created, duplicates: result.duplicates, rows: result.rows })}</p>
+                            {result.fixed > 0 ? <p className="igr:mt-1">{t('reviews.import.fixed', { count: result.fixed })}</p> : null}
+                            {result.errors.length > 0 ? <p className="igr:mt-1">{t('reviews.import.skipped', { count: result.errors.length })}</p> : null}
                             {result.errors.length > 0 ? (
                                 <ul className="igr:mt-2 igr:max-h-48 igr:list-disc igr:overflow-auto igr:pl-5 igr:text-muted-foreground">
                                     {result.errors.map((e) => (
@@ -94,14 +97,14 @@ export function ImportTab() {
                     <CardDescription>{t('reviews.import.columnsDescription')}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <ul className="igr:space-y-1 igr:text-[13px]">
+                    <ul className="igr:space-y-1 igr:text-support">
                         {(['product', 'rating', 'title', 'body', 'author', 'email', 'date', 'photos', 'reply'] as const).map((c) => (
                             <li key={c}>
-                                <code className="igr:rounded igr:bg-muted igr:px-1 igr:text-xs">{t(`reviews.import.columns.${c}.name`)}</code> {t(`reviews.import.columns.${c}.help`)}
+                                <code className="igr:rounded igr:bg-muted igr:px-1 igr:text-caption">{t(`reviews.import.columns.${c}.name`)}</code> {t(`reviews.import.columns.${c}.help`)}
                             </li>
                         ))}
                     </ul>
-                    <p className="igr:mt-3 igr:text-xs igr:text-muted-foreground">{t('reviews.import.privacy')}</p>
+                    <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">{t('reviews.import.privacy')}</p>
                 </CardContent>
             </Card>
         </div>

@@ -343,7 +343,7 @@ final class WidgetController
         $rows = $page->getCollection();
         $canSee = Gate::allows('ws.viewAllContacts');
         $contacts = $canSee ? Contact::query()->whereIn('id', $rows->pluck('contact_id')->all())->get()->keyBy('id') : collect();
-        $coupons = DB::table('coupons_issued')->where('workspace_id', $this->current->id())->whereIn('id', $rows->pluck('coupon_id')->filter()->all())->pluck('code', 'id');
+        $coupons = self::coupons($this->current->id(), $rows);
 
         return response()->json(['next_cursor' => $page->nextCursor()?->encode(), 'data' => $rows->map(function (WidgetCapture $c) use ($contacts, $coupons, $canSee) {
             $contact = $contacts[$c->contact_id] ?? null;
@@ -357,7 +357,8 @@ final class WidgetController
                 ] : null,
                 'variant' => $c->variant,
                 'was_known' => $c->was_known,
-                'coupon' => $c->coupon_id !== null ? ($coupons[$c->coupon_id] ?? null) : null,
+                'coupon' => $coupons[$c->coupon_id ?? '']['code'] ?? null,
+                'coupon_state' => $coupons[$c->coupon_id ?? '']['state'] ?? null,
                 'prize' => $c->prize,
                 'answers' => $c->answers,
                 'captured_at' => $c->captured_at->toIso8601String(),
@@ -395,13 +396,16 @@ final class WidgetController
             fputcsv($out, ['fecha', 'nombre', 'apellido', 'correo', 'telefono', 'version', 'ya_era_contacto', 'cupon', 'premio', 'respuestas', 'id_contacto'], ',', '"', '');
             $query->chunkByIdDesc(500, function ($rows) use ($out, $workspaceId, $tz, $prizes, $answer): void {
                 $people = Contact::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->whereIn('id', $rows->pluck('contact_id')->all())->get()->keyBy('id');
-                $coupons = DB::table('coupons_issued')->where('workspace_id', $workspaceId)->whereIn('id', $rows->pluck('coupon_id')->filter()->all())->pluck('code', 'id');
+                $coupons = self::coupons($workspaceId, $rows);
                 foreach ($rows as $c) {
                     /** @var WidgetCapture $c */
+                    $coupon = $coupons[$c->coupon_id ?? ''] ?? null;
                     $p = $people->get($c->contact_id);
                     fputcsv($out, Csv::row([
                         $c->captured_at->copy()->setTimezone($tz)->format('Y-m-d H:i'), $p->first_name ?? '', $p->last_name ?? '', $p->email ?? '', $p->phone ?? '',
-                        strtoupper($c->variant ?? 'a'), (string) ($c->was_known ? __('sí') : __('no')), (string) ($coupons[$c->coupon_id ?? ''] ?? ''), (string) ($prizes[$c->prize ?? ''] ?? $c->prize ?? ''),
+                        strtoupper($c->variant ?? 'a'), (string) ($c->was_known ? __('sí') : __('no')), match ($coupon['state'] ?? null) {
+                            'pending' => (string) __('(en camino)'), 'failed' => (string) __('(la tienda no lo pudo crear)'), default => (string) ($coupon['code'] ?? ''),
+                        }, (string) ($prizes[$c->prize ?? ''] ?? $c->prize ?? ''),
                         implode(' | ', array_map(fn ($k, $v) => $answer((string) $k, (string) $v), array_keys($c->answers ?? []), array_values($c->answers ?? []))),
                         PrefixedId::encode(Contact::ID_PREFIX, $c->contact_id),
                     ]), ',', '"', '');
@@ -409,6 +413,26 @@ final class WidgetController
             });
             fclose($out);
         }, 'capturas-'.(Str::slug($model->name) ?: 'widget').'-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Los cupones de esas capturas. El que la tienda todavía está creando (`pending`) o no pudo crear (`failed`) va sin su
+     * código: nadie lo puede usar (0.84.0).
+     *
+     * @param  iterable<int, WidgetCapture>  $rows
+     * @return array<string, array{code: string|null, state: 'pending'|'failed'|null}>
+     */
+    private static function coupons(string $workspaceId, iterable $rows): array
+    {
+        $out = [];
+        foreach (DB::table('coupons_issued')->where('workspace_id', $workspaceId)->whereIn('id', collect($rows)->pluck('coupon_id')->filter()->all())->get(['id', 'code', 'status']) as $c) {
+            $state = match ($c->status) {
+                'pending' => 'pending', 'failed' => 'failed', default => null
+            };
+            $out[(string) $c->id] = ['code' => $state === null ? (string) $c->code : null, 'state' => $state];
+        }
+
+        return $out;
     }
 
     /**

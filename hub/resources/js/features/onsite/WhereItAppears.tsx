@@ -14,7 +14,7 @@ export function WhereItAppears({ kind, widgetId, design }: { kind: WidgetKind; w
     return (
         <Section title={store ? t('onsite.where.title') : t('onsite.where.titleWeb')} description={t(place.required ? 'onsite.where.required' : 'onsite.where.optional')}>
             <CopyField mono label={t(`onsite.where.code.${place.block}`)} value={place.code} />
-            <p className="igr:text-xs igr:text-muted-foreground">{t(`onsite.where.block.${place.block}`, { id: widgetId })}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t(`onsite.where.block.${place.block}`, { id: widgetId })}</p>
         </Section>
     );
 }

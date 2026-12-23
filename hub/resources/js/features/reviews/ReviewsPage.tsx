@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
@@ -29,6 +30,7 @@ import { QuestionsTab } from './QuestionsTab';
 import { SurveysTab } from './SurveysTab';
 import { REJECT_REASONS, type RejectReason, type ReviewFilters, type ReviewSource } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { blockedByError } from '@/lib/staleQuery';
 
 const TABS = ['moderacion', 'todas', 'preguntas', 'solicitudes', 'nps', 'ajustes', 'importar'] as const;
 type Tab = (typeof TABS)[number];
@@ -153,7 +155,7 @@ function Summary({ onSettings, onModerate, onStars, onMedia, onRequests }: Summa
     const { workspace } = useWorkspace();
     const fmt = useFormatters();
     const summary = useReviewSummary(workspace.id);
-    if (summary.isError) {
+    if (blockedByError(summary)) {
         return <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />;
     }
     if (summary.isPending) {
@@ -183,78 +185,81 @@ function Summary({ onSettings, onModerate, onStars, onMedia, onRequests }: Summa
     const rows = ratingRows(reviews.distribution);
     const mediaShare = ratio(reviews.with_media, reviews.published);
     return (
-        <Card className="igr:@container igr:overflow-hidden">
-            <div className="igr:grid igr:divide-y igr:@3xl:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_minmax(0,19rem)] igr:@3xl:divide-x igr:@3xl:divide-y-0">
-                <div className="igr:p-5">
-                    <p className="igr:text-support igr:font-medium igr:text-muted-foreground">{t('reviews.summary.avg')}</p>
-                    <p className="igr:mt-2 igr:text-[40px] igr:leading-none igr:font-semibold igr:tracking-tight igr:tabular-nums">
-                        {reviews.avg_rating === null ? '—' : fmt.decimal(reviews.avg_rating, 1)}
-                    </p>
-                    <Stars rating={reviews.avg_rating ?? 0} className="igr:mt-2 igr:text-[20px]" />
-                    <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">{t('reviews.summary.published', { count: reviews.published })}</p>
+        <>
+            <StaleLine query={summary} />
+            <Card className="igr:@container igr:overflow-hidden">
+                <div className="igr:grid igr:divide-y igr:@3xl:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_minmax(0,19rem)] igr:@3xl:divide-x igr:@3xl:divide-y-0">
+                    <div className="igr:p-5">
+                        <p className="igr:text-support igr:font-medium igr:text-muted-foreground">{t('reviews.summary.avg')}</p>
+                        <p className="igr:mt-2 igr:text-hero igr:leading-none igr:font-semibold igr:tracking-tight igr:tabular-nums">
+                            {reviews.avg_rating === null ? '—' : fmt.decimal(reviews.avg_rating, 1)}
+                        </p>
+                        <Stars rating={reviews.avg_rating ?? 0} className="igr:mt-2 igr:text-xl igr:leading-none" />
+                        <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('reviews.summary.published', { count: reviews.published })}</p>
+                    </div>
+                    <div className="igr:p-5">
+                        <p className="igr:mb-2 igr:text-support igr:font-medium igr:text-muted-foreground">{t('reviews.summary.distribution')}</p>
+                        {reviews.published === 0 ? (
+                            <p className="igr:rounded-lg igr:border igr:border-dashed igr:px-4 igr:py-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('reviews.hero.noPublished')}</p>
+                        ) : (
+                            <ul className="igr:space-y-0.5">
+                                {rows.map((r) => (
+                                    <li key={r.stars}>
+                                        <button
+                                            type="button"
+                                            onClick={() => onStars(r.stars)}
+                                            disabled={r.count === 0}
+                                            aria-label={t('reviews.hero.showStars', { count: r.stars, n: r.count })}
+                                            className="igr:grid igr:w-full igr:grid-cols-[4.5rem_minmax(0,1fr)_2.5rem_2.75rem] igr:items-center igr:gap-3 igr:rounded-md igr:px-1.5 igr:py-1 igr:text-left igr:text-support igr:transition-colors igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40 igr:disabled:pointer-events-none"
+                                        >
+                                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:tabular-nums">
+                                                {r.stars}
+                                                <Star className="igr:size-3.5 igr:fill-amber-500 igr:text-amber-500" aria-hidden />
+                                            </span>
+                                            <span className="igr:h-2 igr:overflow-hidden igr:rounded-full igr:bg-muted" aria-hidden>
+                                                <span className="igr:block igr:h-full igr:rounded-full igr:bg-amber-500" style={{ width: `${Math.round(r.share * 100)}%` }} />
+                                            </span>
+                                            <span className="igr:text-right igr:font-medium igr:tabular-nums">{fmt.number(r.count)}</span>
+                                            <span className="igr:text-right igr:text-caption igr:text-muted-foreground igr:tabular-nums">{fmt.percent(r.share, 0)}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                    <div className="igr:space-y-4 igr:p-5">
+                        <SideMetric
+                            icon={Inbox}
+                            label={t('reviews.summary.pending')}
+                            value={fmt.number(reviews.pending)}
+                            hint={
+                                reviews.flagged_pending > 0
+                                    ? t('reviews.summary.flagged', { count: reviews.flagged_pending })
+                                    : reviews.pending === 0
+                                      ? t('reviews.hero.upToDate')
+                                      : t('reviews.hero.waiting')
+                            }
+                            warn={reviews.flagged_pending > 0}
+                            action={onModerate && reviews.pending > 0 ? { label: t('reviews.hero.moderate'), onClick: onModerate } : undefined}
+                        />
+                        <SideMetric
+                            icon={Camera}
+                            label={t('reviews.summary.withMedia')}
+                            value={fmt.number(reviews.with_media)}
+                            hint={mediaShare === null ? t('reviews.summary.withMediaHelp') : t('reviews.hero.mediaShare', { pct: fmt.percent(mediaShare, 0) })}
+                            action={reviews.with_media > 0 ? { label: t('reviews.hero.see'), onClick: onMedia } : undefined}
+                        />
+                        <SideMetric
+                            icon={Send}
+                            label={t('reviews.summary.completion')}
+                            value={fmt.percent(requests.completion_rate, 0)}
+                            hint={requests.sent > 0 ? t('reviews.summary.requests', { count: requests.sent, days: requests.days }) : t('reviews.hero.noRequests')}
+                            action={{ label: t('reviews.hero.see'), onClick: onRequests }}
+                        />
+                    </div>
                 </div>
-                <div className="igr:p-5">
-                    <p className="igr:mb-2 igr:text-support igr:font-medium igr:text-muted-foreground">{t('reviews.summary.distribution')}</p>
-                    {reviews.published === 0 ? (
-                        <p className="igr:rounded-lg igr:border igr:border-dashed igr:px-4 igr:py-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">{t('reviews.hero.noPublished')}</p>
-                    ) : (
-                        <ul className="igr:space-y-0.5">
-                            {rows.map((r) => (
-                                <li key={r.stars}>
-                                    <button
-                                        type="button"
-                                        onClick={() => onStars(r.stars)}
-                                        disabled={r.count === 0}
-                                        aria-label={t('reviews.hero.showStars', { count: r.stars, n: r.count })}
-                                        className="igr:grid igr:w-full igr:grid-cols-[4.5rem_minmax(0,1fr)_2.5rem_2.75rem] igr:items-center igr:gap-3 igr:rounded-md igr:px-1.5 igr:py-1 igr:text-left igr:text-[13px] igr:transition-colors igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40 igr:disabled:pointer-events-none"
-                                    >
-                                        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:tabular-nums">
-                                            {r.stars}
-                                            <Star className="igr:size-3.5 igr:fill-amber-500 igr:text-amber-500" aria-hidden />
-                                        </span>
-                                        <span className="igr:h-2 igr:overflow-hidden igr:rounded-full igr:bg-muted" aria-hidden>
-                                            <span className="igr:block igr:h-full igr:rounded-full igr:bg-amber-500" style={{ width: `${Math.round(r.share * 100)}%` }} />
-                                        </span>
-                                        <span className="igr:text-right igr:font-medium igr:tabular-nums">{fmt.number(r.count)}</span>
-                                        <span className="igr:text-right igr:text-xs igr:text-muted-foreground igr:tabular-nums">{fmt.percent(r.share, 0)}</span>
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </div>
-                <div className="igr:space-y-4 igr:p-5">
-                    <SideMetric
-                        icon={Inbox}
-                        label={t('reviews.summary.pending')}
-                        value={fmt.number(reviews.pending)}
-                        hint={
-                            reviews.flagged_pending > 0
-                                ? t('reviews.summary.flagged', { count: reviews.flagged_pending })
-                                : reviews.pending === 0
-                                  ? t('reviews.hero.upToDate')
-                                  : t('reviews.hero.waiting')
-                        }
-                        warn={reviews.flagged_pending > 0}
-                        action={onModerate && reviews.pending > 0 ? { label: t('reviews.hero.moderate'), onClick: onModerate } : undefined}
-                    />
-                    <SideMetric
-                        icon={Camera}
-                        label={t('reviews.summary.withMedia')}
-                        value={fmt.number(reviews.with_media)}
-                        hint={mediaShare === null ? t('reviews.summary.withMediaHelp') : t('reviews.hero.mediaShare', { pct: fmt.percent(mediaShare, 0) })}
-                        action={reviews.with_media > 0 ? { label: t('reviews.hero.see'), onClick: onMedia } : undefined}
-                    />
-                    <SideMetric
-                        icon={Send}
-                        label={t('reviews.summary.completion')}
-                        value={fmt.percent(requests.completion_rate, 0)}
-                        hint={requests.sent > 0 ? t('reviews.summary.requests', { count: requests.sent, days: requests.days }) : t('reviews.hero.noRequests')}
-                        action={{ label: t('reviews.hero.see'), onClick: onRequests }}
-                    />
-                </div>
-            </div>
-        </Card>
+            </Card>
+        </>
     );
 }
 
@@ -279,9 +284,9 @@ function SideMetric({
                 <Icon className="igr:size-4" aria-hidden />
             </span>
             <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:truncate igr:text-xs igr:text-muted-foreground">{label}</p>
-                <p className="igr:text-[17px] igr:leading-tight igr:font-semibold igr:tabular-nums">{value}</p>
-                <p className={cn('igr:truncate igr:text-xs', warn ? 'igr:text-warning' : 'igr:text-muted-foreground')} title={hint}>
+                <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{label}</p>
+                <p className="igr:text-section igr:leading-tight igr:font-semibold igr:tabular-nums">{value}</p>
+                <p className={cn('igr:truncate igr:text-caption', warn ? 'igr:text-warning' : 'igr:text-muted-foreground')} title={hint}>
                     {hint}
                 </p>
             </div>
@@ -303,15 +308,15 @@ function StartPanel({ onSettings }: { onSettings?: () => void }) {
         <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_26rem]">
             <Card className="igr:p-5 igr:sm:p-6">
                 <IconTile icon={Star} tone="amber" />
-                <h2 className="igr:mt-3 igr:text-[17px] igr:font-semibold igr:tracking-tight">{t('reviews.start.title')}</h2>
+                <h2 className="igr:mt-3 igr:text-section igr:font-semibold igr:tracking-tight">{t('reviews.start.title')}</h2>
                 <p className="igr:mt-1 igr:max-w-xl igr:text-support igr:text-muted-foreground">{t('reviews.start.body')}</p>
                 <ol className="igr:mt-5 igr:space-y-3">
                     {steps.map((step, i) => (
                         <li key={step} className="igr:flex igr:gap-3">
-                            <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-[12px] igr:font-semibold igr:text-primary igr:tabular-nums">
+                            <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-primary igr:tabular-nums">
                                 {i + 1}
                             </span>
-                            <span className="igr:pt-0.5 igr:text-[13px]">{step}</span>
+                            <span className="igr:pt-0.5 igr:text-support">{step}</span>
                         </li>
                     ))}
                 </ol>
@@ -340,7 +345,7 @@ function ModerationQueue({ onAll }: { onAll: () => void }) {
     const [selected, setSelected] = useState<string[]>([]);
     const [reason, setReason] = useState<RejectReason>('spam');
 
-    if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+    if (blockedByError(list)) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
     if (list.isPending) return <ListSkeleton />;
     const rows = list.data.data;
     if (rows.length === 0) {
@@ -371,15 +376,16 @@ function ModerationQueue({ onAll }: { onAll: () => void }) {
         );
     return (
         <div className="igr:space-y-3">
+            <StaleLine query={list} />
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-x-4 igr:gap-y-2">
-                <p className="igr:text-[13px] igr:text-muted-foreground">{t('reviews.queue.hint')}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{t('reviews.queue.hint')}</p>
                 {canModerate ? (
                     <div
                         className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:bg-card igr:py-1 igr:pr-1 igr:pl-3"
                         role="toolbar"
                         aria-label={t('reviews.queue.bulk')}
                     >
-                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:whitespace-nowrap">
+                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:whitespace-nowrap">
                             <input type="checkbox" className="igr:size-4" checked={selected.length === rows.length} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} />
                             {t('reviews.queue.selectAll', { count: rows.length })}
                         </label>
@@ -388,7 +394,7 @@ function ModerationQueue({ onAll }: { onAll: () => void }) {
                             <Check aria-hidden />
                             {t('reviews.queue.approveSelected', { count: selected.length })}
                         </Button>
-                        <Select aria-label={t('reviews.reject.reason')} className="igr:h-7 igr:w-auto igr:text-xs" value={reason} onChange={(e) => setReason(e.target.value as RejectReason)}>
+                        <Select aria-label={t('reviews.reject.reason')} className="igr:h-7 igr:w-auto igr:text-caption" value={reason} onChange={(e) => setReason(e.target.value as RejectReason)}>
                             {REJECT_REASONS.map((r) => (
                                 <option key={r} value={r}>
                                     {t(`reviews.reasons.${r}`)}
@@ -452,7 +458,7 @@ function AllReviews() {
                             set({ q });
                         }}
                     >
-                        <Search className="igr:pointer-events-none igr:absolute igr:left-2 igr:top-2 igr:size-4 igr:text-muted-foreground" aria-hidden />
+                        <Search className="igr:pointer-events-none igr:absolute igr:left-2 igr:top-1/2 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
                         <Input className="igr:w-64 igr:pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('reviews.filters.search')} aria-label={t('reviews.filters.search')} />
                     </form>
                     <Select className="igr:w-auto" aria-label={t('reviews.filters.source')} value={filters.source ?? ''} onChange={(e) => set({ source: e.target.value as ReviewSource | '' })}>
@@ -465,7 +471,7 @@ function AllReviews() {
                     </Select>
                     <div className="igr:ml-auto igr:flex igr:items-center igr:gap-2">
                         {list.data && list.data.data.length > 0 ? (
-                            <p className="igr:text-[13px] igr:text-muted-foreground igr:tabular-nums" aria-live="polite">
+                            <p className="igr:text-support igr:text-muted-foreground igr:tabular-nums" aria-live="polite">
                                 {t('reviews.filters.count', { count: list.data.meta.total })}
                             </p>
                         ) : null}
@@ -502,7 +508,8 @@ function AllReviews() {
                     </Chip>
                 </ChipGroup>
             </div>
-            {list.isError ? (
+            <StaleLine query={list} />
+            {blockedByError(list) ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.isPending ? (
                 <ListSkeleton />
@@ -538,7 +545,7 @@ export function Pager({ page, total, perPage, onPage }: { page: number; total: n
     const pages = Math.max(1, Math.ceil(total / perPage));
     if (pages <= 1) return null;
     return (
-        <nav className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-[13px]" aria-label={t('reviews.pager.label')}>
+        <nav className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-support" aria-label={t('reviews.pager.label')}>
             <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>
                 {t('common.previous')}
             </Button>

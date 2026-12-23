@@ -7,12 +7,14 @@ namespace App\Domain\Onsite\Actions;
 use App\Domain\Commerce\Contracts\CouponIssuer;
 use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
+use App\Domain\Commerce\Jobs\FinishCoupon;
 use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Contacts\Actions\CaptureContact;
 use App\Domain\Contacts\Data\CaptureInput;
 use App\Domain\Contacts\Data\CaptureResult;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Onsite\Jobs\SendAskedCoupon;
 use App\Domain\Onsite\Jobs\SendWidgetCoupon;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Models\WidgetCapture;
@@ -26,8 +28,10 @@ use App\Domain\Referrals\Support\ReferralCodes;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Support\LeadSource;
+use App\Domain\Sites\Jobs\AlertCouponCap;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteLine;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use App\Support\Net\PublicLimit;
@@ -44,7 +48,8 @@ use Throwable;
  * POST /p/{clave}/widgets/{id}/submit (api-connector.md §8.3): crea o une el contacto
  * (CaptureContact) con cada casilla marcada y su evidencia, da el cupón único del
  * widget (uno por persona: si lo pide otra vez ve el mismo código, y además se lo manda
- * `SendWidgetCoupon` por el canal que dejó, 0.78.0), sortea el premio de la ruleta en
+ * `SendWidgetCoupon` por el canal que dejó, 0.78.0; si la tienda no alcanza a crearlo en
+ * 3 segundos se termina en la cola y le llega con `SendAskedCoupon`, 0.84.0), sortea el premio de la ruleta en
  * el hub, guarda las respuestas del quiz como atributos y devuelve sus productos, da
  * el regalo del referido (M14) y envía el doble opt-in si el widget lo pide. En un
  * negocio de servicios, lo que deja la persona abre (o actualiza) su lead de origen
@@ -163,11 +168,11 @@ final class SubmitWidget
         }
 
         // 3. Cupón, premio, quiz y referido, con un candado por widget y persona.
+        $channels = array_keys(array_filter(['whatsapp' => $fields['phone'] !== null, 'email' => $fields['email'] !== null]));
         try {
             return Cache::lock('igr-onsite:submit:'.$widget->id.':'.$contact->id, 20)->block(10, fn () => $this->reward(
                 $workspace, $site, $widget, $variant['key'], $content, $step, $result, $answers, $anonymousId, $body, $meta['ip'],
-                array_keys(array_filter(['whatsapp' => $fields['phone'] !== null, 'email' => $fields['email'] !== null])),
-                $recognized, $askedOptIn,
+                $channels, self::hers($workspace, $contact, $fields), $recognized, $askedOptIn,
             ));
         } catch (LockTimeoutException) {
             return [429, ['ok' => false, 'message' => __('Estamos procesando tu solicitud. Inténtalo de nuevo en unos segundos.')]];
@@ -183,13 +188,17 @@ final class SubmitWidget
      * @param  array<string, string>  $answers
      * @param  array<string, mixed>  $body
      * @param  list<string>  $channels  los que dejó en este envío (whatsapp, email)
+     * @param  list<string>  $hers  de esos, los que son los de su ficha: por ahí se le puede mandar el cupón que pidió
      * @return array{0: int, 1: array<string, mixed>}
      */
-    private function reward(Workspace $workspace, Site $site, OnsiteWidget $widget, string $variant, array $content, int $step, CaptureResult $result, array $answers, ?string $anonymousId, array $body, ?string $ip, array $channels, bool $recognized, bool $askedOptIn): array
+    private function reward(Workspace $workspace, Site $site, OnsiteWidget $widget, string $variant, array $content, int $step, CaptureResult $result, array $answers, ?string $anonymousId, array $body, ?string $ip, array $channels, array $hers, bool $recognized, bool $askedOptIn): array
     {
         $contact = $result->contact;
         $existing = WidgetCoupons::capture($widget, $contact);
         $now = CarbonImmutable::now();
+        // El que la tienda todavía no crea (0.84.0) sigue siendo el suyo; uno que nunca se pudo crear no cuenta como dado.
+        $pending = WidgetCoupons::pending($existing);
+        $lost = WidgetCoupons::lost($existing);
 
         $prize = null;
         $coupon = null;
@@ -198,13 +207,15 @@ final class SubmitWidget
         // Su cupón se usó o venció y no sabemos si es la misma persona: uno nuevo, como a cualquiera, que solo vale si no ha comprado.
         // Lo revisa el plugin al pagar: con uno anterior serviría otra vez, así que ahí sigue siendo uno por persona.
         $checksAtStore = ! PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::FIRST_PURCHASE);
-        $renew = $checksAtStore && ! $recognized && $step === 1 && $existing?->coupon_id !== null && WidgetCoupons::usable($existing) === null;
+        $renew = $checksAtStore && ! $recognized && $step === 1 && $existing?->coupon_id !== null && $pending === null && ! $lost && WidgetCoupons::usable($existing) === null;
         if ($widget->kind === 'spin_wheel') {
             if ($existing?->prize !== null && ! $renew) {
                 // El mismo premio con el mismo código (0.78.0), si todavía sirve y sigue en la ruleta.
-                $coupon = $recognized ? self::own($widget, $contact, $existing) : WidgetCoupons::usable($existing);
+                $coupon = $pending ?? ($recognized ? self::own($widget, $contact, $existing) : WidgetCoupons::usable($existing));
                 $prize = collect((array) ($widget->coupon_config['prizes'] ?? []))->first(fn ($p) => is_array($p) && ($p['key'] ?? null) === $existing->prize);
-                if ($coupon === null || $prize === null) {
+                if ($lost && is_array($prize['coupon'] ?? null)) {
+                    $couponSpec = $prize['coupon'];
+                } elseif ($coupon === null || $prize === null) {
                     return [409, ['ok' => false, 'error' => 'already_played', 'message' => $coupon !== null
                         ? __('Ya giraste esta ruleta. Tu cupón es :code.', ['code' => $coupon->code])
                         : __('Ya giraste esta ruleta. ¡Gracias por participar!')]];
@@ -216,8 +227,8 @@ final class SubmitWidget
         } elseif ((bool) ($widget->coupon_config['enabled'] ?? false)) {
             if ($recognized && WidgetCoupons::notForBuyer($widget, $contact)) {
                 $notForBuyer = true;
-            } elseif ($existing?->coupon_id !== null && ! $renew) {
-                $coupon = $recognized ? self::own($widget, $contact, $existing) : WidgetCoupons::usable($existing);
+            } elseif ($existing?->coupon_id !== null && ! $renew && ! $lost) {
+                $coupon = $pending ?? ($recognized ? self::own($widget, $contact, $existing) : WidgetCoupons::usable($existing));
                 if ($coupon === null && $step === 1) {
                     return [409, ['ok' => false, 'error' => 'already_claimed', 'message' => $recognized
                         ? __('Ya habías recibido el cupón de esta promoción y ya se usó o venció.')
@@ -229,14 +240,16 @@ final class SubmitWidget
         }
 
         $couponFailed = false;
+        /** @var list<CouponIssued> $late los que la tienda no alcanzó a crear en esta visita */
+        $late = [];
         if ($couponSpec !== null) {
-            try {
-                $coupon = $this->issue($site, $widget, $renew ? ['first_purchase_only' => true] + $couponSpec : $couponSpec, $contact->id);
-            } catch (CouponIssueException) {
+            $coupon = $this->issue($site, $widget, $renew ? ['first_purchase_only' => true] + $couponSpec : $couponSpec, $contact->id, SiteLine::VISIT_SECONDS);
+            if ($coupon === null) {
                 // La captura queda; el cupón (o el giro de la ruleta) se puede pedir otra vez.
                 $couponFailed = true;
                 $prize = null;
-                Log::warning('igr.onsite.coupon_failed', ['widget' => $widget->id, 'site' => $site->id]);
+            } elseif ($coupon->status !== 'active') {
+                $late[] = $coupon;
             }
         }
 
@@ -249,6 +262,9 @@ final class SubmitWidget
                     ?? ($checksAtStore && ! $recognized && WidgetCoupons::hasBought($contact) ? $this->friendGift($contact, $code, $site) : null);
             } catch (Throwable $e) {
                 report($e);
+            }
+            if ($referralCoupon?->status === 'failed') {
+                $late[] = $referralCoupon;
             }
         }
 
@@ -263,13 +279,18 @@ final class SubmitWidget
         }
 
         $gift = $coupon ?? ($widget->kind === 'referral_welcome' ? $referralCoupon : null);
-        if ($renew && ! $couponFailed) {
+        if (($renew || $lost) && ! $couponFailed) {
             // El cupón o el giro de antes ya no cuentan: si vuelve a enviarlo ve este, como alguien nuevo.
-            $existing->forceFill(['coupon_id' => null, 'prize' => null]);
+            $existing?->forceFill(['coupon_id' => null, 'prize' => null]);
         }
         $this->record($widget, $variant, $contact, $anonymousId, $existing, $gift, $prize, $answers, $result->wasKnown, $now);
-        if ($gift !== null && $channels !== []) {
-            SendWidgetCoupon::dispatch($workspace->id, $widget->id, $contact->id, $channels);
+        $usual = $channels !== [] ? new SendWidgetCoupon($workspace->id, $widget->id, $contact->id, $channels) : null;
+        foreach ($late as $one) {
+            FinishCoupon::later($one, new SendAskedCoupon($workspace->id, $one->id, $contact->id, $hers, $one->id === $gift?->id ? $usual : null));
+        }
+        $waiting = $gift !== null && $gift->status !== 'active';
+        if ($gift !== null && ! $waiting && $usual !== null) {
+            dispatch($usual);
         }
         $this->lead($workspace, $site, $widget, $contact, $body, $coupon !== null || $prize !== null || $referralCoupon !== null);
 
@@ -283,9 +304,18 @@ final class SubmitWidget
             }
         }
 
-        // En el segundo paso el cupón ya está en la pantalla desde el primero.
-        $shown = $step === 1 || $couponSpec !== null ? $gift : null;
-        $message = $notForBuyer && $step === 1 ? self::notForBuyerText() : $this->message($content, $widget, $shown, $prize, $outcome, $couponFailed);
+        // En el segundo paso el cupón ya está en la pantalla desde el primero, si la tienda alcanzó a crearlo.
+        $shown = ! $waiting && ($step === 1 || $couponSpec !== null) ? $gift : null;
+        $sentBy = $late !== [] || $waiting ? SendAskedCoupon::channel($workspace, $contact, $hers) : null;
+        $message = match (true) {
+            $notForBuyer && $step === 1 => self::notForBuyerText(),
+            // La ruleta ya muestra el premio: el texto del widget sin su código sería el de no haber ganado.
+            $waiting => trim(($prize === null ? self::message($content, $widget, null, null, $outcome, false).' ' : '').self::waitingText($sentBy)),
+            default => self::message($content, $widget, $shown, $prize, $outcome, $couponFailed),
+        };
+        if (! $waiting && $late !== [] && $sentBy !== null) {
+            $message .= ' '.($sentBy === 'whatsapp' ? __('El regalo de tu amigo te lo enviamos por WhatsApp apenas esté listo.') : __('El regalo de tu amigo te lo enviamos a tu correo apenas esté listo.'));
+        }
         if ($doubleOptIn) {
             $message = trim($message.' '.__('Revisa tu correo y confirma tu suscripción.'));
         }
@@ -293,8 +323,12 @@ final class SubmitWidget
         return [200, array_filter([
             'ok' => true,
             'message' => $message,
-            'coupon' => $shown !== null ? $this->couponOut($shown, $site) : null,
-            'referral_coupon' => $referralCoupon !== null && $shown?->id !== $referralCoupon->id ? $this->couponOut($referralCoupon, $site) : null,
+            'coupon' => $shown !== null ? self::couponOut($shown, $site) : null,
+            'referral_coupon' => $referralCoupon?->status === 'active' && $shown?->id !== $referralCoupon->id ? self::couponOut($referralCoupon, $site) : null,
+            // El cupón que la tienda no alcanzó a crear (0.84.0): su ID, para preguntar por él unos segundos más, y por dónde le llega.
+            'pending' => $waiting ? ['coupon' => $gift->publicId(), 'sent_by' => $sentBy] : null,
+            // No se pudo crear ni dejar pendiente (0.84.0): el navegador se lo vuelve a mostrar.
+            'retry' => $couponFailed ?: null,
             'prize' => $prize !== null ? ['key' => (string) $prize['key'], 'label' => (string) $prize['label']] : null,
             'products' => $outcome['products'] ?? null,
             'double_opt_in' => $doubleOptIn,
@@ -306,8 +340,9 @@ final class SubmitWidget
      * «Recíbelo por WhatsApp» (0.30.0, W3): la persona escribió al WhatsApp del negocio con el código del widget. El
      * mismo cupón (uno por persona), premio de la ruleta, regalo del referido, registro y candado que el formulario, sin
      * casillas: el consentimiento se pregunta en el chat. `text` es lo que se le responde (el `success` del widget con el
-     * código, qué da, el vencimiento y dónde usarlo). Si el cupón no se pudo crear no queda la captura (se reintenta).
-     * Debe correr dentro del contexto del espacio de trabajo.
+     * código, qué da, el vencimiento y dónde usarlo). Si la tienda no alcanza a crear el cupón, se le dice y le llega por ese
+     * mismo chat (0.84.0). Sin una tienda donde crearlo no queda la captura (se reintenta). Debe correr dentro del contexto
+     * del espacio de trabajo.
      *
      * @return array{status: 'delivered'|'already'|'failed', coupon: CouponIssued|null, text: string}
      */
@@ -316,6 +351,12 @@ final class SubmitWidget
         return Cache::lock('igr-onsite:submit:'.$widget->id.':'.$contact->id, 20)->block(10, function () use ($site, $widget, $contact, $variantKey, $anonymousId, $referralCode, $wasKnown): array {
             $variant = WidgetSchema::variant($widget, $variantKey);
             $existing = WidgetCoupons::capture($widget, $contact);
+            if (WidgetCoupons::pending($existing) !== null) {
+                return ['status' => 'already', 'coupon' => null, 'text' => __('Seguimos creando tu cupón. Te lo mandamos por aquí apenas esté listo.')];
+            }
+            if (WidgetCoupons::lost($existing)) {
+                $existing?->forceFill(['coupon_id' => null, 'prize' => null]);   // nunca se pudo crear: empieza de nuevo
+            }
             $prize = null;
             $spec = null;
             if ($widget->kind === 'spin_wheel') {
@@ -333,25 +374,28 @@ final class SubmitWidget
                 }
                 $spec = (array) $widget->coupon_config;
             }
-            $coupon = null;
-            if ($spec !== null) {
-                try {
-                    $coupon = $this->issue($site, $widget, $spec, $contact->id);
-                } catch (CouponIssueException) {
-                    Log::warning('igr.onsite.coupon_failed', ['widget' => $widget->id, 'site' => $site->id, 'via' => 'whatsapp']);
-
-                    return ['status' => 'failed', 'coupon' => null, 'text' => ''];
-                }
+            $coupon = $spec !== null ? $this->issue($site, $widget, $spec, $contact->id, 10) : null;
+            if ($spec !== null && $coupon === null) {
+                return ['status' => 'failed', 'coupon' => null, 'text' => ''];
             }
+            $late = $coupon !== null && $coupon->status !== 'active' ? [$coupon] : [];
             if ($referralCode !== null) {
                 try {
-                    $this->referrals->onFriendCaptured($contact->id, $referralCode, $anonymousId, $wasKnown, $site->id, null);
+                    $gift = $this->referrals->onFriendCaptured($contact->id, $referralCode, $anonymousId, $wasKnown, $site->id, null);
+                    $late = $gift?->status === 'failed' ? [...$late, $gift] : $late;
                 } catch (Throwable $e) {
                     report($e);
                 }
             }
             $this->record($widget, $variant['key'], $contact, $anonymousId, $existing, $coupon, $prize, [], $wasKnown, CarbonImmutable::now(), 'whatsapp');
-            $text = $this->message($variant['content'], $widget, $coupon, $prize, null, false);
+            foreach ($late as $one) {
+                FinishCoupon::later($one, new SendAskedCoupon($site->workspace_id, $one->id, $contact->id, ['whatsapp']));
+            }
+            if ($coupon !== null && $coupon->status !== 'active') {
+                return ['status' => 'delivered', 'coupon' => $coupon, 'text' => trim(($prize !== null ? __('¡Ganaste :premio!', ['premio' => (string) ($prize['label'] ?? '')]) : '')
+                    .' '.__('Estamos creando tu cupón. Te lo mandamos por aquí apenas esté listo.'))];
+            }
+            $text = self::message($variant['content'], $widget, $coupon, $prize, null, false);
 
             return ['status' => 'delivered', 'coupon' => $coupon, 'text' => $coupon !== null ? $this->chatCoupon($text, $coupon, $site) : $text];
         });
@@ -391,11 +435,11 @@ final class SubmitWidget
         }
         $source = 'friend:'.$contact->id;
         $given = CouponIssued::query()->where('source_type', 'referral')->where('source_id', $source)
-            ->where('status', 'active')->where('expires_at', '>', now())->orderByDesc('id')->first();
+            ->whereIn('status', ['active', 'pending'])->where('expires_at', '>', now())->orderByDesc('id')->first();
         try {
-            return $given ?? $this->coupons->issue(new CouponSpec(...['firstPurchaseOnly' => true] + get_object_vars($settings->friendCoupon($contact->id, $source, $site->id))));
-        } catch (CouponIssueException) {
-            return null;
+            return $given ?? $this->coupons->issue(new CouponSpec(...['firstPurchaseOnly' => true, 'maxSeconds' => SiteLine::VISIT_SECONDS] + get_object_vars($settings->friendCoupon($contact->id, $source, $site->id))));
+        } catch (CouponIssueException $e) {
+            return $e->coupon;
         }
     }
 
@@ -408,48 +452,129 @@ final class SubmitWidget
     /** El cupón en el chat: el texto, qué da, el vencimiento y dónde usarlo. */
     private function chatCoupon(string $text, CouponIssued $coupon, Site $site): string
     {
-        $out = $this->couponOut($coupon, $site);
-        $lines = [str_contains($text, $coupon->code) ? $text : trim($text.' '.__('Tu código: *:code*', ['code' => $coupon->code]))];
-        $date = $coupon->expires_at !== null ? CarbonImmutable::instance($coupon->expires_at)->setTimezone($site->timezone ?: 'America/Bogota')->isoFormat('D [de] MMMM') : null;
-        $lines[] = trim($out['description'].'. '.($date !== null ? __('Vence el :date.', ['date' => $date]) : ''));
-        $url = (string) $site->getAttribute('url');
-        if (preg_match('#^https?://#i', $url) === 1) {
-            $lines[] = __('Úsalo en :url', ['url' => rtrim($url, '/')]);
-        }
+        $lines = self::couponLines($coupon, $site);
 
-        return implode("\n", array_filter($lines, fn (string $l) => $l !== ''));
+        return implode("\n", str_contains($text, $coupon->code) ? [$text, ...array_slice($lines, 1)] : [trim($text.' '.$lines[0]), ...array_slice($lines, 1)]);
     }
 
     /**
+     * El cupón en líneas para un chat: el código, qué da y hasta cuándo, y dónde usarlo.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function couponLines(CouponIssued $coupon, Site $site): array
+    {
+        $url = self::shopUrl($site);
+
+        return [
+            __('Tu código: *:code*', ['code' => $coupon->code]),
+            trim(self::couponOut($coupon, $site)['description'].'. '.self::expiresText($coupon, $site)),
+            ...($url !== null ? [__('Úsalo en :url', ['url' => $url])] : []),
+        ];
+    }
+
+    public static function expiresText(CouponIssued $coupon, Site $site): ?string
+    {
+        return $coupon->expires_at === null ? null
+            : (string) __('Vence el :date.', ['date' => CarbonImmutable::instance($coupon->expires_at)->setTimezone($site->timezone ?: 'America/Bogota')->isoFormat('D [de] MMMM')]);
+    }
+
+    public static function shopUrl(Site $site): ?string
+    {
+        $url = (string) $site->getAttribute('url');
+
+        return preg_match('#^https?://#i', $url) === 1 ? rtrim($url, '/') : null;
+    }
+
+    /**
+     * El cupón, creado en la tienda. Si no alcanzó en `$seconds`, o ya se dieron los de hoy, vuelve sin crear
+     * (`status` distinto de `active`) y lo termina la cola (`FinishCoupon`). Null si no hay cómo crearlo.
+     *
      * @param  array<string, mixed>  $spec
      */
-    private function issue(Site $site, OnsiteWidget $widget, array $spec, string $contactId): CouponIssued
+    private function issue(Site $site, OnsiteWidget $widget, array $spec, string $contactId, int $seconds): ?CouponIssued
     {
         // Cupones únicos por widget al día y del sitio por minuto (0.67.0, B6): cada uno se crea en la tienda. Pasado el
-        // tope, la captura queda y el cupón se puede pedir otra vez más tarde (como cuando la tienda no responde).
-        $wait = PublicLimit::attempt([
-            ['igr-coupons:widget:'.$widget->id, (int) config('igr-public.forms.coupons_per_widget_per_day', 300), 86400],
-            ['igr-coupons:site:'.$site->id, (int) config('igr-public.forms.coupons_per_site_per_minute', 30), 60],
-        ]);
-        if ($wait !== null) {
+        // tope no se le llama en la visita (0.84.0): se crea después, con su propio tope del día.
+        $today = 'igr-coupons:widget:'.$widget->id;
+        $cap = (int) config('igr-public.forms.coupons_per_widget_per_day', 300);
+        if (PublicLimit::attempt([[$today, $cap, 86400], ['igr-coupons:site:'.$site->id, (int) config('igr-public.forms.coupons_per_site_per_minute', 30), 60]]) !== null) {
             Log::warning('igr.onsite.coupon_capped', ['widget' => $widget->id, 'site' => $site->id]);
-
-            throw new CouponIssueException('Tope de cupones del widget o del sitio.');
+            if (PublicLimit::blocked($today, $cap) !== null) {
+                AlertCouponCap::once($site, $widget->name, $widget->publicId(), $cap);
+            }
+            if (PublicLimit::attempt([['igr-coupons:late:widget:'.$widget->id, (int) config('igr-public.forms.coupons_late_per_widget_per_day', 1000), 86400]]) !== null) {
+                return null;
+            }
+            $seconds = 0;
         }
+        try {
+            return $this->coupons->issue(new CouponSpec(
+                kind: (string) ($spec['kind'] ?? 'percent'),
+                amount: (string) ($spec['amount'] ?? '0'),
+                sourceType: 'widget',
+                sourceId: $widget->publicId(),
+                contactId: $contactId,
+                expiresInDays: (int) ($spec['expires_in_days'] ?? 7),
+                prefix: (string) ($spec['prefix'] ?? 'IGR'),
+                minimumAmount: isset($spec['minimum_amount']) ? (string) $spec['minimum_amount'] : null,
+                siteId: $site->id,
+                description: __('Widget «:name»', ['name' => $widget->name]),
+                firstPurchaseOnly: (bool) ($spec['first_purchase_only'] ?? false),
+                maxSeconds: $seconds,
+            ));
+        } catch (CouponIssueException $e) {
+            Log::warning('igr.onsite.coupon_failed', ['widget' => $widget->id, 'site' => $site->id, 'later' => $e->coupon !== null]);
 
-        return $this->coupons->issue(new CouponSpec(
-            kind: (string) ($spec['kind'] ?? 'percent'),
-            amount: (string) ($spec['amount'] ?? '0'),
-            sourceType: 'widget',
-            sourceId: $widget->publicId(),
-            contactId: $contactId,
-            expiresInDays: (int) ($spec['expires_in_days'] ?? 7),
-            prefix: (string) ($spec['prefix'] ?? 'IGR'),
-            minimumAmount: isset($spec['minimum_amount']) ? (string) $spec['minimum_amount'] : null,
-            siteId: $site->id,
-            description: __('Widget «:name»', ['name' => $widget->name]),
-            firstPurchaseOnly: (bool) ($spec['first_purchase_only'] ?? false),
-        ));
+            return $e->coupon;
+        }
+    }
+
+    /**
+     * De lo que escribió, lo que es lo suyo: el número o el correo de su ficha. A uno distinto no se le manda nada.
+     *
+     * @param  array{email: string|null, phone: string|null, first_name: string|null, last_name: string|null}  $fields
+     * @return list<string>
+     */
+    private static function hers(Workspace $workspace, Contact $contact, array $fields): array
+    {
+        $country = (string) $workspace->setting('default_phone_country', $workspace->country ?: 'CO');
+
+        return array_keys(array_filter([
+            'whatsapp' => $fields['phone'] !== null && $contact->phone !== null && Phone::toE164($fields['phone'], $country) === $contact->phone,
+            'email' => $fields['email'] !== null && $contact->email !== null && mb_strtolower($fields['email']) === mb_strtolower($contact->email),
+        ]));
+    }
+
+    /** Lo que ve quien pidió el cupón y la tienda no alcanzó a crearlo: por dónde le llega, o cómo verlo. */
+    private static function waitingText(?string $sentBy): string
+    {
+        return match ($sentBy) {
+            'whatsapp' => __('Estamos creando tu cupón. Te lo enviamos por WhatsApp apenas esté listo.'),
+            'email' => __('Estamos creando tu cupón. Te lo enviamos a tu correo apenas esté listo.'),
+            default => __('Estamos creando tu cupón. Vuelve en unos minutos, escribe los mismos datos y lo verás aquí.'),
+        };
+    }
+
+    /**
+     * Lo que muestra el navegador cuando el cupón pendiente ya está (`GET coupons/{id}`): el mismo mensaje final del widget.
+     *
+     * @return array{message: string, coupon: array{code: string, description: string, expires_at: string|null, expires_in: int|null}}|null null si no es de un widget
+     */
+    public static function ready(Site $site, CouponIssued $coupon): ?array
+    {
+        $capture = WidgetCapture::query()->where('contact_id', $coupon->contact_id)->where('coupon_id', $coupon->id)->first();
+        $widget = $capture !== null ? OnsiteWidget::query()->find($capture->widget_id) : null;
+        if ($capture === null || $widget === null) {
+            return null;
+        }
+        $content = WidgetSchema::variant($widget, $capture->variant)['content'];
+        if ($widget->kind === 'two_step') {
+            $content = (array) ($content['step2'] ?? []) + $content;
+        }
+        $prize = $capture->prize !== null ? collect((array) ($widget->coupon_config['prizes'] ?? []))->first(fn ($p) => is_array($p) && ($p['key'] ?? null) === $capture->prize) : null;
+
+        return ['message' => self::message($content, $widget, $coupon, $prize, null, false), 'coupon' => self::couponOut($coupon, $site)];
     }
 
     /**
@@ -627,7 +752,7 @@ final class SubmitWidget
      * @param  array<string, mixed>|null  $prize
      * @param  array{rule: string|null, message: string, products: list<array<string, mixed>>}|null  $outcome
      */
-    private function message(array $content, OnsiteWidget $widget, ?CouponIssued $coupon, ?array $prize, ?array $outcome, bool $couponFailed): string
+    private static function message(array $content, OnsiteWidget $widget, ?CouponIssued $coupon, ?array $prize, ?array $outcome, bool $couponFailed): string
     {
         if ($widget->kind === 'spin_wheel' && $coupon === null && $prize !== null) {
             return (string) ($content['lose'] ?? '') ?: __('¡Gracias por participar!');
@@ -653,7 +778,7 @@ final class SubmitWidget
      *
      * @return array{code: string, description: string, expires_at: string|null, expires_in: int|null}
      */
-    private function couponOut(CouponIssued $coupon, Site $site): array
+    public static function couponOut(CouponIssued $coupon, Site $site): array
     {
         return [
             'code' => $coupon->code,

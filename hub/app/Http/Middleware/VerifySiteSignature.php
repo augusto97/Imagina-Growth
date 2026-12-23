@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Domain\Sites\Addresses\SiteAddresses;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
@@ -15,6 +16,9 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Autentica los endpoints /v1/s/* del connector (api-connector.md §2: v2 con método, ruta, consulta y nonce; v1
  * mientras se acepte) y deja el sitio y su espacio de trabajo activos para la petición.
+ *
+ * Desde otra dirección de la tienda (0.84.0, §4.3) solo se leen los ajustes, que ahí dicen cómo va la pregunta (`igr_address`):
+ * una copia de prueba no puede tocar el avance de la importación, borrar datos de una persona ni gastar el saldo de un cliente.
  */
 final class VerifySiteSignature
 {
@@ -22,6 +26,7 @@ final class VerifySiteSignature
         private readonly SiteResolver $sites,
         private readonly CurrentWorkspace $current,
         private readonly SiteSignatures $signatures,
+        private readonly SiteAddresses $addresses,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -36,6 +41,15 @@ final class VerifySiteSignature
         }
         if (! $site->isActive()) {
             return response()->json(['error' => 'site_disconnected'], 403);
+        }
+        $address = $this->addresses->other($site, $request->userAgent());
+        if ($address !== null) {
+            $address = $this->addresses->ask($site, $address) ?? $address;
+            if (! $request->is('v1/s/config')) {
+                return $address->isCopy() ? response()->json(['error' => 'site_copy'], 403)
+                    : response()->json(['error' => 'address_pending'], 503)->header('Retry-After', '3600');
+            }
+            $request->attributes->set('igr_address', $address);
         }
 
         $workspace = Workspace::query()->findOrFail($site->workspace_id);

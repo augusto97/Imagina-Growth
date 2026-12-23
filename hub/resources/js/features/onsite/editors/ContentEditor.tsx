@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
+import { cn } from '@/lib/cn';
 import type { FieldKey, OnsiteOptions, WaContent, WidgetContent, WidgetDesign, WidgetDraft, WidgetField, WidgetKind, WidgetStep, WidgetTheme } from '../types';
 import { Check, Field, Section } from './fields';
 import { ClaimSection, DeclineField } from './PopupExtras';
@@ -140,7 +141,7 @@ export function ThemeColors({ theme, onChange }: { theme: WidgetTheme; onChange:
                     {(id) => (
                         <div className="igr:flex igr:items-center igr:gap-2">
                             <input id={id} type="color" value={theme[k]} onChange={(e) => onChange({ [k]: e.target.value.toUpperCase() })} className="igr:h-8 igr:w-10 igr:cursor-pointer igr:rounded igr:border" />
-                            <span className="igr:font-mono igr:text-xs igr:text-muted-foreground">{theme[k]}</span>
+                            <span className="igr:font-mono igr:text-caption igr:text-muted-foreground">{theme[k]}</span>
                         </div>
                     )}
                 </Field>
@@ -170,15 +171,15 @@ function StepEditor({ step, onChange }: { step: WidgetStep; onChange: (s: Widget
 function FieldsEditor({ fields, onChange }: { fields: WidgetField[]; onChange: (f: WidgetField[]) => void }) {
     const { t } = useTranslation();
     return (
-        <fieldset className="igr:space-y-2">
-            <legend className="igr:mb-1 igr:text-[13px] igr:font-medium">{t('onsite.editor.fields.title')}</legend>
+        <fieldset className="igr:space-y-2 igr:max-sm:space-y-3">
+            <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('onsite.editor.fields.title')}</legend>
             {FIELD_KEYS.map((key) => {
                 const field = fields.find((f) => f.key === key);
                 return (
-                    <div key={key} className="igr:grid igr:grid-cols-[140px_1fr_auto] igr:items-center igr:gap-2">
-                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
-                            <input
-                                type="checkbox"
+                    // En el celular, el texto que ve la persona baja a su propio renglón y solo sale si el dato se pide.
+                    <div key={key} className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-2 igr:sm:grid-cols-[140px_minmax(0,1fr)_auto]">
+                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
+                            <Checkbox
                                 checked={field !== undefined}
                                 onChange={(e) => onChange(e.target.checked ? [...fields, { key, required: key === 'email' || key === 'phone', label: t(`onsite.fields.${key}`) }] : fields.filter((f) => f.key !== key))}
                             />
@@ -190,11 +191,11 @@ function FieldsEditor({ fields, onChange }: { fields: WidgetField[]; onChange: (
                             aria-label={t('onsite.editor.fields.label', { field: t(`onsite.fields.${key}`) })}
                             placeholder={t('onsite.editor.fields.labelPlaceholder')}
                             maxLength={80}
-                            className="igr:h-8"
+                            className={cn('igr:h-8 igr:max-sm:order-last igr:max-sm:col-span-2', field === undefined && 'igr:max-sm:hidden')}
                             onChange={(e) => onChange(fields.map((f) => (f.key === key ? { ...f, label: e.target.value } : f)))}
                         />
-                        <label className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
-                            <input type="checkbox" disabled={field === undefined} checked={field?.required ?? false} onChange={(e) => onChange(fields.map((f) => (f.key === key ? { ...f, required: e.target.checked } : f)))} />
+                        <label className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
+                            <Checkbox disabled={field === undefined} checked={field?.required ?? false} onChange={(e) => onChange(fields.map((f) => (f.key === key ? { ...f, required: e.target.checked } : f)))} />
                             {t('onsite.editor.fields.required')}
                         </label>
                     </div>

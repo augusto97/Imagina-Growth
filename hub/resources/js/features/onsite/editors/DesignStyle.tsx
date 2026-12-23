@@ -6,6 +6,7 @@ import { Callout } from '@/components/ui/callout';
 import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/features/contacts/errors';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
+import { useRadioGroup } from '@/hooks/useRadioGroup';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
@@ -25,21 +26,19 @@ export function StylePicker({ design, onChange, options, siteId }: { design: Wid
     const current = styleOf(design);
     const old = styleOldSites(options, siteId ?? null, current);
     const { theme } = design;
+    const styles = useRadioGroup({ value: current, options: STYLES, onChange });
     return (
         <div className="igr:space-y-2">
             <fieldset>
-                <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('onsite.editor.design.style')}</legend>
-                <div role="radiogroup" aria-label={t('onsite.editor.design.style')} className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-4">
+                <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('onsite.editor.design.style')}</legend>
+                <div {...styles.group} aria-label={t('onsite.editor.design.style')} className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-4">
                     {STYLES.map((style) => {
                         const shape = STYLE_SHAPES[style];
                         const on = style === current;
                         return (
                             <button
                                 key={style}
-                                type="button"
-                                role="radio"
-                                aria-checked={on}
-                                onClick={() => onChange(style)}
+                                {...styles.option(style)}
                                 className={cn(
                                     'igr:flex igr:flex-col igr:items-stretch igr:gap-1.5 igr:rounded-lg igr:border igr:p-2 igr:text-left igr:transition-colors igr:focus-visible:outline-2 igr:focus-visible:outline-primary',
                                     on ? 'igr:border-primary igr:bg-primary/5' : 'igr:hover:border-primary/40',
@@ -64,13 +63,13 @@ export function StylePicker({ design, onChange, options, siteId }: { design: Wid
                                         {t('onsite.editor.design.styleSample')}
                                     </span>
                                 </span>
-                                <span className="igr:text-[12px] igr:font-medium">{t(`onsite.editor.design.styles.${style}`)}</span>
+                                <span className="igr:text-caption igr:font-medium">{t(`onsite.editor.design.styles.${style}`)}</span>
                             </button>
                         );
                     })}
                 </div>
             </fieldset>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.editor.design.styleHelp')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('onsite.editor.design.styleHelp')}</p>
             {old ? (
                 <Callout tone="info" title={t('onsite.editor.design.styleOld.title', { version: old.plugin })} action={<PluginDownloadButton size="sm" />}>
                     <p>{t('onsite.editor.design.styleOld.body', { count: old.sites.length, sites: old.sites.map((s) => s.name).join(', ') })}</p>

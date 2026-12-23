@@ -102,7 +102,7 @@
         "whatsapp": {
             "button": "Conectar WhatsApp con un clic",
             "coexistenceHelp": "Se abre una ventana de Meta. ¿Tu número está en la app de WhatsApp Business del celular? Elige «Ingresar un nuevo número», escríbelo y confirma en la app: la sigues usando y los mensajes también llegan aquí.",
-            "hiddenNumbers": "¿Tu número no aparece en la ventana de Meta? Arriba, en «Portafolio comercial», elige el portafolio de ese número. Si sale en gris porque «posee la app», conéctalo en Ajustes → Canales → WhatsApp → «Conectar con los datos de mi cuenta».",
+            "hiddenNumbers": "¿Tu número no aparece en la ventana de Meta? Arriba, en «Portafolio comercial», elige el portafolio de ese número. Si sale en gris porque «posee la app», conéctalo en Configuración → Conexiones → WhatsApp → «Conectar con los datos de mi cuenta».",
             "linkedNoNumber": "La cuenta de WhatsApp quedó conectada, pero sin números. Para elegir uno, usa «Agregar otro número» en Conexiones → WhatsApp.",
             "notConfigured": "La conexión con un clic todavía no está disponible en esta instalación. Usa la conexión manual o pide a quien administra la plataforma que la active.",
             "cancelled": "Cerraste la ventana de Meta antes de terminar. Puedes intentarlo de nuevo cuando quieras.",
@@ -215,7 +215,6 @@
         "shortcut": {
             "title": "Conéctalo con un clic",
             "measurement": "Conecta Meta, Google, TikTok o LinkedIn sin pegar claves y elige tus cuentas.",
-            "social": "Conecta tu página con un clic desde Conexiones: eliges la página y listo, sin copiar el token.",
             "go": "Ir a Conexiones"
         },
         "destination": {
@@ -248,8 +247,6 @@
         "alerts": {
             "reconnect": "Reconectar",
             "goAi": "Ir a Ajustes → IA",
-            "askAdminAi": "Pídele a quien administra el espacio de trabajo que la revise en Ajustes → IA.",
-            "askAdmin": "Pídele a quien administra el espacio de trabajo que lo vuelva a conectar.",
             "calendar": "Google Calendar de la agenda",
             "calendarMicrosoft": "Calendario de Microsoft de la agenda",
             "title": {
@@ -281,7 +278,7 @@
                 "low_balance": "Recárgalo en tu proveedor para que tus SMS no se detengan."
             },
             "fix": "Revisar",
-            "askAdminFix": "Pídele a quien administra el espacio de trabajo que lo revise."
+            "several": "{{count}} conexiones necesitan atención"
         },
         "hub": {
             "description": "Tu web, WhatsApp, correo, redes y anuncios. Toca una tarjeta para ver su estado o conectarla.",
@@ -322,6 +319,8 @@
             "cards": {
                 "web": {
                     "name": "Tu web (WordPress)",
+                    "row": "Visitas, compras y formularios de tu WordPress, en el perfil de cada cliente.",
+                    "rowServices": "Visitas y formularios de tu WordPress, en el perfil de cada persona.",
                     "allows": "Conecta tu WordPress o WooCommerce con el plugin: visitas, compras, formularios y lo que pasa en tu web, en el perfil de cada cliente.",
                     "bullets": [
                         "Sabe quién visita tu web, qué mira y qué formulario llena.",
@@ -332,6 +331,7 @@
                 },
                 "capture": {
                     "name": "Página de captura y QR",
+                    "row": "Una página con tu formulario y un QR para tu local, sin WordPress.",
                     "allows": "¿No tienes WordPress o una buena web? Una página con tu formulario y un QR para imprimir en tu local.",
                     "bullets": [
                         "Una página propia con tu logo, un formulario corto y las casillas de consentimiento.",
@@ -341,6 +341,7 @@
                 },
                 "shipping": {
                     "name": "Envíos",
+                    "row": "Avisos por WhatsApp cuando el pedido sale, llega o tiene una novedad.",
                     "allows": "Avisa a tus clientes por WhatsApp cuando su pedido sale, va en reparto, llega o tiene una novedad, con la guía que pones en tu tienda.",
                     "bullets": [
                         "Un mensaje en cada paso del envío, con el enlace para seguirlo.",
@@ -351,6 +352,7 @@
                 },
                 "payments": {
                     "name": "Mercado Pago y Wompi",
+                    "row": "Enlaces de pago desde el chat, con aviso cuando la persona paga.",
                     "allows": "Manda un enlace de pago o de anticipo desde el chat o el lead. Cuando la persona paga, te avisa y lo cuenta como venta del chat.",
                     "bullets": [
                         "«Cobrar» en el chat: concepto, monto y cuánto dura el enlace.",
@@ -361,6 +363,7 @@
                 },
                 "whatsapp": {
                     "name": "WhatsApp",
+                    "row": "Tu número oficial: la bandeja, los mensajes automáticos y las campañas.",
                     "allows": "Tu número oficial de WhatsApp Business: mensajes automáticos, campañas y la bandeja, con un clic desde tu cuenta de Meta.",
                     "bullets": [
                         "Se conecta con un clic: entras a tu cuenta de Meta y eliges el número.",
@@ -371,6 +374,7 @@
                 },
                 "messenger": {
                     "name": "Messenger",
+                    "row": "Los mensajes de tu página de Facebook, en la bandeja.",
                     "allows": "Los mensajes de tu página de Facebook llegan a la bandeja, junto con WhatsApp.",
                     "bullets": [
                         "Responde Messenger desde la bandeja, con tu equipo y el agente con IA.",
@@ -380,6 +384,7 @@
                 },
                 "instagram": {
                     "name": "Instagram",
+                    "row": "Mensajes directos, respuestas a historias y menciones, en la bandeja.",
                     "allows": "Los mensajes directos, las respuestas a historias y las menciones de tu Instagram profesional, en la bandeja.",
                     "bullets": [
                         "Responde los mensajes directos y las respuestas a tus historias desde la bandeja.",
@@ -389,6 +394,7 @@
                 },
                 "email": {
                     "name": "Correo",
+                    "row": "Tus correos salen desde tu dominio y no llegan a spam.",
                     "allows": "Tus correos salen desde tu dominio (hola@tunegocio.com) y llegan a la bandeja de entrada, no a spam.",
                     "bullets": [
                         "Con tu dominio verificado (DKIM, SPF y DMARC) tus correos llegan a la bandeja de entrada.",
@@ -398,6 +404,7 @@
                 },
                 "sms": {
                     "name": "SMS (opcional)",
+                    "row": "De respaldo, con tu cuenta de Twilio, Infobip o BulkGate.",
                     "allows": "Para respaldo, códigos o clientes que lo prefieren, con tu cuenta de Twilio, Infobip o BulkGate.",
                     "bullets": [
                         "Útil como respaldo o para quien no usa WhatsApp.",
@@ -406,6 +413,8 @@
                 },
                 "meta": {
                     "name": "Meta (Facebook e Instagram)",
+                    "tile": "Anuncios de Meta",
+                    "row": "Envía tus ventas a tus anuncios y sincroniza audiencias.",
                     "allows": "Envía tus ventas y contactos a tus anuncios de Facebook e Instagram y sincroniza audiencias.",
                     "bullets": [
                         "Las ventas y los contactos llegan a Meta desde el servidor, sin depender del navegador.",
@@ -415,6 +424,7 @@
                 },
                 "google": {
                     "name": "Google (Ads y Analytics)",
+                    "row": "Envía tus ventas a Google Ads y Analytics, y trae el gasto.",
                     "allows": "Envía tus ventas y contactos a Google Ads y Analytics, sincroniza audiencias y trae el gasto.",
                     "bullets": [
                         "Conversiones completas en Google Ads (también las de contactos que se vuelven clientes).",
@@ -424,6 +434,7 @@
                 },
                 "tiktok": {
                     "name": "TikTok",
+                    "row": "Envía tus ventas a TikTok y sincroniza audiencias.",
                     "allows": "Envía tus ventas y contactos a TikTok para que tus anuncios rindan más, y sincroniza audiencias.",
                     "bullets": [
                         "Las ventas y los contactos llegan a TikTok desde el servidor.",
@@ -432,16 +443,18 @@
                     ]
                 },
                 "calendar": {
-                    "name": "Google Calendar",
-                    "allows": "Cada persona de tu equipo conecta su calendario: la agenda no ofrece horas en las que ya tiene algo.",
+                    "name": "Google Calendar y Outlook",
+                    "row": "La agenda no ofrece horas en las que la persona ya tiene algo.",
+                    "allows": "Cada persona de tu equipo conecta su calendario de Google o de Outlook: la agenda no ofrece horas en las que ya tiene algo.",
                     "bullets": [
                         "La agenda solo ofrece las horas libres de cada persona.",
-                        "Cada cita nueva aparece en su calendario de Google.",
+                        "Cada cita nueva aparece en su calendario.",
                         "Cada persona conecta el suyo; nadie ve el calendario de otro."
                     ]
                 },
                 "linkedin": {
                     "name": "LinkedIn",
+                    "row": "Leads de tus formularios, ventas a LinkedIn Ads y comentarios de tu página.",
                     "allows": "Recibe los leads de tus formularios de LinkedIn, envía tus ventas y leads a LinkedIn Ads y responde los comentarios de tu página.",
                     "bullets": [
                         "Los leads de tus formularios de LinkedIn llegan solos, con su campaña y su permiso.",
@@ -468,7 +481,7 @@
                 "webPending": "Conexión sin terminar",
                 "webDisconnected": "Desconectada (tus datos siguen)",
                 "webNoData": "No está enviando datos",
-                "webLagging": "Con atraso en los datos",
+                "webLagging": "Hay algo por revisar",
                 "captureAlways": "Para negocios sin WordPress",
                 "emailDomain": "Enviando desde tu dominio",
                 "emailSmtp": "Enviando por tu servidor",
@@ -676,6 +689,7 @@
                 "why": {
                     "whatsapp": "Para que el agente atienda y el equipo responda desde la plataforma.",
                     "web": "Para saber quién te compra y qué mira en tu tienda.",
+                    "webServices": "Para saber quién visita tu web y qué formulario llena.",
                     "email": "Para enviar los correos de tus automatizaciones y campañas.",
                     "meta": "Para medir lo que vendieron tus anuncios y armar audiencias."
                 },
@@ -691,8 +705,7 @@
                 "connected_other": "{{count}} conectados: {{names}}.",
                 "connect": "Ver productos",
                 "manage": "Administrar"
-            },
-            "essential": "Esencial"
+            }
         },
         "detail": {
             "redirect_uri_mismatch": "La dirección de vuelta no está registrada en la app de Google: quien administra la plataforma la agrega en Google Cloud (Google Auth Platform → Clientes → el cliente OAuth → URI de redireccionamiento autorizados).",
@@ -788,6 +801,16 @@
             "settings": "Abrir los ajustes de {{provider}}",
             "invalidTitle": "No se conectó la cuenta",
             "invalid": "El enlace venció, ya se usó o lo abriste con otra sesión. Abre abajo la conexión que querías y empieza de nuevo desde su botón, en este mismo navegador."
+        },
+        "askWho": {
+            "nobody": "quien administra el negocio",
+            "readOnly": "Aquí ves cómo va cada conexión. Para conectar o cambiar algo, pídeselo a {{who}}.",
+            "channel": "Pídele a {{who}} que conecte un canal.",
+            "site": "Pídele a {{who}} que conecte la web.",
+            "again": "Pídele a {{who}} que lo vuelva a conectar.",
+            "review": "Pídele a {{who}} que lo revise.",
+            "ai": "Pídele a {{who}} que la revise en Ajustes → IA.",
+            "connect": "Pídele a {{who}} que lo conecte."
         }
     },
     "shipping": {

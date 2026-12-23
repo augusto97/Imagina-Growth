@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { StoreOnly } from '@/components/StoreOnly';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAudience } from '@/features/onsite/audience';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { AffiliatesTab } from './AffiliatesTab';
 import { useReferrals } from './api';
@@ -16,6 +18,18 @@ const TABS = ['resumen', 'referidos', 'afiliados', 'comisiones', 'programa'] as 
 type Tab = (typeof TABS)[number];
 
 export function ReferralsPage() {
+    const { t } = useTranslation();
+    const { store } = useAudience();
+    if (store) return <Referrals />;
+    return (
+        <>
+            <PageHeader title={t('referrals.title')} description={t('referrals.description')} />
+            <StoreOnly />
+        </>
+    );
+}
+
+function Referrals() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [params, setParams] = useSearchParams();

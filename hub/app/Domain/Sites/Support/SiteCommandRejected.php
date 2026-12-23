@@ -17,4 +17,10 @@ final class SiteCommandRejected extends RuntimeException
     {
         parent::__construct($message);
     }
+
+    /** ¿La tienda dijo que no, con su motivo? Un error suyo (5xx) o una respuesta de otro (un cortafuegos) puede cambiar en un rato. */
+    public function isFinal(): bool
+    {
+        return $this->errorCode !== null && $this->httpStatus < 500;
+    }
 }

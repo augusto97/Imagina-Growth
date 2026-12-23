@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -106,13 +106,13 @@ describe('ConnectPage', () => {
         expect(screen.getByText('Mismo nombre')).toBeInTheDocument();
 
         await user.click(screen.getByRole('radio', { name: /Café del Eje/ }));
-        expect(screen.getByRole('button', { name: /Conectar/ })).toBeEnabled();
+        await waitFor(() => expect(screen.getByRole('button', { name: /Conectar/ })).toBeEnabled());
         expect(screen.getByText('Volverás a cafedeleje.co para terminar')).toBeInTheDocument();
     });
 
-    it('con un solo negocio queda elegido', () => {
+    it('con un solo negocio queda elegido', async () => {
         renderPage(me([ws('ws_b', 'Café del Eje')]));
         expect(screen.getByRole('radio', { name: /Café del Eje/ })).toBeChecked();
-        expect(screen.getByRole('button', { name: /Conectar/ })).toBeEnabled();
+        await waitFor(() => expect(screen.getByRole('button', { name: /Conectar/ })).toBeEnabled());
     });
 });

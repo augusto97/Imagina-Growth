@@ -63,7 +63,7 @@ export function StoreCouponDialog({ affiliate, onClose }: { affiliate: Affiliate
                     <div className="igr:space-y-1.5">
                         <Label htmlFor="sc-uses">{t('referrals.storeCoupon.uses')}</Label>
                         <Input id="sc-uses" inputMode="numeric" value={uses} onChange={(e) => setUses(e.target.value.replace(/\D/g, ''))} />
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('referrals.storeCoupon.usesHelp', { max })}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('referrals.storeCoupon.usesHelp', { max })}</p>
                         <FieldError message={errors.usage_limit ?? (badUses ? t('referrals.storeCoupon.usesRange', { max }) : undefined)} />
                     </div>
                     <div className="igr:space-y-1.5">

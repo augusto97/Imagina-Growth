@@ -33,9 +33,9 @@
             "step": {
                 "basics": "Cómo se gana",
                 "extras": "Puntos extra",
-                "reward": "Primera recompensa",
-                "tiers": "Niveles VIP",
-                "review": "Revisar y activar"
+                "reward": "Recompensa",
+                "tiers": "Niveles",
+                "review": "Revisar"
             },
             "title": {
                 "basics": "Ponle nombre a tus puntos y define cuánto da cada compra",
@@ -80,7 +80,13 @@
             },
             "examples": "Así suma una compra",
             "purchaseOf": "Compra de {{amount}}",
-            "extraOn": "Se dan una vez por cliente.",
+            "extraOn": {
+                "signup": "Una sola vez por cliente.",
+                "birthday": "Una vez al año, a quien ya compró.",
+                "review": "Por cada reseña que publiques.",
+                "review_media": "Se suman a los de la reseña, cada vez.",
+                "profile": "Una sola vez por cliente."
+            },
             "extraOff": "Apagado (0).",
             "kindHelp": {
                 "coupon_fixed": "Un cupón por un monto, para la próxima compra.",
@@ -162,7 +168,6 @@
             },
             "days": "días",
             "months": "meses",
-            "save": "Guardar reglas",
             "saved": "Reglas guardadas.",
             "errors": {
                 "currencyName": "Escribe un nombre de al menos 2 letras.",
@@ -170,9 +175,7 @@
                 "campaign": "La campaña necesita fechas y debe terminar después de empezar.",
                 "inStoreMax": "Indica el valor máximo por compra."
             },
-            "fixedTitle": "Puntos por otras acciones",
-            "unsaved": "Tienes cambios sin guardar.",
-            "discard": "Descartar"
+            "fixedTitle": "Puntos por otras acciones"
         },
         "tiers": {
             "title": "Niveles VIP",
@@ -221,7 +224,6 @@
             "errors": "Revisa los niveles marcados: cada uno necesita nombre, un umbral mayor que el anterior y un rol en minúsculas sin espacios.",
             "roleHelp": "El rol (opcional) se le pone al cliente en WooCommerce al subir de nivel, para precios VIP con tu plugin de precios por rol. El rol del nivel anterior se le quita, también si se queda sin nivel.",
             "add": "Agregar nivel",
-            "save": "Guardar niveles",
             "saved": "Niveles guardados. Los clientes se reubican en unos minutos.",
             "membersShare_one": "{{n}} cliente · {{pct}} del total",
             "membersShare_other": "{{n}} clientes · {{pct}} del total",

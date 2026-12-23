@@ -2,6 +2,7 @@ import { CheckCheck, ChevronLeft, ChevronRight, CircleCheck, Download, HandCoins
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -15,6 +16,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatMoney, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { payoutsCsvUrl, useAffiliates, useConversions, useDecideConversion, useMarkPaid, usePayouts } from './api';
 import { ApproveHeldButton } from './ApproveHeldButton';
@@ -63,21 +65,20 @@ export function ConversionsTab() {
                 </StatGrid>
             ) : (
                 <StatGrid>
-                    <StatCard label={t('referrals.affiliates.toApprove')} value={money(totals.pending)} icon={Hourglass} tone="amber" help={t('referrals.affiliates.kpi.toApproveHelp')} hint={t('referrals.affiliates.kpi.toApproveHint')} />
-                    <StatCard label={t('referrals.affiliates.toPay')} value={money(totals.approved)} icon={Wallet} tone="violet" help={t('referrals.affiliates.kpi.toPayHelp')} hint={t('referrals.conversions.toPayHint')} />
-                    <StatCard label={t('referrals.conversions.paidTotal')} value={money(totals.paid)} icon={CircleCheck} tone="emerald" hint={t('referrals.conversions.paidHint')} />
+                    <StatCard label={t('referrals.affiliates.toApprove')} value={money(totals.pending)} icon={Hourglass} help={t('referrals.affiliates.kpi.toApproveHelp')} hint={t('referrals.affiliates.kpi.toApproveHint')} />
+                    <StatCard label={t('referrals.affiliates.toPay')} value={money(totals.approved)} icon={Wallet} help={t('referrals.affiliates.kpi.toPayHelp')} hint={t('referrals.conversions.toPayHint')} />
+                    <StatCard label={t('referrals.conversions.paidTotal')} value={money(totals.paid)} icon={CircleCheck} hint={t('referrals.conversions.paidHint')} />
                     <StatCard
                         label={t('referrals.affiliates.revenue')}
                         value={money(totals.revenue)}
                         icon={ShoppingBag}
-                        tone="sky"
                         hint={t('referrals.affiliates.kpi.orders', { count: totals.orders, n: formatNumber(totals.orders, workspace.locale) })}
                     />
                 </StatGrid>
             )}
             {canPay ? <Payouts /> : null}
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                <h2 className="igr:flex igr:items-center igr:gap-1.5 igr:text-[15px] igr:font-semibold">
+                <h2 className="igr:flex igr:items-center igr:gap-1.5 igr:text-heading igr:font-semibold">
                     <HandCoins className="igr:size-4 igr:text-muted-foreground" aria-hidden />
                     {t('referrals.conversions.title')}
                 </h2>
@@ -92,7 +93,7 @@ export function ConversionsTab() {
                     ))}
                     {held > 0 || heldOnly ? (
                         <Chip pressed={heldOnly} onClick={() => pick('', true)} count={formatNumber(held, workspace.locale)}>
-                            <Hourglass className="igr:size-3.5 igr:text-warning" aria-hidden />
+                            <Hourglass className="igr:size-3.5 igr:text-warning-icon" aria-hidden />
                             {t('referrals.held.filter')}
                         </Chip>
                     ) : null}
@@ -103,9 +104,10 @@ export function ConversionsTab() {
                     {t('referrals.held.conversionsHelp')}
                 </Callout>
             ) : null}
+            <StaleLine query={conversions} />
             {conversions.isPending ? (
                 <Skeleton className="igr:h-64 igr:rounded-xl" />
-            ) : conversions.isError ? (
+            ) : blockedByError(conversions) ? (
                 <ErrorState error={conversions.error} onRetry={() => void conversions.refetch()} />
             ) : conversions.data.data.length === 0 ? (
                 <EmptyState icon={Receipt} title={heldOnly ? t('referrals.held.empty') : status === '' ? t('referrals.conversions.emptyTitle') : t('referrals.conversions.emptyStatus')} description={status === '' && !heldOnly ? t('referrals.conversions.emptyDescription') : undefined} />
@@ -115,7 +117,7 @@ export function ConversionsTab() {
                 </Card>
             )}
             {conversions.data && conversions.data.meta.last_page > 1 ? (
-                <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-xs igr:text-muted-foreground">
+                <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-caption igr:text-muted-foreground">
                     {t('referrals.list.page', { page: conversions.data.meta.page, last: conversions.data.meta.last_page })}
                     <Button size="icon" variant="outline" aria-label={t('referrals.list.prev')} disabled={page <= 1} onClick={() => setPage(page - 1)}>
                         <ChevronLeft />
@@ -168,7 +170,7 @@ function Payouts() {
                 {payouts.isPending ? (
                     <Skeleton className="igr:h-20" />
                 ) : rows.length === 0 ? (
-                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('referrals.payouts.empty')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('referrals.payouts.empty')}</p>
                 ) : (
                     <Table>
                         <THead>
@@ -188,11 +190,11 @@ function Payouts() {
                                             <Avatar name={r.name} seed={r.affiliate_id} size="sm" />
                                             <span className="igr:min-w-0">
                                                 <span className="igr:block igr:font-medium">{r.name}</span>
-                                                <span className="igr:text-xs igr:text-muted-foreground">{r.email ?? '—'}</span>
+                                                <span className="igr:text-caption igr:text-muted-foreground">{r.email ?? '—'}</span>
                                             </span>
                                         </span>
                                     </TD>
-                                    <TD className="igr:max-w-64 igr:text-xs igr:whitespace-pre-wrap">{r.payout_info ?? <span className="igr:text-muted-foreground">{t('referrals.payouts.noPayoutInfo')}</span>}</TD>
+                                    <TD className="igr:max-w-64 igr:text-caption igr:whitespace-pre-wrap">{r.payout_info ?? <span className="igr:text-muted-foreground">{t('referrals.payouts.noPayoutInfo')}</span>}</TD>
                                     <TD className="igr:text-right igr:tabular-nums">{r.orders}</TD>
                                     <TD className="igr:text-right igr:font-medium igr:tabular-nums">{money(r.commission)}</TD>
                                     <TD className="igr:text-right">
@@ -203,7 +205,7 @@ function Payouts() {
                                 </TR>
                             ))}
                             <TR>
-                                <TD colSpan={3} className="igr:text-right igr:text-xs igr:text-muted-foreground">
+                                <TD colSpan={3} className="igr:text-right igr:text-caption igr:text-muted-foreground">
                                     {t('referrals.payouts.total')}
                                 </TD>
                                 <TD className="igr:text-right igr:font-semibold igr:tabular-nums">{money(String(total))}</TD>

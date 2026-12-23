@@ -2,6 +2,7 @@ import { Search, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/avatar';
 import { Card } from '@/components/ui/card';
@@ -14,6 +15,7 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate, formatMoney, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useLoyaltyMembers } from './api';
 import type { LoyaltyOverview } from './types';
 import { TierMedal } from './visuals';
@@ -53,7 +55,7 @@ export function MembersTab({ data }: { data: LoyaltyOverview }) {
                                 setPage(1);
                             }}
                         >
-                            <TierMedal index={i} count={tiers.length} size="sm" className="igr:-ml-1.5 igr:size-5 igr:ring-0 [&_svg]:igr:size-3" />
+                            <TierMedal index={i} count={tiers.length} size="sm" className="igr:-ml-1.5 igr:size-5 igr:ring-0 igr:[&_svg]:size-3" />
                             {x.name}
                         </Chip>
                     ))}
@@ -62,7 +64,7 @@ export function MembersTab({ data }: { data: LoyaltyOverview }) {
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                 {/* Una sola fila desde la tableta (0.59.0): la búsqueda crece y los filtros toman su ancho. */}
                 <div className="igr:relative igr:w-full igr:sm:w-80">
-                    <Search className="igr:absolute igr:top-2 igr:left-2.5 igr:size-4 igr:text-muted-foreground" />
+                    <Search className="igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" />
                     <Input
                         aria-label={t('loyalty.members.search')}
                         placeholder={t('loyalty.members.search')}
@@ -90,7 +92,8 @@ export function MembersTab({ data }: { data: LoyaltyOverview }) {
                     ))}
                 </Select>
             </div>
-            {members.isError ? (
+            <StaleLine query={members} />
+            {blockedByError(members) ? (
                 <ErrorState error={members.error} onRetry={() => void members.refetch()} />
             ) : members.isPending ? (
                 <Card className="igr:divide-y igr:overflow-hidden" aria-busy>
@@ -131,14 +134,14 @@ export function MembersTab({ data }: { data: LoyaltyOverview }) {
                                                 <Link to={`/w/${workspace.id}/contactos/${m.id}?tab=fidelizacion`} className="igr:block igr:truncate igr:font-medium igr:hover:underline">
                                                     {m.name !== '' ? m.name : t('loyalty.members.noName')}
                                                 </Link>
-                                                {m.email ? <p className="igr:truncate igr:text-xs igr:text-muted-foreground">{m.email}</p> : null}
+                                                {m.email ? <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{m.email}</p> : null}
                                             </div>
                                         </div>
                                     </TD>
                                     <TD>
                                         {m.tier ? (
-                                            <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:whitespace-nowrap igr:text-[13px]">
-                                                <TierMedal index={Math.max(0, tierIndex.get(m.tier.id) ?? 0)} count={tiers.length} size="sm" className="igr:size-5 igr:ring-0 [&_svg]:igr:size-3" />
+                                            <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:whitespace-nowrap igr:text-support">
+                                                <TierMedal index={Math.max(0, tierIndex.get(m.tier.id) ?? 0)} count={tiers.length} size="sm" className="igr:size-5 igr:ring-0 igr:[&_svg]:size-3" />
                                                 {m.tier.name}
                                             </span>
                                         ) : (
@@ -147,7 +150,7 @@ export function MembersTab({ data }: { data: LoyaltyOverview }) {
                                     </TD>
                                     <TD className="igr:text-right igr:font-medium igr:tabular-nums">{formatNumber(m.points, workspace.locale)}</TD>
                                     <TD className="igr:text-right igr:tabular-nums">{formatMoney(m.wallet, data.currency, workspace.locale)}</TD>
-                                    <TD className="igr:text-xs igr:text-muted-foreground">
+                                    <TD className="igr:text-caption igr:text-muted-foreground">
                                         {m.points_expiring > 0 && m.points_expiring_at
                                             ? t('loyalty.members.expiringOn', { points: formatNumber(m.points_expiring, workspace.locale), date: formatDate(m.points_expiring_at, workspace.locale) })
                                             : '—'}
@@ -160,7 +163,7 @@ export function MembersTab({ data }: { data: LoyaltyOverview }) {
                 </Card>
             )}
             {members.data && members.data.meta.total > 0 ? (
-                <div className="igr:flex igr:items-center igr:justify-between igr:text-xs igr:text-muted-foreground">
+                <div className="igr:flex igr:items-center igr:justify-between igr:text-caption igr:text-muted-foreground">
                     <span>{t('loyalty.members.total', { count: members.data.meta.total, n: formatNumber(members.data.meta.total, workspace.locale) })}</span>
                     <div className={cn('igr:flex igr:gap-2', members.data.meta.last_page <= 1 && 'igr:hidden')}>
                         <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>

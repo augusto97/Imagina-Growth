@@ -2,6 +2,7 @@ import { ArrowUpRight, Eye, QrCode, Send, Target, UserPlus } from 'lucide-react'
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -13,6 +14,7 @@ import { TrendChart } from '@/features/analytics/components/charts';
 import { useFormatters } from '@/features/analytics/format';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useLandingStats, useLandingSubmissions } from './api';
 import { conversion } from './model';
 import { ConsentBadges, PeriodControl, type Period } from './shared';
@@ -37,7 +39,8 @@ export function LandingResults({ page }: { page: LandingPageDetail }) {
                 <p className="igr:text-support igr:text-muted-foreground">{t('capture.results.intro')}</p>
                 <PeriodControl value={period} onChange={setPeriod} />
             </div>
-            {stats.isError ? (
+            <StaleLine query={stats} />
+            {blockedByError(stats) ? (
                 <ErrorState error={stats.error} onRetry={() => void stats.refetch()} />
             ) : (
                 <>
@@ -49,21 +52,18 @@ export function LandingResults({ page }: { page: LandingPageDetail }) {
                                     value={fmt.number(stats.data.totals.views)}
                                     hint={t('capture.results.visitors', { count: stats.data.totals.visitors, formatted: fmt.number(stats.data.totals.visitors) })}
                                     icon={Eye}
-                                    tone="sky"
                                 />
                                 <StatCard
                                     label={t('capture.results.submissions')}
                                     value={fmt.number(stats.data.totals.submissions)}
                                     hint={t('capture.results.newContacts', { count: stats.data.totals.new_contacts, formatted: fmt.number(stats.data.totals.new_contacts) })}
                                     icon={Send}
-                                    tone="emerald"
                                 />
                                 <StatCard
                                     label={t('capture.results.conversion')}
                                     value={rate(stats.data.totals.submissions, stats.data.totals.views)}
                                     help={t('capture.results.conversionHelp')}
                                     icon={ArrowUpRight}
-                                    tone="violet"
                                 />
                                 <StatCard
                                     label={leadsModule ? t('capture.results.leads') : t('capture.results.withConsent')}
@@ -75,7 +75,6 @@ export function LandingResults({ page }: { page: LandingPageDetail }) {
                                     }
                                     help={leadsModule ? t('capture.results.leadsHelp') : t('capture.results.withConsentHelp')}
                                     icon={leadsModule ? Target : UserPlus}
-                                    tone="rose"
                                 />
                             </>
                         ) : (
@@ -135,7 +134,8 @@ function Submissions({ page }: { page: LandingPageDetail }) {
                 <CardTitle>{t('capture.submissions.title')}</CardTitle>
                 <CardDescription>{t('capture.submissions.help')}</CardDescription>
             </CardHeader>
-            {list.isError ? (
+            <StaleLine query={list} className="igr:m-3" />
+            {blockedByError(list) ? (
                 <CardContent>
                     <ErrorState error={list.error} onRetry={() => void list.refetch()} />
                 </CardContent>

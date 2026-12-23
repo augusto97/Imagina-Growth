@@ -14,6 +14,7 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Queries\MemberStatus;
+use App\Domain\Loyalty\Queries\MyCoupons;
 use App\Domain\Loyalty\Support\MemberHistory;
 use App\Domain\Loyalty\Support\MoneyText;
 use App\Domain\Loyalty\Support\PointsName;
@@ -35,10 +36,11 @@ use Throwable;
  * «Mis recompensas» y el programa en la tienda (api-connector.md §8.3, M13):
  *
  * - `GET /p/{key}/me?token=`: puntos, nivel, saldo, recompensas (con `label` y
- *   `min_order` desde la 0.56.0), los últimos movimientos (`history`), las formas
- *   de ganar (`ways_to_earn`, 0.30.0) y las secciones de otros módulos (MeSection). Privado y **solo con un igrUser.token
+ *   `min_order` desde la 0.56.0), sus cupones sin usar (`coupons`, 0.84.0), los últimos
+ *   movimientos (`history`), las formas de ganar (`ways_to_earn`, 0.30.0) y las secciones de otros módulos (MeSection). Privado y **solo con un igrUser.token
  *   válido**; si no, 401 sin ningún dato.
- * - `POST /p/{key}/me/redeem` `{token, reward_id}`: canje por cupón o saldo.
+ * - `POST /p/{key}/me/redeem` `{token, reward_id}`: canje por cupón o saldo; con el cupón de esa recompensa sin usar, ese
+ *   mismo (`again`), y si la tienda tarda, `pending` (0.84.0).
  * - `GET /p/{key}/points?product_id=&price=&cart_total=`: «Gana N puntos», con
  *   la regla base (sin el multiplicador del nivel). Público, en caché 5 min.
  * - `GET /p/{key}/program`: la página explicativa del programa. Pública, 5 min.
@@ -85,6 +87,8 @@ final class MeController
                 ] : null,
                 'wallet' => ['balance' => Decimal::of($balances['wallet']), 'currency' => $workspace->currency],
                 'rewards' => $active ? $this->rewards($program, $site, $workspace, $balances['points']) : [],
+                // 0.84.0: los que tiene sin usar en esta tienda y los que están en camino, aunque el programa esté en pausa.
+                'coupons' => $contact !== null ? MyCoupons::for($workspace, $site, $contact) : [],
                 // W6: los últimos movimientos y las formas de ganar, para «Mis recompensas» completo.
                 'history' => $contact !== null ? MemberHistory::for($contact->id, $site->timezone ?: ($workspace->timezone ?: 'America/Bogota')) : [],
                 'ways_to_earn' => $active ? ProgramExplainer::earn($program, $workspace) : [],
@@ -135,8 +139,11 @@ final class MeController
             } catch (RuntimeException $e) {
                 return $this->sites->error($request, $site, 422, 'not_redeemed', $e->getMessage());
             }
-            $out = ['ok' => true, 'balance' => $result['balance']];
-            if ($result['coupon'] !== null) {
+            $out = ['ok' => true, 'balance' => $result['balance'], 'again' => $result['again']];
+            if ($result['coupon'] !== null && $result['coupon']->status !== 'active') {
+                $out['pending'] = ['coupon' => $result['coupon']->publicId()];
+                $out['message'] = __('Estamos creando tu cupón. En unos minutos lo ves en «Tus cupones». Si no se puede, tus puntos vuelven solos.');
+            } elseif ($result['coupon'] !== null) {
                 $out['coupon'] = [
                     'code' => $result['coupon']->code,
                     'description' => $reward->name,

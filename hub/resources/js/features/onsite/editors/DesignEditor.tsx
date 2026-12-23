@@ -178,7 +178,7 @@ function LookChoice<T extends string>({ label, value, values, prefix, onChange }
     const { t } = useTranslation();
     return (
         <div className="igr:space-y-1.5">
-            <p className="igr:text-[13px] igr:font-medium">{label}</p>
+            <p className="igr:text-support igr:font-medium">{label}</p>
             <SegmentedControl size="sm" label={label} value={value} onChange={onChange} options={values.map((v) => ({ value: v, label: t(['onsite.design', prefix, v].join('.')) }))} className="igr:w-full" />
         </div>
     );
