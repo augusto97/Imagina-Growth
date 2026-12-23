@@ -1,7 +1,7 @@
 {
     "chargeList": {
         "title": "Cobros",
-        "description": "Todos los enlaces de pago: los que faltan, los que ya pagaron y los que hay que revisar.",
+        "description": "Lo que falta por cobrar, lo que ya te pagaron y lo que hay que revisar.",
         "forbiddenTitle": "Tu rol no ve los cobros",
         "forbidden": "Pídele a quien administra la cuenta que te deje usar la bandeja.",
         "search": "Buscar por persona, por lo que cobraste o por valor",

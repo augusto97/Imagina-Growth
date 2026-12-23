@@ -65,6 +65,8 @@
             "paid": "Pagó {{amount}} el {{when}}",
             "paidWith": "Pagó {{amount}} con {{method}} el {{when}}",
             "here": "Pagado en el negocio",
+            "hereWith": "Con {{method}} el {{when}}",
+            "hereOn": "El {{when}}",
             "cancel": "Anular",
             "cancelled": "Enlace anulado",
             "paidMeanwhile": "Lo acaban de pagar: no se anuló",
@@ -73,6 +75,31 @@
             "cancelHolds": "Ya no se podrá pagar «{{concept}}» con este enlace y la hora que tenía apartada queda libre.",
             "until": "Vence el {{when}}",
             "all": "Ver todos los cobros"
+        },
+        "record": {
+            "open": "Anotar un pago",
+            "title": "Anotar un pago",
+            "amount": "Cuánto pagó ({{currency}})",
+            "amountNeeded": "Escribe cuánto pagó.",
+            "method": "Con qué pagó",
+            "methods": {
+                "cash": "Efectivo",
+                "transfer": "Transferencia",
+                "card_reader": "Datáfono",
+                "other": "Otro"
+            },
+            "note": "Nota para tu equipo (opcional)",
+            "notePlaceholder": "Número de la transferencia, quién recibió…",
+            "submit": "Anotar el pago",
+            "done": "Pago anotado",
+            "noted": "Nota: {{note}}"
+        },
+        "undo": {
+            "open": "Deshacer",
+            "title": "¿Deshacer el pago de {{amount}}?",
+            "help": "Úsalo si lo anotaste por error: deja de contar en tus ventas. Si con ese pago se ganó el lead, vuelve a la etapa en la que estaba.",
+            "confirm": "Deshacer el pago",
+            "done": "El pago quedó deshecho"
         },
         "sheet": {
             "accounts": "Tus cuentas",

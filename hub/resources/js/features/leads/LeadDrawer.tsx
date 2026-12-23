@@ -1,4 +1,4 @@
-import { CalendarPlus, CircleCheck, CircleX, CreditCard, Send, UserRound } from 'lucide-react';
+import { Banknote, CalendarPlus, CircleCheck, CircleX, CreditCard, Send, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -42,6 +42,7 @@ import { QualificationCard } from './QualificationCard';
 import { TasksCard } from './TasksCard';
 import { TemperatureTag } from './TemperatureTag';
 import { NotLeadItems } from './NotLeadMenu';
+import { PaidSoFar } from './PaidSoFar';
 import type { Activity, LeadDetail, ScoreReason, Stage } from './types';
 import { useStageMove } from './useStageMove';
 
@@ -105,10 +106,15 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
     const open = lead.won_at === null && lead.lost_at === null;
+    // Lo que pagó por fuera se anota aquí (0.85.0), salvo si lo ganó un pedido: esa venta y sus pagos están en la tienda.
+    const pays = lead.won_order !== true && lead.charges !== null && lead.charges !== undefined;
     const won = stages.find((s) => s.kind === 'won');
     const lost = stages.find((s) => s.kind === 'lost');
     const ads = [lead.source.has_gclid ? 'Google' : null, lead.source.has_fbclid ? 'Meta' : null].filter(Boolean).join(', ');
     const form = lead.source.form_name ?? null;
+    // Solo se dice «Enviado» si salió para algún anuncio (0.85.0): sin ninguno conectado, la historia dice que no se avisó.
+    const told = lead.activities.find((a) => a.kind === 'conversion' && a.data.kind !== 'qualified');
+    const adsTold = lead.offline_conversion_at !== null && (told === undefined || told.data.status === 'queued') ? lead.offline_conversion_at : null;
     // Lo que se sabe de su llegada; lo que no se sabe no deja un renglón con una raya.
     const source = facts([
         { label: t('leads.drawer.channel'), value: lead.channel ? t(`leads.channels.${lead.channel}`, { defaultValue: lead.channel_label ?? lead.channel }) : null },
@@ -121,7 +127,7 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
         { label: t('leads.drawer.adClick'), value: ads },
         {
             label: t('leads.drawer.offline'),
-            value: lead.offline_conversion_at ? t('leads.drawer.offlineSent', { at: formatDateTime(lead.offline_conversion_at, workspace.locale, workspace.timezone) }) : ads !== '' && open ? t('leads.drawer.offlinePending') : null,
+            value: adsTold !== null ? t('leads.drawer.offlineSent', { at: formatDateTime(adsTold, workspace.locale, workspace.timezone) }) : ads !== '' && open ? t('leads.drawer.offlinePending') : null,
         },
     ]);
     const bookings = (workspace.modules ?? null) === null || (workspace.modules ?? []).includes('bookings');
@@ -184,19 +190,27 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                                 </Link>
                             </Button>
                         ) : null}
-                        {open ? (
-                            // «No continuó» y «No es un lead» en «Más»: las acciones caben en una línea (0.59.0).
+                        {open || pays ? (
+                            // «Anotar un pago», «No continuó» y «No es un lead» en «Más»: las acciones caben en una línea (0.59.0).
                             <MoreMenu label={t('leads.more')} align="start" size="sm">
-                                {lost ? (
+                                {pays ? (
+                                    <DropdownMenuItem onSelect={() => stageMove.pay(lead)}>
+                                        <Banknote />
+                                        {t('payments.record.open')}
+                                    </DropdownMenuItem>
+                                ) : null}
+                                {open && lost ? (
+                                    <DropdownMenuItem onSelect={() => stageMove.request(lead, lost)} disabled={stageMove.busy}>
+                                        <CircleX />
+                                        {t('leads.drawer.markLost')}
+                                    </DropdownMenuItem>
+                                ) : null}
+                                {open ? (
                                     <>
-                                        <DropdownMenuItem onSelect={() => stageMove.request(lead, lost)} disabled={stageMove.busy}>
-                                            <CircleX />
-                                            {t('leads.drawer.markLost')}
-                                        </DropdownMenuItem>
                                         <DropdownMenuSeparator />
+                                        <NotLeadItems onPick={(relationship) => notALead(relationship)} onOnlyThis={() => notALead(null)} />
                                     </>
                                 ) : null}
-                                <NotLeadItems onPick={(relationship) => notALead(relationship)} onOnlyThis={() => notALead(null)} />
                             </MoreMenu>
                         ) : null}
                     </div>
@@ -246,8 +260,12 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
 
                 <TasksCard leadId={lead.id} tasks={lead.tasks} />
 
-                {/* Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los enlaces de la persona. */}
-                {lead.charges ? <ChargesCard source={{ kind: 'lead', id: lead.id }} charges={lead.charges} hasChat={!!lead.chat?.conversation_id} /> : null}
+                {/* Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi, los pagos de la persona y cuánto falta de este negocio (0.85.0). */}
+                {lead.charges ? (
+                    <ChargesCard source={{ kind: 'lead', id: lead.id }} charges={lead.charges} hasChat={!!lead.chat?.conversation_id} onRecord={pays ? () => stageMove.pay(lead) : undefined}>
+                        <PaidSoFar lead={lead} />
+                    </ChargesCard>
+                ) : null}
 
                 {/* Sus paquetes de sesiones (0.83.0): no sale si el negocio no los usa. */}
                 {lead.contact ? <ContactPackagesCard key={lead.contact.id} contact={lead.contact} /> : null}
@@ -475,8 +493,8 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 if (typeof d.funnel === 'object' && d.funnel !== null) return t('leads.timeline.funnel', { name: str((d.funnel as Record<string, unknown>).to), stage: label(d.to) });
                 // 0.41.0: pasó solo a ganado porque pagó un pedido en la tienda.
                 const order = d.order === undefined ? '' : ` · ${str(d.order) !== '' ? t('leads.timeline.order', { number: str(d.order) }) : t('leads.timeline.orderPaid')}`;
-                // 0.46.0: cuando la IA lo pasa de etapa deja el porqué (`why`).
-                const why = d.why ? ` · ${t('leads.timeline.why', { why: str(d.why) })}` : '';
+                // El porqué (`why`): lo deja la IA cuando lo pasa de etapa (0.46.0) o el pago que lo ganó o que se deshizo.
+                const why = d.why ? ` · ${a.actor === 'ai' ? t('leads.timeline.why', { why: str(d.why) }) : str(d.why)}` : '';
                 return t('leads.timeline.stage', { from: label(d.from), to: label(d.to) }) + (d.reason ? ` · ${str(d.reason)}` : '') + order + why;
             }
             case 'score':
@@ -491,6 +509,12 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                     t('leads.timeline.value', { value: d.value ? formatMoney(str(d.value), currency, workspace.locale) : '—' }) +
                     (d.order === undefined ? '' : ` · ${str(d.order) !== '' ? t('leads.timeline.order', { number: str(d.order) }) : t('leads.timeline.orderPaid')}`)
                 );
+            case 'payment': {
+                // 0.85.0: un pago más de un lead que ya estaba ganado, o uno que salió.
+                const amount = formatMoney(str(d.back ?? d.amount), currency, workspace.locale);
+                if (d.back !== undefined) return t(d.undone ? 'leads.timeline.paymentUndone' : 'leads.timeline.paymentBack', { amount });
+                return [t(d.concept ? 'leads.timeline.paymentFor' : 'leads.timeline.payment', { amount, concept: str(d.concept) }), d.method ? `(${str(d.method)})` : ''].filter(Boolean).join(' ');
+            }
             case 'message':
                 return d.from === 'today' ? t('leads.timeline.fromToday', { channel: t(`today.channels.${str(d.channel, 'none')}`) }) : t('leads.timeline.firstResponse');
             case 'task':

@@ -858,6 +858,9 @@ export interface PanelLead {
     won_at?: string | null;
     /** Pasó a ganado solo, porque pagó un pedido (0.41.0): la venta ya cuenta como pedido, no como lead. */
     won_order?: boolean;
+    /** Lo que ha pagado de este negocio y si lo ganó un pago (0.85.0). */
+    paid?: string | null;
+    won_by_payment?: boolean;
     /** Salió de ganado y ese pedido sigue siendo una venta: al devolverlo se pregunta si es la misma (0.84.0). */
     previous_order?: PreviousOrder | null;
 }

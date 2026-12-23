@@ -431,6 +431,8 @@ export interface ContactServiceLead {
     score: number;
     service: string | null;
     value: string | null;
+    /** Lo que ha pagado (0.85.0). */
+    paid?: string | null;
     origin: string;
     next_step: string | null;
     next_step_at: string | null;

@@ -38,6 +38,20 @@ export interface PaymentLink {
     created_at: string | null;
     /** Guarda la hora de una cita mientras se paga (0.84.0): al anularlo, esa hora queda libre. */
     holds_slot?: boolean;
+    /** Lo que escribió quien anotó un pago a mano (0.85.0). */
+    note?: string | null;
+    /** Es un pago que se anotó en un lead y se puede deshacer (0.85.0): corrige la anotación, no devuelve dinero. */
+    can_undo?: boolean;
+}
+
+/** Con qué se paga por fuera de la plataforma. */
+export const PAID_METHODS = ['cash', 'transfer', 'card_reader', 'other'] as const;
+export type PaidMethod = (typeof PAID_METHODS)[number];
+/** Un pago que anota una persona (0.85.0). */
+export interface RecordedPayment {
+    amount: string;
+    method: PaidMethod;
+    note: string | null;
 }
 
 /** Lo que va en el perfil del chat y en el lead: si hay una pasarela lista y los últimos enlaces de la persona. */
@@ -166,6 +180,23 @@ export function useCancelCharge(ws: string, source: ChargeSource) {
     return useMutation({
         mutationFn: (id: string) => api.post<ChargeResult>(`${wsPath(ws)}/payments/links/${id}/cancel`, {}),
         onSettled: () => refresh(qc, ws, source),
+    });
+}
+
+/**
+ * Lo que cambia con un pago anotado en un lead o deshecho (0.85.0): el lead gana o vuelve a su etapa, así que se piden de nuevo los leads, lo
+ * que va al lado del chat, los destacados y «Cobros». Escritas aquí por lo mismo que `refreshKeys`; payments.test.tsx revisa que coincidan.
+ */
+export function salesKeys(ws: string): (readonly string[])[] {
+    return [['charges'], ['leads'], ['inbox', 'panel'], ['highlights'], ['payments', 'contact']].map((key) => ['ws', ws, ...key]);
+}
+
+/** POST payments/links/{id}/undo: deshace un pago que se anotó en un lead. */
+export function useUndoRecorded(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => api.post<ChargeResult>(`${wsPath(ws)}/payments/links/${id}/undo`, {}),
+        onSettled: () => salesKeys(ws).forEach((queryKey) => void qc.invalidateQueries({ queryKey })),
     });
 }
 

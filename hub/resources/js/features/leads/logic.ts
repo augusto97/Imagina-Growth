@@ -41,6 +41,12 @@ export function moveAsks(lead: Pick<LeadRow, 'won_at'>, stage: Stage): boolean {
     return moveNeeds(stage) !== null;
 }
 
+/** Cuánto va pagado de un negocio que se paga por partes y cuánto falta (0.85.0); null si no ha pagado, o si ya pagó todo. */
+export function partlyPaid(lead: { value: string | null; paid?: string | null }): { paid: string; due: string; ratio: number } | null {
+    const [paid, value] = [Number(lead.paid ?? 0), Number(lead.value ?? 0)];
+    return paid > 0 && value - paid >= 0.01 ? { paid: String(lead.paid), due: (value - paid).toFixed(2), ratio: paid / value } : null;
+}
+
 /**
  * Lo que se busca mientras se escribe (0.33.0, K14): vacío limpia la búsqueda y desde 2 letras busca (el hub busca por
  * el comienzo de las palabras del nombre, el teléfono completo o el correo). Con 1 letra, null: todavía no.

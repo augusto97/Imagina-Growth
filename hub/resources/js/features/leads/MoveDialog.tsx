@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -11,13 +12,24 @@ import { formatMoney } from '@/lib/format';
 import type { MoveExtra } from './api';
 import type { PreviousOrder, Stage } from './types';
 
-/** El lead sale de ganado: de qué etapa, con cuánto y si la venta es un pedido de la tienda. */
+/** El lead sale de ganado: de qué etapa, con cuánto, si la venta es un pedido de la tienda y lo que ya había pagado (0.85.0). */
 export interface LeavingWon {
     stage: string;
     value: string | null;
     order: boolean;
+    paid?: string | null;
+    won_by_payment?: boolean;
     /** Se ganó mientras la pantalla lo mostraba abierto: seguramente acaba de pagar. */
     justNow?: boolean;
+}
+
+/** Qué pasa con la venta al sacarlo de ganado: el pedido y lo que ya pagó siguen contando; el valor que se le puso a mano, no. */
+function leaveText(leaving: LeavingWon, t: TFunction, money: (v: string) => string): string {
+    if (leaving.order) return t('leads.move.leaveOrder');
+    const paid = Number(leaving.paid ?? 0) > 0 ? money(leaving.paid ?? '0') : null;
+    if (paid !== null && leaving.won_by_payment) return t('leads.move.leavePaid', { paid });
+    if (leaving.value === null) return t('leads.move.leaveSale');
+    return paid !== null ? t('leads.move.leaveValuePaid', { value: money(leaving.value), paid }) : t('leads.move.leaveValue', { value: money(leaving.value) });
 }
 
 /**
@@ -31,6 +43,7 @@ export function MoveDialog({
     leaving = null,
     onCancel,
     onConfirm,
+    onPart,
 }: {
     stage: Stage | null;
     initialValue: string | null;
@@ -38,6 +51,8 @@ export function MoveDialog({
     leaving?: LeavingWon | null;
     onCancel: () => void;
     onConfirm: (extra: MoveExtra) => void;
+    /** «Solo pagó una parte» (0.85.0): se anota ese pago en vez de contar la venta completa. Trae el valor que ya se había escrito. */
+    onPart?: (value: string) => void;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -58,7 +73,7 @@ export function MoveDialog({
             : leaving
               ? [
                     leaving.justNow ? t('leads.move.justNow', { stage: from }) : null,
-                    leaving.order ? t('leads.move.leaveOrder') : leaving.value !== null ? t('leads.move.leaveValue', { value: money(leaving.value) }) : t('leads.move.leaveSale'),
+                    leaving.justNow ? t('leads.move.leaveJustNow') : leaveText(leaving, t, money),
                 ]
                     .filter(Boolean)
                     .join(' ')
@@ -97,6 +112,14 @@ export function MoveDialog({
                         <div className="igr:space-y-1">
                             <Label htmlFor="lead-won-value">{t('leads.move.value')}</Label>
                             <MoneyInput id="lead-won-value" currency={workspace.currency} locale={workspace.locale} value={value} onValueChange={setValue} autoFocus />
+                            {onPart ? (
+                                <p className="igr:text-caption igr:text-muted-foreground">
+                                    {t('leads.move.whole')}{' '}
+                                    <Button type="button" variant="link" className="igr:h-auto igr:p-0 igr:text-caption igr:pointer-coarse:h-10" onClick={() => onPart(value)}>
+                                        {t('leads.move.part')}
+                                    </Button>
+                                </p>
+                            ) : null}
                         </div>
                     ) : null}
                     {kind === 'lost' ? (

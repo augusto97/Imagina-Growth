@@ -1,4 +1,4 @@
-import { Ban, BellRing, CalendarClock, Check, Copy, CreditCard, Download, type LucideIcon, MessageCircle, Plus, Search, Share2, Target, Ticket, TriangleAlert } from 'lucide-react';
+import { Ban, BellRing, CalendarClock, Check, Copy, CreditCard, Download, type LucideIcon, MessageCircle, Plus, Search, Share2, Target, Ticket, TriangleAlert, Undo2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -19,6 +19,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { NewChargeDialog } from '@/features/payments/NewChargeDialog';
 import { conceptOf, linkTone, paidInAll } from '@/features/payments/payments';
 import { share, useShareText } from '@/features/payments/ShareLink';
+import { UndoRecordedDialog } from '@/features/payments/UndoRecordedDialog';
 import { useDebounced } from '@/hooks/useDebounced';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useNow } from '@/hooks/useNow';
@@ -235,6 +236,7 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
     const reviewed = useChargeAction(workspace.id, 'reviewed');
     const cancel = useChargeAction(workspace.id, 'cancel');
     const [cancelling, setCancelling] = useState(false);
+    const [undoing, setUndoing] = useState(false);
     const shareText = useShareText();
     const canPay = payable(c, now.getTime());
     const name = c.contact?.name ?? c.contact?.phone ?? t('chargeList.noContact');
@@ -255,6 +257,8 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
         c.lead_id ? { key: 'lead', icon: Target, label: t('chargeList.openLead'), to: `${base}/leads?lead=${c.lead_id}` } : null,
         link !== null ? { key: 'copy', icon: Copy, label: t('payments.charge.copy'), run: () => void copyText(link).then((ok) => (ok ? toast.success(t('ui.copy.copied')) : undefined)) } : null,
         c.can_cancel ? { key: 'cancel', icon: Ban, label: t('payments.card.cancel'), run: () => setCancelling(true) } : null,
+        // Un pago que se anotó en un lead (0.85.0).
+        c.can_undo ? { key: 'undo', icon: Undo2, label: t('payments.undo.open'), run: () => setUndoing(true) } : null,
     ];
     const actions = all.filter((a) => a !== null).sort((a, b) => Number(b.main ?? false) - Number(a.main ?? false));
     const [shown, rest] = [actions.slice(0, 2), actions.slice(2)];
@@ -314,6 +318,7 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
                         .filter((x) => x !== null)
                         .join(' · ')}
                 </p>
+                {c.note ? <p className="igr:text-caption igr:break-words igr:text-muted-foreground">{t('payments.record.noted', { note: c.note })}</p> : null}
                 {canPay && c.remind_blocked !== null && c.remind_blocked !== 'not_pending' ? <p className="igr:text-caption igr:text-muted-foreground">{t(`chargeList.remindBlocked.${c.remind_blocked}`)}</p> : null}
             </div>
             {actions.length > 0 ? (
@@ -342,6 +347,7 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
                     ) : null}
                 </div>
             ) : null}
+            {c.can_undo ? <UndoRecordedDialog open={undoing} link={c} onClose={() => setUndoing(false)} /> : null}
             <ConfirmDialog
                 open={cancelling}
                 onOpenChange={setCancelling}

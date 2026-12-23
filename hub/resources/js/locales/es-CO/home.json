@@ -436,7 +436,7 @@
             "empty": "No hay nada aquí todavía.",
             "limited": "Se muestran las {{count}} más recientes.",
             "lead": "Cliente ganado",
-            "charge": "Cobro por enlace",
+            "charge": "Cobro",
             "order": "Pedido {{number}}",
             "by": {
                 "ai": "IA",
@@ -461,8 +461,8 @@
             "parts": {
                 "order_one": "{{formatted}} pedido",
                 "order_other": "{{formatted}} pedidos",
-                "charge_one": "{{formatted}} cobro por enlace",
-                "charge_other": "{{formatted}} cobros por enlace",
+                "charge_one": "{{formatted}} cobro",
+                "charge_other": "{{formatted}} cobros",
                 "lead_one": "{{formatted}} cliente ganado sin pedido",
                 "lead_other": "{{formatted}} clientes ganados sin pedido"
             }

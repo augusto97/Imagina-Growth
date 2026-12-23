@@ -233,6 +233,26 @@ describe('pantalla «Cobros»', () => {
         expect((await row('pyl_x')).getByText('Lo pagaron dos veces. Devuelve uno de los dos pagos en Mercado Pago.')).toBeTruthy();
     });
 
+    it('un pago que se anotó en un lead muestra su nota y se deshace con una pregunta antes (0.85.0)', async () => {
+        const noted = charge({
+            status: 'paid', url: null, provider: 'manual', provider_label: 'En el negocio', payment_method: 'transferencia', manual: true, paid_at: '2026-12-16T09:00:00-05:00', paid_amount: '150000.00',
+            remind_blocked: 'not_pending', can_cancel: false, lead_id: 'ld_1', note: 'Comprobante 8842', can_undo: true,
+        });
+        reply = (method, url) => (method === 'POST' && url.endsWith('/undo') ? [200, { link: { ...noted, status: 'cancelled', can_undo: false }, links: [] }] : [200, page([noted])]);
+        show(undefined, '/w/ws_1/cobros?estado=paid');
+        const user = userEvent.setup();
+        const row = within(await screen.findByTestId('charge-pyl_1'));
+        expect(row.getByText('Nota: Comprobante 8842')).toBeInTheDocument();
+        await user.click(row.getByRole('button', { name: 'Más acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Deshacer' }));
+        const ask = within(await screen.findByRole('alertdialog'));
+        expect(ask.getByText('¿Deshacer el pago de $150.000?')).toBeInTheDocument();
+        expect(calls.some((c) => c.method === 'POST')).toBe(false);
+        await user.click(ask.getByRole('button', { name: 'Deshacer el pago' }));
+        await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual(['/api/w/ws_1/payments/links/pyl_1/undo']));
+        await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toBe('El pago quedó deshecho'));
+    });
+
     it('lo que hay que devolver sale aparte: cuánto, con qué pago y dónde se marca (0.84.0)', async () => {
         const back = { kind: 'deposit' as const, concept: 'Anticipo · Limpieza', status: 'paid' as const, refund_due: true, url: null, paid_at: '2026-12-16T09:00:00-05:00', paid_amount: '60000.00', remind_blocked: 'not_pending' as const, can_cancel: false, booking: { appointment_id: 'ap_1', starts_at: '2026-12-20T09:00:00-05:00', date: '2026-12-20' } };
         reply = () => [200, page([charge({ ...back, payment_id: '987654321' }), charge({ ...back, id: 'pyl_m', manual: true, provider: 'manual', provider_label: 'En el negocio' })], { refund_due: { count: 2, amounts: [{ currency: 'COP', amount: '120000.00' }] } })];

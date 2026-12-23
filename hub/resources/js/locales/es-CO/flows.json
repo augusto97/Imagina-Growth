@@ -1009,7 +1009,7 @@
             "person": "Persona",
             "assignHelp": "Asigna la conversación más reciente del contacto en la bandeja y su lead abierto. En automático, solo si no tenían a nadie.",
             "stage": "Etapa",
-            "stageHelp": "Mueve el lead abierto del contacto como si lo hiciera una persona en el tablero. Ganado envía la conversión offline.",
+            "stageHelp": "Mueve el lead abierto del contacto como si lo hiciera una persona en el tablero. Si lo pasas a ganado, tus anuncios se enteran de esa venta.",
             "lostReason": "Motivo de pérdida",
             "taskTitle": "Tarea",
             "chatFormHelp": "Sale por tu número oficial de WhatsApp y la persona lo llena sin salir del chat.",

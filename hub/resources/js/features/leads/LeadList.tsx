@@ -14,7 +14,7 @@ import { formatMoney, formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { useLeadList } from './api';
 import { BulkBar } from './BulkBar';
-import { CLOSED_PERIODS, filtersQuery } from './logic';
+import { CLOSED_PERIODS, filtersQuery, partlyPaid } from './logic';
 import { TemperatureTag } from './TemperatureTag';
 import type { ClosedPeriod, LeadFilters, LeadRow } from './types';
 
@@ -36,6 +36,11 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
         const ids = new Set(chosen.ids);
         if (!ids.delete(id)) ids.add(id);
         setSelection({ key: viewKey, ids, all: false });
+    };
+    // Lo que va pagado de un negocio que se paga por partes (0.85.0).
+    const paidPart = (l: LeadRow): string | null => {
+        const part = partlyPaid(l);
+        return part ? t('leads.payment.part', { paid: formatMoney(part.paid, l.currency, workspace.locale) }) : null;
     };
     const rowCheckbox = (l: LeadRow) => (
         <Checkbox aria-label={t('leads.bulk.selectRow', { name: l.contact?.name ?? t('leads.noName') })} checked={chosen.ids.has(l.id)} onChange={() => toggle(l.id)} />
@@ -77,7 +82,9 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                     <span className="igr:min-w-0 igr:flex-1">
                                         <span className="igr:block igr:truncate igr:font-medium">{l.contact?.name ?? t('leads.noName')}</span>
                                         <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">
-                                            {[stageLabel(l.stage), l.service ?? t('leads.noService'), l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : null].filter(Boolean).join(' · ')}
+                                            {[stageLabel(l.stage), l.service ?? t('leads.noService'), l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : null, paidPart(l)]
+                                                .filter(Boolean)
+                                                .join(' · ')}
                                         </span>
                                     </span>
                                     <TemperatureTag value={l.temperature} title={t('leads.card.score', { score: l.score })}>
@@ -165,7 +172,10 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                             <span className="igr:text-muted-foreground">{t('leads.unassigned')}</span>
                                         )}
                                     </TD>
-                                    <TD className="igr:text-right igr:font-medium igr:whitespace-nowrap igr:tabular-nums">{l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : '—'}</TD>
+                                    <TD className="igr:text-right igr:font-medium igr:whitespace-nowrap igr:tabular-nums">
+                                        {l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : '—'}
+                                        {paidPart(l) ? <span className="igr:block igr:text-caption igr:font-normal igr:text-muted-foreground">{paidPart(l)}</span> : null}
+                                    </TD>
                                     <TD className="igr:text-support igr:whitespace-nowrap igr:text-muted-foreground">{formatRelative(l.last_activity_at ?? l.created_at, workspace.locale)}</TD>
                                 </TR>
                             ))}

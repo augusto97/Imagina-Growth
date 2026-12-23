@@ -76,6 +76,10 @@ export interface LeadRow {
     created_at: string | null;
     /** Lo ganó un pedido de la tienda: esa venta cuenta como pedido (0.84.0). */
     won_order?: boolean;
+    /** Lo que ha pagado de este negocio (0.85.0); null si nada. */
+    paid?: string | null;
+    /** Lo ganó un pago: en las ventas cuenta lo que va pagando, no su valor (0.85.0). */
+    won_by_payment?: boolean;
     /** Salió de ganado y ese pedido sigue siendo una venta: al devolverlo se pregunta si es la misma (0.84.0). */
     previous_order?: PreviousOrder | null;
     /**

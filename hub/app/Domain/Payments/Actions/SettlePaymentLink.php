@@ -137,8 +137,6 @@ final class SettlePaymentLink
         PaymentLinkSettled::dispatch($link->workspace_id, $link->id, $link->booking_id, $manual ? null : $link->balance_for, $manual ? null : $link->package_purchase_id);
         if (! $manual) {
             $this->tell($workspace, $link);
-        }
-        if (! $manual) {
             $this->audit->handle('payments.link_paid', $link, [
                 'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
                 'currency' => $link->currency, 'counts_in' => $link->counts_in,

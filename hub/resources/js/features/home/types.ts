@@ -260,7 +260,7 @@ export interface DetailChatRow {
 }
 
 export interface DetailSaleRow {
-    /** `charge` (0.51.0): un cobro por enlace de Mercado Pago o Wompi sin lead. */
+    /** `charge` (0.51.0): un cobro, por enlace o anotado a mano; desde la 0.85.0 también cada pago de un lead que se ganó pagando. */
     kind: 'order' | 'lead' | 'charge';
     id: string;
     number: string | null;
@@ -283,7 +283,7 @@ interface DetailBase {
 
 export type HomeDetail = (DetailBase & { kind: 'conversations'; rows: DetailChatRow[] }) | (DetailBase & { kind: 'sales'; rows: DetailSaleRow[]; parts?: DetailSalePart[] });
 
-/** De qué está hecha «Ventas» (`metric=sales`): pedidos, cobros por enlace y clientes ganados sin pedido; solo lo que hubo. */
+/** De qué está hecha «Ventas» (`metric=sales`): pedidos, cobros y los clientes que el equipo marcó como ganados; solo lo que hubo. */
 export interface DetailSalePart {
     kind: DetailSaleRow['kind'];
     total: string;

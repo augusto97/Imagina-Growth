@@ -15,11 +15,12 @@ import { inboxKeys } from '@/features/inbox/api';
 import { eventLine } from '@/features/inbox/lib';
 import type { ChatEvent } from '@/features/inbox/types';
 import { leadKeys } from '@/features/leads/api';
+import { highlightKeys } from '@/features/contacts/highlightsApi';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { ApiError } from '@/lib/api';
 import { parseAmount } from '@/lib/money';
 import { useToasts } from '@/stores/toast';
-import { type Charges, type PaymentAccount, type PaymentLink, type PaymentsData, refreshKeys } from './api';
+import { type Charges, type PaymentAccount, type PaymentLink, type PaymentsData, refreshKeys, salesKeys } from './api';
 import { ChargeDialog } from './ChargeDialog';
 import { ChargesCard } from './ChargesCard';
 import { chargeProblem, chargeTotals, linkTone, unsentLink } from './payments';
@@ -169,6 +170,23 @@ describe('lógica de cobros', () => {
         expect(refreshKeys('ws_1', { kind: 'chat', id: 'cnv_1' })).toEqual([chargesKey('ws_1'), inboxKeys.panel('ws_1', 'cnv_1'), inboxKeys.detail('ws_1', 'cnv_1')]);
         expect(refreshKeys('ws_1', { kind: 'lead', id: 'ld_1' })).toEqual([chargesKey('ws_1'), leadKeys.detail('ws_1', 'ld_1')]);
         expect(refreshKeys('ws_1', { kind: 'contact', id: 'ct_1' })).toEqual([chargesKey('ws_1'), ['ws', 'ws_1', 'payments', 'contact', 'ct_1']]);
+    });
+
+    it('un pago anotado en un lead vuelve a pedir los leads, lo que va al lado del chat, los destacados y «Cobros» (0.85.0)', () => {
+        const keys = salesKeys('ws_1');
+        const covered = (key: readonly unknown[]) => keys.some((k) => k.every((part, i) => part === key[i]));
+        for (const key of [
+            chargesKey('ws_1'),
+            leadKeys.all('ws_1'),
+            leadKeys.detail('ws_1', 'ld_1'),
+            inboxKeys.panel('ws_1', 'cnv_1'),
+            highlightKeys.highlights('ws_1', { kind: 'contact', id: 'ct_1' }),
+            ...refreshKeys('ws_1', { kind: 'contact', id: 'ct_1' }),
+        ]) {
+            expect(covered(key), key.join('/')).toBe(true);
+        }
+        // Las conversaciones abiertas no se vuelven a bajar por esto.
+        expect(covered(inboxKeys.detail('ws_1', 'cnv_1'))).toBe(false);
     });
 
     it('Conexiones: «Cobros» va junto a las conversaciones y se abre con ?tarjeta=cobros', () => {
