@@ -1,5 +1,43 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-23 — Versión 0.83.0: paquetes de sesiones
+
+Ahora puedes vender varias sesiones juntas (10 clases, 4 masajes, 6 horas de soporte) y dejar que tu cliente las agende cuando quiera. Se
+instala con el botón de actualizar. **Si no creas paquetes, todo sigue igual,** y nada se enciende solo. El plugin de tus sitios no cambia.
+
+**Para vender paquetes**
+- **En Agenda → Paquetes** dices cuántas sesiones trae, cuánto cuesta, para qué servicios sirve y hasta cuándo se puede usar. Mientras
+  escribes ves cuánto vale cada sesión. Lo que ya vendiste no cambia si después cambias el precio.
+- **Tu cliente lo compra** en tu página de reservas o con un enlace de pago. En «Acciones» del chat está **«Vender un paquete»**.
+- **Si te pagó en el negocio,** regístralo tú, también si fue antes y ya había usado algunas. Con una fecha anterior, la venta no se
+  vuelve a contar; la pantalla te lo dice y lo puedes cambiar.
+
+**Lo que ve tu cliente**
+- **En su enlace personal** ve cuántas sesiones le quedan y cuándo vencen, y agenda sin volver a pagar.
+- **Cada cita gasta una sesión.** Si cancela a tiempo la recupera, y si cancelas tú siempre vuelve. Se lo decimos antes de cancelar.
+- **Las confirmaciones y los recordatorios** dicen «Es la 4 de 10 de tu paquete».
+- **La IA responde «¿cuántas me quedan?»** y cuenta qué paquetes tienes. Manda el enlace para pagar solo si la dejaste enviar cobros.
+
+**Para tu equipo**
+- **«Vendidos»** muestra quién compró, cuántas le quedan y cuándo vence, con filtros y descarga. También sale en el perfil, el lead y el chat.
+- **Puedes sumar o quitar sesiones,** cambiar el vencimiento, devolver una sesión o devolver el paquete, con el valor de lo no usado ya
+  calculado. Queda quién lo hizo y por qué.
+- **Al agendar a alguien con paquete** se elige solo un servicio que cubre y se usa una sesión; también puedes cobrarla aparte.
+- **La venta cuenta una sola vez,** el día que vendes el paquete. En la agenda, «Vendido en paquetes» va aparte de «Cobrado por citas».
+
+**Para que vuelvan a comprar**
+- **Grupos de clientes** por paquete: a quién le quedan pocas sesiones, a quién se le vence pronto y quién ya lo terminó.
+- **Automatizaciones** cuando alguien compra un paquete, lo termina, se le vence pronto o se le venció, con sus datos en tus mensajes.
+- **La API y los webhooks** traen los paquetes y lo comprado.
+
+**También**
+- **Menús largos:** en pantallas bajas, algunos se salían por arriba y tapaban las primeras opciones. Ahora se desplazan por dentro.
+- **Perfil de una persona:** la próxima cita sale con el día correcto (las de la noche decían el día siguiente) y en palabras. Los pagos por
+  enlace dicen con qué pagó y su valor una sola vez.
+- **Nueva cita** dice «Horas de Bogotá» y no «Horas de America/Bogota».
+
+Diseño: `docs/diseno/paquetes-sesiones.md`. Contrato de eventos: versión 24.
+
 ## 2026-12-23 — Versión 0.82.0: anticipos
 
 Ahora una persona puede reservar pagando solo una parte y dejar el resto para después. Se instala con el botón de actualizar.

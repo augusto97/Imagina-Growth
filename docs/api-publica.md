@@ -28,7 +28,7 @@
 | `leads:write` | Crear leads y cambiar su etapa |
 | `conversations:read` | Leer los chats de la bandeja, sus mensajes y las plantillas que pueden salir (0.80.0) |
 | `conversations:write` | Responder chats con las mismas reglas de la bandeja (0.80.0) |
-| `appointments:read` | Ver servicios, horarios libres y citas (0.80.0) |
+| `appointments:read` | Ver servicios, horarios libres, citas (0.80.0) y paquetes de sesiones (0.83.0) |
 | `appointments:write` | Agendar, mover y cancelar citas (0.80.0) |
 | `payments:read` | Ver los enlaces de pago (0.80.0) |
 | `payments:write` | Crear enlaces de pago; para mandarlos por el chat hace falta además `conversations:write` (0.80.0) |
@@ -117,6 +117,8 @@ Los eventos además son idempotentes por `event_id`.
 | `GET appointments` · `GET appointments/{ap_…}` | `appointments:read` | Citas, con lo que vale, lo pagado y lo que falta (0.82.0); filtros `from`, `to`, `status`, `contact_id`, `updated_since` |
 | `POST appointments` | `appointments:write` | Agenda (`contact_id`, `service_id`, `start`, `staff_id`, `notes`) |
 | `POST appointments/{ap_…}/reschedule` · `…/cancel` | `appointments:write` | Mueve a otro horario libre (`start`) o cancela (`reason`) |
+| `GET booking-packages` | `appointments:read` | Paquetes de sesiones que tiene el negocio, con cuántos se vendieron y cuántos siguen en uso (0.83.0); filtro `state` (`on_sale`, `paused`, `archived`) |
+| `GET package-purchases` · `GET package-purchases/{pku_…}` | `appointments:read` | Paquetes que compró la gente, con sus sesiones y su vencimiento (0.83.0); filtros `contact_id`, `package_id`, `status` (`active`, `used`, `expired`, `refunded`, `pending`), `updated_since` |
 | `GET payment-links` · `GET payment-links/{pyl_…}` | `payments:read` | Enlaces de pago; filtros `contact_id`, `status`, `updated_since` |
 | `POST payment-links` | `payments:write` | Crea un enlace (`contact_id` o `conversation_id`, `concept`, `amount`, `kind`, `hours`) y, con `send: true`, lo manda por ese chat |
 | `GET/POST webhooks` · `DELETE webhooks/{whk_…}` | `webhooks:manage` | Suscripciones REST hooks (§10) |
@@ -179,6 +181,16 @@ Idempotency-Key: pedido-1234-listo
 - **Un servicio que se paga antes** (`pay_before: true`) todavía no se agenda por la API: `409 payment_required`, y no se aparta la hora ni se manda ningún cobro. Comparte la página de reservas o agéndalo desde la agenda.
 - **Cuánto pagó y cuánto falta (0.82.0):** cada cita trae `total` (lo que vale), `paid` (lo que entró: el anticipo y lo que se haya pagado después, en línea o en el negocio), `balance_due` (lo que falta) y `currency`. Si la cita no se cobró por la agenda, `paid` y `balance_due` son `null`. No los calcules restando: lo que falta puede ser 0 porque el negocio decidió no cobrarlo.
 - Una cita ya pagada no se cancela por la API (`409 paid_appointment`): en la agenda se decide si se devuelve el dinero.
+
+### Paquetes de sesiones (0.83.0)
+
+- **Cuántas le quedan** son `sessions_left`; `sessions_total` es siempre `sessions_used` + `sessions_left` + `sessions_lost` (las que se perdieron al vencer o al devolver el paquete). Úsalas como vienen, sin restar.
+- Sin `status`, `GET package-purchases` trae todas menos las que no se han pagado; con `status=pending`, solo esas.
+- **Una cita que usó un paquete** trae `payment_status: package` y `package_purchase_id`, sin dinero. En `GET appointments/{id}`, `package` dice además `session` (la 4), `sessions_total` (de 10), `sessions_left`, `expires_at` y `returned` (la sesión ya volvió; `session` queda en `null`).
+- Al agendar por la API, si la persona tiene un paquete que cubre el servicio, la cita usa una sesión, igual que en la página de reservas. Al cancelar por la API cancela el negocio: la sesión vuelve.
+- `422 not_allowed` con `package_expires` o `package_used` en `fields.service_id`: la fecha pasa del vencimiento, o alguien gastó la última sesión mientras tanto.
+- `counts_as_sale: false` es una compra que el negocio anotó sin sumarla a sus ventas (por ejemplo, de antes de usar la plataforma). Las notas del equipo no salen por la API.
+- Vender, ajustar y devolver un paquete se hace en la agenda, no por la API.
 
 ### Enlaces de pago (0.80.0)
 
@@ -310,10 +322,14 @@ Eventos: los de eventos.md §4 que llegan a la ingesta o genera el hub (pedidos,
 | `chat.assigned` (0.80.0) | El chat quedó a cargo de alguien, o de nadie | `conversation_id`, `channel`, `by`, `assigned_to` |
 | `chat.handoff` (0.80.0) | La IA lo pasó a una persona | `conversation_id`, `channel`, `by`, `reason` |
 | `appointment.*` (0.82.0) | Los eventos de citas (eventos.md §4), si la cita se cobró por la agenda | suman `total`, `paid_amount`, `balance_due` y `currency` como están al mandar el aviso (`paid`, en `appointment.booked`, sigue diciendo solo si pagó al reservar) |
+| `package.purchased` (0.83.0) | Alguien compró un paquete de sesiones, o el equipo lo registró. No sale si se registró sin contar como venta o con una fecha de hace más de dos días | `purchase_id`, `package_id`, `package_name`, `sessions`, `amount`, `currency`, `source`, `manual`, `expires_at` |
+| `package.used` (0.83.0) | Se gastó una sesión en una cita | `purchase_id`, `package_id`, `package_name`, `appointment_id`, `sessions_left` |
+| `package.expiring` (0.83.0) | Al paquete le faltan 30, 15, 7, 3 o 1 días y todavía tiene sesiones | los tres de arriba, `days_left`, `sessions_left`, `expires_at` |
+| `package.finished`, `package.expired` (0.83.0) | Ya usó todas, una vez por compra; o venció con sesiones sin usar | los tres de arriba y `sessions`, o `sessions_lost` |
 | `payment_link.paid`, `payment_link.expired`, `payment_link.refunded` (0.80.0) | Pagaron un enlace, venció sin pagar (hasta una hora y 10 minutos después), o se devolvió ese pago | `payment_link_id`, `kind`, `amount`, `paid_amount`, `currency`, `provider`, `payment_method`, `paid_at`, `conversation_id`, `lead_id`, `appointment_id`; `concept` solo con datos personales. Lo que faltaba de una cita llega con `kind: balance`, y lo que se pagó en el negocio, con `provider: manual` (0.82.0) |
 | `webhook.ping` | Prueba | — |
 
-`by` es `team`, `ai`, `contact`, `api` o `system`. Los chats marcados como personales no salen por ningún webhook de chat.
+`by` es `team`, `ai`, `contact`, `api` o `system`. Los chats marcados como personales no salen por ningún webhook de chat. El dinero de un paquete también llega en `payment_link.paid`: si recibes los dos, súmalo una sola vez.
 
 ### 9.2 Cuerpo
 

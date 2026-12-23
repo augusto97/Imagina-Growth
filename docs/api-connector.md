@@ -304,7 +304,7 @@ y desde ahí le firma los comandos en v2 (§2.3).
     "status": "current"                            // current | update_available | outdated, según la última versión informada
   },
   "signature": { "versions": [1, 2] },            // versiones de la firma que acepta y usa el hub (§2.3); [2] con la v1 apagada
-  "events": { "schema_version": 23 }              // 0.75.0: la última versión del contrato de eventos que acepta el hub (eventos.md §8)
+  "events": { "schema_version": 24 }              // 0.75.0: la última versión del contrato de eventos que acepta el hub (eventos.md §8)
 }
 ```
 

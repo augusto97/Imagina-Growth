@@ -1123,10 +1123,10 @@ Paso 0 ──► Grupo 1 ─┐
 - Pausar una acción y seguirla después.
 - Apartar también en Google Calendar o en Outlook mientras espera el pago.
 
-### 18.1 Lo que sigue: anticipos y paquetes (en la hoja de ruta)
+### 18.1 Anticipos y paquetes (hechos en la 0.82.0 y la 0.83.0)
 
-Aprobadas por el dueño. Van después de la lista de `docs/auditoria-2026-12.md` y sirven a cualquier negocio que use la agenda.
-Se diseñan a fondo antes de programar; esto es lo ya acordado:
+Aprobadas por el dueño; sirven a cualquier negocio que use la agenda. El diseño completo está en `anticipos-citas.md` y
+`paquetes-sesiones.md`; esto es lo que se acordó antes de programar:
 
 1. **0.82.0 Anticipos.** Pagar solo una parte para reservar (salones, clínicas, restaurantes, talleres).
    - En «Se paga antes de confirmar» se elige cuánto: todo, un porcentaje o un valor fijo.

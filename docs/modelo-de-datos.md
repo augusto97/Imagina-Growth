@@ -663,6 +663,7 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 | `review_reason`, `received_amount` | varchar, decimal 14,2, null | Por qué hay que revisarlo a mano (llegó un pago por menos o repetido) y cuánto llegó (0.81.0, `2027_10_19_810301`) |
 | `reminded_at` | timestamp, null | El último «Recordar» (0.81.0): uno por enlace y por día |
 | `balance_for`, `note` | char 26 null, text null | La cita cuyo saldo paga (0.82.0, índice con `status`; nunca lleva `booking_id`) y la nota de un pago en el negocio, cifrada |
+| `package_purchase_id` | char 26, null | El paquete de sesiones que paga (0.83.0): es la única fila de dinero de ese paquete |
 
 No guarda datos del pagador. `conversation_events` suma `payment_link` (`{link, status, amount, currency, kind,
 provider, concept, method?}`). La exportación de una persona incluye sus `payment_links` sin la URL; borrarla quita la
@@ -1017,6 +1018,16 @@ borran los de quien lo usaba antes.
 - `2027_10_26_820102`: `booking_holds.total`: lo que vale la cita si el enlace cobra solo una parte (`price`); null si cobra todo.
 - `2027_10_26_820103`: `appointments.total` (null: no hubo anticipo), `balance_due` (lo que falta), `balance_paid` (lo que ya pagó del saldo) y `balance_waived` (lo que el negocio decidió no cobrar); índice (`workspace_id`, `balance_due`). `price` sigue siendo lo que pagó para reservar. Las tres últimas solo las escribe `Bookings\Balance\BalanceBook`.
 - `2027_10_26_820104`: `payment_links.balance_for`, `payment_links.note` y `payment_account_id` acepta null (arriba).
+
+### Paquetes de sesiones (0.83.0)
+
+`docs/diseno/paquetes-sesiones.md` §6 y §7. Sin paquetes creados, nada cambia.
+
+- `2027_11_02_830101`: `booking_packages` (prefijo `pkg`): lo que se vende (`name`, `service_ids` JSON, `sessions`, `price`, `valid_days` null = no vence, `return_hours` null = no recupera la sesión, `book_after_expiry`, `on_page`, `on_chat`, `offer_when`, `active`, `archived_at`).
+- `2027_11_02_830102`: `package_purchases` (prefijo `pku`): lo que compró cada persona, con su copia de las condiciones. `remaining` es una copia de la suma del libro y solo la escribe `Bookings\Packages\PackageLedger`. `status`: `pending` (tiene un enlace por pagar), `active`, `used`, `expired` o `refunded`. `counts`: si suma como venta; en `false` no hay fila en `payment_links`. `note` va cifrada. Única por (`workspace_id`, `client_id`).
+- `2027_11_02_830103`: `package_movements` (prefijo `pkm`): el libro, que no se edita (`kind`: `purchase`, `use`, `return`, `adjust`, `expire`, `refund`; `amount` con signo; `appointment_id`, `user_id`, `reason` cifrado). Única por (`appointment_id`, `kind`): una cita gasta una sesión y la devuelve una vez.
+- `2027_11_02_830104`: `appointments.package_purchase_id`; `payment_status` suma `package` (usó una sesión: sin `price` ni saldo).
+- `2027_11_02_830105`: `payment_links.package_purchase_id` (arriba).
 
 ### Primera vez y conexiones (0.81.0)
 
