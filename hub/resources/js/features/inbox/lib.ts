@@ -74,37 +74,6 @@ export function connectionPath(workspaceId: string, channel: InboxChannel): stri
     return `/w/${workspaceId}/${channel === 'web' ? 'en-el-sitio' : `conexiones?tarjeta=${channel}`}`;
 }
 
-/** Desde qué parte del tope del canal sale el contador del editor. */
-const NEAR_LIMIT = 0.8;
-
-/** Los bytes de una letra (o un emoji) en UTF-8. */
-function utf8Bytes(letter: string): number {
-    const code = letter.codePointAt(0) ?? 0;
-    return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
-}
-
-/**
- * Cuánto le cabe todavía a un texto en un mensaje de ese canal (0.84.0): las letras que quedan o, en negativo, las que sobran.
- * Null mientras quepa de sobra (menos del 80 %) o si el canal no tiene tope. Instagram cuenta bytes (una letra con tilde pesa
- * dos y un emoji, cuatro): lo que sobra se dice igual en letras, las que hay que quitar.
- */
-export function textRoom(text: string, account: Pick<ConversationAccount, 'max_text' | 'text_bytes'> | null | undefined): number | null {
-    const max = account?.max_text ?? 0;
-    const bytes = account?.text_bytes === true;
-    const value = text.trim();
-    // Un texto corto no se cuenta: cada unidad de JavaScript pesa como mucho 3 bytes.
-    if (max <= 0 || value.length * (bytes ? 3 : 1) < max * NEAR_LIMIT) return null;
-    const letters = Array.from(value);
-    let used = 0;
-    let fits = 0;
-    for (const letter of letters) {
-        used += bytes ? utf8Bytes(letter) : 1;
-        if (used <= max) fits += 1;
-    }
-    if (used > max) return fits - letters.length;
-    return used < max * NEAR_LIMIT ? null : max - used;
-}
-
 /** «23 h 05 min», «12 min», «menos de 1 min». */
 export function formatLeft(ms: number): { hours: number; minutes: number } {
     const minutes = Math.floor(ms / 60_000);
@@ -646,6 +615,27 @@ export type TimelineItem =
     | { type: 'event'; at: string; event: ChatEvent }
     | { type: 'note'; at: string; note: ConversationNote };
 
+/** Lo que todavía no sale. */
+const ON_ITS_WAY: ReadonlySet<string> = new Set(['queued', 'sending']);
+
+/**
+ * A qué hora se ve cada mensaje: la suya, salvo en dos casos (0.85.0). Lo que sigue en la fila tiene la hora en que se escribió y
+ * lo que ya salió, la de salida, unos segundos más tarde: va después de lo que tenía antes, no encima. Y los mensajes de un mismo
+ * envío (un texto largo, varias fotos) van seguidos, también si uno falló.
+ */
+function shownAt(messages: readonly ChatMessage[]): string[] {
+    const sends = new Map<string, number>();
+    let latest = 0;
+    return messages.map((m) => {
+        const own = m.at ? new Date(m.at).getTime() : 0;
+        const send = m.client_id?.replace(/:\d+$/, '') ?? null;
+        const time = Math.max(own, ON_ITS_WAY.has(m.status) ? latest : 0, send !== null ? (sends.get(send) ?? 0) : 0);
+        if (send !== null) sends.set(send, time);
+        latest = Math.max(latest, time);
+        return time > own ? new Date(time).toISOString() : (m.at ?? '');
+    });
+}
+
 /**
  * Los mensajes, la historia del chat y las notas internas (0.9.0: en su lugar, entre los mensajes) en orden. Con mensajes
  * más viejos sin cargar, los eventos y las notas anteriores al primer mensaje cargado no se muestran (quedarían fuera de
@@ -659,7 +649,8 @@ export function timeline(
 ): TimelineItem[] {
     const first = messages[0]?.at ?? null;
     const before = (at: string) => hasMore && first !== null && new Date(at).getTime() < new Date(first).getTime();
-    const items: TimelineItem[] = messages.map((m) => ({ type: 'message', at: m.at ?? '', message: m }));
+    const at = shownAt(messages);
+    const items: TimelineItem[] = messages.map((m, i) => ({ type: 'message', at: at[i] ?? '', message: m }));
     for (const e of events ?? []) {
         if (before(e.at)) continue;
         if (eventLine(e) === null) continue;
@@ -980,6 +971,7 @@ export const OPTIMISTIC_PREFIX = 'tmp_';
 export function optimisticMessage(clientId: string, text: string, now: Date = new Date()): ChatMessage {
     return {
         id: `${OPTIMISTIC_PREFIX}${clientId}`,
+        client_id: clientId,
         direction: 'out',
         kind: 'service',
         source: 'inbox',
@@ -996,12 +988,6 @@ export function optimisticMessage(clientId: string, text: string, now: Date = ne
         delivered_at: null,
         read_at: null,
     };
-}
-
-/** El chat con el mensaje que se está enviando al final (o sin él, si falló). */
-export function withOptimistic<T extends { messages: ChatMessage[] }>(chat: T, message: ChatMessage | null, removeId?: string): T {
-    const kept = chat.messages.filter((m) => m.id !== (message?.id ?? removeId));
-    return { ...chat, messages: message ? [...kept, message] : kept };
 }
 
 /* ---- Por páginas (0.26.1, E1 y E2) ---- */
@@ -1078,13 +1064,12 @@ function unionById<T extends { id: string | number }>(base: readonly T[], add: r
 }
 
 /**
- * Suma una página de mensajes anteriores. La primera vez guarda también lo que el chat tenía a la vista (sin lo que se
- * está enviando): si después llegan mensajes nuevos, el chat corre su ventana y eso que salió de ella sigue a la vista,
- * sin un hueco entre lo cargado y lo nuevo.
+ * Suma una página de mensajes anteriores. La primera vez guarda también lo que el chat tenía a la vista: si después llegan
+ * mensajes nuevos, el chat corre su ventana y eso que salió de ella sigue a la vista, sin un hueco entre lo cargado y lo nuevo.
  */
 export function addHistoryPage(prev: ChatHistory | null, chat: ChatWindow, page: ChatHistoryPage): ChatHistory {
     const base: ChatHistory = prev ?? {
-        messages: chat.messages.filter((m) => !m.id.startsWith(OPTIMISTIC_PREFIX)),
+        messages: chat.messages,
         notes: chat.notes,
         events: chat.events ?? [],
         hasMore: chat.has_more,

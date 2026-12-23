@@ -16,13 +16,14 @@ import { type ComposerCommand, openChatAction, sendToComposer, useComposerComman
 import { useChatPresenceChannel } from './chatPresence';
 import type { SwipeAction } from './gestures';
 import { focusReview } from './aiReview';
-import { aiChatState, OPTIMISTIC_PREFIX } from './lib';
+import { aiChatState } from './lib';
 import type { RowExtras } from './ListRowExtras';
 import { perfEnd, perfStart } from './perf';
 import { ShortcutSheet } from './Premium';
 import { prefetchConversation } from './premiumApi';
+import { useSending } from './sending';
 import { type InboxShortcut, type ShortcutHandlers, neighborOf, shortcutOf, useInboxShortcuts } from './shortcuts';
-import type { ChatMessage, ConversationDetail, ConversationSummary } from './types';
+import type { ConversationDetail, ConversationSummary } from './types';
 import { useListActions, useUndoableActions } from './undo';
 
 /*
@@ -165,10 +166,8 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
  */
 export function useComposerPremium(c: ConversationDetail, on: Record<ComposerCommand, () => void>) {
     useComposerCommands(c.id, (command) => on[command]());
-    const messages: readonly ChatMessage[] = c.messages;
-    useEffect(() => {
-        for (const m of messages) if (m.id.startsWith(OPTIMISTIC_PREFIX)) perfEnd(m.id.slice(OPTIMISTIC_PREFIX.length));
-    }, [messages]);
+    const sending = useSending(c.id);
+    useEffect(() => sending.forEach((s) => perfEnd(s.clientId)), [sending]);
 }
 
 /** Empieza a medir un envío de texto (el mensaje se ve en el chat antes de que el servidor lo confirme). */

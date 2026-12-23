@@ -264,7 +264,9 @@ Precisiones del hub frente a lo de arriba (las secciones 1 a 4 son las que acord
 - **Aprobar con el cliente que escribió después:** sin cambios no se envía (`{stale: true}` y sigue pendiente); con el
   texto cambiado sí se envía (`{ok: true}`, `edited`), porque la persona ya vio el chat. Los errores: 409 `{message,
   error: 'resolved'}` si ya se resolvió (otra persona o el vencimiento), 409 `{message, until}` si la hora legal del
-  contacto lo aplaza (sigue pendiente) y 422 `{message}` si el canal lo niega o no hay texto.
+  contacto lo aplaza (sigue pendiente) y 422 `{message}` si el canal lo niega o no hay texto. Una respuesta larga sale en
+  varios mensajes, 5 como mucho (0.85.0, modulos.md M11): la tarjeta dice en cuántos y, si alcanza a salir solo una parte,
+  lo que sigue pendiente es lo que faltó, para que corregirla no toque lo que el cliente ya recibió.
 - **Títulos de los temas:** `ai_review.topic_title` llega en todos los temas (los de fábrica, con su nombre en el idioma
   del espacio de trabajo); `validation.review` (en «Pruébalo» y en el detalle de un turno) y el evento
   `review_requested` llevan `title` solo en los propios. En los turnos que esperaron de verdad, `validation.review`

@@ -342,19 +342,20 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
                             {max === 'invalid' ? t('inbox.routing.maxOpenInvalid', { max: limits.max_open }) : t('inbox.routing.maxOpenHelp')}
                         </p>
                     </div>
+                    {/* Estas dos solo actúan al repartir (0.85.0): con el reparto apagado dicen por qué no se pueden tocar. */}
                     <Switch
                         checked={draft.routing.sticky}
-                        disabled={!canManage}
+                        disabled={!canManage || !draft.auto_assign}
                         onCheckedChange={(v) => setRouting({ sticky: v })}
                         label={t('inbox.routing.sticky')}
-                        description={t('inbox.routing.stickyHelp', { days: limits.sticky_days })}
+                        description={draft.auto_assign ? t('inbox.routing.stickyHelp', { days: limits.sticky_days }) : t('inbox.routing.needsAutoAssign')}
                     />
                     <Switch
                         checked={draft.routing.reopen_offline}
-                        disabled={!canManage}
+                        disabled={!canManage || !draft.auto_assign}
                         onCheckedChange={(v) => setRouting({ reopen_offline: v })}
                         label={t('inbox.routing.reopenOffline')}
-                        description={t('inbox.routing.reopenOfflineHelp')}
+                        description={draft.auto_assign ? t('inbox.routing.reopenOfflineHelp') : t('inbox.routing.needsAutoAssign')}
                     />
                 </section>
             </CardContent>

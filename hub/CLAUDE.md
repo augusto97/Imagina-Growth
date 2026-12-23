@@ -1063,7 +1063,7 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 **Envíos desde la bandeja (§8)**
 - **`Undelivered` (C4):** si una respuesta del chat no salió, el chat vuelve a esperar desde cuando esperaba y se avisa a quien la escribió (si fue la IA, a quien tiene el chat). Lo que sale solo (bienvenida, ausencia, una automatización) ni quita la espera ni la devuelve. `Undelivered::said` deja fuera lo que no salió: úsalo en todo lo que lea la conversación para la IA. `DeliveryProblem::of` da el motivo en palabras, si sirve reintentar (`retry`) y la salida (`fix`: plantilla, editar o Conexiones); el texto del proveedor va en `detail`. `RetryInboxMessage` (`POST inbox/conversations/{cnv}/messages/{msg}/retry`): si no se sabe si el proveedor lo recibió (`connection`, `no_response`), va con la misma clave para que no llegue dos veces; con un rechazo, con una nueva. Pruebas: `UndeliveredReplyTest`, `InboxRetryTenancyTest`.
 - **`ChatOrder` (C5):** los mensajes de un chat (bandeja e IA) salen en el orden en que se escribieron: `SendMessageJob` pregunta `ChatOrder::waits` y vuelve a la fila si hay uno de antes sin salir. A uno que no sale en `WAIT_SECONDS` (90) ya no se le espera, y uno aplazado o que falló no detiene a los demás. `BACKOFF` son las esperas entre intentos de lo que va por un chat (`SendMessageJob::BACKOFF`, las de lo demás).
-- **Largo de un texto (C28):** el tope es del canal (`ChannelCapabilities`: `maxText`, `maxCaption` y `textBytes`, porque Instagram cuenta bytes). `LongText::parts` corta por párrafos, frases o palabras y `SendTextParts` manda las partes seguidas; el texto de una foto que no cabe va en otro mensaje. La cuenta del chat trae `max_text`, `text_bytes` y `max_caption`.
+- **Largo de un texto (C28):** el tope es del canal (`ChannelCapabilities`: `maxText`, `maxCaption` y `textBytes`, porque Instagram cuenta bytes). `LongText::parts` corta por párrafos, frases o palabras y `SendTextParts` manda las partes seguidas; el texto de una foto que no cabe va en otro mensaje. La cuenta del chat trae `max_text`, `text_bytes` y `max_caption`, y el editor dice antes en cuántos sale (0.85.0, §25).
 - **`NotYet` (C22):** por qué un mensaje no puede salir y desde cuándo, en palabras. La respuesta 409 trae `until` y `until_local` y el panel ofrece «Programar para esa hora» (`notYetOf`). Un motivo nuevo de `SendPolicy` necesita su texto: `NotSentWordsTest` falla si sale el código.
 - **Programados:** `cancel_on_reply` en `inbox_scheduled_messages`; `ScheduledMessages::cancelOnReply` los cancela al entrar un mensaje (motivo `replied`, evento `scheduled_cancelled`). En el panel, `inboxKeys.later` e `InboxEventBatch.later`.
 
@@ -1310,3 +1310,39 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
   error `blocked`). Los nombres de los menús de Cloudflare y Wordfence salen de su documentación y de su código: no los cambies de memoria.
 - `ResponseCap` descomprime un gzip que llega sin haberlo pedido, con el mismo tope de bytes (`Support\Net\Gunzip`): vale para todo `SafeHttp`.
 - Pruebas: `SitePagesTest` (prefijo `sp`), `KnowledgeBaseTest`, `ImportWebDialog.test.tsx` y `knowledge.test.tsx`.
+
+### Los chats de quien no está
+
+- **`AssignConversation::auto()` nunca quita un chat antes de saber a quién dárselo (0.85.0):** con `reopen_offline`, el de un asesor ausente
+  pasa directo de una persona a otra (un solo `assigned` y un solo aviso) o sigue a su nombre si nadie lo toma. Con `inbox.auto_assign`
+  apagado ni se mira. Solo se suelta primero el de quien ya no atiende la bandeja, y el que entra en la cola de un equipo.
+  `toTeam(…, $away)`: su dueño no está; lo toma otra persona del equipo o espera en la cola, y si en el equipo no hay nadie más que lo vea,
+  sigue a su nombre. En `Routing.tsx`, `sticky` y `reopen_offline` se ven apagados, con el motivo, si el reparto está apagado (el valor
+  guardado no cambia). Pruebas: `InboxTeamsTest` y `routing.test.tsx`.
+
+### Un texto largo en varios mensajes
+
+- **El editor y el hub parten igual (0.85.0):** `features/inbox/textParts.ts` es la copia de `LongText::parts` y de `SendTextParts::cut` y
+  `over`. **Un cambio en uno va en los dos**, y los casos van en `tests/fixtures/inbox/long-text.json`, que leen Pest
+  (`tests/Unit/Messaging/LongTextTest`) y Vitest (`textParts.test.ts`). `sendPlan(texto, c.account, archivos)` da `messages`, `over` y
+  `split`; lo pintan `SendsIn` (a la vista) y `SendsInStatus` (lector de pantalla: solo habla cuando cambia el número).
+- **Como mucho `SendTextParts::MAX` = 5 (`MAX_PARTS` en el panel)** en lo que manda una persona, contando el archivo cuyo texto sale aparte.
+  No hay `max:` en los controladores: el tope es del canal y lo dice `SendTextParts::tooLong()` (422 con las letras que sobran), que usan
+  `SendInboxMessage` y `ScheduledMessages`. La IA y la API pública no llevan ese tope.
+- **Salió solo una parte:** la respuesta (409 o 422) trae `rest`, el texto que faltó como se escribió (`LongText::after`), y desde ahí eso es
+  lo único que sigue pendiente:
+  - En el chat, `restOf` y `keepUnsent` lo dejan como «No salió».
+  - Uno programado que falló lo dice en su aviso y no borra el archivo que ya salió. Si quedó para después (tope del proveedor), la fila pasa
+    a ser un texto con lo que falta y `payload.part` (2, 3…), que va en la clave: `inbox:{chat}:sched-{id}-{part}`.
+  - Una respuesta de la IA aprobada: `ai_agent_turns.suggestion` queda con lo que faltó. La clave lleva el texto
+    (`review-{turno}-{12 de sha1}`): el mismo manda solo las partes que faltaban y uno corregido sale entero.
+- Los espacios que no se cortan (U+00A0, texto pegado de Word) cuentan como cualquier espacio al partir y al recortar los bordes.
+- **Enlaces:** en un texto del chat, `LinkRewriter::textWithin` deja el enlace original, sin rastrear, si con el rastreado el mensaje ya no
+  cabría.
+- **`features/inbox/sending.ts` es la lista de lo que está saliendo**, fuera de la memoria del chat: dentro, cualquier recarga la pisaba. Cada
+  mensaje del chat trae `client_id` (en los siguientes de un texto largo, `client_id:2`…) y así se cambia la copia por el de verdad, sin
+  repetirlo. `useOwnMessages(c, messages)` junta lo que trae el hub, lo que sale y lo que no salió: es lo único que pinta el chat. **No
+  agregues mensajes a mano a la consulta del chat.** Los envíos de un chat van de a uno (`scope` de la mutación `send`), y `timeline()`
+  ordena con `shownAt`: los mensajes de un mismo envío van seguidos aunque uno falle.
+- `inbox_scheduled_messages.payload` es `mediumText`: cinco mensajes llenos de emojis, cifrados, no cabían.
+- Pruebas: `longText.ui.test.tsx`, `sending.test.ts`, `textParts.test.ts`, `tests/Feature/Inbox/LongTextTest` y `AgentReviewTest`.

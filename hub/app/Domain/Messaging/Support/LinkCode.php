@@ -7,9 +7,11 @@ namespace App\Domain\Messaging\Support;
 /** Códigos de enlaces rastreados: 8 caracteres aleatorios sin 0/O ni 1/l/I (hub/CLAUDE.md §8). */
 final class LinkCode
 {
+    public const LENGTH = 8;
+
     private const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 
-    public static function generate(int $length = 8): string
+    public static function generate(int $length = self::LENGTH): string
     {
         $code = '';
         for ($i = 0; $i < $length; $i++) {

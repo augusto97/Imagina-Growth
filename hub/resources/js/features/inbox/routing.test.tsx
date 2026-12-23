@@ -245,4 +245,28 @@ describe('equipos y reparto en Ajustes de la bandeja', () => {
             routing: { method: 'least_busy', max_open: 8, sticky: true, reopen_offline: false },
         });
     });
+
+    it('con el reparto apagado, lo que depende de él se apaga con el motivo y no pierde lo elegido (0.85.0)', async () => {
+        const put = vi.spyOn(api, 'put').mockResolvedValue(settings);
+        renderCards();
+        const option = (name: string) => screen.getByRole('switch', { name });
+        await screen.findByText('Regla 1');
+        const again = option('Repartir otra vez si su asesor no está');
+        expect(again).toBeEnabled();
+        expect(again).toHaveAccessibleDescription(/el chat pasa a alguien que sí\. Si no hay nadie, sigue a su nombre\.$/);
+        fireEvent.click(again);
+
+        fireEvent.click(option('Repartir los chats solos'));
+        for (const name of ['Repartir otra vez si su asesor no está', 'Al mismo asesor de antes']) {
+            expect(option(name)).toBeDisabled();
+            expect(option(name)).toHaveAccessibleDescription('Prende «Repartir los chats solos» para usar esta opción.');
+        }
+        expect(again).toBeChecked();
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar el reparto' }));
+        await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+        expect(put.mock.calls[0]?.[1]).toMatchObject({ auto_assign: false, routing: { sticky: false, reopen_offline: true } });
+
+        fireEvent.click(option('Repartir los chats solos'));
+        expect(again).toBeEnabled();
+    });
 });

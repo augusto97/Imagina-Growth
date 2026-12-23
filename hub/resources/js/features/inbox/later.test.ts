@@ -19,7 +19,6 @@ describe('«Recuérdame» y «Enviar más tarde» (0.32.0, C7)', () => {
         expect(scheduleBody({ text: '', uploadId: 'upl_1', keepAi: true }, when)).toEqual({ preset: 'in_1h', type: 'media', upload_id: 'upl_1', keep_ai: true });
         expect(scheduleBody({ text: 'Mira', uploadId: 'upl_1', keepAi: false }, when)).toEqual({ preset: 'in_1h', type: 'media', upload_id: 'upl_1', text: 'Mira' });
         expect(scheduleBody({ text: '   ', uploadId: null, keepAi: false }, when)).toBeNull();
-        expect(scheduleBody({ text: 'x'.repeat(4097), uploadId: null, keepAi: false }, when)).toBeNull();
     });
 
     it('una plantilla del diálogo sale a la misma hora; otro tipo no', () => {

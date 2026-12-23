@@ -31,7 +31,8 @@ use Illuminate\Support\Facades\DB;
  *  - `method`: round_robin (por turnos) | least_busy (a quien tiene menos chats abiertos)
  *  - `max_open`: tope de chats abiertos por persona (null = sin tope); quien llegó al tope no recibe más por turnos
  *  - `sticky`: un chat nuevo de alguien que ya atendió una persona va a esa persona si está disponible
- *  - `reopen_offline`: un chat que vuelve (estaba cerrado) y cuya persona no está disponible se reparte otra vez
+ *  - `reopen_offline`: un chat que vuelve (estaba cerrado) y cuya persona no está disponible se reparte otra vez; si nadie
+ *    lo puede tomar, o el reparto está apagado, sigue a su nombre (0.85.0)
  */
 final class InboxRouting
 {

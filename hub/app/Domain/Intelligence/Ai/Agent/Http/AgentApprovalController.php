@@ -29,7 +29,7 @@ final class AgentApprovalController
     public function approve(Request $request, string $conversation, ResolveAgentReview $resolve): JsonResponse
     {
         $c = $this->access->find($request, $conversation);
-        $data = $request->validate(['text' => ['sometimes', 'nullable', 'string', 'max:4096']]);
+        $data = $request->validate(['text' => ['sometimes', 'nullable', 'string']]); // cuánto cabe lo dice `SendInboxMessage` (0.85.0)
         try {
             $result = $resolve->approve($c, InboxAccess::userId($request), isset($data['text']) ? (string) $data['text'] : null);
         } catch (ReviewConflict) {
@@ -38,12 +38,14 @@ final class AgentApprovalController
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
+        $rest = isset($result['rest']) ? ['rest' => $result['rest']] : []; // salió una parte: esto faltó (0.85.0)
+
         return match ($result['status']) {
             // No se envió: el cliente escribió después y la respuesta no cambió (la tarjeta ofrece «Preparar otra respuesta»).
             ResolveAgentReview::STALE => response()->json(['stale' => true]),
             DispatchResult::QUEUED, DispatchResult::DUPLICATE => response()->json(['ok' => true]),
-            DispatchResult::DEFERRED => response()->json(['message' => NotYet::message(app(CurrentWorkspace::class)->get(), $result['reason'], $result['until']), 'until' => $result['until']], 409),
-            default => response()->json(['message' => InboxController::denied((string) $result['reason'], ChannelAccount::query()->find($c->channel_account_id)?->channel), 'reason' => $result['reason']], 422),
+            DispatchResult::DEFERRED => response()->json(['message' => NotYet::message(app(CurrentWorkspace::class)->get(), $result['reason'], $result['until']), 'until' => $result['until']] + $rest, 409),
+            default => response()->json(['message' => InboxController::denied((string) $result['reason'], ChannelAccount::query()->find($c->channel_account_id)?->channel), 'reason' => $result['reason']] + $rest, 422),
         };
     }
 

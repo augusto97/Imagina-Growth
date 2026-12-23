@@ -150,7 +150,7 @@ abstract class MetaSocialDriver implements BlocksPeople, ChannelDriver, ShowsSee
         ], fn ($v) => $v !== null);
 
         // El pie va aparte del archivo, y un texto que no cabe sale en varios mensajes (0.84.0). El chat ya los manda separados
-        // (`SendTextParts`): aquí llegan juntos los de lo automático y los que crecieron con el enlace rastreado.
+        // (`SendTextParts`): aquí llegan juntos los de lo automático.
         $bodies = $media !== null ? [['attachment' => ['type' => self::ATTACHMENT_TYPES[$media['type']], 'payload' => ['url' => $media['url'], 'is_reusable' => false]]]] : [];
         $parts = $text !== '' ? LongText::parts($text, $this->maxText(), $this->countsBytes()) : [];
         foreach ($parts as $n => $part) {

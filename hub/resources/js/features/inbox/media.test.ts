@@ -26,7 +26,6 @@ import {
     titleWithCount,
     uploadKind,
     waMeUrl,
-    withOptimistic,
 } from './lib';
 import type { ChatMessage, ConversationNote } from './types';
 
@@ -227,15 +226,9 @@ describe('avisos con la app abierta', () => {
 });
 
 describe('envío al instante (0.10.3)', () => {
-    it('el texto se ve en el chat como «Enviando» y se quita si falla', () => {
+    it('el texto se ve en el chat como «Enviando»', () => {
         const m = optimisticMessage('abc', 'Hola', new Date('2026-12-04T15:00:00Z'));
-        expect(m).toMatchObject({ id: `${OPTIMISTIC_PREFIX}abc`, direction: 'out', status: 'sending', text: 'Hola', at: '2026-12-04T15:00:00.000Z', attachments: [] });
-        const chat = { messages: [{ ...m, id: 'msg_1', status: 'read' }] };
-        const added = withOptimistic(chat, m);
-        expect(added.messages.map((x) => x.id)).toEqual(['msg_1', 'tmp_abc']);
-        // Agregarlo dos veces no lo duplica; quitarlo lo saca.
-        expect(withOptimistic(added, m).messages).toHaveLength(2);
-        expect(withOptimistic(added, null, 'tmp_abc').messages.map((x) => x.id)).toEqual(['msg_1']);
+        expect(m).toMatchObject({ id: `${OPTIMISTIC_PREFIX}abc`, client_id: 'abc', direction: 'out', status: 'sending', text: 'Hola', at: '2026-12-04T15:00:00.000Z', attachments: [] });
     });
 
     it('un cambio de estado de un mensaje solo pide ese chat; lo demás, también la lista', () => {

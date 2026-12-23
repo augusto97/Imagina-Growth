@@ -15,6 +15,8 @@ use App\Domain\Messaging\Models\TrackedLink;
  */
 final class LinkRewriter
 {
+    private const URLS = '#https?://[^\s<>"\')\]]+#i';
+
     /** @var array<string, string> URL → código */
     private array $codes = [];
 
@@ -41,7 +43,25 @@ final class LinkRewriter
             return null;
         }
 
-        return (string) preg_replace_callback('#https?://[^\s<>"\')\]]+#i', fn (array $m) => $this->track($m[0]), $text);
+        return (string) preg_replace_callback(self::URLS, fn (array $m) => $this->track($m[0]), $text);
+    }
+
+    /**
+     * Como `text()`, salvo si el mensaje venía justo y con los enlaces rastreados ya no cabría (0.85.0): un enlace corto crece, y el
+     * canal lo rechazaría o lo partiría. Ese sale como se escribió, sin crear ninguno.
+     */
+    public function textWithin(?string $text, int $max, bool $bytes): ?string
+    {
+        $size = fn (string $s): int => $bytes ? strlen($s) : mb_strlen($s);
+        if ($text !== null && $size($text) <= $max && preg_match_all(self::URLS, $text, $found) > 0) {
+            $tracked = strlen(ContactLinkToken::base().'/c/') + LinkCode::LENGTH;
+            $grows = array_sum(array_map(fn (string $url): int => self::excluded($url) ? 0 : $tracked - $size($url), $found[0]));
+            if ($size($text) + $grows > $max) {
+                return $text;
+            }
+        }
+
+        return $this->text($text);
     }
 
     /**

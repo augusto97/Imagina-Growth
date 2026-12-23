@@ -75,7 +75,7 @@ describe('la fila de un chat', () => {
         act(() => useUnsentStore.setState({ chats: { cnv_1: [item] } }));
         expect(theRow()).toHaveTextContent('No salió tu mensaje');
         expect(theRow()).not.toHaveTextContent('¿Tienen azul?');
-        act(() => useUnsentStore.setState({ chats: { cnv_1: [{ ...item, sending: true }] } }));
+        act(() => useUnsentStore.setState({ chats: { cnv_1: [] } })); // «Reintentar» lo saca de aquí
         expect(theRow()).not.toHaveTextContent('No salió tu mensaje');
     });
 
