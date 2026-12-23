@@ -82,10 +82,43 @@ function teamsCreate($test, string $name, array $members, string $method = 'roun
         ->assertCreated()->json('id');
 }
 
-function teamsSettings($test, array $rules, array $routing = []): void
+function teamsSettings($test, array $rules, array $routing = [], bool $auto = true): void
 {
-    $test->actingAs($test->owner)->putJson("{$test->api}/settings", ['auto_assign' => true, 'rules' => $rules,
+    $test->actingAs($test->owner)->putJson("{$test->api}/settings", ['auto_assign' => $auto, 'rules' => $rules,
         'routing' => array_replace(['method' => 'round_robin', 'max_open' => null, 'sticky' => false, 'reopen_offline' => false], $routing)])->assertOk();
+}
+
+/** Un chat de Lucía que se cerró, con ella ya «No disponible»: lo que falta es que el cliente vuelva a escribir. */
+function teamsAwayChat($test): Conversation
+{
+    teamsInbound($test, 'Hola', 'wamid.A0');
+    $chat = teamsChat($test);
+    $test->actingAs($test->owner)->postJson("{$test->api}/conversations/{$chat->publicId()}/assign", ['user_id' => $test->lucia->publicId()])->assertOk();
+    $test->actingAs($test->lucia)->patchJson("{$test->api}/conversations/{$chat->publicId()}", ['status' => 'closed'])->assertOk();
+    app(InboxPresence::class)->heartbeat($test->ws->id, $test->lucia->id, false);
+    $test->since = (int) DB::table('conversation_events')->max('id');
+
+    return $chat->refresh();
+}
+
+/**
+ * El cliente vuelve a escribir: de quién queda el chat, los cambios de manos que se ven en su historia y a quién se le avisó.
+ *
+ * @return array{assignee: string|null, moves: list<string>, notices: list<string>}
+ */
+function teamsReturn($test, string $text = 'Volví, ¿me ayudan?'): array
+{
+    Queue::fake([DeliverTeamNotice::class]);
+    teamsInbound($test, $text, 'wamid.A1');
+    $chat = teamsChat($test);
+    expect($chat->status)->toBe('open');
+
+    return [
+        'assignee' => $chat->assignee_id,
+        'moves' => array_values(DB::table('conversation_events')->where('conversation_id', $chat->id)->where('id', '>', $test->since)
+            ->whereIn('kind', ['assigned', 'unassigned', 'team'])->orderBy('id')->pluck('kind')->all()),
+        'notices' => Queue::pushed(DeliverTeamNotice::class)->map(fn (DeliverTeamNotice $j): string => (string) $j->notice['kind'])->values()->all(),
+    ];
 }
 
 it('crea, cambia y borra equipos por espacio de trabajo con quienes atienden la bandeja', function () {
@@ -219,6 +252,79 @@ it('«al mismo asesor de antes» y repartir otra vez un chat que vuelve si su pe
     teamsInbound($this, 'Volví, ¿me ayudan?', 'wamid.T8');
     expect(teamsChat($this)->assignee_id)->toBe($this->sofia->id);
 });
+
+it('con el reparto apagado, un chat que vuelve sigue a nombre de su asesor aunque no esté', function () {
+    teamsAwayChat($this);
+    teamsOnline($this, $this->sofia);
+    teamsSettings($this, [], ['reopen_offline' => true], auto: false);
+
+    expect(teamsReturn($this))->toBe(['assignee' => $this->lucia->id, 'moves' => [], 'notices' => []]);
+});
+
+it('si nadie lo puede tomar, un chat que vuelve sigue a nombre de su asesor, sin movimientos en su historia ni avisos', function (Closure $situation) {
+    teamsAwayChat($this);
+    $situation($this);
+
+    expect(teamsReturn($this))->toBe(['assignee' => $this->lucia->id, 'moves' => [], 'notices' => []]);
+})->with([
+    'no hay nadie disponible' => [fn ($t) => teamsSettings($t, [], ['reopen_offline' => true])],
+    'quienes están ya llegaron a su tope' => [function ($t) {
+        teamsOnline($t, $t->sofia, $t->mateo);
+        teamsOpenChats($t, $t->sofia, 1);
+        teamsOpenChats($t, $t->mateo, 1);
+        teamsSettings($t, [], ['reopen_offline' => true, 'max_open' => 1]);
+    }],
+    'una regla se lo da a esa misma persona' => [function ($t) {
+        teamsOnline($t, $t->sofia);
+        teamsSettings($t, [['when' => ['channel' => 'whatsapp'], 'to' => ['user' => $t->lucia->publicId()]]], ['reopen_offline' => true]);
+    }],
+    'al mismo asesor de antes, que es quien no está' => [fn ($t) => teamsSettings($t, [], ['reopen_offline' => true, 'sticky' => true])],
+]);
+
+it('en un equipo donde no hay nadie más, el chat que vuelve sigue a nombre de su asesor', function (bool $member) {
+    $ventas = teamsCreate($this, 'Ventas', $member ? [$this->lucia] : []);
+    teamsAwayChat($this);
+    teamsOnline($this, $this->sofia);
+    teamsSettings($this, [['when' => ['channel' => 'whatsapp'], 'to' => ['team' => $ventas]]], ['reopen_offline' => true]);
+
+    // La regla lo pone en el equipo; como nadie más lo podría ver en su cola, no se le quita a quien lo tenía.
+    expect(teamsReturn($this))->toBe(['assignee' => $this->lucia->id, 'moves' => ['team'], 'notices' => []]);
+    expect(teamsChat($this)->team_id)->not->toBeNull();
+})->with(['solo está esa persona' => [true], 'el equipo está vacío' => [false]]);
+
+it('si alguien lo toma, el chat que vuelve pasa directo: una sola línea en su historia y un solo aviso', function () {
+    teamsAwayChat($this);
+    teamsOnline($this, $this->sofia);
+    teamsSettings($this, [], ['reopen_offline' => true]);
+
+    expect(teamsReturn($this))->toBe(['assignee' => $this->sofia->id, 'moves' => ['assigned'], 'notices' => ['conversation.assigned']]);
+});
+
+it('si una regla lo manda a un equipo sin nadie disponible, el chat que vuelve espera en la cola del equipo', function () {
+    $soporte = teamsCreate($this, 'Soporte', [$this->lucia, $this->mateo]);
+    teamsAwayChat($this);
+    teamsOnline($this, $this->sofia); // disponible, pero no es del equipo
+    teamsSettings($this, [['when' => ['channel' => 'whatsapp'], 'to' => ['team' => $soporte]]], ['reopen_offline' => true]);
+
+    expect(teamsReturn($this))->toBe(['assignee' => null, 'moves' => ['team', 'unassigned'], 'notices' => ['conversation.team_queue']]);
+});
+
+it('en un equipo con alguien más disponible, el chat que vuelve pasa a esa persona aunque quien lo tenía sea del equipo', function () {
+    $ventas = teamsCreate($this, 'Ventas', [$this->lucia, $this->mateo]);
+    teamsAwayChat($this);
+    teamsOnline($this, $this->mateo);
+    teamsSettings($this, [['when' => ['channel' => 'whatsapp'], 'to' => ['team' => $ventas]]], ['reopen_offline' => true]);
+
+    expect(teamsReturn($this))->toBe(['assignee' => $this->mateo->id, 'moves' => ['team', 'assigned'], 'notices' => ['conversation.assigned']]);
+});
+
+it('quien ya no atiende la bandeja no se queda con el chat, esté el reparto prendido o apagado', function (bool $auto, array $moves) {
+    teamsAwayChat($this);
+    $this->ws->users()->detach($this->lucia->id);
+    teamsSettings($this, [], [], auto: $auto);
+
+    expect(teamsReturn($this))->toBe(['assignee' => null, 'moves' => $moves, 'notices' => []]);
+})->with(['prendido, sin nadie disponible' => [true, ['unassigned']], 'apagado' => [false, ['unassigned']]]);
 
 it('un chat cuya persona salió del espacio de trabajo vuelve al reparto', function () {
     teamsInbound($this, 'Hola', 'wamid.T9');
