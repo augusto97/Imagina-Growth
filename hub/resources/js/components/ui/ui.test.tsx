@@ -19,7 +19,7 @@ import { ILLUSTRATION_NAMES } from './illustrations';
 import { buttonVariants } from './button';
 import { Checkbox, fieldClass, Input, Select, Textarea } from './input';
 import { PageHeader } from './page-header';
-import { nextSegment, SegmentedControl } from './segmented';
+import { SegmentedControl } from './segmented';
 import { changeTone, sparklinePoints, StatCard, StatList, StatRow } from './stat-card';
 import { Switch } from './switch';
 import { Tabs, TabsList, TabsTrigger } from './tabs';
@@ -119,6 +119,31 @@ describe('PageHeader v2', () => {
         unmount();
         render(withPage('/w/ws_1/segmentos', <PageHeader title="Grupos" breadcrumb={false} />));
         expect(screen.queryByRole('navigation', { name: 'Ubicación' })).not.toBeInTheDocument();
+    });
+
+    it('la descripción se lee completa, también en el celular (0.84.0)', () => {
+        render(withPage('/w/ws_1/tableros', <PageHeader title="Tableros" description="Arma tus propios tableros con las columnas que quieras y mueve a cada persona según en qué va." />));
+        expect(screen.getByText(/^Arma tus propios tableros/).className).not.toMatch(/line-clamp|truncate/);
+    });
+
+    it('en el celular, si las acciones bajan de línea, van después de la descripción, también si faltan décimas de píxel', () => {
+        let row = 186.2;
+        const wide = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => Math.round(row));
+        const screenWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(358);
+        const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ width: row }) as DOMRect);
+        const header = () => withPage('/w/ws_1/ventas-sin-cerrar', <PageHeader title="Ventas sin cerrar" description="Chats en los que alguien quería comprar." actions={<button type="button">30 días</button>} />);
+        const place = () => ({
+            description: /igr:order-(\d)/.exec(screen.getByText(/^Chats en los que/).className)?.[1],
+            actions: /igr:max-sm:order-(\d)/.exec(screen.getByRole('button', { name: '30 días' }).parentElement?.className ?? '')?.[1],
+        });
+        const { unmount } = render(header());
+        // El título pide 160 px y el espacio 12: 186,2 no caben en 358 aunque redondeados sí parecían caber.
+        expect(place()).toEqual({ description: '3', actions: '4' });
+        unmount();
+        row = 120;
+        render(header());
+        expect(place()).toEqual({ description: '4', actions: '3' });
+        for (const spy of [wide, screenWidth, box]) spy.mockRestore();
     });
 });
 
@@ -232,10 +257,15 @@ describe('SegmentedControl', () => {
     });
 
     it('las flechas cambian de opción y dan la vuelta', () => {
-        expect(nextSegment(options, 'desktop', 'ArrowRight')).toBe('mobile');
-        expect(nextSegment(options, 'mobile', 'ArrowRight')).toBe('desktop');
-        expect(nextSegment(options, 'desktop', 'ArrowLeft')).toBe('mobile');
-        expect(nextSegment(options, 'desktop', 'Enter')).toBe('desktop');
+        const onChange = vi.fn();
+        render(<SegmentedControl label="Vista previa en" value="desktop" onChange={onChange} options={options} />);
+        const desk = screen.getByRole('radio', { name: 'Escritorio' });
+        fireEvent.keyDown(desk, { key: 'ArrowLeft' });
+        expect(onChange).toHaveBeenLastCalledWith('mobile');
+        expect(screen.getByRole('radio', { name: 'Celular' })).toHaveFocus();
+        onChange.mockClear();
+        fireEvent.keyDown(desk, { key: 'Enter' });
+        expect(onChange).not.toHaveBeenCalled();
     });
 });
 

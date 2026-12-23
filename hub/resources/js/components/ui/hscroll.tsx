@@ -37,7 +37,8 @@ export function ScrollArrows({ start, end, onScroll, className }: { start: boole
 }
 
 /**
- * Una fila que se desplaza de lado y también se mueve con el mouse: rueda, arrastre y flechas (`useHorizontalScroll`).
+ * Una fila que se desplaza de lado y también se mueve con el mouse: rueda, arrastre y flechas (`useHorizontalScroll`). Si hay
+ * una sola elegida (la página actual o un filtro marcado), se ve con sus vecinas al llegar y al elegir otra.
  * `className` va a la fila que se desplaza (su `role`, `aria-label` y demás atributos también); `wrapperClassName`, al
  * contenedor.
  */
@@ -47,10 +48,10 @@ export function HScroll({
     wrapperClassName,
     ...props
 }: { children: ReactNode; className?: string; wrapperClassName?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, 'className' | 'children'>) {
-    const { ref, start, end, scrollByPage } = useHorizontalScroll<HTMLDivElement>();
+    const { ref, start, end, scrollByPage, fade } = useHorizontalScroll<HTMLDivElement>('[aria-current="page"], [aria-pressed="true"]');
     return (
         <div className={cn('igr:relative igr:min-w-0', wrapperClassName)}>
-            <div ref={ref} className={cn('igr:overflow-x-auto igr:scrollbar-none', className)} {...props}>
+            <div ref={ref} className={cn('igr:overflow-x-auto igr:scrollbar-none', fade, className)} {...props}>
                 {children}
             </div>
             <ScrollArrows start={start} end={end} onScroll={scrollByPage} />

@@ -113,7 +113,7 @@ export function AssistantPanel() {
                                             <button
                                                 type="button"
                                                 onClick={() => send(s)}
-                                                className="igr:flex igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-left igr:text-[13px] igr:hover:bg-muted igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:outline-none"
+                                                className="igr:flex igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-left igr:text-support igr:hover:bg-muted igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:outline-none"
                                             >
                                                 <ArrowRight className="igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
                                                 {s}
@@ -126,7 +126,7 @@ export function AssistantPanel() {
                             <ol className="igr:space-y-4" aria-live="polite">
                                 {turns.map((turn) => (
                                     <li key={turn.key} className="igr:space-y-2">
-                                        <p className="igr:ml-auto igr:w-fit igr:max-w-[85%] igr:rounded-2xl igr:rounded-br-sm igr:bg-primary igr:px-3 igr:py-2 igr:text-[13px] igr:text-primary-foreground">
+                                        <p className="igr:ml-auto igr:w-fit igr:max-w-[85%] igr:rounded-2xl igr:rounded-br-sm igr:bg-primary igr:px-3 igr:py-2 igr:text-support igr:text-primary-foreground">
                                             {turn.question}
                                         </p>
                                         {turn.error ? (
@@ -233,7 +233,7 @@ function StepList({ steps, onNavigate }: { steps: AssistantStep[]; onNavigate: (
     return (
         <ol className="igr:space-y-1.5">
             {steps.map((step, i) => (
-                <li key={`${i}-${step.text}`} className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                <li key={`${i}-${step.text}`} className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                     <span className="igr:mt-px igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-medium igr:text-brand-soft-foreground">
                         {i + 1}
                     </span>
@@ -276,7 +276,7 @@ function AnswerView({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveAnswer(workspace.id);
-    const [saved, setSaved] = useState(answer.saved_as !== null);
+    const [saved, setSaved] = useState(answer.segment_saved === true);
     const off = answer.fallback_reason !== null && OFF_REASONS.includes(answer.fallback_reason);
 
     if (off) {
@@ -343,7 +343,7 @@ function AnswerView({
     return (
         <div className="igr:space-y-2.5 igr:rounded-2xl igr:rounded-bl-sm igr:border igr:bg-card igr:p-3">
             <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
-                <p className="igr:text-[13px] igr:whitespace-pre-line">{answer.answer}</p>
+                <p className="igr:text-support igr:whitespace-pre-line">{answer.answer}</p>
                 <SourceBadge source={answer.source} reason={answer.fallback_reason ?? undefined} />
             </div>
             <StepList steps={answer.steps ?? []} onNavigate={onNavigate} />

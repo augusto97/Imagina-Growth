@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
-import { useLocation } from 'react-router';
 import { cn } from '@/lib/cn';
+import { TOUCH_TALL } from './touch';
 
 /**
  * Piezas de las pantallas de ajustes al estilo de Linear y Vercel (0.61.0): el índice de secciones a la izquierda que
@@ -44,36 +44,6 @@ export function useActiveSection(ids: string[]): string | null {
     return active;
 }
 
-/**
- * Lleva a la sección del enlace (`/ajustes#horario`) cuando aparece: el contenido llega después de la página y el
- * navegador no vuelve a buscar el ancla. Lo intenta unos segundos y se detiene.
- */
-export function useScrollToHash(): void {
-    const { hash } = useLocation();
-    useEffect(() => {
-        const id = decodeURIComponent(hash.replace(/^#/, ''));
-        if (id === '') {
-            return;
-        }
-        let tries = 0;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const attempt = () => {
-            const el = document.getElementById(id);
-            if (el !== null) {
-                // jsdom no trae `scrollIntoView`: en las pruebas no hace nada.
-                (el as Partial<HTMLElement>).scrollIntoView?.({ block: 'start' });
-                return;
-            }
-            tries += 1;
-            if (tries < 20) {
-                timer = setTimeout(attempt, 150);
-            }
-        };
-        attempt();
-        return () => clearTimeout(timer);
-    }, [hash]);
-}
-
 /** El índice de la pantalla: va pegado arriba, marca dónde estás y lleva a cada sección sin cambiar de página. */
 export function SettingsNav({ label, items, className }: { label: string; items: SettingsNavItem[]; className?: string }) {
     const active = useActiveSection(items.map((item) => item.id));
@@ -98,8 +68,9 @@ export function SettingsNav({ label, items, className }: { label: string; items:
                                 }}
                                 className={cn(
                                     'igr:flex igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-support igr:transition-colors igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                    TOUCH_TALL,
                                     current ? 'igr:bg-accent igr:font-medium igr:text-foreground' : 'igr:text-muted-foreground igr:hover:bg-accent/60 igr:hover:text-foreground',
-                                    item.danger && !current && 'igr:text-destructive/80 igr:hover:text-destructive',
+                                    item.danger && 'igr:text-destructive igr:hover:text-destructive',
                                 )}
                             >
                                 {item.icon ? <item.icon className="igr:size-4 igr:shrink-0" aria-hidden /> : null}

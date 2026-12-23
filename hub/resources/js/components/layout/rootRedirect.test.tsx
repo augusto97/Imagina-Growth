@@ -58,6 +58,36 @@ describe('/bandeja (el aviso del celular que llegó sin datos, 0.77.0)', () => {
     });
 });
 
+describe('quien administra la plataforma y no tiene negocio propio (0.84.0, P24)', () => {
+    it('entra a su panel, no a «Creemos tu espacio de trabajo»', async () => {
+        const go = (workspaces: object[]) => {
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+            client.setQueryData(meQuery.queryKey, { ...me, user: { ...me.user, is_platform_admin: true }, workspaces } as unknown as Me);
+            const router = createMemoryRouter(
+                [
+                    { path: '/', element: <RootRedirect /> },
+                    { path: '*', element: <Where /> },
+                ],
+                { initialEntries: ['/'] },
+            );
+            render(
+                <QueryClientProvider client={client}>
+                    <RouterProvider router={router} />
+                </QueryClientProvider>,
+            );
+        };
+        go([]);
+        expect(await screen.findByText('/plataforma')).toBeInTheDocument();
+        cleanup();
+        // Solo está dentro de un cliente como soporte: tampoco es su negocio.
+        go([{ id: 'ws_c', status: 'active', support: true, support_via: 'platform' }]);
+        expect(await screen.findByText('/plataforma')).toBeInTheDocument();
+        cleanup();
+        go([{ id: 'ws_1', status: 'active' }]);
+        expect(await screen.findByText('/w/ws_1')).toBeInTheDocument();
+    });
+});
+
 describe('verificación restablecida por la plataforma (0.81.0)', () => {
     it('la pide otra vez aunque el rol no la exija', () => {
         expect(needsTwoFactor(me, false)).toBe(false);

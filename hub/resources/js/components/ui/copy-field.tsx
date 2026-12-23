@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { Button, type ButtonProps } from './button';
 import { useCopyFallback } from './copy-fallback';
+import { Input } from './input';
+import { Label } from './label';
 
 /**
  * Copia un texto al portapapeles. Todos los botones de copiar pasan por aquí y dicen «Copiado» solo si responde `true`
@@ -82,23 +84,23 @@ export function CopyField({ label, value, hint, mono = false, className }: { lab
     const { t } = useTranslation();
     return (
         <div className={cn('igr:min-w-0', className)}>
-            <label htmlFor={id} className="igr:text-[13px] igr:font-medium igr:text-foreground">
-                {label}
-            </label>
+            <Label htmlFor={id}>{label}</Label>
             <div className="igr:mt-1.5 igr:flex igr:min-w-0 igr:items-center igr:gap-2">
-                <input
+                <Input
                     id={id}
                     readOnly
                     value={value}
+                    aria-describedby={hint ? `${id}-hint` : undefined}
                     onFocus={(e) => e.currentTarget.select()}
-                    className={cn(
-                        'igr:h-9 igr:min-w-0 igr:flex-1 igr:truncate igr:rounded-md igr:border igr:border-input igr:bg-muted/50 igr:px-3 igr:text-[13px] igr:text-foreground igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/25 igr:focus-visible:border-ring',
-                        mono && 'igr:font-mono igr:text-xs',
-                    )}
+                    className={cn('igr:flex-1 igr:truncate igr:bg-muted/50 igr:text-support', mono && 'igr:font-mono igr:text-caption')}
                 />
                 <CopyButton value={value} label={t('ui.copy.copyThing', { thing: typeof label === 'string' ? label.toLowerCase() : '' }).trim()} />
             </div>
-            {hint ? <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{hint}</p> : null}
+            {hint ? (
+                <p id={`${id}-hint`} className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">
+                    {hint}
+                </p>
+            ) : null}
         </div>
     );
 }

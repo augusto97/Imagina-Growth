@@ -16,6 +16,17 @@ export function parseApiDate(value: string): Date {
     return new Date(value);
 }
 
+let businessZone: string | undefined;
+
+/**
+ * La zona horaria del negocio abierto (0.84.0, R29): la de toda fecha que no pida otra. Antes, unas sesenta fechas salían en la del
+ * equipo de quien miraba: desde otro país, el mismo cobro tenía una hora en una pantalla y otra en la de al lado. La pone quien abre
+ * el negocio (`WorkspaceGuard`, `OnboardingShell`), antes de pintar sus pantallas; sin negocio abierto, la del equipo.
+ */
+export function setBusinessTimeZone(timeZone: string | null | undefined): void {
+    businessZone = timeZone || undefined;
+}
+
 const ZERO_DECIMAL = new Set(['COP', 'CLP', 'PYG', 'JPY', 'VES']);
 
 /**
@@ -61,6 +72,16 @@ export function formatEstimate(value: string | number | null | undefined, curren
     }
 }
 
+/** Una cifra de dinero corta para el celular: «$2,19 M», «$850 k». */
+export function compactMoney(value: string | number, currency: string, locale: string): string {
+    const amount = Number(value);
+    try {
+        return tightCurrency(numberFormat(locale, { style: 'currency', currency, notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number.isFinite(amount) ? amount : 0));
+    } catch {
+        return `${currency} ${formatNumber(amount, locale)}`;
+    }
+}
+
 export function formatNumber(value: number | null | undefined, locale = 'es-CO'): string {
     return numberFormat(locale).format(value ?? 0);
 }
@@ -69,7 +90,26 @@ export function formatPercent(ratio: number | null | undefined, locale = 'es-CO'
     return numberFormat(locale, { style: 'percent', maximumFractionDigits: digits }).format(ratio ?? 0);
 }
 
-export function formatDateTime(iso: string | null | undefined, locale = 'es-CO', timeZone?: string): string {
+/** El signo de un cambio con el valor sin signo: el menos es el de verdad («−»), y lo que se redondea a cero no lleva. */
+function signed(value: number, digits: number, write: (absolute: number) => string): string {
+    const rounded = Number(value.toFixed(digits));
+    return `${rounded > 0 ? '+' : rounded < 0 ? '−' : ''}${write(Math.abs(rounded))}`;
+}
+
+/** Un cambio relativo con su signo: «+12%», «−42%» (`ratio`: −0,42). Igual en todas las pantallas (0.84.0, R36). */
+export function formatChange(ratio: number, locale = 'es-CO', digits = 0): string {
+    return signed(ratio * 100, digits, (v) => formatPercent(v / 100, locale, digits));
+}
+
+/**
+ * El cambio de una tasa, en puntos y con su signo («−23,8»): de 57,1% a 33,3% baja 23,8 puntos; decir que «bajó 42%» es
+ * el porcentaje de un porcentaje. `points` ya viene en puntos; la pantalla lo escribe con `common.changePoints`.
+ */
+export function formatPoints(points: number, locale = 'es-CO', digits = 1): string {
+    return signed(points, digits, (v) => numberFormat(locale, { maximumFractionDigits: digits }).format(v));
+}
+
+export function formatDateTime(iso: string | null | undefined, locale = 'es-CO', timeZone: string | undefined = businessZone): string {
     if (!iso) {
         return '—';
     }
@@ -80,7 +120,7 @@ export function formatDateTime(iso: string | null | undefined, locale = 'es-CO',
     return dateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone }).format(date);
 }
 
-export function formatDate(iso: string | null | undefined, locale = 'es-CO', timeZone?: string): string {
+export function formatDate(iso: string | null | undefined, locale = 'es-CO', timeZone: string | undefined = businessZone): string {
     if (!iso) {
         return '—';
     }
@@ -108,6 +148,21 @@ export function formatPeriod(period: string | null | undefined, locale = 'es-CO'
         return period;
     }
     return dateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(match[1]), month - 1, 1)));
+}
+
+/**
+ * Dos días seguidos en palabras, sin repetir el mes ni el año («14» y «20 de diciembre de 2026»), para «Semana del {{from}} al {{to}}»
+ * (0.84.0). Son días del calendario (AAAA-MM-DD), sin zona horaria.
+ */
+export function daySpan(from: string, to: string, locale = 'es-CO'): { from: string; to: string } {
+    const [a, b] = [parseApiDate(from), parseApiDate(to)];
+    if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) {
+        return { from, to };
+    }
+    const sameYear = a.getUTCFullYear() === b.getUTCFullYear();
+    const write = (date: Date, month: boolean, year: boolean) =>
+        dateTimeFormat(locale, { day: 'numeric', ...(month ? { month: 'long' } : {}), ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(date);
+    return { from: write(a, !sameYear || a.getUTCMonth() !== b.getUTCMonth(), !sameYear), to: write(b, true, true) };
 }
 
 /** «hace 5 minutos», «en 3 días». */

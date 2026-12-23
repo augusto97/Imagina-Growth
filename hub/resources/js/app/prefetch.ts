@@ -19,7 +19,8 @@ const section =
         qc.query((await import('@/features/sections/api')).sectionSummaryQuery(ws, key));
 
 const DATA: Record<string, Prefetcher> = {
-    '': async (qc, ws) => qc.query((await import('@/features/home/api')).homeQuery(ws)),
+    // El Inicio se pide sin marcar la visita (0.84.0): pasar el puntero no es entrar.
+    '': async (qc, ws) => (await import('@/features/home/api')).prefetchHome(qc, ws),
     estrategias: async (qc, ws) => qc.query((await import('@/features/strategies/api')).strategiesQuery(ws)),
     clientes: section('customers'),
     conversaciones: section('conversations'),
@@ -28,6 +29,9 @@ const DATA: Record<string, Prefetcher> = {
     flujos: async (qc, ws) => qc.query((await import('@/features/flows/api')).flowsQuery(ws)),
     campanas: async (qc, ws) => qc.query((await import('@/features/campaigns/api')).campaignsQuery(ws)),
 };
+
+/** El `lazy` de una ruta lleva aparte la descarga de un solo intento (`app/modules.ts`). */
+type OnceLazy = (() => Promise<unknown>) & { once?: () => Promise<unknown> };
 
 /** Cuándo se precargó cada ruta: pasar el puntero varias veces no repite el trabajo dentro del minuto fresco. */
 const done = new Map<string, number>();
@@ -57,7 +61,8 @@ export function prefetchPath(qc: QueryClient, to: string): void {
         for (const match of matchRoutes(router.routes, pathname) ?? []) {
             const lazy = match.route.lazy;
             if (typeof lazy === 'function') {
-                await lazy();
+                // Un solo intento: si la pantalla no llega, no se avisa ni se recarga nada por pasar el puntero (0.84.0).
+                await ((lazy as OnceLazy).once ?? lazy)();
             }
         }
         await DATA[where.rest]?.(qc, where.ws);

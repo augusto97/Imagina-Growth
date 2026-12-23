@@ -8,7 +8,7 @@ import { useUi } from '@/stores/ui';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { BottomNav, bottomSections } from './BottomNav';
 import { MobileNav } from './MobileNav';
-import { conversationInPath, inboxBadgeView } from './inboxBadge';
+import { conversationInPath, type InboxBadgeCounts, inboxBadgeView } from './inboxBadge';
 import { navContext, SECTIONS, sectionLink, visibleSections } from './nav';
 
 /*
@@ -50,7 +50,7 @@ function phone(on: boolean) {
     }));
 }
 
-function renderBar(path: string, badge: { unread: number; needs_person: number } | null = null, ws: Workspace = workspace, top = false) {
+function renderBar(path: string, badge: InboxBadgeCounts | null = null, ws: Workspace = workspace, top = false) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     if (badge) client.setQueryData(['ws', ws.id, 'inbox', 'badge'], badge);
     return render(
@@ -96,11 +96,11 @@ describe('barra de abajo del celular', () => {
         expect(useUi.getState().mobileMenuAt).toBe('/w/ws_1/contactos');
     });
 
-    it('lleva el número de chats sin leer, dicho también para el lector de pantalla', () => {
-        renderBar('/w/ws_1', { unread: 3, needs_person: 1 });
+    it('lleva el número de los que esperan a una persona, dicho también para el lector de pantalla', () => {
+        renderBar('/w/ws_1', { unread: 3, needs_person: 0, waiting: 1 });
         const link = screen.getByRole('link', { name: /^Chats/ });
-        expect(link).toHaveTextContent('3');
-        expect(link).toHaveAccessibleName(/^Chats ?\(3 chats sin leer, 1 espera a una persona\)$/);
+        expect(link).toHaveTextContent(/^1\s*Chats/);
+        expect(link).toHaveAccessibleName(/^Chats ?\(1 espera a una persona, 3 chats sin leer\)$/);
     });
 
     it('con un chat abierto en el celular no se pinta (el editor necesita ese espacio); en la tableta sí', () => {
@@ -154,13 +154,14 @@ describe('Conversaciones directo a la bandeja', () => {
 });
 
 describe('el número de Conversaciones', () => {
-    it('sin leer primero; si no hay, los que esperan a una persona; «99+» desde 100; nada en cero', () => {
+    it('los que esperan a una persona, como en el Inicio y la bandeja (0.84.0); si no hay, los sin leer; «99+» desde 100; nada en cero', () => {
         expect(inboxBadgeView(undefined)).toBeNull();
-        expect(inboxBadgeView({ unread: 0, needs_person: 0 })).toBeNull();
-        expect(inboxBadgeView({ unread: 4, needs_person: 0 })).toMatchObject({ text: '4', tone: 'brand' });
-        expect(inboxBadgeView({ unread: 0, needs_person: 2 })).toMatchObject({ text: '2', tone: 'warning' });
-        expect(inboxBadgeView({ unread: 5, needs_person: 1 })).toMatchObject({ text: '5', tone: 'warning', needsPerson: 1 });
-        expect(inboxBadgeView({ unread: 140, needs_person: 0 })).toMatchObject({ text: '99+', count: 140 });
+        expect(inboxBadgeView({ unread: 0, needs_person: 0, waiting: 0 })).toBeNull();
+        // `needs_person` son solo los que pasó la IA: el número es `waiting`, que también cuenta los que nadie ha respondido.
+        expect(inboxBadgeView({ unread: 1, needs_person: 0, waiting: 2 })).toMatchObject({ text: '2', tone: 'warning', unread: 1 });
+        expect(inboxBadgeView({ unread: 0, needs_person: 1, waiting: 2 })).toMatchObject({ text: '2', tone: 'warning' });
+        expect(inboxBadgeView({ unread: 4, needs_person: 0, waiting: 0 })).toMatchObject({ text: '4', tone: 'brand' });
+        expect(inboxBadgeView({ unread: 140, needs_person: 0, waiting: 0 })).toMatchObject({ text: '99+', count: 140 });
     });
 
     it('el chat abierto se lee de la URL', () => {

@@ -1,5 +1,4 @@
 import { LayoutGrid, Lock, Pin, PinOff, Wrench } from 'lucide-react';
-import { useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { useIntentPrefetch } from '@/app/prefetch';
@@ -7,9 +6,11 @@ import { ScrollArrows } from '@/components/ui/hscroll';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { TOUCH_SEGMENT, TOUCH_TALL } from '@/components/ui/touch';
 import { cn } from '@/lib/cn';
 import {
     activeChild,
+    activeItemKey,
     groupedItems,
     itemInUse,
     itemLock,
@@ -53,8 +54,9 @@ interface Entry {
     lock: NavLock | null;
     /** Pantallas hermanas de la entrada activa (Conexiones: WhatsApp y anuncios, tu web, canales). */
     children: { key: string; label: string; to: string; active: boolean }[];
-    /** Herramienta de Estrategias: su grupo, si la persona la fijó, si sale solo por estar abierta y si es nueva. */
+    /** Herramienta de Estrategias: su grupo, si se puede fijar, si la persona la fijó, si sale solo por estar abierta y si es nueva. */
     group: NavGroup | null;
+    pinnable: boolean;
     pinned: boolean;
     onlyOpen: boolean;
     fresh: boolean;
@@ -77,13 +79,13 @@ function useEntries(section: NavSection, location: NavLocation, base: string, ct
     const { t } = useTranslation();
     const { pathname, search } = useLocation();
     const comments = commentsBadge(useInboxBadgeCounts(useWorkspace().workspace));
-    const activeKey = location.section.key === section.key ? (location.item?.key ?? null) : null;
-    const items = menuItems(section, ctx, activeKey);
-    const entries = items.map((item): Entry => {
-        // Lo que se abre desde la entrada (`opens`: «Crear con IA» desde Plantillas) no la marca como la actual.
-        const active = activeKey === item.key && location.openedFrom !== true;
+    const activeKey = activeItemKey(section, location);
+    const opened = activeKey === null ? undefined : location.opened;
+    const entries = menuItems(section, ctx, activeKey).flatMap((item): Entry[] => {
+        // Lo que se abre desde la entrada (`opens`: «Crear con IA» desde Plantillas) no la marca: sale a su lado, con su nombre.
+        const active = activeKey === item.key && opened === undefined;
         const child = active ? activeChild(item, pathname, base) : null;
-        return {
+        const entry: Entry = {
             key: item.key,
             label: t(`nav.${item.key}`),
             to: itemPath(base, item),
@@ -99,11 +101,15 @@ function useEntries(section: NavSection, location: NavLocation, base: string, ct
                   }))
                 : [],
             group: item.group ?? null,
+            // Una herramienta que no aplica al negocio sale solo mientras está abierta: fijada tampoco saldría.
+            pinnable: item.group !== undefined && section.items.some((i) => i.key === item.key),
             pinned: itemPinned(item, ctx),
             onlyOpen: !itemInUse(item, ctx),
             fresh: fresh.has(item.key),
             count: item.key === 'comments' ? comments : null,
         };
+        if (activeKey !== item.key || opened === undefined) return [entry];
+        return [entry, { ...entry, key: opened.key, label: t(`nav.${opened.key}`), to: `${base}/${opened.to}`, icon: opened.icon, active: true, lock: null, pinnable: false, pinned: false, fresh: false, count: null }];
     });
     const overview: Entry = {
         key: 'overview',
@@ -114,6 +120,7 @@ function useEntries(section: NavSection, location: NavLocation, base: string, ct
         lock: null,
         children: [],
         group: null,
+        pinnable: false,
         pinned: false,
         onlyOpen: false,
         fresh: false,
@@ -126,7 +133,7 @@ function CountMark({ count }: { count: string }) {
     const { t } = useTranslation();
     return (
         <>
-            <span aria-hidden className="igr:ml-auto igr:shrink-0 igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-[11px] igr:leading-4 igr:font-semibold igr:text-primary-foreground igr:tabular-nums">
+            <span aria-hidden className="igr:ml-auto igr:shrink-0 igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-caption igr:leading-[18px] igr:font-semibold igr:text-primary-foreground igr:tabular-nums">
                 {count}
             </span>
             <span className="igr:sr-only">{` (${t('ui.sectionNav.waiting', { count: Number.parseInt(count, 10), n: count })})`}</span>
@@ -138,7 +145,7 @@ function LockMark({ lock }: { lock: NavLock }) {
     const { t } = useTranslation();
     return (
         <>
-            <Lock className="igr:size-3 igr:shrink-0 igr:opacity-70" aria-hidden />
+            <Lock className="igr:size-3 igr:shrink-0" aria-hidden />
             <span className="igr:sr-only">{` (${t(lockLabelKey(lock))})`}</span>
         </>
     );
@@ -170,7 +177,7 @@ function PinButton({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
             aria-label={label}
             title={label}
             className={cn(
-                'igr:absolute igr:top-1/2 igr:right-1 igr:flex igr:size-6 igr:-translate-y-1/2 igr:items-center igr:justify-center igr:rounded igr:text-muted-foreground igr:transition-opacity igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:opacity-100',
+                'igr:absolute igr:top-1/2 igr:right-1 igr:flex igr:size-6 igr:-translate-y-1/2 igr:items-center igr:justify-center igr:rounded igr:text-muted-foreground igr:transition-opacity igr:hover:bg-sidebar-accent igr:hover:text-foreground igr:focus-visible:opacity-100 igr:pointer-coarse:right-0 igr:pointer-coarse:size-10',
                 entry.onlyOpen ? 'igr:opacity-100' : 'igr:opacity-0 igr:group-hover/entry:opacity-100 igr:pointer-coarse:opacity-100',
             )}
         >
@@ -182,7 +189,6 @@ function PinButton({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
 function TreeEntry({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
     const { t } = useTranslation();
     const intent = useIntentPrefetch();
-    const tool = entry.group !== null;
     // Cada entrada en un renglón (0.59.0): si el nombre no cabe («Privacidad y consentimiento»), se corta con «…» y el
     // nombre completo sale en un tooltip al pasar el puntero o enfocarla.
     return (
@@ -194,11 +200,12 @@ function TreeEntry({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
                     aria-current={entry.active && entry.children.length === 0 ? 'page' : undefined}
                     title={entry.lock ? t(lockLabelKey(entry.lock)) : undefined}
                     className={cn(
-                        'igr:relative igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-[13px] igr:leading-tight igr:transition-colors',
-                        tool && 'igr:pr-8',
+                        'igr:relative igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-support igr:leading-tight igr:transition-colors',
+                        TOUCH_TALL,
+                        entry.pinnable && 'igr:pr-8 igr:pointer-coarse:pr-11',
                         entry.active
                             ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-sm'
-                            : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                            : 'igr:text-muted-foreground igr:hover:bg-sidebar-accent igr:hover:text-foreground',
                     )}
                 >
                     <span data-truncate className="igr:min-w-0 igr:flex-1 igr:truncate">
@@ -209,9 +216,9 @@ function TreeEntry({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
                     {entry.lock ? <LockMark lock={entry.lock} /> : null}
                 </Link>
             </Tooltip>
-            {tool ? <PinButton entry={entry} pins={pins} /> : null}
+            {entry.pinnable ? <PinButton entry={entry} pins={pins} /> : null}
             {entry.children.length > 0 ? (
-                <ul className="igr:mt-0.5 igr:mb-1 igr:ml-3 igr:space-y-0.5 igr:border-l igr:pl-2">
+                <ul className="igr:mt-0.5 igr:mb-1 igr:ml-3 igr:space-y-0.5 igr:border-l igr:border-border-strong igr:pl-2">
                     {entry.children.map((child) => (
                         <li key={child.key}>
                             <Tooltip content={child.label} side="right" onlyIfTruncated>
@@ -219,8 +226,8 @@ function TreeEntry({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
                                     to={child.to}
                                     aria-current={child.active ? 'page' : undefined}
                                     className={cn(
-                                        'igr:block igr:truncate igr:rounded-md igr:px-2 igr:py-1.5 igr:text-[12.5px] igr:leading-tight igr:transition-colors',
-                                        child.active ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                                        'igr:block igr:truncate igr:rounded-md igr:px-2 igr:py-1.5 igr:text-support igr:leading-4 igr:transition-colors igr:pointer-coarse:py-3',
+                                        child.active ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground igr:hover:bg-sidebar-accent igr:hover:text-foreground',
                                     )}
                                 >
                                     {child.label}
@@ -266,18 +273,17 @@ export function SectionNavTree({
     });
     if (!hasTools) {
         return (
-            <ul aria-label={label} className="igr:mt-0.5 igr:mb-2 igr:ml-[19px] igr:space-y-0.5 igr:border-l igr:pl-2.5">
+            <ul aria-label={label} className="igr:mt-0.5 igr:mb-2 igr:ml-[19px] igr:space-y-0.5 igr:border-l igr:border-border-strong igr:pl-2.5">
                 {entries.map((entry) => (
                     <TreeEntry key={entry.key} entry={entry} pins={pins} />
                 ))}
             </ul>
         );
     }
-    const byKey = new Map(entries.map((e) => [e.key, e]));
-    const groups = groupedItems(section.items.filter((i) => byKey.has(i.key)));
+    const groups = groupedItems(entries);
     const catalogActive = location.isEntry && onToolsTab(section, search);
     return (
-        <div aria-label={label} role="group" className="igr:mt-0.5 igr:mb-2 igr:ml-[19px] igr:border-l igr:pl-2.5">
+        <div aria-label={label} role="group" className="igr:mt-0.5 igr:mb-2 igr:ml-[19px] igr:border-l igr:border-border-strong igr:pl-2.5">
             {groups.length === 0 ? <p className="igr:px-2.5 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('ui.sectionNav.noTools')}</p> : null}
             {groups.map(({ group, items }) => {
                 const id = `igr-nav-group-${section.key}-${group ?? 'main'}`;
@@ -289,16 +295,15 @@ export function SectionNavTree({
                             <p
                                 id={id}
                                 title={t(`nav.groups.${group}`)}
-                                className="igr:truncate igr:px-2.5 igr:pt-1.5 igr:pb-0.5 igr:text-[11px] igr:font-medium igr:tracking-wide igr:text-muted-foreground/80 igr:uppercase"
+                                className="igr:truncate igr:px-2.5 igr:pt-2 igr:pb-0.5 igr:text-caption igr:font-medium igr:text-muted-foreground"
                             >
                                 {t([`nav.groupsMenu.${group}`, `nav.groups.${group}`])}
                             </p>
                         ) : null}
                         <ul aria-labelledby={group ? id : undefined} className="igr:space-y-0.5">
-                            {items.map((item) => {
-                                const entry = byKey.get(item.key);
-                                return entry ? <TreeEntry key={entry.key} entry={entry} pins={pins} /> : null;
-                            })}
+                            {items.map((entry) => (
+                                <TreeEntry key={entry.key} entry={entry} pins={pins} />
+                            ))}
                         </ul>
                     </div>
                 );
@@ -307,8 +312,9 @@ export function SectionNavTree({
                 to={toolsCatalogPath(base)}
                 aria-current={catalogActive ? 'page' : undefined}
                 className={cn(
-                    'igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-[12.5px] igr:transition-colors',
-                    catalogActive ? 'igr:font-medium igr:text-foreground' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                    'igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-support igr:transition-colors',
+                    TOUCH_TALL,
+                    catalogActive ? 'igr:font-medium igr:text-foreground' : 'igr:text-muted-foreground igr:hover:bg-sidebar-accent igr:hover:text-foreground',
                 )}
             >
                 <Wrench className="igr:size-3.5 igr:shrink-0" aria-hidden />
@@ -329,7 +335,7 @@ export function SectionNavIcons({ section, location, base, ctx }: { section: Nav
     const intent = useIntentPrefetch();
     if (entries.length === 0) return null;
     return (
-        <ul aria-label={t('ui.sectionNav.label', { section: sectionName(t, section.key, ctx.vertical) })} className="igr:mx-auto igr:mt-1 igr:mb-2 igr:w-10 igr:space-y-0.5 igr:rounded-lg igr:bg-accent/60 igr:py-1">
+        <ul aria-label={t('ui.sectionNav.label', { section: sectionName(t, section.key, ctx.vertical) })} className="igr:mx-auto igr:mt-1 igr:mb-2 igr:w-10 igr:space-y-0.5 igr:rounded-lg igr:bg-sidebar-accent/70 igr:py-1">
             {entries.map((entry) => {
                 const Icon = entry.icon;
                 const name = entry.lock ? `${entry.label} · ${t(lockLabelKey(entry.lock))}` : entry.count ? `${entry.label} · ${t('ui.sectionNav.waiting', { count: Number.parseInt(entry.count, 10), n: entry.count })}` : entry.label;
@@ -342,8 +348,8 @@ export function SectionNavIcons({ section, location, base, ctx }: { section: Nav
                                 aria-current={entry.active ? 'page' : undefined}
                                 aria-label={name}
                                 className={cn(
-                                    'igr:relative igr:mx-auto igr:flex igr:size-8 igr:items-center igr:justify-center igr:rounded-md igr:transition-colors',
-                                    entry.active ? 'igr:bg-card igr:text-primary igr:shadow-sm' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                                    'igr:relative igr:mx-auto igr:flex igr:size-8 igr:items-center igr:justify-center igr:rounded-md igr:transition-colors igr:pointer-coarse:size-10',
+                                    entry.active ? 'igr:bg-card igr:text-primary igr:shadow-sm' : 'igr:text-muted-foreground igr:hover:bg-sidebar-accent igr:hover:text-foreground',
                                 )}
                             >
                                 <Icon className="igr:size-4" aria-hidden />
@@ -364,6 +370,9 @@ export function SectionNavIcons({ section, location, base, ctx }: { section: Nav
  * activa a la vista. Empieza por «Resumen» (la página de entrada de la sección). Una entrada activa con pantallas
  * hermanas se abre en ellas (Conexiones → WhatsApp y anuncios, tu web, canales). En Estrategias, solo las herramientas
  * en uso (como en la barra lateral) y al final «Todas las herramientas».
+ *
+ * Siempre hay una sola marcada (0.84.0, `SectionNav.test.tsx` recorre todas las rutas): la pantalla abierta sale en su lugar
+ * aunque no se use o no aplique al negocio, y una que es parte de otra marca a su madre (`NavItem.parent`).
  */
 export function SectionNav({ section, location, base, ctx, className }: { section: NavSection; location: NavLocation; base: string; ctx: NavContext; className?: string }) {
     const { t } = useTranslation();
@@ -373,13 +382,14 @@ export function SectionNav({ section, location, base, ctx, className }: { sectio
     const intent = useIntentPrefetch();
     const hasTools = section.items.some((i) => i.group !== undefined);
     const catalogActive = location.isEntry && onToolsTab(section, search);
-    // Con mouse se desplaza con la rueda, arrastrando o con las flechas de los lados (0.11.0).
-    const { ref: scroller, start, end, scrollByPage, reveal } = useHorizontalScroll<HTMLDivElement>();
-    useLayoutEffect(() => reveal('[aria-current="page"]', 16));
+    // Con mouse se desplaza con la rueda, arrastrando o con las flechas de los lados (0.11.0); con el dedo, el borde que sigue se
+    // desvanece: Configuración tiene diez entradas y en el celular se ven tres (0.84.0). La actual queda con sus vecinas a la vista.
+    const { ref: scroller, start, end, scrollByPage, fade } = useHorizontalScroll<HTMLDivElement>('[aria-current="page"]');
 
     const pill = (active: boolean) =>
         cn(
-            'igr:flex igr:h-8 igr:items-center igr:gap-1.5 igr:rounded-lg igr:px-3 igr:text-[13px] igr:whitespace-nowrap igr:transition-colors',
+            'igr:flex igr:h-8 igr:items-center igr:gap-1.5 igr:rounded-lg igr:px-3 igr:text-support igr:whitespace-nowrap igr:transition-colors',
+            TOUCH_SEGMENT,
             active ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-sm' : 'igr:text-muted-foreground igr:hover:text-foreground',
         );
 
@@ -391,8 +401,8 @@ export function SectionNav({ section, location, base, ctx, className }: { sectio
             className={cn('igr:mb-5', className)}
         >
             <div className="igr:relative">
-                <div ref={scroller} className="igr:scrollbar-none igr:relative igr:-mx-4 igr:overflow-x-auto igr:px-4 igr:md:mx-0 igr:md:px-0">
-                    <ul className="igr:inline-flex igr:min-w-max igr:items-center igr:gap-1 igr:rounded-xl igr:border igr:bg-muted/60 igr:p-1">
+                <div ref={scroller} className={cn('igr:scrollbar-none igr:relative igr:-mx-4 igr:overflow-x-auto igr:px-4 igr:md:mx-0 igr:md:px-0', fade)}>
+                    <ul className="igr:inline-flex igr:min-w-max igr:items-center igr:gap-0.5 igr:rounded-xl igr:bg-secondary igr:p-1">
                         {entries.flatMap((entry) => {
                             const Icon = entry.icon;
                             if (entry.children.length > 0) {

@@ -47,7 +47,7 @@ export function CopyFallback() {
                     rows={Math.min(8, Math.max(2, (value ?? '').split('\n').length))}
                     aria-label={t('ui.copy.manualLabel')}
                     onFocus={(e) => e.currentTarget.select()}
-                    className="igr:w-full igr:resize-none igr:rounded-md igr:border igr:border-input igr:bg-muted/50 igr:px-3 igr:py-2 igr:font-mono igr:text-xs igr:break-all igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/25"
+                    className="igr:w-full igr:resize-none igr:rounded-md igr:border igr:border-input igr:bg-muted/50 igr:px-3 igr:py-2 igr:font-mono igr:text-caption igr:break-all igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/25"
                 />
             </DialogContent>
         </Dialog>

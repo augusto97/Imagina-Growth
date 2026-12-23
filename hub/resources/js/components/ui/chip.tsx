@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { HScroll } from './hscroll';
+import { TOUCH_TALL } from './touch';
 
 /**
  * Chip de filtro (rediseño v2 §7): un botón que se prende y se apaga (`aria-pressed`), con ícono y conteo opcionales.
@@ -22,9 +23,10 @@ export function Chip({
             type="button"
             aria-pressed={pressed}
             className={cn(
-                'igr:inline-flex igr:h-8 igr:shrink-0 igr:items-center igr:gap-1.5 igr:rounded-full igr:border igr:px-3 igr:text-[13px] igr:font-medium igr:whitespace-nowrap igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/30 igr:disabled:pointer-events-none igr:disabled:opacity-50',
+                'igr:inline-flex igr:h-8 igr:shrink-0 igr:items-center igr:gap-1.5 igr:rounded-full igr:border igr:px-3 igr:text-support igr:font-medium igr:whitespace-nowrap igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/30 igr:disabled:pointer-events-none igr:disabled:opacity-50',
+                TOUCH_TALL,
                 pressed
-                    ? 'igr:border-primary/40 igr:bg-brand-soft igr:text-brand-soft-foreground'
+                    ? 'igr:border-primary/35 igr:bg-brand-soft igr:text-brand-soft-foreground'
                     : 'igr:bg-card igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
                 className,
             )}
@@ -35,7 +37,7 @@ export function Chip({
             {count !== undefined && count !== null ? (
                 <span
                     className={cn(
-                        'igr:rounded-full igr:px-1.5 igr:text-[11px] igr:leading-4 igr:tabular-nums',
+                        'igr:-mr-1 igr:rounded-full igr:px-1.5 igr:text-caption igr:leading-[18px] igr:tabular-nums',
                         pressed ? 'igr:bg-primary/15 igr:text-brand-soft-foreground' : 'igr:bg-muted igr:text-muted-foreground',
                     )}
                 >

@@ -25,6 +25,21 @@ export function applyServerErrors<T extends FieldValues>(error: unknown, setErro
     return fallback;
 }
 
+/**
+ * Los errores 422 de un formulario sin react-hook-form (0.84.0): lo de cada campo, para su `FieldError`, y el general si el error no es
+ * de ninguno. Un aviso que se va a los segundos no sirve para corregir algo.
+ */
+export function serverProblems<K extends string>(error: unknown, fields: readonly K[], fallback: string): { field: Partial<Record<K, string>>; general: string | undefined } {
+    if (error === null || error === undefined) return { field: {}, general: undefined };
+    if (!isApiError(error)) return { field: {}, general: fallback };
+    const field: Partial<Record<K, string>> = {};
+    for (const name of fields) {
+        if (error.fieldErrors[name] !== undefined) field[name] = error.fieldErrors[name];
+    }
+    if (Object.keys(field).length > 0) return { field, general: undefined };
+    return { field, general: Object.values(error.fieldErrors)[0] ?? (error.message !== '' ? error.message : fallback) };
+}
+
 /** Una base inventada para leer `next` como lo leería el navegador (cualquier otro origen es una redirección abierta). */
 const NEXT_BASE = 'https://igr.invalid';
 

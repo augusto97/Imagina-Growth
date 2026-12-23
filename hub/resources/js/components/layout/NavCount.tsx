@@ -2,12 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import type { InboxBadgeView } from './inboxBadge';
 
-/** Lo que significa el número para el lector de pantalla: « (3 chats sin leer, 1 espera a una persona)». */
+/** Lo que significa el número para el lector de pantalla: « (1 espera a una persona, 3 chats sin leer)». */
 export function NavCountText({ view }: { view: InboxBadgeView }) {
     const { t } = useTranslation();
     const parts = [
+        view.waiting > 0 ? t('nav.count.needsPerson', { count: view.waiting }) : null,
         view.unread > 0 ? t('nav.count.unread', { count: view.unread }) : null,
-        view.needsPerson > 0 ? t('nav.count.needsPerson', { count: view.needsPerson }) : null,
     ].filter(Boolean);
     return <span className="igr:sr-only">{` (${parts.join(', ')})`}</span>;
 }
@@ -24,8 +24,8 @@ export function NavCount({ view, floating = false, announce = true, className }:
             <span
                 aria-hidden
                 className={cn(
-                    'igr:inline-flex igr:h-[18px] igr:min-w-[18px] igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:px-1 igr:text-[10.5px] igr:leading-none igr:font-semibold igr:tabular-nums',
-                    view.tone === 'warning' ? 'igr:bg-warning igr:text-warning-foreground' : 'igr:bg-primary igr:text-primary-foreground',
+                    'igr:inline-flex igr:h-[18px] igr:min-w-[18px] igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:px-1 igr:text-caption igr:leading-none igr:font-semibold igr:tabular-nums',
+                    view.tone === 'warning' ? 'igr:bg-attention igr:text-attention-foreground' : 'igr:bg-primary igr:text-primary-foreground',
                     floating && 'igr:absolute igr:-top-1 igr:-right-1.5 igr:ring-2 igr:ring-background',
                     className,
                 )}

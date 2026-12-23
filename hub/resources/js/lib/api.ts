@@ -1,3 +1,5 @@
+import i18n from 'i18next';
+
 /**
  * Cliente HTTP de la SPA. Sesión de Sanctum (cookies), CSRF con XSRF-TOKEN y
  * errores normalizados para la interfaz (ver hub/routes/api.php y Fortify).
@@ -69,10 +71,36 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Lo que responde el servidor (o el que está delante) cuando nadie escribió un mensaje: en inglés, con nombres de clases o de
+ * rutas. El hub ya los traduce (`App\\Support\\Http\\ErrorTexts`, 0.84.0); esto cubre lo que no pasa por él.
+ */
+const TECHNICAL =
+    /^(?:Server Error|Internal Server Error|Unauthenticated\.|CSRF token mismatch\.|Not Found|Forbidden|Unauthorized|This action is unauthorized\.|Too Many Attempts\.|Too Many Requests|Service Unavailable|Bad Gateway|Gateway Timeout|The POST data is too large\.|The given data was invalid\.)$|^No query results for model|^The route .+ could not be found|^The \w+ method is not supported/;
+
+/** Qué pasó y qué hacer, según el código, cuando la respuesta no trae un mensaje para la persona (0.84.0). */
+function textFor(status: number, code: string): string {
+    const key =
+        status === 0
+            ? navigator.onLine
+                ? 'network'
+                : 'offline'
+            : status === 405
+              ? 'not_allowed'
+              : status === 413
+                ? 'too_large'
+                : status === 502 || status === 503 || status === 504
+                  ? 'unavailable'
+                  : status >= 500
+                    ? 'server'
+                    : code;
+    return i18n.exists(`errors.byCode.${key}`) ? i18n.t(`errors.byCode.${key}`) : '';
+}
+
 /** Convierte una respuesta de error de Laravel en ApiError. */
 export function toApiError(status: number, body: unknown): ApiError {
     const data = isRecord(body) ? body : {};
-    const message = typeof data.message === 'string' ? data.message : '';
+    const own = typeof data.message === 'string' && !TECHNICAL.test(data.message) ? data.message : '';
     const explicit = typeof data.error === 'string' ? data.error : null;
 
     if (status === 422) {
@@ -86,7 +114,7 @@ export function toApiError(status: number, body: unknown): ApiError {
                 }
             }
         }
-        return new ApiError(status, explicit ?? 'validation', message, fieldErrors, body);
+        return new ApiError(status, explicit ?? 'validation', own !== '' ? own : textFor(status, 'validation'), fieldErrors, body);
     }
 
     const code: ApiErrorCode =
@@ -105,7 +133,7 @@ export function toApiError(status: number, body: unknown): ApiError {
                       ? 'rate_limited'
                       : 'server');
 
-    return new ApiError(status, code, message, {}, body);
+    return new ApiError(status, code, own !== '' ? own : textFor(status, code), {}, body);
 }
 
 async function send(path: string, options: RequestOptions): Promise<Response> {
@@ -146,7 +174,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
         if (error instanceof DOMException && error.name === 'AbortError') {
             throw error;
         }
-        throw new ApiError(0, 'network', '', {}, null);
+        throw new ApiError(0, 'network', textFor(0, 'network'), {}, null);
     }
 
     const text = response.status === 204 ? '' : await response.text();

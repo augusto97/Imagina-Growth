@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -94,6 +94,21 @@ describe('la página de error de una ruta (0.59.0)', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Hay una versión nueva de la plataforma' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument();
         expect(screen.queryByText('Detalles para soporte')).not.toBeInTheDocument();
+    });
+
+    it('si lo que falta es la conexión, lo dice, no recarga y sigue sola cuando vuelve', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const reload = vi.fn();
+        vi.stubGlobal('location', { href: 'http://localhost/', origin: 'http://localhost', pathname: '/', search: '', hash: '', reload });
+        const network = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'));
+        vi.stubGlobal('fetch', network);
+        renderFailing(new TypeError('Failed to fetch dynamically imported module: /build/assets/EmojiPanel-abc.js'));
+        expect(await screen.findByRole('heading', { level: 1, name: 'Sin conexión' })).toBeInTheDocument();
+        expect(reload).not.toHaveBeenCalled();
+        network.mockResolvedValue(new Response(null, { status: 200 }));
+        await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+        vi.unstubAllGlobals();
     });
 
     it('un 404 de la ruta (lo que lanza un loader) muestra la página 404', async () => {

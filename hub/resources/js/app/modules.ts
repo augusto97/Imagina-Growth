@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router';
+import { loadPart } from '@/lib/deployRecovery';
 import { withTexts } from '@/lib/i18n';
 import { ROUTE_TEXTS } from './routeTexts';
 
@@ -10,13 +11,16 @@ import { ROUTE_TEXTS } from './routeTexts';
  */
 const found = import.meta.glob<RouteObject[]>('../features/*/routes.tsx', { eager: true, import: 'workspaceRoutes' });
 
-/** Las rutas de una carpeta con sus textos: `lazy` espera la pantalla y sus módulos de textos a la vez. */
+/**
+ * Las rutas de una carpeta con sus textos: `lazy` espera la pantalla y sus módulos de textos a la vez. Si no llegan porque no
+ * hay conexión, la pantalla anterior se queda y esta se abre sola cuando vuelve (`lib/deployRecovery.ts`, 0.84.0).
+ */
 export function withFeatureTexts(feature: string, routes: readonly RouteObject[]): RouteObject[] {
-    const texts = ROUTE_TEXTS[feature] ?? [];
-    if (texts.length === 0) {
-        return [...routes];
-    }
-    return routes.map((route) => (typeof route.lazy === 'function' ? { ...route, lazy: withTexts(texts, route.lazy) } : route));
+    return routes.map((route) => {
+        if (typeof route.lazy !== 'function') return route;
+        const once = withTexts(ROUTE_TEXTS[feature] ?? [], route.lazy);
+        return { ...route, lazy: Object.assign(() => loadPart(once), { once }) };
+    });
 }
 
 export const moduleWorkspaceRoutes: RouteObject[] = Object.keys(found)

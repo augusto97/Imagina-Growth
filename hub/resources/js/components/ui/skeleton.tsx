@@ -23,7 +23,7 @@ export function SkeletonText({ lines = 3, className }: { lines?: number; classNa
 /** Una tarjeta mientras carga: título y unas líneas, con el mismo borde y radio que `Card`. */
 export function SkeletonCard({ className, lines = 2 }: { className?: string; lines?: number }) {
     return (
-        <div aria-hidden className={cn('igr:rounded-xl igr:border igr:bg-card igr:p-5', className)}>
+        <div aria-hidden className={cn('igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5', className)}>
             <div className="igr:flex igr:items-center igr:gap-3">
                 <Skeleton className="igr:size-9 igr:rounded-lg" />
                 <Skeleton className="igr:h-4 igr:w-32" />

@@ -1,4 +1,3 @@
-import type { RouteObject } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { moduleWorkspaceRoutes } from '@/app/modules';
 import type { Ability } from '@/api/types';
@@ -31,6 +30,7 @@ import {
     type NavContext,
     type NavItem,
 } from './nav';
+import { workspacePaths } from './testRoutes';
 
 const ALL: Ability[] = [
     'viewWorkspace',
@@ -255,9 +255,9 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         const page = locatePage(visibleSections(ctx), ctx, `${base}/copiloto`, base);
         expect(page?.item?.key).toBe('templates');
         // Se abre desde Plantillas, pero no es Plantillas: el menú no la marca como la actual (0.59.0).
-        expect(page?.openedFrom).toBe(true);
-        expect(locatePage(visibleSections(ctx), ctx, `${base}/plantillas`, base)?.openedFrom).toBeUndefined();
-        expect(locatePage(visibleSections(ctx), ctx, `${base}/canales/plantillas-whatsapp`, base)?.openedFrom).toBeUndefined();
+        expect(page?.opened?.key).toBe('copilot');
+        expect(locatePage(visibleSections(ctx), ctx, `${base}/plantillas`, base)?.opened).toBeUndefined();
+        expect(locatePage(visibleSections(ctx), ctx, `${base}/canales/plantillas-whatsapp`, base)?.opened).toBeUndefined();
     });
 
     it('la sección de clientes usa la palabra de la vertical', () => {
@@ -324,14 +324,6 @@ describe('lo que no se usa no aparece (enfoque v3 §3)', () => {
     });
 });
 
-/** Las rutas de /w/:workspaceId de los módulos, con un valor de ejemplo en cada parámetro. */
-function workspacePaths(routes: readonly RouteObject[], prefix = ''): string[] {
-    return routes.flatMap((r) => {
-        const path = r.index ? prefix : [prefix, r.path ?? ''].filter((p) => p !== '').join('/');
-        return [path, ...(r.children ? workspacePaths(r.children, path) : [])];
-    });
-}
-
 describe('toda ruta abre su grupo en el menú (0.59.0)', () => {
     it('cada pantalla de un módulo se ubica en una sección, también la que no sale en el menú de ese negocio', () => {
         const base = '/w/ws_1';
@@ -364,12 +356,12 @@ describe('los textos siguen el tipo de negocio (0.59.0)', () => {
         expect(textBusinessType({ businessType: 'both', capabilities: { store: false, services: true } })).toBe('both');
     });
 
-    it('una clínica no lee «en tu tienda» en la tarjeta de Personas; una tienda sí', () => {
+    it('una clínica no lee «te compraron» en Personas, sino quién le escribió o agendó; una tienda sí', () => {
         const clinic = { vertical: 'health', businessType: 'services' as const, capabilities: null };
         const store = { vertical: 'store', businessType: 'store' as const, capabilities: null };
-        expect(itemPurpose(i18n.t, 'contacts', store)).toContain('en tu tienda');
-        expect(itemPurpose(i18n.t, 'contacts', clinic)).not.toContain('tienda');
-        expect(itemPurpose(i18n.t, 'contacts', { vertical: null, businessType: null, capabilities: { store: false, services: true } })).not.toContain('tienda');
+        expect(itemPurpose(i18n.t, 'contacts', store)).toContain('te compraron');
+        expect(itemPurpose(i18n.t, 'contacts', clinic)).toContain('agendaron');
+        expect(itemPurpose(i18n.t, 'contacts', { vertical: null, businessType: null, capabilities: { store: false, services: true } })).not.toMatch(/tienda|compraron/);
         // Sin variante propia, el texto de siempre.
         expect(itemPurpose(i18n.t, 'boards', clinic)).toBe(itemPurpose(i18n.t, 'boards', store));
         expect(itemUnlock(i18n.t, 'reviews', clinic)).not.toContain('tienda');

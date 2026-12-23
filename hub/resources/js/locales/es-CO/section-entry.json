@@ -111,8 +111,8 @@
             },
             "money": {
                 "conversations": {
-                    "label": "Generado por tus conversaciones",
-                    "help": "Ventas que cerraron tu equipo o el agente con IA en la bandeja este mes."
+                    "label": "Generado por tus chats",
+                    "help": "Lo que cerraron la IA y tu equipo por chat y los clientes ganados que llegaron por un chat este mes. Es la misma cifra del Inicio."
                 },
                 "messages": {
                     "label": "Generado por tus mensajes",
@@ -120,7 +120,7 @@
                 },
                 "onsite": {
                     "label": "Generado en tu web",
-                    "help": "Ventas que llegaron por un formulario, un referido, un afiliado o el cotizador este mes."
+                    "help": "Ventas que llegaron por un formulario, tu página de reservas, el cotizador, un referido o un afiliado este mes."
                 }
             }
         },
@@ -138,7 +138,7 @@
             "import_contacts": {
                 "title": "Trae a tus clientes",
                 "why": "Importa tu lista de clientes para empezar a conocerlos y escribirles.",
-                "action": "Importar contactos"
+                "action": "Importar una lista"
             },
             "win_back": {
                 "title_one": "{{count}} buen cliente está por irse",

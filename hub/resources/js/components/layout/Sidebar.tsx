@@ -2,8 +2,8 @@ import { Check, ChevronsUpDown, Lock, LogOut, Moon, PanelLeftClose, PanelLeftOpe
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
 import type { Workspace } from '@/api/types';
+import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -11,14 +11,13 @@ import { Kbd } from '@/components/ui/kbd';
 import { Tooltip } from '@/components/ui/tooltip';
 import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { api } from '@/lib/api';
-import { dropBrowserPush } from '@/lib/browserPush';
 import { cn } from '@/lib/cn';
 import { runningInstalled } from '@/lib/systemBars';
 import { useEffectiveTheme, useUi, type ThemePreference } from '@/stores/ui';
 import { useIntentPrefetch } from '@/app/prefetch';
 import { preloadAssistant } from '@/features/assistant/AssistantHost';
 import { useAssistant } from '@/features/assistant/model';
+import { useLogout } from '@/features/auth/useLogout';
 import { NoticeBell } from '@/features/notices/NoticeBell';
 import { preloadCommandPalette } from './commandPaletteLoader';
 import { fold } from './commandSearch';
@@ -54,7 +53,7 @@ function WithTooltip({ collapsed, label, children }: { collapsed: boolean; label
 }
 
 /** Botón cuadrado de la barra contraída (centrado en la columna de 56 px). */
-const ICON_BUTTON = 'igr:mx-auto igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-lg';
+const ICON_BUTTON = 'igr:mx-auto igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-lg igr:pointer-coarse:size-10';
 
 /** Desde cuántos negocios el menú para cambiar trae buscador (0.81.0): con menos, la lista se recorre de un vistazo. */
 const SEARCH_FROM = 8;
@@ -112,14 +111,14 @@ function WorkspaceList() {
                         onPointerLeave={searchable ? (e) => e.preventDefault() : undefined}
                         className="igr:hover:bg-accent"
                     >
-                        <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded igr:bg-muted igr:text-[10px] igr:font-semibold">{workspaceInitials(ws.name)}</span>
+                        <span aria-hidden className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:bg-secondary igr:text-caption igr:font-semibold">{workspaceInitials(ws.name)}</span>
                         <span className="igr:min-w-0 igr:flex-1 igr:truncate">{ws.name}</span>
                         {ws.id === workspace.id ? <Check /> : null}
                     </DropdownMenuItem>
                 ))}
             </div>
             {shown.length === 0 ? (
-                <p role="status" className="igr:px-2 igr:py-1.5 igr:text-[13px] igr:text-muted-foreground">
+                <p role="status" className="igr:px-2 igr:py-1.5 igr:text-support igr:text-muted-foreground">
                     {t('nav.noWorkspace')}
                 </p>
             ) : null}
@@ -136,18 +135,18 @@ function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
             <WithTooltip collapsed={collapsed} label={workspace.name}>
                 <DropdownMenuTrigger
                     className={cn(
-                        'igr:hover:bg-accent igr:aria-expanded:bg-accent',
+                        'igr:hover:bg-sidebar-accent igr:aria-expanded:bg-sidebar-accent',
                         collapsed
                             ? ICON_BUTTON
                             : 'igr:flex igr:w-full igr:items-center igr:gap-2.5 igr:rounded-lg igr:px-2 igr:py-1.5 igr:text-left igr:transition-colors',
                     )}
                 >
-                    <span className="igr:brand-gradient igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:text-[11px] igr:font-semibold igr:text-primary-foreground igr:shadow-xs">
+                    <span className="igr:brand-gradient igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:text-caption igr:font-semibold igr:text-primary-foreground igr:shadow-xs">
                         {workspaceInitials(workspace.name)}
                     </span>
                     <span className={collapsed ? 'igr:sr-only' : 'igr:min-w-0 igr:flex-1'}>
-                        <span className="igr:block igr:truncate igr:text-[13px] igr:font-medium">{workspace.name}</span>
-                        <span className="igr:block igr:truncate igr:text-[11px] igr:text-muted-foreground">{t(`roles.${workspace.role ?? 'viewer'}`)}</span>
+                        <span className="igr:block igr:truncate igr:text-support igr:font-semibold">{workspace.name}</span>
+                        <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{t(`roles.${workspace.role ?? 'viewer'}`)}</span>
                     </span>
                     {collapsed ? null : <ChevronsUpDown className="igr:size-3.5 igr:text-muted-foreground" aria-hidden />}
                 </DropdownMenuTrigger>
@@ -201,13 +200,13 @@ function NavEntry({
                 {...intent(href)}
                 aria-current={current ? 'page' : undefined}
                 className={cn(
-                    'igr:group igr:relative igr:text-[13.5px] igr:transition-colors',
-                    collapsed ? ICON_BUTTON : 'igr:flex igr:h-9 igr:items-center igr:gap-2.5 igr:rounded-lg igr:px-2.5',
+                    'igr:group igr:relative igr:text-body igr:transition-colors',
+                    collapsed ? ICON_BUTTON : 'igr:flex igr:h-9 igr:items-center igr:gap-2.5 igr:rounded-lg igr:px-2.5 igr:pointer-coarse:h-10',
                     current
                         ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-sm'
                         : state === 'inside'
-                          ? 'igr:font-medium igr:text-foreground igr:hover:bg-accent'
-                          : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                          ? 'igr:font-medium igr:text-foreground igr:hover:bg-sidebar-accent'
+                          : 'igr:text-muted-foreground igr:hover:bg-sidebar-accent igr:hover:text-foreground',
                 )}
             >
                 <Icon className={cn('igr:size-[18px] igr:shrink-0', state ? 'igr:text-primary' : 'igr:text-muted-foreground igr:group-hover:text-foreground')} aria-hidden />
@@ -223,7 +222,7 @@ function NavEntry({
                     collapsed ? (
                         <span aria-hidden className="igr:absolute igr:top-1.5 igr:right-1.5 igr:size-1.5 igr:rounded-full igr:bg-muted-foreground/60" />
                     ) : (
-                        <Lock className="igr:size-3 igr:shrink-0 igr:text-muted-foreground/80" aria-hidden />
+                        <Lock className="igr:size-3 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                     )
                 ) : null}
                 {lockText ? <span className="igr:sr-only">{` (${lockText})`}</span> : null}
@@ -279,9 +278,9 @@ function NavSections({ base, iconsOnly, subnavIcons }: { base: string; iconsOnly
         <>
             <ul className="igr:space-y-0.5">{main.map((section) => render(section, sectionLock(section, ctx)))}</ul>
             {admin.length > 0 ? (
-                <div role="group" aria-label={t('nav.groups.admin')} className={cn('igr:mt-4', iconsOnly && 'igr:border-t igr:pt-3')}>
+                <div role="group" aria-label={t('nav.groups.admin')} className={cn('igr:mt-5', iconsOnly && 'igr:border-t igr:pt-3')}>
                     {iconsOnly ? null : (
-                        <p aria-hidden className="igr:px-2.5 igr:pb-1 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground/80 igr:uppercase">
+                        <p aria-hidden className="igr:px-2.5 igr:pb-1 igr:text-caption igr:font-medium igr:text-muted-foreground">
                             {t('nav.groups.admin')}
                         </p>
                     )}
@@ -301,36 +300,24 @@ const THEMES: { value: ThemePreference; icon: typeof Sun }[] = [
 function UserMenu({ collapsed }: { collapsed: boolean }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const qc = useQueryClient();
     const { me, workspace } = useWorkspace();
     const setTheme = useUi((s) => s.setTheme);
     const theme = useEffectiveTheme();
-
-    const logout = async () => {
-        try {
-            await dropBrowserPush();
-            await api.post('/auth/logout');
-        } finally {
-            qc.clear();
-            await navigate('/login', { replace: true });
-        }
-    };
+    const logout = useLogout();
 
     return (
         <DropdownMenu>
             <WithTooltip collapsed={collapsed} label={me.user.name}>
                 <DropdownMenuTrigger
                     className={cn(
-                        'igr:hover:bg-accent igr:aria-expanded:bg-accent',
-                        collapsed ? ICON_BUTTON : 'igr:flex igr:w-full igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-1.5 igr:text-left',
+                        'igr:hover:bg-sidebar-accent igr:aria-expanded:bg-sidebar-accent',
+                        collapsed ? ICON_BUTTON : 'igr:flex igr:w-full igr:items-center igr:gap-2.5 igr:rounded-lg igr:px-2 igr:py-1.5 igr:text-left igr:transition-colors',
                     )}
                 >
-                    <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-secondary igr:text-[11px] igr:font-semibold">
-                        {workspaceInitials(me.user.name)}
-                    </span>
+                    <Avatar name={me.user.name} size="sm" />
                     <span className={collapsed ? 'igr:sr-only' : 'igr:min-w-0 igr:flex-1'}>
-                        <span className="igr:block igr:truncate igr:text-[13px]">{me.user.name}</span>
-                        <span className="igr:block igr:truncate igr:text-[11px] igr:text-muted-foreground">{me.user.email}</span>
+                        <span className="igr:block igr:truncate igr:text-support igr:font-medium">{me.user.name}</span>
+                        <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{me.user.email}</span>
                     </span>
                 </DropdownMenuTrigger>
             </WithTooltip>
@@ -365,7 +352,7 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
                     </DropdownMenuItem>
                 ))}
                 {/* En la app instalada la barra de gestos de Android sigue el modo del celular, no este (0.39.0, systemBars.ts). */}
-                {theme !== 'system' && runningInstalled() ? <p className="igr:px-2 igr:pb-1.5 igr:text-[11px] igr:leading-snug igr:text-muted-foreground">{t('theme.installedBar')}</p> : null}
+                {theme !== 'system' && runningInstalled() ? <p className="igr:px-2 igr:pb-1.5 igr:text-caption igr:text-muted-foreground">{t('theme.installedBar')}</p> : null}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => void logout()}>
                     <LogOut />
@@ -416,8 +403,10 @@ export function Sidebar({
     return (
         <aside
             id={mode === 'fixed' ? 'igr-sidebar' : undefined}
+            // Con nombre: hay pantallas con otra zona a un lado, y sin él un lector de pantalla las anuncia igual.
+            aria-label={t('nav.sidebar')}
             data-collapsed={collapsed ? '' : undefined}
-            className={cn('igr:flex igr:h-full igr:shrink-0 igr:flex-col igr:border-r igr:bg-sidebar igr:transition-[width] igr:duration-150', collapsed ? 'igr:w-14' : 'igr:w-60')}
+            className={cn('igr:flex igr:h-full igr:shrink-0 igr:flex-col igr:bg-sidebar igr:transition-[width] igr:duration-200', collapsed ? 'igr:w-14' : 'igr:w-60')}
         >
             <div className={cn('igr:flex igr:h-14 igr:shrink-0 igr:items-center', collapsed ? 'igr:justify-center igr:px-2' : 'igr:gap-2 igr:pr-2 igr:pl-4')}>
                 {collapsed ? null : <Logo className="igr:min-w-0 igr:flex-1" brand={workspace.branding ?? null} />}
@@ -432,7 +421,7 @@ export function Sidebar({
                             aria-expanded={!collapsed}
                             aria-controls="igr-sidebar"
                             aria-keyshortcuts={isMac ? 'Meta+B' : 'Control+B'}
-                            className="igr:group igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground"
+                            className="igr:group igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:text-muted-foreground igr:hover:bg-sidebar-accent igr:hover:text-foreground"
                         >
                             {collapsed ? (
                                 <>
@@ -458,18 +447,18 @@ export function Sidebar({
                         aria-label={collapsed ? searchLabel : undefined}
                         aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
                         className={cn(
-                            'igr:mt-2 igr:text-[13px] igr:text-muted-foreground igr:hover:text-foreground',
+                            'igr:mt-2 igr:text-support igr:text-muted-foreground igr:hover:text-foreground',
                             collapsed
-                                ? `${ICON_BUTTON} igr:hover:bg-accent`
-                                : 'igr:flex igr:h-9 igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:bg-accent/80 igr:px-2.5 igr:transition-colors igr:hover:bg-accent',
+                                ? `${ICON_BUTTON} igr:hover:bg-sidebar-accent`
+                                : 'igr:flex igr:h-9 igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:pointer-coarse:h-10 igr:bg-card/70 igr:px-2.5 igr:shadow-xs igr:transition-colors igr:hover:border-border-strong igr:hover:bg-card',
                         )}
                     >
                         <Search className="igr:size-4" aria-hidden />
                         {collapsed ? null : (
                             <>
                                 <span className="igr:flex-1 igr:text-left">{searchLabel}</span>
-                                {/* En el celular no hay teclado: sin la pista del atajo. */}
-                                <span className="igr:hidden igr:items-center igr:gap-1 igr:md:flex" aria-hidden>
+                                {/* En el celular y la tableta no hay teclado: sin la pista del atajo. */}
+                                <span className="igr:hidden igr:items-center igr:gap-1 igr:md:flex igr:pointer-coarse:hidden" aria-hidden>
                                     <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
                                     <Kbd>K</Kbd>
                                 </span>
@@ -488,17 +477,17 @@ export function Sidebar({
                             aria-label={collapsed ? askLabel : undefined}
                             aria-keyshortcuts={isMac ? 'Meta+J' : 'Control+J'}
                             className={cn(
-                                'igr:mt-1.5 igr:text-[13px] igr:text-brand-soft-foreground',
+                                'igr:mt-1.5 igr:text-support igr:text-brand-soft-foreground',
                                 collapsed
                                     ? `${ICON_BUTTON} igr:hover:bg-brand-soft`
-                                    : 'igr:flex igr:h-9 igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:px-2.5 igr:font-medium igr:transition-colors igr:hover:bg-brand-soft',
+                                    : 'igr:flex igr:h-9 igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:px-2.5 igr:font-medium igr:transition-colors igr:hover:bg-brand-soft igr:pointer-coarse:h-10',
                             )}
                         >
                             <Sparkles className="igr:size-4" aria-hidden />
                             {collapsed ? null : (
                                 <>
                                     <span className="igr:flex-1 igr:text-left">{askLabel}</span>
-                                    <span className="igr:hidden igr:items-center igr:gap-1 igr:md:flex" aria-hidden>
+                                    <span className="igr:hidden igr:items-center igr:gap-1 igr:md:flex igr:pointer-coarse:hidden" aria-hidden>
                                         <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
                                         <Kbd>J</Kbd>
                                     </span>
@@ -511,7 +500,7 @@ export function Sidebar({
             <nav aria-label={t('nav.main')} className="igr:mt-4 igr:flex-1 igr:overflow-y-auto igr:px-2 igr:pb-3">
                 <NavSections base={base} iconsOnly={collapsed} subnavIcons={subnavIcons} />
             </nav>
-            <div className="igr:border-t igr:p-2">
+            <div className="igr:p-2">
                 <UserMenu collapsed={collapsed} />
             </div>
         </aside>

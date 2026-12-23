@@ -5,7 +5,7 @@ import { ImpersonationFrame, useImpersonationEndedNotice } from '@/features/plat
 import { BillingBanner } from '@/features/billing/BillingBanner';
 import { ClosedBusinessScreen } from '@/features/settings/ClosedBusinessScreen';
 import { CurrencyChangeBanner } from '@/features/settings/CurrencyChangeBanner';
-import { isClosed, landingWorkspace } from '@/features/settings/closure';
+import { isClosed, landingWorkspace, ownWorkspace } from '@/features/settings/closure';
 import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Compass } from 'lucide-react';
 import { useMe } from '@/api/queries';
@@ -13,10 +13,12 @@ import type { Me, Workspace } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/cn';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { DESKTOP_QUERY, useMedia, WIDE_QUERY } from '@/hooks/useMedia';
 import { useShortcuts } from '@/hooks/useShortcuts';
 import { useBrandSync } from '@/lib/brand';
+import { setBusinessTimeZone } from '@/lib/format';
 import { loadTexts, setLocale } from '@/lib/i18n';
 import { useUi } from '@/stores/ui';
 import { LazyCommandPalette } from './commandPaletteLoader';
@@ -27,8 +29,11 @@ import { flattenNav, itemLock, itemPath, locatePage, navContext, textBusinessTyp
 import { MobileNav } from './MobileNav';
 import { SectionNav } from './SectionNav';
 import { Sidebar } from './Sidebar';
+import { SkipLinks } from './SkipLinks';
+import { useRouteName } from './useRouteName';
 import { AssistantHost } from '@/features/assistant/AssistantHost';
 import { NoticeHost } from '@/features/notices/NoticeBell';
+import { QuickHost } from '@/features/quick/QuickHost';
 import { MenuNotice } from './MenuNotice';
 import { attendsInbox } from './inboxBadge';
 import { BottomNav } from './BottomNav';
@@ -43,10 +48,13 @@ export { attendsInbox };
 // La 404 y la página de error de las rutas (0.59.0) viven en ErrorPages.tsx.
 export { NotFoundPage, RouteErrorPage } from './ErrorPages';
 
+/** El panel del contenido en el escritorio: esquinas, línea de pelo y sombra corta sobre el lienzo de la barra lateral. */
+const MAIN_PANEL = 'igr:lg:rounded-2xl igr:lg:border igr:lg:bg-background igr:lg:shadow-sm';
+
 export function FullPageSkeleton() {
     return (
-        <div className="igr:flex igr:h-full" aria-busy>
-            <div className="igr:hidden igr:w-60 igr:border-r igr:bg-sidebar igr:p-4 igr:lg:block">
+        <div className="igr:flex igr:h-full igr:lg:bg-sidebar" aria-busy>
+            <div className="igr:hidden igr:w-60 igr:shrink-0 igr:p-4 igr:lg:block">
                 <Skeleton className="igr:h-6 igr:w-32" />
                 <Skeleton className="igr:mt-6 igr:h-11 igr:w-full igr:rounded-lg" />
                 <Skeleton className="igr:mt-3 igr:h-9 igr:w-full igr:rounded-lg" />
@@ -54,9 +62,8 @@ export function FullPageSkeleton() {
                     <Skeleton key={i} className="igr:mt-3 igr:h-6 igr:w-40" />
                 ))}
             </div>
-            <div className="igr:mx-auto igr:w-full igr:max-w-[1760px] igr:flex-1 igr:p-5 igr:md:p-8">
-                <Skeleton className="igr:h-4 igr:w-24" />
-                <Skeleton className="igr:mt-3 igr:h-8 igr:w-64" />
+            <div className={cn('igr:min-w-0 igr:flex-1 igr:p-5 igr:md:p-6 igr:lg:px-8', MAIN_PANEL, 'igr:lg:my-2 igr:lg:mr-2')}>
+                <Skeleton className="igr:h-8 igr:w-64" />
                 <Skeleton className="igr:mt-2 igr:h-4 igr:w-96 igr:max-w-full" />
                 <div className="igr:mt-8 igr:grid igr:gap-4 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
                     {Array.from({ length: 4 }, (_, i) => (
@@ -79,7 +86,8 @@ export function RequireAuth({ children }: { children?: React.ReactNode }) {
     if (isPending || (me === null && isFetching)) {
         return <FullPageSkeleton />;
     }
-    if (error) {
+    // Solo si nunca se supo quién es: con la pantalla abierta, un tropiezo no borra lo que se está escribiendo (0.84.0).
+    if (error && me === undefined) {
         return (
             <div className="igr:mx-auto igr:max-w-md igr:p-8">
                 <ErrorState error={error} onRetry={() => void refetch()} />
@@ -105,6 +113,10 @@ export function RootRedirect({ to }: { to?: string }) {
     const [search] = useSearchParams();
     if (!me) {
         return <FullPageSkeleton />;
+    }
+    // Quien administra la plataforma y no tiene negocio propio entra a su panel, no a crear un negocio (0.84.0).
+    if (me.user.is_platform_admin && ownWorkspace(me, last) === null) {
+        return <Navigate to="/plataforma" replace />;
     }
     if (me.workspaces.length === 0) {
         return <Navigate to="/onboarding" replace />;
@@ -147,17 +159,16 @@ export function WorkspaceLayout() {
     }, [workspace, setLastWorkspace]);
     // La marca del panel: la de la agencia en sus clientes (marca blanca) o la de la plataforma (lib/brand.ts).
     useBrandSync(workspace ? (workspace.branding ?? null) : undefined);
+    // Antes de pintar nada: toda fecha de sus pantallas sale en la hora del negocio, no en la del equipo de quien mira (0.84.0, R29).
+    if (workspace) setBusinessTimeZone(workspace.timezone);
 
     const onPalette = useCallback(() => setCommandOpen(true), [setCommandOpen]);
     const onGo = useCallback(
         (key: string) => {
-            if (!workspace) {
-                return;
-            }
-            const item = flattenNav(visibleSections(navContext(workspace))).find((i) => i.shortcut === key);
-            if (item) {
-                void navigate(itemPath(`/w/${workspace.id}`, item));
-            }
+            const item = workspace ? flattenNav(visibleSections(navContext(workspace))).find((i) => i.shortcut === key) : undefined;
+            if (!workspace || !item) return false;
+            void navigate(itemPath(`/w/${workspace.id}`, item));
+            return true;
         },
         [navigate, workspace],
     );
@@ -179,6 +190,7 @@ export function WorkspaceLayout() {
     const vertical = workspace?.vertical ?? null;
     const page = useMemo<PageContextValue | null>(() => (located ? { ...located, base, vertical } : null), [located, base, vertical]);
     const lock = page?.item && nav ? itemLock(page.item, nav) : null;
+    useRouteName(page);
     // Una pantalla bloqueada se ve como una página normal aunque la ruta sea un lienzo o llene el alto.
     const frame = lock ? 'default' : layout;
 
@@ -218,14 +230,18 @@ export function WorkspaceLayout() {
              * agrande la página. Con `viewport-fit=cover` la página llega detrás de las barras del celular (su fondo, no un
              * color aparte); el relleno de las zonas seguras deja lo que se toca fuera de ellas. Dentro de la cuenta de otra
              * persona (0.68.0) se resta el alto de la franja de arriba (`--igr-top-bar`, `ImpersonationFrame`).
+             *
+             * v5 (docs/diseno/rediseno-v5.md §3): en el escritorio la barra lateral y el fondo son una sola superficie y el
+             * contenido va encima, en un panel con esquinas (`MAIN_PANEL`). En el celular el panel ocupa toda la pantalla.
              */}
-            <div className="igr:flex igr:h-[calc(100dvh_-_var(--igr-top-bar,0px))] igr:overflow-hidden igr:pt-[env(safe-area-inset-top)] igr:pr-[env(safe-area-inset-right)] igr:pb-[env(safe-area-inset-bottom)] igr:pl-[env(safe-area-inset-left)]">
+            <div className="igr:flex igr:h-[calc(100dvh_-_var(--igr-top-bar,0px))] igr:overflow-hidden igr:lg:bg-sidebar igr:pt-[env(safe-area-inset-top)] igr:pr-[env(safe-area-inset-right)] igr:pb-[env(safe-area-inset-bottom)] igr:pl-[env(safe-area-inset-left)]">
+                <SkipLinks />
                 <div className="igr:hidden igr:h-full igr:lg:block">
                     <Sidebar collapsed={sidebarCollapsed} onToggle={onToggleSidebar} subnavIcons={frame !== 'default'} />
                 </div>
-                <div className="igr:flex igr:min-w-0 igr:flex-1 igr:flex-col">
+                <div className="igr:flex igr:min-w-0 igr:flex-1 igr:flex-col igr:lg:py-2 igr:lg:pr-2">
                     <MobileNav />
-                    <main id="igr-main" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
+                    <main id="igr-main" tabIndex={-1} className={cn('igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:focus-visible:-outline-offset-2', MAIN_PANEL)}>
                         <div className={LAYOUT_CLASS[frame]}>
                             {/* 0.34.0 (A14): «Estás como soporte en X · Volver a la agencia». */}
                             <SupportBanner />
@@ -245,6 +261,7 @@ export function WorkspaceLayout() {
                     <LazyCommandPalette />
                 </Suspense>
             ) : null}
+            <QuickHost />
             {workspace.abilities.includes('useAi') ? <AssistantHost /> : null}
             <NoticeHost />
             {/* 0.20.0: «El menú cambió», una sola vez para quien usó el menú de antes. */}

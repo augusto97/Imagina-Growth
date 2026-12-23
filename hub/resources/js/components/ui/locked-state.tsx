@@ -50,7 +50,7 @@ export function LockedState({
                         {plan ? <Sparkles aria-hidden className="igr:size-3" /> : <Lock aria-hidden className="igr:size-3" />}
                         {plan ? (planName ? t('ui.locked.inPlan', { plan: planName }) : t('ui.locked.notInPlan')) : t('ui.locked.needsSetup')}
                     </Badge>
-                    <h2 className="igr:text-section igr:font-semibold igr:tracking-tight igr:text-foreground igr:sm:text-[20px] igr:sm:leading-7">{title}</h2>
+                    <h2 className="igr:text-section igr:font-semibold igr:tracking-tight igr:text-foreground igr:sm:text-xl">{title}</h2>
                     {description ? <p className="igr:mt-2 igr:max-w-xl igr:text-body igr:text-muted-foreground">{description}</p> : null}
                     {action || secondary ? (
                         <div className="igr:mt-6 igr:flex igr:flex-wrap igr:items-center igr:gap-2">
@@ -62,7 +62,7 @@ export function LockedState({
                 </div>
                 {requirements && requirements.length > 0 ? (
                     <div className="igr:border-t igr:p-5 igr:sm:p-6 igr:lg:border-t-0 igr:lg:border-l">
-                        <p className="igr:mb-3 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('ui.locked.whatsMissing')}</p>
+                        <p className="igr:mb-3 igr:text-support igr:font-semibold igr:text-foreground">{t('ui.locked.whatsMissing')}</p>
                         <Checklist steps={requirements} />
                     </div>
                 ) : null}

@@ -1,0 +1,9 @@
+{
+    "quick": {
+        "person": "Persona",
+        "chat": {
+            "title": "Nuevo chat",
+            "description": "¿A quién le escribes? El chat se abre vacío: tú decides qué enviar."
+        }
+    }
+}

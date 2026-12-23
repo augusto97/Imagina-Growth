@@ -9,6 +9,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { WorkspaceBranding } from '@/api/types';
 import { brandCss, contrast, derivePalette, HEX_COLOR, hexToOklch } from '@/lib/brandPalette';
+import { setTitleBrand } from '@/lib/pageTitle';
 import { runtimeBrand, setPlatformBrand, subscribeBrand, type BrandRuntime, type PlatformBrandRuntime } from '@/lib/runtime';
 import { useUi } from '@/stores/ui';
 
@@ -61,7 +62,7 @@ export function panelBrand(runtime: BrandRuntime, branding: WorkspaceBranding | 
 
 /**
  * Escribe la marca en el documento: el estilo (si cambió la clave, o siempre con `force`), el favicon y el título (sin
- * tocar el «(3)» de los chats).
+ * tocar el «(3)» de los chats ni el nombre de la pantalla: `lib/pageTitle.ts`).
  */
 export function applyPanelBrand(brand: PanelBrand, force = false): void {
     if (typeof document === 'undefined') return;
@@ -82,8 +83,7 @@ export function applyPanelBrand(brand: PanelBrand, force = false): void {
         document.head.appendChild(icon);
     }
     if (icon.getAttribute('href') !== brand.favicon) icon.setAttribute('href', brand.favicon);
-    const count = /^\(\d+\+?\)\s+/.exec(document.title)?.[0] ?? '';
-    document.title = `${count}${brand.name}`;
+    setTitleBrand(brand.name);
 }
 
 /**

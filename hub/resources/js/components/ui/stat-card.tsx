@@ -3,7 +3,6 @@ import { useId, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { Card } from './card';
 import { HelpTip } from './help-tip';
-import { IconTile, type IconTone } from './icon-tile';
 import { Skeleton } from './skeleton';
 
 /** Hacia dónde es bueno que se mueva la cifra. */
@@ -56,20 +55,21 @@ export function Sparkline({ values, className }: { values: readonly (number | nu
         <svg viewBox="0 0 96 28" preserveAspectRatio="none" aria-hidden focusable="false" className={cn('igr:h-7 igr:w-24 igr:overflow-visible igr:text-primary', className)}>
             <defs>
                 <linearGradient id={`spark-${id}`} x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="currentColor" stopOpacity="0.18" />
+                    <stop offset="0%" stopColor="currentColor" stopOpacity="0.16" />
                     <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
                 </linearGradient>
             </defs>
             <path d={area} fill={`url(#spark-${id})`} />
-            <path d={line} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            <path d={line} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         </svg>
     );
 }
 
 /**
- * Tarjeta de una métrica (StatCard / MetricTile, rediseño v2 §7): nombre con su ayuda «?», la cifra con `tabular-nums`,
- * la variación con flecha y texto, y una minigráfica opcional. La cifra y la variación llegan ya formateadas (cada
- * pantalla sabe su moneda y su unidad); `change` es la variación como fracción (0,12 = +12 %) solo para el tono.
+ * Tarjeta de una métrica (v5): nombre con su ayuda «?», la cifra con `tabular-nums`, la variación con flecha y texto, y
+ * una minigráfica opcional. El ícono va solo y en gris: manda la cifra, no un cuadrito de color. La cifra y la variación
+ * llegan ya formateadas (cada pantalla sabe su moneda y su unidad); `change` es la variación como fracción (0,12 = +12 %)
+ * solo para el tono.
  */
 export function StatCard({
     label,
@@ -83,8 +83,7 @@ export function StatCard({
     flat,
     hint,
     trend,
-    icon,
-    tone = 'indigo',
+    icon: Icon,
     loading = false,
     size = 'default',
     hintLines = 1,
@@ -108,7 +107,6 @@ export function StatCard({
     /** Serie para la minigráfica. */
     trend?: readonly (number | null | undefined)[];
     icon?: LucideIcon;
-    tone?: IconTone;
     loading?: boolean;
     size?: 'default' | 'hero';
     /** Líneas del texto de apoyo antes de cortarlo (0.59.0): 2 para las frases largas en tarjetas angostas. */
@@ -118,23 +116,21 @@ export function StatCard({
     const toneOf = changeTone(change, better, flat);
     const Arrow = toneOf === 'flat' ? Minus : (change ?? 0) > 0 ? ArrowUpRight : ArrowDownRight;
     return (
-        <Card className={cn('igr:flex igr:min-w-0 igr:flex-col igr:p-3.5 igr:sm:p-5', className)}>
-            {/* En el celular van de a dos: sin el ícono y con el nombre en hasta dos líneas (siempre reserva las dos). */}
-            <div className="igr:flex igr:items-center igr:gap-2 igr:max-sm:min-h-10">
-                {icon ? (
-                    <span className="igr:max-sm:hidden">
-                        <IconTile icon={icon} tone={tone} size="sm" />
-                    </span>
-                ) : null}
-                <span className="igr:min-w-0 igr:truncate igr:text-support igr:font-medium igr:text-muted-foreground igr:max-sm:line-clamp-2 igr:max-sm:whitespace-normal">{label}</span>
+        <Card className={cn('igr:@container igr:flex igr:min-w-0 igr:flex-col igr:p-3.5 igr:sm:p-5', className)}>
+            {/* En el celular van de a dos: sin el ícono y con el nombre en hasta dos líneas (siempre reserva las dos). En una tarjeta
+                angosta del computador (0.84.0: cuatro por fila junto a un menú) igual, y la cifra baja un tamaño: el alto no cambia. */}
+            <div className="igr:flex igr:min-h-7 igr:items-center igr:gap-1.5 igr:max-sm:min-h-10 igr:sm:@max-[10rem]:min-h-10">
+                {Icon ? <Icon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground/80 igr:max-sm:hidden" aria-hidden /> : null}
+                <span className="igr:min-w-0 igr:truncate igr:text-support igr:font-medium igr:text-muted-foreground igr:max-sm:line-clamp-2 igr:max-sm:whitespace-normal igr:sm:@max-[10rem]:line-clamp-2 igr:sm:@max-[10rem]:whitespace-normal">{label}</span>
                 {help ? <HelpTip content={help} label={helpLabel ?? (typeof label === 'string' ? label : undefined)} /> : null}
-                {trend && !loading ? <Sparkline values={trend} className="igr:ml-auto igr:h-6 igr:w-20 igr:shrink-0" /> : null}
+                {/* Solo si cabe junto al nombre (consulta de contenedor): la gráfica adorna, el nombre no se corta por ella. */}
+                {trend && !loading ? <Sparkline values={trend} className="igr:ml-auto igr:hidden igr:h-6 igr:w-14 igr:shrink-0 igr:@[14rem]:block igr:@[18rem]:w-20" /> : null}
             </div>
-            <div className="igr:mt-2">
+            <div className={cn('igr:mt-2', size !== 'hero' && 'igr:sm:@max-[10rem]:mt-1')}>
                 {loading ? (
                     <Skeleton className={size === 'hero' ? 'igr:h-12 igr:w-40' : 'igr:h-9 igr:w-28'} />
                 ) : (
-                    <div className={cn('igr:min-w-0 igr:truncate igr:font-semibold igr:text-foreground igr:tabular-nums', size === 'hero' ? 'igr:text-hero' : 'igr:text-[22px]/[30px] igr:sm:text-figure')}>
+                    <div className={cn('igr:min-w-0 igr:truncate igr:font-semibold igr:text-foreground igr:tabular-nums', size === 'hero' ? 'igr:text-hero' : 'igr:text-[22px]/[30px] igr:sm:text-figure igr:sm:@max-[10rem]:text-xl')}>
                         {value}
                     </div>
                 )}
@@ -147,9 +143,9 @@ export function StatCard({
                     <span
                         className={cn(
                             'igr:inline-flex igr:shrink-0 igr:items-center igr:gap-0.5 igr:rounded-full igr:px-1.5 igr:py-0.5 igr:font-medium igr:whitespace-nowrap igr:tabular-nums',
-                            toneOf === 'good' && 'igr:bg-success/10 igr:text-success',
-                            toneOf === 'bad' && 'igr:bg-destructive/10 igr:text-destructive',
-                            (toneOf === 'flat' || toneOf === null) && 'igr:bg-muted igr:text-muted-foreground',
+                            toneOf === 'good' && 'igr:bg-success-soft igr:text-success',
+                            toneOf === 'bad' && 'igr:bg-destructive-soft igr:text-destructive',
+                            (toneOf === 'flat' || toneOf === null) && 'igr:bg-secondary igr:text-muted-foreground',
                         )}
                     >
                         {toneOf !== null ? <Arrow className="igr:size-3.5" aria-hidden /> : null}
@@ -226,7 +222,7 @@ export function StatRow({
                 {hint ? <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{hint}</p> : null}
             </div>
             <div className="igr:flex igr:shrink-0 igr:flex-col igr:items-end">
-                {loading ? <Skeleton className="igr:h-5 igr:w-20" /> : <span className="igr:text-[15px] igr:font-semibold igr:text-foreground igr:tabular-nums">{value}</span>}
+                {loading ? <Skeleton className="igr:h-5 igr:w-20" /> : <span className="igr:text-heading igr:font-semibold igr:text-foreground igr:tabular-nums">{value}</span>}
                 {showChange ? (
                     <span
                         className={cn(

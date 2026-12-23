@@ -47,7 +47,7 @@ export function DeviceFrame({
                     <span className="igr:size-2.5 igr:rounded-full igr:bg-muted-foreground/25" />
                     <span className="igr:size-2.5 igr:rounded-full igr:bg-muted-foreground/25" />
                     <span className="igr:size-2.5 igr:rounded-full igr:bg-muted-foreground/25" />
-                    <span className="igr:ml-3 igr:flex igr:h-5 igr:min-w-0 igr:flex-1 igr:items-center igr:gap-1 igr:truncate igr:rounded-md igr:bg-card igr:px-2 igr:text-[11px] igr:text-muted-foreground">
+                    <span className="igr:ml-3 igr:flex igr:h-5 igr:min-w-0 igr:flex-1 igr:items-center igr:gap-1 igr:truncate igr:rounded-md igr:bg-card igr:px-2 igr:text-caption igr:text-muted-foreground">
                         {url ? <Lock className="igr:size-3 igr:shrink-0" /> : null}
                         <span className="igr:truncate">{url}</span>
                     </span>

@@ -30,8 +30,22 @@ export function numberFormat(locale?: string, options?: Intl.NumberFormatOptions
     return cached(numbers, locale, options, () => new Intl.NumberFormat(locale, options));
 }
 
+/**
+ * Una hora nunca se parte al final del renglón (0.84.0): «2:00 p. m.» dejaba la «m.» sola abajo en las tarjetas y filas
+ * angostas. Son los mismos espacios, pero de los que no cortan la línea.
+ */
+export const keepTime = (text: string): string => text.replace(/(\d)\s([ap])\.\s?m\./g, '$1\u00a0$2.\u00a0m.');
+
+/** Toda hora que lee una persona sale de aquí (lo revisa `intlCache.test.ts`), así ninguna queda partida. */
 export function dateTimeFormat(locale?: string, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-    return cached(dates, locale, options, () => new Intl.DateTimeFormat(locale, options));
+    return cached(dates, locale, options, () => {
+        const made = new Intl.DateTimeFormat(locale, options);
+        if (options?.hour === undefined && options?.timeStyle === undefined) {
+            return made;
+        }
+        const format = made.format.bind(made);
+        return Object.defineProperty(made, 'format', { value: (date?: Date | number) => keepTime(format(date)) });
+    });
 }
 
 export function relativeTimeFormat(locale?: string, options?: Intl.RelativeTimeFormatOptions): Intl.RelativeTimeFormat {

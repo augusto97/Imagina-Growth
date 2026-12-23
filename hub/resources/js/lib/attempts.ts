@@ -29,3 +29,22 @@ export function settleAttempt(subject: string, body: unknown, id: string, error:
     if (unknown) attempts.set(key, { id, at: attempts.get(key)?.at ?? now });
     else attempts.delete(key);
 }
+
+/**
+ * Un envío que mueve plata o sesiones (0.84.0): repetirlo no lo hace dos veces. El identificador queda apartado antes de
+ * mandar, así dos clics en el mismo instante son el mismo envío; si la respuesta no llegó, repetir lo mismo usa el mismo; si
+ * salió o el servidor lo rechazó, el siguiente es otro. Un mensaje del chat no usa esto: dos «ok» seguidos son dos mensajes.
+ */
+export async function once<T, B extends object>(subject: string, body: B, send: (body: B & { client_id: string }) => Promise<T>): Promise<T> {
+    const id = clientIdFor(subject, body);
+    const key = `${subject}:${JSON.stringify(body)}`;
+    attempts.set(key, { id, at: attempts.get(key)?.id === id ? (attempts.get(key)?.at ?? Date.now()) : Date.now() });
+    try {
+        const result = await send({ ...body, client_id: id });
+        settleAttempt(subject, body, id, null);
+        return result;
+    } catch (error) {
+        settleAttempt(subject, body, id, error);
+        throw error;
+    }
+}

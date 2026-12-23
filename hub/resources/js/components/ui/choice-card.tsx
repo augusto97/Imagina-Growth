@@ -57,7 +57,7 @@ export function ChoiceCard({
             {leading ?? (icon ? <IconTile icon={icon} tone={tone} size={size === 'sm' ? 'sm' : 'md'} /> : null)}
             <span className="igr:min-w-0 igr:flex-1">
                 <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
-                    <span className={cn('igr:font-semibold igr:text-foreground', size === 'sm' ? 'igr:text-[13px]' : 'igr:text-sm')}>{title}</span>
+                    <span className={cn('igr:font-semibold igr:text-foreground', size === 'sm' ? 'igr:text-support' : 'igr:text-body')}>{title}</span>
                     {badge}
                 </span>
                 {description ? <span className="igr:mt-0.5 igr:block igr:text-support igr:text-muted-foreground">{description}</span> : null}

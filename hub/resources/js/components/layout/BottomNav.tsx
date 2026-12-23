@@ -60,7 +60,7 @@ export function BottomNav() {
         return null;
     }
     return (
-        <nav aria-label={t('nav.bottom.label')} className="igr:flex igr:h-14 igr:shrink-0 igr:items-stretch igr:border-t igr:bg-background/95 igr:px-1 igr:backdrop-blur igr:lg:hidden">
+        <nav aria-label={t('nav.bottom.label')} className="igr:flex igr:h-14 igr:shrink-0 igr:items-stretch igr:border-t igr:bg-card igr:px-1 igr:lg:hidden">
             {shown.map((section) => {
                 const Icon = section.icon;
                 const href = sectionLink(base, section, ctx);
@@ -72,7 +72,7 @@ export function BottomNav() {
                         {...intent(href)}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                            'igr:flex igr:min-w-0 igr:flex-1 igr:flex-col igr:items-center igr:justify-center igr:gap-0.5 igr:rounded-lg igr:text-[11px] igr:font-medium igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                            'igr:flex igr:min-w-0 igr:flex-1 igr:flex-col igr:items-center igr:justify-center igr:gap-0.5 igr:rounded-lg igr:text-caption igr:font-medium igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                             active ? 'igr:text-primary' : 'igr:text-muted-foreground igr:hover:text-foreground',
                         )}
                     >
@@ -92,7 +92,7 @@ export function BottomNav() {
                 type="button"
                 id={BOTTOM_MENU_ID}
                 onClick={() => openMenu(pathname)}
-                className="igr:flex igr:min-w-0 igr:flex-1 igr:flex-col igr:items-center igr:justify-center igr:gap-0.5 igr:rounded-lg igr:text-[11px] igr:font-medium igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                className="igr:flex igr:min-w-0 igr:flex-1 igr:flex-col igr:items-center igr:justify-center igr:gap-0.5 igr:rounded-lg igr:text-caption igr:font-medium igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
             >
                 <span className="igr:flex igr:h-7 igr:w-12 igr:items-center igr:justify-center">
                     <Menu className="igr:size-5" aria-hidden />

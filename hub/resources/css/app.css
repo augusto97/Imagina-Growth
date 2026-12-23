@@ -6,37 +6,42 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Sistema de diseño v4 (0.25.0, docs/diseno/rediseno-v4.md, hub/CLAUDE.md §14). Premium, compacto y amable: marca
- * «iris» (un índigo violeta propio, no el índigo de serie de Tailwind) con un acento violeta para degradados suaves,
- * neutros gris lavanda (con un toque de la marca, ni fríos ni amarillos), bordes suaves y pocas líneas: la jerarquía la
- * dan el fondo, el espacio y una sombra corta, no un borde en cada caja.
+ * Sistema de diseño v5 (0.84.0, docs/diseno/rediseno-v5.md, hub/CLAUDE.md §14). Lo que lo hace sentirse terminado:
+ *
+ *  1. Profundidad en tres niveles: el lienzo (`sidebar`, el más oscuro) sostiene un panel redondeado con la página
+ *     (`background`) y, encima, las tarjetas blancas (`card`). En el celular no hay lienzo: la página llega a los bordes.
+ *  2. Líneas de pelo con transparencia (`border`): se ven igual de finas sobre cualquier superficie, y las sombras van en
+ *     capas cortas. La jerarquía la dan el fondo, el espacio y la letra, no un borde en cada caja.
+ *  3. Colores de estado con fondo propio (`*-soft`), su línea (`*-line`) y su color de ícono (`*-icon`): antes el fondo era
+ *     el color del texto con transparencia y los avisos se veían cafés y rosados grisáceos. Lo que hace la IA tiene su
+ *     familia (`ai`), siempre violeta: se reconoce en cualquier pantalla y con cualquier marca.
+ *  4. Títulos y cifras con la letra de título de Inter (tamaño óptico) y el texto con la de lectura.
+ *  5. Menús, diálogos y cajones que aparecen con un movimiento corto (se apaga con `prefers-reduced-motion`).
  *
  * Los valores viven en :root y .dark; el bloque @theme los expone como utilidades con el prefijo igr:
- *   igr:bg-background, igr:text-muted-foreground, igr:bg-brand-soft, igr:text-info, igr:shadow-sm…
+ *   igr:bg-background, igr:text-muted-foreground, igr:bg-warning-soft, igr:border-warning-line, igr:text-warning-icon…
  *
- * Contraste (docs/auditoria-2026-11.md U7): todo texto de estado (primary, success, warning, destructive, info)
- * cumple WCAG AA (4,5:1) sobre la tarjeta, sobre el fondo de la página y sobre su propio fondo tenue de las
- * insignias (color al 12 %), en claro y en oscuro; los rellenos sólidos llevan su `*-foreground`. El anillo de foco
- * pasa 3:1. El borde de los campos (`input`) es suave (≈2,2:1, como Stripe o Linear): el campo se reconoce además por
- * su etiqueta, su sombra y su fondo, y al pasar el mouse (`input-strong`) y al enfocarlo (`ring`) sube a 3:1
- * (rediseño v4 §4). Se mide con el script de contraste (oklch → sRGB → WCAG) al cambiar cualquier valor.
+ * Contraste (lib/designTokens.test.ts lo mide): el texto de estado (`success`, `warning`, `destructive`, `info`, `ai`) cumple AA
+ * (4,5:1) sobre la tarjeta y sobre su `*-soft`; los íconos (`*-icon`), 3:1; el anillo de foco y el borde del campo con el
+ * mouse encima, 3:1; el borde del campo en reposo es suave (entre 1,6:1 y 3:1): lo acompañan su etiqueta y su fondo.
  *
  * Paleta de gráficas (6 colores, `--chart-1…6`): orden fijo y validado para daltonismo con el validador del skill
  * dataviz (CVD ΔE ≥ 8 entre vecinos, visión normal ≥ 15), en claro y en oscuro. Nunca se reutiliza un color de
  * estado como serie.
  *
- * `.igr-theme-light` (como `.dark`) pinta en claro un trozo de la página aunque el panel esté en oscuro: la vista previa
- * de Plataforma → Marca muestra los dos modos a la vez. Los colores de la marca los pone en línea (`themeVars`).
+ * `.igr-theme-light` (como `.dark`) pinta en claro un trozo de la página aunque el panel esté en oscuro, y `.dark` puesto en
+ * un trozo lo pinta en oscuro aunque el panel esté en claro (la tarjeta héroe): los dos cambian todos los colores de adentro.
  */
 :root, .igr-theme-light {
-    /* Superficies: la página es gris lavanda muy claro, las tarjetas blancas y la barra lateral un tono más abajo. */
+    /* Superficies: el lienzo sostiene la página, y la página las tarjetas. */
     --background: oklch(0.984 0.003 285);
-    --foreground: oklch(0.22 0.018 285);
+    --foreground: oklch(0.21 0.02 285);
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.22 0.018 285);
+    --card-foreground: oklch(0.21 0.02 285);
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.22 0.018 285);
-    --sidebar: oklch(0.972 0.005 285);
+    --popover-foreground: oklch(0.21 0.02 285);
+    --sidebar: oklch(0.957 0.008 285);
+    --sidebar-accent: oklch(0.925 0.011 285);
 
     /* Marca: iris (#6051D9) y su acento violeta para degradados; «soft» es el tinte para selección y fondos. */
     --primary: oklch(0.53 0.2 282);
@@ -46,26 +51,51 @@
     --brand-soft-foreground: oklch(0.45 0.19 282);
 
     /* Neutros gris lavanda. `accent` es el gris del hover (convención de shadcn/ui), no un color de marca. */
-    --secondary: oklch(0.955 0.006 285);
-    --secondary-foreground: oklch(0.25 0.018 285);
-    --muted: oklch(0.962 0.005 285);
-    --muted-foreground: oklch(0.5 0.016 285);
-    --accent: oklch(0.951 0.006 285);
-    --accent-foreground: oklch(0.22 0.018 285);
-    --border: oklch(0.925 0.006 285);
-    --input: oklch(0.77 0.01 285);
-    --input-strong: oklch(0.655 0.012 285);
+    --secondary: oklch(0.955 0.007 285);
+    --secondary-foreground: oklch(0.25 0.02 285);
+    --muted: oklch(0.966 0.005 285);
+    --muted-foreground: oklch(0.49 0.018 285);
+    --accent: oklch(0.951 0.007 285);
+    --accent-foreground: oklch(0.21 0.02 285);
+    --border: oklch(0.3 0.04 285 / 0.1);
+    --border-strong: oklch(0.3 0.04 285 / 0.17);
+    --input: oklch(0.83 0.012 285);
+    --input-strong: oklch(0.655 0.014 285);
     --ring: oklch(0.56 0.19 282);
 
-    /* Semánticos. */
-    --destructive: oklch(0.53 0.2 27);
-    --destructive-foreground: oklch(0.99 0.004 27);
+    /*
+     * Estados. `X` es el color del texto (y del relleno con texto encima, `X-foreground`); `X-soft` su fondo, `X-line` su
+     * línea y `X-icon` el de íconos, puntos y barras (más vivo: es dibujo, no texto).
+     */
     --success: oklch(0.5 0.115 162);
     --success-foreground: oklch(0.99 0.01 162);
-    --warning: oklch(0.52 0.135 55);
+    --success-soft: oklch(0.966 0.032 162);
+    --success-line: oklch(0.885 0.07 162);
+    --success-icon: oklch(0.62 0.148 160);
+    --warning: oklch(0.51 0.125 62);
     --warning-foreground: oklch(0.99 0.01 80);
+    --warning-soft: oklch(0.973 0.04 90);
+    --warning-line: oklch(0.885 0.095 86);
+    --warning-icon: oklch(0.655 0.16 60);
+    --destructive: oklch(0.53 0.2 27);
+    --destructive-foreground: oklch(0.99 0.004 27);
+    --destructive-soft: oklch(0.968 0.017 20);
+    --destructive-line: oklch(0.885 0.062 20);
+    --destructive-icon: oklch(0.575 0.215 27);
     --info: oklch(0.5 0.13 245);
     --info-foreground: oklch(0.99 0.008 245);
+    --info-soft: oklch(0.966 0.02 240);
+    --info-line: oklch(0.885 0.055 240);
+    --info-icon: oklch(0.59 0.15 245);
+    /* Lo que hace la IA (sus mensajes, sus sugerencias, el modo «Escribirle a la IA»): violeta fijo, no cambia con la marca. */
+    --ai: oklch(0.49 0.2 300);
+    --ai-foreground: oklch(0.99 0.004 300);
+    --ai-soft: oklch(0.968 0.018 302);
+    --ai-line: oklch(0.885 0.055 302);
+    --ai-icon: oklch(0.6 0.2 300);
+    /* Un conteo que pide atención (chats que esperan a una persona): ámbar vivo con tinta oscura. */
+    --attention: oklch(0.79 0.16 74);
+    --attention-foreground: oklch(0.24 0.05 60);
 
     /* Gráficas: índigo de marca, naranja, aqua, ámbar, magenta y azul cielo. */
     --chart-1: #4f46e5;
@@ -75,32 +105,33 @@
     --chart-5: #d9508a;
     --chart-6: #2f8fd8;
 
-    /* Elevación: sombras cortas con tinte de la marca (casi invisibles; separan sin agregar líneas). */
-    --elevation-xs: 0 1px 2px 0 oklch(0.25 0.03 285 / 0.05);
-    --elevation-sm: 0 1px 2px 0 oklch(0.25 0.03 285 / 0.05), 0 1px 3px 0 oklch(0.25 0.03 285 / 0.05);
-    --elevation-md: 0 1px 2px 0 oklch(0.25 0.03 285 / 0.04), 0 6px 16px -4px oklch(0.25 0.03 285 / 0.1);
-    --elevation-lg: 0 4px 8px -2px oklch(0.25 0.03 285 / 0.06), 0 16px 40px -8px oklch(0.25 0.03 285 / 0.16);
-    /* Brillo interior de los botones llenos (un borde de luz arriba, como un botón de verdad). */
-    --button-highlight: inset 0 1px 0 0 oklch(1 0 0 / 0.16);
+    /* Elevación en capas cortas con tinte de la marca: contacto (abajo, pegada) y ambiente (más lejos y difusa). */
+    --elevation-xs: 0 1px 2px -0.5px oklch(0.25 0.04 285 / 0.07);
+    --elevation-sm: 0 1px 1px -0.5px oklch(0.25 0.04 285 / 0.06), 0 2px 6px -1px oklch(0.25 0.04 285 / 0.06);
+    --elevation-md: 0 1px 1px -0.5px oklch(0.25 0.04 285 / 0.05), 0 4px 8px -2px oklch(0.25 0.04 285 / 0.07), 0 12px 24px -8px oklch(0.25 0.04 285 / 0.1);
+    --elevation-lg: 0 1px 1px -0.5px oklch(0.25 0.04 285 / 0.06), 0 8px 16px -4px oklch(0.25 0.04 285 / 0.08), 0 24px 56px -12px oklch(0.25 0.04 285 / 0.2);
+    /* Relieve de los botones llenos: un filo de luz arriba, un brillo que baja y un filo de sombra abajo. */
+    --button-highlight: inset 0 1px 0 0 oklch(1 0 0 / 0.2), inset 0 10px 14px -10px oklch(1 0 0 / 0.26), inset 0 -1px 0 0 oklch(0 0 0 / 0.1);
 
     /* Íconos de los controles nativos (chevrón de las listas y palomita de las casillas), con el color del tema. */
-    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371707b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371707b' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
     --check-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
     --dash-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
     --radio-dot: radial-gradient(circle, white 0 3px, transparent 3.5px);
 
-    /* Radios (escala de 2 px): sm 8, md 10 (botones y campos), lg 12, xl 14 (tarjetas), 2xl 18 (héroe y diálogos). */
+    /* Radios (escala de 2 px): sm 8, md 10 (botones y campos), lg 12, xl 14 (tarjetas), 2xl 18 (panel, héroe y diálogos). */
     --radius: 0.75rem;
 }
 
 .dark {
     --background: oklch(0.165 0.008 285);
     --foreground: oklch(0.965 0.004 285);
-    --card: oklch(0.2 0.009 285);
+    --card: oklch(0.205 0.01 285);
     --card-foreground: oklch(0.965 0.004 285);
-    --popover: oklch(0.22 0.01 285);
+    --popover: oklch(0.232 0.012 285);
     --popover-foreground: oklch(0.965 0.004 285);
-    --sidebar: oklch(0.15 0.008 285);
+    --sidebar: oklch(0.128 0.008 285);
+    --sidebar-accent: oklch(0.215 0.011 285);
 
     --primary: oklch(0.75 0.135 282);
     --primary-foreground: oklch(0.17 0.03 282);
@@ -111,22 +142,42 @@
     --secondary: oklch(0.25 0.01 285);
     --secondary-foreground: oklch(0.965 0.004 285);
     --muted: oklch(0.24 0.009 285);
-    --muted-foreground: oklch(0.72 0.014 285);
+    --muted-foreground: oklch(0.725 0.016 285);
     --accent: oklch(0.26 0.01 285);
     --accent-foreground: oklch(0.965 0.004 285);
-    --border: oklch(0.28 0.01 285);
-    --input: oklch(0.38 0.012 285);
-    --input-strong: oklch(0.5 0.014 285);
+    --border: oklch(1 0 0 / 0.09);
+    --border-strong: oklch(1 0 0 / 0.15);
+    --input: oklch(0.39 0.014 285);
+    --input-strong: oklch(0.52 0.016 285);
     --ring: oklch(0.7 0.14 282);
 
-    --destructive: oklch(0.795 0.135 22);
-    --destructive-foreground: oklch(0.17 0.03 22);
-    --success: oklch(0.77 0.14 162);
+    --success: oklch(0.79 0.14 162);
     --success-foreground: oklch(0.17 0.03 162);
-    --warning: oklch(0.87 0.13 82);
+    --success-soft: oklch(0.27 0.045 162);
+    --success-line: oklch(0.37 0.065 162);
+    --success-icon: oklch(0.74 0.15 160);
+    --warning: oklch(0.87 0.13 84);
     --warning-foreground: oklch(0.18 0.03 78);
-    --info: oklch(0.775 0.12 240);
+    --warning-soft: oklch(0.28 0.045 78);
+    --warning-line: oklch(0.4 0.07 80);
+    --warning-icon: oklch(0.82 0.145 80);
+    --destructive: oklch(0.8 0.125 22);
+    --destructive-foreground: oklch(0.17 0.03 22);
+    --destructive-soft: oklch(0.275 0.055 22);
+    --destructive-line: oklch(0.4 0.09 22);
+    --destructive-icon: oklch(0.7 0.18 24);
+    --info: oklch(0.79 0.11 240);
     --info-foreground: oklch(0.17 0.03 240);
+    --info-soft: oklch(0.27 0.045 245);
+    --info-line: oklch(0.38 0.07 243);
+    --info-icon: oklch(0.72 0.135 243);
+    --ai: oklch(0.82 0.105 302);
+    --ai-foreground: oklch(0.17 0.03 300);
+    --ai-soft: oklch(0.27 0.052 300);
+    --ai-line: oklch(0.39 0.085 300);
+    --ai-icon: oklch(0.74 0.155 302);
+    --attention: oklch(0.8 0.15 78);
+    --attention-foreground: oklch(0.2 0.045 60);
 
     --chart-1: #8b85f5;
     --chart-2: #e76624;
@@ -135,13 +186,14 @@
     --chart-5: #e24d8b;
     --chart-6: #3d9bea;
 
-    --elevation-xs: 0 1px 2px 0 oklch(0 0 0 / 0.3);
-    --elevation-sm: 0 1px 2px 0 oklch(0 0 0 / 0.3), 0 1px 3px 0 oklch(0 0 0 / 0.25);
-    --elevation-md: 0 1px 2px 0 oklch(0 0 0 / 0.3), 0 6px 16px -4px oklch(0 0 0 / 0.45);
-    --elevation-lg: 0 4px 8px -2px oklch(0 0 0 / 0.4), 0 16px 40px -8px oklch(0 0 0 / 0.6);
-    --button-highlight: inset 0 1px 0 0 oklch(1 0 0 / 0.22);
+    /* En oscuro la sombra casi no se ve: además lleva un filo de luz arriba, que es lo que separa una tarjeta. */
+    --elevation-xs: inset 0 1px 0 0 oklch(1 0 0 / 0.03), 0 1px 2px 0 oklch(0 0 0 / 0.35);
+    --elevation-sm: inset 0 1px 0 0 oklch(1 0 0 / 0.04), 0 1px 2px 0 oklch(0 0 0 / 0.35), 0 2px 6px -1px oklch(0 0 0 / 0.3);
+    --elevation-md: inset 0 1px 0 0 oklch(1 0 0 / 0.05), 0 4px 8px -2px oklch(0 0 0 / 0.4), 0 12px 24px -8px oklch(0 0 0 / 0.5);
+    --elevation-lg: inset 0 1px 0 0 oklch(1 0 0 / 0.06), 0 8px 16px -4px oklch(0 0 0 / 0.45), 0 24px 56px -12px oklch(0 0 0 / 0.7);
+    --button-highlight: inset 0 1px 0 0 oklch(1 0 0 / 0.28), inset 0 10px 14px -10px oklch(1 0 0 / 0.3);
 
-    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9a8b4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9a8b4' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
     --check-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2318162a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
     --dash-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2318162a' stroke-width='3.5' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
     --radio-dot: radial-gradient(circle, oklch(0.17 0.03 282) 0 3px, transparent 3.5px);
@@ -170,17 +222,38 @@
     --color-accent-foreground: var(--accent-foreground);
     --color-destructive: var(--destructive);
     --color-destructive-foreground: var(--destructive-foreground);
+    --color-destructive-soft: var(--destructive-soft);
+    --color-destructive-line: var(--destructive-line);
+    --color-destructive-icon: var(--destructive-icon);
     --color-success: var(--success);
     --color-success-foreground: var(--success-foreground);
+    --color-success-soft: var(--success-soft);
+    --color-success-line: var(--success-line);
+    --color-success-icon: var(--success-icon);
     --color-warning: var(--warning);
     --color-warning-foreground: var(--warning-foreground);
+    --color-warning-soft: var(--warning-soft);
+    --color-warning-line: var(--warning-line);
+    --color-warning-icon: var(--warning-icon);
     --color-info: var(--info);
     --color-info-foreground: var(--info-foreground);
+    --color-info-soft: var(--info-soft);
+    --color-info-line: var(--info-line);
+    --color-info-icon: var(--info-icon);
+    --color-ai: var(--ai);
+    --color-ai-foreground: var(--ai-foreground);
+    --color-ai-soft: var(--ai-soft);
+    --color-ai-line: var(--ai-line);
+    --color-ai-icon: var(--ai-icon);
+    --color-attention: var(--attention);
+    --color-attention-foreground: var(--attention-foreground);
     --color-border: var(--border);
+    --color-border-strong: var(--border-strong);
     --color-input: var(--input);
     --color-input-strong: var(--input-strong);
     --color-ring: var(--ring);
     --color-sidebar: var(--sidebar);
+    --color-sidebar-accent: var(--sidebar-accent);
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
     --color-chart-3: var(--chart-3);
@@ -201,16 +274,22 @@
     --shadow-xl: var(--elevation-lg);
 
     /*
-     * Escala tipográfica (Inter): igr:text-title (título de página 24/32), igr:text-section (sección 18/28),
-     * igr:text-body (cuerpo 14/22), igr:text-support (apoyo 13/20), igr:text-caption (12/16), igr:text-figure (cifra
-     * de una tarjeta 28/36) e igr:text-hero (cifra héroe 40/48). Las cifras van con igr:tabular-nums.
+     * Escala tipográfica (Inter con tamaño óptico: a partir de 20 px el navegador usa solo el corte de título, más
+     * apretado y con más carácter): igr:text-title (título de página 24/32), igr:text-section (sección 17/24),
+     * igr:text-heading (título de una tarjeta 15/24), igr:text-body (cuerpo 14/22), igr:text-support (apoyo 13/20),
+     * igr:text-caption (12/16, lo más chico que se usa para leer), igr:text-figure (cifra de una tarjeta 28/36) e
+     * igr:text-hero (cifra héroe 40/48). Un tamaño suelto (`text-[13px]`) solo en una miniatura (lib/typeScale.test.ts). Las cifras van con
+     * igr:tabular-nums. Los rótulos van con mayúscula solo al inicio, nunca en MAYÚSCULAS SOSTENIDAS.
      */
     --text-title: 1.5rem;
     --text-title--line-height: 2rem;
-    --text-title--letter-spacing: -0.018em;
-    --text-section: 1.125rem;
-    --text-section--line-height: 1.75rem;
-    --text-section--letter-spacing: -0.01em;
+    --text-title--letter-spacing: -0.02em;
+    --text-section: 1.0625rem;
+    --text-section--line-height: 1.5rem;
+    --text-section--letter-spacing: -0.012em;
+    --text-heading: 0.9375rem;
+    --text-heading--line-height: 1.5rem;
+    --text-heading--letter-spacing: -0.01em;
     --text-body: 0.875rem;
     --text-body--line-height: 1.375rem;
     --text-support: 0.8125rem;
@@ -219,10 +298,10 @@
     --text-caption--line-height: 1rem;
     --text-figure: 1.75rem;
     --text-figure--line-height: 2.25rem;
-    --text-figure--letter-spacing: -0.02em;
+    --text-figure--letter-spacing: -0.024em;
     --text-hero: 2.5rem;
     --text-hero--line-height: 3rem;
-    --text-hero--letter-spacing: -0.025em;
+    --text-hero--letter-spacing: -0.03em;
 
     /* Movimiento: 150–200 ms con salida suave (se apaga con prefers-reduced-motion). */
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -231,14 +310,86 @@
 }
 
 /*
- * Superficie con degradado suave de marca (HeroCard, encabezados de bienvenida). El degradado vive en una capa
- * tenue sobre la tarjeta: el texto encima siempre es el de la tarjeta y conserva su contraste.
+ * Superficie con degradado suave de marca (encabezados de bienvenida, estados vacíos, el plan actual). El degradado vive
+ * en una capa tenue sobre la tarjeta: el texto encima siempre es el de la tarjeta y conserva su contraste.
  */
 @utility hero-surface {
     background:
-        radial-gradient(120% 140% at 100% 0%, color-mix(in oklch, var(--brand-2) 16%, transparent) 0%, transparent 55%),
-        radial-gradient(120% 120% at 0% 100%, color-mix(in oklch, var(--primary) 12%, transparent) 0%, transparent 60%),
-        linear-gradient(180deg, color-mix(in oklch, var(--brand-soft) 70%, var(--card)) 0%, var(--card) 100%);
+        radial-gradient(70% 120% at 100% 0%, color-mix(in oklch, var(--brand-2) 13%, transparent) 0%, transparent 70%),
+        radial-gradient(60% 110% at 0% 100%, color-mix(in oklch, var(--primary) 9%, transparent) 0%, transparent 70%),
+        linear-gradient(180deg, color-mix(in oklch, var(--brand-soft) 60%, var(--card)) 0%, var(--card) 100%);
+}
+
+/*
+ * Tarjeta héroe de tinta (v5): la cifra más importante de una pantalla sobre un fondo oscuro con la luz de la marca. Una
+ * por pantalla. Cambia los colores de todo lo que lleva adentro (texto, líneas, botones, enlaces y campos), así los
+ * componentes de siempre se leen: el botón principal queda blanco. El fondo sale de los colores de la marca mezclados con
+ * tinta (`--ink`); en oscuro la marca es más clara y por eso entra menos. Con cualquier marca, 7:1 para el texto blanco y
+ * 4,5:1 para el de apoyo y los estados (lo mide `designTokens.test.ts` con estos mismos porcentajes).
+ */
+@utility hero-ink {
+    --ink: oklch(0.2 0.035 285);
+    --ink-1: color-mix(in oklch, var(--primary) 46%, var(--ink));
+    --ink-2: color-mix(in oklch, var(--brand-2) 50%, var(--ink));
+    color: oklch(0.99 0.004 285);
+    border-color: oklch(1 0 0 / 0.08);
+    background:
+        radial-gradient(80% 130% at 100% 0%, var(--ink-2) 0%, transparent 62%),
+        radial-gradient(70% 120% at 0% 100%, var(--ink-1) 0%, transparent 65%),
+        var(--ink);
+    box-shadow: inset 0 1px 0 0 oklch(1 0 0 / 0.12), var(--elevation-md);
+
+    .dark & {
+        --ink-1: color-mix(in oklch, var(--primary) 24%, var(--ink));
+        --ink-2: color-mix(in oklch, var(--brand-2) 27%, var(--ink));
+    }
+
+    & > * {
+        --foreground: oklch(0.99 0.004 285);
+        --card-foreground: oklch(0.99 0.004 285);
+        --muted-foreground: oklch(0.99 0.01 285 / 0.74);
+        --card: oklch(1 0 0 / 0.08);
+        --popover: oklch(0.25 0.04 285);
+        --popover-foreground: oklch(0.99 0.004 285);
+        --background: oklch(1 0 0 / 0.08);
+        --muted: oklch(1 0 0 / 0.1);
+        --secondary: oklch(1 0 0 / 0.12);
+        --secondary-foreground: oklch(0.99 0.004 285);
+        --accent: oklch(1 0 0 / 0.14);
+        --accent-foreground: oklch(1 0 0);
+        --border: oklch(1 0 0 / 0.16);
+        --border-strong: oklch(1 0 0 / 0.26);
+        --input: oklch(1 0 0 / 0.3);
+        --input-strong: oklch(1 0 0 / 0.5);
+        --primary: oklch(1 0 0);
+        --primary-foreground: oklch(0.24 0.06 285);
+        --brand-soft: oklch(1 0 0 / 0.14);
+        --brand-soft-foreground: oklch(1 0 0);
+        --ring: oklch(1 0 0);
+        --success: oklch(0.9 0.12 162);
+        --success-soft: oklch(0.88 0.13 162 / 0.15);
+        --success-line: oklch(0.88 0.13 162 / 0.3);
+        --success-icon: oklch(0.86 0.15 160);
+        --warning: oklch(0.91 0.11 86);
+        --warning-soft: oklch(0.9 0.12 86 / 0.15);
+        --warning-line: oklch(0.9 0.12 86 / 0.3);
+        --warning-icon: oklch(0.88 0.14 82);
+        --destructive: oklch(0.91 0.06 20);
+        --destructive-soft: oklch(0.8 0.12 22 / 0.17);
+        --destructive-line: oklch(0.8 0.12 22 / 0.34);
+        --destructive-icon: oklch(0.82 0.12 22);
+        --info: oklch(0.9 0.06 240);
+        --info-soft: oklch(0.88 0.07 240 / 0.15);
+        --info-line: oklch(0.88 0.07 240 / 0.3);
+        --info-icon: oklch(0.86 0.09 240);
+        --ai: oklch(0.91 0.055 302);
+        --ai-soft: oklch(0.88 0.07 302 / 0.15);
+        --ai-line: oklch(0.88 0.07 302 / 0.3);
+        --ai-icon: oklch(0.87 0.09 302);
+        --elevation-xs: none;
+        --elevation-sm: 0 1px 2px 0 oklch(0 0 0 / 0.25);
+        --button-highlight: inset 0 0 0 0 transparent;
+    }
 }
 
 /* Degradado de marca sólido (insignias, íconos destacados); el texto encima va en primary-foreground. */
@@ -257,6 +408,8 @@
     background-repeat: no-repeat;
     background-position: right 0.625rem center;
     background-size: 1rem 1rem;
+    /* Lo elegido que no cabe termina en «…», no a mitad de una letra. */
+    text-overflow: ellipsis;
 }
 
 /*
@@ -300,7 +453,12 @@
 
     html {
         color-scheme: light;
-        scrollbar-color: var(--input) transparent;
+        scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent;
+    }
+
+    /* Barras de desplazamiento delgadas en todo el panel: las del sistema en Windows pesan más que el contenido. */
+    * {
+        scrollbar-width: thin;
     }
 
     html.dark {
@@ -311,7 +469,7 @@
         background: var(--background);
         color: var(--foreground);
         font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-        font-feature-settings: 'cv11', 'ss01';
+        font-optical-sizing: auto;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         font-size: 14px;
@@ -320,6 +478,11 @@
 
     ::selection {
         background: color-mix(in oklch, var(--primary) 22%, transparent);
+    }
+
+    /* Los íconos de Lucide con el trazo un poco más fino: a 16 px, el de 2 px pesa más que la letra de al lado. */
+    svg.lucide[stroke-width='2'] {
+        stroke-width: 1.8;
     }
 
     /*
@@ -448,6 +611,140 @@
     animation: igr-fade-in 180ms var(--ease-out, ease-out) both;
 }
 
+/*
+ * Movimiento de lo que se abre encima (v5): menús y ayudas crecen desde el botón que los abrió, los diálogos suben un
+ * poco y los cajones entran por su lado. Radix espera a que termine la salida (`data-state="closed"`) antes de quitarlos.
+ * El diálogo se centra con la propiedad `translate`, así que `transform` queda libre para animar.
+ */
+@keyframes igr-pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+}
+@keyframes igr-pop-out {
+    to {
+        opacity: 0;
+        transform: scale(0.98);
+    }
+}
+@keyframes igr-dialog-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.985);
+    }
+}
+@keyframes igr-dialog-out {
+    to {
+        opacity: 0;
+        transform: translateY(4px) scale(0.99);
+    }
+}
+@keyframes igr-overlay-in {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes igr-overlay-out {
+    to {
+        opacity: 0;
+    }
+}
+@keyframes igr-slide-right {
+    from {
+        transform: translateX(100%);
+    }
+}
+@keyframes igr-slide-left {
+    from {
+        transform: translateX(-100%);
+    }
+}
+@keyframes igr-slide-bottom {
+    from {
+        transform: translateY(100%);
+    }
+}
+@keyframes igr-slide-right-out {
+    to {
+        transform: translateX(100%);
+    }
+}
+@keyframes igr-slide-left-out {
+    to {
+        transform: translateX(-100%);
+    }
+}
+@keyframes igr-slide-bottom-out {
+    to {
+        transform: translateY(100%);
+    }
+}
+@keyframes igr-toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.97);
+    }
+}
+
+.igr-pop {
+    transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popover-content-transform-origin, var(--radix-tooltip-content-transform-origin, top)));
+    animation: igr-pop-in 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.igr-pop[data-state='closed'] {
+    animation: igr-pop-out 90ms ease-in both;
+}
+.igr-dialog {
+    animation: igr-dialog-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.igr-dialog[data-state='closed'] {
+    animation: igr-dialog-out 120ms ease-in both;
+}
+.igr-overlay {
+    animation: igr-overlay-in 180ms ease-out both;
+}
+.igr-overlay[data-state='closed'] {
+    animation: igr-overlay-out 140ms ease-in both;
+}
+.igr-sheet-right {
+    animation: igr-slide-right 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.igr-sheet-right[data-state='closed'] {
+    animation: igr-slide-right-out 180ms ease-in both;
+}
+.igr-sheet-left {
+    animation: igr-slide-left 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.igr-sheet-left[data-state='closed'] {
+    animation: igr-slide-left-out 180ms ease-in both;
+}
+.igr-sheet-bottom {
+    animation: igr-slide-bottom 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.igr-sheet-bottom[data-state='closed'] {
+    animation: igr-slide-bottom-out 180ms ease-in both;
+}
+.igr-toast {
+    animation: igr-toast-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/*
+ * Deslizar un mensaje para responderlo (0.84.0, `useMessageGestures`): la burbuja sigue al dedo y la flecha asoma detrás.
+ * El JS solo mueve dos variables en la fila; al soltar, vuelve a su sitio con una transición.
+ */
+.igr-pull {
+    transform: translateX(var(--igr-pull, 0px));
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.igr-pull-mark {
+    opacity: var(--igr-pull-mark, 0);
+    transition: opacity 200ms ease-out;
+}
+[data-pulling] > .igr-pull,
+[data-pulling] > .igr-pull-mark {
+    transition: none;
+}
+
 .igr-qr svg {
     width: 100%;
     height: auto;
@@ -467,13 +764,13 @@
     background-color: color-mix(in oklch, var(--muted) 40%, var(--card));
 }
 .igr-chat-bg-dots {
-    background-image: radial-gradient(color-mix(in oklch, var(--foreground) 10%, transparent) 1px, transparent 1.3px);
-    background-size: 18px 18px;
+    background-image: radial-gradient(color-mix(in oklch, var(--foreground) 6%, transparent) 1px, transparent 1.3px);
+    background-size: 20px 20px;
 }
 .igr-chat-bg-grid {
     background-image:
-        linear-gradient(color-mix(in oklch, var(--foreground) 5%, transparent) 1px, transparent 1px),
-        linear-gradient(90deg, color-mix(in oklch, var(--foreground) 5%, transparent) 1px, transparent 1px);
+        linear-gradient(color-mix(in oklch, var(--foreground) 3.5%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in oklch, var(--foreground) 3.5%, transparent) 1px, transparent 1px);
     background-size: 24px 24px;
 }
 .igr-chat-bg-lines {
@@ -481,7 +778,7 @@
 }
 .igr-chat-bg-warm {
     background-color: oklch(0.955 0.02 80);
-    background-image: radial-gradient(oklch(0.85 0.04 80 / 0.5) 1px, transparent 1.3px);
+    background-image: radial-gradient(oklch(0.85 0.04 80 / 0.38) 1px, transparent 1.3px);
     background-size: 22px 22px;
 }
 .dark .igr-chat-bg-warm {
@@ -489,8 +786,12 @@
     background-image: radial-gradient(oklch(0.4 0.03 70 / 0.5) 1px, transparent 1.3px);
 }
 
+/*
+ * Cada burbuja dice con qué color van la hora, el autor y las notas (`.igr-bubble-meta`): un color propio y no el texto con
+ * transparencia, que en algunas quedaba por debajo de 4,5:1 (lo mide designTokens.test.ts).
+ */
 .igr-bubble-brand {
-    background: var(--brand-soft, color-mix(in oklch, var(--primary) 12%, var(--card)));
+    background: var(--brand-soft);
     color: var(--foreground);
 }
 .igr-bubble-green {
@@ -498,6 +799,7 @@
     color: #111b21;
 }
 .dark .igr-bubble-green {
+    --bubble-meta: oklch(0.86 0.03 170);
     background: #005c4b;
     color: #e9edef;
 }
@@ -506,6 +808,7 @@
     color: oklch(0.25 0.04 260);
 }
 .dark .igr-bubble-blue {
+    --bubble-meta: oklch(0.82 0.04 250);
     background: oklch(0.36 0.09 258);
     color: oklch(0.97 0.01 250);
 }
@@ -513,4 +816,7 @@
     background: var(--card);
     color: var(--foreground);
     box-shadow: inset 0 0 0 1px var(--border);
+}
+.igr-bubble-meta {
+    color: var(--bubble-meta, var(--muted-foreground));
 }

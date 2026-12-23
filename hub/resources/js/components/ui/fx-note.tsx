@@ -67,7 +67,7 @@ export function FxNote({
     const text = t(key, { currency: meta.currency, rate: fxRate(meta.fx.rate, locale), date: fxDate(meta.fx.date, locale) });
 
     return (
-        <Tag className={className ?? (Tag === 'span' ? 'igr:block igr:text-xs igr:text-muted-foreground' : 'igr:text-xs igr:text-muted-foreground')}>
+        <Tag className={className ?? (Tag === 'span' ? 'igr:block igr:text-caption igr:text-muted-foreground' : 'igr:text-caption igr:text-muted-foreground')}>
             {text}
             {perDay && meta.fx.rate !== null ? ` ${t('ui.fx.perDay')}` : ''}
             {meta.fx.stale && meta.fx.rate !== null ? ` ${t('ui.fx.stale')}` : ''}

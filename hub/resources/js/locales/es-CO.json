@@ -5,25 +5,62 @@
         "moneyInvalid": "Escribe solo el monto, por ejemplo 850.000.",
         "numberInvalid": "Escribe solo el número, por ejemplo 12,5.",
         "cancel": "Cancelar",
+        "chooseFile": "Elegir archivo…",
         "close": "Cerrar",
         "confirm": "Confirmar",
         "continue": "Continuar",
         "copied": "Copiado",
         "copy": "Copiar",
+        "discard": "Descartar",
         "goHome": "Ir al inicio",
         "loading": "Cargando…",
         "next": "Siguiente",
         "previous": "Anterior",
         "retry": "Reintentar",
         "save": "Guardar cambios",
+        "unsaved": "Cambios sin guardar",
+        "share": "Compartir",
+        "sharePay": "{{concept}}: {{amount}}. Puedes pagarlo aquí:",
         "start": "Empezar",
+        "undo": "Deshacer",
         "whatIsThis": "¿Qué es esto?",
         "about": "unos {{amount}}",
-        "aboutStart": "Unos {{amount}}"
+        "changePoints": "{{points}} puntos",
+        "aboutStart": "Unos {{amount}}",
+        "asOf": {
+            "figures": "Cifras al {{when}}",
+            "review": "Última revisión: {{when}}",
+            "late": "La actualización de anoche no salió; se repite sola."
+        },
+        "storeOnly": {
+            "title": "Esto es para tiendas en línea",
+            "body": "Funciona con los productos y los pedidos de WooCommerce. Si vendes en línea, dilo en Configuración → Tu negocio.",
+            "action": "Ver estrategias para tu negocio"
+        }
     },
     "errors": {
         "title": "Algo salió mal",
         "generic": "No pudimos completar la acción. Inténtalo de nuevo en un momento.",
+        "byCode": {
+            "offline": "No hay internet. Revisa tu conexión e inténtalo de nuevo.",
+            "network": "No pudimos conectar con el servidor. Inténtalo de nuevo en un momento.",
+            "server": "Algo falló de nuestro lado. Inténtalo de nuevo en un momento; si se repite, escríbenos.",
+            "unavailable": "El servidor no respondió a tiempo. Inténtalo de nuevo en un momento.",
+            "not_found": "No encontramos esto. Puede que alguien lo haya borrado o que el enlace ya no sirva.",
+            "forbidden": "No tienes permiso para hacer esto. Pídelo a quien administra el negocio.",
+            "unauthenticated": "Tu sesión venció. Vuelve a iniciar sesión.",
+            "csrf": "Tu sesión se renovó. Recarga la página e inténtalo de nuevo.",
+            "not_allowed": "Esta acción ya no está disponible así. Recarga la página e inténtalo de nuevo.",
+            "too_large": "Lo que intentas enviar pesa demasiado. Prueba con un archivo más liviano.",
+            "rate_limited": "Demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.",
+            "validation": "Revisa los datos: falta algo o no es válido."
+        },
+        "noAccess": {
+            "title": "Tu rol no ve esto",
+            "body": "Si lo necesitas para tu trabajo, pide el permiso a {{names}}.",
+            "bodyNoNames": "Si lo necesitas para tu trabajo, pide el permiso a quien administra el negocio.",
+            "home": "Volver al Inicio"
+        },
         "notFound": "No encontramos esta página",
         "notFoundDescription": "El enlace puede estar mal escrito o la página ya no existe.",
         "workspaceNotFound": "No tienes acceso a este espacio de trabajo",
@@ -40,9 +77,18 @@
         "update": {
             "title": "Hay una versión nueva de la plataforma",
             "description": "Recarga la página para usarla. No pierdes nada de lo que guardaste.",
-            "reload": "Recargar"
+            "reload": "Recargar",
+            "notice": "Hay una versión nueva",
+            "now": "Actualizar",
+            "later": "Más tarde"
         },
-        "reconnecting": "Sin conexión, reintentando…"
+        "offline": {
+            "title": "Sin conexión",
+            "description": "Esta parte no alcanzó a cargar. Se abre sola apenas vuelva la conexión.",
+            "notice": "Sin conexión. Seguimos intentando."
+        },
+        "reconnecting": "Sin conexión, reintentando…",
+        "staleSince": "Ves lo de las {{time}}."
     },
     "validation": {
         "required": "Este campo es obligatorio.",
@@ -79,10 +125,12 @@
         "invalidRecoveryCode": "El código de recuperación no es válido.",
         "backToLogin": "Volver a iniciar sesión",
         "registerTitle": "Crea tu cuenta",
-        "registerDescription": "En dos minutos conectas tu tienda o tu sitio.",
+        "registerDescription": "Después conectas tu WhatsApp y tu web en unos minutos.",
+        "registerInvited": "Crea tu contraseña y entras a trabajar con tu equipo.",
         "name": "Nombre",
         "passwordConfirmation": "Confirma la contraseña",
         "registerTwoFactorNote": "Para administrar un espacio de trabajo vas a activar la verificación en dos pasos.",
+        "registerTwoFactorInvited": "Si vas a administrar el negocio, después activas la verificación en dos pasos.",
         "forgotTitle": "Recupera tu contraseña",
         "forgotDescription": "Te enviamos un enlace para crear una contraseña nueva.",
         "forgotSent": "Si el correo está registrado, te llegará un enlace en unos minutos. Revisa también la carpeta de spam.",
@@ -108,12 +156,18 @@
         "requiredNotice": "Para administrar este espacio de trabajo necesitas activar la verificación en dos pasos. Toma un minuto.",
         "resetNotice": "Quitamos tu verificación anterior porque perdiste el celular o la app. Actívala otra vez con el celular de ahora para entrar a tu negocio.",
         "introStep1": "Instala una app de autenticación, como Google Authenticator, Microsoft Authenticator o 1Password.",
-        "introStep2": "Escanea el código QR que te mostramos.",
+        "introStep2": "Agrégale tu cuenta: con un toque desde el celular, o escaneando un código QR desde el computador.",
         "introStep3": "Escribe el código de 6 dígitos para confirmar y guarda tus códigos de recuperación.",
         "enable": "Activar verificación en dos pasos",
         "qrLabel": "Código QR para tu app de autenticación",
         "scan": "Escanea este código con tu app de autenticación.",
         "manualKey": "¿No puedes escanearlo? Escribe esta clave en la app:",
+        "phoneStep": "Agrega tu cuenta a tu app de códigos y vuelve con el código de 6 dígitos.",
+        "openApp": "Abrir en mi app de códigos",
+        "copyKey": "Copiar la clave",
+        "phoneHelp": "¿No se abrió nada? Instala Google Authenticator u otra app de códigos, toca «Agregar» y pega la clave.",
+        "showQr": "Estoy en otro equipo: ver el código QR",
+        "setupFailed": "No pudimos traer el código para tu app. Confirma tu contraseña y vuelve a intentarlo.",
         "enterCode": "Código de 6 dígitos",
         "confirm": "Confirmar y activar",
         "enabledToast": "Verificación en dos pasos activada",
@@ -124,7 +178,8 @@
         "viewCodes": "Ver códigos de recuperación",
         "regenerate": "Generar códigos nuevos",
         "disable": "Desactivar",
-        "disableConfirm": "Si la desactivas, no podrás administrar espacios de trabajo donde seas dueño o administrador hasta que la actives de nuevo. ¿Desactivarla?",
+        "disableTitle": "¿Desactivar la verificación en dos pasos?",
+        "disableHelp": "No podrás administrar los negocios donde seas dueño o administrador hasta que la actives de nuevo.",
         "disabledToast": "Verificación en dos pasos desactivada",
         "sessions": {
             "title": "Sesiones abiertas",
@@ -133,7 +188,6 @@
             "someBrowser": "Un navegador",
             "someDevice": "un equipo",
             "thisDevice": "Este equipo",
-            "activeNow": "Activa ahora",
             "lastSeen": "Último uso {{when}}",
             "since": "Abierta desde el {{when}}",
             "ip": "Red {{ip}}",
@@ -150,7 +204,9 @@
             "closedOthers_other": "Cerramos {{count}} sesiones",
             "appsDisconnected_one": "También desconectamos una aplicación conectada a tu cuenta",
             "appsDisconnected_other": "También desconectamos {{count}} aplicaciones conectadas a tu cuenta",
-            "hint": "Para salir de este equipo usa «Cerrar sesión» en tu menú."
+            "hint": "Para salir de este equipo usa «Cerrar sesión» en tu menú.",
+            "seeAll_one": "Ver {{count}} sesión",
+            "seeAll_other": "Ver las {{count}} sesiones"
         },
         "pageTitle": "Seguridad de tu cuenta"
     },
@@ -176,7 +232,7 @@
             "until": "Hasta el {{date}} puedes descargar tus datos o volver a abrirlo como estaba.",
             "exportOver": "Ya pasaron los 30 días para descargar tus datos o volver a abrirlo.",
             "purge": "El {{date}} se borra todo y no se puede recuperar.",
-            "contacts": "Descargar los contactos",
+            "contacts": "Descargar la lista de personas",
             "activity": "Descargar el registro de actividad",
             "reopen": "Volver a abrir el negocio",
             "reopened": "El negocio está abierto otra vez",
@@ -251,7 +307,7 @@
         "marketing": "Marketing",
         "agent": "Agente",
         "viewer": "Solo lectura",
-        "choose": "Elige un perfil"
+        "choose": "Elige un rol"
     },
     "roleHelp": {
         "owner": "Todo, también el plan, los pagos y borrar el negocio.",
@@ -301,7 +357,7 @@
         "campaigns": "Campañas",
         "calendar": "Calendario comercial",
         "inbox": "Bandeja",
-        "boards": "Tableros",
+        "boards": "Mis tableros",
         "lostSales": "Ventas sin cerrar",
         "charges": "Cobros",
         "comments": "Comentarios",
@@ -427,7 +483,8 @@
         "leadAds": "Leads de anuncios",
         "groupsMenu": {
             "messages": "Mensajes y campañas"
-        }
+        },
+        "sidebar": "Barra lateral"
     },
     "command": {
         "title": "Paleta de comandos",
@@ -435,19 +492,36 @@
         "placeholder": "Escribe una página o una acción…",
         "empty": "Sin resultados.",
         "goTo": "Ir a",
+        "create": "Crear",
+        "new": {
+            "contact": "Nueva persona",
+            "booking": "Nueva cita",
+            "chat": "Nuevo chat",
+            "charge": "Cobrar",
+            "campaign": "Nueva campaña"
+        },
+        "newKeywords": {
+            "contact": "nuevo agregar crear registrar cliente contacto paciente",
+            "booking": "nuevo agendar reservar crear reserva turno",
+            "chat": "nueva conversación escribir mensaje whatsapp crear",
+            "charge": "nuevo nueva cobro crear enlace de pago link pagar anticipo",
+            "campaign": "nuevo crear envío promoción mensaje masivo difusión"
+        },
         "actions": "Acciones",
         "connectSite": "Conectar un sitio",
+        "connectCharges": "Conectar cobros",
+        "connectChargesKeywords": "cobrar cobro enlace de pago mercado pago wompi pasarela",
         "invite": "Invitar a alguien",
         "themeLight": "Cambiar a tema claro",
         "themeDark": "Cambiar a tema oscuro",
         "themeSystem": "Usar el tema del sistema",
         "switchTo": "Cambiar a {{name}}",
-        "placeholderContacts": "Busca un contacto, una página o una acción…",
-        "contacts": "Contactos",
-        "searchingContacts": "Buscando contactos…",
+        "placeholderContacts": "Busca personas, páginas o acciones…",
+        "contacts": "Personas",
+        "searchingContacts": "Buscando personas…",
         "orders_one": "{{count}} pedido",
         "orders_other": "{{count}} pedidos",
-        "allContacts": "Ver todos los contactos con «{{q}}»",
+        "allContacts": "Ver todas las personas con «{{q}}»",
         "sectionOverview": "{{section}} · resumen",
         "askAi": "Preguntar a la IA: «{{q}}»",
         "openAi": "Abrir «Pregúntale a la IA»"
@@ -477,7 +551,6 @@
         "description": "Tu tienda o tu sitio WordPress conectado, su estado y la importación de tu historial.",
         "connect": "Conectar un sitio",
         "connectedToast": "¡Sitio conectado! Empezó la importación del historial.",
-        "readOnly": "Solo los dueños y administradores cambian la conexión",
         "emptyTitle": "Todavía no hay sitios conectados",
         "emptyDescription": "Instala el plugin Imagina Growth Connector en tu WordPress y conéctalo con un clic o con un código.",
         "columns": {
@@ -496,7 +569,6 @@
         "tabs": {
             "import": "Importación",
             "summary": "Resumen",
-            "data": "Datos recibidos",
             "orders": "Ventas y pagos",
             "technical": "Ajustes técnicos"
         },
@@ -525,10 +597,12 @@
         "backfill": {
             "title": "Importación histórica",
             "description": "El plugin envía los pedidos, clientes y productos en lotes, sin afectar el rendimiento del sitio.",
+            "descriptionSite": "El plugin trae a las personas registradas en tu sitio, sin ponerlo lento.",
             "since": "Desde el {{date}}",
             "finished": "terminó el {{when}}",
             "waiting": "Esperando el primer reporte del plugin.",
             "overall": "Progreso total",
+            "of": "de {{total}}",
             "inProgress": "en curso",
             "none": "Sin iniciar",
             "status": {
@@ -585,24 +659,20 @@
             "disconnected": "Sitio desconectado",
             "remove": "Eliminar sitio",
             "removeTitle": "¿Eliminar {{host}}?",
-            "removeDescription": "Deja de recibir datos y desaparece de tus listas. Tus clientes, pedidos y ventas se conservan. Si lo conectas de nuevo, vuelve con su historial.",
+            "removeDescription": "Deja de recibir datos y desaparece de tus listas. Sus clientes y pedidos se conservan. Si lo conectas de nuevo, vuelve con su historial.",
             "removed": "Sitio eliminado",
             "removedHelp": "Tus clientes, pedidos y ventas siguen aquí.",
             "failed": "No se pudo completar",
-            "unreachable": "El sitio no respondió. Revisa que el plugin esté activo."
+            "unreachable": "El sitio no respondió. Revisa que el plugin esté activo.",
+            "noAnswer": "No pudimos revisar el plugin"
         },
         "fields": {
-            "platform": "Plataforma",
             "versions": "Versiones",
-            "plugin": "Plugin",
-            "connectedAt": "Conectado",
             "lastSeen": "Último contacto",
             "lastEvent": "Último dato recibido",
             "timezone": "Zona horaria",
             "currency": "Moneda",
             "outbox": "Datos por enviar",
-            "outboxValue": "{{pending}} pendientes · {{dead}} fallidos",
-            "noHeartbeat": "Sin reporte todavía",
             "lastError": "Último error",
             "siteId": "ID del sitio",
             "publicKey": "Clave pública",
@@ -623,18 +693,11 @@
         },
         "events": {
             "title": "Lo que llegó en las últimas 24 horas",
-            "description": "Lo que llegó del sitio, por tipo.",
-            "empty": "Todavía no llegan datos.",
-            "event": "Tipo de dato",
-            "count": "Cantidad"
+            "empty": "Aquí verás qué llega, por tipo: visitas, formularios, pedidos y más."
         },
         "rejections": {
             "title": "Datos rechazados (7 días)",
             "description": "Datos que llegaron con un formato inesperado y no se guardaron. No se reintentan: actualiza el plugin.",
-            "empty": "Ningún dato rechazado. Todo en orden.",
-            "when": "Cuándo",
-            "reason": "Motivo",
-            "detail": "Detalle",
             "reasons": {
                 "schema": "Formato inesperado",
                 "decode": "Datos ilegibles",
@@ -645,21 +708,17 @@
                 "unknown_event": "Tipo de dato desconocido",
                 "site_mismatch": "Llegó de otro sitio",
                 "not_allowed": "No permitido desde el navegador"
-            }
+            },
+            "unnamed": "Dato sin nombre"
         },
         "downloadPlugin": "Descargar plugin",
         "health": {
             "title": "Salud del sitio",
             "state": {
                 "ok": "Al día",
-                "lagging": "Con atraso",
+                "lagging": "Por revisar",
                 "no_data": "Sin datos"
             },
-            "headline": {
-                "lagging": "Llegan datos, pero hay algo que revisar",
-                "no_data": "No están llegando datos de este sitio"
-            },
-            "allGood": "Todo al día: llegan datos del sitio y de las visitas.",
             "whatToDo": "Ver qué hacer",
             "zeroKpis": "Las visitas y la conversión salen en cero porque no llegan visitas desde el navegador en {{host}}. Las ventas sí se cuentan.",
             "reconnect": {
@@ -716,12 +775,18 @@
                 "rejections": {
                     "title_one": "{{count}} dato rechazado en las últimas 24 horas",
                     "title_other": "{{count}} datos rechazados en las últimas 24 horas",
-                    "action": "Llegaron con un formato que no esperábamos y no se guardaron. Actualiza el plugin; si sigue pasando, escríbenos. El detalle está en «Datos recibidos»."
+                    "action": "Llegaron con un formato que no esperábamos y no se guardaron. Actualiza el plugin; si sigue pasando, escríbenos. El detalle está abajo, en «Resumen»."
                 },
                 "outbox_dead": {
                     "title_one": "{{count}} dato no se pudo enviar desde tu sitio",
                     "title_other": "{{count}} datos no se pudieron enviar desde tu sitio",
-                    "action": "El plugin dejó de reintentarlos. Actualiza el plugin y reimporta el historial para recuperarlos."
+                    "action": "Siguen guardados en tu sitio.",
+                    "action_button": "Siguen guardados en tu sitio. Vuelve a enviarlos; si no pasan otra vez, actualiza el plugin.",
+                    "action_wordpress": "Siguen guardados en tu sitio. En tu WordPress, abre Imagina Growth y toca «Volver a intentar los que fallaron».",
+                    "retry": "Volver a enviarlos",
+                    "retried_zero": "No había nada por enviar",
+                    "retried_one": "{{count}} dato vuelve a la cola: sale en unos minutos",
+                    "retried_other": "{{count}} datos vuelven a la cola: salen en unos minutos"
                 },
                 "backfill_stalled": {
                     "title": "La importación no avanza hace {{minutes}} minutos",
@@ -730,6 +795,27 @@
                 "backfill_failed": {
                     "title": "La importación se detuvo con un error",
                     "action": "Mira el detalle en la pestaña «Importación» y vuelve a empezarla desde «Acciones»."
+                },
+                "address_pending": {
+                    "title": "Llegan datos desde otra dirección: {{address}}",
+                    "action": "Dinos si es una copia de prueba o si cambiaste de dirección. Mientras tanto los guardamos aparte."
+                },
+                "address_instead": {
+                    "title": "Tu sitio envía sus datos desde otra dirección: {{address}}",
+                    "action": "Nada de lo que pasa allá se está contando. Dinos si cambiaste de dirección y lo sumamos."
+                },
+                "coupons_failing": {
+                    "title": "Tu tienda no nos deja crear cupones",
+                    "action": "Los cupones pendientes se vuelven a intentar solos.",
+                    "action_slow": "Las últimas {{count}} veces no respondió a tiempo. Revisa que el sitio abra bien o pregúntale a tu hosting. Los cupones pendientes se vuelven a intentar solos.",
+                    "action_blocked": "Un cortafuegos o un plugin de seguridad bloqueó nuestras peticiones. Permite la ruta /wp-json/imagina-growth/ y los cupones pendientes salen solos.",
+                    "action_rejected": "La tienda rechazó el cupón. Revisa que WooCommerce esté activo y que en sus ajustes acepte cupones.",
+                    "action_error": "La tienda respondió con un error. Pídele a quien administra tu WordPress que lo revise. Los cupones pendientes se vuelven a intentar solos."
+                },
+                "consent_unreadable": {
+                    "title": "No medimos las visitas: no podemos leer {{banner}}, tu aviso de cookies",
+                    "action": "Instala el plugin gratuito WP Consent API en tu WordPress: con él sabemos quién aceptó. O quita ese aviso y elige «Estricto» en Consentimiento para mostrar el nuestro.",
+                    "see": "Ver WP Consent API"
                 }
             }
         },
@@ -767,7 +853,7 @@
             "outboxDead": {
                 "title_one": "{{count}} dato que el plugin no pudo enviar",
                 "title_other": "{{count}} datos que el plugin no pudo enviar",
-                "help": "Actualiza el plugin y reimporta el historial para recuperarlos."
+                "help": "Siguen guardados en tu sitio. Vuelve a enviarlos con el botón «Volver a enviarlos» de esta página o, en tu WordPress, con «Volver a intentar los que fallaron»."
             },
             "errors": {
                 "title_one": "{{count}} error reciente en el plugin",
@@ -790,8 +876,8 @@
             "catalog_stock_changed": "Cambio de inventario",
             "checkout_contact_captured": "Datos del comprador en el pago",
             "page_vitals": "Velocidad de la página",
-            "widget_shown": "Widget mostrado",
-            "widget_closed": "Widget cerrado",
+            "widget_shown": "Vio un popup o formulario",
+            "widget_closed": "Cerró un popup o formulario",
             "quote_requested": "Cotización pedida",
             "subscription_created": "Suscripción creada",
             "subscription_renewed": "Suscripción renovada",
@@ -826,7 +912,9 @@
         "total": "Total",
         "refunds": "Reembolsos",
         "match": "Coincide",
-        "mismatch": "No coincide"
+        "mismatch": "No coincide",
+        "orders_one": "{{n}} pedido",
+        "orders_other": "{{n}} pedidos"
     },
     "team": {
         "title": "Equipo",
@@ -849,7 +937,10 @@
         "pending": "Invitaciones pendientes",
         "noPending": "No hay invitaciones pendientes",
         "noPendingHelp": "Invita a tu equipo o a tu agencia con el rol que necesitan.",
-        "revoke": "Revocar"
+        "revoke": "Revocar",
+        "revokeTitle": "¿Revocar la invitación de {{email}}?",
+        "revokeHelp": "El enlace que recibió deja de servir. Puedes invitar a esa persona otra vez cuando quieras.",
+        "revokeAction": "Revocar invitación"
     },
     "invitation": {
         "title": "Te invitaron a Imagina Growth",
@@ -919,7 +1010,7 @@
         "count_other": "{{formatted}} personas",
         "search": "Buscar por correo, teléfono o nombre",
         "searchHelp": "Correo y teléfono exactos; el nombre, por el comienzo de cada palabra.",
-        "emptyTitle": "Todavía no hay contactos",
+        "emptyTitle": "Todavía no hay personas",
         "emptyDescription": "Aparecen cuando conectas tu tienda e importamos los clientes y los pedidos.",
         "noResults": "Sin resultados",
         "noResultsHelp": "Prueba con el correo completo o el teléfono.",

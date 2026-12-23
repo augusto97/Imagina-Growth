@@ -68,7 +68,7 @@ function StepMarker({ status, index }: { status: StepStatus; index: number }) {
     return (
         <span
             className={cn(
-                'igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:text-[11px] igr:font-semibold igr:tabular-nums',
+                'igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:text-caption igr:font-semibold igr:tabular-nums',
                 status === 'current' ? 'igr:bg-primary igr:text-primary-foreground igr:ring-4 igr:ring-primary/15' : 'igr:border igr:border-input igr:text-muted-foreground',
             )}
         >
@@ -139,7 +139,7 @@ export function Stepper({ steps, className }: { steps: Pick<ChecklistStep, 'key'
                             // La línea hasta el paso siguiente, detrás de los números.
                             i < steps.length - 1 &&
                                 'igr:after:absolute igr:after:top-3 igr:after:right-[calc(-50%+16px)] igr:after:left-[calc(50%+16px)] igr:after:h-px igr:after:content-[""]',
-                            i < steps.length - 1 && (step.status === 'done' ? 'igr:after:bg-success/60' : 'igr:after:bg-border'),
+                            i < steps.length - 1 && (step.status === 'done' ? 'igr:after:bg-success-icon' : 'igr:after:bg-border'),
                         )}
                     >
                         <StepMarker status={step.status} index={i} />

@@ -9,7 +9,7 @@ const twMerge = extendTailwindMerge({
     prefix: 'igr',
     extend: {
         classGroups: {
-            'font-size': [{ text: ['title', 'section', 'body', 'support', 'caption', 'figure', 'hero'] }],
+            'font-size': [{ text: ['title', 'section', 'heading', 'body', 'support', 'caption', 'figure', 'hero'] }],
             shadow: ['raised'],
         },
     },

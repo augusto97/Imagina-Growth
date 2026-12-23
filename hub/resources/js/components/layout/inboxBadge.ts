@@ -4,14 +4,17 @@ import type { Workspace } from '@/api/types';
 import { api } from '@/lib/api';
 
 /*
- * El número de Conversaciones en el menú (0.25.1): chats sin leer y los que esperan a una persona, de `GET inbox/badge`,
+ * El número de Conversaciones en el menú (0.25.1): los chats que esperan a una persona y los sin leer, de `GET inbox/badge`,
  * la misma consulta (y la misma llave de la caché) con la que `InboxAlertsHost` pone el número en la pestaña. Aquí solo
  * se lee: quien la mantiene al día es ese anfitrión, que ya está montado para quien atiende la bandeja.
  */
 
 export interface InboxBadgeCounts {
     unread: number;
+    /** Los que pasó la IA y nadie ha tomado: con ellos se avisa, no son el número. */
     needs_person: number;
+    /** Todos los que esperan a una persona: el mismo número del Inicio y de la bandeja (0.84.0). */
+    waiting?: number;
     /** Comentarios de redes pendientes (0.78.0), si hay; el hub cuenta hasta 100. */
     comments?: number;
 }
@@ -46,18 +49,21 @@ export interface InboxBadgeView {
     /** Lo que se escribe en la pastilla («99+» desde 100). */
     text: string;
     count: number;
-    /** `warning` si algún chat espera a una persona (la IA lo pasó o espera aprobación). */
+    /** `warning` si algún chat espera a una persona. */
     tone: 'brand' | 'warning';
     unread: number;
-    needsPerson: number;
+    waiting: number;
 }
 
-/** La pastilla de Conversaciones: los chats sin leer o, si no hay, los que esperan a una persona; nada si no hay ninguno. */
+/**
+ * La pastilla de Conversaciones: los chats que esperan a una persona o, si no hay, los sin leer; nada si no hay ninguno. Antes iban primero
+ * los sin leer, en el color de «esperan»: el menú decía 1 y el Inicio, 2.
+ */
 export function inboxBadgeView(counts: InboxBadgeCounts | undefined): InboxBadgeView | null {
     if (!counts) return null;
     const unread = Math.max(0, counts.unread);
-    const needsPerson = Math.max(0, counts.needs_person);
-    const count = unread > 0 ? unread : needsPerson;
+    const waiting = Math.max(0, counts.waiting ?? counts.needs_person);
+    const count = waiting > 0 ? waiting : unread;
     if (count === 0) return null;
-    return { text: count > 99 ? '99+' : String(count), count, tone: needsPerson > 0 ? 'warning' : 'brand', unread, needsPerson };
+    return { text: count > 99 ? '99+' : String(count), count, tone: waiting > 0 ? 'warning' : 'brand', unread, waiting };
 }

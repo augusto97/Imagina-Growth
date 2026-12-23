@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatEstimate, formatMoney, formatNumber, formatPeriod, formatRelative, tightCurrency } from './format';
+import { afterEach, describe, expect, it } from 'vitest';
+import { formatChange, formatDate, formatDateTime, formatEstimate, formatMoney, formatNumber, formatPeriod, formatRelative, setBusinessTimeZone, tightCurrency } from './format';
 
 const SPACES = new RegExp('[' + String.fromCharCode(160, 8239) + ']', 'g');
 const nbsp = (s: string) => s.replace(SPACES, ' ');
@@ -28,6 +28,24 @@ describe('formatos', () => {
         expect(formatDateTime('2026-11-17T23:05:00Z', 'es-CO', 'America/Bogota')).toMatch(/17 de nov\.? de 2026.*6:05/);
     });
 
+    describe('la hora del negocio (R29)', () => {
+        afterEach(() => setBusinessTimeZone(undefined));
+
+        it('es la de toda fecha que no pida otra, esté donde esté quien la mira', () => {
+            setBusinessTimeZone('Asia/Tokyo');
+            expect(formatDateTime('2026-11-17T23:05:00Z', 'es-CO')).toMatch(/18 de nov\.? de 2026.*8:05/);
+            expect(formatDate('2026-11-17T23:05:00Z', 'es-CO')).toMatch(/18 de nov/);
+            expect(formatDateTime('2026-11-17T23:05:00Z', 'es-CO', 'America/Bogota')).toMatch(/17 de nov\.? de 2026.*6:05/);
+        });
+
+        it('un día sin hora es ese día en cualquier zona', () => {
+            for (const zone of ['America/Tijuana', 'America/Caracas', 'Europe/Madrid', 'Asia/Tokyo']) {
+                setBusinessTimeZone(zone);
+                expect(formatDate('2026-11-18', 'es-CO')).toMatch(/18 de nov/);
+            }
+        });
+    });
+
     it('expresa tiempos relativos', () => {
         const now = new Date('2026-11-18T12:00:00Z');
         expect(formatRelative('2026-11-18T11:55:00Z', 'es-CO', now)).toBe('hace 5 minutos');
@@ -35,6 +53,15 @@ describe('formatos', () => {
         expect(formatRelative(undefined)).toBe('—');
         // Fechas sin zona de la base: son UTC, no la hora local del navegador.
         expect(formatRelative('2026-11-18 11:00:00', 'es-CO', now)).toBe('hace 1 hora');
+    });
+});
+
+describe('los cambios (0.84.0, R36)', () => {
+    it('llevan su signo, con el menos de verdad, y uno que se redondea a cero no lleva ninguno', () => {
+        expect(nbsp(formatChange(0.52, 'es-CO')).replace(' ', '')).toBe('+52%');
+        expect(nbsp(formatChange(-0.417, 'es-CO')).replace(' ', '')).toBe('−42%');
+        expect(nbsp(formatChange(-0.417, 'es-CO', 1)).replace(' ', '')).toBe('−41,7%');
+        expect(nbsp(formatChange(-0.002, 'es-CO')).replace(' ', '')).toBe('0%');
     });
 });
 

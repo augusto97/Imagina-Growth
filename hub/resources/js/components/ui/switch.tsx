@@ -8,6 +8,8 @@ import { cn } from '@/lib/cn';
  *
  * - `label` / `description`: texto a la derecha (el nombre accesible es `label`; sin él, pasa `aria-label`).
  * - `size="sm"` para filas densas (tarjetas, tablas).
+ *
+ * Con el dedo se toca en 40 px de alto, sin verse más grande (0.84.0).
  */
 export function Switch({
     checked,
@@ -46,15 +48,15 @@ export function Switch({
             disabled={disabled}
             onClick={() => onCheckedChange(!checked)}
             className={cn(
-                'igr:relative igr:inline-flex igr:shrink-0 igr:cursor-pointer igr:items-center igr:rounded-full igr:border igr:border-transparent igr:transition-colors igr:duration-150 igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-offset-2 igr:focus-visible:ring-offset-background igr:disabled:cursor-not-allowed igr:disabled:opacity-50',
-                size === 'sm' ? 'igr:h-5 igr:w-9' : 'igr:h-6 igr:w-11',
-                checked ? 'igr:bg-primary' : 'igr:bg-input igr:hover:bg-input-strong/70',
+                'igr:relative igr:inline-flex igr:shrink-0 igr:cursor-pointer igr:items-center igr:rounded-full igr:border igr:border-transparent igr:transition-colors igr:duration-150 igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-offset-2 igr:focus-visible:ring-offset-background igr:disabled:cursor-not-allowed igr:disabled:opacity-50 igr:pointer-coarse:after:absolute igr:pointer-coarse:after:-inset-x-[3px]',
+                size === 'sm' ? 'igr:h-5 igr:w-9 igr:pointer-coarse:after:-inset-y-[11px]' : 'igr:h-6 igr:w-11 igr:pointer-coarse:after:-inset-y-[9px]',
+                checked ? 'igr:bg-primary igr:shadow-[inset_0_1px_2px_oklch(0_0_0/0.12)]' : 'igr:bg-input-strong igr:hover:bg-[color-mix(in_oklch,var(--input-strong)_88%,var(--foreground))]',
             )}
         >
             <span
                 aria-hidden
                 className={cn(
-                    'igr:pointer-events-none igr:block igr:rounded-full igr:bg-white igr:shadow-sm igr:ring-0 igr:transition-transform igr:duration-150',
+                    'igr:pointer-events-none igr:block igr:rounded-full igr:bg-white igr:shadow-[0_1px_2px_oklch(0_0_0/0.25)] igr:transition-transform igr:duration-200',
                     size === 'sm' ? 'igr:size-4' : 'igr:size-5',
                     checked ? (size === 'sm' ? 'igr:translate-x-4' : 'igr:translate-x-5') : 'igr:translate-x-0.5',
                 )}

@@ -1,15 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
-import { Loader2, Lock, Moon, PanelLeftClose, PanelLeftOpen, Plug, Plus, Sparkles, Sun, SunMoon, User, UserPlus } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { CalendarPlus, CreditCard, Loader2, Lock, type LucideIcon, Megaphone, MessageSquarePlus, Moon, PanelLeftClose, PanelLeftOpen, Plug, Plus, Sparkles, Sun, SunMoon, User, UserPlus } from 'lucide-react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { wsPath } from '@/api/queries';
+import { OVERLAY } from '@/components/ui/dialog-frame';
 import { Kbd } from '@/components/ui/kbd';
 import { useAssistant } from '@/features/assistant/model';
+import { type CreateKey, createOptions, useQuick } from '@/features/quick/model';
 import { useDebounced } from '@/hooks/useDebounced';
 import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
+import { useReturnFocus } from '@/hooks/useReturnFocus';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { useUi } from '@/stores/ui';
@@ -48,23 +51,29 @@ function Item({ onSelect, children, value, keywords = [] }: { onSelect: () => vo
             value={value}
             keywords={keywords}
             onSelect={onSelect}
-            className="igr:flex igr:cursor-default igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-2 igr:text-[13px] igr:data-[selected=true]:bg-accent igr:[&_svg]:size-4 igr:[&_svg]:text-muted-foreground"
+            className="igr:flex igr:cursor-default igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-2 igr:text-support igr:pointer-coarse:min-h-10 igr:data-[selected=true]:bg-accent igr:[&_svg]:size-4 igr:[&_svg]:text-muted-foreground"
         >
             {children}
         </Command.Item>
     );
 }
 
+/** Los atajos con el teclado no se muestran en el celular. */
+const SHORTCUT = 'igr:ml-auto igr:text-caption igr:text-muted-foreground igr:pointer-coarse:hidden';
+
+const CREATE_ICONS: Record<CreateKey, LucideIcon> = { contact: UserPlus, booking: CalendarPlus, chat: MessageSquarePlus, charge: CreditCard, campaign: Megaphone };
+
 const groupClass =
-    'igr:px-1 igr:py-1 igr:[&_[cmdk-group-heading]]:px-2 igr:[&_[cmdk-group-heading]]:py-1.5 igr:[&_[cmdk-group-heading]]:text-[11px] igr:[&_[cmdk-group-heading]]:font-medium igr:[&_[cmdk-group-heading]]:text-muted-foreground';
+    'igr:px-1 igr:py-1 igr:[&_[cmdk-group-heading]]:px-2 igr:[&_[cmdk-group-heading]]:py-1.5 igr:[&_[cmdk-group-heading]]:text-caption igr:[&_[cmdk-group-heading]]:font-medium igr:[&_[cmdk-group-heading]]:text-muted-foreground';
 
 /**
- * Paleta ⌘K: buscar contactos, navegar, cambiar de espacio de trabajo y acciones rápidas. Ordena por la calidad de la
+ * Paleta ⌘K: buscar personas, crear (`createOptions`), navegar, cambiar de espacio de trabajo y acciones rápidas. Ordena por la calidad de la
  * coincidencia (`commandFilter`): lo que se llama así o empieza así primero; «Preguntar a la IA», siempre al final.
  */
 export function CommandPalette() {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const { workspace, me } = useWorkspace();
     const { commandOpen, setCommandOpen, setTheme, sidebarCollapsed, setSidebarCollapsed } = useUi();
     const desktop = useMedia(DESKTOP_QUERY);
@@ -87,25 +96,35 @@ export function CommandPalette() {
     };
     const nav = navContext(workspace);
     const sections = visibleSections(nav);
+    const create = (key: CreateKey) => {
+        if (key === 'booking') return go(`${base}/agenda?nueva=`);
+        if (key === 'campaign') return go(`${base}/campanas/nueva`);
+        close(false);
+        useQuick.getState().start(key, pathname);
+    };
+    const creates = createOptions(nav);
     const searching = canSearchContacts && query.trim().length >= 2;
     // Las acciones de la pantalla (el chat abierto, 0.19.0) van primero, con su atajo.
     const screen = useCommandContext((s) => s.group);
     const mac = isMacPlatform();
-    // Una acción del chat (responder, nota) deja el foco en el editor: al cerrar, la paleta no lo devuelve a donde estaba.
+    // Al cerrar, el foco vuelve a donde estaba; con una acción del chat (responder, nota) lo pone ella, en el editor.
+    const box = useRef<HTMLDivElement>(null);
     const keepFocus = useRef(false);
+    const actionTakesFocus = useCallback((e: Event) => {
+        if (keepFocus.current) e.preventDefault();
+        keepFocus.current = false;
+    }, []);
+    const onCloseAutoFocus = useReturnFocus(box, actionTakesFocus);
 
     return (
         <DialogPrimitive.Root open={commandOpen} onOpenChange={close}>
             <DialogPrimitive.Portal>
-                <DialogPrimitive.Overlay className="igr:fixed igr:inset-0 igr:z-50 igr:bg-[oklch(0.16_0.02_285/0.42)] igr:backdrop-blur-[3px]" />
+                <DialogPrimitive.Overlay className={OVERLAY} />
                 <DialogPrimitive.Content
+                    ref={box}
                     aria-describedby={undefined}
-                    onCloseAutoFocus={(e) => {
-                        if (!keepFocus.current) return;
-                        keepFocus.current = false;
-                        e.preventDefault();
-                    }}
-                    className="igr-enter igr:fixed igr:left-1/2 igr:top-[15vh] igr:z-50 igr:w-[calc(100%-2rem)] igr:max-w-xl igr:-translate-x-1/2 igr:overflow-hidden igr:rounded-2xl igr:border igr:bg-popover igr:text-popover-foreground igr:shadow-lg"
+                    onCloseAutoFocus={onCloseAutoFocus}
+                    className="igr-dialog igr:fixed igr:left-1/2 igr:top-[15vh] igr:z-50 igr:w-[calc(100%-2rem)] igr:max-w-xl igr:-translate-x-1/2 igr:overflow-hidden igr:rounded-2xl igr:border igr:bg-popover igr:text-popover-foreground igr:shadow-lg"
                 >
                     <DialogPrimitive.Title className="igr:sr-only">{t('command.title')}</DialogPrimitive.Title>
                     <Command label={t('command.title')} loop filter={commandFilter}>
@@ -113,10 +132,10 @@ export function CommandPalette() {
                             value={query}
                             onValueChange={setQuery}
                             placeholder={canSearchContacts ? t('command.placeholderContacts') : t('command.placeholder')}
-                            className="igr:h-12 igr:w-full igr:border-b igr:bg-transparent igr:px-4 igr:text-sm igr:outline-none igr:placeholder:text-muted-foreground"
+                            className="igr:h-12 igr:w-full igr:border-b igr:bg-transparent igr:px-4 igr:text-body igr:outline-none igr:placeholder:text-muted-foreground igr:max-sm:text-base"
                         />
                         <Command.List className="igr:max-h-[min(24rem,60dvh)] igr:overflow-y-auto igr:p-1.5">
-                            <Command.Empty className="igr:py-8 igr:text-center igr:text-[13px] igr:text-muted-foreground">
+                            <Command.Empty className="igr:py-8 igr:text-center igr:text-support igr:text-muted-foreground">
                                 {searching && contacts.isFetching ? t('command.searchingContacts') : t('command.empty')}
                             </Command.Empty>
                             {screen && screen.commands.length > 0 ? (
@@ -149,7 +168,7 @@ export function CommandPalette() {
                                 <Command.Group heading={t('command.contacts')} className={groupClass}>
                                     {contacts.isFetching && !contacts.data ? (
                                         <Command.Loading>
-                                            <div className="igr:flex igr:items-center igr:gap-2 igr:px-2 igr:py-2 igr:text-[13px] igr:text-muted-foreground">
+                                            <div className="igr:flex igr:items-center igr:gap-2 igr:px-2 igr:py-2 igr:text-support igr:text-muted-foreground">
                                                 <Loader2 className="igr:size-4 igr:animate-spin" />
                                                 {t('command.searchingContacts')}
                                             </div>
@@ -161,12 +180,12 @@ export function CommandPalette() {
                                             <User />
                                             <span className="igr:min-w-0 igr:flex-1">
                                                 <span className="igr:block igr:truncate">{c.name || c.email || c.phone || t('contacts.noName')}</span>
-                                                <span className="igr:block igr:truncate igr:text-[11px] igr:text-muted-foreground">
+                                                <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">
                                                     {[c.email, c.phone, c.city].filter(Boolean).join(' · ')}
                                                 </span>
                                             </span>
                                             {c.orders_count > 0 ? (
-                                                <span className="igr:text-[11px] igr:text-muted-foreground">{t('command.orders', { count: c.orders_count })}</span>
+                                                <span className="igr:text-caption igr:text-muted-foreground">{t('command.orders', { count: c.orders_count })}</span>
                                             ) : null}
                                         </Item>
                                     ))}
@@ -176,6 +195,19 @@ export function CommandPalette() {
                                             {t('command.allContacts', { q: query.trim() })}
                                         </Item>
                                     ) : null}
+                                </Command.Group>
+                            ) : null}
+                            {creates.length > 0 ? (
+                                <Command.Group heading={t('command.create')} className={groupClass}>
+                                    {creates.map((key) => {
+                                        const Icon = CREATE_ICONS[key];
+                                        return (
+                                            <Item key={key} value={`crear:${key}`} keywords={[t(`command.new.${key}`), t(`command.newKeywords.${key}`)]} onSelect={() => create(key)}>
+                                                <Icon />
+                                                {t(`command.new.${key}`)}
+                                            </Item>
+                                        );
+                                    })}
                                 </Command.Group>
                             ) : null}
                             {/* Cada sección con su página de entrada y sus pantallas; los nombres de antes también encuentran (flujos, segmentos…). */}
@@ -196,7 +228,7 @@ export function CommandPalette() {
                                                 <SectionIcon />
                                                 {name}
                                                 {section.shortcut ? (
-                                                    <span className="igr:ml-auto igr:text-[11px] igr:text-muted-foreground">G {section.shortcut.toUpperCase()}</span>
+                                                    <span className={SHORTCUT}>G {section.shortcut.toUpperCase()}</span>
                                                 ) : null}
                                             </Item>
                                         );
@@ -236,7 +268,7 @@ export function CommandPalette() {
                                                         {t(`nav.${item.key}`)}
                                                         {locked ? <Lock className="igr:size-3!" aria-label={t('ui.locked.short.generic')} /> : null}
                                                         {item.shortcut ? (
-                                                            <span className="igr:ml-auto igr:text-[11px] igr:text-muted-foreground">G {item.shortcut.toUpperCase()}</span>
+                                                            <span className={SHORTCUT}>G {item.shortcut.toUpperCase()}</span>
                                                         ) : null}
                                                     </Item>
                                                 );
@@ -249,6 +281,13 @@ export function CommandPalette() {
                                     <Item value="accion:conectar" keywords={[t('command.connectSite')]} onSelect={() => go(`${base}/sitios?conectar=1`)}>
                                         <Plug />
                                         {t('command.connectSite')}
+                                    </Item>
+                                ) : null}
+                                {/* «cobrar» sin una pasarela: a donde se conecta. */}
+                                {workspace.abilities.includes('manageWorkspace') && workspace.connections?.payments === false ? (
+                                    <Item value="accion:cobros" keywords={[t('command.connectCharges'), t('command.connectChargesKeywords')]} onSelect={() => go(`${base}/conexiones?tarjeta=cobros`)}>
+                                        <CreditCard />
+                                        {t('command.connectCharges')}
                                     </Item>
                                 ) : null}
                                 {workspace.abilities.includes('manageMembers') ? (
@@ -305,7 +344,7 @@ export function CommandPalette() {
                                     >
                                         {sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
                                         {sidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
-                                        <span className="igr:ml-auto igr:text-[11px] igr:text-muted-foreground">{isMacPlatform() ? '⌘B' : 'Ctrl+B'}</span>
+                                        <span className={SHORTCUT}>{isMacPlatform() ? '⌘B' : 'Ctrl+B'}</span>
                                     </Item>
                                 ) : null}
                             </Command.Group>
@@ -315,7 +354,7 @@ export function CommandPalette() {
                                         .filter((ws) => ws.id !== workspace.id)
                                         .map((ws) => (
                                             <Item key={ws.id} value={`espacio:${ws.id}`} keywords={[ws.name, t('command.switchTo', { name: ws.name })]} onSelect={() => go(`/w/${ws.id}`)}>
-                                                <span className="igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded igr:bg-muted igr:text-[10px] igr:font-semibold">
+                                                <span className="igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded igr:bg-muted igr:text-caption igr:font-semibold">
                                                     {workspaceInitials(ws.name)}
                                                 </span>
                                                 {t('command.switchTo', { name: ws.name })}

@@ -41,6 +41,7 @@ import {
     TrendingUp,
     Users,
     UsersRound,
+    WandSparkles,
     Webhook,
     Workflow,
     LineChart,
@@ -91,6 +92,13 @@ export type NavRequirement = 'site' | 'channel';
 export const NAV_GROUPS = ['messages', 'capture', 'sell', 'loyalty'] as const;
 export type NavGroup = (typeof NAV_GROUPS)[number];
 
+/** Una pantalla que se abre desde una entrada sin ser ella (`NavItem.opens`); su nombre va en nav.<key>. */
+export interface NavOpened {
+    key: string;
+    to: string;
+    icon: LucideIcon;
+}
+
 export interface NavItem {
     /** Nombre en nav.<key> y «para qué sirve» en sections.items.<key>. */
     key: string;
@@ -112,9 +120,15 @@ export interface NavItem {
     also?: string[];
     /**
      * Pantallas que se abren desde esta entrada pero no son ella (0.59.0: «Crear con IA», `copiloto`, desde Plantillas):
-     * despliegan la sección y la miga las ubica aquí, pero la entrada no se marca como la pantalla actual.
+     * despliegan la sección y la miga las ubica aquí, pero la entrada no se marca como la pantalla actual. Mientras están
+     * abiertas salen a su lado con su propio nombre (nav.<key>), y son ellas las que se marcan (0.84.0).
      */
-    opens?: string[];
+    opens?: NavOpened[];
+    /**
+     * La entrada que se marca en su lugar si esta no sale en el menú del negocio (0.84.0: «Predicciones» en uno de servicios
+     * es parte de «Tus datos con IA»). Sin ella, la pantalla abierta sale en su lugar de siempre mientras la persona está ahí.
+     */
+    parent?: string;
     /**
      * Pantallas hermanas que la entrada agrupa (Conexiones: WhatsApp y anuncios, tu web, canales). Se muestran debajo de
      * la entrada cuando está activa; su nombre va en nav.<key>. Sus rutas deben estar en `to` o en `also`.
@@ -258,6 +272,7 @@ export const SECTIONS: NavSection[] = [
                 ability: 'useLeads',
                 module: 'services',
                 audience: 'services',
+                parent: 'todayStore',
                 shortcut: 'y',
             },
             {
@@ -268,6 +283,7 @@ export const SECTIONS: NavSection[] = [
                 tone: 'amber',
                 ability: 'viewAllContacts',
                 audience: 'store',
+                parent: 'today',
             },
             {
                 // El embudo es de todos (0.41.0): una tienda también sigue a sus posibles compradores. Lo decide el plan.
@@ -334,6 +350,7 @@ export const SECTIONS: NavSection[] = [
                 ability: 'viewDashboards',
                 audience: 'store',
                 requires: ['site'],
+                parent: 'intelligence',
             },
             {
                 key: 'intelligence',
@@ -409,7 +426,7 @@ export const SECTIONS: NavSection[] = [
                 ability: 'viewDashboards',
                 // «Crear con IA» (`copiloto`) ya no es una entrada del menú (0.34.0, M13): se abre desde Plantillas y desde los botones de cada pantalla.
                 also: ['canales/plantillas-whatsapp'],
-                opens: ['copiloto'],
+                opens: [{ key: 'copilot', to: 'copiloto', icon: WandSparkles }],
                 group: 'messages',
                 shortcut: 't',
             },
@@ -685,16 +702,32 @@ export function itemPinned(item: Pick<NavItem, 'key'>, ctx: Pick<NavContext, 'pi
 }
 
 /**
- * Las entradas de una sección que salen en el menú: las que se usan y, siempre, la que la persona tiene abierta (así se
- * ubica aunque haya llegado por ⌘K o por un enlace, y puede fijarla).
+ * La entrada que se marca en el menú: la de la pantalla abierta o, si no sale en el menú de este negocio, la que la
+ * representa (`parent`). null en la página de entrada de la sección y en las demás secciones.
  */
-export function menuItems(section: Pick<NavSection, 'items'>, ctx: NavContext, activeKey: string | null = null): NavItem[] {
-    return section.items.filter((item) => itemInUse(item, ctx) || item.key === activeKey);
+export function activeItemKey(section: Pick<NavSection, 'key' | 'items'>, location: NavLocation | null): string | null {
+    const item = location?.section.key === section.key ? location.item : null;
+    if (!item) {
+        return null;
+    }
+    const shows = (key: string | undefined) => section.items.some((i) => i.key === key);
+    return item.parent !== undefined && !shows(item.key) && shows(item.parent) ? item.parent : item.key;
+}
+
+/**
+ * Las entradas de una sección que salen en el menú, en su orden: las que se usan y, siempre, la que la persona tiene
+ * abierta (así se ubica aunque haya llegado por ⌘K o por un enlace). También si esa pantalla no aplica al negocio y por
+ * eso no está en `section.items` (0.84.0: los puntos en una clínica): antes no quedaba ninguna marcada.
+ */
+export function menuItems(section: Pick<NavSection, 'key' | 'items'>, ctx: NavContext, activeKey: string | null = null): NavItem[] {
+    const shown = new Set(section.items.filter((item) => itemInUse(item, ctx)).map((item) => item.key));
+    const all = SECTIONS.find((s) => s.key === section.key)?.items ?? section.items;
+    return all.filter((item) => item.key === activeKey || shown.has(item.key));
 }
 
 /** Las entradas por grupo, en el orden de `NAV_GROUPS` (las que no tienen grupo, primero y sin título). */
-export function groupedItems(items: readonly NavItem[]): { group: NavGroup | null; items: NavItem[] }[] {
-    const out: { group: NavGroup | null; items: NavItem[] }[] = [];
+export function groupedItems<T extends { group?: NavGroup | null }>(items: readonly T[]): { group: NavGroup | null; items: T[] }[] {
+    const out: { group: NavGroup | null; items: T[] }[] = [];
     const loose = items.filter((i) => !i.group);
     if (loose.length > 0) {
         out.push({ group: null, items: loose });
@@ -904,8 +937,8 @@ export interface NavLocation {
     isEntry: boolean;
     /** Una pantalla dentro de la entrada (un contacto, un flujo, «importar»…). */
     isDetail: boolean;
-    /** Una pantalla que se abre desde la entrada sin ser ella (`opens`): la entrada no se marca como la actual. */
-    openedFrom?: boolean;
+    /** La pantalla abierta si se abre desde la entrada sin ser ella (`opens`): se marca ella y no la entrada. */
+    opened?: NavOpened;
 }
 
 function matchPath(path: string, target: string): 'exact' | 'inside' | null {
@@ -941,7 +974,7 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
         item: NavItem | null;
         to: string;
         allowInside: boolean;
-        openedFrom?: boolean;
+        opened?: NavOpened;
     }[] = sections.flatMap((section) => [
         {
             section,
@@ -956,7 +989,7 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
                 to,
                 allowInside: true,
             })),
-            ...(item.opens ?? []).map((to) => ({ section, item, to, allowInside: true, openedFrom: true })),
+            ...(item.opens ?? []).map((opened) => ({ section, item, to: opened.to, allowInside: true, opened })),
         ]),
     ]);
     let best:
@@ -965,7 +998,7 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
               item: NavItem | null;
               length: number;
               exact: boolean;
-              openedFrom: boolean;
+              opened?: NavOpened;
           }
         | undefined;
     for (const c of candidates) {
@@ -979,7 +1012,7 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
                 item: c.item,
                 length: c.to.length,
                 exact: match === 'exact',
-                openedFrom: c.openedFrom === true,
+                opened: c.opened,
             };
         }
     }
@@ -991,6 +1024,6 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
         item: best.item,
         isEntry: best.item === null,
         isDetail: best.item !== null && !best.exact,
-        ...(best.openedFrom ? { openedFrom: true } : {}),
+        ...(best.opened ? { opened: best.opened } : {}),
     };
 }

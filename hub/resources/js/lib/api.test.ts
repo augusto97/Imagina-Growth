@@ -86,6 +86,27 @@ describe('api client', () => {
         await expect(api.get('/api/me')).rejects.toMatchObject({ status: 0, code: 'network' });
     });
 
+    it('nunca muestra un mensaje en inglés ni con nombres internos: qué pasó y qué hacer, por código (0.84.0)', async () => {
+        const text = (status: number, message: string) => toApiError(status, { message }).message;
+        expect(text(500, 'Server Error')).toMatch(/^Algo falló de nuestro lado/);
+        expect(text(404, 'No query results for model [App\\Domain\\Leads\\Models\\Lead] 01J.')).toMatch(/^No encontramos esto/);
+        expect(text(404, 'The route api/w/ws_1/nada could not be found.')).toMatch(/^No encontramos esto/);
+        expect(text(419, 'CSRF token mismatch.')).toMatch(/^Tu sesión se renovó/);
+        expect(text(405, 'The POST method is not supported for route api/me. Supported methods: GET, HEAD.')).toMatch(/Recarga la página/);
+        expect(text(429, 'Too Many Attempts.')).toMatch(/Espera un momento/);
+        expect(text(403, 'This action is unauthorized.')).toMatch(/^No tienes permiso/);
+        // Una página HTML de error del servidor que está delante, o nada.
+        expect(toApiError(502, '<html>Bad Gateway</html>').message).toMatch(/no respondió a tiempo/);
+        // Lo que escribió el hub se respeta.
+        expect(text(409, 'Ese correo ya tiene una invitación.')).toBe('Ese correo ya tiene una invitación.');
+
+        fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+        await expect(api.get('/api/me')).rejects.toMatchObject({ code: 'network', message: 'No pudimos conectar con el servidor. Inténtalo de nuevo en un momento.' });
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        await expect(api.get('/api/me')).rejects.toMatchObject({ code: 'network', message: 'No hay internet. Revisa tu conexión e inténtalo de nuevo.' });
+        online.mockRestore();
+    });
+
     it('mapea códigos HTTP sin cuerpo', () => {
         expect(toApiError(429, null).code).toBe('rate_limited');
         expect(toApiError(500, 'Server Error').code).toBe('server');

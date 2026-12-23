@@ -64,7 +64,7 @@ export function usePasswordConfirm() {
                 setOpen(next);
             }}
         >
-            <DialogContent>
+            <DialogContent dirty={false}>
                 <form onSubmit={(e) => void submit(e)}>
                     <DialogHeader>
                         <DialogTitle>{t('auth.confirmPasswordTitle')}</DialogTitle>

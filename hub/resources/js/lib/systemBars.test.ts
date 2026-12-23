@@ -95,7 +95,9 @@ describe('Barras del sistema', () => {
         const shell = readFileSync(resolve(__dirname, '../components/layout/guards.tsx'), 'utf8');
         for (const side of ['top', 'right', 'bottom', 'left']) expect(shell).toContain(`env(safe-area-inset-${side})`);
         expect(readFileSync(resolve(__dirname, '../components/ui/sheet.tsx'), 'utf8')).toContain('env(safe-area-inset-bottom)');
-        expect(readFileSync(resolve(__dirname, '../components/ui/toaster.tsx'), 'utf8')).toContain('env(safe-area-inset-bottom)');
+        // Los avisos: arriba en el celular y la tableta, abajo desde 1024 px (0.84.0).
+        const toaster = readFileSync(resolve(__dirname, '../components/ui/toaster.tsx'), 'utf8');
+        for (const side of ['top', 'bottom']) expect(toaster).toContain(`env(safe-area-inset-${side})`);
     });
 
     it('siguen el tema elegido en la app, aunque el sistema diga otro', () => {

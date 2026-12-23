@@ -1,5 +1,32 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+/** Con el dedo no hay flechas: el borde que sigue se desvanece, y con eso se nota que hay más (0.84.0). */
+const FADE_START = 'igr:pointer-coarse:[mask-image:linear-gradient(to_right,transparent,black_2rem)]';
+const FADE_END = 'igr:pointer-coarse:[mask-image:linear-gradient(to_left,transparent,black_2rem)]';
+const FADE_BOTH = 'igr:pointer-coarse:[mask-image:linear-gradient(to_right,transparent,black_2rem,black_calc(100%-2rem),transparent)]';
+
+/** El aire que se deja al lado de las vecinas: lo que mide el borde que se desvanece (y la flecha, con mouse). */
+const AIR = 32;
+
+type Spot = { left: number; right: number };
+
+/**
+ * Hasta dónde se desplaza una fila para que se vea la elegida con sus dos vecinas enteras, o en el centro si las tres no caben.
+ * Con eso se nota de dónde vienes y qué sigue. Lo que ya se ve bien no se mueve. Todo en píxeles desde el principio de la fila.
+ */
+export function revealAt({ at, view, width, active, before, after }: { at: number; view: number; width: number; active: Spot; before: Spot | null; after: Spot | null }): number {
+    const within = (left: number) => Math.min(Math.max(0, width - view), Math.max(0, left));
+    const from = before?.left ?? 0;
+    const to = after?.right ?? width;
+    const air = Math.min(AIR, (view - (to - from)) / 2);
+    if (air < 0) return within((active.left + active.right - view) / 2);
+    if (at > from - air) return within(from - air);
+    if (at < to + air - view) return within(to + air - view);
+    return at;
+}
+
+const calm = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /**
  * Una fila que se desplaza de lado (pestañas, chips, subnavegación) también se mueve con el mouse (0.11.0): en el
  * celular basta el dedo, pero en el escritorio no había cómo llegar a lo que no cabía. Con este gancho:
@@ -7,12 +34,49 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
  *   sigue con su desplazamiento normal;
  * - se puede arrastrar con el mouse (un arrastre de más de 5 px no cuenta como clic);
  * - `start` y `end` dicen si quedó algo escondido a la izquierda o a la derecha, para pintar las flechas
- *   (`ScrollArrows`), y `scrollByPage` avanza casi un ancho.
+ *   (`ScrollArrows`), y `scrollByPage` avanza casi un ancho; `fade` es la clase que desvanece ese borde en una pantalla táctil
+ *   (va en la fila que se desplaza);
+ * - con `active` (cómo encontrar a la elegida dentro de la fila: `[aria-current="page"]`), la elegida se ve con sus vecinas al
+ *   llegar, al elegir otra y al girar el celular. Después la fila se queda donde la deja la persona (0.84.0): antes volvía sola a
+ *   la elegida en cuanto se movía, y no se llegaba a lo de la derecha.
  * El teclado no cambia: al enfocar un elemento, el navegador lo trae a la vista.
  */
-export function useHorizontalScroll<T extends HTMLElement>() {
+export function useHorizontalScroll<T extends HTMLElement>(active?: string) {
     const ref = useRef<T | null>(null);
     const [edges, setEdges] = useState({ start: false, end: false });
+    /** La última elegida que se trajo a la vista y cómo estaba; null solo antes de la primera vez. */
+    const shown = useRef<{ item: Element | null; left: number; view: number } | null>(null);
+
+    /** Trae a la vista a la elegida, solo si cambió ella, su lugar en la fila o el ancho de la fila. */
+    const reveal = useCallback(() => {
+        const el = ref.current;
+        if (!el || active === undefined) return;
+        const chosen = el.querySelectorAll<HTMLElement>(active);
+        const item = chosen[0];
+        if (!item || chosen.length > 1) {
+            shown.current = { item: null, left: 0, view: 0 };
+            return;
+        }
+        const origin = el.getBoundingClientRect().left - el.scrollLeft;
+        const spot = (node: HTMLElement | undefined): Spot | null => {
+            if (!node) return null;
+            const left = node.getBoundingClientRect().left - origin;
+            return { left, right: left + node.offsetWidth };
+        };
+        const here = spot(item);
+        if (!here) return;
+        const last = shown.current;
+        const view = el.clientWidth;
+        if (last?.item === item && last.view === view && Math.abs(last.left - here.left) < 2) return;
+        shown.current = { item, left: here.left, view };
+        const all = [...el.querySelectorAll<HTMLElement>('a[href], button')];
+        const index = all.indexOf(item);
+        const left = revealAt({ at: el.scrollLeft, view, width: el.scrollWidth, active: here, before: index > 0 ? spot(all[index - 1]) : null, after: spot(all[index + 1]) });
+        if (Math.abs(left - el.scrollLeft) < 1) return;
+        // Al llegar aparece en su lugar; al elegir otra, se desliza hasta ella.
+        if (last !== null && last.item !== item && typeof el.scrollTo === 'function' && !calm()) el.scrollTo({ left, behavior: 'smooth' });
+        else el.scrollLeft = left;
+    }, [active]);
 
     const measure = useCallback(() => {
         const el = ref.current;
@@ -23,7 +87,10 @@ export function useHorizontalScroll<T extends HTMLElement>() {
     }, []);
 
     // El contenido cambia sin que cambie el tamaño de la fila (conteos, pestañas que aparecen): se mide en cada pintada.
-    useLayoutEffect(measure);
+    useLayoutEffect(() => {
+        reveal();
+        measure();
+    });
 
     useEffect(() => {
         const el = ref.current;
@@ -60,7 +127,13 @@ export function useHorizontalScroll<T extends HTMLElement>() {
             }
             drag = null;
         };
-        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+        const observer =
+            typeof ResizeObserver === 'undefined'
+                ? null
+                : new ResizeObserver(() => {
+                      reveal();
+                      measure();
+                  });
         observer?.observe(el);
         el.addEventListener('wheel', onWheel, { passive: false });
         el.addEventListener('scroll', measure, { passive: true });
@@ -75,28 +148,16 @@ export function useHorizontalScroll<T extends HTMLElement>() {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
         };
-    }, [measure]);
+    }, [measure, reveal]);
 
     const scrollByPage = useCallback((direction: -1 | 1) => {
         const el = ref.current;
         if (!el) return;
         const delta = Math.max(80, el.clientWidth * 0.8) * direction;
-        if (typeof el.scrollBy === 'function') el.scrollBy({ left: delta, behavior: 'smooth' });
+        if (typeof el.scrollBy === 'function') el.scrollBy({ left: delta, behavior: calm() ? 'auto' : 'smooth' });
         else el.scrollLeft += delta;
     }, []);
 
-    /** Trae a la vista el elemento activo (`selector` dentro de la fila), con `margin` px de aire si hay que moverse. */
-    const reveal = useCallback((selector: string, margin = 0) => {
-        const el = ref.current;
-        const active = el?.querySelector<HTMLElement>(selector);
-        if (!el || !active || el.scrollWidth <= el.clientWidth) return;
-        const left = active.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft;
-        if (left < el.scrollLeft) {
-            el.scrollLeft = Math.max(0, left - margin);
-        } else if (left + active.offsetWidth > el.scrollLeft + el.clientWidth) {
-            el.scrollLeft = margin > 0 ? Math.max(0, left - margin) : left + active.offsetWidth - el.clientWidth;
-        }
-    }, []);
-
-    return { ref, start: edges.start, end: edges.end, scrollByPage, reveal };
+    const fade = edges.start && edges.end ? FADE_BOTH : edges.start ? FADE_START : edges.end ? FADE_END : undefined;
+    return { ref, start: edges.start, end: edges.end, scrollByPage, fade };
 }

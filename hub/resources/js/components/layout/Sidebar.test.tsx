@@ -297,7 +297,7 @@ describe('⌘K con las secciones', () => {
 
 function ShortcutsProbe({ onToggle }: { onToggle: () => void }) {
     const noop = useCallback(() => undefined, []);
-    useShortcuts({ onPalette: noop, onGo: noop, onToggleSidebar: onToggle });
+    useShortcuts({ onPalette: noop, onGo: () => false, onToggleSidebar: onToggle });
     return <input aria-label="campo" />;
 }
 
@@ -342,7 +342,7 @@ describe('la bandeja a todo lo alto (0.59.0)', () => {
         expect(document.getElementById('igr-sidebar')).toHaveClass('igr:w-14');
         const icons = screen.getByRole('list', { name: 'Secciones de Conversaciones' });
         expect(within(icons).getByRole('link', { name: 'Bandeja' })).toHaveAttribute('aria-current', 'page');
-        expect(within(icons).getByRole('link', { name: 'Tableros' })).toHaveAttribute('href', '/w/ws_1/tableros');
+        expect(within(icons).getByRole('link', { name: 'Mis tableros' })).toHaveAttribute('href', '/w/ws_1/tableros');
         // La preferencia global no cambia: la bandeja guarda la suya.
         await user.click(screen.getByRole('button', { name: 'Expandir la barra lateral' }));
         expect(onToggle).toHaveBeenCalledTimes(1);

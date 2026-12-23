@@ -10,14 +10,14 @@ export function Progress({ value, className, label, tone = 'brand' }: { value: n
             aria-valuemax={100}
             aria-valuenow={pct}
             aria-label={label}
-            className={cn('igr:h-1.5 igr:w-full igr:overflow-hidden igr:rounded-full igr:bg-muted', className)}
+            className={cn('igr:h-1.5 igr:w-full igr:overflow-hidden igr:rounded-full igr:bg-secondary', className)}
         >
             <div
                 className={cn(
                     'igr:h-full igr:rounded-full igr:transition-[width] igr:duration-500',
                     tone === 'brand' && 'igr:bg-primary',
-                    tone === 'success' && 'igr:bg-success',
-                    tone === 'warning' && 'igr:bg-warning',
+                    tone === 'success' && 'igr:bg-success-icon',
+                    tone === 'warning' && 'igr:bg-warning-icon',
                 )}
                 style={{ width: `${pct}%` }}
             />

@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import { FullPageSkeleton, NotFoundPage, RequireAuth, RootRedirect, RouteErrorPage, WorkspaceLayout } from '@/components/layout/guards';
+import { RootLayout } from '@/components/layout/RootLayout';
 import { moduleWorkspaceRoutes, withFeatureTexts } from '@/app/modules';
 
 /*
@@ -19,6 +20,7 @@ const publicRoutes: RouteObject[] = [
 
 export const router = createBrowserRouter([
     {
+        element: <RootLayout />,
         HydrateFallback: FullPageSkeleton,
         // Un error fuera de un espacio de trabajo (o en su marco) ocupa la pantalla, sin la traza de React Router (0.59.0).
         errorElement: <RouteErrorPage />,
@@ -49,6 +51,8 @@ export const router = createBrowserRouter([
                         { path: '/w/:workspaceId/bienvenida', lazy: async () => ({ Component: (await import('@/features/onboarding/WelcomePage')).WelcomePage }) },
                         { path: '/w/:workspaceId/configurar', lazy: async () => ({ Component: (await import('@/features/onboarding/SetupWizardPage')).SetupWizardPage }) },
                     ]),
+                    // El panel de la plataforma para quien la administra y no tiene un negocio propio (0.84.0); si lo tiene, abre en él.
+                    ...withFeatureTexts('platform', [{ path: '/plataforma', lazy: async () => ({ Component: (await import('@/features/platform/PlatformEntry')).PlatformEntry }) }]),
                     {
                         path: '/w/:workspaceId',
                         element: <WorkspaceLayout />,

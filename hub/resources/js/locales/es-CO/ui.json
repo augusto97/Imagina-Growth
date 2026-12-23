@@ -3,6 +3,10 @@
         "breadcrumb": "Ubicación",
         "help": "Ayuda",
         "howItWorks": "Cómo funciona",
+        "table": {
+            "wide": "Tabla con más columnas: muévela con las flechas",
+            "actions": "Acciones"
+        },
         "open": "Abrir",
         "soon": "Muy pronto",
         "sectionNav": {
@@ -124,6 +128,22 @@
             "save": "Guardar y salir",
             "discard": "Salir sin guardar",
             "stay": "Seguir editando"
+        },
+        "discard": {
+            "title": "¿Cerrar sin guardar?",
+            "help": "Pierdes lo que cambiaste aquí.",
+            "discard": "Cerrar sin guardar",
+            "stay": "Seguir editando"
+        },
+        "toast": {
+            "region": "Avisos (tecla {{key}})",
+            "reach": "para llegar al botón"
+        },
+        "skip": {
+            "content": "Saltar al contenido"
+        },
+        "field": {
+            "optional": "(opcional)"
         }
     }
 }

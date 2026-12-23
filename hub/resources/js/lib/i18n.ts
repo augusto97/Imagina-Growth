@@ -1,8 +1,9 @@
-import i18n, { type PostProcessorModule } from 'i18next';
+import i18n, { type FormatterModule, type PostProcessorModule } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import esCO from '@/locales/es-CO.json';
 import esMX from '@/locales/es-MX.json';
 import esVE from '@/locales/es-VE.json';
+import { formatNumber } from './format';
 
 export const SUPPORTED_LOCALES = ['es-CO', 'es-MX', 'es-VE'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -62,8 +63,21 @@ export const ALL_TEXTS: readonly string[] = Object.keys(LAZY['es-CO']).map(modul
 /** Una hora termina en punto («2:53 p. m.»): si la frase también, queda uno solo. Los puntos suspensivos no se tocan. */
 export const singlePeriod = (text: string): string => (text.includes('m..') ? text.replace(/([ap]\.\s?m\.)\.(?!\.)/g, '$1') : text);
 
+/**
+ * El `{{count}}` de un texto con su separador de miles («1.579 clientes», «1,579» en México), sin que cada pantalla lo
+ * recuerde (0.84.0, R36). Solo `count` y solo si llega como número: un año, un ID o lo que ya viene escrito quedan igual.
+ */
+const counts: FormatterModule = {
+    type: 'formatter',
+    init: () => {},
+    add: () => {},
+    addCached: () => {},
+    format: (value: unknown, _format, lng, options) =>
+        (options?.interpolationkey === 'count' && typeof value === 'number' ? formatNumber(value, lng) : value) as string,
+};
+
 // es-CO es la base completa; es-MX y es-VE solo sobrescriben lo que cambia.
-void i18n.use(initReactI18next).use({ type: 'postProcessor', name: 'singlePeriod', process: singlePeriod } satisfies PostProcessorModule).init({
+void i18n.use(initReactI18next).use(counts).use({ type: 'postProcessor', name: 'singlePeriod', process: singlePeriod } satisfies PostProcessorModule).init({
     resources: {
         'es-CO': { translation: mergeLocale(esCO as Tree, EAGER_CO) },
         'es-MX': { translation: mergeLocale(esMX as Tree, EAGER_MX) },
@@ -71,7 +85,7 @@ void i18n.use(initReactI18next).use({ type: 'postProcessor', name: 'singlePeriod
     },
     lng: 'es-CO',
     fallbackLng: 'es-CO',
-    interpolation: { escapeValue: false },
+    interpolation: { escapeValue: false, alwaysFormat: true },
     returnNull: false,
     postProcess: ['singlePeriod'],
 });

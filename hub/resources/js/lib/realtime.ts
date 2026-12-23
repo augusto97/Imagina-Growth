@@ -1,6 +1,6 @@
 import type Echo from 'laravel-echo';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { reverbConfig } from '@/lib/runtime';
 
 /*
@@ -10,6 +10,9 @@ import { reverbConfig } from '@/lib/runtime';
  * consultando cada pocos segundos. Los canales privados se autorizan con la sesión
  * de Sanctum en /api/broadcasting/auth (el cliente `api` pone el XSRF).
  *
+ * «Conectado» es que los avisos sí llegan (0.84.0): el websocket arriba y ningún canal sin permiso. Si el permiso de uno falla (el
+ * hub ocupado, una actualización), las pantallas consultan rápido y se vuelve a pedir hasta que quede; pusher-js no lo repite.
+ *
  * laravel-echo y pusher-js (~26 kB gzip) se bajan con `import()` la primera vez que una pantalla escucha un canal
  * (0.42.0, docs/rendimiento.md): el arranque solo trae este módulo, que la campana de avisos y la bandeja importan
  * para `pollInterval`.
@@ -18,24 +21,98 @@ import { reverbConfig } from '@/lib/runtime';
 type ReverbEcho = Echo<'reverb'>;
 type PresenceChannel = ReturnType<ReverbEcho['join']>;
 
+/** Un canal en uso. `new`: pidiendo el permiso por primera vez; `ok`: llegan sus avisos; `lost`: no llegan. */
+interface Watched {
+    state: 'new' | 'ok' | 'lost';
+    /** Los de presencia (quién está escribiendo) también se repiten, pero no deciden si hay tiempo real. */
+    counts: boolean;
+    tries: number;
+    /** Lo que contestó el hub la última vez que negó el permiso (0 = sin red). */
+    status: number;
+    timer: ReturnType<typeof setTimeout> | undefined;
+}
+
 let echo: Promise<ReverbEcho> | null = null;
+let socket = false;
 let connected = false;
 /** Cuántos componentes escuchan cada canal: solo se sale del canal cuando el último deja de escucharlo. */
-const subscribers = new Map<string, number>();
+const subscribers = new Map<string, { count: number; unwatch: () => void }>();
+/** Por el nombre completo (`private-…`, `presence-…`). */
+const watched = new Map<string, Watched>();
 const listeners = new Set<() => void>();
 
-function setConnected(value: boolean): void {
+function refreshConnected(): void {
+    const value = socket && ![...watched.values()].some((c) => c.counts && c.state === 'lost');
     if (connected !== value) {
         connected = value;
         listeners.forEach((l) => l());
     }
 }
 
+/** El websocket cambió. Al volver, pusher-js se suscribe otra vez a todos: cada canal sigue sin avisos hasta que quede. */
+function onSocket(state: string): void {
+    const now = state === 'connected';
+    if (socket && !now) {
+        watched.forEach((c) => {
+            clearTimeout(c.timer);
+            c.state = 'lost';
+            c.tries = 0;
+        });
+    }
+    socket = now;
+    refreshConnected();
+}
+
+/** Un permiso que tarda más que esto cuenta como «sin avisos» (sigue pendiente: si llega, vuelve). */
+const SUBSCRIBE_MS = 10_000;
+
+/** Cuánto esperar para volver a pedir el permiso de un canal: 2, 4, 8, 16 y 30 s; si el hub dijo que no, cinco minutos. */
+export function channelRetryMs(tries: number, status: number): number {
+    const refused = status >= 400 && status < 500 && ![408, 419, 425, 429].includes(status);
+    // Con algo de azar: después de una actualización no vuelven todos los navegadores a la vez.
+    return (refused ? 300_000 : Math.min(30_000, 2_000 * 2 ** (tries - 1))) * (1 + Math.random() / 2);
+}
+
+interface EventChannel {
+    listen: (event: string, callback: () => void) => unknown;
+    stopListening: (event: string, callback: () => void) => unknown;
+}
+
+/** Vigila si un canal quedó suscrito y repite el permiso cuando falla. Devuelve cómo dejar de vigilarlo. */
+function watch(e: ReverbEcho, name: string, channel: EventChannel, counts: boolean): () => void {
+    const c: Watched = { state: 'new', counts, tries: 0, status: 0, timer: undefined };
+    const to = (state: Watched['state']) => {
+        clearTimeout(c.timer);
+        c.state = state;
+        refreshConnected();
+    };
+    const onOk = () => {
+        c.tries = 0;
+        to('ok');
+    };
+    const onError = () => {
+        to('lost');
+        c.tries += 1;
+        if (socket) c.timer = setTimeout(() => e.connector.pusher.subscribe(name), channelRetryMs(c.tries, c.status));
+    };
+    watched.set(name, c);
+    c.timer = setTimeout(() => to('lost'), SUBSCRIBE_MS);
+    channel.listen('.pusher:subscription_succeeded', onOk);
+    channel.listen('.pusher:subscription_error', onError);
+    return () => {
+        clearTimeout(c.timer);
+        channel.stopListening('.pusher:subscription_succeeded', onOk);
+        channel.stopListening('.pusher:subscription_error', onError);
+        if (watched.get(name) === c) watched.delete(name);
+        refreshConnected();
+    };
+}
+
 export function realtimeConfigured(): boolean {
     return reverbConfig() !== null;
 }
 
-/** ¿Hay conexión viva con Reverb? (para alargar la consulta periódica). */
+/** ¿Están llegando los avisos en vivo? (para alargar la consulta periódica). */
 export function isRealtimeConnected(): boolean {
     return connected;
 }
@@ -81,6 +158,11 @@ export function pollInterval(fastMs: number, slowMs = 60_000): number {
     return connected ? slowMs : fastMs;
 }
 
+/** `pollInterval` para una consulta: al caerse el tiempo real cambia de ritmo en el momento, sin esperar la vuelta lenta que ya corría. */
+export function usePollInterval(fastMs: number, slowMs = 60_000): number {
+    return useRealtimeConnected() ? slowMs : fastMs;
+}
+
 /** Echo con Reverb, cargado la primera vez que se pide (null si el servidor no dio la clave de Reverb). */
 function client(): Promise<ReverbEcho> | null {
     const config = reverbConfig();
@@ -104,13 +186,17 @@ function client(): Promise<ReverbEcho> | null {
                 authorize: (socketId: string, callback: (error: Error | null, data: { auth: string } | null) => void) => {
                     api.post<{ auth: string }>('/api/broadcasting/auth', { socket_id: socketId, channel_name: channel.name })
                         .then((data) => callback(null, data))
-                        .catch((error: unknown) => callback(error instanceof Error ? error : new Error('auth'), null));
+                        .catch((error: unknown) => {
+                            const channelState = watched.get(channel.name);
+                            if (channelState) channelState.status = error instanceof ApiError ? error.status : 0;
+                            callback(error instanceof Error ? error : new Error('auth'), null);
+                        });
                 },
             }),
         });
         const connection = instance.connector.pusher.connection;
-        connection.bind('state_change', (states: { current: string }) => setConnected(states.current === 'connected'));
-        setConnected(connection.state === 'connected');
+        connection.bind('state_change', (states: { current: string }) => onSocket(states.current));
+        onSocket(connection.state);
         return instance;
     });
     // Si el chunk no baja (sin red al cambiar de versión), la próxima pantalla lo vuelve a intentar.
@@ -146,7 +232,7 @@ export function joinPresence<M>(channel: string, events: readonly string[], hand
     }
     // Echo llega después (import dinámico): lo que se susurra antes de entrar se pierde, como sin conexión, y `here`
     // vuelve a anunciar al entrar.
-    let ready: { e: ReverbEcho; presence: PresenceChannel; listeners: (readonly [string, (payload: unknown, meta?: { user_id?: unknown }) => void])[] } | null = null;
+    let ready: { e: ReverbEcho; presence: PresenceChannel; unwatch: () => void; listeners: (readonly [string, (payload: unknown, meta?: { user_id?: unknown }) => void])[] } | null = null;
     let left = false;
     void pending.then(
         (e) => {
@@ -154,6 +240,7 @@ export function joinPresence<M>(channel: string, events: readonly string[], hand
                 return;
             }
             const presence = e.join(channel);
+            const unwatch = watch(e, `presence-${channel}`, presence, false);
             presence.here((members: M[]) => handlers.here(members));
             presence.joining((member: M) => handlers.joining(member));
             presence.leaving((member: M) => handlers.leaving(member));
@@ -162,7 +249,7 @@ export function joinPresence<M>(channel: string, events: readonly string[], hand
                 presence.listenForWhisper(event, listener);
                 return [event, listener] as const;
             });
-            ready = { e, presence, listeners };
+            ready = { e, presence, unwatch, listeners };
         },
         () => undefined,
     );
@@ -175,8 +262,9 @@ export function joinPresence<M>(channel: string, events: readonly string[], hand
             if (ready === null) {
                 return;
             }
-            const { e, presence, listeners } = ready;
+            const { e, presence, unwatch, listeners } = ready;
             listeners.forEach(([event, listener]) => presence.stopListeningForWhisper(event, listener));
+            unwatch();
             e.leave(channel);
             ready = null;
         },
@@ -206,8 +294,11 @@ export function usePrivateChannel(channel: string | null, event: string, onEvent
                     return;
                 }
                 e = ready;
-                ready.private(channel).listen(`.${event}`, listener);
-                subscribers.set(channel, (subscribers.get(channel) ?? 0) + 1);
+                const joined = ready.private(channel);
+                joined.listen(`.${event}`, listener);
+                const others = subscribers.get(channel);
+                if (others === undefined) subscribers.set(channel, { count: 1, unwatch: watch(ready, `private-${channel}`, joined, true) });
+                else others.count += 1;
             },
             () => undefined,
         );
@@ -219,12 +310,12 @@ export function usePrivateChannel(channel: string | null, event: string, onEvent
             e.private(channel).stopListening(`.${event}`, listener);
             // El aviso de la bandeja (en toda la app) y la bandeja escuchan el mismo canal: salir del canal al cerrar la
             // bandeja dejaría sin avisos al resto de la app.
-            const left = (subscribers.get(channel) ?? 1) - 1;
-            if (left <= 0) {
+            const rest = subscribers.get(channel);
+            if (rest !== undefined) rest.count -= 1;
+            if (rest === undefined || rest.count <= 0) {
+                rest?.unwatch();
                 subscribers.delete(channel);
                 e.leave(channel);
-            } else {
-                subscribers.set(channel, left);
             }
         };
     }, [channel, event]);
