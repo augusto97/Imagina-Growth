@@ -81,6 +81,18 @@ final class WhatsAppInteractive
     public const CARD_BUTTON = 20;
 
     /**
+     * Un botón que abre un enlace (0.93.0), fuera de plantilla y dentro de la ventana de 24 h: un solo botón de 20, el cuerpo de 1.024 y el
+     * pie de 60.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-cta-url-messages
+     */
+    public const LINK = 'cta_url';
+
+    public const LINK_BUTTON = 20;
+
+    /** El título de texto de un mensaje con botones. */
+    public const HEADER = 60;
+
+    /**
      * Botones de respuesta (1 a 3).
      *
      * @param  list<array{id: string, title: string}>  $buttons
@@ -109,6 +121,44 @@ final class WhatsAppInteractive
             'footer' => $footer !== null && trim($footer) !== '' ? ['text' => self::cut($footer, self::FOOTER)] : null,
             'action' => ['buttons' => $out],
         ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * Un botón que abre un enlace (0.93.0).
+     *
+     * @return array<string, mixed>
+     */
+    public static function link(string $body, string $button, string $url, ?string $footer = null): array
+    {
+        $button = self::cut($button, self::LINK_BUTTON);
+        if (trim($body) === '' || $button === '' || preg_match('#^https?://#i', $url) !== 1) {
+            throw new InvalidArgumentException('Un botón de enlace necesita un mensaje, su texto y una dirección.');
+        }
+
+        return array_filter([
+            'type' => self::LINK,
+            'body' => ['text' => self::cut($body, self::BUTTONS_BODY)],
+            'footer' => $footer !== null && trim($footer) !== '' ? ['text' => self::cut($footer, self::FOOTER)] : null,
+            'action' => ['name' => self::LINK, 'parameters' => ['display_text' => $button, 'url' => $url]],
+        ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * El mismo mensaje con un título o con una foto, un video o un documento arriba (0.93.0).
+     *
+     * @param  array<string, mixed>  $interactive
+     * @param  array{type: string, url: string}|null  $media
+     * @return array<string, mixed>
+     */
+    public static function withHeader(array $interactive, ?string $title, ?array $media = null): array
+    {
+        $header = match (true) {
+            $media !== null => ['type' => $media['type'], $media['type'] => ['link' => $media['url']]],
+            $title !== null && trim($title) !== '' => ['type' => 'text', 'text' => self::cut($title, self::HEADER)],
+            default => null,
+        };
+
+        return $header === null ? $interactive : ['type' => $interactive['type'] ?? '', 'header' => $header] + $interactive;
     }
 
     /**
@@ -182,6 +232,8 @@ final class WhatsAppInteractive
             foreach ((array) ($interactive['action']['cards'] ?? []) as $card) {
                 $lines[] = '• '.trim((string) ($card['body']['text'] ?? '')).' '.(string) ($card['action']['parameters']['url'] ?? '');
             }
+        } elseif (($interactive['type'] ?? '') === self::LINK) {
+            $lines[] = (string) ($interactive['action']['parameters']['display_text'] ?? '').': '.(string) ($interactive['action']['parameters']['url'] ?? '');
         } elseif (($interactive['type'] ?? '') === 'list') {
             foreach ((array) ($interactive['action']['sections'] ?? []) as $section) {
                 $heading = (string) ($section['title'] ?? '');
@@ -295,6 +347,8 @@ final class WhatsAppInteractive
             self::FLOW => ($interactive['action']['name'] ?? null) === 'flow' && is_string($interactive['action']['parameters']['flow_id'] ?? null)
                 && is_string($interactive['action']['parameters']['flow_token'] ?? null),
             self::CAROUSEL => is_array($interactive['action']['cards'] ?? null) && count($interactive['action']['cards']) >= self::CAROUSEL_MIN,
+            self::LINK => ($interactive['action']['name'] ?? null) === self::LINK && is_string($interactive['action']['parameters']['url'] ?? null)
+                && is_string($interactive['action']['parameters']['display_text'] ?? null),
             default => false,
         };
     }

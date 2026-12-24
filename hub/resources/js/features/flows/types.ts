@@ -314,6 +314,8 @@ export interface TemplateOption {
     preview?: string | null;
     wa_status?: string | null;
     wa_rejected_reason?: string | null;
+    /** Si con el chat abierto puede salir como mensaje del chat (0.93.0); null: todavía no se sabe cómo quedó en Meta. */
+    chat_fits?: boolean | null;
     /** De qué habla y qué necesita (0.84.0, `TemplateNeeds`): «carrito», «pedido», «cita»… */
     about?: string[];
     needs?: string[];

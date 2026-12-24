@@ -326,5 +326,12 @@
                 "same": "No se nota que compraran menos por no llevar cupón, pero tampoco hubo compras en las que ahorrar el descuento."
             }
         }
+    },
+    "openChat": {
+        "step": {
+            "label": "Con el chat abierto, como mensaje del chat",
+            "help": "Si la persona te escribió en las últimas 24 horas, le llega el mismo texto con los mismos botones, pero no como plantilla: cuesta menos. Si el chat ya se cerró cuando va a salir, sale la plantilla.",
+            "never": "Este mensaje siempre sale como plantilla: lleva algo que no existe en un mensaje del chat, como un botón para llamar o copiar un código, un formulario, un carrusel o más de tres respuestas."
+        }
     }
 }

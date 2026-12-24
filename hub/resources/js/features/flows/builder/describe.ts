@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import { describe as describeSegment } from '@/features/segments/humanize';
 import { pushNodeConfig, pushNodeProblems } from '@/features/onsite/push/push';
 import type { Group } from '@/features/segments/types';
-import { branchLabel, couponIfNeeded, eventLabel, summarize } from '../catalog';
+import { branchLabel, chatWhenOpen, couponIfNeeded, eventLabel, summarize } from '../catalog';
 import { completeGroup } from '../definition';
 import type { FlowOptions, Goal, GraphNode, Trigger } from '../types';
 import { messageExcerpt, stepTemplate } from './messagePreview';
@@ -83,6 +83,7 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
             // El número elegido en el paso (0.77.0); en automático no se dice nada.
             const number = node.type === 'send_whatsapp' ? ctx.options?.whatsapp_numbers?.find((n) => n.id === c.channel_account_id) : undefined;
             if (number) details.push(t('flows.canvas.details.number', { name: number.name }));
+            if (chatWhenOpen(node) && template?.chat_fits !== false) details.push(t('openChat.step.label'));
             return { ...base(summarize(t, node, ctx.options), missing, details), message };
         }
         case 'send_push': {

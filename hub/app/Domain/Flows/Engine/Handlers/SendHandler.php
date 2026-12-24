@@ -45,6 +45,8 @@ use Carbon\CarbonImmutable;
  *
  * A quien no llevó cupón porque compra sin descuento (0.93.0, `CouponHandler`) el correo, el SMS y el WhatsApp de solo texto le llegan sin
  * lo que habla del cupón. Una plantilla de Meta no se puede recortar: ese paso no le escribe y sigue por «falló» o por la salida normal.
+ *
+ * `chat_when_open` (0.93.0): si al salir la persona tiene el chat abierto, la plantilla sale como mensaje del chat (`OpenChatMessage`).
  */
 final class SendHandler implements NodeHandler
 {
@@ -116,6 +118,7 @@ final class SendHandler implements NodeHandler
                 isTest: $state->isTest(),
                 channelAccountId: self::number($channel, $config['channel_account_id'] ?? null),
                 withoutCoupon: $withoutCoupon,
+                chatWhenOpen: $channel === Channel::WhatsApp && ($config['chat_when_open'] ?? false) === true,
             ));
         } catch (TemplateRenderException $e) {
             // La plantilla no sirve: no se arregla reintentando. Cualquier otro error

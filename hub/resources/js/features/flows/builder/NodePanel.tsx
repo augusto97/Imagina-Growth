@@ -24,6 +24,7 @@ import { groupedEvents } from '../eventGroups';
 import { completeGroup } from '../definition';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
 import { CouponNeedConfig } from './nodes/CouponNeedConfig';
+import { OpenChatOption } from './nodes/OpenChatOption';
 import { FilterRows } from './FilterRows';
 import { SendingNumber } from '@/features/templates/wa/SendingNumber';
 import { SendPushConfig } from './nodes/SendPushConfig';
@@ -303,6 +304,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                                 canSubmit={!readOnly}
                             />
                         ) : null}
+                        {channel === 'whatsapp' ? <OpenChatOption node={node} template={selected} options={options} readOnly={readOnly} onChange={set} /> : null}
                         {kind !== 'marketing' ? (
                             <Field label={t('flows.config.reason')} htmlFor={id('reason')} help={t('flows.config.reasonHelp')}>
                                 <Textarea id={id('reason')} className="igr:min-h-16" maxLength={300} value={str(c.reclassify_reason)} disabled={readOnly} onChange={(e) => set({ reclassify_reason: e.target.value })} />
