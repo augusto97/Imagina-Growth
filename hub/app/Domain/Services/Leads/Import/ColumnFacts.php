@@ -19,6 +19,9 @@ final class ColumnFacts
 
     public int $filled = 0;
 
+    /** De las que se miran, cuántas traen algún número. */
+    public int $numbers = 0;
+
     /** @var list<string> */
     private array $examples = [];
 
@@ -43,6 +46,7 @@ final class ColumnFacts
             return;
         }
         $digits = preg_match_all('/\d/', $cell);
+        $this->numbers += $digits > 0 ? 1 : 0;
         $this->votes['email'] += preg_match('/[^\s@]+@[^\s@]+\.[a-z]{2,}/i', $cell);
         $this->votes['date'] += $digits > 0 && (preg_match('/^\d{1,8}([.,]\d+)?$/', $cell) !== 1) && Moments::parse($cell, Moments::DAY_FIRST, 'UTC') !== null ? 1 : 0;
         $this->votes['amount'] += $digits > 0 && Amounts::parse($cell) !== null ? 1 : 0;
@@ -53,6 +57,12 @@ final class ColumnFacts
     public function is(string $kind, float $share = 0.6): bool
     {
         return $this->filled > 0 && ($this->votes[$kind] ?? 0) >= $share * min($this->filled, self::TESTED);
+    }
+
+    /** ¿Trae fechas? «Sin cerrar» en las que siguen abiertas no le quita que lo sea. */
+    public function dated(): bool
+    {
+        return $this->votes['date'] > 0 && $this->votes['date'] >= 0.6 * $this->numbers;
     }
 
     public function few(): bool

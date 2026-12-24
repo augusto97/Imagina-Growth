@@ -19,6 +19,9 @@ final class Sheet
 
     private const HEADER_LENGTH = 120;
 
+    /** Lo que un programa escribe cuando no hay nada. */
+    private const NOTHING = '/^([-–—.]+|#?[Nn]\/[Aa]|null|NULL|None|NaN|undefined|\((en blanco|vac[ií]o|sin datos?|blank|empty|no value)\))$/u';
+
     /**
      * @param  list<string>  $headers
      * @param  int  $after  la última fila antes de los datos
@@ -91,7 +94,7 @@ final class Sheet
     }
 
     /**
-     * Las celdas con algo escrito: sin espacios de sobra ni la envoltura con la que algunos programas guardan un teléfono para que Excel
+     * Las celdas con algo escrito («N/A» y «-» son un vacío): sin espacios de sobra ni la envoltura con la que algunos programas guardan un teléfono para que Excel
      * no lo cambie (`="+57…"` y el apóstrofo del comienzo). Lo demás queda igual: una fórmula es solo texto, aquí nada se calcula.
      *
      * @param  array<int, string>  $cells
@@ -105,7 +108,7 @@ final class Sheet
             if ($cell !== '' && ($cell[0] === '=' || $cell[0] === "'")) {
                 $cell = trim((string) preg_replace(['/^="([^"]*)"$/s', "/^'(?=[=+\-@])/"], ['$1', ''], $cell));
             }
-            if ($cell !== '') {
+            if ($cell !== '' && preg_match(self::NOTHING, $cell) !== 1) {
                 $clean[$i] = $cell;
             }
         }

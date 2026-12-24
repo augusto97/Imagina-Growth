@@ -13,8 +13,8 @@ final class StageNames
     private const MOMENTS = [
         1 => '/\b(nuev[oa]s?|new|nov[oa]s?|entrantes?|incoming|sin (contactar|atender|gestionar|asignar)|por contactar|prospectos?|prospect(ing|ion)?|inicial|initial|recibid[oa]s?|primer contacto|unsorted|lead in|interesad[oa]s?|entrada)\b/',
         2 => '/\b(contactad[oa]s?|contacted|contact made|contacto (hecho|realizado|establecido)|en contacto|em contato|llamad[oa]s?|hablad[oa]s?|en conversacion|respondio|intento de contacto)\b/',
-        3 => '/\b(calificad[oa]s?|cualificad[oa]s?|qualif\w*|qualification|diagnostico|needs analysis|analisis|evaluacion|perfilad[oa]s?|value proposition|necesidad(es)?)\b/',
-        4 => '/\b(reunion(es)?|visitas?|citas?|agendad[oa]s?|demo(stracion)?|meeting|presentacion|presentation|appointment|scheduled|reuniao)\b/',
+        3 => '/\b(calificad[oa]s?|cualificad[oa]s?|qualif\w*|qualification|diagnostico|needs analysis|analisis|evaluacion|perfilad[oa]s?|value proposition|necesidad(es)?|valoracion(es)?|valorad[oa]s?)\b/',
+        4 => '/\b(reunion(es)?|visitas?|citas?|agendad[oa]s?|demo(stracion)?|meeting|presentacion|presentation|appointment|scheduled|reuniao|asistio|inspeccion(es)?|levantamiento|medicion(es)?)\b/',
         5 => '/\b(propuestas?|propostas?|cotiza\w*|presupuest\w*|proposals?|quotes?|quotation|oferta|orcamento|enviad[oa] (la )?(propuesta|cotizacion))\b/',
         6 => '/\b(negociacion|negociando|negotiat\w*|negociacao|en revision|review|decision|decision maker|seguimiento|follow ?up|objeciones)\b/',
         7 => '/\b(contratos?|contract|firma|por firmar|pago|por pagar|payment|por cerrar|cierre|closing|aprobad[oa]s?|verbal|commit|separad[oa]s?|reservad[oa]s?)\b/',

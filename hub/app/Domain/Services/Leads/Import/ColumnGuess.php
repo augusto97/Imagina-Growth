@@ -34,15 +34,15 @@ final class ColumnGuess
         ['currency', 93, '/(?<!company )currency|\b(?:moneda|moeda)\b(?! (?:de|da) (?:la |a )?(?:empresa|cuenta|conta))|divisa/', 'text'],
         ['value', 92, '/^('.self::DEAL.' )?(amount|value|valor|importe|monto|sale|venta|revenue|ingresos?|facturacion)( total| estimado| cotizado| [a-z]{3})?$|^(amount|value|valor|importe|monto|precio|price|preco) (of |de |del |de la |do |da |total )(the )?'.self::DEAL.'$/', 'amount'],
         ['value', 70, '/^(total|precio|price|preco|presupuesto|budget|orcamento|cotizacion|cotizado|valor .*|monto .*|importe .*)$/', 'amount'],
-        ['won_at', 96, '/^('.self::DEAL.' )?(won (time|date|at|on)|fecha (de |en que se )?(ganad[oa]|gano|ganancia|venta|compra)|(ganad[oa]|gano) (el|en)|data (de|do) (ganho|venda)|(hora|tiempo) (de )?ganad[oa])$/', 'date'],
-        ['lost_at', 96, '/^('.self::DEAL.' )?(lost (time|date|at|on)|fecha (de |en que se )?(perdid[oa]|perdida|perdio)|(perdid[oa]|perdio) (el|en)|data (de|da) perda|(hora|tiempo) (de )?perdid[oa])$/', 'date'],
+        ['won_at', 96, '/^('.self::DEAL.' )?(won (time|date|at|on)|fecha (de |en que se )?(ganad[oa]|gano|ganancia|venta|compra)|(ganad[oa]|gano) (el|en)|data (de|do) (ganho|venda)|(hora|tiempo) (de )?ganad[oa]|date won)$/', 'date'],
+        ['lost_at', 96, '/^('.self::DEAL.' )?(lost (time|date|at|on)|fecha (de |en que se )?(perdid[oa]|perdida|perdio)|(perdid[oa]|perdio) (el|en)|data (de|da) perda|(hora|tiempo) (de )?perdid[oa]|date lost)$/', 'date'],
         ['next_step_at', 94, '/\b(next|proxim[oa]|siguiente|closest)\b.*(activit|actividad|atividade|tarea|task|contact|seguimiento|llamad|paso|step|reunion|visita|fecha|date|follow)|(tarea|actividad) mas proxima|seguimiento|follow ?up|volver a (llamar|contactar|escribir)|recordatorio|reminder/', 'date'],
         ['next_step', 88, '/\b(next|proxim[oa]|siguiente|closest)\b.*(activit|actividad|atividade|tarea|task|seguimiento|paso|step|accion|action)|(tarea|actividad) mas proxima|que sigue/', 'text'],
-        ['created', 95, '/^('.self::DEAL.' ){0,2}(created|creado|creada|criado|criada)( at| on| date| time| el| em| en)?$|^('.self::DEAL.' )?(create|creation|add|added) (date|time|on)$|^(fecha|hora|dia|data|date)( y hora)? (de |del |de la |da |of )?(creacion|creado|creada|registro|ingreso|entrada|alta|criacao|creation|inicio)( .{0,20})?$/', 'date'],
+        ['created', 95, '/^('.self::DEAL.' ){0,2}(created|creado|creada|criado|criada|opened)( at| on| date| time| el| em| en)?$|^('.self::DEAL.' )?(create|creation|add|added) (date|time|on)$|^(fecha|hora|dia|data|date)( y hora)? (de |del |de la |da |of )?(creacion|creado|creada|created|added|opened|registro|ingreso|entrada|alta|criacao|creation|inicio)( .{0,20})?$/', 'date'],
         ['created', 60, '/^(fecha|date|data|dia|timestamp|marca temporal|fecha y hora|primer contacto|fecha (de |del )?(contacto|primer contacto|solicitud))$/', 'date'],
-        ['updated', 90, '/^('.self::DEAL.' )?(last )?(modified|updated|update|modification)( at| on| date| time)?$|^('.self::DEAL.' )?(ultima|fecha de|fecha de ultima|fecha de la ultima|hora de|hora de la ultima)( la)? (modificacion|actualizacion|edicion)|^(modificad[oa]|actualizad[oa])( el| en)?$|atualizad[oa]/', 'date'],
+        ['updated', 90, '/^('.self::DEAL.' )?(last )?(modified|updated|update|modification)( at| on| date| time)?$|^('.self::DEAL.' )?(ultima|fecha de|fecha de ultima|fecha de la ultima|hora de|hora de la ultima)( la)? (modificacion|actualizacion|edicion)|^(modificad[oa]|actualizad[oa])( el| en)?$|^date (last )?(modified|updated)$|atualizad[oa]/', 'date'],
         ['updated', 70, '/^('.self::DEAL.' )?last activity( date| time)?$|ultima (actividad|interaccion|atividade)|last contact(ed)?( date)?$|ultimo contacto/', 'date'],
-        ['closed', 92, '/^('.self::DEAL.' ){0,2}(close|closed|closing|end)( date| time| at| on)?$|^fecha (de |del |real de )?(cierre|cerrado|finalizacion)( .{0,20})?$|^('.self::DEAL.' ){0,2}(cerrad[oa]|fechad[oa]|cierre)( el| en| em)?$|^data (de |do )?(fechamento|encerramento)$/', 'date'],
+        ['closed', 92, '/^('.self::DEAL.' ){0,2}(close|closed|closing|end)( date| time| at| on)?$|^fecha (de |del |real de )?(cierre|cerrado|finalizacion)( .{0,20})?$|^date closed$|^('.self::DEAL.' ){0,2}(cerrad[oa]|fechad[oa]|cierre)( el| en| em)?$|^data (de |do )?(fechamento|encerramento)$/', 'date'],
         ['pipeline', 95, '/^('.self::DEAL.' )?(pipeline|embudo|funil|funnel|proceso( de ventas?)?|tunel)( de ventas?| de vendas| name| nombre| '.self::DEAL.')?$|^(nombre|name|nome) (del |de |do )?(embudo|pipeline|funil|proceso)$/', 'few'],
         ['stage', 95, '/^('.self::DEAL.' |pipeline |sales )?(stage|etapa|fase|phase)( name| nombre)?$|^(etapa|fase|estatus|stage) (de |del |de la |do |da |of )(the )?('.self::DEAL.'|embudo|pipeline|cliente|proceso)( .{0,20})?$/', 'few'],
         ['status', 86, '/^('.self::DEAL.' )?(status|estado|estatus|situacion|situacao|resultado)$|^(status|estado|estatus|situacion|situacao) (de |del |de la |do |da )'.self::DEAL.'$/', 'few'],
@@ -114,7 +114,10 @@ final class ColumnGuess
                 return $columns[$i];
             }
 
-            return $facts[$i]->filled > 0 && preg_match(self::TECHNICAL, $keys[$i]) !== 1 && ++$notes <= self::NOTES ? Fields::NOTE : Fields::IGNORE;
+            // «Cerrado el: sin cerrar» en todas las filas no dice nada.
+            $silent = $facts[$i]->numbers === 0 && self::namesDate($keys[$i]);
+
+            return $facts[$i]->filled > 0 && ! $silent && preg_match(self::TECHNICAL, $keys[$i]) !== 1 && ++$notes <= self::NOTES ? Fields::NOTE : Fields::IGNORE;
         }, array_keys($headers));
     }
 
@@ -165,6 +168,18 @@ final class ColumnGuess
         return $offers;
     }
 
+    /** ¿Su título dice que es una fecha? */
+    private static function namesDate(string $key): bool
+    {
+        foreach (self::RULES as [, , $pattern, $content]) {
+            if ($content === 'date' && preg_match($pattern, $key) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static function holds(ColumnFacts $facts, ?string $content): bool
     {
         return match ($content) {
@@ -173,6 +188,7 @@ final class ColumnGuess
             'text' => ! $facts->is('date', 0.8) && ! ($facts->is('email', 0.9) && $facts->is('phone', 0.9)),
             'phone' => $facts->is('phone', 0.4),
             'email' => $facts->is('email', 0.4),
+            'date' => $facts->dated(),
             default => $facts->is($content),
         };
     }

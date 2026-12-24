@@ -34,6 +34,16 @@ it('reconoce las columnas de cada programa', function (string $from) {
     expect(guessed($headers, $rows))->toBe($expected);
 })->with(['kommo', 'hubspot', 'pipedrive', 'pipedrive-pt', 'zoho', 'bitrix24', 'clientify', 'excel']);
 
+it('reconoce una fecha aunque el título venga al revés y casi todas digan que sigue abierta', function () {
+    $open = fn (string $name) => [$name, '3001234567', 'Nuevo', '24.12.2026 10:00:00', 'not closed', '24.12.2026 10:00:00', 'sin fecha', ''];
+    $columns = guessed(['Main contact', 'Work phone (contact)', 'Stage', 'Date Created', 'Date closed', 'Date modified', 'Date won', 'Opened on'],
+        [$open('Ana'), $open('Luis'), $open('Marta'), ['Pedro', '3101234567', 'Won', '01.11.2026 10:00:00', '20.11.2026 10:00:00', '20.11.2026 10:00:00', 'sin fecha', '01.11.2026']]);
+
+    expect($columns)->toMatchArray(['Main contact' => 'contact_name', 'Date Created' => 'created', 'Date closed' => 'closed', 'Date modified' => 'updated'])
+        // La que dice que es una fecha y no trae ninguna no llena las notas de «sin fecha».
+        ->and($columns['Date won'])->toBe('ignore');
+});
+
 it('en el archivo de contactos el ID, el nombre y el teléfono son de la persona', function () {
     $columns = guessed(['ID de registro', 'Nombre', 'Apellidos', 'Correo', 'Número de teléfono', 'Propietario del contacto', 'Nombre de la empresa', 'Ciudad', 'Estado del lead', 'Creado por'],
         [['501', 'Ana', 'Ruiz', 'ana@ejemplo.co', '+573001234567', 'Paola', 'Casa Ruiz', 'Manizales', 'Nuevo', 'Paola']], 'people');

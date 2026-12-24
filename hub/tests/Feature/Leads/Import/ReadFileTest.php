@@ -78,6 +78,12 @@ it('quita la envoltura con la que otro programa protege un teléfono y deja una 
     expect(iterator_to_array($sheet->rows()))->toBe([2 => ['Ana', '+573001234567', '=1+1'], 3 => ['Luis', '+573109876543', '=HYPERLINK("http://malo.example")']]);
 });
 
+it('lo que un programa escribe cuando no hay nada es un vacío, no un dato', function () {
+    [$sheet] = opened($this, "Nombre;Responsable;Motivo;Ciudad;Nota\nAna;N/A;-;NULL;#N/A\nNancy Null;—;None;(en blanco);nada\n");
+
+    expect(array_values(iterator_to_array($sheet->rows())))->toBe([['Ana'], [0 => 'Nancy Null', 4 => 'nada']]);
+});
+
 it('lee todas las hojas de un Excel, con la hora de las fechas, los números enteros y su número de fila', function () {
     $sheets = opened($this, importXlsx([
         '2025' => [['Nombre', 'Teléfono', 'Valor', 'Creado'], ['Ana', 573001234567, 1250.125, ['date' => 46380.6458333]], [], ['Luis', 3109876543, 900000, ['date' => 46380]]],

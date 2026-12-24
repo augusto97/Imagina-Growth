@@ -135,7 +135,7 @@ it('crea las etapas y el embudo que se eligieron, una vez', function () {
 
     [$main, $new] = leadsRun($this, fn () => [Pipelines::default($this->ws->id), LeadPipeline::query()->where('name', 'Cursos')->sole()]);
     expect(array_column($new->stages, 'label'))->toBe(['Matrícula', 'Ganado', 'Perdido'])->and($main->stage('visita_tecnica'))->not->toBeNull()
-        ->and($import->created_stages)->toBe(['pipelines' => [$new->id], 'stages' => [['pipeline' => $main->id, 'key' => 'visita_tecnica']]])
+        ->and($import->created_stages)->toBe(['pipelines' => [$new->id], 'stages' => [['pipeline' => $main->id, 'key' => 'visita_tecnica', 'label' => 'Visita técnica']]])
         ->and(broughtLead($this, '+573001234567')->only(['pipeline_id', 'stage']))->toBe(['pipeline_id' => $main->id, 'stage' => 'visita_tecnica'])
         ->and(broughtLead($this, '+573109876543')->only(['pipeline_id', 'stage']))->toBe(['pipeline_id' => $new->id, 'stage' => 'matricula']);
 });

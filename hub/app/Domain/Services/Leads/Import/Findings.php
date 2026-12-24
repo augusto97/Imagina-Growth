@@ -92,11 +92,36 @@ final class Findings
             }
         }
 
-        return new self($order->answer(), $order->example, Amounts::style($amounts), array_values($stages), self::most($lists['status']), self::most($lists['owner']),
+        return new self($order->answer(), $order->example, Amounts::style($amounts), self::sorted(array_values($stages)), self::most($lists['status']), self::most($lists['owner']),
             self::most($lists['lost_reason']), self::most($lists['currency']), count($stages) > self::MAX_STAGES);
     }
 
-    /** @return list<string> los embudos del archivo, en el orden en que aparecen; uno vacío si no los nombra */
+    /**
+     * El embudo con más ventas primero y, en cada uno, sus etapas de la que empieza a la que cierra: el archivo las trae como caigan.
+     *
+     * @param  list<StageCount>  $stages
+     * @return list<StageCount>
+     */
+    private static function sorted(array $stages): array
+    {
+        $size = [];
+        foreach ($stages as $stage) {
+            $size[Words::group($stage['pipeline'])] = ($size[Words::group($stage['pipeline'])] ?? 0) + $stage['rows'];
+        }
+        $turn = array_flip(array_keys($size));
+        $keys = array_map(function (array $stage) use ($size, $turn): array {
+            $pipeline = Words::group($stage['pipeline']);
+
+            return [-$size[$pipeline], $turn[$pipeline], match (Outcomes::of($stage['name'])) {
+                'won' => 21, 'lost' => 22, default => $stage['name'] === '' ? 0 : (StageNames::moment($stage['name']) ?? 20),
+            }];
+        }, $stages);
+        uksort($stages, fn (int $a, int $b) => $keys[$a] <=> $keys[$b]);
+
+        return array_values($stages);
+    }
+
+    /** @return list<string> los embudos del archivo, primero el más grande; uno vacío si no los nombra */
     public function pipelines(): array
     {
         $names = [];

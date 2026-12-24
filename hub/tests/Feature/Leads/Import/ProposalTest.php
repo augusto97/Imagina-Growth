@@ -46,6 +46,16 @@ it('cuenta las etapas de cada embudo y cuáles tienen ventas abiertas', function
         ->and([$found->order, $found->decimal])->toBe(['dmy', ',']);
 });
 
+it('ordena el embudo más grande primero y sus etapas de la que empieza a la que cierra', function () {
+    $found = found(['pipeline', 'stage'], array_map(fn (array $r) => $r, [
+        ['Obras', 'Closed - lost'], ['Obras', 'Visita'], ['Ventas', 'Closed - won'], ['Ventas', 'Presupuesto enviado'], ['Ventas', 'A la espera'], ['Ventas', 'Contacto inicial'], ['Ventas', ''], ['Ventas', 'Valoración hecha'],
+    ]));
+
+    expect(array_map(fn (array $s) => $s['pipeline'].' · '.$s['name'], $found->stages))->toBe([
+        'Ventas · ', 'Ventas · Contacto inicial', 'Ventas · Valoración hecha', 'Ventas · Presupuesto enviado', 'Ventas · A la espera', 'Ventas · Closed - won', 'Obras · Visita', 'Obras · Closed - lost',
+    ])->and($found->pipelines())->toBe(['Ventas', 'Obras']);
+});
+
 it('si las fechas se pueden leer de las dos formas, pregunta con un ejemplo', function () {
     $found = found(['created', 'stage'], [['02/11/2026', 'Nuevo'], ['03/10/2026', 'Nuevo']]);
 
@@ -59,7 +69,7 @@ it('empareja las etapas por su nombre o por lo que dicen, y propone crear las de
     $choices = proposed($this, $found);
 
     expect(array_column($choices->stages, 'to', 'name'))->toBe([
-        'nuevo' => $keys['Nuevo'], 'Contact made' => 'contacted', 'Price Quote' => 'proposal', 'Prueba de manejo' => Choices::CREATE, 'Logrado con éxito' => 'won', 'Venta Perdido' => 'lost', '' => $keys['Nuevo'],
+        '' => $keys['Nuevo'], 'nuevo' => $keys['Nuevo'], 'Contact made' => 'contacted', 'Price Quote' => 'proposal', 'Prueba de manejo' => Choices::CREATE, 'Logrado con éxito' => 'won', 'Venta Perdido' => 'lost',
     ])->and($choices->pipelines)->toBe([['name' => '', 'to' => $main->publicId()]]);
 
     $plan = stagePlan($this, $choices);
@@ -74,16 +84,16 @@ it('con varios embudos, propone el que se llama igual y crea los demás con sus 
     $here = leadsRun($this, fn () => LeadPipeline::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Obras', 'is_default' => false, 'stages' => [
         ['key' => 'a', 'label' => 'Visita', 'kind' => 'open'], ['key' => 'won', 'label' => 'Ganado', 'kind' => 'won'], ['key' => 'lost', 'label' => 'Perdido', 'kind' => 'lost'],
     ]]));
-    $found = found(['pipeline', 'stage'], [['OBRAS', 'visita'], ['Cursos', 'Negociación'], ['Cursos', 'Interesado'], ['Cursos', 'Propuesta enviada'], ['Cursos', 'Ganado'], ['Cursos', '24 horas']]);
+    $found = found(['pipeline', 'stage'], [['OBRAS', 'visita'], ['Cursos', 'Negociación'], ['Cursos', 'Interesado'], ['Cursos', 'Propuesta enviada'], ['Cursos', 'Valoración hecha'], ['Cursos', 'Ganado'], ['Cursos', '24 horas']]);
     $choices = proposed($this, $found);
 
-    expect($choices->pipelines)->toBe([['name' => 'OBRAS', 'to' => $here->publicId()], ['name' => 'Cursos', 'to' => Choices::NEW]])
-        ->and(array_column($choices->stages, 'to'))->toBe(['a', Choices::CREATE, Choices::CREATE, Choices::CREATE, 'won', Choices::CREATE]);
+    expect($choices->pipelines)->toBe([['name' => 'Cursos', 'to' => Choices::NEW], ['name' => 'OBRAS', 'to' => $here->publicId()]])
+        ->and(array_column($choices->stages, 'to', 'name'))->toBe(['Interesado' => Choices::CREATE, 'Valoración hecha' => Choices::CREATE, 'Propuesta enviada' => Choices::CREATE, 'Negociación' => Choices::CREATE, '24 horas' => Choices::CREATE, 'Ganado' => 'won', 'visita' => 'a']);
     $plan = stagePlan($this, $choices);
     expect($plan->targets[$plan->pipeline('cursos')]['stages'])->toBe([
-        ['key' => 'interesado', 'label' => 'Interesado', 'kind' => 'open'], ['key' => 'propuesta_enviada', 'label' => 'Propuesta enviada', 'kind' => 'open'], ['key' => 'negociacion', 'label' => 'Negociación', 'kind' => 'open'],
+        ['key' => 'interesado', 'label' => 'Interesado', 'kind' => 'open'], ['key' => 'valoracion_hecha', 'label' => 'Valoración hecha', 'kind' => 'open'], ['key' => 'propuesta_enviada', 'label' => 'Propuesta enviada', 'kind' => 'open'], ['key' => 'negociacion', 'label' => 'Negociación', 'kind' => 'open'],
         ['key' => 'e_24_horas', 'label' => '24 horas', 'kind' => 'open'], ['key' => 'won', 'label' => 'Ganado', 'kind' => 'won'], ['key' => 'lost', 'label' => 'Perdido', 'kind' => 'lost'],
-    ])->and($plan->present()[1]['id'])->toBeNull();
+    ])->and($plan->targets[$plan->pipeline('cursos')]['id'])->toBeNull();
 });
 
 it('no propone más etapas de las que caben y dice en cuál embudo no caben', function () {
