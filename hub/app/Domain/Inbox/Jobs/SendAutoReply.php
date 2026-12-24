@@ -18,6 +18,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\SalesQuotes\Chat\QuoteButtonReply;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\SetWorkspaceContext;
@@ -70,9 +71,10 @@ final class SendAutoReply implements ShouldQueue, WorkspaceAware
         if ($answered || PersonalTalk::inChat($conversation) || HeldSends::pending($conversation->id)) {
             return;
         }
-        // «Recibirlo por WhatsApp» de la página de un caso (0.91.0): le contesta CaseClaimInbound.
+        // «Recibirlo por WhatsApp» de la página de un caso (0.91.0): le contesta CaseClaimInbound. Y los botones del recordatorio de una
+        // cotización (0.92.0), QuoteButtonReply.
         $message = Message::query()->find($this->messageId);
-        if ($message !== null && CaseClaimInbound::handles($conversation, $message)) {
+        if ($message !== null && (CaseClaimInbound::handles($conversation, $message) || QuoteButtonReply::handles($message))) {
             return;
         }
         $text = AutoReply::text($workspace, AgentSettings::current($workspace->id), $this->kind);

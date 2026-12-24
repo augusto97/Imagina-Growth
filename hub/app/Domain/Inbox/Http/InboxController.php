@@ -59,6 +59,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Payments\Support\PaymentLinks;
+use App\Domain\SalesQuotes\Panel\QuoteStrip;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Http\LeadPresenter;
@@ -130,6 +131,8 @@ final class InboxController
             'ai_alone' => ['nullable', 'boolean'],
             // Cómo terminaron (0.88.0): el resultado, quién lo cerró y entre qué días.
             ...ClosedChats::rules(),
+            // «Ver los chats» de un problema por el que muchos escriben (0.93.0).
+            'incident' => ['nullable', 'string', 'regex:/^inc_[0-9A-Z]{26}$/'],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));
@@ -225,8 +228,10 @@ final class InboxController
             SyncImaginaWhatsReplies::dispatch($c->workspace_id, $c->id);
         }
 
-        // Lo que esta persona acaba de mandar y todavía puede deshacer, o no pudo salir (0.88.0, `HeldSends`).
-        return response()->json($this->query->detail($c, $request->query('before') !== null ? (string) $request->query('before') : null) + ['held' => HeldSends::of($c, $this->userId($request))]);
+        // Lo que esta persona acaba de mandar y todavía puede deshacer, o no pudo salir (0.88.0, `HeldSends`), y las cotizaciones de quien escribe que
+        // todavía piden algo (0.92.0, `QuoteStrip`).
+        return response()->json($this->query->detail($c, $request->query('before') !== null ? (string) $request->query('before') : null) + ['held' => HeldSends::of($c, $this->userId($request)),
+            'quotes' => app(QuoteStrip::class)->of($c->contact_id)]);
     }
 
     /**
@@ -265,6 +270,8 @@ final class InboxController
             // Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los últimos enlaces de la persona.
             $contact = Contact::query()->find($c->contact_id);
             $data['charges'] = $contact !== null ? PaymentLinks::panel($contact) : null;
+            // Todas sus cotizaciones (0.92.0): la franja de arriba lleva solo las que piden algo.
+            $data['sales_quotes'] = app(QuoteStrip::class)->all($contact?->id);
             // «Sumar compra en el local» (0.56.0): con el programa activo y la opción encendida; null si no.
             $data['in_store'] = $contact !== null ? InStore::panel(LoyaltyProgram::query()->first(), $contact, $this->current->get()) : null;
         }
@@ -935,6 +942,7 @@ final class InboxController
             'workspace_closed' => __('Este negocio está cerrado: ya no envía mensajes.'),
             'not_customer' => __('Marcaste a esta persona como familia, equipo o proveedor, y no recibe promociones. Usa una plantilla de utilidad o cambia «¿Quién es?» en su perfil.'),
             'open_complaint' => __('Esta persona tiene una queja sin resolver y no recibe promociones. Resuélvela en el chat o usa una plantilla de utilidad.'),
+            'open_case' => __('Esta persona tiene un reclamo abierto y no recibe promociones hasta que se resuelva. Responde su caso o usa una plantilla de utilidad.'),
             'plan_no_platform_email' => __('Tu plan no incluye el envío de correos por la plataforma: conecta el correo de tu negocio en Conexiones.'),
             'no_account' => __('Este chat no tiene un canal conectado: conéctalo en Conexiones.'),
             // 0.87.0: solo le pasa a la IA y a las automatizaciones; una persona siempre puede intentarlo.

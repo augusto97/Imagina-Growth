@@ -26,12 +26,22 @@ final class CaseEvents
     {
         // Como en todo el contrato, `order_id` es el del pedido en su tienda: con ese, el evento sale por el sitio de ese pedido.
         $order = $case->order_id !== null ? Order::query()->find($case->order_id) : null;
-        self::emit($ws, $case, 'case.opened', self::base($case) + [
+        self::emit($ws, $case, 'case.opened', self::props($case, $order?->external_id), $case->id, $order !== null ? Site::query()->find($order->site_id) : null);
+    }
+
+    /**
+     * Lo que se dice de un caso abierto. También lo lleva una automatización «Cuando algo no pasa» (0.93.0).
+     *
+     * @return array<string, mixed>
+     */
+    public static function props(SupportCase $case, ?string $order): array
+    {
+        return self::base($case) + [
             'via' => $case->created_via,
-            'order_id' => $order?->external_id,
+            'order_id' => $order,
             'appointment_id' => $case->appointment_id !== null ? PrefixedId::encode(Appointment::ID_PREFIX, $case->appointment_id) : null,
             'due_at' => $case->due_at->toIso8601ZuluString(),
-        ], $case->id, $order !== null ? Site::query()->find($order->site_id) : null);
+        ];
     }
 
     /** Lo que cambia para el cliente. Una nota, un responsable o lo que se le escribe no son un cambio del caso. */

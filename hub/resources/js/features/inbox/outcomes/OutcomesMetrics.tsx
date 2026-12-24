@@ -151,7 +151,7 @@ function Compared({ stats, by, onShow }: { stats: OutcomeStats; by: 'people' | '
     const { t } = useTranslation();
     const { n, share, nameOf, spoken, fill } = useWords(stats);
     const label = (id: string) =>
-        by === 'channels' ? t(`inbox.channel.${id}`) : id === 'ai' || id === 'system' ? t(`closeChat.stats.${id}`) : (stats.people.find((p) => p.id === id)?.name ?? t('closeChat.stats.gone'));
+        by === 'channels' ? t(`inbox.channel.${id}`) : ['ai', 'system', 'flow'].includes(id) ? t(`closeChat.stats.${id}`) : (stats.people.find((p) => p.id === id)?.name ?? t('closeChat.stats.gone'));
     return (
         <ul className="igr:divide-y">
             {statRows(stats, by).map((row) => (

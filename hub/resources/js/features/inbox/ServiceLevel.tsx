@@ -33,6 +33,9 @@ export function ServiceLevelCard() {
     return <ServiceLevelForm key={JSON.stringify(settings.data.service)} saved={settings.data.service} />;
 }
 
+/** Para llegar con un enlace (0.93.0): «Ya tienes un tiempo máximo de respuesta» de las automatizaciones trae aquí. */
+export const SERVICE_CARD = 'atencion';
+
 function ServiceLevelForm({ saved }: { saved: ServiceLevelData }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -44,7 +47,7 @@ function ServiceLevelForm({ saved }: { saved: ServiceLevelData }) {
     const hours = (count: number) => t('inbox.service.hours', { count });
 
     return (
-        <Card className="igr:overflow-hidden">
+        <Card id={SERVICE_CARD} className="igr:scroll-mt-4 igr:overflow-hidden">
             <CardHeader>
                 <CardTitle>{t('inbox.service.title')}</CardTitle>
                 <CardDescription>{t('inbox.service.help')}</CardDescription>

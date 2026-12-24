@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Watches;
 
 use App\Domain\Flows\Graph\Durations;
+use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Workspaces\Models\Workspace;
@@ -53,6 +54,14 @@ final readonly class WatchRule
         $hours = AgentAttention::teamHours($workspace, AgentSettings::current($workspace->id));
 
         return BusinessHours::openMinutesEarlier($workspace, $hours, $at, intdiv($this->seconds, 60))->utc();
+    }
+
+    /** Los segundos entre las dos fechas como los cuenta la regla: todos, o los del horario. Sirve para lo que lleva y para lo que falta. */
+    public function elapsed(Workspace $workspace, CarbonImmutable $since, CarbonImmutable $at): int
+    {
+        [$from, $to] = $since->lte($at) ? [$since, $at] : [$at, $since];
+
+        return $this->inHours ? ResponseClock::openTime($workspace, $from, $to, AgentAttention::teamHours($workspace, AgentSettings::current($workspace->id))) : (int) $from->diffInSeconds($to);
     }
 
     /** Cambia con lo que espera o cuánto: entonces la regla es otra y vuelve a contar desde ese momento (`WatchList::sync`). */

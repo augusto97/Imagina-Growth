@@ -20,13 +20,13 @@ use Illuminate\Support\Facades\DB;
 final class ChatSnapshot
 {
     public const COLUMNS = ['status', 'assignee_id', 'team_id', 'ai_mode', 'ai_hold', 'ai_resume_at', 'handoff_reason', 'handoff_summary', 'ai_transfer', 'ai_routed_at',
-        'unread_count', 'awaiting_since', 'person_since', 'opened_at', 'resolved_at', 'first_response_seconds', 'outcome', 'outcome_at', 'outcome_by'];
+        'unread_count', 'awaiting_since', 'person_since', 'pending_since', 'opened_at', 'resolved_at', 'first_response_seconds', 'outcome', 'outcome_at', 'outcome_by'];
 
     /** Las que decide una persona: si ahora dicen otra cosa, alguien ya lo cambió. Las demás las mueve el cliente al escribir. */
     public const DECIDED = ['status', 'assignee_id', 'team_id', 'ai_mode', 'ai_hold'];
 
     /** Al volver a abrirlo empieza otro ciclo (`UpdateConversation::status`): deshacer un cierre también devuelve el de antes. */
-    private const CYCLE = ['opened_at', 'resolved_at', 'first_response_seconds', 'ai_routed_at'];
+    private const CYCLE = ['opened_at', 'resolved_at', 'first_response_seconds', 'ai_routed_at', 'pending_since'];
 
     /**
      * Lo que un chat tiene ahora, sin pasar por el modelo.

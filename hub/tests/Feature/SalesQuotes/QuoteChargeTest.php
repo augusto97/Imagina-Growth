@@ -227,14 +227,14 @@ it('lo que pagó por fuera se anota en la cotización: la acepta aunque haya ven
     expect(sqtMoneyOf($this, $quote)->left)->toBe('600000.00')->and(sqtNow($this, $quote)->status)->toBe('accepted')->and(sqtMoney($this))->toBe(['total' => '600000.00', 'sales' => 1]);
 });
 
-it('un pago anotado en la cotización gana su lead con lo que pagó, y el de una retirada o un borrador no se anota', function () {
+it('un pago anotado en la cotización gana su lead, que vale la cotización y suma lo que pagó; el de una retirada o un borrador no se anota', function () {
     $lead = bookingIn($this->ws, fn () => Lead::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->ana->id, 'origin' => 'manual', 'stage' => 'new']));
     $record = fn (SalesQuote $q) => bookingIn($this->ws, fn () => app(QuoteCharge::class)->record($q, '500000', 'transfer', null, $this->owner->id, (string) Str::uuid()));
     $quote = sqtSent($this);
     $paid = $record($quote);
 
     expect($paid->only(['lead_id', 'counts_in', 'kind']))->toBe(['lead_id' => $lead->id, 'counts_in' => 'lead', 'kind' => 'deposit'])
-        ->and(bookingIn($this->ws, fn () => $lead->refresh()->only(['stage', 'value_ws'])))->toBe(['stage' => 'won', 'value_ws' => '500000.00'])
+        ->and(bookingIn($this->ws, fn () => $lead->refresh()->only(['stage', 'value_ws'])))->toBe(['stage' => 'won', 'value_ws' => '1200000.00'])->and(sqtMoney($this)['total'])->toBe('500000.00')
         ->and(sqtMoneyOf($this, $quote)->next)->toBe('100000.00')
         ->and(sqtRefused(fn () => $record(sqtDraft($this)))?->reason)->toBe('draft');
     $gone = sqtSent($this);

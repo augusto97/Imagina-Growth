@@ -15,7 +15,7 @@ interface BriefSource
 {
     public const TAG = 'igr.brief';
 
-    /** `setup`, `money`, `flows`, `agent`, `insights` o `strategy`. */
+    /** `setup`, `money`, `cases` (0.91.0), `flows`, `agent`, `insights` o `strategy`. */
     public function group(): string;
 
     /** @return list<BriefPoint> */

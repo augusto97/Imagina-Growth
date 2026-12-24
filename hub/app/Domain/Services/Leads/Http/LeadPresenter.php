@@ -16,6 +16,7 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadTask;
 use App\Domain\Services\Leads\Qualification\Qualification;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadFacts;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\PastSale;
@@ -111,6 +112,8 @@ final class LeadPresenter
             // 0.84.0: lo ganó un pedido de la tienda, que cuenta solo.
             'won_order' => $l->won_order_id !== null,
             'created_at' => $l->created_at?->toIso8601String(),
+            // 0.92.0: vino de otro programa sin el servicio; así se llamaba allá.
+            'need' => BroughtLeads::name($l),
         ];
     }
 

@@ -6,6 +6,7 @@ namespace App\Domain\Services\Leads\Queries;
 
 use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
 use Carbon\CarbonImmutable;
@@ -51,7 +52,7 @@ final class LeadFunnel
             ->when($ownerId !== null, fn ($q) => $q->where('leads.owner_id', $ownerId));
         $leads = fn () => $only(DB::table('leads')->where('leads.workspace_id', $workspaceId));
         $won = fn (CarbonImmutable $from, CarbonImmutable $to): array => [
-            'count' => $leads()->where('leads.won_at', '>=', $from->utc())->where('leads.won_at', '<', $to->utc())->count(),
+            'count' => BroughtLeads::wonHere($leads()->where('leads.won_at', '>=', $from->utc())->where('leads.won_at', '<', $to->utc()))->count(),
             'value' => number_format((float) LeadMoney::entries($workspaceId, $from, $to, $only)->sum('money.amount'), 2, '.', ''),
         ];
 
@@ -98,7 +99,7 @@ final class LeadFunnel
     private function reached(Closure $leads, array $index, string $first, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $hit = array_fill_keys(array_keys($index), []);
-        foreach ($leads()->where('leads.created_at', '>=', $from->utc())->where('leads.created_at', '<', $to->utc())->pluck('leads.id') as $id) {
+        foreach (BroughtLeads::newHere($leads()->where('leads.created_at', '>=', $from->utc())->where('leads.created_at', '<', $to->utc()))->pluck('leads.id') as $id) {
             $hit[$first][(string) $id] = true;
         }
         $moves = $leads()->join('lead_activities as a', fn ($j) => $j->on('a.lead_id', '=', 'leads.id')->on('a.workspace_id', '=', 'leads.workspace_id'))
@@ -160,7 +161,7 @@ final class LeadFunnel
      */
     private function drop(Closure $leads, LeadPipeline $pipeline, array $steps, CarbonImmutable $to): ?array
     {
-        $cohort = $leads()->where('leads.created_at', '>=', $to->subDays(self::COHORT_DAYS)->utc())->where('leads.created_at', '<', $to->utc())->limit(20000)->get(['leads.id', 'leads.stage']);
+        $cohort = BroughtLeads::newHere($leads()->where('leads.created_at', '>=', $to->subDays(self::COHORT_DAYS)->utc())->where('leads.created_at', '<', $to->utc()))->limit(20000)->get(['leads.id', 'leads.stage']);
         if ($cohort->isEmpty()) {
             return null;
         }
@@ -208,8 +209,9 @@ final class LeadFunnel
      */
     private function lost(Closure $leads, LeadPipeline $pipeline, CarbonImmutable $from, CarbonImmutable $to, CarbonImmutable $prevFrom): array
     {
-        $rows = $leads()->whereNotNull('leads.lost_at')->where('leads.lost_at', '>=', $from->utc())->where('leads.lost_at', '<', $to->utc())->get(['leads.id', 'leads.lost_reason', 'leads.lost_reason_key']);
-        $previous = (int) $leads()->whereNotNull('leads.lost_at')->where('leads.lost_at', '>=', $prevFrom->utc())->where('leads.lost_at', '<', $from->utc())->count();
+        $here = fn (CarbonImmutable $since, CarbonImmutable $until): Builder => BroughtLeads::lostHere($leads()->whereNotNull('leads.lost_at')->where('leads.lost_at', '>=', $since->utc())->where('leads.lost_at', '<', $until->utc()));
+        $rows = $here($from, $to)->get(['leads.id', 'leads.lost_reason', 'leads.lost_reason_key']);
+        $previous = $here($prevFrom, $from)->count();
         $reasons = [];
         $list = LostReasons::for($pipeline->workspace_id);
         foreach ($rows as $r) {
@@ -269,7 +271,7 @@ final class LeadFunnel
      */
     private function firstResponse(Closure $leads, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $cohort = $leads()->where('leads.created_at', '>=', $from->utc())->where('leads.created_at', '<', $to->utc());
+        $cohort = BroughtLeads::newHere($leads()->where('leads.created_at', '>=', $from->utc())->where('leads.created_at', '<', $to->utc()));
         $total = (int) (clone $cohort)->count();
         $seconds = (clone $cohort)->whereNotNull('leads.first_response_at')->selectRaw('TIMESTAMPDIFF(SECOND, leads.created_at, leads.first_response_at) AS s')
             ->limit(20000)->pluck('s')->map(fn ($v) => max(0, (int) $v))->sort()->values()->all();

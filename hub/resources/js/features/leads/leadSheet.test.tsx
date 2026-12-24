@@ -85,8 +85,8 @@ describe('la hoja del lead', () => {
         show(lead());
         const sheet = await screen.findByRole('dialog', { name: 'Ana Pérez' });
         expect(await within(sheet).findByRole('heading', { level: 3, name: 'Historia' })).toBeInTheDocument();
-        expect(within(sheet).queryByText('Citas y cotizaciones')).toBeNull();
-        expect(within(sheet).queryByText('Todavía no tiene citas ni cotizaciones.')).toBeNull();
+        expect(within(sheet).queryByText(/^Citas/)).toBeNull();
+        expect(within(sheet).queryByRole('heading', { name: 'Cotizaciones' })).toBeNull();
         expect(within(sheet).queryByText('—')).toBeNull();
         expect(within(sheet).queryByText('Campaña')).toBeNull();
         expect(within(sheet).queryByText('Clic de anuncio')).toBeNull();
@@ -106,9 +106,16 @@ describe('la hoja del lead', () => {
     it('con una cita la muestra, sin una caja por fila', async () => {
         show(lead(), { appointments: [{ id: 'ap_1', starts_at: '2026-12-24T14:00:00Z', service: 'Valoración', status: 'confirmed' }], quotes: [] });
         const sheet = await screen.findByRole('dialog', { name: 'Ana Pérez' });
-        const title = await within(sheet).findByRole('heading', { level: 3, name: 'Citas y cotizaciones' });
+        const title = await within(sheet).findByRole('heading', { level: 3, name: 'Citas' });
         const list = within(title.closest('section') as HTMLElement).getByRole('list');
         expect(within(list).getByText('Valoración')).toBeInTheDocument();
         expect(list.className).not.toContain('igr:border');
+    });
+
+    it('lo que calculó en el cotizador de la página no se confunde con sus cotizaciones', async () => {
+        show(lead(), { appointments: [], quotes: [{ id: 'qt_1', calculator: 'Remodelación', estimate_min: '900000.00', estimate_max: '1200000.00', currency: 'COP', created_at: '2026-12-24T14:00:00Z', lead_id: null }] });
+        const sheet = await screen.findByRole('dialog', { name: 'Ana Pérez' });
+        const title = await within(sheet).findByRole('heading', { level: 3, name: 'Citas y cotizador de tu página' });
+        expect(within(title.closest('section') as HTMLElement).getByText('Remodelación')).toBeInTheDocument();
     });
 });

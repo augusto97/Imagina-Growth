@@ -140,8 +140,9 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             return DispatchResult::denied('template_error');
         }
 
-        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->sourceType, $account, $now, $message->isTest, $message->to !== null, $message->humanAgent, $to);
-        $decision = $this->policy->checkAndReserve($request);
+        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->sourceType, $account, $now, $message->isTest, $message->to !== null, $message->humanAgent, $to, $message->flowId);
+        // Lo comercial ya cumple más que un recordatorio de pago (0.93.0).
+        $decision = $message->reminder && ! $message->kind->isCommercial() ? $this->policy->reminder($request, answering: true) : $this->policy->checkAndReserve($request);
         if ($decision->deferred()) {
             if (! $message->isTest) {
                 DeferralLog::record($workspace, $decision->reason, $now);
@@ -190,7 +191,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     ] : [],
                     'test' => $message->isTest,
                     'attempts' => 0,
-                ] + ($message->writtenAt !== null ? ['clicked_at' => $message->writtenAt->toIso8601String()] : [])
+                ] + ($message->reminder ? ['reminder' => true] : []) + ($message->writtenAt !== null ? ['clicked_at' => $message->writtenAt->toIso8601String()] : [])
                     + ($message->secret !== null ? ['secret' => true] : [])
                     // «Con el chat abierto, como mensaje del chat» (0.93.0): lo decide `OpenChatMessage` cuando ya va a salir.
                     + ($message->chatWhenOpen && $rendered->waTemplateName !== null && $caps->official && $contact !== null && ! $message->isTest ? ['chat_when_open' => true] : []);
@@ -215,6 +216,13 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     if (in_array($type, [WhatsAppInteractive::FLOW, WhatsAppInteractive::CAROUSEL], true)) {
                         if ($message->channel === Channel::WhatsApp && ($type === WhatsAppInteractive::FLOW ? $caps->forms : $caps->carousel)) {
                             $payload['interactive'] = $type === WhatsAppInteractive::CAROUSEL ? self::trackedCards($interactive, $links) : $interactive;
+                        }
+                    } elseif ($type === WhatsAppInteractive::LINK) {
+                        // Un botón que abre un enlace (0.92.0): solo en WhatsApp oficial. Los demás mandan el texto del contexto, que lo lleva escrito.
+                        if ($official && $caps->buttons) {
+                            $url = (string) $interactive['action']['parameters']['url'];
+                            $interactive['action']['parameters']['url'] = trim($links->text($url) ?? $url);
+                            $payload['interactive'] = $interactive;
                         }
                     } elseif ($message->channel === Channel::WhatsApp && $caps->buttons && ($type !== 'list' || $caps->lists) && ($type !== WhatsAppInteractive::CALL_PERMISSION || $official)) {
                         $payload['interactive'] = $interactive;

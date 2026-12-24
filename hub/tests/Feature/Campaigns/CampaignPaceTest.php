@@ -436,6 +436,11 @@ describe('la propuesta', function () {
         foreach (range(1, 12) as $h) {
             DB::table('conversation_events')->insert($chats->map(fn (string $id): array => ['workspace_id' => $this->ws->id, 'conversation_id' => $id, 'kind' => 'message', 'actor' => $this->owner->id, 'created_at' => now()->subHours($h * 3)])->all());
         }
+        // Lo que contestó solo, en otras cuarenta horas, no dice cuánto atiende el equipo.
+        foreach (range(1, 40) as $h) {
+            DB::table('conversation_events')->insert(['workspace_id' => $this->ws->id, 'conversation_id' => $chats->first(), 'kind' => 'message', 'actor' => $h % 2 === 0 ? 'flow' : 'auto',
+                'created_at' => now()->subHours(40 + $h)]);
+        }
         $this->at('2026-11-24 09:00:00');
         $data = $this->paceOf($this->readyCampaign([$group]));
         // 10 % responde y el equipo atiende 12 chats por hora: con la mitad (6) caben 60 personas por hora, 10 cada 10 minutos.

@@ -58,8 +58,8 @@ it('sin tocar nada, dice lo que el agente ya hacía: el cupón y el cobro por su
     ($this->pays)();
     ($this->is)(['discount_rules' => PERM_COUPON, 'charges' => PERM_CHARGES]);
     $r = ($this->list)()->assertOk()->assertJsonPath('can_manage', true)->assertJsonPath('alone_understood', false);
-    expect(array_column($r->json('items'), 'mode', 'key'))->toBe(['coupon' => 'alone', 'charge' => 'alone', 'cancel_appointment' => 'customer', 'reschedule_appointment' => 'customer'])
-        ->and(array_column($r->json('items'), 'name'))->toBe(['Dar un cupón', 'Mandar un cobro', 'Cancelar una cita', 'Mover una cita'])
+    expect(array_column($r->json('items'), 'mode', 'key'))->toBe(['coupon' => 'alone', 'charge' => 'alone', 'quote' => 'off', 'open_case' => 'off', 'cancel_appointment' => 'customer', 'reschedule_appointment' => 'customer'])
+        ->and(array_column($r->json('items'), 'name'))->toBe(['Dar un cupón', 'Mandar un cobro', 'Cotizar', 'Abrir un caso', 'Cancelar una cita', 'Mover una cita'])
         ->and(array_filter(array_column($r->json('items'), 'needs')))->toBe([])->and(array_filter(array_column($r->json('items'), 'next')))->toBe([])
         ->and($r->json('items.0.detail'))->toBe(['offers' => [['coupon' => 'BIENVENIDA10', 'offer' => '10 % en tu primera compra', 'min' => '100000']]])
         ->and($r->json('items.1.detail'))->toBe(['items' => [['concept' => 'Consulta inicial', 'amount' => '80000.00', 'kind' => 'payment'], ['concept' => 'Plan mensual', 'amount' => '150000.00', 'kind' => 'deposit']],
@@ -69,12 +69,12 @@ it('sin tocar nada, dice lo que el agente ya hacía: el cupón y el cobro por su
 });
 
 it('a cada negocio le salen las suyas: sin tienda no hay cupón y sin agenda no hay citas', function () {
-    expect(array_column(($this->list)()->json('items'), 'key'))->toBe(['charge']);
+    expect(array_column(($this->list)()->json('items'), 'key'))->toBe(['charge', 'quote', 'open_case']);
     bookingService($this->ws);
-    expect(array_column(($this->list)()->json('items'), 'key'))->toBe(['charge', 'cancel_appointment', 'reschedule_appointment']);
+    expect(array_column(($this->list)()->json('items'), 'key'))->toBe(['charge', 'quote', 'open_case', 'cancel_appointment', 'reschedule_appointment']);
     ($this->change)('coupon', 'team')->assertStatus(422)->assertJsonPath('error', 'setup')->assertJsonPath('message', 'Conecta tu tienda en Conexiones para que tu agente dé cupones.');
     [$site] = $this->connectedSite($this->ws);
-    expect(array_column(($this->list)()->json('items'), 'key'))->toBe(['coupon', 'charge', 'cancel_appointment', 'reschedule_appointment']);
+    expect(array_column(($this->list)()->json('items'), 'key'))->toBe(['coupon', 'charge', 'quote', 'open_case', 'cancel_appointment', 'reschedule_appointment']);
     // Un WordPress sin tienda no vende por la web: no da cupones.
     ($this->in)(fn () => $site->forceFill(['platform' => 'wordpress'])->save());
     expect(array_column(($this->list)()->json('items'), 'key'))->not->toContain('coupon');
@@ -154,6 +154,66 @@ it('los cobros se prenden y se apagan donde siempre, y dice qué falta para cobr
     expect(($this->row)('charge')['needs'])->toBeNull();
     ($this->change)('charge', 'off')->assertOk();
     expect(($this->now)()->chargeRules()['enabled'])->toBeFalse()->and(($this->now)()->chargeRules()['items'])->toHaveCount(2)->and(($this->row)('charge'))->toMatchArray(['mode' => 'off', 'permission' => 'team']);
+});
+
+it('cotizar viene apagado (0.92.0), y para mandarlas sin que el equipo las vea hay que decir hasta cuánto', function () {
+    $set = fn (array $body): TestResponse => $this->actingAs($this->owner)->putJson("{$this->api}/agent/permissions/quote", $body);
+    expect(($this->row)('quote'))->toMatchArray(['mode' => 'off', 'needs' => null, 'detail' => ['limit' => null, 'currency' => 'COP']]);
+    ($this->change)('quote', 'team')->assertOk();
+    expect(($this->row)('quote'))->toMatchArray(['mode' => 'team', 'needs' => null]);
+    foreach (['customer', 'alone'] as $mode) {
+        $set(['mode' => $mode, 'understood' => true])->assertStatus(422)->assertJsonPath('error', 'limit')->assertJsonPath('message', 'Escribe hasta cuánto puede cotizar sin que tu equipo la vea.');
+    }
+    $set(['mode' => 'alone', 'limit' => '0'])->assertStatus(422)->assertJsonValidationErrors('limit');
+    $set(['mode' => 'alone', 'limit' => '500000'])->assertStatus(422)->assertJsonPath('error', 'alone_needs_ok');
+    expect(($this->row)('quote')['mode'])->toBe('team')->and(($this->row)('quote')['detail']['limit'])->toBeNull();
+    $set(['mode' => 'alone', 'limit' => '500000', 'understood' => true])->assertOk();
+    expect(($this->row)('quote'))->toMatchArray(['mode' => 'alone', 'needs' => null, 'detail' => ['limit' => '500000.00', 'currency' => 'COP']]);
+    // Cambiar solo el valor también queda, en la fila y en la actividad; repetirlo no es un cambio.
+    $set(['mode' => 'alone', 'limit' => '800000'])->assertOk();
+    $set(['mode' => 'alone', 'limit' => '800000.00'])->assertOk();
+    $logs = ($this->in)(fn () => AuditLog::query()->where('action', 'agent.permission_changed')->orderBy('id')->get());
+    expect(($this->row)('quote')['detail']['limit'])->toBe('800000.00')->and($logs)->toHaveCount(3)
+        ->and($logs[2]->changes)->toBe(['what' => 'Cotizar', 'before' => ['permission' => 'alone', 'limit' => '$500.000'], 'after' => ['permission' => 'alone', 'limit' => '$800.000']]);
+    expect(json_encode($this->actingAs($this->owner)->getJson("{$this->api}/audit-logs")->assertOk()->json(), JSON_UNESCAPED_UNICODE))->toContain('Hasta cuánto')->toContain('$800.000');
+    // Al pasarla al equipo y volver, recuerda el valor. Con otra moneda, ese número ya no dice nada.
+    ($this->change)('quote', 'team')->assertOk();
+    ($this->change)('quote', 'customer')->assertOk();
+    expect(($this->row)('quote')['detail']['limit'])->toBe('800000.00');
+    ($this->in)(fn () => $this->ws->forceFill(['currency' => 'MXN'])->save());
+    expect(($this->row)('quote'))->toMatchArray(['mode' => 'customer', 'needs' => 'limit', 'detail' => ['limit' => null, 'currency' => 'MXN']]);
+    // Sin la habilidad no hay qué permitir.
+    ($this->is)(['skills' => ['quotes' => false]]);
+    expect(($this->row)('quote')['needs'])->toBe('skill');
+    ($this->change)('quote', 'team')->assertStatus(422)->assertJsonPath('error', 'skill')->assertJsonPath('message', 'Tu agente no cotiza. Prende «Cotizar» en Agente → Cómo atiende → Habilidades.');
+    ($this->change)('quote', 'off')->assertOk();
+});
+
+it('abrir casos viene apagado (0.93.0); al prenderlo se dice cuándo, con las palabras del negocio, y se ve a quién le llegan', function () {
+    $set = fn (array $body): TestResponse => $this->actingAs($this->owner)->putJson("{$this->api}/agent/permissions/open_case", $body);
+    $normal = 'Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado o un servicio mal hecho.';
+    expect(($this->row)('open_case'))->toMatchArray(['mode' => 'off', 'needs' => null, 'next' => null])
+        ->and(($this->row)('open_case')['detail'])->toMatchArray(['when' => $normal, 'default' => $normal, 'custom' => false, 'to' => null, 'complaints_pass' => false]);
+    ($this->change)('open_case', 'customer')->assertOk();
+    expect(($this->row)('open_case'))->toMatchArray(['mode' => 'customer', 'needs' => null]);
+    // «La usa sola» pide lo mismo que las demás, y un texto larguísimo no cabe en cada respuesta.
+    $set(['mode' => 'alone'])->assertStatus(422)->assertJsonPath('error', 'alone_needs_ok');
+    $set(['mode' => 'customer', 'when' => str_repeat('a', 501)])->assertStatus(422)->assertJsonValidationErrors('when');
+    // Cambiar cuándo queda en la fila y en la actividad; repetirlo no es un cambio, y vacío vuelve al de siempre.
+    $set(['mode' => 'customer', 'when' => ' Cuando algo llegó dañado o incompleto. '])->assertOk();
+    $set(['mode' => 'customer', 'when' => 'Cuando algo llegó dañado o incompleto.'])->assertOk();
+    $logs = ($this->in)(fn () => AuditLog::query()->where('action', 'agent.permission_changed')->orderBy('id')->get());
+    expect(($this->row)('open_case')['detail'])->toMatchArray(['when' => 'Cuando algo llegó dañado o incompleto.', 'default' => $normal, 'custom' => true])->and($logs)->toHaveCount(2)
+        ->and($logs[1]->changes)->toBe(['what' => 'Abrir un caso', 'before' => ['permission' => 'customer', 'case_when' => $normal], 'after' => ['permission' => 'customer', 'case_when' => 'Cuando algo llegó dañado o incompleto.']]);
+    expect(json_encode($this->actingAs($this->owner)->getJson("{$this->api}/audit-logs")->assertOk()->json(), JSON_UNESCAPED_UNICODE))->toContain('Cuándo abre un caso')->toContain('dañado o incompleto');
+    ($this->change)('open_case', 'off')->assertOk();
+    expect(($this->row)('open_case'))->toMatchArray(['mode' => 'off'])->and(($this->row)('open_case')['detail']['custom'])->toBeTrue();
+    $set(['mode' => 'team', 'when' => ''])->assertOk();
+    expect(($this->row)('open_case')['detail'])->toMatchArray(['when' => $normal, 'custom' => false])->and(($this->now)()->permissions)->toBe(['open_case' => 'team']);
+    // A quién le llegan se elige en los casos, y aquí se ve. Si las quejas pasan derecho a una persona, el agente no alcanza a preguntar.
+    $this->actingAs($this->owner)->patchJson("{$this->api}/cases/settings", ['owner' => $this->owner->publicId()])->assertOk();
+    ($this->is)(['handoff_rules' => ['intents' => ['complaint']] + (array) ($this->now)()->handoff_rules]);
+    expect(($this->row)('open_case')['detail'])->toMatchArray(['to' => ['type' => 'person', 'id' => $this->owner->publicId(), 'name' => $this->owner->name], 'complaints_pass' => true]);
 });
 
 it('las citas tienen aquí su único interruptor', function () {

@@ -57,6 +57,6 @@ it('un botón de enlace es un mensaje interactivo de WhatsApp', function () {
     expect($link)->toBe(['type' => 'cta_url', 'header' => ['type' => 'text', 'text' => 'Tu envío'], 'body' => ['text' => 'Mira tu pedido'], 'footer' => ['text' => 'Pinturas'],
         'action' => ['name' => 'cta_url', 'parameters' => ['display_text' => 'Rastrear', 'url' => 'https://a.co/x']]])
         ->and(WhatsAppInteractive::valid($link))->toBeTrue()
-        ->and(WhatsAppInteractive::asText($link))->toBe("Mira tu pedido\nRastrear: https://a.co/x")
+        ->and(WhatsAppInteractive::asText($link))->toBe("Mira tu pedido\nhttps://a.co/x")
         ->and(fn () => WhatsAppInteractive::link('Hola', 'Ver', 'mailto:a@a.co'))->toThrow(InvalidArgumentException::class);
 });

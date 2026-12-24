@@ -181,7 +181,7 @@ final class PortableAgent
     private function permissions(Workspace $workspace, array $copied): array
     {
         $settings = AgentSettings::query()->where('workspace_id', $workspace->id)->lockForUpdate()->first() ?? AgentSettings::current($workspace->id);
-        $had = OwnThings::chosen($settings->permissions) + OwnThings::BORN;
+        $had = OwnThings::chosen($settings->permissions) + OwnThings::untouched();
         $other = array_filter($copied, fn (string $mode, string $key): bool => $mode !== $had[$key], ARRAY_FILTER_USE_BOTH);
         if ($other === []) {
             return [];

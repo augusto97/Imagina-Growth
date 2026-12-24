@@ -10,12 +10,12 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Outcomes\OutcomeFacts;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\QuietChats;
 use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpSchedule;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentFollowUp;
-use App\Domain\Intelligence\Ai\Agent\Support\OpenPromises;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -49,7 +49,7 @@ use Throwable;
  * «¿Sigues ahí?» encima ni lo cierra. El plazo empieza a contar desde el último seguimiento.
  *
  * Tampoco toca (0.78.0) lo que alguien del equipo dejó para después: un chat «En espera», con un mensaje programado o con
- * un «Recuérdame» pendiente. Ni (0.87.0) uno en el que la IA quedó de confirmarle algo (`OpenPromises`).
+ * un «Recuérdame» pendiente. Ni (0.87.0) uno en el que la IA quedó de confirmarle algo. Todo eso lo sabe `QuietChats`.
  */
 final class CloseIdleChats
 {
@@ -73,21 +73,13 @@ final class CloseIdleChats
         if ($accounts->isEmpty()) {
             return $counts;
         }
-        // Lo que la IA le prometió y todavía no le dice (0.87.0): la respuesta del equipo o la novedad de un pedido.
-        $candidates = OpenPromises::without(Conversation::query(), $workspace->id)->where('status', 'open')->whereNull('awaiting_since')
+        // Nada en camino (`QuietChats`): lo que la IA le prometió, un mensaje programado o que todavía se puede deshacer, o un «Recuérdame»
+        // que no ha llegado o acaba de llegar.
+        $candidates = QuietChats::nothingPlanned(Conversation::query(), $workspace->id, $now->copy()->subHours($first))->where('status', 'open')->whereNull('awaiting_since')
             ->whereNotNull('last_outbound_at')->where('last_outbound_at', '<=', $now->copy()->subHours($first))
             ->whereIn('channel_account_id', $accounts->keys()->all())->whereNotNull('contact_id')
             // Una acción en curso (0.79.0) termina sola si no le responden.
             ->where(fn ($q) => $q->whereNull('ai_hold')->orWhere('ai_hold', '<>', 'task'))
-            // Alguien del equipo dejó algo para después (0.78.0): un mensaje programado, o un «Recuérdame» que no ha llegado o
-            // acaba de llegar. En SQL, para que no ocupen el cupo de la tanda.
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_scheduled_messages as s')->whereColumn('s.conversation_id', 'conversations.id')
-                ->where('s.workspace_id', $workspace->id)->whereIn('s.status', ['scheduled', 'sending']))
-            // O acaba de escribir y todavía lo puede deshacer (0.88.0).
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_held_sends as h')->whereColumn('h.conversation_id', 'conversations.id')
-                ->where('h.workspace_id', $workspace->id)->whereIn('h.status', ['held', 'releasing']))
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_reminders as r')->whereColumn('r.conversation_id', 'conversations.id')->where('r.workspace_id', $workspace->id)
-                ->where(fn ($q) => $q->where('r.status', 'pending')->orWhere(fn ($q) => $q->where('r.status', 'done')->where('r.fired_at', '>', $now->copy()->subHours($first)))))
             ->orderBy('last_outbound_at')->limit($limit)->get();
         $contacts = Contact::query()->whereIn('id', $candidates->pluck('contact_id')->unique()->all())->get(['id', 'relationship', 'country', 'timezone'])->keyBy('id');
 

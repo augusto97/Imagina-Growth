@@ -9,6 +9,7 @@ use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Support\MoneyReminder;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\RunOver;
 use App\Domain\Flows\Support\TemplateContext;
@@ -47,6 +48,8 @@ use Carbon\CarbonImmutable;
  * lo que habla del cupón. Una plantilla de Meta no se puede recortar: ese paso no le escribe y sigue por «falló» o por la salida normal.
  *
  * `chat_when_open` (0.93.0): si al salir la persona tiene el chat abierto, la plantilla sale como mensaje del chat (`OpenChatMessage`).
+ *
+ * Lo que recuerda un pago (0.93.0) sale una vez al día por lo que se cobra, en horario legal y nunca a quien se dio de baja (`MoneyReminder`).
  */
 final class SendHandler implements NodeHandler
 {
@@ -59,7 +62,8 @@ final class SendHandler implements NodeHandler
         if (! $state->isTest() && PurchaseSinceTrigger::orderClosed($state->run)) {
             return Outcome::exit();
         }
-        // Cualquier otra que ya no hace falta: el pedido por el que empezó se cerró (0.78.0) o ya pasó lo que no pasaba (0.93.0).
+        // Cualquier otra que ya no hace falta: el pedido por el que empezó se cerró (0.78.0), la cotización ya tuvo respuesta (0.92.0) o ya
+        // pasó lo que no pasaba (0.93.0).
         $over = RunOver::silences($state->run);
         if ($over !== null) {
             return Outcome::exit($over);
@@ -103,7 +107,8 @@ final class SendHandler implements NodeHandler
         }
 
         try {
-            $result = app(MessageDispatcher::class)->dispatch(new OutboundMessage(
+            $key = $state->idempotencyKey($node['id']);
+            $result = MoneyReminder::send($state, $key, fn (bool $reminder): DispatchResult => app(MessageDispatcher::class)->dispatch(new OutboundMessage(
                 workspaceId: $state->workspace->id,
                 contactId: $state->run->contact_id,
                 channel: $channel,
@@ -112,14 +117,15 @@ final class SendHandler implements NodeHandler
                 sourceId: $state->flow->id,
                 templateId: $templateId,
                 context: $context,
-                idempotencyKey: $state->idempotencyKey($node['id']),
+                idempotencyKey: $key,
                 flowId: $state->flow->id,
                 to: $to,
                 isTest: $state->isTest(),
                 channelAccountId: self::number($channel, $config['channel_account_id'] ?? null),
                 withoutCoupon: $withoutCoupon,
                 chatWhenOpen: $channel === Channel::WhatsApp && ($config['chat_when_open'] ?? false) === true,
-            ));
+                reminder: $reminder,
+            )));
         } catch (TemplateRenderException $e) {
             // La plantilla no sirve: no se arregla reintentando. Cualquier otro error
             // sube y el job se reintenta con la misma clave (sin reenviar).

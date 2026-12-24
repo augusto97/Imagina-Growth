@@ -18,6 +18,7 @@ import type { ConversationDetail } from '@/features/inbox/types';
 import { WebhooksTab } from '@/features/integrations/WebhooksTab';
 import { QualificationTab } from '@/features/leads/QualificationTab';
 import { SettingsTab } from '@/features/leads/SettingsTab';
+import { settingsState } from '@/features/sales-quotes/fixtures';
 import { SecurityPage } from '@/features/security/SecurityPage';
 import { sessionsKey } from '@/features/security/sessions';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
@@ -100,6 +101,7 @@ describe('lo que no vuelve pregunta con su nombre', () => {
         },
         '/leads/asks': { can_manage: true, max: 8, fields: [], pipelines: [] },
         '/leads/lost-reasons': { on: false, can_manage: true, max: 15, to_group: 0, reasons: [] },
+        '/sales-quotes/settings': settingsState(),
     });
     const domain = { id: 'dom_1', host: 'panel.miagencia.com', purpose: 'panel', workspace: null, status: 'verified', verified_at: null, last_error: null, records: [] };
     const branding = { accounts: [{ id: 'ac_1', name: 'Mi agencia', can_manage: true, branding: { brand_name: null, primary_color: null, sender_name: null, sender_email: null }, sender_verified_in: 0, workspaces: [], domains: [domain], cname_target: 'x' }] };

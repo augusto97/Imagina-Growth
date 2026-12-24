@@ -73,7 +73,7 @@ final class WaTemplateChat
             $id = trim($values[$i] ?? '');
             $replies[] = ['id' => $id !== '' ? $id : $button['text'], 'title' => $button['text']];
         }
-        if ($link && (preg_match('#^https?://\S+$#i', $url) !== 1 || (str_contains($shape['buttons'][0]['url'] ?? '', '{{') && ($values[0] ?? '') === ''))) {
+        if ($link && (preg_match('#^https?://\S+$#', $url) !== 1 || (str_contains($shape['buttons'][0]['url'] ?? '', '{{') && ($values[0] ?? '') === ''))) {
             return null;
         }
         if (array_filter($replies, fn (array $r): bool => mb_strlen($r['id']) > WhatsAppInteractive::BUTTON_ID) !== []) {
@@ -83,7 +83,7 @@ final class WaTemplateChat
         // Ya se sabe que cabe: se miden los enlaces.
         $body = (string) $links->textWithin($body, $limit, false);
         $interactive = $link ? WhatsAppInteractive::link($body, $shape['buttons'][0]['text'], $links->url($url), $footer) : WhatsAppInteractive::buttons($body, $replies, $footer);
-        $lines = array_slice(explode("\n", WhatsAppInteractive::asText($interactive)), -count($shape['buttons']));
+        $lines = $link ? [$shape['buttons'][0]['text'].': '.$interactive['action']['parameters']['url']] : array_map(fn (array $r): string => '• '.$r['title'], $replies);
 
         return [
             'text' => implode("\n\n", array_filter([$header, $body, $footer, implode("\n", $lines)], fn (string $p): bool => $p !== '')),

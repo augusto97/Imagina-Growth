@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Contacts\Actions;
 
 use App\Domain\Campaigns\Models\CampaignRecipient;
+use App\Domain\Cases\Support\CaseMark;
 use App\Domain\Contacts\Support\ContactTables;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Support\LiveRunHint;
 use App\Domain\Flows\Support\RunSubject;
+use App\Domain\Flows\Watches\MovedChat;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Messaging\Models\Conversation;
@@ -78,6 +80,9 @@ final class MoveContactData
             $this->ledger->refresh($winnerId);
             $this->ledger->refresh($loserId);
         }
+        if (isset($moved['support_cases'])) {
+            CaseMark::refresh($workspaceId, [$winnerId, $loserId]); // si alguna reclama, la que queda no recibe promociones (0.91.0)
+        }
 
         return ['moved' => $moved, 'dropped' => $dropped, 'friend_of' => $friendOf, 'segments' => $this->segments($workspaceId, $winnerId, $loserId), 'chats' => $chats];
     }
@@ -112,6 +117,12 @@ final class MoveContactData
                 $this->repoint((string) $table, array_values(array_map('strval', (array) $ids)), $loserId);
             }
         }
+        foreach ((array) ($snapshot['chats'] ?? []) as $chat) {
+            // Con cada recorrido otra vez en su persona, el que venía del chat absorbido vuelve a él (0.93.0).
+            if (isset($chat['kept'], $chat['dropped']['id'], $chat['dropped']['contact_id'])) {
+                MovedChat::follow($workspaceId, (string) $chat['kept'], (string) $chat['dropped']['id'], [(string) $chat['dropped']['contact_id']]);
+            }
+        }
         DB::table('referrals')->where('workspace_id', $workspaceId)->whereIn('id', (array) ($snapshot['friend_of'] ?? []))->update(['friend_contact_id' => $loserId]);
         foreach ((array) ($snapshot['dropped'] ?? []) as $table => $rows) {
             if (isset(ContactTables::MOVE_UNLESS[$table])) {
@@ -123,6 +134,9 @@ final class MoveContactData
         if (isset($snapshot['moved']['loyalty_ledger'])) {
             $this->ledger->refresh($winnerId);
             $this->ledger->refresh($loserId);
+        }
+        if (isset($snapshot['moved']['support_cases'])) {
+            CaseMark::refresh($workspaceId, [$winnerId, $loserId]);
         }
     }
 

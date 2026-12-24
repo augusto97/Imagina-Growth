@@ -56,7 +56,7 @@ describe('la lista de automatizaciones sin React Flow', () => {
     });
 
     it('los colores de las categorías siguen siendo los de siempre', () => {
-        expect(Object.keys(CATEGORY_TONE).sort()).toEqual(['action', 'control', 'logic', 'trigger', 'wait']);
+        expect(Object.keys(CATEGORY_TONE).sort()).toEqual(['action', 'chat', 'control', 'logic', 'trigger', 'wait']);
         expect(CATEGORY_TONE.trigger).toBe('igr:bg-primary igr:text-primary-foreground');
     });
 });

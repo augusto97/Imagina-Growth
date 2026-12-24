@@ -187,6 +187,7 @@ En **Agente → Acciones** cada fila tiene el mismo selector, y vale igual para 
 - **«Hacerlo» ejecuta exactamente lo que se vio**: los datos quedan guardados y la IA no los vuelve a escribir. Después el agente le cuenta al cliente cómo quedó (`SalesAgent::comeBack`, 0.87.0). «No» acepta un motivo corto y el agente lo dice con sus
   palabras. Sin respuesta a tiempo, el chat pasa a una persona, como en la 0.87.0.
 - **También para lo que ya hacía y compromete al negocio:** dar un cupón, mandar un cobro, cancelar o mover una cita. Al actualizar quedan **como estaban**; la pantalla dice qué hace cada una hoy.
+  Desde la 0.92.0 está ahí también **«Cotizar»**, que nace apagada: «La usa sola» pide además hasta cuánto (`docs/diseno/venta-en-el-chat.md` §2.5).
 - **Dónde está (así quedó):** en Agente con IA → Cómo atiende → Acciones, arriba «Lo que ya sabe hacer» (esas cuatro) y abajo las acciones del negocio. El permiso se cambia en el momento, sin publicar, y es **el mismo para todos los agentes**. Prender o apagar el
   cupón y los cobros usa el interruptor que ya existía, en lo publicado y en el borrador, y queda en el historial de versiones. En Descuentos y en Cobros se ve el mismo permiso, con el enlace para cambiarlo.
 - **La tarjeta del chat.** Muestra cada dato con su nombre y, si la acción lleva dinero, su moneda. «Cambiar algo» abre los mismos campos y los revisa como si los hubiera escrito la IA. El motivo del «No» es opcional: con él, la IA se lo dice al cliente; sin él, la
@@ -291,7 +292,7 @@ El contrato común queda en la rama base antes de repartir, con sus pruebas (`te
   petición y espera, y `alone` la hace. **Una que cambia algo y se hace sola** deja la ejecución `confirmed` antes de empezar, avisa una sola vez en el chat y no se repite con los mismos datos en 24 horas; si se corta, la limpieza de siempre pasa el chat
   a una persona. En «Pruébalo» nada cambia de verdad.
 - **El permiso y quien lo da** (parte D). Una acción nueva se guarda con el suyo (`store`); después, `Actions\SetAgentPermission` es la única forma de cambiarlo, igual que el de lo que el agente ya sabía hacer (`Support\OwnThings`, con sus `Runners\Own` y los de `Bookings\Chat`): `GET agent/permissions` y
-  `PUT agent/permissions/{aga_… | coupon | charge | cancel_appointment | reschedule_appointment}`. `TeamApproval::ask` deja la petición con lo que se va a hacer (`Support\ProposedAction`), `Actions\DecideApproval` la resuelve
+  `PUT agent/permissions/{aga_… | coupon | charge | cancel_appointment | reschedule_appointment | quote | open_case}` (cotizar, desde la 0.92.0; abrir un caso, desde la 0.93.0; las dos nacen apagadas). `TeamApproval::ask` deja la petición con lo que se va a hacer (`Support\ProposedAction`), `Actions\DecideApproval` la resuelve
   (`POST …/ai-question/{atq}/allow` y `…/deny`) y la IA lo cuenta por el camino de las preguntas al equipo.
 - `Runners\ShowsCall` es para el tipo que sabe mostrar sus datos mejor que su esquema (un valor en pesos, la hora de una cita) o decir por qué ya no se puede hacer. Es opcional: sin él, la tarjeta muestra los datos de la acción y se cambian igual.
 - En el panel, `features/agent/permissions`: `ActionPermission` (de una acción), `OwnThings` («Lo que ya sabe hacer») y `PermissionSelect`, el selector solo. La tarjeta es `features/inbox/ApprovalCard`.

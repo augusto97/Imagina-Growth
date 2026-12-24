@@ -110,6 +110,7 @@ final class ReportDuplicatePayment
                 $conversation !== null => 'bandeja/'.$conversation->publicId(),
                 $link->balance_for !== null => 'agenda?cita='.PrefixedId::encode(Appointment::ID_PREFIX, $link->balance_for),
                 $link->package_purchase_id !== null => 'agenda?paquete='.PrefixedId::encode(PackagePurchase::ID_PREFIX, $link->package_purchase_id),
+                $link->sales_quote_id !== null => 'cobros?estado=review', // ahí se marca devuelto (0.92.0)
                 default => $link->booking_id !== null ? 'agenda' : 'bandeja',
             },
             dedupe: 'pyl:'.$link->id.':dup:'.sha1($paymentId), subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null),

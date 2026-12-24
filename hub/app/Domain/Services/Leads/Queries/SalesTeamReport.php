@@ -6,6 +6,7 @@ namespace App\Domain\Services\Leads\Queries;
 
 use App\Domain\Inbox\Queries\ConnectedTime;
 use App\Domain\Inbox\Queries\InboxMetrics;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\LeadTeam;
 use App\Domain\Workspaces\Models\User;
@@ -66,17 +67,17 @@ final class SalesTeamReport
         $leads = fn () => DB::table('leads')->where('workspace_id', $ws);
         $between = fn (string $column) => fn ($q) => $q->where($column, '>=', $from->utc())->where($column, '<', $to->utc());
 
-        $created = $leads()->where($between('created_at'))->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
-        $won = $leads()->whereNotNull('won_at')->where($between('won_at'))->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
+        $created = BroughtLeads::newHere($leads()->where($between('created_at')))->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
+        $won = BroughtLeads::wonHere($leads()->whereNotNull('won_at')->where($between('won_at')))->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
         $money = LeadMoney::entries($ws, $from, $to)->selectRaw('leads.owner_id, SUM(money.amount) AS v')->groupBy('leads.owner_id')->pluck('v', 'owner_id');
-        $lost = $leads()->whereNotNull('lost_at')->where($between('lost_at'))->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
+        $lost = BroughtLeads::lostHere($leads()->whereNotNull('lost_at')->where($between('lost_at')))->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
         $open = $leads()->whereNull('won_at')->whereNull('lost_at')->selectRaw('owner_id, COUNT(*) AS n, SUM(first_response_at IS NULL) AS unattended')->groupBy('owner_id')->get()->keyBy(fn ($r) => (string) ($r->owner_id ?? ''));
         $overdue = DB::table('lead_tasks')->where('workspace_id', $ws)->where('status', 'open')->where('due_at', '<', $now->utc())
             ->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
         $tasksDone = DB::table('lead_tasks')->where('workspace_id', $ws)->where('status', 'done')->whereNotNull('done_by')->where($between('done_at'))
             ->selectRaw('done_by, COUNT(*) AS n')->groupBy('done_by')->pluck('n', 'done_by');
         $responses = [];
-        foreach ($leads()->where($between('created_at'))->whereNotNull('owner_id')->whereNotNull('first_response_at')->limit(self::RESPONSES_MAX)
+        foreach (BroughtLeads::newHere($leads()->where($between('created_at'))->whereNotNull('owner_id')->whereNotNull('first_response_at'))->limit(self::RESPONSES_MAX)
             ->get(['owner_id', DB::raw('TIMESTAMPDIFF(SECOND, created_at, first_response_at) AS s')]) as $r) {
             $responses[(string) $r->owner_id][] = max(0, (int) $r->s);
         }

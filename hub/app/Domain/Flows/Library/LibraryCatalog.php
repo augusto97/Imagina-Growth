@@ -14,8 +14,8 @@ use App\Domain\Strategies\StrategyRegistry;
  */
 final class LibraryCatalog
 {
-    /** Objetivos de la galería, en el orden en que se muestran. */
-    public const GOALS = ['recover_sales', 'sell_again', 'loyalty', 'capture', 'reputation', 'convert_leads', 'appointments'];
+    /** Objetivos de la galería, en el orden en que se muestran. `attention` (0.93.0): que nadie se quede esperando. */
+    public const GOALS = ['recover_sales', 'sell_again', 'loyalty', 'capture', 'reputation', 'convert_leads', 'appointments', 'attention'];
 
     /** @var array<string, array{0: string, 1: string}> clave → [objetivo, audiencia] */
     private const META = [
@@ -57,6 +57,12 @@ final class LibraryCatalog
         'renewal_failed' => ['recover_sales', 'store'],
         'shipment_updates' => ['loyalty', 'store'],
         'subscription_retention' => ['loyalty', 'store'],
+        // Cuando algo no pasa (0.93.0).
+        'payment_link_unpaid' => ['recover_sales', 'both'],
+        'appointment_unconfirmed' => ['appointments', 'services'],
+        'order_not_shipped' => ['attention', 'store'],
+        'subscription_renews' => ['loyalty', 'store'],
+        'chat_unanswered' => ['attention', 'both'],
         'ai_reactivate' => ['sell_again', 'both'],
     ];
 
@@ -102,7 +108,8 @@ final class LibraryCatalog
     }
 
     /**
-     * Los canales que usan sus envíos (WhatsApp, correo, SMS o el aviso del navegador, 0.57.0), en el orden en que aparecen.
+     * Los canales que usan sus envíos (WhatsApp, correo, SMS o el aviso del navegador, 0.57.0), en el orden en que aparecen. `chat`: contesta
+     * en el chat donde la persona escribió, sea del canal que sea (0.93.0).
      *
      * @param  array<string, mixed>|null  $graph
      * @return list<string>
@@ -117,6 +124,7 @@ final class LibraryCatalog
                 'send_email' => ['email'],
                 'send_sms' => ['sms'],
                 'send_push' => ['push'],
+                'chat_reply' => ['chat'],
                 // El seguimiento con IA y «reactivar» prueban sus canales en orden.
                 'lead_followup', 'ai_reactivate' => array_values(array_filter((array) ($node['config']['channels'] ?? []), 'is_string')),
                 default => [],
@@ -168,12 +176,12 @@ final class LibraryCatalog
     }
 
     /**
-     * Cuántos mensajes manda como máximo un recorrido (los pasos de envío, de seguimiento con IA y de reactivar).
+     * Cuántos mensajes le manda como máximo a la persona un recorrido (los pasos de envío, de respuesta en el chat, de seguimiento con IA y de reactivar).
      *
      * @param  array<string, mixed>|null  $graph
      */
     public static function messages(?array $graph): int
     {
-        return count(array_filter((array) ($graph['nodes'] ?? []), fn ($n) => in_array($n['type'] ?? null, ['send_whatsapp', 'send_email', 'send_sms', 'send_push', 'lead_followup', 'ai_reactivate'], true)));
+        return count(array_filter((array) ($graph['nodes'] ?? []), fn ($n) => in_array($n['type'] ?? null, ['send_whatsapp', 'send_email', 'send_sms', 'send_push', 'chat_reply', 'lead_followup', 'ai_reactivate'], true)));
     }
 }

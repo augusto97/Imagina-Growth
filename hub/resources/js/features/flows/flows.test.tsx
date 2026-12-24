@@ -5,6 +5,7 @@ import type { Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/flows.json';
+import waiting from '@/locales/es-CO/flows-waiting.json';
 import { type FlowSettings, SettingsPanel } from './builder/SettingsPanel';
 import { branchesOf, branchLabel, metaOf, NODE_META, PALETTE, summarize, triggerText } from './catalog';
 import { businessKind, servesAudience } from './business';
@@ -15,15 +16,18 @@ import type { FlowOptions, Graph, GraphNode, LibraryFlow } from './types';
 
 type Tree = { [key: string]: string | Tree };
 
+/** ¿Está ese texto? Los módulos de textos se juntan: los momentos y los pasos del chat están en `flows-waiting.json` (0.93.0). */
 function has(path: string): boolean {
-    let node: string | Tree = texts;
-    for (const part of path.split('.')) {
-        if (typeof node !== 'object' || !(part in node)) {
-            return false;
+    return [texts, waiting].some((module) => {
+        let node: string | Tree = module;
+        for (const part of path.split('.')) {
+            if (typeof node !== 'object' || !(part in node)) {
+                return false;
+            }
+            node = node[part] as string | Tree;
         }
-        node = node[part] as string | Tree;
-    }
-    return typeof node === 'string';
+        return typeof node === 'string';
+    });
 }
 
 const t = i18n.t.bind(i18n);

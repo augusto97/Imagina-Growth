@@ -1,4 +1,4 @@
-import { Bot, CircleDot, Lightbulb, Plug, Rocket, Wallet, Workflow, type LucideIcon } from 'lucide-react';
+import { Bot, CircleDot, Lightbulb, MessagesSquare, Plug, Rocket, Wallet, Workflow, type LucideIcon } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -49,7 +49,7 @@ export function PointButton({
 }
 
 /** Un punto de un módulo que no está aquí lleva el ícono de reserva. */
-const ICONS: Record<string, LucideIcon> = { setup: Plug, money: Wallet, flows: Workflow, strategy: Rocket, agent: Bot, insights: Lightbulb };
+const ICONS: Record<string, LucideIcon> = { setup: Plug, incidents: MessagesSquare, money: Wallet, flows: Workflow, strategy: Rocket, agent: Bot, insights: Lightbulb };
 
 /**
  * Un punto de «Para hoy» (0.89.0), igual en el Inicio y en «Pregúntale a la IA»: qué pasa, por qué importa y un botón que dice lo que hace.

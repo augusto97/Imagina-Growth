@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Queries;
 
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Messaging\Channels\Drivers\WebChatDriver;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Workspaces\Models\Workspace;
@@ -28,9 +29,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class WebChatStats
 {
-    /** Actores de `conversation_events` que no son una persona del equipo. */
-    private const NOT_TEAM = ['ai', 'system', 'contact', 'business_app', 'api'];
-
     /**
      * @return array{range: array{from: string, to: string}, totals: array<string, int|float|string|null>, daily: list<array{date: string, chats: int}>}
      */
@@ -51,7 +49,7 @@ final class WebChatStats
             ->whereIn('conversation_id', $chats)->whereIn('kind', ['message', 'handoff', 'contact_details'])
             ->where('created_at', '>=', $from->utc())->where('created_at', '<=', $to->utc())
             ->get(['conversation_id', 'kind', 'actor']);
-        $team = $events->filter(fn ($e) => $e->kind === 'message' && ! in_array((string) $e->actor, self::NOT_TEAM, true))->pluck('conversation_id')->unique();
+        $team = $events->filter(fn ($e) => $e->kind === 'message' && ChatActor::isTeam((string) $e->actor))->pluck('conversation_id')->unique();
         $handoffs = $events->where('kind', 'handoff')->pluck('conversation_id')->unique();
         $contacts = $events->where('kind', 'contact_details')->pluck('conversation_id')->unique();
         $aiOnly = count(array_diff($chats, $team->merge($handoffs)->unique()->all()));

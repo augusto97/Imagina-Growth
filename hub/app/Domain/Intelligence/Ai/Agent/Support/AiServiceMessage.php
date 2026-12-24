@@ -65,7 +65,7 @@ final class AiServiceMessage
         Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
         ResponseClock::ai($conversation);
         $waited = Undelivered::waited($conversation->awaiting_since);
-        $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
+        $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'answered_at' => now(), 'awaiting_since' => null])->save();
         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text'] + $waited);
         Undelivered::check($result->messageId); // pudo fallar antes de llegar aquí (0.84.0)
         $this->parts->handle($conversation, $result->messageId, $more, 'ai');

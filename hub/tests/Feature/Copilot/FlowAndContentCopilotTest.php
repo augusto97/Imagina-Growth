@@ -71,6 +71,20 @@ it('un grafo inválido se corrige una vez; si sigue inválido, error claro', fun
     expect($this->inWs(fn () => Flow::query()->count()))->toBe(0);
 });
 
+it('«cuando pidan que les devuelvan el dinero…» empieza con lo que dice el cliente, y también puede preguntarlo en una condición (0.93.0)', function () {
+    $graph = ['nodes' => [
+        ['id' => 'trigger', 'type' => 'trigger', 'config' => []],
+        ['id' => 'c', 'type' => 'condition', 'config' => ['mode' => 'says', 'phrase' => 'dice que el producto llegó roto']],
+        ['id' => 'a', 'type' => 'tag', 'config' => ['add' => ['roto']]], ['id' => 'b', 'type' => 'tag', 'config' => ['add' => ['devolución']]],
+    ], 'edges' => [['from' => 'trigger', 'to' => 'c'], ['from' => 'c', 'to' => 'a', 'branch' => 'yes'], ['from' => 'c', 'to' => 'b', 'branch' => 'no']]];
+    $ai = FakeAiGateway::install()->replyJson(copilotFlowProposal($graph, ['trigger_json' => json_encode(['type' => 'says', 'phrase' => 'pide que le devuelvan el dinero']), 'goal_event' => null]));
+    $res = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/flows", ['prompt' => 'Cuando un cliente pida que le devuelvan el dinero, etiquétalo'])->assertCreated();
+
+    expect($res->json('proposal.trigger'))->toMatchArray(['type' => 'says', 'phrase' => 'pide que le devuelvan el dinero'])
+        ->and(array_column($res->json('proposal.steps'), 'label'))->toContain('Mira lo que dice el cliente: «dice que el producto llegó roto»')
+        ->and($ai->requests[0]['request']->system)->toContain('{"type":"says","phrase":');
+});
+
 it('asuntos y variantes con el tono de marca, sin cifras inventadas', function () {
     $this->ws->forceFill(['settings' => ['brand_tone' => ['summary' => 'Cercano y práctico, de ferretería de barrio', 'traits' => ['cercano'], 'do' => [], 'dont' => [], 'updated_at' => now()->toIso8601String()]]])->save();
     $ai = FakeAiGateway::install()

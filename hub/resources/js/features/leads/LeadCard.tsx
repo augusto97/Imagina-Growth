@@ -4,6 +4,7 @@ import {
     CalendarCheck,
     Camera,
     FileText,
+    FolderInput,
     Globe,
     Megaphone,
     MessageCircle,
@@ -45,6 +46,7 @@ export const ORIGIN_ICONS: Record<Origin, LucideIcon> = {
     meta_lead_ads: Megaphone,
     google_lead_form: Search,
     linkedin_lead_form: BriefcaseBusiness,
+    import: FolderInput,
 };
 
 /** Los botones de la tarjeta: discretos, y de 40 px donde se toca con el dedo. */
@@ -99,7 +101,7 @@ export function LeadCard({
                 {lead.value !== null ? <span className="igr:shrink-0 igr:text-support igr:font-medium igr:tabular-nums">{formatMoney(lead.value, lead.currency, workspace.locale)}</span> : null}
             </div>
             <p className="igr:mt-0.5 igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-caption igr:text-muted-foreground">
-                <span className="igr:min-w-0 igr:truncate">{[lead.service, lead.contact?.city].filter(Boolean).join(' · ') || t('leads.noService')}</span>
+                <span className="igr:min-w-0 igr:truncate">{[lead.service ?? lead.need, lead.contact?.city].filter(Boolean).join(' · ') || t('leads.noService')}</span>
                 {/* Debajo de lo que vale, lo que va pagado (0.85.0). */}
                 {part ? <span className="igr:shrink-0 igr:tabular-nums">{t('leads.payment.part', { paid: formatMoney(part.paid, lead.currency, workspace.locale) })}</span> : null}
             </p>

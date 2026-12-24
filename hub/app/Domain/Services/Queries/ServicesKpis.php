@@ -6,6 +6,7 @@ namespace App\Domain\Services\Queries;
 
 use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Insights\Support\Data;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use Illuminate\Support\Facades\DB;
 
@@ -24,12 +25,12 @@ final class ServicesKpis
     public static function measure(string $workspaceId, Period $p): array
     {
         $range = [$p->from->utc(), $p->to->utc()];
-        $leads = DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('created_at', $range);
+        $leads = BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('created_at', $range));
         $seconds = array_values(array_map('floatval', (clone $leads)->whereNotNull('first_response_at')
             ->selectRaw('TIMESTAMPDIFF(SECOND, created_at, first_response_at) AS s')->limit(5000)->pluck('s')->all()));
-        $won = DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('won_at', $range);
+        $won = BroughtLeads::wonHere(DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('won_at', $range));
         $wonCount = (clone $won)->count();
-        $closed = $wonCount + DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('lost_at', $range)->count();
+        $closed = $wonCount + BroughtLeads::lostHere(DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('lost_at', $range))->count();
         $appointments = DB::table('appointments')->where('workspace_id', $workspaceId);
 
         return [
@@ -52,7 +53,7 @@ final class ServicesKpis
         $offset = [(int) $series->offsetSeconds()];
         $range = [$series->from->utc(), $series->to->utc()];
         $rows = [];
-        foreach (DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('created_at', $range)
+        foreach (BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('created_at', $range))
             ->selectRaw('DATE(DATE_ADD(created_at, INTERVAL ? SECOND)) AS d, COUNT(*) AS n', $offset)->groupBy('d')->get() as $r) {
             $rows[(string) $r->d]['leads'] = (float) $r->n;
         }
@@ -76,7 +77,7 @@ final class ServicesKpis
     public static function origins(string $workspaceId, Period $p): array
     {
         $sources = [];
-        foreach (DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('created_at', [$p->from->utc(), $p->to->utc()])
+        foreach (BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('created_at', [$p->from->utc(), $p->to->utc()]))
             ->selectRaw('origin, COUNT(*) AS n')->groupBy('origin')->orderByDesc('n')->get() as $r) {
             $origin = (string) ($r->origin ?? 'other');
             $label = __('home.lead_origins.'.$origin);

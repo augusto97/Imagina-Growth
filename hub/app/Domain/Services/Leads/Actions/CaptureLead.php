@@ -134,7 +134,7 @@ final class CaptureLead implements LeadIntake
         $this->originSignal($lead, $settings, $input->origin);
         $this->scorer->history($lead, $contact, $settings, $workspace);
         $this->scorer->recompute($lead, $settings);
-        $lead->owner_id = $this->assign->handle($lead, $settings);
+        $lead->owner_id = $input->ownerId ?? $this->assign->handle($lead, $settings);
         if ($input->recoveredAt !== null) {
             $lead->forceFill(['created_at' => $input->recoveredAt, 'last_activity_at' => $input->recoveredAt]);
         }
@@ -150,10 +150,8 @@ final class CaptureLead implements LeadIntake
         if ($input->recoveredAt !== null) {
             return $lead;
         }
-        if ($lead->temperature === 'hot') {
-            $this->alerts->handle($workspace, $lead, $settings, 'hot');
-        } else {
-            $this->alerts->handle($workspace, $lead, $settings, 'new');
+        if ($input->ownerId === null) {
+            $this->alerts->handle($workspace, $lead, $settings, $lead->temperature === 'hot' ? 'hot' : 'new');
         }
         $this->qualify($workspace, $lead, $settings, $input);
         // La navegación de los últimos segundos puede no estar todavía en ClickHouse.

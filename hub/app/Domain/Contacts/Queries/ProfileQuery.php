@@ -6,8 +6,10 @@ namespace App\Domain\Contacts\Queries;
 
 use App\Analytics\Ch;
 use App\Domain\Capture\Forms\FormAnswers;
+use App\Domain\Cases\Support\CaseMark;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Consent\Models\ContactConsent;
+use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactField;
@@ -109,6 +111,8 @@ final class ProfileQuery
             'pii_visible' => ContactAccess::canSeePii(),
             // Qué es para el negocio (lote 0.4.2): cliente, familia o amigos, equipo o proveedor (null = sin definir).
             'relationship' => $contact->getAttribute('relationship'),
+            // Tiene permiso, pero ahora no le llegan promociones porque está reclamando (0.91.0, `SendPolicy`): su ficha lo dice junto a los canales.
+            'promos_paused' => CaseMark::quiet($workspace, $contact) ? PolicyDecision::OPEN_CASE : null,
             'city' => $contact->getAttribute('city'),
             'region_code' => $contact->getAttribute('region_code'),
             'country' => $contact->getAttribute('country'),

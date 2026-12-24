@@ -84,7 +84,7 @@ final class AiReactivateHandler implements NodeHandler
         $denied = [];
         foreach ($routes as $route) {
             $decision = $this->policy->check(new PolicyRequest($state->workspace, $contact, Channel::from($route['channel']), MessageKind::Marketing, 'flow',
-                $route['account'] !== null ? ChannelAccount::query()->find($route['account']) : null, $state->now));
+                $route['account'] !== null ? ChannelAccount::query()->find($route['account']) : null, $state->now, flowId: $state->flow->id));
             if ($decision->allowed()) {
                 $open[] = $route;
             } elseif ($decision->deferred()) {

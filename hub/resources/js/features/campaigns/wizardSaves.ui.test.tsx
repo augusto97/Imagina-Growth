@@ -159,7 +159,7 @@ describe('cambiar de paso guarda lo elegido', () => {
 
         fireEvent.click((await bar()).getByRole('button', { name: /Cuándo/ }));
         expect(await screen.findByLabelText(/Por tandas/)).toBeChecked();
-        fireEvent.click(screen.getAllByRole('radio', { name: /^Al aprobar/ })[0]!);
+        fireEvent.click(screen.getAllByRole('radio', { name: /^Al aprobar/ })[0] as HTMLElement);
         fireEvent.click((await bar()).getByRole('button', { name: /Revisar y aprobar/ }));
         await waitFor(() => expect(patch).toHaveBeenLastCalledWith('/api/w/ws_1/campaigns/cmp_1', { send_mode: 'now', send_at: null, send_until: null, pace: null }));
     });

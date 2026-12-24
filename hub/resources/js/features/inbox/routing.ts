@@ -22,6 +22,8 @@ export interface RuleWhen {
     label?: string;
     from_ad?: boolean;
     hours?: 'in' | 'out';
+    /** «Si el cliente dice…» (0.93.0): la idea que reconoce la IA. */
+    says?: string;
 }
 
 export type RuleTarget = { user: string } | { team: string };
@@ -81,7 +83,7 @@ export const ROUTING_METHODS: RoutingMethod[] = ['round_robin', 'least_busy'];
 export const DEFAULT_ROUTING: RoutingOptions = { method: 'round_robin', max_open: null, sticky: false, reopen_offline: false };
 
 /** Las condiciones que se pueden agregar a una regla, en el orden en que se ofrecen. */
-export const CONDITION_KEYS = ['channel', 'account', 'intent', 'label', 'from_ad', 'hours'] as const;
+export const CONDITION_KEYS = ['channel', 'account', 'intent', 'says', 'label', 'from_ad', 'hours'] as const;
 export type ConditionKey = (typeof CONDITION_KEYS)[number];
 
 /** Una regla nueva: los chats de WhatsApp a la primera persona o equipo. */
@@ -97,9 +99,14 @@ export function usedConditions(when: RuleWhen): ConditionKey[] {
     });
 }
 
+/** Las que se ven en la regla: también las recién agregadas que todavía no tienen nada escrito (la etiqueta y lo que dice el cliente). */
+export function shownConditions(when: RuleWhen): ConditionKey[] {
+    return CONDITION_KEYS.filter((k) => (k === 'from_ad' ? when.from_ad === true : when[k] !== undefined));
+}
+
 /** La primera condición que todavía no tiene la regla, para «Agregar condición». */
 export function nextCondition(when: RuleWhen): ConditionKey | null {
-    const used = new Set(usedConditions(when));
+    const used = new Set(shownConditions(when));
     return CONDITION_KEYS.find((k) => !used.has(k)) ?? null;
 }
 
@@ -114,6 +121,8 @@ export function conditionDefault(key: ConditionKey, accounts: RoutingAccount[]):
             return { intent: 'purchase' };
         case 'label':
             return { label: '' };
+        case 'says':
+            return { says: '' };
         case 'from_ad':
             return { from_ad: true };
         case 'hours':
@@ -125,13 +134,13 @@ export function withoutCondition(when: RuleWhen, key: ConditionKey): RuleWhen {
     return Object.fromEntries(Object.entries(when).filter(([k]) => k !== key));
 }
 
-/** La regla como se guarda: sin condiciones vacías y con la etiqueta sin espacios de más. */
+/** La regla como se guarda: sin condiciones vacías y con lo escrito sin espacios de más. */
 export function cleanRule(rule: RoutingRule): RoutingRule {
     const when: RuleWhen = {};
     for (const k of usedConditions(rule.when)) {
-        if (k === 'label') {
-            const label = (rule.when.label ?? '').trim();
-            if (label !== '') when.label = label;
+        if (k === 'label' || k === 'says') {
+            const text = (rule.when[k] ?? '').trim();
+            if (text !== '') when[k] = text;
         } else {
             Object.assign(when, { [k]: rule.when[k] });
         }
@@ -139,10 +148,11 @@ export function cleanRule(rule: RoutingRule): RoutingRule {
     return { when, to: rule.to };
 }
 
-export type RuleProblem = 'no_condition' | 'no_target';
+export type RuleProblem = 'no_condition' | 'no_phrase' | 'no_target';
 
 /** Lo que le falta a una regla para guardarse (el hub dice lo mismo con 422). */
 export function ruleProblem(rule: RoutingRule): RuleProblem | null {
+    if (rule.when.says !== undefined && rule.when.says.trim() === '') return 'no_phrase';
     if (usedConditions(cleanRule(rule).when).length === 0) return 'no_condition';
     const target = 'team' in rule.to ? rule.to.team : rule.to.user;
     return target ? null : 'no_target';

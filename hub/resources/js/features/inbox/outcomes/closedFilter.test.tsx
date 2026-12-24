@@ -113,6 +113,8 @@ describe('encima de la lista', () => {
         expect(screen.getByText('Sin resultado')).toBeInTheDocument();
         rerender(<FigureChips filters={{ ...figure, closed_by: 'system', closed_from: '2026-11-07', closed_to: '2026-11-07' }} onChange={() => undefined} />);
         expect(screen.getByText('Se cerraron por inactividad')).toBeInTheDocument();
+        rerender(<FigureChips filters={{ ...figure, closed_by: 'flow', closed_from: '2026-11-07', closed_to: '2026-11-07' }} onChange={() => undefined} />);
+        expect(screen.getByText('Los cerró una automatización')).toBeInTheDocument();
         expect(screen.getByText(/^Cerrados el 7 de nov/)).toBeInTheDocument();
     });
 

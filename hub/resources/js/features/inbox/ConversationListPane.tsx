@@ -35,6 +35,7 @@ import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { heldByOther, INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
 import { isGuest } from './mentions/guest';
 import { MentionedChip, MentionRowMark, marksMention } from './mentions/MentionedMarks';
+import { IncidentHead } from './incidents/IncidentHead';
 import { FigureChips } from './now/FigureChips';
 import { OutcomeFilter } from './outcomes/OutcomeFilter';
 import { OutcomeTag } from './outcomes/OutcomeTag';
@@ -545,6 +546,7 @@ export function ConversationListPane({
             )}
             {/* De una cifra de «Ahora» (0.88.0): a la vista también en el celular, donde los demás filtros van en la hoja. */}
             <FigureChips filters={filters} onChange={set} />
+            {filters.incident ? <IncidentHead id={filters.incident} onClose={() => set({ incident: undefined })} /> : null}
             <div ref={listRef} className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                 {showingStale(list) ? <StaleNotice className="igr:sticky igr:top-0 igr:z-10 igr:bg-card" /> : null}
                 {blockedByError(list) ? (

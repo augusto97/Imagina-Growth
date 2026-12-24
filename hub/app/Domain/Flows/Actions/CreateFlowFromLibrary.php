@@ -12,6 +12,7 @@ use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\LibraryCopies;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\WaitingForMeta;
+use App\Domain\Flows\Watches\WatchRule;
 use App\Domain\Templates\Library\InstallLibraryTemplate;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Models\Workspace;
@@ -38,6 +39,9 @@ use Throwable;
  *
  * Una por negocio (0.84.0, revisión M11): si ya existe (sin archivar), se devuelve esa tal como está (`existing`), también si
  * dos personas la piden a la vez. Otra a propósito se hace con «Duplicar» (DuplicateFlow).
+ *
+ * Una que empieza porque algo no pasa (0.93.0) siempre queda en borrador, aunque se pida activarla: al prenderla la persona ve
+ * a cuántos les está pasando ya y decide si también entran, y eso no se decide desde la biblioteca.
  *
  * `draft` (0.89.0) la deja como borrador para revisar («Dejar todo listo para mi oficio», `Onboarding\Kits`): no manda sus
  * textos a Meta ni toca las que el negocio ya tiene.
@@ -130,6 +134,7 @@ final class CreateFlowFromLibrary
      */
     private function create(Workspace $workspace, array $definition, bool $activate, ?string $userId, ?bool $whatsapp, int|array|null $discount, bool $review = false): array
     {
+        $activate = $activate && ($definition['trigger']['type'] ?? null) !== WatchRule::TYPE;
         $assume = $review && ! LibraryAdapter::hasWhatsapp($workspace->id) && ! LibraryAdapter::hasEmail($workspace->id) ? true : null;
         $definition = LibraryAdapter::forWorkspace($definition, $workspace->id, $whatsapp === false ? false : $assume, whatsappMarketing: $assume);
         $definition['graph'] = LibraryDiscount::apply((array) $definition['graph'], $discount);

@@ -10,6 +10,7 @@ use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Models\SalesQuoteItem;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
@@ -65,9 +66,13 @@ final class QuoteLines
     public static function price(Product|BookingService|null $from, string $currency): ?string
     {
         $price = $from?->getAttribute('price');
-        $other = $from instanceof Product ? $from->getAttribute('currency') : null;
+        if ($from === null || ! is_numeric($price) || (float) $price <= 0) {
+            return null;
+        }
+        // Los servicios, y los productos que no la dicen, están en la moneda del negocio: la de una cotización vieja puede ser otra.
+        $own = ($from instanceof Product ? $from->getAttribute('currency') : null) ?? (app(CurrentWorkspace::class)->get()->currency ?: 'COP');
 
-        return is_numeric($price) && (float) $price > 0 && ($other === null || $other === $currency) ? Decimal::of((string) $price) : null;
+        return strtoupper((string) $own) === strtoupper($currency) ? Decimal::of((string) $price) : null;
     }
 
     /**

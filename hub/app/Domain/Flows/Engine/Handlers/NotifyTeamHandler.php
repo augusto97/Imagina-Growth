@@ -9,6 +9,7 @@ use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Support\TemplateContext;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Flows\Watches\AlreadyWaiting;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -40,14 +41,17 @@ final class NotifyTeamHandler implements NodeHandler
         if ($recipients === []) {
             return Outcome::next('failed', 'failed', ['reason' => 'no_recipients'], fallback: true);
         }
-        $contactUrl = rtrim((string) config('app.url'), '/').'/w/'.$state->workspace->publicId().'/contactos/'.($state->contact?->publicId() ?? '');
+        // Si empezó porque algo no pasaba (0.93.0), el aviso dice qué es y lo abre: el chat sin respuesta, la cita sin confirmar.
+        $watch = (array) (($state->run->context ?? [])['watch'] ?? []);
+        $path = AlreadyWaiting::path((string) ($watch['subject'] ?? ''), (array) (($state->run->context ?? [])['props'] ?? []), $state->contact) ?? 'contactos/';
+        $url = rtrim((string) config('app.url'), '/').'/w/'.$state->workspace->publicId().'/'.$path;
         $context = TemplateContext::build($state) + ['aviso' => [
             'titulo' => $state->flow->name,
             // `resumen` y `detalle` son los nombres de la plantilla team_alert de M08; `texto` queda por compatibilidad.
             'resumen' => mb_substr((string) ($c['message'] ?? ''), 0, 500),
-            'detalle' => mb_substr((string) ($c['message'] ?? ''), 0, 500),
+            'detalle' => AlreadyWaiting::about($state->workspace, $state->run) ?? mb_substr((string) ($c['message'] ?? ''), 0, 500),
             'texto' => mb_substr((string) ($c['message'] ?? ''), 0, 500),
-            'url' => $contactUrl,
+            'url' => $url,
         ]];
         $sent = 0;
         foreach ($recipients as $i => $to) {

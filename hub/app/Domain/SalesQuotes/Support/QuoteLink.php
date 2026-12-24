@@ -7,6 +7,7 @@ namespace App\Domain\SalesQuotes\Support;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Str;
 
 /**
@@ -14,12 +15,15 @@ use Illuminate\Support\Str;
  * con una firma de la app: no se guarda, no se adivina y no sirve en otro negocio. `/cotizacion/` no se escribe en los registros del
  * servidor (`infra/caddy/Caddyfile`).
  *
- * Quien lo tenga puede verla, así que la página no muestra el teléfono, el correo ni nada más de la persona.
+ * Quien lo tenga puede verla, así que la página no muestra el teléfono, el correo ni nada más de la persona. Y en un mensaje no se cambia por un
+ * enlace rastreado, que lo guardaría en claro: sale corto con esta misma clave, `/c/{clave}`, como el de un caso (`LinkRewriter`, `follow`).
  */
 final class QuoteLink
 {
     /** 26 letras del código y 38 de la firma. */
     public const PATTERN = '[0-9A-Za-z]{64}';
+
+    private const IN_URL = '#^https?://[^/]+/p/[^/]+/cotizacion/('.self::PATTERN.')(?:[/?\#]|$)#';
 
     public static function url(Workspace $ws, SalesQuote $quote): string
     {
@@ -45,5 +49,20 @@ final class QuoteLink
         $quote = SalesQuote::query()->where('workspace_id', $ws->id)->find($id);
 
         return $quote !== null && hash_equals(self::token($quote), $token) && $quote->sent_at !== null && $quote->contact_id !== null ? $quote : null;
+    }
+
+    /** La clave que lleva esa dirección, si es la página de una cotización. */
+    public static function tokenIn(string $url): ?string
+    {
+        return preg_match(self::IN_URL, $url, $m) === 1 ? $m[1] : null;
+    }
+
+    /** A dónde lleva `/c/{clave}`; null si no es de ninguna que el cliente pueda ver. */
+    public static function follow(string $token): ?string
+    {
+        $quote = SalesQuote::withoutWorkspaceScope()->find(substr($token, 0, 26));
+        $ws = $quote !== null ? Workspace::query()->find($quote->workspace_id) : null;
+
+        return $ws === null ? null : app(CurrentWorkspace::class)->run($ws, fn (): ?string => self::find($ws, $token) !== null ? self::url($ws, $quote) : null);
     }
 }

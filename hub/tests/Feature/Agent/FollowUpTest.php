@@ -225,6 +225,21 @@ it('con el equipo: retoma lo que dejó una persona si está prendido, no lo que 
     expect(followPlan($this, $c)->stopped)->toBe('not_customer');
 });
 
+it('mientras reclama no se retoma la venta, tampoco dentro de las 24 horas, y el chat dice por qué (0.91.0)', function () {
+    followRules($this);
+    $c = followChat($this, 5);
+    expect(followPlan($this, $c)->due())->toBeTrue();
+    DB::table('contacts')->where('id', $this->contact->id)->update(['case_open' => 2]);
+    expect(followPlan($this, $c))->stopped->toBe('open_case')->step->toBe(1);
+    followRun($this);
+    expect($this->dispatcher->dispatched)->toBe([])
+        ->and($this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$c->publicId()}/follow-up")->assertOk()->json('data'))->toMatchArray(['state' => 'blocked', 'reason' => 'open_case', 'step' => 1, 'total' => 3]);
+
+    // Con una solicitud abierta sigue normal, y cuando se resuelve el reclamo, también.
+    DB::table('contacts')->where('id', $this->contact->id)->update(['case_open' => 1]);
+    expect(followPlan($this, $c)->due())->toBeTrue();
+});
+
 it('OMITIR termina el ciclo: no se le vuelve a preguntar a la IA por ese chat hasta que el cliente escriba', function () {
     followRules($this, ['steps' => [2, 4]]);
     $c = followChat($this, 3);

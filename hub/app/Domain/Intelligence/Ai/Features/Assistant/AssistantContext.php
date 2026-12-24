@@ -16,6 +16,7 @@ use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Segments\Queries\SegmentTrends;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -181,7 +182,7 @@ final class AssistantContext
         return [
             'leads_abiertos_por_etapa' => $open,
             'leads_calientes' => $hot,
-            'ganados_este_mes' => $base()->where('won_at', '>=', $month)->count(),
+            'ganados_este_mes' => BroughtLeads::wonHere($base()->where('won_at', '>=', $month))->count(),
             'valor_ganado_este_mes' => round((float) $money->sum('money.amount')),
             'moneda' => (string) $workspace->currency,
         ];

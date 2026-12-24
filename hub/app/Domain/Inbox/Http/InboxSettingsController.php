@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Http;
 
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Incidents\ReviewIncidents;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Inbox\Push\PushMessage;
 use App\Domain\Inbox\Push\PushNotifier;
+use App\Domain\Inbox\Says\Phrase;
+use App\Domain\Inbox\Says\PhraseList;
+use App\Domain\Inbox\Says\RoutingPhrases;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Inbox\Support\ReadReceipts;
@@ -61,6 +65,8 @@ final class InboxSettingsController
             'read_receipts' => ReadReceipts::on($ws),
             // «¿Cómo terminó?» (0.88.0): si se pregunta al cerrar y la lista, para que abra al instante (`Outcomes\CloseOutcomes`).
             'close' => CloseOutcomes::options($ws),
+            // Avisar cuando muchos escriben por lo mismo (0.93.0, `Incidents\ReviewIncidents`).
+            'incidents' => ReviewIncidents::on($ws),
         ]);
     }
 
@@ -176,10 +182,10 @@ final class InboxSettingsController
     }
 
     /**
-     * PUT inbox/settings {auto_assign, rules: [{when: {channel?, account?, intent?, label?, from_ad?, hours?}, to: {user|team}}],
+     * PUT inbox/settings {auto_assign, rules: [{when: {channel?, account?, intent?, label?, from_ad?, hours?, says?}, to: {user|team}}],
      * routing?: {method, max_open, sticky, reopen_offline}} (la forma de antes, `{intent?, label?, user}`, se acepta igual).
      */
-    public function update(Request $request, RecordAuditLog $audit): JsonResponse
+    public function update(Request $request, RecordAuditLog $audit, PhraseList $phrases): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $data = $request->validate([
@@ -193,6 +199,7 @@ final class InboxSettingsController
             'rules.*.when.label' => ['nullable', 'string', 'max:'.InboxRouting::LABEL_MAX],
             'rules.*.when.from_ad' => ['nullable', 'boolean'],
             'rules.*.when.hours' => ['nullable', Rule::in(InboxRouting::HOURS)],
+            'rules.*.when.says' => ['nullable', 'string', 'max:400'], // más larga, `Phrase::problem` lo dice en palabras
             'rules.*.to' => ['sometimes', 'array'],
             'rules.*.to.user' => ['nullable', 'string', 'max:40'],
             'rules.*.to.team' => ['nullable', 'string', 'max:40'],
@@ -232,7 +239,16 @@ final class InboxSettingsController
             if (is_string($rule['when']['account'] ?? null) && ChannelAccount::findByPublicId($rule['when']['account']) === null) {
                 throw ValidationException::withMessages(["rules.{$i}.when.account" => __('Ese número o página ya no está conectado.')]);
             }
+            // «Si el cliente dice…» (0.93.0): la idea completa, no la recortada.
+            $says = isset($rule['when']['says']) ? $phrases->problem($ws->id, Phrase::clean($raw['when']['says'] ?? null)) : null;
+            if ($says !== null) {
+                throw ValidationException::withMessages(["rules.{$i}.when.says" => $says]);
+            }
             $rules[] = $rule;
+        }
+        $full = $data['auto_assign'] ? $phrases->full($ws->id, RoutingPhrases::of($rules), RoutingPhrases::OWNER) : null;
+        if ($full !== null) {
+            throw ValidationException::withMessages(['rules' => $full]);
         }
         $settings = (array) ($ws->settings ?? []);
         $inbox = ['auto_assign' => (bool) $data['auto_assign'], 'rules' => $rules];
