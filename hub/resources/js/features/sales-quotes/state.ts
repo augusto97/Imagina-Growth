@@ -1,0 +1,61 @@
+import type { BadgeProps } from '@/components/ui/badge';
+import type { QuoteTask } from './open';
+import type { QuoteRow, QuoteState } from './types';
+
+/** El color de cada estado, el mismo en el chat, en el perfil, en la lista y en la cotización abierta. */
+export const STATE_TONE: Record<QuoteState, BadgeProps['variant']> = { draft: 'secondary', sent: 'info', viewed: 'default', accepted: 'success', declined: 'outline', expired: 'warning', cancelled: 'outline' };
+
+/** Un borrador se sigue escribiendo; lo que el cliente ya tiene se mira primero. */
+export const isDraft = (quote: Pick<QuoteRow, 'state'>): boolean => quote.state === 'draft';
+
+/** Las que esperan una respuesta de la persona. */
+export const isWaiting = (quote: Pick<QuoteRow, 'state'>): boolean => quote.state === 'sent' || quote.state === 'viewed';
+
+/** Cómo se llama el botón que cobra lo que sigue; null si hoy no hay nada que cobrarle o ya viene un pago en camino. */
+export function chargeKey(q: Pick<QuoteRow, 'state' | 'money' | 'can'>): 'chargeDeposit' | 'chargeLeft' | 'charge' | null {
+    const due = q.money;
+    if (due === null || due.kind === null || due.processing || !q.can.pay) return null;
+    // A una que todavía espera respuesta solo se le cobra con un enlace: al pagarlo la acepta. Una aceptada también se cobra por fuera.
+    if (q.state !== 'accepted' && !q.can.charge) return null;
+    return due.kind === 'deposit' ? 'chargeDeposit' : Number(due.paid) > 0 ? 'chargeLeft' : 'charge';
+}
+
+export interface QuickAction {
+    /** La clave, dentro de `quoteStrip.do`. */
+    key: 'continue' | 'remind' | 'renew' | NonNullable<ReturnType<typeof chargeKey>>;
+    task?: QuoteTask;
+}
+
+/** Lo que sigue con ella, lo más importante primero. Vacío: no hay nada por hacer y solo se mira. */
+export function quickActions(q: QuoteRow): QuickAction[] {
+    if (q.state === 'draft') return [{ key: 'continue' }];
+    if (q.state === 'expired') return q.can.renew ? [{ key: 'renew', task: 'renovar' }] : [];
+    const charge = chargeKey(q);
+    return [...(q.can.remind ? [{ key: 'remind', task: 'recordar' } as const] : []), ...(charge !== null ? [{ key: charge, task: 'cobrar' } as const] : [])];
+}
+
+export interface StateLine {
+    /** La clave, dentro de `quoteStrip.now`. */
+    key: string;
+    /** Cuándo pasó: se dice «hace 10 minutos». */
+    ago?: string;
+    /** Hasta qué día vale. */
+    day?: string;
+    count?: number;
+}
+
+/** Qué pasa hoy con ella, en una frase: lo último que importa y no toda su historia. */
+export function stateLine(q: QuoteRow): StateLine {
+    if (q.state === 'draft') return q.missing > 0 ? { key: 'draftMissing', count: q.missing } : { key: 'draft', ago: q.updated_at ?? undefined };
+    if (q.state === 'accepted') {
+        if (q.money?.processing) return { key: 'processing' };
+        if (q.money !== null && q.money.kind === null && Number(q.money.paid) > 0) return { key: 'paid', ago: q.money.paid_at ?? undefined };
+        if (q.money !== null && Number(q.money.paid) > 0) return { key: 'partlyPaid' };
+        return { key: 'accepted', ago: q.accepted_at ?? undefined };
+    }
+    if (q.state === 'viewed') return { key: 'viewed', ago: q.viewed_at ?? undefined };
+    if (q.state === 'sent') return { key: 'sent', ago: q.sent_at ?? undefined };
+    if (q.state === 'declined') return { key: 'declined', ago: q.decline?.at ?? undefined };
+    if (q.state === 'expired') return { key: 'expired', day: q.valid_until ?? undefined };
+    return { key: 'cancelled' };
+}

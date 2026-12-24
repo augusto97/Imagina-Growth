@@ -12,20 +12,37 @@ import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
  * Una opción no lleva botones adentro. `stay`: se eligen varias y la lista sigue abierta. `inline`: la lista va en la página, debajo del
  * campo, y no encima de lo demás: sigue a la vista al salir de él («Listo» cierra el teclado del celular). `ready`: si hay algo que
  * mostrar (sin nada, Escape no tiene qué cerrar). Si el campo necesita su propio `onKeyDown`, que llame a `list.field.onKeyDown(e)`.
+ * `free` (0.92.0): también vale lo que se escriba aunque no esté en la lista. No se abre con solo llegar al campo, ninguna opción queda
+ * resaltada hasta usar las flechas y Enter sin elegir es del campo (`close` la cierra).
  */
-export function useSuggestions({ count, onPick, stay = false, inline = false, ready = true }: { count: number; onPick: (index: number) => void; stay?: boolean; inline?: boolean; ready?: boolean }) {
+export function useSuggestions({
+    count,
+    onPick,
+    stay = false,
+    inline = false,
+    ready = true,
+    free = false,
+}: {
+    count: number;
+    onPick: (index: number) => void;
+    stay?: boolean;
+    inline?: boolean;
+    ready?: boolean;
+    free?: boolean;
+}) {
     const id = useId();
+    const first = free ? -1 : 0;
     const [wanted, setOpen] = useState(false);
-    const [at, setAt] = useState(0);
+    const [at, setAt] = useState(first);
     const open = wanted && ready;
     const active = open && count > 0 ? Math.min(at, count - 1) : -1;
 
     const show = () => {
         setOpen(true);
-        setAt(0);
+        setAt(first);
     };
     const pick = (index: number) => {
-        setAt(0);
+        setAt(first);
         if (!stay) setOpen(false);
         onPick(index);
     };
@@ -33,14 +50,15 @@ export function useSuggestions({ count, onPick, stay = false, inline = false, re
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
             if (!open) {
-                show();
+                setOpen(true);
+                setAt(0);
                 return;
             }
-            const next = Math.max(0, Math.min(count - 1, active + (e.key === 'ArrowDown' ? 1 : -1)));
+            const next = Math.max(first, Math.min(count - 1, active + (e.key === 'ArrowDown' ? 1 : -1)));
             setAt(next);
             const row = document.getElementById(`${id}-${next}`);
             if (typeof row?.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
-        } else if (e.key === 'Enter' && open) {
+        } else if (e.key === 'Enter' && open && (!free || active >= 0)) {
             e.preventDefault();
             if (active >= 0) pick(active);
         } else if (e.key === 'Escape' && open) {
@@ -51,6 +69,9 @@ export function useSuggestions({ count, onPick, stay = false, inline = false, re
 
     return {
         open,
+        /** Cuál está resaltada; -1 si ninguna. */
+        active,
+        close: () => setOpen(false),
         field: {
             role: 'combobox' as const,
             'aria-expanded': open,
@@ -60,8 +81,8 @@ export function useSuggestions({ count, onPick, stay = false, inline = false, re
             autoComplete: 'off',
             // Con la lista abierta, Escape es para ella: el marco de los diálogos lo mira.
             'data-igr-list': open ? 'open' : undefined,
-            onFocus: show,
-            onClick: () => setOpen(true),
+            onFocus: free ? undefined : show,
+            onClick: () => (free ? undefined : setOpen(true)),
             onInput: show,
             onBlur: () => {
                 if (!inline) setOpen(false);

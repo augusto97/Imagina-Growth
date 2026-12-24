@@ -513,6 +513,7 @@
             "booking": "Nueva cita",
             "chat": "Nuevo chat",
             "charge": "Cobrar",
+            "quote": "Nueva cotización",
             "campaign": "Nueva campaña"
         },
         "newKeywords": {
@@ -520,6 +521,7 @@
             "booking": "nuevo agendar reservar crear reserva turno",
             "chat": "nueva conversación escribir mensaje whatsapp crear",
             "charge": "nuevo nueva cobro crear enlace de pago link pagar anticipo",
+            "quote": "cotizar nuevo crear presupuesto propuesta precio",
             "campaign": "nuevo crear envío promoción mensaje masivo difusión"
         },
         "actions": "Acciones",

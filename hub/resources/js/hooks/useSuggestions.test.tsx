@@ -18,17 +18,26 @@ import { useSuggestions } from './useSuggestions';
 
 const cities = ['Bogotá', 'Bucaramanga', 'Buga'];
 
-function City({ onPick, ready }: { onPick: (city: string) => void; ready?: boolean }) {
+function City({ onPick, ready, free, onEnter }: { onPick: (city: string) => void; ready?: boolean; free?: boolean; onEnter?: () => void }) {
     const [q, setQ] = useState('');
     const found = cities.filter((c) => c.toLowerCase().startsWith(q.toLowerCase()));
     const pick = (i: number) => {
         const city = found[i];
         if (city !== undefined) onPick(city);
     };
-    const list = useSuggestions({ count: found.length, onPick: pick, ready });
+    const list = useSuggestions({ count: found.length, onPick: pick, ready, free });
     return (
         <>
-            <input aria-label="Ciudad" value={q} onChange={(e) => setQ(e.target.value)} {...list.field} />
+            <input
+                aria-label="Ciudad"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                {...list.field}
+                onKeyDown={(e) => {
+                    list.field.onKeyDown(e);
+                    if (e.key === 'Enter' && !e.defaultPrevented) onEnter?.();
+                }}
+            />
             {list.open ? (
                 <ul {...list.list} aria-label="Ciudades">
                     {found.map((c, i) => (
@@ -131,6 +140,32 @@ describe('useSuggestions', () => {
         await user.click(screen.getByRole('option', { name: 'Buga' }));
         expect(pick).toHaveBeenCalledWith('Buga');
         expect(field()).toHaveFocus();
+    });
+});
+
+describe('un campo donde también vale lo que se escriba (`free`)', () => {
+    it('no se abre al llegar ni resalta nada: Enter es del campo hasta que se usan las flechas', async () => {
+        const user = userEvent.setup();
+        const pick = vi.fn();
+        const enter = vi.fn();
+        render(<City free onPick={pick} onEnter={enter} />);
+        await user.tab();
+        expect(field()).toHaveAttribute('aria-expanded', 'false');
+        await user.keyboard('bu');
+        expect(screen.getAllByRole('option')).toHaveLength(2);
+        expect(spoken()).toBeNull();
+        await user.keyboard('{Enter}');
+        expect(enter).toHaveBeenCalledTimes(1);
+        expect(pick).not.toHaveBeenCalled();
+        await user.keyboard('{ArrowDown}');
+        expect(spoken()).toBe('Bucaramanga');
+        // Hacia arriba vuelve al campo: otra vez no hay ninguna resaltada.
+        await user.keyboard('{ArrowUp}');
+        expect(spoken()).toBeNull();
+        await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+        expect(pick).toHaveBeenCalledWith('Buga');
+        expect(enter).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     });
 });
 
