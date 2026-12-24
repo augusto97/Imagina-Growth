@@ -1,5 +1,5 @@
 import { Bot, ClipboardList, Clock, CreditCard, FileText, FolderOpen, Lock, MessageSquareText, MoreHorizontal, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X } from 'lucide-react';
-import { type ClipboardEvent, type DragEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type ClipboardEvent, type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { useMe } from '@/api/queries';
@@ -21,7 +21,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
 import { afterBody, type AfterSend, readAfterSend, setAfterSend, usedAfterSend, withWaits } from './bulk/afterSend';
 import { AfterSendLine } from './bulk/AfterSendLine';
-import { actionOnly } from './bulk/steps';
+import { actionOnly, messageOnly } from './bulk/steps';
 import { LoadFailed } from './LoadFailed';
 import { QuoteBar, useComposerQuote } from './Bubble';
 import { startSendPerf, useComposerPremium } from './ChatPremium';
@@ -45,6 +45,9 @@ import { LaterDialog } from './Later';
 import { useLibrary, WithFiles } from './LibraryFiles';
 import { canScheduleDraft, type LaterWhen, type NotYet, notYetOf, refusalOf, templateScheduleBody, useLaterActions } from './later';
 import { useChatPrefs } from './prefs';
+import { CloseButton } from './outcomes/CloseButton';
+import { isGuest } from './mentions/guest';
+import { useNaming } from './mentions/useNaming';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { PendingPlace, useQuickReplyPicker } from './QuickReplies';
 import { QuickReplyMenu } from './QuickReplyMenu';
@@ -107,6 +110,8 @@ const ACTIONS = 'igr:shrink-0 igr:gap-1 igr:px-2 igr:text-caption igr:pointer-co
  *
  * 0.88.0: una respuesta rápida puede además etiquetar, pasar, posponer o cerrar el chat (`bulk/afterSend.ts`): se dice arriba de lo escrito,
  * va con lo último que sale y solo se hace si salió.
+ * 0.88.0: en una nota, «@» nombra a un compañero o a un equipo (`useNaming`); un nombre del equipo no le llega al cliente. A quien
+ * solo entra al chat porque lo nombraron no se le ofrece lo que es de quien lo lleva (`isGuest`).
  */
 export function Composer({
     c,
@@ -145,7 +150,7 @@ export function Composer({
     const [dialog, setDialog] = useState<Dialog>(null);
     // La acción del chat que está abierta (0.79.0): la abren el botón, `/` y ⌘K.
     const [action, setAction] = useState<OpenAction | null>(null);
-    useChatActionRequests(c.id, (key) => setAction({ key }));
+    useChatActionRequests(c.id, (key) => (isGuest(c) ? undefined : setAction({ key })));
     const [templateId, setTemplateId] = useState<string | null>(null);
     // «Enviar más tarde» (0.32.0, C7): el diálogo de la hora y, si a esa hora la ventana estará cerrada, la plantilla
     // que sale a la misma hora (`laterWhen`).
@@ -157,13 +162,46 @@ export function Composer({
     const [sendingFiles, setSendingFiles] = useState(false);
     const [dragging, setDragging] = useState(false);
     const textRef = useRef<HTMLTextAreaElement>(null);
+    const caret = useRef<number | null>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const sendingRef = useRef(false);
     // Las herramientas en una sola línea que se desliza de lado si no cabe (también con la rueda del mouse), 0.59.0.
     const { ref: toolsRef, end: toolsEnd } = useHorizontalScroll<HTMLDivElement>();
+    const guest = isGuest(c);
+    const instruction = note && forAi && agentOn && !guest;
+    /** Lo escrito pasa a ser una nota para el equipo, no para la IA. */
+    const teamNote = () => {
+        setForAi(false);
+        setNote(true);
+    };
+    // Nombrar a alguien del equipo (0.88.0): solo en una nota; al pasarla a «Responder» el nombre se quita.
+    const naming = useNaming(c, {
+        text,
+        note,
+        forAi: instruction,
+        getText: () => latestText.current,
+        setText: (value) => {
+            latestText.current = value;
+            setText(value);
+        },
+        setNote,
+        teamNote,
+        selection: () => (textRef.current ? { start: textRef.current.selectionStart, end: textRef.current.selectionEnd } : null),
+        focus: (cursor) => {
+            const el = textRef.current;
+            if (cursor !== undefined && el?.value === latestText.current) el.setSelectionRange(cursor, cursor);
+            else caret.current = cursor ?? null;
+            window.requestAnimationFrame(() => textRef.current?.focus());
+        },
+    });
+    // El cursor queda después del nombre en cuanto cambia el texto: un instante más tarde, otra letra ya caía en otro sitio.
+    useLayoutEffect(() => {
+        if (caret.current !== null) textRef.current?.setSelectionRange(caret.current, caret.current);
+        caret.current = null;
+    }, [text]);
     // «Responder a este mensaje» (0.27.0): la cita llega de la burbuja y sale con el siguiente texto o archivo.
     const quote = useComposerQuote(c.id, () => {
-        setNote(false);
+        naming.toReply();
         window.requestAnimationFrame(() => textRef.current?.focus());
     });
     // La sugerencia de la IA que se descartó (por su id): no vuelve a aparecer para ese mensaje.
@@ -185,7 +223,6 @@ export function Composer({
     const canAttach = !note && writes && mediaTypes.length > 0;
     // Lo que deja grabar el navegador (HTTPS, micrófono y MediaRecorder), una vez.
     const voiceBrowser = useMemo(() => browserVoice(), []);
-    const instruction = note && forAi && agentOn;
     const left = instruction ? instructionLeft(text) : INSTRUCTION_MAX;
     const submitLabel = instruction ? t('inbox.instructions.save') : note ? t('inbox.notes.add') : t('inbox.composer.send');
     // «La IA sigue» solo tiene sentido si la IA está respondiendo sola en este chat.
@@ -213,8 +250,10 @@ export function Composer({
     useEffect(() => {
         if (empty) setAfterSend(c.id, null);
     }, [c.id, empty]);
+    const saved = replies.data?.data;
+    const quickReplies = useMemo(() => (guest ? messageOnly(saved ?? []) : (saved ?? [])), [guest, saved]);
     // Las que no llevan mensaje sirven también cuando no se puede escribir.
-    const usableReplies = (replies.data?.data ?? []).filter((r) => canType || actionOnly(r));
+    const usableReplies = quickReplies.filter((r) => canType || actionOnly(r));
     // En cuántos mensajes sale lo que hay en la caja, con la ubicación de una respuesta rápida, que va aparte.
     const plan = useMemo(() => {
         if (note || !canType) return null;
@@ -227,11 +266,13 @@ export function Composer({
         id: `inbox-slash-${c.id}`,
         text,
         note,
-        replies: replies.data?.data ?? [],
-        onAction: (next) => {
-            setText('');
-            setAction(next);
-        },
+        replies: quickReplies,
+        onAction: guest
+            ? undefined
+            : (next) => {
+                  setText('');
+                  setAction(next);
+              },
         onReply: quick.pick,
     });
     // «@» (0.87.0): un archivo de la biblioteca queda adjunto; donde solo se puede escribir, su nombre y el enlace.
@@ -256,8 +297,8 @@ export function Composer({
         onDone: ({ file, voice: isVoice, then }) => {
             void files.add([file], isVoice).then((ready) => {
                 if (!ready) return;
-                if (then === 'send') void sendFiles();
-                else textRef.current?.focus();
+                if (then !== 'send') textRef.current?.focus();
+                else if (!holdsName('send', () => void sendFiles())) void sendFiles();
             });
         },
         onError: (key) => (key === 'limit' ? toast.info(t('inbox.voice.errors.limit')) : toast.error(t(`inbox.voice.errors.${key}`))),
@@ -388,19 +429,39 @@ export function Composer({
         if (then !== null) quick.tell(result.steps ?? null, true);
         return 'sent';
     };
+    /** Guarda la nota y dice a quién se le avisó. Si no se pudo, lo escrito se queda en la caja, como nota. */
+    const saveNote = (value: string) =>
+        actions.note.mutate(instruction ? { body: value, for_ai: true } : { body: value, ...naming.mentions(value) }, {
+            onSuccess: (r) => {
+                if (latestText.current.trim() === value) setText('');
+                if (instruction) toast.success(t('inbox.instructions.saved'));
+                else naming.tell(r);
+            },
+            onError: (e) => {
+                if (!instruction) teamNote();
+                toast.error(errorMessage(e, t));
+            },
+        });
+    /** Un nombre del equipo no le llega al cliente (0.88.0): antes de que salga algo escrito, se pregunta. true: se detuvo. */
+    const holdsName = (kind: 'send' | 'later', go: () => void) =>
+        naming.stops({
+            kind,
+            rest: files.files.length > 0 || quick.place !== null,
+            go: (clean) => {
+                latestText.current = clean;
+                setText(clean);
+                go();
+            },
+            asNote: () => saveNote(latestText.current.trim()),
+        });
     const submit = () => {
-        const value = text.trim();
+        const value = latestText.current.trim();
         if (note) {
             if (value === '' || left < 0) return;
-            actions.note.mutate(instruction ? { body: value, for_ai: true } : value, {
-                onSuccess: () => {
-                    setText('');
-                    toast.success(t(instruction ? 'inbox.instructions.saved' : 'inbox.notes.saved'));
-                },
-                onError: (e) => toast.error(errorMessage(e, t)),
-            });
+            saveNote(value);
             return;
         }
+        if (holdsName('send', submit)) return;
         if (files.files.length > 0) {
             void sendFiles();
             return;
@@ -458,11 +519,11 @@ export function Composer({
     const focusEditor = () => window.requestAnimationFrame(() => textRef.current?.focus());
     useComposerPremium(c, {
         reply: () => {
-            setNote(false);
+            naming.toReply();
             focusEditor();
         },
         note: () => {
-            setNote(true);
+            naming.toNote();
             focusEditor();
         },
         suggest: () => {
@@ -557,9 +618,9 @@ export function Composer({
             role="tablist"
             aria-label={t('inbox.composer.modeLabel')}
         >
-            <ModeTab active={!note} onClick={() => setNote(false)} icon={MessageSquareText} label={t('inbox.composer.reply')} />
-            <ModeTab active={note} onClick={() => setNote(true)} icon={StickyNote} label={t('inbox.composer.note')} tone="note" />
-            {note && agentOn ? (
+            <ModeTab active={!note} onClick={naming.toReply} icon={MessageSquareText} label={t('inbox.composer.reply')} />
+            <ModeTab active={note} onClick={naming.toNote} icon={StickyNote} label={t('inbox.composer.note')} tone="note" />
+            {note && agentOn && !guest ? (
                 <button
                     type="button"
                     aria-pressed={forAi}
@@ -587,6 +648,9 @@ export function Composer({
             ) : null}
         </div>
     );
+    // Cerrar al alcance del pulgar, solo en el celular (0.88.0). Con el texto partido en varios, ese sitio dice en cuántos sale; y en una
+    // nota, «Para la IA» lo necesita entero.
+    const closeButton = (plan?.split && !recording) || (note && agentOn) || guest ? null : <CloseButton c={c} className="igr:mt-1.5 igr:mr-1.5" />;
 
     if (mode === 'template' && !note) {
         const list = templates.data?.data ?? [];
@@ -594,6 +658,7 @@ export function Composer({
             <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-1.5 igr:pb-2.5 igr:md:px-4">
                 <div className="igr:-mx-1.5 igr:mb-1.5 igr:flex igr:items-end">
                     {tabs}
+                    {closeButton}
                     {/* 0.88.0: las respuestas rápidas que no llevan mensaje sirven igual. Aquí arriba, para no quitarle sitio al aviso. */}
                     {usableReplies.length > 0 ? <QuickReplyMenu replies={usableReplies} disabled={quick.loading} hint={t('inboxBulk.reply.closedHint')} className={cn(TOOL, 'igr:mr-3')} onPick={quick.pick} /> : null}
                 </div>
@@ -630,7 +695,7 @@ export function Composer({
                         )
                     ) : null}
                     {/* 0.79.0: aquí las acciones salen en gris y dicen qué hacer primero. */}
-                    <ChatActionsMenu c={c} className={ACTIONS} onPick={setAction} />
+                    {guest ? null : <ChatActionsMenu c={c} className={ACTIONS} onPick={setAction} />}
                 </div>
                 {templateDialog}
                 <ChatActionDialogs c={c} action={action} onChange={setAction} />
@@ -639,11 +704,14 @@ export function Composer({
     }
 
     const canSend =
-        canType && !busy && !recording && !files.uploading && !quick.loading && !library.loading && left >= 0 && !tooLong && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
+        canType && !busy && !recording && !files.uploading && !quick.loading && !library.loading && !naming.loading && left >= 0 && !tooLong && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
     const voiceBlock = voiceBlocked({ note, open: writes, mediaTypes, busy: busy || files.files.length > 0, browser: voiceBrowser });
     const firstFile = files.files[0];
     // «Enviar más tarde» programa un mensaje: con un archivo ya subido o solo el texto.
     const canSchedule = !tooLong && files.files.length <= 1 && !files.uploading && firstFile?.status !== 'failed' && canScheduleDraft({ note, canType, text, hasFile: firstFile !== undefined });
+    const scheduleIt = () => {
+        if (!holdsName('later', () => setLaterOpen(true))) setLaterOpen(true);
+    };
     // En el celular (0.84.0): lo menos usado va con su nombre en «Más», en vez de una fila de íconos que se desliza.
     const extras: { key: string; icon: typeof Send; label: string; disabled: boolean; run: () => void }[] = [
         ...(c.channel === 'whatsapp' ? [{ key: 'template', icon: FileText, label: t('inbox.composer.template'), disabled: false, run: () => pickTemplate(null) }] : []),
@@ -665,7 +733,6 @@ export function Composer({
               ]
             : []),
     ];
-    if (extras.length > 0 && canType) extras.push({ key: 'later', icon: Clock, label: t('inbox.later.schedule'), disabled: !canSchedule, run: () => setLaterOpen(true) });
 
     return (
         <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
@@ -752,11 +819,13 @@ export function Composer({
                 ) : null}
                 {slash.list}
                 {library.list}
+                {naming.list}
                 {/* En cuántos mensajes sale va al final de las pestañas (0.85.0): aparece sin mover la caja ni las herramientas. En un
                     celular angosto va en dos renglones, para no tapar «Nota interna». */}
                 <div className="igr:flex igr:items-center">
                     {tabs}
                     {recording ? null : <SendsIn plan={plan} id={planId} short={phone} className="igr:min-w-0 igr:flex-1 igr:pt-1.5 igr:pr-3 igr:text-right" />}
+                    {closeButton}
                 </div>
                 <SendsInStatus plan={recording ? null : plan} />
                 {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}
@@ -792,11 +861,12 @@ export function Composer({
                     aria-invalid={tooLong || undefined}
                     {...slash.field}
                     {...library.field}
+                    {...naming.field}
                     placeholder={
                         instruction
                             ? t('inbox.instructions.placeholder')
                             : note
-                              ? t('inbox.notes.placeholder')
+                              ? t(!naming.offered ? 'inbox.notes.placeholder' : phone ? 'named.placeholderShort' : 'named.placeholder')
                               : canType
                                 ? firstFile
                                     ? t(files.files.every((f) => f.kind === 'audio') ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
@@ -807,10 +877,11 @@ export function Composer({
                     onPaste={onPaste}
                     onChange={(e) => {
                         setText(e.target.value);
+                        naming.track(e.target);
                         if (!note) signalTyping(c.id);
                     }}
                     onKeyDown={(e) => {
-                        if (slash.onKey(e.key) || library.onKey(e.key)) {
+                        if (slash.onKey(e.key) || library.onKey(e.key) || naming.onKey(e.key)) {
                             e.preventDefault();
                         } else if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends)) {
                             e.preventDefault();
@@ -823,6 +894,7 @@ export function Composer({
                         }
                     }}
                 />
+                {recording ? null : naming.line}
                 {/* Siempre una sola línea (0.37.1 en el celular, 0.59.0 también en el escritorio): las herramientas son íconos
                     con su nombre en el tooltip y, si no caben, se deslizan de lado (con la rueda o arrastrando; el borde se
                     desvanece para que se note que hay más); las acciones («La IA sigue», el reloj, el micrófono y «Enviar»)
@@ -835,7 +907,8 @@ export function Composer({
                             toolsEnd && 'igr:pr-4 igr:[mask-image:linear-gradient(to_right,#000_calc(100%-1.25rem),transparent)]',
                         )}
                     >
-                        {note ? null : <ChatActionsMenu c={c} className={ACTIONS} onPick={setAction} />}
+                        {note || guest ? null : <ChatActionsMenu c={c} className={ACTIONS} onPick={setAction} />}
+                        {naming.button}
                         {/* En el celular los emojis están en el teclado. */}
                         <EmojiPicker disabled={!canType} onPick={addEmoji} onClose={focusEditor} className="igr:max-md:hidden" />
                         {!note ? (
@@ -888,7 +961,7 @@ export function Composer({
                                         <span className="igr:sr-only">{t('inbox.forms.button')}</span>
                                     </Button>
                                 ) : null}
-                                {charges ? (
+                                {charges && !guest ? (
                                     <Button size="sm" variant="ghost" className={DESKTOP_TOOL} disabled={!canType} onClick={() => setAction({ key: 'charge' })} title={t('payments.card.charge')}>
                                         <CreditCard aria-hidden />
                                         <span className="igr:sr-only">{t('payments.card.charge')}</span>
@@ -924,6 +997,12 @@ export function Composer({
                                                     {label}
                                                 </DropdownMenuItem>
                                             ))}
+                                            {canType ? (
+                                                <DropdownMenuItem disabled={!canSchedule} onSelect={scheduleIt}>
+                                                    <Clock aria-hidden />
+                                                    {t('inbox.later.schedule')}
+                                                </DropdownMenuItem>
+                                            ) : null}
                                         </DropdownMenuContent>
                                     </DropdownMenu>
                                 ) : null}
@@ -958,7 +1037,7 @@ export function Composer({
                                 variant="ghost"
                                 className={cn('igr:size-8 igr:pointer-coarse:size-10', extras.length > 0 && 'igr:max-md:hidden')}
                                 disabled={!canSchedule}
-                                onClick={() => setLaterOpen(true)}
+                                onClick={scheduleIt}
                                 aria-label={t('inbox.later.schedule')}
                                 title={t('inbox.later.schedule')}
                             >
@@ -982,6 +1061,7 @@ export function Composer({
                 </div>
             </div>
             {templateDialog}
+            {naming.dialog}
             {laterOpen ? (
                 <LaterDialog
                     c={c}

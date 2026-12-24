@@ -12,12 +12,13 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { useQuickReplies, useQuickReplyActions, useQuickReplyUse } from './api';
+import { useInboxSettings, useQuickReplies, useQuickReplyActions, useQuickReplyUse } from './api';
 import { afterSendOf, setAfterSend, useAfterSend, useReplySteps } from './bulk/afterSend';
 import { ReplySteps } from './bulk/ReplySteps';
 import { actionOnly, blankSteps, sameSteps, stepsBody, type StepsDraft, stepsDraft } from './bulk/steps';
 import { StepsEditor } from './bulk/StepsEditor';
 import { acceptFor, formatBytes, MAX_UPLOAD_BYTES, uploadKind } from './lib';
+import { isGuest } from './mentions/guest';
 import {
     blockedKey,
     canSaveReply,
@@ -49,6 +50,7 @@ export function QuickRepliesCard() {
     const { workspace } = useWorkspace();
     const replies = useQuickReplies(workspace.id);
     const actions = useQuickReplyActions(workspace.id);
+    const mustSayOutcome = useInboxSettings(workspace.id).data?.close?.mode === 'required';
     const list = replies.data?.data ?? [];
     const variables = replies.data?.meta?.variables ?? [...DEFAULT_VARIABLES];
     const maxBytes = replies.data?.meta?.max_bytes ?? MAX_UPLOAD_BYTES;
@@ -72,7 +74,7 @@ export function QuickRepliesCard() {
     const placeInvalid = placeOn && place.link.trim() !== '' && coords === null;
     const saving = actions.create.isPending || actions.update.isPending || actions.attach.isPending;
     const canSave =
-        canSaveReply(form, file !== null || current?.attachment != null, placeValue !== null, stepsBody(steps).length > 0) && !(placeOn && coords === null) && blankSteps(steps).length === 0;
+        canSaveReply(form, file !== null || current?.attachment != null, placeValue !== null, stepsBody(steps).length > 0) && !(placeOn && coords === null) && blankSteps(steps, mustSayOutcome).length === 0;
 
     const reset = () => {
         setOpen(false);
@@ -393,7 +395,7 @@ export function useQuickReplyPicker(
     const [place, setPlace] = useState<{ chat: string; place: QuickReplyPlace } | null>(null);
     /** Otra respuesta que no hace nada con el chat no quita lo de la primera: su texto sigue en la caja. */
     const follow = (reply: QuickReply, does = reply.does) => {
-        const next = afterSendOf(reply, does);
+        const next = isGuest(c) ? null : afterSendOf(reply, does);
         if (next !== null) setAfterSend(c.id, next);
     };
 

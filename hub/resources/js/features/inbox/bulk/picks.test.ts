@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationSummary } from '../types';
-import { chosenRows, hiddenPicks, isFull, MAX_PICKS, NO_PICKS, pickRows, type Picks, picksBody, pickThrough, togglePick } from './picks';
+import { canPickMore, chosenRows, hiddenPicks, isFull, MAX_PICKS, NO_PICKS, pickRows, type Picks, picksBody, pickThrough, togglePick } from './picks';
 
 const row = (id: string, owner: string | null = null) => ({ id, assignee: owner === null ? null : { id: owner, name: owner }, labels: [] }) as unknown as ConversationSummary;
 const many = (n: number) => Array.from({ length: n }, (_, i) => row(`c${i}`));
@@ -53,5 +53,15 @@ describe('los chats elegidos', () => {
         expect(hiddenPicks(picks, now)).toBe(1);
         // «Elegir todos» no cambia cómo se vio el que ya estaba.
         expect(picksBody(pickRows(picks, now)).seen.a).toBeNull();
+    });
+
+    it('el que lleva otra persona, donde solo la nombraron, no se elige de ninguna forma', () => {
+        const named = { ...row('b', 'usr_laura'), mention: { note: 'cnn_1', by: 'Laura', at: '2026-12-24T15:00:00Z', seen: true, guest: true, until: '2027-01-23T15:00:00Z' } } as ConversationSummary;
+        const rows = [row('a'), named, row('c')];
+        expect(ids(togglePick(NO_PICKS, named))).toEqual([]);
+        expect(ids(pickThrough(togglePick(NO_PICKS, row('a')), rows, 'c'))).toEqual(['a', 'c']);
+        expect(ids(pickRows(NO_PICKS, rows))).toEqual(['a', 'c']);
+        expect(canPickMore(pickRows(NO_PICKS, rows), rows)).toBe(false);
+        expect(canPickMore(togglePick(NO_PICKS, row('a')), rows)).toBe(true);
     });
 });

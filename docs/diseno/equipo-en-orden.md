@@ -41,19 +41,20 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 2. **Un solo aviso:** a quien le asignan 20 chats le llega «Te asignaron 20 chats», no veinte. Con uno solo, el aviso de siempre. Si van a un equipo donde nadie puede recibirlos, uno a cada miembro: «20 chats esperan en
    Ventas».
 3. **Cerrar varios no manda la encuesta** «¿Cómo te atendimos?» y lo dice antes: quien limpia la bandeja no quiere escribirle a 50 clientes. Tampoco le salen las caras a quien vuelve al chat de la web
-   (el evento de cierre lleva `survey: false`).
+   (el evento de cierre lleva `survey: false`). **«¿Cómo terminó?» se pregunta una sola vez**, en la misma ventana que confirma, y vale para todos. No viene nada marcado: la propuesta de la app es de un chat, no
+   de veinte. Si es obligatorio, sin elegir no se cierran, salvo que ninguno de los elegidos cuente (familia, equipo, proveedores).
 4. **Se queda como está**, con su motivo, el chat cerrado, el que espera que aprueben una respuesta de la IA y el que tomó otra persona mientras se elegía. Etiquetar y marcar como leído sí valen para los dos primeros: no
    cambian quién atiende ni le quitan el chat a nadie.
 5. **«Deshacer»** devuelve cada chat a como estaba, menos los que **otra persona** ya cambió; dice cuántos no se pudieron. Que el cliente escriba no lo impide. A quien había recibido los chats se le avisa que ya no los
    tiene.
 6. **Posponer** usa «Recuérdame»: en 1 hora, esta tarde (a las 3, o a las 5 si ya pasaron las 2; desde las 4 no se ofrece), mañana, el lunes u otra hora. El chat queda «En espera» y vuelve solo a esa hora o si el cliente escribe
    antes, a nombre de quien lo tiene; sin dueño, el aviso es para quien lo pospuso. Si vuelven varios juntos, un solo aviso. Hay una hora por chat: posponerlo otra vez la cambia. La fila y el chat dicen cuándo
-   vuelve, con «Abrirlo ya». Si alguien ya lo reabrió o lo cerró, a esa hora no pasa nada, y si después lo ponen «En espera» a mano, queda sin hora. Mientras tanto no cuenta como respuesta tarde.
+   vuelve, con «Abrirlo ya». También se pospone uno solo, con el chat abierto: en el menú de su estado, debajo de «En espera», y en «Más» en el celular. Si alguien ya lo reabrió o lo cerró, a esa hora no pasa nada, y si después lo ponen «En espera» a mano, queda sin hora. Mientras tanto no cuenta como respuesta tarde.
 7. **Dos toques no lo hacen dos veces**, tampoco si se va la señal y se repite: el hub responde lo que ya hizo.
 
 ### 2.3 Respuestas rápidas con pasos
 
-- En «Respuestas rápidas», bajo el texto, **«Y además»**: poner o quitar etiquetas (hasta 5 de cada una), pasar el chat a una persona o a un equipo, posponerlo o cerrarlo y cambiar la etapa del embudo (a una abierta: ganar o
+- En «Respuestas rápidas», bajo el texto, **«Y además»**: poner o quitar etiquetas (hasta 5 de cada una), pasar el chat a una persona o a un equipo, posponerlo o cerrarlo (con el resultado que diga la respuesta; si es obligatorio, no se guarda sin él) y cambiar la etapa del embudo (a una abierta: ganar o
   perder pide el valor o el motivo, y eso se hace en el lead). El texto puede ir vacío: entonces es solo una acción.
 - **Con «/» en un chat:** con texto, el texto va al editor (como hoy, para revisarlo) y arriba dice lo que pasará al enviar: «Al enviar: etiqueta Demorado · pasa a Logística», con una ✕
   para que esta vez no. Los pasos corren **después** de que el mensaje sale y en la misma petición: si no salió, no se hace nada más y se dice. Sin texto, corren de
@@ -89,6 +90,32 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - Tabla **`conversation_mentions`** (`cmt_`: chat, nota, a quién, quién, `seen_at`). `InboxQuery::visible`, `InboxAlerts::canSee`, `CallRinging` y la búsqueda usan **la misma** regla
   (`Support\ChatAccess`), sin consulta por fila. Quien sale del equipo pierde el acceso.
 
+**Cómo quedó** (lo que el diseño no decía):
+
+- **Una regla con dos preguntas.** `ChatAccess::own`: los chats que la persona **lleva** (todos, los suyos o los de la cola de su equipo). `ChatAccess::scope`: los que puede **abrir**, que son esos y donde la
+  nombraron. `InboxQuery::visible` y `InboxAccess::find` siguen siendo «los que lleva»: así un endpoint o un tablero nuevo queda cerrado a quien solo nombraron mientras nadie decida lo contrario, y
+  cambiar el chat (asignar, tomar, cerrar, etiquetar, renombrar, bloquear, cobrar, llamar, la IA) responde 403 con lo que sí puede hacer. Leer, dejar notas y responder (también programar un
+  mensaje, adjuntar, usar una respuesta rápida, aprobar o contestarle a la IA) pasan por `InboxAccess::open`. No puede tomar el chat ni si no tiene dueño: le abriría el perfil entero; se lo asignan.
+- **Al lado del chat ve lo justo para responder** (`NamedPanel`): nombre, teléfono, ciudad, sus últimos pedidos y el carrito. Ni el perfil, ni grupos, ni lead, ni lo que la IA recuerda, ni cobros. El
+  asistente de la app tampoco le cuenta de esa persona. En el chat y en la lista no le llegan ni la nota de calidad (habla del trabajo de quien lo lleva) ni el enlace al otro chat de la persona.
+- **En el chat se le dice y no se le ofrece lo que no puede.** Una barra: quién lo nombró, quién lo lleva (o en qué cola está), «Ver la nota» y, en la ayuda, hasta cuándo puede abrirlo. No salen los botones,
+  los atajos ni las acciones de ⌘K de quien lleva el chat (`mentions/guest.ts` del panel); lo que hace la IA se lo dice, sin sus botones. De lo programado maneja lo suyo, y puede quitar un recordatorio que
+  él mismo pidió. En la lista ese chat no se elige junto con otros, y de una respuesta rápida solo se ofrece y sale el mensaje: lo de «Y además» le toca a quien lo lleva.
+- **Lo que está por atender es de quien lleva el chat.** Un chat donde solo lo nombraron sale en «Todas», al buscar y en «Te nombraron», pero no suma en sus «No leídos» ni en «Esperan respuesta», y un
+  mensaje nuevo del cliente no le suena. Tampoco lo deja leído al abrirlo, ni si no tiene dueño: sigue «sin leer» para quienes lo pueden tomar. Una llamada del cliente sí le puede sonar si está
+  disponible, después de quien lo atiende.
+- **El nombre es texto, no un código.** La nota guarda «@Laura Gómez» tal cual; el hub lee a quién nombra (`NoteMentions`: el nombre completo o sus primeras palabras, con o sin tildes) y guarda aparte lo
+  escrito, para resaltarlo aunque después cambie de nombre o se vaya. Si hay dos iguales vale la que se eligió en la lista; escrita a mano no se adivina y se le dice a quien la escribió. El usuario de una
+  red («@laura.gomez», «@laura_gomez») no nombra a nadie. En una instrucción para la IA («Para la IA») no se nombra: el nombre se guarda sin la «@» y no avisa.
+- **Escribiste un nombre en un mensaje para el cliente:** al pasar una nota a «Responder» los nombres del equipo se quitan y se dice, con «Volver a la nota». Si lo escribes ahí, debajo del texto dice «Esto le
+  llega al cliente. ¿Era para tu equipo?», con «Pasarlo a nota». Si aun así queda uno al enviar, al programar o en el pie de un archivo, la app pregunta antes, con «Dejarlo como nota» a un toque. Un
+  mensaje ya programado no se guarda con el nombre.
+- **El aviso lleva a la nota:** el chat se abre en ella y la resalta unos segundos; si es vieja, trae lo anterior; si ya no está, lo dice. Si lo nombran con el chat abierto, no lo mueve de donde está.
+- **«Te nombraron» sale si hay alguno vigente**, también para quien ve todos los chats, con los abiertos y los cerrados. En el computador es una ficha encima de la lista mientras falte alguno por ver, y
+  siempre está en «Más»; en el celular, entre las vistas de la lista, con un punto en el botón. La fila dice «Ana te nombró» hasta que lo abre, y siempre si el chat lo lleva otra persona: así se sabe por
+  qué está en su lista. «Lo vio» es tener el chat a la vista, no que la app lo haya traído por adelantado.
+- Quien sale del equipo o deja de atender pierde sus nombramientos en ese momento (se vencen, no se borran) y no los recupera si vuelve. Al borrar los datos del cliente se van con sus notas.
+
 ## 4. Cerrar con un resultado
 
 - **Al cerrar** se pregunta «¿Cómo terminó?», con los resultados a un toque y uno marcado: el que la app propone. Con el teclado, `E` y `Enter`. «Cerrar sin resultado» siempre está,
@@ -103,6 +130,28 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - **Para qué sirve:** en Métricas, «Cómo terminaron los chats» (cuántos y qué parte, por persona, canal y periodo, y en la descarga); el filtro en la lista; la condición de grupos «Cómo
   terminó su último chat» (los de «Muy caro» para una oferta); y la historia del chat: «Laura lo cerró: Cotizado».
 - `conversations.outcome`, `outcome_at`, `outcome_by`; el evento `status` lleva `outcome`. `UpdateConversation::status` sigue siendo la única puerta. «Deshacer» devuelve los dos.
+
+**Cómo quedó** (lo que el diseño no decía):
+
+- **Dónde se pregunta.** En el computador, en el menú del estado: con `E` o desde ⌘K se abre ya con la pregunta; con un clic, los resultados van debajo de «Abierta» y «En espera». En el celular, «Cerrar» va al final de las
+  pestañas del editor y los resultados salen en una hoja desde abajo; desde la lista, igual. Son dos toques en los dos.
+- **Un `Enter` antes de tiempo no elige por nadie:** si la propuesta no ha llegado, se cumple cuando llega; si nada la dice, cierra sin resultado. En *Obligatorio*, sin propuesta no queda ninguno marcado.
+- **Qué cuenta como un cierre.** El resultado es el del **último** cierre del chat, así que cada chat cuenta una vez. Bloquear, deshacer un «Reabrir» y los chats con familia, amigos, equipo o proveedores ni
+  preguntan ni cuentan. Al reabrirse, el chat conserva el resultado que tenía hasta que se vuelve a cerrar. Los que se cerraron antes de la 0.88.0 no salen en las cifras: nadie dijo cómo terminaron; si a uno se le
+  pone resultado, cuenta el día en que se cerró.
+- **Un chat ya cerrado no cambia porque lo cierren otra vez** (dos personas a la vez, o varios chats de una vez): se queda con el resultado del primero. Para corregirlo hay una puerta aparte
+  (`UpdateConversation::outcome`), que no lo reabre, conserva quién y cuándo lo cerró y deja su línea en la historia.
+- **La propuesta mira lo de esta vez:** desde que se cerró por última vez, y hasta 30 días atrás. Un pago cuenta solo si salió **de este chat** (un enlace que se mandó aquí, un pedido que se le atribuye, el carrito
+  que armó la IA o un comprobante que alguien confirmó aquí); lo que la persona compró por su lado en la página no. Un cobro anulado o devuelto no es una cotización.
+- **Abrir el menú nunca llama a la IA:** responde lo que dicen los datos y si vale la pena preguntarle. La pregunta va en otra petición que nadie espera, y se hace una vez por último mensaje y por lista.
+- **Con la IA y la inactividad, lo que pagó manda:** si el cliente pagó desde el chat queda «Vendido» aunque la IA eligiera otra cosa o el chat se cerrara por quedarse quieto. Los dos dejan resultado también con
+  «Cerrar sin preguntar»: ahí no se le pregunta a nadie, y las cifras quedan completas.
+- **La clave de un resultado no cambia** aunque el negocio le cambie el nombre: de ella cuelgan las cifras, la propuesta y los grupos. La historia del chat guarda además el nombre que tenía ese día.
+  Un resultado propio que nadie usó se borra; uno de fábrica o ya usado se archiva, y volver a escribir su nombre lo trae de vuelta con sus cifras.
+- **Las cifras y la lista salen de la misma consulta** (`Outcomes\ClosedChats`): al tocar un número se abre la lista con esos mismos chats, por resultado, quién cerró, canal y días. Quien solo ve sus chats ve las cifras
+  de los que lleva. Si el periodo empieza antes del primer cierre que cuenta, se dice desde qué día se cuenta.
+- **El filtro «Cómo terminó»** ofrece solo los resultados que ya tiene algún chat (más «Sin resultado» si lo hay). Al elegir uno, la lista pasa de «Abiertas» a «Todas», y vuelve sola al quitarlo.
+- **La API pública y el aviso `chat.closed`** llevan `outcome` (la clave) y `outcome_name` (`docs/api-publica.md`).
 
 ## 5. «Ahora»
 
@@ -128,7 +177,8 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - **Pasar los chats de alguien:** los abiertos o solo los que esperan, a una persona (aunque pase de su tope: se dice con cuántos queda) o entre quienes están disponibles y tienen cupo. Los que dejó en
   espera siguen a su nombre. La primera tanda (50) sale en la misma petición, así lo de todos los días se ve al instante; las demás, en la cola. Cada tanda se hace completa o no se hace. A quien los
   recibe y a quien los tenía les llega un solo aviso. **Deshacer** dura 10 minutos y lo ven todos los que ven «Ahora»: vuelven los que nadie ha tocado, y se dice cuántos fueron. El resultado también
-  sale como aviso con «Deshacer», por si quien lo hizo ya cambió de pantalla. «Repartir» viene elegido si alguien tiene cupo; si no, hay que elegir a quién: nunca se pasan sin querer.
+  sale como aviso con «Deshacer», por si quien lo hizo ya cambió de pantalla. «Repartir» viene elegido si alguien tiene cupo; si no, hay que elegir a quién: nunca se pasan sin querer. Si son
+  solo algunos, **«Elegir cuáles en la lista»** abre la lista con los suyos.
 - Se actualiza sola (los avisos en vivo de la bandeja, y cada 30 segundos con la pestaña a la vista; oculta no pide nada). Como el hub recuerda los números 5 segundos, cada aviso en vivo los pide
   enseguida y otra vez al pasar ese rato. Los tiempos se cuentan con el reloj del hub, no con el del aparato.
 - **«Avísame»:** cada quien puede pedir un aviso cuando haya *tantos* clientes esperando más de *tantos* minutos (5 y 15), en el horario de atención y como mucho uno por hora. Apagado

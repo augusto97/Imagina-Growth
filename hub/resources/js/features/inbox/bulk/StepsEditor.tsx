@@ -6,8 +6,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Select } from '@/components/ui/input';
 import { useLeadSettings } from '@/features/leads/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { useInboxAgents } from '../api';
+import { useInboxAgents, useInboxSettings } from '../api';
 import { LATER_PRESETS, type LaterPresetKey } from '../later';
+import { outcomeOf } from '../outcomes/outcomes';
 import { useInboxTeams } from '../routing';
 import type { QuickReply } from '../types';
 import { LabelBox, useLabelName } from './LabelBox';
@@ -38,7 +39,7 @@ export function StepsEditor({ value, onChange, saved }: { value: StepsDraft; onC
         if (key === 'add' || key === 'remove') return <LabelsStep id={field(key)} title={title} value={value[key] ?? []} openNow={added === key} onChange={(labels) => set({ [key]: labels })} />;
         if (key === 'assign') return <AssignStep id={field(key)} value={value.assign ?? ''} onChange={(assign) => set({ assign })} />;
         if (key === 'stage') return <StageStep id={field(key)} value={value.stage ?? ''} onChange={(stage) => set({ stage })} />;
-        if (key === 'close') return null;
+        if (key === 'close') return <CloseStep id={field(key)} value={value.close ?? ''} onChange={(close) => set({ close })} />;
         return (
             <Select id={field(key)} value={value.snooze} onChange={(e) => set({ snooze: e.target.value as LaterPresetKey })}>
                 {LATER_PRESETS.map((preset) => (
@@ -70,7 +71,7 @@ export function StepsEditor({ value, onChange, saved }: { value: StepsDraft; onC
                                 <div className="igr:min-w-0 igr:flex-1 igr:sm:grid igr:sm:grid-cols-[11rem_minmax(0,1fr)] igr:sm:gap-x-2">
                                     <div className="igr:flex igr:min-h-9 igr:items-center igr:gap-2 igr:text-support">
                                         <Icon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                                        {key === 'close' || key === 'add' || key === 'remove' ? <span>{name}</span> : <label htmlFor={field(key)}>{name}</label>}
+                                        {key === 'add' || key === 'remove' ? <span>{name}</span> : <label htmlFor={field(key)}>{name}</label>}
                                     </div>
                                     <div className="igr:min-w-0">
                                         {control(key)}
@@ -208,6 +209,24 @@ function AssignStep({ id, value, onChange }: { id: string; value: string; onChan
                     </option>
                 ))}
             </optgroup>
+        </Select>
+    );
+}
+
+/** Cómo termina el chat que se cierra: los del negocio, o sin decirlo si no lo pide. El guardado que ya no se ofrece se sigue viendo. */
+function CloseStep({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const close = useInboxSettings(workspace.id).data?.close;
+    const saved = close?.outcomes.some((o) => o.key === value) ? null : outcomeOf(close, value);
+    return (
+        <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+            <option value="">{t(close?.mode === 'required' ? 'inboxBulk.steps.pickOutcome' : 'inboxBulk.steps.noOutcome')}</option>
+            {[...(close?.outcomes ?? []), ...(saved ? [saved] : [])].map((o) => (
+                <option key={o.key} value={o.key}>
+                    {o.name}
+                </option>
+            ))}
         </Select>
     );
 }

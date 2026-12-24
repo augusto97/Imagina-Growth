@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Http;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Inbox\Push\PushMessage;
 use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Support\AutoReply;
@@ -58,6 +59,8 @@ final class InboxSettingsController
             'service' => $this->serviceData(),
             // Si el cliente ve que leyeron su mensaje (0.80.0, `ReadReceipts`).
             'read_receipts' => ReadReceipts::on($ws),
+            // «¿Cómo terminó?» (0.88.0): si se pregunta al cerrar y la lista, para que abra al instante (`Outcomes\CloseOutcomes`).
+            'close' => CloseOutcomes::options($ws),
         ]);
     }
 

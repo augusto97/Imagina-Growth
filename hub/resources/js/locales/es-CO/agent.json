@@ -2832,6 +2832,8 @@
                 "noteNoText": "Dejó una nota para el equipo",
                 "close": "Cerraría el chat: {{reason}}",
                 "closeNoReason": "Cerraría el chat",
+                "closeAs": "Cerraría el chat como «{{result}}»: {{reason}}",
+                "closeAsNoReason": "Cerraría el chat como «{{result}}»",
                 "closeSkipped": "No cerraría el chat: {{why}}",
                 "skipped": {
                     "not_replied": "la respuesta no salió o pasó el chat a tu equipo",

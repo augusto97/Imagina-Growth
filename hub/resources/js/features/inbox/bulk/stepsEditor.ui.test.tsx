@@ -28,7 +28,12 @@ const only: QuickReply = {
     steps: [{ type: 'assign', team: 'itm_1' }], does: [{ type: 'assign', text: 'pasa a Logística', problem: null }],
 };
 
+const SOLD = { key: 'sold', name: 'Vendido', color: 'green' };
+const RESOLVED = { key: 'resolved', name: 'Resuelto', color: 'teal' };
+const EXPENSIVE = { key: 'expensive', name: 'Muy caro', color: 'orange' };
+
 let replies: QuickReply[] = [];
+let asks: 'ask' | 'skip' | 'required' = 'ask';
 
 function mount(modules?: string[]) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -57,12 +62,14 @@ const save = () => screen.getByRole<HTMLButtonElement>('button', { name: /Guarda
 beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
     replies = [];
+    asks = 'ask';
     Element.prototype.scrollIntoView = vi.fn();
     vi.spyOn(api, 'get').mockImplementation((path: string) => {
         if (path.endsWith('/inbox/quick-replies')) return Promise.resolve({ data: replies, meta: { variables: ['contacto.nombre'], max_bytes: 1024 } });
         if (path.endsWith('/inbox/agents')) return Promise.resolve({ data: [person('usr_2', 'Laura Restrepo'), person('usr_3', 'Mateo Cano')] });
         if (path.endsWith('/inbox/teams')) return Promise.resolve({ data: [{ id: 'itm_1', name: 'Logística', method: 'round_robin', mine: false, waiting: 0, members: [] }], max: 10 });
         if (path.endsWith('/inbox/labels')) return Promise.resolve({ data: ['Demorado', 'VIP'] });
+        if (path.endsWith('/inbox/settings')) return Promise.resolve({ close: { mode: asks, outcomes: [SOLD, RESOLVED], archived: [EXPENSIVE] } });
         if (path.endsWith('/leads/settings')) {
             const stages = [{ key: 'new', label: 'Nuevo', kind: 'open' }, { key: 'offer', label: 'Cotización enviada', kind: 'open' }, { key: 'won', label: 'Ganado', kind: 'won' }, { key: 'lost', label: 'Perdido', kind: 'lost' }];
             return Promise.resolve({ pipelines: [{ id: 'lpl_1', name: 'Pacientes', is_default: true, stages }] });
@@ -106,9 +113,9 @@ describe('«Y además» en Respuestas rápidas', () => {
         await user.selectOptions(who, 'Logística');
 
         await addStep(user, 'Cerrar el chat');
-        expect(screen.getByText('Cerrar el chat')).toBeInTheDocument();
+        expect(screen.getByRole('combobox', { name: 'Cerrar el chat' })).toBeInTheDocument();
         await addStep(user, 'Posponer el chat'); // uno u otro
-        expect(screen.queryByText('Cerrar el chat')).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Cerrar el chat' })).toBeNull();
         await user.selectOptions(screen.getByRole('combobox', { name: 'Posponer el chat' }), 'El lunes a las 9');
 
         await user.click(save());
@@ -173,5 +180,45 @@ describe('«Y además» en Respuestas rápidas', () => {
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
         const form = post.mock.calls[0]?.[1] as FormData;
         expect(JSON.parse(form.get('steps') as string)).toEqual([{ type: 'close' }]);
+    });
+
+    it('cerrar puede decir cómo terminó; si el negocio lo pide, no se guarda sin elegirlo', async () => {
+        const post = vi.spyOn(api, 'post').mockResolvedValue(only);
+        const user = mount();
+        await press(user, 'Agregar respuesta');
+        fireEvent.change(screen.getByLabelText('Atajo'), { target: { value: 'gracias' } });
+        fireEvent.change(screen.getByLabelText('Texto'), { target: { value: 'Gracias por tu compra.' } });
+        await addStep(user, 'Cerrar el chat');
+        const ending = screen.getByRole('combobox', { name: 'Cerrar el chat' });
+        await waitFor(() => expect(within(ending).getAllByRole('option').map((o) => o.textContent)).toEqual(['Sin decir cómo terminó', 'Vendido', 'Resuelto']));
+        expect(save()).toBeEnabled();
+        await user.selectOptions(ending, 'Vendido');
+        await user.click(save());
+        await waitFor(() => expect(post.mock.calls[0]?.[1]).toMatchObject({ steps: [{ type: 'close', outcome: 'sold' }] }));
+
+        cleanup();
+        asks = 'required';
+        const again = mount();
+        await press(again, 'Agregar respuesta');
+        fireEvent.change(screen.getByLabelText('Atajo'), { target: { value: 'cerrar' } });
+        await addStep(again, 'Cerrar el chat');
+        const must = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Cerrar el chat' });
+        await waitFor(() => expect(within(must).queryByRole('option', { name: 'Elige cómo termina' })).not.toBeNull());
+        expect(must.value).toBe('');
+        expect(save()).toBeDisabled();
+        await again.selectOptions(must, 'Resuelto');
+        expect(save()).toBeEnabled();
+    });
+
+    it('la que cierra con un resultado archivado dice cuál es y deja escoger otro', async () => {
+        replies = [{ ...old, steps: [{ type: 'close', outcome: 'expensive' }], does: [{ type: 'close', text: 'se cierra como Muy caro', problem: 'El resultado Muy caro ya no está en la lista' }] }];
+        const user = mount();
+        await user.click(await screen.findByRole('button', { name: 'Editar /mayorista' }));
+        const ending = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Cerrar el chat' });
+        await waitFor(() => expect(within(ending).getAllByRole('option').map((o) => o.textContent)).toEqual(['Sin decir cómo terminó', 'Vendido', 'Resuelto', 'Muy caro']));
+        expect(ending.value).toBe('expensive');
+        expect(screen.getByText('El resultado Muy caro ya no está en la lista')).toBeInTheDocument();
+        await user.selectOptions(ending, 'Vendido');
+        expect(screen.queryByText('El resultado Muy caro ya no está en la lista')).toBeNull();
     });
 });

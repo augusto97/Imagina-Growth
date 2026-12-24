@@ -4,6 +4,7 @@ import { leadKeys } from '@/features/leads/api';
 import { api } from '@/lib/api';
 import { once } from '@/lib/attempts';
 import { inboxKeys } from '../api';
+import { lacksOutcome } from '../outcomes/outcomes';
 import type { Picks } from './picks';
 import { picksBody } from './picks';
 import type { BulkRequest, BulkResult } from './results';
@@ -28,6 +29,8 @@ export function useBulkChats(ws: string) {
     return useMutation({
         mutationFn: ({ picks, request }: { picks: Picks; request: BulkRequest }) =>
             once(`bulk:${ws}`, { ...request, ...picksBody(picks) }, ({ client_id: key, ...body }) => api.post<BulkResult>(`${wsPath(ws)}/inbox/bulk`, { ...body, key })),
+        // Alguien cambió entre tanto cómo se cierran los chats: el siguiente intento lo tiene al día.
+        onError: (e) => (lacksOutcome(e) ? void qc.invalidateQueries({ queryKey: inboxKeys.settings(ws) }) : undefined),
         onSettled: () => chatsChanged(qc, ws),
     });
 }

@@ -36,7 +36,7 @@ use Throwable;
  * respuesta de la IA y si otra persona lo tomó mientras se elegía (`seen`: a quién veía asignado). El que no aplica se queda como está y
  * se dice por qué (`REASONS`). Lo de antes se guarda para «Deshacer» (`UndoBulkChats`).
  *
- * @phpstan-type With array{user?: string|null, team?: InboxTeam|null, add?: list<string>, remove?: list<string>, until?: CarbonImmutable, steps?: list<array<string, mixed>>, seen?: array<string, string|null>}
+ * @phpstan-type With array{user?: string|null, team?: InboxTeam|null, add?: list<string>, remove?: list<string>, until?: CarbonImmutable, steps?: list<array<string, mixed>>, outcome?: string|null, seen?: array<string, string|null>}
  */
 final class BulkChats
 {
@@ -215,8 +215,8 @@ final class BulkChats
 
                 return null;
             case 'close':
-                // Cerrar varios no le escribe a nadie: sin «¿Cómo te atendimos?». Cómo terminaron (0.88.0, §4) se le pasa aquí.
-                $this->update->status($c, 'closed', $actor, [], survey: false);
+                // Cerrar varios no le escribe a nadie: sin «¿Cómo te atendimos?». Todos terminan igual (`outcome`, §4) o sin decirlo.
+                $this->update->status($c, 'closed', $actor, outcome: $with['outcome'] ?? null, survey: false);
 
                 return null;
             case 'read':

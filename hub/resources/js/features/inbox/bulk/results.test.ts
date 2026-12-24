@@ -16,6 +16,8 @@ describe('lo que dice el aviso al terminar', () => {
         const title = (request: BulkRequest, names: BulkNames, done = 18) => bulkText(request, result({ done }), names, clock()).title;
         expect(title({ action: 'close' }, {})).toBe('18 chats cerrados');
         expect(title({ action: 'close' }, {}, 1)).toBe('1 chat cerrado');
+        expect(title({ action: 'close', outcome: 'sold' }, { name: 'Vendido' })).toBe('18 chats cerrados: Vendido');
+        expect(title({ action: 'close', outcome: 'sold' }, { name: 'Vendido' }, 1)).toBe('1 chat cerrado: Vendido');
         expect(title({ action: 'assign', user_id: 'usr_1' }, { me: true, name: 'Laura' })).toBe('Te asignaste 18 chats');
         expect(title({ action: 'assign', user_id: 'usr_2' }, { name: 'Mateo' }, 1)).toBe('1 chat para Mateo');
         expect(title({ action: 'assign', user_id: null }, {})).toBe('18 chats quedaron sin asignar');

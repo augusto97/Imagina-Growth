@@ -2,6 +2,7 @@ import { AlarmClock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useMe } from '@/api/queries';
 import { Button } from '@/components/ui/button';
+import { isGuest } from '../mentions/guest';
 import { useStatusClock } from '../statusClock';
 import { clockText } from '../teamStatus';
 import type { ConversationDetail, ConversationSummary } from '../types';
@@ -28,7 +29,7 @@ export function SnoozedMark({ c }: { c: Pick<ConversationSummary, 'status' | 'sn
     );
 }
 
-/** Sobre el editor, con la forma de abrirlo antes. */
+/** Sobre el editor, con la forma de abrirlo antes (quien lo lleva). */
 export function SnoozedBar({ c }: { c: ConversationDetail }) {
     const at = backAt(c);
     return at === null ? null : <Until c={c} at={at} />;
@@ -42,9 +43,11 @@ function Until({ c, at }: { c: ConversationDetail; at: string }) {
         <div role="group" aria-label={t('inboxBulk.snoozed.barLabel')} className="igr:flex igr:items-center igr:gap-2 igr:border-t igr:bg-muted/30 igr:px-3 igr:py-1 igr:text-support igr:md:px-4">
             <AlarmClock className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
             <span className="igr:min-w-0 igr:flex-1">{t('inboxBulk.snoozed.bar', { when: clockText(at, clock) })}</span>
-            <Button size="sm" variant="ghost" className="igr:h-7 igr:shrink-0 igr:px-2 igr:pointer-coarse:h-10" disabled={actions.busy} onClick={() => actions.setStatus('open')}>
-                {t('inboxBulk.snoozed.open')}
-            </Button>
+            {isGuest(c) ? null : (
+                <Button size="sm" variant="ghost" className="igr:h-7 igr:shrink-0 igr:px-2 igr:pointer-coarse:h-10" disabled={actions.busy} onClick={() => actions.setStatus('open')}>
+                    {t('inboxBulk.snoozed.open')}
+                </Button>
+            )}
         </div>
     );
 }

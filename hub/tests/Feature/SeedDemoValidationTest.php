@@ -17,6 +17,7 @@ use App\Domain\Messaging\Channels\Drivers\DemoDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\DemoSite;
 use App\Domain\Templates\Models\Template;
@@ -69,6 +70,13 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
         [$from, $to] = MoneyGenerated::month($ws, CarbonImmutable::now('America/Bogota')->startOfMonth()->subDay());
         $money = app(MoneyGenerated::class)->fromConversations($ws, $from, $to);
         expect($money['leads']['orders'])->toBeGreaterThan(0)->and((float) $money['total'])->toBeGreaterThan(0);
+        // Y el chat de cada uno dice «Vendido» (0.88.0), también en su historia.
+        $won = Lead::query()->where('origin', 'whatsapp')->where('stage', 'won')->pluck('contact_id');
+        $closed = Conversation::query()->where('status', 'closed')->get();
+        $said = ConversationEvent::query()->where('kind', 'status')->get()->mapWithKeys(fn (ConversationEvent $e) => [$e->conversation_id => $e->data['outcome'] ?? null]);
+        expect($closed->whereIn('contact_id', $won)->count())->toBeGreaterThan(0)
+            ->and($closed->whereIn('contact_id', $won)->reject(fn (Conversation $c) => $c->outcome === 'sold')->count())->toBe(0)
+            ->and($closed->reject(fn (Conversation $c) => $said->get($c->id) === $c->outcome)->count())->toBe(0);
 
         // Tarea 5: la persona se encuentra por su nombre.
         $camilo = Contact::query()->where('email_bidx', BlindIndex::email($ws->id, 'camilo.herrera@correo.test'))->sole();
@@ -85,8 +93,9 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
     // Las métricas de la bandeja cuentan los chats de la demo (0.59.0): antes decían «Conversaciones 0» con chats a la vista.
     $metrics = $this->actingAs($owner)->getJson("/api/w/{$ws->publicId()}/inbox/metrics?days=30")->assertOk()->json();
     expect($metrics['opened'])->toBeGreaterThanOrEqual(3)->and($metrics['resolved'])->toBeGreaterThan(0)
-        // En esta demo solo respondió la IA: su tiempo va aparte y el del equipo queda sin datos (0.76.0).
-        ->and($metrics['ai']['first_response']['median'])->not->toBeNull()->and($metrics['first_response']['median'])->toBeNull();
+        // El tiempo de la IA va aparte del que tarda el equipo (0.76.0): los chats que respondió la dueña también dejan su historia (0.88.0).
+        ->and($metrics['ai']['first_response']['median'])->toBeLessThan(120)
+        ->and($metrics['first_response']['median'])->toBeGreaterThan($metrics['ai']['first_response']['median']);
 
     // Repetirla no agrega nada.
     $before = app(CurrentWorkspace::class)->run($ws, fn () => [Conversation::query()->count(), AgentQuestion::query()->count(), ConversationEvent::query()->count()]);
@@ -131,6 +140,14 @@ it('tienda: ventas de la IA, del equipo y de la automatización, la persona con 
         // «En qué se basó» cuenta lo que se ve en el chat: buscó, consultó el pedido, armó el carrito (0.87.0).
         $kinds = AgentTurn::query()->get()->flatMap(fn (AgentTurn $t) => array_column(ReplyBasis::saved($t)['items'], 'kind'))->unique();
         expect($kinds)->toContain('search', 'cart', 'order');
+
+        // Cada chat cerrado dice cómo terminó y quién lo cerró, también en su historia (0.88.0); los que esperan, no.
+        $closed = Conversation::query()->where('status', 'closed')->get();
+        $said = ConversationEvent::query()->where('kind', 'status')->get()->mapWithKeys(fn (ConversationEvent $e) => [$e->conversation_id => [$e->data['outcome'] ?? null, $e->actor]]);
+        expect($closed->pluck('outcome')->unique()->sort()->values()->all())->toBe(['resolved', 'sold'])
+            ->and($closed->pluck('outcome_by')->unique()->sort()->values()->all())->toEqualCanonicalizing(['ai', (string) $ws->users()->value('users.id')])
+            ->and($closed->reject(fn (Conversation $c) => $said[$c->id] === [$c->outcome, $c->outcome_by])->count())->toBe(0)
+            ->and(Conversation::query()->where('status', 'open')->whereNotNull('outcome_at')->count())->toBe(0);
 
         // Tarea 3: el mes pasado hay ventas de la IA, del equipo y de la automatización.
         [$from, $to] = MoneyGenerated::month($ws, CarbonImmutable::now('America/Bogota')->startOfMonth()->subDay());

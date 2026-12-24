@@ -903,6 +903,29 @@ Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled,
 
 Sin migración: en `conversation_events`, `status` suma `until` (hasta cuándo se pospuso el chat; si ya estaba en espera, `from` y `to` son `pending`) y `survey: false` (se cerró junto con otros: no se le pregunta cómo lo atendimos). Cómo estaba cada chat antes de cambiar varios a la vez no va en una tabla: queda 2 minutos en caché, para «Deshacer» (`Support\ChatSnapshot`).
 
+`conversation_mentions` (migración `2027_11_19_880201`, prefijo `cmt`): a quién nombraron con «@» en una nota interna. Mientras no venza, esa persona puede abrir **ese** chat (`Inbox\Support\ChatAccess`, la única que lee la tabla para eso). Se une y se borra con el chat (`ContactTables::CHATS`, `DeleteContactData`); no entra en la exportación de la persona, como las notas internas.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Público `cmt_…` |
+| `workspace_id`, `conversation_id`, `note_id` | char 26 | El chat y la nota. Índice `conversation_mentions_chat (conversation_id)` |
+| `user_id` | char 26 | A quién. Única `conversation_mentions_person (note_id, user_id)`: una vez por nota, aunque la nombren a ella y a su equipo |
+| `mentioned_by`, `team_id` | char 26, null | Quién la nombró, y el equipo si le llegó por él |
+| `seen_at` | timestamp, null | Cuándo tuvo el chat a la vista: el número de «Te nombraron» |
+| `expires_at` | timestamp, null | 30 días; se adelanta a hoy cuando sale del equipo o deja de atender. Índice `conversation_mentions_active (workspace_id, user_id, expires_at)` |
+
+`conversation_notes.mentions` (json, null): los nombres como quedaron escritos, `[{label, user}|{label, team}]`, para resaltarlos aunque la persona cambie de nombre o se vaya.
+
+`conversations` gana cómo terminó el chat (migración `2027_11_19_880202`): lo de su **último** cierre, que se conserva si se vuelve a abrir hasta que se cierra de nuevo. Solo lo escribe `UpdateConversation`.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `outcome` | varchar 24, null | La clave del resultado (`Inbox\Outcomes\CloseOutcomes`); null con `outcome_at` = se cerró sin decirlo. Índice `conversations_outcome (workspace_id, outcome, outcome_at)` |
+| `outcome_at` | timestamp, null | Cuándo se cerró; null = se cerró antes de la 0.88.0 y no sale en las cifras. Índice `conversations_closed (workspace_id, outcome_at)` |
+| `outcome_by` | varchar 32, null | Quién lo cerró: una persona, `ai` o `system` (la inactividad) |
+
+Sin migración: `workspaces.settings.inbox.close` guarda `{mode: ask|skip|required, outcomes?: [{key, name?, color, archived?}]}`; sin `outcomes` valen los seis de fábrica, y el nombre de fábrica no se guarda. `conversation_events` suma en `status` el resultado (`outcome`, y `outcome_name` con el nombre de ese día) y `outcome_before` (lo que decía antes, para «Deshacer»), y el tipo `outcome` (alguien lo corrigió en un chat ya cerrado).
+
 ### Imagina Base de ida y vuelta (0.64.0)
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.

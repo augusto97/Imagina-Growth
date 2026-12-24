@@ -37,6 +37,8 @@ import {
     useLaterActions,
     whenBody,
 } from './later';
+import { isGuest } from './mentions/guest';
+import { useNamesInMessage } from './mentions/useNamesInMessage';
 import { SendsIn, SendsInStatus } from './SendsIn';
 import { sendPlan } from './textParts';
 import type { ConversationDetail, InboxUpload } from './types';
@@ -84,7 +86,7 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                                 {!s.mine && s.by.name ? <span className="igr:text-muted-foreground"> · {t('inbox.later.by', { name: s.by.name })}</span> : null}
                                 {s.does && s.does.length > 0 ? <span className="igr:text-muted-foreground"> · {t('inboxBulk.after.later', { does: s.does.join(' · ') })}</span> : null}
                             </span>
-                            {s.status === 'scheduled' ? (
+                            {s.status === 'scheduled' && (s.mine || !isGuest(c)) ? (
                                 <>
                                     <Button
                                         size="sm"
@@ -228,7 +230,9 @@ export function LaterDialog({
     const written = draft ? draft.text : text;
     const file = draft ? draft.fileKind : (editing?.file?.kind ?? null);
     const plan = useMemo(() => sendPlan(written, c.account, file ? [file] : []), [written, c.account, file]);
-    const ready = when !== null && (mode === 'remind' || (plan.over === 0 && (body !== null || changes !== null)));
+    // Un nombre del equipo no le llega al cliente (0.88.0): el del editor ya se preguntó; el de uno programado se quita aquí.
+    const names = useNamesInMessage(mode === 'edit' ? text : '', setText);
+    const ready = when !== null && (mode === 'remind' || (plan.over === 0 && !names.named && (body !== null || changes !== null)));
 
     const fail = (e: unknown) => {
         const r = refusalOf(e);
@@ -313,6 +317,7 @@ export function LaterDialog({
                                 onChange={(e) => setText(e.target.value)}
                             />
                             <SendsInStatus plan={plan} />
+                            {names.line}
                         </div>
                     ) : null}
                     <DoesLater does={(editing?.does ?? []).join(' · ')} />

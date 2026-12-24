@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import i18n from '@/lib/i18n';
 import type { QuickReply, ReplyDoes, ReplyStep, StepsResult } from '../types';
-import { actionOnly, blankSteps, doesText, problemsText, sameSteps, stepsBody, stepsDraft, stepsText, undoStepsText, withoutStep, withStep } from './steps';
+import { actionOnly, blankSteps, doesText, messageOnly, problemsText, sameSteps, stepsBody, stepsDraft, stepsText, undoStepsText, withoutStep, withStep } from './steps';
 
 const does = (text: string, problem: string | null = null): ReplyDoes => ({ type: 'labels', text, problem });
 const reply = (over: Partial<QuickReply> = {}): QuickReply => ({ id: 'qr_1', shortcut: 'demora', title: 'Demora', body: 'Tu pedido sale mañana.', attachment: null, location: null, steps: [], does: [], ...over });
@@ -18,7 +18,7 @@ describe('«Y además» de una respuesta rápida', () => {
         const draft = stepsDraft(STEPS);
         expect(draft).toEqual({ add: ['Demorado'], remove: ['Nuevo'], stage: 'lpl_1:offer', assign: 'team:itm_1', snooze: 'tomorrow_9' });
         expect(stepsBody(draft)).toEqual(STEPS);
-        expect(stepsBody({ close: true, assign: 'user:usr_2' })).toEqual([{ type: 'assign', user: 'usr_2' }, { type: 'close' }]);
+        expect(stepsBody({ close: '', assign: 'user:usr_2' })).toEqual([{ type: 'assign', user: 'usr_2' }, { type: 'close' }]);
         expect(stepsBody({ remove: ['Nuevo'] })).toEqual([{ type: 'labels', add: [], remove: ['Nuevo'] }]);
         expect(stepsBody({})).toEqual([]);
     });
@@ -32,9 +32,19 @@ describe('«Y además» de una respuesta rápida', () => {
     });
 
     it('posponer y cerrar no van juntos: el que se agrega reemplaza al otro', () => {
-        expect(withStep({ snooze: 'in_1h' }, 'close')).toEqual({ close: true });
-        expect(withStep({ close: true, add: ['VIP'] }, 'snooze')).toEqual({ add: ['VIP'], snooze: 'tomorrow_9' });
-        expect(withoutStep({ close: true, add: ['VIP'] }, 'close')).toEqual({ add: ['VIP'] });
+        expect(withStep({ snooze: 'in_1h' }, 'close')).toEqual({ close: '' });
+        expect(withStep({ close: 'sold', add: ['VIP'] }, 'snooze')).toEqual({ add: ['VIP'], snooze: 'tomorrow_9' });
+        expect(withoutStep({ close: 'sold', add: ['VIP'] }, 'close')).toEqual({ add: ['VIP'] });
+    });
+
+    it('cerrar puede decir cómo terminó; si el negocio lo pide, hace falta elegirlo', () => {
+        const sold: ReplyStep[] = [{ type: 'close', outcome: 'sold' }];
+        expect(stepsDraft(sold)).toEqual({ close: 'sold' });
+        expect(stepsBody(stepsDraft(sold))).toEqual(sold);
+        expect(sameSteps({ close: '' }, sold)).toBe(false);
+        expect(blankSteps({ close: '' })).toEqual([]);
+        expect(blankSteps({ close: '' }, true)).toEqual(['close']);
+        expect(blankSteps({ close: 'sold' }, true)).toEqual([]);
     });
 
     it('sabe si algo cambió, para no volver a mandar lo que nadie tocó', () => {
@@ -50,6 +60,13 @@ describe('«Y además» de una respuesta rápida', () => {
         expect(actionOnly(reply({ steps: [{ type: 'close' }] }))).toBe(false);
         expect(actionOnly(reply({ body: '', steps: [{ type: 'close' }], attachment: { name: 'a.pdf', kind: 'document', size: 1 } }))).toBe(false);
         expect(actionOnly(reply({ body: '', steps: [{ type: 'close' }], location: { lat: 1, lng: 2 } }))).toBe(false);
+    });
+
+    it('a quien solo nombraron en el chat le quedan las que llevan mensaje, sin lo que además hacen', () => {
+        const close = reply({ id: 'qr_2', body: '', steps: [{ type: 'close' }], does: [does('se cierra')] });
+        const late = reply({ steps: STEPS, does: [does('etiqueta Demorado')] });
+        expect(messageOnly([close, late])).toEqual([{ ...late, steps: [], does: [] }]);
+        expect(messageOnly([])).toEqual([]);
     });
 
     it('dice lo que hace y, aparte, lo que ya no se puede', () => {

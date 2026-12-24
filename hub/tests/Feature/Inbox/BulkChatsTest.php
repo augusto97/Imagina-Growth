@@ -10,6 +10,7 @@ use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\InboxReminder;
 use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Models\Notice;
@@ -416,4 +417,90 @@ it('hasta 50 a la vez, sin repetidos ni ids que no son de un chat', function () 
     $this->actingAs($this->owner)->postJson("{$this->api}/bulk", ['action' => 'nada', 'conversations' => [$c->publicId()]])->assertUnprocessable();
     $this->actingAs($this->owner)->postJson("{$this->api}/bulk", ['action' => 'close', 'conversations' => [$c->publicId(), $c->publicId(), 'cnv_nada']])->assertOk()
         ->assertJsonPath('done', 1)->assertJsonPath('skipped', [['reason' => 'gone', 'count' => 1]]);
+});
+
+/** El negocio pide (o no) decir cómo terminó cada chat al cerrarlo. */
+function bulkAsks($test, string $mode): void
+{
+    $test->actingAs($test->owner)->putJson("{$test->api}/outcomes", ['mode' => $mode])->assertOk();
+}
+
+/** Cómo terminó la vez pasada, hace tres días. */
+function bulkEnded(Conversation $c, string $outcome, User $by): void
+{
+    DB::table('conversations')->where('id', $c->id)->update(['outcome' => $outcome, 'outcome_at' => now()->subDays(3), 'outcome_by' => $by->id]);
+}
+
+/** @return array{0: string|null, 1: string|null, 2: string|null} cómo terminó, cuándo y quién lo cerró */
+function bulkOutcome(Conversation $c): array
+{
+    $row = bulkRow($c);
+
+    return [$row['outcome'], $row['outcome_at'], $row['outcome_by']];
+}
+
+it('cerrar varios diciendo cómo terminaron lo deja en todos, también en su historia y en las cifras', function () {
+    [$a, $b] = [bulkChat($this, $this->laura), bulkChat($this, $this->laura, [], 'Beto')];
+    $closed = bulkChat($this, null, ['status' => 'closed'], 'Caro');
+    bulkEnded($closed, 'sold', $this->mateo);
+    $before = bulkOutcome($closed);
+    bulk($this, $this->laura, 'close', [$a, $b], ['outcome' => 'resolved'])->assertOk()->assertJsonPath('done', 2);
+    bulk($this, $this->owner, 'close', [$closed], ['outcome' => 'resolved'])->assertOk()->assertJsonPath('done', 0);
+    foreach ([$a, $b] as $c) {
+        expect(bulkOutcome($c))->toBe(['resolved', now()->format('Y-m-d H:i:s'), $this->laura->id])->and(last(bulkStory($this, $c))[2])->toMatchArray(['to' => 'closed', 'outcome' => 'resolved']);
+    }
+    // El que ya estaba cerrado conserva el suyo.
+    expect(bulkOutcome($closed))->toBe($before);
+    $stats = $this->actingAs($this->owner)->getJson("{$this->api}/outcomes/stats")->assertOk()->json();
+    expect(json_encode($stats))->toContain('resolved');
+    // Uno que ya no está en la lista no cierra ninguno.
+    $c = bulkChat($this, null, [], 'Dora');
+    bulk($this, $this->owner, 'close', [$c], ['outcome' => 'regalado'])->assertUnprocessable()->assertJsonValidationErrors('outcome');
+    expect(bulkRow($c)['status'])->toBe('open');
+});
+
+it('si el negocio lo pide, no se cierran varios sin decirlo, menos los que no cuentan', function () {
+    bulkAsks($this, 'required');
+    $mother = bulkChat($this, null, [], 'Mamá');
+    DB::table('contacts')->where('id', $mother->contact_id)->update(['relationship' => 'personal']);
+    $ana = bulkChat($this);
+    bulk($this, $this->owner, 'close', [$mother, $ana])->assertUnprocessable()->assertJsonPath('errors.outcome.0', 'Elige cómo terminó el chat para cerrarlo.');
+    expect(bulkRow($ana)['status'])->toBe('open')->and(bulkRow($mother)['status'])->toBe('open');
+    // Ninguno de los elegidos cuenta: ni el de la familia ni el que ya estaba cerrado.
+    $closed = bulkChat($this, null, ['status' => 'closed'], 'Caro');
+    bulk($this, $this->owner, 'close', [$mother, $closed])->assertOk()->assertJsonPath('done', 1);
+    expect(bulkOutcome($mother))->toBe([null, null, null]);
+
+    // Juntos y con resultado: queda en el del cliente y el personal sigue sin contar.
+    DB::table('conversations')->where('id', $mother->id)->update(['status' => 'open']);
+    bulk($this, $this->owner, 'close', [$mother, $ana], ['outcome' => 'sold'])->assertOk()->assertJsonPath('done', 2);
+    expect(bulkOutcome($mother))->toBe([null, null, null])->and(bulkOutcome($ana)[0])->toBe('sold');
+});
+
+it('«Deshacer» un cierre devuelve el resultado de antes, menos si alguien ya lo corrigió', function () {
+    $again = bulkChat($this, $this->laura);
+    bulkEnded($again, 'quoted', $this->mateo);
+    $first = bulkChat($this, $this->laura, [], 'Beto');
+    $before = [bulkRow($again), bulkRow($first)];
+    $token = bulk($this, $this->owner, 'close', [$again, $first], ['outcome' => 'sold'])->assertOk()->json('undo');
+    expect(array_map(fn ($c) => bulkOutcome($c)[0], [$again, $first]))->toBe(['sold', 'sold']);
+    $this->travel(5)->seconds();
+    bulkUndo($this, $this->owner, $token)->assertOk()->assertJson(['undone' => 2, 'kept' => 0]);
+    expect([bulkRow($again), bulkRow($first)])->toBe($before);
+
+    // Laura corrige el suyo antes de que Marta lo deshaga: se queda como lo dejó ella.
+    $token = bulk($this, $this->owner, 'close', [$again, $first], ['outcome' => 'sold'])->assertOk()->json('undo');
+    $this->travel(5)->seconds();
+    $this->actingAs($this->laura)->patchJson("{$this->api}/conversations/{$again->publicId()}", ['outcome' => 'resolved'])->assertOk();
+    bulkUndo($this, $this->owner, $token)->assertOk()->assertJson(['undone' => 1, 'kept' => 1]);
+    expect(bulkRow($again)['status'])->toBe('closed')->and(bulkOutcome($again)[0])->toBe('resolved')->and(bulkRow($first))->toBe($before[1]);
+});
+
+it('«Deshacer» el cierre de uno que la IA pasó lo deja esperando a una persona desde cuando era', function () {
+    $c = bulkChat($this, $this->laura, ['ai_mode' => 'auto', 'ai_hold' => 'handoff', 'handoff_reason' => 'asked_human', 'person_since' => now()->subMinutes(45), 'awaiting_since' => now()->subMinutes(5)]);
+    $before = bulkRow($c);
+    $token = bulk($this, $this->owner, 'close', [$c])->assertOk()->json('undo');
+    $this->travel(5)->seconds();
+    bulkUndo($this, $this->owner, $token)->assertOk()->assertJson(['undone' => 1]);
+    expect(bulkRow($c))->toBe($before)->and(($this->in)(fn () => WaitingChats::clock($c->refresh())?->toDateTimeString()))->toBe($before['person_since']);
 });

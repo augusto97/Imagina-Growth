@@ -683,6 +683,16 @@ final class SegmentCompiler
                 }, $op === 'not_in');
 
                 return;
+            case 'outcome':
+                // Cómo terminó el último chat que se le cerró, en cualquier número o canal (0.88.0).
+                $set($q, function (Builder $s) use ($conversations, $c, $range): void {
+                    $conversations($s)->whereIn('cv.outcome', (array) ($c['value'] ?? []))
+                        ->whereNotExists(fn (Builder $o) => $o->from('conversations as later')->selectRaw('1')
+                            ->whereColumn('later.workspace_id', 'cv.workspace_id')->whereColumn('later.contact_id', 'cv.contact_id')->whereColumn('later.outcome_at', '>', 'cv.outcome_at'));
+                    $range($s, 'cv.outcome_at');
+                }, $op === 'not_in');
+
+                return;
             case 'rating':
                 $q->whereIn('c.id', function (Builder $s) use ($scores, $c, $ctx, $range): void {
                     $scores($s);

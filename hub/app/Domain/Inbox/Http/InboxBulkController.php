@@ -9,11 +9,13 @@ use App\Domain\Inbox\Actions\BulkChats;
 use App\Domain\Inbox\Actions\UndoBulkChats;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\QuickReply;
+use App\Domain\Inbox\Outcomes\ChatOutcome;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Support\LaterRefused;
 use App\Domain\Inbox\Support\LaterTimes;
 use App\Domain\Inbox\Support\QuickReplySteps;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -33,8 +35,8 @@ final class InboxBulkController
 
     /**
      * POST inbox/bulk {action, conversations[≤50], seen?, key?} y lo de cada acción: `user_id` o `team_id` (assign), `labels_add` y
-     * `labels_remove` (labels), `preset` o `at` (snooze), `quick_reply_id` (quick_reply: una que no lleva mensaje). Devuelve
-     * `{done, skipped: [{reason, count}], missing: [{text, count}], undo, queued, until?}`.
+     * `labels_remove` (labels), `preset` o `at` (snooze), `outcome` (close: cómo terminaron, uno para todos), `quick_reply_id` (quick_reply:
+     * una que no lleva mensaje). Devuelve `{done, skipped: [{reason, count}], missing: [{text, count}], undo, queued, until?}`.
      */
     public function store(Request $request, BulkChats $bulk): JsonResponse
     {
@@ -54,6 +56,7 @@ final class InboxBulkController
             'labels_remove.*' => ['string', 'max:64'],
             'preset' => ['nullable', Rule::in(LaterTimes::PRESETS)],
             'at' => ['nullable', 'string', 'max:20'],
+            'outcome' => ['nullable', 'string', 'max:24'],
             'quick_reply_id' => ['required_if:action,quick_reply', 'nullable', 'string', 'max:40'],
         ]);
         $workspace = $this->current->get();
@@ -63,6 +66,7 @@ final class InboxBulkController
                 'assign' => $this->assignee($request, $data),
                 'labels' => self::labels($data),
                 'snooze' => ['until' => LaterTimes::resolve($workspace, $data['preset'] ?? null, $data['at'] ?? null)],
+                'close' => ['outcome' => ChatOutcome::chosenForMany(self::ids($data['conversations']), $data['outcome'] ?? null)],
                 'quick_reply' => self::steps((string) $data['quick_reply_id']),
                 default => [],
             };
@@ -124,6 +128,15 @@ final class InboxBulkController
         }
 
         return ['user' => $user];
+    }
+
+    /**
+     * @param  array<array-key, string>  $conversations  ids públicos
+     * @return list<string>
+     */
+    private static function ids(array $conversations): array
+    {
+        return array_values(array_filter(array_map(fn (string $id): ?string => PrefixedId::decode(Conversation::ID_PREFIX, $id), $conversations)));
     }
 
     /** @return array{steps: list<array<string, mixed>>, team: InboxTeam|null} */

@@ -14,7 +14,8 @@ export type BulkRequest =
     | { action: 'labels'; labels_add: string[]; labels_remove: string[] }
     | { action: 'snooze'; preset: LaterPresetKey }
     | { action: 'snooze'; at: string }
-    | { action: 'close' }
+    /** `outcome`: cómo terminaron, el mismo para todos. */
+    | { action: 'close'; outcome?: string }
     | { action: 'read' }
     | { action: 'give_back' }
     | { action: 'quick_reply'; quick_reply_id: string };
@@ -35,7 +36,7 @@ export interface BulkResult {
     until?: string;
 }
 
-/** A quién o con qué se hizo, para decirlo: la persona, el equipo o la respuesta rápida. */
+/** A quién o con qué se hizo, para decirlo: la persona, el equipo, la respuesta rápida o cómo terminaron los chats. */
 export interface BulkNames {
     name?: string;
     me?: boolean;
@@ -64,6 +65,7 @@ function whyText(skipped: BulkResult['skipped'], { t, locale }: ClockContext): s
 }
 
 function doneKey(request: BulkRequest, names: BulkNames): string {
+    if (request.action === 'close' && request.outcome !== undefined) return 'closeAs';
     if (request.action !== 'assign') return request.action;
     if ('team_id' in request) return 'team';
     if (request.user_id === null) return 'unassign';

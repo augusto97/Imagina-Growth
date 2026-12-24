@@ -7,12 +7,14 @@ import { useMedia } from '@/hooks/useMedia';
 import { toast } from '@/stores/toast';
 import type { ConversationListQuery } from '../api';
 import type { RowExtras } from '../ListRowExtras';
+import { isGuest } from '../mentions/guest';
 import { useInboxShortcuts } from '../shortcuts';
 import { useStatusClock } from '../statusClock';
 import type { ConversationSummary } from '../types';
-import { useBulkChats, useUndoBulk } from './api';
-import { chosenRows, hiddenPicks, isFull, MAX_PICKS, NO_PICKS, pickRows, type Picks, pickThrough, togglePick } from './picks';
-import { type BulkNames, type BulkRequest, bulkText, keepsPicks, undoText } from './results';
+import { useBulkChats } from './api';
+import { canPickMore, chosenRows, hiddenPicks, isFull, MAX_PICKS, NO_PICKS, pickRows, type Picks, pickThrough, togglePick } from './picks';
+import { type BulkNames, type BulkRequest, bulkText, keepsPicks } from './results';
+import { useUndoLast } from './useUndoLast';
 
 /** Los menús de la barra: con el teclado también se abren (E cierra, S pospone). `reply`: escoger una respuesta rápida. */
 export type BulkMenu = 'assign' | 'labels' | 'snooze' | 'close' | 'more' | 'reply';
@@ -60,7 +62,7 @@ export function usePicks({ rows, list, view, selected, onSelect, extras, listRef
     const [menu, setMenu] = useState<BulkMenu | null>(null);
     const [loadingAll, setLoadingAll] = useState(false);
     const bulk = useBulkChats(workspace.id);
-    const undo = useUndoBulk(workspace.id);
+    const undoLast = useUndoLast();
     const touch = useMedia('(pointer: coarse)');
     const count = picks.chats.size;
     const picking = count > 0;
@@ -87,7 +89,8 @@ export function usePicks({ rows, list, view, selected, onSelect, extras, listRef
             // Sin ninguno elegido, Mayús cuenta desde el chat abierto.
             const from = now.picks.anchor === null && now.selected !== undefined ? { ...now.picks, anchor: now.selected } : now.picks;
             const next = through ? pickThrough(from, now.rows, id) : togglePick(now.picks, row);
-            if (isFull(next) && !next.chats.has(id)) toast.info(now.t('inboxBulk.bar.full', { count: MAX_PICKS }));
+            if (isGuest(row)) toast.info(now.t('inboxBulk.bar.guest'));
+            else if (isFull(next) && !next.chats.has(id)) toast.info(now.t('inboxBulk.bar.full', { count: MAX_PICKS }));
             put(next);
         },
         [put],
@@ -177,21 +180,13 @@ export function usePicks({ rows, list, view, selected, onSelect, extras, listRef
     };
 
     // Con promesas y no con los avisos de cada envío: así se dice cómo terminó, y se puede deshacer, aunque ya se haya cambiado de pantalla.
-    const undoLast = (token: string) =>
-        undo.mutateAsync(token).then(
-            (result) => {
-                const { title, detail } = undoText(result, { t });
-                toast.info(title, detail);
-            },
-            (e: unknown) => toast.error(t('inboxBulk.result.undoFailed'), errorMessage(e, t)),
-        );
     const run = (request: BulkRequest, names: BulkNames = {}) => {
         if (bulk.isPending) return;
         void bulk.mutateAsync({ picks: live.current.picks, request }).then(
             (result) => {
                 const { title, detail } = bulkText(request, result, names, clock);
                 const { undo: token } = result;
-                if (token !== null) toast.undo(title, t('common.undo'), () => void undoLast(token), detail);
+                if (token !== null) toast.undo(title, t('common.undo'), () => undoLast(token), detail);
                 else toast.info(title, detail);
                 setMenu(null);
                 if (!keepsPicks(request, result)) clear();
@@ -235,7 +230,7 @@ export function usePicks({ rows, list, view, selected, onSelect, extras, listRef
         hidden: hiddenPicks(picks, rows),
         full: isFull(picks),
         /** Queda alguno por elegir en esta vista. */
-        canPickAll: !isFull(picks) && (list.hasNextPage === true || rows.some((r) => !picks.chats.has(r.id))),
+        canPickAll: !isFull(picks) && (list.hasNextPage === true || canPickMore(picks, rows)),
         loadingAll,
         pickAll,
         clear,

@@ -14,6 +14,7 @@
             "allFailedHelp_other": "Quedaron {{count}} elegidos. Toca «Elegir todos» para intentar otra vez.",
             "clear": "Quitar la selección",
             "full": "Puedes elegir hasta {{count}} chats a la vez. Termina con estos y sigue con los demás.",
+            "guest": "Ese chat lo lleva otra persona: solo te nombraron en una nota.",
             "pick": "Elegir el chat de {{name}}",
             "hold": "Mantén presionado un chat para elegir varios."
         },
@@ -44,6 +45,9 @@
         "snooze": {
             "title_one": "Posponer {{count}} chat",
             "title_other": "Posponer {{count}} chats",
+            "one": "Posponer el chat",
+            "menuHelp": "Vuelve solo a la hora que elijas.",
+            "done": "Pospuesto: vuelve {{when}}",
             "help_one": "Vuelve solo a esa hora, o antes si el cliente escribe.",
             "help_other": "Vuelven solos a esa hora, o antes si el cliente escribe.",
             "field": "Fecha y hora, en la hora de tu negocio",
@@ -62,6 +66,12 @@
             "title_one": "¿Cerrar {{count}} chat?",
             "title_other": "¿Cerrar {{count}} chats?",
             "help": "A ningún cliente le llega un mensaje: tampoco el que pregunta «¿Cómo te atendimos?». Si alguno vuelve a escribir, su chat se abre otra vez.",
+            "outcome_one": "¿Cómo terminó?",
+            "outcome_other": "¿Cómo terminaron?",
+            "same_one": "Si no lo dices, queda sin resultado.",
+            "same_other": "El que elijas queda en todos. Si no eliges, quedan sin resultado.",
+            "must_one": "Elige uno para poder cerrarlo.",
+            "must_other": "Elige uno para poder cerrarlos: queda en todos.",
             "confirm_one": "Cerrar {{count}} chat",
             "confirm_other": "Cerrar {{count}} chats"
         },
@@ -80,6 +90,8 @@
             "snooze_other": "{{count}} chats pospuestos: vuelven {{when}}",
             "close_one": "{{count}} chat cerrado",
             "close_other": "{{count}} chats cerrados",
+            "closeAs_one": "{{count}} chat cerrado: {{name}}",
+            "closeAs_other": "{{count}} chats cerrados: {{name}}",
             "read_one": "{{count}} chat marcado como leído",
             "read_other": "{{count}} chats marcados como leídos",
             "give_back_one": "La IA vuelve a atender {{count}} chat",
@@ -144,7 +156,9 @@
             "removeLabel": "Quitar {{label}}",
             "maxLabels": "Hasta {{count}} etiquetas",
             "pickWho": "Elige a quién",
-            "pickStage": "Elige la etapa"
+            "pickStage": "Elige la etapa",
+            "pickOutcome": "Elige cómo termina",
+            "noOutcome": "Sin decir cómo terminó"
         },
         "reply": {
             "also": "Y además: {{does}}",

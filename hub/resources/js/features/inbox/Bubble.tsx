@@ -17,19 +17,20 @@ import type { CatalogOrder, ChatCard, ChatQuoted } from './types';
 
 /**
  * El texto con el formato de WhatsApp (*negrita*, _cursiva_, ~tachado~, ```mono```) y enlaces http(s), sin HTML. `meta` (la
- * hora y si lo leyó) va al final del último renglón si cabe y, si no, en uno propio: un «Sí» ocupa un renglón, no dos.
+ * hora y si lo leyó) va al final del último renglón si cabe y, si no, en uno propio: un «Sí» ocupa un renglón, no dos. `mark`
+ * resalta algo dentro del texto: los nombres del equipo en una nota (0.88.0).
  */
-export function BubbleText({ text, meta }: { text: string; meta?: ReactNode }) {
+export function BubbleText({ text, meta, mark = (piece) => piece }: { text: string; meta?: ReactNode; mark?: (piece: string) => ReactNode }) {
     return (
         <p className="igr:flow-root igr:whitespace-pre-wrap igr:break-words">
             {chatPieces(text).map((p, i) => {
                 switch (p.kind) {
                     case 'bold':
-                        return <strong key={i}>{p.text}</strong>;
+                        return <strong key={i}>{mark(p.text)}</strong>;
                     case 'italic':
-                        return <em key={i}>{p.text}</em>;
+                        return <em key={i}>{mark(p.text)}</em>;
                     case 'strike':
-                        return <s key={i}>{p.text}</s>;
+                        return <s key={i}>{mark(p.text)}</s>;
                     case 'mono':
                         return (
                             <code key={i} className="igr:rounded igr:bg-black/5 igr:px-1 igr:font-mono igr:text-[0.92em] igr:dark:bg-white/10">
@@ -47,7 +48,7 @@ export function BubbleText({ text, meta }: { text: string; meta?: ReactNode }) {
                         );
                     }
                     default:
-                        return <span key={i}>{p.text}</span>;
+                        return <span key={i}>{mark(p.text)}</span>;
                 }
             })}
             {meta ? <span className="igr:float-right igr:ml-2.5">{meta}</span> : null}

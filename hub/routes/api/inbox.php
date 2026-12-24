@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Inbox\Http\ChatMentionController;
+use App\Domain\Inbox\Http\ChatOutcomeController;
 use App\Domain\Inbox\Http\InboxBulkController;
 use App\Domain\Inbox\Http\InboxBulkSendController;
 use App\Domain\Inbox\Http\InboxController;
@@ -115,3 +117,13 @@ Route::post('inbox/bulk-sends/{send}/stop', [InboxBulkSendController::class, 'st
 // Una respuesta rápida sin mensaje (0.88.0, §2.3): lo que dice «Y además», de una vez en ese chat.
 Route::post('inbox/conversations/{conversation}/quick-replies/{reply}/run', [QuickReplyController::class, 'run'])
     ->where(['conversation' => 'cnv_[0-9A-Z]{26}', 'reply' => 'qr_[0-9A-Z]{26}'])->middleware('throttle:60,1');
+
+// Nombrar a un compañero con «@» en una nota (0.88.0, docs/diseno/equipo-en-orden.md §3): ya vio el chat donde lo nombraron.
+Route::post('inbox/conversations/{conversation}/mentions/seen', [ChatMentionController::class, 'seen'])->where('conversation', 'cnv_[0-9A-Z]{26}');
+
+// Cerrar con un resultado (0.88.0, §4): qué propone la app para este chat, la lista del negocio y «Cómo terminaron los chats».
+Route::get('inbox/conversations/{conversation}/outcome', [ChatOutcomeController::class, 'show'])->where('conversation', 'cnv_[0-9A-Z]{26}');
+Route::post('inbox/conversations/{conversation}/outcome/ai', [ChatOutcomeController::class, 'ask'])->where('conversation', 'cnv_[0-9A-Z]{26}')->middleware('throttle:30,1');
+Route::get('inbox/outcomes', [ChatOutcomeController::class, 'settings']);
+Route::put('inbox/outcomes', [ChatOutcomeController::class, 'save'])->middleware('throttle:30,1');
+Route::get('inbox/outcomes/stats', [ChatOutcomeController::class, 'stats'])->middleware('throttle:60,1');

@@ -8,7 +8,9 @@ import type { StartChatBody } from './newChat';
 import { confirmSending, endSending, startSending } from './sending';
 import type { AutoReplyBody } from './autoReply';
 import type { ConfirmPaymentBody, ConfirmPaymentResult } from './chatPayment';
+import type { SavedNote } from './mentions/types';
 import type { AccessLink } from '@/features/agenda/types';
+import { noticeKeys } from '@/features/notices/api';
 import type {
     AiMode,
     AiMemory,
@@ -81,7 +83,7 @@ export interface ListFilters {
     team?: string;
     /** «No leídos» (0.59.1): solo los chats con mensajes sin leer, con cualquier vista y filtro. */
     unread?: boolean;
-    /** Buscar pasó el estado de «Abiertas» a «Todas» (0.78.0): al borrar la búsqueda vuelve, y no cuenta como un filtro puesto. */
+    /** Buscar, o pedir cómo terminaron (0.88.0), pasó el estado de «Abiertas» a «Todas» (0.78.0): al quitarlo vuelve, y no cuenta como un filtro puesto. */
     widened?: boolean;
     /** De una cifra de «Ahora» (0.88.0): los de una persona (`usr_…`; `assigneeName` es para mostrarlo) o los que no tiene nadie (`none`). */
     assignee?: string;
@@ -92,6 +94,14 @@ export interface ListFilters {
     waited?: number;
     /** Los que la IA atiende sola en este momento. */
     ai_alone?: boolean;
+    /** «Cómo terminó» (0.88.0): la clave de un resultado, o `none` los que se cerraron sin decirlo (`outcomeName` es para mostrarlo). */
+    outcome?: string;
+    outcomeName?: string;
+    /** De una cifra de «Cómo terminaron los chats»: quién los cerró (`usr_…`, `ai` o `system`) y entre qué días, con los dos incluidos. */
+    closed_by?: string;
+    closedByName?: string;
+    closed_from?: string;
+    closed_to?: string;
 }
 
 export const inboxKeys = {
@@ -187,6 +197,10 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.assignee) p.set('assignee', f.assignee);
     if (f.waited) p.set('waited', String(f.waited));
     if (f.ai_alone) p.set('ai_alone', '1');
+    if (f.outcome) p.set('outcome', f.outcome);
+    if (f.closed_by) p.set('closed_by', f.closed_by);
+    if (f.closed_from) p.set('closed_from', f.closed_from);
+    if (f.closed_to) p.set('closed_to', f.closed_to);
     if (before) p.set('before', before);
     return `?${p.toString()}`;
 }
@@ -624,9 +638,9 @@ export function useConversationActions(ws: string, id: string) {
                 lists();
             },
         }),
-        /** Nota interna o, con `for_ai`, instrucción para la IA en este chat (0.16.0, hasta 500 caracteres). */
+        /** Nota interna o, con `for_ai`, instrucción para la IA en este chat (0.16.0, hasta 500 caracteres). `mentions` (0.88.0): a quién se eligió con «@». */
         note: useMutation({
-            mutationFn: (note: string | { body: string; for_ai?: boolean }) => api.post<{ id: string }>(`${base}/notes`, typeof note === 'string' ? { body: note } : note),
+            mutationFn: (note: string | { body: string; for_ai?: boolean; mentions?: string[] }) => api.post<SavedNote>(`${base}/notes`, typeof note === 'string' ? { body: note } : note),
             onSuccess: chat,
         }),
         /** «Quitar» una instrucción para la IA: deja de regir en este chat (la nota queda en la historia). */
@@ -655,6 +669,16 @@ export function useConversationActions(ws: string, id: string) {
             // Lo decide el hub: si el chat es de otra persona, sigue sin leer para ella (0.78.0).
             mutationFn: () => api.post<{ ok: boolean; read?: boolean }>(`${base}/read`),
             onSuccess: (r) => (r.read === false ? undefined : lists()),
+        }),
+        /** A quien nombraron en una nota (0.88.0) ya tiene el chat a la vista: deja de contar en «Te nombraron» y su aviso de la campana queda leído. */
+        named: useMutation({
+            mutationFn: () => api.post<{ ok: boolean }>(`${base}/mentions/seen`),
+            onSuccess: () => {
+                qc.setQueryData<ConversationDetail>(inboxKeys.detail(ws, id), (now) => (now?.mention ? { ...now, mention: { ...now.mention, seen: true } } : now));
+                lists();
+                void qc.invalidateQueries({ queryKey: noticeKeys.list(ws) });
+                void qc.invalidateQueries({ queryKey: noticeKeys.unread(ws) });
+            },
         }),
         /** «Marcar como no leído» (0.78.0). */
         unread: useMutation({

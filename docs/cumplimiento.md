@@ -436,7 +436,7 @@ Los avisos del navegador (push web, modulos.md M07) son un canal de **marketing*
 Los avisos que recibe el equipo en la app instalada (docs/avisos.md §2) muestran quién escribió y el comienzo del mensaje:
 
 - **Cifrado de extremo a extremo:** el contenido se cifra en el hub con las llaves de cada navegador (Web Push, RFC 8291) y se descifra en el celular. Google, Apple y Mozilla lo entregan sin poder leerlo; ven la hora, el tamaño (igual en todos) y a qué navegador va.
-- **Solo a quien puede ver ese chat**, con las mismas reglas de la bandeja, y a quien sigue en el equipo. El teléfono completo solo lo ven dueños y administradores. Las notas internas nunca salen.
+- **Solo a quien puede ver ese chat**, con las mismas reglas de la bandeja, y a quien sigue en el equipo. El teléfono completo solo lo ven dueños y administradores. Una nota interna solo sale en el aviso de la persona a la que nombra con «@» (0.88.0); las demás, nunca.
 - **Qué se guarda:** ni el nombre ni el texto quedan en los registros (logs). El aviso de un mensaje nuevo no se guarda; los demás quedan cifrados en la campana, sin lo último que escribió el cliente, y se borran al borrar los datos de la persona.
 - **En la pantalla bloqueada:** cada persona puede apagar «Mostrar el mensaje en el aviso»; el sistema del celular también permite ocultar el contenido con la pantalla bloqueada. Si el negocio trata datos sensibles (salud, por ejemplo), conviene pedirle al equipo que lo apague.
 
@@ -449,6 +449,15 @@ El estado de cada persona que atiende (Disponible, En pausa, Almuerzo, En reuni�
 - **Lo ve el equipo que atiende** (al asignar un chat) y quien ve todos los chats (en «Ahora»). Un motivo que revele salud u otro dato sensible no se pide: «En pausa» basta, y no hay un campo para escribirlo.
 - **Si alguien se lo cambia a otra persona**, a ella se le avisa quién fue y eso sí queda en la actividad del negocio, porque es una decisión sobre otra persona.
 - Se borra cuando la persona sale del equipo.
+
+### 10.11 Nombrar a un compañero en un chat (0.88.0)
+
+Quien solo ve sus chats puede ver uno ajeno si alguien que lo puede abrir lo nombra en una nota. Es acceso a datos de un cliente y va medido:
+
+- **Solo ese chat y por 30 días.** Para leerlo, dejar notas y responder; al lado ve el nombre, el teléfono, la ciudad, los últimos pedidos y el carrito, no el perfil. No le abre otros chats de esa persona ni la búsqueda de contactos.
+- **Queda a la vista quién lo abrió a quién:** la nota dice quién nombró y a quién, y se conserva con el chat. A quien nombraron se le dice hasta cuándo puede abrirlo.
+- **Se acaba al instante** si la persona sale del equipo o deja de atender, y no vuelve si regresa.
+- Las notas internas y los nombres no se le entregan a la persona al exportar sus datos (son del trabajo del equipo) y se borran con ellos.
 
 ## 11. Documentos legales a preparar (con abogado)
 

@@ -271,3 +271,42 @@ it('programado para más tarde, los pasos corren cuando sale', function () {
     $chat = ($this->in)(fn () => $this->chat->refresh());
     expect($this->sent)->toBe(1)->and($chat->status)->toBe('closed')->and($chat->labels)->toBe(['Demorado']);
 });
+
+function qrsAsks($test, array $body): void
+{
+    $test->actingAs($test->owner)->putJson("{$test->api}/outcomes", $body)->assertOk();
+}
+
+it('cierra diciendo cómo terminó, y lo dice si ese resultado ya no está en la lista', function () {
+    $made = qrsReply($this, [['type' => 'close', 'outcome' => 'sold']])->assertCreated();
+    expect($made->json('steps'))->toBe([['type' => 'close', 'outcome' => 'sold']])->and(array_column($made->json('does'), 'text'))->toBe(['se cierra como Vendido']);
+    qrsReply($this, [['type' => 'close', 'outcome' => 'regalado']], 'Hola', ['shortcut' => 'dos'])->assertUnprocessable()->assertJsonPath('errors.steps.0', 'Ese resultado ya no está en tu lista: elige otro.');
+    qrsSend($this, $this->laura, $this->chat, $made->json('id'))->assertCreated()->assertJsonPath('steps.done', ['se cierra como Vendido']);
+    $chat = ($this->in)(fn () => $this->chat->refresh());
+    expect($chat->status)->toBe('closed')->and($chat->outcome)->toBe('sold')->and($chat->outcome_by)->toBe($this->laura->id);
+
+    // Lo archivan: la respuesta sigue diciendo cuál era, no se corre y el chat no se cierra a medias.
+    qrsAsks($this, ['mode' => 'ask', 'outcomes' => [['key' => 'sold', 'archived' => true], ['key' => 'resolved']]]);
+    $does = $this->getJson("{$this->api}/quick-replies")->assertOk()->json('data.0.does.0');
+    expect($does)->toMatchArray(['text' => 'se cierra como Vendido', 'problem' => 'El resultado Vendido ya no está en la lista']);
+    ($this->in)(fn () => $this->chat->refresh()->forceFill(['status' => 'open', 'outcome' => null, 'outcome_at' => null, 'outcome_by' => null])->save());
+    qrsSend($this, $this->laura, $this->chat, $made->json('id'))->assertCreated()->assertJsonPath('steps.done', [])->assertJsonPath('steps.missing', ['El resultado Vendido ya no está en la lista']);
+    expect(($this->in)(fn () => $this->chat->refresh()->only(['status', 'outcome'])))->toBe(['status' => 'open', 'outcome' => null]);
+});
+
+it('si el negocio pide decirlo, no se guarda una que cierra sin resultado y la de antes avisa que le falta', function () {
+    $old = qrsReply($this, [['type' => 'close']])->assertCreated();
+    expect($old->json('does.0.problem'))->toBeNull();
+    qrsAsks($this, ['mode' => 'required']);
+    qrsReply($this, [['type' => 'close']], 'Hola', ['shortcut' => 'dos'])->assertUnprocessable()->assertJsonPath('errors.steps.0', 'Elige cómo termina el chat: tu negocio lo pide al cerrar.');
+    expect($this->getJson("{$this->api}/quick-replies")->json('data.0.does.0.problem'))->toBe('Falta decir cómo termina el chat al cerrarlo');
+    // El mensaje sale igual; el chat sigue abierto hasta que alguien lo diga.
+    qrsSend($this, $this->laura, $this->chat, $old->json('id'))->assertCreated()->assertJsonPath('steps.missing', ['Falta decir cómo termina el chat al cerrarlo']);
+    expect($this->sent)->toBe(1)->and(($this->in)(fn () => $this->chat->refresh()->status))->toBe('open');
+    // Con el resultado puesto ya sirve, también en varios a la vez.
+    $only = qrsReply($this, [['type' => 'close', 'outcome' => 'no_reply']], '', ['shortcut' => 'cerrar'])->assertCreated()->json('id');
+    $beto = ($this->in)(fn () => Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Beto', 'country' => 'CO']));
+    $other = qrsChat($this, null, [], $beto);
+    $this->postJson("{$this->api}/bulk", ['action' => 'quick_reply', 'quick_reply_id' => $only, 'conversations' => [$this->chat->publicId(), $other->publicId()]])->assertOk()->assertJsonPath('done', 2)->assertJsonPath('missing', []);
+    expect(($this->in)(fn () => Conversation::query()->whereIn('id', [$this->chat->id, $other->id])->pluck('outcome')->all()))->toBe(['no_reply', 'no_reply']);
+});

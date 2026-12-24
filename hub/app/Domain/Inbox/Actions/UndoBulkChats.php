@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Actions;
 
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\InboxReminder;
+use App\Domain\Inbox\Outcomes\ChatOutcome;
 use App\Domain\Inbox\Queries\InboxNow;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
@@ -14,6 +15,7 @@ use App\Domain\Inbox\Support\ManyChats;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Services\Leads\Actions\UndoLeadMove;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Models\User;
@@ -39,7 +41,7 @@ final class UndoBulkChats
     public const SECONDS = 120;
 
     /** Lo que otra persona hizo después y ya no se le quita (una nota o una etiqueta no estorban). */
-    private const MOVED = ['message', 'status', 'assigned', 'unassigned', 'team', 'ai_mode', 'handoff', 'chat_task', 'call', 'blocked'];
+    private const MOVED = ['message', 'status', 'outcome', 'assigned', 'unassigned', 'team', 'ai_mode', 'handoff', 'chat_task', 'call', 'blocked'];
 
     public function __construct(private readonly UpdateConversation $update, private readonly AssignConversation $assign, private readonly UndoLeadMove $leads) {}
 
@@ -118,7 +120,8 @@ final class UndoBulkChats
         }
         // Primero por las mismas puertas de siempre, que dejan su línea en la historia y avisan a las pantallas…
         if (isset($before['status']) && $c->status !== $before['status']) {
-            $this->update->status($c, (string) $before['status'], $actor);
+            // Volver a cerrarlo no es cerrarlo otra vez: conserva lo que decía y no le pregunta nada al cliente.
+            $this->update->status($c, (string) $before['status'], $actor, $before['status'] === 'closed' ? [ChatOutcome::UNDO => '1'] : [], survey: false);
         }
         ChatInstructions::restore($c, (array) ($change['notes'] ?? []));
         TeamQuestions::reopen($c, $change['questions'] ?? null);
@@ -146,6 +149,9 @@ final class UndoBulkChats
         if ($values !== []) {
             DB::table('conversations')->where('id', $c->id)->update($values);
             event(new InboxUpdated($c->workspace_id, $c->publicId(), 'undo', $c->assignee_id));
+        }
+        if (array_key_exists('outcome', $before) || array_key_exists('outcome_at', $before)) {
+            SegmentSignals::chatChanged($c->workspace_id, $c->contact_id); // los grupos de «Cómo terminó su último chat»
         }
 
         return true;

@@ -1,8 +1,10 @@
+import { isGuest } from '../mentions/guest';
 import type { ConversationSummary } from '../types';
 
 /*
  * Los chats elegidos en la lista (0.88.0, docs/diseno/equipo-en-orden.md §2). Van por su ID y no por su lugar: un mensaje nuevo reordena la
- * lista, y un chat puede salir de la vista, sin que cambie lo elegido. Lógica pura, con pruebas en `picks.test.ts`.
+ * lista, y un chat puede salir de la vista, sin que cambie lo elegido. El que lleva otra persona, donde solo la nombraron, no se elige: nada
+ * de la barra se le puede hacer. Lógica pura, con pruebas en `picks.test.ts`.
  */
 
 /** Hasta cuántos chats a la vez (`BulkChats::MAX` del hub). */
@@ -34,7 +36,7 @@ function withRows(p: Picks, rows: readonly ConversationSummary[], anchor: string
     const chats = new Map(p.chats);
     for (const row of rows) {
         if (chats.size >= MAX_PICKS) break;
-        if (!chats.has(row.id)) chats.set(row.id, picked(row));
+        if (!chats.has(row.id) && !isGuest(row)) chats.set(row.id, picked(row));
     }
     return { chats, anchor };
 }
@@ -61,6 +63,11 @@ export function pickThrough(p: Picks, rows: readonly ConversationSummary[], id: 
 /** «Elegir todos»: los de la lista, desde arriba. */
 export function pickRows(p: Picks, rows: readonly ConversationSummary[]): Picks {
     return withRows(p, rows, p.anchor);
+}
+
+/** Queda alguno por elegir entre los de la lista. */
+export function canPickMore(p: Picks, rows: readonly ConversationSummary[]): boolean {
+    return rows.some((r) => !p.chats.has(r.id) && !isGuest(r));
 }
 
 /** Cada chat elegido como está ahora en la lista o, si ya no se ve, como estaba al elegirlo. */

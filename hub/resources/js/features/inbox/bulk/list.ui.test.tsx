@@ -20,7 +20,12 @@ vi.mock('../ChannelIcon', () => ({
     },
 }));
 
+const SOLD = { key: 'sold', name: 'Vendido', color: 'green' };
+const RESOLVED = { key: 'resolved', name: 'Resuelto', color: 'teal' };
+
 let agentOn = true;
+/** Si el negocio pregunta cómo terminó cada chat; `null`, los ajustes no llegan. */
+let asks: 'ask' | 'skip' | 'required' | null = 'skip';
 let media: (query: string) => boolean = () => false;
 
 const rowOf = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
@@ -40,6 +45,7 @@ const sent = () => post.mock.calls.map(([path, body]) => [path, body as Record<s
 beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
     agentOn = true;
+    asks = 'skip';
     media = () => false;
     painted.rows = 0;
     useToasts.setState({ toasts: [] });
@@ -50,6 +56,7 @@ beforeEach(async () => {
         if (path.endsWith('/inbox/agents')) return Promise.resolve({ data: [{ id: 'usr_1', name: 'Laura', status: 'available', back_at: null, online: true }, { id: 'usr_2', name: 'Mateo', status: 'lunch', back_at: null, online: false }] });
         if (path.endsWith('/inbox/teams')) return Promise.resolve({ data: [{ id: 'itm_1', name: 'Logística', members: [], method: 'round_robin' }], max: 10 });
         if (path.endsWith('/inbox/labels')) return Promise.resolve({ data: ['VIP', 'Demorado', 'Mayorista'] });
+        if (path.endsWith('/inbox/settings')) return asks === null ? new Promise(() => undefined) : Promise.resolve({ close: { mode: asks, outcomes: [SOLD, RESOLVED], archived: [] } });
         if (path.endsWith('/later')) return Promise.resolve({ data: { presets: [{ key: 'in_1h', at: '2026-12-10T16:00:00Z', local: '2026-12-10T11:00' }, { key: 'tomorrow_9', at: '2026-12-11T14:00:00Z', local: '2026-12-11T09:00' }], max_days: 30, timezone: 'America/Bogota', reminders: [], scheduled: [] } });
         return Promise.resolve({ data: [] });
     });
@@ -300,6 +307,68 @@ describe('lo que se les hace', () => {
         await userEvent.click(within(dialog).getByRole('button', { name: 'Cerrar 2 chats' }));
         await waitFor(() => expect(sent()[0]?.[1]).toMatchObject({ action: 'close', conversations: ['cnv_a', 'cnv_b'] }));
         await waitFor(() => expect(toasts()).toEqual(['1 chat cerrado | 1 sigue igual: ya estaba cerrado.']));
+    });
+
+    it('al cerrar varios se puede decir cómo terminaron, uno para todos, o cerrarlos sin decirlo', async () => {
+        asks = 'ask';
+        show();
+        await pickTwo();
+        await userEvent.click(action('Cerrar'));
+        const dialog = await screen.findByRole('alertdialog', { name: '¿Cerrar 2 chats?' });
+        const group = await within(dialog).findByRole('group', { name: '¿Cómo terminaron?' });
+        expect(group).toHaveAccessibleDescription('El que elijas queda en todos. Si no eliges, quedan sin resultado.');
+        const sold = within(group).getByRole('button', { name: 'Vendido' });
+        await userEvent.click(sold);
+        expect(sold).toHaveAttribute('aria-pressed', 'true');
+        await userEvent.click(sold); // tocarlo otra vez lo suelta
+        expect(sold).toHaveAttribute('aria-pressed', 'false');
+        await userEvent.click(within(group).getByRole('button', { name: 'Resuelto' }));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Cerrar 2 chats' }));
+        await waitFor(() => expect(sent()[0]?.[1]).toMatchObject({ action: 'close', outcome: 'resolved', conversations: ['cnv_a', 'cnv_b'] }));
+        await waitFor(() => expect(toasts()).toEqual(['2 chats cerrados: Resuelto']));
+
+        // La próxima vez empieza sin ninguno elegido.
+        await userEvent.click(boxOf('Carla Paz'));
+        await userEvent.click(action('Cerrar'));
+        const again = await screen.findByRole('alertdialog', { name: '¿Cerrar 1 chat?' });
+        expect(within(await within(again).findByRole('group', { name: '¿Cómo terminó?' })).queryByRole('button', { pressed: true })).toBeNull();
+        await userEvent.click(within(again).getByRole('button', { name: 'Cerrar 1 chat' }));
+        await waitFor(() => expect(sent()).toHaveLength(2));
+        expect(sent()[1]?.[1]).not.toHaveProperty('outcome');
+    });
+
+    it('si el negocio lo pide, no se cierran sin decirlo; los de la familia no preguntan', async () => {
+        asks = 'required';
+        show({ rows: [row('cnv_a', { contact: { id: 'cnt_a', name: 'Ana Ruiz', relationship: 'personal' } }), row('cnv_b')] });
+        await userEvent.click(boxOf('Ana Ruiz'));
+        await userEvent.click(action('Cerrar'));
+        const family = await screen.findByRole('alertdialog', { name: '¿Cerrar 1 chat?' });
+        expect(within(family).queryByRole('group')).toBeNull();
+        expect(within(family).getByRole('button', { name: 'Cerrar 1 chat' })).toBeEnabled();
+        await userEvent.click(within(family).getByRole('button', { name: 'Cancelar' }));
+        await userEvent.click(boxOf('Beto Díaz'));
+        await userEvent.click(action('Cerrar'));
+        const both = await screen.findByRole('alertdialog', { name: '¿Cerrar 2 chats?' });
+        const go = within(both).getByRole('button', { name: 'Cerrar 2 chats' });
+        expect(go).toBeDisabled();
+        expect(within(both).getByRole('group', { name: '¿Cómo terminaron?' })).toHaveAccessibleDescription('Elige uno para poder cerrarlos: queda en todos.');
+        await userEvent.click(within(both).getByRole('button', { name: 'Vendido' }));
+        expect(go).toBeEnabled();
+    });
+
+    it('el que lleva otra persona, donde solo la nombraron, no tiene casilla ni se elige con la X', async () => {
+        const named = { note: 'cnn_1', by: 'Laura', at: '2026-12-10T15:00:00Z', seen: true, guest: true, until: '2027-01-09T15:00:00Z' };
+        show({ rows: [row('cnv_a'), row('cnv_b', { mention: named })], selected: 'cnv_b' });
+        expect(screen.queryByRole('checkbox', { name: 'Elegir el chat de Beto Díaz' })).toBeNull();
+        // Tampoco se le dibuja al pasar el mouse: la foto se queda.
+        expect(rowOf('Ana Ruiz').innerHTML).toContain('group-hover/row');
+        expect(rowOf('Beto Díaz').innerHTML).not.toContain('group-hover/row');
+        const user = userEvent.setup();
+        await user.keyboard('x');
+        expect(bar()).toBeNull();
+        expect(toasts()).toEqual(['Ese chat lo lleva otra persona: solo te nombraron en una nota.']);
+        await user.click(boxOf('Ana Ruiz'));
+        expect(within(bar() as HTMLElement).queryByRole('button', { name: 'Elegir todos' })).toBeNull();
     });
 
     it('etiquetar: se ve cuál tienen todos, cuál algunos y cuál ninguno, se cambian varias y la selección sigue', async () => {

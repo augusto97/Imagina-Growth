@@ -8,6 +8,7 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Http\ChatLeadController;
 use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -20,8 +21,9 @@ use Illuminate\Validation\ValidationException;
  * está en el equipo»). Los corre `Actions\RunQuickReplySteps`.
  *
  * Uno de cada tipo, en el orden de `TYPES`: `labels` (`add`, `remove`), `stage` (`pipeline`, `stage`: una abierta de un embudo), `assign`
- * (`user` o `team`), `snooze` (`preset` de `LaterTimes`) o `close`. Se guardan con los ids públicos y el nombre que tenían la etapa, el
- * embudo y el equipo, para poder decir cuál falta cuando ya no existan.
+ * (`user` o `team`), `snooze` (`preset` de `LaterTimes`) o `close` (`outcome`: cómo termina el chat, de `Outcomes\CloseOutcomes`; sin él, se
+ * cierra sin decirlo). Se guardan con los ids públicos y el nombre que tenían la etapa, el embudo, el equipo y el resultado, para poder
+ * decir cuál falta cuando ya no existan.
  *
  * Es de un espacio de trabajo y de un momento: lee los nombres una vez, así ni la lista de respuestas ni cincuenta chats a la vez consultan
  * por cada uno. Se crea donde se usa (`new QuickReplySteps($workspace)`) y no se guarda: un nombre de hace un rato ya no sirve.
@@ -67,7 +69,7 @@ final class QuickReplySteps
                 'stage' => $this->stage($step),
                 'assign' => $this->assignee($step),
                 'snooze' => in_array($step['preset'] ?? null, LaterTimes::PRESETS, true) ? ['preset' => $step['preset']] : throw self::invalid(__('Elige hasta cuándo se pospone el chat.')),
-                default => [],
+                default => $this->ending($step),
             };
             if ($clean !== null) {
                 $by[$type] = ['type' => $type] + $clean;
@@ -119,7 +121,7 @@ final class QuickReplySteps
                 'monday_9' => __('se pospone hasta el lunes'),
                 default => __('se pospone hasta mañana'),
             },
-            default => __('se cierra'),
+            default => isset($step['outcome']) ? __('se cierra como :name', ['name' => $this->outcomeName($step)]) : __('se cierra'),
         };
     }
 
@@ -146,6 +148,14 @@ final class QuickReplySteps
             $stage = ($this->funnels()[$step['pipeline']] ?? null)?->stage((string) $step['stage']);
 
             return $stage !== null && $stage['kind'] === 'open' ? null : (string) __('La etapa :stage ya no existe', ['stage' => $this->stageName($step)]);
+        }
+        if ($step['type'] === 'close') {
+            if (isset($step['outcome'])) {
+                return CloseOutcomes::offered($this->workspace, (string) $step['outcome']) !== null ? null : (string) __('El resultado :name ya no está en la lista', ['name' => $this->outcomeName($step)]);
+            }
+
+            // Se guardó antes de que el negocio volviera obligatorio decirlo.
+            return $this->mustSayOutcome() ? (string) __('Falta decir cómo termina el chat al cerrarlo') : null;
         }
 
         return null;
@@ -229,6 +239,34 @@ final class QuickReplySteps
         $user = is_string($step['user'] ?? null) ? $step['user'] : '';
 
         return isset($this->agents()[$user]) ? ['user' => $user] : throw self::invalid(__('Esa persona no atiende la bandeja: elige a otra.'));
+    }
+
+    /**
+     * Cómo termina el chat que se cierra: uno de los que ofrece el negocio, o sin decirlo si no lo pide.
+     *
+     * @param  array<array-key, mixed>  $step
+     * @return array{outcome?: string, name?: string}
+     */
+    private function ending(array $step): array
+    {
+        $key = is_string($step['outcome'] ?? null) ? $step['outcome'] : '';
+        if ($key === '') {
+            return $this->mustSayOutcome() ? throw self::invalid(__('Elige cómo termina el chat: tu negocio lo pide al cerrar.')) : [];
+        }
+
+        return CloseOutcomes::offered($this->workspace, $key) !== null ? ['outcome' => $key, 'name' => $this->outcomeName(['outcome' => $key])]
+            : throw self::invalid(__('Ese resultado ya no está en tu lista: elige otro.'));
+    }
+
+    private function mustSayOutcome(): bool
+    {
+        return CloseOutcomes::of($this->workspace)['mode'] === 'required';
+    }
+
+    /** @param  array<string, mixed>  $step */
+    private function outcomeName(array $step): string
+    {
+        return CloseOutcomes::map($this->workspace)[$step['outcome']]['name'] ?? (string) ($step['name'] ?? '');
     }
 
     /** @param  array<string, mixed>  $step */

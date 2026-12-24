@@ -16,6 +16,9 @@ import { useInboxAgents } from '../api';
 import { lazyDialog } from '../lazyDialog';
 import { customRange, isLocalDateTime, offeredPresets, useLater } from '../later';
 import { teamAvailability, useInboxTeams } from '../routing';
+import { useCloseChat } from '../outcomes/closing';
+import { OutcomePicker } from '../outcomes/OutcomePicker';
+import type { Outcome } from '../outcomes/types';
 import { useStatusClock } from '../statusClock';
 import { PersonStatusLine } from '../StatusMark';
 import { BulkLabels } from './BulkLabels';
@@ -94,18 +97,50 @@ export function BulkBar({ bulk }: { bulk: PicksControl }) {
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
-            {/* Lo dice antes (§2.2): cerrar varios no le escribe a nadie. Aquí va el resultado de los chats cuando se elija al cerrar. */}
-            <ConfirmDialog
-                open={menu === 'close'}
-                onOpenChange={(open) => (open ? undefined : setMenu(null))}
-                title={t('inboxBulk.close.title', { count })}
-                description={t('inboxBulk.close.help')}
-                confirmLabel={t('inboxBulk.close.confirm', { count })}
-                loading={busy === 'close'}
-                onConfirm={() => run({ action: 'close' })}
-            />
+            <CloseMany bulk={bulk} open={menu === 'close'} onClose={() => setMenu(null)} />
             <LazyBulkReply open={menu === 'reply'} bulk={bulk} onClose={() => setMenu(null)} />
         </div>
+    );
+}
+
+/**
+ * Cerrar los elegidos. Lo dice antes (§2.2): a nadie le llega un mensaje. Y si el negocio pregunta cómo terminó cada chat (§4), aquí se elige
+ * uno para todos, o ninguno; los de familia, equipo y proveedores no cuentan.
+ */
+function CloseMany({ bulk, open, onClose }: { bulk: PicksControl; open: boolean; onClose: () => void }) {
+    const { t } = useTranslation();
+    const { count, chosen, run, busy } = bulk;
+    const { settings, counts } = useCloseChat(useMe().data?.user.id);
+    const [outcome, setOutcome] = useState<Outcome | null>(null);
+    // Cada vez que se abre, sin ninguno elegido.
+    const [was, setWas] = useState(open);
+    if (was !== open) {
+        setWas(open);
+        if (open) setOutcome(null);
+    }
+    const asks = settings !== undefined && settings.mode !== 'skip' && chosen.some(counts);
+    const required = asks && settings.mode === 'required';
+    return (
+        <ConfirmDialog
+            open={open}
+            onOpenChange={(next) => (next ? undefined : onClose())}
+            title={t('inboxBulk.close.title', { count })}
+            description={t('inboxBulk.close.help')}
+            confirmLabel={t('inboxBulk.close.confirm', { count })}
+            confirmDisabled={required && outcome === null}
+            loading={busy === 'close'}
+            onConfirm={() => run({ action: 'close', ...(outcome ? { outcome: outcome.key } : {}) }, outcome ? { name: outcome.name } : {})}
+        >
+            {asks ? (
+                <OutcomePicker
+                    title={t('inboxBulk.close.outcome', { count })}
+                    help={t(required ? 'inboxBulk.close.must' : 'inboxBulk.close.same', { count })}
+                    outcomes={settings.outcomes}
+                    value={outcome}
+                    onChange={setOutcome}
+                />
+            ) : null}
+        </ConfirmDialog>
     );
 }
 

@@ -16,14 +16,17 @@ export type StepKey = (typeof STEP_KEYS)[number];
 /** Lo que cabe en cada lista de etiquetas (`QuickReplySteps::MAX_LABELS`). */
 export const MAX_STEP_LABELS = 5;
 
-/** Lo que se está escribiendo. `stage` es «embudo:etapa» y `assign`, «user:usr_…» o «team:itm_…»; vacío: falta elegirlo. */
+/**
+ * Lo que se está escribiendo. `stage` es «embudo:etapa» y `assign`, «user:usr_…» o «team:itm_…»; vacío: falta elegirlo. `close`, cómo termina el
+ * chat; vacío, se cierra sin decirlo.
+ */
 export interface StepsDraft {
     add?: string[];
     remove?: string[];
     stage?: string;
     assign?: string;
     snooze?: LaterPresetKey;
-    close?: true;
+    close?: string;
 }
 
 export function stepsDraft(steps: readonly ReplyStep[] | undefined): StepsDraft {
@@ -35,7 +38,7 @@ export function stepsDraft(steps: readonly ReplyStep[] | undefined): StepsDraft 
         } else if (step.type === 'stage') draft.stage = `${step.pipeline}:${step.stage}`;
         else if (step.type === 'assign') draft.assign = targetValue(step);
         else if (step.type === 'snooze') draft.snooze = step.preset;
-        else draft.close = true;
+        else draft.close = step.outcome ?? '';
     }
     return draft;
 }
@@ -49,22 +52,22 @@ export function stepsBody(draft: StepsDraft): ReplyStep[] {
         ...(at > 0 ? [{ type: 'stage' as const, pipeline: stage.slice(0, at), stage: stage.slice(at + 1) }] : []),
         ...(assign !== '' ? [{ type: 'assign' as const, ...parseTarget(assign) }] : []),
         ...(snooze ? [{ type: 'snooze' as const, preset: snooze }] : []),
-        ...(close ? [{ type: 'close' as const }] : []),
+        ...(close !== undefined ? [{ type: 'close' as const, ...(close !== '' ? { outcome: close } : {}) }] : []),
     ];
 }
 
-/** Los que se agregaron y todavía no dicen a quién, qué etiqueta o qué etapa. */
-export function blankSteps(draft: StepsDraft): StepKey[] {
-    return STEP_KEYS.filter((key) => {
-        const value = draft[key];
-        return value !== undefined && value !== true && value.length === 0;
-    });
+/**
+ * Los que se agregaron y todavía no dicen a quién, qué etiqueta o qué etapa. Cerrar sin decir cómo terminó se puede, salvo que el negocio lo
+ * pida (`mustSayOutcome`).
+ */
+export function blankSteps(draft: StepsDraft, mustSayOutcome = false): StepKey[] {
+    return STEP_KEYS.filter((key) => draft[key]?.length === 0 && (key !== 'close' || mustSayOutcome));
 }
 
 /** Agrega uno. Posponer y cerrar no van juntos: el nuevo reemplaza al otro. */
 export function withStep(draft: StepsDraft, key: StepKey): StepsDraft {
     if (key === 'snooze') return { ...withoutStep(draft, 'close'), snooze: 'tomorrow_9' };
-    if (key === 'close') return { ...withoutStep(draft, 'snooze'), close: true };
+    if (key === 'close') return { ...withoutStep(draft, 'snooze'), close: '' };
     return { ...draft, [key]: key === 'add' || key === 'remove' ? [] : '' };
 }
 
@@ -80,6 +83,11 @@ export function sameSteps(draft: StepsDraft, saved: readonly ReplyStep[] | undef
 /** No lleva mensaje, archivo ni ubicación: se usa de una vez (`QuickReply::hasMessage` del hub). */
 export function actionOnly(reply: Pick<QuickReply, 'body' | 'attachment' | 'location' | 'steps'>): boolean {
     return reply.body.trim() === '' && reply.attachment == null && reply.location == null && (reply.steps?.length ?? 0) > 0;
+}
+
+/** Para quien entró porque la nombraron: las que llevan mensaje, sin lo que además hacen con el chat, que es de quien lo lleva. */
+export function messageOnly(replies: readonly QuickReply[]): QuickReply[] {
+    return replies.filter((r) => !actionOnly(r)).map((r) => ({ ...r, steps: [], does: [] }));
 }
 
 /** «etiqueta Demorado · pasa a Logística»: lo que sí se puede. */

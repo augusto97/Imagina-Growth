@@ -165,7 +165,7 @@ final class RunQuickReplySteps
 
                 return null;
             default:
-                $this->update->status($c, 'closed', $actor, [], survey: $many === null);
+                $this->update->status($c, 'closed', $actor, outcome: $step['outcome'] ?? null, survey: $many === null);
 
                 return null;
         }

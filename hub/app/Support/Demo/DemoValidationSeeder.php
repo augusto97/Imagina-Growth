@@ -16,6 +16,8 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Outcomes\ChatOutcome;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -412,6 +414,11 @@ final class DemoValidationSeeder
                 DB::table('lead_activities')->insert(['workspace_id' => $workspace->id, 'lead_id' => $won->id, 'kind' => 'stage', 'actor' => $this->ownerId,
                     'data' => json_encode(['to' => 'won'], JSON_UNESCAPED_UNICODE), 'created_at' => $at->utc()]);
                 Contact::query()->whereKey($won->contact_id)->update(['lifecycle_stage' => 'customer']);
+                foreach (Conversation::query()->where('contact_id', $won->contact_id)->where('status', 'closed')->get() as $chat) {
+                    $chat->forceFill(['outcome' => CloseOutcomes::SOLD])->save();
+                    ConversationEvent::query()->where('conversation_id', $chat->id)->where('kind', 'status')->get()
+                        ->each(fn (ConversationEvent $e) => $e->forceFill(['data' => ChatOutcome::named(CloseOutcomes::SOLD) + (array) $e->data])->save());
+                }
                 $counts['sales']++;
             }
         }
@@ -461,7 +468,11 @@ final class DemoValidationSeeder
             $this->event($conversation, 'first_response', $this->ownerId, ['seconds' => $teamSeconds], $start->addMinutes($lines[$firstTeam][2])->addSeconds(20));
         }
         if (! $waiting) {
-            $this->event($conversation, 'status', 'system', ['from' => 'open', 'to' => 'closed', 'resolution_seconds' => (int) $start->diffInSeconds($closed, true)], $closed);
+            // Cómo terminó y quién lo cerró (0.88.0): con una venta, «Vendido»; lo demás lo resolvió la IA.
+            $ended = $cartId !== null || $handoff !== null ? CloseOutcomes::SOLD : 'resolved';
+            $closedBy = $handoff !== null ? $this->ownerId : 'ai';
+            $conversation->forceFill(['outcome' => $ended, 'outcome_at' => $closed->utc(), 'outcome_by' => $closedBy])->save();
+            $this->event($conversation, 'status', $closedBy, ['from' => 'open', 'to' => 'closed', 'resolution_seconds' => (int) $start->diffInSeconds($closed, true)] + ChatOutcome::named($ended), $closed);
         }
         $messages = [];
         $inbound = null;
