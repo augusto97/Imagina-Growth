@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answersInput, chipsOn, countPart, currentValues, fillText, freeText, kitsFor, missingBlanks, partMode, replyWith, segments, suggestedKit, tapChip } from './logic';
+import { answersInput, chipsOn, countPart, currentValues, fillText, freeText, inList, kitsFor, missingBlanks, partMode, replyWith, segments, suggestedKit, tapChip } from './logic';
 import type { KitBlank, KitItem, KitItemState, KitOption, KitPart, KitPartKey } from './types';
 
 const option = (key: string, vertical: KitOption['vertical'], score = 0): KitOption => ({ key, name: key, icon: 'store', summary: '', vertical, fits: false, score });
@@ -54,6 +54,10 @@ describe('los datos por completar', () => {
         expect(missingBlanks(blanks).map((b) => b.key)).toEqual(['pagos']);
         expect(missingBlanks(blanks, { pagos: 'Efectivo' })).toEqual([]);
         expect(missingBlanks(blanks, { pagos: '   ', precios: '' }).map((b) => b.key)).toEqual(['pagos', 'precios']);
+    });
+
+    it('nombra en una lista los que ya se saben, sin dañar una sigla', () => {
+        expect(['Formas de pago', 'EPS, seguros y convenios', 'Él mismo'].map(inList)).toEqual(['formas de pago', 'EPS, seguros y convenios', 'él mismo']);
     });
 
     it('manda solo lo que cambió, con lo que decía antes', () => {

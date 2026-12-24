@@ -9,7 +9,7 @@ import { BoxFold } from '@/components/ui/fold';
 import { Textarea } from '@/components/ui/input';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { Filled, type KitWords } from './Filled';
-import { capital, chipsOn, freeText, replyWith, tapChip } from './logic';
+import { capital, chipsOn, freeText, inList, replyWith, tapChip } from './logic';
 import type { KitBlank, KitPart } from './types';
 
 /** El tope de un dato en el servidor (`KitAnswers::MAX`): entra en medio de una frase. */
@@ -98,7 +98,7 @@ export function KitBlanks({ blanks, asked, typed, onType, parts, words, base }: 
     const [active, setActive] = useState<string | null>(null);
     const pending = blanks.filter((b) => asked.has(b.key));
     const known = blanks.filter((b) => !asked.has(b.key));
-    const names = useMemo(() => new Intl.ListFormat(workspace.locale, { type: 'conjunction' }).format(known.map((b) => b.label.toLocaleLowerCase(workspace.locale))), [known, workspace.locale]);
+    const names = useMemo(() => new Intl.ListFormat(workspace.locale, { type: 'conjunction' }).format(known.map((b) => inList(b.label))), [known, workspace.locale]);
     const field = (blank: KitBlank) => (
         <BlankField key={blank.key} blank={blank} value={typed[blank.key] ?? blank.value} onChange={(text) => onType(blank.key, text)} active={active === blank.key} onFocus={() => setActive(blank.key)} parts={parts} words={words} />
     );

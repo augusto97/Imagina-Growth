@@ -117,6 +117,9 @@ function inline(value: string): string {
 
 export const capital = (text: string): string => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
+/** El nombre de un dato en medio de una lista: sin la mayúscula del principio, salvo que sea una sigla («EPS, seguros y convenios»). */
+export const inList = (label: string): string => (/^\p{Lu}{2}/u.test(label) ? label : label.charAt(0).toLocaleLowerCase() + label.slice(1));
+
 /** Los espacios de un texto con sus datos. El que empieza una frase va con mayúscula, como en el servidor. */
 export function segments(text: string, values: Readonly<Record<string, string>>, labels: Readonly<Record<string, string>>): Segment[] {
     const out: Segment[] = [];
