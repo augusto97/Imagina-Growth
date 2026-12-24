@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Http;
 
+use App\Domain\Approvals\Http\ApprovalPresenter;
 use App\Domain\Campaigns\Actions\HoldCampaign;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CampaignMessages;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Support\Ids\PrefixedId;
+use App\Support\Tenancy\CurrentWorkspace;
 
 /** Forma JSON de una campaña para la SPA. */
 final class CampaignPresenter
@@ -64,6 +66,8 @@ final class CampaignPresenter
                 'editable' => $c->isEditable(),
                 // El mensaje de cada variante (0.62.0): `owned` = es de la campaña; false = una plantilla de Plantillas de antes.
                 'messages' => CampaignMessages::present($c),
+                // Cómo va la aprobación del cliente (0.94.0); null si no se ha pedido. En la lista y el calendario va en lote.
+                'approval' => ApprovalPresenter::of(app(CurrentWorkspace::class)->get(), $c),
             ];
         }
 

@@ -27,11 +27,12 @@ use App\Domain\Workspaces\Models\Workspace;
  *   los fines de semana y los festivos.
  * - `cases` (0.91.0): los casos (`Cases\Support\CaseTeamNotices`). `all` no son todos los avisos de todos los casos: los que entran, los que se
  *   vencen y los que el cliente dice que no quedaron bien. Lo demás de un caso es de quien lo tiene.
+ * - `campaigns` (0.94.0): te piden aprobar una campaña, y qué respondió la persona a la que se la pediste (`Approvals\Support\ApprovalNotices`).
  * - «Clientes de tu agencia» (`agency`, 0.87.0) no va aquí: es de la persona en su agencia y no de un negocio (`Agency\Alerts\AgencyNotices`).
  */
 final class NoticePreferences
 {
-    public const GROUPS = ['appointments', 'leads', 'conversations', 'cases', 'connections', 'daily_summary'];
+    public const GROUPS = ['appointments', 'leads', 'conversations', 'cases', 'campaigns', 'connections', 'daily_summary'];
 
     /** @var array<string, list<string>> canales que tiene cada grupo */
     public const CHANNELS = [
@@ -41,6 +42,7 @@ final class NoticePreferences
         // la bandeja con estas mismas preferencias (InboxAlerts). WhatsApp y correo, para no perder un chat que espera.
         'conversations' => ['in_app', 'push', 'email', 'whatsapp'],
         'cases' => ['in_app', 'email', 'push', 'whatsapp'],
+        'campaigns' => ['in_app', 'email', 'push', 'whatsapp'],
         'connections' => ['in_app'],
         'daily_summary' => ['email', 'push', 'whatsapp'],
     ];
@@ -67,6 +69,8 @@ final class NoticePreferences
             'conversations' => ['in_app' => true, 'push' => true, 'email' => false, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine', 'preview' => true],
             // El correo, encendido: un plazo se vence aunque nadie haya entrado a la app.
             'cases' => ['in_app' => true, 'email' => true, 'push' => true, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine'],
+            // Lo mismo aquí (0.94.0): si nadie responde a tiempo, la campaña no sale.
+            'campaigns' => ['in_app' => true, 'email' => true, 'push' => true, 'whatsapp' => false],
             'connections' => ['in_app' => $manager],
             'daily_summary' => ['email' => $manager, 'push' => false, 'whatsapp' => false, 'hour' => self::HOUR, 'business_days' => false],
         ];
