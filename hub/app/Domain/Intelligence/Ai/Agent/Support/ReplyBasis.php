@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Cases\Chat\CaseAgentTools;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -59,6 +60,10 @@ final class ReplyBasis
         }
         foreach (array_slice($run->chatInstructions, -self::EACH_MAX) as $text) {
             $items[] = self::named('team', $text);
+        }
+        // El aviso que tenía puesto al responder (0.93.0): por qué dijo «hoy cerramos a las 3».
+        foreach ($run->moments as $moment) {
+            $items[] = self::named('moment', $moment['text']);
         }
         $items[] = $run->formAnswers !== [] ? self::item('forms') : null;
         $items[] = $run->catalogOrder !== null ? self::item('catalog_order') : null;
@@ -236,6 +241,10 @@ final class ReplyBasis
             // Cotizar (0.92.0): la que armó, y las que ya tiene la persona.
             'prepare_quote' => [$done ? self::item(($out['already_sent'] ?? false) === true ? 'sales_quotes' : 'sales_quote') : null],
             'my_quotes' => [self::item('sales_quotes')],
+            // Los casos (0.93.0): el que abrió, los que ya tiene la persona y lo que le sumó a uno.
+            'open_case' => [CaseAgentTools::gaveOne($tool, (array) $out) ? self::maybeNamed($done ? 'case' : 'cases', $out['number'] ?? null) : null],
+            'my_cases' => [self::item('cases')],
+            'add_to_case' => [$done ? self::maybeNamed('case_added', $out['number'] ?? null) : null],
             'send_charge' => [$done ? self::named('charge', $out['concept'] ?? null) : null],
             'get_qualification', 'save_qualification_answer' => [self::item('qualification')],
             // Las de la misma versión: qué opinan los compradores, el archivo que mandó, lo que le preguntó al equipo y de qué quedó de avisar.
