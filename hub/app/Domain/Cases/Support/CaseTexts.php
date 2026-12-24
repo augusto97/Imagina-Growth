@@ -75,6 +75,8 @@ final class CaseTexts
                 (string) __('Si no quedó resuelto, dilo aquí hasta el :day:', ['day' => self::day($ws, CaseDeadline::reopenUntil($ws, $case) ?? now())])],
             'reopened' => [(string) __('Volvimos a abrir tu caso :number. :due', $number + ['due' => $due]), null, $see],
             'cancelled' => [(string) __('Anulamos tu caso :number:', $number), $body, (string) __('Aquí queda el registro:')],
+            // La persona perdió el enlace y lo pidió.
+            'link' => [(string) __('Nos pediste el enlace de tu caso :number.', $number), null, $see],
             default => [(string) __('Tu caso :number:', $number), $body, $see],
         };
     }
@@ -98,6 +100,7 @@ final class CaseTexts
             'reopened' => __('lo volvimos a abrir'),
             'cancelled' => __('lo anulamos'),
             'rated' => __('gracias por calificarlo'),
+            'link' => __('aquí tienes su enlace'),
             default => __('te escribimos'),
         };
     }
@@ -111,6 +114,7 @@ final class CaseTexts
             'resolved' => __('Tu caso :number ya tiene respuesta', ['number' => $case->number]),
             'reopened' => __('Volvimos a abrir tu caso :number', ['number' => $case->number]),
             'cancelled' => __('Anulamos tu caso :number', ['number' => $case->number]),
+            'link' => __('El enlace de tu caso :number', ['number' => $case->number]),
             default => __('Novedad de tu caso :number', ['number' => $case->number]),
         };
     }

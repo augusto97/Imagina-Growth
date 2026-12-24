@@ -113,7 +113,7 @@ una campaña dice cuántas personas quedan por fuera por esto.
 
 | Tabla | Para qué |
 |---|---|
-| `support_cases` (`case_`) | Un caso: número (único por negocio), tipo, estado, a quién espera, asunto y «qué pasó» cifrados, contacto, chat, pedido o cita, por dónde entró, quién lo abrió, responsable y equipo, plazo y si se amplió, fechas de cada estado, respuesta cifrada, calificación, de cuál viene, token de la página |
+| `support_cases` (`case_`) | Un caso: número (único por negocio), tipo, estado, a quién espera, asunto y «qué pasó» cifrados, contacto, chat, pedido o cita, por dónde entró, quién lo abrió, responsable y equipo, plazo y si se amplió, fechas de cada estado, respuesta cifrada, calificación, de cuál viene y, cifrado, lo que escribió en el formulario quien lo abrió ahí (`sender`) |
 | `support_case_events` (`cev_`) | La historia: qué pasó, quién (persona, cliente, agente o la app), si el cliente lo ve, texto cifrado, por dónde salió y si llegó. Solo se agrega |
 | `support_case_files` (`cfi_`) | Un archivo del caso: privado, de quién es y si el cliente lo ve |
 | `help_feedback` | «¿Te sirvió?» y las búsquedas sin resultado, sin datos de la persona |

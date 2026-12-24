@@ -92,7 +92,8 @@ final class CaseDesk
             return retry(3, fn (): SupportCase => DB::transaction(function () use ($ws, $input, $via, $userId, $clientId, $what, $received, $rule, $owner, $team, $actor, $files): SupportCase {
                 $case = new SupportCase([
                     'workspace_id' => $ws->id, 'number' => $this->number(), 'kind' => $input->kind, 'subject' => self::text($input->subject, self::MAX_SUBJECT), 'what' => $what,
-                    'contact_id' => $input->contact->id, 'known' => $input->known, 'conversation_id' => $input->chat?->id, 'order_id' => $input->orderId, 'appointment_id' => $input->appointmentId,
+                    'contact_id' => $input->contact->id, 'known' => $input->known, 'sender' => $input->sender, 'conversation_id' => $input->chat?->id, 'order_id' => $input->orderId,
+                    'appointment_id' => $input->appointmentId,
                     'reference' => self::text($input->reference, 60), 'parent_id' => $input->parentId !== null ? SupportCase::query()->find($input->parentId)?->id : null,
                     'created_via' => $via, 'created_by' => $userId, 'owner_id' => $owner, 'team_id' => $team, 'received_at' => $received, 'days' => $rule['days'],
                     'due_at' => CaseDeadline::due($ws, $received, $rule['days']), 'steps' => CaseSettings::steps($ws, $input->kind), 'client_id' => $clientId,
