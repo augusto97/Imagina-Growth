@@ -1,0 +1,295 @@
+{
+    "emailIn": {
+        "tabs": {
+            "label": "Enviar o recibir correos",
+            "send": "Enviar",
+            "receive": "Recibir"
+        },
+        "intro": {
+            "lead": "Lo que te escriben al correo entra a Conversaciones, junto a WhatsApp, y tu equipo lo contesta desde ahí.",
+            "points": [
+                "Reenvías tu correo a una dirección que te damos. Se hace una vez y toma dos minutos.",
+                "No te pedimos la clave ni permiso para leer tu buzón: aquí llega lo que tú reenvías.",
+                "El correo original sigue en tu buzón, como siempre."
+            ],
+            "start": "Recibir un correo aquí",
+            "notReady": "La plataforma todavía no puede recibir correos nuevos. Lo que ya conectaste sigue en la lista."
+        },
+        "list": {
+            "title": "Correos que recibes aquí",
+            "add": "Agregar otro",
+            "full_one": "Tienes {{count}} dirección, que es lo máximo. Quítala para poner otra.",
+            "full_other": "Tienes {{count}} direcciones, que es lo máximo. Quita una que ya no uses para agregar otra.",
+            "others": "Los boletines y los avisos automáticos no abren un chat: quedan en «Otros correos», dentro de Conversaciones.",
+            "openOthers": "Ver «Otros correos»"
+        },
+        "row": {
+            "more": "Más opciones de {{name}}",
+            "to": "Le llega a {{name}}",
+            "toRules": "Le llega a quien digan las reglas de la bandeja",
+            "last": "El último llegó {{when}}.",
+            "none": "Todavía no ha llegado ninguno.",
+            "week_zero": "Esta semana no ha llegado ninguno.",
+            "week_one": "Esta semana llegó {{count}} correo",
+            "week_other": "Esta semana llegaron {{count}} correos",
+            "chats_zero": "ninguno abrió un chat.",
+            "chats_one": "{{count}} fue un chat.",
+            "chats_other": "{{count}} fueron un chat.",
+            "waiting": "Falta reenviar tus correos",
+            "continue": "Seguir",
+            "receiving": "Recibiendo",
+            "stopped": "Con problemas",
+            "confirm": "Falta confirmar en Gmail",
+            "edit": "Cambiar",
+            "steps": "Ver los pasos para reenviar",
+            "test": "Probar",
+            "tryNow": "Probar ahora",
+            "copy": "Copiar la dirección para reenviar",
+            "copied": "Dirección copiada",
+            "remove": "Quitar"
+        },
+        "remove": {
+            "title": "¿Quitar «{{name}}»?",
+            "body": "Los chats y lo que ya llegó se quedan. Lo que siga llegando a esa dirección se descarta.",
+            "after": "Quita también el reenvío en tu correo. Si algún día lo vuelves a conectar, recuperas la misma dirección.",
+            "confirm": "Quitar",
+            "done": "Ya no recibes los correos de {{email}} aquí",
+            "failed": "No se pudo quitar"
+        },
+        "edit": {
+            "title": "Cambiar «{{name}}»",
+            "saved": "Cambios guardados",
+            "moved": "Cambiaste el correo: pon el reenvío en el nuevo. La dirección para reenviar es la misma."
+        },
+        "field": {
+            "email": "Correo de tu negocio",
+            "emailHint": "El que conocen tus clientes.",
+            "emailPlaceholder": "ventas@tunegocio.com",
+            "name": "Nombre para tu equipo",
+            "nameHint": "Así lo ven en los chats.",
+            "namePlaceholder": "Ventas",
+            "to": "A quién le llega",
+            "toRules": "A quien digan las reglas de la bandeja",
+            "teams": "Equipos",
+            "people": "Personas",
+            "toOff": "El reparto automático está apagado: los chats entran sin responsable hasta que lo enciendas.",
+            "toOffLink": "Encenderlo",
+            "where": "Dónde está ese correo",
+            "wherePick": "Elige dónde está"
+        },
+        "where": {
+            "checking": "Viendo dónde está…",
+            "gmail": "Gmail",
+            "workspace": "Google Workspace (Gmail con tu dominio)",
+            "outlook": "Outlook.com o Hotmail",
+            "m365": "Microsoft 365 (Outlook con tu dominio)",
+            "other": "Otro: mi hosting, Zoho…",
+            "found": "Lo encontramos nosotros. Si no es ahí, cámbialo.",
+            "unknown": "No pudimos ver dónde está. Elígelo tú y sigue.",
+            "noMail": "{{domain}} no recibe correos, o está mal escrito. Revísalo antes de seguir."
+        },
+        "names": {
+            "ventas": "Ventas",
+            "info": "Información",
+            "informacion": "Información",
+            "contacto": "Contacto",
+            "contactenos": "Contacto",
+            "hola": "Hola",
+            "soporte": "Soporte",
+            "ayuda": "Ayuda",
+            "servicio": "Servicio al cliente",
+            "servicioalcliente": "Servicio al cliente",
+            "atencion": "Atención al cliente",
+            "atencionalcliente": "Atención al cliente",
+            "clientes": "Clientes",
+            "pedidos": "Pedidos",
+            "tienda": "Tienda",
+            "citas": "Citas",
+            "reservas": "Reservas",
+            "facturacion": "Facturación",
+            "cartera": "Cartera",
+            "pagos": "Pagos",
+            "administracion": "Administración",
+            "gerencia": "Gerencia",
+            "comercial": "Comercial",
+            "cotizaciones": "Cotizaciones",
+            "pqr": "Peticiones y reclamos",
+            "pqrs": "Peticiones y reclamos",
+            "sales": "Ventas",
+            "support": "Soporte"
+        },
+        "wizard": {
+            "title": "Recibir correos aquí",
+            "titleOf": "Recibir los correos de {{email}}",
+            "steps": {
+                "address": "Tu correo",
+                "forward": "Reenvío",
+                "test": "Prueba"
+            },
+            "address": {
+                "title": "¿Qué correo quieres recibir aquí?",
+                "m365": "En Microsoft 365, quien administra el correo tiene que permitir el reenvío. En el paso que sigue tienes el mensaje listo para pedírselo.",
+                "workspace": "En Google Workspace, quien administra el correo puede tener apagado el reenvío. Si es así, en el paso que sigue tienes el mensaje para pedírselo.",
+                "continue": "Continuar"
+            },
+            "forward": {
+                "title": "Reenvía tus correos a esta dirección",
+                "address": "Dirección para reenviar",
+                "addressHint": "Es de tu negocio y no cambia. Tus clientes siguen escribiendo a {{email}}.",
+                "again": "Es la misma dirección de antes. Si el reenvío sigue puesto en tu correo, pasa directo a la prueba.",
+                "where": "Los pasos en",
+                "part": "Qué quieres reenviar",
+                "all": "Todo el buzón",
+                "some": "Una parte",
+                "stepsTitle": "Qué hacer en tu correo",
+                "later": "Seguir después",
+                "done": "Ya quedó: probar"
+            },
+            "test": {
+                "title": "Mándate un correo",
+                "write": "Escribe a",
+                "how": "Hazlo desde otro correo, como lo haría un cliente. Lo esperamos aquí.",
+                "waiting": "Esperando tu correo…",
+                "waitingHint": "Puede tardar uno o dos minutos. No cierres esta pantalla.",
+                "back": "Ver los pasos",
+                "finish": "Listo"
+            }
+        },
+        "steps": {
+            "gmail": {
+                "all": [
+                    "En Gmail abre Configuración → «Ver todos los ajustes» → «Reenvío y correo POP/IMAP».",
+                    "Toca «Añadir una dirección de reenvío», pega la de arriba y sigue: «Siguiente», «Continuar» y «Aceptar».",
+                    "Gmail manda una confirmación a esa dirección. Sale aquí abajo: confírmala.",
+                    "En Gmail elige «Reenviar una copia del correo entrante a…» con «conservar la copia de Gmail en Recibidos» y toca «Guardar cambios»."
+                ],
+                "some": [
+                    "En Gmail abre Configuración → «Ver todos los ajustes» → «Reenvío y correo POP/IMAP».",
+                    "Toca «Añadir una dirección de reenvío», pega la de arriba y sigue: «Siguiente», «Continuar» y «Aceptar».",
+                    "Gmail manda una confirmación a esa dirección. Sale aquí abajo: confírmala.",
+                    "En Gmail crea un filtro con este texto y elige «Reenviarlo a» con la dirección de arriba."
+                ]
+            },
+            "outlook": {
+                "all": [
+                    "En Outlook.com abre Configuración → Correo → «Reenvío e IMAP».",
+                    "Marca «Habilitar reenvío» y pega la dirección de arriba.",
+                    "Toca «Guardar»."
+                ],
+                "some": [
+                    "En la configuración de tu correo crea una regla para lo que llega a {{email}}.",
+                    "Que la regla mande esos correos a la dirección de arriba. Si te deja elegir entre «redirigir» y «reenviar», usa «redirigir»: así se ve quién escribió.",
+                    "Guarda la regla."
+                ]
+            },
+            "m365": {
+                "all": [
+                    "En Outlook abre Configuración → Correo → «Reenvío».",
+                    "Marca «Habilitar reenvío» y pega la dirección de arriba.",
+                    "Toca «Guardar»."
+                ],
+                "some": [
+                    "En la configuración de tu correo crea una regla para lo que llega a {{email}}.",
+                    "Que la regla mande esos correos a la dirección de arriba. Si te deja elegir entre «redirigir» y «reenviar», usa «redirigir»: así se ve quién escribió.",
+                    "Guarda la regla."
+                ]
+            },
+            "other": {
+                "all": [
+                    "Entra a donde administras tu correo (tu hosting, Zoho u otro) y busca «Reenvío» o «Redirección».",
+                    "Pega la dirección de arriba y deja que se guarde una copia en tu buzón.",
+                    "Si te manda un código para confirmar, búscalo en Conversaciones → «Otros correos»."
+                ]
+            }
+        },
+        "filter": {
+            "label": "Texto del filtro",
+            "hint": "Reenvía lo que llega a {{email}}. También puedes filtrar por quién escribe o por el asunto."
+        },
+        "gmailSpam": "Gmail no reenvía lo que manda a spam: revísalo de vez en cuando.",
+        "admin": {
+            "m365": {
+                "title": "Primero, pide el permiso",
+                "body": "Microsoft 365 suele bloquear que los correos salgan reenviados de la empresa. Lo permite quien administra el correo, en la política de correo saliente. Si no, tus correos rebotan y aquí no llega nada.",
+                "subject": "Permitir el reenvío de {{email}}",
+                "letter": "Hola. Necesito que los correos de {{email}} se reenvíen solos a {{address}}, la dirección con la que los atendemos en nuestra bandeja de chats.\n\nMicrosoft 365 bloquea ese reenvío hacia afuera. ¿Me ayudas a permitirlo para {{email}}? Se cambia en la política de correo saliente: el reenvío automático debe quedar en «On - Forwarding is enabled».\n\nLos pasos: https://learn.microsoft.com/en-us/defender-office-365/outbound-spam-policies-external-email-forwarding\n\nGracias."
+            },
+            "workspace": {
+                "title": "Si no te deja, pide el permiso",
+                "body": "Quien administra el Google Workspace de tu empresa puede tener apagado el reenvío automático. Si no ves la opción, pídeselo.",
+                "subject": "Permitir el reenvío de {{email}}",
+                "letter": "Hola. Necesito que los correos de {{email}} se reenvíen solos a {{address}}, la dirección con la que los atendemos en nuestra bandeja de chats.\n\nEl reenvío automático de Gmail está apagado en nuestro Google Workspace. ¿Me ayudas a encenderlo para {{email}}?\n\nLos pasos: https://support.google.com/a/answer/2491924\n\nGracias."
+            },
+            "copy": "Copiar el mensaje",
+            "send": "Mandarlo por correo",
+            "show": "Ver el mensaje"
+        },
+        "gmail": {
+            "waiting": "Cuando agregues la dirección en Gmail, aquí sale el botón para confirmarla.",
+            "title": "Gmail pide confirmar",
+            "body": "Lo pidió {{from}}. Toca el botón y confirma en la página de Google.",
+            "bodyUnknown": "Toca el botón y confirma en la página de Google.",
+            "bodyCode": "Lo pidió {{from}}. Copia el código y pégalo en Gmail, donde agregaste la dirección.",
+            "bodyCodeUnknown": "Copia el código y pégalo en Gmail, donde agregaste la dirección.",
+            "other": "Lo pidió {{from}}, que no es {{email}}. Si no conoces esa cuenta, no confirmes: sus correos entrarían a tu bandeja.",
+            "open": "Confirmar en Google",
+            "code": "O pega este código en Gmail",
+            "codeOnly": "Código para Gmail",
+            "done": "Ya lo confirmé",
+            "until": "Sirve hasta el {{date}}."
+        },
+        "arrived": {
+            "reading": "Llegó. Lo estamos leyendo…",
+            "works": {
+                "title": "Funciona",
+                "body": "Los correos de {{email}} ya entran a Conversaciones."
+            },
+            "own": {
+                "title": "Funciona",
+                "body": "Lo mandaste desde un correo de tu negocio, así que no abrió un chat. Los de tus clientes sí lo abren."
+            },
+            "direct": {
+                "title": "Llegó, pero directo",
+                "body": "Lo mandaste a la dirección para reenviar. Escribe a {{email}}: así se prueba el reenvío."
+            },
+            "rewritten": {
+                "title": "Llegó, pero sin decir quién escribió",
+                "body": "Tu correo lo mandó a nombre de {{email}} y no de quien lo escribió. En la regla usa «redirigir» en vez de «reenviar» y prueba otra vez."
+            },
+            "machine": {
+                "title": "Llegó, pero parece automático",
+                "body": "Quedó en «Otros correos» y no abrió un chat. Prueba con un correo escrito por una persona."
+            },
+            "spam": {
+                "title": "Llegó marcado como spam",
+                "body": "Quedó en «Otros correos» y no abrió un chat. Prueba desde otro correo."
+            },
+            "noSubject": "(sin asunto)",
+            "openChat": "Ver el chat",
+            "reply": {
+                "title": "Falta una cosa: poder contestar",
+                "body": "Para responder correos desde el chat, conecta también el envío.",
+                "action": "Conectar el envío"
+            }
+        },
+        "late": {
+            "title": "Todavía no llega",
+            "body": "Casi siempre es una de estas tres:",
+            "still": "Lo seguimos esperando mientras tengas esto abierto.",
+            "cause": {
+                "confirm": "Falta confirmar la dirección en Gmail, con el botón que sale en los pasos.",
+                "copy": "En Gmail no quedó elegida «Reenviar una copia del correo entrante a…», o faltó «Guardar cambios».",
+                "filter": "El filtro de Gmail quedó con otro texto, o sin «Reenviarlo a».",
+                "gmailSpam": "Tu prueba cayó en el spam de Gmail: lo que va a spam no se reenvía.",
+                "adminOff": "Quien administra tu Google Workspace tiene apagado el reenvío. En los pasos está el mensaje para pedírselo.",
+                "blocked": "Tu empresa todavía bloquea el reenvío. Si te llegó un rebote que dice «5.7.520 Access denied», es eso: en los pasos está el mensaje para pedir el permiso.",
+                "outlookSave": "En Outlook faltó «Guardar» después de pegar la dirección.",
+                "rule": "La regla de tu correo quedó apagada, o para otra dirección.",
+                "address": "La dirección para reenviar quedó mal copiada: cópiala otra vez de los pasos.",
+                "notThere": "Tu prueba tampoco llegó a tu buzón: revisa que escribiste a {{email}}.",
+                "save": "El reenvío quedó sin guardar o apagado en tu correo.",
+                "provider": "Tu proveedor no deja reenviar hacia afuera: pregúntale a su soporte."
+            }
+        }
+    }
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Site } from '@/api/types';
 import type { ChannelAccount } from '@/features/channels/api';
+import type { Mailbox } from '@/features/mailboxes/api';
 import type { Destination } from '@/features/measurement/api';
 import type { SheetsOverview } from '@/features/sheets/api';
 import texts from '@/locales/es-CO/connections.json';
@@ -83,6 +84,20 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
         expect(emailStatus([account({ channel: 'email', provider: 'mailgun', status: 'pending', domain: 'tienda.co' })])).toMatchObject({ tone: 'attention', label: 'emailDns', detail: 'tienda.co' });
         expect(emailStatus([account({ channel: 'email', provider: 'ses', status: 'pending', domain: 'tienda.co' })])).toMatchObject({ tone: 'attention', label: 'emailDns', detail: 'tienda.co' });
         expect(emailStatus(undefined).tone).toBe('off');
+    });
+
+    it('correo: también lo que se recibe (0.96.0); primero lo que se cayó y después lo que falta', () => {
+        const sends = [account({ channel: 'email', provider: 'ses', from_email: 'hola@tienda.co' })];
+        const box = (over: Partial<Mailbox> = {}) => ({ id: 'imb_1', public_address: 'ventas@tienda.co', last_received_at: '2026-12-24T10:00:00Z', confirmation: null, problem: null, ...over }) as Mailbox;
+        const waiting = box({ last_received_at: null });
+        expect(emailStatus(sends, [box()])).toMatchObject({ tone: 'on', label: 'emailBoth', detail: 'hola@tienda.co' });
+        // Entran y no hay con qué contestarlos.
+        expect(emailStatus([], [box()])).toMatchObject({ tone: 'attention', label: 'mailOnly', detail: 'ventas@tienda.co' });
+        expect(emailStatus(sends, [waiting])).toMatchObject({ tone: 'attention', label: 'mailWaiting' });
+        expect(emailStatus([account({ channel: 'email', provider: 'ses', status: 'pending', domain: 'tienda.co' })], [waiting])).toMatchObject({ label: 'emailDns' });
+        expect(emailStatus(sends, [box({ problem: { code: 'quiet', since: null, message: 'x' } })])).toMatchObject({ tone: 'attention', label: 'mailStopped', detail: 'ventas@tienda.co' });
+        expect(emailStatus(sends, [])).toMatchObject({ tone: 'on', label: 'emailDomain' });
+        for (const label of ['emailBoth', 'mailOnly', 'mailWaiting', 'mailConfirm', 'mailStopped']) expect(texts.connections.hub.status).toHaveProperty(label);
     });
 
     it('anuncios: con un clic, faltan las cuentas, venció, a mano o con errores de entrega', () => {

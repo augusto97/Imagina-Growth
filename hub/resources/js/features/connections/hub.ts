@@ -2,6 +2,8 @@ import type { Site } from '@/api/types';
 import { type ChannelAccount, type ChannelKind, isConnected, UNOFFICIAL_PROVIDERS } from '@/features/channels/api';
 import type { Destination, Platform } from '@/features/measurement/api';
 import { onlySpend } from '@/features/measurement/logic';
+import type { Mailbox } from '@/features/mailboxes/api';
+import { receivingStatus } from '@/features/mailboxes/model';
 import type { SheetsOverview } from '@/features/sheets/api';
 import type { Connection, ProviderInfo } from './api';
 
@@ -80,7 +82,7 @@ export function failureFor(card: CardKey | null, params: URLSearchParams): { pro
 }
 
 /** Conectada a medias, sin que nada falle: ayuda más el paso a paso que la lista de problemas. */
-const HALFWAY = ['pickAccounts', 'pending', 'webPending', 'emailDns', 'paused', 'channelPaused'];
+const HALFWAY = ['pickAccounts', 'pending', 'webPending', 'emailDns', 'mailWaiting', 'mailConfirm', 'mailOnly', 'mailStopped', 'paused', 'channelPaused'];
 
 /** Cómo sale la guía de la tarjeta (0.81.0): con lo que suele fallar si algo falla, con los pasos si falta conectar, o plegada. */
 export function guideMode(status: CardStatus | undefined, failed: boolean): 'failing' | 'open' | 'closed' {
@@ -162,8 +164,22 @@ export function channelStatus(accounts: readonly ChannelAccount[] | undefined, k
     return inUse ? { tone: 'attention', label: 'disconnected' } : { tone: 'off', label: 'notConnected' };
 }
 
-/** Correo: el dominio propio por la plataforma (SES, con su DNS), la cuenta del cliente en un proveedor con API (0.58.0: Brevo, Mailgun…) o un servidor SMTP propio. */
-export function emailStatus(accounts: readonly ChannelAccount[] | undefined): CardStatus {
+/**
+ * Correo: lo que se envía y, desde la 0.96.0, lo que se recibe (`boxes`). Manda lo que falla; con las dos cosas bien, se dicen juntas. Recibir
+ * sin tener con qué enviar es quedarse a medias: los correos entran y no se pueden contestar.
+ */
+export function emailStatus(accounts: readonly ChannelAccount[] | undefined, boxes?: readonly Mailbox[]): CardStatus {
+    const sending = sendingStatus(accounts);
+    const receiving = receivingStatus(boxes);
+    if (receiving === null || sending.label === 'problem') return sending;
+    if (receiving.label === 'mailStopped' || receiving.label === 'mailConfirm') return receiving;
+    if (sending.tone === 'attention') return sending;
+    if (receiving.tone === 'attention') return receiving;
+    return sending.tone === 'on' ? { ...sending, label: 'emailBoth' } : { tone: 'attention', label: 'mailOnly', detail: receiving.detail };
+}
+
+/** Lo que se envía: el dominio propio por la plataforma (SES, con su DNS), la cuenta del cliente en un proveedor con API (0.58.0: Brevo, Mailgun…) o un servidor SMTP propio. */
+function sendingStatus(accounts: readonly ChannelAccount[] | undefined): CardStatus {
     const list = (accounts ?? []).filter((a) => a.channel === 'email' && a.status !== 'disconnected');
     const active = list.find((a) => a.status === 'active' && a.is_default) ?? list.find((a) => a.status === 'active');
     const broken = list.find((a) => a.status === 'active' && a.problem);
