@@ -4,6 +4,7 @@
  * (`LauncherStyle::publish`) y aquí solo se aplica. Las formas, los colores y los tamaños son variables CSS con el valor
  * de siempre como respaldo en la hoja de cada paquete; un widget sin cambios se ve igual que antes.
  */
+import { pageSignal, placed, type Placed } from './dom';
 import type { Ctx, Design, Live, Rule } from './types';
 
 /**
@@ -21,11 +22,13 @@ export function cssVars(d: Design): string {
 
 /** A los N segundos (`time`) o al bajar el N % de la página (`scroll`; si no se puede bajar, ya); sin regla, ya. */
 export function when(r: Rule | undefined, fn: () => void): void {
+    const here = __WEB__ && pageSignal();
     const { mode, value } = r || {};
     const v = Number(value) || 0;
-    if (mode == 'time') return void setTimeout(fn, v * 1e3);
+    if (mode == 'time') return void setTimeout(__WEB__ ? () => (here as AbortSignal).aborted || fn() : fn, v * 1e3);
     if (mode != 'scroll') return fn();
     const on = (): void => {
+        if (__WEB__ && (here as AbortSignal).aborted) return removeEventListener('scroll', on);
         const max = document.documentElement.scrollHeight - innerHeight;
         if (max > 0 && (scrollY / max) * 100 < v) return;
         removeEventListener('scroll', on);
@@ -41,6 +44,7 @@ export function when(r: Rule | undefined, fn: () => void): void {
  */
 export function appear(live: Live, x: Ctx, show: () => void, now?: boolean): false | void {
     const r = live.design.appear;
+    if (__WEB__) (placed(live.id) as Placed).wait = (at) => void appear(live, x, show, at);
     if (!r || now) return show();
     when(r, () => {
         show();

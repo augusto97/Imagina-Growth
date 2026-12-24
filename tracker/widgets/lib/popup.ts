@@ -84,5 +84,5 @@ function decline(f: Frame, live: Live): Node[] {
 /** Lo del popup, el teaser y la ruleta para `capture()`. */
 export const extras: Extras = {
     first: (f, live, x, show) => [...claim(f, live, x, show), ...decline(f, live)],
-    coupon: (code) => applyButton(code, 'Aplicar a mi carrito'),
+    coupon: (code) => (__WEB__ ? null : applyButton(code, 'Aplicar a mi carrito')), // solo WooCommerce tiene la API del carrito
 };

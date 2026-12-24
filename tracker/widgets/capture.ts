@@ -5,7 +5,7 @@
  * «Aplicar a mi carrito» (lib/popup.ts, 0.30.0).
  * La ruleta (igr-w-wheel.js) y el quiz (igr-w-quiz.js) van aparte.
  */
-import { h, linkUrl, overlayHost, register, shadow } from './lib/dom';
+import { h, linkUrl, overlayHost, place, register, shadow } from './lib/dom';
 import { FORM_CSS, capture, designVars, frame, sent, type Frame } from './lib/forms';
 import { low, pin } from './lib/pin';
 import { POPUP_CSS, extras } from './lib/popup';
@@ -24,9 +24,16 @@ const CSS =
 
 /** La barra de arriba empuja la página (lib/pin.ts); la X y Esc (`f.close`) la devuelven. */
 function pinFrame(f: Frame): void {
-    const undo = pin(f.box);
+    let undo = pin(f.box);
+    if (__WEB__ && f.placed) {
+        // La página nueva puede traer otro encabezado: se corre el que haya.
+        f.placed.turn = (on) => {
+            undo();
+            if (on) undo = pin(f.box);
+        };
+    }
     // La X (su oyente ya está puesto) y Esc (llama a `f.close`).
-    f.box.querySelector('.x')?.addEventListener('click', undo);
+    f.box.querySelector('.x')?.addEventListener('click', __WEB__ ? () => undo() : undo);
     const close = f.close;
     f.close = (): void => {
         undo();
@@ -81,6 +88,7 @@ register({
     teaser: (_host, live, x) => {
         if (!live) return;
         const host = overlayHost('teaser');
+        if (__WEB__) place(live.id, host);
         const root = shadow(host, FORM_CSS + CSS);
         const pos = live.design.position === 'right' ? ' right' : '';
         // El botón con el acento de la marca y su texto legible.
