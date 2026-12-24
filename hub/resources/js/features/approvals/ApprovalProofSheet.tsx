@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { CheckCheck, ChevronRight, CircleSlash, Clock, MessageSquareText, RefreshCw, TimerOff, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -50,7 +51,7 @@ export function ApprovalProofSheet({ campaign, onClose }: { campaign: string; on
                     ) : current ? (
                         <>
                             <Entry entry={current} />
-                            <Seen item={current.id} waiting={current.status === 'waiting'} />
+                            <Seen entry={current} />
                             {entries.length > 1 ? (
                                 <section>
                                     <h3 className="igr:mb-2 igr:text-support igr:font-semibold">{t('approvals.proof.others')}</h3>
@@ -65,7 +66,7 @@ export function ApprovalProofSheet({ campaign, onClose }: { campaign: string; on
                                                         className="igr:flex igr:w-full igr:items-center igr:gap-3 igr:px-4 igr:py-3 igr:text-left igr:text-support igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:outline-none igr:focus-visible:ring-inset"
                                                     >
                                                         <span className="igr:min-w-0 igr:flex-1">
-                                                            <span className="igr:block igr:font-medium">{t(`approvals.proof.status.${e.status}`, { name: e.answered_name ?? e.person ?? '' })}</span>
+                                                            <span className="igr:block igr:font-medium">{said(t, e)}</span>
                                                             <span className="igr:block igr:text-muted-foreground">{formatDateTime(e.answered_at ?? e.asked_at, workspace.locale, workspace.timezone)}</span>
                                                         </span>
                                                         <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
@@ -84,6 +85,9 @@ export function ApprovalProofSheet({ campaign, onClose }: { campaign: string; on
         </Sheet>
     );
 }
+
+/** «Laura Gómez la aprobó»; si después cambió, también se dice: lo que respondió sigue siendo la prueba. */
+const said = (t: TFunction, e: ApprovalEntry): string => t(`approvals.proof.status.${e.status === 'outdated' && e.answered_at !== null ? 'outdatedAfter' : e.status}`, { name: e.answered_name ?? e.person ?? '' });
 
 /** Quién respondió, cuándo, desde dónde y quién la pidió. */
 export function Entry({ entry: e }: { entry: ApprovalEntry }) {
@@ -104,14 +108,14 @@ export function Entry({ entry: e }: { entry: ApprovalEntry }) {
         <section>
             <h3 className="igr:flex igr:items-start igr:gap-2 igr:text-heading igr:font-semibold">
                 <Icon className={cn('igr:mt-1 igr:size-4 igr:shrink-0', tone)} strokeWidth={2.4} aria-hidden />
-                {t(`approvals.proof.status.${e.status}`, { name: e.answered_name ?? e.person ?? '' })}
+                {said(t, e)}
             </h3>
             {e.comment ? <p className="igr:mt-2 igr:rounded-xl igr:bg-warning-soft igr:px-3.5 igr:py-3 igr:text-support igr:break-words igr:whitespace-pre-line">«{e.comment}»</p> : null}
             <dl className="igr:mt-3 igr:space-y-1.5 igr:text-support">
                 {rows.map((r) => (
                     <div key={r.label} className="igr:flex igr:gap-3">
                         <dt className="igr:w-28 igr:shrink-0 igr:text-muted-foreground">{r.label}</dt>
-                        <dd className="igr:min-w-0 igr:break-words">{r.value}</dd>
+                        <dd className="igr:min-w-0 igr:break-words igr:first-letter:uppercase">{r.value}</dd>
                     </div>
                 ))}
             </dl>
@@ -119,13 +123,13 @@ export function Entry({ entry: e }: { entry: ApprovalEntry }) {
     );
 }
 
-function Seen({ item, waiting }: { item: string; waiting: boolean }) {
+function Seen({ entry: e }: { entry: ApprovalEntry }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const copy = useApprovalCopy(workspace.id, item);
+    const copy = useApprovalCopy(workspace.id, e.id);
     return (
         <section className="igr:border-t igr:pt-5">
-            <h3 className="igr:mb-3 igr:text-support igr:font-semibold">{t(`approvals.proof.${waiting ? 'sees' : 'saw'}`)}</h3>
+            <h3 className="igr:mb-3 igr:text-support igr:font-semibold">{t(`approvals.proof.${e.answered_at !== null ? 'saw' : e.status === 'waiting' ? 'sees' : 'sent'}`)}</h3>
             {blockedByError(copy) ? <ErrorState error={copy.error} onRetry={() => void copy.refetch()} /> : copy.data ? <SeenCampaign copy={copy.data} business={workspace.name} /> : <Skeleton className="igr:h-72 igr:rounded-xl" />}
         </section>
     );

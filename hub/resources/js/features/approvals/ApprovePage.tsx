@@ -1,5 +1,5 @@
 import { Check, Stamp } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
@@ -68,8 +68,11 @@ function Request({ request: r, back }: { request: ApprovalRequest; back: { to: s
     const waiting = r.items.filter((i) => i.status === 'waiting');
     const many = r.items.length > 1;
     const when = formatDateTime(r.asked_at, workspace.locale, workspace.timezone);
+    const [answered, setAnswered] = useState<string>();
+    useNextOne(r.items, answered);
 
     const told = (out: AnswerResponse, asked: SeenCopy[], done: string) => {
+        setAnswered(asked[0]?.id);
         const results = asked.map((i) => out.results[i.id]);
         if (results.includes('changed')) toast.error(t('approvals.page.changed'), t('approvals.page.changedHelp'));
         else if (results.includes('closed')) toast.info(t('approvals.page.closed'));
@@ -175,6 +178,27 @@ function Request({ request: r, back }: { request: ApprovalRequest; back: { to: s
     );
 }
 
+/**
+ * Después de responder una se baja a la siguiente que espera o, si no falta ninguna, a la respondida: el botón que se tocó ya no está, y en un
+ * celular la que sigue quedaba a la mitad.
+ */
+function useNextOne(items: SeenCopy[], answered: string | undefined): void {
+    const moved = useRef<string>(undefined);
+    useEffect(() => {
+        const at = items.findIndex((i) => i.id === answered);
+        if (at < 0 || moved.current === answered || items[at]?.status === 'waiting') return;
+        moved.current = answered;
+        const waits = (i: SeenCopy) => i.status === 'waiting';
+        const next = items.slice(at).find(waits) ?? items.find(waits) ?? items[at];
+        const heading = document.getElementById(headingOf(next?.id ?? ''));
+        heading?.focus({ preventScroll: true });
+        // jsdom no trae `scrollIntoView`.
+        (heading as Partial<HTMLElement> | null)?.scrollIntoView?.({ block: 'start' });
+    }, [items, answered]);
+}
+
+const headingOf = (id: string): string => `aprobar-${id}`;
+
 /** El nombre con que el equipo conoce la campaña; si ya se borró, las primeras palabras del mensaje. */
 const nameOf = (item: SeenCopy): string => item.campaign?.name ?? item.title;
 
@@ -192,7 +216,9 @@ function Item({ item, request: r, place, actions }: { item: SeenCopy; request: A
             <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-x-4 igr:gap-y-1 igr:px-4 igr:pt-4 igr:sm:px-5">
                 <div className="igr:min-w-0">
                     {place ? <p className="igr:text-caption igr:text-muted-foreground">{place}</p> : null}
-                    <h2 className="igr:text-heading igr:font-semibold igr:break-words">{nameOf(item)}</h2>
+                    <h2 id={headingOf(item.id)} tabIndex={-1} className="igr:scroll-mt-20 igr:text-heading igr:font-semibold igr:break-words igr:outline-none">
+                        {nameOf(item)}
+                    </h2>
                 </div>
                 {canSee && item.campaign ? (
                     <Link to={`/w/${workspace.id}/campanas/${item.campaign.id}${item.campaign.status === 'draft' ? '/editar?paso=review' : ''}`} className="igr:rounded-sm igr:text-support igr:font-medium igr:text-primary igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:outline-none">

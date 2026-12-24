@@ -16,8 +16,8 @@ export function checkGuest(t: TFunction, guest: GuestPerson): Record<string, str
     };
 }
 
-/** Alguien sin cuenta que aprueba (0.94.0): su nombre y por dónde le llega el enlace. */
-export function GuestFields({ value: g, errors = {}, onChange }: { value: GuestPerson; errors?: { name?: string | undefined; contact?: string | undefined }; onChange: (guest: GuestPerson) => void }) {
+/** Alguien sin cuenta que aprueba (0.94.0): su nombre y por dónde le llega el enlace. `canEmail`: la plataforma puede mandar correos. */
+export function GuestFields({ value: g, errors = {}, canEmail = true, onChange }: { value: GuestPerson; errors?: { name?: string | undefined; contact?: string | undefined }; canEmail?: boolean; onChange: (guest: GuestPerson) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const whatsapp = g.channel === 'whatsapp';
@@ -36,7 +36,7 @@ export function GuestFields({ value: g, errors = {}, onChange }: { value: GuestP
                     { value: 'email', label: t('approvals.guest.byEmail') },
                 ]}
             />
-            <Field label={t(`approvals.guest.${g.channel}`)} hint={whatsapp ? t('approvals.guest.whatsappHint') : t('approvals.guest.emailHint', { business: workspace.name })} error={errors.contact}>
+            <Field label={t(`approvals.guest.${g.channel}`)} hint={whatsapp ? t('approvals.guest.whatsappHint') : t(`approvals.guest.${canEmail ? 'emailHint' : 'emailHintManual'}`, { business: workspace.name })} error={errors.contact}>
                 {(field) => (
                     <Input
                         {...field}

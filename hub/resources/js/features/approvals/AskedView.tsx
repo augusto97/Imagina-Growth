@@ -36,7 +36,7 @@ export function AskedView({ request: r, title, again = false, onClose }: { reque
         <>
             <DialogHeader>
                 <DialogTitle>{title}</DialogTitle>
-                <DialogDescription>{again ? t('approvals.sent.againHelp') : t('approvals.sent.help')}</DialogDescription>
+                <DialogDescription>{again ? t('approvals.sent.againHelp') : t('approvals.sent.help', { count: r.items.length })}</DialogDescription>
             </DialogHeader>
             <div className="igr:space-y-4">
                 {whatsapp && r.share ? (
@@ -68,13 +68,16 @@ export function AskedView({ request: r, title, again = false, onClose }: { reque
                                 {t(`approvals.sent.${r.channel === 'app' ? 'appButton' : 'emailButton'}`)}
                             </Button>
                         ) : null}
-                        <CopyButton value={r.share.link}>{t('approvals.sent.copyLink')}</CopyButton>
+                        <CopyButton value={r.share.link} variant={failed ? 'default' : 'outline'}>
+                            {t('approvals.sent.copyLink')}
+                        </CopyButton>
                     </div>
                 ) : null}
                 {again ? null : <p className="igr:text-support igr:text-muted-foreground">{t('approvals.sent.then')}</p>}
             </div>
             <DialogFooter>
-                <Button type="button" variant={again ? 'ghost' : 'default'} onClick={onClose}>
+                {/* Si falta mandárselo, lo principal es eso y no cerrar. */}
+                <Button type="button" variant={again ? 'ghost' : whatsapp || failed ? 'outline' : 'default'} onClick={onClose}>
                     {again ? t('common.close') : t('approvals.sent.done')}
                 </Button>
             </DialogFooter>

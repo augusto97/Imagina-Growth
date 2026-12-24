@@ -45,6 +45,8 @@ it('un cambio por fuera de la app, o una huella que no es, tampoco pasa', functi
     $item = $this->request->items[0]->publicId();
     expect(apqReply($this, $this->pedro, ['approve' => [$item => str_repeat('a', 64)]])->assertOk()->json('results.'.$item))->toBe(AnswerApproval::CHANGED)
         ->and($otra->refresh()->status)->toBe(Campaign::DRAFT);
+    // La buena sigue esperando respuesta: una huella cambiada a mano no la tumba.
+    expect(apqReply($this, $this->pedro, ['approve' => [$item => $this->request->items[0]->fingerprint]])->assertOk()->json('results.'.$item))->toBe(AnswerApproval::DONE);
 });
 
 it('responder dos veces da lo mismo, y después de aprobar no se puede pedir un cambio', function () {

@@ -126,7 +126,7 @@ function Fields({ options: o, changingFrom, onAsked, onCancel }: { options: AskO
                         )}
                         {o.only_these ? null : (
                             <RadioRow name={`${name}-who`} checked={choice === 'other'} onChange={() => setChoice('other')} title={t('approvals.ask.other')} help={t('approvals.ask.otherHelp')}>
-                                <GuestFields value={guest} errors={errors} onChange={setGuest} />
+                                <GuestFields value={guest} errors={errors} canEmail={o.can_email} onChange={setGuest} />
                             </RadioRow>
                         )}
                     </div>
@@ -134,7 +134,7 @@ function Fields({ options: o, changingFrom, onAsked, onCancel }: { options: AskO
                 <fieldset>
                     <legend className="igr:mb-2 igr:text-support igr:font-semibold">{t('approvals.ask.then', { count: o.campaigns.length })}</legend>
                     <div className="igr:divide-y igr:overflow-hidden igr:rounded-xl igr:border">
-                        <RadioRow name={`${name}-then`} checked={onApprove === 'send'} onChange={() => setOnApprove('send')} title={t(`approvals.ask.${dated ? 'sendDated' : 'sendNow'}`, { count: o.campaigns.length })} help={t(`approvals.ask.${dated ? 'sendDatedHelp' : 'sendNowHelp'}`)} />
+                        <RadioRow name={`${name}-then`} checked={onApprove === 'send'} onChange={() => setOnApprove('send')} title={t(`approvals.ask.${dated ? 'sendDated' : 'sendNow'}`, { count: o.campaigns.length })} help={t(`approvals.ask.${dated ? 'sendDatedHelp' : 'sendNowHelp'}`, { count: o.campaigns.length })} />
                         <RadioRow name={`${name}-then`} checked={onApprove === 'notify'} onChange={() => setOnApprove('notify')} title={t('approvals.ask.notify', { count: o.campaigns.length })} help={t('approvals.ask.notifyHelp', { count: o.campaigns.length })} />
                     </div>
                 </fieldset>

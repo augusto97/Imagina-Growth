@@ -11,6 +11,15 @@
             "expired": "No salió: {{who}} no alcanzó a aprobarla",
             "unanswered": "{{who}} no respondió a tiempo"
         },
+        "step": {
+            "toAsk": "Falta pedir la aprobación",
+            "waiting": "Esperando a {{who}}",
+            "approved": "{{who}} la aprobó",
+            "held": "No quedó programada",
+            "changes": "{{who}} pidió un cambio",
+            "outdated": "Cambió: pídela otra vez",
+            "expired": "Se quedó sin respuesta"
+        },
         "ask": {
             "title_one": "Pedir aprobación",
             "title_other": "Pedir la aprobación de {{count}} campañas",
@@ -33,10 +42,12 @@
             "then_other": "Cuando las apruebe",
             "sendDated_one": "Que salga sola en su fecha",
             "sendDated_other": "Que salgan solas en su fecha",
-            "sendDatedHelp": "Queda programada apenas la apruebe.",
+            "sendDatedHelp_one": "Queda programada apenas la apruebe.",
+            "sendDatedHelp_other": "Quedan programadas apenas las apruebe.",
             "sendNow_one": "Que empiece a salir",
             "sendNow_other": "Que salgan solas",
-            "sendNowHelp": "Las que tienen fecha salen ese día; las demás, apenas las apruebe.",
+            "sendNowHelp_one": "Apenas la apruebe, en el horario en que se puede escribir.",
+            "sendNowHelp_other": "Las que tienen fecha salen ese día; las demás, apenas las apruebe.",
             "notify_one": "Que me avise y yo la programo",
             "notify_other": "Que me avise y yo las programo",
             "notifyHelp_one": "No sale hasta que tú la programes.",
@@ -60,13 +71,15 @@
             "email": "Su correo",
             "emailExample": "laura@ejemplo.com",
             "emailHint": "Le llega un correo a nombre de {{business}}.",
+            "emailHintManual": "Te dejamos el enlace para que se lo mandes tú.",
             "emailMissing": "Escribe su correo."
         },
         "sent": {
             "title_one": "Falta que {{who}} la apruebe",
             "title_other": "Falta que {{who}} las apruebe",
             "titleAgain": "Volver a mandársela a {{who}}",
-            "help": "Mientras tanto no sale.",
+            "help_one": "Mientras tanto no sale.",
+            "help_other": "Mientras tanto no sale ninguna.",
             "againHelp": "Es el mismo enlace de antes, que sigue sirviendo.",
             "email": "Le mandamos el enlace a {{contact}}.",
             "emailFailed": "No pudimos mandarle el correo. Copia el enlace y mándaselo tú.",
@@ -157,6 +170,7 @@
             "changed": "Qué cambió",
             "saw": "Esto fue lo que vio",
             "sees": "Esto es lo que ve",
+            "sent": "Esto fue lo que se le mandó",
             "others": "Las otras veces que se pidió",
             "empty": "Esta campaña no se le ha pedido a nadie.",
             "status": {
@@ -164,6 +178,7 @@
                 "changes": "{{name}} pidió un cambio",
                 "waiting": "Esperando que {{name}} responda",
                 "outdated": "La campaña cambió después de pedírsela a {{name}}",
+                "outdatedAfter": "{{name}} la aprobó, y después cambió",
                 "expired": "{{name}} no alcanzó a responder",
                 "cancelled": "Se anuló el pedido a {{name}}"
             }
@@ -196,8 +211,8 @@
             },
             "change": "Pedir un cambio",
             "changeNamed": "Pedir un cambio en «{{name}}»",
-            "changeHelp": "Se lo decimos a {{name}} y la campaña no sale hasta que la vuelvas a aprobar.",
-            "changeHelpAnyone": "La campaña no sale hasta que la vuelvas a aprobar.",
+            "changeHelp": "Se lo decimos a {{name}} y la campaña no sale hasta que la apruebes.",
+            "changeHelpAnyone": "La campaña no sale hasta que la apruebes.",
             "changeLabel": "¿Qué quieres cambiar?",
             "changeExample": "Ej.: que el descuento diga 15 % y que salga el viernes",
             "changeMissing": "Escribe qué quieres cambiar.",

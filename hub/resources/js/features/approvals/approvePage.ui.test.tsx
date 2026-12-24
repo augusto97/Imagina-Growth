@@ -87,6 +87,16 @@ describe('Aprobar en la app', () => {
         await waitFor(() => expect(useToasts.getState().toasts[0]?.title).toBe('Listo, quedaron aprobadas'));
     });
 
+    it('después de responder una pasa a la siguiente que espera', async () => {
+        const user = userEvent.setup();
+        data = mine({ items: [copy({ fingerprint: finger(1) }), second] });
+        open();
+        const after = mine({ items: [copy({ status: 'approved', fingerprint: null, answered_at: '2027-01-05T15:00:00Z', answered_name: 'Camila Rojas', outcome: 'scheduled' }), second] });
+        post.mockResolvedValue({ ...after, results: { aqi_1: 'done' } });
+        await user.click((await screen.findAllByRole('button', { name: /^Aprobar «/ }))[0] as HTMLElement);
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Correo del 12' })));
+    });
+
     it('si la cambiaron mientras la veía, no queda aprobada y se le dice', async () => {
         const user = userEvent.setup();
         post.mockResolvedValue({ ...mine({ can_answer: false, items: [copy({ status: 'outdated', fingerprint: null, changed: 'el mensaje' })] }), results: { aqi_1: 'changed' } });

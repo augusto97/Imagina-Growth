@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import i18n, { loadTexts } from '@/lib/i18n';
-import { approvalLine, byMonth, dayAndTime, reviewBar, stillAsked } from './status';
+import { approvalLine, approvalStep, byMonth, dayAndTime, reviewBar, stillAsked } from './status';
 import type { CampaignApproval } from './types';
 
 /* Cómo va la aprobación de una campaña, en palabras, y qué botones tocan en la revisión (0.94.0). */
@@ -37,6 +37,23 @@ describe('approvalLine', () => {
         expect(approvalLine(t, draft(null))).toBeNull();
         expect(approvalLine(t, { status: 'draft', send_mode: 'now' })).toBeNull();
         expect(approvalLine(t, draft({ status: 'approved' }, { status: 'scheduled' }))).toBeNull();
+    });
+});
+
+describe('approvalStep', () => {
+    it.each([
+        [draft({ status: 'waiting' }), 'Esperando a Laura'],
+        [draft({ status: 'approved', outcome: 'notified' }), 'Laura la aprobó'],
+        [draft({ status: 'approved', outcome: 'held' }), 'No quedó programada'],
+        [draft({ status: 'outdated' }), 'Cambió: pídela otra vez'],
+        [draft(null, { approval_need: 'ask' }), 'Falta pedir la aprobación'],
+        [draft({ status: 'cancelled' }, { approval_need: 'ask' }), 'Falta pedir la aprobación'],
+        [draft(null), null],
+        [draft({ status: 'approved' }, { status: 'scheduled' }), null],
+    ])('%#', (c, text) => {
+        expect(approvalStep(t, c)).toBe(text);
+        // Cabe en el resumen del paso sin cortarse.
+        expect((text ?? '').length).toBeLessThanOrEqual(25);
     });
 });
 

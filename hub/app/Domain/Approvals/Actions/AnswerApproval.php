@@ -92,9 +92,13 @@ final class AnswerApproval
                 return self::CLOSED;
             }
             $changed = CampaignFacts::of($campaign)->changedFrom((array) $row->seen['parts']);
-            if ($changed !== [] || ! hash_equals($row->fingerprint, $seen)) {
+            if ($changed !== []) {
                 ApprovalBook::outdate($row, ['parts' => $changed]);
 
+                return self::CHANGED;
+            }
+            // La huella que llega no es la de este pedido: no se aprueba, y lo que esperaba respuesta sigue esperándola.
+            if (! hash_equals($row->fingerprint, $seen)) {
                 return self::CHANGED;
             }
             $row->forceFill($answer + ['answered_at' => now(), 'answered_by' => $userId, 'answered_name' => $name, 'answered_from' => $from])->save();

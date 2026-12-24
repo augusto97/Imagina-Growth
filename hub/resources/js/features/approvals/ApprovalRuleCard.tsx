@@ -1,3 +1,4 @@
+import { useIsFetching } from '@tanstack/react-query';
 import { Stamp } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,10 +33,15 @@ export function ApprovalRuleCard() {
     const rule = useApprovalRule(workspace.id);
     const { hash } = useLocation();
     const box = useRef<HTMLDivElement>(null);
-    const ready = rule.data !== undefined;
+    const arrived = useRef(false);
+    const loading = useIsFetching({ predicate: (q) => q.state.status === 'pending' }) > 0 || rule.data === undefined;
+    // `Arrival` baja a esta tarjeta apenas aparece, y las de arriba la empujan al cargar: cuando ya están todas, se baja otra vez.
     useEffect(() => {
-        if (ready && hash === `#${ANCHOR}`) box.current?.scrollIntoView({ block: 'start' });
-    }, [ready, hash]);
+        if (loading || arrived.current || hash !== `#${ANCHOR}`) return;
+        arrived.current = true;
+        // jsdom no trae `scrollIntoView`.
+        (box.current as Partial<HTMLElement> | null)?.scrollIntoView?.({ block: 'start' });
+    }, [loading, hash]);
     return (
         <div ref={box} id={ANCHOR} className="igr:scroll-mt-4">
             <StaleLine query={rule} />
@@ -120,42 +126,51 @@ function names(or: string, all: readonly string[]): string {
 function Approvers({ rule: r, users, guest, errors, onUsers, onGuest }: { rule: ApprovalRule; users: string[]; guest: GuestPerson | null; errors: { name?: string | undefined; contact?: string | undefined }; onUsers: (ids: string[]) => void; onGuest: (guest: GuestPerson | null) => void }) {
     const { t } = useTranslation();
     const base = useId();
+    const box = useRef<HTMLDivElement>(null);
+    const justOn = !r.required;
+    // Recién prendida, a quién le toca aprobar queda a la vista: la tarjeta es la última y la barra de guardar la tapaba.
+    useEffect(() => {
+        if (justOn) (box.current as Partial<HTMLElement> | null)?.scrollIntoView?.({ block: 'nearest' });
+    }, [justOn]);
     const [all, setAll] = useState(r.people.length <= FEW + 1);
     const first = r.people.filter((p) => p.always || p.approves);
     const shown = all ? r.people : [...first, ...r.people.filter((p) => !first.includes(p)).slice(0, Math.max(0, FEW - first.length))];
     return (
-        <fieldset>
-            <legend className="igr:text-support igr:font-medium">{t('approvals.rule.who')}</legend>
-            <ul className="igr:mt-1 igr:divide-y">
-                {shown.map((p) => (
-                    <li key={p.id} className="igr:flex igr:items-start igr:gap-3">
-                        <Checkbox id={`${base}-${p.id}`} className="igr:mt-3" checked={p.always || users.includes(p.id)} disabled={p.always} onChange={(e) => onUsers(e.target.checked ? [...users, p.id] : users.filter((id) => id !== p.id))} />
-                        <label htmlFor={`${base}-${p.id}`} className="igr:min-w-0 igr:flex-1 igr:py-2.5 igr:text-support">
-                            <span className="igr:break-words">{p.name}</span>
-                            {p.always || p.agency ? <span className="igr:text-muted-foreground"> · {t(`approvals.rule.${p.always ? 'always' : 'agency'}`)}</span> : null}
-                        </label>
-                    </li>
-                ))}
-                <li>
-                    <div className="igr:flex igr:items-start igr:gap-3">
-                        <Checkbox id={`${base}-guest`} className="igr:mt-3" checked={guest !== null} onChange={(e) => onGuest(e.target.checked ? (r.guest ?? EMPTY_GUEST) : null)} />
-                        <label htmlFor={`${base}-guest`} className="igr:min-w-0 igr:flex-1 igr:py-2.5 igr:text-support">
-                            {t('approvals.rule.guest')}
-                            <span className="igr:block igr:text-muted-foreground">{t('approvals.rule.guestHelp')}</span>
-                        </label>
-                    </div>
-                    {guest !== null ? (
-                        <div className="igr:max-w-md igr:pb-3 igr:pl-7">
-                            <GuestFields value={guest} errors={errors} onChange={onGuest} />
+        // El título de un `fieldset` no respeta su relleno: por eso va adentro.
+        <div ref={box} className="igr:scroll-mb-24">
+            <fieldset>
+                <legend className="igr:text-support igr:font-medium">{t('approvals.rule.who')}</legend>
+                <ul className="igr:mt-1 igr:divide-y">
+                    {shown.map((p) => (
+                        <li key={p.id} className="igr:flex igr:items-start igr:gap-3">
+                            <Checkbox id={`${base}-${p.id}`} className="igr:mt-3" checked={p.always || users.includes(p.id)} disabled={p.always} onChange={(e) => onUsers(e.target.checked ? [...users, p.id] : users.filter((id) => id !== p.id))} />
+                            <label htmlFor={`${base}-${p.id}`} className="igr:min-w-0 igr:flex-1 igr:py-2.5 igr:text-support">
+                                <span className="igr:break-words">{p.name}</span>
+                                {p.always || p.agency ? <span className="igr:text-muted-foreground"> · {t(`approvals.rule.${p.always ? 'always' : 'agency'}`)}</span> : null}
+                            </label>
+                        </li>
+                    ))}
+                    <li>
+                        <div className="igr:flex igr:items-start igr:gap-3">
+                            <Checkbox id={`${base}-guest`} className="igr:mt-3" checked={guest !== null} onChange={(e) => onGuest(e.target.checked ? (r.guest ?? EMPTY_GUEST) : null)} />
+                            <label htmlFor={`${base}-guest`} className="igr:min-w-0 igr:flex-1 igr:py-2.5 igr:text-support">
+                                {t('approvals.rule.guest')}
+                                <span className="igr:block igr:text-muted-foreground">{t('approvals.rule.guestHelp')}</span>
+                            </label>
                         </div>
-                    ) : null}
-                </li>
-            </ul>
-            {all ? null : (
-                <Button type="button" size="sm" variant="ghost" className="igr:-ml-2.5" onClick={() => setAll(true)}>
-                    {t('approvals.rule.showAll', { count: r.people.length })}
-                </Button>
-            )}
-        </fieldset>
+                        {guest !== null ? (
+                            <div className="igr:max-w-md igr:pb-3 igr:pl-7">
+                                <GuestFields value={guest} errors={errors} onChange={onGuest} />
+                            </div>
+                        ) : null}
+                    </li>
+                </ul>
+                {all ? null : (
+                    <Button type="button" size="sm" variant="ghost" className="igr:-ml-2.5" onClick={() => setAll(true)}>
+                        {t('approvals.rule.showAll', { count: r.people.length })}
+                    </Button>
+                )}
+            </fieldset>
+        </div>
     );
 }

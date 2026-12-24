@@ -135,7 +135,7 @@ function Month({ group: g, picked, disabled, onPick }: { group: MonthGroup<Campa
                         <Checkbox id={`${base}-${c.id}`} className="igr:mt-3" checked={picked.has(c.id)} onChange={(e) => onPick([c.id], e.target.checked)} />
                         <label htmlFor={`${base}-${c.id}`} className="igr:min-w-0 igr:flex-1 igr:cursor-pointer igr:py-2.5 igr:text-support">
                             <span className="igr:block igr:font-medium igr:break-words">{c.name}</span>
-                            <span className="igr:flex igr:flex-wrap igr:gap-x-2 igr:text-muted-foreground">
+                            <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:text-muted-foreground">
                                 {c.send_at ? formatDateTime(c.send_at, workspace.locale, workspace.timezone) : t('approvals.many.onceApproved')}
                                 <ApprovalTag campaign={c} />
                             </span>

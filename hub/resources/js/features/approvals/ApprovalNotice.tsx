@@ -77,6 +77,8 @@ function State({ campaign: c, approval: a, canManage, inWizard, className }: { c
     const waiting = a.status === 'waiting';
     const answers = waiting && c.approval_need === 'sign' && a.request !== null;
     const removable = canManage && stillAsked(a);
+    // La que aprobó y después cambió también se puede volver a ver.
+    const sent = t(`approvals.notice.${a.status !== 'changes' && a.answered_at !== null ? 'seeApproved' : 'seeSent'}`);
 
     return (
         <>
@@ -106,14 +108,14 @@ function State({ campaign: c, approval: a, canManage, inWizard, className }: { c
                         ) : null}
                         {removable ? (
                             <MoreMenu size="sm" label={t('approvals.notice.more')}>
-                                <DropdownMenuItem onSelect={() => setOpen('proof')}>{t('approvals.notice.seeSent')}</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setOpen('proof')}>{sent}</DropdownMenuItem>
                                 {answers ? <DropdownMenuItem onSelect={() => setOpen('again')}>{t('approvals.notice.again')}</DropdownMenuItem> : null}
                                 {waiting ? <DropdownMenuItem onSelect={() => setOpen('other')}>{t('approvals.notice.other')}</DropdownMenuItem> : null}
                                 <DropdownMenuItem onSelect={() => setOpen('remove')}>{t(`approvals.notice.${waiting ? 'cancel' : 'remove'}`)}</DropdownMenuItem>
                             </MoreMenu>
                         ) : (
                             <Button type="button" size="sm" variant="ghost" onClick={() => setOpen('proof')}>
-                                {t(`approvals.notice.${a.status === 'approved' ? 'seeApproved' : 'seeSent'}`)}
+                                {sent}
                             </Button>
                         )}
                     </>

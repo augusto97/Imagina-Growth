@@ -33,6 +33,14 @@ export function approvalLine(t: TFunction, c: Row): { tone: LineTone; text: stri
     }
 }
 
+/** Lo mismo en pocas palabras, para el resumen del último paso del asistente. null si no hay nada que decir de la aprobación. */
+export function approvalStep(t: TFunction, c: Row): string | null {
+    const a = c.approval;
+    if (c.status !== 'draft') return null;
+    if (!a || a.status === 'cancelled') return c.approval_need === 'ask' ? t('approvals.step.toAsk') : null;
+    return t(`approvals.step.${a.status === 'approved' && a.outcome === 'held' ? 'held' : a.status}`, { who: a.who });
+}
+
 /** Los botones de la revisión. `signs`: al programarla queda aprobada por quien la programa. */
 export interface ReviewBar {
     schedule: boolean;
