@@ -283,7 +283,8 @@ export const REVIEW_PARTS = ['todo', 'preguntas', 'orden', 'reglas', 'procedimie
 export type ReviewPart = (typeof REVIEW_PARTS)[number];
 /** Lo que ve en «Por revisar» quien no administra la bandeja: solo la revisión de las respuestas. */
 export const VIEWER_REVIEW_PARTS: readonly ReviewPart[] = ['respuestas'];
-export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos'] as const;
+/** «Página de ayuda» (0.91.0) va al final: es lo que se muestra de todo lo anterior. */
+export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos', 'ayuda'] as const;
 export type KnowPart = (typeof KNOW_PARTS)[number];
 /**
  * «Cómo atiende»: desde la 0.22.0, también las acciones propias (las llamadas a los sistemas del negocio); desde la 0.86.0, al lado de

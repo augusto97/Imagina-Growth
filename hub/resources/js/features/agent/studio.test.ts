@@ -73,6 +73,9 @@ describe('estudio del agente', () => {
         expect(ATTEND_PARTS.slice(0, 2)).toEqual(['personalidad', 'comentarios']);
         expect(part('seccion=instrucciones', KNOW_PARTS)).toBe('instrucciones');
         expect(part('tab=sabe', KNOW_PARTS)).toBe('biblioteca');
+        // «Página de ayuda» (0.91.0): lo que se muestra de lo que sabe, al final.
+        expect(part('seccion=conocimiento&parte=ayuda', KNOW_PARTS)).toBe('ayuda');
+        expect(studioParams('conocimiento', 'ayuda').toString()).toBe('seccion=conocimiento&parte=ayuda');
         // La URL de una sección: el resumen va sin nada y las demás con su parte si la hay.
         expect(studioParams('resumen', 'todo').toString()).toBe('');
         expect(studioParams('revisar').toString()).toBe('seccion=revisar');

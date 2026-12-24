@@ -812,7 +812,8 @@
                     "biblioteca": "Ficha y biblioteca",
                     "reglas": "Reglas",
                     "instrucciones": "Instrucciones",
-                    "procedimientos": "Procedimientos"
+                    "procedimientos": "Procedimientos",
+                    "ayuda": "Página de ayuda"
                 },
                 "atiende": {
                     "label": "Partes de cómo atiende",
