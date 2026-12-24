@@ -115,6 +115,23 @@ it('después de publicar, los chats siguen igual hasta volver a publicar', funct
         ->and($this->inWs(fn () => AgentProcedure::query()->pluck('pending_delete')->unique()->all()))->toBe([true]);
 });
 
+it('si ya se había publicado, deshacerlo y volver a aplicarlo lo deja todo de vuelta', function () {
+    $publish = fn () => $this->inWs(fn () => app(AgentConfig::class)->publish($this->ws->fresh(), $this->owner->id));
+    $keys = fn (): array => $this->inWs(fn () => AgentProcedure::query()->where('pending_delete', false)->orderBy('position')->pluck('key')->all());
+    $this->applyKit(self::DENTAL);
+    $publish();
+    $all = $keys();
+    // Una la quitó una persona desde el estudio: espera a que publiquen para irse, y para el oficio ya no está.
+    $this->inWs(fn () => app(SaveAgentProcedure::class)->delete($this->ws, AgentProcedure::query()->where('key', 'brackets')->sole(), $this->owner->id));
+    expect($this->states('procedures')['Interés en brackets o alineadores'])->toBe('gone');
+
+    expect($this->undoKit()['kept'])->toBe([])->and($keys())->toBe([])->and(array_unique($this->states('procedures')))->toBe(['Agendar la primera cita' => 'new']);
+
+    expect($this->applyKit(self::DENTAL))->toMatchArray(['failed' => []])->and($keys())->toBe($all);
+    $publish();
+    expect($this->inWs(fn () => AgentProcedure::query()->where('status', 'active')->whereNotNull('published')->pluck('key')->all()))->toHaveCount(8);
+});
+
 it('solo se puede durante 7 días, y una sola vez', function () {
     expect(fn () => $this->undoKit())->toThrow(ValidationException::class, 'no hay nada que deshacer');
     $this->applyKit(self::DENTAL);

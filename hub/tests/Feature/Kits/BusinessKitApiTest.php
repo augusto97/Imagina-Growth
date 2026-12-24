@@ -2,10 +2,14 @@
 
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Onboarding\Kits\KitCatalog;
+use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +65,20 @@ it('dice si al terminar se puede probar el agente, y si no, por qué', function 
     'sin la IA' => [false, 'conversaciones', false, ['included' => true, 'available' => false, 'reason' => 'own_key', 'live' => false]],
     'sin el agente en el plan' => [true, 'diagnostico', false, ['included' => false, 'available' => false, 'reason' => null, 'live' => false]],
 ]);
+
+it('mira el embudo y sus personas una sola vez', function () {
+    $pipeline = LeadPipeline::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Pacientes', 'is_default' => true, 'stages' => VerticalCatalog::stages('health')]);
+    $contact = Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Ana', 'phone' => '+573001112233']);
+    Lead::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $contact->id, 'pipeline_id' => $pipeline->id, 'stage' => 'contacted', 'origin' => 'manual']);
+    DB::enableQueryLog();
+    $preview = $this->actingAs($this->owner)->getJson("{$this->api}/clinica_dental")->assertOk()->json();
+    $queries = implode("\n", array_column(DB::getQueryLog(), 'query'));
+    DB::disableQueryLog();
+
+    expect(kitPart($preview, 'pipeline'))->toMatchArray(['optional' => true])
+        ->and(substr_count($queries, 'distinct `stage` from `leads`'))->toBe(1)
+        ->and(substr_count($queries, 'from `lead_pipelines`'))->toBe(1);
+});
 
 it('muestra qué trae antes de aplicarlo, sin cambiar nada', function () {
     $before = $this->census();

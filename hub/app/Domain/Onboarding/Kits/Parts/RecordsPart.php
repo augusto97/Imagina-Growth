@@ -18,11 +18,11 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @phpstan-import-type Entry from KitLedger
  *
- * @phpstan-type Wanted array{item: string, title: string, names: list<string>, needs: list<string>, detail: list<array{label: string|null, text: string}>, skip?: string|null, data: array<string, mixed>}
+ * @phpstan-type Wanted array{item: string, title: string, names: list<string>, like?: list<string>, needs: list<string>, detail: list<array{label: string|null, text: string}>, skip?: string|null, data: array<string, mixed>}
  */
 abstract class RecordsPart extends KitPart
 {
-    /** @return list<Wanted> lo que trae el oficio: `names`, con qué se reconoce; `skip`, por qué no le sirve a este negocio */
+    /** @return list<Wanted> lo que trae el oficio: `names`, con qué se reconoce; `like`, lo que sirve para lo mismo con otro nombre; `skip`, por qué no le sirve a este negocio */
     abstract protected function wanted(KitRun $run): array;
 
     /** @return list<TModel> lo que el negocio ya tiene de eso */
@@ -36,6 +36,17 @@ abstract class RecordsPart extends KitPart
      * @return list<string>
      */
     abstract protected function names(Model $model): array;
+
+    /**
+     * Con qué se reconoce que sirve para lo mismo aunque se llame distinto (`like`).
+     *
+     * @param  TModel  $model
+     * @return list<string>
+     */
+    protected function alike(Model $model): array
+    {
+        return [];
+    }
 
     /** @param  TModel  $model */
     abstract protected function title(Model $model): string;
@@ -132,10 +143,14 @@ abstract class RecordsPart extends KitPart
     {
         $byId = [];
         $byName = [];
+        $twins = [];
         foreach ($this->existing($run) as $model) {
             $byId[(string) $model->getKey()] = $model;
             foreach ($this->names($model) as $name) {
                 $byName[$name] ??= $model;
+            }
+            foreach ($this->alike($model) as $name) {
+                $twins[$name] ??= $model;
             }
         }
         $room = $this->room($run);
@@ -146,6 +161,7 @@ abstract class RecordsPart extends KitPart
             $mine = $entry !== null ? $byId[(string) $entry['id']] ?? null : null;
             $intact = $mine !== null && $wanted['needs'] !== [] && KitText::hash($this->content($mine)) === $entry['hash'];
             $has = array_intersect_key($byName, array_flip($wanted['names'])) !== [];
+            $twin = ! $has && $entry === null ? array_values(array_intersect_key($twins, array_flip($wanted['like'] ?? [])))[0] ?? null : null;
             $missing = $run->missing($wanted['needs']) !== [];
             $state = match (true) {
                 $entry !== null && $mine === null => KitItem::GONE,
@@ -154,7 +170,7 @@ abstract class RecordsPart extends KitPart
                     $missing => KitItem::WAITING,
                     default => $this->upToDate($run, $mine, $wanted['data']) ? KitItem::HAVE : KitItem::UPDATE,
                 },
-                $has => KitItem::HAVE,
+                $has || $twin !== null => KitItem::HAVE,
                 ($wanted['skip'] ?? null) !== null => KitItem::SKIP,
                 $missing => KitItem::WAITING,
                 $left <= 0 => KitItem::FULL,
@@ -164,7 +180,7 @@ abstract class RecordsPart extends KitPart
             $reason = match ($state) {
                 KitItem::SKIP => $wanted['skip'] ?? null,
                 KitItem::FULL => $room['reason'] ?? null,
-                default => null,
+                default => $twin !== null ? (string) __('kits.notices.same_as', ['name' => $this->title($twin)]) : null,
             };
             $out[] = ['item' => new KitItem($wanted['item'], $wanted['title'], $state, $wanted['detail'], $wanted['needs'], $reason), 'wanted' => $wanted, 'mine' => $intact ? $mine : null];
         }

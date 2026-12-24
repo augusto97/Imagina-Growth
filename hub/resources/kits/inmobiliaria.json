@@ -159,6 +159,7 @@
             "cautions": "No des la dirección exacta ni digas que el inmueble está desocupado. No digas que la visita quedó lista si no la guardaste.",
             "handoff": "Si no hay un horario que le sirva, si quiere ir hoy mismo o si en el inmueble vive alguien, pasa el chat a un asesor.",
             "tools": ["offer_appointment_slots", "book_appointment"],
+            "same_as": ["agendar"],
             "example": "Me gustó la casa, ¿puedo ir a verla el sábado?"
         },
         {

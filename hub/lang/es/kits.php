@@ -66,6 +66,7 @@ return [
     'notices' => [
         'faqs_live' => 'Tu agente ya responde: estas respuestas quedan en «Por revisar» y entran cuando las apruebes.',
         'section_own' => 'Ya tienes una sección con ese tema y se queda la tuya. Esta es la del oficio, por si quieres sumarle algo.',
+        'same_as' => 'Ya tienes «:name» para lo mismo y se queda la tuya. Esta es la del oficio, por si quieres sumarle algo.',
         'label_used' => 'Tu equipo ya la usa: se deja con ese nombre.',
         'pipeline_custom' => 'Tu embudo tiene tus propias etapas y no se cambia. Estas son las del oficio, por si te sirve alguna.',
         'pipeline_in_use' => 'Ya tienes personas en etapas que este no tiene, así que se queda el tuyo.',

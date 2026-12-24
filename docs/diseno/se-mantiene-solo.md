@@ -142,7 +142,8 @@ persona. Lo que cambia por país va en `mx` y `ve`. Los espacios van en las preg
 ### 5.3 Cómo se aplica
 
 `Onboarding\Kits\{KitCatalog, KitPreview, ApplyKit, UndoKit}` y una clase por parte (`Kits\Parts\*`). Cada parte usa la acción que ya existe (`SaveAgentProcedure`, `SaveQuickReply`, `SaveContactField`, `CreateFlowFromLibrary::draft` sin activar, `ApplyVerticalDefaults::setPipeline` para el embudo…), en una transacción por parte: si una falla, las
-demás quedan, se dice cuál faltó y «Reintentar» manda esa sola. **La vista previa y aplicar salen de la misma lista** (`KitPart::items`), así que no pueden decir cosas distintas. Lo que ya existe se reconoce por su nombre, sin tildes ni mayúsculas.
+demás quedan, se dice cuál faltó y «Reintentar» manda esa sola. **La vista previa y aplicar salen de la misma lista** (`KitPart::items`), así que no pueden decir cosas distintas. Lo que ya existe se reconoce por su nombre, sin tildes ni mayúsculas; y una situación, también si el negocio tiene prendida la
+plantilla del estudio que sirve para lo mismo (`same_as`: «Ya tienes «Agendar una cita» para lo mismo y se queda la tuya»), porque dos para una misma situación harían dudar al agente.
 
 **Topes:** se respetan los que hay (situaciones, fuentes de lo que sabe el agente, etiquetas, datos por persona, pruebas, largo de las instrucciones y los módulos del plan) y se avisa antes, en cada cosa («No cabe: tu plan permite 200 fuentes en lo que sabe el agente», «Tu plan no incluye…»). La app **no tiene** tope de número de
 automatizaciones, así que el ejemplo de la propuesta («Tu plan permite 5 automatizaciones») no aplica: todas quedan en borrador.
@@ -159,7 +160,7 @@ Otra (`KitRoundTripTest.php`) aplica cada oficio completo en un negocio nuevo, r
 - **Un embudo con personas no viene elegido.** Es la única parte que se nota de una vez. Se cambia solo si la persona marca la casilla, que dice que cambian los nombres de las etapas y cada persona sigue en la suya. Uno con etapas propias no se cambia nunca.
 - **Un dato vacío** queda como pregunta, salvo que esa parte de la ficha ya diga algo del negocio. Borrar un dato que venía de la ficha no la borra, y lo que la persona reescribe solo reemplaza lo que vio completo en la pantalla (`shown`).
 - **Lo que alguien quitó no vuelve:** si se vuelve a aplicar, lo borrado a mano se dice («Se quitó antes») y no se agrega otra vez.
-- **Deshacer algo que ya se publicó** lo quita del borrador del agente: los chats siguen igual hasta que alguien publique.
+- **Deshacer algo que ya se publicó** lo quita del borrador del agente: los chats siguen igual hasta que alguien publique. Si antes de publicar se vuelve a aplicar, regresa lo mismo, sin repetirse.
 - **Al empezar, «Dejarlo atendiendo» publica** lo del oficio, diciéndolo ahí mismo: si no, el agente quedaría respondiendo sin lo que la persona acaba de revisar.
 - **La mesa, el pedido y el cambio de talla los confirma una persona:** la agenda atiende una reserva a la vez por persona del equipo (no tiene cupos) y la app no hace cambios de producto.
 

@@ -15,6 +15,7 @@ use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentTestCase;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
+use App\Domain\Intelligence\Ai\Agent\Support\ProcedureTemplates;
 use App\Domain\Onboarding\Kits\Kit;
 use App\Domain\Onboarding\Kits\KitCatalog;
 use App\Domain\Onboarding\Kits\KitText;
@@ -40,7 +41,7 @@ final class KitRules
         'agent' => ['personality', 'scope', 'sections'],
         'agent.personality' => ['style', 'address', 'emojis', 'length'],
         'agent.sections' => ['key', 'title', 'body'],
-        'procedures' => ['key', 'name', 'trigger', 'steps', 'cautions', 'handoff', 'tools', 'example'],
+        'procedures' => ['key', 'name', 'trigger', 'steps', 'cautions', 'handoff', 'tools', 'example', 'same_as'],
         'faqs' => ['question', 'answer', 'hint'],
         'pipeline' => ['name', 'stages'],
         'pipeline.stages' => ['key', 'label', 'kind'],
@@ -299,6 +300,12 @@ final class KitRules
             }
             foreach (array_intersect($p['tools'], self::toolsOff($kit)) as $tool) {
                 $out[] = "{$at}.tools: «{$tool}» queda apagada en este tipo de negocio (AgentTemplates)";
+            }
+            $group = Verticals::businessType($kit->vertical);
+            foreach ($p['same_as'] as $twin) {
+                if ((ProcedureTemplates::find($twin)['group'] ?? null) !== $group) {
+                    $out[] = "{$at}.same_as: «{$twin}» no es una plantilla del estudio para ".($group === 'store' ? 'tiendas' : 'servicios');
+                }
             }
         }
 
@@ -594,7 +601,7 @@ final class KitRules
         foreach ($rows as $part => $list) {
             foreach ($list as $i => $row) {
                 foreach ($row as $field => $value) {
-                    if (in_array($field, ['key', 'profile', 'tools', 'kind', 'type', 'shortcut', 'location', 'expect', 'situation'], true)) {
+                    if (in_array($field, ['key', 'profile', 'tools', 'same_as', 'kind', 'type', 'shortcut', 'location', 'expect', 'situation'], true)) {
                         continue;
                     }
                     foreach (is_array($value) ? $value : [$value] as $j => $item) {

@@ -82,6 +82,9 @@ it('encuentra lo que está mal y dice dónde', function (Closure $break, string 
     'una herramienta que no existe' => [function (array &$k) {
         $k['procedures'][0]['tools'][] = 'hacer_magia';
     }, '«hacer_magia» no es una herramienta'],
+    'una plantilla del estudio que no existe' => [function (array &$k) {
+        $k['procedures'][0]['same_as'] = ['agendar_cita'];
+    }, 'procedures[0].same_as: «agendar_cita» no es una plantilla del estudio para servicios'],
     'una herramienta sin declarar' => [function (array &$k) {
         $k['procedures'][1]['steps'][] = 'Agenda con book_appointment.';
     }, 'nombra «book_appointment» y no está en sus herramientas'],

@@ -175,6 +175,22 @@ it('a un negocio que ya tiene de todo no le cambia ni una letra', function () {
     expect($this->inWs(fn () => AgentQuestion::query()->where('kind', 'profile')->count()))->toBe(0);
 });
 
+it('una situación que ya tiene de las plantillas del estudio no se repite con otro nombre', function () {
+    $this->inWs(function () {
+        $save = app(SaveAgentProcedure::class);
+        $save->update($this->ws, $save->fromTemplate($this->ws, 'agendar', $this->owner->id), ['steps' => 'Ofrece los horarios del día que pidió.', 'status' => 'active'], $this->owner->id);
+        // La de urgencias la dejó a medias: apagada y con sus [corchetes]. El agente no la usa, así que la del oficio sí entra.
+        $save->fromTemplate($this->ws, 'urgencias', $this->owner->id);
+    });
+    $items = collect(collect($this->previewKit()['parts'])->firstWhere('key', 'procedures')['items'])->keyBy('key');
+    expect($items['agendar_valoracion'])->toMatchArray(['state' => 'have', 'reason' => 'Ya tienes «Agendar una cita» para lo mismo y se queda la tuya. Esta es la del oficio, por si quieres sumarle algo.'])
+        ->and($items['urgencia_dental'])->toMatchArray(['state' => 'new', 'reason' => null]);
+
+    expect($this->applyKit()['done']['procedures']['added'])->toBe(7);
+    $active = $this->inWs(fn () => AgentProcedure::query()->where('status', 'active')->pluck('key')->all());
+    expect($active)->toHaveCount(8)->toContain('agendar')->and(in_array('agendar_valoracion', $active, true))->toBeFalse();
+});
+
 it('con el agente ya atendiendo, las respuestas quedan por aprobar y no entran solas', function () {
     $this->inWs(fn () => AgentSettings::current($this->ws->id)->fill(['workspace_id' => $this->ws->id, 'enabled' => true, 'default_mode' => 'auto'])->save());
     expect(collect($this->previewKit()['parts'])->firstWhere('key', 'faqs')['notice'])->toContain('Por revisar');

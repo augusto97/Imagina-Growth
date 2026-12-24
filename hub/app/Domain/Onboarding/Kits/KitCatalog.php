@@ -185,7 +185,7 @@ final class KitCatalog
             ],
             procedures: array_map(fn (array $p): array => ['key' => (string) $p['key'], 'name' => (string) $p['name'], 'trigger' => (string) $p['trigger'],
                 'steps' => self::numbered(self::strings($p['steps'] ?? [])), 'cautions' => self::text($p['cautions'] ?? null), 'handoff' => self::text($p['handoff'] ?? null),
-                'tools' => self::strings($p['tools'] ?? []), 'example' => self::text($p['example'] ?? null)], self::rows($raw, 'procedures')),
+                'tools' => self::strings($p['tools'] ?? []), 'example' => self::text($p['example'] ?? null), 'same_as' => self::strings($p['same_as'] ?? [])], self::rows($raw, 'procedures')),
             faqs: array_map(fn (array $f): array => ['question' => (string) $f['question'], 'answer' => self::text($f['answer'] ?? null), 'hint' => self::text($f['hint'] ?? null)], self::rows($raw, 'faqs')),
             pipeline: self::pipeline($raw['pipeline'] ?? null),
             labels: array_map(fn (array $l): array => ['name' => (string) $l['name'], 'when' => (string) ($l['when'] ?? '')], self::rows($raw, 'labels')),

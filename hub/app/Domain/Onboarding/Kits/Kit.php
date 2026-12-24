@@ -15,7 +15,7 @@ final readonly class Kit
      * @param  list<string>  $match  palabras para sugerirlo por el nombre del negocio
      * @param  list<array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}>  $blanks  `chips`: respuestas que se ponen con un toque
      * @param  array{personality: array<string, string>, scope: string|null, sections: list<array{key: string, title: string, body: string}>}  $agent
-     * @param  list<array{key: string, name: string, trigger: string, steps: string, cautions: string|null, handoff: string|null, tools: list<string>, example: string|null}>  $procedures
+     * @param  list<array{key: string, name: string, trigger: string, steps: string, cautions: string|null, handoff: string|null, tools: list<string>, example: string|null, same_as: list<string>}>  $procedures  `same_as`: las plantillas del estudio (`ProcedureTemplates`) que sirven para lo mismo
      * @param  list<array{question: string, answer: string|null, hint: string|null}>  $faqs
      * @param  array{name: string, stages: list<array{key: string, label: string, kind: string}>}|null  $pipeline
      * @param  list<array{name: string, when: string}>  $labels

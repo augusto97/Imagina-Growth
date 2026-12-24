@@ -13,7 +13,11 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Las situaciones que sabe manejar el agente (0.89.0). Quedan en el borrador del estudio, prendidas si no les falta nada: los
- * chats no las usan hasta que alguien publique. Una ya publicada se quita como en el estudio: al publicar.
+ * chats no las usan hasta que alguien publique. Una ya publicada se quita como en el estudio: al publicar. Mientras tanto, aquí
+ * cuenta como quitada, y si vuelve a hacer falta es esa misma la que regresa.
+ *
+ * Si el negocio ya tiene prendida la plantilla del estudio que sirve para lo mismo (`same_as`), se queda la suya: dos para una
+ * misma situación harían dudar al agente.
  *
  * @extends RecordsPart<AgentProcedure>
  */
@@ -34,7 +38,7 @@ final class ProceduresPart extends RecordsPart
     protected function wanted(KitRun $run): array
     {
         return array_map(fn (array $p): array => [
-            'item' => $p['key'], 'title' => $p['name'], 'names' => [$p['key'], KitText::name($p['name'])],
+            'item' => $p['key'], 'title' => $p['name'], 'names' => [$p['key'], KitText::name($p['name'])], 'like' => $p['same_as'],
             'needs' => KitText::blanksIn($p['trigger'], $p['steps'], (string) $p['cautions'], (string) $p['handoff']),
             'detail' => self::detail([__('kits.detail.when') => $p['trigger'], __('kits.detail.steps') => KitText::forPerson($p['steps']), __('kits.detail.cautions') => $p['cautions'], __('kits.detail.handoff') => $p['handoff']]),
             'data' => $p,
@@ -43,17 +47,23 @@ final class ProceduresPart extends RecordsPart
 
     protected function existing(KitRun $run): array
     {
-        return array_values(AgentProcedure::query()->orderBy('position')->orderBy('created_at')->get()->all());
+        return array_values(AgentProcedure::query()->where('pending_delete', false)->orderBy('position')->orderBy('created_at')->get()->all());
     }
 
     protected function find(string $id): ?AgentProcedure
     {
-        return AgentProcedure::query()->find($id);
+        return AgentProcedure::query()->where('pending_delete', false)->find($id);
     }
 
     protected function names(Model $model): array
     {
         return array_values(array_filter([$model->key, KitText::name($model->name), $model->template_key]));
+    }
+
+    /** Solo una prendida: la que quedó apagada o a medias no la usa el agente. */
+    protected function alike(Model $model): array
+    {
+        return $model->status === 'active' ? array_values(array_filter([$model->key, $model->template_key])) : [];
     }
 
     protected function title(Model $model): string
@@ -68,8 +78,12 @@ final class ProceduresPart extends RecordsPart
 
     protected function create(KitRun $run, array $data): AgentProcedure
     {
-        return $this->save->create($run->workspace, $this->texts($run, $data) + ['key' => $data['key'], 'tools' => $data['tools'], 'example' => $data['example'],
-            'status' => ProcedureLimits::canActivate($run->workspace->id) ? 'active' : 'off'], 'template', $run->userId, $data['key']);
+        $values = $this->texts($run, $data) + ['key' => $data['key'], 'tools' => $data['tools'], 'example' => $data['example'],
+            'status' => ProcedureLimits::canActivate($run->workspace->id) ? 'active' : 'off'];
+        $leaving = AgentProcedure::query()->where('key', $data['key'])->where('pending_delete', true)->first();
+
+        return $leaving !== null ? $this->save->update($run->workspace, $this->save->restore($run->workspace, $leaving, $run->userId), $values, $run->userId)
+            : $this->save->create($run->workspace, $values, 'template', $run->userId, $data['key']);
     }
 
     protected function upToDate(KitRun $run, Model $model, array $data): bool

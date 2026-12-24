@@ -115,8 +115,9 @@ final class ApplyVerticalDefaults
      * `updated`.
      *
      * @param  list<array{key: string, label: string, kind: string}>  $stages
+     * @param  list<string>|null  $used  las etapas donde hay alguien, si ya se leyeron (`usedStages`)
      */
-    public static function outcome(?LeadPipeline $default, array $stages): string
+    public static function outcome(?LeadPipeline $default, array $stages, ?array $used = null): string
     {
         if ($default === null) {
             return 'created';
@@ -127,11 +128,16 @@ final class ApplyVerticalDefaults
         if (! self::isPreset($default->stages)) {
             return 'kept_custom';
         }
-        // Un lead en una etapa que el embudo nuevo no tiene quedaría perdido: se deja el que está.
-        $used = Lead::query()->where(fn ($q) => $q->where('pipeline_id', $default->id)->orWhereNull('pipeline_id'))
-            ->distinct()->pluck('stage')->map(fn ($v) => (string) $v)->all();
 
-        return array_diff($used, array_column($stages, 'key')) !== [] ? 'kept_in_use' : 'updated';
+        // Un lead en una etapa que el embudo nuevo no tiene quedaría perdido: se deja el que está.
+        return array_diff($used ?? self::usedStages($default), array_column($stages, 'key')) !== [] ? 'kept_in_use' : 'updated';
+    }
+
+    /** @return list<string> las etapas del embudo donde hay alguien (los leads sin embudo son del principal) */
+    public static function usedStages(LeadPipeline $pipeline): array
+    {
+        return array_values(Lead::query()->where(fn ($q) => $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id'))
+            ->distinct()->pluck('stage')->map(fn ($v): string => (string) $v)->all());
     }
 
     private function industry(Workspace $workspace, string $vertical): string

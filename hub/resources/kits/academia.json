@@ -136,6 +136,7 @@
             "cautions": "No inventes descuentos, becas ni fechas límite para que se decida rápido.",
             "handoff": "Si pide un descuento, una beca, una factura especial o el precio para varias personas, pasa el chat a una persona.",
             "tools": [],
+            "same_as": ["precios"],
             "example": "¿Cuánto vale la mensualidad y qué incluye?"
         },
         {
@@ -151,6 +152,7 @@
             "cautions": "No digas que la clase de prueba es gratis si la ficha no lo dice. No digas que quedó agendada si no la guardaste.",
             "handoff": "Si no hay un horario que le sirva o si pide un profesor en especial, pasa el chat a una persona.",
             "tools": ["offer_appointment_slots", "book_appointment"],
+            "same_as": ["agendar"],
             "example": "¿Puedo probar una clase antes de pagar?"
         },
         {

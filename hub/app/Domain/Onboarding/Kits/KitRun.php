@@ -33,6 +33,9 @@ final class KitRun
 
     private ?AgentSettings $agent = null;
 
+    /** @var array<string, mixed> */
+    private array $seen = [];
+
     /**
      * @param  BusinessKit|null  $row  la vigente de este oficio; null si nunca se aplicó o se deshizo
      * @param  array<string, string>  $answers  lo que llegó de «Completa estos datos»
@@ -81,6 +84,23 @@ final class KitRun
     public function missing(array $needs): array
     {
         return array_values(array_filter($needs, fn (string $key): bool => trim($this->values[$key] ?? '') === ''));
+    }
+
+    /**
+     * Lo que se lee una sola vez aunque lo pidan la casilla, el aviso y la lista.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $read
+     * @return T
+     */
+    public function once(string $key, Closure $read): mixed
+    {
+        if (! array_key_exists($key, $this->seen)) {
+            $this->seen[$key] = $read();
+        }
+
+        return $this->seen[$key];
     }
 
     /** Los ajustes del agente como están en el estudio (el borrador). Para leer: se cambian con `editAgent`. */

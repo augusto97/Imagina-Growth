@@ -126,6 +126,7 @@
             "cautions": "No digas que la cita quedó lista si no la guardaste. No prometas que el tratamiento se hace en la primera cita.",
             "handoff": "Si no hay un horario que le sirva, si pide un profesional que no aparece o si la necesita para hoy, pasa el chat con lo que ya te contó.",
             "tools": ["list_booking_services", "offer_appointment_slots", "book_appointment"],
+            "same_as": ["agendar"],
             "example": "Hola, quiero una cita para una limpieza, ¿qué días tienen?"
         },
         {
@@ -141,6 +142,7 @@
             "cautions": "No digas qué puede ser ni qué tomar. No prometas que la atienden hoy si nadie del equipo lo confirmó.",
             "handoff": "Siempre. Resume qué siente, desde cuándo, si hay hinchazón o fiebre y la edad, y di que es una urgencia.",
             "tools": [],
+            "same_as": ["urgencias"],
             "example": "Buenas, tengo un dolor horrible en una muela y se me hinchó la cara"
         },
         {
@@ -156,6 +158,7 @@
             "cautions": "No inventes rangos ni digas «más o menos». No compares precios ni hables mal de otras clínicas.",
             "handoff": "Si pide que le mejoren el plan de otra clínica, si pide un descuento o si necesita varios tratamientos a la vez, pasa el chat a una persona.",
             "tools": [],
+            "same_as": ["precios"],
             "example": "¿Cuánto vale un blanqueamiento?"
         },
         {
@@ -186,6 +189,7 @@
             "cautions": "No la regañes por avisar tarde ni menciones un cobro que no esté en la ficha.",
             "handoff": "Si no encuentras la cita, si ya pagó algo y pide que se lo devuelvan o si la cita es de otra persona, pasa el chat al equipo.",
             "tools": ["my_appointments", "offer_appointment_slots", "reschedule_appointment", "cancel_appointment"],
+            "same_as": ["reprogramar"],
             "example": "No puedo ir mañana, ¿me pasan la cita para otro día?"
         },
         {

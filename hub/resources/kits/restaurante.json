@@ -121,6 +121,7 @@
             "cautions": "No digas que la mesa quedó reservada ni que hay espacio: lo confirma una persona. No prometas una mesa en la terraza o junto a la ventana.",
             "handoff": "Siempre, con el día, la hora, cuántos son, el nombre y si celebran algo. Si es para hoy, di que es para hoy.",
             "tools": [],
+            "same_as": ["agendar"],
             "example": "Hola, quiero una mesa para cuatro el sábado en la noche"
         },
         {
@@ -196,6 +197,7 @@
             "cautions": "No digas que el cambio quedó hecho ni que se devuelve un anticipo. No la regañes por avisar tarde.",
             "handoff": "Siempre, con el nombre, la reserva que tenía y lo que pide. Si va en camino, dilo primero.",
             "tools": [],
+            "same_as": ["reprogramar"],
             "example": "Al final vamos a ser ocho y no cinco, ¿se puede?"
         },
         {

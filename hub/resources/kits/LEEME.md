@@ -62,6 +62,7 @@ Lo que cambia de un negocio a otro va como `[clave]`, declarado en `blanks`. Se 
 - La agenda atiende **una reserva a la vez por persona del equipo**. Lo que tiene cupos (mesas, clases con varios) lo confirma una persona: el agente pide los datos y pasa el chat.
 - Las etapas `proposal`, `quoted` y `offer` cuentan como cotización enviada y prenden el seguimiento «Cotización sin respuesta». Usa una de esas solo si de verdad hubo cotización.
 - Si el oficio comparte una etapa con las de su tipo, que signifique lo mismo: a un negocio que ya tiene personas ahí solo le cambia el nombre.
+- El estudio trae plantillas de situaciones para cualquier negocio (`ProcedureTemplates`: `agendar`, `reprogramar`, `cotizar`, `precios`, `primera_vez`, `urgencias`; en tiendas, `devoluciones`, `cambio_talla`, `contraentrega`, `envios`, `transferencia`, `agotado`, `mayoristas`). Si la tuya sirve para lo mismo, dilo con `"same_as": ["agendar"]`: al que ya la usa se le deja la suya, porque dos para una misma situación harían dudar al agente.
 - Lee la descripción de cada automatización antes de elegirla: es la que verá el dueño.
 
 ## México y Venezuela

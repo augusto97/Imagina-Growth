@@ -171,6 +171,7 @@
             "cautions": "No digas cuándo vuelve a llegar ni que ya casi se acaba si no lo sabes.",
             "handoff": "Si quiere que le avisen o pregunta por una fecha, pasa el chat con la prenda, el color y la talla.",
             "tools": ["search_products"],
+            "same_as": ["agotado"],
             "example": "¿Y ese pantalón no les queda en talla L?"
         },
         {
@@ -186,6 +187,7 @@
             "cautions": "No prometas un día exacto de llegada ni le eches la culpa a la empresa de envíos.",
             "handoff": "Si ya pasó el tiempo de la ficha, si aparece entregado y no lo recibió o si el envío tiene una novedad, pasa el chat a una persona.",
             "tools": ["get_order_status", "request_order_change"],
+            "same_as": ["envios"],
             "example": "Hola, hice un pedido la semana pasada y no me ha llegado"
         },
         {
@@ -201,6 +203,7 @@
             "cautions": "No apruebes ni niegues un cambio. No prometas la devolución del dinero ni un envío gratis.",
             "handoff": "Siempre, con el número del pedido, lo que compró y lo que quiere a cambio.",
             "tools": ["search_products"],
+            "same_as": ["cambio_talla", "devoluciones"],
             "example": "Me llegó el pantalón y me quedó pequeño, ¿me lo cambian?"
         },
         {
@@ -215,6 +218,7 @@
             "cautions": "No des precios al por mayor ni descuentos por cantidad que no estén escritos.",
             "handoff": "Siempre, con las prendas, la cantidad y la ciudad.",
             "tools": [],
+            "same_as": ["mayoristas"],
             "example": "Hola, tengo una tienda y quiero saber los precios al por mayor"
         },
         {

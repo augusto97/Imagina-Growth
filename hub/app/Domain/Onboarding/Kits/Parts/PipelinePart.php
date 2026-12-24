@@ -8,7 +8,6 @@ use App\Domain\Onboarding\Kits\Kit;
 use App\Domain\Onboarding\Kits\KitItem;
 use App\Domain\Onboarding\Kits\KitRun;
 use App\Domain\Onboarding\Kits\KitText;
-use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Verticals\ApplyVerticalDefaults;
 use App\Domain\Services\Verticals\VerticalCatalog;
@@ -36,9 +35,9 @@ final class PipelinePart extends KitPart
 
     public function optional(KitRun $run): bool
     {
-        $current = ApplyVerticalDefaults::main();
+        [$current, $used] = self::look($run);
 
-        return $current !== null && ($this->items($run)[0]->state ?? null) === KitItem::NEW && self::used($current) !== [];
+        return $current !== null && $used !== [] && ($this->items($run)[0]->state ?? null) === KitItem::NEW;
     }
 
     public function notice(KitRun $run): ?string
@@ -52,8 +51,8 @@ final class PipelinePart extends KitPart
         if ($pipeline === null) {
             return [];
         }
-        $current = ApplyVerticalDefaults::main();
-        $outcome = ApplyVerticalDefaults::outcome($current, $pipeline['stages']);
+        [$current, $used] = self::look($run);
+        $outcome = ApplyVerticalDefaults::outcome($current, $pipeline['stages'], $used);
         $mine = $run->ledger->find($this->key(), self::ITEM);
         $state = match (true) {
             $outcome === 'unchanged' => KitItem::HAVE,
@@ -102,7 +101,7 @@ final class PipelinePart extends KitPart
                 continue;
             }
             $before = $run->ledger->before($this->key(), self::ITEM);
-            $used = self::used($pipeline);
+            $used = ApplyVerticalDefaults::usedStages($pipeline);
             $stages = is_array($before) ? (array) ($before['stages'] ?? []) : [];
             if (KitText::hash(self::content($pipeline)) !== $entry['hash'] || array_diff($used, array_column($stages, 'key')) !== []) {
                 $kept[] = $pipeline->name;
@@ -124,10 +123,14 @@ final class PipelinePart extends KitPart
         return $kit->pipeline ?? ($stages !== null ? ['name' => (string) VerticalCatalog::pipelineName($kit->vertical), 'stages' => $stages] : null);
     }
 
-    /** @return list<string> las etapas donde hay alguien (los leads sin embudo son del principal) */
-    private static function used(LeadPipeline $pipeline): array
+    /** @return array{0: LeadPipeline|null, 1: list<string>} el embudo principal y las etapas donde hay alguien */
+    private static function look(KitRun $run): array
     {
-        return array_values(Lead::query()->where(fn ($q) => $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id'))->distinct()->pluck('stage')->map(fn ($v): string => (string) $v)->all());
+        return $run->once('pipeline', function (): array {
+            $current = ApplyVerticalDefaults::main();
+
+            return [$current, $current !== null ? ApplyVerticalDefaults::usedStages($current) : []];
+        });
     }
 
     /** @return array<string, mixed> lo que se compara para saber si alguien lo tocó */
