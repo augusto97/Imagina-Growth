@@ -23,6 +23,8 @@ use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 
@@ -222,8 +224,43 @@ final class ChargeList
     private function totals(Workspace $workspace, array $filters, string $userId, bool $seesAll, array $agreed): array
     {
         $out = array_fill_keys(self::STATES, ['count' => 0, 'amounts' => []]);
-        // Lo que falta por cobrar de un enlace al que ya le llegó una parte es el resto.
-        $value = fn (string $state): string => match ($state) {
+        foreach (self::STATES as $state) {
+            if ($state === 'all') {
+                $out['all']['count'] = $this->filtered($workspace, ['state' => 'all'] + $filters, $userId, $seesAll)->count();
+
+                continue;
+            }
+            $sum = $this->sum($workspace, ['state' => $state] + $filters, $userId, $seesAll, $agreed);
+            $out[$state] = ['count' => $sum['count'], 'amounts' => $sum['amounts']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Lo que falta por hacer, con las mismas cifras de la pantalla y desde cuándo está lo más viejo (0.89.0, «Para hoy» del Inicio).
+     *
+     * @return array{review: array{count: int, amounts: list<array{currency: string, amount: string}>, oldest: CarbonInterface|null}, pending: array{count: int, amounts: list<array{currency: string, amount: string}>, oldest: CarbonInterface|null}}
+     */
+    public function todo(Workspace $workspace, string $userId, bool $seesAll): array
+    {
+        $sum = fn (string $state): array => $this->sum($workspace, ['state' => $state, 'days' => 0, 'q' => ''], $userId, $seesAll, []);
+
+        return ['review' => $sum('review'), 'pending' => $sum('pending')];
+    }
+
+    /**
+     * Cuántos hay en un estado y cuánto suman, por moneda.
+     *
+     * @param  Filters  $filters
+     * @param  array<string, string>  $agreed
+     * @return array{count: int, amounts: list<array{currency: string, amount: string}>, oldest: CarbonInterface|null}
+     */
+    private function sum(Workspace $workspace, array $filters, string $userId, bool $seesAll, array $agreed): array
+    {
+        $state = $filters['state'];
+        $value = match ($state) {
+            // Lo que falta por cobrar de un enlace al que ya le llegó una parte es el resto.
             'pending' => 'amount - COALESCE(received_amount, 0)',
             // Por menos: lo que falta. Pagado dos veces: lo que entró de más no se sabe aquí; se muestra el valor del cobro. En el saldo
             // de una cita sí se sabe (0.82.0): lo que llegó menos lo que contó.
@@ -234,24 +271,18 @@ final class ChargeList
             default => 'amount',
         };
         $parts = [];
-        foreach ($agreed as $id => $amount) {
+        foreach ($state === 'refund_due' ? $agreed : [] as $id => $amount) {
             array_push($parts, (string) $id, $amount);
         }
-        foreach (self::STATES as $state) {
-            if ($state === 'all') {
-                $out['all']['count'] = $this->filtered($workspace, ['state' => 'all'] + $filters, $userId, $seesAll)->count();
+        $rows = $this->filtered($workspace, $filters, $userId, $seesAll, $agreed)->reorder()
+            ->groupBy('currency')->orderBy('currency')->selectRaw('currency, COUNT(*) AS n, MIN(created_at) AS oldest, SUM('.$value.') AS total', $parts)->toBase()->get();
+        $oldest = $rows->min('oldest');
 
-                continue;
-            }
-            $rows = $this->filtered($workspace, ['state' => $state] + $filters, $userId, $seesAll, $agreed)->reorder()
-                ->groupBy('currency')->orderBy('currency')->selectRaw('currency, COUNT(*) AS n, SUM('.$value($state).') AS total', $state === 'refund_due' ? $parts : [])->toBase()->get();
-            foreach ($rows as $row) {
-                $out[$state]['count'] += (int) $row->n;
-                $out[$state]['amounts'][] = ['currency' => (string) $row->currency, 'amount' => Decimal::of((string) $row->total)];
-            }
-        }
-
-        return $out;
+        return [
+            'count' => (int) $rows->sum('n'),
+            'amounts' => array_values($rows->map(fn ($row) => ['currency' => (string) $row->currency, 'amount' => Decimal::of((string) $row->total)])->all()),
+            'oldest' => $oldest !== null ? CarbonImmutable::parse((string) $oldest, 'UTC') : null,
+        ];
     }
 
     /**

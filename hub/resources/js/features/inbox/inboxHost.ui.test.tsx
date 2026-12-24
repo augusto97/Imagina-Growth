@@ -9,10 +9,11 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
-import { HEARTBEAT_MS, setAvailable } from './available';
 import { ChatMoreMenu, ChatPane } from './ChatPane';
 import { InboxHost } from './InboxHost';
 import { alertFor } from './lib';
+import { HEARTBEAT_MS } from './myStatus';
+import { type StatusHub, statusHub } from './status.fixtures';
 import type { ConversationDetail } from './types';
 
 /* 0.78.0: «Disponible» y las llamadas en toda la app, «leído» solo si se ve, y los chats de la cola de mi equipo. */
@@ -35,6 +36,7 @@ const call = {
 };
 
 let posted: { path: string; body: unknown }[] = [];
+let hub: StatusHub;
 const paths = (end: string) => posted.filter((p) => p.path.endsWith(end));
 
 function show(state: 'visible' | 'hidden') {
@@ -59,17 +61,18 @@ beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
     localStorage.clear();
     posted = [];
+    hub = statusHub();
     show('visible');
     Element.prototype.scrollIntoView = vi.fn();
     vi.spyOn(api, 'get').mockImplementation((path: string) =>
         Promise.resolve(
-            path === '/api/me' ? me : path.endsWith('/inbox/calls') ? { data: [call] } : path.endsWith('/inbox/badge') ? { unread: 0, needs_person: 0 }
+            path === '/api/me' ? me : path.endsWith('/inbox/status') ? { data: hub.show() } : path.endsWith('/inbox/calls') ? { data: [call] } : path.endsWith('/inbox/badge') ? { unread: 0, needs_person: 0 }
                 : path.endsWith('/conversations/cnv_1') ? chat : path.endsWith('/later') ? { data: { reminders: [], scheduled: [], presets: [] } } : { data: [] },
         ),
     );
     vi.spyOn(api, 'post').mockImplementation((path: string, body?: unknown) => {
         posted.push({ path, body });
-        return Promise.resolve({ ok: true, read: true });
+        return Promise.resolve(path.endsWith('/inbox/presence') ? { ok: true, data: hub.beat() } : { ok: true, read: true });
     });
 });
 afterEach(() => {
@@ -80,12 +83,12 @@ afterEach(() => {
 });
 
 describe('«Disponible» en toda la app', () => {
-    it('se sigue avisando desde otra pantalla y al apagarlo se avisa una vez', async () => {
+    it('se sigue avisando desde otra pantalla, y deja de avisar cuando el hub dice que ya no está disponible', async () => {
         vi.useFakeTimers();
         const pass = (ms: number) => act(async () => {
             await vi.advanceTimersByTimeAsync(ms);
         });
-        setAvailable('ws_1', true);
+        hub.move('available');
         mount(<InboxHost />);
         await pass(10);
         expect(paths('/inbox/presence').map((p) => p.body)).toEqual([{ available: true }]);
@@ -96,22 +99,25 @@ describe('«Disponible» en toda la app', () => {
         show('visible');
         await pass(10);
         expect(paths('/inbox/presence')).toHaveLength(4);
-        act(() => setAvailable('ws_1', false));
-        await pass(10);
-        expect(paths('/inbox/presence').at(-1)?.body).toEqual({ available: false });
+        // 0.88.0: se puso en pausa en el computador; el hub se lo contesta a este aparato, que deja de avisar.
+        hub.move('pause', new Date(Date.now() + 900_000).toISOString());
+        await pass(HEARTBEAT_MS);
+        expect(paths('/inbox/presence')).toHaveLength(5);
         await pass(HEARTBEAT_MS * 3);
         expect(paths('/inbox/presence')).toHaveLength(5);
+        expect(posted.every((p) => (p.body as { available?: boolean }).available !== false)).toBe(true);
     });
 
     it('sin estar disponible no avisa nada ni le suenan las llamadas', async () => {
+        hub.move('lunch', new Date(Date.now() + 900_000).toISOString());
         mount(<InboxHost />);
-        await waitFor(() => expect(api.get).toHaveBeenCalled());
+        await waitFor(() => expect(localStorage.getItem('igr:inbox:status:ws_1:usr_1')).toContain('lunch'));
         expect(paths('/inbox/presence')).toHaveLength(0);
         expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining('/inbox/calls'), expect.anything());
     });
 
     it('una llamada suena en otra pantalla y lleva al chat, donde se contesta', async () => {
-        setAvailable('ws_1', true);
+        hub.move('available');
         const router = mount(<InboxHost />);
         await screen.findByRole('alertdialog', { name: 'Laura Gómez' });
         await userEvent.click(screen.getByRole('button', { name: 'Ir a contestar' }));
@@ -128,7 +134,7 @@ describe('«Disponible» en toda la app', () => {
         vi.stubGlobal('Notification', Object.assign(Blocked, { permission: 'granted' }));
         const registration = { showNotification, getNotifications: () => Promise.resolve([]), pushManager: { getSubscription: () => Promise.resolve(null) } };
         Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: () => Promise.resolve(registration), addEventListener: vi.fn(), removeEventListener: vi.fn() } });
-        setAvailable('ws_1', true);
+        hub.move('available');
         show('hidden');
         mount(<InboxHost />);
         await screen.findByRole('alertdialog', { name: 'Laura Gómez' });

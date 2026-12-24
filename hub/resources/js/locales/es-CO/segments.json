@@ -914,6 +914,7 @@
                 "unofficial_marketing": "La conexión no oficial de WhatsApp no permite mensajes de marketing.",
                 "channel_no_marketing": "Este canal no permite mensajes de marketing.",
                 "outside_human_agent_window": "Pasó el plazo para responderle por este canal.",
+                "other_assistant": "Otro asistente está contestando su chat.",
                 "other": "Ahora no se le puede escribir."
             },
             "until": "Podrás enviarlo desde el {{when}}.",

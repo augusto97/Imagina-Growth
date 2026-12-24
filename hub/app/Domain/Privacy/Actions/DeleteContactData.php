@@ -11,6 +11,7 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Bookings\Packages\PackagePrices;
 use App\Domain\Bookings\Packages\PackageTeamNotice;
+use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
@@ -25,6 +26,7 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Jobs\EraseActivity;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
+use App\Domain\SalesQuotes\Support\QuotePrivacy;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -100,7 +102,8 @@ final class DeleteContactData
             ->where(fn ($q) => $q->whereIn('id', DB::table('booking_holds')->select('payment_link_id')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('status', 'unplaced'))
                 ->orWhereIn('id', $refunds('payment_link_id'))
                 ->orWhere(fn ($q) => $q->whereNotNull('counts_in')->whereIn('balance_for', $refunds('id')))
-                ->orWhere(fn ($q) => $q->whereNotNull('balance_for')->where('review_reason', 'duplicate')))
+                // Pagó de más el saldo, o una cotización que ya estaba pagada (0.92.0).
+                ->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNotNull('balance_for')->orWhereNotNull('sales_quote_id'))->where('review_reason', 'duplicate')))
             ->pluck('id')->all();
         // Si al cancelar se acordó devolverle solo una parte (0.85.0), cuánto de cada pago.
         $parts = RefundPolicy::agreedByPayment(Appointment::query()->whereIn('contact_id', $ids));
@@ -170,6 +173,16 @@ final class DeleteContactData
             $counts['ai_agent_action_runs'] = $ws('ai_agent_action_runs')->whereIn('contact_id', $ids)->delete();
             foreach (array_chunk($conversationIds, 500) as $chunk) {
                 $counts['ai_agent_action_runs'] += $ws('ai_agent_action_runs')->whereIn('conversation_id', $chunk)->delete();
+            }
+            // Lo que la IA le preguntó al equipo en sus chats (0.87.0): la pregunta, la respuesta y lo que quedó por decirle.
+            $counts['ai_team_questions'] = $ws('ai_team_questions')->whereIn('contact_id', $ids)->delete();
+            foreach (array_chunk($conversationIds, 500) as $chunk) {
+                $counts['ai_team_questions'] += $ws('ai_team_questions')->whereIn('conversation_id', $chunk)->delete();
+            }
+            // Los pedidos de los que la IA quedó de avisarle (0.87.0): ya no le escribe.
+            $counts['ai_order_checks'] = $ws('ai_order_checks')->whereIn('contact_id', $ids)->delete();
+            foreach (array_chunk($conversationIds, 500) as $chunk) {
+                $counts['ai_order_checks'] += $ws('ai_order_checks')->whereIn('conversation_id', $chunk)->delete();
             }
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
@@ -296,12 +309,16 @@ final class DeleteContactData
             // Sus paquetes de sesiones con su historia (0.83.0); el cobro queda sin sus datos.
             $ws('package_movements')->whereIn('purchase_id', $ws('package_purchases')->select('id')->whereIn('contact_id', $ids))->delete();
             $counts['package_purchases'] = $ws('package_purchases')->whereIn('contact_id', $ids)->delete();
+            // Sus casos (0.91.0): quedan el número, de qué era y las fechas, sin ella. Uno abierto se anula.
+            $counts['support_cases'] = CasePrivacy::forget($workspace->id, $ids);
             $counts['quotes'] = $ws('quotes')->where(function ($q) use ($ids, $anonymous): void {
                 $q->whereIn('contact_id', $ids);
                 if ($anonymous !== []) {
                     $q->orWhereIn('anonymous_id', $anonymous);
                 }
             })->delete();
+            // Las cotizaciones con renglones (0.92.0): quedan el número, las fechas y el total, sin ella.
+            $counts['sales_quotes'] = QuotePrivacy::forget($workspace->id, $ids);
             // Por la persona (0.80.0: los avisos de chats y cobros no están en ClickHouse); los que solo se encuentran por su
             // evento los borra `FinishErasure`.
             $counts['webhook_deliveries'] = $ws('webhook_deliveries')->whereIn('contact_id', $ids)->delete();

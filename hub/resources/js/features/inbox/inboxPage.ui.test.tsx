@@ -9,6 +9,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { InboxPage } from './InboxPage';
+import { type StatusHub, statusHub } from './status.fixtures';
 import type { ConversationList } from './types';
 
 /* La pantalla de la bandeja (0.84.0): en el celular cada cosa de arriba tiene su nombre, y con el teclado se llega a la caja
@@ -32,6 +33,8 @@ const detail = (id: string) => ({
     ...summary(id, id === 'cnv_1' ? 'Laura Gómez' : 'Pedro Ruiz'), human_agent_until: null, handoff_reason: null, window_expires_at: new Date(Date.now() + 5 * 3_600_000).toISOString(), window_open: true,
     first_response_seconds: null, account: null, messages: [], events: [], has_more: false, notes: [],
 });
+
+let hub: StatusHub;
 
 function phone() {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 767px'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
@@ -64,10 +67,13 @@ function mount(at = '/w/ws_1/bandeja') {
 beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
     localStorage.clear();
+    hub = statusHub();
     Element.prototype.scrollIntoView = vi.fn();
     vi.spyOn(api, 'post').mockResolvedValue({});
+    vi.spyOn(api, 'put').mockImplementation((_path: string, body?: unknown) => Promise.resolve({ data: hub.save(body as Record<string, unknown>) } as never));
     vi.spyOn(api, 'get').mockImplementation((path: string) => {
         if (path === '/api/me') return Promise.resolve(me);
+        if (path.endsWith('/inbox/status')) return Promise.resolve({ data: hub.show() });
         const chat = /conversations\/(cnv_\d)(\?|$)/.exec(path);
         if (chat) return Promise.resolve(detail(chat[1] ?? ''));
         if (/inbox\/conversations(\?|$)/.test(path)) return Promise.resolve(list);
@@ -85,12 +91,15 @@ afterEach(() => {
 });
 
 describe('arriba de la bandeja en el celular', () => {
-    it('«Disponible» se lee, y los avisos y el agente están en «Más» con su nombre', async () => {
+    it('mi estado se lee y se cambia ahí mismo, y los avisos y el agente están en «Más» con su nombre', async () => {
         phone();
         const user = userEvent.setup();
         mount();
-        expect(await screen.findByRole('switch', { name: 'Disponible' })).toBeInTheDocument();
-        expect(screen.getByText('Disponible')).toBeInTheDocument();
+        const mine = await screen.findByRole('button', { name: 'Tu estado: No disponible' });
+        expect(mine).toHaveTextContent('No disponible');
+        await user.click(mine);
+        await user.click(screen.getByRole('menuitemradio', { name: /^Disponible/ }));
+        expect(await screen.findByRole('button', { name: 'Tu estado: Disponible' })).toBeInTheDocument();
         // Ya no hay íconos sueltos sin texto para esto.
         expect(screen.queryByRole('link', { name: /Agente con IA/ })).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Más de la bandeja' }));
@@ -109,9 +118,9 @@ describe('nadie está disponible', () => {
         mount();
         expect(await screen.findByText('Nadie está disponible y 3 chats esperan sin asignar.')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Ponerme disponible' }));
-        expect(screen.queryByText(/Nadie está disponible/)).toBeNull();
-        expect(screen.getByRole('switch', { name: 'Disponible' })).toBeChecked();
-        localStorage.clear();
+        await waitFor(() => expect(screen.queryByText(/Nadie está disponible/)).toBeNull());
+        expect(screen.getByRole('button', { name: 'Tu estado: Disponible' })).toBeInTheDocument();
+        expect(hub.status).toBe('available');
     });
 
     it('con un canal caído, eso va primero; y sin chats esperando no dice nada', async () => {

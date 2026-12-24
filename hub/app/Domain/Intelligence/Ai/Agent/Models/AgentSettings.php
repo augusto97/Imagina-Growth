@@ -92,13 +92,18 @@ class AgentSettings extends Model
         'products' => ['search_products', 'get_product', 'send_product_photos'],
         'cart' => ['create_checkout_link'],
         // Pedidos desde el chat (0.48.0): cancelar o cambiar la dirección, siempre con la confirmación del cliente.
-        'orders' => ['get_order_status', 'request_order_change'],
+        // Y quedar de avisarle cuando su pedido cambie (0.87.0).
+        'orders' => ['get_order_status', 'request_order_change', 'check_later'],
         'loyalty' => ['get_loyalty_balance'],
         'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'pay_appointment_balance', 'my_packages', 'list_packages', 'send_package_link', 'book_appointment'],
         'qualification' => ['get_qualification', 'save_qualification_answer'],
         // Cotizar con el cotizador del negocio (0.33.0, K6).
         'quotes' => ['list_quote_calculators', 'calculate_quote'],
         'knowledge' => ['search_knowledge'],
+        // Mandar los archivos de la biblioteca que el negocio marcó (0.87.0): sin ninguno marcado, no cambia nada.
+        'files' => ['send_file'],
+        // Contar lo que dicen las reseñas publicadas (0.87.0): también apaga la calificación en los productos que encuentra.
+        'reviews' => ['read_reviews'],
         // Acciones propias (0.22.0): la regla mira el prefijo `action_` (una herramienta por acción), así la habilidad apaga todas.
         'actions' => [],
     ];
@@ -124,6 +129,14 @@ class AgentSettings extends Model
 
     /** Cómo aprende del equipo (0.12.0): solo (y te muestra lo que aprendió), pidiendo aprobación o nada. */
     public const LEARNING_MODES = ['auto', 'review', 'off'];
+
+    /** Cuando no sabe algo (0.87.0): le pregunta al equipo y sigue atendiendo, o pasa el chat. */
+    public const UNKNOWN_ANSWER = ['ask_team', 'handoff'];
+
+    /** Minutos de horario abierto que espera la respuesta del equipo antes de pasar el chat (0.87.0). */
+    public const TEAM_WAIT_MINUTES = [5, 15, 30, 60, 120];
+
+    public const TEAM_WAIT_DEFAULT = 15;
 
     protected $table = 'ai_agent_settings';
 
@@ -190,12 +203,15 @@ class AgentSettings extends Model
      * comprar, deja los datos del pedido, pide que lo contacten) con la herramienta `notify_team`.
      * `unreadable_media` (0.16.0): si no pudo escuchar una nota de voz ni ver una foto o un PDF, `ask` le pide al cliente
      * que lo escriba y `handoff` pasa el chat al equipo.
+     * `unknown_answer` (0.87.0): cuando no sabe algo, `ask_team` se lo pregunta al equipo y sigue atendiendo, y `handoff` pasa
+     * el chat. `team_wait_minutes`: cuánto espera esa respuesta, en el horario del negocio, antes de pasar el chat.
      *
      * @return array<string, mixed>
      */
     public static function defaultHandoff(): array
     {
-        return ['keywords' => [], 'intents' => [], 'on_sale' => false, 'on_booking' => false, 'notify_sale' => true, 'unreadable_media' => 'ask'];
+        return ['keywords' => [], 'intents' => [], 'on_sale' => false, 'on_booking' => false, 'notify_sale' => true, 'unreadable_media' => 'ask',
+            'unknown_answer' => 'ask_team', 'team_wait_minutes' => self::TEAM_WAIT_DEFAULT];
     }
 
     /** @return array{when: string, wait_minutes: int, instant_out_of_hours: bool, who: string, resume_hours: int|null} */
@@ -384,6 +400,19 @@ class AgentSettings extends Model
     public function handoffRules(): array
     {
         return array_replace(self::defaultHandoff(), (array) ($this->handoff_rules ?? []));
+    }
+
+    /**
+     * Cuando no sabe algo (0.87.0, docs/diseno/agente-pregunta-equipo.md §2): si le pregunta al equipo y cuánto espera.
+     *
+     * @return array{asks: bool, wait_minutes: int}
+     */
+    public function teamQuestionRules(): array
+    {
+        $rules = $this->handoffRules();
+        $wait = (int) $rules['team_wait_minutes'];
+
+        return ['asks' => $rules['unknown_answer'] !== 'handoff', 'wait_minutes' => in_array($wait, self::TEAM_WAIT_MINUTES, true) ? $wait : self::TEAM_WAIT_DEFAULT];
     }
 
     /**

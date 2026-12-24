@@ -134,6 +134,16 @@ describe('«Resumen»: lo general y el desempeño con un solo periodo', () => {
         expect(onGo).toHaveBeenCalledWith('resumen', 'desempeno');
     });
 
+    it('una acción con fallas va primero y lleva a las acciones (0.87.0)', async () => {
+        const onGo = vi.fn();
+        only({ actions_failing: 1, flagged: 2 });
+        render(wrap(<SummarySection params={new URLSearchParams()} onGo={onGo} review={none} />));
+        const row = await screen.findByRole('button', { name: /1 acción con fallas en tu sistema/ });
+        expect(row.closest('li')?.previousElementSibling).toBeNull();
+        await userEvent.setup().click(row);
+        expect(onGo).toHaveBeenCalledWith('atiende', 'acciones');
+    });
+
     it('«Para que responda mejor» lista solo lo que tiene algo; sin nada, dice que todo está al día', async () => {
         only({ gaps_open: 0, flagged: 0, follow_ups: 0, learning: { active: 4, pending: 0, learned: 0, questions: 0 } });
         const { unmount } = render(wrap(<SummarySection params={new URLSearchParams()} onGo={vi.fn()} review={none} />));
@@ -148,6 +158,7 @@ describe('«Resumen»: lo general y el desempeño con un solo periodo', () => {
         expect(onGo).toHaveBeenCalledWith('revisar', 'preguntas');
         expect(screen.getByRole('button', { name: /2 respuestas marcadas para revisar/ })).toBeInTheDocument();
         expect(screen.queryByText(/pregunta(s)? que no supo responder/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/con fallas/)).not.toBeInTheDocument();
         expect(screen.queryByText('Todo está al día.')).not.toBeInTheDocument();
     });
 
@@ -175,6 +186,28 @@ describe('«Resumen»: lo general y el desempeño con un solo periodo', () => {
         render(wrap(<SummarySection params={new URLSearchParams()} onGo={vi.fn()} review={none} />));
         expect(await screen.findByText('Para que responda mejor')).toBeInTheDocument();
         expect(screen.queryByText('Por qué pasó chats a tu equipo')).not.toBeInTheDocument();
+    });
+
+    it('lo que le preguntó al equipo (0.87.0): cuántas, cuántas contestaron, en cuánto y qué chats no tuvo que pasar', async () => {
+        only({ team_questions: { asked: 12, answered: 10, median_minutes: 4.5, kept: 8 } });
+        const onGo = vi.fn();
+        const some = render(wrap(<SummarySection params={new URLSearchParams()} onGo={onGo} review={none} />));
+        const card = within(await screen.findByRole('region', { name: 'Lo que le preguntó a tu equipo' }));
+        expect(card.getAllByRole('term').map((dt) => dt.textContent)).toEqual(['Preguntas', 'Contestadas', 'Tiempo en contestar', 'Chats que no tuvo que pasarte']);
+        expect(card.getAllByRole('definition').map((dd) => dd.textContent)).toEqual(['12', '10', '5 min', '8']);
+        await userEvent.setup().click(card.getByRole('button', { name: 'Configurar' }));
+        expect(onGo).toHaveBeenCalledWith('atiende', 'avisos');
+        some.unmount();
+
+        // Sin contestar ninguna no hay tiempo que decir; sin preguntas, la tarjeta no sale.
+        only({ team_questions: { asked: 2, answered: 0, median_minutes: null, kept: 0 } });
+        const open = render(wrap(<SummarySection params={new URLSearchParams()} onGo={onGo} review={none} />));
+        expect((await screen.findAllByRole('definition')).map((dd) => dd.textContent)).toEqual(expect.arrayContaining(['2', '0', '—', '0']));
+        open.unmount();
+        only({ team_questions: { asked: 0, answered: 0, median_minutes: null, kept: 0 } });
+        render(wrap(<SummarySection params={new URLSearchParams()} onGo={onGo} review={none} />));
+        expect(await screen.findByText('Para que responda mejor')).toBeInTheDocument();
+        expect(screen.queryByText('Lo que le preguntó a tu equipo')).not.toBeInTheDocument();
     });
 
     it('sin chats en el periodo no pinta cifras en cero: dice qué verás aquí y cómo empezar', async () => {

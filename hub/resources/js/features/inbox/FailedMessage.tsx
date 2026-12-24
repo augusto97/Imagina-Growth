@@ -1,6 +1,8 @@
 import { AlertCircle } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { RecoverSteps } from '@/features/channels/OtherAssistant';
 
 const ACTION =
     'igr:relative igr:rounded-sm igr:font-medium igr:text-foreground igr:underline-offset-2 igr:outline-none igr:after:absolute igr:after:-inset-x-1.5 igr:after:-inset-y-3 igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:text-muted-foreground igr:disabled:no-underline';
@@ -18,10 +20,13 @@ export interface FailedAction {
 /**
  * Debajo de una burbuja que no salió (0.84.0): el motivo en palabras y qué hacer con ella. Va fuera de la burbuja para que se
  * lea igual con cualquier color. Sirve para lo que no salió del navegador (`unsent.ts`) y para lo que WhatsApp o Meta
- * rechazaron después (`problem` del mensaje); `detail` es lo que dijeron, para quien da soporte.
+ * rechazaron después (`problem` del mensaje); `detail` es lo que dijeron, para quien da soporte. `recover` (0.87.0): el chat lo
+ * tiene otro asistente en Meta; «Cómo recuperarlo» abre los pasos.
  */
-export function FailedLine({ reason, detail, actions = [] }: { reason: string; detail?: string | null; actions?: FailedAction[] }) {
+export function FailedLine({ reason, detail, actions: given = [], recover = false }: { reason: string; detail?: string | null; actions?: FailedAction[]; recover?: boolean }) {
     const { t } = useTranslation();
+    const [recovering, setRecovering] = useState(false);
+    const actions: FailedAction[] = recover ? [...given, { key: 'recover', label: t('otherAssistant.how'), onClick: () => setRecovering(true) }] : given;
     return (
         <div className="igr:flex igr:justify-end">
             <div className="igr:mt-1 igr:flex igr:max-w-[85%] igr:flex-wrap igr:items-center igr:justify-end igr:gap-x-4 igr:gap-y-1 igr:rounded-xl igr:bg-card/90 igr:px-2.5 igr:py-1 igr:text-caption igr:sm:max-w-[72%]">
@@ -45,6 +50,7 @@ export function FailedLine({ reason, detail, actions = [] }: { reason: string; d
                     </span>
                 ) : null}
             </div>
+            <RecoverSteps open={recovering} onClose={() => setRecovering(false)} />
         </div>
     );
 }

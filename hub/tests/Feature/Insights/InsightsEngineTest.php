@@ -159,8 +159,9 @@ it('«Hacer ahora»: crea la campaña con el segmento ya elegido y marca el hall
     $res = $this->actingAs($this->owner)->postJson($url)->assertOk();
     expect($res->json('result'))->toBe('campaign_created')->and($res->json('to'))->toStartWith('campanas/cmp_')->and($res->json('insight.status'))->toBe('actioned');
     $campaign = DB::table('campaigns')->where('workspace_id', $this->ws->id)->first();
-    $segment = DB::table('segments')->where('workspace_id', $this->ws->id)->where('system_key', 'rfm_at_risk')->value('id');
-    expect(json_decode($campaign->audience, true)['segments_include'][0])->toBe(PrefixedId::encode('sg', $segment))
+    $segments = DB::table('segments')->where('workspace_id', $this->ws->id)->whereIn('system_key', ['rfm_at_risk', 'rfm_cant_lose'])->pluck('id', 'system_key');
+    // A los dos grupos que suma la cifra de la recomendación (0.89.0): solo con el primero, los que más han comprado se quedaban por fuera.
+    expect(json_decode($campaign->audience, true)['segments_include'])->toBe([PrefixedId::encode('sg', $segments['rfm_at_risk']), PrefixedId::encode('sg', $segments['rfm_cant_lose'])])
         ->and(DB::table('audit_logs')->where('action', 'insight.actioned')->exists())->toBeTrue();
 });
 

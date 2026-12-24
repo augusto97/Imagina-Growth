@@ -15,7 +15,7 @@ import type { ProposalChange } from './types';
 export type TrainingKind = 'free' | 'interview' | 'turn' | 'question';
 
 /** En qué quedaron los cambios de un mensaje del agente. */
-export type TrainingChangeStatus = 'pending' | 'applied' | 'sent' | 'dismissed' | 'stale';
+export type TrainingChangeStatus = 'pending' | 'applied' | 'sent' | 'dismissed' | 'stale' | 'undone';
 
 export interface TrainingMessage {
     id: string;

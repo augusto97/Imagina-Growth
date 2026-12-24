@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $validation
  * @property array{kind?: string}|null $context de qué pantalla vino (asistente «Pregúntale a la IA»)
  * @property list<array{kind: string, prompt: string|null, page: string|null}>|null $actions siguiente paso que propuso
- * @property list<array{text: string, page: string|null, ref: string|null, path: string|null}>|null $steps pasos con su pantalla
+ * @property list<array{text: string, page: string|null, ref: string|null, path: string|null, why?: string, action?: string}>|null $steps pasos con su pantalla (en «Para hoy», también por qué importa y qué dice su botón)
  * @property string|null $saved_as
  * @property string|null $saved_id
  * @property CarbonInterface|null $created_at

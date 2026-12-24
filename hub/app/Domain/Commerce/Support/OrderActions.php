@@ -167,6 +167,7 @@ final class OrderActions
         return Decimal::of($rounded);
     }
 
+    /** @return int<0, 2> */
     public static function decimals(string $currency): int
     {
         return in_array(strtoupper($currency), ['COP', 'CLP', 'PYG'], true) ? 0 : 2;

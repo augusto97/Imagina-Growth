@@ -484,6 +484,8 @@ final class MoneyGenerated
             $group = match (true) {
                 $part === null => 'other',
                 in_array($part, ['ai', 'team', 'leads'], true) => 'chats',
+                // Un cobro sin lead que mandó el equipo desde el embudo, o una cotización pagada en su página (0.92.0): no llegó por un formulario.
+                $sale['module'] === 'leads' && $sale['kind'] === 'charge' && ! str_starts_with($sale['deal'], 'lead:') => 'charges',
                 $sale['module'] === 'leads' => $sale['channel'] === 'ads' ? 'ads' : 'forms',
                 $sale['module'] === 'bookings' => 'bookings',
                 $sale['module'] === 'quotes' => 'quotes',
@@ -744,7 +746,7 @@ final class MoneyGenerated
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
             ->leftJoin('leads as l', fn ($j) => $j->on('l.workspace_id', '=', 'p.workspace_id')->on('l.id', '=', 'p.lead_id'))
             ->orderBy('p.paid_at')->orderBy('p.id')
-            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.created_via', 'p.package_purchase_id', 'p.provider', 'p.counts_in', 'p.lead_id', 'p.booking_id', 'p.balance_for',
+            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.created_via', 'p.package_purchase_id', 'p.provider', 'p.counts_in', 'p.lead_id', 'p.booking_id', 'p.balance_for', 'p.sales_quote_id',
                 'l.origin as lead_origin', 'a.channel', 'c.ai_agent_id',
                 DB::raw('IF(p.balance_for IS NULL, p.conversation_id, d.conversation_id) AS conversation_id'), DB::raw('IF(p.balance_for IS NULL, p.created_by, d.created_by) AS created_by'),
                 DB::raw('IF(p.balance_for IS NULL, p.message_id, d.message_id) AS message_id')]);
@@ -764,6 +766,8 @@ final class MoneyGenerated
                 $charge->counts_in === 'lead' => 'lead:'.($charge->lead_id ?? $charge->id),
                 // El anticipo y el saldo de una cita son la misma venta (`booking_id` es también el de la cita).
                 $charge->balance_for !== null || $charge->booking_id !== null => 'visit:'.($charge->balance_for ?? $charge->booking_id),
+                // El anticipo de una cotización y lo que faltaba (0.92.0), también.
+                $charge->sales_quote_id !== null => 'quote:'.$charge->sales_quote_id,
                 default => 'charge:'.$charge->id,
             };
             $row = ['kind' => 'charge', 'id' => (string) $charge->id, 'number' => null, 'contact_id' => $charge->contact_id !== null ? (string) $charge->contact_id : null,
@@ -783,7 +787,9 @@ final class MoneyGenerated
             yield $row + [
                 'module' => match (true) {
                     $byHand => $charge->package_purchase_id === null ? (self::LEAD_ORIGINS[(string) $charge->lead_origin] ?? null) : null,
-                    $booking => 'bookings', $charge->created_via === 'lead' => 'leads', default => 'inbox'
+                    $booking => 'bookings', $charge->created_via === 'lead' => 'leads',
+                    // La que pagaron en su página sin que saliera de un chat: la mandó el equipo desde el embudo o el perfil.
+                    $charge->sales_quote_id !== null && $charge->conversation_id === null => 'leads', default => 'inbox'
                 },
                 'channel' => $booking && ! $byHand && $charge->conversation_id === null ? 'web' : (self::MESSAGE_CHANNELS[(string) ($charge->channel ?? '')] ?? 'other'),
                 'conversation' => match (true) {

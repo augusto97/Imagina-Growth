@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonInterface;
@@ -109,11 +110,16 @@ final class ChatRecap
         $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $lines = [];
         foreach ($rows as $m) {
-            $text = trim(SharedContent::describe((array) $m->payload));
+            $text = trim(SharedContent::forAi((array) $m->payload));
             if ($text === '') {
                 continue;
             }
-            $lines[] = ($m->direction === 'in' ? 'Cliente: ' : 'Negocio: ').PiiScrubber::scrub(mb_substr($text, 0, 600));
+            // Lo que contestó otro asistente conectado al número (0.87.0) no lo dijo el negocio.
+            $who = OtherAssistantWords::wrote($m) ? OtherAssistantWords::SPEAKER : ($m->direction === 'in' ? 'Cliente' : 'Negocio');
+            $lines[] = $who.': '.PiiScrubber::scrub(mb_substr($text, 0, 600));
+        }
+        if ($rows->contains(OtherAssistantWords::wrote(...))) {
+            $lines[] = OtherAssistantWords::NOTE;
         }
 
         return $lines;

@@ -22,6 +22,19 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
+const show = () =>
+    render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <TooltipProvider>
+                <WorkspaceContext.Provider value={{ workspace, me: { workspaces: [workspace] } as never }}>
+                    <MemoryRouter>
+                        <Timeline contactId="ct_1" />
+                    </MemoryRouter>
+                </WorkspaceContext.Provider>
+            </TooltipProvider>
+        </QueryClientProvider>,
+    );
+
 describe('la actividad', () => {
     it('cada evento de un paquete con su frase y sus cifras, en «Servicios»', async () => {
         const event = (id: string, name: string, summary: Record<string, string | number>) => ({ id, event: name, occurred_at: '2026-12-20T15:00:00Z', source: null, channel: null, device: null, path: null, summary: { package: '10 clases de yoga', ...summary } });
@@ -35,17 +48,7 @@ describe('la actividad', () => {
             ],
             next_before: null,
         });
-        render(
-            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-                <TooltipProvider>
-                    <WorkspaceContext.Provider value={{ workspace, me: { workspaces: [workspace] } as never }}>
-                        <MemoryRouter>
-                            <Timeline contactId="ct_1" />
-                        </MemoryRouter>
-                    </WorkspaceContext.Provider>
-                </TooltipProvider>
-            </QueryClientProvider>,
-        );
+        show();
         const line = async (title: string) => (await screen.findByText(title)).closest('li') as HTMLElement;
         expect(await line('Compró un paquete')).toHaveTextContent('10 clases de yoga · 10 sesiones');
         expect(within(await line('Usó una sesión de su paquete')).getByText(/le queda 1 sesión/)).toBeInTheDocument();
@@ -53,5 +56,18 @@ describe('la actividad', () => {
         expect(await line('Terminó su paquete')).toHaveTextContent('10 clases de yoga');
         expect(await line('Venció su paquete')).toHaveTextContent('perdió 2 sesiones');
         expect(eventGroup('package.used')).toBe('servicios');
+    });
+
+    it('una cotización con su número y, al mandarla o aceptarla, de cuánto es (0.92.0)', async () => {
+        const event = (id: string, name: string, summary: Record<string, string | number>) => ({ id, event: name, occurred_at: '2027-01-04T15:00:00Z', source: null, channel: null, device: null, path: null, summary });
+        vi.spyOn(api, 'get').mockResolvedValue({
+            data: [event('1', 'quote.accepted', { quote_number: 1042, quote_value: '1200000.00' }), event('2', 'quote.viewed', { quote_number: 1042 })],
+            next_before: null,
+        });
+        show();
+        const line = async (title: string) => (await screen.findByText(title)).closest('li') as HTMLElement;
+        expect(await line('Aceptó la cotización')).toHaveTextContent(/#1042 · \$\s?1\.200\.000/);
+        expect(await line('Abrió su cotización')).toHaveTextContent('#1042');
+        expect(eventGroup('quote.viewed')).toBe('servicios');
     });
 });

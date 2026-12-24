@@ -17,7 +17,7 @@ export function useMessageScope(): MessageScope {
 }
 
 /** Los datos que solo existen en automatizaciones: salen de como empezó cada una. */
-export const AUTOMATION_DATA = ['carrito', 'pedido', 'producto', 'envio', 'cita', 'paquete', 'lead', 'cotizacion', 'cobro', 'evento'];
+export const AUTOMATION_DATA = ['carrito', 'pedido', 'producto', 'envio', 'cita', 'paquete', 'lead', 'cotizacion', 'cobro', 'caso', 'evento'];
 
 /** ¿Ese texto o bloque muestra datos que solo hay en automatizaciones? */
 export function usesAutomationData(content: string): boolean {

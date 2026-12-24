@@ -45,7 +45,18 @@ final class FlowChannels
      */
     public function missing(?array $graph): array
     {
-        $missing = [];
+        return array_values(array_unique($this->stuck($graph)));
+    }
+
+    /**
+     * Los pasos que no pueden salir por eso y el canal que les falta (0.89.0).
+     *
+     * @param  array<string, mixed>|null  $graph
+     * @return array<string, string> paso → canal
+     */
+    public function stuck(?array $graph): array
+    {
+        $stuck = [];
         foreach ((array) ($graph['nodes'] ?? []) as $node) {
             $type = (string) ($node['type'] ?? '');
             $config = (array) ($node['config'] ?? []);
@@ -61,13 +72,12 @@ final class FlowChannels
                 continue;
             }
             $number = $type === NodeTypes::SEND_WHATSAPP && is_string($config['channel_account_id'] ?? null) && $config['channel_account_id'] !== '' ? $config['channel_account_id'] : null;
-            $works = $number !== null ? $this->number($number) : array_filter($options, $this->has(...)) !== [];
-            if (! $works && ! in_array($options[0], $missing, true)) {
-                $missing[] = $options[0];
+            if (! ($number !== null ? $this->number($number) : array_filter($options, $this->has(...)) !== [])) {
+                $stuck[(string) ($node['id'] ?? '')] = $options[0];
             }
         }
 
-        return $missing;
+        return $stuck;
     }
 
     /** El nombre del canal en una frase: «Conecta WhatsApp y el correo». */

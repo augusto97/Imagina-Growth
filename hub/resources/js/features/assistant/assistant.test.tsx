@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
@@ -10,6 +10,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/assistant.json';
 import { useUi } from '@/stores/ui';
+import type { BriefPoint } from '@/features/brief/types';
 import { AssistantPanel } from './AssistantPanel';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -74,6 +75,37 @@ function answer(patch: Record<string, unknown> = {}) {
 function json(body: unknown, status = 201) {
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
+
+const point = (key: string, patch: Partial<BriefPoint> = {}): BriefPoint => ({
+    key,
+    group: 'insights',
+    urgency: 'gain',
+    title: `Punto ${key}`,
+    why: `Por qué ${key}`,
+    action: `Arreglar ${key}`,
+    fix: { kind: 'campaign', to: `hallazgos/${key}` },
+    dismissible: true,
+    seen: false,
+    requested_by: null,
+    ...patch,
+});
+
+/** Lo de hoy por un lado y lo que responde el asistente, en orden, por el otro; `calls`, lo que se pidió. */
+function server(answers: Response[] = [], today: { points: BriefPoint[]; more: BriefPoint[] } | 'fails' = { points: [], more: [] }) {
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+            calls.push({ method: init?.method ?? 'GET', url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+            if (url.endsWith('/home/brief/seen')) return Promise.resolve(new Response(null, { status: 204 }));
+            if (url.endsWith('/home/brief')) return Promise.resolve(today === 'fails' ? json({ message: 'Error' }, 500) : json(today, 200));
+            return Promise.resolve(answers.shift() ?? json({ message: 'Error' }, 500));
+        }),
+    );
+    return calls;
+}
+const asked = (calls: { url: string; body: unknown }[]) => calls.filter((c) => c.url.endsWith('/ai/assistant')).map((c) => c.body as { page: unknown; question: string; history: { question: string; answer: string }[] });
 
 beforeEach(() => {
     void i18n.changeLanguage('es-CO');
@@ -190,26 +222,106 @@ describe('Pregúntale a la IA: lógica', () => {
 
 describe('Pregúntale a la IA: pantalla', () => {
     it('sugiere preguntas de la pantalla, manda la pantalla y la conversación, y ofrece el paso como enlace', async () => {
-        const fetchMock = vi.fn().mockResolvedValueOnce(json(answer())).mockResolvedValueOnce(json(answer({ answer: 'Sí, está activo.', actions: [] })));
-        vi.stubGlobal('fetch', fetchMock);
+        const calls = server([json(answer()), json(answer({ answer: 'Sí, está activo.', actions: [] }))]);
         useAssistant.setState({ open: true });
         render(wrap(<AssistantPanel />));
 
         expect(screen.getByText(/Estás viendo un cliente/)).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: /Qué le ofrezco a este cliente/ }));
+        fireEvent.click(await screen.findByRole('button', { name: /Qué le ofrezco a este cliente/ }));
         await waitFor(() => expect(screen.getByText('Lleva 4 pedidos: ofrécele tu programa de puntos.')).toBeTruthy());
-        const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string) as { page: unknown; history: unknown[] };
-        expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/w/ws_1/ai/assistant');
-        expect(body.page).toEqual({ kind: 'contact', id: 'ct_01J000000000000000000000AB' });
-        expect(body.history).toEqual([]);
+        expect(asked(calls)[0]).toMatchObject({ page: { kind: 'contact', id: 'ct_01J000000000000000000000AB' }, history: [] });
         expect(screen.getByRole('link', { name: /Ir a Campañas/ }).getAttribute('href')).toBe('/w/ws_1/campanas');
 
         // La segunda pregunta lleva la primera como conversación.
         fireEvent.change(screen.getByLabelText('Tu pregunta'), { target: { value: '¿Y sigue activo?' } });
         fireEvent.keyDown(screen.getByLabelText('Tu pregunta'), { key: 'Enter' });
         await waitFor(() => expect(screen.getByText('Sí, está activo.')).toBeTruthy());
-        const second = JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string) as { history: { question: string }[] };
-        expect(second.history.map((h) => h.question)).toEqual(['¿Qué le ofrezco a este cliente?']);
+        expect(asked(calls)[1]?.history.map((h) => h.question)).toEqual(['¿Qué le ofrezco a este cliente?']);
+    });
+
+    it('abre con lo de hoy que la persona no ha visto, con sus botones, y no lo repite al volver a abrirlo (0.89.0)', async () => {
+        const calls = server([], {
+            points: [
+                point('payments_review', { group: 'money', urgency: 'losing', title: '2 pagos por revisar', action: 'Ver los pagos', fix: { kind: 'link', to: 'cobros?estado=revisar' } }),
+                point('insight:ins_1', { title: '49 clientes valiosos llevan más de lo normal sin comprar', action: 'Dejar lista la campaña' }),
+                point('c', { seen: true }),
+            ],
+            more: [point('d'), point('e')],
+        });
+        act(() => useAssistant.getState().ask());
+        render(wrap(<AssistantPanel />));
+
+        const list = await screen.findByRole('list', { name: 'Para hoy' });
+        expect(within(list).getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+            ['Ver los pagos', '/w/ws_1/cobros?estado=revisar'],
+            ['Dejar lista la campaña', '/w/ws_1?punto=insight%3Ains_1'],
+        ]);
+        expect(screen.getByRole('link', { name: 'Ver los otros 2' })).toHaveAttribute('href', '/w/ws_1#para-hoy');
+        // Las preguntas de esa pantalla siguen ahí, debajo.
+        expect(screen.getByRole('button', { name: /Qué le ofrezco a este cliente/ })).toBeInTheDocument();
+        await waitFor(() => expect(calls.find((c) => c.url.endsWith('/home/brief/seen'))?.body).toEqual({ keys: ['payments_review', 'insight:ins_1'] }));
+
+        // Con un arreglo abierto, el panel no estorba.
+        fireEvent.click(within(list).getByRole('link', { name: 'Dejar lista la campaña' }));
+        expect(useAssistant.getState().open).toBe(false);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+        act(() => useAssistant.getState().ask());
+        expect(await screen.findByRole('button', { name: /Cómo me fue esta semana/ })).toBeInTheDocument();
+        expect(screen.queryByRole('list', { name: 'Para hoy' })).toBeNull();
+        expect(calls.filter((c) => c.url.endsWith('/home/brief/seen'))).toHaveLength(1);
+    });
+
+    it('lo de hoy no estorba: lo ya visto no se repite, si falla quedan las preguntas y quien ya escribió la suya va directo a la respuesta', async () => {
+        let calls = server([], { points: [point('a', { seen: true })], more: [point('b')] });
+        useAssistant.setState({ open: true });
+        render(wrap(<AssistantPanel />));
+        expect(await screen.findByRole('button', { name: /Qué le ofrezco a este cliente/ })).toBeInTheDocument();
+        expect(screen.queryByText('Punto a')).toBeNull();
+        expect(calls.some((c) => c.method === 'POST')).toBe(false);
+        cleanup();
+
+        server([], 'fails');
+        render(wrap(<AssistantPanel />));
+        expect(await screen.findByRole('button', { name: /Qué le ofrezco a este cliente/ })).toBeInTheDocument();
+        cleanup();
+
+        calls = server([json(answer({ answer: 'Vendiste más.' }))], { points: [point('a')], more: [] });
+        useAssistant.setState({ open: true, pending: '¿Cómo voy?' });
+        render(wrap(<AssistantPanel />));
+        expect(await screen.findByText('Vendiste más.')).toBeInTheDocument();
+        expect(calls.map((c) => c.url.split('/ws_1/')[1])).toEqual(['ai/assistant']);
+    });
+
+    it('«¿Qué hago hoy?» responde la misma lista: qué pasa, por qué importa y el botón que lo arregla (0.89.0)', async () => {
+        const steps = [
+            { text: 'Tu WhatsApp está desconectado', why: 'Nadie recibe respuesta.', action: 'Arreglarlo', page: null, ref: null, path: 'canales' },
+            { text: '49 clientes valiosos llevan más de lo normal sin comprar', why: 'Han comprado $95.981.800 en total.', action: 'Dejar lista la campaña', page: null, ref: null, path: '?punto=insight%3Ains_1' },
+            { text: 'La IA está apagada', why: 'La enciende quien administra la plataforma.', action: 'Arreglarlo', page: null, ref: null, path: null },
+        ];
+        server([json(answer({ source: 'today', answer: 'Esto es lo de hoy.', steps, actions: [] }))]);
+        useAssistant.setState({ open: true, pending: '¿Qué hago hoy?' });
+        render(wrap(<AssistantPanel />, '/w/ws_1'));
+
+        expect(await screen.findByText('Esto es lo de hoy.')).toBeInTheDocument();
+        const rows = within(screen.getByRole('list', { name: 'Para hoy' })).getAllByRole('listitem');
+        expect(rows.map((r) => within(r).queryByRole('link')?.getAttribute('href') ?? null)).toEqual(['/w/ws_1/canales', '/w/ws_1?punto=insight%3Ains_1', null]);
+        expect(within(rows[1] as HTMLElement).getByText('Han comprado $95.981.800 en total.')).toBeInTheDocument();
+        // El botón dice lo que hace; el lector de pantalla, además, de qué punto es.
+        expect(screen.getByRole('link', { name: 'Dejar lista la campaña' })).toHaveAccessibleDescription('49 clientes valiosos llevan más de lo normal sin comprar');
+        // Sale de los datos del negocio, no de la IA: no lleva etiqueta.
+        for (const label of [i18n.t('intelligence.source.ai'), i18n.t('intelligence.source.fallback')]) expect(screen.queryByText(label)).toBeNull();
+        fireEvent.click(screen.getByRole('link', { name: 'Dejar lista la campaña' }));
+        expect(useAssistant.getState().open).toBe(false);
+    });
+
+    it('en el Inicio, la primera pregunta sugerida es qué hacer hoy', async () => {
+        server();
+        useAssistant.setState({ open: true });
+        render(wrap(<AssistantPanel />, '/w/ws_1'));
+        await screen.findByRole('button', { name: '¿Qué hago hoy?' });
+        expect(SUGGESTION_KEYS.home[0]).toBe('today');
+        for (const group of [texts.assistant.suggestions, texts.assistant.suggestionsServices]) expect(group.home.today).toBe('¿Qué hago hoy?');
     });
 
     it('muestra los pasos con su enlace y los manda en la conversación', async () => {

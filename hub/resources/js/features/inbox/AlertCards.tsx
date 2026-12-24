@@ -1,4 +1,4 @@
-import { Hand, X } from 'lucide-react';
+import { Hand, MessageCircleQuestion, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,24 +12,30 @@ import { returnFocus } from '@/lib/focus';
 import { liftToClear } from '@/lib/keepClear';
 import { useToasts } from '@/stores/toast';
 import { ChannelBadge } from './ChannelIcon';
+import type { AlertKind } from './lib';
 import type { InboxPeek } from './types';
 
 export interface AlertCard {
     key: number;
-    kind: 'message' | 'handoff';
+    kind: AlertKind;
     /** Null sin tiempo real: subieron los números, no se sabe de qué chat. */
     peek: InboxPeek | null;
 }
 
 /** Quién y qué, para la tarjeta y para el aviso del sistema. Sin saber de qué chat es (sin tiempo real), lo dice sin inventar un nombre. */
 export function alertText(t: TFunction, kind: AlertCard['kind'], peek: InboxPeek | null): { title: string; body: string } {
-    if (peek === null) return kind === 'handoff' ? { title: t('inbox.alerts.handoffAny'), body: t('inbox.alerts.handoffAnyBody') } : { title: t('inbox.alerts.newMessage'), body: t('inbox.alerts.openInbox') };
+    if (peek === null) {
+        if (kind === 'question') return { title: t('inbox.alerts.questionAny'), body: t('inbox.alerts.questionAnyBody') };
+        return kind === 'handoff' ? { title: t('inbox.alerts.handoffAny'), body: t('inbox.alerts.handoffAnyBody') } : { title: t('inbox.alerts.newMessage'), body: t('inbox.alerts.openInbox') };
+    }
+    // Lo que pregunta la IA (0.87.0). Si ya la contestaron, `question` viene vacía.
+    if (kind === 'question') return { title: t('inbox.alerts.questionTitle', { name: peek.name }), body: peek.question ?? t('inbox.alerts.questionAnyBody') };
     const file = peek.type && peek.type !== 'text' ? t(`inbox.attachment.${peek.type}`, { defaultValue: '' }) : '';
     return { title: kind === 'handoff' ? t('inbox.alerts.handoffTitle', { name: peek.name }) : peek.name, body: peek.preview ?? (file || t('inbox.alerts.newMessage')) };
 }
 
-/** Cuánto se queda cada aviso; un chat que la IA le pasa a una persona, más. */
-const LIFE_MS = { message: 8_000, handoff: 15_000 } as const;
+/** Cuánto se queda cada aviso; un chat que la IA le pasa a una persona o algo que pregunta, más. */
+const LIFE_MS: Record<AlertKind, number> = { message: 8_000, handoff: 15_000, question: 15_000 };
 /** Lo menos que se queda después de quitar el puntero o volver a la pestaña. */
 const LEAST_MS = 3_000;
 /** Los que se ven a la vez en el computador, sin un chat abierto. */
@@ -37,9 +43,9 @@ const STACK = 3;
 /** La misma tecla que lleva a los demás avisos (`components/ui/toaster.tsx`), cuando no hay ninguno de esos. */
 const REACH_KEY = 'F8';
 
-/** El que se muestra cuando va uno solo: un chat que espera a una persona antes que un mensaje; si no, el último. */
+/** El que se muestra cuando va uno solo: lo que espera a una persona (un chat o una pregunta) antes que un mensaje; si no, el último. */
 function lead(cards: AlertCard[]): AlertCard[] {
-    const one = cards.findLast((c) => c.kind === 'handoff') ?? cards.at(-1);
+    const one = cards.findLast((c) => c.kind !== 'message') ?? cards.at(-1);
     return one === undefined ? [] : [one];
 }
 
@@ -159,6 +165,7 @@ function Card({ card, rest, onOpen, onClose }: { card: AlertCard; rest: number; 
     const { t } = useTranslation();
     const { peek, kind } = card;
     const { title, body } = alertText(t, kind, peek);
+    const Waits = kind === 'question' ? MessageCircleQuestion : Hand;
     return (
         <div
             data-igr-alert
@@ -169,7 +176,7 @@ function Card({ card, rest, onOpen, onClose }: { card: AlertCard; rest: number; 
             }}
             className={cn(
                 'igr-enter igr:pointer-events-auto igr:flex igr:items-start igr:overflow-hidden igr:rounded-2xl igr:border igr:bg-popover igr:text-popover-foreground igr:shadow-lg',
-                kind === 'handoff' && 'igr:border-warning-line',
+                kind !== 'message' && 'igr:border-warning-line',
             )}
         >
             <button
@@ -178,9 +185,9 @@ function Card({ card, rest, onOpen, onClose }: { card: AlertCard; rest: number; 
                 className="igr:flex igr:min-w-0 igr:flex-1 igr:cursor-pointer igr:items-center igr:gap-3 igr:rounded-2xl igr:p-3 igr:pr-1 igr:text-left igr:hover:bg-accent/60 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:outline-none igr:focus-visible:ring-inset"
             >
                 <span className="igr:relative igr:shrink-0">
-                    {kind === 'handoff' ? (
+                    {kind !== 'message' ? (
                         <span className="igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-full igr:bg-warning-soft igr:text-warning-icon">
-                            <Hand className="igr:size-4" aria-hidden />
+                            <Waits className="igr:size-4" aria-hidden />
                         </span>
                     ) : (
                         <Avatar name={peek?.name ?? '?'} seed={peek?.id} />
@@ -191,7 +198,7 @@ function Card({ card, rest, onOpen, onClose }: { card: AlertCard; rest: number; 
                     <span className="igr:block igr:truncate igr:text-support igr:font-semibold">
                         {title}
                     </span>
-                    <span className="igr:line-clamp-1 igr:text-caption igr:text-muted-foreground">
+                    <span className={cn('igr:line-clamp-1 igr:text-caption igr:text-muted-foreground', kind === 'question' && 'igr:line-clamp-2')}>
                         {body}
                     </span>
                     {rest > 0 ? <span className="igr:block igr:text-caption igr:font-medium">{t('inbox.alerts.more', { count: rest })}</span> : null}

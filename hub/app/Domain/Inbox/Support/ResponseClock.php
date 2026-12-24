@@ -120,9 +120,16 @@ final class ResponseClock
             }
         }
         $workspace = Workspace::query()->find($conversation->workspace_id);
-        $hours = $workspace !== null ? BusinessHours::of($workspace) : null;
 
-        return $workspace === null || $hours === null ? self::between($since, $at) : self::openSeconds($workspace, $hours, $since, $at);
+        return $workspace === null ? self::between($since, $at) : self::openTime($workspace, $since, $at);
+    }
+
+    /** Los segundos de `since` a `at` dentro del horario de atención guardado; todos, si el negocio no lo guardó. */
+    public static function openTime(Workspace $workspace, CarbonImmutable $since, CarbonImmutable $at): int
+    {
+        $hours = BusinessHours::of($workspace);
+
+        return $hours === null ? self::between($since, $at) : self::openSeconds($workspace, $hours, $since, $at);
     }
 
     /** @param  array<string, string|bool|null>  $hours */

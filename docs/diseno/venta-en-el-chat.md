@@ -26,7 +26,7 @@ de motivos se prenden.
 - **Los renglones vienen propuestos** con lo que la persona pidió: la IA lee el chat y busca en el catálogo y en los servicios de la agenda. Cada uno trae **el precio de hoy**. Lo que no está en el catálogo queda con el precio en blanco, señalado, y no se puede mandar así.
 - **Cada renglón:** nombre, detalle, cantidad (también 2,5), unidad si hace falta (m², hora), precio y descuento. Se agregan buscando, se ordenan arrastrando y se escriben a mano. Puede ser **opcional**: el cliente lo marca en la página y el total cambia.
 - **Arriba, tres cosas:** hasta cuándo vale (15 días si no se cambia), el anticipo (ninguno, un porcentaje o un valor) y las condiciones. Se recuerdan de la anterior.
-- **Impuestos:** «los precios ya los incluyen», «se suman aparte» con su porcentaje, o ninguno. Se elige una vez en los ajustes. El documento se llama **cotización** y dice que no es una factura.
+- **Impuestos:** «los precios ya los incluyen», «se suman aparte» con su porcentaje, o ninguno. Se elige una vez en los ajustes; un renglón puede llevar otro porcentaje o no llevar («Más» en el renglón), porque un mismo negocio vende cosas con IVA y sin IVA. El documento se llama **cotización** y dice que no es una factura.
 - **Guardar como plantilla** y **duplicar**, para lo que se cotiza siempre igual.
 - El total lo calcula el hub con aritmética exacta, y es el mismo en el panel, en la página y en el PDF.
 
@@ -114,19 +114,43 @@ de motivos se prenden.
 
 | Tabla | Para qué |
 |---|---|
-| `sales_quotes` (`sqt_`) | Una cotización: número, versión, contacto, lead, chat, quién la hizo, moneda, impuestos, anticipo, condiciones, hasta cuándo vale, estado, totales, token, y la aceptación (nombre y firma cifrados, huella de lo aceptado, fecha) |
+| `sales_quotes` (`sqt_`) | Una cotización: número, versión, contacto, lead, chat, quién la hizo, moneda, impuestos, anticipo, condiciones, hasta cuándo vale, estado, totales, y la aceptación (nombre y firma cifrados, huella de lo aceptado, fecha). El enlace no se guarda: va firmado (`QuoteLink`) |
 | `sales_quote_items` | Sus renglones, con el producto o servicio del que salió, el precio de ese día, si es opcional y si el cliente lo eligió |
-| `sales_quote_events` | Qué pasó y cuándo: enviada, abierta, aceptada, no aceptada, vencida, renovada. Solo se agrega |
+| `sales_quote_events` | Qué pasó y cuándo: enviada, cambiada, abierta, aceptada, no aceptada, vencida, renovada, retirada. Solo se agrega. Lleva la copia de cada versión que vio el cliente |
 | `lead_files` (`lfi_`) | Archivos de la venta, privados |
 | `lead_imports` (`lim_`) | Una importación: columnas, etapas emparejadas, por dónde va y lo que trajo, para deshacerla |
 
-- `leads` suma `lost_reason_key` (el texto que ya existe queda como detalle) y `status_line`; `lead_tasks`, `outcome`; `lead_pipelines.stage_rules`, los datos que pide cada etapa; `payment_links`, `sales_quote_id`.
+- `leads` suma `lost_reason_key` (el texto que ya existe queda como detalle) y `status_line`; `lead_tasks`, `outcome`; `lead_pipelines.stage_rules`, los datos que pide cada etapa; `payment_links`, `sales_quote_id` y `sales_quote_version` (qué versión paga).
 - Todo entra en la exportación, el borrado y la unión de contactos. Al borrar a una persona, la cotización queda con su número y su total, sin nombre, firma ni textos.
 - Eventos nuevos del contrato: `quote.viewed`, `quote.accepted` y `quote.declined`; `quote.sent` suma `source: document`.
 
 ## 11. Quién construye qué
 
-Antes de empezar, el contrato común en la rama: las tablas, los modelos, `QuoteTotals` (la única que suma) y `QuoteDesk` (crear, cambiar, mandar, abrir, aceptar, rechazar, renovar y vencer, con su historia y sus eventos), con sus pruebas.
+**El contrato común ya está hecho**, con sus pruebas (`app/Domain/SalesQuotes`, `tests/Feature/SalesQuotes`): las tablas, los modelos, los eventos del contrato, los textos de auditoría, la privacidad (exportar, borrar, unir personas) y tres clases que mandan. Nadie más hace lo que hacen ellas:
+
+**Las cuentas** (`app/Domain/SalesQuotes/Totals`): `QuoteTotals::of($renglones, $condiciones)`. El panel hace la misma cuenta mientras se escribe (`features/sales-quotes/totals.ts`) y las dos pasan los mismos casos (`tests/fixtures/sales-quotes/totals.json`): una regla nueva empieza por un caso. La página del cliente le pregunta al hub. Lo que no se ve a simple vista:
+
+- Cada renglón se redondea a la moneda y el subtotal es la suma de los renglones que se ven. El precio de cada uno **no** se redondea: mil volantes a $85,50 valen $85.500; si el precio lleva decimales, se muestran.
+- El impuesto se calcula sobre la suma de los renglones con el mismo porcentaje. «Ya incluidos» sin porcentaje solo dice que lo están.
+- El anticipo va hacia arriba, como en las citas, y nunca pasa del total.
+- `price: null` es «falta el precio» (no se puede mandar) y `0` es «sin costo».
+- En un opcional, `change` es lo que de verdad cambia el total al marcarlo, con su impuesto: es la cifra que ve el cliente junto a la casilla.
+
+**Los pasos** (`QuoteDesk`): crear, duplicar, cambiar, mandar, abrir, aceptar, rechazar, renovar, retirar, borrar, recordar, preguntar, vencer y avisar. Cada uno con la fila bloqueada, su historia (`sales_quote_events`) y su aviso (`QuoteMoved`, después de guardar). Lo que no se puede, `QuoteRefused` con `reason` y el texto para la persona.
+
+- **`sent` va en la misma transacción que encola el mensaje**, para que nunca salga un enlace que no abre ni quede «enviada» una que no salió. Antes, quien manda revisa que el canal pueda (ventana, plantilla, correo).
+- **`change` pide la `revision`** que se abrió para editar: si otra persona la cambió mientras tanto, `conflict`.
+- **`opened` lo llama solo la página**, y solo cuando abre una persona: ni la vista previa de WhatsApp, ni un robot, ni alguien del equipo.
+- **`QuoteMoved`** dice qué pasó, en qué versión, quién lo hizo y si vale la pena contarlo (`tell`). De ahí salen los avisos, la franja del chat y el valor del lead. Trae dos que no están en la historia: `expiring` (mañana se vence) y `paid_anyway` (entró un pago de una que el negocio ya había cambiado o retirado: no quedó aceptada y hay que decirle al cliente qué sigue).
+- **El reloj** (`igr:sales-quotes:tick`, cada 15 minutos) vence, avisa las que se vencen mañana y retoma un pago cuya cotización no se enteró.
+- **El enlace del cliente** es `QuoteLink`: va firmado, no se guarda, y es el mismo en todas las versiones. Caddy ya lo tapa en los registros.
+
+**El dinero** (`QuoteMoney` y `QuoteCharge`): `QuoteMoney::of` dice cuánto ha pagado, cuánto falta y qué toca cobrar (el anticipo, todo o el resto). `QuoteCharge` es la única que cobra:
+
+- **`handle`** da el enlace para pagar lo que toca. Uno solo vigente: pedirlo otra vez devuelve el mismo, y si ya no es lo que toca (cambió la cotización, marcó un opcional, entró un pago), cierra el de antes aquí y en la pasarela. Va con su chat y su lead, para que la venta cuente donde nació.
+- **`record`** anota lo que pagaron por fuera (efectivo, transferencia, datáfono). También es aceptarla. Se deshace como los pagos de un lead.
+- **Pagar es aceptar la versión que cobraba ese enlace** (`payment_links.sales_quote_version`). Si el negocio la cambió mientras el pago venía en camino, el pago cuenta y la versión nueva **no** queda aceptada sola: nadie acepta lo que no vio.
+- Un pago que llega cuando ya no debe nada no suma: queda «por devolver» en Cobros y al cliente no se le dan las gracias por pagar dos veces.
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|
@@ -134,3 +158,8 @@ Antes de empezar, el contrato común en la rama: las tablas, los modelos, `Quote
 | **B** | La página del cliente, la aceptación, el pago, los avisos, la automatización y el agente que la prepara (§2.3, §2.4, §2.5) | `9202xx` | `sales-quotes-public.json` |
 | **C** | Los datos por etapa, los motivos, «¿Cómo te fue?», en qué va y los archivos (§3 a §7) | `9203xx` | `leads-close.json` |
 | **D** | Traer el embudo (§8) | `9204xx` | `leads-import.json` |
+
+**Lo que cada parte tiene que recordar:**
+
+- **A:** cada quien ve las cotizaciones de las personas que puede ver. La vista previa del equipo no cuenta como abrirla. `Services/Queries/ServicesResults::quotes()` suma estas sin contar dos veces el lead que pasó por una etapa de cotización. En «Anotar un pago» del lead, si tiene una cotización aceptada que todavía debe, sale elegida y el pago va por `QuoteCharge::record`.
+- **B:** las rutas de la página van en la lista de `tests/Unit/Config/EdgeRoutingTest.php`. La automatización 22 corre una vez por cotización, también sin lead, y se detiene al aceptarla, al decir que no o si la persona escribe. Las variables `cotizacion.*` de los mensajes sirven para estas (enlace, número, hasta cuándo vale). «Cobros» y su CSV dicen de qué cotización es cada pago. El aviso de una que no salió de un chat abre la cotización.

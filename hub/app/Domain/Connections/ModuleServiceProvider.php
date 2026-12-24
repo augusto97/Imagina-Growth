@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Connections;
 
 use App\Domain\Connections\Console\CheckConnectionsCommand;
+use App\Domain\Connections\Console\SendPendingAlertsCommand;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Connections\Support\ConnectionTokens;
 use Illuminate\Console\Scheduling\Schedule;
@@ -26,11 +27,13 @@ final class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([CheckConnectionsCommand::class]);
+            $this->commands([CheckConnectionsCommand::class, SendPendingAlertsCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:connections:check')->dailyAt('03:52')->withoutOverlapping()->onOneServer();
+            // El problema de un canal que volvió antes de una hora y se quedó (0.87.0): el aviso sale cuando pasa la hora.
+            $schedule->command('igr:connections:pending-alerts')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
         });
     }
 }

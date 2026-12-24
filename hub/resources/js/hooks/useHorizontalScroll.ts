@@ -45,16 +45,16 @@ export function useHorizontalScroll<T extends HTMLElement>(active?: string) {
     const ref = useRef<T | null>(null);
     const [edges, setEdges] = useState({ start: false, end: false });
     /** La última elegida que se trajo a la vista y cómo estaba; null solo antes de la primera vez. */
-    const shown = useRef<{ item: Element | null; left: number; view: number } | null>(null);
+    const shown = useRef<{ item: Element | null; left: number; right: number; view: number } | null>(null);
 
-    /** Trae a la vista a la elegida, solo si cambió ella, su lugar en la fila o el ancho de la fila. */
+    /** Trae a la vista a la elegida, solo si cambió ella, su lugar en la fila, lo que mide (le llegó su número) o el ancho de la fila. */
     const reveal = useCallback(() => {
         const el = ref.current;
         if (!el || active === undefined) return;
         const chosen = el.querySelectorAll<HTMLElement>(active);
         const item = chosen[0];
         if (!item || chosen.length > 1) {
-            shown.current = { item: null, left: 0, view: 0 };
+            shown.current = { item: null, left: 0, right: 0, view: 0 };
             return;
         }
         const origin = el.getBoundingClientRect().left - el.scrollLeft;
@@ -67,8 +67,8 @@ export function useHorizontalScroll<T extends HTMLElement>(active?: string) {
         if (!here) return;
         const last = shown.current;
         const view = el.clientWidth;
-        if (last?.item === item && last.view === view && Math.abs(last.left - here.left) < 2) return;
-        shown.current = { item, left: here.left, view };
+        if (last?.item === item && last.view === view && Math.abs(last.left - here.left) < 2 && Math.abs(last.right - here.right) < 2) return;
+        shown.current = { item, ...here, view };
         const all = [...el.querySelectorAll<HTMLElement>('a[href], button')];
         const index = all.indexOf(item);
         const left = revealAt({ at: el.scrollLeft, view, width: el.scrollWidth, active: here, before: index > 0 ? spot(all[index - 1]) : null, after: spot(all[index + 1]) });

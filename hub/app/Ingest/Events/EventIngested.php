@@ -23,6 +23,8 @@ final class EventIngested
 
     /**
      * @param  array<string, mixed>  $envelope  sobre validado (eventos.md §2)
+     * @param  bool  $startsFlows  false (0.87.0): cuenta como cualquiera y termina las esperas de una automatización, pero no empieza
+     *                             ninguna. Es lo que escribió un cliente al que atiende otro asistente (`Messaging\OtherAssistant`)
      */
     public function __construct(
         public readonly string $workspaceId,
@@ -33,6 +35,7 @@ final class EventIngested
         public readonly array $envelope = [],
         public readonly ?string $ip = null,
         public readonly ?string $userAgent = null,
+        public readonly bool $startsFlows = true,
     ) {}
 
     public function isBrowser(): bool

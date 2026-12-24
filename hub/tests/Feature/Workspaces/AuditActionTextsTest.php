@@ -21,6 +21,7 @@ const AGN_DYNAMIC_AUDIT_ACTIONS = [
     'Domain/Campaigns/Actions/PrepareCampaignGroups.php' => ['campaign.group_missing', 'campaign.not_prepared'],
     'Domain/Campaigns/Http/CampaignController.php' => ['campaign.paused', 'campaign.resumed', 'campaign.cancelled'],
     'Domain/Contacts/Http/ProfileController.php' => ['consent.granted_by_admin', 'consent.revoked_by_admin'],
+    'Domain/Flows/Suggestions/DecideSuggestion.php' => ['flow.suggestion_applied', 'flow.suggestion_waiting', 'flow.suggestion_drafted', 'flow.suggestion_dismissed', 'flow.suggestion_reverted', 'flow.suggestion_kept'],
     'Domain/Intelligence/Http/InsightController.php' => ['insight.dismissed', 'insight.actioned', 'insight.seen', 'insight.snoozed'],
     'Domain/Onsite/Actions/ChangeWidgetStatus.php' => ['onsite_widget.activated', 'onsite_widget.paused', 'onsite_widget.archived', 'onsite_widget.updated'],
     'Domain/Platform/Http/PlatformHolidaysController.php' => ['platform.holiday_set', 'platform.holiday_removed'],

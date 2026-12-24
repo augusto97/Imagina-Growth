@@ -11,6 +11,8 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Bookings\Packages\PackageFigures;
 use App\Domain\Bookings\Packages\PackageTexts;
+use App\Domain\Cases\Models\SupportCase;
+use App\Domain\Cases\Support\CaseTexts;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Shipping\ShipmentStatus;
 use App\Domain\Commerce\Support\CartRestoreLink;
@@ -34,7 +36,7 @@ use Throwable;
  * generó), el `pedido`, el `producto` visto y el `cupon`. Para servicios: la
  * `cita` del disparador con su hora actual (servicio, fecha, hora, lugar y el
  * enlace para reprogramar), el `paquete` de sesiones (0.83.0), el `lead` (servicio, valor y etapa), la `cotizacion`
- * (servicio y valor) y el `evento` de un formulario de inscripción (los campos
+ * (servicio y valor), el `caso` con su novedad y su enlace (0.91.0) y el `evento` de un formulario de inscripción (los campos
  * `event_name`, `event_date`, `event_url` y `recording_url`). `contacto`,
  * `tienda` y `enlaces` los pone el renderizador o el despachador. En la reposición (disparador por fecha de
  * `REORDER_ATTRIBUTES`) el `carrito` es el último pedido pagado de la persona, con el enlace que lo vuelve a armar
@@ -109,6 +111,10 @@ final class TemplateContext
         if (is_string($props['payment_link_id'] ?? null) && ($link = PaymentLink::findByPublicId($props['payment_link_id'])) !== null) {
             // Un cobro por enlace (0.80.0): qué se cobró, tal como lo escribió el equipo, y el valor.
             $vars['cobro'] = ['concepto' => $link->concept, 'valor' => (string) ($props['amount'] ?? $link->amount), 'moneda' => $link->currency];
+        }
+        if (is_string($props['case_id'] ?? null) && ($case = SupportCase::findByPublicId($props['case_id'])) !== null) {
+            // Un caso (0.91.0), con su fecha de hoy: si se le dio más tiempo, la nueva.
+            $vars['caso'] = CaseTexts::vars($state->workspace, $case, (string) ($props['change'] ?? explode('.', (string) ($context['trigger'] ?? ''))[1] ?? ''));
         }
         if (is_array($props['fields'] ?? null) && isset($props['fields']['event_date'])) {
             $vars['evento'] = self::event($state, $props);

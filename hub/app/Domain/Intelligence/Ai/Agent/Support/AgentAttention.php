@@ -9,6 +9,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
 use Carbon\CarbonImmutable;
@@ -28,6 +29,8 @@ use Carbon\CarbonInterface;
  * - `review` (0.22.0): una respuesta de un tema delicado espera la aprobación de una persona (`ai_review_turn_id`); la IA
  *   no responde en el chat hasta que se apruebe, se descarte o venza (`ResolveAgentReview`).
  * - `task` (0.79.0): corre una acción que inició el equipo (`ChatTask`); al terminar vuelve a lo que había (`EndChatTask`).
+ *
+ * Con otro asistente en el chat (0.87.0, `OtherAssistant`) no responde aunque `ai_mode` siga en `auto`: al recuperarlo, vuelve sola.
  *
  * **Cuándo responde** (`delay`): siempre al instante; si nadie del equipo responde en `wait_minutes` (fuera del
  * horario, al instante); o solo fuera del horario, y al cerrar lo que quedó sin responder (0.78.0). «Al instante» son unos segundos (`igr-ai.agent.debounce_seconds`):
@@ -92,8 +95,9 @@ final class AgentAttention
     {
         $now = CarbonImmutable::instance($now ?? now());
         $debounce = max(0, (int) config('igr-ai.agent.debounce_seconds', 5));
-        // Una respuesta espera la revisión de una persona (0.22.0): la IA no responde en el chat hasta que se resuelva.
-        if (! $settings->enabled || ! in_array($conversation->ai_mode, ['assist', 'auto'], true) || $conversation->ai_hold === 'review') {
+        // Una respuesta espera la revisión de una persona (0.22.0): la IA no responde en el chat hasta que se resuelva. Ni mientras lo
+        // tenga otro asistente conectado al número (0.87.0).
+        if (! $settings->enabled || ! in_array($conversation->ai_mode, ['assist', 'auto'], true) || $conversation->ai_hold === 'review' || OtherAssistant::holds($conversation, $now)) {
             return null;
         }
         // Sugerir no le quita el chat a nadie; y si alguien del equipo le dio el chat a la IA a mano, responde ya.
@@ -116,7 +120,8 @@ final class AgentAttention
      */
     public static function atClosing(Conversation $conversation, AgentSettings $settings, Workspace $workspace, ?CarbonInterface $now = null): ?CarbonImmutable
     {
-        if (! $settings->enabled || $conversation->ai_mode !== 'auto' || $conversation->ai_hold !== null || $settings->attentionRules()['when'] !== 'out_of_hours') {
+        if (! $settings->enabled || $conversation->ai_mode !== 'auto' || $conversation->ai_hold !== null || $settings->attentionRules()['when'] !== 'out_of_hours'
+            || OtherAssistant::holds($conversation, $now)) {
             return null;
         }
 
@@ -131,7 +136,8 @@ final class AgentAttention
     public static function status(Conversation $conversation, AgentSettings $settings, Workspace $workspace, ?CarbonInterface $now = null): array
     {
         $now = CarbonImmutable::instance($now ?? now());
-        if (! $settings->enabled || $conversation->ai_mode !== 'auto' || in_array($conversation->ai_hold, ['person', 'review'], true) || self::aiAttending($conversation)) {
+        if (! $settings->enabled || $conversation->ai_mode !== 'auto' || in_array($conversation->ai_hold, ['person', 'review'], true) || OtherAssistant::holds($conversation, $now)
+            || self::aiAttending($conversation)) {
             return ['reply_at' => null, 'team_hours' => false];
         }
         $rules = $settings->attentionRules();

@@ -74,5 +74,6 @@
     "ai_settings": "ia",
     "integrations": "integraciones",
     "agency": "agencia",
+    "agency_team": "agencia?tab=equipo",
     "agency_kits": "agencia?tab=kits"
 }

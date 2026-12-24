@@ -25,6 +25,7 @@ use App\Domain\Payments\Events\PaymentLinkSettled;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentLinkEvents;
 use App\Domain\Payments\Support\PaymentTexts;
+use App\Domain\SalesQuotes\Support\QuoteMoney;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
@@ -69,6 +70,8 @@ use Illuminate\Support\Facades\DB;
  * - El de un paquete de sesiones (0.83.0, `package_purchase_id`) es una venta como cualquier otra, completa y una sola vez: las citas
  *   que se hagan con él no suman. El mensaje al cliente lo manda la agenda cuando lo activa (`ApplyPackagePayment`). Uno que el equipo
  *   registra con una fecha de antes (`registeredLate`) no gana el lead abierto de hoy ni sale a automatizaciones o a Meta.
+ * - El de una cotización (0.92.0, `sales_quote_id`) es una venta como cualquier otra. Uno que llega cuando ya no debía nada no cuenta: es un
+ *   pago repetido y hay que devolverlo (`QuoteMoney::owes`).
  */
 final class SettlePaymentLink
 {
@@ -78,6 +81,7 @@ final class SettlePaymentLink
         private readonly RecordAuditLog $audit,
         private readonly ChatConversions $chats,
         private readonly BalanceNotifier $balance,
+        private readonly ReportDuplicatePayment $duplicate,
     ) {}
 
     /** @return bool si lo marcó pagado ahora (false: ya estaba pagado o cancelado, o el pago no está aprobado) */
@@ -108,7 +112,7 @@ final class SettlePaymentLink
                     // Llegó lo que faltaba (0.81.0): ya no hay nada que revisar.
                     'received_amount' => null, 'review_reason' => null,
                 ]);
-                $owes = $link->balance_for === null || BalanceBook::owes($link->balance_for);
+                $owes = ($link->balance_for === null || BalanceBook::owes($link->balance_for)) && ($link->sales_quote_id === null || QuoteMoney::owes($link->sales_quote_id, $link));
                 $lead = $this->leadFor($link);
                 if ($lead !== null && $link->balance_for === null) {
                     PastSale::startOver($lead, (string) $link->paid_amount); // si había salido de ganado, este pago es otra venta (0.84.0)
@@ -134,7 +138,8 @@ final class SettlePaymentLink
 
         // Primero la agenda: si algo de lo que sigue falla, la cita ya quedó en camino.
         $manual = $link->provider === PaymentLink::MANUAL;
-        PaymentLinkSettled::dispatch($link->workspace_id, $link->id, $link->booking_id, $manual ? null : $link->balance_for, $manual ? null : $link->package_purchase_id);
+        PaymentLinkSettled::dispatch($link->workspace_id, $link->id, $link->booking_id, $manual ? null : $link->balance_for, $manual ? null : $link->package_purchase_id,
+            $link->sales_quote_id);
         if (! $manual) {
             $this->tell($workspace, $link);
             $this->audit->handle('payments.link_paid', $link, [
@@ -240,6 +245,11 @@ final class SettlePaymentLink
         }
         if ($link->balance_for !== null && $link->counts_in === null) {
             return; // no debía nada: el aviso de devolverlo lo manda la agenda (0.82.0)
+        }
+        if ($link->sales_quote_id !== null && $link->counts_in === null) {
+            $this->duplicate->forQuote($link); // ya estaba pagada: al cliente no se le da las gracias por pagar dos veces (0.92.0)
+
+            return;
         }
         if ($link->balance_for !== null) {
             $this->balance->paid($workspace, $link, $conversation); // cuánto pagó y si queda algo: por el chat o por correo (0.82.0)

@@ -83,6 +83,27 @@ it('abre y cierra por día y cierra en los festivos solo si el negocio lo dice',
         ->and(BusinessHours::nextOpening($ws, BusinessHours::of($ws), bhAt('2026-11-20 17:30'))?->format('Y-m-d H:i'))->toBe('2026-11-21 09:00');
 });
 
+it('suma minutos de horario abierto: lo que falta sigue corriendo cuando vuelve a abrir (0.87.0)', function () {
+    $later = fn (string $from, int $minutes, ?array $hours = null) => BusinessHours::openMinutesLater($this->ws, $hours ?? $this->week, bhAt($from), $minutes)->format('Y-m-d H:i');
+    // Lunes 7 de diciembre de 2026, abierto: corre de una vez.
+    expect($later('2026-12-07 10:00', 15))->toBe('2026-12-07 10:15')
+        // El 8 es festivo (y el negocio cierra): lo que faltaba al cerrar el lunes sigue el miércoles.
+        ->and($later('2026-12-07 17:50', 15))->toBe('2026-12-09 08:05')
+        // Cerrado: empieza a contar cuando abre.
+        ->and($later('2026-12-09 21:30', 15))->toBe('2026-12-10 08:15')
+        ->and($later('2026-12-12 13:00', 30))->toBe('2026-12-14 08:30')
+        // Justo al cierre todavía cuenta como ese día.
+        ->and($later('2026-12-09 17:45', 15))->toBe('2026-12-09 18:00')
+        // Un plazo más largo que lo que abre un día pasa por varios.
+        ->and($later('2026-12-11 16:00', 300))->toBe('2026-12-12 13:00')
+        ->and($later('2026-12-11 16:00', 360))->toBe('2026-12-14 09:00')
+        // Todo el día: el minuto que no existe entre un día y el otro no cuenta.
+        ->and($later('2026-12-10 23:50', 30, array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], '00:00-23:59') + ['closed_holidays' => false]))->toBe('2026-12-11 00:21');
+    // Sin horario guardado, o sin ningún día de atención, corre siempre.
+    expect(BusinessHours::openMinutesLater($this->ws, null, bhAt('2026-12-13 22:00'), 15)->format('Y-m-d H:i'))->toBe('2026-12-13 22:15')
+        ->and($later('2026-12-13 22:00', 15, array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], null)))->toBe('2026-12-13 22:15');
+});
+
 it('el agente, la ausencia de la bandeja y «Mientras dormías» usan el mismo horario', function () {
     $ws = bhSave($this->ws, $this->week);
     app(CurrentWorkspace::class)->run($ws, function () use ($ws) {

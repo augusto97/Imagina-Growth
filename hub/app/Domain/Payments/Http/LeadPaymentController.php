@@ -19,8 +19,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
- * «Anotar un pago» en un lead y deshacerlo (0.85.0, `RecordLeadPayment`): quien puede abrir el lead anota lo que pagó en efectivo, por
- * transferencia o con datáfono. Responden igual que un cobro: el pago y los últimos de esa persona.
+ * «Anotar un pago» en un lead y deshacerlo (0.85.0, `RecordLeadPayment`), también el que se anotó en una cotización (0.92.0): quien puede
+ * abrir el lead anota lo que pagó en efectivo, por transferencia o con datáfono. Responden igual que un cobro: el pago y los últimos de esa persona.
  */
 final class LeadPaymentController
 {
@@ -50,7 +50,12 @@ final class LeadPaymentController
         if ($model === null || ! RecordLeadPayment::is($model)) {
             abort(404);
         }
-        $this->lead(Lead::query()->find($model->lead_id), self::userId($request));
+        if ($model->lead_id === null && $model->sales_quote_id !== null) {
+            // De una cotización sin lead (0.92.0): quien ve a todos los clientes, o quien lo anotó.
+            abort_unless(Gate::allows('ws.viewAllContacts') || $model->created_by === self::userId($request), 404);
+        } else {
+            $this->lead(Lead::query()->find($model->lead_id), self::userId($request));
+        }
         if ($model->status === 'paid' && ! RecordLeadPayment::canUndo($model, false)) {
             Gate::authorize('ws.manageServices');
         }

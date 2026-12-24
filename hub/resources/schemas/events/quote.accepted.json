@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/quote.accepted.json",
+  "title": "quote.accepted",
+  "description": "Generado en el hub (v26): la cotización quedó aceptada. `by`: la persona en la página (contact), el equipo la anotó (staff) o pagó el anticipo o el total (payment).",
+  "type": "object",
+  "required": [
+    "quote_id",
+    "version",
+    "value",
+    "currency",
+    "by"
+  ],
+  "properties": {
+    "quote_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "lead_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 40
+    },
+    "number": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "El número con el que el negocio la nombra."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "value": {
+      "type": "string",
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,2})?$",
+      "description": "El total de esa versión, con lo opcional que estaba marcado."
+    },
+    "currency": {
+      "type": "string",
+      "maxLength": 3
+    },
+    "deposit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,2})?$",
+      "description": "El anticipo que se acordó; null si no pide."
+    },
+    "by": {
+      "enum": [
+        "contact",
+        "staff",
+        "payment"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "deposit": "1700000.00",
+      "by": "contact"
+    },
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": null,
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "deposit": null,
+      "by": "payment"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "deposit": null
+    },
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "deposit": "$1.700.000",
+      "by": "contact"
+    },
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "by": "ai"
+    }
+  ]
+}

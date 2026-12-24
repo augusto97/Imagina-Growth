@@ -53,8 +53,8 @@ final class InboxUpdated implements ShouldBroadcastNow, ShouldDispatchAfterCommi
 
     private function teamId(): ?string
     {
-        // Solo lo que avisa (un mensaje o un traspaso) y está sin dueño.
-        if ($this->assigneeId !== null || ! in_array($this->reason, ['inbound', 'handoff'], true)) {
+        // Solo lo que avisa (un mensaje, un traspaso o una pregunta de la IA, 0.87.0) y está sin dueño.
+        if ($this->assigneeId !== null || ! in_array($this->reason, ['inbound', 'handoff', 'question'], true)) {
             return null;
         }
         $id = PrefixedId::decode(Conversation::ID_PREFIX, $this->conversationId);

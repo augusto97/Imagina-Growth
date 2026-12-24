@@ -39,9 +39,18 @@ export interface HistoryImport {
     site_id: string | null;
 }
 
+/** El oficio que se eligió en el primer paso y dejó listo lo suyo (0.89.0). */
+export interface StepKit {
+    key: string;
+    name: string;
+    /** Clave de `kitIcon`. */
+    icon: string;
+}
+
 /** «Tu agente aprende» (0.15.0, docs/diseno/enfoque-v3.md §5): sin el agente en el plan, solo `available: false`. */
 export interface AgentStepDetails {
     available: boolean;
+    kit?: StepKit | null;
     /** La IA responde en este espacio de trabajo (clave, encendido y tope del mes). */
     ai?: boolean;
     /** Por qué no hay IA (`AiAvailability`, 0.81.0); null si responde. */
@@ -57,6 +66,9 @@ export interface AgentStepDetails {
 /** «Pruébalo y elige cómo atiende» (0.15.0). */
 export interface TryStepDetails {
     available: boolean;
+    kit?: StepKit | null;
+    /** Con un oficio (0.89.0), cuántos cambios esperan en el borrador: se publican al dejarlo atendiendo. */
+    draft?: number;
     ai?: boolean;
     ai_reason?: string | null;
     agent?: { enabled: boolean; mode: 'off' | 'assist' | 'auto'; when: AgentWhen; follow_up?: boolean };
@@ -76,8 +88,8 @@ export interface TryStepDetails {
 export interface TryChatMessage {
     id: string;
     direction: 'in' | 'out';
-    /** Quién lo escribió: el cliente (tú, desde el celular), el agente, alguien del equipo o la app de WhatsApp. */
-    author: 'customer' | 'ai' | 'team' | 'phone';
+    /** Quién lo escribió: el cliente (tú, desde el celular), el agente, alguien del equipo, la app de WhatsApp u otro asistente (0.87.0). */
+    author: 'customer' | 'ai' | 'team' | 'phone' | 'other';
     type: string;
     text: string | null;
     at: string | null;
@@ -90,6 +102,8 @@ export interface TryChat {
     messages: TryChatMessage[];
     /** El último mensaje es del cliente: falta la respuesta. */
     waiting_reply: boolean;
+    /** En Meta lo contesta otro asistente (0.87.0): tu agente no va a responder hasta recuperar el número. */
+    other_assistant?: boolean;
 }
 
 export interface TryLive {

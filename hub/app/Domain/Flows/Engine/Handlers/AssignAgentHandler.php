@@ -23,6 +23,9 @@ use InvalidArgumentException;
  * con las reglas de la bandeja (turnos entre quien está disponible) y las de leads
  * (turnos o por servicio), solo si todavía no tenían a nadie. Sin conversación ni
  * lead sigue por «falló». El grupo de control y las pruebas no cambian nada.
+ *
+ * Si la persona elegida está fuera de «Disponible» (0.88.0, `AssignConversation::toPerson`), el chat lo toma quien sí está; el
+ * lead sí queda a su nombre: es suyo, no algo que un cliente espera ahora.
  */
 final class AssignAgentHandler implements NodeHandler
 {
@@ -49,7 +52,7 @@ final class AssignAgentHandler implements NodeHandler
         $details = [];
         if ($conversation !== null) {
             try {
-                $details['conversation'] = $userId !== null ? $this->conversations->assign($conversation, $userId, 'system')->assignee_id : $this->conversations->auto($conversation);
+                $details['conversation'] = $userId !== null ? $this->conversations->toPerson($conversation, $userId, 'system') : $this->conversations->auto($conversation);
             } catch (InvalidArgumentException) {
                 $details['conversation_skipped'] = 'not_inbox_agent';
             }

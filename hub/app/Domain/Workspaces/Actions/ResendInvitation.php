@@ -57,7 +57,7 @@ final class ResendInvitation
         });
 
         if ($sendEmail) {
-            Mail::to($invitation->email)->send(new InvitationMail($workspace, $by, $token, $invitation->role));
+            Mail::to($invitation->email)->send(new InvitationMail($workspace, $by, $token, $invitation->role, $invitation->account_role !== null));
         }
         $this->audit->handle(
             $sendEmail ? 'member.invitation_resent' : 'member.invitation_link_created',

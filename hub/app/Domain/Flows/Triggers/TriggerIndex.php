@@ -58,11 +58,7 @@ final class TriggerIndex
         foreach ($flows as $flow) {
             $event = $flow->triggerEvent();
             if ($event !== null) {
-                $filters = array_values((array) ($flow->trigger['filters'] ?? []));
-                if (($flow->trigger['type'] ?? null) === 'segment') {
-                    $filters[] = ['prop' => 'segment_id', 'operator' => 'eq', 'value' => (string) ($flow->trigger['segment_id'] ?? '')];
-                }
-                $byEvent[$event][] = ['flow' => $flow->id, 'filters' => $filters];
+                $byEvent[$event][] = ['flow' => $flow->id, 'filters' => $flow->triggerFilters()];
             }
             if ($flow->goalEvent() !== null) {
                 $wake[] = $flow->goalEvent();

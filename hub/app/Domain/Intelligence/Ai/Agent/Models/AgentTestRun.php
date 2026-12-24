@@ -16,9 +16,10 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $workspace_id
  * @property string $target draft | published | compare
- * @property string $purpose manual | before_publish
+ * @property string $purpose manual | before_publish | correction
  * @property string $status queued | running | done | failed
  * @property list<string> $case_ids
+ * @property array<string, array{status: string, at: string|null}>|null $baseline cómo salió cada caso la última vez, tomado al empezar (0.87.0)
  * @property int $cases_total
  * @property int $passed
  * @property int $failed
@@ -41,14 +42,19 @@ class AgentTestRun extends Model
 
     public const TARGETS = ['draft', 'published', 'compare'];
 
+    /** `correction` (0.87.0): comprueba que corregir una respuesta desde el chat no empeoró nada. */
+    public const PURPOSES = ['manual', 'before_publish', self::CORRECTION];
+
+    public const CORRECTION = 'correction';
+
     protected $table = 'ai_agent_test_runs';
 
-    protected $fillable = ['workspace_id', 'target', 'purpose', 'status', 'case_ids', 'cases_total', 'passed', 'failed', 'errors', 'regressions',
+    protected $fillable = ['workspace_id', 'target', 'purpose', 'status', 'case_ids', 'baseline', 'cases_total', 'passed', 'failed', 'errors', 'regressions',
         'version_number', 'draft_changes', 'cost_usd', 'started_by', 'started_at', 'finished_at'];
 
     protected function casts(): array
     {
-        return ['case_ids' => 'array', 'cases_total' => 'integer', 'passed' => 'integer', 'failed' => 'integer', 'errors' => 'integer',
+        return ['case_ids' => 'array', 'baseline' => 'array', 'cases_total' => 'integer', 'passed' => 'integer', 'failed' => 'integer', 'errors' => 'integer',
             'regressions' => 'integer', 'version_number' => 'integer', 'draft_changes' => 'integer', 'started_at' => 'datetime', 'finished_at' => 'datetime'];
     }
 

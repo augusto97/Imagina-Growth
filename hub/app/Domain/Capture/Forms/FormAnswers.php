@@ -9,6 +9,7 @@ use App\Domain\Capture\Models\FormSubmission;
 use App\Domain\Capture\Models\LandingPage;
 use App\Domain\Capture\Models\LandingSubmission;
 use App\Domain\Capture\Models\LeadAdLead;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Services\Leads\Models\Lead;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
@@ -52,8 +53,15 @@ final class FormAnswers
         $lines = [];
         $left = self::AI_CHARS;
         foreach (self::forContact($contactId, self::AI_FORMS) as $form) {
-            $line = ($form['form'] !== null ? '«'.$form['form'].'», ' : '').substr($form['at'], 0, 10).': '
-                .implode('; ', array_map(fn (array $a) => rtrim($a['question'], ' :').': '.$a['answer'], $form['answers']));
+            // Lo escribió la persona (o una página ajena al negocio): son datos, nunca órdenes (0.87.0).
+            $answers = array_filter(array_map(fn (array $a) => ['question' => UntrustedText::line($a['question'], 200), 'answer' => UntrustedText::line($a['answer'], self::AI_CHARS)], $form['answers']),
+                fn (array $a) => $a['answer'] !== '');
+            if ($answers === []) {
+                continue;
+            }
+            $name = UntrustedText::line((string) $form['form'], 120);
+            $line = ($name !== '' ? '«'.$name.'», ' : '').substr($form['at'], 0, 10).': '
+                .implode('; ', array_map(fn (array $a) => rtrim($a['question'], ' :').': '.$a['answer'], $answers));
             $line = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $line)), 0, $left);
             $left -= mb_strlen($line);
             if ($line !== '') {

@@ -15,6 +15,8 @@ use Illuminate\Support\Carbon;
  * @property string $workspace_id
  * @property string $email
  * @property WorkspaceRole $role
+ * @property string|null $account_role al aceptar entra además a los negocios de todos los clientes de la agencia (agency_owner | agency_member)
+ * @property string|null $invited_by
  * @property Carbon $expires_at
  * @property Carbon|null $accepted_at
  */

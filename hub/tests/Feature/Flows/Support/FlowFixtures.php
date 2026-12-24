@@ -141,6 +141,12 @@ trait FlowFixtures
         ];
     }
 
+    /** Un minuto del programador: corre los pasos que ya tocaban. */
+    public function flowTick(): void
+    {
+        $this->artisan('igr:flows:tick')->assertSuccessful();
+    }
+
     public function api(string $path = ''): string
     {
         return "/api/w/{$this->ws->publicId()}/flows".$path;

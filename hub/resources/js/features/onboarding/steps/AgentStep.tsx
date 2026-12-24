@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { aiUnavailableNotice, isOwnKeyReason } from '@/features/agent/aiUnavailable';
 import { useKnowledge } from '@/features/agent/knowledgeApi';
+import { kitIcon } from '@/features/kits/icons';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
@@ -191,14 +192,16 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
     const saved = useMemo<Record<string, string>>(() => ({ ...(knowledge.data?.profile.sections ?? {}) }), [knowledge.data]);
     const startLearning = useStartLearning(workspace.id);
     const apply = useApplyAgentSetup(workspace.id);
-    const templates = useMemo(() => step?.templates ?? [], [step?.templates]);
+    // Con un oficio (0.89.0) ya se eligió cómo atiende: las plantillas lo cambiarían.
+    const kit = step?.kit ?? null;
+    const templates = useMemo(() => (kit === null ? (step?.templates ?? []) : []), [kit, step?.templates]);
     // Lo que cambió aquí; debajo, lo que había en el borrador (se recupera al volver).
     const stored = useAgentDraft(workspace.id, active);
     const [localTemplate, setTemplate] = useState<string | null>(null);
     const [localEdits, setEdits] = useState<Record<string, AgentDraftTopic>>({});
     const [localFaqOff, setFaqOff] = useState<Record<string, boolean>>({});
     const [localAnswers, setAnswers] = useState<Record<string, string>>({});
-    const template = localTemplate ?? stored.data?.template ?? null;
+    const template = kit === null ? (localTemplate ?? stored.data?.template ?? null) : null;
     const faqOff: Record<string, boolean> = { ...Object.fromEntries((stored.data?.faq_off ?? []).map((q) => [q, true])), ...localFaqOff };
     const answers: Record<string, string> = { ...Object.fromEntries((stored.data?.answers ?? []).map((a) => [a.question, a.answer])), ...localAnswers };
     const draft: AgentStepDraft = {
@@ -264,6 +267,11 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
                 <AgentUnavailable kind="ask" base={base} scope="agent" />
             ) : (
                 <div className="igr:space-y-7">
+                    {kit !== null ? (
+                        <Callout tone="success" icon={kitIcon(kit.icon)} title={t('kits.wizard.agentTitle', { name: kit.name })}>
+                            {t('kits.wizard.agentBody')}
+                        </Callout>
+                    ) : null}
                     {templates.length > 1 ? (
                         <fieldset>
                             <legend className="igr:mb-3 igr:text-support igr:font-semibold igr:text-foreground">{t('onboarding.wizard.agent.template.legend')}</legend>

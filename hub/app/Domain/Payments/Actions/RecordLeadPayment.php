@@ -69,10 +69,10 @@ final class RecordLeadPayment
         });
     }
 
-    /** ¿Es un pago que se anotó en un lead y sigue contando? */
+    /** ¿Es un pago que se anotó en un lead, o en una cotización (0.92.0, `QuoteCharge::record`)? */
     public static function is(PaymentLink $link): bool
     {
-        return $link->provider === PaymentLink::MANUAL && $link->created_via === 'lead' && $link->lead_id !== null;
+        return $link->provider === PaymentLink::MANUAL && (($link->created_via === 'lead' && $link->lead_id !== null) || $link->sales_quote_id !== null);
     }
 
     /** ¿Lo puede deshacer quien lo pregunta? @param bool $manages administra los servicios del negocio */
