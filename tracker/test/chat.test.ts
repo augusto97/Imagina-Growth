@@ -588,6 +588,26 @@ describe('chat de la web', () => {
         expect(Array.from(root2.querySelectorAll('.mu a')).some((a) => a.textContent === 'Llamar por WhatsApp')).toBe(false);
     });
 
+    it('el pie (0.91.0): la página de peticiones, quejas y reclamos que manda el hub y la política, cada una en otra pestaña', async () => {
+        const foot = async (chat: WidgetCfg['chat']) => {
+            reset();
+            vi.resetModules();
+            fakeTracker(true);
+            const root = await mount({ ...chatCfg, chat: { ...chatCfg.chat, ...chat } });
+            return root.querySelector('.ft') && Array.from(root.querySelectorAll<HTMLAnchorElement>('.ft a')).map((a) => [a.textContent, a.getAttribute('href'), a.target, a.rel].join(' | '));
+        };
+        hubFetch({});
+        const cases = { cases_url: 'https://go.test/p/pk_1/pqr', cases_label: 'Peticiones, quejas y reclamos' };
+        const privacy = 'Política de privacidad | https://tienda.co/privacidad | _blank | noopener';
+        expect(await foot(cases)).toEqual(['Peticiones, quejas y reclamos | https://go.test/p/pk_1/pqr | _blank | noopener', privacy]);
+
+        // Sin la página prendida, o con algo que no es un enlace, queda como siempre; sin ninguno de los dos no hay pie.
+        expect(await foot({})).toEqual([privacy]);
+        expect(await foot({ ...cases, cases_url: 'javascript:alert(1)' })).toEqual([privacy]);
+        expect(await foot({ ...cases, privacy_url: null })).toHaveLength(1);
+        expect(await foot({ privacy_url: null })).toBeNull();
+    });
+
     it('apertura cuando duda: una vez por sesión, solo en los tipos de página elegidos y sin llamar al hub', async () => {
         const pushed = fakeTracker(true);
         const calls = hubFetch({});

@@ -30,6 +30,7 @@ final class SmsEstimate
         'producto.nombre' => 40, 'producto.precio' => 14,
         'cita.servicio' => 30, 'cita.fecha' => 28, 'cita.hora' => 8, 'cita.lugar' => 20, 'cita.duracion' => 10, 'cita.saldo' => 14, 'cita.paquete' => 32,
         'paquete.sesiones' => 3, 'paquete.quedan' => 3, 'paquete.vence' => 22,
+        'caso.numero' => 6, 'caso.novedad' => 28, 'caso.fecha' => 16,
         'lead.servicio' => 30, 'lead.etapa' => 20, 'cotizacion.servicio' => 30, 'cotizacion.valor' => 14, 'cobro.concepto' => 40,
         'evento.nombre' => 30, 'evento.fecha' => 28, 'evento.hora' => 8,
         'envio.estado' => 16, 'envio.transportadora' => 20, 'envio.guia' => 20, 'envio.novedad' => 60,
@@ -56,6 +57,9 @@ final class SmsEstimate
 
     /** Un enlace rastreado lleva un código de 8 caracteres (LinkCode). */
     private const LINK_CODE = 8;
+
+    /** El de un caso (0.91.0) sale con su propia clave, de 64 (`Cases\Support\CaseLink`). */
+    private const CASE_KEY = 64;
 
     /**
      * @return array{link_length: int, unsubscribe_length: int, store_name_length: int}
@@ -161,6 +165,9 @@ final class SmsEstimate
             return $limits['unsubscribe_length'];
         }
         $last = substr($path, (int) strrpos('.'.$path, '.'));
+        if ($path === 'caso.enlace') {
+            return $limits['link_length'] + self::CASE_KEY - self::LINK_CODE;
+        }
         // `cita.reunion` es el enlace de Meet o Teams (0.60.0): también sale rastreado.
         if (str_starts_with($path, 'enlaces.') || str_contains($last, 'url') || str_contains($last, 'enlace') || $path === 'cita.reunion') {
             return $limits['link_length'];

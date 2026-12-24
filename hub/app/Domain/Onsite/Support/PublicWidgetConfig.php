@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Onsite\Support;
 
 use App\Domain\Capture\Support\WhatsAppNumber;
+use App\Domain\Cases\Support\CaseForm;
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\WebChat\WebChat;
@@ -373,7 +374,19 @@ final class PublicWidgetConfig
                 ? CallingAccount::callLink($workspace, $whatsapp) : null,
             'privacy_url' => is_string($privacy) && preg_match('#^https?://#i', $privacy) === 1 ? $privacy : null,
             'consent' => $consent,
-        ] + ((bool) ($content['status_hours'] ?? false) ? ['hours' => self::chatHours($workspace, $content)] : []);
+        ] + ((bool) ($content['status_hours'] ?? false) ? ['hours' => self::chatHours($workspace, $content)] : []) + self::casesLink($workspace);
+    }
+
+    /**
+     * El enlace a las peticiones, quejas y reclamos al pie del chat (0.91.0, plugin 0.1.32), si el negocio prendió el formulario y el enlace.
+     *
+     * @return array{cases_url: string, cases_label: string}|array{}
+     */
+    private static function casesLink(Workspace $workspace): array
+    {
+        $link = CaseForm::chatLink($workspace);
+
+        return $link !== null ? ['cases_url' => $link['url'], 'cases_label' => $link['label']] : [];
     }
 
     /**

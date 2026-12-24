@@ -203,7 +203,7 @@ export function notifyOwnSubmission(t: ReturnType<typeof useTranslation>['t'], s
 }
 
 /** El texto que se envía a revisión de Meta (una de la galería todavía sin enlazar), con los datos de ejemplo. */
-export function WaProposalPreview({ libraryKey }: { libraryKey: string }) {
+export function WaProposalPreview({ libraryKey, help }: { libraryKey: string; help?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const preview = useWaGalleryPreview(workspace.id, libraryKey);
@@ -219,7 +219,7 @@ export function WaProposalPreview({ libraryKey }: { libraryKey: string }) {
             <PhoneMock business={workspace.name} compact className="igr:mx-0">
                 <WaBubble body={preview.data.text ?? ''} footer={preview.data.whatsapp?.footer ?? null} buttons={(preview.data.whatsapp?.buttons ?? []).map((b) => ({ text: b.text, url: b.type === 'URL' }))} />
             </PhoneMock>
-            <p className="igr:text-caption igr:text-muted-foreground">{t('templates.meta.proposalHelp')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{help ?? t('templates.meta.proposalHelp')}</p>
         </div>
     );
 }
