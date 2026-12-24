@@ -18,6 +18,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
 use App\Domain\Onboarding\Kits\Kit;
 use App\Domain\Onboarding\Kits\KitCatalog;
 use App\Domain\Onboarding\Kits\KitText;
+use App\Domain\Onboarding\Support\AgentTemplates;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Services\Verticals\ApplyVerticalDefaults;
 use App\Domain\Services\Verticals\VerticalCatalog;
@@ -256,9 +257,26 @@ final class KitRules
                     $out[] = "{$at}: nombra «{$word}» y no está en sus herramientas (tools)";
                 }
             }
+            // Quien lo revisa lee los pasos sin el nombre de la herramienta: «Busca horarios con offer_appointment_slots y ofrece dos».
+            foreach ($p['tools'] as $tool) {
+                if (str_contains(KitText::forPerson($p['steps']), $tool)) {
+                    $out[] = "{$at}.steps: «{$tool}» se escribe después de «con» («Busca horarios con {$tool}»)";
+                }
+            }
+            foreach (array_intersect($p['tools'], self::toolsOff($kit)) as $tool) {
+                $out[] = "{$at}.tools: «{$tool}» queda apagada en este tipo de negocio (AgentTemplates)";
+            }
         }
 
         return $out;
+    }
+
+    /** @return list<string> las herramientas de lo que su tipo de negocio no usa: el oficio las deja apagadas (`AgentPart`) */
+    private static function toolsOff(Kit $kit): array
+    {
+        $skills = AgentTemplates::settings(AgentTemplates::recommended($kit->vertical, Verticals::businessType($kit->vertical)))['skills'];
+
+        return array_merge(...array_values(array_intersect_key(AgentSettings::SKILLS, array_filter($skills, fn (bool $on): bool => ! $on))), ...[[]]);
     }
 
     /** @return list<string> */

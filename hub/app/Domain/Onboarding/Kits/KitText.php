@@ -51,6 +51,12 @@ final class KitText
         }, $text);
     }
 
+    /** Los pasos de una situación como los lee una persona: sin el nombre de las herramientas («Busca horarios con …»). */
+    public static function forPerson(string $steps): string
+    {
+        return (string) preg_replace('/ con [a-z]+(?:_[a-z]+)+\b/u', '', $steps);
+    }
+
     /** ¿Está ese bloque en el texto, en sus propios renglones? */
     public static function hasBlock(string $text, string $block): bool
     {

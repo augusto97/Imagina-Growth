@@ -70,6 +70,12 @@ it('encuentra lo que está mal y dice dónde', function (Closure $break, string 
     'una herramienta sin declarar' => [function (array &$k) {
         $k['procedures'][1]['steps'][] = 'Agenda con book_appointment.';
     }, 'nombra «book_appointment» y no está en sus herramientas'],
+    'una herramienta en mitad de la frase' => [function (array &$k) {
+        $k['procedures'][0]['steps'][4] = 'Repite el día y usa book_appointment para agendar.';
+    }, 'procedures[0].steps: «book_appointment» se escribe después de «con»'],
+    'una herramienta que ese negocio no usa' => [function (array &$k) {
+        $k['procedures'][0]['tools'][] = 'create_checkout_link';
+    }, '«create_checkout_link» queda apagada en este tipo de negocio'],
     'un dato de salud que llena la IA' => [function (array &$k) {
         $k['fields'][3]['ai_fill'] = true;
     }, 'un dato sensible (salud, creencias…) no lo llena la IA'],
@@ -107,6 +113,11 @@ it('cambia las palabras del país sin tocar los espacios ni las herramientas', f
         ->and($ve->faqs[0]['question'])->toBe('¿Qué piden para alquilar?')
         ->and($ve->faqs[0]['answer'])->toBe('Para el arriendo: [arriendo]. Arriendo desde un año.')
         ->and($co->faqs[0]['question'])->toBe('¿Qué piden para el arriendo?');
+});
+
+it('quien revisa los pasos los lee sin el nombre de las herramientas', function () {
+    expect(KitText::forPerson("1. Busca horarios con offer_appointment_slots y ofrece dos.\n2. Agenda con book_appointment."))->toBe("1. Busca horarios y ofrece dos.\n2. Agenda.")
+        ->and(KitText::forPerson('Pregunta con calma y con [pagos].'))->toBe('Pregunta con calma y con [pagos].');
 });
 
 it('llena los espacios en una línea y deja con nombre los que faltan', function () {

@@ -36,7 +36,7 @@ final class ProceduresPart extends RecordsPart
         return array_map(fn (array $p): array => [
             'item' => $p['key'], 'title' => $p['name'], 'names' => [$p['key'], KitText::name($p['name'])],
             'needs' => KitText::blanksIn($p['trigger'], $p['steps'], (string) $p['cautions'], (string) $p['handoff']),
-            'detail' => self::detail([__('kits.detail.when') => $p['trigger'], __('kits.detail.steps') => $p['steps'], __('kits.detail.cautions') => $p['cautions'], __('kits.detail.handoff') => $p['handoff']]),
+            'detail' => self::detail([__('kits.detail.when') => $p['trigger'], __('kits.detail.steps') => KitText::forPerson($p['steps']), __('kits.detail.cautions') => $p['cautions'], __('kits.detail.handoff') => $p['handoff']]),
             'data' => $p,
         ], $run->kit->procedures);
     }
