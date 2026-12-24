@@ -259,6 +259,7 @@ final class FlowHealthText
                 TriggerKind::VISITS => __('Abre tu web en el celular. Si la visita no llega en unos minutos, revisa la conexión.'),
                 TriggerKind::AGENDA => __('Revisa que se sigan agendando citas.'),
                 TriggerKind::LEADS => __('Revisa que sigan entrando solicitudes y que alguien las mueva.'),
+                TriggerKind::CASES => __('Si nadie ha tenido un reclamo ni una petición, es normal.'),
                 TriggerKind::CHATS => __('Revisa que tu canal esté conectado y que tus mensajes salgan.'),
                 TriggerKind::LOYALTY => __('Revisa que tu programa de puntos siga encendido.'),
                 TriggerKind::OPINIONS => __('Revisa que se sigan pidiendo reseñas.'),
@@ -280,7 +281,7 @@ final class FlowHealthText
             TriggerKind::CHATS => [__('Ver tus conexiones'), 'conexiones'],
             TriggerKind::LOYALTY => [__('Abrir Fidelización'), 'fidelizacion'],
             TriggerKind::OPINIONS => [__('Abrir Reseñas'), 'resenas'],
-            TriggerKind::PEOPLE, TriggerKind::OTHER => [__('Ver cuándo empieza'), $this->trigger()],
+            TriggerKind::CASES, TriggerKind::PEOPLE, TriggerKind::OTHER => [__('Ver cuándo empieza'), $this->trigger()],
             default => $this->web(),
         };
     }
