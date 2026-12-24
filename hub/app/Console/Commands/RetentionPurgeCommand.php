@@ -33,6 +33,7 @@ use Throwable;
  * | las propuestas ya resueltas del agente para ordenar lo que sabe (`ai_agent_proposals` aplicadas, descartadas o que ya no aplican, 0.14.0) | 180 |
  * | `ai_contact_memories` que no se tocan hace tanto como dura un mensaje (lo que la IA recuerda de cada persona) | 730 |
  * | el motivo de la nota de cada chat (`ai_conversation_scores.reason`, 0.18.0; la nota, el tema y el resultado quedan para las cifras) | 180 |
+ * | el comentario que se le dejó a quien atendió, lo que contestó y por qué pidió revisar la nota (`ai_conversation_scores.comment`, `reply` y `recheck_note`, 0.88.0), desde que se escribieron | 180 |
  * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) | 180 |
  * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
  * | lo que la IA le preguntó al equipo desde un chat (`ai_team_questions`, 0.87.0: la pregunta y lo que contestaron) | 180 |
@@ -45,6 +46,8 @@ use Throwable;
  * | `social_comments` (los comentarios de Instagram y Facebook de «Comentarios», 0.53.0), igual que los mensajes | 730 |
  * | `shopper_push_subscriptions` vencidas o de baja (avisos del navegador, 0.57.0: el endpoint cifrado ya no sirve), desde `ended_at` | 30 |
  * | `inbox_presence_sessions` (las horas conectadas de cada persona en la bandeja, 0.47.0; las métricas miran 90 días) | 400 |
+ * | `inbox_transfers` (qué chats se pasaron de una persona a otra desde «Ahora», 0.88.0; se deshacen en los primeros minutos y la historia de cada chat queda) | 30 |
+ * | `inbox_bulk_sends` (las respuestas rápidas enviadas a varios chats, 0.88.0: qué pasó con cada uno; los mensajes quedan en su chat) | 30 |
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
@@ -53,9 +56,10 @@ use Throwable;
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
  *
- * Además: `webhook_deliveries` a los 30 días (`igr:webhooks:prune`) y `conversion_deliveries` de ClickHouse a los
- * 90 días (TTL de la tabla, `database/clickhouse/0305_conversion_deliveries_ttl.sql`). La auditoría y la evidencia de
- * consentimiento no se purgan aquí.
+ * Además: `webhook_deliveries` a los 30 días (`igr:webhooks:prune`), `conversion_deliveries` de ClickHouse a los
+ * 90 días (TTL de la tabla, `database/clickhouse/0305_conversion_deliveries_ttl.sql`) y `inbox_held_sends` (lo que esperaba por si
+ * lo deshacían, 0.88.0) al día siguiente de salir o deshacerse, o a la semana si no pudo salir (`igr:inbox:held`). La auditoría y la
+ * evidencia de consentimiento no se purgan aquí.
  */
 final class RetentionPurgeCommand extends Command
 {
@@ -92,6 +96,11 @@ final class RetentionPurgeCommand extends Command
             // Calidad medible (0.18.0): el motivo de la nota y las conversaciones simuladas son textos; las cifras se quedan.
             'ai_conversation_score_reasons' => $this->clear(DB::table('ai_conversation_scores')->whereNotNull('reason')
                 ->where('scored_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['reason' => null]),
+            // Calidad por asesor (0.88.0): lo que se dijeron quien administra y quien atendió.
+            'ai_conversation_score_comments' => $this->clear(DB::table('ai_conversation_scores')->whereNotNull('comment')
+                ->where('commented_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['comment' => null, 'reply' => null]),
+            'ai_conversation_score_rechecks' => $this->clear(DB::table('ai_conversation_scores')->whereNotNull('recheck_note')
+                ->where('recheck_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['recheck_note' => null]),
             'ai_conversation_scores' => $this->purge(DB::table('ai_conversation_scores')->where('scored_at', '<', $now->copy()->subDays($days('messages', 730)))),
             'ai_agent_test_results' => $this->purge(DB::table('ai_agent_test_results')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             'ai_agent_test_runs' => $this->purge(DB::table('ai_agent_test_runs')->whereIn('status', ['done', 'failed'])
@@ -117,6 +126,9 @@ final class RetentionPurgeCommand extends Command
                 ->where('ended_at', '<', $now->copy()->subDays($days('push_subscriptions', ShopperPush::RETENTION_DAYS)))),
             // Atención medible (0.47.0): los tramos conectados de cada persona; las métricas de la bandeja miran 90 días.
             'inbox_presence_sessions' => $this->purge(DB::table('inbox_presence_sessions')->where('last_seen_at', '<', $now->copy()->subDays($days('presence_sessions', 400)))),
+            // El equipo en orden (0.88.0): las listas de chats que se pasaron; deshacer dura minutos.
+            'inbox_transfers' => $this->purge(DB::table('inbox_transfers')->where('created_at', '<', $now->copy()->subDays($days('inbox_transfers', 30)))),
+            'inbox_bulk_sends' => $this->purge(DB::table('inbox_bulk_sends')->where('created_at', '<', $now->copy()->subDays($days('inbox_bulk_sends', 30)))),
             // Citas con reglas y acciones en el chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §10).
             'booking_access_links' => $this->purge(DB::table('booking_access_links')->where('expires_at', '<', $now->copy()->subDays($days('booking_access_links', 90)))),
             'chat_task_data' => $this->clear(DB::table('chat_tasks')->whereNotNull('data')->whereNotNull('ended_at')
