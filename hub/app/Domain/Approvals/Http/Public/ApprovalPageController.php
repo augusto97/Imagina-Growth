@@ -11,6 +11,7 @@ use App\Domain\Approvals\Support\AnsweredFrom;
 use App\Domain\Approvals\Support\ApprovalLink;
 use App\Domain\Approvals\Support\Approver;
 use App\Domain\Approvals\Support\LinkPreview;
+use App\Domain\Approvals\Support\LinkVisitor;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Cases\Http\Public\PublicCases;
 use App\Domain\Templates\Support\BusinessProfile;
@@ -28,7 +29,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * **Abrir no es aprobar:** un `GET` nunca cambia nada, y a los programas que abren el enlace para mostrar una vista previa se les da una
  * portada sin el contenido. Responde solo un `POST` con el botón y con la huella de lo que la persona tenía en la pantalla. No se puede
- * mostrar dentro de otra página: nadie puede poner su botón debajo del nuestro.
+ * mostrar dentro de otra página: nadie puede poner su botón debajo del nuestro. Quien la pidió la abre con su panel abierto y solo la ve
+ * (`LinkVisitor`).
  */
 final class ApprovalPageController
 {
@@ -39,22 +41,27 @@ final class ApprovalPageController
     {
         return $this->with($request, $publicKey, $token, 'views', fn (Workspace $workspace, ApprovalRequest $approval): Response => LinkPreview::is($request) && $request->query('ver') !== '1'
             ? $this->view('approvals.cover', $workspace, ['self' => self::path($publicKey, $token)])
-            : $this->render($workspace, $approval, $publicKey, $token, done: is_string($request->query('hecho')) ? $request->query('hecho') : null));
+            : $this->render($workspace, $approval, LinkVisitor::of($request, $workspace, $approval), $publicKey, $token, done: is_string($request->query('hecho')) ? $request->query('hecho') : null));
     }
 
     /** POST p/{publicKey}/aprobar/{token} {do: approve:aqi | approve_all | change:aqi, seen: {aqi: huella}, comment?: {aqi: texto}, name?} */
     public function answer(Request $request, string $publicKey, string $token, AnswerApproval $answer): Response
     {
         return $this->with($request, $publicKey, $token, 'answers', function (Workspace $workspace, ApprovalRequest $approval) use ($request, $publicKey, $token, $answer): Response {
+            $visitor = LinkVisitor::of($request, $workspace, $approval);
+            if (! $visitor->answers) {
+                return $this->back($publicKey, $token); // la página le dice por qué
+            }
             [$do, $id] = [...explode(':', self::word($request->input('do')), 2), ''];
             $seen = $this->texts($request->input('seen'), 64);
             $comments = $this->texts($request->input('comment'), 4000);
             $name = trim((string) preg_replace('/\s+/u', ' ', self::word($request->input('name'))));
-            $again = fn (string $error, string $field): Response => $this->render($workspace, $approval, $publicKey, $token, ['error' => $error, 'failed' => $field, 'comments' => $comments, 'name' => $name], 422);
+            $again = fn (string $error, string $field): Response => $this->render($workspace, $approval, $visitor, $publicKey, $token, ['error' => $error, 'failed' => $field, 'comments' => $comments, 'name' => $name], 422);
             if (mb_strlen($name) > Approver::NAME) {
                 return $again((string) __('Ese nombre es muy largo.'), 'name');
             }
-            $by = $name !== '' ? $name : (mb_substr(trim(self::word($request->input('as'))), 0, Approver::NAME) ?: (string) $approval->approver_name);
+            $by = $name !== '' ? $name : ($visitor->name() ?? (mb_substr(trim(self::word($request->input('as'))), 0, Approver::NAME) ?: (string) $approval->approver_name));
+            $userId = $name === '' ? $visitor->user?->id : null; // quien escribe otro nombre no es quien tiene la cuenta abierta
             $from = AnsweredFrom::of($request);
             $byId = $approval->items->toBase()->keyBy(fn (ApprovalItem $i): string => $i->publicId());
             if ($do === 'change') {
@@ -69,7 +76,7 @@ final class ApprovalPageController
                 if (mb_strlen($comment) > 1000) {
                     return $again((string) __('Es muy largo. Cuéntalo en menos palabras.'), $id);
                 }
-                $result = $answer->askChange($workspace, $item, $seen[$id] ?? '', $comment, $by, null, $from);
+                $result = $answer->askChange($workspace, $item, $seen[$id] ?? '', $comment, $by, $userId, $from);
 
                 return $this->back($publicKey, $token, $result === AnswerApproval::DONE ? 'cambio' : null);
             }
@@ -78,7 +85,7 @@ final class ApprovalPageController
                 'approve_all' => $byId->only(array_keys($seen)),
                 default => $byId->only([]),
             };
-            $results = array_values($answer->approve($workspace, $approval, $wanted->mapWithKeys(fn (ApprovalItem $i, string $key): array => [$i->id => $seen[$key] ?? ''])->all(), $by, null, $from));
+            $results = array_values($answer->approve($workspace, $approval, $wanted->mapWithKeys(fn (ApprovalItem $i, string $key): array => [$i->id => $seen[$key] ?? ''])->all(), $by, $userId, $from));
             $done = array_filter($results, fn (string $r): bool => in_array($r, [AnswerApproval::DONE, AnswerApproval::ALREADY], true));
 
             return $this->back($publicKey, $token, match (true) {
@@ -119,9 +126,15 @@ final class ApprovalPageController
     private const HEADERS = ['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex, nofollow', 'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff'];
 
     /** @param  array<string, mixed>  $more */
-    private function render(Workspace $workspace, ApprovalRequest $approval, string $publicKey, string $token, array $more = [], int $status = 200, ?string $done = null): Response
+    private function render(Workspace $workspace, ApprovalRequest $approval, LinkVisitor $visitor, string $publicKey, string $token, array $more = [], int $status = 200, ?string $done = null): Response
     {
-        return $this->view('approvals.page', $workspace, $more + $this->page->of($workspace, $approval, $done) + ['self' => self::path($publicKey, $token), 'error' => null, 'failed' => null, 'comments' => [], 'name' => ''], $status);
+        $page = $this->page->of($workspace, $approval, $done);
+
+        return $this->view('approvals.page', $workspace, $more + ['person' => $visitor->name() ?? $page['person']] + $page + [
+            // Solo la ve: de quién es la cuenta abierta en ese navegador, y a quién le toca responder.
+            'only' => $visitor->answers ? null : ['account' => (string) $visitor->user?->name, 'person' => (string) $approval->approver_name, 'who' => Approver::first($approval->approver_name)],
+            'self' => self::path($publicKey, $token), 'error' => null, 'failed' => null, 'comments' => [], 'name' => '',
+        ], $status);
     }
 
     private function back(string $publicKey, string $token, ?string $done = null): Response

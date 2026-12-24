@@ -28,7 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonInterface|null $remind_at
  * @property CarbonInterface|null $reminded_at
  * @property CarbonInterface|null $answered_at
- * @property string|null $answered_by si respondió desde la app
+ * @property string|null $answered_by si respondió con su cuenta: en la app, o en el enlace con su panel abierto en ese navegador
  * @property string|null $answered_name
  * @property string|null $answered_from el aparato y la red recortada
  * @property string|null $comment lo que pidió cambiar

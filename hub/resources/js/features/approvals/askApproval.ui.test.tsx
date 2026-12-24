@@ -48,6 +48,19 @@ describe('Pedir la aprobación', () => {
         expect(onClose).toHaveBeenCalled();
     });
 
+    it.each([
+        ['la dirección de su panel, donde se ve su sesión', { share: request().share && { ...request().share!, link: `${window.location.origin}/p/wpk_1/aprobar/clave` } }, true],
+        ['el dominio propio del negocio, donde no se ve', {}, false],
+        ['su panel, y además aprueba en este negocio', { can_answer: true, share: request().share && { ...request().share!, link: `${window.location.origin}/p/wpk_1/aprobar/clave` } }, false],
+    ])('dice que quien la pide solo la ve si el enlace es de %s', async (_, over, says) => {
+        const user = userEvent.setup();
+        post.mockResolvedValue(request(over));
+        open();
+        await user.click(await screen.findByRole('button', { name: 'Pedir aprobación' }));
+        const then = await screen.findByText(/^Cuando responda te avisamos en la app\./);
+        expect(then.textContent.includes('Si abres tú el enlace, solo lo ves: quien responde es Laura.')).toBe(says);
+    });
+
     it('a otra persona sin cuenta: su nombre y su WhatsApp, y el mensaje queda listo para mandarlo', async () => {
         const user = userEvent.setup();
         const whatsapp = 'https://wa.me/573001234567?text=Hola';

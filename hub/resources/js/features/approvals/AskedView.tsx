@@ -10,6 +10,9 @@ import { toast } from '@/stores/toast';
 import { useApprovalActions } from './api';
 import type { ApprovalRequest } from './types';
 
+/** ¿Se ve ahí la sesión de este panel? En el dominio propio del negocio no, y el enlace se abre como lo abre cualquiera. */
+const seesPanel = (link: string): boolean => new URL(link, window.location.href).host === window.location.host;
+
 /**
  * Con qué se le manda (0.94.0): por WhatsApp, el mensaje listo para mandarlo desde el teléfono de quien la pide; por correo o en la app, lo que
  * ya le llegó. El enlace siempre se puede copiar. `again`: se abrió para mandarlo otra vez, no recién pedida.
@@ -21,6 +24,9 @@ export function AskedView({ request: r, title, again = false, onClose }: { reque
     const whatsapp = r.channel === 'whatsapp';
     const failed = r.channel === 'email' && r.sent_at === null;
     const contact = r.share?.contact ?? '';
+    // Quien la pide abre el enlace para ver cómo quedó: ahí no puede responder por nadie.
+    const looks = r.share !== null && !r.can_answer && seesPanel(r.share.link);
+    const notes = [again ? '' : t('approvals.sent.then'), looks ? t('approvals.sent.youLook', { who: r.who }) : ''].filter(Boolean).join(' ');
 
     const repeat = () =>
         resend.mutate(r.id, {
@@ -73,7 +79,7 @@ export function AskedView({ request: r, title, again = false, onClose }: { reque
                         </CopyButton>
                     </div>
                 ) : null}
-                {again ? null : <p className="igr:text-support igr:text-muted-foreground">{t('approvals.sent.then')}</p>}
+                {notes ? <p className="igr:text-support igr:text-muted-foreground">{notes}</p> : null}
             </div>
             <DialogFooter>
                 {/* Si falta mandárselo, lo principal es eso y no cerrar. */}
