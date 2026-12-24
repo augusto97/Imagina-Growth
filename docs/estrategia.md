@@ -57,7 +57,8 @@ ganaste** (resultados). Lo que hace el motor (estrategias) se cuenta como lo que
 
 ### 3.2 Para quién (cliente ideal, a validar)
 
-- Pymes de Colombia, México y Venezuela que **venden o atienden por WhatsApp** y tienen web.
+- Pymes de Colombia, México y Venezuela que **venden o atienden por WhatsApp** y tienen web, hecha con cualquier herramienta (desde la
+  0.95.0 el chat, el botón y los formularios se ponen con un código). La tienda WooCommerce sigue siendo donde más valor hay.
 - **Tiendas WooCommerce** con pedidos todos los meses y un equipo de 1 a 10 personas que responde chats.
 - **Negocios de servicios con web** (salud, belleza, educación, inmobiliaria, servicios profesionales) que reciben
   consultas por WhatsApp y agendan o cotizan.
@@ -72,6 +73,9 @@ ganaste** (resultados). Lo que hace el motor (estrategias) se cuenta como lo que
 | **La prueba** (por qué siguen pagando) | Resultados: cuánto vendió, desde qué conversación y por qué | `analitica`, `reportes`, `hallazgos`, `inteligencia`, `medicion`, `encuesta` |
 | **El motor** (lo que vende en automático) | Estrategias: automatizaciones, campañas, captación, fidelización, reseñas y medición, activadas por objetivo | `estrategias` y las pantallas de cada herramienta |
 | **El canal** | La agencia: todos los clientes en un panel y el reporte mensual | `agencia` |
+
+Los casos (peticiones, quejas y reclamos) y el centro de ayuda viven dentro de Conversaciones y del agente: no se crean secciones nuevas
+en el menú (decisión del 24 de diciembre de 2026).
 
 La navegación que aplica esta jerarquía está en [`diseno/enfoque-v3.md`](diseno/enfoque-v3.md).
 
@@ -145,7 +149,9 @@ nadie tenga que perseguir la factura (modulos.md M21).
 ## 7. Lo que no hacemos
 
 - Competir en cantidad de conectores o integraciones genéricas. Solo los que el cliente necesita para vender:
-  WooCommerce, agenda, pagos locales y los anuncios.
+  WooCommerce, agenda, pagos locales y los anuncios. Desde la 0.90.0 se abren además tres conexiones que cubren casi todo lo demás:
+  Google Sheets, unas pocas plantillas de acción y un enlace MCP. Nunca un conector por cada app (decisión del 24 de diciembre de 2026,
+  [`competencia-plataformas-2026-12.md`](competencia-plataformas-2026-12.md)).
 - Funciones de CRM de empresa grande: pronósticos, territorios, cuotas, cotizaciones complejas por aprobación.
 - Módulos nuevos antes de simplificar lo que hay.
 - Un agente genérico de propósito general: el agente es de atención y ventas para estos negocios.
@@ -172,6 +178,7 @@ lo que salga ajusta las versiones siguientes.
 | **0.24.0 — El agente ordena el chat** (hecho) | Cuando responde solo, pone etiquetas de una lista, guarda datos del contacto en los campos que el dueño creó (talla, barrio…), deja una nota interna y cierra el chat cuando cumplió su objetivo; nunca crea etiquetas ni campos ni pisa lo que puso una persona (inteligencia.md §6.19). Idea tomada de Callbell (competencia.md §2); pasar el chat a un equipo espera a los equipos de personas | Velocidad del equipo, chats resueltos |
 | **0.35.0 — Llamadas de WhatsApp** (`docs/diseno/llamadas-whatsapp.md`) | El cliente toca «Llamar» en el chat de WhatsApp y una persona del equipo contesta desde la bandeja, en el navegador; la llamada queda en la historia del chat y cuenta en las ventas desde conversaciones. Solo con la API oficial (Cloud API Calling de Meta; las llamadas que hace el cliente son gratis), sin grabación ni transcripción y sin IA por voz. Pide el límite de 2.000 destinatarios al día. Devolver la llamada con permiso del cliente va después | Ventas desde conversaciones, chats resueltos |
 | **0.36.0 — Devolver la llamada** (`docs/diseno/llamadas-whatsapp.md` §3.2) | Una persona del equipo llama desde el chat a quien le dio permiso (el temporal de quien acaba de llamar o «¿Te podemos llamar?»), con el costo por minuto a la vista antes de llamar; una llamada para vender respeta el horario legal, los domingos, los festivos y la frecuencia, como un mensaje de marketing. «Llamar por WhatsApp» en las plantillas, el botón flotante y el chat de la web. Sin grabación y sin IA por voz: la IA nunca llama | Ventas desde conversaciones |
+| **0.87.0 a 0.96.0** ([`competencia-plataformas-2026-12.md`](competencia-plataformas-2026-12.md)) | El agente le pregunta a tu equipo y vuelve con la respuesta · el equipo en orden · se entiende y se mantiene solo · se conecta con lo que ya usas · casos, PQR y centro de ayuda · la venta se cierra en el chat · reglas que esperan · para la agencia · en cualquier web · el correo que entra | Ventas desde conversaciones, chats resueltos, activación |
 | **Después** | Lo que salga de la validación con clientes y de lo que mida «ventas desde conversaciones» | — |
 
 El análisis del agente frente a la competencia que respalda las versiones 0.16.0 a 0.18.0 está en competencia.md §2
