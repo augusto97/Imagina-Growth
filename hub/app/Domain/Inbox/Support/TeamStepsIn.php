@@ -9,6 +9,7 @@ use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Support\Ids\PrefixedId;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * ¿Alguien del equipo se encargó del chat mientras la IA preparaba su respuesta, o mientras la respuesta esperaba en la fila
@@ -73,9 +74,19 @@ final class TeamStepsIn
      */
     public static function wrote(string $conversationId, string $afterMessageId): bool
     {
-        return Message::query()->where('conversation_id', $conversationId)->where('direction', 'out')->where('id', '>', $afterMessageId)
-            ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])
+        return self::byPeople(Message::query()->where('conversation_id', $conversationId)->where('direction', 'out')->where('id', '>', $afterMessageId))->exists();
+    }
+
+    /**
+     * De los salientes de un chat, los que escribió una persona del equipo.
+     *
+     * @param  Builder<Message>  $query
+     * @return Builder<Message>
+     */
+    public static function byPeople(Builder $query): Builder
+    {
+        return $query->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])
             ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', self::AGENT_KEY.'%')
-                ->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))->exists();
+                ->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')));
     }
 }

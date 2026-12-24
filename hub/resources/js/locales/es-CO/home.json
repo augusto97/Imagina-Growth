@@ -17,6 +17,8 @@
             "allClear": "Todo al día: nadie espera a una persona.",
             "attend": "Atender",
             "attendWho": "Atender el chat de {{name}}, el que más espera",
+            "answer": "Responder",
+            "answerWho": "Responderle a la IA en el chat de {{name}}",
             "openInbox": "Ver chats"
         },
         "money": {
@@ -194,6 +196,10 @@
             "waiting_other": "chats esperan a una persona",
             "handoff": "Te la pasó la IA",
             "handoffAll": "te los pasó la IA",
+            "asks": "La IA te pregunta",
+            "asksAll": "la IA te pregunta algo",
+            "asksSome": "en {{n}} la IA te pregunta algo",
+            "answer": "Responder",
             "since": "espera {{when}}",
             "oldest": "Quien más lleva esperando escribió {{when}}.",
             "attend": "Atender",
@@ -293,6 +299,8 @@
         },
         "needs": {
             "title": "Tu agente necesita",
+            "actions_one": "{{count}} acción con fallas en tu sistema",
+            "actions_other": "{{count}} acciones con fallas en tus sistemas",
             "questions_one": "{{count}} pregunta para ti",
             "questions_other": "{{count}} preguntas para ti",
             "proposals_one": "{{count}} propuesta para ordenar lo que sabe",

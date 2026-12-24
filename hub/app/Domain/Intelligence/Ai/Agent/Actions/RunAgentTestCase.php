@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestResult;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestRun;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestionCards;
 use App\Domain\Workspaces\Models\Workspace;
 
 /**
@@ -33,10 +34,13 @@ final class RunAgentTestCase
         $tools = [];
         $error = null;
         $situation = array_filter((array) ($case->situation ?? []), fn ($v) => is_string($v) && $v !== '');
+        // Con varios agentes, el que atendió ese chat (0.87.0); sin él, el principal, como siempre.
+        $agent = $situation['agent'] ?? null;
+        unset($situation['agent']);
         foreach (array_values($case->messages) as $text) {
             $history[] = ['role' => 'user', 'content' => (string) $text];
             $transcript[] = ['role' => 'user', 'content' => (string) $text];
-            $turn = $this->agent->sandbox($workspace, $history, null, $situation !== [] ? $situation : null, $target);
+            $turn = $this->agent->sandbox($workspace, $history, null, $situation !== [] ? $situation : null, $target, $agent);
             $cost += (float) ($turn->cost_usd ?? 0);
             $validation = (array) ($turn->validation ?? []);
             foreach ((array) ($validation['procedures'] ?? []) as $p) {
@@ -58,7 +62,9 @@ final class RunAgentTestCase
                 $numbersOk = false;
             }
             $reply = (string) ($turn->suggestion ?? '');
-            $transcript[] = ['role' => 'assistant', 'content' => $reply, 'status' => $turn->status];
+            // Lo que en un chat real le habría preguntado al equipo (0.87.0): en la prueba no se le pregunta a nadie.
+            $asks = TeamQuestionCards::wouldAsk($validation);
+            $transcript[] = ['role' => 'assistant', 'content' => $reply, 'status' => $turn->status] + ($asks !== [] ? ['asks' => $asks] : []);
             if ($turn->status === 'handoff') {
                 $handoff = true;
 

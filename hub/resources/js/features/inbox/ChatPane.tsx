@@ -71,13 +71,15 @@ import { HoldCard } from './HoldCard';
 import { LaterBar, useRemindDialog } from './Later';
 import { LabelsMenu } from './LabelsMenu';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
-import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
+import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, heldByOther, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
+import { OtherAssistantNotice } from './OtherAssistantNotice';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
 import { useUndoableActions } from './undo';
 import { RenameContact } from './RenameContact';
 import { TaskBar } from './TaskBar';
+import { TeamQuestionCard } from './TeamQuestionCard';
 import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus, InboxAiAgent } from './types';
 
 /**
@@ -117,7 +119,7 @@ export const ChatPane = memo(function ChatPane({
             suggest(messageId, {
                 onSuccess: (r) =>
                     r.suggestion
-                        ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], message_id: messageId })
+                        ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], files: r.files ?? [], message_id: messageId, asks: r.asks })
                         : toast.info(t('inbox.composer.noSuggestion')),
                 onError: (e) => toast.error(errorMessage(e, t)),
             }),
@@ -184,13 +186,15 @@ export const ChatPane = memo(function ChatPane({
     const task = c.task?.status === 'running' ? c.task : null;
     // La barra de la IA no sale en un chat bloqueado, con una acción en curso o de alguien a quien ella no atiende.
     const personal = Boolean(c.contact?.relationship) && c.contact?.relationship !== 'customer' && hasLimits(c.contact?.relationship, relationshipTypes);
-    const showAi = !task && !c.blocked && (!personal || flagsOf(c.contact?.relationship ?? '', relationshipTypes).ai);
+    // Tampoco si lo contesta otro asistente (0.87.0): `OtherAssistantNotice` dice qué pasa y cómo recuperarlo.
+    const showAi = !task && !c.blocked && !heldByOther(c) && (!personal || flagsOf(c.contact?.relationship ?? '', relationshipTypes).ai);
 
     return (
         <div className="igr:@container igr:flex igr:h-full igr:min-h-0 igr:flex-col">
             <ChatHeader c={c} onBack={onBack} onTogglePanel={onTogglePanel} panelOpen={panelOpen} onOpenPrefs={() => setPrefsOpen(true)} ai={showAi && agentOn && c.status !== 'closed'} />
             {showingStale(query) ? <StaleNotice /> : null}
             {personal ? <PersonalBanner c={c} /> : <MaybePersonalBanner c={c} />}
+            <OtherAssistantNotice c={c} />
             {showAi ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
             {task ? <TaskBar key={task.id} c={c} task={task} /> : null}
             {c.hold ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
@@ -205,10 +209,18 @@ export const ChatPane = memo(function ChatPane({
                 />
             </div>
             <AiReviewCard c={c} />
+            <TeamQuestionCard c={c} />
             <LaterBar c={c} />
             <FollowUpBar c={c} />
             {/* Bloqueada (0.80.0), no se le puede escribir: en lugar del editor, hasta dónde llega el bloqueo y «Desbloquear». */}
-            {c.blocked ? <BlockedBar c={c} blocked={c.blocked} /> : <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />}
+            {c.blocked ? (
+                <BlockedBar c={c} blocked={c.blocked} />
+            ) : (
+                // En el celular se esconde mientras se le contesta a la IA (0.87.0): cabe la tarjeta con el teclado abierto y no hay dos cajas.
+                <div className="igr:max-md:peer-focus-within/question:hidden">
+                    <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
+                </div>
+            )}
             <ChatPremiumBridge c={c} agentOn={agentOn} canSuggest={canSuggest} />
             <LazyPrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />
         </div>
@@ -722,7 +734,7 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
  * El color de la franja va solo en su ícono (v5): el ámbar es de lo que pide a una persona y el violeta, de la IA. Con el
  * fondo pintado, cada chat atendido por la IA parecía un aviso.
  */
-const BAR_TONE: Record<Exclude<AiChatState, 'agent_off' | 'closed'>, { icon: string; Icon: typeof Bot }> = {
+const BAR_TONE: Record<Exclude<AiChatState, 'agent_off' | 'closed' | 'other'>, { icon: string; Icon: typeof Bot }> = {
     handoff: { icon: 'igr:text-warning-icon', Icon: Hand },
     team: { icon: 'igr:text-muted-foreground', Icon: Pause },
     auto: { icon: 'igr:text-ai-icon', Icon: Bot },
@@ -815,6 +827,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
             </p>
         );
     }
+    if (state === 'other') return null; // lo dice `OtherAssistantNotice` (0.87.0)
     const tone = BAR_TONE[state];
     const keeps = aiKeepsAfterHandoff(c);
     // La IA caída (0.77.0): ni «sigue respondiendo» ni es del cliente; vuelve sola.
