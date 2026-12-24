@@ -29,7 +29,7 @@ final class WebGuide
     /** Las que se pueden elegir con la línea: todas y también WordPress, para quien no puede instalar plugins. */
     public const PLATFORMS = [...SiteCapabilities::SCRIPT_PLATFORMS, 'wordpress', 'woocommerce'];
 
-    /** @return array{name: string, before: list<string>, steps: list<string>, after: list<string>, help: string|null, reads_consent: bool} */
+    /** @return array{name: string, before: list<string>, steps: list<string>, after: list<string>, gone: string, help: string|null, reads_consent: bool} */
     public static function for(string $platform): array
     {
         $key = self::key($platform);
@@ -39,12 +39,13 @@ final class WebGuide
             'before' => self::texts($key, 'before'),
             'steps' => self::texts($key, 'steps'),
             'after' => self::texts($key, 'after'),
+            'gone' => self::gone($platform),
             'help' => self::HELP[$key] ?? null,
             'reads_consent' => ! in_array($key, self::MUTE, true),
         ];
     }
 
-    /** @return array<string, array{name: string, before: list<string>, steps: list<string>, after: list<string>, help: string|null, reads_consent: bool}> todas, con Google Tag Manager */
+    /** @return array<string, array{name: string, before: list<string>, steps: list<string>, after: list<string>, gone: string, help: string|null, reads_consent: bool}> todas, con Google Tag Manager */
     public static function all(): array
     {
         $all = [];

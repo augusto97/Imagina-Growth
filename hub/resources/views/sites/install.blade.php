@@ -4,18 +4,20 @@
 @section('style')
     <style>
         h2 { font-size: 18px; }
-        select { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 10px 13px; border: 1.5px solid var(--field); border-radius: 12px; background: var(--card); color: var(--fg); font: inherit; font-size: 16px; }
-        .pick { display: flex; flex-wrap: wrap; align-items: flex-end; margin: 0 -10px -10px 0; }
+        /* La flecha va dibujada: la del navegador queda pegada al borde. */
+        select { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 10px 40px 10px 13px; border: 1.5px solid var(--field); border-radius: 12px; color: var(--fg); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none;
+            background: linear-gradient(45deg, transparent 50%, var(--muted) 50%) calc(100% - 20px) 50% / 6px 6px no-repeat, linear-gradient(135deg, var(--muted) 50%, transparent 50%) calc(100% - 14px) 50% / 6px 6px no-repeat, var(--card); }
+        .card > .pick { display: flex; flex-wrap: wrap; align-items: flex-end; margin: 14px -10px 0 0; }
         .pick > * { margin: 0 10px 10px 0; }
         .pick > div { flex: 1 1 220px; }
-        .steps { margin: 0; padding: 0; list-style: none; counter-reset: paso; }
+        .card > .steps { margin: 22px 0 0; padding: 0; list-style: none; counter-reset: paso; }
         .steps li { position: relative; min-height: 30px; padding: 3px 0 3px 42px; counter-increment: paso; }
         .steps li + li { margin-top: 12px; }
         .steps li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 999px; background: var(--soft); color: var(--fg); font-weight: 700; font-size: 14.5px; line-height: 30px; text-align: center; }
         code { padding: 1px 5px; border-radius: 6px; background: var(--soft); font: 14.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
-        .code { margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+        .code { margin: 6px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
         .code code { padding: 0; background: none; }
-        .list { margin: 0; padding-left: 20px; }
+        .card > .list { margin: 18px 0 0; padding-left: 20px; }
         .list li + li { margin-top: 6px; }
         .note strong { display: block; }
         .note.ok, .note.warn, .note.bad { scroll-margin-top: 16px; }
@@ -42,7 +44,7 @@
                 <label for="web">{{ __('¿Con qué está hecha la web?') }}</label>
                 <select id="web" name="web">
                     @foreach ($platforms as $key => $name)
-                        <option value="{{ $key }}" @selected($key === $platform)>{{ $key === 'tag_manager' ? __('La pongo con :name', ['name' => $name]) : ($key === 'other' ? __('Otra o hecha a la medida') : $name) }}</option>
+                        <option value="{{ $key }}" @selected($key === $platform)>{{ $key === 'tag_manager' ? __('Lo pongo con :name', ['name' => $name]) : ($key === 'other' ? __('Otra o hecha a la medida') : $name) }}</option>
                     @endforeach
                 </select>
             </div>

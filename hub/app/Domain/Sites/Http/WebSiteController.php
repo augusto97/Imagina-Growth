@@ -31,7 +31,7 @@ use Illuminate\Validation\ValidationException;
  */
 final class WebSiteController
 {
-    /** Veces que se puede tocar «Ya la pegué» en diez minutos, en la app y en la página para quien la maneja: cada una abre hasta tres páginas. */
+    /** Veces que se puede tocar «Ya lo pegué» en diez minutos, en la app y en la página para quien la maneja: cada una abre hasta tres páginas. */
     public const CHECKS = 12;
 
     public function __construct(private readonly CurrentWorkspace $current, private readonly SitePresenter $presenter) {}
@@ -73,7 +73,7 @@ final class WebSiteController
         return response()->json(['site' => $this->present($model)]);
     }
 
-    /** POST /api/w/{workspace}/sites/{site}/web/check — «Ya la pegué». */
+    /** POST /api/w/{workspace}/sites/{site}/web/check — «Ya lo pegué». */
     public function check(string $site, CheckWebLine $check): JsonResponse
     {
         $model = $this->find($site);
@@ -155,7 +155,7 @@ final class WebSiteController
                 WebAddress::SOCIAL, WebAddress::MARKETPLACE => __('Es tu página de :where, no una web tuya: ahí no se puede poner el chat.', ['where' => (string) $address->where]),
                 WebAddress::EDITOR => __('Es el panel de :where. Escribe la dirección que ven tus clientes.', ['where' => (string) $address->where]),
                 WebAddress::PRIVATE => __('Esa dirección solo se abre en tu computador. Escribe la que ven tus clientes.'),
-                default => __('Escribe la dirección de tu web, por ejemplo mitienda.com.'),
+                default => __('Escribe la dirección de tu web, por ejemplo minegocio.com.'),
             }]);
         }
 

@@ -59,7 +59,7 @@ final class WebAddresses
     {
         $url = StoreAddress::parse($address->url);
         if ($url === null) {
-            throw ValidationException::withMessages(['address' => __('Escribe la dirección de tu web, por ejemplo mitienda.com.')]);
+            throw ValidationException::withMessages(['address' => __('Escribe la dirección de tu web, por ejemplo minegocio.com.')]);
         }
         if (in_array($url->host, $site->domains ?? [], true) && ! $main) {
             throw ValidationException::withMessages(['address' => __('Esa dirección ya está en la lista.')]);

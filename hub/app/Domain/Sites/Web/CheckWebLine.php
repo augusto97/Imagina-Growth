@@ -10,7 +10,7 @@ use App\Domain\Sites\Models\WebInstall;
 use App\Domain\Sites\Support\SiteKeys;
 
 /**
- * «Ya la pegué» (0.95.0, docs/diseno/en-cualquier-web.md §2.3): busca la línea en la página de inicio, sin la copia guardada, y si no está, en una o dos
+ * «Ya lo pegué» (0.95.0, docs/diseno/en-cualquier-web.md §2.3): busca la línea en la página de inicio, sin la copia guardada, y si no está, en una o dos
  * de adentro. Contesta qué pasa con una de estas claves, y la pantalla la dice en palabras con qué hacer. Si la ve bien puesta, la web queda conectada
  * (`SeeWebLine`). Guarda la última respuesta en `web_installs`: lo que pasó, nunca lo que dice la página.
  *

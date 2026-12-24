@@ -70,7 +70,7 @@
 
 {{ $data['why'] }}
 
-{{ __('En la pantalla de tu web están los pasos y el código para copiarlo. Al terminar, toca «Ya la pegué» y te decimos si quedó.') }}
+{{ __('En la pantalla de tu web están los pasos y el código para copiarlo. Al terminar, toca «Ya lo pegué» y te decimos si quedó.') }}
 @elseif ($state === 'line_back')
 # {{ __(':site ya tiene el código otra vez', ['site' => $host]) }}
 

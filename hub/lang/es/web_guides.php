@@ -111,6 +111,6 @@ return [
             'Guarda la etiqueta y publica el contenedor.',
         ],
         'after' => ['Si quien visita tu web bloquea Google Tag Manager, tampoco verá el chat.'],
-        'gone' => null,
+        'gone' => 'Alguien pudo borrar la etiqueta en Google Tag Manager: créala otra vez y publica el contenedor.',
     ],
 ];

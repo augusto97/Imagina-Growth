@@ -34,7 +34,7 @@ final class WebCheckText
         $another = (string) __('Si a ti te abre, ábrela en otra pestaña: con esa visita la reconocemos.');
 
         return match ($check['result'] ?? null) {
-            CheckWebLine::WORKS_HTML => self::says('ok', __('Funciona: ya la vimos en tu página de inicio')),
+            CheckWebLine::WORKS_HTML => self::says('ok', __('Funciona: ya lo vimos en tu página de inicio')),
             CheckWebLine::WORKS_VISIT => self::says('ok', trans_choice('{1} Funciona: alguien abrió tu web hace un minuto|[2,*] Funciona: alguien abrió tu web hace :count minutos', self::minutes($site))),
             CheckWebLine::TWICE => self::says('warning', trans_choice('{2} Está dos veces: deja uno|[3,*] Está :count veces: deja uno', max(2, (int) ($check['count'] ?? 2))),
                 __('Con el código repetido, el chat puede salir doble. Borra los que sobran y guarda los cambios.')),

@@ -14,7 +14,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\WebPages;
 
 /*
- * «Ya la pegué» (0.95.0, docs/diseno/en-cualquier-web.md §2.3): busca la línea en la página y contesta por qué no funciona. Prefijo: «cwl».
+ * «Ya lo pegué» (0.95.0, docs/diseno/en-cualquier-web.md §2.3): busca la línea en la página y contesta por qué no funciona. Prefijo: «cwl».
  */
 
 beforeEach(function () {
@@ -33,7 +33,7 @@ function cwlPending(Site $site): Site
     return $site;
 }
 
-/** Toca «Ya la pegué» y devuelve lo que contesta. */
+/** Toca «Ya lo pegué» y devuelve lo que contesta. */
 function cwlCheck(object $test, ?Site $site = null): TestResponse
 {
     return $test->postJson('/api/w/'.$test->ws->publicId().'/sites/'.($site ?? $test->web)->publicId().'/web/check')->assertOk();
