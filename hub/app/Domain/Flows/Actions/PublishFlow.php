@@ -88,6 +88,9 @@ final class PublishFlow
         $changed = array_intersect_key((array) ($flow->draftVersion()->settings ?? []), array_flip(['trigger', 'goal', 'reentry_policy']));
         $settings = $this->rules->normalize($changed, $flow) + $settings;
         $settings['exclusions'] = Flow::query()->whereKey((array) ($settings['exclusions'] ?? []))->orderBy('id')->pluck('id')->all();
+        if (is_array($settings['trigger'] ?? null)) {
+            unset($settings['trigger']['dropped']); // que la copia quedó mirando todo ya se dijo antes de publicarla (0.93.0, `WatchCopy`)
+        }
 
         return $settings;
     }

@@ -8,6 +8,7 @@ use App\Domain\Flows\Console\DateTriggersCommand;
 use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Graph\Filters;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Watches\WatchCopy;
 use App\Domain\Flows\Watches\WatchedMoments;
 use App\Domain\Flows\Watches\WatchRule;
 use App\Domain\Segments\Models\Segment;
@@ -177,7 +178,10 @@ final class FlowRules
             $errors['trigger.settings.'.$field] = $message;
         }
 
+        $dropped = WatchCopy::dropped($t['dropped'] ?? null, $settings);
+
         return ['type' => WatchRule::TYPE, 'moment' => $moment->key(), 'for' => $for,
-            'business_hours' => $moment->businessHours() && $for['unit'] !== 'days' && ($t['business_hours'] ?? false) === true, 'settings' => $settings];
+            'business_hours' => $moment->businessHours() && $for['unit'] !== 'days' && ($t['business_hours'] ?? false) === true, 'settings' => $settings]
+            + ($dropped !== [] ? ['dropped' => $dropped] : []);
     }
 }
