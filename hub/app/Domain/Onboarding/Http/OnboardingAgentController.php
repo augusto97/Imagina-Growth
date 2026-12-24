@@ -30,8 +30,9 @@ use Illuminate\Validation\Rule;
  * - `POST onboarding/agent/learn`: lee la web y los chats en la cola `ai` (LearnAgentSetupJob).
  * - `GET|PUT onboarding/agent/draft`: lo que la persona escribió y todavía no guarda (AgentDraft, 0.81.0).
  * - `POST onboarding/agent/apply`: guarda lo aprobado (ApplyAgentSetup) y suelta su borrador.
- * - `POST onboarding/agent/start {when, follow_up?}`: lo deja atendiendo (StartAgent) y, si se pide, retomando a quien
- *   deja de responder (0.73.0).
+ * - `POST onboarding/agent/start {when, follow_up?, publish?}`: lo deja atendiendo (StartAgent) y, si se pide, retomando a quien
+ *   deja de responder (0.73.0). Con `publish` (0.89.0) publica antes lo que espera en el borrador: así queda atendiendo con lo
+ *   que dejó su oficio.
  * - `GET onboarding/agent/live?since=`: el chat de prueba desde el celular, en vivo (TryChat, 0.20.0). Sin `since`
  *   responde la hora del servidor para usarla en las siguientes preguntas (el reloj del navegador puede estar corrido).
  */
@@ -116,9 +117,9 @@ final class OnboardingAgentController
     public function start(Request $request, StartAgent $start): JsonResponse
     {
         $this->authorizeAgent();
-        $data = $request->validate(['when' => ['required', Rule::in(AgentSettings::WHEN)], 'follow_up' => ['sometimes', 'boolean']]);
+        $data = $request->validate(['when' => ['required', Rule::in(AgentSettings::WHEN)], 'follow_up' => ['sometimes', 'boolean'], 'publish' => ['sometimes', 'boolean']]);
         $user = $this->user($request);
-        $settings = $start->handle($this->current->get(), (string) $data['when'], $user?->id, isset($data['follow_up']) ? (bool) $data['follow_up'] : null);
+        $settings = $start->handle($this->current->get(), (string) $data['when'], $user?->id, isset($data['follow_up']) ? (bool) $data['follow_up'] : null, $request->boolean('publish'));
 
         return response()->json([
             'agent' => ['enabled' => (bool) $settings->enabled, 'mode' => $settings->default_mode, 'when' => $settings->attentionRules()['when'],

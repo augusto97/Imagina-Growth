@@ -80,8 +80,10 @@ final class SaveAgentProfile
             AgentConfig::storeDraft($published, $settings, $userId);
             $published->save();
         } elseif ($merge) {
-            // Lo aprobado en el asistente se publica y pasa al borrador pendiente, para que «Publicar» no lo deshaga.
-            AgentConfig::carryToDraft($settings, $profileBefore, $settings->instructionSections());
+            // Lo aprobado en el asistente se publica y pasa al borrador pendiente, para que «Publicar» no lo deshaga. Ahí la persona
+            // corrige el texto del borrador (0.89.0), así que cada parte aprobada queda tal cual, sin sumarse a la de antes.
+            AgentConfig::carryToDraft($settings, $profileBefore, $settings->instructionSections(),
+                array_filter(array_map(fn (?string $text): string => trim((string) $text), array_intersect_key($profile, $next)), fn (string $text): bool => $text !== ''));
             $settings->save();
         } else {
             AgentConfig::prune($settings);
