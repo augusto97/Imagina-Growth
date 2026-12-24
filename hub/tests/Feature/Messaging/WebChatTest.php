@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Cases\CaseDesk;
+use App\Domain\Cases\Support\CaseInput;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
@@ -697,6 +699,10 @@ it('resultados del chat: chats, solo la IA, con el equipo, traspasos, datos, cal
         'ratings' => 2, 'rating_avg' => 4, 'rating_happy' => 0.5, 'orders' => 1, 'revenue' => '150000.00',
     ])->and($stats->json('chat.daily'))->toHaveCount(7)->and(array_sum(array_column($stats->json('chat.daily'), 'chats')))->toBe(3)
         ->and($stats->json('currency'))->toBe('COP')->and($stats->json())->not->toHaveKey('totals');
+
+    // El que terminó en un caso no lo resolvió la IA, aunque nadie del equipo haya escrito ahí (0.94.0).
+    ($this->in)(fn () => app(CaseDesk::class)->open(new CaseInput('claim', 'Llegó roto', Contact::query()->findOrFail($aiConv->contact_id), chat: $aiConv, tell: false), 'agent'));
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/onsite/widgets/{$this->widget}/stats?days=7")->assertOk()->json('chat.totals'))->toMatchArray(['chats' => 3, 'ai_only' => 0, 'ai_rate' => 0]);
 
     // Un popup sigue con sus resultados de siempre.
     $popup = $this->actingAs($this->owner)->postJson("{$this->api}/onsite/widgets", ['name' => 'Popup', 'kind' => 'popup'])->assertCreated()->json('id');

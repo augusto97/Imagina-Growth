@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Queries;
 
+use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Messaging\Channels\Drivers\WebChatDriver;
 use App\Domain\Onsite\Models\OnsiteWidget;
@@ -18,8 +19,8 @@ use Illuminate\Support\Facades\DB;
  * (o de todos los sitios si el widget no tiene uno): `messages.payload` va cifrado y no se puede filtrar por widget.
  *
  * - **Chats:** conversaciones con al menos un mensaje del visitante en el periodo.
- * - **Solo la IA / con tu equipo:** de esos chats, los que nadie del equipo respondió ni se pasaron a una persona, y los
- *   que sí (un mensaje con actor persona en `conversation_events`).
+ * - **Solo la IA / con tu equipo:** de esos chats, los que nadie del equipo respondió, ni se pasaron a una persona, ni terminaron en un
+ *   caso (0.94.0), y los que respondió el equipo (un mensaje con actor persona en `conversation_events`).
  * - **Traspasos, datos dejados:** chats con un evento `handoff` o `contact_details` en el periodo.
  * - **Calificaciones:** eventos `visitor_rating` del periodo (1 a 5), con el promedio y el porcentaje de 4 y 5.
  * - **Ventas:** pedidos pagados del periodo atribuidos a un mensaje de estos chats o hechos con un carrito que armó la IA
@@ -52,7 +53,8 @@ final class WebChatStats
         $team = $events->filter(fn ($e) => $e->kind === 'message' && ChatActor::isTeam((string) $e->actor))->pluck('conversation_id')->unique();
         $handoffs = $events->where('kind', 'handoff')->pluck('conversation_id')->unique();
         $contacts = $events->where('kind', 'contact_details')->pluck('conversation_id')->unique();
-        $aiOnly = count(array_diff($chats, $team->merge($handoffs)->unique()->all()));
+        $cases = $chats === [] ? collect() : SupportCase::withoutWorkspaceScope()->where('workspace_id', $ws)->endedChat($from, $to)->pluck('conversation_id');
+        $aiOnly = count(array_diff($chats, $team->merge($handoffs)->merge($cases)->unique()->all()));
 
         $all = $accounts === [] ? collect([]) : DB::table('conversations')->where('workspace_id', $ws)->whereIn('channel_account_id', $accounts)->pluck('id')->map(fn ($v) => (string) $v)->values();
         $scores = $all->isEmpty() ? [] : DB::table('conversation_events')->where('workspace_id', $ws)->where('kind', 'visitor_rating')
