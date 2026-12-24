@@ -16,6 +16,8 @@ export interface NoticeItem {
 }
 
 export type NoticeGroup = 'appointments' | 'leads' | 'conversations' | 'connections' | 'daily_summary';
+/** «Clientes de tu agencia» (0.87.0): solo llega a quien es de la agencia del negocio, y vale para todos sus clientes. */
+export type NoticeSection = NoticeGroup | 'agency';
 export type NoticeChannel = 'in_app' | 'email' | 'push' | 'whatsapp';
 
 export type NoticeGroupSettings = Partial<Record<NoticeChannel, boolean>> & {
@@ -25,8 +27,8 @@ export type NoticeGroupSettings = Partial<Record<NoticeChannel, boolean>> & {
 };
 
 export interface NoticePreferencesData {
-    settings: Record<NoticeGroup, NoticeGroupSettings>;
-    channels: Record<NoticeGroup, NoticeChannel[]>;
+    settings: Record<NoticeGroup, NoticeGroupSettings> & { agency?: NoticeGroupSettings };
+    channels: Record<NoticeGroup, NoticeChannel[]> & { agency?: NoticeChannel[] };
     can_choose_scope: boolean;
     phone: string | null;
     /** El WhatsApp de su ficha de vendedor, enmascarado, si no guardó uno aquí. */
