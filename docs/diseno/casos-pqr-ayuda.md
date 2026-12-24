@@ -126,6 +126,8 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
 
 ## 3. El agente y los casos
 
+**Se publica en la 0.92.0** (así la 0.91.0, que ya sirve completa sin esto, no lo espera).
+
 - **«Abrir casos» es una habilidad más**, apagada al actualizar. Al prenderla se escribe cuándo («Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado, un servicio mal hecho») y a quién le llega.
 - **Primero intenta ayudar.** Si toca abrirlo, pregunta lo que falte (qué pasó, qué pedido, una foto), dice el resumen y pide un sí. **Nunca dice que lo abrió si no quedó abierto**, y no promete reembolsos, cambios ni compensaciones: dice que el equipo lo revisa y para cuándo.
 - **«¿En qué va mi caso?»** lo contesta con el estado, el paso y la fecha de verdad, nunca con las notas del equipo. En WhatsApp el número dice quién es; en el chat de la web, solo después del código de la 0.90.0. Sin código, manda el enlace al contacto con que se abrió.
