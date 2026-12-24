@@ -1,0 +1,272 @@
+{
+    "agentApps": {
+        "connect": "Conectar otra app",
+        "limits": "{{used}} de {{max}}, contando lo prendido en tus apps",
+        "limitsFull": "Llegaste a {{max}} entre tus acciones y lo prendido en tus apps. Borra o apaga una que no uses para crear otra.",
+        "title": "Apps conectadas",
+        "intro": "Tu agente usa lo que prendas de cada una.",
+        "counter": "{{on}} de {{max}} prendidas",
+        "counterLabel": "Cuántas puedes prender",
+        "counterHelp": "Entre todas tus apps puedes tener hasta {{max}} cosas prendidas. Con más, tu agente se confunde al elegir y cada respuesta cuesta más.",
+        "fullTitle": "Ya tienes {{max}} apps conectadas",
+        "full": "Desconecta una que no uses para conectar otra.",
+        "loose": "La IA no entendió bien los datos que pide una de tus apps. Tu agente la usa igual, pero se puede equivocar más: revísala en «Pruébalo».",
+        "someApp": "esa app",
+        "row": {
+            "login": "Ya no nos deja entrar",
+            "down": "No está contestando",
+            "review_one": "{{count}} cambió: revísala",
+            "review_other": "{{count}} cambiaron: revísalas",
+            "none": "Nada prendido: elige qué puede hacer",
+            "on_one": "{{count}} prendida de {{total}}",
+            "on_other": "{{count}} prendidas de {{total}}"
+        },
+        "add": {
+            "title": "Conectar otra app",
+            "help": "Tu agente podrá usar lo que esa app sabe hacer. Todo llega apagado y tú eliges.",
+            "which": "¿Qué app vas a conectar?",
+            "how": "Cómo se conecta",
+            "open": "Abrir {{name}}",
+            "newTab": "(se abre en otra pestaña)",
+            "submit": "Conectar",
+            "withAccount": "Entrar con mi cuenta de {{name}}",
+            "withMyAccount": "Entrar con mi cuenta",
+            "leaving": "Se abre su pantalla y después vuelves aquí.",
+            "private": "Guardamos el enlace y la clave cifrados, y no los volvemos a mostrar.",
+            "connected": "{{name}} quedó conectada. Ahora elige qué puede hacer tu agente."
+        },
+        "services": {
+            "zapier": {
+                "name": "Zapier",
+                "what": "Un puente con las demás apps que usas",
+                "steps": [
+                    "Entra a Zapier, toca «Add MCP server» y elige «Other».",
+                    "Agrega allá lo que quieres que tu agente pueda hacer.",
+                    "En «Settings» crea tu clave con «API token». Se ve una sola vez: cópiala y pégala aquí."
+                ]
+            },
+            "make": {
+                "name": "Make",
+                "what": "Tus escenarios",
+                "steps": [
+                    "Toca el botón de abajo y entra con tu cuenta de Make.",
+                    "Acepta el permiso: vuelves aquí y eliges qué puede hacer tu agente."
+                ],
+                "note": "Usa escenarios que terminen rápido: tu agente no espera más de 15 segundos."
+            },
+            "n8n": {
+                "name": "n8n",
+                "what": "Tus flujos",
+                "steps": [
+                    "En tu flujo agrega el nodo «MCP Server Trigger» y conéctale lo que quieres que tu agente pueda hacer.",
+                    "Ponle una clave en ese mismo nodo, para que nadie más use el enlace.",
+                    "Activa el flujo y copia el enlace de «Production URL». El de prueba no sirve: contesta mientras lo pruebas y nada más."
+                ]
+            },
+            "notion": {
+                "name": "Notion",
+                "what": "Tus páginas y bases de datos",
+                "steps": [
+                    "Toca el botón de abajo y entra con tu cuenta de Notion.",
+                    "Acepta el permiso: vuelves aquí y eliges qué puede hacer tu agente."
+                ]
+            },
+            "other": {
+                "name": "Otra app",
+                "what": "Cualquiera que te dé un enlace «MCP»",
+                "steps": [
+                    "Busca en esa app la opción «MCP». Suele estar en su configuración, cerca de las integraciones.",
+                    "Copia el enlace que te da, completo, y pégalo aquí.",
+                    "Si también pide una clave o entrar con tu cuenta, te lo decimos en el siguiente paso."
+                ]
+            }
+        },
+        "fields": {
+            "link": "El enlace",
+            "linkOf": "El enlace de {{name}}",
+            "key": "La clave",
+            "keyOf": "La clave de {{name}}",
+            "keyHelp": "La que creaste o te dieron en esa app.",
+            "zapierKeyHelp": "Si lo que copiaste fue el enlace completo, también sirve.",
+            "notionKey": "Notion la da en los planes Business y Enterprise.",
+            "keyNeeded": "{{name}} pide una clave para entrar.",
+            "loginNeeded": "{{name}} pide entrar con tu cuenta.",
+            "haveKey": "Tengo una clave",
+            "headerFold": "La clave va en un encabezado con otro nombre",
+            "header": "Nombre del encabezado",
+            "headerHelp": "Cópialo igual que en la app. Si no te hablaron de uno, déjalo vacío.",
+            "missingLink": "Pega el enlace que te dio la app.",
+            "missingKey": "Pega la clave."
+        },
+        "back": {
+            "ok": "Listo: {{name}} está conectada.",
+            "cancelada": "No diste el permiso en {{name}}. Cuando quieras, inténtalo otra vez.",
+            "permiso": "Tu usuario no puede conectar apps en este negocio. Pídeselo a quien lo administra.",
+            "entrada": "No pudimos terminar de entrar a {{name}}. Inténtalo otra vez.",
+            "lenta": "{{name}} tardó demasiado en contestar. Inténtalo otra vez en un momento.",
+            "tope": "Ya tienes el máximo de apps conectadas. Desconecta una que no uses y vuelve a intentarlo."
+        },
+        "app": {
+            "checked": "Revisada {{when}}",
+            "more": "Más opciones de {{name}}",
+            "check": "Revisar ahora",
+            "checkedOk": "{{name}} contesta bien.",
+            "checkedBad": "{{name}} sigue sin contestar bien.",
+            "rename": "Cambiar el nombre",
+            "access": "Cambiar el enlace o la clave",
+            "relogin": "Volver a entrar",
+            "reloginOther": "Entrar con otra cuenta",
+            "disconnect": "Desconectar",
+            "missing": "Esa app ya no está conectada",
+            "missingHelp": "Alguien la desconectó, o el enlace que abriste es de antes.",
+            "loginAfter": "Mientras tanto, tu agente no la usa.",
+            "downAfter": "Mientras tanto, tu agente no la usa. La revisamos seguido y vuelve sola cuando conteste.",
+            "fixKey": "Cambiar la clave",
+            "fixLink": "Cambiar el enlace",
+            "nothing": "{{name}} todavía no ofrece nada",
+            "nothingHelp": "Agrega allá lo que quieres que tu agente pueda hacer y vuelve a revisar.",
+            "partial": "{{name}} sabe hacer muchas más cosas de las que leemos: aquí están las primeras {{count}}.",
+            "search": "Buscar en lo que sabe hacer {{name}}",
+            "noResults": "Nada con «{{q}}».",
+            "showMore": "Ver más",
+            "leftOver_one": "Queda {{count}} más",
+            "leftOver_other": "Quedan {{count}} más"
+        },
+        "groups": {
+            "review_one": "Cambió: revísala",
+            "review_other": "Cambiaron: revísalas",
+            "reviewHelp": "Tu agente no las usa hasta que decidas.",
+            "on": "Prendidas",
+            "off": "Apagadas",
+            "offHelp": "Prende lo que quieras que haga con tus clientes. Entre comillas va lo que dice {{name}}.",
+            "allOff": "Todo está apagado",
+            "unusable_one": "{{count}} que tu agente no puede usar",
+            "unusable_other": "{{count}} que tu agente no puede usar"
+        },
+        "tool": {
+            "read": "Solo consulta",
+            "write": "Cambia algo",
+            "alone": "La usa sola",
+            "customer": "Le pide confirmación al cliente",
+            "team": "Le pregunta a tu equipo",
+            "uses_one": "{{count}} uso en 30 días",
+            "uses_other": "{{count}} usos en 30 días",
+            "turnOn": "Prender",
+            "turnOnNamed": "Prender «{{name}}»",
+            "edit": "Cambiar",
+            "editNamed": "Cambiar «{{name}}»",
+            "full": "Ya tienes {{max}} prendidas entre todas tus apps. Apaga una para prender otra: con más, tu agente se confunde al elegir y cada respuesta cuesta más.",
+            "gone": "Ya no está en {{name}}.",
+            "remove": "Quitar",
+            "removeNamed": "Quitar «{{name}}»",
+            "removed": "Quitada.",
+            "turnedOn": "Prendida. Tu agente ya la puede usar.",
+            "waiting": "Prendida. Tu agente la usa cuando {{name}} vuelva a funcionar.",
+            "skillOff": "Prendida. Falta prender «Usar acciones en el chat» para que tu agente la use.",
+            "tryIt": "Probarla",
+            "saved": "Guardado. Tu agente ya la usa así.",
+            "turnedOff": "Apagada. Tu agente ya no la usa.",
+            "again": "Tu agente ya la usa otra vez."
+        },
+        "change": {
+            "before": "Antes",
+            "after": "Ahora",
+            "nowCalled": "Ahora se llama «{{name}}» en {{app}}.",
+            "again": "Volver a usarla",
+            "againNamed": "Volver a usar «{{name}}»",
+            "review": "Revisar y cambiar",
+            "reviewNamed": "Revisar y cambiar «{{name}}»",
+            "leaveOff": "Dejarla apagada",
+            "leaveOffNamed": "Dejar apagada «{{name}}»",
+            "lookFirst": "Ábrela antes de volver a usarla: hay algo que tienes que elegir tú.",
+            "whileLooking": "{{name}} la cambió mientras la mirabas. Así está ahora: revísala y guárdala otra vez.",
+            "noLonger": "La app la acaba de quitar o ya pide algo que tu agente no puede dar."
+        },
+        "form": {
+            "back": "Volver a {{name}}",
+            "says": "Lo que dice {{name}}",
+            "calledThere": "En {{app}} se llama {{tool}}",
+            "destroys": "Avisa que puede borrar o reemplazar algo que ya existe.",
+            "name": "Cómo se llama aquí",
+            "nameHelp": "Así la ve tu equipo y, si hay que confirmar, el cliente.",
+            "when": "Cuándo la usa",
+            "whenHelp": "Con tus palabras: es lo que lee tu agente para decidir.",
+            "whenPlaceholder": "Cuando el cliente pregunte por el estado de su pedido y ya haya dado el número.",
+            "kind": "Qué hace",
+            "kindSaysRead": "{{name}} dice que solo consulta.",
+            "kindSaysWrite": "{{name}} dice que cambia algo.",
+            "kindSaysNothing": "{{name}} no lo dice. Si crea, envía, cambia o borra algo, deja «Cambia algo».",
+            "kindCareful": "Elígelo si estás seguro de que no crea, envía ni cambia nada: así también se usa de verdad en «Pruébalo».",
+            "permission": "Antes de usarla",
+            "suggested": "Sugerida",
+            "aloneRead": "Busca el dato y contesta, sin preguntarle a nadie.",
+            "aloneWrite": "Lo hace apenas lo crea necesario, sin preguntarle a nadie.",
+            "customerHelp": "Le muestra lo que va a hacer y lo hace si el cliente dice que sí.",
+            "teamHelp": "Les llega lo que va a hacer y lo hace cuando alguien de tu equipo dice que sí.",
+            "aloneTitle": "Nadie lo revisa antes",
+            "aloneWarning": "Si tu agente se equivoca, hay que corregirlo en {{name}}.",
+            "data_one": "El dato que pide",
+            "data_other": "Los {{count}} datos que pide",
+            "dataHelp": "Tu agente los saca del chat o los pregunta. Si uno está en la ficha del cliente o va siempre igual, dilo aquí.",
+            "where": {
+                "chat": "En el chat: {{list}}",
+                "contact": "De la ficha: {{list}}",
+                "always": "Siempre igual: {{list}}"
+            },
+            "noData": "No pide ningún dato.",
+            "more_one": "Pide otro dato opcional que tu agente no usa.",
+            "more_other": "Pide otros {{count}} datos opcionales que tu agente no usa.",
+            "optional": "opcional",
+            "label": "Nombre del dato",
+            "from": "Quién lo pone",
+            "value": "Qué va siempre",
+            "sources": {
+                "agent": "Tu agente, en el chat",
+                "phone": "La ficha: su teléfono",
+                "email": "La ficha: su correo",
+                "name": "La ficha: su nombre",
+                "fixed": "Siempre lo mismo"
+            },
+            "contactHelp": "Sale de la ficha del cliente: nadie consulta con el dato de otra persona.",
+            "yes": "Sí",
+            "no": "No",
+            "pick": "Elige una",
+            "turnOn": "Prender",
+            "save": "Guardar",
+            "turnOff": "Apagar",
+            "missing": {
+                "name": "Ponle un nombre.",
+                "when": "Escribe cuándo la usa tu agente.",
+                "value": "Escribe qué va siempre aquí."
+            }
+        },
+        "renameBox": {
+            "title": "Cambiar el nombre",
+            "help": "Sirve para distinguirla si conectas dos cuentas de la misma app.",
+            "label": "Nombre",
+            "missing": "Ponle un nombre.",
+            "save": "Guardar",
+            "saved": "Nombre guardado."
+        },
+        "accessBox": {
+            "title": "Cambiar el enlace o la clave de {{name}}",
+            "titleKey": "Cambiar la clave de {{name}}",
+            "help": "Lo que tienes prendido sigue igual.",
+            "linkHelp": "Déjalo vacío si es el mismo.",
+            "keyNew": "La clave nueva",
+            "keyNewHelp": "Déjala vacía si es la misma.",
+            "nothing": "Pega el enlace o la clave nueva.",
+            "login": "Eso pide entrar con tu cuenta. Conéctala como otra app y desconecta esta.",
+            "save": "Guardar",
+            "saved": "Listo: ya podemos entrar a {{name}}."
+        },
+        "disconnectBox": {
+            "title": "¿Desconectar {{name}}?",
+            "body_zero": "Borramos su enlace y su clave de aquí. En {{name}} no se borra nada.",
+            "body_one": "Tu agente deja de hacer lo que prendiste aquí y borramos su enlace y su clave. En {{name}} no se borra nada.",
+            "body_other": "Tu agente deja de hacer las {{count}} cosas que prendiste aquí y borramos su enlace y su clave. En {{name}} no se borra nada.",
+            "confirm": "Desconectar",
+            "done": "{{name}} quedó desconectada."
+        }
+    }
+}

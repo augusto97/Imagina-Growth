@@ -2335,6 +2335,7 @@
                 "busy": "El sistema está recibiendo más de lo que acepta por ahora.",
                 "refused": "El sistema contestó que no con esos datos.",
                 "no_result": "No supimos si quedó hecho. Revísalo en tu sistema antes de repetirlo.",
+                "no_turn": "Muchos chats la estaban usando a la vez y no alcanzó el turno: no se hizo nada.",
                 "other": "No se pudo completar la llamada."
             },
             "runStatus": {
@@ -2367,7 +2368,8 @@
                 "read": "Consultó «{{name}}»",
                 "failed": "«{{name}}» falló: {{reason}}",
                 "rejected": "No usó «{{name}}»: {{note}}",
-                "confirm": "Pediría confirmar: {{summary}} (en la prueba no se ejecuta)"
+                "confirm": "Pediría confirmar: {{summary}} (en la prueba no se ejecuta)",
+                "simulated": "Habría usado «{{name}}» sin preguntar: {{summary}} (en la prueba no se ejecuta)"
             }
         },
         "reviewer": {
