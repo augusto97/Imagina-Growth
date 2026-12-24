@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -44,6 +45,8 @@ final class SaveAgentTestCase
             'situation.customer' => ['sometimes', 'nullable', Rule::in(['new', 'returning'])],
             'situation.channel' => ['sometimes', 'nullable', Rule::in(AgentConditions::CHANNELS)],
             'situation.source' => ['sometimes', 'nullable', Rule::in(['ad', 'other'])],
+            // Con varios agentes, con cuál se prueba (0.87.0): el que atendió el chat del que salió.
+            'situation.agent' => ['sometimes', 'nullable', 'string', 'regex:'.AgentProfile::KEY],
             'expect' => ['sometimes', 'nullable', 'array'],
             'expect.handoff' => ['sometimes', 'nullable', 'boolean'],
             'expect.procedure' => ['sometimes', 'nullable', 'string', 'regex:'.AgentProcedure::KEY],
