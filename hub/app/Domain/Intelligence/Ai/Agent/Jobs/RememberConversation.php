@@ -60,7 +60,7 @@ final class RememberConversation implements ShouldBeUniqueUntilProcessing, Shoul
             return;
         }
         $calm = max(0, (int) config('igr-ai.learning.memory_delay_seconds', 45));
-        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->max('created_at');
+        $last = Message::query()->where('conversation_id', $conversation->id)->asked()->max('created_at');
         if ($calm > 0 && $last !== null && Carbon::parse((string) $last)->greaterThan(now()->subSeconds($calm)) && $this->attempts() < $this->tries) {
             $this->release($calm);
 

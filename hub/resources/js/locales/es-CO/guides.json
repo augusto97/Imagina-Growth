@@ -1785,20 +1785,28 @@
                     {
                         "id": "owner",
                         "problem": "No sale «Add custom connector»",
-                        "fix": "Tu cuenta es de una organización y solo el dueño puede agregarlo. Pídeselo con la dirección de aquí."
+                        "fix": "Tu cuenta es de una organización y solo el dueño puede agregarlo. Pídeselo con la dirección de aquí.",
+                        "only": [
+                            "claude"
+                        ]
                     },
                     {
                         "id": "connect",
-                        "problem": "Claude dice que no pudo conectar",
-                        "fix": "Quita el conector, agrégalo otra vez con la dirección exacta y aprueba aquí con un rol que pueda ver los datos.",
+                        "problem": "Dice que no pudo conectar",
+                        "fix": "Quita el conector, agrégalo otra vez con la dirección exacta y aprueba aquí.",
                         "links": [
                             "claudeConnectors"
                         ]
                     },
                     {
+                        "id": "leads",
+                        "problem": "No ve los leads ni las tareas",
+                        "fix": "Lo conectaste antes de que existiera ese permiso. Desconéctalo en Claude o ChatGPT y vuelve a conectarlo: aquí apruebas el permiso nuevo."
+                    },
+                    {
                         "id": "role",
-                        "problem": "Claude no ve un dato o no puede hacer algo",
-                        "fix": "Usa lo que permite tu rol. Pide a quien administra el espacio de trabajo el permiso que falta y vuelve a pulsar «Connect»."
+                        "problem": "No ve un dato o no puede hacer algo",
+                        "fix": "Puede lo mismo que tu rol en el negocio. Si te falta un permiso, pídeselo a quien lo administra."
                     },
                     {
                         "id": "plan",

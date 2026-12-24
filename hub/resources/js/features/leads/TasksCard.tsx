@@ -1,5 +1,5 @@
 import { ListTodo, Phone, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,10 @@ import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { localToUtc } from '@/features/agenda/model';
+import { questionOf } from '@/features/outcome/logic';
+import { OutcomeInline } from '@/features/outcome/OutcomeInline';
+import { howItWent, useOutcomePrefs } from '@/features/outcome/store';
+import type { OutcomeAsk } from '@/features/outcome/types';
 import { useLeadTasks } from './api';
 import { tomorrowIn } from './logic';
 import type { LeadTask } from './types';
@@ -25,6 +29,28 @@ export function TasksCard({ leadId, tasks }: { leadId: string; tasks: LeadTask[]
     const [kind, setKind] = useState<'task' | 'call'>('call');
     const [due, setDue] = useState(() => tomorrowIn(workspace.timezone));
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
+    // «¿Cómo te fue?» (0.92.0) al marcar una: ahí mismo, porque la ventana de la esquina quedaría detrás de la ficha.
+    const [asked, setAsked] = useState<{ task: string; ask: OutcomeAsk } | null>(null);
+    const latest = useRef('');
+    const { off, setOff } = useOutcomePrefs();
+    const mark = (task: LeadTask, done: boolean) => {
+        latest.current = done ? task.id : '';
+        setAsked(null);
+        update.mutate(
+            { id: task.id, status: done ? 'done' : 'open' },
+            {
+                onSuccess: () => {
+                    if (done) void howItWent(workspace.id, `task=${task.id}`).then((ask) => ask !== null && latest.current === task.id && setAsked({ task: task.id, ask }));
+                },
+                onError: fail,
+            },
+        );
+    };
+    const close = () => {
+        const box = asked === null ? null : document.getElementById(`task-${asked.task}`);
+        setAsked(null);
+        box?.focus();
+    };
 
     return (
         <SideSection
@@ -41,12 +67,13 @@ export function TasksCard({ leadId, tasks }: { leadId: string; tasks: LeadTask[]
                     {tasks.map((task) => (
                         <li key={task.id} className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                             <input
+                                id={`task-${task.id}`}
                                 type="checkbox"
                                 className="igr:mt-0.5 igr:size-4"
                                 aria-label={t('leads.tasks.markDone', { title: task.title })}
                                 checked={task.status === 'done'}
                                 disabled={update.isPending}
-                                onChange={(e) => update.mutate({ id: task.id, status: e.target.checked ? 'done' : 'open' }, { onError: fail })}
+                                onChange={(e) => mark(task, e.target.checked)}
                             />
                             {task.kind === 'call' ? (
                                 <Phone className="igr:mt-0.5 igr:size-3.5 igr:text-muted-foreground" aria-hidden />
@@ -58,11 +85,28 @@ export function TasksCard({ leadId, tasks }: { leadId: string; tasks: LeadTask[]
                                 <span className="igr:block igr:text-caption igr:text-muted-foreground">
                                     {formatDateTime(task.due_at, workspace.locale, workspace.timezone)}
                                     {task.source === 'flow' ? ` · ${t('leads.tasks.fromFlow')}` : ''}
+                                    {task.outcome ? ` · ${t(`leadClose.outcome.keys.${task.outcome}`)}` : ''}
                                 </span>
                             </span>
                         </li>
                     ))}
                 </ul>
+            ) : null}
+            <p role="status" className="igr:sr-only">
+                {asked ? questionOf(asked.ask, t) : ''}
+            </p>
+            {asked ? <OutcomeInline key={asked.ask.key} ask={asked.ask} onClose={close} /> : null}
+            {off && tasks.length > 0 ? (
+                <button
+                    type="button"
+                    className={cn(SIDE_LINK, 'igr:mb-3 igr:block igr:text-caption')}
+                    onClick={() => {
+                        setOff(false);
+                        toast.success(t('leadClose.outcome.againDone'));
+                    }}
+                >
+                    {t('leadClose.outcome.again')}
+                </button>
             ) : null}
             <form
                 className="igr:grid igr:items-end igr:gap-2 igr:sm:grid-cols-[1fr_auto_auto_auto]"

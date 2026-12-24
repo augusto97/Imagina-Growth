@@ -203,6 +203,20 @@ it('una que se prende con la app caída espera con las demás', function () {
     expect(($this->tools)($app)['search_orders']['action']['down'])->toBeNull();
 });
 
+it('apagarla con el selector de la lista es lo mismo que apagarla aquí', function () {
+    $app = ($this->connect)()->json('app.id');
+    $action = ($this->set)($app, 'search_orders')->assertOk()->json('app.tools.0.action.id');
+    // La IA no entendió lo que pide: contesta sin ella, y la pantalla lo dice.
+    Cache::put('igr-ai:loose-failing:'.$this->ws->id, true, 600);
+    $this->getJson("{$this->api}/agent/apps")->assertJsonPath('loose', true)->assertJsonPath('limits.on', 1);
+
+    $this->putJson("{$this->api}/agent/permissions/{$action}", ['mode' => 'team'])->assertOk()->assertJsonPath('action.permission', 'team');
+    $this->getJson("{$this->api}/agent/apps")->assertJsonPath('loose', true)->assertJsonPath('limits.on', 1);
+    $this->putJson("{$this->api}/agent/permissions/{$action}", ['mode' => 'off'])->assertOk();
+    $this->getJson("{$this->api}/agent/apps")->assertJsonPath('loose', false)->assertJsonPath('limits.on', 0);
+    expect(($this->tools)($app)['search_orders']['action'])->toMatchArray(['on' => false, 'permission' => 'team']);
+});
+
 it('no pasa de 15 entre todas, se prenda desde donde se prenda', function () {
     config(['igr-ai.apps.max_tools_on' => 2]);
     $app = ($this->connect)()->json('app.id');

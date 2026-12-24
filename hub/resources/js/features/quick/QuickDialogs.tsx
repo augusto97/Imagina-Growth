@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { NewCaseDialog } from '@/features/cases/NewCaseDialog';
 import { type ContactHit, ContactPicker } from '@/features/contacts/ContactPicker';
 import NewPerson from '@/features/contacts/NewPerson';
 import { chatWithContactPath } from '@/features/inbox/newChat';
@@ -19,6 +20,9 @@ export function QuickDialogs({ what, onClose }: { what: QuickDialog; onClose: ()
     }
     if (what === 'charge') {
         return <NewChargeDialog onClose={onClose} />;
+    }
+    if (what === 'case') {
+        return <NewCaseDialog open onOpenChange={(open) => (open ? undefined : onClose())} onSee={(id) => void navigate(`/w/${workspace.id}/casos?caso=${id}`)} />;
     }
     return (
         <NewChat

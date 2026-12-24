@@ -8,6 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { inboxKeys } from './api';
 import { InboxPage } from './InboxPage';
 import { type StatusHub, statusHub } from './status.fixtures';
 import type { ConversationList } from './types';
@@ -40,8 +41,9 @@ function phone() {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 767px'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
 }
 
-function mount(at = '/w/ws_1/bandeja') {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+const cache = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
+function mount(at = '/w/ws_1/bandeja', client = cache()) {
     const page = (
         <TooltipProvider>
             <InboxPage />
@@ -159,6 +161,37 @@ describe('la bandeja con el teclado', () => {
         const region = await screen.findByRole('region', { name: 'Conversación' });
         await screen.findByRole('button', { name: 'Ir a la caja de escribir' });
         expect(region).not.toHaveFocus();
+    });
+});
+
+describe('el chat pasa a otra persona', () => {
+    it('cuando comprueba quién es, el perfil de al lado es el suyo y no el de antes (0.90.0)', async () => {
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+        let who = { id: 'cnt_web', name: 'Visitante de la web', relationship: null };
+        const facts = { lifecycle_stage: null, phone: null, city: null, orders_count: 0, revenue_total: '0', rfm_segment: null, points: 0, tier: null, wallet: '0' };
+        const answer = vi.mocked(api.get).getMockImplementation();
+        vi.mocked(api.get).mockImplementation((path: string, ...rest) => {
+            if (/cnv_1\/panel$/.test(path)) {
+                return Promise.resolve({ contact: { ...facts, ...who }, orders: [], cart: null, segments: [], last_product_viewed: null, origin: { ad: false, source: null, first_source: null }, lead: null, lead_offer: false, ai_memory: null });
+            }
+            if (/cnv_1\/highlights$/.test(path)) return Promise.resolve({ kind: 'services', items: [] });
+            if (/conversations\/cnv_1$/.test(path)) return Promise.resolve({ ...detail('cnv_1'), channel: 'web', contact: who });
+            return answer?.(path, ...rest) ?? Promise.resolve({});
+        });
+        const client = cache();
+        mount('/w/ws_1/bandeja/cnv_1', client);
+        const beside = await screen.findByRole('complementary', { name: 'Perfil de la persona' });
+        expect(await within(beside).findByText('Visitante de la web')).toBeInTheDocument();
+        const asked = (end: string) => vi.mocked(api.get).mock.calls.filter(([path]) => path.endsWith(end)).length;
+        const before = asked('cnv_1/highlights');
+
+        who = { id: 'cnt_ana', name: 'Ana Ruiz', relationship: null };
+        await client.invalidateQueries({ queryKey: inboxKeys.detail('ws_1', 'cnv_1') });
+        expect(await within(beside).findByText('Ana Ruiz')).toBeInTheDocument();
+        expect(within(beside).getByRole('link', { name: 'Ver perfil completo' })).toHaveAttribute('href', '/w/ws_1/contactos/cnt_ana');
+        // Los destacados también son de la persona; el chat no se vuelve a pedir por eso.
+        expect(asked('cnv_1/highlights')).toBeGreaterThan(before);
+        expect(asked('conversations/cnv_1')).toBe(2);
     });
 });
 

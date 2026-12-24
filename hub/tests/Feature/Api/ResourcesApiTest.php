@@ -7,6 +7,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Jobs\SendLeadConversion;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Support\NullLeadIntake;
@@ -176,4 +177,24 @@ it('con varios sitios, las métricas web van al sitio de esa página', function 
             ->and(ResolveApiContact::siteOf('https://otra.co/'))->toBeNull()
             ->and(ResolveApiContact::site(null)?->id)->toBe($this->site->id);
     });
+});
+
+it('la API dice y recibe por qué se perdió un lead, con la lista del negocio', function () {
+    [$token] = apiToken($this->ws, ['leads:read', 'leads:write']);
+    app(CurrentWorkspace::class)->run($this->ws, fn () => LostReasons::for($this->ws->id)->switched(true)->save($this->ws->id));
+    $id = $this->postJson('/api/v1/leads', ['email' => 'ana@ejemplo.com'], apiHeaders($token))->assertCreated()->json('data.id');
+    $this->getJson('/api/v1/leads/lost-reasons', apiHeaders($token))->assertOk()->assertJsonPath('on', true)->assertJsonPath('data.0', ['key' => 'price', 'label' => 'Es caro', 'active' => true]);
+
+    $this->patchJson('/api/v1/leads/'.$id, ['stage' => 'lost', 'lost_reason_key' => 'price', 'lost_reason' => 'Pidió 30% de descuento'], apiHeaders($token))->assertOk()
+        // Quien ya leía `lost_reason` sigue recibiendo el motivo.
+        ->assertJsonPath('data.lost_reason', 'Es caro · Pidió 30% de descuento')->assertJsonPath('data.lost_reason_key', 'price')
+        ->assertJsonPath('data.lost_reason_label', 'Es caro')->assertJsonPath('data.lost_reason_detail', 'Pidió 30% de descuento');
+    expect($this->getJson('/api/v1/leads?lost_reason_key=price', apiHeaders($token))->json('data'))->toHaveCount(1)
+        ->and($this->getJson('/api/v1/leads?lost_reason_key=too_far', apiHeaders($token))->json('data'))->toBe([]);
+
+    // Una integración que manda el nombre queda con el motivo de la lista; una clave que no existe no la frena.
+    $this->patchJson('/api/v1/leads/'.$id, ['stage' => 'contacted'], apiHeaders($token))->assertOk()->assertJsonPath('data.lost_reason_key', null);
+    $this->patchJson('/api/v1/leads/'.$id, ['stage' => 'lost', 'lost_reason' => 'estamos lejos'], apiHeaders($token))->assertOk()->assertJsonPath('data.lost_reason_key', 'too_far')->assertJsonPath('data.lost_reason', 'Estamos lejos');
+    $this->patchJson('/api/v1/leads/'.$id, ['stage' => 'contacted'], apiHeaders($token))->assertOk();
+    $this->patchJson('/api/v1/leads/'.$id, ['stage' => 'lost', 'lost_reason_key' => 'no_existe', 'lost_reason' => 'Raro'], apiHeaders($token))->assertOk()->assertJsonPath('data.lost_reason_key', null)->assertJsonPath('data.lost_reason', 'Raro');
 });

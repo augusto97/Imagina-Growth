@@ -157,9 +157,11 @@ export function quietDays(lead: { stage_changed_at: string | null; created_at: s
 export function columnActions(
     col: { kind: 'open' | 'won' | 'lost'; count: number; rules?: StageRules },
     can: { manageServices: boolean; manageMarketing: boolean; oneByOne: boolean },
-): ('configure' | 'oneByOne' | 'flow')[] {
-    const out: ('configure' | 'oneByOne' | 'flow')[] = [];
+): ('configure' | 'asks' | 'oneByOne' | 'flow')[] {
+    const out: ('configure' | 'asks' | 'oneByOne' | 'flow')[] = [];
     if (can.manageServices && col.kind === 'open' && col.rules?.editable !== false) out.push('configure');
+    // Los datos que pide (0.92.0): también al ganar; al perder se pregunta el motivo.
+    if (can.manageServices && col.kind !== 'lost') out.push('asks');
     if (can.oneByOne && col.kind === 'open' && col.count > 0) out.push('oneByOne');
     if (can.manageMarketing) out.push('flow');
     return out;

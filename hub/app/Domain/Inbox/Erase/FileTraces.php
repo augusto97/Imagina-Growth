@@ -142,7 +142,13 @@ final class FileTraces
             }
             self::save($turn, $changes);
         });
-        $this->strike(TeamQuestion::query()->where('conversation_id', $chat->id), $since, $words, ['question', 'context', 'options']);
+        // Lo que esperaba el permiso del equipo con ese dato tampoco se hace.
+        $this->rows(TeamQuestion::query()->where('conversation_id', $chat->id), $since, function (TeamQuestion $q) use ($words): void {
+            $proposal = $words->strikeIn($q->proposal);
+            // La respuesta de una petición la escribe la app con esos mismos datos; la de una pregunta es de quien la contestó.
+            self::save($q, self::struck($q, $words, ['question', 'context', 'options', ...($q->isApproval() ? ['answer'] : [])]) + ['proposal' => $proposal]
+                + ($q->isApproval() && $q->status === 'pending' && $proposal !== $q->proposal ? ['status' => 'canceled'] : []));
+        });
         // Un cambio que esperaba el «sí» del cliente con ese dato ya no se hace: habría que volver a pedírselo.
         $this->rows(AgentActionRun::query()->where('conversation_id', $chat->id), $since, function (AgentActionRun $run) use ($words): void {
             $input = $words->strikeIn($run->input);

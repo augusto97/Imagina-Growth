@@ -18,6 +18,7 @@ use Carbon\CarbonImmutable;
  *   `pedido`, `enlaces`… (los nombres de RenderContext::VARIABLES).
  * - `to`: destino explícito (correo o E.164) para avisos al equipo y el modo prueba;
  *   con `to` no se mira el consentimiento del contacto, pero sí la ventana legal.
+ * - `secret` (0.90.0): lo que va donde el contenido trae `SecretText::MASK` y no se guarda en `messages`; vale `secretSeconds`.
  */
 final class OutboundMessage
 {
@@ -41,6 +42,8 @@ final class OutboundMessage
         public readonly bool $isTest = false,
         public readonly ?CarbonImmutable $notBefore = null,
         public readonly bool $humanAgent = false, // Fase 5: respuesta escrita por una persona de la bandeja (HUMAN_AGENT de Messenger e Instagram)
+        public readonly ?string $secret = null,
+        public readonly int $secretSeconds = 600,
         public readonly ?CarbonImmutable $writtenAt = null, // 0.88.0: la hora del clic, si esperó unos segundos por si lo deshacían (`HeldSends`); con ella queda en el chat
         public readonly ?string $conversationId = null, // 0.96.0: el chat, si no lo dice `sourceId`. Una persona puede tener varios en una dirección de correo: uno por hilo
     ) {}

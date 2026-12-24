@@ -14,6 +14,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Services\Leads\Assistant\LeadReach;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadTask;
@@ -315,6 +316,27 @@ it('seguimiento con IA: texto dentro de la ventana, tarea en «Hoy» si no hay c
     expect($sent)->toHaveCount(2)->and(count($ai->requests))->toBe($calls)
         ->and($sent[1]['message']->templateId)->not->toBeNull()
         ->and($sent[1]['message']->context['seguimiento']['mensaje'])->toContain('medición');
+});
+
+it('si lo último que escribió fue en el chat de la web, el seguimiento sale por su WhatsApp (0.90.0)', function () {
+    $stub = PolicyDispatcherStub::install();
+    assistLead($this);
+    $wa = assistConversation($this, $this->contact, awaiting: false);
+    $web = ($this->in)(function () use ($wa) {
+        $wa->forceFill(['last_inbound_at' => now()->subHours(20), 'last_message_at' => now()->subHours(20), 'window_expires_at' => now()->addHours(4)])->save();
+        $account = ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'web', 'provider' => 'web', 'display_name' => 'Web', 'status' => 'active', 'external_id' => 'web-1']);
+
+        return Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel_account_id' => $account->id, 'status' => 'open',
+            'last_message_at' => now()->subHours(13), 'last_inbound_at' => now()->subHours(13)]);
+    });
+    // Ahí no se le puede escribir algo comercial, pero en su WhatsApp sí. Un vendedor que le contesta sí lo hace donde escribió.
+    expect(($this->in)(fn () => LeadReach::for($this->ws->id, $this->contact))['conversation']->id)->toBe($web->id);
+
+    $flow = assistFlow($this, [['id' => 'f', 'type' => 'lead_followup', 'config' => ['channels' => ['whatsapp', 'email'], 'step' => 1]]], [['from' => 'trigger', 'to' => 'f']]);
+    FakeAiGateway::install()->replyJson(['mensaje' => 'Hola Ana, ¿te sirve una visita de medición esta semana?']);
+    assistRun($this, $flow);
+    $sent = array_values($stub->sent);
+    expect($sent)->toHaveCount(1)->and($sent[0]['message']->channel->value)->toBe('whatsapp')->and($sent[0]['message']->channelAccountId)->toBe($wa->channel_account_id);
 });
 
 it('sin WhatsApp ni correo conectados, «Hoy» dice que falta conectar el canal y no que elija una plantilla (0.59.0)', function () {

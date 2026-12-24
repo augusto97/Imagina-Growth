@@ -20,12 +20,22 @@ final class ContactAccess
     /** @param Builder<Contact> $query */
     public static function scope(Builder $query): void
     {
-        if (Gate::allows('ws.viewAllContacts')) {
+        $id = auth()->id();
+        self::scopeFor($query, Gate::allows('ws.viewAllContacts'), $id !== null ? (string) $id : null);
+    }
+
+    /**
+     * La misma regla para quien no está en el panel (0.90.0: la persona que conectó Claude o ChatGPT).
+     *
+     * @param  Builder<Contact>  $query
+     */
+    public static function scopeFor(Builder $query, bool $seesAll, ?string $userId): void
+    {
+        if ($seesAll) {
             return;
         }
         // Rol agente (M01, M11): los contactos con una conversación de la bandeja asignada a la persona, los de un lead suyo
         // (0.78.0: veía el lead en el embudo, pero no podía abrir a la persona ni agendarle una cita)…
-        $userId = auth()->id();
         if ($userId === null) {
             $query->whereRaw('1 = 0');
 
@@ -34,10 +44,10 @@ final class ContactAccess
         // …y las que agregó a mano (K1: «Nueva persona», «Nueva cita», «Nuevo lead»).
         $query->where(fn (Builder $w) => $w->whereExists(fn ($q) => $q->selectRaw('1')->from('conversations')
             ->whereColumn('conversations.contact_id', 'contacts.id')
-            ->where('conversations.assignee_id', (string) $userId))
+            ->where('conversations.assignee_id', $userId))
             ->orWhereExists(fn ($q) => $q->selectRaw('1')->from('leads')
                 ->whereColumn('leads.workspace_id', 'contacts.workspace_id')->whereColumn('leads.contact_id', 'contacts.id')
-                ->where('leads.owner_id', (string) $userId))
+                ->where('leads.owner_id', $userId))
             ->orWhereRaw('JSON_VALUE(contacts.first_source, \'$.by\') = ?', ['usr_'.$userId]));
     }
 

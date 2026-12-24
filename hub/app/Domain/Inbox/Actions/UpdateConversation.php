@@ -231,7 +231,7 @@ final class UpdateConversation
         // Lo que la IA le preguntó al equipo (0.87.0): sin ella atendiendo no vuelve sola; al devolverle el chat, lo dice.
         $mode === 'auto' ? TeamQuestions::giveBack($c) : TeamQuestions::stop($c, 'canceled');
         if ($mode !== 'off' && $settings->enabled) {
-            $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
+            $last = Message::query()->where('conversation_id', $c->id)->asked()->orderByDesc('id')->first();
             if ($last !== null && ! RunConversationAgent::answered($c, $last)) {
                 RunConversationAgent::dispatch($c->workspace_id, $c->id, $last->id)->delay(max(0, (int) config('igr-ai.agent.debounce_seconds', 5)));
             }
@@ -437,6 +437,7 @@ final class UpdateConversation
             'manipulation' => __('el cliente intentó varias veces darle órdenes a la IA'),
             'no_team_answer' => __('nadie contestó a tiempo lo que la IA le preguntó al equipo'),
             'answer_not_sent' => __('la respuesta del equipo está lista y falta enviársela'),
+            'identity_answer' => __('ya comprobó quién es y falta contestarle'),
             'promise_pending' => __('la IA quedó de avisarle algo de su pedido'),
             default => __('necesita a una persona'),
         };

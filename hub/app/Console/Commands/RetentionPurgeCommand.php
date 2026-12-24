@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Email\Mailbox\ForgetMail;
 use App\Domain\Messaging\Push\ShopperPush;
+use App\Domain\Messaging\WebChat\Verify\CheckRecords;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,8 @@ use Throwable;
  * | lo que la IA le preguntó al equipo desde un chat (`ai_team_questions`, 0.87.0: la pregunta y lo que contestaron) | 180 |
  * | los pedidos de los que la IA quedó de avisar (`ai_order_checks`, 0.87.0) | 180 |
  * | qué filas anotó el agente en las hojas del negocio (`ai_agent_sheet_rows`, 0.90.0: el código y de quién es, sin lo que dice; con eso se vacían si la persona pide borrar sus datos), igual que los mensajes | 730 |
+ * | las comprobaciones de quién es la persona en el chat de la web que nadie terminó (`web_chat_checks`, 0.90.0: el código, en huella, ya venció) | 31 (`CheckRecords::UNFINISHED_DAYS`) |
+ * | las que sí terminó (cuándo y con qué correo o WhatsApp, tapado), igual que los mensajes | 730 |
  * | las conversaciones de «Entrenar» sin actividad (`ai_agent_trainings` y sus `ai_agent_training_messages`, 0.38.0; lo que se aplicó queda en lo que sabe) | 180 |
  * | `ai_conversation_scores` (la calificación de cada chat), igual que los mensajes | 730 |
  * | `send_deferral_days` (cuántos mensajes se aplazaron por día y motivo, 0.34.0; la pantalla mira dos semanas) | 180 |
@@ -59,6 +62,7 @@ use Throwable;
  * | `agency_alerts` (lo que se le cayó a los clientes de una agencia, 0.87.0), desde que terminó | 90 (`AgencyAlerts::KEEP_DAYS`) |
  * | `home_dismissals` (lo que cada persona quitó de «Para hoy» o de una sección), después de vencer | 7 |
  * | `home_brief_states` (qué puntos de «Para hoy» vio cada persona y de cuáles se le avisó, 0.89.0) y `home_brief_fixes` (el arreglo que se preparó y qué quedó hecho), desde la última vez que se tocaron | 180 (`igr.retention.home_brief`) |
+ * | `help_feedback` (lo que buscaron y no encontraron en la página de ayuda y si cada respuesta sirvió, 0.91.0; sumado por día y sin nada de la persona) | 180 |
  * | `flow_watch_hits` (con qué espera entró cada chat o cita a una automatización «Cuando algo no pasa», 0.93.0), desde que entró. Nunca menos de los 30 días que esas reglas miran hacia atrás, o lo viejo volvería a entrar | 90 (`igr.retention.flow_watch_hits`) |
  * | los correos que no fueron un chat (`inbound_emails` en «Otros correos», 0.96.0: quién, el asunto y el correo entero); los que sí, con su mensaje | 30 (`InboundEmail::KEEP_DAYS`) |
  * | lo que dicen los casos cerrados (`support_cases`, 0.91.0: textos, historia, archivos y de quién era; el número, el tipo y las fechas quedan), igual que los mensajes y nunca menos de un año | 730 |
@@ -125,6 +129,11 @@ final class RetentionPurgeCommand extends Command
             'ai_order_checks' => $this->purge(DB::table('ai_order_checks')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             // Las filas que anotó el agente (0.90.0): sin su código no se podrían vaciar si la persona pide borrar sus datos.
             'ai_agent_sheet_rows' => $this->purge(DB::table('ai_agent_sheet_rows')->where('created_at', '<', $now->copy()->subDays($days('messages', 730)))),
+            // Comprobar quién es (0.90.0): los códigos viejos. Las que sí lo comprobaron dicen de quién es ese chat: duran lo que sus mensajes.
+            'web_chat_checks' => $this->purge(DB::table('web_chat_checks')->whereNull('verified_at')
+                ->where('created_at', '<', $now->copy()->subDays($days('web_chat_checks', CheckRecords::UNFINISHED_DAYS)))),
+            'web_chat_checks_verified' => $this->purge(DB::table('web_chat_checks')->whereNotNull('verified_at')
+                ->where('created_at', '<', $now->copy()->subDays($days('messages', 730)))),
             // «Entrenar» (0.38.0): las conversaciones sin actividad, primero sus mensajes; lo que se aplicó ya está en lo que sabe.
             'ai_agent_training_messages' => $this->purge(DB::table('ai_agent_training_messages')->whereIn('training_id', DB::table('ai_agent_trainings')
                 ->select('id')->where('updated_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))))),
@@ -158,6 +167,8 @@ final class RetentionPurgeCommand extends Command
             'flow_watch_hits' => $this->trim(DB::table('flow_watch_hits')->where('entered_at', '<', $now->copy()->subDays(max(2 * WatchList::LOOK_BACK_DAYS, $days('flow_watch_hits', 90))))),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
+            // La página de ayuda (0.91.0): la lista mira dos meses y el orden de las respuestas, tres.
+            'help_feedback' => $this->purge(DB::table('help_feedback')->where('day', '<', $now->copy()->subDays($days('help_feedback', 180))->toDateString())),
             // Los correos que no fueron un chat (0.96.0), con el correo entero.
             'inbound_emails' => rescue(fn (): int => ForgetMail::expired($now->toImmutable(), ArchiveOldMessages::retentionDays(), (bool) $this->option('dry-run'))),
             // Casos (0.91.0): la fila se queda, o su número se podría repetir.

@@ -25,7 +25,8 @@ export interface BasisItem {
     /** Ya no existe. */
     gone?: boolean;
     count?: number;
-    state?: 'ok' | 'confirm' | 'failed' | 'missing';
+    /** `team` (0.90.0): no lo hizo, le pidió permiso al equipo. */
+    state?: 'ok' | 'confirm' | 'team' | 'failed' | 'missing';
 }
 
 export interface ReplyBasis {
@@ -57,7 +58,12 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
         case 'slots':
             return named ? (state === 'missing' ? 'slotsMissing' : 'slots') : null;
         case 'system':
-            return named ? (state === 'confirm' ? 'systemConfirm' : other) : null;
+            return named ? (state === 'team' ? 'systemTeam' : state === 'confirm' ? 'systemConfirm' : other) : null;
+        case 'identity':
+            return state === 'missing' ? 'identityMissing' : 'identity';
+        // Lo que ya sabía hacer, con su permiso (0.90.0): un cupón, un cobro, cancelar o mover una cita.
+        case 'own':
+            return named ? (state === 'team' ? 'ownTeam' : state === 'confirm' ? 'ownConfirm' : 'own') : null;
         case 'reviews':
             return state === 'failed' ? 'reviewsFailed' : state === 'missing' ? 'reviewsMissing' : named ? 'reviews' : 'reviewsAll';
         case 'balance':
@@ -75,6 +81,7 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
         case 'file':
         case 'asked_team':
         case 'team_answer':
+        case 'team_decision':
         case 'later':
         case 'procedure':
         case 'team':
@@ -101,7 +108,7 @@ export function basisLink(item: BasisItem, workspace: string): string | null {
     if (item.gone) return null;
     if (item.kind === 'source') return item.id !== undefined ? libraryLink(workspace, item.id) : null;
     if (item.kind === 'procedure') return item.id !== undefined ? proceduresLink(workspace) : null;
-    if (item.kind === 'system') return actionsLink(workspace);
+    if (item.kind === 'system' || item.kind === 'own') return actionsLink(workspace);
     if (item.kind === 'charge') return chargesLink(workspace);
     return null;
 }

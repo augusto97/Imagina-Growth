@@ -589,6 +589,7 @@
             "states": {
                 "chat_home": "Inicio",
                 "chat_conversation": "Conversación",
+                "chat_check": "Comprobar quién es",
                 "chat_person": "Con tu equipo",
                 "chat_rating": "Al terminar",
                 "chat_closed": "Solo la burbuja"

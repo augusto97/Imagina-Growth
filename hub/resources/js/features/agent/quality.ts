@@ -21,7 +21,8 @@ export interface AgentVersionRow {
     number: number;
     published_at: string;
     published_by: string | null;
-    source: 'publish' | 'restore' | 'undo';
+    /** `switch` (0.90.0): alguien prendió o apagó el cupón o los cobros desde Acciones; vale en el momento, sin publicar. */
+    source: 'publish' | 'restore' | 'undo' | 'switch';
     restored_from: number | null;
     changes: VersionChange[];
     can_undo: boolean;
@@ -117,7 +118,7 @@ export interface TestResult {
     target: 'draft' | 'published';
     status: TestStatus;
     error: string | null;
-    transcript: { role: 'user' | 'assistant'; content: string; status?: string; /** Lo que le preguntaría al equipo (0.87.0). */ asks?: string[] }[];
+    transcript: { role: 'user' | 'assistant'; content: string; status?: string; /** Lo que le preguntaría al equipo (0.87.0). */ asks?: string[]; /** Lo que le pediría permiso para hacer (0.90.0). */ wants?: string[] }[];
     verdicts: { kind: CriterionKind; text: string; pass: boolean; reason: string }[];
     checks: { check: 'handoff' | 'procedure' | 'tool' | 'numbers'; expected: unknown; actual: unknown; pass: boolean }[];
     summary: { handoff?: boolean; procedures?: string[]; tools?: string[]; turns?: number };

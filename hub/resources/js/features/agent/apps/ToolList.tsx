@@ -7,6 +7,7 @@ import { BoxFold } from '@/components/ui/fold';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 import { Marked } from '../ChangeRow';
+import { ActionPermission } from '../permissions/ActionPermission';
 import { wordDiff } from '../wordDiff';
 import { type AgentAppDetail, againPayload, type AppTool, currentTool, type ToolChangeRow, toolGroups, type ToolPayload, TOOLS_SHOWN } from './apps';
 
@@ -133,28 +134,29 @@ function OnRow({ tool, appOn, onEdit }: { tool: AppTool; appOn: boolean; onEdit:
     const action = tool.action;
     if (action === null) return null;
     return (
-        <li className={ROW}>
-            <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:text-body igr:font-medium igr:break-words">{action.name}</p>
-                <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">
-                    <span className="igr:font-medium igr:text-foreground">{t('agent.actions.whenShort')}</span> {action.when}
-                </p>
-                <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
-                    {[t(`agentApps.tool.${action.kind}`), t(`agentApps.tool.${action.permission}`), t('agentApps.tool.uses', { count: action.uses_30d })].join(' · ')}
-                </p>
-                {/* Con la app caída ya lo dice su aviso, arriba. */}
-                {action.down !== null && appOn ? (
-                    <p className="igr:mt-1.5 igr:flex igr:gap-2 igr:text-support">
-                        <span className="igr:mt-1.5">
-                            <StatusDot tone="warning" />
-                        </span>
-                        <span className="igr:min-w-0">{action.down.check}</span>
+        <li className="igr:space-y-3 igr:p-3.5">
+            <div className="igr:flex igr:items-start igr:gap-3">
+                <div className="igr:min-w-0 igr:flex-1">
+                    <p className="igr:text-body igr:font-medium igr:break-words">{action.name}</p>
+                    <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">
+                        <span className="igr:font-medium igr:text-foreground">{t('agent.actions.whenShort')}</span> {action.when}
                     </p>
-                ) : null}
+                    <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{[t(`agentApps.tool.${action.kind}`), t('agentApps.tool.uses', { count: action.uses_30d })].join(' · ')}</p>
+                    {/* Con la app caída ya lo dice su aviso, arriba. */}
+                    {action.down !== null && appOn ? (
+                        <p className="igr:mt-1.5 igr:flex igr:gap-2 igr:text-support">
+                            <span className="igr:mt-1.5">
+                                <StatusDot tone="warning" />
+                            </span>
+                            <span className="igr:min-w-0">{action.down.check}</span>
+                        </p>
+                    ) : null}
+                </div>
+                <Button type="button" size="sm" variant="outline" data-tool={tool.name} onClick={onEdit} aria-label={t('agentApps.tool.editNamed', { name: action.name })}>
+                    {t('agentApps.tool.edit')}
+                </Button>
             </div>
-            <Button type="button" size="sm" variant="outline" data-tool={tool.name} onClick={onEdit} aria-label={t('agentApps.tool.editNamed', { name: action.name })}>
-                {t('agentApps.tool.edit')}
-            </Button>
+            <ActionPermission a={{ id: action.id, name: action.name, kind: action.kind, mode: action.permission }} canManage />
         </li>
     );
 }

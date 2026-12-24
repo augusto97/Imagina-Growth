@@ -58,7 +58,7 @@ export function FirstMessage({ text }: { text: string | null | undefined }) {
  * Lo que se puede hacer en este chat, recién pedido: mientras llega, el esqueleto; si la acción no se puede (se abrió con el
  * atajo antes de saberlo, o alguien se adelantó), el porqué en vez del formulario.
  */
-export function StartGate({ c, kind, children }: { c: ConversationDetail; kind: ChatTaskKind; children: (data: ChatActions, name: string) => React.ReactNode }) {
+export function StartGate({ c, kind, children }: { c: ConversationDetail; kind: ChatTaskKind | 'identity'; children: (data: ChatActions, name: string) => React.ReactNode }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const query = useChatActions(workspace.id, c.id, true);

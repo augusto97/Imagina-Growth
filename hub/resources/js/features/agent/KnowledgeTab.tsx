@@ -1,4 +1,4 @@
-import { Ban, ChevronDown, ExternalLink, Eye, FileText, Globe, HelpCircle, ImageIcon, type LucideIcon, NotebookPen, Pencil, Plus, RefreshCw, Send, Trash2, Upload } from 'lucide-react';
+import { Ban, ChevronDown, ExternalLink, Eye, EyeOff, FileText, Globe, HelpCircle, ImageIcon, LifeBuoy, type LucideIcon, NotebookPen, Pencil, Plus, RefreshCw, Send, Trash2, Upload } from 'lucide-react';
 import { type SyntheticEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -25,6 +25,11 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { useChooseHelp, useHelpItem } from '@/features/help-page/api';
+import { HelpBadge, PolicyLine } from '@/features/help-page/HelpBadge';
+import { findingsOf, HelpFields } from '@/features/help-page/HelpFields';
+import { changeOf, choiceOf } from '@/features/help-page/logic';
+import type { HelpFinding } from '@/features/help-page/types';
 import { AllowVisits } from '@/features/sites/AllowVisits';
 import { blockedByError } from '@/lib/staleQuery';
 import {
@@ -35,6 +40,7 @@ import {
     type KnowledgeProfile,
     type KnowledgeResponse,
     type KnowledgeSource,
+    policyHelp,
     PROFILE_PARTS,
     type ProfileForm,
     profileForm,
@@ -66,7 +72,8 @@ const GROWS = 'igr:max-h-96 igr:scroll-mb-32 igr:[field-sizing:content]';
 /**
  * «Lo que sabe» el agente (0.5.0, M11): la ficha del negocio (siempre en sus instrucciones, con el medidor de
  * palabras), la biblioteca que busca solo cuando hace falta y las preguntas que no supo responder. Un PDF o una foto de la
- * biblioteca se puede marcar para que le llegue a un cliente (0.87.0, `SendingFields`).
+ * biblioteca se puede marcar para que le llegue a un cliente (0.87.0, `SendingFields`), y una pregunta o un texto, para que salga en la
+ * página de ayuda del negocio (0.91.0, `HelpFields`).
  */
 export function KnowledgeTab({ store, raised = false }: { store: boolean; raised?: boolean }) {
     const { workspace } = useWorkspace();
@@ -108,6 +115,7 @@ function ProfileCard({ data, store, raised }: { data: KnowledgeResponse; store: 
     const words = profileWords(sections);
     const meter = profileMeter(words, max);
     const variant = store ? 'store' : 'services';
+    const onPage = FORM_ORDER.some((key) => policyHelp(data, key) !== undefined);
 
     const submit = (overwrite = false) => {
         setError(null);
@@ -184,20 +192,22 @@ function ProfileCard({ data, store, raised }: { data: KnowledgeResponse; store: 
                     </div>
                     <div className="igr:grid igr:gap-4 igr:md:grid-cols-2">
                         {FORM_ORDER.map((key) => (
-                            // Dos renglones de la rejilla por campo: si un nombre ocupa dos líneas, las cajas vecinas siguen parejas.
-                            <div key={key} className={cn('igr:md:row-span-2 igr:md:grid igr:md:grid-rows-subgrid igr:md:gap-y-1.5', WIDE.includes(key) && 'igr:md:col-span-2')}>
+                            // Los renglones de la rejilla por campo: si un nombre ocupa dos líneas, las cajas vecinas siguen parejas. El tercero, solo si hay algo en la página de ayuda.
+                            <div key={key} className={cn('igr:md:grid igr:md:grid-rows-subgrid igr:md:gap-y-1.5', onPage ? 'igr:md:row-span-3' : 'igr:md:row-span-2', WIDE.includes(key) && 'igr:md:col-span-2')}>
                                 <Label htmlFor={`kb-${key}`} className="igr:md:self-end">
                                     {t(`agent.knowledge.profile.labels.${variant}.${key}`)}
                                 </Label>
                                 <Textarea
                                     id={`kb-${key}`}
-                                    className={cn('igr:mt-1.5 igr:md:mt-0', GROWS, (key === 'offer' || key === 'faq') && 'igr:min-h-28')}
+                                    className={cn('igr:mt-1.5 igr:scroll-mt-12 igr:md:mt-0', GROWS, (key === 'offer' || key === 'faq') && 'igr:min-h-28')}
                                     rows={key === 'offer' || key === 'faq' ? 4 : 2}
                                     disabled={!data.can_manage}
+                                    aria-describedby={policyHelp(data, key) ? `kb-${key}-help` : undefined}
                                     placeholder={t(`agent.knowledge.profile.placeholders.${variant}.${key}`)}
                                     value={sections[key]}
                                     onChange={(e) => draft.change((f) => ({ ...f, profile: { ...f.profile, [key]: e.target.value } }))}
                                 />
+                                <PolicyLine id={`kb-${key}-help`} help={policyHelp(data, key)} changed={sections[key] !== server.profile[key]} />
                             </div>
                         ))}
                     </div>
@@ -227,8 +237,9 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
     const resync = useResyncSource(workspace.id);
     const remove = useDeleteSource(workspace.id);
     const save = useSaveSource(workspace.id);
-    // `send`: se abrió para dejar que el agente lo mande (0.87.0).
-    const [editing, setEditing] = useState<{ kind: SourceKind; source?: KnowledgeSource; send?: boolean } | null>(null);
+    const showing = useChooseHelp(workspace.id);
+    // `send`: se abrió para dejar que el agente lo mande (0.87.0); `help`: para mostrarla en la página de ayuda (0.91.0).
+    const [editing, setEditing] = useState<{ kind: SourceKind; source?: KnowledgeSource; send?: boolean; help?: boolean } | null>(null);
     // `?fuente=kns_…` abre lo que leyó de una fuente: es el enlace de «En qué se basó» y de los avisos (0.87.0).
     const [params, setParams] = useSearchParams();
     const viewing = params.get('fuente');
@@ -252,6 +263,10 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
             { id, input: { kind: 'file', sendable: false } },
             { onSuccess: () => toast.success(t('agent.knowledge.sending.stopped')), onError: (err) => toast.error(errorMessage(err, t)) },
         );
+    const hideHelp = (id: string) =>
+        showing.mutate([{ id, show: false }], {
+            onSuccess: () => toast.undo(t('helpPage.library.hidden'), t('common.undo'), () => showing.mutate([{ id, show: true }])),
+        });
 
     return (
         <Card className="igr:min-w-0 igr:overflow-hidden">
@@ -311,6 +326,8 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                                 onEdit={() => setEditing({ kind: s.kind, source: s })}
                                 onSend={() => setEditing({ kind: s.kind, source: s, send: true })}
                                 onStopSending={() => stopSending(s.id)}
+                                onHelp={() => setEditing({ kind: s.kind, source: s, help: true })}
+                                onHideHelp={() => hideHelp(s.id)}
                                 onResync={() => resync.mutate(s.id, { onError: (err) => toast.error(errorMessage(err, t)) })}
                                 onDelete={() => setDeleting(s)}
                             />
@@ -326,7 +343,7 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                     </p>
                 </>
             )}
-            {editing ? <SourceDialog kind={editing.kind} source={editing.source} send={editing.send} limits={data.limits} onClose={() => setEditing(null)} /> : null}
+            {editing ? <SourceDialog kind={editing.kind} source={editing.source} send={editing.send} help={editing.help} limits={data.limits} onClose={() => setEditing(null)} /> : null}
             <SourceDetailDialog id={viewing} onClose={() => setViewing(null)} />
             {importing ? <ImportWebDialog siteUrl={data.site_url} max={data.limits.web_import_pages} onClose={() => setImporting(false)} /> : null}
             <ConfirmDialog
@@ -334,7 +351,12 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                 onOpenChange={(open) => (open ? null : setDeleting(null))}
                 tone="danger"
                 title={t('agent.knowledge.library.deleteTitle', { title: deleting?.title ?? '' })}
-                description={t(deleting?.sendable ? 'agent.knowledge.sending.deleteBody' : 'agent.knowledge.library.deleteBody')}
+                description={[
+                    t(deleting?.sendable ? 'agent.knowledge.sending.deleteBody' : 'agent.knowledge.library.deleteBody'),
+                    deleting?.help && deleting.help.state !== 'off' ? t('helpPage.library.deleteAlso') : null,
+                ]
+                    .filter(Boolean)
+                    .join(' ')}
                 confirmLabel={t('agent.knowledge.library.delete')}
                 loading={remove.isPending}
                 onConfirm={() =>
@@ -360,6 +382,8 @@ function SourceRow({
     onEdit,
     onSend,
     onStopSending,
+    onHelp,
+    onHideHelp,
     onResync,
     onDelete,
 }: {
@@ -370,6 +394,8 @@ function SourceRow({
     onEdit: () => void;
     onSend: () => void;
     onStopSending: () => void;
+    onHelp: () => void;
+    onHideHelp: () => void;
     onResync: () => void;
     onDelete: () => void;
 }) {
@@ -390,6 +416,7 @@ function SourceRow({
                 <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
                     <span>{[t(`agent.knowledge.kinds.${s.photo ? 'photo' : s.kind}`), read].filter(Boolean).join(' · ')}</span>
                     {s.sendable ? <SentBadge /> : null}
+                    <HelpBadge help={s.help} />
                     {s.status !== 'ready' ? <Badge variant={s.status === 'failed' ? 'destructive' : 'info'}>{t(`agent.knowledge.status.${s.status}`)}</Badge> : null}
                 </p>
                 {detail && detail !== s.title ? (
@@ -428,6 +455,14 @@ function SourceRow({
                         </a>
                     </DropdownMenuItem>
                 ) : null}
+                {s.help?.url ? (
+                    <DropdownMenuItem asChild>
+                        <a href={s.help.url} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink aria-hidden />
+                            {t('helpPage.library.see')}
+                        </a>
+                    </DropdownMenuItem>
+                ) : null}
                 {canManage ? (
                     <>
                         <DropdownMenuItem onSelect={onEdit}>
@@ -443,6 +478,17 @@ function SourceRow({
                             <DropdownMenuItem onSelect={onSend}>
                                 <Send aria-hidden />
                                 {t('agent.knowledge.sending.turnOn')}
+                            </DropdownMenuItem>
+                        ) : null}
+                        {s.help?.state === 'off' ? (
+                            <DropdownMenuItem onSelect={onHelp}>
+                                <LifeBuoy aria-hidden />
+                                {t('helpPage.library.show')}
+                            </DropdownMenuItem>
+                        ) : s.help ? (
+                            <DropdownMenuItem onSelect={onHideHelp}>
+                                <EyeOff aria-hidden />
+                                {t('helpPage.library.hide')}
                             </DropdownMenuItem>
                         ) : null}
                         {s.can_resync ? (
@@ -463,7 +509,22 @@ function SourceRow({
     );
 }
 
-function SourceDialog({ kind, source, send: forSending = false, limits, onClose }: { kind: SourceKind; source?: KnowledgeSource; send?: boolean; limits: KnowledgeResponse['limits']; onClose: () => void }) {
+/** Agregar o editar una fuente. La página de ayuda abre esta misma ventana: una respuesta se corrige en un solo lugar (0.91.0). */
+export function SourceDialog({
+    kind,
+    source,
+    send: forSending = false,
+    help: forHelp = false,
+    limits,
+    onClose,
+}: {
+    kind: SourceKind;
+    source?: KnowledgeSource;
+    send?: boolean;
+    help?: boolean;
+    limits: KnowledgeResponse['limits'];
+    onClose: () => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveSource(workspace.id);
@@ -479,6 +540,12 @@ function SourceDialog({ kind, source, send: forSending = false, limits, onClose 
     const photo = kind === 'file' && (file ? isPhotoFile(file.name) : source?.photo === true);
     const canSend = file ? canBeSent(file.name) : source ? source.can_send === true : true;
     const detail = useSourceDetail(workspace.id, source && kind === 'text' ? source.id : null);
+    // La página de ayuda (0.91.0): si se muestra, en qué tema, y lo que parece interno y hay que leer antes.
+    const publishable = kind === 'faq' || kind === 'text';
+    const [help, setHelp] = useState(() => choiceOf(source?.help, forHelp));
+    const [found, setFound] = useState<HelpFinding[] | null>(null);
+    const held = useHelpItem(workspace.id, source?.help?.state === 'held' ? source.id : null);
+    const findings = found ?? held.data?.findings ?? [];
     // El texto largo no viene en la lista: se completa con el detalle al editar.
     const [loadedBody, setLoadedBody] = useState(false);
     if (!loadedBody && detail.data?.source.body != null && body === '') {
@@ -497,18 +564,19 @@ function SourceDialog({ kind, source, send: forSending = false, limits, onClose 
             }
         }
         // Una pregunta frecuente o un texto se revisan antes de guardar: ¿chocan o repiten algo que ya sabe? (0.14.0)
-        if (kind === 'faq' || kind === 'text') {
+        if (publishable) {
             conflicts.guard({ text: body, question: kind === 'faq' ? question : title, ref: source?.id ?? null }, (replaces) => send(replaces));
             return;
         }
         send([]);
     };
     const send = (replaces: string[]) => {
+        const shown = changeOf(help, source?.help, findings);
         const base =
             kind === 'faq'
-                ? { kind, question, body }
+                ? { kind, question, body, help: shown }
                 : kind === 'text'
-                  ? { kind, title, body }
+                  ? { kind, title, body, help: shown }
                   : kind === 'web'
                     ? { kind, title, url }
                     : { kind, title, file, ...(photo ? { body } : {}), sendable: sending.on && canSend, send_when: sending.when, send_name: sending.name };
@@ -516,12 +584,20 @@ function SourceDialog({ kind, source, send: forSending = false, limits, onClose 
         save.mutate(
             { id: source?.id, input },
             {
-                onSuccess: () => {
+                onSuccess: (r) => {
                     toast.success(t(rereads ? 'agent.knowledge.dialog.saved' : sending.on && canSend ? 'agent.knowledge.sending.ready' : source.sendable ? 'agent.knowledge.sending.stopped' : 'settings.saved'));
+                    // Reemplazó a una que se mostraba en la página de ayuda: queda en su lugar.
+                    const place = r.source.help?.state ?? 'off';
+                    if (!help.show && place !== 'off') toast.info(t(place === 'held' ? 'helpPage.library.tookPlaceHeld' : 'helpPage.library.tookPlace'));
                     onClose();
                 },
                 onError: (err) => {
                     if (isApiError(err, 'validation')) setErrors(err.fieldErrors);
+                    const internal = findingsOf(err);
+                    if (internal.length > 0) {
+                        setFound(internal);
+                        setHelp((now) => ({ ...now, read: false }));
+                    }
                     toast.error(errorMessage(err, t));
                 },
             },
@@ -599,6 +675,7 @@ function SourceDialog({ kind, source, send: forSending = false, limits, onClose 
                             errors={errors}
                         />
                     ) : null}
+                    {publishable ? <HelpFields value={help} onChange={setHelp} help={source?.help} findings={findings} refused={found !== null} /> : null}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t('agent.knowledge.dialog.cancel')}

@@ -18,13 +18,22 @@
         "null"
       ],
       "maxLength": 120
+    },
+    "reason_key": {
+      "description": "La clave del motivo en la lista del negocio (0.92.0).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 40
     }
   },
   "additionalProperties": false,
   "examples": [
     {
       "lead_id": "ld_01JE",
-      "reason": "Precio"
+      "reason": "Es caro · Pidió 30% de descuento",
+      "reason_key": "price"
     }
   ],
   "x-invalid-examples": [

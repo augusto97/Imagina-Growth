@@ -11,9 +11,10 @@ use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Deja conectado a Claude (u otro cliente MCP con OAuth) en el negocio que eligió la persona (0.34.0, A14). La conexión
+ * Deja conectado a Claude, a ChatGPT (u otro cliente MCP con OAuth) en el negocio que eligió la persona (0.34.0, A14). La conexión
  * es un `ApiClient` de tipo `mcp` atado a la persona y al cliente OAuth: hay una sola por persona y cliente, así que
- * aprobar otro negocio desconecta el anterior y sus tokens.
+ * aprobar otro negocio desconecta el anterior y sus tokens. Aprobar otra vez el mismo le pone los permisos de hoy (0.90.0: queda en la
+ * actividad si cambian).
  */
 final class ConnectMcpOAuth
 {
@@ -25,7 +26,11 @@ final class ConnectMcpOAuth
         $previous = ApiClient::withoutWorkspaceScope()->where('oauth_client_id', $oauthClientId)->where('user_id', $user->id)->whereNull('revoked_at')->get();
         foreach ($previous as $old) {
             if ($old->workspace_id === $workspace->id) {
+                $before = array_values((array) $old->scopes);
                 $old->forceFill(['scopes' => $scopes, 'name' => mb_substr($name, 0, 120)])->save();
+                if (array_diff($scopes, $before) !== [] || array_diff($before, $scopes) !== []) {
+                    $this->audit->handle('mcp.oauth_connected', $old, ['name' => $old->name, 'before' => $before, 'scopes' => $scopes], $workspace->id);
+                }
 
                 return $old;
             }

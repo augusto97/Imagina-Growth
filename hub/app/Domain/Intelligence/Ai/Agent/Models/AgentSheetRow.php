@@ -27,7 +27,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read SheetLink|null $sheetLink
  */
-final class AgentSheetRow extends Model
+class AgentSheetRow extends Model
 {
     use BelongsToWorkspace;
 

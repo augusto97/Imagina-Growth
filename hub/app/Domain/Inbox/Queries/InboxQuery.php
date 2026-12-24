@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Queries;
 
 use App\Analytics\Ch;
 use App\Domain\Capture\Support\TeamOptIn;
+use App\Domain\Cases\Queries\CaseList;
 use App\Domain\Commerce\Http\OrderActionController;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Models\Order;
@@ -76,6 +77,7 @@ use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\ProviderMessages;
+use App\Domain\Messaging\WebChat\Verify\CheckForTeam;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Messaging\WebChat\WebChatRich;
 use App\Domain\Privacy\Actions\ExportContactData;
@@ -458,6 +460,10 @@ final class InboxQuery
             // La acción que corre en el chat y la hora apartada de la persona (0.79.0).
             'task' => ($task = $c->ai_hold === 'task' ? ChatTasks::live($c->id) : null) !== null ? ChatTasks::present($task) : null,
             'hold' => ChatHold::for($c, $contact),
+            // En qué va «Comprobar quién es» (0.90.0): «Comprobó su correo a las 10:42», o que falta que termine.
+            'identity' => $account?->channel === Channel::Web ? CheckForTeam::of($c) : null,
+            // Los casos de esta persona que siguen abiertos (0.91.0), o el que se acaba de responder si volvió a escribir. A quien solo nombraron, nada.
+            'cases' => $guest || $contact === null ? [] : app(CaseList::class)->ofChat($this->workspaceOf($c), $c, $me, Gate::allows('ws.viewAllContacts')),
             // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció; desde la 0.88.0, si la puede ver
             // (`ScoreSight`), y el comentario que le dejaron a quien lo abre. A quien solo nombraron, ninguna de las dos.
             'quality' => $guest ? null : ScoreCards::ofChat($c, ScoreSight::current()),
@@ -831,7 +837,7 @@ final class InboxQuery
      */
     private function suggestion(Conversation $c): ?array
     {
-        $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $c->id)->asked()->orderByDesc('id')->first();
         if ($last === null || RunConversationAgent::answered($c, $last)) {
             return null;
         }
@@ -850,8 +856,8 @@ final class InboxQuery
             'files' => SendTurnFiles::shown($turn),
             // El revisor en modo sugerencia (0.22.0): el tema delicado que la habría retenido, para marcarla.
             'approval_topic' => $turn->approval_topic,
-            // Lo que no sabe y le preguntaría al equipo si respondiera sola (0.87.0).
-            'asks' => TeamQuestionCards::wouldAsk($turn->validation)];
+            // Lo que no sabe y le preguntaría al equipo si respondiera sola (0.87.0), y lo que le pediría permiso para hacer (0.90.0).
+            'asks' => TeamQuestionCards::wouldAsk($turn->validation), 'wants' => TeamQuestionCards::wouldAsk($turn->validation, 'approval')];
     }
 
     /** @return list<array<string, mixed>> las tarjetas «La IA te pregunta» del chat (0.87.0, `TeamQuestionCards`) */
@@ -860,7 +866,7 @@ final class InboxQuery
         $rows = TeamQuestionCards::open($c->id);
         $names = $this->userNames(array_values(array_unique(array_filter(array_map(fn (TeamQuestion $q) => $q->answered_by, $rows)))));
 
-        return array_map(fn (TeamQuestion $q) => TeamQuestionCards::card($q, $names), $rows);
+        return array_map(fn (TeamQuestion $q) => TeamQuestionCards::card($q, $names, $c), $rows);
     }
 
     /**
@@ -882,7 +888,7 @@ final class InboxQuery
             return [];
         }
         $turns = AgentTurn::query()->whereIn('id', array_values($turnIds))->where('approval_status', 'pending')->get()->keyBy('id');
-        $newest = Message::query()->whereIn('conversation_id', array_keys($turnIds))->where('direction', 'in')
+        $newest = Message::query()->whereIn('conversation_id', array_keys($turnIds))->asked()
             ->groupBy('conversation_id')->selectRaw('conversation_id, max(id) as last_id')->pluck('last_id', 'conversation_id')->all();
         $out = [];
         foreach ($turnIds as $conversationId => $turnId) {
@@ -959,13 +965,20 @@ final class InboxQuery
         // Bloquear (0.80.0): `blocked {scope}` y `unblocked`.
         // Lo que la IA le preguntó al equipo (0.87.0): `team_question`, `team_answered` y `team_question_expired`, con el id de la
         // pregunta; el texto se lee de `ai_team_questions`, donde va cifrado. `order_check {number, waiting_for}`: quedó de avisar de un pedido.
+        // Lo que pidió permiso para hacer (0.90.0) usa los mismos, con `kind = approval`, y `team_question_withdrawn` si el cliente ya no lo quiso.
+        // Lo que hizo la IA con las acciones del negocio (en la historia desde la 0.90.0): `action {name, status, kind, error?}`, si le pidió confirmar
+        // algo al cliente, lo hizo o falló. Lo que solo consultó está al pie de su mensaje («En qué se basó»); lo que autorizó una persona ya lo dice
+        // `team_answered`; y `rejected` es un dato que le faltaba y pidió. `review_requested {topic, title?}`: una respuesta que esperó aprobación.
         // Otro asistente en el número (0.87.0): `other_assistant {state, role?}`, con `taken`, `returned` o `passed`.
+        // Comprobar quién es en el chat de la web (0.90.0): `identity_check {state, channel?, to?, reason?}`; `to`, tapado.
         // Cómo terminó (0.88.0): va en `status` al cerrar; `outcome` es alguien corrigiéndolo en un chat ya cerrado.
         // Un archivo que se borró (0.88.0): `file_erased {message, what, reason}`. No es una línea: quita el archivo de los mensajes
         // de más arriba que ya estaban en la pantalla.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'order_check', 'outcome', EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
-                ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'team_question_withdrawn', 'review_requested', 'order_check', 'outcome', 'identity_check', EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+                ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai'))
+                ->orWhere(fn ($q) => $q->where('kind', 'action')->whereIn('actor', ['ai', 'contact'])->where('data->status', '!=', 'rejected')
+                    ->where(fn ($q) => $q->where('data->kind', '!=', 'read')->orWhere('data->status', '!=', 'succeeded'))))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
             ->orderByDesc('id')->limit(self::WINDOW_CAP)->get()->reverse()->values();
@@ -981,8 +994,9 @@ final class InboxQuery
         }
         $names = $this->userNames(array_values(array_unique($people)));
         $questions = TeamQuestionCards::texts($rows->map(fn (ConversationEvent $e) => $e->data['question'] ?? null)->all());
+        $proven = self::identityNames($c, $rows);
 
-        return array_values($rows->map(function (ConversationEvent $e) use ($names, $questions, $c): array {
+        return array_values($rows->map(function (ConversationEvent $e) use ($names, $questions, $proven, $c): array {
             $data = (array) ($e->data ?? []);
             $asked = is_string($data['question'] ?? null) ? ($questions[$data['question']] ?? null) : null;
             $user = PrefixedId::decode(User::ID_PREFIX, (string) ($data['user'] ?? ''));
@@ -1021,6 +1035,10 @@ final class InboxQuery
                     // 0.87.0: qué le preguntó la IA al equipo y qué le contestaron.
                     'question' => $asked['question'] ?? null,
                     'reply' => $e->kind === 'team_answered' ? ($asked['answer'] ?? null) : null,
+                    // 0.90.0: qué decidió quien lo autorizó o no, el motivo que dio y lo que cambió antes de hacerlo.
+                    'decision' => $e->kind === 'team_answered' ? ($asked['decision'] ?? null) : null,
+                    'why' => $e->kind === 'team_answered' ? ($asked['why'] ?? null) : null,
+                    'changes' => $e->kind === 'team_answered' ? ($asked['changes'] ?? null) : null,
                     // Y de qué pedido quedó de avisar, con lo que espera la persona (shipment | payment | status).
                     'waiting_for' => $e->kind === 'order_check' && is_string($data['waiting_for'] ?? null) ? $data['waiting_for'] : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,
@@ -1041,7 +1059,8 @@ final class InboxQuery
                     'direction' => $e->kind === 'call' && ($data['direction'] ?? null) === 'out' ? 'out' : null,
                     // 0.36.0: `call_permission {state, kind?, via?, expires_at?}` (pedido, dado, negado o quitado).
                     // Y 0.87.0: `other_assistant {state, role?}` (otro lo tomó, volvió a llegar aquí o nos lo pasaron).
-                    'state' => in_array($e->kind, ['call_permission', OtherAssistant::EVENT], true) && is_string($data['state'] ?? null) ? $data['state'] : null,
+                    // Y 0.90.0: `identity_check {state, channel?, to?, reason?}`, con el nombre de quién es.
+                    'state' => in_array($e->kind, ['call_permission', OtherAssistant::EVENT, 'identity_check'], true) && is_string($data['state'] ?? null) ? $data['state'] : null,
                     'role' => $e->kind === OtherAssistant::EVENT && is_string($data['role'] ?? null) ? $data['role'] : null,
                     'permission' => $e->kind === 'call_permission' && is_string($data['kind'] ?? null) ? $data['kind'] : null,
                     // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy | late (nadie respondió a tiempo, 0.81.0).
@@ -1060,11 +1079,13 @@ final class InboxQuery
                     // 0.46.0: el nombre de la etapa a la que la IA pasó al lead (`to` es la clave y `reason` el porqué).
                     'stage' => $e->kind === 'lead_stage' && is_string($data['label'] ?? null) ? $data['label'] : null,
                     // 0.48.0 y 0.51.0: qué pedido o cobro y en qué quedó.
-                    'kind' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task'], true) && is_string($data['kind'] ?? null) ? $data['kind'] : null,
-                    'status' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task'], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
+                    'kind' => $asked['kind'] ?? (in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task', 'action'], true) && is_string($data['kind'] ?? null) ? $data['kind'] : null),
+                    'status' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task', 'action'], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
                     // 0.52.0: el formulario (`chat_form {kind, status, outcome?, name}`): sent | deferred | answered y en qué quedó.
                     'outcome' => $e->kind === 'chat_form' && is_string($data['outcome'] ?? null) ? $data['outcome'] : null,
-                    'name' => in_array($e->kind, ['chat_form', 'chat_task'], true) && is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : null,
+                    'name' => $proven[$e->id] ?? (in_array($e->kind, ['chat_form', 'chat_task', 'action'], true) && is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : null),
+                    'error' => $e->kind === 'action' && is_string($data['error'] ?? null) ? $data['error'] : null,
+                    'title' => $e->kind === 'review_requested' && is_string($data['title'] ?? null) ? $data['title'] : null,
                     'amount' => $e->kind === 'payment_link' && is_string($data['amount'] ?? null) ? $data['amount'] : null,
                     // Lo que queda cobrado si devolvieron solo una parte (0.84.0): sin esto la línea decía que ya no cuenta como venta.
                     'left' => $e->kind === 'payment_link' && is_string($data['left'] ?? null) ? $data['left'] : null,
@@ -1077,7 +1098,7 @@ final class InboxQuery
                     // 0.73.0: cuál de los seguimientos salió y por qué canal (`elsewhere`: por uno distinto al del chat).
                     'step' => $e->kind === FollowUpPlan::SENT && is_int($data['step'] ?? null) ? $data['step'] : null,
                     'total' => $e->kind === FollowUpPlan::SENT && is_int($data['total'] ?? null) ? $data['total'] : null,
-                    'channel' => $e->kind === FollowUpPlan::SENT && ($data['elsewhere'] ?? false) === true && is_string($data['channel'] ?? null) ? $data['channel'] : null,
+                    'channel' => ($e->kind === 'identity_check' || ($e->kind === FollowUpPlan::SENT && ($data['elsewhere'] ?? false) === true)) && is_string($data['channel'] ?? null) ? $data['channel'] : null,
                     // 0.88.0: cómo terminó, al cerrarlo (`status`) o al corregirlo (`outcome`; sin esto, se lo quitaron).
                     'result' => in_array($e->kind, ['status', 'outcome'], true) && is_string($data['outcome'] ?? null) ? $this->outcome($c->workspace_id, $data['outcome'], $data['outcome_name'] ?? null)['name'] : null,
                     // 0.47.0: el tiempo máximo que pasó la espera.
@@ -1085,6 +1106,29 @@ final class InboxQuery
                 ], fn ($v) => $v !== null),
             ];
         })->all());
+    }
+
+    /**
+     * De quién habla cada línea de «Comprobar quién es» (0.90.0): de quien es el chat, de quien es la cuenta de la tienda con la que entró
+     * o de quien es el chat donde siguió.
+     *
+     * @param  Collection<int, ConversationEvent>  $rows
+     * @return array<int, string>
+     */
+    private static function identityNames(Conversation $c, Collection $rows): array
+    {
+        $rows = $rows->where('kind', 'identity_check');
+        $chats = $rows->map(fn (ConversationEvent $e) => PrefixedId::decode(Conversation::ID_PREFIX, (string) ($e->data['chat'] ?? '')))->filter()->all();
+        $owners = $chats === [] ? [] : Conversation::query()->whereIn('id', $chats)->pluck('contact_id', 'id')->all();
+        $who = $rows->mapWithKeys(fn (ConversationEvent $e): array => [$e->id => match ($e->data['state'] ?? null) {
+            'verified' => $c->contact_id,
+            'moved' => $owners[PrefixedId::decode(Conversation::ID_PREFIX, (string) ($e->data['chat'] ?? '')) ?? ''] ?? null,
+            'account' => PrefixedId::decode(Contact::ID_PREFIX, (string) ($e->data['contact'] ?? '')),
+            default => null,
+        }])->filter();
+        $names = $who->isEmpty() ? collect() : Contact::query()->whereIn('id', $who->unique()->values()->all())->get()->mapWithKeys(fn (Contact $p): array => [$p->id => $p->displayName()]);
+
+        return $who->map(fn (string $id): string => (string) ($names[$id] ?? ''))->filter(fn (string $name): bool => $name !== '')->all();
     }
 
     /** @return array{key: string, name: string, avatar: string|null}|null */
@@ -1208,13 +1252,14 @@ final class InboxQuery
      * último mensaje del cliente. Se pide desde el navegador de quien ve el chat; el push
      * arma el suyo con `ChatPreview`.
      *
-     * @return array{id: string, name: string, channel: string, preview: string|null, type: string, assignee: string|null, ai_hold: string|null}
+     * @return array{id: string, name: string, channel: string, preview: string|null, type: string, assignee: string|null, ai_hold: string|null, question: string|null, question_kind?: string}
      */
     public function peek(Conversation $c): array
     {
+        $asking = TeamQuestionCards::asking($c->id);
         $contact = Contact::query()->find($c->contact_id);
         $channel = $this->accountChannel($c->channel_account_id);
-        $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $c->id)->asked()->orderByDesc('id')->first();
         $text = $last !== null && is_string(((array) $last->payload)['text'] ?? null) ? (string) ((array) $last->payload)['text'] : null;
 
         return [
@@ -1225,9 +1270,9 @@ final class InboxQuery
             'type' => $last !== null ? (string) (((array) $last->payload)['type'] ?? 'text') : 'text',
             'assignee' => $c->assignee_id !== null ? PrefixedId::encode(User::ID_PREFIX, $c->assignee_id) : null,
             'ai_hold' => $c->ai_hold,
-            // Lo que la IA espera que contesten (0.87.0); null si nada.
-            'question' => TeamQuestionCards::asking($c->id),
-        ];
+            // Lo que la IA espera que contesten (0.87.0) o autoricen (0.90.0); null si nada.
+            'question' => $asking?->question,
+        ] + ($asking?->isApproval() === true ? ['question_kind' => 'approval'] : []);
     }
 
     /** @return array<string, mixed> el panel del contacto al lado del chat */

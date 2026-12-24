@@ -160,6 +160,11 @@ it('lo borra de donde la IA lo copió y deja lo que el cliente dijo por aparte',
         $run = AgentActionRun::query()->create(['workspace_id' => $this->ws->id, 'action_id' => (string) Str::ulid(), 'action_key' => 'registrar', 'action_name' => 'Registrar', 'kind' => 'write', 'conversation_id' => $this->chat->id,
             'status' => 'awaiting_confirmation', 'input' => ['cedula' => 1012345678, 'ciudad' => 'Envigado'], 'output' => null, 'is_test' => false]);
         $question = TeamQuestion::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $this->chat->id, 'question' => '¿Sirve la cédula 1.012.345.678?', 'context' => null, 'options' => null, 'reusable' => false, 'status' => 'pending']);
+        $asks = fn (string $status, ?string $answer): string => TeamQuestion::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $this->chat->id, 'kind' => 'approval', 'reusable' => false, 'status' => $status,
+            'question' => 'Registrar. Cédula: 1.012.345.678, Ciudad: Envigado', 'answer' => $answer, 'proposal' => ['action' => null, 'key' => 'registrar', 'name' => 'Registrar', 'type' => 'http', 'kind' => 'write', 'version' => 'v1',
+                'system' => 'erp.test', 'values' => ['cedula' => '1012345678', 'ciudad' => 'Envigado'], 'fields' => [['key' => 'cedula', 'label' => 'Cédula', 'type' => 'string', 'options' => [], 'value' => '1012345678',
+                    'text' => '1012345678', 'required' => true, 'editable' => true]]]])->id;
+        $approvals = [$asks('pending', null), $asks('answered', 'Listo. Cédula: 1.012.345.678')];
         $memory = ContactMemory::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'pending' => 'Confirmar la cédula 1012345678', 'facts' => [
             ['text' => 'Su sala tiene 20 metros y está en Envigado', 'quote' => 'una sala de 20 metros en Envigado'],
             ['text' => 'Su cédula es 1.012.345.678', 'quote' => 'número 1.012.345.678'],
@@ -175,7 +180,7 @@ it('lo borra de donde la IA lo copió y deja lo que el cliente dijo por aparte',
         Cache::put(RedisKey::for($this->ws->id, 'inbox:recap:'.$this->chat->id.':'.$m->id), ['recap' => ['wants' => 'cédula 1012345678', 'status' => 'x']], 600);
 
         return ['turn' => $turn->id, 'ia' => $note(null, 'Mandó la cédula 1012345678 y quiere pintura blanca'), 'persona' => $note($this->owner->id, 'Su cédula es 1012345678'), 'score' => $score->id, 'lesson' => $lesson->id,
-            'training' => $training->id, 'case' => $case->id, 'run' => $run->id, 'question' => $question->id, 'memory' => $memory->id, 'merge' => $merge->id, 'lead' => $lead->id, 'notice' => $notice->id];
+            'training' => $training->id, 'case' => $case->id, 'run' => $run->id, 'question' => $question->id, 'approvals' => $approvals, 'memory' => $memory->id, 'merge' => $merge->id, 'lead' => $lead->id, 'notice' => $notice->id];
     });
 
     ($this->erase)($m)->assertOk();
@@ -196,6 +201,10 @@ it('lo borra de donde la IA lo copió y deja lo que el cliente dijo por aparte',
             ->and(AgentTestCase::query()->findOrFail($ids['case']))->messages->toBe(['Mi cédula es •••', '¿Llega a Envigado?'])->name->toBe('Manda la cédula •••')
             ->and(AgentActionRun::query()->findOrFail($ids['run']))->status->toBe('expired')->input->toBe(['cedula' => null, 'ciudad' => 'Envigado'])
             ->and(TeamQuestion::query()->findOrFail($ids['question'])->question)->toBe('¿Sirve la cédula •••?')
+            // Lo que esperaba permiso para hacerse con ese dato ya no se hace; lo que se hizo queda, sin él.
+            ->and(TeamQuestion::query()->findOrFail($ids['approvals'][0]))->status->toBe('canceled')->question->toBe('Registrar. Cédula: •••, Ciudad: Envigado')
+            ->and(TeamQuestion::query()->findOrFail($ids['approvals'][1]))->status->toBe('answered')->answer->toBe('Listo. Cédula: •••')
+            ->and((string) json_encode(TeamQuestion::query()->findMany($ids['approvals'])->pluck('proposal')))->not->toContain('1012345678')->toContain('Envigado')
             ->and(ContactMemory::query()->findOrFail($ids['memory']))->texts()->toBe(['Su sala tiene 20 metros y está en Envigado'])->pending->toBe('Confirmar la cédula •••')
             ->and($this->contact->fresh()->custom_attributes)->toBe(['ciudad' => 'Envigado'])
             ->and(array_keys((array) $this->contact->fresh()->ai_attributes))->toBe(['ciudad'])

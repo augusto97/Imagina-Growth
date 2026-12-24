@@ -8,7 +8,9 @@ namespace App\Domain\Intelligence\Ai\Agent\Data;
  * Lo que pasó al llamar una acción propia (0.22.0, `ActionCaller`): si salió bien (2xx), el código HTTP, cuánto tardó,
  * los valores leídos de la respuesta ({etiqueta: valor}) y, si falló, la clave del motivo. `preview` es el comienzo de la
  * respuesta (solo para la prueba del estudio; nunca va a los logs). `note` es qué debe hacer la IA con ese resultado cuando la
- * frase de siempre no alcanza (0.90.0: «no hay ninguna igual: no digas la más parecida como si fuera esa»).
+ * frase de siempre no alcanza (0.90.0: «no hay ninguna igual: no digas la más parecida como si fuera esa»). `why` es el motivo en
+ * palabras para la persona del equipo cuando se sabe más que la clave («Ese horario ya se ocupó»). `left` es lo que dejó además de sus
+ * valores: `say` (cómo se le cuenta al cliente), `link` (el enlace que tiene que recibir) y `cart` o `charge`, a cuál corresponde.
  *
  * También desde la 0.90.0, lo que solo sabe quien la hizo: `found`, si una búsqueda que contestó encontró algo; `sure`, que esa falla no se
  * arregla esperando (la columna ya no está, la clave se venció) y no hacen falta tres para pausarla; `hint`, qué fue lo que pasó, para decir
@@ -26,7 +28,10 @@ final class ActionOutcome
     /** Con estas no se sabe si quedó hecho: una que cambia algo no se intenta otra vez (0.90.0). */
     public const UNSURE = ['timeout', 'connection', 'http_5xx', 'not_json', 'too_large', 'no_result'];
 
-    /** @param  array<string, mixed>  $values */
+    /**
+     * @param  array<string, mixed>  $values
+     * @param  array{say?: string, link?: string, cart?: string, charge?: string}  $left
+     */
     public function __construct(
         public readonly bool $ok,
         public readonly ?int $httpStatus,
@@ -35,15 +40,26 @@ final class ActionOutcome
         public readonly ?string $error = null,
         public readonly ?string $preview = null,
         public readonly ?string $note = null,
+        public readonly ?string $why = null,
+        public readonly array $left = [],
         public readonly ?bool $found = null,
         public readonly bool $sure = false,
         public readonly ?string $hint = null,
         public readonly ?string $link = null,
     ) {}
 
-    public static function failed(string $error, int $ms, ?int $httpStatus = null, ?string $preview = null, ?string $note = null, bool $sure = false, ?string $hint = null): self
+    public static function failed(string $error, int $ms, ?int $httpStatus = null, ?string $preview = null, ?string $note = null, ?string $why = null, bool $sure = false, ?string $hint = null): self
     {
-        return new self(false, $httpStatus, $ms, [], $error, $preview, $note, null, $sure, $hint);
+        return new self(false, $httpStatus, $ms, [], $error, $preview, $note, why: $why, sure: $sure, hint: $hint);
+    }
+
+    /** Cómo se le cuenta al cliente lo que dejó, con su enlace; null si la acción no lo dice y vale el texto de siempre. */
+    public function said(): ?string
+    {
+        $say = $this->left['say'] ?? null;
+        $link = $this->left['link'] ?? '';
+
+        return $say === null || str_contains($say, $link) ? $say : $say."\n".$link;
     }
 
     /** El motivo en palabras para la persona del equipo (estudio e historial). */

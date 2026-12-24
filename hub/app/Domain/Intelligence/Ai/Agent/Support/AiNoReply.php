@@ -41,7 +41,7 @@ final class AiNoReply
             || CarbonImmutable::instance($since)->greaterThan($now->subSeconds($wait))) {
             return null;
         }
-        $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $c->id)->asked()->orderByDesc('id')->first();
         if ($last === null || RunConversationAgent::answered($c, $last)) {
             return null;
         }
