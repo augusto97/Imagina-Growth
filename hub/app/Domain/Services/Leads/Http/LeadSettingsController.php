@@ -52,6 +52,7 @@ final class LeadSettingsController
             'ai_qualify' => $s->ai_qualify,
             'ai_brief' => $s->ai_brief,
             'assistant' => $s->assistantRules(),
+            'ask_outcome' => $s->getAttribute('ask_outcome') !== false, // «¿Cómo te fue?» (0.92.0)
             'ai_available' => $ai->available($ws->id),
             'signals' => LeadDefaults::SIGNALS,
             'free_email_domains' => LeadDefaults::FREE_EMAIL_DOMAINS,
@@ -93,6 +94,7 @@ final class LeadSettingsController
             'win_on_order' => ['sometimes', 'boolean'],
             'ai_qualify' => ['sometimes', 'boolean'],
             'ai_brief' => ['sometimes', 'boolean'],
+            'ask_outcome' => ['sometimes', 'boolean'],
             'assistant' => ['sometimes', 'array'],
             'assistant.stale_days' => ['sometimes', 'integer', 'between:1,90'],
             'assistant.whatsapp_template_id' => ['sometimes', 'nullable', 'string', 'max:40'],
@@ -136,7 +138,7 @@ final class LeadSettingsController
         if (isset($data['assignment'])) {
             $s->assignment = array_replace((array) ($s->assignment ?? []), $data['assignment']);
         }
-        foreach (['whatsapp_leads', 'win_on_order', 'ai_qualify', 'ai_brief'] as $flag) {
+        foreach (['whatsapp_leads', 'win_on_order', 'ai_qualify', 'ai_brief', 'ask_outcome'] as $flag) {
             if (array_key_exists($flag, $data)) {
                 $s->{$flag} = (bool) $data[$flag];
             }

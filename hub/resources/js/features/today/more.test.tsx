@@ -7,6 +7,8 @@ import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { useToasts } from '@/stores/toast';
+import { useOutcome } from '@/features/outcome/store';
 import { TodayPage } from './TodayPage';
 import { TODAY_KINDS, type TodayItem, type TodayKind, type TodayResponse } from './types';
 
@@ -128,6 +130,51 @@ describe('«Hoy» con muchos pendientes', () => {
         await waitFor(() => expect(within(list).getAllByText(/^stale \d+$/)).toHaveLength(24));
         await userEvent.click(within(list).getByRole('button', { name: 'Ver 6 más' }));
         await waitFor(() => expect(within(list).getAllByText(/^stale \d+$/)).toHaveLength(30));
+    });
+});
+
+describe('«¿Cómo te fue?» al marcar hecha una tarea (0.92.0)', () => {
+    const task = (n: number): TodayItem => ({ ...item('task', n), key: `task:ltk_${n}`, task: { id: `ltk_${n}`, kind: 'call', title: `Llamar ${n}`, source: 'user' } });
+
+    it('pregunta por esa tarea; si aquí no se pregunta, dice que quedó hecha', async () => {
+        useOutcome.setState({ open: null, busy: false });
+        useToasts.setState({ toasts: [] });
+        left = { task: [task(1), task(2)], reply: many('reply', 1) };
+        mount();
+        const get = vi.mocked(api.get).getMockImplementation();
+        const about: string[] = [];
+        vi.mocked(api.get).mockImplementation((url: string) => {
+            if (!url.includes('/leads/outcome')) return get?.(url) ?? Promise.resolve({ data: [] });
+            about.push(url);
+            return Promise.resolve({ ask: url.endsWith('ltk_1') ? { key: 'task:ltk_1' } : null });
+        });
+        const tasks = await screen.findByRole('region', { name: /Tareas y llamadas/ });
+        await userEvent.click(within(tasks).getAllByRole('button', { name: 'Hecho' })[0] as HTMLElement);
+        await waitFor(() => expect(useOutcome.getState().open?.ask.key).toBe('task:ltk_1'));
+        expect(useToasts.getState().toasts).toHaveLength(0);
+        await userEvent.click(within(tasks).getAllByRole('button', { name: 'Hecho' })[1] as HTMLElement);
+        await waitFor(() => expect(useToasts.getState().toasts).toHaveLength(1));
+        expect(about).toEqual(['/api/w/ws_1/leads/outcome?task=ltk_1', '/api/w/ws_1/leads/outcome?task=ltk_2']);
+        // Lo que no es una tarea sigue igual.
+        await userEvent.click(within(screen.getByRole('region', { name: /Esperan tu respuesta/ })).getByRole('button', { name: 'Hecho' }));
+        await waitFor(() => expect(useToasts.getState().toasts).toHaveLength(2));
+        expect(about).toHaveLength(2);
+    });
+});
+
+describe('«Hoy» sin mouse (0.92.0)', () => {
+    it.each([true, false])('al terminar con uno, el foco queda en el siguiente (escritorio ancho: %s)', async (wide) => {
+        const user = userEvent.setup();
+        left = { reply: many('reply', 3) };
+        mount(wide);
+        const first = await screen.findByRole('link', { name: 'reply 1' });
+        first.focus();
+        const done = screen.getAllByRole('button', { name: 'Hecho' })[0] as HTMLElement;
+        while (document.activeElement !== done) await user.tab();
+        left = { reply: many('reply', 3).slice(1) };
+        await user.keyboard('{Enter}');
+        await waitFor(() => expect(screen.getByRole('link', { name: 'reply 2' })).toHaveFocus());
+        expect(screen.queryByRole('link', { name: 'reply 1' })).toBeNull();
     });
 });
 

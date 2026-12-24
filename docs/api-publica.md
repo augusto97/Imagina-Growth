@@ -103,9 +103,10 @@ Los eventos además son idempotentes por `event_id`.
 | `GET orders` · `GET orders/{ord_…}` | `orders:read` | Pedidos; filtros `contact_id`, `status`, `paid`, `created_since`, `updated_since` (por la hora en que llegó aquí, ver abajo); el detalle trae las líneas |
 | `GET segments` · `GET segments/{sg_…}` | `segments:read` | Segmentos con `member_count` |
 | `POST campaigns` | `campaigns:write` | Borrador de campaña (`name`, `channel`, `segment_ids`) con `panel_url` para revisarla |
-| `GET leads` · `GET leads/{ld_…}` | `leads:read` | Leads; filtros `stage`, `contact_id`, `temperature`, `updated_since`. `paid` es lo que ha pagado: si lo ganó un pago (`won_by_payment`), en las ventas cuenta eso y no `value` (0.85.0) |
+| `GET leads` · `GET leads/{ld_…}` | `leads:read` | Leads; filtros `stage`, `contact_id`, `temperature`, `lost_reason_key`, `updated_since`. `lost_reason` es el motivo como se lee; `lost_reason_key`, `lost_reason_label` y `lost_reason_detail`, la clave en la lista del negocio, su nombre y lo que se escribió (0.92.0). `paid` es lo que ha pagado: si lo ganó un pago (`won_by_payment`), en las ventas cuenta eso y no `value` (0.85.0) |
+| `GET leads/lost-reasons` | `leads:read` | Los motivos por los que se pierde un lead en ese negocio: `key` (no cambia si le cambian el nombre), `label` y `active` (0.92.0) |
 | `POST leads` | `leads:write` | Crea el lead (`contact_id` o `email`/`phone`, `service`, `value`, `message`, `external_id`, `source`) |
-| `PATCH leads/{ld_…}` | `leads:write` | `stage` (+ `lost_reason`), `value` (nunca menos de lo que ya pagó: 422), `next_step`, `next_step_at`, `external_crm_id` |
+| `PATCH leads/{ld_…}` | `leads:write` | `stage` (+ `lost_reason_key` de la lista y `lost_reason`, el detalle; una clave que no existe se ignora y no frena el cambio), `value` (nunca menos de lo que ya pagó: 422), `next_step`, `next_step_at`, `external_crm_id` |
 | `GET analytics/catalog` | `analytics:read` | Métricas y dimensiones con su definición |
 | `POST analytics/query` | `analytics:read` | `metrics` (1–4), `dimensions` (0–2), `from`, `to`, `compare`, `granularity`, `channel`, `device`, `city`, `limit` |
 | `GET analytics/kpis` | `analytics:read` | KPI del tablero, los chats, sus ventas, los leads y las citas por `month=AAAA-MM` o `from`/`to`, con comparación (`compare_period` dice con qué fechas); con `daily=1`, también `daily`, una fila por día (0.80.0) |

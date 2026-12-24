@@ -7,6 +7,7 @@ import type { OtherAssistantNow } from '@/features/channels/api';
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
 import type { ChatScore, Resolution, Sentiment } from '@/features/agent/quality';
 import type { Relationship } from '@/features/contacts/relationship';
+import type { Asks, LeadStatus, LostHint } from '@/features/leads/close/types';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
@@ -1133,6 +1134,11 @@ export interface PanelLead {
     won_by_payment?: boolean;
     /** Salió de ganado y ese pedido sigue siendo una venta: al devolverlo se pregunta si es la misma (0.84.0). */
     previous_order?: PreviousOrder | null;
+    /** En qué quedó, lo que le falta de su etapa, si no tiene nada pendiente y el motivo que se propone si se pierde (0.92.0). */
+    status?: LeadStatus | null;
+    asks?: Asks | null;
+    idle?: boolean;
+    lost_hint?: LostHint | null;
 }
 
 export type SendType = 'text' | 'template' | 'product' | 'products' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media' | 'location';

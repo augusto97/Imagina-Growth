@@ -98,6 +98,8 @@ describe('lo que no vuelve pregunta con su nombre', () => {
             alerts: {}, assignment: { mode: 'none' }, assistant: {}, sellers, signals: [], free_email_domains: [], whatsapp_templates: [], chat_leads: 'auto', can_manage: true,
             pipelines: [pipeline('lpl_1', 'Ventas', true), pipeline('lpl_2', 'Empresas', false)],
         },
+        '/leads/asks': { can_manage: true, max: 8, fields: [], pipelines: [] },
+        '/leads/lost-reasons': { on: false, can_manage: true, max: 15, to_group: 0, reasons: [] },
     });
     const domain = { id: 'dom_1', host: 'panel.miagencia.com', purpose: 'panel', workspace: null, status: 'verified', verified_at: null, last_error: null, records: [] };
     const branding = { accounts: [{ id: 'ac_1', name: 'Mi agencia', can_manage: true, branding: { brand_name: null, primary_color: null, sender_name: null, sender_email: null }, sender_verified_in: 0, workspaces: [], domains: [domain], cname_target: 'x' }] };
