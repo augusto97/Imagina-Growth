@@ -61,13 +61,22 @@ final class ChatReminders
     /** El que tiene el chat en espera hasta una hora. El de antes, si había, queda cambiado por este. */
     public function snooze(Conversation $conversation, string $userId, CarbonImmutable $at): InboxReminder
     {
-        InboxReminder::query()->where('conversation_id', $conversation->id)->where('status', 'pending')->where('snooze', true)
-            ->update(['status' => 'cancelled', 'cancel_reason' => 'replaced', 'cancelled_at' => now(), 'updated_at' => now()]);
+        self::endSnooze($conversation, 'replaced');
 
         return InboxReminder::query()->create([
             'workspace_id' => $conversation->workspace_id, 'conversation_id' => $conversation->id, 'user_id' => $userId,
             'remind_at' => $at, 'cancel_on_reply' => true, 'snooze' => true, 'status' => 'pending',
         ]);
+    }
+
+    /**
+     * La hora a la que volvía ya no cuenta. Abrirlo o cerrarlo no la quita (así «Deshacer» lo deja pospuesto otra vez, y `fire` no lo toca);
+     * ponerlo en espera a mano, sí: eso es sin hora.
+     */
+    public static function endSnooze(Conversation $conversation, string $why = 'manual'): void
+    {
+        InboxReminder::query()->where('conversation_id', $conversation->id)->where('status', 'pending')->where('snooze', true)
+            ->update(['status' => 'cancelled', 'cancel_reason' => $why, 'cancelled_at' => now(), 'updated_at' => now()]);
     }
 
     /** ¿Alguien lo pospuso y todavía no vuelve? El chat está en espera a propósito. */

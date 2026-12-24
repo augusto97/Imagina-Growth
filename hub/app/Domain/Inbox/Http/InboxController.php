@@ -14,6 +14,7 @@ use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\BlockChat;
 use App\Domain\Inbox\Actions\BulkChats;
+use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Actions\RetryInboxMessage;
 use App\Domain\Inbox\Actions\RunQuickReplySteps;
@@ -430,6 +431,7 @@ final class InboxController
     public function update(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
         $c = $this->find($request, $conversation);
+        $was = $c->status;
         $data = $request->validate([
             'status' => ['sometimes', Rule::in(UpdateConversation::STATUSES)],
             'labels' => ['sometimes', 'array', 'max:10'],
@@ -456,6 +458,9 @@ final class InboxController
             }
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        }
+        if ($was !== 'pending' && $c->status === 'pending') {
+            ChatReminders::endSnooze($c); // en espera a mano es sin hora: la de un «Posponer» que ya se abrió no vuelve a contar (0.88.0)
         }
 
         return response()->json($this->query->detail($c->refresh()));

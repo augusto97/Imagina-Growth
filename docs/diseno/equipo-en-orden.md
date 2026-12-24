@@ -48,7 +48,7 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
    tiene.
 6. **Posponer** usa «Recuérdame»: en 1 hora, esta tarde (a las 3, o a las 5 si ya pasaron las 2; desde las 4 no se ofrece), mañana, el lunes u otra hora. El chat queda «En espera» y vuelve solo a esa hora o si el cliente escribe
    antes, a nombre de quien lo tiene; sin dueño, el aviso es para quien lo pospuso. Si vuelven varios juntos, un solo aviso. Hay una hora por chat: posponerlo otra vez la cambia. La fila y el chat dicen cuándo
-   vuelve, con «Abrirlo ya». Si alguien ya lo reabrió o lo cerró, a esa hora no pasa nada. Mientras tanto no cuenta como respuesta tarde.
+   vuelve, con «Abrirlo ya». Si alguien ya lo reabrió o lo cerró, a esa hora no pasa nada, y si después lo ponen «En espera» a mano, queda sin hora. Mientras tanto no cuenta como respuesta tarde.
 7. **Dos toques no lo hacen dos veces**, tampoco si se va la señal y se repite: el hub responde lo que ya hizo.
 
 ### 2.3 Respuestas rápidas con pasos

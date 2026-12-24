@@ -197,6 +197,26 @@ it('un chat pospuesto que alguien cerró no se reabre a esa hora', function () {
     expect(bulkRow($c)['status'])->toBe('closed')->and(bulkNotices($this, $this->laura))->toBe([]);
 });
 
+it('abrirlo antes termina lo pospuesto: si después lo dejan en espera, no vuelve a la hora de antes', function () {
+    $c = bulkChat($this, $this->laura);
+    $url = "{$this->api}/conversations/{$c->publicId()}";
+    bulk($this, $this->laura, 'snooze', [$c], ['preset' => 'in_1h'])->assertOk();
+    $back = $this->getJson($url)->json('snoozed_until');
+    // «Deshacer» lo deja pospuesto otra vez, si lo cerraron y si lo abrieron.
+    bulkUndo($this, $this->laura, bulk($this, $this->laura, 'close', [$c])->assertOk()->json('undo'))->assertOk()->assertJson(['undone' => 1]);
+    expect(bulkRow($c)['status'])->toBe('pending')->and($back)->not->toBeNull()->and($this->getJson($url)->json('snoozed_until'))->toBe($back);
+    $this->patchJson($url, ['status' => 'open'])->assertOk()->assertJsonPath('snoozed_until', null);
+    $this->postJson("{$url}/undo", ['kind' => 'status', 'expect' => 'open', 'restore' => 'pending'])->assertOk();
+    expect($this->getJson($url)->json('snoozed_until'))->toBe($back);
+
+    $this->patchJson($url, ['status' => 'open'])->assertOk();
+    $this->patchJson($url, ['status' => 'pending'])->assertOk();
+    expect($this->getJson($url)->json('snoozed_until'))->toBeNull();
+    $this->travel(2)->hours();
+    $this->artisan('igr:inbox:later')->assertSuccessful();
+    expect(bulkRow($c)['status'])->toBe('pending')->and(bulkNotices($this, $this->laura))->toBe([]);
+});
+
 it('mientras está pospuesto dice cuándo vuelve, no cuenta como atrasado y vuelve antes si el cliente escribe', function () {
     ($this->in)(function () {
         $settings = (array) $this->ws->settings;
