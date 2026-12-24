@@ -6,6 +6,8 @@ namespace App\Domain\Intelligence;
 
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\HttpRunner;
+use App\Domain\Intelligence\Ai\Agent\Runners\Own\ChargeRunner;
+use App\Domain\Intelligence\Ai\Agent\Runners\Own\CouponRunner;
 use App\Domain\Intelligence\Ai\AnthropicAiGateway;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Console\BuildKpiDailyCommand;
@@ -30,6 +32,8 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->app->singleton(AiGateway::class, AnthropicAiGateway::class);
         // Quien sabe hacer cada tipo de acción del agente (0.90.0): la llamada de siempre. Las hojas y las apps suman el suyo.
         $this->app->tag([HttpRunner::class], ActionRunner::TAG);
+        // Lo que ya sabía hacer y ahora lleva su permiso (0.90.0, `OwnThings`): un cupón y un cobro. Las citas y los paquetes, en Bookings.
+        $this->app->tag([CouponRunner::class, ChargeRunner::class], ActionRunner::TAG);
         // Fase 4: predicciones (comando y horarios propios).
         $this->app->register(PredictionsServiceProvider::class);
     }

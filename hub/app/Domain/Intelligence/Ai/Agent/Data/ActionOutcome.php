@@ -41,6 +41,15 @@ final class ActionOutcome
         return new self(false, $httpStatus, $ms, [], $error, $preview, $note, $why);
     }
 
+    /** Cómo se le cuenta al cliente lo que dejó, con su enlace; null si la acción no lo dice y vale el texto de siempre. */
+    public function said(): ?string
+    {
+        $say = $this->left['say'] ?? null;
+        $link = $this->left['link'] ?? '';
+
+        return $say === null || str_contains($say, $link) ? $say : $say."\n".$link;
+    }
+
     /** El motivo en palabras para la persona del equipo (estudio e historial). */
     public static function errorText(?string $error): ?string
     {

@@ -123,15 +123,22 @@ final class TeamQuestions
      */
     public static function blocked(AgentRun $run, ?string $replaces = null): ?string
     {
-        if ($run->conversation === null) {
-            return null;
-        }
-        $now = count($run->teamAsks);
+        return $run->conversation === null ? null
+            : self::full($run->workspace, $run->conversation, array_filter($run->teamQuestions, fn (TeamQuestion $q) => $q->status === 'pending'), $replaces, count($run->teamAsks));
+    }
 
+    /**
+     * Lo mismo para un chat, también sin un turno de la IA (0.90.0, `TeamApproval::fromTap`).
+     *
+     * @param  array<array-key, TeamQuestion>  $pending  las que esperan que alguien conteste
+     * @param  int  $now  las que se van a preguntar además de esta
+     */
+    public static function full(Workspace $workspace, Conversation $c, array $pending, ?string $replaces = null, int $now = 0): ?string
+    {
         return match (true) {
-            $now + count(array_filter($run->teamQuestions, fn (TeamQuestion $q) => $q->status === 'pending' && $q->id !== $replaces)) >= self::MAX_PENDING => 'pending',
-            $now + self::inChat($run->conversation->id)->where('created_at', '>=', now()->subDay())->when($replaces !== null, fn (Builder $q) => $q->whereKeyNot($replaces))->count() >= self::MAX_DAILY => 'daily',
-            InboxAlerts::targets($run->workspace, $run->conversation->assignee_id, $run->conversation->team_id) === [] => 'nobody',
+            $now + count(array_filter($pending, fn (TeamQuestion $q) => $q->id !== $replaces)) >= self::MAX_PENDING => 'pending',
+            $now + self::inChat($c->id)->where('created_at', '>=', now()->subDay())->when($replaces !== null, fn (Builder $q) => $q->whereKeyNot($replaces))->count() >= self::MAX_DAILY => 'daily',
+            InboxAlerts::targets($workspace, $c->assignee_id, $c->team_id) === [] => 'nobody',
             default => null,
         };
     }

@@ -75,7 +75,7 @@ final class DecideApproval
         if ($wrote !== null && $wrote->publicId() !== $seen) {
             throw ApprovalProblem::wrote($wrote, $said);
         }
-        [$action, $runner, $cannot] = ProposedAction::now((array) $question->proposal, $question->workspace_id);
+        [$action, $runner, $cannot] = ProposedAction::now((array) $question->proposal, $question->workspace_id, $c);
         if ($action === null || $runner === null) {
             throw ApprovalProblem::cannot((string) $cannot);
         }
@@ -241,7 +241,7 @@ final class DecideApproval
         }
         if ($outcome->ok) {
             $changed = array_column((array) ($proposal['changed'] ?? []), 'label');
-            $this->audit->handle('agent.approval_allowed', $call->action->exists ? $call->action : null, ['what' => $run->action_name, 'question' => $question->publicId()] + ($changed !== [] ? ['changed' => $changed] : []),
+            $this->audit->handle('agent.approval_allowed', $call->action->exists ? $call->action : null, ($call->action->exists ? [] : ['what' => $run->action_name]) + ['question' => $question->publicId()] + ($changed !== [] ? ['changed' => $changed] : []),
                 $question->workspace_id, null, $userId);
 
             return $this->tell($question, $c, $userId);
@@ -295,9 +295,7 @@ final class DecideApproval
     {
         $done = ActionTemplate::done($call->action->done_template, $call->vars, $outcome->values);
         $read = array_filter(array_map(fn (string $line): string => UntrustedText::line($line, 200), ActionTemplate::listed($outcome->values)), fn (string $l) => $l !== '');
-        $link = $outcome->left['link'] ?? '';
-        $text = match (true) {
-            isset($outcome->left['say']) => str_contains($outcome->left['say'], $link) ? $outcome->left['say'] : $outcome->left['say']."\n".$link,
+        $text = $outcome->said() ?? match (true) {
             $done !== '' => UntrustedText::clean($done),
             $call->action->kind === 'read' && $read !== [] => implode("\n", $read),
             default => implode("\n", [TeamQuestions::done(), ...$read]),

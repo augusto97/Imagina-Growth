@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Intelligence\Ai\Agent\Actions\AskTeam;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
+use App\Domain\Intelligence\Ai\Agent\Jobs\TellTeamAnswer;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Data\AiTool;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Workspaces\Models\Workspace;
 
 /**
  * «Le pregunta a tu equipo» (0.90.0, docs/diseno/conexiones-abiertas.md §5): lo que la IA quiere hacer lo autoriza una persona, con sus
@@ -44,7 +48,7 @@ final class TeamApproval
             return ['ok' => false, 'note' => $not.' En este mensaje no lo puedes pedir: si la persona lo quiere, que te lo diga.'];
         }
         $run->teamBack ??= TeamQuestions::back($run);
-        $asked = ['ok' => false, 'asked' => true, 'approval' => true, 'summary' => $words];
+        $asked = ['ok' => false, 'asked' => true, 'approval' => true, 'summary' => $words] + ($run->isTest ? ['simulated' => true] : []);
         $replaces = null;
         foreach ($run->teamQuestions as $q) {
             if (! $q->isApproval() || ($q->proposal['key'] ?? null) !== $call->action->key) {
@@ -78,6 +82,53 @@ final class TeamApproval
         $run->teamAsks[] = $draft;
 
         return $asked + self::next($run, $not.($replaces !== null ? ' Reemplaza lo que habías pedido antes.' : '').' Dile a la persona en una frase que lo confirmas con el equipo');
+    }
+
+    /**
+     * Lo mismo sin un turno de la IA: el cliente tocó un horario o «Sí, cancelar», y eso lo autoriza el equipo. Null si no se le puede
+     * pedir a nadie (no hay quién responda, el equipo ya dijo que no, ya espera otras cosas o el chat no lo lleva la IA): sigue una persona.
+     *
+     * @return 'asked'|'already'|'doing'|null
+     */
+    public static function fromTap(Workspace $workspace, Conversation $c, ActionCall $call, ActionRunner $runner): ?string
+    {
+        if (TellTeamAnswer::blocked($c) !== null) {
+            return null; // nadie volvería al chat a contarle cómo quedó
+        }
+        $replaces = null;
+        $open = TeamQuestions::pending($c->id);
+        foreach (TeamQuestion::query()->where('conversation_id', $c->id)->where('kind', 'approval')->where('created_at', '>=', now()->subHours(self::DENIED_HOURS))->orderBy('id')->get() as $q) {
+            if (($q->proposal['key'] ?? null) !== $call->action->key) {
+                continue;
+            }
+            $same = ($q->proposal['values'] ?? null) == $call->values;
+            if ($same && $q->status === 'pending') {
+                return 'already';
+            }
+            if ($same && $q->outcome === 'doing') {
+                return 'doing';
+            }
+            if ($same && $q->decision() === 'denied') {
+                return null;
+            }
+            $replaces = $q->status === 'pending' ? $q->id : $replaces;
+        }
+        if (TeamQuestions::full($workspace, $c, $open, $replaces) !== null) {
+            return null;
+        }
+        $proposal = ProposedAction::from($call, $runner);
+        AskTeam::open($workspace, $c, OwnThings::settingsOf($workspace->id, $c)->teamQuestionRules()['wait_minutes'],
+            [['question' => ProposedAction::words($proposal), 'context' => null, 'options' => [], 'reusable' => false, 'proposal' => $proposal, 'replaces' => $replaces]]);
+
+        return 'asked';
+    }
+
+    /** Cuándo le cuentan cómo quedó, para el mensaje que recibe al tocar. */
+    public static function wait(Workspace $workspace): string
+    {
+        $back = TeamQuestions::backWords($workspace);
+
+        return $back === null ? (string) __('Te cuento por aquí apenas me confirmen.') : (string) __('Te cuento por aquí :when.', ['when' => $back]);
     }
 
     /**

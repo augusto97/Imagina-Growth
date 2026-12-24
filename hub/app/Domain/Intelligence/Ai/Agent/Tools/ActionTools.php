@@ -18,6 +18,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -38,6 +39,9 @@ use Throwable;
  *    En «Pruébalo», lo que cambia algo queda `simulated` con lo que se habría enviado, con cualquier permiso.
  *
  * Quien sabe hacer cada tipo es su `ActionRunner`; de un tipo que esta versión no conoce no se ofrece la herramienta.
+ *
+ * Lo que el agente ya sabía hacer (un cupón, un cobro, una cita: `Support\OwnThings`) entra por `own()` cuando no lo hace como siempre:
+ * el mismo permiso, los mismos topes y las mismas preguntas, sin una fila en `ai_agent_actions`.
  *
  * Una acción pausada porque su sistema falla (0.87.0, `ActionHealth`) no se ofrece, tampoco en «Pruébalo»: el turno sabe
  * cuáles son (`AgentRun::$restingActions`). Lo que pasa en cada uso real se anota ahí; la prueba no cuenta.
@@ -120,6 +124,32 @@ final class ActionTools
     }
 
     /**
+     * Lo que ya sabía hacer, con el permiso que eligió el negocio (0.90.0). Los datos los armó su herramienta con lo que dicen la
+     * tienda, la lista de cobros o la agenda: aquí no se revisan contra lo que escribió la persona.
+     *
+     * @param  AgentAction  $action  de `OwnThings::action`, sin guardar
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public function own(AgentRun $run, AgentAction $action, array $values): array
+    {
+        $runner = $this->runners->for($action);
+        if ($runner === null) {
+            return ['ok' => false, 'note' => 'Esto lo hace una persona del equipo: pásale el chat (needs_person).'];
+        }
+        if (($limited = $this->limited($run)) !== null) {
+            return ['ok' => false, 'note' => $limited];
+        }
+        $call = $run->isTest ? ActionCall::sample($action, $values) : ActionCall::for($action, $values, $run->contact, $run->conversation);
+
+        return match ($action->permission) {
+            'customer' => $this->askCustomer($run, $runner, $call),
+            'team' => $this->askTeam($run, $runner, $call),
+            default => $this->change($run, $runner, $call),
+        };
+    }
+
+    /**
      * Consulta y contesta con el dato.
      *
      * @return array<string, mixed>
@@ -165,6 +195,10 @@ final class ActionTools
         $row->forceFill(['status' => $outcome->ok ? 'succeeded' : 'failed'] + self::result($outcome))->save();
         ConversationEvent::record($run->workspace->id, $run->conversation->id, 'action', 'ai', AgentActionRun::eventData($row));
         $this->healthOf($run, $action, $outcome);
+        if (! $outcome->ok && ! $action->exists && $outcome->why !== null) {
+            // Lo propio sabe por qué no se pudo, y no quedó nada a medias (0.90.0).
+            return ['ok' => false, 'error' => $outcome->error, 'note' => 'No quedó hecho: '.$outcome->why.' Díselo a la persona con tus palabras y ofrécele lo que sí se puede o pasarle con alguien del equipo.'];
+        }
         if (! $outcome->ok) {
             return ['ok' => false, 'error' => $outcome->error, 'note' => ActionHealth::fault($outcome) === null
                 ? $outcome->note ?? 'El sistema del negocio contestó, pero no aceptó esos datos: no quedó hecho. Pídele al cliente que los revise; si están bien, pásale con una persona. No digas que quedó hecho.'
@@ -191,7 +225,7 @@ final class ActionTools
         }
         // Una sola espera por acción en el chat: la nueva reemplaza a la vieja.
         AgentActionRun::query()->where('workspace_id', $run->workspace->id)->where('conversation_id', $run->conversation->id)
-            ->where('action_id', $action->id)->where('status', 'awaiting_confirmation')->update(['status' => 'expired', 'updated_at' => now()]);
+            ->where(fn (Builder $q) => self::sameAction($q, $action))->where('status', 'awaiting_confirmation')->update(['status' => 'expired', 'updated_at' => now()]);
         $pending = $this->record($run, $action, 'awaiting_confirmation', $call->values, [
             'expires_at' => now()->addMinutes(max(1, (int) config('igr-ai.actions.confirm_minutes', 30))),
         ]);
@@ -247,9 +281,19 @@ final class ActionTools
     private static function alreadyDone(AgentRun $run, ActionCall $call): ?AgentActionRun
     {
         // Los datos van cifrados: se comparan aquí. Un chat no hace más de `per_conversation_hour` por hora.
-        return AgentActionRun::query()->where('workspace_id', $run->workspace->id)->where('conversation_id', $run->conversation?->id)->where('action_id', $call->action->id)
+        return AgentActionRun::query()->where('workspace_id', $run->workspace->id)->where('conversation_id', $run->conversation?->id)->where(fn (Builder $q) => self::sameAction($q, $call->action))
             ->whereIn('status', ['succeeded', 'confirmed'])->where('is_test', false)->where('created_at', '>=', now()->subHours(self::ONCE_HOURS))
             ->orderByDesc('created_at')->limit(50)->get()->first(fn (AgentActionRun $r): bool => (array) ($r->input ?? []) == $call->values);
+    }
+
+    /**
+     * Las ejecuciones de esa acción. Lo que el agente ya sabía hacer no tiene fila (0.90.0): se reconoce por su clave.
+     *
+     * @param  Builder<AgentActionRun>  $query
+     */
+    public static function sameAction(Builder $query, AgentAction $action): void
+    {
+        $action->exists ? $query->where('action_id', $action->id) : $query->whereNull('action_id')->where('action_key', $action->key);
     }
 
     /** @return array<string, mixed> lo que queda anotado en la ejecución */
@@ -264,6 +308,9 @@ final class ActionTools
      */
     private function healthOf(AgentRun $run, AgentAction $action, ActionOutcome $outcome): void
     {
+        if (! $action->exists) {
+            return; // lo propio no habla con un sistema que se pueda caer
+        }
         $fault = ActionHealth::fault($outcome);
         if (! $run->isTest && ($fault === null || ! isset($run->failedActions[$action->id]))) {
             $this->health->record($action, $outcome);
@@ -308,10 +355,10 @@ final class ActionTools
     private function record(AgentRun $run, AgentAction $action, string $status, array $values, array $extra = [], bool $announce = true): AgentActionRun
     {
         $row = AgentActionRun::query()->create([
-            'workspace_id' => $run->workspace->id, 'action_id' => $action->id, 'action_key' => $action->key, 'action_name' => $action->name, 'kind' => $action->kind,
+            'workspace_id' => $run->workspace->id, 'action_id' => $action->exists ? $action->id : null, 'action_key' => $action->key, 'action_name' => $action->name, 'kind' => $action->kind,
             'conversation_id' => $run->conversation?->id, 'contact_id' => $run->contact?->id, 'turn_id' => $run->turnId, 'status' => $status, 'input' => $values, 'is_test' => $run->isTest,
         ] + $extra);
-        if (! $run->isTest && in_array($status, ['succeeded', 'failed', 'awaiting_confirmation', 'confirmed'], true)) {
+        if ($action->exists && ! $run->isTest && in_array($status, ['succeeded', 'failed', 'awaiting_confirmation', 'confirmed'], true)) {
             AgentAction::query()->whereKey($action->id)->toBase()->increment('uses_count', 1, ['last_used_at' => now()]);
         }
         if ($announce && $run->conversation !== null && ! $run->isTest) {

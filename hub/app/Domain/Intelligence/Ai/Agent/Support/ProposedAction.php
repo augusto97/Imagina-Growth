@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Runners\ShowsCall;
+use App\Domain\Messaging\Models\Conversation;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
@@ -126,16 +128,22 @@ final class ProposedAction
 
     /**
      * La acción como está ahora y quién la hace, o por qué ya no se puede: la borraron, la apagaron o la cambiaron desde que la IA la
-     * pidió. No llama a ningún sistema: lo que solo se sabe al hacerla lo dice el resultado.
+     * pidió. No llama a ningún sistema: lo que solo se sabe al hacerla lo dice el resultado. Lo que el agente ya sabía hacer
+     * (`OwnThings`) no tiene fila: se mira cómo está para el agente de ese chat.
      *
      * @param  array<string, mixed>  $proposal
      * @return array{0: AgentAction, 1: ActionRunner, 2: null}|array{0: null, 1: null, 2: string}
      */
-    public static function now(array $proposal, string $workspaceId): array
+    public static function now(array $proposal, string $workspaceId, ?Conversation $conversation = null): array
     {
         $name = (string) ($proposal['name'] ?? '');
         $id = $proposal['action'] ?? null;
-        $action = is_string($id) ? AgentAction::query()->where('workspace_id', $workspaceId)->find($id) : null;
+        $own = is_string($id) ? null : OwnThings::keyOf((string) ($proposal['key'] ?? ''));
+        $action = match (true) {
+            is_string($id) => AgentAction::query()->where('workspace_id', $workspaceId)->find($id),
+            $own !== null => OwnThings::now($own, $workspaceId, $conversation) ?? (new AgentAction)->forceFill(['status' => 'draft']),
+            default => null,
+        };
         if ($action === null) {
             return [null, null, __('La acción «:name» ya no existe: la borraron después de que la IA la pidió.', ['name' => $name])];
         }
@@ -146,7 +154,8 @@ final class ProposedAction
         if ($runner === null || $action->version_hash !== ($proposal['version'] ?? null)) {
             return [null, null, __('Cambiaron la acción «:name» después de que la IA la pidió. Dile que no y, si el cliente lo sigue queriendo, la pide otra vez como está ahora.', ['name' => $name])];
         }
-        $why = $runner instanceof ShowsCall ? $runner->cannot(ActionCall::for($action, (array) ($proposal['values'] ?? []), null, null)) : null;
+        $contact = $conversation?->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
+        $why = $runner instanceof ShowsCall ? $runner->cannot(ActionCall::for($action, (array) ($proposal['values'] ?? []), $contact, $conversation)) : null;
 
         return $why !== null ? [null, null, $why] : [$action, $runner, null];
     }

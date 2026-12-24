@@ -777,7 +777,7 @@ final class InboxQuery
         $rows = TeamQuestionCards::open($c->id);
         $names = $this->userNames(array_values(array_unique(array_filter(array_map(fn (TeamQuestion $q) => $q->answered_by, $rows)))));
 
-        return array_map(fn (TeamQuestion $q) => TeamQuestionCards::card($q, $names), $rows);
+        return array_map(fn (TeamQuestion $q) => TeamQuestionCards::card($q, $names, $c), $rows);
     }
 
     /**

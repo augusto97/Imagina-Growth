@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Intelligence\Ai\Agent\Actions\DecideApproval;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Messaging\Models\Conversation;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 
@@ -62,9 +63,10 @@ final class TeamQuestionCards
 
     /**
      * @param  array<string, string>  $names  quién es cada persona del equipo
+     * @param  Conversation|null  $conversation  el chat de la pregunta: lo que quiere hacer se revisa como está ahí
      * @return array<string, mixed>
      */
-    public static function card(TeamQuestion $q, array $names): array
+    public static function card(TeamQuestion $q, array $names, ?Conversation $conversation = null): array
     {
         $state = self::state($q);
 
@@ -77,7 +79,7 @@ final class TeamQuestionCards
             'reason' => $state === 'ready' ? $q->outcome_reason : null,
             // `saved`: ya lo sabe para otros clientes; `proposed`: queda por aprobar; null: no se guardó.
             'learned' => $q->learned,
-        ] + ($q->isApproval() ? ['kind' => 'approval', 'approval' => self::approval($q)] : []);
+        ] + ($q->isApproval() ? ['kind' => 'approval', 'approval' => self::approval($q, $conversation)] : []);
     }
 
     /**
@@ -86,7 +88,7 @@ final class TeamQuestionCards
      *
      * @return array<string, mixed>
      */
-    private static function approval(TeamQuestion $q): array
+    private static function approval(TeamQuestion $q, ?Conversation $conversation): array
     {
         $proposal = (array) $q->proposal;
         $waits = $q->status === 'pending';
@@ -95,7 +97,7 @@ final class TeamQuestionCards
         return [
             'name' => (string) ($proposal['name'] ?? ''), 'system' => (string) ($proposal['system'] ?? ''), 'fields' => array_values((array) ($proposal['fields'] ?? [])),
             'changed' => array_values((array) ($proposal['changed'] ?? [])), 'decision' => $q->decision(), 'why' => $proposal['why'] ?? null,
-            'problem' => $waits ? ($proposal['problem'] ?? null) : null, 'cannot' => $waits ? ProposedAction::now($proposal, $q->workspace_id)[2] : null,
+            'problem' => $waits ? ($proposal['problem'] ?? null) : null, 'cannot' => $waits ? ProposedAction::now($proposal, $q->workspace_id, $conversation)[2] : null,
             'wrote' => $wrote !== null ? ['id' => $wrote->publicId(), 'text' => $said, 'at' => $wrote->created_at?->toIso8601String()] : null,
         ];
     }

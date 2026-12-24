@@ -192,6 +192,17 @@ final class ReplyBasis
             // Si le faltaba un dato no llegó a consultarla.
             return $state === null ? [] : [self::named('system', $systems[substr($tool, strlen(AgentAction::TOOL_PREFIX))] ?? null, ['state' => $state])];
         }
+        // Lo que ya sabía hacer, con su permiso (0.90.0): lo pidió en vez de hacerlo, o movió o canceló la cita sin preguntar.
+        $own = OwnThings::TOOLS[$tool] ?? null;
+        if ($own !== null) {
+            $state = match (true) {
+                ($out['approval'] ?? false) === true => 'team', isset($out['needs_confirmation']) => 'confirm',
+                $done && in_array($own, [OwnThings::CANCEL, OwnThings::MOVE], true) && isset($out['values']) => 'ok', default => null,
+            };
+            if ($state !== null) {
+                return [self::named('own', OwnThings::name($own), ['state' => $state])];
+            }
+        }
 
         return match ($tool) {
             'search_knowledge' => ($out['found'] ?? true) === false ? [self::named('not_found', $in['query'] ?? null)] : [],

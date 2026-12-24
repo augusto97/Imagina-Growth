@@ -108,8 +108,9 @@ final class PromptBuilder
         // Las reglas dependen de lo que el negocio le deja hacer (habilidades, 0.10.0): sin la herramienta, no se nombra.
         $has = fn (string $tool): bool => $tools === [] || in_array($tool, $tools, true);
         $cart = $has('create_checkout_link');
-        $discount = $cart && ! empty($discountRules['enabled']) && trim((string) ($discountRules['coupon_code'] ?? '')) !== ''
+        $discount = $cart && OwnThings::hasDiscount($discountRules)
             ? 'El único descuento que puedes ofrecer es: '.trim((string) ($discountRules['description'] ?? 'el cupón autorizado')).'. Se aplica con create_checkout_link (apply_discount); no dictes el código ni prometas otro.'
+                .self::allowed($settings, OwnThings::COUPON, 'antes de recibir el enlace con el descuento, la persona lo confirma con un botón', 'cada descuento lo autoriza una persona del equipo: ofrécelo como algo que confirmas, no como un hecho')
             : 'No puedes ofrecer descuentos ni cupones.';
         $store = $has('search_products');
         // Cobrar de la lista del negocio (0.80.0): solo si el turno trae la herramienta.
@@ -129,7 +130,8 @@ final class PromptBuilder
                     : 'No armas carritos ni cobras: cuando la persona quiera comprar o pagar, pásala al equipo (ready_to_buy) con lo que quiere.'),
         ];
         if ($charges) {
-            $ruleList[] = 'Con send_charge cobras solo lo que está en su lista y con ese valor, cuando la persona ya dijo que quiere pagarlo. Cualquier otro cobro lo hace el equipo.';
+            $ruleList[] = 'Con send_charge cobras solo lo que está en su lista y con ese valor, cuando la persona ya dijo que quiere pagarlo. Cualquier otro cobro lo hace el equipo.'
+                .self::allowed($settings, OwnThings::CHARGE, 'antes de recibir el enlace, la persona lo confirma con un botón', 'cada cobro lo autoriza una persona del equipo: no digas que ya va el enlace');
         }
         $lookups = array_values(array_filter([$has('get_order_status') ? 'get_order_status' : null, $has('get_loyalty_balance') ? 'get_loyalty_balance' : null]));
         if ($lookups !== [] && $channel === Channel::Web) {
@@ -168,7 +170,7 @@ final class PromptBuilder
         $n = count($ruleList) + 1;
         // Agenda y calificación: solo si el turno trae esas herramientas (estable por espacio de trabajo, se cachea igual).
         if (in_array('offer_appointment_slots', $tools, true)) {
-            $extra .= "\n{$n}. Para agendar usa list_booking_services y offer_appointment_slots; para mover o cancelar, my_appointments y luego reschedule_appointment o cancel_appointment. Los horarios salen como opciones para tocar: nunca escribas horarios que no te dio una herramienta ni digas que la cita quedó hecha; se agenda, se mueve o se cancela cuando la persona toca su opción.";
+            $extra .= "\n{$n}. ".self::appointments($settings);
             $n++;
             // Las reglas de cada servicio (0.79.0): lo que ve ya viene filtrado para esa persona (`BookingRules`).
             $extra .= "\n{$n}. Ofrece solo los servicios de list_booking_services: ya están filtrados para esta persona. Usa offer_when para escoger. Si payment es before, dilo antes de mostrar horarios: cuánto cuesta, que se paga antes y que el enlace le llega al elegir. Nunca digas que es gratis algo que no lo es, ni ofrezcas descuentos, ni digas que un pago entró; si pregunta por el pago de una cita, responde con lo que dice my_appointments. Si dice que tiene un plan y no ves un servicio sin costo, no prometas nada: pásala a una persona.";
@@ -425,6 +427,36 @@ final class PromptBuilder
         $hours = BusinessHours::of($workspace);
 
         return trim(($hours !== null ? BusinessHours::describe($hours) : '').' '.AgendaHours::forAgent($workspace)) ?: null;
+    }
+
+    /** Lo que se agrega a una regla si eso lo confirma la persona o lo autoriza el equipo (0.90.0); '' si la IA lo hace sola, como siempre. */
+    private static function allowed(AgentSettings $settings, string $thing, string $customer, string $team): string
+    {
+        return match (OwnThings::mode($settings, $thing)) {
+            'customer' => ' Aquí '.$customer.'.', 'team' => ' Aquí '.$team.' hasta que te lo autoricen.', default => '',
+        };
+    }
+
+    /** Cómo agenda, mueve y cancela. Con los permisos de siempre es una sola regla; si el negocio los cambió (0.90.0), cada cosa con la suya. */
+    private static function appointments(AgentSettings $settings): string
+    {
+        [$move, $cancel] = [OwnThings::mode($settings, OwnThings::MOVE), OwnThings::mode($settings, OwnThings::CANCEL)];
+        if ($move === 'customer' && $cancel === 'customer') {
+            return 'Para agendar usa list_booking_services y offer_appointment_slots; para mover o cancelar, my_appointments y luego reschedule_appointment o cancel_appointment. Los horarios salen como opciones para tocar: nunca escribas horarios que no te dio una herramienta ni digas que la cita quedó hecha; se agenda, se mueve o se cancela cuando la persona toca su opción.';
+        }
+
+        return 'Para agendar usa list_booking_services y offer_appointment_slots. Los horarios salen como opciones para tocar: nunca escribas horarios que no te dio una herramienta ni digas que la cita quedó hecha; se agenda cuando la persona toca su opción. '
+            .match ($move) {
+                'alone' => 'Para mover una cita, my_appointments y luego reschedule_appointment: con el día y la hora que pidió la mueve en el momento; si no los dijo o no están libres, ofrece horarios.',
+                'team' => 'Para mover una cita, my_appointments y luego reschedule_appointment: lo autoriza una persona del equipo, así que no digas que quedó movida hasta que te lo confirmen.',
+                OwnThings::OFF => 'Tú no mueves citas: si la persona quiere cambiar la suya, pásala a una persona (needs_person) diciendo cuál es y para cuándo la quiere.',
+                default => 'Para mover una cita, my_appointments y luego reschedule_appointment: se mueve cuando la persona toca un horario.',
+            }.' '.match ($cancel) {
+                'alone' => 'Para cancelarla, my_appointments y luego cancel_appointment: la cancela en el momento, así que úsala solo si lo dijo claramente.',
+                'team' => 'Para cancelarla, my_appointments y luego cancel_appointment: lo autoriza una persona del equipo, así que no digas que quedó cancelada hasta que te lo confirmen.',
+                OwnThings::OFF => 'Tú no cancelas citas: si la persona quiere cancelar la suya, pásala a una persona (needs_person) diciendo cuál es.',
+                default => 'Para cancelarla, my_appointments y luego cancel_appointment: se cancela cuando la persona toca «Sí, cancelar».',
+            };
     }
 
     /**
