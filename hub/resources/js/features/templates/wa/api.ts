@@ -57,6 +57,8 @@ export function useSubmitWhatsApp(ws: string) {
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'templates', 'list'] });
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'templates', 'wa-sources'] });
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'templates', 'wa-numbers', t.id] });
+            // El calendario comercial dice en qué va el WhatsApp de cada fecha (0.85.0).
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'calendar'] });
         },
     });
 }

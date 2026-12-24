@@ -6,6 +6,7 @@ namespace App\Domain\Templates\Http;
 
 use App\Domain\Billing\Support\PlatformSending;
 use App\Domain\Campaigns\Support\CampaignMessages;
+use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
@@ -346,7 +347,8 @@ final class TemplateController
 
     /**
      * GET templates/gallery?goal=&vertical=&channel=&industry= — la galería por objetivo y vertical (rediseño v2
-     * §11.5). Sin `vertical`, la del espacio de trabajo; `vertical=all` muestra todas.
+     * §11.5). Sin `vertical`, la del espacio de trabajo; `vertical=all` muestra todas. Las de una fecha comercial (0.85.0), solo las
+     * de su país salvo con `all`, y con el texto que se le instala a este negocio (tienda o servicios).
      */
     public function gallery(Request $request): JsonResponse
     {
@@ -356,8 +358,9 @@ final class TemplateController
             'vertical' => ['nullable', Rule::in([...VerticalCatalog::keys(), 'all'])],
             'channel' => ['nullable', Rule::in(['email', 'whatsapp'])],
         ]);
-        $own = VerticalCatalog::forWorkspace($this->current->get())['vertical'];
-        $vertical = ($data['vertical'] ?? null) === 'all' ? null : ($data['vertical'] ?? $own);
+        $ws = $this->current->get();
+        $own = VerticalCatalog::forWorkspace($ws);
+        $vertical = ($data['vertical'] ?? null) === 'all' ? null : ($data['vertical'] ?? $own['vertical']);
         $industry = $this->industry($request) ?? VerticalCatalog::industry($vertical);
         $installed = Template::query()->inLibrary()->whereNotNull('library_key')->where('status', '!=', 'archived')
             ->orderByDesc('created_at')->orderByDesc('id')->get(['id', 'library_key', 'status', 'wa_template_id'])->keyBy('library_key');
@@ -372,7 +375,7 @@ final class TemplateController
                 $mine = $installed->get($e['key']);
 
                 return $e + ['installed' => $mine === null ? null : ['id' => 'tpl_'.$mine->id, 'status' => $mine->status, 'linked' => $mine->wa_template_id !== null]];
-            }, TemplateLibrary::gallery($data['goal'] ?? null, $vertical, $data['channel'] ?? null, $industry)),
+            }, TemplateLibrary::gallery($data['goal'] ?? null, $vertical, $data['channel'] ?? null, $industry, $vertical === null ? null : CommercialCalendar::country($ws->country), $own)),
         ]);
     }
 
@@ -381,10 +384,10 @@ final class TemplateController
     {
         Gate::authorize('ws.viewDashboards');
         $entry = TemplateLibrary::entry($key) ?? abort(404);
-        $draft = new Template(['workspace_id' => $this->current->id()] + TemplateLibrary::attributes($key, $this->industry($request), [], BrandKit::color($this->current->get())));
+        $workspace = $this->current->get();
+        $draft = new Template(['workspace_id' => $workspace->id] + TemplateLibrary::attributes($key, $this->industry($request), [], BrandKit::color($workspace), TemplateLibrary::servicesFor($workspace, $key)));
         if ($entry['channel'] === 'whatsapp') {
             // Todavía no está aprobada en Meta: la vista previa es el texto propuesto con los datos de ejemplo.
-            $workspace = $this->current->get();
             $sample = SampleData::forWorkspace($workspace, (string) (TemplateVariables::store($workspace)['url'] ?? ''));
             try {
                 $text = trim($this->sandbox->render((string) $draft->body_text, $sample + ['tienda' => TemplateVariables::store($workspace)], app(TemplateVariables::class)->register($workspace), __('el texto')));

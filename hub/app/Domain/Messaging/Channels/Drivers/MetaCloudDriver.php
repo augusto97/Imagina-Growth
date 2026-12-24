@@ -1190,9 +1190,13 @@ final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, S
         return is_scalar($code) ? (string) $code : (string) $response->status();
     }
 
+    /**
+     * Lo que Meta escribió para la persona (`error_user_msg`, 0.85.0) o, si no viene, su mensaje técnico, que en una plantilla suele decir
+     * solo «Invalid parameter».
+     */
     private function errorMessage(Response $response): string
     {
-        $message = $response->json('error.message');
+        $message = $response->json('error.error_user_msg') ?: $response->json('error.message');
 
         return self::reason(is_string($message) ? $message : __('Meta respondió :status', ['status' => $response->status()]), $response->json('error.error_data.details'));
     }
