@@ -10,10 +10,14 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Support\ProgramRules;
+use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Messaging\WebChat\ChatToken;
+use App\Domain\Messaging\WebChat\Verify\ChatChecks;
 use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Recommendations\Models\OnsiteBanner;
@@ -21,6 +25,7 @@ use App\Domain\Referrals\Models\Affiliate;
 use App\Domain\Referrals\Support\ReferralSwitch;
 use App\Domain\Reviews\Models\Review;
 use App\Support\Ids\PrefixedId;
+use App\Support\Pii\BlindIndex;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Http;
@@ -439,6 +444,72 @@ it('chat de la web (docs/diseno/chat-web.md §4): widgets.json, envío, consulta
         ->toBe(['error', 'message']);
     contractPost($this, 'chat/messages', ['widget_id' => $chat, 'chat_token' => $token.'0', 'client_id' => 'c0a8-0004-chat', 'text' => 'Hola'], '181.50.1.13')
         ->assertStatus(401)->assertExactJson(['error' => 'chat_expired']);
+});
+
+it('chat de la web con `v: 5` (0.90.0, chat-web.md §12): `check` en el envío y la consulta, y los tres pasos con la misma respuesta exista o no ese correo', function () {
+    $this->freezeSecond();
+    config(['mail.default' => 'array', 'mail.from.address' => 'avisos@growth.test']);
+    $this->site->forceFill(['plugin_version' => '0.1.31'])->save();
+    $created = $this->actingAs($this->owner)->postJson("{$this->api}/onsite/widgets", ['name' => 'Chat', 'kind' => 'web_chat'])->assertCreated();
+    [$chat, $variants] = [$created->json('id'), $created->json('variants')];
+    $variants[0]['content']['verify'] = true;
+    $this->actingAs($this->owner)->patchJson("{$this->api}/onsite/widgets/{$chat}", ['variants' => $variants])->assertOk();
+    $this->actingAs($this->owner)->postJson("{$this->api}/onsite/widgets/{$chat}/activate")->assertOk();
+    $this->commerceRun(fn () => $this->contact->forceFill(['email' => 'ana@ejemplo.com', 'email_bidx' => BlindIndex::email($this->ws->id, 'ana@ejemplo.com')])->save());
+
+    // El sitio no se entera por la configuración: la tarjeta llega con el chat.
+    $entry = collect($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->json('widgets'))->firstWhere('kind', 'web_chat');
+    expect($entry['content'])->not->toHaveKeys(['verify'])->not->toHaveKeys(['verify_actions']);
+
+    $say = fn (string $aid, string $ip) => contractPost($this, 'chat/messages', ['aid' => $aid, 'widget_id' => $chat, 'chat_token' => null, 'client_id' => 'c0a8-'.$aid, 'text' => '¿Dónde va mi pedido 300?', 'v' => 5], $ip)->assertCreated();
+    $ask = function (string $token): void {
+        $cnv = PrefixedId::decode(Conversation::ID_PREFIX, ChatToken::verify($this->site->refresh(), $token)['cnv']);
+        $this->commerceRun(fn () => app(ChatChecks::class)->ask($this->ws->fresh(), Conversation::query()->findOrFail($cnv)));
+    };
+    $poll = fn (string $token, int $v) => $this->call('GET', "/p/{$this->key}/chat/messages?t={$token}&v={$v}", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co'])->assertOk();
+
+    // Sin nada que comprobar, `check` va en null; con la versión de antes no va.
+    $sent = $say('aid-check-01', '181.50.3.1');
+    expect(contractKeys($sent->json()))->toBe(['chat_token', 'check', 'cursor', 'message'])->and($sent->json('check'))->toBeNull();
+    $token = $sent->json('chat_token');
+    expect($poll($token, 4)->json())->not->toHaveKey('check')->and(array_key_exists('check', $poll($token, 5)->json()))->toBeTrue();
+    contractPost($this, 'chat/check', ['chat_token' => $token, 'to' => 'ana@ejemplo.com'], '181.50.3.1')->assertStatus(409)->assertJsonPath('error', 'not_asked')->assertJsonPath('check', null);
+
+    // 1. Que escriba su correo.
+    $ask($token);
+    expect($poll($token, 5)->json('check'))->toBe(['step' => 'to', 'via' => ['email']]);
+    $bad = contractPost($this, 'chat/check', ['chat_token' => $token, 'to' => 'ana'], '181.50.3.1')->assertStatus(422);
+    expect(contractKeys($bad->json()))->toBe(['error', 'message', 'ok'])->and($bad->json('error'))->toBe('invalid_address');
+
+    // 2. El código: lo mismo para el correo de una clienta y para uno que no es de nadie.
+    $known = contractPost($this, 'chat/check', ['chat_token' => $token, 'to' => 'ana@ejemplo.com'], '181.50.3.1')->assertOk();
+    $other = $say('aid-check-02', '181.50.3.2')->json('chat_token');
+    $ask($other);
+    $nobody = contractPost($this, 'chat/check', ['chat_token' => $other, 'to' => 'nadie@ejemplo.com'], '181.50.3.2')->assertOk();
+    expect($known->json())->toMatchArray(['ok' => true, 'check' => ['step' => 'code', 'channel' => 'email', 'to' => 'a•••@ejemplo.com', 'left' => 5, 'expires_in' => 600, 'resend_in' => 30, 'via' => ['email']]])
+        ->and(array_replace($nobody->json('check'), ['to' => 'a•••@ejemplo.com']))->toBe($known->json('check'))
+        ->and($known->headers->get('Cache-Control'))->toContain('no-store')->and($known->headers->get('Access-Control-Allow-Origin'))->toBe('https://tienda.co');
+    $wrong = contractPost($this, 'chat/check/code', ['chat_token' => $other, 'code' => '000000', 'client_id' => 'c0a8-0005-chat'], '181.50.3.2')->assertStatus(422);
+    expect(contractKeys($wrong->json()))->toBe(['check', 'error', 'message', 'ok'])->and($wrong->json('error'))->toBe('wrong_code')->and($wrong->json('check.left'))->toBe(4);
+    expect(contractPost($this, 'chat/check/code', ['chat_token' => $token, 'code' => '12'], '181.50.3.1')->assertStatus(422)->json('error'))->toBe('invalid_code');
+
+    // 3. Comprobado: sigue con otro `chat_token`, y el de antes ya no abre ese chat.
+    $mails = array_values(array_filter(app(MessageDispatcher::class)->dispatched, fn (OutboundMessage $m) => $m->secret !== null));
+    expect($mails)->toHaveCount(1);
+    $done = contractPost($this, 'chat/check/code', ['chat_token' => $token, 'code' => $mails[0]->secret, 'client_id' => 'c0a8-0006-chat'], '181.50.3.1')->assertOk();
+    expect(contractKeys($done->json()))->toBe(['chat_token', 'check', 'ok'])->and(contractKeys($done->json('check')))->toBe(['channel', 'step', 'to', 'until'])->and($done->json('check.step'))->toBe('done');
+    $this->call('GET', "/p/{$this->key}/chat/messages?t={$token}&v=5", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co'])->assertStatus(401)->assertExactJson(['error' => 'chat_expired']);
+
+    // Un día después: bloqueado en ese navegador hasta que lo compruebe otra vez.
+    $this->travel(25)->hours();
+    expect($poll($done->json('chat_token'), 5)->json())->toMatchArray(['messages' => [], 'check' => ['step' => 'locked', 'channel' => 'email', 'to' => 'a•••@ejemplo.com', 'via' => ['email'], 'locked' => true]]);
+
+    // «Ahora no» y «Salir de este chat».
+    $this->assertSame(['ok' => true, 'check' => null], contractPost($this, 'chat/check/end', ['chat_token' => $other], '181.50.3.2')->assertOk()->json());
+    $this->assertSame(['ok' => true, 'check' => null], contractPost($this, 'chat/check/end', ['chat_token' => $done->json('chat_token'), 'leave' => true], '181.50.3.1')->assertOk()->json());
+    foreach (['chat/check', 'chat/check/code', 'chat/check/end'] as $path) {
+        contractPost($this, $path, ['chat_token' => 'basura', 'to' => 'ana@ejemplo.com', 'code' => '123456'], '181.50.3.3')->assertStatus(401)->assertExactJson(['ok' => false, 'error' => 'chat_expired']);
+    }
 });
 
 it('banner: sin token, el texto público; con token, el personal', function () {

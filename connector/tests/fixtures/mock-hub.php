@@ -32,6 +32,8 @@
  * aparte (202 con `address: pending`, cuenta en `held`), no cabe más (503 `address_pending`) o es una copia de prueba (403
  * `site_copy`); `/v1/s/config` siempre responde y dice cuál. `{"chat_verify": true}`: una conversación nueva pide confirmar que es
  * una persona (429 con `verify`, que se manda de vuelta en `human`).
+ * 0.90.0 (chat-web.md §12): con `POST /_config {"chat_check": true}` el agente pide comprobar quién es en vez de contestar: `check` en el
+ * envío y la consulta (`v=5`) y `POST …/chat/check`, `…/chat/check/code` y `…/chat/check/end` como el hub. El código es siempre 482913.
  * Guarda agregados en `$MOCK_HUB_DATA/state.json` para que las pruebas los inspeccionen (`GET /_state`).
  * Como el hub, anuncia las versiones de la firma (`signature`, por defecto v1 y v2) y firma `coupon.create` en v2 si
  * el plugin es 0.1.4 o más nuevo. `/_state` cuenta las firmas por versión (`signature_versions`).
@@ -940,6 +942,65 @@ if ( 'POST' === $method && '/_chat/reply' === $path ) {
 	$respond( 200, $chat_msg( $chat_add( (string) $token, 'person', $name, (string) ( $req['text'] ?? 'Hola, te atiende una persona del equipo.' ), null, $extra ) ) );
 }
 
+// Comprobar quién es (0.90.0): qué muestra la tarjeta. La misma forma que `ChatChecks::state` del hub.
+$chat_check = static function ( ?array $chat ): ?array {
+	$check = $chat['check'] ?? null;
+	if ( null === $check ) {
+		return null;
+	}
+	if ( 'to' === $check['step'] ) {
+		return array( 'step' => 'to', 'via' => array( 'email' ) );
+	}
+	if ( 'done' === $check['step'] ) {
+		return array( 'step' => 'done', 'channel' => 'email', 'to' => $check['to'], 'until' => gmdate( 'Y-m-d\TH:i:sP', $check['until'] ) );
+	}
+	return array( 'step' => 'code', 'channel' => 'email', 'to' => $check['to'], 'left' => $check['left'], 'expires_in' => max( 0, $check['expires'] - time() ), 'resend_in' => max( 0, $check['sent'] + 30 - time() ), 'via' => array( 'email' ) );
+};
+
+if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/check(/code|/end)?$#', (string) $path, $m ) ) {
+	if ( ! $pk_ok( $m[1] ) ) {
+		$respond( 404, array( 'error' => 'unknown_key' ) );
+	}
+	header( 'Cache-Control: no-store' );
+	$req   = $public_body();
+	$token = (string) ( $req['chat_token'] ?? '' );
+	if ( ! isset( $state['chats'][ $token ] ) ) {
+		$respond( 401, array( 'ok' => false, 'error' => 'chat_expired' ) );
+	}
+	$check = $state['chats'][ $token ]['check'] ?? null;
+	$step  = $m[2] ?? '';
+	if ( '/end' === $step ) {
+		$state['chats'][ $token ]['check'] = null;
+		if ( ! empty( $req['leave'] ) ) {
+			unset( $state['chats'][ $token ] );
+		}
+		$respond( 200, array( 'ok' => true, 'check' => null ) );
+	}
+	if ( null === $check || 'done' === $check['step'] ) {
+		$respond( 409, array( 'ok' => false, 'error' => 'not_asked', 'message' => 'Por ahora no podemos mandarte un código. Sigue por aquí y te ayuda una persona.', 'check' => $chat_check( $state['chats'][ $token ] ) ) );
+	}
+	if ( '' === $step ) {
+		$to = empty( $req['again'] ) ? trim( (string) ( $req['to'] ?? '' ) ) : (string) ( $check['typed'] ?? '' );
+		if ( ! filter_var( $to, FILTER_VALIDATE_EMAIL ) ) {
+			$respond( 422, array( 'ok' => false, 'error' => 'invalid_address', 'message' => 'Escribe tu correo completo, por ejemplo nombre@correo.com.' ) );
+		}
+		$state['chats'][ $token ]['check'] = array( 'step' => 'code', 'typed' => $to, 'to' => mb_substr( $to, 0, 1 ) . '•••@' . substr( (string) strrchr( $to, '@' ), 1 ), 'left' => 5, 'expires' => time() + 600, 'sent' => time() );
+		$respond( 200, array( 'ok' => true, 'check' => $chat_check( $state['chats'][ $token ] ) ) );
+	}
+	if ( '482913' !== ( $req['code'] ?? null ) || 'code' !== $check['step'] || $check['left'] < 1 ) {
+		$left                              = max( 0, (int) ( $check['left'] ?? 0 ) - 1 );
+		$state['chats'][ $token ]['check'] = array( 'left' => $left ) + $check;
+		$message                           = 0 === $left ? 'Ese código ya no sirve. Pide otro.' : ( 1 === $left ? 'Ese código no es. Te queda un intento.' : 'Ese código no es. Te quedan ' . $left . ' intentos.' );
+		$respond( 422, array( 'ok' => false, 'error' => 'wrong_code', 'message' => $message, 'check' => $chat_check( $state['chats'][ $token ] ) ) );
+	}
+	// Como el hub: sigue con otro token, el de antes ya no abre ese chat, y el agente contesta lo que había preguntado.
+	$new                    = 'ct_' . bin2hex( random_bytes( 12 ) );
+	$state['chats'][ $new ] = array( 'check' => array( 'step' => 'done', 'to' => $check['to'], 'until' => time() + 86400 ) ) + $state['chats'][ $token ];
+	unset( $state['chats'][ $token ] );
+	$chat_add( $new, 'agent', $state['chats'][ $new ]['agent']['name'], (string) ( $state['overrides']['chat']['checked_reply'] ?? 'Listo, tu pedido ya va en camino.' ) );
+	$respond( 200, array( 'ok' => true, 'chat_token' => $new, 'check' => $chat_check( $state['chats'][ $new ] ) ) );
+}
+
 if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact|rating)$#', (string) $path, $m ) ) {
 	if ( ! $pk_ok( $m[1] ) ) {
 		$respond( 404, array( 'error' => 'unknown_key' ) );
@@ -978,6 +1039,7 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact|rating)$#'
 		$respond( 200, array( 'ok' => true ) );
 	}
 	if ( 'POST' === $method ) {
+		$v5     = (int) ( $req['v'] ?? 0 ) >= 5;
 		$text   = trim( (string) ( $req['text'] ?? '' ) );
 		$widget = null;
 		foreach ( (array) ( $state['overrides']['widgets'] ?? array() ) as $w ) {
@@ -1003,17 +1065,21 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact|rating)$#'
 		// El mismo client_id devuelve el mismo mensaje.
 		foreach ( $state['chats'][ $token ]['messages'] as $old ) {
 			if ( ( $old['client_id'] ?? null ) === $req['client_id'] ) {
-				$respond( 201, array( 'chat_token' => $token, 'message' => $chat_msg( $old ) + array( 'client_id' => $old['client_id'] ), 'cursor' => $old['id'] ) );
+				$respond( 201, array( 'chat_token' => $token, 'message' => $chat_msg( $old ) + array( 'client_id' => $old['client_id'] ), 'cursor' => $old['id'] ) + ( $v5 ? array( 'check' => $chat_check( $state['chats'][ $token ] ) ) : array() ) );
 			}
 		}
 		$state['chats'][ $token ]['pages'][] = $req['page'] ?? null;
 		$state['chats'][ $token ]['status']  = 'open';
 		$msg                                 = $chat_add( $token, 'visitor', null, $text, (string) $req['client_id'] );
 		$reply                               = array_key_exists( 'reply', (array) ( $state['overrides']['chat'] ?? array() ) ) ? $state['overrides']['chat']['reply'] : '¡Hola! Soy la respuesta de prueba del agente: *te ayudo con eso*.';
+		if ( ! empty( $state['overrides']['chat_check'] ) && ! isset( $state['chats'][ $token ]['check'] ) ) {
+			$state['chats'][ $token ]['check'] = array( 'step' => 'to' );
+			$reply                             = 'Para contarte de tu pedido, comprueba que eres tú en la tarjeta.';
+		}
 		if ( is_string( $reply ) && 'person' !== $state['chats'][ $token ]['agent']['kind'] ) {
 			$chat_add( $token, 'agent', $state['chats'][ $token ]['agent']['name'], $reply );
 		}
-		$respond( 201, array( 'chat_token' => $token, 'message' => $chat_msg( $msg ) + array( 'client_id' => $msg['client_id'] ), 'cursor' => $msg['id'] ) );
+		$respond( 201, array( 'chat_token' => $token, 'message' => $chat_msg( $msg ) + array( 'client_id' => $msg['client_id'] ), 'cursor' => $msg['id'] ) + ( $v5 ? array( 'check' => $chat_check( $state['chats'][ $token ] ) ) : array() ) );
 	}
 	if ( 'GET' === $method && 'messages' === $m[2] && null !== $token ) {
 		$all   = $state['chats'][ (string) $token ]['messages'];
@@ -1035,7 +1101,7 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact|rating)$#'
 				'poll_ms'  => $wait ? 2000 : ( '1' === (string) ( $_GET['seen'] ?? '' ) ? 8000 : 30000 ),
 				'rated'    => (bool) ( $state['chats'][ (string) $token ]['rated'] ?? false ),
 				'known'    => array() !== ( $state['chats'][ (string) $token ]['contacts'] ?? array() ),
-			)
+			) + ( (int) ( $_GET['v'] ?? 0 ) >= 5 ? array( 'check' => $chat_check( $state['chats'][ (string) $token ] ) ) : array() )
 		);
 	}
 	$respond( 405, array( 'error' => 'method_not_allowed' ) );
