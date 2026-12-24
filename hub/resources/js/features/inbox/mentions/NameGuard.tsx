@@ -47,7 +47,7 @@ export function useNameGuard(c: ConversationDetail, mates: readonly Mate[]): { s
         },
         dialog: (
             <Dialog open={stop !== null} onOpenChange={(open) => !open && setStop(null)}>
-                <DialogContent role="alertdialog" className="igr:max-w-md" onKeyDown={notHeld}>
+                <DialogContent role="alertdialog" className="igr:sm:max-w-xl" onKeyDown={notHeld}>
                     <DialogHeader>
                         <DialogTitle>{t('named.ask.title')}</DialogTitle>
                         <DialogDescription>

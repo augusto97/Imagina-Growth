@@ -1,5 +1,5 @@
 import { Bot, ClipboardList, Clock, CreditCard, FileText, FolderOpen, Lock, MessageSquareText, MoreHorizontal, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X } from 'lucide-react';
-import { type ClipboardEvent, type DragEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type ClipboardEvent, type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { useMe } from '@/api/queries';
@@ -157,6 +157,7 @@ export function Composer({
     const [sendingFiles, setSendingFiles] = useState(false);
     const [dragging, setDragging] = useState(false);
     const textRef = useRef<HTMLTextAreaElement>(null);
+    const caret = useRef<number | null>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const sendingRef = useRef(false);
     // Las herramientas en una sola línea que se desliza de lado si no cabe (también con la rueda del mouse), 0.59.0.
@@ -181,12 +182,18 @@ export function Composer({
         setNote,
         teamNote,
         selection: () => (textRef.current ? { start: textRef.current.selectionStart, end: textRef.current.selectionEnd } : null),
-        focus: (cursor) =>
-            window.requestAnimationFrame(() => {
-                textRef.current?.focus();
-                if (cursor !== undefined) textRef.current?.setSelectionRange(cursor, cursor);
-            }),
+        focus: (cursor) => {
+            const el = textRef.current;
+            if (cursor !== undefined && el?.value === latestText.current) el.setSelectionRange(cursor, cursor);
+            else caret.current = cursor ?? null;
+            window.requestAnimationFrame(() => textRef.current?.focus());
+        },
     });
+    // El cursor queda después del nombre en cuanto cambia el texto: un instante más tarde, otra letra ya caía en otro sitio.
+    useLayoutEffect(() => {
+        if (caret.current !== null) textRef.current?.setSelectionRange(caret.current, caret.current);
+        caret.current = null;
+    }, [text]);
     // «Responder a este mensaje» (0.27.0): la cita llega de la burbuja y sale con el siguiente texto o archivo.
     const quote = useComposerQuote(c.id, () => {
         naming.toReply();

@@ -84,7 +84,8 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   los atajos ni las acciones de ⌘K de quien lleva el chat (`mentions/guest.ts` del panel); lo que hace la IA se lo dice, sin sus botones. De lo programado maneja lo suyo, y puede quitar un recordatorio que
   él mismo pidió.
 - **Lo que está por atender es de quien lleva el chat.** Un chat donde solo lo nombraron sale en «Todas», al buscar y en «Te nombraron», pero no suma en sus «No leídos» ni en «Esperan respuesta», y un
-  mensaje nuevo del cliente no le suena. Una llamada del cliente sí le puede sonar si está disponible, después de quien lo atiende.
+  mensaje nuevo del cliente no le suena. Tampoco lo deja leído al abrirlo, ni si no tiene dueño: sigue «sin leer» para quienes lo pueden tomar. Una llamada del cliente sí le puede sonar si está
+  disponible, después de quien lo atiende.
 - **El nombre es texto, no un código.** La nota guarda «@Laura Gómez» tal cual; el hub lee a quién nombra (`NoteMentions`: el nombre completo o sus primeras palabras, con o sin tildes) y guarda aparte lo
   escrito, para resaltarlo aunque después cambie de nombre o se vaya. Si hay dos iguales vale la que se eligió en la lista; escrita a mano no se adivina y se le dice a quien la escribió. El usuario de una
   red («@laura.gomez», «@laura_gomez») no nombra a nadie. En una instrucción para la IA («Para la IA») no se nombra: el nombre se guarda sin la «@» y no avisa.
@@ -93,7 +94,8 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   mensaje ya programado no se guarda con el nombre.
 - **El aviso lleva a la nota:** el chat se abre en ella y la resalta unos segundos; si es vieja, trae lo anterior; si ya no está, lo dice. Si lo nombran con el chat abierto, no lo mueve de donde está.
 - **«Te nombraron» sale si hay alguno vigente**, también para quien ve todos los chats, con los abiertos y los cerrados. En el computador es una ficha encima de la lista mientras falte alguno por ver, y
-  siempre está en «Más»; en el celular, entre las vistas de la lista, con un punto en el botón. La fila dice «Ana te nombró». «Lo vio» es tener el chat a la vista, no que la app lo haya traído por adelantado.
+  siempre está en «Más»; en el celular, entre las vistas de la lista, con un punto en el botón. La fila dice «Ana te nombró» hasta que lo abre, y siempre si el chat lo lleva otra persona: así se sabe por
+  qué está en su lista. «Lo vio» es tener el chat a la vista, no que la app lo haya traído por adelantado.
 - Quien sale del equipo o deja de atender pierde sus nombramientos en ese momento (se vencen, no se borran) y no los recupera si vuelve. Al borrar los datos del cliente se van con sus notas.
 
 ## 4. Cerrar con un resultado

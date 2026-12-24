@@ -141,17 +141,26 @@ describe('la vista «Te nombraron»', () => {
 });
 
 describe('la fila de un chat donde lo nombraron', () => {
-    it('dice quién hasta que lo abre; en su vista, siempre', () => {
-        mount(list(1));
+    it('dice quién hasta que lo abre; siempre, si lo lleva otra persona o está en su vista', () => {
+        const mine = row('cnv_3', 'Sara Gil', { mention: { ...NAMED, seen: true } });
+        const data = { data: [LUCIA, MARTA, mine] };
+        mount(list(1, data));
         expect(rowOf('Lucía Mora')).toHaveTextContent('Carlos Vélez te nombró');
-        expect(rowOf('Marta Díaz')).not.toHaveTextContent('te nombró');
-        cleanup();
-        mount(list(1), chosen(DEFAULT_FILTERS, { view: 'mentioned' }));
         expect(rowOf('Marta Díaz')).toHaveTextContent('Laura Gómez te nombró');
+        expect(rowOf('Sara Gil')).not.toHaveTextContent('te nombró');
+        cleanup();
+        mount(list(1, data), chosen(DEFAULT_FILTERS, { view: 'mentioned' }));
+        expect(rowOf('Sara Gil')).toHaveTextContent('Carlos Vélez te nombró');
         cleanup();
         // Quien lo nombró ya no está en el equipo.
         mount(list(1, { data: [{ ...LUCIA, mention: { ...NAMED, by: null } }] }));
         expect(rowOf('Lucía Mora')).toHaveTextContent('Te nombraron');
+    });
+
+    it('los mensajes sin leer son de quien lo lleva: a él no le cuentan', () => {
+        mount(list(1, { data: [{ ...LUCIA, unread_count: 2 }, { ...MARTA, unread_count: 3 }] }));
+        expect(within(rowOf('Lucía Mora')).getByLabelText('2 sin leer')).toBeInTheDocument();
+        expect(within(rowOf('Marta Díaz')).queryByLabelText('3 sin leer')).toBeNull();
     });
 
     it('no se cierra ni se asigna con el dedo si lo lleva otra persona', () => {

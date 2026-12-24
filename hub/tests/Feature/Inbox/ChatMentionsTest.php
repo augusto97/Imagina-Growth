@@ -318,6 +318,12 @@ it('lo que está por atender es de quien lleva el chat: no suma en los números 
     // Con otro filtro puesto, «No leídos» sigue contando los suyos.
     $filtered = $this->actingAs($this->laura)->getJson("{$this->api}/conversations?channel=whatsapp")->assertOk()->json();
     expect($filtered['data'])->toHaveCount(2)->and($filtered['counts']['unread_view'])->toBe(1);
+
+    // Que lo abra quien solo nombraron no se lo quita de «No leídos» a quienes lo pueden tomar, aunque no tenga dueño.
+    ($this->in)(fn () => $this->chat->forceFill(['assignee_id' => null])->save());
+    $read = fn (User $as, Conversation $c) => $this->actingAs($as)->postJson("{$this->api}/conversations/{$c->publicId()}/read")->assertOk()->json('read');
+    expect($read($this->laura, $this->chat))->toBeFalse()->and(($this->in)(fn () => $this->chat->refresh())->unread_count)->toBe(3)
+        ->and($read($this->laura, $mine))->toBeTrue()->and($read($this->owner, $this->chat))->toBeTrue();
 });
 
 it('quien sale del equipo o deja de atender pierde el acceso al instante, y no lo recupera al volver', function () {

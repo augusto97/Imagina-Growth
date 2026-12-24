@@ -124,6 +124,15 @@ describe('el chat que lleva otra persona', () => {
         await waitFor(() => expect(jumps).toEqual(['note-cnn_1 smooth']));
     });
 
+    it('abrirlo no lo deja leído: eso es de quien lo lleva', async () => {
+        await open(null, { unread_count: 2 });
+        expect(calls).toContain('POST /api/w/ws_1/inbox/conversations/cnv_1/read');
+        cleanup();
+        calls = [];
+        await open(GUEST, { unread_count: 2 });
+        expect(calls.filter((x) => x.endsWith('/read'))).toEqual([]);
+    });
+
     it('sin dueño también lo dice', async () => {
         await open(GUEST, { assignee: null, team: { id: 'itm_ventas', name: 'Ventas' } });
         expect(screen.getByRole('note', { name: 'Te nombraron en este chat' })).toHaveTextContent('Está en la cola de Ventas');

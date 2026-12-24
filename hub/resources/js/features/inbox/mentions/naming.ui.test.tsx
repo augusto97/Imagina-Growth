@@ -170,6 +170,20 @@ describe('Nombrar a alguien en una nota', () => {
         await waitFor(() => expect(notes()).toEqual([{ body: '@Laura Gómez mira', mentions: ['usr_laura'] }]));
     });
 
+    it('lo que se escribe apenas se elige queda después del nombre, aunque el navegador vaya lento', async () => {
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((done) => window.setTimeout(() => done(0), 40));
+        const { user, box } = await editor();
+        await toNote(user);
+        await user.type(box, 'el descuento');
+        (box as HTMLTextAreaElement).setSelectionRange(0, 0);
+        await user.keyboard('@lau');
+        await screen.findByRole('option', { name: /Laura Gómez/ });
+        await user.keyboard('{Enter}mi');
+        await new Promise((done) => setTimeout(done, 60));
+        await user.keyboard('ra ');
+        expect(box).toHaveValue('@Laura Gómez mira el descuento');
+    });
+
     it('el botón pone la «@» y abre la lista, también para tocarla con el dedo', async () => {
         const { user, box } = await editor();
         await toNote(user);
@@ -237,6 +251,24 @@ describe('Un nombre del equipo no le llega al cliente', () => {
         shown?.action?.onClick();
         await waitFor(() => expect(box).toHaveValue('@Laura Gómez, ¿le damos el 10 %?'));
         expect(screen.getByRole('tab', { name: 'Nota interna' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('ese aviso se va al volver a la nota o si otro nombre abre la pregunta: ya no aplica y en el celular la tapa', async () => {
+        const { user, box } = await editor();
+        await toNote(user);
+        await user.type(box, '@Laura Gómez, mira');
+        await user.keyboard('{Escape}');
+        await toReply(user);
+        expect(toasts()).toHaveLength(1);
+        await toNote(user);
+        expect(toasts()).toEqual([]);
+        await toReply(user);
+        expect(toasts()).toHaveLength(1);
+        await user.clear(box);
+        await user.type(box, 'Dile a @Ventas');
+        await user.click(screen.getByRole('button', { name: 'Enviar' }));
+        expect(await screen.findByRole('alertdialog', { name: '¿Esto era para tu equipo?' })).toBeInTheDocument();
+        expect(toasts()).toEqual([]);
     });
 
     it('si vuelve a la nota sin cambiar nada, los nombres siguen ahí; si cambió algo, se queda lo que escribió', async () => {

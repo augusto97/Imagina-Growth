@@ -30,6 +30,7 @@ import { GiveBackBar } from './GiveBackBar';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { heldByOther, INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
+import { isGuest } from './mentions/guest';
 import { MentionedChip, MentionRowMark, marksMention } from './mentions/MentionedMarks';
 import { FigureChips } from './now/FigureChips';
 import { OutcomeFilter } from './outcomes/OutcomeFilter';
@@ -696,7 +697,8 @@ function Row({ c, selected, onSelect, checked, showStatus, named }: { c: Convers
     // Lo que se quedó en el navegador o lo que WhatsApp o Meta rechazaron después (`preview.undelivered`): nadie lo recibió.
     const mineFailed = useUnsent(c.id).length > 0;
     const failed = mineFailed || Boolean(c.preview?.undelivered);
-    const unread = c.unread_count > 0;
+    // Los de un chat que lleva otra persona, donde solo lo nombraron (0.88.0), no son suyos: tampoco van en «No leídos».
+    const unread = c.unread_count > 0 && !isGuest(c);
     const types = useRelationshipTypes(workspace.id).data?.data;
     const personal = isNonBusiness(c.contact?.relationship, types);
     // Un tipo propio que cuenta como cliente pero apaga algo (la IA, el marketing) también se ve en la lista.

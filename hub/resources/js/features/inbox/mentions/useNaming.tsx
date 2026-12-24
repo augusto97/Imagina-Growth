@@ -5,7 +5,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { toast } from '@/stores/toast';
+import { toast, useToasts } from '@/stores/toast';
 import { composerMode } from '../lib';
 import { PersonStatusLine } from '../StatusMark';
 import type { ConversationDetail } from '../types';
@@ -106,16 +106,21 @@ export function useNaming(c: ConversationDetail, editor: NamingEditor) {
     const reached = [...new Set(said.flatMap((f) => chosen(f.ids)))].flatMap((x) => mates.find((m) => m.id === x)?.name ?? []);
     const unsure = said.find((f) => chosen(f.ids).length === 0);
 
-    const kept = useRef<{ was: string; now: string } | null>(null);
+    const kept = useRef<{ was: string; now: string; notice: number } | null>(null);
+    /** Los nombres que se quitaron ya no van a volver (o ya volvieron): su aviso se cierra. */
+    const settle = () => {
+        if (kept.current !== null) useToasts.getState().dismiss(kept.current.notice);
+        kept.current = null;
+    };
     /** Pasa a «Responder»: los nombres del equipo se quitan y se dice. */
     const toReply = () => {
         const was = editor.getText();
         const now = note ? withoutNames(was, mates) : was;
         // Con la ventana cerrada, «Responder» no tiene caja: lo escrito espera como está y, si algún día va a salir, se pregunta.
         if (now !== was && composerMode(c) !== 'template') {
-            kept.current = { was, now };
+            settle();
             editor.setText(now);
-            toast.undo(
+            const notice = toast.undo(
                 t('named.removed', { count: namesIn(was, mates).length }),
                 t('named.backToNote'),
                 () => {
@@ -126,13 +131,14 @@ export function useNaming(c: ConversationDetail, editor: NamingEditor) {
                 },
                 t('named.removedHelp'),
             );
+            kept.current = { was, now, notice };
         }
         editor.setNote(false);
     };
     /** Pasa a «Nota interna»: si no se cambió nada, los nombres que se habían quitado vuelven. */
     const toNote = () => {
         if (!note && kept.current !== null && editor.getText() === kept.current.now) editor.setText(kept.current.was);
-        kept.current = null;
+        settle();
         editor.setNote(true);
     };
 
@@ -232,7 +238,11 @@ export function useNaming(c: ConversationDetail, editor: NamingEditor) {
         toReply,
         toNote,
         /** Un mensaje que lleva un nombre del equipo: true si se detuvo y se preguntó. */
-        stops: (stop: Omit<Stop, 'written'>) => guard.stops({ ...stop, written: editor.getText().trim() }),
+        stops: (stop: Omit<Stop, 'written'>) => {
+            const stopped = guard.stops({ ...stop, written: editor.getText().trim() });
+            if (stopped) settle();
+            return stopped;
+        },
         dialog: guard.dialog,
     };
 }

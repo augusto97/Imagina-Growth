@@ -564,7 +564,11 @@ final class InboxController
     /** POST inbox/conversations/{id}/read: `read` dice si quedó leído (no, si lo atiende otra persona). */
     public function read(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
-        $c = $update->markRead($this->open($request, $conversation), $this->userId($request));
+        $c = $this->open($request, $conversation);
+        // A quien solo nombraron (0.88.0) no le toca: los mensajes sin leer son de quien lleva el chat o de quienes lo pueden tomar.
+        if (ChatAccess::carries($c, $this->userId($request), $this->seesAll())) {
+            $c = $update->markRead($c, $this->userId($request));
+        }
 
         return response()->json(['ok' => true, 'read' => (int) $c->unread_count === 0]);
     }

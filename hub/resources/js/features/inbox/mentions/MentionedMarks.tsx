@@ -17,9 +17,9 @@ export function MentionedChip({ active, count, onChange }: { active: boolean; co
     );
 }
 
-/** ¿La fila lo dice? Hasta que abre el chat; dentro de la vista, siempre: es por lo que está ahí. */
-export function marksMention(c: Pick<ConversationSummary, 'mention'>, inView: boolean): boolean {
-    return Boolean(c.mention) && (inView || !c.mention?.seen);
+/** ¿La fila lo dice? Hasta que abre el chat. Siempre, si lo lleva otra persona o está en «Te nombraron»: es por lo que está en la lista. */
+export function marksMention({ mention }: Pick<ConversationSummary, 'mention'>, inView: boolean): boolean {
+    return Boolean(mention) && (inView || mention?.guest === true || !mention?.seen);
 }
 
 /** «Ana te nombró», sin recuadro. Lo que falta por ver, con el color de la marca, como lo no leído. */

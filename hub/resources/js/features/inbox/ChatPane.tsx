@@ -134,7 +134,8 @@ export const ChatPane = memo(function ChatPane({
         [suggest, t],
     );
     const { mutate: markRead } = actions.read;
-    const unread = query.data?.unread_count ?? 0;
+    // Los mensajes sin leer son de quien lleva el chat: que lo abra quien solo nombraron no los deja leídos (0.88.0).
+    const unread = isGuest(query.data) ? 0 : (query.data?.unread_count ?? 0);
 
     const visible = usePageVisible();
     // Leído solo si de verdad se ve (0.78.0): un mensaje que llega con la pestaña en segundo plano sigue sin leer.
