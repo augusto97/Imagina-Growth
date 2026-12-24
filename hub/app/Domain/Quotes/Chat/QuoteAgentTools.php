@@ -109,7 +109,7 @@ final class QuoteAgentTools
             return $previous;
         }
 
-        return $this->request->handle($run->workspace, $calculator, $estimate, $run->contact, $run->site, null,
+        return $this->request->handle($run->workspace, $calculator, $estimate, $run->contact, $run->web(), null,
             ['channel' => $run->channel()->value, 'medium' => 'chat', 'conversation_id' => $run->conversation->publicId()]);
     }
 

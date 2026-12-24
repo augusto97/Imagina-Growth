@@ -137,7 +137,12 @@ final class FlowsPart extends RecordsPart
             }
         }
         if (LibraryCatalog::audience($key) === 'store' && $run->context->hasSite() && ! $run->context->hasStore()) {
-            return __('kits.skip.store');
+            if (! $run->context->sellsByChat()) {
+                return __('kits.skip.store');
+            }
+            if (LibraryCatalog::needsOrders($key)) {
+                return __('kits.skip.orders');
+            }
         }
         foreach (CreateFlowFromLibrary::EXCLUSIVE[$key] ?? [] as $sibling) {
             if (isset($names[$sibling])) {

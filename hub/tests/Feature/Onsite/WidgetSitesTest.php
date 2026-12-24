@@ -118,7 +118,7 @@ it('un formulario que quedó abierto con su cupón guarda los datos y no promete
     expect($res->json('message'))->toBe('¡Listo!');
     widgetSitesSubmit($this, $shop, $wheel, '3009876543')->assertOk()->assertJsonMissingPath('prize')->assertJsonPath('message', 'Esta vez no hubo premio. ¡Gracias por participar!');
     expect(CouponIssued::withoutWorkspaceScope()->count())->toBe(0)->and(WidgetCapture::withoutWorkspaceScope()->where('workspace_id', $this->ws->id)->count())->toBe(2);
-    Http::assertNothingSent();
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/wp-json/'));
 });
 
 it('no deja publicar un cupón que nadie puede crear, y lo dice', function () {

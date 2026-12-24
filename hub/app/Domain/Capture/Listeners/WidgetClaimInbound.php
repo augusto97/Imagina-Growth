@@ -214,10 +214,11 @@ final class WidgetClaimInbound implements ShouldQueue
         ]);
     }
 
-    /** En un negocio de servicios, el lead (como el formulario del widget), con la fuente del widget y la página. */
+    /** En un negocio de servicios, o en una tienda que vende conversando (0.95.0), el lead (como el formulario del widget), con la fuente del widget y la página. */
     private function lead(Workspace $workspace, Site $site, OnsiteWidget $widget, Contact $contact, WidgetWaClaim $claim, Message $message): void
     {
-        if ($this->features->for($workspace)['business_type'] !== 'services') {
+        $features = $this->features->for($workspace);
+        if (WorkspaceFeatures::salesType($features['business_type'], $features['capabilities']['orders']) !== 'services') {
             return;
         }
         $query = [];

@@ -13,6 +13,7 @@ use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Recommendations\Queries\OnsiteCommerceStats;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -232,7 +233,7 @@ final class RecommendationsController
     /** @return Collection<int, Site> */
     private function sites(): Collection
     {
-        return Site::query()->where('platform', 'woocommerce')->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get();
+        return Site::query()->whereCan(SiteCapabilities::PRODUCT_PAGE)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get();
     }
 
     /** @param Collection<int, Site> $sites */

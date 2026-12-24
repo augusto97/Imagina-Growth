@@ -104,7 +104,7 @@ final class CaseFormSettingsController
     private static function chat(): array
     {
         $old = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get()
-            ->filter(fn (Site $site): bool => PluginRelease::older((string) $site->getAttribute('plugin_version'), PluginRelease::CASES_LINK));
+            ->filter(fn (Site $site): bool => PluginRelease::behind($site, PluginRelease::CASES_LINK));
 
         return [
             'live' => OnsiteWidget::query()->where('kind', 'web_chat')->where('status', 'active')->exists(),

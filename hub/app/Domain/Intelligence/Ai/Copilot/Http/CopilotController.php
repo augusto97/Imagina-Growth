@@ -332,13 +332,15 @@ final class CopilotController
     /**
      * ¿Vende productos, servicios o los dos? La misma regla de la SPA (`businessKind` en `features/flows/business.ts`)
      * sobre lo que da `/api/me` (`WorkspaceFeatures`): `business_type` ya es lo elegido en el asistente, la vertical o lo
-     * que dicen los sitios y el uso; sin ninguna señal (null), los dos.
+     * que dicen los sitios y el uso; sin ninguna señal (null), los dos. Una tienda que no manda sus pedidos (0.95.0) escribe
+     * a quien le preguntó, no a quien dejó un carrito.
      *
      * @return array{store: bool, services: bool}
      */
     private static function sells(Workspace $ws, WorkspaceFeatures $features): array
     {
-        $type = $features->for($ws)['business_type'] ?? 'both';
+        $known = $features->for($ws);
+        $type = WorkspaceFeatures::salesType($known['business_type'], $known['capabilities']['orders']) ?? 'both';
 
         return ['store' => $type !== 'services', 'services' => $type !== 'store'];
     }

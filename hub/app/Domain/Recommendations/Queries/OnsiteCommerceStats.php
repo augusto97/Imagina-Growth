@@ -264,7 +264,7 @@ final class OnsiteCommerceStats
         foreach (Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get() as $site) {
             $version = $site->getAttribute('plugin_version');
             $version = is_string($version) && $version !== '' ? $version : null;
-            if (PluginRelease::older($version, $min)) {
+            if (PluginRelease::behind($site, $min)) {
                 $old[] = ['id' => $site->publicId(), 'name' => (string) ($site->getAttribute('name') ?: $site->getAttribute('host')), 'plugin_version' => $version];
             }
         }

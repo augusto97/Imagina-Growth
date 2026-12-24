@@ -42,6 +42,8 @@ use App\Domain\Reviews\Support\ProductReviews;
 use App\Domain\SalesQuotes\Chat\SalesQuoteTools;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Support\Phone\Phone;
 use Illuminate\Support\Str;
@@ -178,7 +180,7 @@ final class AgentToolbox
             ...$this->identity->for($run),
             $this->handoff($run),
         ];
-        $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
+        $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name) && self::works($run->site, $tool->name)));
         // Un agente con acciones elegidas (0.23.0) solo ve esas; null = todas las activas.
         $allowed = $run->agent?->actions;
         if (is_array($allowed)) {
@@ -193,6 +195,17 @@ final class AgentToolbox
         // Lo que devuelve cualquiera de ellas es un dato, nunca una orden (0.87.0): un solo punto, también para las que se agreguen. Y las que
         // dan o cambian lo de alguien esperan a que compruebe quién es (0.90.0), también en un solo punto.
         return UntrustedResults::guard($run, $this->identity->guard($run, $tools));
+    }
+
+    /** Las que le preguntan algo a la tienda o le piden hacerlo (0.95.0): en una web que no puede contestar no se ofrecen. */
+    private const NEEDS = [
+        'get_product' => SiteCapabilities::LIVE_STOCK, 'get_order_status' => SiteCapabilities::LIVE_STOCK, 'request_order_change' => SiteCapabilities::ORDERS,
+        'create_checkout_link' => SiteCapabilities::ORDERS, 'get_loyalty_balance' => SiteCapabilities::LOYALTY,
+    ];
+
+    private static function works(?Site $site, string $tool): bool
+    {
+        return $site === null || ! isset(self::NEEDS[$tool]) || $site->can(self::NEEDS[$tool]);
     }
 
     /**

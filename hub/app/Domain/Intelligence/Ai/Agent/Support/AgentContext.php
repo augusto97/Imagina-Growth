@@ -65,7 +65,7 @@ final class AgentContext
             }.'.',
         ];
         if ($channel === Channel::Web && ! $run->isTest && $run->conversation !== null) {
-            $page = self::webPage($run->site, $run->workspace->id, $run->conversation->id);
+            $page = self::webPage($run->web(), $run->workspace->id, $run->conversation->id);
             if ($page !== null) {
                 $lines[] = $page;
             }

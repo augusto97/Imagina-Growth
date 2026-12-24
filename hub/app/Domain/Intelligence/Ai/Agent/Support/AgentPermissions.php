@@ -8,10 +8,10 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Models\BookingPackage;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Packages\PackageCatalog;
+use App\Domain\Commerce\Support\CouponStore;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Payments\Models\PaymentAccount;
-use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 
 /**
@@ -45,7 +45,7 @@ final class AgentPermissions
     public function applies(Workspace $ws, string $key): bool
     {
         return match ($key) {
-            OwnThings::COUPON => Site::query()->where('workspace_id', $ws->id)->mainSite()->first()?->platform === 'woocommerce',
+            OwnThings::COUPON => CouponStore::of((string) $ws->id) !== null,
             OwnThings::CANCEL, OwnThings::MOVE => $this->entitlements->allows($ws, 'bookings') && BookingService::query()->where('workspace_id', $ws->id)->where('active', true)->exists(),
             default => true, // el cobro y cotizar
         };

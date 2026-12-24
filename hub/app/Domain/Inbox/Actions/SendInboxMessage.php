@@ -36,12 +36,14 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\LongText;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Messaging\WebChat\ChatStore;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\DemoSite;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
@@ -884,7 +886,7 @@ final class SendInboxMessage
     {
         $site = $this->siteFor($conversation);
 
-        return DemoSite::is($site) || ! PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::SHIPPING_QUOTE);
+        return DemoSite::is($site) || ($site->can(SiteCapabilities::ORDERS) && ! PluginRelease::behind($site, PluginRelease::SHIPPING_QUOTE));
     }
 
     /**
@@ -1046,16 +1048,7 @@ final class SendInboxMessage
 
     public function siteFor(Conversation $conversation): Site
     {
-        // Chat de la web (0.21.0): el sitio donde escribe el visitante.
-        $account = ChannelAccount::query()->find($conversation->channel_account_id);
-        if ($account?->channel === Channel::Web) {
-            $site = Site::query()->whereKey((string) $account->external_id)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->first();
-            if ($site !== null) {
-                return $site;
-            }
-        }
-
-        return Site::query()->mainSite()->first()
+        return ChatStore::of($conversation->workspace_id, $conversation)
             ?? throw new InvalidArgumentException(__('No hay una tienda conectada.'));
     }
 

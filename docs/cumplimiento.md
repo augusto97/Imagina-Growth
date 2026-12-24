@@ -139,6 +139,30 @@ Requisitos que se convierten en funciones:
 | **Estricto** | sin consentimiento de analítica no se guarda `_igr_aid`; solo se cuentan vistas agregadas sin identificador. Sin consentimiento de marketing no se envían conversiones a anuncios. Si el sitio no tiene banner, el plugin muestra uno ligero propio, porque si no nadie podría aceptar |
 | **Informado** | se mide desde la primera visita con el identificador propio, avisando en la política, y se respeta el rechazo explícito. Los píxeles y las conversiones de anuncios siguen necesitando consentimiento de marketing. Con la WP Consent API manda la configuración del banner |
 
+**En una web sin nuestro plugin (0.95.0, `api-connector.md` §8.5)** valen los mismos modos, y el script pregunta en este orden:
+1. **Lo que la persona respondió:** a Shopify, a Wix o a Webflow por su API (nunca por sus cookies), al aviso de cookies que esté puesto (los de arriba y OneTrust, todos se buscan porque nadie dice cuál es) o al nuestro.
+2. **Mientras la plataforma no contesta, no se guarda nada ni se mide a nadie.** Si su API da un error, tampoco: no se sabe quién dijo que no. Lo que pasó en esos segundos sale después con la respuesta, o sin identificador si nunca llega.
+3. **Donde la tienda no le pide permiso a esa persona** (Shopify lo decide por país), se mide como la tienda lo configuró, salvo en «Estricto» o con nuestro aviso encendido. No queda como consentimiento de nadie: viaja como `none`. Los permisos de fábrica de Wix nunca se toman como un sí a los anuncios.
+4. **Sin nadie a quien preguntarle,** el modo que eligió el negocio.
+
+- **Nuestro aviso de cookies** se enciende por web en Privacidad → Consentimiento, y en «Estricto» va siempre: sin un aviso, nadie podría aceptar. Solo aparece si nadie más le está preguntando a la persona, y nunca en el pago. La respuesta se guarda un año.
+- **Sin permiso no aparece nada que nadie pidió:** el chat se puede abrir, pero no invita ni se abre solo.
+- **Al retirar el permiso** se borran del navegador el identificador, la sesión, de dónde vino y lo que faltaba por mandar.
+
+| En el navegador | Para qué | Cuánto dura | Necesita permiso |
+|---|---|---|---|
+| `_igr_aid` | reconocer el navegador en la próxima visita | 395 días | sí, de analítica |
+| `_igr_sid` | saber que es la misma visita | 30 minutos | sí, de analítica |
+| `_igr_src` | de qué anuncio o página llegó | 90 días | sí, de analítica |
+| `_fbc` | que Meta reconozca el clic de su anuncio | 90 días | sí, de marketing |
+| `_igr_wf` | no repetir una ventana que ya se cerró | lo que diga la ventana (con permiso); si no, hasta cerrar la pestaña | no: solo se guarda al cerrarla o enviarla |
+| `_igr_se`, `_igr_rq` y las marcas del chat (`igr_chat_p`, `igr_chat_o`) | lo que falta por mandar y si el chat ya invitó | hasta cerrar la pestaña | sí, de analítica |
+| `igr_chat:…` | seguir la conversación en otra página | lo que dure la conversación (30 días sin escribir) | no: solo existe si la persona escribió |
+| `igr_wa_g` | no repetir el saludo de WhatsApp que se cerró | hasta cerrar la pestaña | no |
+| `_igr_consent` | recordar lo que se respondió a nuestro aviso | 365 días | no |
+
+La tabla es la de una web con la línea de código. En WordPress se suman las de la tienda: el carrito, «Mis recompensas» y los avisos del navegador (§10.8).
+
 ---
 
 ## 4. Colombia: Ley 2300 de 2023 («Dejen de fregar») → motor de política de envío

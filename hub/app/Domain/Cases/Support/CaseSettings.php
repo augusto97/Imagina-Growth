@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Cases\Support;
 
 use App\Domain\Cases\Models\SupportCase;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 
@@ -150,6 +151,6 @@ final class CaseSettings
     /** ¿Tiene una tienda conectada? */
     private static function sells(Workspace $workspace): bool
     {
-        return DB::table('sites')->where('workspace_id', $workspace->id)->where('platform', 'woocommerce')->where('status', '!=', 'disconnected')->exists();
+        return DB::table('sites')->where('workspace_id', $workspace->id)->where('status', '!=', 'disconnected')->tap(SiteCapabilities::onlyShops(...))->exists();
     }
 }

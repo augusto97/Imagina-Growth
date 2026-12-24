@@ -10,6 +10,7 @@ use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
@@ -112,11 +113,10 @@ final class OrderActions
         if ($kind === 'prepay' && ! $order->is_cod) {
             return 'not_cod';
         }
-        if ($site === null || ! $site->isActive()) {
+        if ($site === null || ! $site->isActive() || ! $site->can(SiteCapabilities::ORDERS)) {
             return 'site_off';
         }
-        $version = $site->getAttribute('plugin_version');
-        if (PluginRelease::older(is_string($version) ? $version : null, PluginRelease::ORDER_ACTIONS)) {
+        if (PluginRelease::behind($site, PluginRelease::ORDER_ACTIONS)) {
             return 'plugin_old';
         }
 

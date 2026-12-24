@@ -685,13 +685,15 @@ final class SubmitWidget
     /**
      * El lead del contacto (M18) cuando el negocio vende servicios: el mismo de siempre si ya tiene uno abierto. Sin
      * tienda, cualquier widget; con tienda y servicios, solo uno que no regala nada y donde la persona dejó su
-     * WhatsApp. La fuente sale de la URL de la página (UTM e identificadores de clic). Si falla, la captura queda.
+     * WhatsApp. Una tienda que no manda sus pedidos (0.95.0) vende conversando: como en servicios. La fuente sale de la URL
+     * de la página (UTM e identificadores de clic). Si falla, la captura queda.
      *
      * @param  array<string, mixed>  $body
      */
     private function lead(Workspace $workspace, Site $site, OnsiteWidget $widget, Contact $contact, array $body, bool $rewarded): void
     {
-        $type = $this->features->for($workspace)['business_type'];
+        $features = $this->features->for($workspace);
+        $type = WorkspaceFeatures::salesType($features['business_type'], $features['capabilities']['orders']);
         $gives = $rewarded || in_array($widget->kind, ['spin_wheel', 'referral_welcome'], true) || (bool) ($widget->coupon_config['enabled'] ?? false);
         $phone = is_array($body['fields'] ?? null) && is_string($body['fields']['phone'] ?? null) && trim($body['fields']['phone']) !== '';
         if ($type !== 'services' && ($type !== 'both' || $gives || ! $phone)) {

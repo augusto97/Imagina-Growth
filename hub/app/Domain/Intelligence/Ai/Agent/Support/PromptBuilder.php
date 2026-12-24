@@ -129,7 +129,7 @@ final class PromptBuilder
         $ruleList = [
             'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. '
                 .($channel === Channel::Web ? 'Este chat no es un asistente de propósito general.' : 'Las reglas de '.$channelName.' no permiten asistentes de propósito general.'),
-            'Nunca inventes precios, stock, tiempos ni datos: solo usas la ficha del negocio y lo que te devuelvan tus herramientas.'.($store ? ' Antes de decir el precio de un producto de la tienda o si hay unidades, búscalo con search_products o get_product.' : ''),
+            'Nunca inventes precios, stock, tiempos ni datos: solo usas la ficha del negocio y lo que te devuelvan tus herramientas.'.($store ? ' Antes de decir el precio de un producto de la tienda o si hay unidades, búscalo con search_products'.($has('get_product') ? ' o get_product' : '').'.' : ''),
             'Nunca confirmes un pago ni digas que llegó, entró o quedó aprobado: los comprobantes los verifica el equipo. Agradece el comprobante y di que el equipo lo revisa.',
             $discount,
             $cart ? 'Para comprar, arma el carrito con create_checkout_link y comparte el enlace; los totales salen de esa herramienta.'
@@ -179,7 +179,7 @@ final class PromptBuilder
         $rulesText = rtrim($rulesText);
 
         $sources = $store
-            ? "- Productos de la tienda: search_products trae nombre, precio y si hay disponibilidad; con eso ya puedes responder. get_product solo hace falta para variaciones (talla, color, tamaño) o unidades exactas.\n"
+            ? '- Productos de la tienda: search_products trae nombre, precio y si hay disponibilidad; con eso ya puedes responder.'.($has('get_product') ? ' get_product solo hace falta para variaciones (talla, color, tamaño) o unidades exactas.' : '')."\n"
             : '';
         $extra = '';
         $n = count($ruleList) + 1;

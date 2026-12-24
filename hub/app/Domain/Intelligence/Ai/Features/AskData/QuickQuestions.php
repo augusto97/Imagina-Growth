@@ -41,7 +41,7 @@ final class QuickQuestions
      */
     public static function for(Workspace $workspace): array
     {
-        $type = StrategyContext::for($workspace)->businessType();
+        $type = StrategyContext::for($workspace)->salesType();
         $out = [];
         foreach (self::ALL as $key => $spec) {
             if ($type === 'both' || $spec['audience'] === $type) {

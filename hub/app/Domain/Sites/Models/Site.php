@@ -123,13 +123,15 @@ class Site extends Model
     }
 
     /**
-     * La tienda antes que las demás y, entre iguales, la más antigua.
+     * La tienda antes que las demás y, entre iguales, la más antigua. Entre las tiendas, primero la que nos manda sus pedidos (0.95.0): Shopify o Tiendanube
+     * con la línea de código venden, y por eso van antes que una página, pero un cupón o un carrito solo se pueden crear en la otra.
      *
      * @param  Builder<self>  $query
      */
     public function scopeStoreFirst(Builder $query): void
     {
-        $query->orderByRaw('case when platform = ? and install = ? then 0 else 1 end', ['woocommerce', SiteCapabilities::PLUGIN])->orderBy('created_at');
+        SiteCapabilities::storeFirst($query);
+        $query->orderBy('created_at');
     }
 
     /** ¿Puede eso? Lo dice `SiteCapabilities`, con una de sus constantes (0.95.0). */

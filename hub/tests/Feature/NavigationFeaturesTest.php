@@ -28,7 +28,7 @@ it('sin plan ni sitios: todos los módulos y el tipo de negocio sin datos', func
     $ws = meWorkspace($this, $this->ws->publicId());
 
     expect($ws['modules'])->toContain('loyalty', 'inbox', 'services', 'bookings', 'quotes')
-        ->and($ws['capabilities'])->toBe(['store' => null, 'services' => null]);
+        ->and($ws['capabilities'])->toBe(['store' => null, 'services' => null, 'can' => null, 'orders' => null]);
 });
 
 it('con el plan de tienda de inicio solo salen sus módulos', function () {
@@ -42,15 +42,15 @@ it('con el plan de tienda de inicio solo salen sus módulos', function () {
 
 it('una tienda WooCommerce es tienda y no servicios; un WordPress sin tienda es servicios', function () {
     $this->connectedSite($this->ws, 'tienda.co');
-    expect(meWorkspace($this, $this->ws->publicId())['capabilities'])->toBe(['store' => true, 'services' => false]);
+    expect(meWorkspace($this, $this->ws->publicId())['capabilities'])->toMatchArray(['store' => true, 'services' => false, 'orders' => true]);
 
     $other = $this->workspaceFor($this->owner, 'Consultorio Ruiz');
     [$site] = $this->connectedSite($other, 'consultorio.co');
     app(CurrentWorkspace::class)->run($other, fn () => Site::query()->whereKey($site->id)->update(['platform' => 'wordpress']));
 
-    expect(meWorkspace($this, $other->publicId())['capabilities'])->toBe(['store' => false, 'services' => true])
+    expect(meWorkspace($this, $other->publicId())['capabilities'])->toMatchArray(['store' => false, 'services' => true, 'orders' => false])
         // El otro espacio de trabajo no se contagia.
-        ->and(meWorkspace($this, $this->ws->publicId())['capabilities'])->toBe(['store' => true, 'services' => false]);
+        ->and(meWorkspace($this, $this->ws->publicId())['capabilities'])->toMatchArray(['store' => true, 'services' => false, 'orders' => true]);
 });
 
 it('una tienda con leads sigue siendo tienda (embudo, 0.41.0); una de una industria de servicios también muestra servicios', function () {
@@ -59,7 +59,7 @@ it('una tienda con leads sigue siendo tienda (embudo, 0.41.0); una de una indust
         'id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'contact_id' => (string) Str::ulid(),
         'origin' => 'form', 'stage' => 'new', 'created_at' => now(), 'updated_at' => now(),
     ]);
-    expect(meWorkspace($this, $this->ws->publicId())['capabilities'])->toBe(['store' => true, 'services' => false]);
+    expect(meWorkspace($this, $this->ws->publicId())['capabilities'])->toMatchArray(['store' => true, 'services' => false, 'orders' => true]);
 
     // Sin tienda, los leads sí dicen que vende servicios.
     $agency = $this->workspaceFor($this->owner, 'Consultores');
@@ -67,19 +67,19 @@ it('una tienda con leads sigue siendo tienda (embudo, 0.41.0); una de una indust
         'id' => (string) Str::ulid(), 'workspace_id' => $agency->id, 'contact_id' => (string) Str::ulid(),
         'origin' => 'form', 'stage' => 'new', 'created_at' => now(), 'updated_at' => now(),
     ]);
-    expect(meWorkspace($this, $agency->publicId())['capabilities'])->toBe(['store' => null, 'services' => true]);
+    expect(meWorkspace($this, $agency->publicId())['capabilities'])->toBe(['store' => null, 'services' => true, 'can' => null, 'orders' => null]);
 
     $spa = $this->workspaceFor($this->owner, 'Spa Bienestar');
     $spa->forceFill(['industry' => 'salud_bienestar'])->save();
     $this->connectedSite($spa, 'spa.co');
-    expect(meWorkspace($this, $spa->publicId())['capabilities'])->toBe(['store' => true, 'services' => true]);
+    expect(meWorkspace($this, $spa->publicId())['capabilities'])->toMatchArray(['store' => true, 'services' => true, 'orders' => true]);
 });
 
 it('un sitio desconectado no cuenta', function () {
     [$site] = $this->connectedSite($this->ws, 'tienda.co');
     app(CurrentWorkspace::class)->run($this->ws, fn () => Site::query()->whereKey($site->id)->update(['status' => Site::STATUS_DISCONNECTED]));
 
-    expect(meWorkspace($this, $this->ws->publicId())['capabilities'])->toBe(['store' => null, 'services' => null]);
+    expect(meWorkspace($this, $this->ws->publicId())['capabilities'])->toBe(['store' => null, 'services' => null, 'can' => null, 'orders' => null]);
 });
 
 /*

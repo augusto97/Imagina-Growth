@@ -21,6 +21,7 @@ use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -131,15 +132,22 @@ final class InsightController
     {
         Gate::authorize('ws.viewDashboards');
         $runs = InsightEngine::runs($this->current->get());
+        $orders = $this->ordersArrive();
 
         return response()->json([
-            'assumptions' => $assumptions->describe(),
+            'assumptions' => $assumptions->describe($orders),
             'detectors' => array_map(fn (array $e) => [
                 'number' => $e['number'], 'key' => $e['key'], 'category' => $e['category'], 'cadence' => $e['cadence'], 'phase' => $e['phase'],
                 'enabled' => $e['class'] !== null,
                 'last_run' => $e['class'] === null ? ['status' => 'disabled'] : ($runs[$e['key']] ?? null),
-            ], DetectorCatalog::all()),
+            ], $orders ? DetectorCatalog::all() : DetectorCatalog::withoutOrders()),
         ]);
+    }
+
+    /** ¿Le llegan o le llegaron pedidos (0.95.0, `WorkspaceFeatures`)? Si todavía no se sabe con qué está hecha su web, sí. */
+    private function ordersArrive(): bool
+    {
+        return app(WorkspaceFeatures::class)->for($this->current->get())['capabilities']['orders'] !== false;
     }
 
     /** PUT /api/w/{ws}/insights/assumptions/{key} {value: number|null} — null vuelve al valor por defecto. */
@@ -153,7 +161,7 @@ final class InsightController
         $updated = $update->handle($key, $data['value'] === null ? null : (float) $data['value'], $user->id);
         $assumptions->forget();
 
-        return response()->json(['assumptions' => $assumptions->describe(), 'updated' => $updated]);
+        return response()->json(['assumptions' => $assumptions->describe($this->ordersArrive()), 'updated' => $updated]);
     }
 
     /**

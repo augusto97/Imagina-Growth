@@ -8,6 +8,7 @@ use App\Analytics\Semantic\HistoryStart;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Onboarding\Support\Verticals;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Strategies\Blocks\BlockState;
 use App\Domain\Strategies\Blocks\FlowBlock;
 use App\Domain\Strategies\Blocks\GivesDiscount;
@@ -207,9 +208,10 @@ final class StrategyCatalog
                 $lists[] = $vertical === Verticals::STORE ? Verticals::OTHER : $vertical;
             }
             $ranked = [];
+            $orders = $ctx->webCan(SiteCapabilities::ORDERS);
             foreach ($lists as $i => $list) {
-                foreach (StrategyRegistry::rankedFor($list) as $key) {
-                    $rank = StrategyRegistry::find($key)?->rankFor($list) ?? 99;
+                foreach (StrategyRegistry::rankedFor($list, $orders) as $place => $key) {
+                    $rank = $orders ? StrategyRegistry::find($key)?->rankFor($list) ?? 99 : $place + 1;
                     $ranked[$key] = min($ranked[$key] ?? PHP_INT_MAX, $rank * 10 + $i);
                 }
             }
