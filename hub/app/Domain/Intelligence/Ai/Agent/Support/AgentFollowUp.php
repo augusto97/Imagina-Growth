@@ -89,7 +89,7 @@ final class AgentFollowUp
         // «Al día siguiente» se puede adelantar para caber en las 24 horas; con la mejor hora se corre hasta un día.
         $from = min(array_map(fn (int $h) => $h >= 20 && $h <= 24 ? FollowUpSchedule::MIN_GAP : max(1, $h - 3), $waits));
         $to = max($waits) + 24 + (max($waits) >= 20 ? FollowUpSchedule::GRACE_DAYS : FollowUpSchedule::GRACE);
-        $rows = Conversation::query()->where('status', 'open')->whereNull('ai_review_turn_id')
+        $rows = OpenPromises::without(Conversation::query(), $workspace->id)->where('status', 'open')->whereNull('ai_review_turn_id')
             ->whereBetween('last_outbound_at', [$now->subHours($to), $now->subHours($from)])
             ->where(fn ($q) => $q->whereNull('last_inbound_at')->orWhereColumn('last_inbound_at', '<=', 'last_outbound_at'))
             ->where(fn ($q) => $q->whereNull('ai_hold')->orWhereNotIn('ai_hold', ['person', 'task'])->orWhere('ai_mode', 'auto'))

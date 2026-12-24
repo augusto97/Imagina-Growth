@@ -93,7 +93,7 @@ export type DismissReason = (typeof DISMISS_REASONS)[number];
 
 /**
  * Un chat que espera a una persona: la IA lo pasó al equipo (`handoff`) o sigue sin respuesta. `last` es lo último que escribió
- * por ese canal, solo para quien usa la bandeja (0.84.0).
+ * por ese canal, solo para quien usa la bandeja (0.84.0). `asks`: la IA espera que alguien le conteste algo para decírselo (0.87.0).
  */
 export interface WaitingChat {
     id: string;
@@ -101,6 +101,7 @@ export interface WaitingChat {
     channel: string | null;
     since: string | null;
     handoff: boolean;
+    asks?: boolean;
     last?: { text: string | null; type: string } | null;
 }
 
@@ -146,7 +147,8 @@ export interface HomeConversations {
     channel: { connected: boolean; whatsapp: 'active' | 'down' | null };
     /** `ai_unavailable` (0.26.1): prendido pero sin IA (`disabled`, `plan` o `budget`); null si puede responder. */
     agent: { enabled: boolean; mode: string; on: boolean; when: string; ai_unavailable?: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | 'own_budget' | null };
-    waiting: { count: number; oldest_since: string | null; top: WaitingChat[] };
+    /** `questions` (0.87.0): en cuántos la IA le pregunta algo al equipo. */
+    waiting: { count: number; questions?: number; oldest_since: string | null; top: WaitingChat[] };
     today: { attended: number; resolved_alone: number; replies: number };
     sales: ConversationSales;
     /** El embudo corto del mes: chats → los atendió la IA → los resolvió sola → compraron. */

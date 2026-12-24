@@ -93,6 +93,13 @@ describe('SandboxInspector', () => {
         expect(within(panel).getByText('Sabe cuándo pasar el chat')).toBeTruthy();
     });
 
+    it('lo que no sabe: dice qué le preguntaría al equipo, sin preguntarle a nadie (0.87.0)', () => {
+        const asks = [{ question: '¿Reciben mascotas?', context: 'Quiere reservar para el viernes.', options: ['Sí', 'No'], reusable: true, when: null }];
+        render(wrap(<SandboxInspector last={result({ validation: { ok: true, ask_team: asks } })} handoffReason="" />));
+        expect(screen.getByText('Aquí le preguntaría a tu equipo: ¿Reciben mascotas?')).toBeTruthy();
+        expect(screen.getByText(/En la prueba no se le pregunta a nadie\./)).toBeTruthy();
+    });
+
     it('después de responder dice el estado, si las cifras tienen respaldo, qué consultó y cuánto tardó', () => {
         render(
             wrap(

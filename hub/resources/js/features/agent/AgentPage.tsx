@@ -67,6 +67,7 @@ import {
     REVIEW_PARTS,
     reviewTotal,
     SALE_CHOICES,
+    TEAM_WAITS,
     saleChoice,
     saleChoicePatch,
     sandboxFallbackText,
@@ -696,7 +697,8 @@ function Notices({ data, short }: { data: AgentSettingsResponse; short: boolean 
 /**
  * «Cuándo te avisa y cuándo te pasa el chat» (0.14.0): cuando el cliente decide comprar o contratar, la IA te avisa y
  * sigue atendiendo (lo recomendado), te pasa el chat o sigue sola sin avisarte; cuando agenda una cita, agenda sola (el
- * aviso de la cita te llega igual) o te pasa el chat.
+ * aviso de la cita te llega igual) o te pasa el chat. Desde la 0.87.0, cuando no sabe algo se lo pregunta a tu equipo y
+ * sigue atendiendo, o te pasa el chat.
  */
 export function NotifySection({
     rules,
@@ -711,6 +713,7 @@ export function NotifySection({
 }) {
     const { t } = useTranslation();
     const sale = saleChoice(rules);
+    const unknown = rules.unknown_answer ?? 'ask_team';
     return (
         <StudioCard title={t('agent.notify.title')} description={t('agent.notify.description')}>
             <fieldset className="igr:space-y-2">
@@ -730,6 +733,45 @@ export function NotifySection({
                         />
                     ))}
                 </div>
+            </fieldset>
+            <fieldset className="igr:space-y-2">
+                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.notify.unknown')}</legend>
+                <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
+                    {(['ask_team', 'handoff'] as const).map((choice) => (
+                        <ChoiceCard
+                            key={choice}
+                            size="sm"
+                            name="agent-unknown"
+                            value={choice}
+                            checked={unknown === choice}
+                            onChange={() => onChange({ unknown_answer: choice })}
+                            title={t(`agent.notify.unknownChoices.${choice}`)}
+                            description={t(`agent.notify.unknownHelp.${choice}`)}
+                            badge={choice === 'ask_team' ? <Badge variant="brand">{t('agent.notify.recommended')}</Badge> : null}
+                        />
+                    ))}
+                </div>
+                {unknown === 'ask_team' ? (
+                    <div className="igr:pt-1">
+                        <Label htmlFor="agent-team-wait">{t('agent.notify.unknownWait')}</Label>
+                        <Select
+                            id="agent-team-wait"
+                            aria-describedby="agent-team-wait-help"
+                            className="igr:mt-1.5 igr:sm:w-48"
+                            value={String(rules.team_wait_minutes ?? 15)}
+                            onChange={(e) => onChange({ team_wait_minutes: Number(e.target.value) })}
+                        >
+                            {TEAM_WAITS.map((minutes) => (
+                                <option key={minutes} value={minutes}>
+                                    {t(`agent.notify.unknownWaits.${minutes}`)}
+                                </option>
+                            ))}
+                        </Select>
+                        <p id="agent-team-wait-help" className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
+                            {t('agent.notify.unknownWaitHelp')}
+                        </p>
+                    </div>
+                ) : null}
             </fieldset>
             {bookings ? (
                 <fieldset className="igr:space-y-2">

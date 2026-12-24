@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\Model;
  * `message` (un envío de la bandeja con su autor), `first_response` (`{seconds, own_seconds?}`, `ResponseClock`; con el actor `ai`,
  * la primera de la IA), `note`,
  * `sale` y `optin_asked`/`optin_answered` («Pedir permiso», 0.32.0: `TeamOptIn`). `actor` es el ID del usuario, `ai` o `system`. Sin datos personales.
+ * `team_question`, `team_answered` y `team_question_expired` (0.87.0): lo que la IA le preguntó al equipo; `data.question` es solo el
+ * id (`atq_…`) y el texto se lee, descifrado, al abrir el chat (`TeamQuestionCards::texts`). `order_check` (0.87.0): la IA quedó de
+ * avisarle de un pedido (`{number, waiting_for}`, `Agent\Orders\OrderChecks`).
  *
  * @property int $id
  * @property string $workspace_id

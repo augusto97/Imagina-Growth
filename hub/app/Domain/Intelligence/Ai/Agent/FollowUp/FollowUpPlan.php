@@ -17,6 +17,7 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
+use App\Domain\Intelligence\Ai\Agent\Support\OpenPromises;
 use App\Domain\Intelligence\Predictions\Support\BestHour;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Enums\Channel;
@@ -92,6 +93,10 @@ final class FollowUpPlan
         }
         if ($c->ai_hold === 'review' || $c->ai_review_turn_id !== null) {
             return $none('review');
+        }
+        // El cliente espera algo que se le prometió (0.87.0): la respuesta del equipo o la novedad de su pedido.
+        if (OpenPromises::in($c->id)) {
+            return $none('promise');
         }
         // Corre una acción que inició el equipo (0.79.0): ella pregunta y termina sola si no responde.
         if ($c->ai_hold === 'task') {

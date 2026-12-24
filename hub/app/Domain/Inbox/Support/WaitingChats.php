@@ -7,17 +7,19 @@ namespace App\Domain\Inbox\Support;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Support\Cache\RequestMemo;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * **La** regla de los chats que esperan a una persona (0.26.1, E11; una sola desde la 0.84.0, auditoría 84 R28): abiertos,
- * de contactos del negocio, que la IA pasó a una persona o esperan su aprobación (`HOLDS`), o a los que nadie ha
- * respondido. Con la IA respondiendo sola, un mensaje sin respuesta cuenta después de `AI_GRACE_MINUTES`; sin ella, desde
+ * de contactos del negocio, que la IA pasó a una persona o esperan su aprobación (`HOLDS`), en los que la IA le preguntó
+ * algo al equipo y nadie contesta (0.87.0, `asking`), o a los que nadie ha respondido. Con la IA respondiendo sola, un mensaje sin respuesta cuenta después de `AI_GRACE_MINUTES`; sin ella, desde
  * el primer minuto. La usan la vista «Necesitan a una persona» de la bandeja, su número y «Atender el siguiente», el
  * número del menú (`InboxQuery::badge`, `waiting`), el Inicio, «Para hoy», «Mientras no estabas», Conversaciones, el
  * resumen diario y el panel de la agencia: una cifra nunca dice más ni menos chats de los que se ven al abrir la lista.
@@ -35,8 +37,27 @@ final class WaitingChats
     /** Con la IA respondiendo sola, un mensaje de hace menos de estos minutos todavía le toca a ella. */
     public const AI_GRACE_MINUTES = 2;
 
+    /** Hasta cuántos chats con una pregunta de la IA se comparan por lista (`asking`); si hay más, por subconsulta. */
+    private const ASKING_LIST = 500;
+
     /** La bandeja pide sus números todo el tiempo: si la IA responde sola se recuerda este rato (siete consultas menos). */
     private const REMEMBER_SECONDS = 60;
+
+    /**
+     * Los chats en los que la IA le preguntó algo al equipo y nadie ha contestado (0.87.0, `TeamQuestion`). Casi nunca hay más de unos
+     * pocos: se buscan antes y los chats se comparan con esa lista (con 15.000 abiertos, una subconsulta los recorría en 25 ms).
+     *
+     * @param  list<string>  $workspaceIds
+     * @return list<string>|QueryBuilder
+     */
+    public static function asking(array $workspaceIds): array|QueryBuilder
+    {
+        $asks = DB::table('ai_team_questions')->whereIn('workspace_id', $workspaceIds)->where('status', 'pending');
+        $ids = RequestMemo::current()->remember('inbox.asking', implode(',', $workspaceIds),
+            fn (): array => array_values(array_map('strval', (clone $asks)->distinct()->limit(self::ASKING_LIST + 1)->pluck('conversation_id')->all())), 4);
+
+        return count($ids) > self::ASKING_LIST ? $asks->select('conversation_id') : $ids;
+    }
 
     /**
      * Los que esperan a una persona, con todo: abiertos y solo de contactos del negocio.
@@ -44,11 +65,12 @@ final class WaitingChats
      * @template TQuery of Builder<*>|QueryBuilder
      *
      * @param  TQuery  $query
+     * @param  list<string>|QueryBuilder  $asking  los de `asking()`
      * @return TQuery
      */
-    public static function waiting(Builder|QueryBuilder $query, CarbonInterface $cutoff, string $table = 'conversations'): Builder|QueryBuilder
+    public static function waiting(Builder|QueryBuilder $query, CarbonInterface $cutoff, array|QueryBuilder $asking, string $table = 'conversations'): Builder|QueryBuilder
     {
-        self::unattended($query->where($table.'.status', 'open'), $cutoff, $table);
+        self::unattended($query->where($table.'.status', 'open'), $cutoff, $asking, $table);
         ContactRelationship::onlyBusiness($query, $table.'.contact_id');
 
         return $query;
@@ -60,11 +82,13 @@ final class WaitingChats
      * @template TQuery of Builder<*>|QueryBuilder
      *
      * @param  TQuery  $query
+     * @param  list<string>|QueryBuilder  $asking  los de `asking()`
      * @return TQuery
      */
-    public static function unattended(Builder|QueryBuilder $query, CarbonInterface $cutoff, string $table = 'conversations'): Builder|QueryBuilder
+    public static function unattended(Builder|QueryBuilder $query, CarbonInterface $cutoff, array|QueryBuilder $asking, string $table = 'conversations'): Builder|QueryBuilder
     {
-        $query->where(fn ($q) => $q->whereIn($table.'.ai_hold', self::HOLDS)->orWhere($table.'.awaiting_since', '<=', $cutoff));
+        $query->where(fn ($q) => $q->whereIn($table.'.ai_hold', self::HOLDS)->orWhere($table.'.awaiting_since', '<=', $cutoff)
+            ->when($asking !== [], fn ($q) => $q->orWhereIn($table.'.id', $asking)));
 
         return $query;
     }

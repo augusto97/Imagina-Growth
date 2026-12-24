@@ -177,6 +177,28 @@ describe('«Resumen»: lo general y el desempeño con un solo periodo', () => {
         expect(screen.queryByText('Por qué pasó chats a tu equipo')).not.toBeInTheDocument();
     });
 
+    it('lo que le preguntó al equipo (0.87.0): cuántas, cuántas contestaron, en cuánto y qué chats no tuvo que pasar', async () => {
+        only({ team_questions: { asked: 12, answered: 10, median_minutes: 4.5, kept: 8 } });
+        const onGo = vi.fn();
+        const some = render(wrap(<SummarySection params={new URLSearchParams()} onGo={onGo} review={none} />));
+        const card = within(await screen.findByRole('region', { name: 'Lo que le preguntó a tu equipo' }));
+        expect(card.getAllByRole('term').map((dt) => dt.textContent)).toEqual(['Preguntas', 'Contestadas', 'Tiempo en contestar', 'Chats que no tuvo que pasarte']);
+        expect(card.getAllByRole('definition').map((dd) => dd.textContent)).toEqual(['12', '10', '5 min', '8']);
+        await userEvent.setup().click(card.getByRole('button', { name: 'Configurar' }));
+        expect(onGo).toHaveBeenCalledWith('atiende', 'avisos');
+        some.unmount();
+
+        // Sin contestar ninguna no hay tiempo que decir; sin preguntas, la tarjeta no sale.
+        only({ team_questions: { asked: 2, answered: 0, median_minutes: null, kept: 0 } });
+        const open = render(wrap(<SummarySection params={new URLSearchParams()} onGo={onGo} review={none} />));
+        expect((await screen.findAllByRole('definition')).map((dd) => dd.textContent)).toEqual(expect.arrayContaining(['2', '0', '—', '0']));
+        open.unmount();
+        only({ team_questions: { asked: 0, answered: 0, median_minutes: null, kept: 0 } });
+        render(wrap(<SummarySection params={new URLSearchParams()} onGo={onGo} review={none} />));
+        expect(await screen.findByText('Para que responda mejor')).toBeInTheDocument();
+        expect(screen.queryByText('Lo que le preguntó a tu equipo')).not.toBeInTheDocument();
+    });
+
     it('sin chats en el periodo no pinta cifras en cero: dice qué verás aquí y cómo empezar', async () => {
         only({ conversations: 0, resolved_alone: 0, resolved_rate: null, handoffs: 0, replies: 0, sales: { orders: 0, revenue: '0.00', currency: 'COP' } });
         const onGo = vi.fn();

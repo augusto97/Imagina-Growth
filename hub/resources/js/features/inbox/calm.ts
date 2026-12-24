@@ -17,6 +17,7 @@ export function narrowed(f: ListFilters): boolean {
         f.quality === 'low' ||
         Boolean(f.topic) ||
         f.ai_review === true ||
+        f.ai_question === true ||
         Boolean(f.ai_agent) ||
         Boolean(f.team) ||
         f.unread === true

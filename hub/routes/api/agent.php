@@ -15,6 +15,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTestController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTrainingController;
 use App\Domain\Intelligence\Ai\Agent\Http\FollowUpController;
+use App\Domain\Intelligence\Ai\Agent\Http\TeamQuestionController;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use Illuminate\Support\Facades\Route;
 
@@ -149,6 +150,9 @@ $cnv = 'cnv_[0-9A-Z]{26}';
 Route::post('inbox/conversations/{conversation}/ai-review/approve', [AgentApprovalController::class, 'approve'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::post('inbox/conversations/{conversation}/ai-review/discard', [AgentApprovalController::class, 'discard'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::post('inbox/conversations/{conversation}/ai-review/regenerate', [AgentApprovalController::class, 'regenerate'])->where('conversation', $cnv)->middleware('throttle:10,1');
+// Lo que la IA le pregunta al equipo sin soltar el chat (0.87.0): contestarle. «Tomar el chat» usa `inbox/conversations/{id}/take`.
+Route::post('inbox/conversations/{conversation}/ai-question/{question}/answer', [TeamQuestionController::class, 'answer'])
+    ->where(['conversation' => $cnv, 'question' => 'atq_[0-9A-Z]{26}'])->middleware('throttle:60,1');
 
 // Varios agentes por función (0.23.0, docs/diseno/varios-agentes.md §3.7): ver con `ws.useInbox`; crear, cambiar,
 // borrar, pausar, ordenar y las reglas con `ws.manageInbox`. `order` va antes de `{agent}` (la clave `order` está reservada).

@@ -18,6 +18,7 @@ use App\Domain\Inbox\Support\DeliveryProblem;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -201,6 +202,8 @@ final class StartChatTask
                 ->update(['approval_status' => 'discarded', 'approved_by' => $user->id, 'approved_at' => now()]);
             $conversation->forceFill(['ai_review_turn_id' => null])->save();
         }
+        // Lo mismo con lo que la IA le había preguntado al equipo (0.87.0); lo que ya contestaron le queda a quien inició la acción.
+        TeamQuestions::stop($conversation, 'taken', waits: false);
         if ($conversation->status === 'closed') {
             $this->update->status($conversation, 'open', $user->id);
         }

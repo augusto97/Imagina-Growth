@@ -29,6 +29,7 @@ use App\Domain\Inbox\Support\TeamStepsIn;
 use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Actions\ApplyChatOrganizing;
+use App\Domain\Intelligence\Ai\Agent\Actions\AskTeam;
 use App\Domain\Intelligence\Ai\Agent\Actions\HoldAgentReply;
 use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\Actions\TransferConversationAgent;
@@ -37,17 +38,21 @@ use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRoute;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RecoverAiChats;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
+use App\Domain\Intelligence\Ai\Agent\Jobs\TellTeamAnswer;
 use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfigView;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentNews;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRouter;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\OrderAttempts;
@@ -60,9 +65,13 @@ use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewClaims;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamPromises;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestionCards;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
 use App\Domain\Intelligence\Ai\Agent\Tools\ChargeTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\SendFileTools;
+use App\Domain\Intelligence\Ai\Agent\Tools\TeamQuestionTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\TransferTools;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
@@ -143,6 +152,11 @@ use Throwable;
  * (`AgentConfig::forAgent`). Si el modelo pasa el chat a otro agente (`transfer_to_agent`), `TransferConversationAgent`
  * aplica los topes, el turno queda `transferred` sin enviar nada y el agente nuevo responde el mismo mensaje aquí mismo,
  * dentro del candado del chat, con quién se lo pasó y el resumen en el contexto del turno.
+ *
+ * Le pregunta al equipo lo que no sabe (0.87.0, inteligencia.md §6.22, docs/diseno/agente-pregunta-equipo.md): con `ask_team` la
+ * pregunta queda con el turno (`AskTeam`, antes de enviar «lo confirmo con el equipo») y el chat sigue con la IA. Lo que ya
+ * contestaron va en el contexto y es un hecho del turno (`TeamQuestions`), y `comeBack` vuelve al chat con la respuesta sin que el
+ * cliente escriba (`TellTeamAnswer`). Una promesa de volver sin que nadie quede avisado no es una respuesta (`TeamPromises`).
  */
 final class SalesAgent implements ConversationAgent
 {
@@ -367,6 +381,52 @@ final class SalesAgent implements ConversationAgent
     }
 
     /**
+     * Vuelve al chat con una novedad sin que el cliente haya escrito (0.87.0): la respuesta del equipo a lo que preguntó o lo que
+     * prometió revisar de un pedido. Usa las mismas herramientas y la misma revisión de cifras que cualquier respuesta, pero no pasa
+     * por las palabras ni las intenciones de los traspasos ni por el revisor: no contesta un mensaje y el dato lo dio una persona o
+     * la tienda. Si no se pudo escribir, el turno queda `failed` sin despedirse ni pasar el chat: lo decide quien llama, que ya
+     * revisó que se le pueda escribir (`TellTeamAnswer` y `TellOrderNews`, dentro del candado del chat).
+     */
+    public function comeBack(Conversation $conversation, AgentNews $news): AgentTurn
+    {
+        $settings = AgentSettings::current($conversation->workspace_id);
+        $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
+        $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
+        $team = self::team($workspace->id, $settings);
+        $view = AgentConfig::forAgent($team, self::agentOf($conversation, $team)?->key);
+        $run = new AgentRun($workspace, $view->settings, self::site($workspace->id, $conversation), $conversation, $contact);
+        [$run->procedures, $run->proceduresLoaded] = [$view->procedures, true];
+        if ($team->agents !== []) {
+            self::joinTeam($run, $view);
+            $run->transferTargets = [];
+        }
+        $run->memory = AgentMemory::for($contact, $settings);
+        $run->formAnswers = $contact !== null ? FormAnswers::forAi($contact->id) : [];
+        $run->chatInstructions = ChatInstructions::texts($conversation);
+        $run->news = $news;
+        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
+        $seenUntil = $rows->max('id');
+        $history = [];
+        foreach ($rows as $m) {
+            $text = $m->direction === 'in' ? SharedContent::forAi((array) $m->payload) : SharedContent::withoutSentFiles((array) $m->payload);
+            if ($text !== '') {
+                $history[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
+            }
+        }
+        $history = self::normalize($history);
+        // La novedad va entera: `normalize` recorta cada mensaje.
+        $note = implode("\n", $news->notes);
+        $end = count($history) - 1;
+        if ($end >= 0 && $history[$end]['role'] === 'user') {
+            $history[$end] = ['role' => 'user', 'content' => $history[$end]['content']."\n".$note];
+        } else {
+            $history[] = ['role' => 'user', 'content' => $note];
+        }
+
+        return $this->respond($run, $history, 'auto', null, false, is_string($seenUntil) ? $seenUntil : null);
+    }
+
+    /**
      * @param  bool  $watchNewer  si llega otro mensaje mientras prepara, no responde (`superseded`)
      * @param  bool  $route  varios agentes (0.23.0): si el chat no tiene agente decidido en el ciclo, lo deciden las reglas
      *                       (solo al atender un mensaje, con el candado del chat de `RunConversationAgent`)
@@ -459,9 +519,12 @@ final class SalesAgent implements ConversationAgent
 
         // Un seguimiento no atiende un mensaje del cliente: no pasan las reglas de bajas ni de palabras; que se le pueda
         // escribir ya lo decidió `FollowUpRoute`.
-        $blocked = $followUp
-            ? ($run->conversation === null || $run->followUpRoute?->via === null ? 'blocked' : null)
-            : $this->guards($run, $turn, $mode, $last, $inbound, $history);
+        $blocked = match (true) {
+            $followUp => $run->conversation === null || $run->followUpRoute?->via === null ? 'blocked' : null,
+            // Vuelve con una novedad (0.87.0): tampoco atiende un mensaje del cliente.
+            $run->news !== null => $run->conversation === null || ! self::windowOpen($run->conversation) ? 'blocked' : null,
+            default => $this->guards($run, $turn, $mode, $last, $inbound, $history),
+        };
         if ($blocked !== null) {
             return $this->finish($turn, $started, $blocked);
         }
@@ -479,9 +542,16 @@ final class SalesAgent implements ConversationAgent
             $run->proceduresLoaded = true;
         }
         // Ordenar el chat (0.24.0): solo cuando atiende solo o en «Pruébalo», nunca en una sugerencia ni en un seguimiento.
-        $run->organizing = ($mode === 'auto' && ! $followUp) || $run->isTest;
+        $run->organizing = ($mode === 'auto' && ! $followUp && $run->news === null) || $run->isTest;
         // Mandar archivos (0.87.0): también en una sugerencia, donde los manda la persona; en un seguimiento nadie los pidió.
         $run->sendsFiles = ! $followUp;
+        // Lo que le preguntó al equipo (0.87.0): si puede preguntar, qué espera y qué ya le contestaron. Las cifras de lo que preguntó
+        // cuentan como las del cliente: una talla sí, un precio no.
+        TeamQuestions::prepare($run, $mode, $followUp);
+        // Los pedidos de los que quedó de avisar (0.87.0): si ya hay novedad, la cuenta en esta respuesta.
+        OrderChecks::prepare($run, $mode, $followUp);
+        $run->seenUntil = $seenUntil;
+        $customerTexts = [...$customerTexts, ...array_map(fn (TeamQuestion $q) => $q->question, $run->teamQuestions)];
         $tools = $this->toolbox->for($run);
         $alreadyTalking = collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
         $lessons = AgentLessons::active($run->workspace->id);
@@ -518,7 +588,8 @@ final class SalesAgent implements ConversationAgent
             }
             $run->transferRequest = null;
             // Lo que consultaron los agentes que pasaron este mensaje también respalda las cifras (0.23.0).
-            $prior = $run->transferCalls;
+            // Y lo que contestó una persona del equipo o lo que la tienda ya sabe de un pedido (0.87.0).
+            $prior = [...$run->transferCalls, ...TeamQuestions::facts($run), ...OrderChecks::facts($run)];
             $reply = ReplyStyle::format(trim($result->text), $channel);
             // Los datos que aprendió del equipo (aprobados) valen como la ficha, y las instrucciones del negocio
             // (0.17.0: las escribe el dueño, sus cifras son del negocio). La instrucción del equipo en este chat y lo
@@ -538,14 +609,22 @@ final class SalesAgent implements ConversationAgent
             $check = $this->guard->check($reply, [...$prior, ...$calls], $facts, $customerTexts, $said, $own);
             $style = self::styleIssues($reply, $maxChars, $history);
             // Ningún pago dado por bueno, haya o no comprobante (0.42.0): un «ya te pagué» escrito no lo vuelve cierto.
-            $claims = PaymentClaims::confirms($reply);
+            // Salvo que una persona del equipo le haya dicho que ese pago llegó, o que la tienda tenga el pedido pagado (0.87.0).
+            $claims = PaymentClaims::confirms($reply) && ! TeamQuestions::confirmsPayment($run) && ! OrderChecks::confirmsPayment($run);
             // Se cortó o solo promete revisar (0.78.0): nadie va a volver a escribirle, así que eso no es una respuesta.
             $unfinished = self::unfinished($run, $result, $reply);
-            $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : []) + ($unfinished ? ['unfinished' => true] : [])];
+            // Prometió volver y nadie quedó avisado, o se le pasó darle lo que el equipo ya contestó (0.87.0).
+            $loose = self::loosePromise($run, $reply, $last);
+            $tellsNow = $mode === 'auto' && $reply !== '' && $run->handoffReason === null && ! self::skipsNews($run, $reply);
+            $untold = $tellsNow ? TeamQuestions::untold($run, $reply) : [];
+            $untoldOrders = $tellsNow ? OrderChecks::untold($run, $reply) : [];
+            $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : []) + ($unfinished ? ['unfinished' => true] : [])
+                + ($loose ? ['loose_promise' => true] : []) + ($untold !== [] ? ['untold' => count($untold)] : []) + ($untoldOrders !== [] ? ['untold_orders' => count($untoldOrders)] : [])];
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa), un pago dado por bueno y,
             // de paso, cómo suena.
-            if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims)))) {
-                $correction = trim(($unfinished ? (SendFileTools::claims($run, $reply) ? SendFileTools::CORRECTION : ReplyStyle::UNFINISHED) : '').' '.(! $check['ok'] ? self::correction($check) : ''));
+            if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims || $loose || $untold !== [] || $untoldOrders !== [])))) {
+                $correction = trim(($loose ? TeamPromises::CORRECTION : ($unfinished ? (SendFileTools::claims($run, $reply) ? SendFileTools::CORRECTION : ReplyStyle::UNFINISHED) : '')).' '.(! $check['ok'] ? self::correction($check) : ''));
+                $correction = trim($correction.' '.($untold !== [] ? TeamQuestions::untoldCorrection($untold) : '').' '.($untoldOrders !== [] ? OrderChecks::untoldCorrection($untoldOrders) : ''));
                 $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
                 $retry = $this->ai->withTools($request->followUp($reply !== '' ? $reply : '…', $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
@@ -558,6 +637,8 @@ final class SalesAgent implements ConversationAgent
                 if ($retried !== '' && ($unfinished || (! $stillUnfinished && ($retriedCheck['ok'] || ! $check['ok'])))) {
                     [$result, $reply, $check, $style, $unfinished] = [$retry, $retried, $retriedCheck, $retriedStyle, $stillUnfinished];
                 }
+                // Si en la corrección le preguntó al equipo (0.87.0), lo que ya había prometido vale.
+                $unfinished = self::unfinished($run, $result, $reply);
                 $attempts[] = $retriedCheck + ['style' => $retriedStyle] + ($stillUnfinished ? ['unfinished' => true] : []);
             }
             // Un enlace que no es del negocio no sale nunca (0.67.0, E3): si la corrección no lo quitó, se quita del texto.
@@ -582,9 +663,18 @@ final class SalesAgent implements ConversationAgent
                 $attempts[] = $bareCheck + ['without_numbers' => true];
             }
             // Nunca un pago dado por bueno: si la corrección también lo confirma, sale el texto fijo.
-            if ($reply !== '' && PaymentClaims::confirms($reply)) {
+            if ($reply !== '' && PaymentClaims::confirms($reply) && ! TeamQuestions::confirmsPayment($run) && ! OrderChecks::confirmsPayment($run)) {
                 [$reply, $unfinished] = [PaymentClaims::safeReply($run->hasReceipt), false];
                 $attempts[] = ['payment_claim' => 'replaced'];
+                TeamQuestions::askPayment($run, $last); // ese texto dice que el equipo lo verifica: que alguien lo sepa (0.87.0)
+            }
+            // Si le pregunta al equipo (0.87.0), el cliente se entera de que se lo van a confirmar y, con el negocio cerrado, de cuándo.
+            $loose = self::loosePromise($run, $reply, $last);
+            if (! $result->refused() && $run->handoffReason === null) {
+                $reply = TeamQuestions::promised($run, $reply);
+            }
+            if ($run->handoffReason !== null) {
+                $run->handoffSummary = TeamQuestions::forTheTeam($run, $run->handoffSummary);
             }
             // Eligió un archivo y no escribió nada (0.87.0): el archivo es la respuesta, no un motivo para pasar el chat.
             if ($reply === '' && $run->files !== [] && $run->handoffReason === null && ! $result->refused()) {
@@ -599,7 +689,9 @@ final class SalesAgent implements ConversationAgent
                 // Los procedimientos que abrió (0.17.0): «Pruébalo» los muestra y la 0.18.0 los califica.
                 + ($run->openedProcedures !== [] ? ['procedures' => array_values($run->openedProcedures)] : [])
                 // Los archivos que eligió mandar (0.87.0): los que van, los que salieron y los que ya no se pudieron.
-                + ($run->files !== [] ? ['files' => array_values($run->files)] : []);
+                + ($run->files !== [] ? ['files' => array_values($run->files)] : [])
+                // En una sugerencia y en «Pruébalo» no se le pregunta a nadie: se ve qué preguntaría (0.87.0).
+                + ($run->asksTeam === 'preview' && $run->teamAsks !== [] ? ['ask_team' => TeamQuestionCards::pack($run)] : []);
             // «En qué se basó» (0.87.0): qué leyó, consultó y recordaba, con nombres y sin resultados; se ve en cada mensaje de la IA.
             $basis = ReplyBasis::of($run, array_values([...$prior, ...$calls]), count($lessons));
             $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'basis' => $basis, 'model' => $model,
@@ -609,10 +701,14 @@ final class SalesAgent implements ConversationAgent
                 $turn->save();
             }
             // Buscó en la biblioteca y no encontró: el dueño lo ve en «Preguntas sin responder» para completarla.
-            if (! $run->isTest && ! $followUp && $run->knowledgeSearches > 0 && ! $run->knowledgeFound && $last !== '') {
+            // Si se la preguntó al equipo (0.87.0), la aprende de lo que contesten.
+            if (! $run->isTest && ! $followUp && $run->news === null && $run->teamAsks === [] && $run->knowledgeSearches > 0 && ! $run->knowledgeFound && $last !== '') {
                 $this->gaps->handle($run->workspace->id, $last);
             }
 
+            if ($run->news !== null && ($said = self::newsOutcome($run, $turn, $result, $reply, $check['ok'], $unfinished || $loose)) !== null) {
+                return $this->finish($turn, $started, $said);
+            }
             if ($run->handoffReason !== null && ! $followUp) {
                 $status = $this->handoff($run, $turn, $mode, $run->handoffReason, $reply !== '' && $check['ok'] && ! $result->cut() ? $reply : null);
                 $this->organized($run, $turn, false);
@@ -635,6 +731,10 @@ final class SalesAgent implements ConversationAgent
 
                 return $this->finish($turn, $started, 'skipped');
             }
+            // Sigue prometiendo volver y nadie le preguntó al equipo (0.87.0): el chat pasa a una persona, con esa misma respuesta.
+            if ($loose && $check['ok'] && ! $result->cut()) {
+                return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, 'needs_person', $reply));
+            }
             if (! $check['ok'] || $unfinished) {
                 if ($mode === 'assist') {
                     $turn->forceFill(['status' => 'suggested', 'suggestion' => $reply, 'flagged' => true, 'review_status' => 'needs_fix']);
@@ -651,7 +751,8 @@ final class SalesAgent implements ConversationAgent
                 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'] > 0 ? $usage['cost'] : null]);
 
             // Un seguimiento que no se pudo escribir se intenta más tarde: el cliente no preguntó nada, no hay qué pasar.
-            return $this->finish($turn, $started, $mode === 'auto' && ! $followUp ? $this->unavailable($run, $turn, $e) : 'failed');
+            // Lo mismo si volvía con una novedad (0.87.0): lo decide quien lo mandó a volver (`TellTeamAnswer`, `TellOrderNews`).
+            return $this->finish($turn, $started, $mode === 'auto' && ! $followUp && $run->news === null ? $this->unavailable($run, $turn, $e) : 'failed');
         }
 
         // La persona escribió otra vez mientras se preparaba la respuesta: esta ya no contesta todo lo que dijo. No sale; el
@@ -672,12 +773,19 @@ final class SalesAgent implements ConversationAgent
         }
         // El revisor (0.22.0): con un tema delicado, en automático la respuesta espera la aprobación de una persona; en
         // sugerencia (y en «Pruébalo») solo se marca. Un seguimiento no pide revisión.
-        $topic = $followUp ? null : ReviewTopics::detect($run->settings, $run->reviewRequest['topic'] ?? null, $last, $run->classification);
+        $topic = $followUp || $run->news !== null ? null : ReviewTopics::detect($run->settings, $run->reviewRequest['topic'] ?? null, $last, $run->classification);
         if ($topic !== null) {
             $validation = (array) ($turn->validation ?? []);
             $validation['review'] = ReviewTopics::describe($run->settings, $topic);
             $turn->forceFill(['approval_topic' => $topic, 'validation' => $validation]);
+            // Un tema delicado en el que además le falta un dato (0.87.0) lo atiende una persona.
+            if ($mode === 'auto' && $run->conversation !== null && $run->teamAsks !== []) {
+                $run->handoffSummary = $run->reviewRequest['why'] ?? null;
+
+                return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, 'sensitive'));
+            }
             if ($mode === 'auto' && $run->conversation !== null) {
+                OrderChecks::schedule($run, $turn, $reply); // lo que prometa de un pedido vale desde ya (0.87.0)
                 app(HoldAgentReply::class)->handle($run, $turn, $run->conversation, $reply, $topic);
                 $this->organized($run, $turn, false);
 
@@ -704,7 +812,27 @@ final class SalesAgent implements ConversationAgent
             return $this->finish($turn, $started, null);
         }
 
+        // La pregunta al equipo queda antes de enviar (0.87.0): si el proceso se cae en medio, alguien ya sabe que el cliente espera.
+        if ($run->teamAsks !== [] && $run->conversation !== null) {
+            app(AskTeam::class)->handle($run, $turn, $run->conversation);
+        }
+        OrderChecks::schedule($run, $turn, $reply); // también lo que quedó de avisar de un pedido
+        $telling = TeamQuestions::claim($run, $turn, $reply);
+        $orders = OrderChecks::claim($run, $turn, $reply);
         $sent = $this->send($run, $turn, $reply);
+        TeamQuestions::told($telling, $turn, $sent);
+        OrderChecks::told($orders, $turn, $sent);
+        if ($sent && $telling !== [] && $run->conversation !== null) {
+            $this->update->aiBack($run->conversation, TellTeamAnswer::REASON); // le tocaba a una persona y ya la dio la IA
+        }
+        if ($sent && $orders !== [] && $run->conversation !== null) {
+            $this->update->aiBack($run->conversation, OrderChecks::REASON);
+        }
+        if (! $sent && $run->news !== null) {
+            $turn->forceFill(['handoff_reason' => 'send_denied']);
+
+            return $this->finish($turn, $started, 'failed');
+        }
         if ($sent) {
             $this->sendPhotos($run, $turn);
             $this->sendFiles($run, $turn);
@@ -897,11 +1025,59 @@ final class SalesAgent implements ConversationAgent
     /** ¿El modelo no terminó? Si ya avisó a una persona, un «déjame confirmarlo con el equipo» sí es una respuesta. */
     private static function unfinished(AgentRun $run, AiResult $result, string $reply): bool
     {
-        $someoneWillReply = $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->files !== [];
+        // Desde la 0.87.0 también si le preguntó al equipo o espera lo que ya le preguntó, o si lo que promete es avisarle de un pedido.
+        $someoneWillReply = $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->files !== [] || TeamQuestions::someoneAnswers($run);
+        $rest = OrderChecks::rest($run, $reply);
 
         // «Te envío la lista» sin mandarla (0.87.0) también deja a la persona esperando.
         return $run->handoffReason === null && ! $result->refused()
-            && ($result->cut() || (! $someoneWillReply && ReplyStyle::onlyPromises($reply)) || SendFileTools::claims($run, $reply));
+            && ($result->cut() || (! $someoneWillReply && $rest !== '' && ReplyStyle::onlyPromises($rest)) || SendFileTools::claims($run, $reply));
+    }
+
+    /**
+     * ¿Promete volver con algo y nadie quedó avisado (0.87.0)? Solo cuando puede preguntarle al equipo, en un chat que atiende sola o
+     * en «Pruébalo»: una sugerencia la manda una persona, que sí puede volver.
+     *
+     * @param  string  $current  lo que acaba de escribir la persona
+     */
+    private static function loosePromise(AgentRun $run, string $reply, string $current): bool
+    {
+        if (($run->asksTeam !== 'live' && ! ($run->asksTeam === 'preview' && $run->isTest)) || $run->handoffReason !== null
+            || $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->hasReceipt) {
+            return false; // el comprobante que mandó ya le llegó a una persona (`inbox.payment_receipt`)
+        }
+        $reply = OrderChecks::rest($run, $reply); // avisarle de un pedido lo cumple `igr:agent:order-checks`
+
+        return TeamQuestions::someoneAnswers($run) ? TeamQuestions::loosePromise($run, $reply, $run->news !== null ? '' : $current) : TeamPromises::later($reply);
+    }
+
+    /** Volvía con una novedad y dice que ya la había dado: vale solo si algo nuestro la pudo haber dicho. */
+    private static function skipsNews(AgentRun $run, string $reply): bool
+    {
+        return $run->news?->maySkip === true && str_contains(mb_strtoupper($reply), FollowUpNudge::SKIP);
+    }
+
+    /**
+     * Vuelve con una novedad (0.87.0): en qué queda el turno si no se envía, o null si se envía. `skipped`: ya se lo había dicho.
+     * `failed`: no se pudo escribir algo que se pueda mandar; el cliente no recibe nada a medias y quien llamó se lo deja a una persona.
+     */
+    private static function newsOutcome(AgentRun $run, AgentTurn $turn, AiResult $result, string $reply, bool $ok, bool $unfinished): ?string
+    {
+        $skip = str_contains(mb_strtoupper($reply), FollowUpNudge::SKIP);
+        if (self::skipsNews($run, $reply) && ! $result->refused()) {
+            return 'skipped';
+        }
+        // Si pide pasar el chat, lo pasa con lo que escribió, que ya lleva la respuesta.
+        if ($run->handoffReason !== null && $reply !== '' && $ok && ! $skip && ! $result->refused() && ! $result->cut()) {
+            return null;
+        }
+        if ($skip || $reply === '' || $result->refused() || ! $ok || $unfinished || $run->handoffReason !== null || TeamQuestions::missesNews($run, $reply) || OrderChecks::missesNews($run, $reply)) {
+            $turn->forceFill(['handoff_reason' => 'news_unwritten']);
+
+            return 'failed';
+        }
+
+        return null;
     }
 
     /**
@@ -956,7 +1132,7 @@ final class SalesAgent implements ConversationAgent
     private function handoff(AgentRun $run, AgentTurn $turn, string $mode, string $reason, ?string $closing = null): string
     {
         // Si alguien del equipo ya se encargó (0.84.0), no hay a quién pasarlo ni de qué despedirse.
-        if (self::teamSteppedIn($run, $turn, $mode, $turn->inbound_message_id)) {
+        if (self::teamSteppedIn($run, $turn, $mode, $turn->inbound_message_id ?? $run->seenUntil)) {
             return 'superseded';
         }
         $turn->forceFill(['handoff_reason' => mb_substr($reason, 0, 64)]);
@@ -982,18 +1158,28 @@ final class SalesAgent implements ConversationAgent
             default => false,
         };
         if ($mode === 'auto' && $open && ! $told && ! in_array($reason, ['optout', 'window_closed'], true)) {
-            $this->send($run, $turn, $closing ?? match (true) {
+            // La despedida también puede llevar lo que contestó el equipo (0.87.0): no se lo vuelve a decir nadie.
+            $telling = $closing !== null ? TeamQuestions::claim($run, $turn, $closing) : [];
+            if ($closing !== null) {
+                OrderChecks::schedule($run, $turn, $closing); // si además quedó de avisarle de un pedido, la novedad le llega a quien siga con el chat
+            }
+            $orders = $closing !== null ? OrderChecks::claim($run, $turn, $closing) : [];
+            $sent = $this->send($run, $turn, $closing ?? match (true) {
                 $keepAi && $reason === 'unverified_numbers' => __('Déjame confirmar ese dato con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
                 $keepAi && ! $outage => __('Déjame revisarlo con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
                 default => __('Te comunico con una persona de nuestro equipo; en breve te responde.'),
             }, ':handoff');
+            TeamQuestions::told($telling, $turn, $sent);
+            OrderChecks::told($orders, $turn, $sent);
             // El archivo que pidió no depende de la persona que viene (0.87.0): sale con la despedida.
             if ($reason !== 'refusal') {
                 $this->sendFiles($run, $turn);
             }
         }
+        // Lo que quería preguntarle al equipo, o lo que ya le preguntó y nadie contestó (0.87.0), va en el resumen.
+        $summary = $run->handoffReason !== null ? $run->handoffSummary : TeamQuestions::forTheTeam($run, $run->handoffSummary);
         // Varios agentes (0.23.0): asigna entre las personas del agente que pasa el chat y lo dice en el evento.
-        $this->update->handoff($run->conversation, $reason, 'ai', $run->handoffSummary, array_values(array_map('strval', (array) ($run->agent->handoff_assignees ?? []))),
+        $this->update->handoff($run->conversation, $reason, 'ai', $summary, array_values(array_map('strval', (array) ($run->agent->handoff_assignees ?? []))),
             $run->multiAgent ? $run->agentKey() : null, $keepAi);
 
         return 'handoff';
@@ -1470,12 +1656,18 @@ final class SalesAgent implements ConversationAgent
      */
     private static function summarize(array $calls): array
     {
-        return array_map(fn (array $c) => [
-            'name' => $c['name'],
-            'input' => $c['input'],
-            'output' => $c['output'] !== null ? mb_substr((string) json_encode($c['output'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 1500) : null,
-            'error' => $c['error'] !== null ? mb_substr($c['error'], 0, 300) : null,
-        ], array_slice($calls, 0, 20));
+        return array_map(function (array $c): array {
+            // Lo que le preguntó al equipo y lo que contestaron (0.87.0) va cifrado en `ai_team_questions`, no aquí.
+            [$in, $out] = $c['name'] === TeamQuestionTools::NAME ? [array_intersect_key($c['input'], ['reusable' => true]), array_diff_key($c['output'] ?? [], ['answer' => true, 'next' => true])]
+                : [$c['input'], $c['output']];
+
+            return [
+                'name' => $c['name'],
+                'input' => $in,
+                'output' => $out !== null ? mb_substr((string) json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 1500) : null,
+                'error' => $c['error'] !== null ? mb_substr($c['error'], 0, 300) : null,
+            ];
+        }, array_slice($calls, 0, 20));
     }
 
     /** En el chat de la web, la IA ya respondió 60 veces en la última hora en esta conversación (docs/diseno/chat-web.md §3.4). */
@@ -1490,7 +1682,7 @@ final class SalesAgent implements ConversationAgent
     }
 
     /** Se puede escribir libre: ventana de 24 h abierta, o un canal sin ventana (WhatsApp no oficial, 0.9.0; chat de la web, 0.21.0). */
-    private static function windowOpen(Conversation $conversation): bool
+    public static function windowOpen(Conversation $conversation): bool
     {
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         if ($account?->isUnofficial() === true || $account?->channel->hasNoWindow() === true) {

@@ -13,6 +13,8 @@ use App\Domain\Intelligence\Ai\Agent\Console\AgentOrganizeCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentQuestionsCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentReviewsCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentScoreCommand;
+use App\Domain\Intelligence\Ai\Agent\Console\OrderChecksCommand;
+use App\Domain\Intelligence\Ai\Agent\Console\TeamQuestionsCommand;
 use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Knowledge\Console\EmbedKnowledgeCommand;
@@ -51,6 +53,7 @@ final class ModuleServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, AgentOrganizeCommand::class, AgentScoreCommand::class, EmbedKnowledgeCommand::class,
                 AgentReviewsCommand::class, AgentActionsExpireCommand::class, RefreshWebPagesCommand::class]);
+            $this->commands([TeamQuestionsCommand::class, OrderChecksCommand::class]);
             // Seguimiento automático del agente (0.10.0).
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('igr:agent:follow-ups')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
@@ -64,6 +67,10 @@ final class ModuleServiceProvider extends ServiceProvider
                 $schedule->command('igr:agent:score')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
                 // «Acciones y revisor» (0.22.0): las revisiones vencidas y las confirmaciones sin respuesta.
                 $schedule->command('igr:agent:reviews')->everyMinute()->withoutOverlapping()->onOneServer();
+                // Lo que el agente le preguntó al equipo y nadie contestó a tiempo (0.87.0): el chat pasa a una persona.
+                $schedule->command('igr:agent:team-questions')->everyMinute()->withoutOverlapping()->onOneServer();
+                // Los pedidos de los que el agente quedó de avisar (0.87.0): si ya hay novedad, la cuenta.
+                $schedule->command('igr:agent:order-checks')->everyTenMinutes()->withoutOverlapping()->onOneServer();
                 $schedule->command('igr:agent:actions-expire')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             });
         }

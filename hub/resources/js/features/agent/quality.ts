@@ -117,7 +117,7 @@ export interface TestResult {
     target: 'draft' | 'published';
     status: TestStatus;
     error: string | null;
-    transcript: { role: 'user' | 'assistant'; content: string; status?: string }[];
+    transcript: { role: 'user' | 'assistant'; content: string; status?: string; /** Lo que le preguntaría al equipo (0.87.0). */ asks?: string[] }[];
     verdicts: { kind: CriterionKind; text: string; pass: boolean; reason: string }[];
     checks: { check: 'handoff' | 'procedure' | 'tool' | 'numbers'; expected: unknown; actual: unknown; pass: boolean }[];
     summary: { handoff?: boolean; procedures?: string[]; tools?: string[]; turns?: number };

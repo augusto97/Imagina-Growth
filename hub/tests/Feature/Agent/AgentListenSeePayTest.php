@@ -205,6 +205,10 @@ it('reconoce cuando una respuesta da un pago por confirmado', function (string $
     ['Apenas recibimos tu pago, te enviamos el pedido.', false],
     ['Cuando el pago quede confirmado te aviso.', false],
     ['Gracias, lo revisé: ya recibimos tu pago.', true],
+    // Decir que no ha llegado no lo da por bueno (0.87.0).
+    ['Todavía no nos llegó tu pago.', false],
+    ['No hemos recibido el pago; aún no entró la transferencia.', false],
+    ['No te preocupes, ya recibimos tu pago.', true],
 ]);
 
 it('no da un pago por bueno aunque no haya comprobante: un «ya te pagué» escrito no basta (0.42.0)', function () {

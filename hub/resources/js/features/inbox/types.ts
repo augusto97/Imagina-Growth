@@ -92,6 +92,8 @@ export interface ConversationSummary {
     } | null;
     /** Una respuesta de la IA que espera la aprobación de una persona (0.22.0, `aiReview.ts`). */
     ai_review?: AiReview | null;
+    /** La IA le preguntó algo al equipo (0.87.0, `teamQuestion.ts`): espera respuesta, o ya la tiene y falta enviársela al cliente. */
+    ai_question?: AiQuestionMark | null;
     /** El agente de IA que atiende el chat (0.23.0, el principal incluido); null o sin llegar si no hay varios agentes. */
     ai_agent?: InboxAiAgent | null;
     /** Qué acción corre en el chat (0.79.0): la etiqueta «Agendando» o «Pidiendo datos» de la lista. */
@@ -227,6 +229,35 @@ export interface AiReview {
     files?: SuggestedFile[];
 }
 
+/** La marca de la lista (0.87.0): cuántas esperan respuesta y hasta cuándo la primera, o que hay una lista para enviar. */
+export interface AiQuestionMark {
+    state: 'asks' | 'ready';
+    count: number;
+    due_at: string | null;
+}
+
+/**
+ * Lo que la IA le pregunta al equipo (0.87.0, docs/diseno/agente-pregunta-equipo.md §2). `asks`: espera respuesta hasta `due_at`;
+ * `telling`: ya le contestaron y se lo está diciendo al cliente; `ready`: la respuesta le toca enviarla a una persona, por `reason`.
+ */
+export interface AiQuestion {
+    id: string;
+    state: 'asks' | 'telling' | 'ready';
+    question: string;
+    context: string | null;
+    /** Respuestas cortas para contestar con un toque. */
+    options: string[];
+    /** «Que lo recuerde para otros clientes» viene marcado. */
+    remember: boolean;
+    asked_at: string;
+    due_at: string | null;
+    answer: string | null;
+    answered_by: string | null;
+    reason: 'window' | 'ai' | 'channel' | 'taken' | null;
+    /** `saved`: la IA ya lo sabe para otros clientes; `proposed`: falta que lo apruebe quien la administra. */
+    learned?: 'saved' | 'proposed' | null;
+}
+
 /** Una cuenta que conversa en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web) y su estado. */
 export interface InboxAccount {
     id: string;
@@ -253,6 +284,8 @@ export interface ConversationList {
         personal?: number;
         needs_person?: number;
         ai_review?: number;
+        /** Los chats donde la IA espera que el equipo le conteste algo (0.87.0). */
+        ai_question?: number;
         /** Los que esperan sin dueño porque nadie está «Disponible» (0.84.0); 0 si alguien lo está o no hay qué repartir. */
         nobody?: number;
     };
@@ -490,6 +523,8 @@ export interface InboxUpload {
 export interface InboxBadge {
     unread: number;
     needs_person: number;
+    /** En cuántos chats le pregunta algo la IA al equipo, si hay (0.87.0). */
+    questions?: number;
     /** Mis equipos (`itm_…`), si estoy en alguno (0.78.0). */
     teams?: string[];
 }
@@ -503,6 +538,8 @@ export interface InboxPeek {
     type?: string;
     assignee: string | null;
     ai_hold: AiHold;
+    /** Lo que la IA espera que conteste el equipo (0.87.0). */
+    question?: string | null;
 }
 
 export interface ConversationNote {
@@ -604,7 +641,13 @@ export interface ChatEvent {
         | 'chat_task'
         // Bloquear (0.80.0): alguien bloqueó a la persona en este chat o la desbloqueó.
         | 'blocked'
-        | 'unblocked';
+        | 'unblocked'
+        // La IA le pregunta al equipo (0.87.0): la pregunta (`question`), quién la contestó y qué (`reply`), o que nadie lo hizo a tiempo.
+        | 'team_question'
+        | 'team_answered'
+        | 'team_question_expired'
+        // Quedó de avisarle de un pedido (0.87.0): `number` y qué espera (`waiting_for` shipment|payment|status).
+        | 'order_check';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -680,6 +723,11 @@ export interface ChatEvent {
         step?: number;
         total?: number;
         channel?: string;
+        /** 0.87.0 (`team_question`, `team_answered`, `team_question_expired`): lo que preguntó la IA y lo que le contestaron. */
+        question?: string;
+        reply?: string;
+        /** 0.87.0 (`order_check`): qué espera del pedido `number`. */
+        waiting_for?: string;
     };
 }
 
@@ -742,6 +790,8 @@ export interface ConversationDetail extends ConversationSummary {
     /** La acción que corre en el chat y la hora apartada que espera el pago o que ya se pagó y le falta hora (0.79.0). */
     task?: ChatTask | null;
     hold?: BookingHold | null;
+    /** Lo que la IA le preguntó al equipo y todavía pide algo, lo más antiguo primero (0.87.0). */
+    ai_questions?: AiQuestion[];
 }
 
 /** Una página de mensajes anteriores de un chat con sus notas y eventos (`GET inbox/conversations/{id}/history`, 0.26.1). */
@@ -762,6 +812,8 @@ export interface AiSuggestion {
     files?: SuggestedFile[];
     /** El mensaje del cliente al que responde. */
     message_id?: string;
+    /** Lo que no sabe y, si atendiera sola, le preguntaría al equipo (0.87.0). */
+    asks?: string[];
 }
 
 /** Un archivo de la biblioteca que va con una respuesta de la IA: su id (`kns_…`) y con qué nombre le llega al cliente. */

@@ -197,9 +197,9 @@ export function agentSales(sales: { agents?: unknown }): (AgentSales & { pct: nu
         .sort((a, b) => Number(b.revenue) - Number(a.revenue));
 }
 
-/** Adónde lleva «Atender» un chat que espera. */
-export function chatLink(chat: Pick<WaitingChat, 'id'>): string {
-    return `bandeja/${chat.id}`;
+/** Adónde lleva «Atender» un chat que espera; si la IA pregunta algo (0.87.0), con el cursor en la respuesta. */
+export function chatLink(chat: Pick<WaitingChat, 'id' | 'asks'>): string {
+    return `bandeja/${chat.id}${chat.asks ? '?accion=contestar' : ''}`;
 }
 
 /**

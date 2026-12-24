@@ -83,7 +83,10 @@
             "action_failed": "no se completó un cambio que el cliente confirmó",
             "unreadable": "no pudo ver u oír lo que envió",
             "discount": "pidió un descuento",
-            "manipulation": "intentó varias veces darle órdenes a la IA"
+            "manipulation": "intentó varias veces darle órdenes a la IA",
+            "no_team_answer": "nadie contestó a tiempo lo que le preguntó a tu equipo",
+            "answer_not_sent": "no pudo dar la respuesta de tu equipo",
+            "promise_pending": "quedó de avisar algo de un pedido"
         },
         "tools": {
             "search_products": "Buscar productos",
@@ -117,7 +120,9 @@
             "add_note": "Dejar una nota",
             "close_conversation": "Cerrar el chat",
             "send_file": "Enviar un archivo",
-            "read_reviews": "Leer las reseñas"
+            "read_reviews": "Leer las reseñas",
+            "ask_team": "Preguntarle a tu equipo",
+            "check_later": "Quedar de avisarle de un pedido"
         },
         "days": {
             "1": "Lun",
@@ -231,6 +236,7 @@
                 "other": "algo que debes ver"
             },
             "notifiedBody": "En un chat real te llega el aviso con el resumen y la IA sigue atendiendo.",
+            "wouldAskBody": "En un chat real te llega esa pregunta, la IA sigue atendiendo y le da tu respuesta al cliente. En la prueba no se le pregunta a nadie.",
             "inspector": {
                 "title": "Qué hizo el agente",
                 "lastHelp": "En su última respuesta de esta prueba.",
@@ -876,6 +882,12 @@
                 "allClear": "Todo está al día.",
                 "organize_one": "{{count}} cosa para ordenar en lo que sabe",
                 "organize_other": "{{count}} cosas para ordenar en lo que sabe",
+                "askedTitle": "Lo que le preguntó a tu equipo",
+                "askedHelp": "Lo que no sabía: te preguntó y siguió atendiendo, sin pasarte el chat.",
+                "asked": "Preguntas",
+                "askedAnswered": "Contestadas",
+                "askedTime": "Tiempo en contestar",
+                "askedKept": "Chats que no tuvo que pasarte",
                 "proceduresTitle": "Procedimientos",
                 "proceduresHelp": "Los chats en los que el agente abrió cada procedimiento en los últimos {{days}} días, cuántos pasó a tu equipo y lo que se vendió.",
                 "procedure": "Procedimiento",
@@ -1435,6 +1447,24 @@
             "bookingHandoff": "Te pasa el chat",
             "bookingHandoffHelp": "Después de agendar, alguien de tu equipo sigue la conversación.",
             "where": "Los avisos te llegan a la campana y, si lo eliges en la campana → «Mis avisos», también al celular, por WhatsApp o por correo. Te avisa una sola vez por chat y por motivo cada día.",
+            "unknown": "Cuando no sabe algo",
+            "unknownChoices": {
+                "ask_team": "Le pregunta a tu equipo y sigue atendiendo",
+                "handoff": "Te pasa el chat"
+            },
+            "unknownHelp": {
+                "ask_team": "Te llega la pregunta, la contestas en una línea y la IA se lo dice al cliente. Mientras tanto le responde lo demás.",
+                "handoff": "La IA deja el chat con lo que entendió y alguien de tu equipo sigue desde ahí."
+            },
+            "unknownWait": "Si nadie contesta en",
+            "unknownWaits": {
+                "5": "5 minutos",
+                "15": "15 minutos",
+                "30": "30 minutos",
+                "60": "1 hora",
+                "120": "2 horas"
+            },
+            "unknownWaitHelp": "Te pasa el chat y se lo dice al cliente. Fuera de tu horario, el tiempo empieza a contar cuando abres.",
             "media": "Cuando no puede escuchar una nota de voz ni ver una foto o un PDF",
             "mediaChoices": {
                 "ask": "Le pide que lo escriba",
@@ -2791,7 +2821,9 @@
                     "not_replied": "la respuesta no salió o pasó el chat a tu equipo",
                     "waiting_choice": "espera que el cliente elija una opción",
                     "already_closed": "ya estaba cerrado",
-                    "not_ai": "lo atiende alguien de tu equipo"
+                    "not_ai": "lo atiende alguien de tu equipo",
+                    "waiting_team": "espera la respuesta de tu equipo a lo que le preguntó",
+                    "waiting_order": "quedó de avisarle algo de su pedido"
                 },
                 "yes": "Sí",
                 "no": "No",

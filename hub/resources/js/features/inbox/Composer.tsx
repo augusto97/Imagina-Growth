@@ -54,6 +54,7 @@ import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 import { dropUnsent, joinText, keepUnsent, putInComposer, restOf, tellUnsentElsewhere, unsentReason } from './unsent';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
 import { useVoiceRecorder, VoiceButton, VoiceRecordingBar } from './VoiceRecorder';
+import { WouldAsk } from './WouldAsk';
 
 type Dialog = 'template' | 'product' | 'coupon' | null;
 
@@ -394,6 +395,8 @@ export function Composer({
                 if (r.suggestion) placeSuggestion(r.suggestion);
                 else toast.info(t('inbox.composer.noSuggestion'));
                 r.files?.forEach((file) => void library.add(file));
+                // Lo que no sabe (0.87.0): la sugerencia dice que lo confirma y aquí se ve qué falta.
+                if (r.asks && r.asks.length > 0) toast.info(t('inbox.question.wouldAsk', { questions: r.asks.join(' ') }));
             },
             onError: (e) => toast.error(errorMessage(e, t)),
         });
@@ -428,6 +431,10 @@ export function Composer({
         },
         suggest: () => {
             if (open && !actions.suggest.isPending) suggest();
+        },
+        // Una respuesta que ya está lista y no se pudo dar en 24 horas (0.87.0).
+        template: () => {
+            if (c.channel === 'whatsapp' && block !== 'paused' && block !== 'off') pickTemplate(null);
         },
     });
     const review = useComposerReview(c, { setText, focus: focusEditor });
@@ -635,6 +642,7 @@ export function Composer({
                     <p className="igr:max-h-40 igr:overflow-y-auto igr:text-support igr:break-words igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
                     <WithFiles files={suggestion.files} className="igr:mt-2" />
                     <SuggestionSources sources={suggestion.sources} />
+                    <WouldAsk asks={suggestion.asks} />
                     <SendsIn plan={suggestionPlan} className="igr:mt-1.5 igr:block" />
                     <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                         {suggestion.flagged ? null : (

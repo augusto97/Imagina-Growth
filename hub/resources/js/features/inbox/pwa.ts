@@ -16,6 +16,8 @@ export function installPwa(): void {
 
 /** La etiqueta de los avisos de un chat, la misma que pone el hub (`InboxAlerts::tag`): el nuevo reemplaza al anterior. */
 const chatTag = (chat: string | null) => (chat === null ? 'igr-inbox' : `chat-${chat}`);
+/** La de lo que pregunta la IA en ese chat (0.87.0, `InboxAlerts::questionTag`): un mensaje nuevo del cliente no la tapa. */
+const questionTag = (chat: string) => `pregunta-${chat}`;
 
 async function registration(): Promise<ServiceWorkerRegistration | undefined> {
     return 'serviceWorker' in navigator ? navigator.serviceWorker.getRegistration('/').catch(() => undefined) : undefined;
@@ -26,22 +28,27 @@ async function registration(): Promise<ServiceWorkerRegistration | undefined> {
  * con el del push, al tocarlo abre el chat y funciona en Android, donde una página no puede crear avisos. Con `silent` no
  * suena: este navegador también recibe el push **de este negocio** (0.78.0) y suena ese, no los dos.
  */
-export async function showChatNotice(notice: { title: string; body: string; chat: string | null; url: string; silent: boolean }): Promise<boolean> {
+export async function showChatNotice(notice: { title: string; body: string; chat: string | null; url: string; silent: boolean; question?: boolean }): Promise<boolean> {
     const worker = await registration();
     if (!worker) return false;
+    const tag = notice.question && notice.chat !== null ? questionTag(notice.chat) : chatTag(notice.chat);
     // Safari no reemplaza el aviso anterior con la misma etiqueta: se cierra antes.
-    if (notice.chat !== null && typeof Notification !== 'undefined' && !('renotify' in Notification.prototype)) await clearChatNotices(notice.chat);
+    if (notice.chat !== null && typeof Notification !== 'undefined' && !('renotify' in Notification.prototype)) await closeTagged(worker, tag);
     return worker
-        .showNotification(notice.title, { body: notice.body, silent: notice.silent, tag: chatTag(notice.chat), icon: '/inbox-icon-192.png', badge: '/inbox-icon-192.png', data: { url: notice.url } })
+        .showNotification(notice.title, { body: notice.body, silent: notice.silent, tag, icon: '/inbox-icon-192.png', badge: '/inbox-icon-192.png', data: { url: notice.url } })
         .then(() => true)
         .catch(() => false);
 }
 
-/** Al abrir un chat se quitan sus avisos de la pantalla del celular, como en WhatsApp. */
+async function closeTagged(worker: ServiceWorkerRegistration, tag: string): Promise<void> {
+    const notices = await worker.getNotifications({ tag }).catch(() => []);
+    notices.forEach((n) => n.close());
+}
+
+/** Al abrir un chat se quitan sus avisos de la pantalla del celular, como en WhatsApp: el del mensaje y el de lo que pregunta la IA. */
 export async function clearChatNotices(chat: string): Promise<void> {
     const worker = await registration();
-    const notices = await worker?.getNotifications({ tag: chatTag(chat) }).catch(() => []);
-    notices?.forEach((n) => n.close());
+    if (worker) await Promise.all([closeTagged(worker, chatTag(chat)), closeTagged(worker, questionTag(chat))]);
 }
 
 /** ¿La suscripción es de esta llave? Con otra (el hub cambió la suya) no le llega ningún aviso. Si no se sabe, sí. */

@@ -21,6 +21,7 @@ use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -412,6 +413,9 @@ final class SendInboxMessage
         if (! in_array($actor, ['ai', 'system'], true)) {
             // «Que siga la IA» no deja correr una acción (0.79.0): la persona ya escribió, y a su mensaje responde quien siga.
             $keepAi ? $this->update->endTaskByTeam($conversation, $actor) : $this->update->pauseForTeam($conversation, $actor);
+            if ($keepAi) {
+                TeamQuestions::personWrote($conversation, true); // ya le contestó lo que la IA le preguntó al equipo (0.87.0)
+            }
             AgentLessons::queueFromTeamReply($conversation);
         }
         Undelivered::check($messageId); // pudo fallar antes de llegar aquí (0.84.0)

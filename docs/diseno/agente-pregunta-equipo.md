@@ -43,45 +43,69 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
 4. **El plazo cuenta en el horario del negocio** (`BusinessHours`): fuera de él, empieza a correr cuando abre. Sin horario guardado, corre siempre.
 5. **«Que lo recuerde para otros clientes»** viene marcado solo si el modelo dijo que la respuesta sirve otro día (una política, un material, una
    sede). Lo pasajero (si hoy hay cupo, un pedido) viene sin marcar. Quien administra el agente lo guarda de una vez como pregunta frecuente; si
-   contesta un asesor, queda propuesto para que lo aprueben.
+   contesta un asesor, queda propuesto para que lo aprueben. Lo que trae un teléfono o un correo no se guarda, y si dice el nombre del cliente queda
+   propuesto aunque conteste quien administra (0.87.0): no es algo para todos sin que alguien lo mire.
 6. **Si una persona toma el chat o la IA se apaga ahí,** la pregunta se cierra y su texto queda en la historia del chat, para que quien atiende
-   sepa qué falta. La IA no vuelve sola.
+   sepa qué falta. La IA no vuelve sola. Cuenta como tomarlo contestar una llamada o empezar una acción del chat. Con «Que siga la IA» solo se cierra lo
+   que el mensaje de la persona ya contesta. Cerrar el chat también la cierra y «Deshacer» la devuelve (0.87.0).
 7. **Con las 24 horas de WhatsApp cerradas** no se manda nada solo: el chat queda para quien contestó, con la respuesta lista en el editor y el aviso
-   de que hace falta una plantilla.
+   de que hace falta una plantilla. Lo mismo si la IA se quedó sin cupo o la cuenta está caída (motivo `answer_not_sent`). La IA **no** se apaga ahí: si el
+   cliente escribe y se abre la ventana, ella se la da (0.87.0: apagarla dejaba esperando a quien ya había vuelto a escribir).
 8. Mientras hay una pregunta o una novedad pendiente, el seguimiento automático y el cierre por inactividad esperan: la pelota la tiene el negocio.
 9. En «Pruébalo», en las pruebas y en las sugerencias no se le pregunta a nadie: se ve «Aquí le preguntaría a tu equipo: …».
+10. Agregadas al construirlo (0.87.0): lo que solo vale por hoy se puede volver a preguntar a las dos horas, si el cliente lo pide otra vez; los comprobantes de pago
+    no se preguntan (el equipo ya recibe ese aviso), pero un «ya te pagué» sin comprobante sí; al vencer el plazo, si la IA ya no atendía ese chat, la pregunta se cierra
+    sin escribirle al cliente.
 
 ### 2.3 Datos y código
 
-- Tabla **`ai_team_questions`** (`atq_`): `conversation_id`, `contact_id`, `turn_id`, `question` y `context` (cifrados), `options` (json, hasta 3), `reusable`,
-  `status` (`pending | answered | expired | taken | canceled`), `due_at`, `answer` (cifrado), `answered_by`, `answered_at`, `reply_turn_id`, `learned`
-  (`null | saved | proposed`), `learned_id`. Índices por `(workspace_id, conversation_id, status)` y `(status, due_at)`. Entra en la exportación y en el borrado de
+- Tabla **`ai_team_questions`** (`atq_`): `conversation_id`, `contact_id`, `turn_id`, `question`, `context` y `options` (hasta 3) cifrados, `reusable`,
+  `status` (`pending | answered | expired | taken | canceled`), `due_at`, `answer` (cifrado), `answered_by`, `answered_at`, `outcome`
+  (`told | team | closed`; vacío mientras la IA se la dice al cliente) y `outcome_reason` (`window | ai | channel | taken`), `reply_turn_id`, `learned`
+  (`null | saved | proposed`), `learned_id`. `outcome` se agregó al construirlo: sin él no se sabía si el cliente ya tenía la respuesta. Índices por `(workspace_id, conversation_id, status)` y `(status, due_at)`. Entra en la exportación y en el borrado de
   una persona, en la unión de perfiles y en la limpieza de los chats.
 - Herramienta **`ask_team`** (`question`, `about`, `options`, `reusable`) en `AgentToolbox`, solo cuando el agente atiende solo. Devuelve
   `asked: true` y hasta cuándo espera, o por qué no se pudo (y entonces pasa el chat).
 - **Volver con la novedad:** `SalesAgent::comeBack(Conversation, AgentNews)`. Es un turno normal (mismas herramientas, mismo `ReplyGuard`, mismo candado del chat)
   cuyo contexto trae la novedad; lo que contestó la persona vale como hecho. La usan las respuestas del equipo y «te confirmo y vuelvo».
-- `POST inbox/conversations/{c}/ai-question/{q}/answer {answer, remember}` y `…/take`. La reclama con `lockForUpdate`: si dos contestan, gana la primera y a la
+- `POST inbox/conversations/{c}/ai-question/{q}/answer {answer, remember}`; «Tomar el chat» es el `…/take` que ya tenía la bandeja. La reclama con `lockForUpdate`: si dos contestan, gana la primera y a la
   segunda se le dice quién ya contestó y qué.
-- `igr:agent:team-questions` cada minuto: vence las que pasaron su plazo → `UpdateConversation::handoff` con el motivo `no_team_answer`.
-- Eventos del chat `team_question`, `team_answered`, `team_question_expired`; evento en tiempo real `question`; aviso `agent.question`.
-- En la lista de chats, la marca «Pregunta» y el filtro «Te preguntan», igual que las respuestas por aprobar (`AiReview.tsx`). En Inicio, cuántas esperan.
+- `igr:agent:team-questions` cada minuto: vence las que pasaron su plazo → `UpdateConversation::handoff` con el motivo `no_team_answer`. También le deja a una
+  persona una respuesta que la IA debía dar y no salió en 12 minutos (se perdió el trabajo de la cola).
+- Eventos del chat `team_question`, `team_answered`, `team_question_expired`; aviso `agent.question`. En tiempo real, `question` cuando la IA pregunta (avisa y suena con
+  la app abierta, con el texto de la pregunta que da `…/peek`) y `question_done` cuando ya no hay que contestarla (pone al día la pantalla sin avisar, y la campana deja
+  de contar ese aviso). `GET inbox/badge` lleva `questions` si hay: sin conexión en vivo, así se sabe que lo que subió fue una pregunta y no un traspaso (0.87.0).
+- En la lista de chats, la marca «Pregunta» y el filtro «Te preguntan», igual que las respuestas por aprobar (`AiReview.tsx`): esos chats cuentan en «Por atender»
+  y van primero (`WaitingChats`). En Inicio, cuántas esperan.
 - En Resultados del agente: cuántas preguntó, cuántas se contestaron, en cuánto tiempo y cuántos chats no hubo que pasar.
 - `NotifyTeamFromChat` avisa también al equipo de la cola (hoy no mira `team_id`).
 
 ## 3. «Te confirmo y vuelvo»
 
 - Solo con pedidos de la tienda (los cobros, las citas y las transferencias ya avisan solos). Herramienta **`check_later`** (`order_number`,
-  `waiting_for`: `shipment | payment | status`), disponible cuando `get_order_status` mostró un pedido de esa persona sin la novedad que espera.
-- Tabla **`ai_order_checks`** (`aoc_`): el pedido, qué espera, cómo estaba al prometerlo, `next_at`, `attempts`, `status` (`pending | told | already_told | expired | canceled | team`).
+  `waiting_for`: `shipment | payment | status`): vale después de que `get_order_status` mostró un pedido de esa persona y si lo que espera todavía no pasó. Va
+  con la habilidad «Pedidos», sin un interruptor aparte.
+- Tabla **`ai_order_checks`** (`aoc_`): el pedido, qué espera, cómo estaba al prometerlo (`seen`), `next_at`, `attempts`, `status` (`pending | told | already_told | expired | canceled | team`)
+  y `reason`.
 - `igr:agent:order-checks` cada 10 minutos: mira primero lo que ya está en el hub (el plugin manda cada cambio); si no cambió, le pregunta a la tienda como mucho a las
   2, 8 y 20 horas de la promesa.
 - **Cambió:** si un flujo o una persona ya se lo contó, se cierra sin escribir. Si la ventana está abierta y es de día (7 a. m. a 9 p. m. de su país), el
-  agente lo escribe (`comeBack`). Si la ventana se cerró, o una persona tiene el chat, le queda al equipo: nota en el chat y aviso «Le prometiste a Ana
-  avisarle de su pedido: ya salió», con el botón para mandar la plantilla.
-- **No cambió** en la última revisión con la ventana abierta: el agente lo dice con honestidad («todavía no sale; ya le pedí al equipo que lo revise») y pasa el chat con el
+  agente lo escribe (`comeBack`). Si la ventana se cerró, o una persona tiene el chat, le queda al equipo: nota en el chat y un solo aviso que dice qué contarle, «Avísale a Ana
+  de su pedido 10683: ya salió», con el botón para mandar la plantilla.
+- **No cambió** en la última revisión con la ventana abierta: el agente lo dice con honestidad («todavía no ha salido; le pedí al equipo que lo revise») y pasa el chat con el
   motivo `promise_pending`. Nunca se queda callado después de prometer.
 - Una promesa por pedido. Si el cliente vuelve a preguntar antes, se responde con lo de ese momento y la promesa sigue.
+
+Lo que se decidió al construirlo (0.87.0):
+
+- **La promesa vale aunque la IA olvide la herramienta.** Si consultó un pedido y escribió «te aviso apenas salga», queda guardada igual: el cliente ya la leyó.
+- **Primero avisa la tienda.** Desde que se sabe la novedad se esperan 5 minutos, y hasta 2 horas si a esa persona le está corriendo un flujo por ese mismo envío. Así no recibe dos veces lo mismo.
+- **Sin la IA la novedad sale igual,** con un texto fijo y los datos de la tienda: ya es cierta y no hace falta que nadie la redacte. Pasa si no hay cupo, si la IA está caída o si no lo escribe bien.
+- **Cerrar el chat no cancela la promesa:** la novedad se cuenta (con el texto fijo) y el chat sigue cerrado. Se cancela si la persona está bloqueada o si se borran sus datos.
+- **La última revisión siempre cae de día y antes de que cierren las 24 horas.** Si la tienda no contestó, el mensaje no dice que el pedido no ha salido: dice que no se pudo revisar.
+- **Si el pedido ya no está en la tienda,** no se le dice nada al cliente: lo revisa una persona.
+- Mientras la espera, la IA no cierra el chat, no sale el seguimiento automático y no se cierra solo. Con tres pedidos pendientes en un chat, contesta cómo va el cuarto sin prometer.
+- **No está** en el chat de la web (quien se va de la página ya no lo lee), en las sugerencias (las manda una persona), en los seguimientos ni en «Pruébalo» (ahí no hay un pedido real que mirar).
 
 ## 4. Archivos que manda el agente
 

@@ -154,6 +154,11 @@ describe('service worker de los avisos', () => {
         expect(sw.clients.openWindow).toHaveBeenCalledWith(`${CHAT}?accion=responder`);
         await tap('/w/ws_1/agenda?cita=ap_1', 'review');
         expect(sw.clients.openWindow).toHaveBeenLastCalledWith('/w/ws_1/agenda?cita=ap_1&accion=revisar');
+        // Lo que pregunta la IA y la novedad de un pedido con las 24 horas cerradas (0.87.0).
+        await tap(`${CHAT}?accion=contestar`, 'answer');
+        expect(sw.clients.openWindow).toHaveBeenLastCalledWith(`${CHAT}?accion=contestar`);
+        await tap(CHAT, 'template');
+        expect(sw.clients.openWindow).toHaveBeenLastCalledWith(`${CHAT}?accion=plantilla`);
     });
 
     it('si el navegador cambia la suscripción, avisa a la app abierta; con la app cerrada, pide abrirla (0.84.0)', async () => {

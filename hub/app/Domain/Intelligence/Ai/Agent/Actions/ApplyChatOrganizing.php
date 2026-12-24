@@ -9,7 +9,9 @@ use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\OpenPromises;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Support\LeadTeamNotices;
 use App\Domain\Segments\Support\SegmentSignals;
@@ -44,7 +46,9 @@ final class ApplyChatOrganizing
             return [];
         }
         if ($run->isTest || $run->conversation === null) {
-            return array_map(fn (array $o) => $o['kind'] === 'close' && ! $replied ? $o + ['skipped' => 'not_replied'] : $o, $run->organize);
+            $skip = $replied ? ($run->teamAsks !== [] ? 'waiting_team' : null) : 'not_replied';
+
+            return array_map(fn (array $o) => $o['kind'] === 'close' && $skip !== null ? $o + ['skipped' => $skip] : $o, $run->organize);
         }
         $conversation = Conversation::query()->find($run->conversation->id);
         if ($conversation === null) {
@@ -138,6 +142,7 @@ final class ApplyChatOrganizing
         return match (true) {
             ! $replied || $run->handoffReason !== null => 'not_replied',
             $run->interactive !== null => 'waiting_choice',
+            OpenPromises::in($conversation->id) => OrderChecks::waiting($conversation->id) ? 'waiting_order' : 'waiting_team', // le prometió algo y todavía no se lo dice (0.87.0)
             $conversation->status === 'closed' => 'already_closed',
             $conversation->ai_mode !== 'auto' || $conversation->ai_hold !== null => 'not_ai',
             default => null,

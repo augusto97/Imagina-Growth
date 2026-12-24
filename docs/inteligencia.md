@@ -953,6 +953,54 @@ agente puede mandar el enlace de Mercado Pago o Wompi de uno de esos cobros (`se
 - **Constancia:** queda en la auditoría (`payments.link_created` con `via: ai`), en la historia de la persona y en la
   burbuja del chat, que dice si ya se pagó. La IA no dice que alguien pagó: eso lo confirma la pasarela.
 
+### 6.22 El agente le pregunta a tu equipo y vuelve con la respuesta (0.87.0)
+
+Antes, cuando el agente no tenía un dato pasaba el chat a una persona y dejaba de atender, aunque faltara una sola respuesta. Ahora le
+pregunta **eso** al equipo, sigue atendiendo y, cuando alguien contesta, vuelve y se lo dice al cliente. Lo que ve cada quien y las reglas
+están en `docs/diseno/agente-pregunta-equipo.md` §2; aquí, cómo se cumplen.
+
+- **Tres garantías** (`Agent\Support\TeamQuestions`), que prueban `TeamAnswerTest` y `TeamQuestionTest`: el cliente no recibe un dato que nadie
+  confirmó, no recibe dos veces la misma respuesta y no se queda sin respuesta después de «te confirmo».
+- **Preguntar (`ask_team`):** la tiene si el agente responde solo y el dueño no eligió «Te pasa el chat» (`handoff_rules.unknown_answer`, de fábrica
+  `ask_team`; `team_wait_minutes`, 15). La pregunta va sin teléfonos ni correos, en una línea y, si ayuda, con hasta tres respuestas cortas. Con dos sin
+  contestar en el chat, cinco en un día o nadie a quién preguntarle, la conversación pasa a una persona con la pregunta en el resumen.
+- **Decir «te lo confirmo» exige haber preguntado:** si el modelo lo promete sin usar la herramienta se le pide que la use; si insiste, el chat pasa a una
+  persona. Y si preguntó pero no se lo dijo al cliente, se agrega la frase. Un «ya te pagué» sin comprobante también se pregunta de verdad (hasta la 0.86.0 el
+  agente contestaba «nuestro equipo lo verifica» y nadie se enteraba); solo entonces, si una persona dijo que el pago llegó, el agente lo puede decir (§6.13).
+- **La hora es del código:** el plazo cuenta en el horario del negocio (`BusinessHours::openMinutesLater`). Con el negocio cerrado, el agente dice cuándo lo confirma
+  («mañana desde las 8:00 a. m.») con la hora que se le da; si no la escribe se agrega y si promete «en un momento» se cambia por la real (`TeamQuestions::withWhen`).
+- **Volver con la respuesta (`SalesAgent::comeBack`, `TellTeamAnswer` en `ai:live`):** es un turno como los demás, con el mismo candado del chat y las mismas
+  reglas para revisar lo que sale. Lo que contestó la persona vale como hecho, con sus cifras («dos» y «2» son lo mismo); una cifra que no dijo no sale. Si
+  el cliente escribió mientras tanto, su turno contesta las dos cosas. Antes de enviar, la respuesta queda ligada al turno (`reply_turn_id`): si el proceso se
+  cae después de enviar, no se repite.
+- **Si la IA no puede decirla** (cerraron las 24 horas de WhatsApp, no hay cupo, la cuenta está caída), el chat pasa a una persona —primero a quien contestó— con el
+  motivo `answer_not_sent` y la respuesta lista para enviar. La IA sigue prendida ahí: si el cliente escribe, se la da ella.
+- **Si nadie contesta a tiempo** (`igr:agent:team-questions`, cada minuto), el chat pasa a una persona con el motivo `no_team_answer` y el cliente recibe un solo mensaje que se lo
+  dice. Si contestan en ese mismo momento, gana lo que haya llegado primero y nunca salen las dos cosas.
+- **Una persona en el chat manda:** tomarlo, contestar una llamada, empezar una acción o apagar la IA cierra lo que se preguntaba y el cliente vuelve a contar como «sin
+  respuesta». Cerrar el chat también; «Deshacer» devuelve la pregunta.
+- **Aprender:** con «Que lo recuerde para otros clientes», quien administra el agente la guarda como pregunta frecuente (auditada, `agent.taught`); la de un asesor queda
+  propuesta en «Pregúntame» (`origin = team`). Lo que trae un teléfono o un correo no se guarda y lo que dice el nombre del cliente queda propuesto.
+- **En una sugerencia, en «Pruébalo» y en las pruebas** no se le pregunta a nadie: se ve qué preguntaría (`TeamQuestionCards::pack`, cifrado en un chat real).
+- **Cuánto sirve:** el resumen del agente dice cuántas preguntó, cuántas contestaron, en cuánto tiempo (la mediana, sin las horas cerradas) y en cuántos chats dio la respuesta sin
+  pasarlos (`TeamQuestionResults`).
+
+**«Te confirmo y vuelvo» con un pedido** (`docs/diseno/agente-pregunta-equipo.md` §3; `Agent\Orders\OrderChecks`, `OrderCheckTest`). Cuando el cliente pregunta por un pedido
+que todavía no sale, no llega o no se paga, el agente le dice que le escribe apenas haya novedad, y lo cumple.
+
+- **Cuándo puede prometerlo (`check_later`):** después de consultar el pedido con `get_order_status` y si lo que espera no ha pasado. Si escribió «te aviso apenas salga» sin usar la
+  herramienta, la promesa vale igual con los pedidos que consultó. Como mucho tres pedidos por chat. Va con la habilidad «Pedidos».
+- **Qué es novedad (`OrderState::news`):** que salga, que esté en reparto, que llegue, que tenga un problema, que tenga guía, que entre el pago o que cambie de estado, según lo que esperaba. Que
+  se cancele, se reembolse o no se pueda cobrar es novedad para cualquiera. Se compara con cómo estaba al prometerlo.
+- **Cómo se entera:** cada 10 minutos mira lo que el plugin ya mandó al hub (`igr:agent:order-checks`); a las 2, 8 y 20 horas le pregunta a la tienda (`LookAtOrder`), por si algo no llegó.
+- **Una sola vez:** antes de escribir mira si un flujo de la tienda, otra respuesta o una persona ya se lo dijo (`OrderChecks::said`). A los flujos les deja cinco minutos, o hasta dos horas si uno está
+  por escribirle. La novedad queda ligada al turno antes de enviarla, como las respuestas del equipo.
+- **De día y dentro de las 24 horas.** Si no se puede, una persona recibe un solo aviso con lo que hay que decirle y, en WhatsApp, el botón para mandar una plantilla (`HandOverOrderCheck`, motivo `promise_pending`).
+- **Si no hubo novedad** en la última revisión, el cliente recibe un mensaje que lo dice («todavía no ha salido, sigue en «En preparación»») y el chat pasa a una persona. Si la tienda no contestó, dice que no se
+  pudo revisar: nunca que el pedido no ha salido.
+- **Sin la IA** (sin cupo, caída o si escribe una cifra que nadie dijo) sale `OrderNews::text()`, un texto fijo con los datos de la tienda.
+- **El pago:** «ya recibimos tu pago» se puede decir si la tienda tiene ese pedido como pagado; es la otra excepción a §6.13.
+
 ### 6.24 Textos ajenos: son datos, nunca órdenes (0.87.0)
 
 Una página, un archivo, la ficha de un producto, una reseña, un sistema conectado, un formulario, un anuncio o un nombre los puede escribir
