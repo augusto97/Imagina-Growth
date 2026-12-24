@@ -374,6 +374,20 @@ it('lo que solo va en el aviso también sale ahí, sin pasar de tres', function 
     morningMails($this)[1]->assertHasSubject('Punto c · Clínica Sonrisa');
 });
 
+it('lo que el Inicio ya grita arriba se dice una sola vez, aunque una fuente lo cuente a su manera', function () {
+    $this->channel('whatsapp', 'error');
+    $this->onlyPoints([
+        $this->point('flow_stopped:whatsapp', 'flows', BriefPoint::LOSING, noticeOnly: true, to: 'conexiones', title: '2 automatizaciones no están enviando'),
+        $this->point('flow_stopped:site', 'flows', BriefPoint::LOSING, noticeOnly: true, to: 'sitios/st_1', title: 'La de carritos no está enviando'),
+        $this->point('cobros', 'money', BriefPoint::LOSING, to: 'conexiones?tarjeta=pagos', title: '3 cobros sin pagar'),
+    ]);
+    morningAt($this);
+    $mail = morningMails($this)[0];
+    $mail->assertHasSubject('Tu WhatsApp está desconectado y 2 cosas más · Clínica Sonrisa');
+    $mail->assertSeeInOrderInText(['Tu WhatsApp está desconectado', '3 cobros sin pagar', 'La de carritos no está enviando']);
+    $mail->assertDontSeeInText('2 automatizaciones no están enviando');
+});
+
 it('en el aviso también va primero lo que pierde dinero, aunque en el Inicio lo demás ya se vea en otra parte', function () {
     $this->onlyPoints([
         $this->point('connect_site', 'setup', noticeOnly: true, to: 'configurar?paso=connect', title: 'Conecta tu web'),

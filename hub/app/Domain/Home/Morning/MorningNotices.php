@@ -108,7 +108,9 @@ final class MorningNotices
      */
     private function write(Workspace $workspace, BriefContext $context, User $user, CarbonImmutable $from, Brief $brief, array $alerts, int $waiting, Closure $new): MorningNotice
     {
-        $points = array_slice(array_values(array_filter($brief->notice(), fn (BriefPoint $p) => $new($p->key, $p->magnitude))), 0, MorningBrief::TOP);
+        // Lo que en el Inicio ya se ve en otra parte y lleva a donde se arregla uno de los rojos es ese mismo rojo contado por otra fuente: se dice una vez.
+        $places = array_map(fn (array $a) => self::place($a['to']), $alerts);
+        $points = array_slice(array_values(array_filter($brief->notice(), fn (BriefPoint $p) => ! ($p->noticeOnly && in_array(self::place($p->fix['to']), $places, true)) && $new($p->key, $p->magnitude))), 0, MorningBrief::TOP);
         $since = $from->isSameDay($context->now->subDay()) ? __('home.daily.yesterday') : __('home.daily.since', ['day' => $from->isoFormat('dddd')]);
 
         return new MorningNotice(
@@ -147,6 +149,14 @@ final class MorningNotices
         $row = HomeConversations::waitingQuery($workspace->id)->selectRaw('COUNT(*) AS c, MAX(COALESCE(conversations.awaiting_since, conversations.last_inbound_at)) AS latest')->first();
 
         return ['count' => (int) ($row->c ?? 0), 'latest' => isset($row->latest) ? CarbonImmutable::parse((string) $row->latest, 'UTC') : null];
+    }
+
+    /** La pantalla a la que lleva una ruta: «plantillas/tpl_…» es Plantillas, y `canales` abre Conexiones. */
+    private static function place(string $to): string
+    {
+        $first = preg_split('#[/?]#', $to)[0] ?? '';
+
+        return $first === 'canales' ? 'conexiones' : $first;
     }
 
     private static function greeting(User $user): string

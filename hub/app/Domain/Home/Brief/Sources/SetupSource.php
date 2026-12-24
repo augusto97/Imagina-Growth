@@ -16,7 +16,8 @@ use App\Domain\Workspaces\Models\Workspace;
  * atiende por WhatsApp sin tener una web puede quitar «Conecta tu web»; mientras no haya nada conectado, no.
  *
  * Conectar la web o un canal no se repite en el Inicio si ya lo dice una tarjeta de arriba (la de la configuración mientras no termine, o la que
- * invita a conectar WhatsApp): ahí solo va en el aviso, y con la configuración abierta lleva a ese paso, que espera la conexión en vivo.
+ * invita a conectar WhatsApp): ahí solo va en el aviso, y con la configuración abierta lleva a ese paso, que espera la conexión en vivo. Y si el
+ * WhatsApp que había se desconectó, basta con el aviso rojo de arriba (`cause`).
  */
 final class SetupSource implements BriefSource
 {
@@ -44,7 +45,8 @@ final class SetupSource implements BriefSource
             $points[] = OwnPoint::make('import_failed', $this->group(), BriefPoint::LOSING, ['kind' => 'link', 'to' => 'sitios/st_'.$import['site_id']], ability: 'manageSites', dismissible: false);
         }
         if (! $known->hasChannel('whatsapp', 'email')) {
-            $points[] = OwnPoint::make('connect_channel', $this->group(), BriefPoint::LOSING, ['kind' => 'link', 'to' => $open ? 'configurar?paso=channels' : 'canales'], ability: 'manageWorkspace', dismissible: false,
+            $points[] = OwnPoint::make('connect_channel', $this->group(), BriefPoint::LOSING,
+                ['kind' => 'link', 'to' => $open ? 'configurar?paso=channels' : 'canales', 'payload' => ['cause' => 'whatsapp_down']], ability: 'manageWorkspace', dismissible: false,
                 noticeOnly: $open || ($known->module('inbox') && ! $this->conversations->live($workspace, $known)));
         }
 

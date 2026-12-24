@@ -43,7 +43,7 @@ Lo que no tiene nada que decir, no aparece.
 - «No me interesa» lo quita 90 días; «Más tarde», 3 días; «Ya lo hice», 30. Vale para esa persona, como hoy. Lo que está fallando no se quita: se arregla.
 - **Sale si ayer hubo movimiento o si hay algo nuevo.** Si no, ese día no llega nada. Un día con movimiento y sin puntos nuevos cuenta cómo fue ayer y cuántos pendientes siguen en el Inicio, sin repetirlos.
 - **Lo que grita en rojo arriba del Inicio** (canal caído, IA sin saldo) va primero en el aviso, y **los chats que esperan a una persona**, después de lo de ayer: en el Inicio tienen su sitio y no son puntos. Se dicen cada vez que hay aviso, pero
-  por sí solos no hacen uno diario: el rojo, una vez; los chats, si alguien más empezó a esperar.
+  por sí solos no hacen uno diario: el rojo, una vez; los chats, si alguien más empezó a esperar. Si otra fuente cuenta ese mismo rojo a su manera («2 automatizaciones no están enviando: falta WhatsApp»), basta con el rojo.
 - **Nunca más de un aviso al día** por persona y negocio, aunque corra dos veces, cambie la hora o cambie la zona del negocio (`home_brief_notices`: el día se aparta antes de armarlo). Se decide una vez, a su hora: lo que pase después espera a
   mañana. Si no pudo salir, se intenta a la hora siguiente hasta el mediodía.
 - La hora se elige en «Mis avisos» (de 6 a 11 de la mañana; 7 de fábrica) y también «Solo días hábiles»: calla los fines de semana y los festivos del país, y el primer día hábil cuenta todo ese tramo («Desde el viernes la IA atendió…»).

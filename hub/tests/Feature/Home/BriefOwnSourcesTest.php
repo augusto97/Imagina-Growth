@@ -48,7 +48,16 @@ it('con la configuración abierta, conectar la web o un canal lo dice su tarjeta
     $this->importDone();
     $brief = $this->brief($this->ws, $this->owner);
     expect($this->keys($brief->all()))->not->toContain('connect_channel')
-        ->and($brief->find('connect_channel')?->fix)->toBe(['kind' => 'link', 'to' => 'configurar?paso=channels']);
+        ->and($brief->find('connect_channel')?->fix)->toMatchArray(['kind' => 'link', 'to' => 'configurar?paso=channels']);
+});
+
+it('con el WhatsApp desconectado, que ya grita arriba del Inicio, no se pide además conectar un canal', function () {
+    $this->strategyWorld(channels: []);
+    $this->inWs(fn () => WorkspaceOnboarding::query()->create(['completed_at' => now()]));
+    expect($this->brief($this->ws, $this->owner)->find('connect_channel'))->not->toBeNull();
+
+    $this->channel('whatsapp', 'disconnected');
+    expect($this->brief($this->ws, $this->owner)->find('connect_channel'))->toBeNull();
 });
 
 it('un negocio nuevo empieza por conectar su web, y quien ya atiende por WhatsApp sin tener una lo puede quitar', function () {
