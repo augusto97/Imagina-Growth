@@ -1,5 +1,5 @@
 /* El embudo que se llena solo (0.92.0): los datos que pide cada etapa, los motivos, «¿Cómo te fue?», en qué va y los archivos. */
-import type { StageKind } from '../types';
+import type { LeadTask, StageKind } from '../types';
 
 /** Un dato que falta para llegar a una etapa, ya escrito si se sabe, con la frase de donde salió. */
 export interface AskField {
@@ -126,4 +126,10 @@ export interface LostReport {
     days: number;
     currency: string;
     can_manage: boolean;
+}
+
+/** Lo que se guardó de «¿Cómo te fue?»: la tarea terminada y la llamada que sigue. */
+export interface OutcomeTold {
+    task: LeadTask;
+    next: LeadTask | null;
 }

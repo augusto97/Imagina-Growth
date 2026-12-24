@@ -101,6 +101,17 @@ de motivos se prenden.
 - Con «no contestó» varias veces, propone escribirle en vez de llamar otra vez.
 - Queda en la historia del lead, y el próximo paso ya no se pierde: **un lead abierto sin nada pendiente** se ve en el tablero.
 
+**Cómo quedó, y por qué:**
+
+- **Es una ventana pequeña en la esquina, no un diálogo:** no quita el foco y, si se marcan diez tareas seguidas, cambia a la última. En «Hoy», en el computador, sale sobre la lista y no sobre «Hecho»; en el celular, arriba de la barra de abajo. En la ficha de una venta sale ahí mismo, debajo de las tareas.
+- **Primero una sola pregunta.** «¿Qué sigue?» sale al contestar cómo te fue: la ventana ocupa poco y a quien no quiere contestar no le tapa nada.
+- **Sin mouse** se llega con F8, y al marcar «Hecho» el foco pasa a la siguiente persona de la lista.
+- **La primera respuesta se guarda al tocarla y la segunda cierra la ventana.** Tocar dos veces no crea dos tareas. La llamada que se deja para después trae «Deshacer».
+- **Sale también al terminar una llamada de WhatsApp** hecha o contestada desde la app, si esa persona tiene una venta abierta. Como la llamada ya dice si contestaron, solo pregunta qué sigue.
+- «Mañana a la misma hora» se salta los domingos y los festivos; a quien quedó de avisar se le propone a los 3 días. La hora se cambia ahí mismo.
+- **Cada persona la puede apagar** («No preguntarme más») y quien administra el embudo, para todo el negocio. A quien la deja pasar tres veces seguidas se le ofrece dejar de preguntarle. Se vuelve a prender en las tareas de cualquier venta.
+- **«Sin próximo paso» sale solo en los negocios que trabajan con tareas o próximos pasos:** en los demás lo tendrían todas las tarjetas y no diría nada.
+
 ## 6. En qué va, en una línea
 
 - **Cada tarjeta dice en qué quedó**, sin abrirla: «Espera los colores que le ibas a mandar», «Pidió hablar el lunes». Sale de la misma lectura que ya llena la ficha del lead, sin gastar otra vez, y se renueva cuando hay mensajes nuevos.

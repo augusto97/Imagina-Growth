@@ -182,11 +182,71 @@
         "idle": {
             "filter": "Abiertos sin próximo paso"
         },
+        "outcome": {
+            "title": "¿Cómo te fue con {{name}}?",
+            "answeredTitle": "Hablaste con {{name}}",
+            "noAnswerTitle": "{{name}} no contestó",
+            "arrived": "Con {{key}} llegas a la pregunta.",
+            "reach": "para contestar con el teclado",
+            "how": "Cómo te fue",
+            "keys": {
+                "answered": "Contestó",
+                "no_answer": "No contestó",
+                "will_tell": "Quedó de avisar",
+                "other": "Otro"
+            },
+            "note": "¿Qué pasó?",
+            "notePlaceholder": "En pocas palabras",
+            "next": "¿Qué sigue?",
+            "missed_one": "Ya va {{formatted}} vez seguida sin contestar: un mensaje puede servir más.",
+            "missed_other": "Ya van {{formatted}} veces seguidas sin contestar: un mensaje puede servir más.",
+            "call": "Volver a llamar {{when}}",
+            "otherTime": "Otra hora",
+            "date": "Día",
+            "time": "Hora",
+            "save": "Dejarla a esa hora",
+            "past": "Esa hora ya pasó.",
+            "write": "Escribirle",
+            "book": "Agendar",
+            "none": "Nada más",
+            "when": {
+                "today": "hoy, {{time}}",
+                "tomorrow": "mañana, {{time}}",
+                "day": "el {{day}}, {{time}}"
+            },
+            "scheduled": "La llamada quedó para {{when}}",
+            "unscheduled": "Se quitó esa llamada",
+            "message": "Mensaje",
+            "openChat": "Abrir el chat",
+            "back": "Volver",
+            "close": "Cerrar sin contestar",
+            "stop": "No preguntarme más",
+            "offer": "¿Dejamos de preguntarte cómo te fue?",
+            "stopped": "Ya no te preguntamos cómo te fue",
+            "stoppedHelp": "Lo vuelves a prender en las tareas de cualquier venta.",
+            "again": "Volver a preguntarme cómo me fue",
+            "againDone": "Listo: te preguntamos al terminar",
+            "settings": {
+                "title": "Al terminar una llamada o una tarea",
+                "help": "Salen dos preguntas de un toque: cómo te fue y qué sigue. Se pueden cerrar sin contestar, y cada persona puede dejar de verlas.",
+                "on": "Preguntar «¿Cómo te fue?»",
+                "savedOn": "Listo: se pregunta al terminar",
+                "savedOff": "Listo: ya no se pregunta"
+            }
+        },
         "history": {
             "filled": "Se anotó: {{fields}}",
             "without": "sin {{fields}}",
             "lostReason": "Motivo de la pérdida: {{reason}}",
-            "lostReasonNone": "Se quitó el motivo de la pérdida"
+            "lostReasonNone": "Se quitó el motivo de la pérdida",
+            "outcome": "{{title}}: {{outcome}}",
+            "outcomeCall": "Llamada de WhatsApp",
+            "outcomeTask": "Tarea terminada",
+            "next": {
+                "call": "volver a llamar {{when}}",
+                "write": "se le escribió",
+                "book": "agendar una cita"
+            }
         }
     }
 }

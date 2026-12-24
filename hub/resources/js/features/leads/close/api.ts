@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
+import type { OutcomeKey, OutcomeNext } from '@/features/outcome/types';
 import { useInvalidate } from '../api';
 import type { LeadDetail } from '../types';
-import type { AskSettings, LostGroups, LostReasonList, LostReport, StageAsk } from './types';
+import type { AskSettings, LostGroups, LostReasonList, LostReport, OutcomeTold, StageAsk } from './types';
 
 /* El embudo que se llena solo (0.92.0). Las listas del negocio van aparte de `leadKeys.all`: mover una tarjeta no las vuelve a pedir. */
 
@@ -93,6 +94,15 @@ export function useChangeLostReason(ws: string) {
     const invalidate = useInvalidate(ws);
     return useMutation({
         mutationFn: ({ id, ...body }: { id: string; lost_reason_key: string | null; lost_reason: string | null }) => api.patch<LeadDetail>(`${wsPath(ws)}/leads/${id}/lost-reason`, body),
+        onSuccess: invalidate,
+    });
+}
+
+/** «¿Cómo te fue?»: lo que se contestó y lo que sigue. La pregunta la pide `features/outcome/store.ts`. */
+export function useTellOutcome(ws: string) {
+    const invalidate = useInvalidate(ws);
+    return useMutation({
+        mutationFn: (body: { key: string; outcome?: OutcomeKey; note?: string; next?: OutcomeNext; at?: string }) => api.post<OutcomeTold>(`${wsPath(ws)}/leads/outcome`, body),
         onSuccess: invalidate,
     });
 }

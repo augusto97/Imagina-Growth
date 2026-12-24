@@ -543,6 +543,13 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 return d.from === 'today' ? t('leads.timeline.fromToday', { channel: t(`today.channels.${str(d.channel, 'none')}`) }) : t('leads.timeline.firstResponse');
             case 'task':
                 return t(d.kind === 'call' ? 'leads.timeline.call' : 'leads.timeline.task');
+            case 'outcome': {
+                // 0.92.0: cómo le fue y qué sigue.
+                const what = str(d.title) || t(d.kind === 'call' ? 'leadClose.history.outcomeCall' : 'leadClose.history.outcomeTask');
+                const how = d.outcome ? t(`leadClose.outcome.keys.${str(d.outcome)}`, { defaultValue: '' }) : '';
+                const next = d.next && d.next !== 'none' ? t(`leadClose.history.next.${str(d.next)}`, { defaultValue: '', when: d.due_at ? formatDateTime(str(d.due_at), workspace.locale, workspace.timezone) : '' }).trim() : '';
+                return [how ? t('leadClose.history.outcome', { title: what, outcome: how }) : what, str(d.note), next].filter(Boolean).join(' · ');
+            }
             case 'followup':
                 return d.denied ? t('leads.timeline.followupDenied', { step: Number(d.step ?? 1) }) : t('leads.timeline.followup', { step: Number(d.step ?? 1), channel: t(`today.channels.${str(d.channel, 'none')}`) });
             case 'conversion':

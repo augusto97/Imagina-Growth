@@ -20,6 +20,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { blockedByError } from '@/lib/staleQuery';
 import { useLeadSettings, usePipelines, useSaveLeadSettings, useSellers, useTeam } from './api';
 import { LostReasonsCard } from './close/LostReasonsCard';
+import { OutcomeSettingsCard } from './close/OutcomeSettingsCard';
 import { StageAsksCard } from './close/StageAsksCard';
 import { parseList, pipelineErrors, scoreExample, stageKey } from './logic';
 import { SiteFormsCard } from './SiteFormsCard';
@@ -42,6 +43,7 @@ export function SettingsTab() {
             <PipelinesCard pipelines={settings.data.pipelines} />
             <StageAsksCard />
             <LostReasonsCard />
+            <OutcomeSettingsCard on={settings.data.ask_outcome !== false} />
         </div>
     );
 }
