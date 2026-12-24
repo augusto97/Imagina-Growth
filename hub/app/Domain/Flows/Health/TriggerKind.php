@@ -24,6 +24,8 @@ final class TriggerKind
 
     public const LEADS = 'leads';
 
+    public const CASES = 'cases';
+
     public const CHATS = 'chats';
 
     public const LOYALTY = 'loyalty';
@@ -43,6 +45,7 @@ final class TriggerKind
         'banner.' => self::VISITS, 'recommendation.' => self::VISITS, 'product_watch.' => self::VISITS, 'identify' => self::VISITS,
         'appointment.' => self::AGENDA, 'package.' => self::AGENDA,
         'lead.' => self::LEADS, 'quote.' => self::LEADS, 'payment_link.' => self::LEADS,
+        'case.' => self::CASES,
         'whatsapp.' => self::CHATS, 'social.' => self::CHATS, 'message.' => self::CHATS,
         'points.' => self::LOYALTY, 'tier.' => self::LOYALTY, 'wallet.' => self::LOYALTY, 'referral.' => self::LOYALTY,
         'review.' => self::OPINIONS, 'nps.' => self::OPINIONS, 'review.submitted' => self::ORDERS,
@@ -62,7 +65,7 @@ final class TriggerKind
     private const BY_TEAM = [
         'order.completed', 'order.status_changed', 'order.cancelled', 'order.refunded', 'shipment.status_changed',
         'appointment.confirmed', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'package.used',
-        'package.finished', 'lead.stage_changed', 'lead.won', 'lead.lost', 'quote.sent', 'payment_link.paid', 'payment_link.expired', 'review.requested',
+        'package.finished', 'lead.stage_changed', 'lead.won', 'lead.lost', 'quote.sent', 'case.updated', 'case.resolved', 'payment_link.paid', 'payment_link.expired', 'review.requested',
         'message.sent', 'message.delivered', 'message.read', 'message.opened', 'message.clicked', 'message.replied', 'message.failed', 'message.bounced', 'message.unsubscribed',
     ];
 
