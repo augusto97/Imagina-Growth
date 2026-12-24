@@ -1,4 +1,4 @@
-import { Download, ListTodo, Plus, Search, SlidersHorizontal, SquareKanban } from 'lucide-react';
+import { Download, FileUp, ListTodo, Plus, Search, SlidersHorizontal, SquareKanban } from 'lucide-react';
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -35,7 +35,7 @@ const NewLeadDialog = lazy(() => import('./NewLeadDialog'));
 const TABS = ['tablero', 'lista', 'indicadores', 'equipo', 'calificacion', 'ajustes'] as const;
 type Tab = (typeof TABS)[number];
 
-export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'paid_linkedin', 'ctwa', 'organic_search', 'organic_social', 'whatsapp', 'web_chat', 'email', 'referral', 'direct', 'manual'];
+export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'paid_linkedin', 'ctwa', 'organic_search', 'organic_social', 'whatsapp', 'web_chat', 'email', 'referral', 'direct', 'manual', 'import'];
 
 /**
  * Leads (modulos.md M18): tablero por etapas, lista, indicadores y ajustes. `?lead=` abre el detalle. Arriba del tablero
@@ -119,6 +119,15 @@ export function LeadsPage() {
                                 </DropdownMenuItem>
                             ) : null}
                             {sheet.item}
+                            {/* «Traer mi embudo» de otro programa (0.92.0). */}
+                            {canManage ? (
+                                <DropdownMenuItem asChild>
+                                    <Link to={`/w/${workspace.id}/leads/importar`}>
+                                        <FileUp aria-hidden />
+                                        {t('leadsImport.open')}
+                                    </Link>
+                                </DropdownMenuItem>
+                            ) : null}
                         </MoreMenu>
                         <Button onClick={() => setNewLead(true)} aria-haspopup="dialog">
                             <Plus aria-hidden />

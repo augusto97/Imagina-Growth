@@ -93,13 +93,14 @@ final class TeamQuestionCards
         $proposal = (array) $q->proposal;
         $waits = $q->status === 'pending';
         [$wrote, $said] = $waits ? DecideApproval::wroteAfter($q) : [null, ''];
+        $card = ProposedAction::card($proposal, $conversation);
 
         return [
             'name' => (string) ($proposal['name'] ?? ''), 'system' => (string) ($proposal['system'] ?? ''), 'fields' => array_values((array) ($proposal['fields'] ?? [])),
             'changed' => array_values((array) ($proposal['changed'] ?? [])), 'decision' => $q->decision(), 'why' => $proposal['why'] ?? null,
             'problem' => $waits ? ($proposal['problem'] ?? null) : null, 'cannot' => $waits ? ProposedAction::now($proposal, $q->workspace_id, $conversation)[2] : null,
             'wrote' => $wrote !== null ? ['id' => $wrote->publicId(), 'text' => $said, 'at' => $wrote->created_at?->toIso8601String()] : null,
-        ];
+        ] + ($card !== [] ? ['card' => $card] : []);
     }
 
     /**

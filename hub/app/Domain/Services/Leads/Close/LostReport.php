@@ -7,6 +7,7 @@ namespace App\Domain\Services\Leads\Close;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -16,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * «Por qué se pierden» (0.92.0, docs/diseno/venta-en-el-chat.md §4): cuántos leads y cuánto dinero se fue por cada motivo en el periodo, de qué etapa
  * salieron la mayoría, qué se escribió y cómo iba en el periodo anterior. El dinero es el valor que tenía el lead; los que no tenían uno se
- * cuentan aparte (`no_value`), para no presentar un total que se queda corto. Con el mismo periodo y el mismo embudo de los indicadores.
+ * cuentan aparte (`no_value`), para no presentar un total que se queda corto. Con el mismo periodo y el mismo embudo de los indicadores, y como
+ * ellos: lo que se perdió en otro programa antes de llegar en un archivo no es una pérdida de aquí (`BroughtLeads`).
  */
 final class LostReport
 {
@@ -56,10 +58,10 @@ final class LostReport
     /** @return Collection<int, \stdClass> */
     private function lost(string $workspaceId, LeadPipeline $pipeline, CarbonImmutable $from, CarbonImmutable $to, ?string $ownerId): Collection
     {
-        return DB::table('leads')->where('workspace_id', $workspaceId)
+        return BroughtLeads::lostHere(DB::table('leads')->where('workspace_id', $workspaceId)
             ->where(fn (Builder $q) => $pipeline->is_default ? $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id') : $q->where('pipeline_id', $pipeline->id))
             ->when($ownerId !== null, fn (Builder $q) => $q->where('owner_id', $ownerId))
-            ->where('lost_at', '>=', $from->utc())->where('lost_at', '<', $to->utc())
+            ->where('lost_at', '>=', $from->utc())->where('lost_at', '<', $to->utc()))
             ->limit(20000)->get(['id', 'lost_reason_key', 'lost_reason', 'value_ws']);
     }
 

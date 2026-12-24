@@ -69,7 +69,7 @@ export function ServicesTab({ data, error, onRetry }: { data: ContactServices | 
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                                         <Badge variant={lead.stage_kind === 'won' ? 'success' : lead.stage_kind === 'lost' ? 'outline' : 'brand'}>{lead.stage_label}</Badge>
-                                        <span className="igr:truncate igr:font-medium">{lead.service ?? t('contacts.header.noService')}</span>
+                                        <span className="igr:truncate igr:font-medium">{lead.service ?? lead.need ?? t('contacts.header.noService')}</span>
                                         {lead.stage_kind === 'open' ? <TemperatureTag value={lead.temperature}>{t(`contacts.temperature.${lead.temperature}`)}</TemperatureTag> : null}
                                     </div>
                                     <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">

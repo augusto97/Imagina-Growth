@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Support\Impact;
 use App\Domain\Intelligence\Insights\Support\Term;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadFacts;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -33,7 +34,7 @@ final class LeadSourceCloseDetector implements Detector
     public function detect(Workspace $workspace, CarbonImmutable $now): array
     {
         $since = $now->subDays(90);
-        $rows = DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $since->utc())
+        $rows = BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $since->utc()))
             ->selectRaw("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(source, '$.channel')), 'unknown') AS channel, COUNT(*) AS leads, SUM(won_at IS NOT NULL) AS won")
             ->groupBy('channel')->get()
             ->map(fn ($r) => ['channel' => (string) $r->channel, 'leads' => (int) $r->leads, 'won' => (int) $r->won, 'rate' => (int) $r->leads > 0 ? (int) $r->won / (int) $r->leads : 0.0])

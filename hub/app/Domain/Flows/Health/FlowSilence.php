@@ -10,6 +10,7 @@ use App\Domain\Flows\Listeners\RouteFlowTriggers;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Support\RunSubject;
+use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Flows\Triggers\TriggerMatch;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Sites\Models\Site;
@@ -194,7 +195,8 @@ final class FlowSilence
 
                         continue 2;
                     }
-                } elseif ($mode === 'once' || ($mode === 'every_days' && $e['at']->subDays($days)->lte($run->started_at)) || ($alive && RunSubject::clash($subject, RunSubject::ofRun($run)))) {
+                } elseif (TriggerQuote::oneEach($flow, $subject) ? $subject?->is(RunSubject::ofRun($run)) === true
+                    : ($mode === 'once' || ($mode === 'every_days' && $e['at']->subDays($days)->lte($run->started_at)) || ($alive && RunSubject::clash($subject, RunSubject::ofRun($run))))) {
                     $by[self::REENTRY][$person] = true;
 
                     continue 2;
