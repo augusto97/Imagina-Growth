@@ -78,6 +78,7 @@
         <li>{{ __('Mercado Pago y PayPal: los pagos en línea de tu plan, solo si pagas con ellos.') }}</li>
         <li>{{ __('Twilio (SMS), Imagina Whats o Zender: solo si el negocio los usa.') }}</li>
     </ul>
+    <p>{{ __('Si conectas Claude, ChatGPT u otro asistente con tu negocio, le entregamos lo que tú le pidas, con los permisos de tu rol: por ejemplo, tus leads con sus notas y sus tareas, un cliente o las cifras de tus ventas. Los correos y los teléfonos van tapados, salvo que tu rol pueda exportarlos. Lo que ese asistente haga con esos datos lo rige lo que aceptaste con él, y puedes desconectarlo cuando quieras.') }}</p>
     <p>{{ __('También los entregamos a una autoridad cuando la ley lo exige.') }}</p>
 
     <h2>{{ __('9. Transferencia internacional') }}</h2>

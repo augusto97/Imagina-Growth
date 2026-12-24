@@ -206,6 +206,8 @@ final class PlatformSettingsRegistry
             // Si la empresa ya publicó las suyas: las guías de Meta y Google muestran estas en lugar de las del hub.
             new SettingDefinition('legal.privacy_url', 'url', ['igr.legal.privacy_url'], 'IGR_LEGAL_PRIVACY_URL', ['max:500', 'url:https']),
             new SettingDefinition('legal.terms_url', 'url', ['igr.legal.terms_url'], 'IGR_LEGAL_TERMS_URL', ['max:500', 'url:https']),
+            // El texto con el que OpenAI comprueba que el dominio es nuestro, para el directorio de ChatGPT (0.90.0, docs/guia-directorios.md).
+            new SettingDefinition('legal.openai_challenge', 'text', ['mcp.openai_challenge'], 'IGR_MCP_OPENAI_CHALLENGE', ['max:500']),
 
             // ── Monitoreo (growth:monitor y los heartbeats de Better Stack) ──
             new SettingDefinition('monitor.heartbeat_health', 'secret', ['igr-monitor.heartbeats.health'], 'BETTERSTACK_HEARTBEAT_HEALTH', ['max:500', 'url:https', self::publicUrl()]),

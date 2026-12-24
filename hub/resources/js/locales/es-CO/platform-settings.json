@@ -717,6 +717,10 @@
                     "label": "Tus propios términos (opcional)",
                     "help": "Igual que la política: si ya los tienes publicados, pon su dirección.",
                     "placeholder": "https://tu-dominio.com/terminos"
+                },
+                "openai_challenge": {
+                    "label": "Comprobación del dominio para ChatGPT (opcional)",
+                    "help": "Solo para presentar el conector en el directorio de ChatGPT: pega aquí el texto que te da OpenAI, guarda y vuelve a su pantalla para comprobarlo."
                 }
             },
             "monitor": {

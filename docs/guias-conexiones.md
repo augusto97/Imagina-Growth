@@ -215,12 +215,14 @@ datos**, en un dominio verificado. **La plataforma las trae** con su marca, sin 
   remitente de la plataforma; sin ninguno, la sección avisa), dirección, país (`CO`, `MX`, `VE` u otro: cambia la ley
   citada, los plazos y la autoridad, `LegalPages::law`), fecha de vigencia y, opcionales, la dirección de una política o
   unos términos propios (solo https); con ellas, las guías muestran esas en lugar de las de la plataforma
-  (`LegalPages::urls`). La sección muestra las cuatro direcciones para copiar y los enlaces para verlas.
+  (`LegalPages::urls`). Desde la 0.90.0 también guarda el texto con el que OpenAI comprueba el dominio (`legal.openai_challenge`), que
+  sale en `/.well-known/openai-apps-challenge`. La sección muestra las cuatro direcciones para copiar y los enlaces para verlas.
 - **Guías:** `SetupGuideValues` da `privacy_url`, `terms_url`, `deletion_url` y `deletion_callback_url` a la guía de Meta
   (pasos «Revisa las páginas legales» y «Crea la app») y `privacy_url` y `terms_url` a la de Google (paso «Marca»).
 - **La política** cubre los dos papeles (la plataforma como responsable de los datos de sus usuarios y como encargada de
   los datos de los clientes de cada negocio, cumplimiento.md §1), los datos de Meta y los de Google con la frase de **Uso
-  Limitado** de la Política de Datos del Usuario de los Servicios de API de Google, la IA (Anthropic), los encargados, la
+  Limitado** de la Política de Datos del Usuario de los Servicios de API de Google, la IA (Anthropic), lo que recibe Claude o
+  ChatGPT cuando una persona lo conecta con su negocio (0.90.0; sus directorios lo exigen, `docs/guia-directorios.md`), los encargados, la
   transferencia internacional, la retención (los mensajes, `igr.retention.messages`), la seguridad, los derechos según el
   país, menores, cookies y cambios. **Los términos** cubren el servicio, la cuenta, los datos de los clientes, el uso
   permitido, los terceros (cada negocio paga a Meta sus mensajes), la IA, los planes, la disponibilidad, el límite de
