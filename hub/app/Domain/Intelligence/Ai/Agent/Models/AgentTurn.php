@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $status replied | suggested | handoff | blocked | failed | awaiting_approval (0.22.0: espera la revisión de una persona) | transferred (0.23.0: pasó el chat a otro agente sin enviar nada)
  * @property string|null $ai_agent_id el agente que atendió el turno (0.23.0, `ai_agents.id`; null = el principal)
  * @property string|null $handoff_reason
+ * @property string|null $friction_id por qué se quedó sin respuesta (0.89.0, «Lo que más te frena»): la pregunta del agente o el servicio sin espacio; con ceros, ya se miró (`FrictionSignals`)
  * @property string|null $reply_message_id
  * @property string|null $cart_id
  * @property string|null $suggestion
@@ -55,7 +56,7 @@ class AgentTurn extends Model
     protected $fillable = [
         'workspace_id', 'conversation_id', 'inbound_message_id', 'mode', 'is_test', 'status', 'handoff_reason', 'reply_message_id', 'cart_id',
         'suggestion', 'tool_calls', 'validation', 'basis', 'model', 'tokens_in', 'tokens_out', 'tokens_cached', 'cost_usd', 'latency_ms', 'flagged', 'review_status', 'reviewed_by',
-        'approval_status', 'approval_topic', 'approval_due_at', 'approved_by', 'approved_at', 'ai_agent_id',
+        'approval_status', 'approval_topic', 'approval_due_at', 'approved_by', 'approved_at', 'ai_agent_id', 'friction_id',
     ];
 
     protected $hidden = ['suggestion', 'basis'];

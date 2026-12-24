@@ -9,6 +9,7 @@ use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentActionsExpireCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentEvalCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentFollowUpsCommand;
+use App\Domain\Intelligence\Ai\Agent\Console\AgentFrictionsCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentOrganizeCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentQuestionsCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentReviewsCommand;
@@ -54,6 +55,7 @@ final class ModuleServiceProvider extends ServiceProvider
             $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, AgentOrganizeCommand::class, AgentScoreCommand::class, EmbedKnowledgeCommand::class,
                 AgentReviewsCommand::class, AgentActionsExpireCommand::class, RefreshWebPagesCommand::class]);
             $this->commands([TeamQuestionsCommand::class, OrderChecksCommand::class]);
+            $this->commands([AgentFrictionsCommand::class]);
             // Seguimiento automático del agente (0.10.0).
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('igr:agent:follow-ups')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
@@ -72,6 +74,8 @@ final class ModuleServiceProvider extends ServiceProvider
                 // Los pedidos de los que el agente quedó de avisar (0.87.0): si ya hay novedad, la cuenta.
                 $schedule->command('igr:agent:order-checks')->everyTenMinutes()->withoutOverlapping()->onOneServer();
                 $schedule->command('igr:agent:actions-expire')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+                // «Lo que más te frena» (0.89.0): de madrugada en la hora de cada negocio, una vez por noche.
+                $schedule->command('igr:agent:frictions')->hourlyAt(47)->withoutOverlapping()->onOneServer();
             });
         }
     }

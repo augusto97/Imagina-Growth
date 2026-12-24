@@ -15,6 +15,7 @@ use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -65,13 +66,13 @@ final class AnswerAgentQuestion
 
     /**
      * Deja la pregunta respondida con lo que ya se guardó (también desde «Entrenar», 0.38.0, que guarda por su cuenta) y
-     * cierra lo que el agente no supo responder.
+     * cierra lo que el agente no supo responder. Con `$at` (0.89.0), desde cuándo lo sabe: se lo enseñaron por otro lado.
      */
-    public function markAnswered(Workspace $workspace, AgentQuestion $question, string $answer, string $saveAs, ?string $resultId, string $userId): AgentQuestion
+    public function markAnswered(Workspace $workspace, AgentQuestion $question, string $answer, string $saveAs, ?string $resultId, ?string $userId, ?CarbonInterface $at = null): AgentQuestion
     {
         $question->forceFill([
             'status' => 'answered', 'answer' => $answer !== '' ? $answer : null, 'saved_as' => $saveAs, 'result_id' => $resultId,
-            'answered_by' => $userId, 'answered_at' => Carbon::now(),
+            'answered_by' => $userId, 'answered_at' => $at ?? Carbon::now(),
         ])->save();
         $this->closeGaps($question, 'answered', $saveAs === 'faq' ? $resultId : null);
         $this->audit->handle('agent.question_answered', null, ['question' => $question->publicId(), 'saved_as' => $saveAs], $workspace->id, null, $userId);

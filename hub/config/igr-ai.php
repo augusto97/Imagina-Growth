@@ -146,6 +146,14 @@ $config['features'] += [
 ];
 
 /*
+ * «Lo que más te frena» (0.89.0, docs/diseno/se-mantiene-solo.md §6): de madrugada junta los chats en los que no supo lo mismo y le pone un
+ * nombre corto a cada asunto (`agent_frictions`). La cuenta de chats la hace el código. Económica, en la cola `ai`.
+ */
+$config['features'] += [
+    'agent_frictions' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 3000],
+];
+
+/*
  * El agente ordena lo que sabe (0.14.0, inteligencia.md §6.11): revisa todo su conocimiento junto (ficha, preguntas
  * frecuentes, textos, reglas, instrucciones y los trozos de documentos que tocan los mismos temas) y propone arreglar lo
  * que choca, se repite o está en el lugar equivocado (`agent_knowledge_review`, del grupo principal: razona sobre mucho
@@ -243,6 +251,15 @@ $config['learning'] = [
     'questions_every_hours' => 24, // cada cuánto revisa sus conversaciones para preguntarle al dueño (0.13.0)
     'organize_every_hours' => 24,  // como mucho cada cuánto ordena lo que sabe, y solo si algo cambió (0.14.0)
     'trainer_daily_calls' => 200,  // mensajes de «Entrenar» que pasan por la IA al día por espacio de trabajo (0.38.0); después, con reglas
+];
+
+/*
+ * Lo que más frena al agente (0.89.0): cuántos chats sin respuesta lee la IA de una vez y cuántas veces por noche. Los que no alcanza quedan para
+ * la noche siguiente. También cuentan en `learning.daily_calls`.
+ */
+$config['frictions'] = [
+    'batch' => 80,
+    'batches' => 6,
 ];
 
 /*

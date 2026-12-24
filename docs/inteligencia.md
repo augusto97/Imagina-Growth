@@ -467,9 +467,9 @@ El agente recuerda a cada persona y aprende de cómo responde el equipo, sin ree
 
 Además de aprender de lo que hace el equipo (§6.9), el agente toma la iniciativa: una vez al día revisa sus conversaciones y le pregunta al dueño lo que no sabe o le genera dudas, como un empleado nuevo. Lo que el dueño responde queda en lo que sabe el agente; **nada se aprende sin esa respuesta**. Se prende o apaga en el estudio (`ai_agent_settings.learning.ask`, prendido de fábrica) y se ve en M11 «Te pregunta».
 
-- **Qué revisa** (`AgentQuestionSignals`, solo turnos reales): las preguntas que buscó y no encontró (`knowledge_gaps` abiertas, con cuántas veces las hicieron), los chats que pasó porque no sabía (`needs_person`, `unverified_numbers`, `empty_reply`, con lo que respondió el equipo después, desde la bandeja o el celular), las respuestas marcadas como error en la revisión y algunas respuestas recientes para revisarse a sí mismo. Todo pasa por `PiiScrubber` y se recorta a 400 caracteres. Lo que ya originó una pregunta (pendiente, respondida o descartada; `refs`) no vuelve a entrar.
+- **Qué revisa** (`AgentQuestionSignals`, solo turnos reales): las preguntas que buscó y no encontró (`knowledge_gaps` abiertas, con cuántas veces las hicieron), los chats que pasó porque no sabía (`needs_person`, `unverified_numbers`, `empty_reply`, con lo que respondió el equipo después, desde la bandeja o el celular), las respuestas marcadas como error en la revisión y algunas respuestas recientes para revisarse a sí mismo. Todo pasa por `PiiScrubber` y se recorta a 400 caracteres. Lo que ya originó una pregunta (pendiente, respondida o descartada; `refs`) no vuelve a entrar, y tampoco lo que ya es un freno (0.89.0, §6.26).
 - **Cómo pregunta** (`GenerateAgentQuestions`, función económica `agent_questions`): la IA recibe la ficha, las preguntas frecuentes, las reglas activas y lo que ya preguntó (para no repetirlo), y devuelve hasta 3 preguntas, de la más útil a la menos útil, agrupando lo que es lo mismo dicho de otra forma. Cada una trae por qué la hace («Me lo preguntaron 4 veces esta semana»), el tipo (`unknown`, `confirm`, `behavior`, `profile`), dónde quedaría la respuesta (`faq`, `lesson` o `profile:<parte>`), la pregunta del cliente para la pregunta frecuente y, solo si alguien del equipo ya respondió algo parecido, una **respuesta sugerida**. Validación: sin correos ni teléfonos; las cifras de la pregunta deben estar en lo que vio y las de la respuesta sugerida, en lo que escribió el equipo (si no, la pregunta no va o va sin sugerencia); se descartan las repetidas (`question_hash` y parecido de palabras con las pendientes). **Sin IA** (apagada, sin saldo o con falla) pregunta igual con reglas: las preguntas sin responder que más se repiten («Un cliente preguntó «…». ¿Qué le respondo?») y una parte importante de la ficha vacía (de qué se trata el negocio, qué ofrece, horario, medios de pago y contacto; envíos y cambios solo si vende en línea).
-- **Cuándo:** `igr:agent:questions` corre cada hora y encola `AskOwner` (cola `ai`, uno por espacio de trabajo) una vez al día (`igr-ai.learning.questions_every_hours`), entre las 9:00 y las 18:00 de la zona horaria del negocio. Como mucho 8 preguntas esperando (`GenerateAgentQuestions::MAX_PENDING`): si el dueño no responde, no insiste con más. Las que dejó la configuración o un oficio (`origin = 'setup'`) no cuentan (0.89.0): un oficio aplicado con el agente ya atendiendo deja hasta diez respuestas por aprobar, y con ellas dejaría de preguntar lo que sí le escriben los clientes. «Revisar ahora» (`POST agent/questions/review`, una vez cada 10 minutos) revisa sin esperar. Comparte el tope diario de llamadas del aprendizaje (`igr-ai.learning.daily_calls`).
+- **Cuándo:** `igr:agent:questions` corre cada hora y encola `AskOwner` (cola `ai`, uno por espacio de trabajo) una vez al día (`igr-ai.learning.questions_every_hours`), entre las 9:00 y las 18:00 de la zona horaria del negocio. Como mucho 8 preguntas esperando (`GenerateAgentQuestions::MAX_PENDING`): si el dueño no responde, no insiste con más. Las que dejó la configuración o un oficio (`origin = 'setup'`) no cuentan (0.89.0): un oficio aplicado con el agente ya atendiendo deja hasta diez respuestas por aprobar, y con ellas dejaría de preguntar lo que sí le escriben los clientes. Lo que más lo frena (§6.26) sí cuenta, para que no pregunte más mientras esperan, pero se agrega aunque ya haya 8: es lo que más chats le cuesta al negocio. «Revisar ahora» (`POST agent/questions/review`, una vez cada 10 minutos) revisa sin esperar. Comparte el tope diario de llamadas del aprendizaje (`igr-ai.learning.daily_calls`).
 - **Aviso:** con preguntas nuevas, `agent.questions` a dueños y administradores por los canales de Conversaciones de «Mis avisos» (avisos.md).
 - **Responder** (`AnswerAgentQuestion`; responder es aprobar, se usa desde el siguiente mensaje):
   - `faq`: una pregunta frecuente en la biblioteca (la pregunta del cliente, que el dueño puede cambiar, y su respuesta; cuenta para el tope de fuentes del plan).
@@ -1115,3 +1115,61 @@ de cada mensaje de la IA, también en el celular. Diseño: `docs/diseno/agente-p
   salieron de ellos. Lo demás vence como en §6.20.
 - **Pruebas:** `ReplyBasisTest`, `ReplyBasisItemsTest`, `CorrectReplyTest`, `Tenancy/AgentReplyTenancyTest`; en el panel, `reply.test.tsx`, `wordDiff.test.ts` y
   `chatHistory.ui.test.tsx`.
+
+### 6.26 Lo que más frena al agente (0.89.0)
+
+Qué asunto hace que la IA pase chats al equipo, con cuántos chats, para contestarlo una vez y que la próxima vez responda sola. Diseño y decisiones:
+`docs/diseno/se-mantiene-solo.md` §6. **Es la misma lista de §6.10, ordenada por lo que cuesta:** no hay otra tabla ni otra pantalla para contestar.
+
+**Qué cuenta** (`Agent\Support\FrictionSignals`): los turnos reales de los últimos 30 días en los que la IA pasó el chat por no saber o por no poder confirmar
+una cifra (`needs_person`, `unverified_numbers`, `empty_reply`), le preguntó al equipo algo que sirve para otros (§6.22) o buscó en lo que sabe y no encontró, sin
+responderlo por otro lado. No cuentan «Pruébalo», los chats con el equipo, proveedores o conocidos (`ContactRelationship`), ni los que pidieron una persona,
+estaban molestos o ya compraban. Tampoco los que no pudo atender por una falla de la tienda o de una acción: eso no se arregla contestando.
+
+**Cómo se junta** (`GroupAgentFrictions`, `igr:agent:frictions` cada hora, trabajo `GroupFrictions` en la cola `ai`: una vez por noche entre las 3 y las 6 de la
+mañana en la hora de cada negocio, también con el agente apagado):
+
+1. Lo que ya tiene pregunta se suma a esa, por el turno del que salió o por las palabras. Un asunto conserva su nombre y su pregunta.
+2. Con lo que queda, **solo si hay algo nuevo**, la IA (función económica `agent_frictions`, `AskFrictionThemes`) dice cuáles son del mismo asunto, le pone un nombre
+   corto que completa «no sabe…» («tus tiempos de entrega») y escribe la pregunta para el dueño. Recibe lo que escribió el cliente sin correos, teléfonos ni nombres, y
+   los asuntos que ya existen. No cuenta nada. Comparte el tope diario del aprendizaje (`igr-ai.learning.daily_calls`) y respeta el saldo.
+3. **Lo que devuelve se revisa:** un nombre largo, con datos de alguien, con una cifra que nadie escribió o que no dice nada («dudas») no se guarda; sin nombre, el
+   renglón muestra lo que preguntan.
+4. **Sin IA** (apagada, sin saldo, en el tope o con falla) se juntan por las mismas palabras, comparando siempre con la pregunta que más se repite. Lo dudoso espera a
+   que la IA vuelva.
+5. Con 3 chats o más nace la pregunta (`origin = 'friction'`): hasta 5 nuevas por noche y 8 esperando. Lo que no llega a 3 espera, y no se vuelve a pagar por mirarlo.
+
+**La cuenta es del código y está en un solo lugar** (`Agent\Queries\AgentFrictions`): chats distintos de los últimos 30 días cuyo turno quedó marcado con ese asunto
+(`ai_agent_turns.friction_id`). Una consulta agrupada, sin leer mensajes. El renglón, «Para hoy», la pregunta en «Te pregunta» y «Ver los chats» salen de ahí, así que dicen
+lo mismo y cuadran solos al borrar a una persona, unir contactos o purgar lo viejo.
+
+**Lo que respondió el equipo** (`PrepareFrictionAnswers`, `FrictionReplies`): de noche se lee lo que alguien del equipo respondió en esos chats, desde la bandeja, el
+celular o a la pregunta de la IA. Si todos dijeron lo mismo, esa respuesta queda lista para revisar, **tal cual la escribieron**. Si dijeron cosas distintas («3 días» y «8
+días»), no hay sugerencia: se muestran con las veces que se dijo cada una. Si alguien ya se lo enseñó después del último chat, la pregunta se cierra sola.
+
+**Contestar** es `AnswerAgentQuestion` (§6.10): lo mismo desde «Cómo va», «Para hoy» y «Te pregunta».
+
+**Comprobar** (`CheckFriction`, `POST agent/frictions/{aqs}/check`): lo que contestaría hoy el agente a lo que preguntaron hasta 3 de esos chats, con las piezas de §6.15.
+No le escribe a nadie, no le pregunta al equipo y no toca ventas, etiquetas ni pedidos. Los casos son sueltos (`ai_agent_test_cases.status = 'trial'`): no salen entre las
+pruebas del negocio ni cuentan en su tope de guardadas, y se borran con los turnos. Cuenta en el tope de corridas del día, nada corre sin que alguien lo pida y dos toques
+no gastan dos veces.
+
+| Cómo sale cada una | Qué dice |
+|---|---|
+| Respondió de acuerdo con lo que se le enseñó | «Ya la responde bien» |
+| Respondió otra cosa | «Respondió otra cosa», con el motivo |
+| Pasó el chat o le preguntaría al equipo | Que todavía no lo sabe contestar |
+| La IA no respondió | Que no se pudo probar |
+
+**Si sirvió:** chats sin respuesta por ese asunto después de contestarlo contra los de antes, en periodos del mismo largo (como mucho 30 días). Antes de 7 días dice que es
+pronto. Se cuenta hasta 60 días después. Si a los 7 días o más siguen quedando 3 chats o más y es al menos la mitad de antes, vuelve a salir como renglón y lleva a
+corregir lo que se le enseñó.
+
+**Dos frenos que no son de saber:** la acción propia que falla (§6.17), con los chats que la necesitaron, y las personas que pidieron cita y no había espacio
+(`FrictionSlots`, de lo que respondió `offer_appointment_slots`), con el enlace a los horarios de ese servicio. Quien después encontró hora o agendó deja de contar.
+
+- **API:** `GET agent/frictions` y `GET agent/frictions/{id}/chats` (ver: `ws.useInbox`; cada quien abre los chats que puede ver y la cifra es la del negocio);
+  `POST` y `GET agent/frictions/{aqs}/check` (`ws.manageInbox`).
+- **Privacidad:** lo que se guarda de los chats (cómo lo preguntaron, lo que respondió el equipo) va cifrado, sin datos de la persona y con el turno del que salió: al
+  borrar a alguien se va lo suyo y la sugerencia se arma otra vez con lo de los demás.
+- **Pruebas:** `AgentFrictionsTest`, `AgentFrictionFixesTest`, `FrictionTextsTest`, `Tenancy/AgentFrictionsTenancyTest`; en el panel, `frictions.test.tsx`.
