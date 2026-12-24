@@ -50,6 +50,14 @@ it('crea la clínica de prueba con leads, citas, cotizaciones, conversaciones, f
             ->and(DB::table('onsite_widgets')->where('workspace_id', $ws->id)->where('kind', 'embedded_form')->count())->toBe(2)
             ->and(DB::table('contact_consents')->where('workspace_id', $ws->id)->where('status', 'granted')->count())->toBeGreaterThan(20)
             ->and(DB::table('lead_activities')->where('workspace_id', $ws->id)->where('kind', 'stage')->count())->toBeGreaterThan(20);
+        // Sus chats cerrados dicen cómo terminaron, igual que su lead (0.88.0): «Cómo terminaron los chats» no sale vacío.
+        $closed = Conversation::query()->where('status', 'closed')->get();
+        $won = Lead::query()->where('origin', 'whatsapp')->whereNotNull('won_at')->pluck('contact_id');
+        expect($closed->count())->toBeGreaterThan(0)
+            ->and($closed->filter(fn (Conversation $c) => $c->outcome === null || $c->outcome_by === null || $c->outcome_at === null || $c->outcome_at->isFuture())->count())->toBe(0)
+            ->and($closed->whereIn('contact_id', $won)->reject(fn (Conversation $c) => $c->outcome === 'sold')->count())->toBe(0)
+            ->and($closed->whereNotIn('contact_id', $won)->where('outcome', 'sold')->count())->toBe(0)
+            ->and(Conversation::query()->where('status', 'open')->whereNotNull('outcome_at')->count())->toBe(0);
         // Los resultados de servicios salen con datos.
         $results = app(ServicesResults::class)->handle($ws, Period::make('America/Bogota', now('America/Bogota')->subDays(179)->toDateString(), now('America/Bogota')->toDateString()));
         expect($results['leads']['total'])->toBeGreaterThan(30)->and($results['appointments']['completed'])->toBeGreaterThan(0)

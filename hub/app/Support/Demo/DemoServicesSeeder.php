@@ -12,6 +12,7 @@ use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
 use App\Domain\Identity\IdentityResolver;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -287,7 +288,7 @@ final class DemoServicesSeeder
                 $counts['quotes']++;
             }
             if ($origin === 'whatsapp') {
-                $this->conversation($workspace, $wa, $contact, $d['chats'][$this->int(0, count($d['chats']) - 1)], $ask, $created, $firstResponse, $now);
+                $this->conversation($workspace, $wa, $contact, $d['chats'][$this->int(0, count($d['chats']) - 1)], $ask, $created, $firstResponse, $now, $ownerId, self::ended($outcome, $lead->lost_reason));
                 $counts['conversations']++;
             }
         }
@@ -328,13 +329,26 @@ final class DemoServicesSeeder
         return $contact;
     }
 
-    private function conversation(Workspace $workspace, ChannelAccount $wa, Contact $contact, string $question, string $ask, CarbonImmutable $at, ?CarbonImmutable $answered, CarbonImmutable $now): void
+    /** Cómo terminó el chat (0.88.0), igual que el lead: si no, «Cómo terminaron los chats» sale vacío o dice otra cosa. */
+    private static function ended(string $lead, ?string $reason): string
+    {
+        return match (true) {
+            $lead === 'won' => CloseOutcomes::SOLD,
+            $lead !== 'lost' => CloseOutcomes::QUOTED,
+            $reason === 'Muy caro' => 'expensive',
+            $reason === 'No respondió' => CloseOutcomes::NO_REPLY,
+            default => 'resolved',
+        };
+    }
+
+    private function conversation(Workspace $workspace, ChannelAccount $wa, Contact $contact, string $question, string $ask, CarbonImmutable $at, ?CarbonImmutable $answered, CarbonImmutable $now, string $ownerId, string $ended): void
     {
         $conversation = Conversation::query()->create(['workspace_id' => $workspace->id, 'contact_id' => $contact->id, 'channel_account_id' => $wa->id, 'status' => $answered !== null ? 'closed' : 'open',
             'last_inbound_at' => $at->utc(), 'last_outbound_at' => $answered?->utc(), 'last_message_at' => ($answered ?? $at)->utc(),
             'first_response_seconds' => $answered !== null ? (int) $at->diffInSeconds($answered) : null, 'awaiting_since' => $answered === null && $at->greaterThan($now->subDays(2)) ? $at->utc() : null]);
         $messages = [['in', $question, $at]];
         if ($answered !== null) {
+            $conversation->forceFill(['outcome' => $ended, 'outcome_at' => $answered->addHours(3)->min($now)->utc(), 'outcome_by' => $ownerId])->save();
             $messages[] = ['out', 'Hola, con gusto te ayudamos con '.mb_strtolower($ask).'. ¿Qué día te queda bien para una cita?', $answered];
             $messages[] = ['in', 'El jueves en la tarde me sirve', $answered->addMinutes($this->int(5, 90))];
         }
