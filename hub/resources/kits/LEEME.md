@@ -18,7 +18,7 @@ Un oficio deja listo un negocio en un toque: quien empieza elige «Clínica dent
 | `icon` | Uno de `resources/js/features/kits/icons.ts` | | |
 | `vertical` | Su tipo de negocio (`config/igr-verticals.php`) | | |
 | `position` | Su lugar en la lista. En orden de §5.2, de diez en diez: clínica dental 10, estética y spa 20… servicios del hogar 150 | | |
-| `match` | Palabras que delatan ese oficio en el nombre, la web o la ficha del negocio, para sugerirlo (ver «Que se sugiera el que es») | 2–12 | |
+| `match` | Palabras que delatan ese oficio en el nombre, la web o la ficha del negocio, para sugerirlo (ver «Que se sugiera el que es») | 2–16 | |
 | `blanks` | «Completa estos datos»: lo que solo sabe el dueño | 5–8 | pregunta 10–120, ejemplo 10–160 |
 | `agent` | Personalidad, de qué temas habla (`scope` completa «Atiendes solo temas de…») e instrucciones por secciones; `limites` y `casos` son obligatorias | 3–6 secciones | suman hasta 5.000 |
 | `procedures` | Las situaciones: cuándo, qué hace (pasos), cuidado con, cuándo pasa a una persona, un mensaje de ejemplo | 6–10 | pasos 80–1.800 |

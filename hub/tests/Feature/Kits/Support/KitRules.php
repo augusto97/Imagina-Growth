@@ -55,7 +55,7 @@ final class KitRules
 
     /** Lo que trae cada oficio: ni tan poco que no sirva ni tanto que nadie lo revise. */
     private const COUNTS = ['blanks' => [5, 8], 'sections' => [3, 6], 'procedures' => [6, 10], 'faqs' => [10, 10], 'labels' => [4, 8], 'fields' => [2, 6], 'flows' => [3, 8],
-        'templates' => [1, 6], 'services' => [0, 6], 'quick_replies' => [4, 10], 'tests' => [4, 8], 'match' => [2, 12]];
+        'templates' => [1, 6], 'services' => [0, 6], 'quick_replies' => [4, 10], 'tests' => [4, 8], 'match' => [2, 16]];
 
     /** Donde se llenan los espacios. En las instrucciones y las situaciones se dice «la ficha»: así valen aunque el dato falte o cambie. */
     private const FILLS = '/^(faqs\[\d+\]\.answer|quick_replies\[\d+\]\.body|tests\[\d+\]\.(messages|criteria)\[\d+\])$/';

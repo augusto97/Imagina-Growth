@@ -16,7 +16,10 @@ function kitBusinesses(): array
         'estetica_spa' => 'Lavanda Estética y Bienestar',
         'consultorio_medico' => 'Dr. Tomás Arbeláez · Medicina Interna',
         'gimnasio' => 'Titán Gym',
+        'veterinaria' => 'Clínica Veterinaria Cuatro Patas',
         'ropa_calzado' => 'Boutique Amapola',
+        'belleza_cuidado' => 'Rubí Maquillaje y Skincare',
+        'hogar_ferreteria' => 'Ferretería El Buen Martillo',
         'restaurante' => 'Parrilla Don Eusebio',
         'academia' => 'Instituto de Idiomas Horizonte',
         'inmobiliaria' => 'Puerta Roja Inmobiliaria',
@@ -48,6 +51,12 @@ it('un nombre que engaña cae donde debe', function (string $name, string $key) 
     'medicina estética es estética' => ['Medicina Estética Doctora Paola', 'estetica_spa'],
     'un salón de belleza no es una tienda' => ['Salón de Belleza Karina', 'estetica_spa'],
     'Spartan no es un spa' => ['Spartan Gym', 'gimnasio'],
+    'la estética canina es de la veterinaria' => ['Estética Canina Peluditos', 'veterinaria'],
+    'un médico de animales no es un consultorio' => ['Centro Médico Veterinario San Roque', 'veterinaria'],
+    'medicina veterinaria tampoco' => ['Medicina Veterinaria Los Andes', 'veterinaria'],
+    'un spa de mascotas no es un spa' => ['Spa de Mascotas Pelusa', 'veterinaria'],
+    'una escuela de belleza enseña' => ['Escuela de Belleza Rosales', 'academia'],
+    'los productos de belleza se venden' => ['Productos de Belleza Lía', 'belleza_cuidado'],
 ]);
 
 it('lo que no es de ninguno no sugiere nada', function (string $name) {
@@ -58,4 +67,6 @@ it('lo que no es de ninguno no sugiere nada', function (string $name) {
     'salud, pero de otra cosa' => 'Óptica Vida y Salud',
     'un taller que no es de carros' => 'Taller de Costura Doña Inés',
     'empieza como «spa»' => 'Spazio Interiores',
+    'perros que no van a la veterinaria' => 'Perros Calientes El Paisa',
+    'un hogar que no es una tienda' => 'Hogar Geriátrico La Esperanza',
 ]);

@@ -3,7 +3,7 @@
     "icon": "graduation-cap",
     "vertical": "education",
     "position": 110,
-    "match": ["academia", "curso", "instituto", "escuela", "idiomas", "ingles", "clases", "capacitacion", "formacion", "aprend"],
+    "match": ["academia", "curso", "instituto", "escuela", "escuela de belleza", "idiomas", "ingles", "clases", "capacitacion", "formacion", "aprend"],
     "summary": "Ayuda a escoger el curso, agenda la clase de prueba y deja lista la inscripción para tu equipo.",
     "blanks": [
         {
