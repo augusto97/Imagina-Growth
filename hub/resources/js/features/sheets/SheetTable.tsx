@@ -92,7 +92,8 @@ export function SheetTable({ preview, columns, onChange, fixedOrder = false }: {
                             <tr>
                                 <RowNumber n={2} last />
                                 <td colSpan={shown.length + 1} className="igr:px-2.5 igr:py-3 igr:text-muted-foreground">
-                                    {t('sheets.save.how.empty')}
+                                    {/* En el celular la tabla es más ancha que la pantalla: el aviso se lee sin correrla. */}
+                                    <span className="igr:block igr:max-w-[calc(100vw-9.5rem)] igr:sm:max-w-none">{t('sheets.save.how.empty')}</span>
                                 </td>
                             </tr>
                         ) : null}
