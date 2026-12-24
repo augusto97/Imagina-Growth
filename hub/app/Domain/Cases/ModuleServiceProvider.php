@@ -7,6 +7,8 @@ namespace App\Domain\Cases;
 use App\Domain\Cases\Console\CasesCommand;
 use App\Domain\Cases\Console\CaseUploadsCommand;
 use App\Domain\Cases\Listeners\CaseClaimInbound;
+use App\Domain\Cases\Watches\CaseDueSoon;
+use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -18,6 +20,11 @@ use Illuminate\Support\ServiceProvider;
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->tag([CaseDueSoon::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
+    }
+
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {

@@ -13,8 +13,10 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * Lo que comparten los momentos de un chat (0.93.0): se elige de qué canales y de qué equipos, y traen los mismos datos. Cada uno pone su
@@ -65,6 +67,19 @@ abstract class ChatMoment implements WatchedMoment
         return ['channels' => array_values(array_unique($channels)), 'teams' => array_values(array_unique($teams))];
     }
 
+    public function choices(Workspace $workspace): array
+    {
+        $accounts = ChannelAccount::query()->whereIn('channel', self::conversational())->orderByDesc('is_default')->orderBy('created_at')->get();
+        // «Instagram», o «WhatsApp: Ventas» si hay más de uno de ese canal.
+        $many = $accounts->countBy(fn (ChannelAccount $a): string => $a->channel->value);
+
+        return [
+            'channels' => array_values($accounts->map(fn (ChannelAccount $a): array => ['value' => $a->publicId(), 'label' => ($many[$a->channel->value] ?? 0) > 1 && trim((string) $a->display_name) !== ''
+                ? mb_ucfirst($a->channel->label()).': '.$a->display_name : mb_ucfirst($a->channel->label())])->all()),
+            'teams' => array_values(InboxTeam::query()->orderBy('name')->get(['id', 'name'])->map(fn (InboxTeam $t): array => ['value' => $t->publicId(), 'label' => $t->name])->all()),
+        ];
+    }
+
     public function data(): array
     {
         return [];
@@ -93,6 +108,27 @@ abstract class ChatMoment implements WatchedMoment
 
         return $out;
     }
+
+    public function ended(Workspace $workspace, string $thing, CarbonImmutable $since): ?array
+    {
+        $chat = DB::table('conversations')->where('workspace_id', $workspace->id)->where('id', $thing)->first(['status', 'blocked_at', 'outcome_at', 'last_inbound_at', 'answered_at', 'pending_since']);
+        if ($chat === null) {
+            return null;
+        }
+
+        return match (true) {
+            $chat->blocked_at !== null => ['blocked', (string) $chat->blocked_at],
+            $chat->status === 'closed' => ['closed', $chat->outcome_at !== null ? (string) $chat->outcome_at : null],
+            default => $this->moved($chat, $since->utc()->toDateTimeString()),
+        };
+    }
+
+    /**
+     * Lo que pasó en un chat que sigue sin cerrar. Las fechas vienen como las guarda la base: se comparan como textos.
+     *
+     * @return array{0: string, 1: string|null}|null
+     */
+    abstract protected function moved(stdClass $chat, string $since): ?array;
 
     /** Los chats de este negocio con los clientes; la familia, el equipo y los proveedores no esperan nada. */
     final protected static function chats(Workspace $workspace): Builder

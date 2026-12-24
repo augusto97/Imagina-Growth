@@ -55,6 +55,9 @@ final class QuoteDesk
     /** A qué hora del negocio se avisa que mañana se vence. */
     public const WARN_AT = 9;
 
+    /** Lo que el negocio hace para que conteste: desde ahí se cuenta cuánto lleva sin respuesta (0.93.0, `sales_quotes.waiting_since`). */
+    private const WAITS = ['sent', 'changed', 'renewed', 'reminded'];
+
     public function __construct(private readonly CurrentWorkspace $current, private readonly RecordAuditLog $audit) {}
 
     /**
@@ -472,6 +475,9 @@ final class QuoteDesk
      */
     private function log(SalesQuote $q, string $kind, ?string $userId = null, array $data = [], ?array $snapshot = null, bool $tell = true): void
     {
+        if ($kind === 'asked' || in_array($kind, self::WAITS, true)) {
+            $q->forceFill(['waiting_since' => $kind === 'asked' ? null : now()])->save();
+        }
         SalesQuoteEvent::query()->create(['workspace_id' => $q->workspace_id, 'quote_id' => $q->id, 'kind' => $kind, 'version' => $q->version, 'user_id' => $userId,
             'data' => $data !== [] ? $data : null, 'snapshot' => $snapshot]);
         $this->move($q, $kind, $tell, $userId);

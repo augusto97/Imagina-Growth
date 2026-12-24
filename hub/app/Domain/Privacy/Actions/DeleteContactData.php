@@ -219,6 +219,8 @@ final class DeleteContactData
             $counts['order_actions'] = $ws('order_actions')->whereIn('contact_id', $ids)->delete();
             // Envíos (0.49.0): la guía, la historia (con la ciudad de cada paso) y los avisos.
             $counts['order_shipments'] = $ws('order_shipments')->whereIn('contact_id', $ids)->delete();
+            // Sus suscripciones de la tienda (0.93.0): qué paga, cuánto y cuándo se renueva.
+            $counts['store_subscriptions'] = $ws('store_subscriptions')->whereIn('contact_id', $ids)->delete();
             // Ventas que se quedaron en los chats (0.50.0): los mensajes para recuperarlas.
             $counts['chat_recoveries'] = $ws('chat_recoveries')->whereIn('contact_id', $ids)->delete();
             // Formularios de WhatsApp (0.52.0): lo que se le mandó (con los horarios que vio, cifrados).

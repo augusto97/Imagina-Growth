@@ -29,10 +29,13 @@ trait WaitingFlows
     /** @var list<string> quienes tienen la bandeja abierta: siguen ahí mientras pasa el tiempo */
     public array $online = [];
 
-    public function waitingWorld(string $at = '2026-11-18 10:00:00'): void
+    /** `$real`: con el despachador de verdad, para probar cuándo sale cada mensaje. */
+    public function waitingWorld(string $at = '2026-11-18 10:00:00', bool $real = false): void
     {
         $this->flowWorld();
-        $this->sent = FakeMessageDispatcher::install();
+        if (! $real) {
+            $this->sent = FakeMessageDispatcher::install();
+        }
         $this->travelTo(CarbonImmutable::parse($at, 'America/Bogota'));
     }
 

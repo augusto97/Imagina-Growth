@@ -48,6 +48,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $deposit lo que se paga al aceptar; 0 sin anticipo
  * @property bool $verify se le pide un código antes de aceptar
  * @property CarbonInterface|null $sent_at
+ * @property CarbonInterface|null $waiting_since desde cuándo espera respuesta (0.93.0): lo último que el negocio hizo con ella; null si el cliente preguntó algo
  * @property CarbonInterface|null $first_viewed_at
  * @property CarbonInterface|null $last_viewed_at
  * @property int $views
@@ -93,7 +94,7 @@ class SalesQuote extends Model
     {
         return ['number' => 'integer', 'is_template' => 'boolean', 'version' => 'integer', 'revision' => 'integer', 'tax_rate' => 'decimal:2', 'deposit_value' => 'decimal:2',
             'valid_days' => 'integer', 'valid_until' => 'date', 'expires_at' => 'datetime', 'subtotal' => 'decimal:2', 'saved' => 'decimal:2', 'tax' => 'decimal:2',
-            'total' => 'decimal:2', 'deposit' => 'decimal:2', 'verify' => 'boolean', 'sent_at' => 'datetime', 'first_viewed_at' => 'datetime', 'last_viewed_at' => 'datetime',
+            'total' => 'decimal:2', 'deposit' => 'decimal:2', 'verify' => 'boolean', 'sent_at' => 'datetime', 'waiting_since' => 'datetime', 'first_viewed_at' => 'datetime', 'last_viewed_at' => 'datetime',
             'views' => 'integer', 'warned_at' => 'datetime', 'reminded_at' => 'datetime', 'accepted_at' => 'datetime', 'accepted_version' => 'integer', 'accepted_name' => 'encrypted',
             'signature' => 'encrypted', 'declined_at' => 'datetime', 'decline_note' => 'encrypted'];
     }

@@ -44,7 +44,7 @@ final class CrmTaskHandler implements NodeHandler
             'lead_id' => $lead?->id,
             'contact_id' => $state->run->contact_id,
             'owner_id' => $owner,
-            'kind' => in_array($c['kind'] ?? 'task', LeadTask::KINDS, true) ? (string) $c['kind'] : 'task',
+            'kind' => in_array($c['kind'] ?? null, LeadTask::KINDS, true) ? (string) $c['kind'] : 'task',
             'title' => mb_substr(trim((string) ($c['title'] ?? '')), 0, 160),
             'due_at' => $due,
             'status' => 'open',

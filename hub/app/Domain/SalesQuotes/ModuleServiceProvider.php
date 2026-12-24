@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\SalesQuotes;
 
+use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Payments\Events\PaymentLinkSettled;
 use App\Domain\SalesQuotes\Console\SalesQuotesCommand;
 use App\Domain\SalesQuotes\Events\QuoteMoved;
 use App\Domain\SalesQuotes\Jobs\AcceptPaidQuote;
 use App\Domain\SalesQuotes\Jobs\TidyQuoteCharges;
+use App\Domain\SalesQuotes\Watches\QuoteUnanswered;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -19,6 +21,11 @@ use Illuminate\Support\ServiceProvider;
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->tag([QuoteUnanswered::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
+    }
+
     public function boot(): void
     {
         Event::listen(PaymentLinkSettled::class, function (PaymentLinkSettled $event): void {

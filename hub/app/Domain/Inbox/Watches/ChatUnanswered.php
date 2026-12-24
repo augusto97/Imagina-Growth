@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Watches;
 
+use App\Domain\Flows\Graph\Durations;
 use App\Domain\Inbox\Actions\HeldSends;
+use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * Nadie de tu equipo contesta un chat (0.93.0). Es exactamente «Necesitan a una persona» de la bandeja, con su mismo reloj
@@ -48,8 +51,34 @@ final class ChatUnanswered extends ChatMoment
             ->selectRaw('NULL AS born, NULL AS site_id');
     }
 
+    public function alongside(Workspace $workspace): array
+    {
+        $response = ServiceLevel::of($workspace)['response'];
+        if (! $response['enabled']) {
+            return [];
+        }
+        $told = __('«Tiempo máximo para responder» está encendido: si un cliente espera más de :time, el chat se marca en rojo y se le avisa a quien lo tiene.', ['time' => Durations::words(Durations::of($response['minutes'] * 60))]);
+
+        return [['text' => $told.($response['reassign'] ? ' '.__('Además, el chat pasa solo a otra persona disponible.') : ''), 'action' => __('Cambiarlo'), 'path' => 'bandeja?tab=ajustes#atencion']];
+    }
+
     public function words(string $time): string
     {
         return __('nadie de tu equipo conteste un chat en :time', ['time' => $time]);
+    }
+
+    public function why(string $time): string
+    {
+        return __('Llevaba :time sin respuesta', ['time' => $time]);
+    }
+
+    /** @return array{0: string, 1: string|null} */
+    protected function moved(stdClass $chat, string $since): array
+    {
+        return match (true) {
+            $chat->answered_at !== null && $chat->answered_at >= $since => ['answered', (string) $chat->answered_at],
+            $chat->status === 'pending' => ['held', $chat->pending_since !== null ? (string) $chat->pending_since : null],
+            default => ['ai_took_it', null],
+        };
     }
 }

@@ -28,7 +28,17 @@ final class QuoteEvents
     /** Una vez por cotización: mandarla otra vez o cambiarla no lo repite. */
     public static function sent(Workspace $ws, SalesQuote $q): void
     {
-        self::emit($ws, $q, 'quote.sent', ['source' => 'document', 'lead_id' => self::lead($q), 'quote_id' => $q->publicId(), 'service' => $q->title, 'value' => $q->total, 'currency' => $q->currency], $q->id);
+        self::emit($ws, $q, 'quote.sent', self::props($q), $q->id);
+    }
+
+    /**
+     * Lo que se dice de una que tiene el cliente. También lo lleva una automatización «Cuando algo no pasa» (0.93.0).
+     *
+     * @return array<string, mixed>
+     */
+    public static function props(SalesQuote $q): array
+    {
+        return ['source' => 'document', 'lead_id' => self::lead($q), 'quote_id' => $q->publicId(), 'service' => $q->title, 'value' => $q->total, 'currency' => $q->currency];
     }
 
     /** Como mucho uno al día, en la fecha del negocio. */
