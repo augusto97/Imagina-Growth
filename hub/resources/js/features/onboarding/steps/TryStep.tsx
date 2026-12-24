@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useReviewTurn, useSandbox, useTeachTurn } from '@/features/agent/api';
 import type { SandboxResult } from '@/features/agent/types';
+import { RecoverButton } from '@/features/channels/OtherAssistant';
 import { useHoursForm } from '@/features/settings/useHoursForm';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -254,6 +255,7 @@ function Practice({ practice }: { practice: string[] }) {
 /** Quién escribió cada mensaje del chat de prueba, en palabras. */
 function authorLabel(m: TryChatMessage, t: TFunction): string {
     if (m.author === 'customer') return t('onboarding.wizard.try.live.you');
+    if (m.author === 'other') return t('otherAssistant.author');
     return t(m.author === 'ai' ? 'onboarding.wizard.try.live.agent' : 'onboarding.wizard.try.live.team');
 }
 
@@ -294,7 +296,12 @@ function LiveChat({ base, agentOn }: { base: string; agentOn: boolean }) {
                             </li>
                         ))}
                     </ul>
-                    {chat.waiting_reply && agentOn ? (
+                    {chat.other_assistant ? (
+                        <Callout tone="warning" title={t('otherAssistant.card.all')} action={<RecoverButton />}>
+                            {t('otherAssistant.try')}
+                        </Callout>
+                    ) : null}
+                    {chat.waiting_reply && agentOn && !chat.other_assistant ? (
                         <p className="igr:flex igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground">
                             <span className="igr:flex igr:gap-1" aria-hidden>
                                 <span className="igr:size-1.5 igr:animate-bounce igr:rounded-full igr:bg-muted-foreground" />
@@ -304,7 +311,7 @@ function LiveChat({ base, agentOn }: { base: string; agentOn: boolean }) {
                             {t('onboarding.wizard.try.live.typing')}
                         </p>
                     ) : null}
-                    {chat.waiting_reply && !agentOn ? <Callout tone="warning">{t('onboarding.wizard.try.live.agentOff')}</Callout> : null}
+                    {chat.waiting_reply && !agentOn && !chat.other_assistant ? <Callout tone="warning">{t('onboarding.wizard.try.live.agentOff')}</Callout> : null}
                     <Link
                         to={`${base}/bandeja/${encodeURIComponent(chat.id)}`}
                         className="igr:mt-auto igr:inline-flex igr:items-center igr:gap-1.5 igr:self-start igr:text-support igr:font-medium igr:text-primary igr:hover:underline"

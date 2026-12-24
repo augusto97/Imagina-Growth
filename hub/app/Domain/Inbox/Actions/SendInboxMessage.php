@@ -21,6 +21,7 @@ use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -221,7 +222,7 @@ final class SendInboxMessage
             if ($sell !== null) {
                 self::markSell($result->messageId, $sell);
             }
-            $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']));
+            $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']), $upload['library'] ?? null);
             [$stopped, $sent] = $this->parts->handle($conversation, $result->messageId, $more, $actor, $human) ?? [null, 0];
         }
 
@@ -378,8 +379,9 @@ final class SendInboxMessage
 
     /**
      * @param  bool  $keepAi  «Responder yo» (0.16.0): la persona responde sin apagar la IA en el chat
+     * @param  array{source: string, version: string, name: string}|null  $file  el de la biblioteca que eligió con «@» (0.87.0): el agente no lo repite
      */
-    private function record(Conversation $conversation, string $messageId, string $type, string $actor, bool $keepAi = false): void
+    private function record(Conversation $conversation, string $messageId, string $type, string $actor, bool $keepAi = false, ?array $file = null): void
     {
         $now = now();
         Message::query()->whereKey($messageId)->update(['conversation_id' => $conversation->id]);
@@ -401,7 +403,8 @@ final class SendInboxMessage
         if ($reopened) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'opened', 'system');
         }
-        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, ['message' => PrefixedId::encode(Message::ID_PREFIX, $messageId), 'type' => $type] + $waited);
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, ['message' => PrefixedId::encode(Message::ID_PREFIX, $messageId), 'type' => $type] + $waited
+            + ($file !== null ? ['file' => $file] : []));
         if ($first !== null) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'first_response', $actor, $first);
         }
@@ -410,6 +413,9 @@ final class SendInboxMessage
         if (! in_array($actor, ['ai', 'system'], true)) {
             // «Que siga la IA» no deja correr una acción (0.79.0): la persona ya escribió, y a su mensaje responde quien siga.
             $keepAi ? $this->update->endTaskByTeam($conversation, $actor) : $this->update->pauseForTeam($conversation, $actor);
+            if ($keepAi) {
+                TeamQuestions::personWrote($conversation, true); // ya le contestó lo que la IA le preguntó al equipo (0.87.0)
+            }
             AgentLessons::queueFromTeamReply($conversation);
         }
         Undelivered::check($messageId); // pudo fallar antes de llegar aquí (0.84.0)

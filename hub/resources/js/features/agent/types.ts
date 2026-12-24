@@ -14,7 +14,7 @@ export interface AgentPersonality {
 }
 
 /** Qué puede hacer (0.10.0): cada habilidad prendida o apagada; pasar a una persona siempre está. */
-export const SKILLS = ['products', 'cart', 'orders', 'loyalty', 'booking', 'qualification', 'quotes', 'knowledge'] as const;
+export const SKILLS = ['products', 'cart', 'orders', 'loyalty', 'booking', 'qualification', 'quotes', 'knowledge', 'files', 'reviews'] as const;
 export type AgentSkill = (typeof SKILLS)[number];
 
 /**
@@ -111,6 +111,10 @@ export interface AgentSettings {
         notify_sale: boolean;
         /** Si no pudo escuchar una nota de voz ni ver una foto o un PDF (0.16.0): le pide al cliente que lo escriba o te pasa el chat. */
         unreadable_media?: 'ask' | 'handoff';
+        /** Cuando no sabe algo (0.87.0): se lo pregunta a tu equipo y sigue atendiendo (de fábrica), o te pasa el chat. */
+        unknown_answer?: 'ask_team' | 'handoff';
+        /** Minutos de tu horario que espera esa respuesta antes de pasar el chat (0.87.0): uno de `TEAM_WAITS`. */
+        team_wait_minutes?: number;
     };
     /** Cuándo y a quién responde (0.8.0). */
     attention: AgentAttention;
@@ -172,7 +176,7 @@ export type OrganizeOp =
     | { kind: 'label'; label?: string; labels?: string[] }
     | { kind: 'field'; key: string; label?: string; value?: string | number | boolean; result?: string }
     | { kind: 'note'; text?: string }
-    | { kind: 'close'; reason?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' }
+    | { kind: 'close'; reason?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' | 'waiting_team' | 'waiting_order' }
     | { kind: 'stage'; from: string; to: string; label?: string; reason?: string; skipped?: 'moved' | 'no_lead' };
 
 /** Lo que se guarda desde «Configurar»: sin los temas ni las políticas (son de la ficha, en «Lo que sabe»). */
@@ -240,9 +244,13 @@ export interface AgentPerformance {
         median_minutes?: number | null;
     };
     gaps_open: number;
+    /** 0.87.0: las acciones que fallan porque el sistema del negocio no contesta bien. */
+    actions_failing?: number;
     daily: { date: string; replied: number; handoffs: number }[];
     /** Lo que aprendió del equipo (0.12.0): lecciones en uso, por aprobar y aprendidas en el periodo; preguntas que te hizo y esperan respuesta (0.13.0). */
     learning?: { active: number; pending: number; learned: number; questions?: number };
+    /** Lo que le preguntó al equipo (0.87.0): cuántas, contestadas, la mediana en contestar y los chats en los que dio la respuesta sin pasarlos. */
+    team_questions?: { asked: number; answered: number; median_minutes: number | null; kept: number };
     /** Los procedimientos que más usó en el periodo, con sus chats, traspasos y ventas (0.17.0). */
     procedures?: { key: string; name: string; chats: number; handoffs: number; orders: number; revenue: string }[];
     /** El periodo anterior del mismo largo, con las mismas reglas (0.32.0, C5): para comparar cada cifra. */
@@ -292,10 +300,22 @@ export interface ReviewSettings {
 /**
  * `conflict`: dos cosas dicen algo distinto; `duplicate`: lo mismo dos veces; `move`: está en el lugar equivocado;
  * `clarify`: algo confuso; `taught` (0.38.0): lo que alguien del equipo le enseñó en «Entrenar» y espera aprobación;
- * `page` (0.78.0): una página web cambió un precio o una política y el agente la releyó solo (es un aviso, no hay qué aplicar).
+ * `page` (0.78.0): una página web cambió un precio o una política y el agente la releyó solo (es un aviso, no hay qué aplicar);
+ * `hidden_order` (0.87.0): una fuente trae un texto que intenta darle órdenes al agente (otro aviso: él no le hace caso).
  */
-export const PROPOSAL_KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught', 'page'] as const;
+export const PROPOSAL_KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught', 'page', 'hidden_order'] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
+
+/** De dónde salió un texto que intenta darle órdenes al agente (0.87.0): una página, un archivo, un producto, una reseña, un sistema… */
+export interface HiddenOrderSource {
+    type: 'page' | 'file' | 'product' | 'question' | 'review' | 'system' | 'store';
+    /** `kns_…` en una página o un archivo; la clave de la acción en un sistema. */
+    ref: string;
+    name: string;
+    url: string | null;
+    /** Lo que dice, recortado y sin datos personales. */
+    text: string;
+}
 export type ProposalStatus = 'pending' | 'applied' | 'dismissed' | 'stale';
 
 /** Dónde vive cada cosa que sabe: la ficha, una pregunta frecuente, un texto, un documento, una regla o las instrucciones. */
@@ -330,6 +350,8 @@ export interface AgentProposal {
     options: ProposalOption[];
     /** Lo que encontró: cada cosa con su texto de hoy. */
     items: { ref: string; type: KnowledgeItemType; label: string; question: string | null; text: string | null; exists: boolean }[];
+    /** Solo en `hidden_order` (0.87.0). */
+    source?: HiddenOrderSource | null;
     status: ProposalStatus;
     chosen: number | null;
     /** `training`: lo mandó alguien desde «Entrenar» (0.38.0). */
@@ -466,8 +488,12 @@ export interface TurnDetail extends TurnRow {
         /** El detalle técnico, solo para el administrador de la plataforma. */
         error_detail?: string | null;
         sources?: { id: string; title: string }[];
+        /** Los archivos que eligió (0.87.0): `sent` salió, `pending` espera o es una prueba, `skipped` y `failed` no salieron. */
+        files?: { source: string; name: string; status: string }[];
         /** Esta respuesta esperaría la aprobación de una persona (0.22.0): el tema y, si es propio, su título. */
         review?: { topic: string; title?: string | null } | null;
+        /** «Pruébalo» (0.87.0): lo que no sabe y en un chat real le preguntaría al equipo. */
+        ask_team?: { question: string; context?: string | null; options?: string[]; when?: string | null }[];
     } | null;
     tokens_in: number;
     tokens_out: number;
@@ -523,6 +549,8 @@ export interface SandboxResult {
     validation: TurnDetail['validation'];
     /** Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe», 0.5.0). */
     sources?: { id: string; title: string }[];
+    /** Los archivos que le mandaría al cliente (0.87.0); en la prueba no sale nada. */
+    files?: { id: string; name: string }[];
     /** Por qué no respondió (status `failed`, 0.5.1): el mensaje para quien lo ve y, al administrador, el detalle. */
     error?: AiFailure | null;
     /** Cuánto tardó la respuesta (0.6.0). */

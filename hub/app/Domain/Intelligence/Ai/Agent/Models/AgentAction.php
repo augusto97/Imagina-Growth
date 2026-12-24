@@ -37,6 +37,12 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $test_result
  * @property int $uses_count
  * @property Carbon|null $last_used_at
+ * @property int $fail_streak fallas seguidas del sistema del negocio (0.87.0, `ActionHealth`: solo ahí se escriben estas seis)
+ * @property string|null $fail_error
+ * @property int|null $fail_status
+ * @property Carbon|null $failed_at
+ * @property Carbon|null $down_since pausada porque falló, desde esta hora
+ * @property Carbon|null $down_until no se ofrece hasta esta hora
  * @property string|null $created_by
  * @property string|null $updated_by
  * @property Carbon|null $created_at
@@ -99,6 +105,11 @@ class AgentAction extends Model
             'tested_at' => 'datetime',
             'last_used_at' => 'datetime',
             'uses_count' => 'integer',
+            'fail_streak' => 'integer',
+            'fail_status' => 'integer',
+            'failed_at' => 'datetime',
+            'down_since' => 'datetime',
+            'down_until' => 'datetime',
         ];
     }
 

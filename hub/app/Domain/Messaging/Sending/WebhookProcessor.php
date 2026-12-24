@@ -26,7 +26,6 @@ use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
-use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Coexistence\ImportBusinessAppHistory;
 use App\Domain\Messaging\Coexistence\RecordBusinessAppEcho;
 use App\Domain\Messaging\Enums\Channel;
@@ -39,6 +38,9 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantSignals;
+use App\Domain\Messaging\OtherAssistant\RecordOtherAssistant;
 use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\ChannelHealth;
@@ -63,7 +65,7 @@ use Throwable;
  * supresión, mensajes entrantes, estado de las plantillas y calidad del número y, en coexistencia de WhatsApp, lo
  * que el negocio escribe desde el celular, el historial, la libreta y la salida del número (lote 4, hub/CLAUDE.md §8),
  * y las bajas que avisa el proveedor (Imagina Whats; Postmark en el correo), y las llamadas de WhatsApp de un número
- * oficial (0.35.0).
+ * oficial (0.35.0). Desde la 0.87.0 también lo que hace otro asistente conectado al mismo número (`OtherAssistant`).
  * Los webhooks llegan sin espacio de trabajo: se busca por el ID del proveedor
  * y se trabaja dentro del contexto del mensaje o la cuenta.
  */
@@ -89,6 +91,8 @@ final class WebhookProcessor
         private readonly ChannelHealth $health,
         private readonly HoldMessage $hold,
         private readonly RestrictWhatsAppAccount $restrictions,
+        private readonly RecordOtherAssistant $others,
+        private readonly OtherAssistantSignals $otherAssistant,
     ) {}
 
     /** @param list<string> $providers proveedores de este webhook (para buscar la cuenta) */
@@ -102,7 +106,7 @@ final class WebhookProcessor
             if ($accountIds === []) {
                 continue;
             }
-            $this->status($item['update'], $providers, $accountIds);
+            $this->status($item['update'], $providers, $accountIds, standby: $item['standby'] ?? false);
         }
         // Lo que llega se guarda también con el número en pausa, con error o reconectando (0.75.0): ahí solo se frenan los
         // envíos y la IA. Un canal desconectado no recibe (`ChannelAccount::receives`).
@@ -121,6 +125,19 @@ final class WebhookProcessor
                 // Imagina Whats (0.8.1): solo a conversaciones que ya existen (sus flujos y goteos no abren chats). Igual con lo
                 // que envía otra app conectada a la página o a la cuenta de Instagram (0.77.0).
                 $this->echoes->handle($target, $item['message'], onlyExisting: $target->provider === ChannelAccount::IMAGINA_WHATS || $item['message']->otherApp);
+            }
+        }
+        // Otro asistente conectado al número (0.87.0): lo que contestó y los chats que cambian de manos en Meta.
+        foreach ($batch->otherReplies as $item) {
+            $target = $account ?? $this->account($providers, $item['account']);
+            if ($target !== null && $target->receives()) {
+                $this->others->reply($target, $item['reply']);
+            }
+        }
+        foreach ($batch->handovers as $item) {
+            $target = $account ?? $this->account($providers, $item['account']);
+            if ($target !== null && $target->receives()) {
+                $this->others->handover($target, $item['handover']);
             }
         }
         foreach ($batch->history as $item) {
@@ -359,13 +376,17 @@ final class WebhookProcessor
     /**
      * @param  list<string>  $providers
      * @param  list<string>|null  $accountIds  null = el proveedor no dice la cuenta (SES): el ID del mensaje es único
+     * @param  bool  $standby  llegó en espera (0.87.0): si no es un mensaje nuestro, es de la otra herramienta y no se guarda
      */
-    private function status(StatusUpdate $update, array $providers, ?array $accountIds): void
+    private function status(StatusUpdate $update, array $providers, ?array $accountIds, bool $standby = false): void
     {
         if ($update->providerMessageId === '') {
             return;
         }
         $message = $this->outbound($providers, $update->providerMessageId, $accountIds);
+        if ($message === null && $standby) {
+            return;
+        }
         if ($message === null) {
             // El estado llegó antes que el ID del envío (0.69.9): se guarda unos minutos y se aplica cuando el envío lo
             // guarde. Si el envío lo guardó justo ahora, se aplica enseguida.
@@ -376,8 +397,8 @@ final class WebhookProcessor
 
             return;
         }
-        // Lo escrito desde la app del celular (coexistencia) no salió por la plataforma: sus estados no emiten eventos.
-        if (in_array($message->source_type, BusinessAppMessages::SOURCES, true)) {
+        // Lo escrito desde la app del celular (coexistencia) o por otro asistente no salió por la plataforma: sus estados no emiten eventos.
+        if (in_array($message->source_type, OtherAssistant::ELSEWHERE, true)) {
             return;
         }
         $workspace = Workspace::query()->find($message->workspace_id);
@@ -466,13 +487,18 @@ final class WebhookProcessor
                 if ($first) {
                     $this->events->emit($workspace, $message, 'message.delivered', [], $at);
                     $this->health->delivered($message);
+                    $this->otherAssistant->delivered($message);
                 }
                 break;
             case 'read':
                 $first = $message->read_at === null;
+                $undelivered = $message->delivered_at === null; // Meta a veces solo manda «leído»
                 $message->forceFill(['read_at' => $message->read_at ?? $at, 'delivered_at' => $message->delivered_at ?? $at, 'status' => $this->advance($message, 'read')])->save();
                 if ($first) {
                     $this->events->emit($workspace, $message, 'message.read', [], $at);
+                }
+                if ($undelivered) {
+                    $this->otherAssistant->delivered($message);
                 }
                 break;
             case 'opened':
@@ -501,6 +527,7 @@ final class WebhookProcessor
                         // Su proveedor ya no le entrega nada a esa dirección (0.80.0): no se intenta en la próxima campaña.
                         $this->suppress($workspace, $message, $update, $update->blocked);
                     }
+                    $this->otherAssistant->rejected($message, $update->errorCode);
                     if (MetaMarketingLimit::matches($update->errorCode)) {
                         // Tope de Meta por persona: no se reintenta; el próximo marketing a esa persona espera y, si pasa
                         // con varias en el día, se avisa al dueño (0.45.0).

@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCheck, Globe, Hand, MessageCircle } from 'lucide-react';
+import { ArrowRight, CheckCheck, Globe, Hand, MessageCircle, MessageCircleQuestion } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -140,6 +140,9 @@ function Waiting({ conversations, base, canOpen }: { conversations: HomeConversa
     const rows = waiting.top.slice(0, WAITING_ROWS);
     // Si a todos los pasó la IA, se dice una vez en el título y no en cada fila (v5).
     const allFromAi = rows.length > 1 && rows.length === waiting.count && rows.every((c) => c.handoff);
+    // Lo que la IA le pregunta al equipo (0.87.0) se contesta en una línea: se dice en el título y, si no son todos, en cada fila.
+    const questions = waiting.questions ?? 0;
+    const allAsk = questions === waiting.count;
     return (
         <div className="igr:flex igr:flex-1 igr:flex-col igr:border-t">
             {/* En el celular la franja de arriba ya dice cuántos esperan (R5): aquí quedan los nombres con «Atender». */}
@@ -152,6 +155,7 @@ function Waiting({ conversations, base, canOpen }: { conversations: HomeConversa
                 </span>
                 <span className="igr:font-medium">{t('home.conv.waiting', { count: waiting.count })}</span>
                 {allFromAi ? <span className="igr:text-muted-foreground">· {t('home.conv.handoffAll')}</span> : null}
+                {questions > 0 ? <span className="igr:text-muted-foreground">{`· ${allAsk ? t('home.conv.asksAll') : t('home.conv.asksSome', { n: formatNumber(questions, workspace.locale) })}`}</span> : null}
             </p>
             {/* Sin permiso para ver los contactos no hay nombres: solo desde cuándo espera quien más lleva (0.84.0). */}
             {rows.length === 0 && waiting.oldest_since ? (
@@ -178,6 +182,12 @@ function Waiting({ conversations, base, canOpen }: { conversations: HomeConversa
                                             </Fragment>
                                         ))}
                                     </span>
+                                    {chat.asks && !allAsk ? (
+                                        <span className="igr:inline-flex igr:items-center igr:gap-1">
+                                            <MessageCircleQuestion className="igr:size-3 igr:shrink-0 igr:text-warning-icon" aria-hidden />
+                                            <span>{t('home.conv.asks')}</span>
+                                        </span>
+                                    ) : null}
                                     {chat.handoff && !allFromAi ? (
                                         <span className="igr:inline-flex igr:items-center igr:gap-1">
                                             <Hand className="igr:size-3 igr:shrink-0 igr:text-warning-icon" aria-hidden />
@@ -189,7 +199,7 @@ function Waiting({ conversations, base, canOpen }: { conversations: HomeConversa
                             {canOpen ? (
                                 <Button asChild size="sm" variant="outline" className="igr:shrink-0">
                                     <Link to={`${base}/${chatLink(chat)}`}>
-                                        {t('home.conv.attend')}
+                                        {t(chat.asks ? 'home.conv.answer' : 'home.conv.attend')}
                                         <span className="igr:sr-only">: {chat.name}</span>
                                     </Link>
                                 </Button>

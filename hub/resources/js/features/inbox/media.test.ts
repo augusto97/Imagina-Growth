@@ -205,6 +205,10 @@ describe('avisos con la app abierta', () => {
         expect(alertFor({ conversation: 'cnv_1', reason: 'inbound', assignee: null }, me, true, null)).toBe('message');
         expect(alertFor({ conversation: 'cnv_1', reason: 'inbound', assignee: null }, me, false, null)).toBeNull();
         expect(alertFor({ conversation: 'cnv_1', reason: 'handoff', assignee: me }, me, false, null)).toBe('handoff');
+        // Lo que la IA le pregunta al equipo (0.87.0); que ya no espere respuesta no avisa.
+        expect(alertFor({ conversation: 'cnv_1', reason: 'question', assignee: me }, me, false, null)).toBe('question');
+        expect(alertFor({ conversation: 'cnv_1', reason: 'question', assignee: 'usr_OTRO' }, me, true, null)).toBeNull();
+        expect(alertFor({ conversation: 'cnv_1', reason: 'question_done', assignee: me }, me, false, null)).toBeNull();
         expect(alertFor({ conversation: 'cnv_1', reason: 'inbound', assignee: me }, me, false, 'cnv_1')).toBeNull();
         expect(alertFor({ conversation: 'cnv_1', reason: 'outbound', assignee: me }, me, false, null)).toBeNull();
         expect(alertFor({ reason: 'inbound', assignee: me }, me, false, null)).toBeNull();

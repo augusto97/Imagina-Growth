@@ -12,6 +12,7 @@ import { eventLine } from './lib';
 import { MetricsTab } from './MetricsTab';
 import { ServiceLevelCard } from './ServiceLevel';
 import { connectedWords, ratingAverage, serviceBody, serviceChanged, serviceDraft, withValue } from './serviceLevel';
+import { statusHub } from './status.fixtures';
 import type { ChatEvent, InboxMetrics, InboxSettings, ServiceLevelData } from './types';
 
 /* Atención medible (0.47.0): el recuadro de Ajustes, las líneas del chat y las cifras nuevas de Métricas. */
@@ -32,7 +33,7 @@ const me = { user: { id: 'usr_1', name: 'Dueña', locale: 'es-CO' }, workspaces:
 const DEFAULT_TEXT = '¿Sigues ahí? Si necesitas algo más, escríbenos por aquí y te ayudamos.';
 
 const service: ServiceLevelData = {
-    response: { enabled: false, minutes: 15, hours_only: true, reassign: false },
+    response: { enabled: false, minutes: 15, hours_only: true, reassign: false, away: false },
     rating: { enabled: false },
     idle: { enabled: false, remind: true, remind_hours: 4, close_hours: 12, text: null },
     default_idle_text: DEFAULT_TEXT,
@@ -109,6 +110,9 @@ describe('las líneas del chat', () => {
         expect(eventLine(event({ kind: 'status', data: { to: 'closed', reason: 'idle' } }))).toEqual({ key: 'inbox.timeline.closedIdle', values: {} });
         expect(eventLine(event({ kind: 'status', actor: { kind: 'user', name: 'Ana' }, data: { to: 'closed' } }))).toEqual({ key: 'inbox.timeline.closed', values: { name: 'Ana' } });
         expect(i18n.t('inbox.timeline.closedIdle')).toBe('Se cerró por inactividad: el cliente no respondió');
+        // 0.88.0: «Repartir» en «Ahora».
+        const shared = eventLine(event({ kind: 'assigned', actor: { kind: 'system', name: null }, data: { user: 'Mateo', via: 'shared' } }));
+        expect(i18n.t(shared?.key ?? '', shared?.values ?? {})).toBe('Pasó a Mateo al repartir los chats');
     });
 });
 
@@ -136,10 +140,30 @@ describe('el recuadro «Tiempo de respuesta, encuesta y cierre»', () => {
         await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
         expect(put.mock.calls[0]?.[0]).toBe('/api/w/ws_1/inbox/service');
         expect(put.mock.calls[0]?.[1]).toEqual({
-            response: { enabled: true, minutes: 30, hours_only: true, reassign: true },
+            response: { enabled: true, minutes: 30, hours_only: true, reassign: true, away: false },
             rating: { enabled: true },
             idle: { enabled: true, remind: true, remind_hours: 4, close_hours: 24, text: null },
         });
+    });
+
+    it('«Ausente» viene apagado y solo se ofrece si atienden dos o más (0.88.0)', async () => {
+        const hub = statusHub();
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve((path.endsWith('/inbox/status') ? { data: hub.show() } : settings) as never));
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ service });
+        wrap(<ServiceLevelCard />);
+        fireEvent.click(await screen.findByRole('switch', { name: /Tiempo máximo para responder/ }));
+        const away = await screen.findByRole('switch', { name: /Poner «Ausente» a quien deja de responder/ });
+        expect(away).not.toBeChecked();
+        fireEvent.click(away);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar la atención' }));
+        await waitFor(() => expect(put.mock.calls[0]?.[1]).toMatchObject({ response: { enabled: true, away: true } }));
+        cleanup();
+        localStorage.clear();
+        hub.team = false;
+        wrap(<ServiceLevelCard />);
+        fireEvent.click(await screen.findByRole('switch', { name: /Tiempo máximo para responder/ }));
+        await waitFor(() => expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.endsWith('/inbox/status'))).toHaveLength(2));
+        expect(screen.queryByRole('switch', { name: /Ausente/ })).toBeNull();
     });
 
     it('sin recordatorio, el cierre cuenta desde nuestro último mensaje y no pide el texto', async () => {

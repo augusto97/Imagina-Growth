@@ -89,26 +89,49 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 
 ## 5. «Ahora»
 
-- Pestaña nueva en Conversaciones para quien ve todos los chats, si atienden dos personas o más. Arriba, lo que pide actuar: «5 clientes llevan más de 15 minutos», con «Verlos».
-- **Quién espera:** cuántos, desde cuándo el que más, y los diez que más llevan, con quién los tiene. **La regla es `WaitingChats`**: la cifra nunca difiere de la lista.
+- Pestaña nueva en Conversaciones para quien ve todos los chats, si atienden dos personas o más.
+- **Arriba, solo lo que alguien tiene que hacer**, con el botón que lo hace: como mucho cuatro líneas y un solo botón principal, con lo del cliente primero. Que haya clientes esperando es lo normal y no
+  enciende nada. Piden actuar: los que llevan mucho («5 clientes llevan más de 15 minutos esperando. El primero lleva 42 min», «Verlos»); los que nadie tiene, si alguno lleva mucho o no hay nadie
+  disponible («Repartir ahora» o «Ponerme disponible»); la IA prendida que no puede responder, con el porqué y dónde se arregla; y los chats de alguien que no está, si sus clientes llevan mucho y hay a
+  quién pasárselos, o de quien ya no atiende. Si no hay nada, lo dice en verde: «Todo en orden».
+- **«Llevan mucho» es el tiempo máximo de respuesta del negocio** si lo tiene prendido, o 15 minutos: dos números distintos para lo mismo confunden.
+- **Cada cifra se toca y abre esos mismos chats**, con lo que los recorta a la vista encima de la lista y una X para quitarlo, también en el celular: «Chats de Laura», «Esperan hace más de 15 minutos»,
+  «En la cola de Ventas». No están en «Filtros»: vienen de aquí. Elegir otra vista o estado los quita, y «Atrás» vuelve a «Ahora».
+- **Quién espera:** cuántos, desde cuándo el que más, y los diez que más llevan, con quién los tiene. **La regla es `WaitingChats`**: la cifra nunca difiere de la lista. Desde cuándo espera cada uno
+  también es una sola regla (`WaitingChats::sinceSql`): los que la IA pasó a una persona y siguió contestando no tenían reloj y quedaban al final de «Quién lleva más esperando»; ahora van en su lugar, y la fila de cada chat dice el mismo tiempo que «Ahora».
 - **Quién atiende:** cada persona con su estado, sus chats abiertos y el tope («7 de 10», «Lleno»), cuántos le esperan y desde cuándo. Al tocarla: «Ver sus chats», «Pasar sus chats a otra persona»
-  y «Cambiar su estado» (para quien dejó la app en «Disponible» y se fue).
-- **La IA:** cuántos chats atiende sola ahora, y si está apagada, pausada o sin saldo, se dice con su enlace. **Los equipos:** cuántos esperan en la cola de cada uno, con «Repartir ahora».
-- Se actualiza sola (los avisos en vivo de la bandeja, y cada 30 segundos con la pestaña a la vista).
+  y «Cambiar su estado» (quien administra la bandeja, para quien dejó la app en «Disponible» y se fue). Quien ya no atiende sale mientras le queden chats: nadie más los está mirando. Van por estado y
+  por nombre, no por cuántos chats tienen: se actualiza sola, y una fila que salta bajo el dedo hace tocar a quien no es. Con más de ocho, quienes no están y no tienen chats quedan detrás de «Ver 6
+  personas más».
+- **La IA:** cuántos chats atiende sola ahora, y si está apagada, solo sugiere, no puede responder (sin saldo, sin conexión) o a esta hora le toca al equipo, se dice con su enlace. **Los equipos:**
+  cuántos esperan en la cola de cada uno, con «Repartir ahora» (con las reglas de siempre, y también si el reparto automático está apagado: lo pidió una persona).
+- **Pasar los chats de alguien:** los abiertos o solo los que esperan, a una persona (aunque pase de su tope: se dice con cuántos queda) o entre quienes están disponibles y tienen cupo. Los que dejó en
+  espera siguen a su nombre. La primera tanda (50) sale en la misma petición, así lo de todos los días se ve al instante; las demás, en la cola. Cada tanda se hace completa o no se hace. A quien los
+  recibe y a quien los tenía les llega un solo aviso. **Deshacer** dura 10 minutos y lo ven todos los que ven «Ahora»: vuelven los que nadie ha tocado, y se dice cuántos fueron. El resultado también
+  sale como aviso con «Deshacer», por si quien lo hizo ya cambió de pantalla. «Repartir» viene elegido si alguien tiene cupo; si no, hay que elegir a quién: nunca se pasan sin querer.
+- Se actualiza sola (los avisos en vivo de la bandeja, y cada 30 segundos con la pestaña a la vista; oculta no pide nada). Como el hub recuerda los números 5 segundos, cada aviso en vivo los pide
+  enseguida y otra vez al pasar ese rato. Los tiempos se cuentan con el reloj del hub, no con el del aparato.
 - **«Avísame»:** cada quien puede pedir un aviso cuando haya *tantos* clientes esperando más de *tantos* minutos (5 y 15), en el horario de atención y como mucho uno por hora. Apagado
   de fábrica.
-- `GET inbox/now` (`Queries\InboxNow`: consultas agrupadas, sin una por persona; el resultado se recuerda 5 segundos), `POST inbox/now/people/{u}/hand-over {to}` por tandas en la cola, y el
-  filtro `assignee` en la lista de chats. `igr:inbox:queue-watch` cada 5 minutos solo mira los negocios donde alguien pidió el aviso.
+- `GET inbox/now` (`Queries\InboxNow`: consultas agrupadas, sin una por persona; el resultado se recuerda 5 segundos), `POST inbox/now/people/{usr}/hand-over {to?, only?: waiting}`,
+  `POST inbox/now/share {team?}`, `POST inbox/now/transfers/{itr}/undo` (`Actions\TransferChats`, tabla `inbox_transfers`), `PUT inbox/now/watch {on, chats, minutes}` (tabla `inbox_queue_watches`), y los
+  filtros `assignee`, `waited` y `ai_alone` en la lista de chats. `igr:inbox:queue-watch` cada 5 minutos solo mira los negocios donde alguien pidió el aviso.
 
 ## 6. Estados con motivo y hora de regreso
 
 - El interruptor «Disponible» pasa a un menú: **Disponible · En pausa · Almuerzo · En reunión · No disponible**. Los tres del medio piden hasta cuándo: 15 o 30 minutos, 1 hora o una hora
-  propia; con un toque basta (el almuerzo propone una hora).
+  propia; con un toque basta (el almuerzo propone una hora). En México el almuerzo es la «Comida». Si atiende una sola persona, sigue el interruptor de siempre.
 - **Fuera de «Disponible»** no le llegan chats nuevos ni le suenan llamadas. Los suyos siguen a su nombre. El equipo ve por qué y hasta cuándo al asignarle uno: «Laura · Almuerzo, vuelve a las 2:00».
-- **A la hora de volver** la app pregunta: «¿Ya volviste?» (Sí, disponible · 15 minutos más), y le llega al celular. No se pone disponible sola: llegarían chats a quien sigue en la reunión.
-- **Vale para todos sus aparatos.** El estado se guarda en el hub: una pausa en el computador también apaga el celular que quedó abierto.
+  Nada automático le pasa uno, tampoco una regla, una automatización o la calificación de leads que la nombran: decide la regla que sigue o el reparto, porque el cliente espera ahora (el lead sí queda a
+  su nombre). Una persona del equipo sí puede asignárselo.
+- **A la hora de volver** la app pregunta: «¿Ya volviste?» (Sí, disponible · 15 minutos más), en una franja arriba de cualquier pantalla que no tapa nada, y le llega al celular con los mismos dos
+  botones. No se pone disponible sola: llegarían chats a quien sigue en la reunión. La hora se mide con el reloj del hub: un celular con la hora corrida no pregunta antes de tiempo.
+- **Vale para todos sus aparatos.** El estado se guarda en el hub: una pausa en el computador también apaga el celular que quedó abierto. El latido de un aparato nunca lo cambia, y un botón viejo no pisa
+  un cambio más nuevo (cada estado tiene su versión). Quien administra puede cambiar el de otra persona; se le avisa, y si ella lo cambió primero gana ella. Sin conexión el cambio no se queda
+  esperando para salir solo más tarde: se dice que no se pudo y se vuelve a ver lo que tiene el hub.
 - **Ausente si deja de responder** (apagado de fábrica, junto al tiempo máximo de respuesta): si 3 chats seguidos de una persona pasan el tiempo máximo sin que escriba en ninguno, queda «Ausente» y
-  deja de recibir. Se le avisa a ella y a quienes administran. Vuelve con un toque.
+  deja de recibir. Se le avisa a ella y a quienes administran. Vuelve con un toque. Además tiene que llevar ese mismo tiempo sin hacer nada en la bandeja: quien atiende bien a un cliente mientras se le
+  acumulan otros tres está trabajando. No cuentan los chats que le pasaron ya tarde ni el tiempo antes de volver a «Disponible».
 - **No se guarda cuánto dura cada pausa** ni hay un informe de eso: el estado se reemplaza. Lo único que se mide es lo de siempre, las horas conectadas.
 - Tabla **`inbox_statuses`** (una fila por persona y negocio: `status`, `back_at`, `set_by`, `since`). `InboxPresence` la mira antes de dar a alguien por disponible; el latido la devuelve y cada
   aparato se pone al día.

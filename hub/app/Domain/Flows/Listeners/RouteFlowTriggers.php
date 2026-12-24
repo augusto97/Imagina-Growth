@@ -65,7 +65,8 @@ final class RouteFlowTriggers
             $clean = null;
             $site = $event->siteId !== '' ? $event->siteId : null;
             $subject = RunSubject::of($event->event, $props, $site);
-            foreach ($event->lateBy(self::MAX_LATE_HOURS) ? [] : $lookup['triggers'] as $trigger) {
+            // Lo escribió un cliente al que atiende otro asistente (0.87.0): no empieza nada, pero lo que lo esperaba sí sigue.
+            foreach (! $event->startsFlows || $event->lateBy(self::MAX_LATE_HOURS) ? [] : $lookup['triggers'] as $trigger) {
                 // Ya va por ese flujo: EnterFlow lo negaría (nunca dos runs vivos); no se encola (0.42.0).
                 if (LiveRunHint::has($event->workspaceId, (string) $trigger['flow'], $event->contactId, $subject)) {
                     continue;

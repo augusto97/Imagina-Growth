@@ -19,6 +19,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Knowledge\Models\KnowledgeGap;
@@ -176,23 +177,29 @@ final class HomeConversations
      */
     public static function waitingQuery(string $workspaceId, ?bool $aiAnswers = null): Builder
     {
-        return WaitingChats::waiting(DB::table('conversations')->where('conversations.workspace_id', $workspaceId), WaitingChats::cutoff($workspaceId, $aiAnswers));
+        return WaitingChats::waiting(DB::table('conversations')->where('conversations.workspace_id', $workspaceId), WaitingChats::cutoff($workspaceId, $aiAnswers), WaitingChats::asking([$workspaceId]));
     }
 
-    /** @return array{count: int, oldest_since: string|null, top: list<array<string, mixed>>} */
+    /** @return array{count: int, questions: int, oldest_since: string|null, top: list<array<string, mixed>>} */
     private function waiting(Workspace $workspace, bool $agentOn, bool $seeNames, bool $seeTexts): array
     {
-        $count = self::waitingQuery($workspace->id, $agentOn)->count();
+        $all = self::waitingQuery($workspace->id, $agentOn)->selectRaw('COUNT(*) AS waiting, MIN('.WaitingChats::sinceSql().') AS oldest')->first();
+        $count = (int) ($all->waiting ?? 0);
+        $oldest = self::iso($all->oldest ?? null);
         if ($count === 0) {
-            return ['count' => 0, 'oldest_since' => null, 'top' => []];
+            return ['count' => 0, 'questions' => 0, 'oldest_since' => null, 'top' => []];
         }
-        $rows = self::waitingQuery($workspace->id, $agentOn)
-            ->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')
-            ->selectRaw('conversations.id, conversations.contact_id, conversations.ai_hold, a.channel, COALESCE(conversations.awaiting_since, conversations.last_inbound_at) AS since')
-            ->orderByRaw('COALESCE(conversations.awaiting_since, conversations.last_inbound_at) ASC')->limit(self::TOP_WAITING)->get();
+        // En cuántos espera la IA que alguien del equipo le conteste algo (0.87.0): los que abre el filtro «Te preguntan», y van primero.
+        $asking = WaitingChats::asking([$workspace->id]);
+        $questions = $asking === [] ? 0 : self::waitingQuery($workspace->id, $agentOn)->whereIn('conversations.id', $asking)->count();
         if (! $seeNames) {
-            return ['count' => $count, 'oldest_since' => self::iso($rows->first()?->since), 'top' => []];
+            return ['count' => $count, 'questions' => $questions, 'oldest_since' => $oldest, 'top' => []];
         }
+        $rows = WaitingChats::askingFirst(self::waitingQuery($workspace->id, $agentOn), $asking)
+            ->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')
+            ->selectRaw('conversations.id, conversations.contact_id, conversations.ai_hold, a.channel, '.WaitingChats::sinceSql().' AS since')
+            ->orderByRaw(WaitingChats::sinceSql().' ASC')->limit(self::TOP_WAITING)->get();
+        $asks = WaitingChats::askingAmong($asking, array_values($rows->map(fn ($r) => (string) $r->id)->all()));
         $people = $rows->pluck('contact_id')->filter()->map(fn ($v) => (string) $v)->values()->all();
         $names = self::contactNames($people);
         $written = $seeTexts ? LastInbound::forContacts(array_values($people)) : [];
@@ -206,11 +213,12 @@ final class HomeConversations
                 'channel' => $row->channel !== null ? (string) $row->channel : null,
                 'since' => self::iso($row->since),
                 'handoff' => $row->ai_hold === 'handoff',
+                'asks' => in_array((string) $row->id, $asks, true),
                 'last' => $last !== null && $last['channel'] === $row->channel ? ['text' => $last['text'], 'type' => $last['type']] : null,
             ];
         }
 
-        return ['count' => $count, 'oldest_since' => $top[0]['since'] ?? null, 'top' => $top];
+        return ['count' => $count, 'questions' => $questions, 'oldest_since' => $oldest, 'top' => $top];
     }
 
     /**
@@ -310,13 +318,15 @@ final class HomeConversations
 
     /**
      * «Tu agente necesita»: lo que espera en «Por revisar» (preguntas al dueño, propuestas para ordenar lo que sabe,
-     * reglas nuevas por aprobar y preguntas sin responder de los clientes).
+     * reglas nuevas por aprobar y preguntas sin responder de los clientes) y, desde la 0.87.0, las acciones que fallan
+     * porque el sistema del negocio no contesta bien (`ActionHealth`).
      *
-     * @return array{questions: int, proposals: int, lessons: int, gaps: int, total: int}
+     * @return array{actions: int, questions: int, proposals: int, lessons: int, gaps: int, total: int}
      */
     public function agentNeeds(): array
     {
         $out = [
+            'actions' => ActionHealth::failing(),
             'questions' => AgentQuestion::query()->where('status', 'pending')->count(),
             'proposals' => AgentProposal::query()->where('status', 'pending')->count(),
             'lessons' => AgentLesson::query()->where('status', 'pending')->count(),

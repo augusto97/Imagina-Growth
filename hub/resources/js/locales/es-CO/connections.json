@@ -259,7 +259,8 @@
                 "problem": "Tu {{provider}} {{name}} dejó de enviar",
                 "restricted": "Meta restringió tu {{provider}} {{name}}",
                 "lead_ads": "Dejaron de llegar los leads de {{provider}} ({{name}})",
-                "low_balance": "Te queda poco saldo de {{provider}}"
+                "low_balance": "Te queda poco saldo de {{provider}}",
+                "other_assistant": "Otro asistente está contestando en tu {{provider}} {{name}}"
             },
             "leadsOf": {
                 "meta": "Facebook e Instagram",
@@ -275,7 +276,8 @@
                 "problem": "Los mensajes automáticos y las campañas esperan a que lo arregles.",
                 "restricted": "Entra a la tarjeta del canal para ver qué no puede hacer por ahora.",
                 "lead_ads": "Entra a Leads de anuncios para ver qué pasó y volver a recibirlos.",
-                "low_balance": "Recárgalo en tu proveedor para que tus SMS no se detengan."
+                "low_balance": "Recárgalo en tu proveedor para que tus SMS no se detengan.",
+                "other_assistant": "Tu agente y tus automatizaciones no responden los chats que atiende."
             },
             "fix": "Revisar",
             "several": "{{count}} conexiones necesitan atención"
@@ -506,7 +508,8 @@
                 "linkedinMissing_other": "Faltan {{count}} productos en la app de LinkedIn",
                 "spendOnly": "Trae el gasto, sin enviar ventas",
                 "problem": "Con problemas: no está enviando",
-                "restricted": "Meta le puso una restricción"
+                "restricted": "Meta le puso una restricción",
+                "otherAssistant": "Contesta otro asistente"
             },
             "actions": {
                 "connect": "Conectar",

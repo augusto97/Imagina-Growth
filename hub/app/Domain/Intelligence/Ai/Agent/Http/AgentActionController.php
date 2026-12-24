@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Actions\TestAgentAction;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -77,7 +78,7 @@ final class AgentActionController
         Gate::authorize('ws.manageWorkspace');
         $model = self::find($action);
         $data = $request->validate(['values' => ['sometimes', 'nullable', 'array', 'max:'.AgentAction::FIELDS_MAX], 'use_test_url' => ['sometimes', 'boolean']]);
-        $outcome = $test->handle($this->current->get(), $model, (array) ($data['values'] ?? []), (bool) ($data['use_test_url'] ?? true));
+        $outcome = $test->handle($this->current->get(), $model, (array) ($data['values'] ?? []), (bool) ($data['use_test_url'] ?? true), self::user($request));
 
         return response()->json(self::outcome($outcome) + ['action' => self::present($model->refresh())]);
     }
@@ -168,6 +169,8 @@ final class AgentActionController
             'uses_30d' => $uses ?? AgentActionRun::query()->where('action_id', $a->id)->where('is_test', false)->where('created_at', '>=', now()->subDays(30))
                 ->whereNotIn('status', ['simulated', 'rejected'])->count(),
             'last_used_at' => $a->last_used_at?->toIso8601String(),
+            // Pausada sola porque su sistema falla (0.87.0): desde cuándo, hasta qué hora no se ofrece y qué revisar.
+            'down' => ActionHealth::view($a),
         ];
     }
 
@@ -191,7 +194,8 @@ final class AgentActionController
     {
         if ($model->status !== $status) {
             $before = $model->status;
-            $model->forceFill(['status' => $status, 'updated_by' => self::user($request)])->save();
+            // Lo decidió una persona: las fallas de antes ya no cuentan (0.87.0).
+            $model->forceFill(['status' => $status, 'updated_by' => self::user($request)] + ActionHealth::CLEAN)->save();
             if ($status !== 'active') {
                 // Pausada: lo que esperaba la confirmación del cliente ya no se hace.
                 SaveAgentAction::expirePending($model);

@@ -24,6 +24,7 @@ final class ChatTaskBlocked extends RuntimeException
             'plan' => __('Tu plan no incluye la agenda.'),
             'no_services' => __('Crea un servicio en la Agenda para usar esta acción.'),
             'channel_down' => __('Este número no está enviando mensajes ahora.'),
+            'other_assistant' => __('Otro asistente está atendiendo este chat. Recupéralo en Meta para usar esta acción.'),
             'running' => $by !== null ? __('Ya hay una acción en curso en este chat. La inició :name.', ['name' => $by]) : __('Ya hay una acción en curso en este chat.'),
             default => __('Este chat no permite esta acción.'),
         }, $reason, $by);

@@ -35,6 +35,8 @@ const BLOCKED_REASONS = [
     'contact_blocked',
     'open_complaint',
     'not_customer',
+    // Lo contesta otro asistente conectado al mismo número (0.87.0).
+    'other_assistant',
 ];
 
 /**

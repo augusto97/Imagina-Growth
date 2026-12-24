@@ -271,6 +271,41 @@ describe('Avisos: pantallas', () => {
         expect(body.settings.conversations).toMatchObject({ push: true, preview: false });
     });
 
+    it('«Mis avisos»: quien es de una agencia elige cómo le llega lo que se les cae a sus clientes (0.87.0)', async () => {
+        const base = {
+            settings: { appointments: {}, leads: {}, conversations: {}, connections: {}, daily_summary: {} },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email'] },
+            can_choose_scope: false,
+            phone: null,
+            phone_hint: null,
+            manager: false,
+        } satisfies NoticePreferencesData;
+        const agency: NoticePreferencesData = {
+            ...base,
+            settings: { ...base.settings, agency: { in_app: true, email: true, push: true } },
+            channels: { ...base.channels, agency: ['in_app', 'email', 'push'] },
+        };
+        const fetchMock = vi.fn().mockResolvedValueOnce(json(agency)).mockResolvedValueOnce(json(agency)).mockResolvedValueOnce(json(base));
+        vi.stubGlobal('fetch', fetchMock);
+        render(wrap(<NoticePreferencesForm />));
+
+        // Es de la persona en su agencia: la ve aunque en este negocio no sea dueña ni administradora.
+        const group = (await screen.findByText('Clientes de tu agencia')).closest('fieldset') as HTMLElement;
+        expect(within(group).getByText(/Vale para todos/)).toBeTruthy();
+        expect(within(group).queryByRole('switch', { name: 'WhatsApp' })).toBeNull();
+        fireEvent.click(within(group).getByRole('switch', { name: 'Correo' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        const body = JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string) as { settings: NoticePreferencesData['settings'] };
+        expect(body.settings.agency).toEqual({ in_app: true, email: false, push: true });
+
+        // Quien no es de una agencia no la ve.
+        cleanup();
+        render(wrap(<NoticePreferencesForm />));
+        await screen.findByText('Citas');
+        expect(screen.queryByText('Clientes de tu agencia')).toBeNull();
+    });
+
     it('«Así avisamos» avisa si al cliente no le llega nada y ofrece arreglarlo', async () => {
         const setup: BookingNoticeSetup = {
             customer: {

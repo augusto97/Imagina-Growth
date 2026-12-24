@@ -60,8 +60,8 @@ export function browserVoice(win: Window | undefined = typeof window === 'undefi
 }
 
 /**
- * Por qué no se puede grabar ahora (null = sí se puede): `note` en una nota interna (no se ofrece), `window` fuera de la
- * ventana de 24 h (solo plantillas), `channel` si el canal no recibe audios (Instagram, el chat de la web, correo),
+ * Por qué no se puede grabar ahora (null = sí se puede): `note` en una nota interna (no se ofrece), `window` cuando ya no
+ * sale un texto libre (pasaron 24 h: en WhatsApp, solo plantillas), `channel` si el canal no recibe audios (Instagram, el chat de la web, correo),
  * `busy` con un archivo esperando o subiendo, y `browser` si el navegador no deja grabar aquí.
  */
 export type VoiceBlocked = 'note' | 'window' | 'channel' | 'busy' | 'browser';

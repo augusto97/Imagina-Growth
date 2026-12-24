@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Contacts\Support\ImportIssues;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Push\ShopperPush;
@@ -34,6 +35,8 @@ use Throwable;
  * | el motivo de la nota de cada chat (`ai_conversation_scores.reason`, 0.18.0; la nota, el tema y el resultado quedan para las cifras) | 180 |
  * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) | 180 |
  * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
+ * | lo que la IA le preguntó al equipo desde un chat (`ai_team_questions`, 0.87.0: la pregunta y lo que contestaron) | 180 |
+ * | los pedidos de los que la IA quedó de avisar (`ai_order_checks`, 0.87.0) | 180 |
  * | las conversaciones de «Entrenar» sin actividad (`ai_agent_trainings` y sus `ai_agent_training_messages`, 0.38.0; lo que se aplicó queda en lo que sabe) | 180 |
  * | `ai_conversation_scores` (la calificación de cada chat), igual que los mensajes | 730 |
  * | `send_deferral_days` (cuántos mensajes se aplazaron por día y motivo, 0.34.0; la pantalla mira dos semanas) | 180 |
@@ -42,9 +45,11 @@ use Throwable;
  * | `social_comments` (los comentarios de Instagram y Facebook de «Comentarios», 0.53.0), igual que los mensajes | 730 |
  * | `shopper_push_subscriptions` vencidas o de baja (avisos del navegador, 0.57.0: el endpoint cifrado ya no sirve), desde `ended_at` | 30 |
  * | `inbox_presence_sessions` (las horas conectadas de cada persona en la bandeja, 0.47.0; las métricas miran 90 días) | 400 |
+ * | `inbox_transfers` (qué chats se pasaron de una persona a otra desde «Ahora», 0.88.0; se deshacen en los primeros minutos y la historia de cada chat queda) | 30 |
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
+ * | `agency_alerts` (lo que se le cayó a los clientes de una agencia, 0.87.0), desde que terminó | 90 (`AgencyAlerts::KEEP_DAYS`) |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -94,6 +99,9 @@ final class RetentionPurgeCommand extends Command
                 ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             // Acciones propias (0.22.0): lo que se mandó a los sistemas del negocio y lo que volvió, como los turnos.
             'ai_agent_action_runs' => $this->purge(DB::table('ai_agent_action_runs')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
+            // Lo que la IA le preguntó al equipo (0.87.0): con textos de sus chats, como los turnos.
+            'ai_team_questions' => $this->purge(DB::table('ai_team_questions')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
+            'ai_order_checks' => $this->purge(DB::table('ai_order_checks')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             // «Entrenar» (0.38.0): las conversaciones sin actividad, primero sus mensajes; lo que se aplicó ya está en lo que sabe.
             'ai_agent_training_messages' => $this->purge(DB::table('ai_agent_training_messages')->whereIn('training_id', DB::table('ai_agent_trainings')
                 ->select('id')->where('updated_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))))),
@@ -110,10 +118,14 @@ final class RetentionPurgeCommand extends Command
                 ->where('ended_at', '<', $now->copy()->subDays($days('push_subscriptions', ShopperPush::RETENTION_DAYS)))),
             // Atención medible (0.47.0): los tramos conectados de cada persona; las métricas de la bandeja miran 90 días.
             'inbox_presence_sessions' => $this->purge(DB::table('inbox_presence_sessions')->where('last_seen_at', '<', $now->copy()->subDays($days('presence_sessions', 400)))),
+            // El equipo en orden (0.88.0): las listas de chats que se pasaron; deshacer dura minutos.
+            'inbox_transfers' => $this->purge(DB::table('inbox_transfers')->where('created_at', '<', $now->copy()->subDays($days('inbox_transfers', 30)))),
             // Citas con reglas y acciones en el chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §10).
             'booking_access_links' => $this->purge(DB::table('booking_access_links')->where('expires_at', '<', $now->copy()->subDays($days('booking_access_links', 90)))),
             'chat_task_data' => $this->clear(DB::table('chat_tasks')->whereNotNull('data')->whereNotNull('ended_at')
                 ->where('ended_at', '<', $now->copy()->subDays($days('chat_task_data', 90))), ['data' => null]),
+            // Agencias (0.87.0): lo que se le cayó a un cliente y ya terminó; lo que sigue caído hace falta para saber cuándo vuelve.
+            'agency_alerts' => $this->purge(DB::table('agency_alerts')->whereNotNull('closed_at')->where('closed_at', '<', $now->copy()->subDays($days('agency_alerts', AgencyAlerts::KEEP_DAYS)))),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
         ];
