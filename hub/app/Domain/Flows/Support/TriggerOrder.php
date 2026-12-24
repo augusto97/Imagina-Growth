@@ -8,13 +8,13 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Flows\Actions\FinishRun;
 use App\Domain\Flows\Engine\FlowEngine;
 use App\Domain\Flows\Models\FlowRun;
-use App\Domain\Messaging\Models\Message;
 use Illuminate\Support\Facades\Cache;
 
 /**
  * Una automatización que empezó por un pedido termina si ese pedido se cancela, falla, se reembolsa completo o se borra en la
  * tienda (0.78.0): nadie quiere «tu pedido sigue reservado» de uno que ya canceló. Se mira al llegar el aviso (`stopRuns`),
- * al retomar una espera (`FlowEngine`), antes de armar cada mensaje (`SendHandler`) y antes de mandarlo (`SendMessageJob`).
+ * al retomar una espera (`FlowEngine`), antes de armar cada mensaje (`SendHandler`) y antes de mandarlo (`SendMessageJob`): todos preguntan
+ * por `RunOver`.
  *
  * Cuenta lo que pasó después de empezar: la automatización de «Pedido cancelado» sí sigue si el pedido está cancelado, y
  * termina si luego lo borran.
@@ -65,14 +65,6 @@ final class TriggerOrder
     public static function silences(FlowRun $run): bool
     {
         return (($run->context ?? [])['last_event']['event'] ?? null) !== 'message.replied' && self::closed($run);
-    }
-
-    /** ¿Este mensaje, que esperaba en la fila, es de una automatización de un pedido que ya no va? */
-    public static function silencesMessage(Message $message): bool
-    {
-        $run = PurchaseSinceTrigger::run($message);
-
-        return $run !== null && self::silences($run);
     }
 
     /**

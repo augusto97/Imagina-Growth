@@ -42,7 +42,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { ActivateSheet, readyToActivate } from '../ActivateSheet';
 import { fetchFlow, fetchFlowEntry, flowKeys, useFlow, useFlowAnalytics, useFlowCheck, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
-import { EntryDialog, useActivateFlow } from '../EntryDialog';
+import { asksWho, EntryDialog, useActivateFlow } from '../EntryDialog';
 import { useDuplicate } from '../FlowsPage';
 import { calmText, HealthBadge, HealthStrip } from '../Health';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
@@ -479,9 +479,10 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                 },
             },
         );
-    // Una cifra nueva en una activa puede meter de golpe a todos los que ya la cumplen: se dice cuántos antes (0.78.0).
+    // Una cifra nueva en una activa puede meter de golpe a todos los que ya la cumplen: se dice cuántos antes (0.78.0). Con otro tiempo
+    // «Cuando algo no pasa» (0.93.0) se pregunta si entran los que ya lo cumplieron.
     const askThenPublish = (current: FlowDetail) => {
-        if (current.status !== 'active' || current.trigger.type !== 'threshold' || !current.pending?.includes('trigger')) {
+        if (current.status !== 'active' || !['threshold', 'watch'].includes(current.trigger.type ?? '') || !current.pending?.includes('trigger')) {
             runPublish();
             return;
         }
@@ -489,7 +490,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         fetchFlowEntry(workspace.id, flow.id)
             .then(
                 (found) => {
-                    if (found.threshold === null) {
+                    if (!asksWho(found)) {
                         runPublish();
                         return;
                     }

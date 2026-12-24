@@ -26,6 +26,12 @@ final readonly class RunSubject
         'case' => ['case_id'],
     ];
 
+    /**
+     * Lo mismo para lo que empieza «Cuando algo no pasa» (0.93.0): cada chat, cada lead y cada cobro tiene su recorrido. Los eventos de un
+     * lead siguen siendo de la persona, como siempre: por eso van aparte y no en `IDS`.
+     */
+    private const WATCHED = ['chat' => ['conversation_id'], 'lead' => ['lead_id'], 'payment_link' => ['payment_link_id'], 'quote' => ['quote_id']];
+
     /** Con estos avisos la cosa ya terminó: lo que venga después de ese tipo es de otra (volvió a agendar, volvió a comprar). */
     private const ENDED = ['appointment.completed', 'appointment.no_show', 'appointment.cancelled', 'order.completed', 'order.cancelled', 'order.refunded', 'case.resolved'];
 
@@ -54,9 +60,21 @@ final readonly class RunSubject
 
     public static function ofRun(FlowRun $run): ?self
     {
-        $context = (array) ($run->context ?? []);
+        return self::ofContext((array) ($run->context ?? []));
+    }
 
-        return self::of((string) ($context['trigger'] ?? ''), (array) ($context['props'] ?? []), $run->siteId());
+    /**
+     * Lo mismo con lo que va a llevar un recorrido que todavía no empieza (0.93.0).
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public static function ofContext(array $context): ?self
+    {
+        $props = (array) ($context['props'] ?? []);
+        $site = is_string($context['site_id'] ?? null) && $context['site_id'] !== '' ? $context['site_id'] : null;
+        $watched = $context['watch']['subject'] ?? null;
+
+        return is_string($watched) ? self::named($watched, $props, $site) : self::of((string) ($context['trigger'] ?? ''), $props, $site);
     }
 
     public function key(): string
@@ -104,7 +122,7 @@ final readonly class RunSubject
     /** @param array<mixed> $props */
     private static function named(string $type, array $props, ?string $site): ?self
     {
-        foreach (self::IDS[$type] as $path) {
+        foreach (self::IDS[$type] ?? self::WATCHED[$type] ?? [] as $path) {
             $id = data_get($props, $path);
             if (is_scalar($id) && (string) $id !== '') {
                 return new self($type, (string) $id, $type === 'order' ? $site : null);

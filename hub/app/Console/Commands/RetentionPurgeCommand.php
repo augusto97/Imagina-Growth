@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Contacts\Support\ImportIssues;
+use App\Domain\Flows\Watches\WatchList;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Push\ShopperPush;
 use Illuminate\Console\Command;
@@ -53,6 +54,7 @@ use Throwable;
  * | `agency_alerts` (lo que se le cayó a los clientes de una agencia, 0.87.0), desde que terminó | 90 (`AgencyAlerts::KEEP_DAYS`) |
  * | `home_dismissals` (lo que cada persona quitó de «Para hoy» o de una sección), después de vencer | 7 |
  * | `home_brief_states` (qué puntos de «Para hoy» vio cada persona y de cuáles se le avisó, 0.89.0) y `home_brief_fixes` (el arreglo que se preparó y qué quedó hecho), desde la última vez que se tocaron | 180 (`igr.retention.home_brief`) |
+ * | `flow_watch_hits` (con qué espera entró cada chat o cita a una automatización «Cuando algo no pasa», 0.93.0), desde que entró. Nunca menos de los 30 días que esas reglas miran hacia atrás, o lo viejo volvería a entrar | 90 (`igr.retention.flow_watch_hits`) |
  * | lo que dicen los casos cerrados (`support_cases`, 0.91.0: textos, historia, archivos y de quién era; el número, el tipo y las fechas quedan), igual que los mensajes y nunca menos de un año | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
@@ -134,6 +136,8 @@ final class RetentionPurgeCommand extends Command
             'home_dismissals' => $this->trim(DB::table('home_dismissals')->where('until', '<', $now->copy()->subDays(7))),
             'home_brief_states' => $this->trim(DB::table('home_brief_states')->where('updated_at', '<', $now->copy()->subDays($days('home_brief', 180)))),
             'home_brief_fixes' => $this->purge(DB::table('home_brief_fixes')->where('updated_at', '<', $now->copy()->subDays($days('home_brief', 180)))),
+            // «Cuando algo no pasa» (0.93.0): más días de los que la revisión mira hacia atrás.
+            'flow_watch_hits' => $this->trim(DB::table('flow_watch_hits')->where('entered_at', '<', $now->copy()->subDays(max(2 * WatchList::LOOK_BACK_DAYS, $days('flow_watch_hits', 90))))),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
             // Casos (0.91.0): la fila se queda, o su número se podría repetir.

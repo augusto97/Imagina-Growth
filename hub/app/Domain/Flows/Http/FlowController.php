@@ -37,6 +37,8 @@ use App\Domain\Flows\Support\SecondPurchaseDays;
 use App\Domain\Flows\Support\TemplatePreview;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\TriggerData;
+use App\Domain\Flows\Watches\WatchedMoment;
+use App\Domain\Flows\Watches\WatchedMoments;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -510,6 +512,8 @@ final class FlowController
             // Lo normal en la tienda entre la primera y la segunda compra: el disparador `second_purchase_due` en palabras.
             'second_purchase' => SecondPurchaseDays::cached($workspaceId),
             'threshold_metrics' => DateTriggersCommand::METRICS,
+            // «Cuando algo no pasa» (0.93.0): lo que se puede esperar, con sus tiempos y si este negocio lo puede usar.
+            'watches' => array_values(array_map(fn (WatchedMoment $m): array => $this->watch($m), app(WatchedMoments::class)->all())),
             // Para «Asignar a una persona», «Crear tarea» y «Mover etapa del lead».
             'team' => $this->current->get()->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name])->values(),
             'lead_stages' => self::leadStages(),
@@ -522,6 +526,16 @@ final class FlowController
             // Los números entre los que se puede elegir en el paso de WhatsApp (0.77.0); con uno, el paso no pregunta.
             'whatsapp_numbers' => (new WhatsAppSender($workspaceId))->choices(),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function watch(WatchedMoment $moment): array
+    {
+        $span = $moment->span();
+
+        return ['key' => $moment->key(), 'subject' => $moment->subject(), 'direction' => $moment->direction(), 'units' => $span['units'], 'min' => $span['min'], 'max' => $span['max'],
+            'default' => ['value' => $span['value'], 'unit' => $span['unit']], 'business_hours' => $moment->businessHours(), 'data' => $moment->data(), 'like' => $moment->like(),
+            'available' => $moment->available($this->current->get())];
     }
 
     /** @return array{name: string, provider: string, official: bool, marketing: bool, templates: bool, buttons: bool, media: bool}|null */

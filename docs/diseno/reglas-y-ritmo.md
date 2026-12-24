@@ -37,9 +37,9 @@ En «Cuándo empieza», un grupo nuevo, **«Cuando algo no pasa»**. Cada uno co
 
 ### 2.2 Cómo se portan
 
-- **Vuelven a mirar antes de actuar.** Si mientras tanto alguien respondió, pagó o confirmó, la automatización termina ahí y lo dice: «Ya no hacía falta». Se revisa al entrar y antes de cada paso que venga después de una espera.
+- **Vuelven a mirar antes de actuar.** Si mientras tanto alguien respondió, pagó o confirmó, la automatización termina ahí y lo dice: «Ya no hacía falta». Se revisa al entrar, antes de cada paso que venga después de una espera, antes de armar cada mensaje y otra vez cuando sale de la cola. Lo que hace la propia automatización (pasar el chat, contestarlo, cerrarlo) no la corta.
 - **Una vez por cada vez que pasa.** Si el cliente vuelve a escribir y otra vez nadie le responde, cuenta de nuevo; la misma espera, no.
-- **Lo viejo no se toca.** Al prenderla solo entra lo que empiece a esperar desde ese momento. Antes de prenderla dice «43 chats ya están así» y deja elegir si también a esos, viéndolos.
+- **Lo viejo no se toca.** Al prenderla entra lo que **cumpla su tiempo** desde ese momento: un chat que ya llevaba 20 minutos entra en 10, y uno que llevaba dos días no entra. Antes de prenderla dice «43 ya están así» y deja elegir si también a esos, viéndolos. Una que espera a Meta y se activa sola después nunca los mete.
 - **Dos reglas no se pelean:** un chat cambia de manos por reglas como mucho tres veces al día. A la tercera se queda donde está y le avisa a quien administra.
 - **Nada repetido con lo que ya hay:** si está prendido «Cerrar los chats quietos», el tiempo máximo de respuesta o el seguimiento del agente, la pantalla lo muestra al elegir ese momento, con su enlace.
 
@@ -99,7 +99,7 @@ En **Consumo**, «Cómo pagar menos», con lo que pasó en el propio negocio, lo
 
 | Tabla | Para qué |
 |---|---|
-| `flow_watches` | Qué momento espera cada automatización prendida, desde cuándo cuenta y por dónde va la revisión |
+| `flow_watches` | Qué momento espera cada automatización prendida, desde cuándo cuenta y cuándo se vuelve a mirar |
 | `flow_watch_hits` | Qué chat, lead, pago o cita ya entró por esa espera, para que no entre dos veces. Se limpia sola |
 | `message_conditions` | Las frases de «Si el cliente dice…» con sus aciertos |
 | `chat_incidents` (`inc_`) | Un problema que escriben varios: nombre, desde cuándo, cuántas personas, cómo terminó |
@@ -111,7 +111,12 @@ En **Consumo**, «Cómo pagar menos», con lo que pasó en el propio negocio, lo
 
 ## 10. Quién construye qué
 
-Antes de empezar, el contrato común en la rama: `WaitingMoment` (la interfaz de un momento que espera: a quién mira, desde cuándo y si sigue siendo cierto), su registro, las dos tablas y la revisión, con el primero hecho («nadie le ha respondido») y sus pruebas.
+El contrato común ya está en la rama, en `app/Domain/Flows/Watches`:
+
+- **`WatchedMoment`**: un momento que espera. Dice a quién mira (`subject`), si lleva ese tiempo o falta ese tiempo (`direction`), entre cuánto y cuánto (`span`), si se puede contar solo el horario, si este negocio lo puede usar (`available`), lo que se puede elegir (`settings`), los datos que trae (`data`, `props`, `like`), sus palabras (`words`) y **la consulta que dice quién espera y desde cuándo** (`waiting`). Se registra con la etiqueta `igr.flows.watched_moment` desde el módulo al que pertenece.
+- **`WatchList`** (qué entra), **`ReviewWatches`** (la revisión de cada minuto, `igr:flows:watch`) y **`WatchedRun`** (si todavía hace falta). Ninguno sabe de chats ni de citas.
+- **`Support\RunOver`**: la única puerta para saber si un recorrido o un mensaje en cola ya no debe salir (`order_closed`, `not_needed`). **`Support\RunChat`**: el chat en el que actúa un recorrido.
+- Hechos los dos primeros, uno de cada sentido: `Inbox\Watches\ChatUnanswered` y `Bookings\Watches\AppointmentUnconfirmed`, con sus pruebas y la pantalla mínima para elegirlos (`builder/WatchFields.tsx`, textos `flows.watch.*`).
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|

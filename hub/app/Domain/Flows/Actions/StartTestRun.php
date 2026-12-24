@@ -11,6 +11,7 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowRunStep;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TriggerData;
+use App\Domain\Flows\Watches\WatchRule;
 use App\Domain\Templates\Support\TemplateNeeds;
 use App\Domain\Workspaces\Models\User;
 use Illuminate\Support\Str;
@@ -40,7 +41,7 @@ final class StartTestRun
         }
         $editing = (clone $flow)->forceFill($flow->editing());
         $run = $this->enter->handle($flow, $contact->id, 'test:'.Str::ulid(), [
-            'trigger' => $editing->triggerEvent() ?? (string) ($editing->trigger['type'] ?? 'manual'),
+            'trigger' => $editing->triggerEvent() ?? WatchRule::name($editing->trigger) ?? (string) ($editing->trigger['type'] ?? 'manual'),
             'props' => [],
             '_test' => array_filter(['email' => $tester->email, 'phone' => $phone !== null && $phone !== '' ? $phone : null, 'user_id' => $tester->id,
                 'data' => array_values(array_diff(TriggerData::of($editing->trigger) ?? TemplateNeeds::DATA, ['cupon']))]),

@@ -13,7 +13,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { useFlowEntry, usePublishFlow } from './api';
 import { describeNode } from './builder/describe';
 import { PHONE_QUERY } from './builder/prefs';
-import { EntryQuestions } from './EntryDialog';
+import { asksWho, EntryQuestions } from './EntryDialog';
 import { couponText } from './moments';
 import { SheetSection, WhenFacts } from './reviewParts';
 import { SendList } from './SendList';
@@ -54,7 +54,7 @@ export function ActivateSheet({ flow, options, onClose, onDone, onError }: Props
             {
                 activate: true,
                 ...(entry.data?.waiting && finish ? { waiting: 'finish' as const } : {}),
-                ...(entry.data?.threshold ? { only_new: onlyNew } : {}),
+                ...(entry.data && asksWho(entry.data) ? { only_new: onlyNew } : {}),
                 ...(flow.revision === undefined ? {} : { base_revision: flow.revision }),
             },
             { onSuccess: onDone, onError },

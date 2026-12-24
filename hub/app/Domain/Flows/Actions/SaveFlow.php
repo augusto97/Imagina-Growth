@@ -9,6 +9,7 @@ use App\Domain\Flows\Graph\GraphValidator;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\FlowRules;
+use App\Domain\Flows\Watches\WatchRule;
 use App\Support\EditRevision;
 use App\Support\Tenancy\CurrentWorkspace;
 
@@ -47,7 +48,8 @@ final class SaveFlow
                 'name' => __('Automatización sin nombre'),
                 'status' => Flow::DRAFT,
                 'trigger' => ['type' => null],
-                'reentry_policy' => ['mode' => 'once'],
+                // «Cuando algo no pasa» (0.93.0) vale cada vez: el mismo cliente puede quedar esperando otro día.
+                'reentry_policy' => ['mode' => ($settings['trigger']['type'] ?? null) === WatchRule::TYPE ? 'always' : 'once'],
                 'holdout_pct' => 0,
                 'created_by' => $userId,
             ]);

@@ -77,6 +77,8 @@ Convenciones para MariaDB:
 | `flows` | id, workspace_id, name, status (`draft`, `active`, `paused`, `archived`), trigger (json), current_version_id, template_key?, goal (json), reentry_policy (json), stats (json), activated_at (la primera vez que se encendió), resumed_at (la última; 0.89.0) |
 | `flow_versions` | id, flow_id, version, graph (json: nodos y aristas), settings? (json: el disparador, la meta, la reentrada y las exclusiones que esperan en el borrador hasta publicar; 0.78.0, `2027_09_28_780702`), published_at, published_by |
 | `flow_threshold_skips` | id, workspace_id, flow_id, contact_id. Único (flow_id, contact_id). Quienes ya cumplían el umbral cuando se activó con «solo desde ahora»: no entran hasta que dejen de cumplirlo y vuelvan a llegar (0.78.0, `2027_09_28_780703`) |
+| `flow_watches` | flow_id (PK), workspace_id, moment, signature, counts_from, next_at. Lo que espera cada automatización prendida que empieza «Cuando algo no pasa» (0.93.0, `2027_11_24_930001`) |
+| `flow_watch_hits` | flow_id, thing_id, workspace_id, since, entered_at, tries. PK (flow_id, thing_id). Con qué espera entró cada chat o cita: la misma no entra dos veces (0.93.0, `2027_11_24_930002`) |
 | `flow_runs` | id, workspace_id, flow_id, flow_version_id, contact_id, status (`active`, `waiting`, `completed`, `exited`, `failed`), current_node_id, next_run_at, context (json: datos del disparador), is_holdout, started_at, ended_at, exit_reason. Índices (status, next_run_at) y, desde la 0.89.0, (workspace_id, flow_id, started_at) y (workspace_id, ended_at) |
 | `flow_run_steps` | id, run_id, node_id, outcome, details (json), executed_at. Particionada por mes; se purga a los 6 meses |
 | `campaigns` | id, workspace_id, name, channel, status (`draft`, `scheduled`, `awaiting_meta`, `preparing` (0.84.0: se está armando la lista), `sending`, `paused`, `sent`, `cancelled`), audience (json: segmentos incluidos, excluidos y reglas), template_id, variants (json A/B), holdout_pct, coupon (json, 0.34.0: reglas del cupón único por persona `{kind, amount, expires_in_days, minimum_amount, prefix}`; null = sin cupón), send_at, send_mode (`now`, `scheduled`, `contact_timezone`, `best_time`), cost_estimate (json), compliance_check (json), stats (json; `coupon {failures, paused_until, paused_at}` mientras la tienda no crea los cupones) |
@@ -1193,3 +1195,13 @@ La exportación de una persona incluye los suyos sin las notas del equipo. Al bo
 - `2027_11_23_920004`: `payment_links.sales_quote_id` y `sales_quote_version` (arriba).
 
 La exportación de una persona incluye las que se le mandaron, con lo que contestó. Al borrarla quedan el número, las fechas y los totales, sin a quién, sin textos y sin firma; la que seguía abierta se retira y los borradores se van enteros. Fusionar contactos las pasa al que queda.
+
+### Cuando algo no pasa (0.93.0)
+
+`docs/diseno/reglas-y-ritmo.md` §2 y §9. Las escribe solo `Flows\Watches` (`WatchList` y `ReviewWatches`). No guardan datos de nadie: solo qué chat o qué cita y desde cuándo espera.
+
+- `2027_11_24_930001`: `flow_watches` (una fila por automatización prendida que espera algo, llave `flow_id`): `moment` (la clave de `WatchedMoment`), `signature` (la huella de lo que espera y cuánto: si cambia, la regla es otra y vuelve a contar), `counts_from` (desde cuándo cuenta: solo
+  entra lo que **cumpla su tiempo** después; null, también lo que ya estaba así, porque la persona lo pidió) y `next_at` (cuándo se vuelve a mirar: cada 1 % de su tiempo, entre 1 y 15 minutos). Nace al prenderla y se va al pausarla, archivarla o borrarla.
+- `2027_11_24_930002`: `flow_watch_hits` (llave `flow_id` y `thing_id`, el ULID del chat o de la cita): `since`, el comienzo de la espera con la que entró (otra espera del mismo chat tiene otro comienzo y vuelve a contar), `entered_at` (null: no pudo entrar, se intenta hasta
+  cinco veces) y `tries`. Se purga a los 90 días de haber entrado; nunca antes de 60, porque la revisión mira hasta 30 días atrás.
+- `flow_runs.context.watch`: con qué espera entró el recorrido (`moment`, `subject`, `thing`, `since`, `settings` y `settled`, cuando fue la propia automatización la que cerró la espera).

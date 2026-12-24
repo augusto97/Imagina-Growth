@@ -16,6 +16,7 @@ use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\ThresholdEntry;
 use App\Domain\Flows\Triggers\TriggerIndex;
+use App\Domain\Flows\Watches\WatchList;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Support\Facades\DB;
 
@@ -60,6 +61,9 @@ final class PublishFlow
             $flow->forceFill(['current_version_id' => $draft->id] + $settings)->save();
             if ($onlyNew !== null) {
                 $onlyNew ? ThresholdEntry::skipCurrent($flow) : ThresholdEntry::clear($flow);
+            }
+            if ($onlyNew === false) {
+                WatchList::includeCurrent($flow); // «Cuando algo no pasa» (0.93.0): también lo que ya estaba así
             }
         });
 

@@ -11,6 +11,7 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\LiveRunHint;
 use App\Domain\Flows\Support\RunSubject;
+use App\Domain\Flows\Watches\WatchedRun;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -55,7 +56,7 @@ final class EnterFlow
             $contactId = (string) $contact->getAttribute('merged_into_id');
         }
 
-        $subject = RunSubject::of((string) ($context['trigger'] ?? ''), (array) ($context['props'] ?? []), is_string($context['site_id'] ?? null) ? $context['site_id'] : null);
+        $subject = RunSubject::ofContext($context);
         // Espera más de lo que dura el candado: el de un proceso que murió vence y esta persona entra (0.84.0; antes, a los 5 s se
         // perdía su entrada sin decirlo). Si Redis falla, el error sale: el trabajo de la cola lo vuelve a intentar.
         $lock = Cache::lock('flowenter:'.$flow->id.':'.$contactId, self::LOCK_SECONDS);
@@ -114,10 +115,12 @@ final class EnterFlow
 
     private function allowed(Flow $flow, string $contactId, ?RunSubject $subject): bool
     {
-        // Las pruebas y las salidas por el filtro de entrada no cuentan para la reentrada.
+        // Las pruebas y las salidas por el filtro de entrada no cuentan para la reentrada. Tampoco la que ya no hacía falta antes del primer
+        // paso (0.93.0): le contestaron mientras entraba, y a esa persona no se le hizo nada.
         $previous = FlowRun::query()->where('flow_id', $flow->id)->where('contact_id', $contactId)
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
-            ->where(fn ($q) => $q->whereNull('exit_reason')->orWhere('exit_reason', '!=', 'filter'));
+            ->where(fn ($q) => $q->whereNull('exit_reason')->orWhereNotIn('exit_reason', ['filter', WatchedRun::REASON])
+                ->orWhere(fn ($q) => $q->where('exit_reason', WatchedRun::REASON)->whereExists(fn ($s) => $s->selectRaw('1')->from('flow_run_steps')->whereColumn('flow_run_steps.run_id', 'flow_runs.id'))));
         // Con dos citas, dos pedidos o dos envíos a la vez, cada uno tiene su recorrido (0.84.0).
         foreach ((clone $previous)->whereIn('status', FlowRun::LIVE)->get(['id', 'context']) as $live) {
             if (RunSubject::clash($subject, RunSubject::ofRun($live))) {

@@ -13,7 +13,7 @@ use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
-use App\Domain\Flows\Support\TriggerOrder;
+use App\Domain\Flows\Support\RunOver;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Inbox\Support\ChatOrder;
 use App\Domain\Inbox\Support\TeamStepsIn;
@@ -419,9 +419,11 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return $blocked;
         }
 
-        // El pedido por el que empezó la automatización se canceló o se borró mientras esperaba (0.78.0), sea o no comercial.
-        if (TriggerOrder::silencesMessage($message)) {
-            return PolicyDecision::ORDER_CLOSED;
+        // El pedido por el que empezó la automatización se canceló o se borró mientras esperaba (0.78.0), o ya pasó lo que no pasaba
+        // (0.93.0), sea o no comercial.
+        $over = RunOver::silencesMessage($message);
+        if ($over !== null) {
+            return $over;
         }
 
         return $request->kind->isCommercial() && PurchaseSinceTrigger::happened($message) ? PolicyDecision::ALREADY_BOUGHT : null;

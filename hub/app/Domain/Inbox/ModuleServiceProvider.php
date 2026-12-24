@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox;
 
+use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Inbox\Console\InboxFinishInboundCommand;
 use App\Domain\Inbox\Console\InboxIdleCommand;
 use App\Domain\Inbox\Console\InboxLaterCommand;
@@ -22,6 +23,7 @@ use App\Domain\Inbox\Tasks\ChatTaskInbound;
 use App\Domain\Inbox\Tasks\ExpireChatTasksCommand;
 use App\Domain\Inbox\Understanding\Transcription\ConfiguredTranscriber;
 use App\Domain\Inbox\Understanding\Transcription\VoiceTranscriber;
+use App\Domain\Inbox\Watches\ChatUnanswered;
 use App\Domain\Intelligence\Ai\Features\Classifiers\AiInboundClassifier;
 use App\Domain\Intelligence\Ai\Features\Classifiers\ClassifyInboundMessage;
 use Illuminate\Console\Scheduling\Schedule;
@@ -40,6 +42,7 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->app->bindIf(PushNotifier::class, fn () => WebPushNotifier::configured() ? new WebPushNotifier : new LogPushNotifier);
         // Escucha (0.16.0): el proveedor de transcripción se lee en cada llamada (Plataforma → Ajustes → IA, en caliente).
         $this->app->bindIf(VoiceTranscriber::class, ConfiguredTranscriber::class);
+        $this->app->tag([ChatUnanswered::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
     }
 
     public function boot(): void

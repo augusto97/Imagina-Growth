@@ -104,6 +104,36 @@ it('suma minutos de horario abierto: lo que falta sigue corriendo cuando vuelve 
         ->and($later('2026-12-13 22:00', 15, array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], null)))->toBe('2026-12-13 22:15');
 });
 
+it('dice con qué inicio ya se cumplieron esos minutos: lo contrario de sumarlos (0.93.0)', function () {
+    $earlier = fn (string $at, int $minutes, ?array $hours = null) => BusinessHours::openMinutesEarlier($this->ws, $hours ?? $this->week, bhAt($at), $minutes)->format('Y-m-d H:i');
+    expect($earlier('2026-12-07 10:15', 15))->toBe('2026-12-07 10:00')
+        // Recién abierto el miércoles (el martes 8 es festivo): faltan diez de los quince minutos y son del lunes.
+        ->and($earlier('2026-12-09 08:05', 15))->toBe('2026-12-07 17:50')
+        // Cerrado: cuenta hasta la hora en que cerró.
+        ->and($earlier('2026-12-09 21:30', 15))->toBe('2026-12-09 17:45')
+        ->and($earlier('2026-12-13 12:00', 30))->toBe('2026-12-12 12:30')
+        // Justo los minutos que lleva abierto: desde que abrió.
+        ->and($earlier('2026-12-10 08:15', 15))->toBe('2026-12-10 08:00')
+        ->and(BusinessHours::openMinutesEarlier($this->ws, null, bhAt('2026-12-13 22:15'), 15)->format('Y-m-d H:i'))->toBe('2026-12-13 22:00')
+        ->and($earlier('2026-12-13 22:15', 15, array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], null)))->toBe('2026-12-13 22:00');
+    // Un negocio que solo abre los sábados: las dos horas de hoy y las cuatro del sábado pasado; con una más, del anterior.
+    expect($earlier('2026-12-19 11:00', 360, ['sat' => '09:00-13:00', 'closed_holidays' => false]))->toBe('2026-12-12 09:00')
+        ->and($earlier('2026-12-19 11:00', 420, ['sat' => '09:00-13:00', 'closed_holidays' => false]))->toBe('2026-12-05 12:00');
+
+    // Las dos se corresponden siempre: con ese inicio ya venció y un segundo después todavía no.
+    $wrong = [];
+    foreach ([5, 15, 30, 240, 300, 600, 1500, 3000] as $minutes) {
+        for ($at = bhAt('2026-12-04 00:07'); $at->lessThan(bhAt('2026-12-22 00:00')); $at = $at->addMinutes(173)) {
+            $start = BusinessHours::openMinutesEarlier($this->ws, $this->week, $at, $minutes);
+            if (BusinessHours::openMinutesLater($this->ws, $this->week, $start, $minutes)->greaterThan($at)
+                || BusinessHours::openMinutesLater($this->ws, $this->week, $start->addSecond(), $minutes)->lessThanOrEqualTo($at)) {
+                $wrong[] = $at->format('Y-m-d H:i').' '.$minutes.' → '.$start->format('Y-m-d H:i:s');
+            }
+        }
+    }
+    expect($wrong)->toBe([]);
+});
+
 it('el agente, la ausencia de la bandeja y «Mientras dormías» usan el mismo horario', function () {
     $ws = bhSave($this->ws, $this->week);
     app(CurrentWorkspace::class)->run($ws, function () use ($ws) {

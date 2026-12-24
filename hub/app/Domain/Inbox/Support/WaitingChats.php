@@ -61,7 +61,18 @@ final class WaitingChats
         $ids = RequestMemo::current()->remember('inbox.asking', implode(',', $workspaceIds),
             fn (): array => array_values(array_map('strval', (clone $asks)->distinct()->limit(self::ASKING_LIST + 1)->pluck('conversation_id')->all())), 4);
 
-        return count($ids) > self::ASKING_LIST ? $asks->select('conversation_id') : $ids;
+        return count($ids) > self::ASKING_LIST ? self::askingNow($workspaceIds) : $ids;
+    }
+
+    /**
+     * Los mismos, leídos por la consulta que los use y sin recordar nada (0.93.0): para decidir si algo sigue haciendo falta un instante
+     * después de que alguien contestó.
+     *
+     * @param  list<string>  $workspaceIds
+     */
+    public static function askingNow(array $workspaceIds): QueryBuilder
+    {
+        return DB::table('ai_team_questions')->whereIn('workspace_id', $workspaceIds)->where('status', 'pending')->select('conversation_id');
     }
 
     /**
