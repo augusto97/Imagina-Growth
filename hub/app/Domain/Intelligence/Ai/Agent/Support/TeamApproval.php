@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
-use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Actions\AskTeam;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Jobs\TellTeamAnswer;
@@ -123,6 +122,23 @@ final class TeamApproval
         return 'asked';
     }
 
+    /**
+     * El cliente tocó que ya no lo quiere: lo que esperaba por el equipo se retira y nadie tiene que decidirlo.
+     *
+     * @param  array<string, mixed>  $about  los datos que dicen cuál es
+     */
+    public static function calledOff(Conversation $c, string $key, array $about): void
+    {
+        foreach (TeamQuestions::pending($c->id) as $q) {
+            $proposal = $q->isApproval() ? (array) $q->proposal : [];
+            if (OwnThings::keyOf((string) ($proposal['key'] ?? '')) !== $key || array_intersect_key((array) ($proposal['values'] ?? []), $about) != $about || ! TeamQuestions::cancel($q)) {
+                continue;
+            }
+            TeamQuestions::record($q, 'team_question_withdrawn', 'contact');
+            TeamQuestions::updated($c);
+        }
+    }
+
     /** Cuándo le cuentan cómo quedó, para el mensaje que recibe al tocar. */
     public static function wait(Workspace $workspace): string
     {
@@ -166,7 +182,7 @@ final class TeamApproval
         if (! TeamQuestions::cancel($q)) {
             return ['ok' => false, 'note' => 'El equipo ya respondió eso en este momento: no lo retiraste. Dile a la persona que en un momento le cuentas cómo quedó.'];
         }
-        ConversationEvent::record($q->workspace_id, $q->conversation_id, 'team_question_withdrawn', 'ai', ['question' => $q->publicId()]);
+        TeamQuestions::record($q, 'team_question_withdrawn', 'ai');
         $run->teamQuestions = array_values(array_filter($run->teamQuestions, fn (TeamQuestion $t): bool => $t->id !== $q->id));
         if ($run->conversation !== null) {
             TeamQuestions::updated($run->conversation);

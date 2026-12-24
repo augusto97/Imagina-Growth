@@ -135,7 +135,7 @@ final class ChatBookingReply implements ShouldQueue
                     'service', 'more' => $this->offerSlots($workspace, $event->contactId, $choice['id'], $choice['start'], $identity, $conversation, $task),
                     'reschedule' => $this->move($workspace, $event->contactId, $choice['id'], $start, $conversation),
                     'cancel' => $this->cancel($workspace, $event->contactId, $choice['id'], $conversation),
-                    'keep' => $this->keep($workspace, $event->contactId, $choice['id']),
+                    'keep' => $this->keep($workspace, $event->contactId, $choice['id'], $conversation),
                 };
             } catch (Throwable $e) {
                 report($e);
@@ -378,12 +378,16 @@ final class ChatBookingReply implements ShouldQueue
     }
 
     /** @return Reply */
-    private function keep(Workspace $workspace, string $contactId, string $appointmentId): array
+    private function keep(Workspace $workspace, string $contactId, string $appointmentId, ?Conversation $conversation): array
     {
         $appointment = $this->own($contactId, $appointmentId);
         $service = $appointment !== null ? BookingService::query()->find($appointment->service_id) : null;
         if ($appointment === null || $service === null) {
             return ['text' => __('No encontré esa cita.')];
+        }
+        if ($conversation !== null) {
+            // Si ya se lo había pedido al equipo (0.90.0), nadie la cancela después de esto.
+            TeamApproval::calledOff($conversation, OwnThings::CANCEL, ['appointment' => $appointment->id]);
         }
 
         return ['text' => $this->confirmation($workspace, $service, $appointment, __('Perfecto, tu cita sigue en pie.'))];

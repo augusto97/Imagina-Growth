@@ -16,6 +16,7 @@ use App\Domain\Workspaces\Models\User;
 use Closure;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 /** «Le pregunta a tu equipo» antes de hacer algo (0.90.0): una acción que lo pide, el sistema donde se hace y quien la autoriza. */
@@ -64,6 +65,21 @@ trait TeamApprovalFixtures
         $this->says($says);
 
         return $this->question();
+    }
+
+    /** El cliente toca un botón o una opción de la lista que le llegó. */
+    public function taps(string $id, string $title = 'Esta', string $from = '573001234567'): void
+    {
+        $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['id' => '2222', 'changes' => [['field' => 'messages', 'value' => [
+            'messaging_product' => 'whatsapp', 'metadata' => ['phone_number_id' => '1111'],
+            'contacts' => [['wa_id' => $from, 'profile' => ['name' => 'Ana']]],
+            'messages' => [['from' => $from, 'id' => 'wamid.IN'.Str::random(10), 'timestamp' => (string) now()->getTimestamp(), 'type' => 'interactive',
+                'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => $id, 'title' => $title]]]],
+        ]]]]]]);
+        $this->call('POST', '/webhooks/meta', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', (string) $body, 'meta-app-secret'),
+        ], $body)->assertOk();
     }
 
     /** @param array<string, mixed> $body */
