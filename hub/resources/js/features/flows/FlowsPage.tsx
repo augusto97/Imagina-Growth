@@ -2,10 +2,8 @@ import {
     ArrowRight,
     ArchiveRestore,
     BellRing,
-    CirclePause,
-    CirclePlay,
+    CircleCheck,
     Copy,
-    FileEdit,
     FlaskConical,
     Library,
     Mail,
@@ -19,14 +17,12 @@ import {
     SearchX,
     Sparkles,
     SquarePen,
-    TriangleAlert,
     Workflow,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
@@ -34,7 +30,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { HelpTip } from '@/components/ui/help-tip';
-import { IconTile, type IconTone } from '@/components/ui/icon-tile';
+import { IconTile } from '@/components/ui/icon-tile';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
@@ -50,35 +46,21 @@ import { formatChange, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
 import { useArchivedFlows, useCreateFlow, useDuplicateFlow, useFlowLibrary, useFlowOptions, useFlows, useFlowStatus, useUpdateFlow } from './api';
-import { AttentionBadge, AttentionNote } from './Attention';
 import { useActivateFlow } from './EntryDialog';
+import { calmText, CONDITION_LOOK, HealthBadge, HealthNote, troubleOf } from './Health';
 import { PHONE_QUERY } from './builder/prefs';
 import { businessKind, servesAudience } from './business';
 import { triggerText } from './catalog';
 import { LibraryCard, LibraryGallery, sortLibrary } from './LibraryGallery';
 import { LibraryPreviewSheet } from './LibraryPreviewSheet';
-import { changeVs, filterFlows, hasTrend, lastDays, STATUS_FILTERS, type StatusFilter, statusCounts } from './listView';
-import type { FlowListMeta, FlowStatus, FlowSummary } from './types';
+import { byAttention, changeVs, conditionOf, filterFlows, hasTrend, isStatusFilter, lastDays, STATUS_FILTERS, type StatusFilter, statusCounts } from './listView';
+import { SuggestionBoard } from './Suggestion';
+import type { FlowListMeta, FlowSummary } from './types';
 import { WaitingForMetaBadge } from './WaitingForMeta';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { SectionStrategies } from '@/features/strategies/SectionStrategies';
 import { repliesLine } from '@/features/campaigns/money';
 import { blockedByError } from '@/lib/staleQuery';
-
-const STATUS_ICON = { active: CirclePlay, paused: CirclePause, draft: FileEdit, archived: FileEdit } as const;
-const STATUS_VARIANT = { active: 'success', paused: 'warning', draft: 'secondary', archived: 'outline' } as const;
-const STATUS_TONE: Record<FlowStatus, IconTone> = { active: 'emerald', paused: 'amber', draft: 'slate', archived: 'slate' };
-
-export function StatusBadge({ status }: { status: FlowStatus }) {
-    const { t } = useTranslation();
-    const Icon = STATUS_ICON[status];
-    return (
-        <Badge variant={STATUS_VARIANT[status]}>
-            <Icon className="igr:size-3" aria-hidden />
-            {t(`flows.status.${status}`)}
-        </Badge>
-    );
-}
 
 /** El evento de la meta → la palabra de lo que se logró («compraron», «agendaron»…). */
 const GOAL_WORDS = ['order_paid', 'appointment_booked', 'appointment_confirmed', 'lead_stage_changed', 'lead_won', 'points_redeemed', 'referral_shared'];
@@ -100,6 +82,9 @@ export function goalWord(event: string | null | undefined): string {
  * Desde la 0.61.0: las cifras del mes se comparan con el mismo tramo del mes anterior, «Entraron» trae la minigráfica
  * de 30 días, la lista se filtra por estado y se busca, cada fila dice sus canales, sus pasos y sus últimos 30 días, y
  * se pausa o se vuelve a activar desde «Más». Sin ninguna, las tres recomendadas de la biblioteca con su miniatura.
+ *
+ * Desde la 0.89.0 cada una dice cómo está en palabras (`Health.tsx`): arriba cuántas hay de cada estado, que es también el
+ * filtro (`?estado=`), y en la lista primero las que necesitan atención, con la causa y el botón que lleva a donde se arregla.
  */
 export function FlowsPage() {
     const { t } = useTranslation();
@@ -166,7 +151,11 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
     const flows = useFlows(workspace.id);
     const kind = businessKind(workspace);
     const store = kind !== 'services';
-    const [status, setStatus] = useState<StatusFilter>('all');
+    // El filtro va en la dirección (0.89.0): un aviso abre las que no están enviando, y al volver de una sigue puesto.
+    const [params, setParams] = useSearchParams();
+    const asked = params.get('estado');
+    const status: StatusFilter = isStatusFilter(asked) ? asked : 'all';
+    const setStatus = (next: StatusFilter) => setParams(next === 'all' ? {} : { estado: next }, { replace: true });
     const [query, setQuery] = useState('');
 
     if (blockedByError(flows)) {
@@ -202,7 +191,9 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
     const messages = totals?.messages ?? sum((f) => f.month?.messages ?? 0);
     const replies = totals ? repliesLine(t, 'flows.money', store ? totals : { ...totals, chat_sales: { revenue: '0', orders: 0 } }, locale) : null;
     const counts = statusCounts(list);
-    const visible = filterFlows(list, status, query);
+    const visible = byAttention(filterFlows(list, status, query));
+    const activeCount = counts.stopped + counts.review + counts.working + counts.waiting;
+    const nothingLeft = query === '' && (status === 'stopped' || status === 'review');
     // «+12 % vs. mes pasado», frente al mismo tramo; sin dato de entonces no hay con qué comparar.
     const compare = (current: number, before: number | string | undefined): string | null => {
         const change = changeVs(current, before === undefined ? null : Number(before));
@@ -213,11 +204,14 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
     return (
         <div className="igr:space-y-6">
             <StaleLine query={flows} />
+            <SuggestionBoard />
             {quiet ? (
-                // Con todo en cero no van cifras (0.84.0): qué falta para que empiece.
-                <p className="igr:text-support igr:text-muted-foreground" data-testid="flows-quiet">
-                    {t(counts.active === 0 ? 'flows.list.quiet.noneActive' : 'flows.list.quiet.active')}
-                </p>
+                // Con todo en cero no van cifras (0.84.0): qué falta para que empiece. Si una dejó de enviar, lo dice su fila (0.89.0).
+                counts.stopped > 0 ? null : (
+                    <p className="igr:text-support igr:text-muted-foreground" data-testid="flows-quiet">
+                        {t(activeCount === 0 ? 'flows.list.quiet.noneActive' : 'flows.list.quiet.active')}
+                    </p>
+                )
             ) : (
                 <FigureStrip label={t('flows.list.columns.month')}>
                     {store ? (
@@ -247,12 +241,19 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                 </FigureStrip>
             )}
             <section aria-label={t('flows.tabs.mine')} className="igr:space-y-3">
-                {list.length > 1 ? (
-                    <div className="igr:flex igr:flex-col igr:gap-3 igr:md:flex-row igr:md:items-center igr:md:justify-between">
+                {list.length > 1 || status !== 'all' ? (
+                    <div className="igr:flex igr:flex-col igr:gap-3 igr:md:flex-row igr:md:flex-wrap igr:md:items-center igr:md:justify-between">
                         <ChipGroup label={t('flows.list.filters.label')} scroll>
                             {STATUS_FILTERS.filter((s) => s === 'all' || s === status || counts[s] > 0).map((s) => (
-                                <Chip key={s} pressed={status === s} count={formatNumber(counts[s], locale)} onClick={() => setStatus(s)}>
-                                    {t(`flows.list.filters.${s}`)}
+                                <Chip
+                                    key={s}
+                                    pressed={status === s}
+                                    count={formatNumber(counts[s], locale)}
+                                    icon={s === 'all' ? undefined : CONDITION_LOOK[s].icon}
+                                    className={s === 'all' ? undefined : CHIP_ICON[s]}
+                                    onClick={() => setStatus(s)}
+                                >
+                                    {s === 'all' || s === 'paused' || s === 'draft' ? t(`flows.list.filters.${s}`) : t(`flowsHealth.chip.${s}`, { count: counts[s] })}
                                 </Chip>
                             ))}
                         </ChipGroup>
@@ -293,8 +294,8 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                         </ul>
                     ) : (
                         <div className="igr:flex igr:flex-col igr:items-center igr:gap-2 igr:px-4 igr:py-10 igr:text-center">
-                            <SearchX className="igr:size-6 igr:text-muted-foreground" aria-hidden />
-                            <p className="igr:font-medium">{t('flows.list.noMatch')}</p>
+                            {nothingLeft ? <CircleCheck className="igr:size-6 igr:text-success-icon" aria-hidden /> : <SearchX className="igr:size-6 igr:text-muted-foreground" aria-hidden />}
+                            <p className="igr:font-medium">{nothingLeft ? t(`flowsHealth.none.${status}`) : t('flows.list.noMatch')}</p>
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -303,7 +304,7 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                                     setQuery('');
                                 }}
                             >
-                                {t('flows.list.clearFilters')}
+                                {nothingLeft ? t('flowsHealth.none.seeAll') : t('flows.list.clearFilters')}
                             </Button>
                         </div>
                     )}
@@ -372,6 +373,16 @@ function EmptyFlows({ onLibrary, services }: { onLibrary: () => void; services: 
     );
 }
 
+/** El dibujo de cada filtro, con el color de su estado. */
+const CHIP_ICON: Record<Exclude<StatusFilter, 'all'>, string> = {
+    stopped: 'igr:[&_svg]:text-destructive-icon',
+    review: 'igr:[&_svg]:text-warning-icon',
+    working: 'igr:[&_svg]:text-success-icon',
+    waiting: 'igr:[&_svg]:text-info-icon',
+    paused: '',
+    draft: '',
+};
+
 const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, push: BellRing } as const;
 
 function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMeta | undefined; store: boolean }) {
@@ -386,6 +397,7 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
     const revenue = Number(month?.revenue ?? 0);
     const word = goalWord(f.goal?.event);
     const daily = month?.daily;
+    const calm = calmText(f);
     const moving = month !== null && (month.conversions > 0 || month.messages > 0);
     // «respondieron 84 → 12 ventas en el chat» este mes (M6); sin tienda, solo las respuestas.
     const replies = month
@@ -394,29 +406,24 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
 
     return (
         <li
-            className="igr:relative igr:grid igr:cursor-pointer igr:gap-3 igr:px-4 igr:py-4 igr:transition-colors igr:hover:bg-accent/40 igr:lg:grid-cols-[minmax(0,1fr)_128px_240px_200px_32px] igr:lg:items-center igr:lg:gap-4"
+            className={cn(
+                'igr:relative igr:grid igr:cursor-pointer igr:gap-3 igr:px-4 igr:py-4 igr:transition-colors igr:hover:bg-accent/40 igr:lg:grid-cols-[minmax(0,1fr)_128px_240px_200px_32px] igr:lg:gap-4',
+                // Con la causa y su botón la fila es alta: las cifras quedan arriba, junto al nombre.
+                troubleOf(f) === null ? 'igr:lg:items-center' : 'igr:lg:items-start',
+            )}
             onClick={() => void navigate(to)}
         >
             <div className="igr:flex igr:min-w-0 igr:gap-3 igr:pr-10 igr:lg:pr-0">
-                <IconTile icon={Workflow} tone={STATUS_TONE[f.status]} size="md" className="igr:mt-0.5" />
+                <IconTile icon={Workflow} tone={CONDITION_LOOK[conditionOf(f)].tone} size="md" className="igr:mt-0.5" />
                 <div className="igr:min-w-0">
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
                         <Link to={to} className="igr:font-medium igr:text-foreground igr:hover:underline" onClick={(e) => e.stopPropagation()}>
                             {f.name}
                         </Link>
-                        <StatusBadge status={f.status} />
+                        <HealthBadge flow={f} />
                         <WaitingForMetaBadge waiting={f.waiting} />
-                        <AttentionBadge attention={f.attention} />
-                        {(f.missing_channels ?? []).map((c) => (
-                            <Badge key={c} variant="warning" title={t('flows.list.missing.help')}>
-                                <TriangleAlert className="igr:size-3" aria-hidden />
-                                {t(`flows.list.missing.${c}`)}
-                                <span className="igr:sr-only">{`: ${t('flows.list.missing.help')}`}</span>
-                            </Badge>
-                        ))}
                     </div>
                     <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{sentence}</p>
-                    <AttentionNote attention={f.attention} />
                     <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
                         {(f.channels ?? []).length > 0 ? (
                             <span className="igr:inline-flex igr:items-center igr:gap-1.5">
@@ -427,7 +434,10 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                             </span>
                         ) : null}
                         {f.steps ? <span>{t('flows.list.steps', { count: f.steps })}</span> : null}
+                        {/* Con todo bien, cuánta gente ha entrado o qué espera (0.89.0). */}
+                        {calm !== null ? <span>{calm}</span> : null}
                     </div>
+                    <HealthNote flow={f} />
                 </div>
             </div>
             {f.status === 'draft' ? (
@@ -465,11 +475,9 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                                   ? t('flows.list.summary.revenueHint', { count: month?.orders ?? 0 })
                                   : month && month.messages > 0
                                     ? t('flows.list.sent', { count: month.messages })
-                                    : f.status === 'active'
-                                      ? t('flows.list.waiting')
-                                      : f.status === 'paused'
-                                        ? t('flows.list.pausedNow')
-                                        : t('flows.list.nothingYet')}
+                                    : f.status === 'paused'
+                                      ? t('flows.list.pausedNow')
+                                      : t('flows.list.nothingYet')}
                         </p>
                         {month && (month.entered ?? 0) > 0 ? <Funnel month={month} word={word} /> : null}
                     </div>

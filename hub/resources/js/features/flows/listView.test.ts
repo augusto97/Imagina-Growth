@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { stepFunnel } from './builder/stepFunnel';
-import { changeVs, filterFlows, hasTrend, lastDays, plain, statusCounts } from './listView';
+import { byAttention, changeVs, filterFlows, hasTrend, isStatusFilter, lastDays, plain, statusCounts } from './listView';
 import { miniDiagram } from './miniDiagram';
-import type { FlowShape, Graph, NodeStats } from './types';
+import type { FlowHealth, FlowHealthState, FlowShape, Graph, NodeStats } from './types';
 
 /* La lista de automatizaciones, la miniatura de la biblioteca y «Paso a paso» de los resultados (0.61.0). */
 
+const health = (state: FlowHealthState): FlowHealth => ({ state, cause: null, message: '', hint: null, action: null, since: null, failing: [], can_accept: false });
+
 const flows = [
-    { name: 'Carrito abandonado', description: 'Recupera la compra', status: 'active' as const },
+    { name: 'Carrito abandonado', description: 'Recupera la compra', status: 'active' as const, health: health('working') },
     { name: 'Segunda compra', description: null, status: 'paused' as const },
     { name: 'Recuperación de pagos', description: 'PSE y Efecty', status: 'draft' as const },
     { name: 'Vieja', description: null, status: 'archived' as const },
@@ -15,14 +17,32 @@ const flows = [
 
 describe('la lista de automatizaciones', () => {
     it('cuenta cuántas hay en cada estado (las archivadas solo en «Todas»)', () => {
-        expect(statusCounts(flows)).toEqual({ all: 4, active: 1, paused: 1, draft: 1 });
+        expect(statusCounts(flows)).toEqual({ all: 4, stopped: 0, review: 0, working: 1, waiting: 0, paused: 1, draft: 1 });
+    });
+
+    it('una activa que todavía no se revisa espera a la primera persona (0.89.0)', () => {
+        expect(statusCounts([{ status: 'active', health: null }, { status: 'active' }]).waiting).toBe(2);
+    });
+
+    it('primero las que no envían y las que hay que revisar; las demás no cambian de lugar (0.89.0)', () => {
+        const list = [
+            { id: 1, status: 'draft' as const },
+            { id: 2, status: 'active' as const, health: health('review') },
+            { id: 3, status: 'active' as const, health: health('working') },
+            { id: 4, status: 'active' as const, health: health('stopped') },
+            { id: 5, status: 'active' as const, health: health('waiting') },
+            { id: 6, status: 'active' as const, health: health('stopped') },
+        ];
+        expect(byAttention(list).map((f) => f.id)).toEqual([4, 6, 2, 1, 3, 5]);
+        expect([isStatusFilter('stopped'), isStatusFilter('active'), isStatusFilter(null)]).toEqual([true, false, false]);
     });
 
     it('filtra por estado y busca por nombre o por lo que hace, sin tildes ni mayúsculas', () => {
         expect(filterFlows(flows, 'paused', '').map((f) => f.name)).toEqual(['Segunda compra']);
         expect(filterFlows(flows, 'all', 'recuperacion').map((f) => f.name)).toEqual(['Recuperación de pagos']);
         expect(filterFlows(flows, 'all', 'efecty').map((f) => f.name)).toEqual(['Recuperación de pagos']);
-        expect(filterFlows(flows, 'active', 'pagos')).toEqual([]);
+        expect(filterFlows(flows, 'working', 'pagos')).toEqual([]);
+        expect(filterFlows(flows, 'working', '').map((f) => f.name)).toEqual(['Carrito abandonado']);
         expect(plain('  Ñandú ÁRBOL ')).toBe('nandu arbol');
     });
 

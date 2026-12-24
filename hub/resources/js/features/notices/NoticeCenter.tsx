@@ -1,4 +1,4 @@
-import { Bell, BotMessageSquare, Building2, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
+import { Bell, BotMessageSquare, Building2, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus, Workflow } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -44,6 +44,7 @@ function kindIcon(kind: string) {
     if (kind.startsWith('connection.')) return PlugZap;
     if (kind.startsWith('agent.')) return BotMessageSquare;
     if (kind.startsWith('agency.')) return Building2;
+    if (kind.startsWith('flow.')) return Workflow;
     return Bell;
 }
 

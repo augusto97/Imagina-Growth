@@ -41,7 +41,13 @@ final readonly class RunSubject
     {
         $type = explode('.', $event)[0];
 
-        return isset(self::IDS[$type]) ? self::named($type, $props, $site) : null;
+        return self::about($event) ? self::named($type, $props, $site) : null;
+    }
+
+    /** ¿Ese evento es de una cosa? Entonces cada una tiene su recorrido. */
+    public static function about(string $event): bool
+    {
+        return isset(self::IDS[explode('.', $event)[0]]);
     }
 
     public static function ofRun(FlowRun $run): ?self

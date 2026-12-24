@@ -2,7 +2,7 @@ import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient }
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { isStale } from './entryRules';
-import type { FlowAnalytics, FlowDetail, FlowEntry, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, TestResult, Trigger } from './types';
+import type { FlowAnalytics, FlowDetail, FlowEntry, FlowHealth, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, SuggestionDecision, SuggestionDetail, SuggestionOverview, SuggestionStatus, TestResult, Trigger } from './types';
 
 export const flowKeys = {
     all: (ws: string) => ['ws', ws, 'flows'] as const,
@@ -12,6 +12,8 @@ export const flowKeys = {
     libraryPreview: (ws: string, key: string, discount: number | null) => ['ws', ws, 'flows', 'library', key, discount] as const,
     analytics: (ws: string, id: string, days: number) => ['ws', ws, 'flows', id, 'analytics', days] as const,
     runs: (ws: string, id: string, status: string, page: number) => ['ws', ws, 'flows', id, 'runs', status, page] as const,
+    suggestions: (ws: string) => ['ws', ws, 'flows', 'suggestions'] as const,
+    suggestion: (ws: string, id: string) => ['ws', ws, 'flows', 'suggestions', id] as const,
 };
 
 const base = (ws: string) => `${wsPath(ws)}/flows`;
@@ -93,6 +95,8 @@ function useFlowMutation<V>(ws: string, fn: (vars: V) => Promise<FlowDetail>) {
             void qc.invalidateQueries({ queryKey: flowKeys.all(ws), exact: true });
             void qc.invalidateQueries({ queryKey: flowKeys.library(ws) });
             void qc.invalidateQueries({ queryKey: [...flowKeys.all(ws), 'archived'] });
+            // Guardar, publicar o pausar cambia si la mejora de la semana se puede aplicar (0.89.0).
+            void qc.invalidateQueries({ queryKey: flowKeys.suggestions(ws) });
         },
     });
 }
@@ -164,6 +168,56 @@ export function useFlowCheck(ws: string, id: string, draft: { trigger: Trigger; 
 /** 0.67.0: «Regenerar la URL» del webhook de entrada; la de antes deja de servir. */
 export function useRotateFlowWebhook(ws: string, id: string) {
     return useFlowMutation(ws, () => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/webhook-token`));
+}
+
+/** «Es normal» (0.89.0): no se vuelve a avisar de esta pausa, tampoco en las que esperan lo mismo, hasta que entre alguien. */
+export function useAcceptHealth(ws: string, id: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: () => api.post<{ accepted: number; health: FlowHealth | null }>(`${base(ws)}/${encodeURIComponent(id)}/health/accept`),
+        onSuccess: ({ health }) => {
+            qc.setQueryData<FlowDetail>(flowKeys.one(ws, id), (flow) => flow && { ...flow, health });
+            qc.setQueryData<{ data: FlowSummary[]; archived_count: number }>(flowKeys.all(ws), (list) => list && { ...list, data: list.data.map((f) => (f.id === id ? { ...f, health } : f)) });
+            void qc.invalidateQueries({ queryKey: flowKeys.all(ws), exact: true });
+        },
+    });
+}
+
+/** La mejora de la semana y cómo van las demás (0.89.0). Solo la pide quien puede aplicarla. */
+export function useFlowSuggestions(ws: string, enabled: boolean) {
+    return useQuery({ queryKey: flowKeys.suggestions(ws), queryFn: ({ signal }) => api.get<SuggestionOverview>(`${base(ws)}/suggestion`, signal), enabled, staleTime: 60_000 });
+}
+
+/** Su antes y después, siempre recién leído: mientras tanto alguien pudo cambiar la automatización. */
+export function useSuggestionDetail(ws: string, id: string) {
+    return useQuery({ queryKey: flowKeys.suggestion(ws, id), queryFn: ({ signal }) => api.get<SuggestionDetail>(`${base(ws)}/suggestions/${encodeURIComponent(id)}`, signal), staleTime: 0, gcTime: 0 });
+}
+
+interface SuggestionChoice {
+    id: string;
+    flowId: string;
+    decision: SuggestionDecision;
+}
+
+/** Decidir sobre una mejora. `done` va antes de quitarla de la pantalla: quien la mostraba deja de existir. */
+export function useDecideSuggestion(ws: string, { done, failed }: { done: (status: SuggestionStatus, choice: SuggestionChoice) => void; failed: (error: unknown) => void }) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, decision }: SuggestionChoice) => api.post<{ status: SuggestionStatus } & SuggestionOverview>(`${base(ws)}/suggestions/${encodeURIComponent(id)}/${decision}`),
+        onSuccess: ({ status, suggestion, notes }, choice) => {
+            done(status, choice);
+            qc.setQueryData<SuggestionOverview>(flowKeys.suggestions(ws), { suggestion, notes });
+            void qc.invalidateQueries({ queryKey: flowKeys.all(ws), exact: true });
+            // La automatización que se abra después no muestra primero la de antes; la que está abierta se pone al día.
+            qc.removeQueries({ queryKey: flowKeys.one(ws, choice.flowId), type: 'inactive' });
+            void qc.invalidateQueries({ queryKey: flowKeys.one(ws, choice.flowId) });
+        },
+        onError: (error) => {
+            failed(error);
+            // Casi siempre es que ya no se puede: se lee otra vez para decir por qué.
+            void qc.invalidateQueries({ queryKey: flowKeys.suggestions(ws) });
+        },
+    });
 }
 
 export function useRestoreVersion(ws: string, id: string) {

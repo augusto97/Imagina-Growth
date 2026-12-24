@@ -106,49 +106,106 @@ y qué quedó). Los descartes siguen en `home_dismissals`.
 
 | Estado | Cuándo | Qué se ve |
 |---|---|---|
-| **Funcionando** | Entra gente a su ritmo y los mensajes salen | «12 personas esta semana» |
-| **Por revisar** | Sale a medias: la mitad o más de quienes entran no recibe nada, o 1 de cada 5 mensajes falla (con 20 personas o más en 30 días) | El motivo principal: «18 de 30 no dieron permiso para WhatsApp ni correo» |
-| **No está enviando** | Falla el canal, la plantilla o el otro sistema (lo de hoy), o **dejó de correr** | La causa y el botón que la arregla |
-| **Esperando** | Nadie ha cumplido todavía lo que la inicia, y es normal | «Todavía no hay cumpleaños esta semana» |
+| **Funcionando** | Entra gente a su ritmo y los mensajes salen | «12 personas en los últimos 7 días» |
+| **Por revisar** | Sale a medias: la mitad o más de quienes entran no recibe nada, 1 de cada 5 mensajes falla (con 20 o más en 30 días), o falla el canal o la plantilla de **algunos** de sus mensajes | El motivo principal: «18 de 30 personas no recibieron nada en los últimos 30 días: no dieron permiso para WhatsApp ni correo» |
+| **No está enviando** | Falla el canal, la plantilla o el otro sistema y **nada** sale, o **dejó de correr** | La causa, qué revisar y el botón que lleva al lugar exacto |
+| **Esperando** | Nadie ha cumplido todavía lo que la inicia, y es normal | «El próximo cumpleaños es el 3 de enero», «Espera el primer carrito abandonado» |
 
-Color y dibujo distintos para cada uno, y siempre con la palabra. Arriba de la lista: «6 funcionando · 1 no está enviando», y se filtra por estado. La misma franja sale dentro de la automatización.
+Color y dibujo distintos para cada uno, y siempre con la palabra. Arriba de la lista, cuántas hay de cada uno, y se filtra tocándolo (`?estado=`): primero lo que necesita atención, también en el orden de la lista. Pausadas y borradores van en gris: las dejó así
+alguien. Dentro de la automatización sale la misma franja, con la causa y su botón; con todo bien basta la palabra en la barra, para no quitarle espacio al recorrido. Si lo que no se cumple es una condición, se dice cuál («No se cumple: total del carrito desde
+$500.000»).
+
+- Las cifras son de días corridos (7 o 30), no de «esta semana»: un lunes, «esta semana» diría casi siempre cero.
+- «Por revisar» no avisa: se ve en la lista. A quien ya había comprado o cuyo pedido se cerró no había que escribirle, así que no cuenta como que no recibió.
+- La que nunca ha tenido a nadie sigue en «Esperando», pero si ya llegó lo que la inicia y nadie pasa, dice por qué («Llegaron 5 carritos abandonados desde el viernes y ninguno cumple tus condiciones»).
 
 ### 3.2 «Dejó de correr»
 
-- **Regla, con su propio ritmo:** con 14 días o más activa y 8 personas o más en los 60 días anteriores, se mira el hueco más largo que haya tenido entre una entrada y otra. Si lleva **más del doble de ese hueco** sin que entre nadie (y
-  mínimo 3 días), dejó de correr. Una de cumpleaños con huecos de diez días no alarma a los doce; una de carritos que corre a diario sí, al cuarto día.
-- **La causa, en este orden** (`FlowSilence`):
-  1. El sitio no manda datos → «Tu web no manda datos desde el martes» y «Reconectar».
-  2. Llegan datos, pero no lo que la inicia → «No ha llegado ningún carrito abandonado desde el 12 de diciembre» y qué revisar.
-  3. Llega, pero nadie cumple las condiciones → «Llegaron 34 carritos y ninguno pasa tus condiciones: total mayor a $500.000» y «Ver las condiciones».
-  4. Cumplen, pero ya habían pasado → «Esas 34 personas ya la recibieron y entra una sola vez por persona» y «Cambiarlo».
-  5. El grupo quedó vacío → «El grupo «Clientes VIP» no tiene a nadie nuevo desde…».
-  6. No se sabe → «No encontramos la causa» con «Hacer una prueba».
-- Lo revisa `igr:flows:health` una vez al día por negocio (y al abrir la lista, con 10 minutos de caché). Avisa **una vez** a quienes administran, en la campana y en «Para hoy»; cuando vuelve a correr, el punto se quita solo.
+- **Solo las que tienen un ritmo.** Las que empiezan por una fecha (un cumpleaños), por un dato del cliente o a mano nunca alarman: que nadie entre en semanas es normal. Tampoco la que lleva menos de 14 días encendida (cuenta desde la última
+  vez que se encendió, `flows.resumed_at`), ni la que en los 60 días antes de la última entrada no tuvo 8 personas en 5 días distintos: una vez al mes no es un ritmo.
+- **Regla, con su propio ritmo** (`FlowRhythm`): lleva **más del doble del hueco más largo** que haya tenido, y mínimo 3 días. Con huecos parejos basta con eso: una que corre a diario se dice al cuarto día; una de cada lunes, a las dos semanas.
+  Con huecos disparejos el doble se cumple por azar cada tanto (en una simulación, hasta 0,8 alarmas falsas por automatización y año), así que además ese silencio tiene que ser casi imposible (1 de 50.000) con los días de la semana en que suele
+  entrar gente. Con las dos reglas quedó en 0,02 o menos; a cambio, una de lunes a viernes se dice a los 8 días y una de dos por semana sin días fijos, a las tres o cuatro semanas.
+- **Lo que no es una falla no se dice:**
+  - No cuentan los festivos ni los días que el negocio cerró en su agenda.
+  - Si depende de lo que hace el equipo (marcar una cita, despachar, mover un lead) o de otro sistema, se espera al menos una semana y tampoco cuentan fin de año (24 de diciembre al 2 de enero) ni Semana Santa.
+  - Si **todo el negocio** está quieto (ni pedidos, ni formularios, ni mensajes, ni citas) y su web sí responde, también una semana: casi siempre es que cerró unos días.
+  - Si hace un año paró por las mismas fechas, es de temporada.
+  - **«Es normal»**: un botón al lado de la causa. Se quita el aviso y no se insiste hasta que vuelva a entrar alguien. Vale para todas las que dependen de lo mismo. No sale si hay algo que arreglar (la web, un grupo borrado o lo que no sabemos explicar).
+- **La causa, comprobada** (`FlowSilence`). Cuando un evento no empieza nada no queda registro, y anotarlo haría más lento el camino de cada evento. Por eso la revisión vuelve a evaluar los últimos 300 que llegaron con las mismas reglas de la entrada, y dice
+  el primer punto en el que no quedó nadie:
+  1. El grupo con el que empieza ya no existe.
+  2. La web no manda datos → «Tu web tienda.co no manda datos desde el martes» y «Revisar tu web» (o «Reconectar», si está desconectada). Solo si hoy no llegó nada de lo que la inicia y sus entradas venían de esa web: una página de aterrizaje o la API no
+     dependen de ella. Si la web lleva un día callada, la lista lo dice de una vez; el aviso espera a que se rompa el ritmo.
+  3. No ha entrado nada a todo el negocio.
+  4. Llegan datos, pero no lo que la inicia → «No ha llegado ningún carrito abandonado desde el 12 de diciembre» y qué revisar. Si hay carritos de quienes no dejaron cómo escribirles, lo dice.
+  5. Llega, pero sin saber de quién, o con más de tres días de atraso.
+  6. Llega, pero nadie cumple las condiciones → «Llegaron 34 carritos abandonados desde el viernes y ninguno cumple tus condiciones: total desde $ 500.000» y «Ver las condiciones». Si una condición usa una respuesta que no queda guardada, dice que no lo sabe.
+  7. Cumplen, pero ya habían pasado, o iban por otra que no la deja entrar → «Llegaron 34 carritos abandonados de 20 personas que ya la recibieron, y entra una sola vez por persona» y «Cambiar cada cuánto entra».
+  8. No se sabe → «No encontramos la causa» con «Hacer una prueba». Queda en el registro de la plataforma: es nuestro.
+- **Lo que pasó a todo el negocio, un solo aviso.** Las que paran por lo mismo (la web, el negocio quieto, la tienda sin pedidos) comparten la causa: el aviso dice cuántas esperan por eso, y las que se suman después no avisan otra vez. Si en una revisión hay varias
+  causas, también es un solo aviso.
+- Lo revisa `igr:flows:health` una vez al día por negocio (y al abrir la lista, si lo guardado tiene más de 10 minutos, en la cola). Avisa **una vez** a dueños y administradores, en la campana, y sale en «Para hoy». En cuanto entra alguien se vuelve a revisar y
+  el aviso se quita solo. Si no se pudieron leer los eventos, no dice nada y queda lo que ya se sabía.
 - Pausada, en borrador o esperando a Meta no entra en esto.
+- **En «Para hoy»** sale un punto por causa, no por automatización, con el mismo botón. Si puede ser normal lleva a ver qué pasó, que es donde está «Es normal». Lo que el Inicio ya dice arriba en rojo (la web, el número de WhatsApp, una plantilla rechazada) solo va en
+  el aviso de la mañana.
+- Si un paso usa un número de WhatsApp que ya no está conectado, lo dice así y lleva a ese paso; si los demás mensajes sí salen, queda «Por revisar».
 
-Guarda: `flow_health` (una fila por automatización: estado, motivo, causa, desde cuándo, revisada, avisada). `FlowHealth::of()` reemplaza a `FlowAttention::of()` en la lista y lo usa por dentro.
+Guarda: `flow_health` (una fila por automatización activa: estado, causa, cifras, desde cuándo, revisada, avisada, «Es normal»). `FlowHealth::of()` reemplaza a `FlowAttention::of()` en la lista y lo usa por dentro.
 
 ## 4. Una mejora por semana
 
-- **Una sola por negocio y por semana** (los lunes a la mañana), la que más mueve, con datos suficientes. Sale arriba de la lista de automatizaciones, en «Para hoy» y dentro de la automatización.
-- Se ve **antes y después**: «Hoy el primer mensaje sale a las 6 horas. Con 1 hora…», y el recorrido con el cambio marcado. **Aplicar** publica el cambio; **Ver y ajustar** abre el borrador; **No, gracias** no lo vuelve a proponer.
-- Reglas (`Flows\Suggestions\*`, cada una con su mínimo de datos y sin prometer resultados):
+### 4.1 Qué se ve
+
+- **Una sola por negocio y por semana** (el lunes, en la zona del negocio), la que le llega a más gente, con datos suficientes. Sale arriba de la lista de automatizaciones, en «Para hoy» y dentro de la automatización.
+- La tarjeta dice de cuál es, qué pasa hoy y qué cambiaría: «Hoy el primer mensaje sale 6 horas después de que el carrito queda abandonado. Con el cambio sale una hora después…». **Ver el cambio** abre el antes y después.
+- **Antes y después:** el recorrido con lo que cambia resaltado y una palabra que lo dice (Nuevo, Cambia, Cambia de lugar, Se quita), y «Hoy» para ver el de ahora. El mensaje nuevo se ve completo, como le llega a la persona. Si agrega un WhatsApp, cuánto cuesta
+  cada uno y cuántos habrían salido como mucho en los últimos 30 días.
+- **Aplicar** publica el cambio. **Ver y ajustar** lo deja en el borrador y abre el mensaje nuevo (en el computador). **No, gracias** no lo vuelve a proponer. Mirar no crea nada ni manda nada a Meta.
+- Mientras alguien tiene cambios sin guardar en el lienzo no se ofrece nada que los pise.
+
+### 4.2 Cuándo se propone cada una (`Flows\Suggestions\Rules\*`)
 
 | Regla | Cuándo | Qué cambia |
 |---|---|---|
-| Falta el canal que leen | Solo manda correo y 4 de cada 10 que entran tienen permiso de WhatsApp | Agrega antes el WhatsApp de esa automatización |
-| Un solo intento | Carrito, pago pendiente o cotización con un solo mensaje | Agrega el segundo, un día después |
-| Llega tarde | El primer mensaje de un carrito sale después de 4 horas | Lo pasa a 1 hora |
-| Regala el descuento | El cupón va en el primer mensaje | Lo deja solo en el último |
-| Nadie abre | Menos de 15 % abre un correo con 100 envíos o más | Prueba otro asunto con la mitad (A/B), escrito por la IA |
-| Mensaje que sobra | El último no logró nada en 100 envíos | Lo quita |
-| Responden y nadie se entera | 5 personas o más respondieron y no hay paso que avise | Agrega el aviso al equipo |
+| Escribe también por WhatsApp | Solo manda correos, entraron 20 personas o más en 30 días y por lo menos 4 de cada 10 aceptaron WhatsApp | El primer mensaje sale por WhatsApp; a quien no lo acepta le llega el correo de siempre. Nadie recibe más mensajes que hoy |
+| Insiste una vez más | Carrito, pago pendiente o cotización con un solo mensaje, y 20 personas o más que lo recibieron no lograron la meta ni compraron | Otro mensaje un día después, sin descuento, para quien no compró ni respondió. Por correo si ya manda correos (no cuesta); si no, por WhatsApp |
+| Escribe antes | El primer mensaje de un carrito sale 4 horas después o más | Sale una hora después |
+| Entérate cuando respondan | 5 personas o más respondieron su WhatsApp y pasó un día sin que nadie les contestara | Avisa al dueño por correo (o, si no hay correo, le deja el chat a alguien del equipo), y esa persona deja de recibir lo que sigue |
+| Deja el descuento para el final | El cupón va en el primer mensaje de un carrito, un pago pendiente o un producto visto | El primero recuerda sin descuento y el cupón sale en el último |
+| Prueba otro asunto | Un correo con 100 envíos o más que abre menos del 15 % | La mitad recibe otro asunto (A/B), escrito por la IA con lo que ya dice ese correo |
+| Quita el último mensaje | El último salió 100 veces o más y después nadie logró la meta, compró, hizo clic ni respondió | Termina un mensaje antes |
 
-- **No toca lo que alguien está editando:** si la automatización tiene un borrador sin publicar, la mejora espera.
-- **Después dice cómo le fue,** a los 14 o 28 días, comparando el mismo tramo: «Desde el cambio compran 12 de cada 100; antes, 8». Con pocos datos, lo dice y espera. Si empeoró, ofrece volver a como estaba.
+- **El cambio se prueba antes de proponerlo:** si el recorrido como quedaría no se puede publicar tal cual, no se propone. Conserva mensajes, textos, condiciones, grupo de control y ajustes. Con una pregunta, una hora fija u otro paso pensado por el negocio en el
+  medio, la regla se abstiene.
+- **Un pedido contraentrega o por pagar es una compra,** aunque la meta «pedido pagado» no lo cuente hasta que lo entreguen: quien lo hizo no sale en «no compraron», y un mensaje con un pedido en la semana siguiente no sobra. Si la meta es otra (que respondan, por
+  ejemplo), la tarjeta no dice que no compraron.
+- **Se abstiene** si la automatización tiene un borrador sin publicar, lleva menos de 14 días con esa versión, no está enviando, o tiene otra mejora puesta que todavía se está midiendo.
+- **No insiste:** la descartada y la que se devolvió no vuelven nunca. La que nadie contestó sigue a la vista hasta que salga otra o pasen cuatro semanas, y no vuelve antes de ese tiempo; la aplicada, antes de 90 días.
+- El descuento que se guarda, el asunto y el mensaje que sobra pesan menos que lo que puede traer ventas: entre dos con la misma gente, gana la que vende.
 
-Guarda: `flow_suggestions` (`fsg_`: regla, cifras, versión base, cambio, estado, quién la aplicó y el resultado).
+### 4.3 Al aplicarla
+
+- **Ningún canal nuevo sin verlo:** agregar un WhatsApp siempre pasa por el antes y después con su costo.
+- **Si Meta tiene que aprobar el mensaje,** se manda a revisión al aplicar y la mejora queda esperando: se publica sola cuando lo apruebe. Si lo rechaza, dice por qué; si mientras tanto alguien cambió la automatización, no se publica y lo dice.
+- **Quien ya va por la mitad** termina con la versión que tenía.
+- **Descartar la que está en el borrador** borra ese borrador (lo pregunta antes) y archiva el correo que se creó para ella, salvo que ya esté en otra automatización o en una campaña; la automatización sigue como estaba.
+
+### 4.4 Cómo le fue
+
+- **A los 14 días,** quienes entraron después contra quienes entraron en los 14 de antes, cada tramo visto al terminar y con el mismo criterio de los resultados de la automatización (`FlowAnalytics`): «Desde el cambio compran 12 de cada 100; antes, 8». Con menos de 30
+  personas en algún lado espera a los 28 días y, si tampoco alcanzan, lo dice.
+- «Funcionó» y «te conviene volver» solo con el 95 % de confianza que ya usa `FlowAnalytics`; si no, «la diferencia es pequeña y puede ser casualidad». El otro asunto se compara con el de siempre, que salió en los mismos días. El aviso de respuestas cuenta cuántas se
+  contestaron en un día, sin decir si es mejor. El del descuento dice además cuántos cupones se entregaron antes y después.
+- **Volver a como estaba** se ofrece si empeoró, siguió igual o hubo pocos datos; si mejoró, no. La prueba de asunto termina con «Dejar el asunto nuevo» o «Dejar el de siempre».
+- Si alguien publicó otra versión en el medio, no se puede saber qué hizo cada cambio: no se compara.
+- La que empeoró sale en «Para hoy» entre lo que hace perder ventas.
+
+Lo hace `igr:flows:suggest`, una vez al día por negocio y en la cola: publica las que Meta aprobó, mide, retira las que ya no vienen al caso y, los lunes, busca la siguiente (si ese día algo falla, el martes). Son reglas y cifras; la IA solo escribe el asunto, y solo si esa
+es la mejora de la semana.
+
+Guarda: `flow_suggestions` (`fsg_`: regla, cifras, versión base, cambio, estado, quién la aplicó y el resultado). `GET flows/suggestion` y `flows/suggestions/{fsg}`; `POST flows/suggestions/{fsg}/{apply|draft|dismiss|revert|keep|close}`.
 
 ## 5. Negocio listo por oficio
 
