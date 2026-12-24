@@ -995,7 +995,8 @@
                 "landing": "Página de captura",
                 "meta_lead_ads": "Formulario de Facebook o Instagram",
                 "google_lead_form": "Formulario de Google Ads",
-                "linkedin_lead_form": "Formulario de LinkedIn"
+                "linkedin_lead_form": "Formulario de LinkedIn",
+                "import": "Traído de otro programa"
             },
             "kpi": {
                 "won": "Valor ganado",

@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Services\Leads\Support;
+
+use Illuminate\Contracts\Database\Query\Builder;
+
+/**
+ * Qué cuenta de los leads que vinieron en un archivo de otro programa (0.92.0, «Traer mi embudo»). La única regla, y vale para toda
+ * cifra que lea leads por fecha:
+ *
+ * - **Lo que ya había pasado antes de llegar es historia:** no es un lead nuevo de aquí, ni una venta de aquí, ni una pérdida de aquí,
+ *   aunque su fecha caiga en el mes que se mira.
+ * - **Lo que pasa desde que llegó cuenta como en cualquiera:** si estaba abierto y se gana aquí, es una venta de aquí.
+ *
+ * La importación guarda toda fecha del archivo antes de `imported_at`, así basta comparar. Una consulta nueva que sume leads por fecha
+ * usa esto o explica por qué no en `tests/Feature/Leads/Import/PastSalesInventoryTest.php`.
+ */
+final class BroughtLeads
+{
+    /** Se ganó aquí (SQL sobre la tabla `leads`). */
+    public const WON_HERE = '(leads.imported_at IS NULL OR leads.won_at >= leads.imported_at)';
+
+    /** Se perdió aquí (SQL sobre la tabla `leads`). */
+    public const LOST_HERE = '(leads.imported_at IS NULL OR leads.lost_at >= leads.imported_at)';
+
+    /** Nació aquí (SQL sobre la tabla `leads`). */
+    public const NEW_HERE = '(leads.imported_at IS NULL)';
+
+    /**
+     * Los que entraron aquí: ni uno de los que vinieron en un archivo es un lead nuevo del periodo.
+     *
+     * @template T of Builder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function newHere(Builder $query, string $table = 'leads'): Builder
+    {
+        $query->whereNull($table.'.imported_at');
+
+        return $query;
+    }
+
+    /**
+     * Las personas que llegaron por aquí (tabla `contacts`): las que creó un archivo de otro programa no son personas nuevas de la semana.
+     *
+     * @template T of Builder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function peopleNewHere(Builder $query, string $table = 'contacts'): Builder
+    {
+        $query->whereNotExists(fn (Builder $q) => $q->from('lead_import_rows as brought')->selectRaw('1')->whereColumn('brought.workspace_id', $table.'.workspace_id')
+            ->whereColumn('brought.contact_id', $table.'.id')->where('brought.new_contact', true));
+
+        return $query;
+    }
+
+    /**
+     * Los que se ganaron aquí.
+     *
+     * @template T of Builder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function wonHere(Builder $query, string $table = 'leads'): Builder
+    {
+        return self::since($query, $table, 'won_at');
+    }
+
+    /**
+     * Los que se perdieron aquí.
+     *
+     * @template T of Builder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function lostHere(Builder $query, string $table = 'leads'): Builder
+    {
+        return self::since($query, $table, 'lost_at');
+    }
+
+    /**
+     * @template T of Builder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    private static function since(Builder $query, string $table, string $column): Builder
+    {
+        $query->where(fn (Builder $q) => $q->whereNull($table.'.imported_at')->orWhereColumn($table.'.'.$column, '>=', $table.'.imported_at'));
+
+        return $query;
+    }
+}

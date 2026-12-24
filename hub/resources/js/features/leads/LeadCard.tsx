@@ -5,6 +5,7 @@ import {
     CalendarClock,
     Camera,
     FileText,
+    FolderInput,
     Globe,
     Hourglass,
     Megaphone,
@@ -47,6 +48,7 @@ export const ORIGIN_ICONS: Record<Origin, LucideIcon> = {
     meta_lead_ads: Megaphone,
     google_lead_form: Search,
     linkedin_lead_form: BriefcaseBusiness,
+    import: FolderInput,
 };
 
 /** Los botones de la tarjeta: discretos, y de 40 px donde se toca con el dedo. */

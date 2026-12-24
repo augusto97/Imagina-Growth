@@ -16,6 +16,7 @@ use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\LeadTeam;
@@ -312,7 +313,8 @@ final class LeadController
     }
 
     /**
-     * Los ganados y perdidos de un periodo; los abiertos siguen saliendo todos.
+     * Los ganados y perdidos de un periodo; los abiertos siguen saliendo todos. Los que se cerraron en otro programa antes de llegar
+     * (0.92.0) no son de este periodo: se ven con «todos» y el tablero dice cuántos quedaron por fuera.
      *
      * @param  Builder<Lead>  $query
      * @return Builder<Lead>
@@ -324,7 +326,8 @@ final class LeadController
         }
         $since = now()->subDays((int) $period);
 
-        return $query->where(fn (Builder $q) => $q->where(fn (Builder $o) => $o->whereNull('won_at')->whereNull('lost_at'))->orWhere('won_at', '>=', $since)->orWhere('lost_at', '>=', $since));
+        return $query->where(fn (Builder $q) => $q->where(fn (Builder $o) => $o->whereNull('won_at')->whereNull('lost_at'))
+            ->orWhere(fn (Builder $w) => BroughtLeads::wonHere($w->where('won_at', '>=', $since)))->orWhere(fn (Builder $l) => BroughtLeads::lostHere($l->where('lost_at', '>=', $since))));
     }
 
     /**
