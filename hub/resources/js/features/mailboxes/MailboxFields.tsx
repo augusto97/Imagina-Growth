@@ -83,7 +83,7 @@ export function MailboxFields({
                 ) : place.ready ? (
                     <div className="igr:space-y-3">
                         {place.receives === false ? <Callout tone="warning">{t('emailIn.where.noMail', { domain })}</Callout> : null}
-                        <Field label={t('emailIn.field.where')} hint={place.provider === null ? t('emailIn.where.unknown') : place.found && draft.provider === null ? t('emailIn.where.found') : undefined}>
+                        <Field label={t('emailIn.field.where')} hint={place.provider === null ? (place.receives === false ? undefined : t('emailIn.where.unknown')) : place.found && draft.provider === null ? t('emailIn.where.found') : undefined}>
                             {(field) => <ProviderSelect {...field} value={place.provider} onChange={(provider) => onChange({ provider })} />}
                         </Field>
                     </div>

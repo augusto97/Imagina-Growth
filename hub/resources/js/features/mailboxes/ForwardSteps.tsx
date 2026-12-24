@@ -29,7 +29,13 @@ export function ForwardSteps({ box, confirm, part, onPart, again }: { box: Mailb
     return (
         <div className="igr:space-y-4">
             {again ? <Callout tone="brand">{t('emailIn.wizard.forward.again')}</Callout> : null}
-            <CopyField label={t('emailIn.wizard.forward.address')} value={box.address} hint={t('emailIn.wizard.forward.addressHint', { email })} />
+            <div>
+                <CopyField label={t('emailIn.wizard.forward.address')} value={box.address} hint={t('emailIn.wizard.forward.addressHint', { email })} />
+                {/* Lo que hay que hacer ya va arriba: llega mientras la persona está en la pantalla de Gmail. */}
+                <div aria-live="polite" className={confirm !== null ? 'igr:mt-4' : undefined}>
+                    {confirm !== null ? <GmailConfirmBox box={box} confirm={confirm} /> : null}
+                </div>
+            </div>
             {hasAdmin(provider) ? <AskAdmin provider={provider} email={email} address={box.address} /> : null}
             <section className="igr:space-y-3" aria-labelledby="correo-pasos">
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-x-3 igr:gap-y-2">
@@ -57,10 +63,8 @@ export function ForwardSteps({ box, confirm, part, onPart, again }: { box: Mailb
                     ))}
                 </ol>
                 {google && part === 'some' ? <CopyField label={t('emailIn.filter.label')} value={gmailFilter(email)} hint={t('emailIn.filter.hint', { email })} mono /> : null}
-                {confirm !== null ? (
-                    <GmailConfirmBox box={box} confirm={confirm} />
-                ) : google ? (
-                    <p className="igr:flex igr:items-start igr:gap-2 igr:text-support igr:text-muted-foreground" role="status">
+                {google && confirm === null ? (
+                    <p className="igr:flex igr:items-start igr:gap-2 igr:text-support igr:text-muted-foreground">
                         <LoaderCircle className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:animate-spin" aria-hidden />
                         {t('emailIn.gmail.waiting')}
                     </p>

@@ -160,13 +160,13 @@
                 "all": [
                     "En Gmail abre Configuración → «Ver todos los ajustes» → «Reenvío y correo POP/IMAP».",
                     "Toca «Añadir una dirección de reenvío», pega la de arriba y sigue: «Siguiente», «Continuar» y «Aceptar».",
-                    "Gmail manda una confirmación a esa dirección. Sale aquí abajo: confírmala.",
+                    "Gmail manda una confirmación a esa dirección. Sale en esta pantalla: confírmala.",
                     "En Gmail elige «Reenviar una copia del correo entrante a…» con «conservar la copia de Gmail en Recibidos» y toca «Guardar cambios»."
                 ],
                 "some": [
                     "En Gmail abre Configuración → «Ver todos los ajustes» → «Reenvío y correo POP/IMAP».",
                     "Toca «Añadir una dirección de reenvío», pega la de arriba y sigue: «Siguiente», «Continuar» y «Aceptar».",
-                    "Gmail manda una confirmación a esa dirección. Sale aquí abajo: confírmala.",
+                    "Gmail manda una confirmación a esa dirección. Sale en esta pantalla: confírmala.",
                     "En Gmail crea un filtro con este texto y elige «Reenviarlo a» con la dirección de arriba."
                 ]
             },
@@ -225,7 +225,7 @@
             "show": "Ver el mensaje"
         },
         "gmail": {
-            "waiting": "Cuando agregues la dirección en Gmail, aquí sale el botón para confirmarla.",
+            "waiting": "Cuando agregues la dirección en Gmail, aquí arriba sale el botón para confirmarla.",
             "title": "Gmail pide confirmar",
             "body": "Lo pidió {{from}}. Toca el botón y confirma en la página de Google.",
             "bodyUnknown": "Toca el botón y confirma en la página de Google.",

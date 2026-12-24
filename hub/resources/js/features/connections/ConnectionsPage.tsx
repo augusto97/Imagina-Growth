@@ -118,6 +118,7 @@ export function ConnectionsPage() {
     const connectSheets = useConnectSheets(workspace.id);
     // Los correos que entran a la bandeja (0.96.0).
     const mailboxes = useMailboxes(workspace.id);
+    const receives = mailboxes.data !== undefined && (mailboxes.data.ready || mailboxes.data.data.length > 0);
     const wanted = cardFromParam(params.get('tarjeta'));
     const card = wanted === 'sheets' && !canManage ? null : wanted;
     const [chosen, setChosen] = useState<Connection | null>(null);
@@ -298,7 +299,7 @@ export function ConnectionsPage() {
                         <Card className="igr:overflow-hidden igr:p-0">
                             <ul className="igr:divide-y igr:divide-border/70">
                                 {group.cards.map((key) => (
-                                    <ConnectionRow key={key} cardKey={key} status={statuses[key]} services={services} onOpen={() => setCard(key)} />
+                                    <ConnectionRow key={key} cardKey={key} status={statuses[key]} services={services} both={key === 'email' && receives} onOpen={() => setCard(key)} />
                                 ))}
                             </ul>
                         </Card>
@@ -317,7 +318,7 @@ export function ConnectionsPage() {
                                         {statuses[card] ? <StatusLine status={statuses[card]} /> : null}
                                     </div>
                                 </div>
-                                <SheetDescription className="igr:mt-2">{t(`connections.hub.cards.${card}.allows`)}</SheetDescription>
+                                <SheetDescription className="igr:mt-2">{t(card === 'email' && receives ? 'connections.hub.cards.email.allowsBoth' : `connections.hub.cards.${card}.allows`)}</SheetDescription>
                             </SheetHeader>
                             <SheetBody>
                                 <GuideHelpContext.Provider value={guide.help}>
@@ -541,12 +542,12 @@ function EssentialsCard({
  * dato que la identifica (el número, el dominio) y el botón con la acción exacta. Cuáles son esenciales ya lo dice la tarjeta de
  * arriba. En el celular, el estado y el botón bajan.
  */
-function ConnectionRow({ cardKey, status, services, onOpen }: { cardKey: CardKey; status: CardStatus | undefined; services: boolean; onOpen: () => void }) {
+function ConnectionRow({ cardKey, status, services, both, onOpen }: { cardKey: CardKey; status: CardStatus | undefined; services: boolean; both: boolean; onOpen: () => void }) {
     const { t } = useTranslation();
     const action = !status ? 'manage' : status.tone === 'off' ? 'connect' : status.tone === 'attention' ? 'fix' : 'manage';
     const label = t(`connections.hub.actions.${action === 'connect' && cardKey === 'capture' ? 'capture' : action}`);
     const name = t(`connections.hub.cards.${cardKey}.name`);
-    const purpose = t(`connections.hub.cards.${cardKey}.row`);
+    const purpose = t(both ? 'connections.hub.cards.email.rowBoth' : `connections.hub.cards.${cardKey}.row`);
     return (
         <li
             className={cn(

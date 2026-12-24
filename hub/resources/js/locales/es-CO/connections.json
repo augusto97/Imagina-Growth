@@ -414,6 +414,8 @@
                     "name": "Correo",
                     "row": "Tus correos salen desde tu dominio y no llegan a spam.",
                     "allows": "Tus correos salen desde tu dominio (hola@tunegocio.com) y llegan a la bandeja de entrada, no a spam.",
+                    "rowBoth": "Envía desde tu dominio y contesta en la bandeja lo que te escriben al correo.",
+                    "allowsBoth": "Envía desde tu dominio (hola@tunegocio.com) y contesta en la bandeja lo que tus clientes te escriben al correo.",
                     "bullets": [
                         "Con tu dominio verificado (DKIM, SPF y DMARC) tus correos llegan a la bandeja de entrada.",
                         "Rebotes, quejas y bajas se respetan solos en todos tus envíos.",
