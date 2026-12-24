@@ -102,7 +102,7 @@ export function ReviewStep({ job, onBack, onFix }: { job: LeadImport; onBack: ()
                 <div className="igr:min-w-0 igr:space-y-4">
                     <Card className="igr:overflow-hidden">
                         <CardHeading title={count > 0 ? t('leadsImport.review.title') : t('leadsImport.review.nothing')} description={count > 0 ? undefined : t('leadsImport.review.nothingHelp')} />
-                        <ImportFigures totals={preview.totals} />
+                        <ImportFigures totals={preview.totals} label={t('leadsImport.review.figures')} />
                         {count > 0 ? preview.pipelines.map((pipeline) => <BoardPreview key={pipeline.id ?? pipeline.name} pipeline={pipeline} currency={preview.currency} />) : null}
                         <Remarks preview={preview} newStages={count > 0 && newStages} />
                     </Card>
@@ -150,12 +150,12 @@ function Remarks({ preview, newStages }: { preview: ImportPreview; newStages: bo
 }
 
 /** Abiertas, ganadas y perdidas, y de cuántas personas: las mismas cifras antes y después de traer. */
-export function ImportFigures({ totals }: { totals: ImportTotals }) {
+export function ImportFigures({ totals, label }: { totals: ImportTotals; label: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const n = (value: number) => formatNumber(value, workspace.locale);
     return (
-        <FigureStrip bleed label={t('leadsImport.review.figures')}>
+        <FigureStrip bleed label={label}>
             <FigureItem label={t('leadsImport.figures.open')} value={n(totals.open)} />
             <FigureItem label={t('leadsImport.figures.won')} value={n(totals.won)} />
             <FigureItem label={t('leadsImport.figures.lost')} value={n(totals.lost)} />

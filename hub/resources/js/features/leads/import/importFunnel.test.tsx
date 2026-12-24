@@ -545,6 +545,8 @@ describe('cómo quedó', () => {
         const server = serve({ ...brought, status: 'failed', can_resume: true });
         mount('/w/ws_1/leads/importar/lim_1');
         expect(await screen.findByText('Se detuvo antes de terminar')).toBeTruthy();
+        expect(screen.getByRole('heading', { name: 'Lo que entró' })).toBeVisible();
+        expect(screen.queryByText('Lo que va a entrar')).toBeNull();
         await userEvent.click(screen.getByRole('button', { name: 'Seguir' }));
         await waitFor(() => expect(server.post).toHaveBeenCalledWith('/api/w/ws_1/leads/imports/lim_1/start'));
     });

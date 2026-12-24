@@ -323,6 +323,7 @@
             "runningHelp": "Puedes cerrar esta página: sigue solo.",
             "progress": "{{done}} de {{total}} filas",
             "completed": "Tu embudo ya está aquí",
+            "figures": "Lo que entró",
             "nothing": "No entró ninguna venta nueva",
             "closedWhere": "Las ganadas y las perdidas están en la lista y en el perfil de cada persona.",
             "see": "Ver mi embudo",

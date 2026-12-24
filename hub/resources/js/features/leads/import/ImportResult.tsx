@@ -95,8 +95,8 @@ export function ImportResult({ job }: { job: LeadImport }) {
             {job.status !== 'undone' ? (
                 <>
                     <Card className="igr:overflow-hidden">
-                        <CardHeading title={job.status === 'failed' ? t('leadsImport.review.figures') : t(entered > 0 ? 'leadsImport.result.completed' : 'leadsImport.result.nothing')} description={job.totals.won + job.totals.lost > 0 ? t('leadsImport.result.closedWhere') : undefined} />
-                        <ImportFigures totals={job.totals} />
+                        <CardHeading title={job.status === 'failed' ? t('leadsImport.result.figures') : t(entered > 0 ? 'leadsImport.result.completed' : 'leadsImport.result.nothing')} description={job.totals.won + job.totals.lost > 0 ? t('leadsImport.result.closedWhere') : undefined} />
+                        <ImportFigures totals={job.totals} label={t('leadsImport.result.figures')} />
                         {job.status === 'completed' ? (
                             <Actions note={job.undo_until !== null ? t('leadsImport.result.undoUntil', { date: formatDate(job.undo_until, workspace.locale, workspace.timezone) }) : null}>
                                 {job.undo_until !== null ? undoButton(t('leadsImport.undo.open')) : null}
