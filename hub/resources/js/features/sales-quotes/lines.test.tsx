@@ -13,6 +13,12 @@ import type { FoundItem } from './types';
 /* Los renglones de una cotización (0.92.0): con el teclado, pegando de una hoja de cálculo y con el dedo. */
 
 let form: QuoteForm;
+/** Los renglones que se volvieron a pintar. */
+let painted: string[] = [];
+vi.mock('./lineParts', async (original) => {
+    const real = await original<typeof import('./lineParts')>();
+    return { ...real, useLineFields: (props: Parameters<typeof real.useLineFields>[0]) => { painted.push(props.line.key); return real.useLineFields(props); } };
+});
 
 function Editor({ start, currency = 'COP', point = null }: { start: QuoteForm; currency?: string; point?: { key: string; col: string } | null }) {
     const [now, edit] = useReducer(formReducer, formReducer(start, { type: 'set', patch: {} }));
@@ -32,6 +38,23 @@ afterEach(() => {
     useToasts.setState({ toasts: [] });
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+});
+
+describe('con cincuenta renglones', () => {
+    const fifty = () => of(Array.from({ length: 50 }, (_, i) => ({ key: `r${i + 1}`, name: `Renglón ${i + 1}`, price: '1000' })));
+
+    it.each([['en el computador', false], ['en el celular', true]])('escribir en uno no vuelve a pintar los demás, %s', async (_, phone) => {
+        if (phone) onPhone();
+        hub();
+        const user = userEvent.setup();
+        show(<Editor start={fifty()} />);
+        if (phone) await user.click(within(rows()[1] as HTMLElement).getByRole('button', { name: /Renglón 2/ }));
+        await user.click(await screen.findByLabelText(phone ? 'Precio' : 'Precio, renglón 2'));
+        painted = [];
+        await user.keyboard('57');
+        expect(form.lines[1]?.price).toBe('57');
+        expect(new Set(painted)).toEqual(new Set(['r2']));
+    });
 });
 
 describe('con el teclado', () => {

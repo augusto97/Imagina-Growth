@@ -1,4 +1,4 @@
-import { type PointerEvent, useCallback, useRef } from 'react';
+import { type PointerEvent, useCallback, useMemo, useRef } from 'react';
 
 /*
  * Ordenar arrastrando, con el mouse o con el dedo (0.92.0). La fila que se lleva sigue al puntero y las demás le abren campo; al llegar al
@@ -99,5 +99,7 @@ export function useRowDrag(onMove: (key: string, to: number) => void) {
         [onMove],
     );
 
-    return { list, handle: { onPointerDown } };
+    // Siempre la misma: si cambiara, escribir en un renglón volvería a pintarlos todos.
+    const handle = useMemo(() => ({ onPointerDown }), [onPointerDown]);
+    return { list, handle };
 }
