@@ -14,9 +14,10 @@ export const RESULT_DAYS = [7, 30, 90, 0] as const;
 /**
  * Resultados del flujo en una franja (0.61.0): el periodo como control segmentado y las cifras en línea, sin cajas
  * (entraron, en curso, convirtieron, ingresos, respuestas, costo) y el incremento frente al control a la derecha. Si
- * nadie entró en el periodo, una sola frase en lugar de una fila de ceros.
+ * nadie entró en el periodo, una sola frase en lugar de una fila de ceros. Con `quiet` (0.93.0, `quietResults`), solo a
+ * cuántos les tocó: no le escribe a nadie.
  */
-export function ResultsBar({ data, days, onDays, loading }: { data: FlowAnalytics | undefined; days: number; onDays: (d: number) => void; loading: boolean }) {
+export function ResultsBar({ data, days, onDays, loading, quiet = false }: { data: FlowAnalytics | undefined; days: number; onDays: (d: number) => void; loading: boolean; quiet?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const s = data?.summary;
@@ -55,69 +56,75 @@ export function ResultsBar({ data, days, onDays, loading }: { data: FlowAnalytic
                                 </div>
                             </Tooltip>
                         ) : null}
-                        {/* También los días de la atribución después de terminar (0.76.0). */}
-                        <Tooltip content={t('flows.analytics.convertedHelp', { days: s?.window_days ?? 5 })}>
-                            <div>
-                                <Kpi label={t('flows.analytics.converted')} value={s ? formatNumber(s.converted, workspace.locale) : '—'} sub={s ? `${t('flows.analytics.rate')}: ${pct(s.conversion_rate)}` : undefined} />
-                            </div>
-                        </Tooltip>
-                        <Kpi label={t('flows.analytics.goalRevenue')} value={s ? formatMoney(s.goal_revenue, workspace.currency, workspace.locale) : '—'} />
-                        <Kpi label={t('flows.analytics.attributedRevenue')} value={s ? formatMoney(s.attributed_revenue, workspace.currency, workspace.locale) : '—'} />
-                        {/* Quiénes respondieron en su chat y lo que se vendió después ahí (M6). */}
-                        <Tooltip content={t('flows.money.repliedHelp', { days: s?.window_days ?? 5 })}>
-                            <div>
-                                <Kpi
-                                    label={t('flows.money.tile')}
-                                    value={s ? formatNumber(s.replied ?? 0, workspace.locale) : '—'}
-                                    sub={
-                                        s?.chat_sales && s.chat_sales.orders > 0
-                                            ? `${t('flows.money.chatSales', { count: s.chat_sales.orders, n: formatNumber(s.chat_sales.orders, workspace.locale) })} · ${formatMoney(s.chat_sales.revenue, workspace.currency, workspace.locale)}`
-                                            : undefined
-                                    }
-                                />
-                            </div>
-                        </Tooltip>
-                        <Tooltip content={data ? <CostNote meta={data.cost_meta} locale={workspace.locale} className="igr:text-caption" /> : t('analytics.cost.costHelp')}>
-                            <div>
-                                <Kpi
-                                    label={t('analytics.cost.cost')}
-                                    value={s ? formatCost(s, costCurrency, workspace.locale) : '—'}
-                                    sub={s ? `${t('analytics.cost.roi')}: ${formatRoi(s.roi, workspace.locale)} · ${t('analytics.cost.perSale')}: ${formatCostPerSale(s, costCurrency, workspace.locale)}` : undefined}
-                                />
-                            </div>
-                        </Tooltip>
+                        {quiet ? null : (
+                            <>
+                                {/* También los días de la atribución después de terminar (0.76.0). */}
+                                <Tooltip content={t('flows.analytics.convertedHelp', { days: s?.window_days ?? 5 })}>
+                                    <div>
+                                        <Kpi label={t('flows.analytics.converted')} value={s ? formatNumber(s.converted, workspace.locale) : '—'} sub={s ? `${t('flows.analytics.rate')}: ${pct(s.conversion_rate)}` : undefined} />
+                                    </div>
+                                </Tooltip>
+                                <Kpi label={t('flows.analytics.goalRevenue')} value={s ? formatMoney(s.goal_revenue, workspace.currency, workspace.locale) : '—'} />
+                                <Kpi label={t('flows.analytics.attributedRevenue')} value={s ? formatMoney(s.attributed_revenue, workspace.currency, workspace.locale) : '—'} />
+                                {/* Quiénes respondieron en su chat y lo que se vendió después ahí (M6). */}
+                                <Tooltip content={t('flows.money.repliedHelp', { days: s?.window_days ?? 5 })}>
+                                    <div>
+                                        <Kpi
+                                            label={t('flows.money.tile')}
+                                            value={s ? formatNumber(s.replied ?? 0, workspace.locale) : '—'}
+                                            sub={
+                                                s?.chat_sales && s.chat_sales.orders > 0
+                                                    ? `${t('flows.money.chatSales', { count: s.chat_sales.orders, n: formatNumber(s.chat_sales.orders, workspace.locale) })} · ${formatMoney(s.chat_sales.revenue, workspace.currency, workspace.locale)}`
+                                                    : undefined
+                                            }
+                                        />
+                                    </div>
+                                </Tooltip>
+                                <Tooltip content={data ? <CostNote meta={data.cost_meta} locale={workspace.locale} className="igr:text-caption" /> : t('analytics.cost.costHelp')}>
+                                    <div>
+                                        <Kpi
+                                            label={t('analytics.cost.cost')}
+                                            value={s ? formatCost(s, costCurrency, workspace.locale) : '—'}
+                                            sub={s ? `${t('analytics.cost.roi')}: ${formatRoi(s.roi, workspace.locale)} · ${t('analytics.cost.perSale')}: ${formatCostPerSale(s, costCurrency, workspace.locale)}` : undefined}
+                                        />
+                                    </div>
+                                </Tooltip>
+                            </>
+                        )}
                     </dl>
                     {/* El incremento frente al grupo de control: la cifra en la franja y la explicación al pasar el mouse. */}
-                    <Tooltip
-                        content={
-                            u?.available
-                                ? t('flows.analytics.upliftValue', { diff: points(u.difference), low: points(u.ci_low), high: points(u.ci_high) })
-                                : u?.reason === 'small_sample'
-                                  ? t('flows.analytics.smallSample', { treatment: u.treatment_n ?? 0, holdout: u.holdout_n ?? 0 })
-                                  : t('flows.analytics.noHoldout')
-                        }
-                    >
-                        <div className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-1.5">
-                            <FlaskConical className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                            <dl>
-                                <Kpi
-                                    label={t('flows.analytics.uplift')}
-                                    value={
-                                        u?.available ? (
-                                            <span className="igr:inline-flex igr:items-center igr:gap-1.5">
-                                                {t('flows.analytics.upliftPoints', { diff: points(u.difference) })}
-                                                {u.significant ? <CircleCheck className="igr:size-3.5 igr:text-success-icon" aria-label={t('flows.analytics.significant')} /> : <CircleDashed className="igr:size-3.5 igr:text-muted-foreground" aria-label={t('flows.analytics.notSignificant')} />}
-                                            </span>
-                                        ) : (
-                                            <span className="igr:text-support igr:font-medium igr:text-muted-foreground">
-                                                {u?.reason === 'small_sample' ? t('flows.analytics.smallSampleShort') : t('flows.analytics.noHoldoutShort')}
-                                            </span>
-                                        )
-                                    }
-                                />
-                            </dl>
-                        </div>
-                    </Tooltip>
+                    {quiet ? null : (
+                        <Tooltip
+                            content={
+                                u?.available
+                                    ? t('flows.analytics.upliftValue', { diff: points(u.difference), low: points(u.ci_low), high: points(u.ci_high) })
+                                    : u?.reason === 'small_sample'
+                                      ? t('flows.analytics.smallSample', { treatment: u.treatment_n ?? 0, holdout: u.holdout_n ?? 0 })
+                                      : t('flows.analytics.noHoldout')
+                            }
+                        >
+                            <div className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-1.5">
+                                <FlaskConical className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                                <dl>
+                                    <Kpi
+                                        label={t('flows.analytics.uplift')}
+                                        value={
+                                            u?.available ? (
+                                                <span className="igr:inline-flex igr:items-center igr:gap-1.5">
+                                                    {t('flows.analytics.upliftPoints', { diff: points(u.difference) })}
+                                                    {u.significant ? <CircleCheck className="igr:size-3.5 igr:text-success-icon" aria-label={t('flows.analytics.significant')} /> : <CircleDashed className="igr:size-3.5 igr:text-muted-foreground" aria-label={t('flows.analytics.notSignificant')} />}
+                                                </span>
+                                            ) : (
+                                                <span className="igr:text-support igr:font-medium igr:text-muted-foreground">
+                                                    {u?.reason === 'small_sample' ? t('flows.analytics.smallSampleShort') : t('flows.analytics.noHoldoutShort')}
+                                                </span>
+                                            )
+                                        }
+                                    />
+                                </dl>
+                            </div>
+                        </Tooltip>
+                    )}
                 </>
             )}
         </div>

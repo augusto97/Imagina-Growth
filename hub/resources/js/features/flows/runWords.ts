@@ -1,8 +1,9 @@
 import type { TFunction } from 'i18next';
 import { dateTimeFormat } from '@/lib/intlCache';
 import { formatNumber, parseApiDate } from '@/lib/format';
+import { SENDS } from './moments';
 import { reasonText } from './testReasons';
-import type { FlowOptions, FlowRunRow, FlowSummary } from './types';
+import type { FlowAnalytics, FlowDetail, FlowOptions, FlowRunRow, FlowSummary } from './types';
 
 /*
  * Lo que se lee de «Cuando algo no pasa» después de prenderla (0.93.0, docs/diseno/reglas-y-ritmo.md §2): cuántas veces actuó, cuántas ya no
@@ -51,3 +52,16 @@ export function timesText(t: TFunction, flow: Pick<FlowSummary, 'trigger' | 'sta
 /** Este mes solo pasó, etiquetó o cerró chats: sus cifras no son de mensajes ni de ventas, son las personas a las que les tocó. */
 export const actsQuietly = (flow: Pick<FlowSummary, 'trigger' | 'month'>): boolean =>
     flow.trigger.type === 'watch' && (flow.month?.entered ?? 0) > 0 && flow.month?.messages === 0 && flow.month.conversions === 0 && (flow.month.received ?? 0) === 0;
+
+/** No le escribe a nadie ni tiene un objetivo: no hay qué medir con un grupo de control. */
+export const worksInside = (flow: Pick<FlowSummary, 'trigger' | 'goal' | 'channels'>): boolean => flow.trigger.type === 'watch' && flow.goal === null && (flow.channels ?? []).length === 0;
+
+/**
+ * Sus resultados: la que no le escribe a nadie ni tiene un objetivo no vende, no recibe respuestas, no cuesta ni se compara con un grupo de
+ * control. En lugar de ceros, cuántas veces le tocó a alguien. Si antes sí escribía y algo logró, se ve.
+ */
+export const quietResults = (flow: Pick<FlowDetail, 'trigger' | 'goal' | 'graph'>, s: FlowAnalytics['summary'] | undefined): boolean =>
+    flow.trigger.type === 'watch' &&
+    flow.goal === null &&
+    !flow.graph.nodes.some((n) => n.type in SENDS) &&
+    (s === undefined || (s.converted === 0 && !s.replied && Number(s.attributed_revenue) === 0));

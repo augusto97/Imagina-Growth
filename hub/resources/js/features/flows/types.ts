@@ -147,7 +147,7 @@ export interface FlowSummary {
     /** La estrategia que la usa (si viene de la biblioteca). */
     strategy?: string | null;
     /** Solo en la lista (0.61.0): los canales de sus envíos y cuántos pasos tiene (sin el disparador). */
-    channels?: ('whatsapp' | 'email' | 'sms' | 'push')[];
+    channels?: ('whatsapp' | 'email' | 'sms' | 'push' | 'chat')[];
     /** Los canales que le faltan por conectar a una sin activar (0.84.0), en el detalle. */
     missing_channels?: ('whatsapp' | 'email' | 'sms' | 'messenger' | 'instagram')[];
     /** Cómo está la activa (0.89.0): funcionando, por revisar, sin enviar o esperando, con la causa y dónde se arregla; null si no está activa. */

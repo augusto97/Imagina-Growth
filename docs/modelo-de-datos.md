@@ -1363,7 +1363,7 @@ A los 7 días de terminar o deshacerse (`LeadImport::DAYS`, `igr:retention:purge
 - `2027_11_24_930106`: `orders.needs_shipping`, si el pedido se le lleva al cliente (lo escribe `OrderProjector` con el método de envío; vacío si no se sabe, y entonces no espera nada), con el índice `orders_to_ship`. De los que ya estaban, solo los de los últimos 130 días que pagaron envío.
 - `2027_11_24_930107`: `store_subscriptions` (prefijo `ssu`): las suscripciones de la tienda como están hoy, una fila por sitio y número (`external_id`): `contact_id`, `status`, `next_payment_at`, `dated_at` (desde cuándo se sabe esa fecha), `total`, `currency`, `billing_period`, `as_of` (la fecha del último evento
   aplicado: uno más viejo no la pisa) y `reminded_at` (el último recordatorio de ese cobro). La escribe `SubscriptionProjector` con los `subscription.*`; las de antes las llena `igr:subscriptions:fill` desde ClickHouse. Entra en la unión, la exportación y el borrado de una persona.
-- Lo que una automatización le hace a un chat queda en `conversation_events` con el actor `flow` y cuál fue en `data.flow` (`fl_…`, `Inbox\Support\ChatActor`). El tipo `rule_move` (`{flow}` o `{via: late}`) no se muestra: es cada vez que una regla lo pasó de unas manos a otras, para
+- Lo que una automatización le hace a un chat queda en `conversation_events` con el actor `flow` y cuál fue en `data.flow` (`fl_…`, `Inbox\Support\ChatActor`). El tipo `rule_move` (`{flow}`, `{via: late}` o `{via: says}`) no se muestra: es cada vez que una regla lo pasó de unas manos a otras, para
   contar las tres del día (`RuleMoves`).
 
 ### «Si el cliente dice…», muchos por lo mismo y avisos del momento (0.93.0)
