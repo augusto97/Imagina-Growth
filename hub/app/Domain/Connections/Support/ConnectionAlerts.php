@@ -20,6 +20,10 @@ use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Sheets\Exports\ExportNames;
+use App\Domain\Sheets\Exports\ExportProblems;
+use App\Domain\Sheets\Exports\ExportScope;
+use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
@@ -97,6 +101,9 @@ class ConnectionAlerts
     public const OTHER_ASSISTANT = 'other_assistant';
 
     public const OTHER_ASSISTANT_OK = 'other_assistant_ok';
+
+    /** Una hoja de Google dejó de guardarse (0.90.0). */
+    public const SHEET = 'sheet';
 
     /** Días que una cuenta de canal desconectada por Meta sigue en el aviso si nadie la reconecta. */
     public const CHANNEL_NOTICE_DAYS = 30;
@@ -295,6 +302,22 @@ class ConnectionAlerts
         return $working ? Cache::forget(self::heldKey($source)) : Cache::has(self::heldKey($source));
     }
 
+    /** Una hoja donde se guarda algo se detuvo y hace falta que alguien la arregle (0.90.0): `ExportAlerts` decide cuándo. A la agencia no se le cuenta: es la hoja del negocio. */
+    public function sheet(SheetLink $link): void
+    {
+        $workspace = Workspace::query()->find($link->workspace_id);
+        if ($workspace !== null) {
+            $this->send($workspace, self::SHEET, SheetsConnection::LABEL, ExportNames::of(ExportScope::of($link, $workspace)), null, ExportProblems::of($link)['text'] ?? null,
+                self::sheetPath($link), $link->publicId().':'.now()->getTimestamp(), agency: false);
+        }
+    }
+
+    /** La tarjeta de Google Sheets en Conexiones, abierta en esa hoja. */
+    private static function sheetPath(SheetLink $link): string
+    {
+        return 'conexiones?tarjeta=sheets&hoja='.$link->publicId();
+    }
+
     private static function heldKey(LeadAdSource $source): string
     {
         return RedisKey::for($source->workspace_id, 'lead_source_alert_held:'.$source->id);
@@ -331,7 +354,7 @@ class ConnectionAlerts
      */
     public function problems(): array
     {
-        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::PROBLEM => 1, self::RESTRICTED => 1, self::AI_KEY => 1, self::LEADS => 1, self::OTHER_ASSISTANT => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::LOW_BALANCE => 3, self::EXPIRES_7D => 4];
+        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::PROBLEM => 1, self::RESTRICTED => 1, self::AI_KEY => 1, self::LEADS => 1, self::OTHER_ASSISTANT => 1, self::SHEET => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::LOW_BALANCE => 3, self::EXPIRES_7D => 4];
         $out = [];
         foreach (OAuthConnection::query()->whereIn('status', [OAuthConnection::ACTIVE, OAuthConnection::EXPIRED, OAuthConnection::ERROR])->orderBy('created_at')->get() as $c) {
             $state = self::stateOf($c);
@@ -438,6 +461,19 @@ class ConnectionAlerts
                 'message' => $source->last_error,
             ];
         }
+        // Las hojas que se detuvieron (0.90.0). Sin permiso de Google ya lo dice la conexión, y lo de la plataforma no es del negocio.
+        foreach (SheetLink::query()->where('use', 'export')->where('status', 'broken')->whereNotIn('problem', ['auth', 'setup'])->orderBy('problem_at')->limit(20)->get() as $link) {
+            $out[] = [
+                'kind' => 'sheet',
+                'id' => $link->publicId(),
+                'provider' => ConnectionProvider::Google->value,
+                'subject' => SheetsConnection::SUBJECT,
+                'state' => self::SHEET,
+                'name' => $this->current->has() ? ExportNames::of(ExportScope::of($link, $this->current->get())) : $link->file_name,
+                'expires_at' => null,
+                'message' => ExportProblems::of($link)['text'] ?? null,
+            ];
+        }
         // El saldo vive cifrado en la configuración de la cuenta; casi siempre es una sola por negocio.
         foreach (ChannelAccount::query()->whereIn('provider', SmsBalance::PROVIDERS)->where('status', '!=', 'disconnected')->whereNull('problem')->orderBy('created_at')->get() as $a) {
             if (! (SmsBalance::present($a)['low'] ?? false)) {
@@ -490,6 +526,7 @@ class ConnectionAlerts
                 self::LOW_BALANCE => __('Te queda poco saldo de :provider', $vars),
                 self::OTHER_ASSISTANT => __('Otro asistente está contestando en tu :provider :account', $vars),
                 self::OTHER_ASSISTANT_OK => __('Los chats de tu :provider :account vuelven a llegar aquí', $vars),
+                self::SHEET => __('«:account» dejó de guardarse en tu hoja de Google', $vars),
                 default => __('Vuelve a conectar :provider', $vars),
             },
             body: $detail !== null ? mb_substr($detail, 0, 300) : null,

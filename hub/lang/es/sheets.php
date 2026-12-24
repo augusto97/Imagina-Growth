@@ -114,6 +114,21 @@ return [
         'cancelled' => 'Anulado',
         'refunded' => 'Devuelto',
     ],
+    // Qué le pasó a una hoja, en una línea; con qué se arregla lo dice el botón.
+    'problems' => [
+        'auth' => 'Google dejó de dar el permiso. Vuelve a conectar la cuenta y sigue sola.',
+        'gone' => 'Google ya no encuentra el archivo «:file»: puede que lo hayan borrado o movido a otra cuenta.',
+        'other_account' => 'Esta hoja es de :account, la cuenta de Google que tenías antes.',
+        'tab' => 'Borraron la pestaña «:tab» del archivo «:file».',
+        'forbidden' => 'Google no deja escribir en «:file» con la cuenta conectada.',
+        'rejected' => 'Google rechazó lo que intentamos escribir varias veces seguidas.',
+        'column_missing' => 'Falta la columna «:column»: la borraron o le cambiaron el título.',
+        'column_twice' => 'Hay dos columnas que se llaman «:column» y no sabemos cuál es la nuestra. Cámbiale el título a una.',
+        'full' => 'Ya tiene :max filas y se pondría muy lenta.',
+        'setup' => 'Las hojas de Google no están disponibles por algo de nuestro lado. Ya lo sabemos: no tienes que hacer nada y no se pierde nada.',
+    ],
+    'waiting' => 'Google está tardando en responder. Seguimos intentando y no se pierde nada.',
+    'no_room' => 'En esa pestaña no caben más columnas.',
     'erased' => [
         'deleted' => 'Se borró en la app',
         'merged' => 'Se unió con otro cliente',

@@ -18,6 +18,7 @@ use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Messaging\Comments\Support\LinkedInPageAccount;
+use App\Domain\Sheets\Exports\ExportAccounts;
 use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Ids\PrefixedId;
@@ -97,6 +98,9 @@ final class CompleteAuthorization
         if ($provider === ConnectionProvider::Meta) {
             // Las páginas, cuentas de Instagram y formularios que ya usaban esta conexión toman su token nuevo (0.77.0).
             RenewMetaPages::dispatch($workspaceId, $connection->id)->afterCommit();
+        }
+        if ($subject === SheetsConnection::SUBJECT) {
+            ExportAccounts::arrived($workspaceId);   // lo que se guardaba en una hoja sigue donde iba (0.90.0)
         }
         $this->audit->handle('connection.connected', $connection, ['provider' => $provider->value, 'purpose' => $purpose, 'scopes' => $tokens->scopes], $workspaceId, null, $userId);
 

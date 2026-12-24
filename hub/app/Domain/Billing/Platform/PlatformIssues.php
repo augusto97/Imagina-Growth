@@ -61,7 +61,7 @@ final class PlatformIssues
     {
         $since = DB::table('platform_alerts')->pluck('since', 'key');
 
-        return array_values(array_map(fn (array $a): array => self::row('server', $a['key'], $a['title'], $a['detail'], null, $since[$a['key']] ?? null, $a['tab'] === 'doctor' ? null : 'pestana='.$a['tab']),
+        return array_values(array_map(fn (array $a): array => self::row('server', $a['key'], $a['title'], $a['detail'], null, $since[$a['key']] ?? null, $a['tab'] === 'doctor' ? null : 'pestana='.$a['tab'].(isset($a['section']) ? '&seccion='.$a['section'] : '')),
             array_filter($this->alerts->current(), fn (array $a): bool => $a['key'] !== PlatformAlerts::TASKS)));
     }
 

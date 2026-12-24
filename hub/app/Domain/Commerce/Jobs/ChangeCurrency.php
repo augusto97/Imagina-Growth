@@ -10,6 +10,7 @@ use App\Domain\Commerce\Support\CurrencyChange;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Segments\Actions\RecomputeSegment;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Sheets\Exports\ExportEvents;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
@@ -77,6 +78,8 @@ final class ChangeCurrency implements ShouldBeUnique, ShouldQueue, WorkspaceAwar
         foreach (Segment::query()->get() as $segment) {
             $segments->handle($segment, emit: false);
         }
+        // Lo que se guarda en una hoja de Google también pasa a la moneda nueva (0.90.0).
+        ExportEvents::currency($workspace->id);
         self::note($workspace->id, 'finished_at', now()->toIso8601String());
     }
 

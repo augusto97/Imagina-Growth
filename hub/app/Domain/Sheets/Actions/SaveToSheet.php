@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sheets\Actions;
 
 use App\Domain\Sheets\Contracts\SheetsApi;
+use App\Domain\Sheets\Exports\ExportAccounts;
 use App\Domain\Sheets\Exports\ExportColumn;
 use App\Domain\Sheets\Exports\ExportIndex;
 use App\Domain\Sheets\Exports\ExportNames;
@@ -45,13 +46,15 @@ final class SaveToSheet
             $file = $this->sheets->open($scope->workspace->id, $fileId);
             $tab = $this->sheets->addTab($scope->workspace->id, $fileId, $name, $titles);
         }
-        $link = SheetLink::query()->create([
+        $link = new SheetLink([
             'workspace_id' => $scope->workspace->id, 'use' => 'export', 'subject' => $scope->subject, 'subject_id' => $scope->formId,
             'file_id' => $file->id, 'file_name' => mb_substr($file->name, 0, 200), 'tab_id' => $tab->id, 'tab_name' => mb_substr($tab->name, 0, 100),
             'columns' => array_map(fn (ExportColumn $c): array => $c->toArray(), $columns),
-            'options' => array_filter(['pipeline_id' => $scope->pipelineId, 'form' => $scope->form, 'form_key' => $scope->formKey]),
+            'options' => array_filter(['pipeline_id' => $scope->pipelineId, 'form' => $scope->form, 'form_key' => $scope->formKey, 'account' => ExportAccounts::name($scope->workspace->id)]),
             'since' => $scope->since, 'swept_at' => now(), 'created_by' => $by?->id,
         ]);
+        $link->startsWith();
+        $link->save();
         ExportIndex::forget($scope->workspace->id);
         $this->audit->handle('sheets.export_created', $link, ['what' => $name, 'file' => $link->file_name], $scope->workspace->id);
         WriteSheet::dispatch($link->id, $link->workspace_id)->afterCommit();

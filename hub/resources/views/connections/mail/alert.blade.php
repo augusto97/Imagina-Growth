@@ -67,6 +67,12 @@
 # {{ __('Los chats de tu :provider vuelven a llegar aquí', ['provider' => $provider]) }}
 
 {{ $detail }}
+@elseif ($state === 'sheet')
+# {{ __('«:account» dejó de guardarse en tu hoja de Google', ['account' => $account]) }}
+
+{{ $detail }}
+
+{{ __('Lo que falta no se pierde: cuando lo arregles se escribe solo, sin repetir ninguna fila.') }}
 @elseif ($provider === \App\Domain\Sheets\Support\SheetsConnection::LABEL)
 # {{ __('Hay que volver a conectar :provider', ['provider' => $provider]) }}
 
@@ -77,12 +83,12 @@
 {{ __('La conexión de :workspace con :provider:account se cerró o venció. Mientras no la vuelvas a conectar, no podemos usarla: no salen las ventas hacia tus anuncios, los mensajes de ese canal ni lo que dependa de ella.', ['workspace' => $workspaceName, 'provider' => $provider, 'account' => $account !== null ? ' ('.$account.')' : '']) }}
 @endif
 
-@if ($detail !== null && $detail !== '' && ! in_array($state, ['ai_key', 'problem', 'restricted', 'lead_ads', 'low_balance', 'other_assistant', 'other_assistant_ok'], true))
+@if ($detail !== null && $detail !== '' && ! in_array($state, ['ai_key', 'problem', 'restricted', 'lead_ads', 'low_balance', 'other_assistant', 'other_assistant_ok', 'sheet'], true))
 {{ __('Detalle: :detail', ['detail' => $detail]) }}
 @endif
 
 <x-mail::button :url="$url">
-{{ match (true) { str_starts_with($state, 'ai_key') => __('Ir a Ajustes → IA'), str_starts_with($state, 'problem'), str_starts_with($state, 'restricted'), $state === 'low_balance' => __('Ir a Conexiones'), str_starts_with($state, 'other_assistant') => __('Ver el número'), $state === 'lead_ads' => __('Ir a Leads de anuncios'), default => __('Reconectar') } }}
+{{ match (true) { str_starts_with($state, 'ai_key') => __('Ir a Ajustes → IA'), str_starts_with($state, 'problem'), str_starts_with($state, 'restricted'), $state === 'low_balance' => __('Ir a Conexiones'), str_starts_with($state, 'other_assistant') => __('Ver el número'), $state === 'lead_ads' => __('Ir a Leads de anuncios'), $state === 'sheet' => __('Arreglarla'), default => __('Reconectar') } }}
 </x-mail::button>
 
 {{ __('Te avisamos una sola vez por cada cambio. Si ya lo resolviste, ignora este correo.') }}

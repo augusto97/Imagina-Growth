@@ -14,6 +14,8 @@ use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Messaging\Channels\Drivers\LinkedInPageDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Sheets\Exports\ExportAccounts;
+use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +24,8 @@ use Illuminate\Support\Facades\Log;
  * Desconecta: revoca el acceso en el proveedor (lo mejor posible), borra los tokens y suelta lo que dependía de la
  * conexión. Los destinos de anuncios vuelven a sus tokens pegados a mano si los tienen; si no, quedan en pausa con
  * el aviso. Las cuentas de WhatsApp, Messenger e Instagram conectadas así quedan desconectadas, las personas de
- * la agenda sin calendario y las cuentas de leads de LinkedIn en espera de la reconexión. Corre con el espacio de trabajo activo.
+ * la agenda sin calendario, las cuentas de leads de LinkedIn en espera de la reconexión y las hojas de Google sin escribirse. Corre con el
+ * espacio de trabajo activo.
  */
 final class DisconnectConnection
 {
@@ -77,6 +80,10 @@ final class DisconnectConnection
                 if (($staff->calendar['connection_id'] ?? null) === $connection->id) {
                     $staff->forceFill(['calendar' => null])->save();
                 }
+            }
+
+            if ($connection->subject === SheetsConnection::SUBJECT) {
+                ExportAccounts::left($connection->workspace_id);   // las hojas dejan de escribirse (0.90.0)
             }
         });
 
