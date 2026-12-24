@@ -23,6 +23,7 @@ use App\Domain\Flows\Library\FlowLibrary;
 use App\Domain\Flows\Library\LibraryAdapter;
 use App\Domain\Flows\Library\LibraryCatalog;
 use App\Domain\Flows\Library\LibraryDiscount;
+use App\Domain\Flows\Library\LibraryNeeds;
 use App\Domain\Flows\Library\LibraryPreview;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
@@ -394,8 +395,9 @@ final class FlowController
         $hasWhatsapp = LibraryAdapter::hasWhatsapp($workspaceId);
         $hasEmail = LibraryAdapter::hasEmail($workspaceId);
         $hasPush = LibraryAdapter::hasPush($workspaceId);
+        $needs = app(LibraryNeeds::class);
 
-        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $hasEmail, $hasPush, $vertical) {
+        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $hasEmail, $hasPush, $vertical, $needs) {
             $f = LibraryAdapter::forWorkspace($f, $workspaceId, $hasWhatsapp, $hasEmail, null, $hasPush);
             $graph = is_array($f['graph']) ? $f['graph'] : null;
             $keys = $graph !== null ? LibraryAdapter::templateKeys($graph) : [];
@@ -422,6 +424,8 @@ final class FlowController
                 'discount' => $graph === null ? null : (LibraryDiscount::of($graph)['percent'] ?? null),
                 // La forma del recorrido para la miniatura de la galería (0.61.0): los pasos sin su configuración.
                 'shape' => LibraryCatalog::shape($graph),
+                // Lo que hace falta para que sirva y si ya está (0.93.0): un medio de pago, la agenda, la tienda.
+                'needs' => $needs->for($this->current->get(), $f),
             ];
         }, FlowLibrary::all()), 'meta' => ['whatsapp_connected' => $hasWhatsapp, 'goals' => LibraryCatalog::GOALS, 'vertical' => $vertical, 'business_type' => $profile['business_type']]]);
     }
@@ -431,7 +435,7 @@ final class FlowController
      * de trabajo, el disparador, la meta y la reentrada) y sus mensajes con los datos de ejemplo (LibraryPreview). Con
      * `discount`, como queda con otro porcentaje o, con 0, sin el cupón ni los mensajes que lo anuncian (0.84.0).
      */
-    public function libraryShow(Request $request, string $key, LibraryPreview $preview): JsonResponse
+    public function libraryShow(Request $request, string $key, LibraryPreview $preview, LibraryNeeds $needs): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $percent = self::discount($request);
@@ -456,6 +460,7 @@ final class FlowController
             'coupons_available' => $discount === null || CampaignCoupon::siteAvailable($workspaceId),
             'whatsapp_connected' => LibraryAdapter::hasWhatsapp($workspaceId),
             'needs_approval' => $graph !== null && LibraryAdapter::needsApproval($graph, $workspaceId),
+            'needs' => $needs->for($this->current->get(), $definition),
         ]);
     }
 

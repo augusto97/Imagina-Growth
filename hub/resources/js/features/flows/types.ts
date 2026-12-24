@@ -410,13 +410,23 @@ export interface LibraryFlow {
     rank: number | null;
     /** La estrategia que la usa. */
     strategy: string | null;
-    /** `push`: el aviso del navegador del «Carrito abandonado» (0.57.0). */
-    channels: ('whatsapp' | 'email' | 'sms' | 'push')[];
+    /** `push`: el aviso del navegador del «Carrito abandonado» (0.57.0). `chat`: contesta en el chat donde la persona escribió (0.93.0). */
+    channels: ('whatsapp' | 'email' | 'sms' | 'push' | 'chat')[];
     messages: number;
     /** El descuento que da a cada persona, en porcentaje (0.84.0); null si no da ninguno. */
     discount: number | null;
     /** La forma del recorrido para la miniatura (0.61.0); null en los que hace su módulo. */
     shape?: FlowShape | null;
+    /** Lo que hace falta para que sirva y si el negocio ya lo tiene: las de «Cuando algo no pasa» (0.93.0). */
+    needs?: LibraryNeed[];
+}
+
+/** Algo que hace falta para que una automatización sirva, dónde se resuelve (`path`, dentro del negocio) y con qué palabras (`action`). */
+export interface LibraryNeed {
+    text: string;
+    ready: boolean;
+    action: string;
+    path: string;
 }
 
 /** Los pasos y las conexiones de un recorrido, sin su configuración (la miniatura de la galería). */
@@ -425,7 +435,7 @@ export interface FlowShape {
     edges: { from: string; to: string; branch: string | null }[];
 }
 
-export type LibraryGoal = 'recover_sales' | 'sell_again' | 'loyalty' | 'capture' | 'reputation' | 'convert_leads' | 'appointments';
+export type LibraryGoal = 'recover_sales' | 'sell_again' | 'loyalty' | 'capture' | 'reputation' | 'convert_leads' | 'appointments' | 'attention';
 
 export interface LibraryMeta {
     whatsapp_connected: boolean;
@@ -437,8 +447,8 @@ export interface LibraryMeta {
 /** Un mensaje del recorrido de un flujo listo, con los datos de ejemplo (GET flows/library/{key}). */
 export interface LibraryMessage {
     node_id: string;
-    /** `push`: un aviso del navegador; su vista previa sale del paso (título y texto), no de una plantilla. */
-    channel: 'whatsapp' | 'email' | 'sms' | 'push';
+    /** `push`: un aviso del navegador; su vista previa sale del paso (título y texto), no de una plantilla. `chat`: la respuesta en el chat (0.93.0). */
+    channel: 'whatsapp' | 'email' | 'sms' | 'push' | 'chat';
     template_key: string;
     name: string | null;
     kind: string;
@@ -470,6 +480,7 @@ export interface LibraryFlowPreview {
     whatsapp_connected: boolean;
     /** Meta tiene que revisar algún mensaje antes de que empiece. */
     needs_approval: boolean;
+    needs?: LibraryNeed[];
 }
 
 export interface GroupStats {

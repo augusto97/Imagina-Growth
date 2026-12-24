@@ -6,6 +6,7 @@ import {
     Heart,
     Mail,
     MessageCircle,
+    MessageSquareReply,
     MessageSquareText,
     PencilRuler,
     Repeat,
@@ -15,6 +16,7 @@ import {
     Sparkles,
     Star,
     Target,
+    TimerReset,
     UserPlus,
     type LucideIcon,
 } from 'lucide-react';
@@ -52,9 +54,10 @@ export const GOAL_ICON: Record<LibraryGoal, { icon: LucideIcon; tone: IconTone }
     reputation: { icon: Star, tone: 'amber' },
     convert_leads: { icon: Target, tone: 'violet' },
     appointments: { icon: CalendarCheck, tone: 'sky' },
+    attention: { icon: TimerReset, tone: 'teal' },
 };
 
-const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, push: BellRing } as const;
+const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, push: BellRing, chat: MessageSquareReply } as const;
 
 /** Las recomendadas, hasta tres: una al lado de la otra. */
 const GRID = 'igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3';
@@ -314,7 +317,7 @@ function LibraryRow({ flow: f, onPreview, showAudience }: { flow: LibraryFlow; o
             badge={f.created_flow_id ? <Badge variant="success">{t('flows.library.inUse')}</Badge> : null}
             description={f.description}
             meta={<LibraryMeta flow={f} showAudience={showAudience} className="igr:mt-1" />}
-            action={t(f.module ? 'flows.library.configure' : f.created_flow_id ? 'flows.library.open' : canManage ? 'flows.library.review' : 'flows.library.preview')}
+            action={t(f.module ? 'flows.library.configure' : f.created_flow_id ? 'flows.library.open' : canManage && f.trigger?.type !== 'watch' ? 'flows.library.review' : 'flows.library.preview')}
             to={own}
             onClick={onPreview}
         />
@@ -330,6 +333,7 @@ function LibraryMeta({ flow: f, showAudience, className }: { flow: LibraryFlow; 
         f.channels.length > 0 && f.discount !== null ? t('flows.library.givesCoupon', { percent: f.discount }) : null,
         showAudience && f.audience !== 'both' ? t(`flows.library.audience.${f.audience}`) : null,
     ].filter(Boolean);
+    const lacks = (f.needs ?? []).filter((n) => !n.ready);
     return (
         <>
             {words.length > 0 ? (
@@ -341,13 +345,21 @@ function LibraryMeta({ flow: f, showAudience, className }: { flow: LibraryFlow; 
                     <span>{words.join(' · ')}</span>
                 </span>
             ) : null}
-            {f.missing_templates.length > 0 && !f.created_flow_id ? (
-                <span className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-warning">
-                    <CircleAlert className="igr:mt-px igr:size-3.5 igr:shrink-0" aria-hidden />
-                    <span>{t('flows.library.missingShort', { count: f.missing_templates.length })}</span>
-                </span>
+            {f.missing_templates.length > 0 && !f.created_flow_id ? <Missing>{t('flows.library.missingShort', { count: f.missing_templates.length })}</Missing> : null}
+            {/* Sin eso se puede dejar lista, pero nadie entra (0.93.0). */}
+            {lacks[0] && !f.created_flow_id ? (
+                <Missing>{lacks.length === 1 ? t('flowsWaiting.library.missing', { what: lacks[0].text.charAt(0).toLocaleLowerCase() + lacks[0].text.slice(1) }) : t('flowsWaiting.library.missingMore', { count: lacks.length })}</Missing>
             ) : null}
         </>
+    );
+}
+
+function Missing({ children }: { children: ReactNode }) {
+    return (
+        <span className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-warning">
+            <CircleAlert className="igr:mt-px igr:size-3.5 igr:shrink-0" aria-hidden />
+            <span>{children}</span>
+        </span>
     );
 }
 
@@ -434,7 +446,7 @@ export function LibraryCard({ flow: f, onPreview, highlight = false, showAudienc
                     ) : (
                         // Nunca se activa de un toque: primero se ve qué va a salir, cuándo y con qué descuento (0.84.0, M14).
                         <Button size="sm" variant="soft" onClick={onPreview}>
-                            {t(canManage ? 'flows.library.review' : 'flows.library.preview')}
+                            {t(canManage && f.trigger?.type !== 'watch' ? 'flows.library.review' : 'flows.library.preview')}
                         </Button>
                     )}
                 </div>

@@ -6,8 +6,10 @@ namespace App\Domain\Flows\Watches;
 
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Support\RunSubject;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Templates\Liquid\TemplateFilters;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 
@@ -81,14 +83,51 @@ final class AlreadyWaiting
             'payment_link' => $props['amount'] ?? null, 'quote' => $props['value'] ?? null, 'order' => $order['totals']['total'] ?? null, 'subscription' => $props['total'] ?? null, default => null,
         };
         $currency = $subject === 'order' ? $order['currency'] ?? null : $props['currency'] ?? null;
-        $path = match ($subject) {
-            'chat' => isset($props['conversation_id']) ? 'bandeja/'.$props['conversation_id'] : null,
-            'appointment' => isset($props['appointment_id']) ? 'agenda?cita='.$props['appointment_id'] : null,
-            'lead' => isset($props['lead_id']) ? 'leads?lead='.$props['lead_id'] : null,
-            default => $contact !== null ? 'contactos/'.$contact->publicId() : null,
-        };
 
         return ['what' => is_string($what) && $what !== '' ? $what : null, 'amount' => is_scalar($amount) ? (string) $amount : null,
-            'currency' => is_scalar($amount) && is_string($currency) ? $currency : null, 'path' => $path];
+            'currency' => is_scalar($amount) && is_string($currency) ? $currency : null, 'path' => self::path($subject, $props, $contact)];
+    }
+
+    /**
+     * De qué habla el aviso al equipo de una que empezó porque algo no pasaba: «Pedido 1001 · $ 89.000 · desde el 16 de noviembre a las 10:00 am».
+     * Sin el nombre de la persona; quien lo abre la ve. Null si empezó por otra cosa.
+     */
+    public static function about(Workspace $workspace, FlowRun $run): ?string
+    {
+        $watch = (array) (($run->context ?? [])['watch'] ?? []);
+        $moment = app(WatchedMoments::class)->get((string) ($watch['moment'] ?? ''));
+        if ($moment === null || ! is_string($watch['since'] ?? null)) {
+            return null;
+        }
+        $subject = $moment->subject();
+        $stages = $subject === 'lead' ? array_column($moment->choices($workspace)['stages'] ?? [], 'label', 'value') : [];
+        $line = self::line($subject, (array) ($run->context['props'] ?? []), $stages, null);
+        $locale = str_replace('-', '_', $workspace->locale ?: 'es_CO');
+        $at = CarbonImmutable::parse($watch['since'], 'UTC')->setTimezone($workspace->timezone ?: 'America/Bogota')->settings(['locale' => $locale]);
+        // Lo que tiene una fecha (la cita, el caso, el cobro) dice cuándo es; lo demás, desde cuándo espera. La hora, si dice algo.
+        $when = match (true) {
+            $moment->direction() !== WatchedMoment::BEFORE => __('desde el :date', ['date' => $at->isoFormat('D [de] MMMM [a las] h:mm a')]),
+            $subject === 'appointment' => __('el :date', ['date' => $at->isoFormat('D [de] MMMM [a las] h:mm a')]),
+            default => __('el :date', ['date' => $at->isoFormat('D [de] MMMM')]),
+        };
+        $amount = $line['amount'] !== null && is_numeric($line['amount']) ? TemplateFilters::money((float) $line['amount'], $line['currency'] ?? $workspace->currency, $locale) : null;
+
+        return implode(' · ', array_filter([$line['what'], $amount, $when]));
+    }
+
+    /**
+     * La pantalla donde se atiende lo que espera: el chat, la cita, el lead o, si no tiene una propia, la persona. También es a donde lleva el
+     * aviso al equipo de una automatización que empezó por eso (`NotifyTeamHandler`).
+     *
+     * @param  array<string, mixed>  $props
+     */
+    public static function path(string $subject, array $props, ?Contact $contact): ?string
+    {
+        return match (true) {
+            $subject === 'chat' && isset($props['conversation_id']) => 'bandeja/'.$props['conversation_id'],
+            $subject === 'appointment' && isset($props['appointment_id']) => 'agenda?cita='.$props['appointment_id'],
+            $subject === 'lead' && isset($props['lead_id']) => 'leads?lead='.$props['lead_id'],
+            default => $contact !== null ? 'contactos/'.$contact->publicId() : null,
+        };
     }
 }

@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import i18n from '@/lib/i18n';
-import type { FlowOptions, Trigger, WatchOption, WatchUnit } from './types';
+import type { FlowOptions, Goal, Trigger, WatchOption, WatchUnit } from './types';
 
 /*
  * «Cuando algo no pasa» en palabras (0.93.0, docs/diseno/reglas-y-ritmo.md §2). La misma frase se arma con controles en los ajustes
@@ -79,6 +79,16 @@ export function watchSay(t: TFunction, trigger: WatchTrigger, time: string, opti
     const field = IN_SENTENCE.find((f) => chosen(trigger, f).length > 0);
     const names = field ? (chosenText(t, watch, trigger, field) ?? '') : '';
     return fill(t(field ? `flowsWaiting.sayOf.${trigger.moment}` : `flowsWaiting.say.${trigger.moment}`), { time, ...(field ? { [field]: names } : {}) });
+}
+
+/** Los eventos que dicen lo mismo que ya la termina: con ellos de meta no se repite. */
+const SAME_AS_ENDS: Record<string, string> = { payment_link_unpaid: 'payment_link.paid', appointment_unconfirmed: 'appointment.confirmed' };
+
+/** Cuándo termina: «Al recorrer todos los pasos, o antes: apenas lo pague o el enlace deje de servir». `goal`, el nombre de su meta. */
+export function watchEnds(t: TFunction, { moment }: WatchTrigger, goal: Goal | null | undefined, goalName: string): string {
+    if (moment === null) return t('flows.library.previewSheet.noGoal');
+    const what = t(`flowsWaiting.ends.${moment}`);
+    return goal && SAME_AS_ENDS[moment] !== goal.event ? t('flowsWaiting.ends.withGoal', { what, goal: goalName }) : t('flowsWaiting.ends.any', { what });
 }
 
 /** Lo que la cierra: «contando solo tu horario», «en WhatsApp», «en los chats de Ventas». Lo que mira todo no se dice. */
