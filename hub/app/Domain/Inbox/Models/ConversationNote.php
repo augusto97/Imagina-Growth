@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $id
  * @property string $workspace_id
  * @property string $conversation_id
- * @property string|null $user_id
+ * @property string|null $user_id quién la escribió; sin persona, la IA o la automatización de `flow_id`
+ * @property string|null $flow_id la automatización que la dejó (0.93.0)
  * @property string $body
  * @property bool $for_ai instrucción para la IA en este chat (0.16.0, `ChatInstructions`)
  * @property CarbonInterface|null $ai_cleared_at cuándo dejó de valer (la quitaron o se cerró el chat)
@@ -27,7 +28,7 @@ class ConversationNote extends Model
 
     public const ID_PREFIX = 'cnn';
 
-    protected $fillable = ['workspace_id', 'conversation_id', 'user_id', 'body', 'for_ai', 'ai_cleared_at', 'mentions'];
+    protected $fillable = ['workspace_id', 'conversation_id', 'user_id', 'flow_id', 'body', 'for_ai', 'ai_cleared_at', 'mentions'];
 
     protected function casts(): array
     {

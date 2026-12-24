@@ -7,6 +7,7 @@ namespace App\Domain\Flows\Engine\Handlers;
 use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
+use App\Domain\Flows\Support\RunLead;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -16,7 +17,6 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Services\Leads\Assistant\LeadMessageWriter;
 use App\Domain\Services\Leads\Assistant\LeadReach;
-use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadTask;
@@ -48,7 +48,7 @@ final class LeadFollowUpHandler implements NodeHandler
         if ($state->isHoldout()) {
             return $state->skipHoldout();
         }
-        $lead = UpdateLeadBrief::openLead($state->run->contact_id);
+        $lead = RunLead::of($state->run);
         if ($lead === null) {
             return Outcome::exit('lead_closed');
         }

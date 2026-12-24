@@ -238,6 +238,17 @@ it('la que empieza porque se abrió su caso le habla de ese caso, y sí le llega
     expect(cqSteps($this))->toBe(['m1' => 'sent']);
 });
 
+it('la que empieza porque a su caso le falta poco para vencerse también le habla de ese caso (0.93.0)', function (string $moment, ?string $reason) {
+    casOpen($this, ['tell' => false]);
+    $decision = casIn($this, function () use ($moment) {
+        $flow = Flow::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Algo no pasa', 'status' => Flow::ACTIVE, 'trigger' => ['type' => 'watch', 'moment' => $moment, 'for' => ['value' => 2, 'unit' => 'days'], 'settings' => []]]);
+
+        return app(SendPolicy::class)->check(new PolicyRequest(Workspace::query()->findOrFail($this->ws->id), Contact::query()->findOrFail($this->contact->id), Channel::WhatsApp, MessageKind::Marketing, account: $this->wa,
+            at: CarbonImmutable::parse('2027-01-04 10:00', 'America/Bogota'), flowId: $flow->id));
+    });
+    expect($decision->reason)->toBe($reason);
+})->with([['case_due_soon', null], ['customer_silent', PolicyDecision::OPEN_CASE]]);
+
 it('la que empieza porque se resolvió uno no le pide una reseña si todavía reclama por otro', function () {
     $this->travelTo(CarbonImmutable::parse('2027-01-04 10:00', 'America/Bogota'));
     cqFlow($this, event: 'case.resolved');

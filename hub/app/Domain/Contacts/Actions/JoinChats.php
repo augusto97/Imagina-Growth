@@ -99,6 +99,8 @@ final class JoinChats
             'window_expires_at' => $latest('window_expires_at'),
             'last_inbound_at' => $latest('last_inbound_at'),
             'last_outbound_at' => $latest('last_outbound_at'),
+            'answered_at' => $latest('answered_at'),
+            'pending_since' => $status === 'pending' ? $latest('pending_since') : null,
             'last_message_at' => $latest('last_message_at'),
             'ad_entry_at' => $latest('ad_entry_at'),
             'ad_free_until' => $latest('ad_free_until'),

@@ -10,6 +10,7 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Projectors\CartProjector;
 use App\Domain\Commerce\Projectors\CatalogProjector;
 use App\Domain\Commerce\Projectors\OrderProjector;
+use App\Domain\Commerce\Projectors\SubscriptionProjector;
 use App\Domain\Commerce\Support\EarlyCapture;
 use App\Domain\Commerce\Support\ErasedOrders;
 use App\Domain\Consent\Actions\ProjectConsents;
@@ -62,6 +63,7 @@ final class IngestProcessor
         private readonly StoreFormAnswers $forms,
         private readonly CorrectContactFromOrder $corrections,
         private readonly ProjectStoreReview $reviews,
+        private readonly SubscriptionProjector $subscriptions,
     ) {}
 
     /**
@@ -287,6 +289,8 @@ final class IngestProcessor
             $this->catalog->project($workspace, $site, $envelope);
         } elseif (str_starts_with($event, 'site.')) {
             $this->siteHealth->project($site, $envelope);
+        } elseif (str_starts_with($event, 'subscription.')) {
+            $this->subscriptions->project($workspace->id, $site->id, $envelope, $contactId);
         } elseif ($event === 'form.submitted' && $contactId !== null) {
             $this->forms->store($workspace, $site, $envelope, $contactId);
         } elseif ($event === 'review.submitted' && $isImport) {

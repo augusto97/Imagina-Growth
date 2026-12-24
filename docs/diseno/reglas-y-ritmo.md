@@ -45,7 +45,25 @@ En «Cuándo empieza», un grupo nuevo, **«Cuando algo no pasa»**. Cada uno co
 
 ### 2.3 Lo que faltaba poder hacer
 
-En las acciones de un recorrido se suman las del chat: **cerrarlo** (con su resultado, 0.88.0), **dejarlo pendiente** hasta un día, **etiquetarlo**, **dejar una nota** y **prender o pausar la IA** en ese chat. Pasarlo a una persona o a un equipo ya se puede.
+En las acciones de un recorrido se suman las del chat: **cerrarlo** (con su resultado, 0.88.0), **dejarlo en espera** hasta un día, **etiquetarlo**, **dejar una nota** y **prender o pausar la IA** en ese chat. Pasarlo a una persona ya se podía; se suman «a un equipo» y «a otra persona que esté».
+
+### 2.4 Cómo quedó, y por qué
+
+Cada momento, con su definición exacta, está en `docs/modulos.md` (M09). Lo que se decidió al construirlo:
+
+- **Qué horas cuentan.** «Contando solo tu horario» usa el horario guardado del negocio; si todavía no lo ha puesto, el de siempre (lunes a viernes de 8 a 6, sin festivos), y la frase lo dice con «Ponerlo». Un horario sin ningún día abierto cuenta todas las horas. Los **días** se cuentan completos: «2 días» no son dos jornadas.
+- **«El cliente no ha vuelto a escribir»** cuenta desde que le contestó una persona o el agente, no desde lo que sale solo (`conversations.answered_at`). Así la automatización puede preguntar «¿Sigues ahí?» sin volver a empezar su propia cuenta. Un chat que nadie ha contestado es del otro momento.
+- **«Pendiente» se llama «En espera»**, como en la bandeja, y no toca los que vuelven solos a una hora (0.88.0).
+- **Pedidos: solo los que se llevan.** Con envío y pagados; los de contraentrega, si el negocio los pide. «Completado» es que salió; una guía creada, no. Los de hace más de 120 días no cuentan: nadie quiere una disculpa por un pedido de hace seis meses.
+- **La suscripción nunca avisa con menos días de los que dice**: si el día cae en domingo o festivo, sale antes. En México, con menos de cinco días la pantalla lo advierte.
+- **Un recordatorio de dinero** (enlace o suscripción) sale una vez al día, contando el «Recordar» que alguien haga a mano en «Cobros», y se vuelve a mirar cuando sale de la cola: si el pago entró en ese segundo, no sale. No pide permiso de promociones, pero tampoco le llega a quien se dio de baja ni fuera del horario legal.
+- **El límite de tres cambios de manos** cuenta todos los que hace la app sola: los de cualquier automatización y los de «Tiempo máximo para responder». Si una persona tomó el chat mientras tanto, la automatización no se lo quita: «Laura lo tomó mientras tanto».
+- **Lo elegido que se borra no se vuelve «todos».** Sin ese equipo, esa etapa o ese servicio, nadie entra, la automatización lo dice y no se deja publicar así. Una copia que viene de otro negocio queda mirando todo, y lo dice antes de prenderla.
+- **Con WhatsApp oficial y Meta revisando sus mensajes, no se pregunta por los que ya están así.** Cuando los aprueba se activa sola y entran solo los que cumplan su tiempo desde ahí; la pantalla explica cómo incluir a los de antes.
+- **Quien avisa, dice cuál.** «Avisar al equipo» lleva qué es, cuánto y desde cuándo, y abre ese chat, esa cita, ese caso o esa cotización. «Crear tarea» le queda al vendedor del lead y, si no tiene, a quien atiende eso: quien tiene el chat o el caso, quien mandó el cobro o la cotización, con quien es la cita.
+- **La biblioteca** trae cinco: el enlace sin pagar, la cita sin confirmar, el pedido que no sale, la suscripción por renovarse y el chat que nadie ha contestado (39 a 43). Todas quedan en borrador, dicen qué les falta para servir y muestran sus mensajes, escritos en un español que sirve en los tres países. La de la cita pregunta 22 horas antes y no 24, porque la agenda ya la recuerda un día antes.
+- **Nada repetido** también mira las otras automatizaciones: si «Cotización sin respuesta» ya está activa, se dice al elegir ese momento.
+- **Cuando a un caso le falta para vencerse**, lo que se le escriba a esa persona sale aunque esté reclamando (0.91.0): le habla de ese caso.
 
 ## 3. «Si el cliente dice…»
 
@@ -175,8 +193,10 @@ En **Consumo**, «Cómo pagar menos», con lo que pasó en el propio negocio, lo
 | `chat_incidents` (`inc_`) | Un problema que escriben varios: nombre, desde cuándo, cuántas personas, cómo terminó |
 | `chat_incident_chats` | Qué chats fueron |
 | `agent_moments` (`amo_`) | Los avisos del momento del agente: el texto y hasta cuándo valen |
+| `store_subscriptions` (`ssu_`) | Las suscripciones de la tienda, con cuándo se cobra otra vez y cuánto, como dijo el último aviso del plugin. Entra en la exportación, el borrado y la unión de contactos |
 
 - `campaigns` suma `pace` (tamaño, cada cuánto, en qué horario y con cuántos chats se pausa) y quién recibe cupón; `flow_runs`, la espera con la que entró.
+- Lo que hacía falta para contar bien desde cuándo: `conversations.answered_at` (desde que le contestaron de verdad) y `pending_since` (desde que está en espera), `sales_quotes.waiting_since` (lo último que el negocio hizo con ella), `orders.needs_shipping` (se lleva; nulo si no se sabe) y `conversation_notes.flow_id` (la nota la dejó una automatización). Las migraciones los llenan con lo que ya se sabía.
 - La revisión corre cada minuto **por negocio con momentos prendidos**, con una consulta con índice por momento. Se mide con 100.000 chats antes de publicar.
 - Las frases son del negocio y se borran con él. Los problemas no guardan mensajes: solo qué chats fueron.
 
@@ -184,10 +204,12 @@ En **Consumo**, «Cómo pagar menos», con lo que pasó en el propio negocio, lo
 
 El contrato común ya está en la rama, en `app/Domain/Flows/Watches`:
 
-- **`WatchedMoment`**: un momento que espera. Dice a quién mira (`subject`), si lleva ese tiempo o falta ese tiempo (`direction`), entre cuánto y cuánto (`span`), si se puede contar solo el horario, si este negocio lo puede usar (`available`), lo que se puede elegir (`settings`), los datos que trae (`data`, `props`, `like`), sus palabras (`words`) y **la consulta que dice quién espera y desde cuándo** (`waiting`). Se registra con la etiqueta `igr.flows.watched_moment` desde el módulo al que pertenece.
-- **`WatchList`** (qué entra), **`ReviewWatches`** (la revisión de cada minuto, `igr:flows:watch`) y **`WatchedRun`** (si todavía hace falta). Ninguno sabe de chats ni de citas.
-- **`Support\RunOver`**: la única puerta para saber si un recorrido o un mensaje en cola ya no debe salir (`order_closed`, `not_needed`). **`Support\RunChat`**: el chat en el que actúa un recorrido.
-- Hechos los dos primeros, uno de cada sentido: `Inbox\Watches\ChatUnanswered` y `Bookings\Watches\AppointmentUnconfirmed`, con sus pruebas y la pantalla mínima para elegirlos (`builder/WatchFields.tsx`, textos `flows.watch.*`).
+- **`WatchedMoment`**: un momento que espera. Dice a quién mira (`subject`), si lleva ese tiempo o falta ese tiempo (`direction`), entre cuánto y cuánto (`span`), si se puede contar solo el horario, si este negocio lo puede usar (`available`), lo que se puede elegir (`settings`), los datos que trae (`data`, `props`, `like`), sus palabras (`words`) y **la consulta que dice quién espera y desde cuándo** (`waiting`). Se registra con la etiqueta `igr.flows.watched_moment` desde el módulo al que pertenece. Lo demás que dice de sí mismo: las opciones de cada cosa que se elige (`choices`), lo que la app ya hace por lo mismo (`alongside`), por qué entró alguien (`why`) y qué había pasado si ya no hacía falta (`ended`). Todos sus textos salen de ahí o de `WatchWords`: los leen la pantalla, el copiloto, los avisos y las otras aplicaciones.
+- **`WatchedHorizon`**: el momento que cuenta los días a su manera (un caso, en días hábiles). **`RemindsMoney`**: el que recuerda un pago; `Support\MoneyReminder` es la única puerta por la que sale ese recordatorio.
+- **`WatchList`** (qué entra y cuáles ya están así), **`AlreadyWaiting`** (verlos uno por uno y a dónde se abre cada cosa), **`ReviewWatches`** (la revisión de cada minuto, `igr:flows:watch`, por turnos de 200) y **`WatchedRun`** (si todavía hace falta). Ninguno sabe de chats ni de citas.
+- **`Support\RunOver`**: la única puerta para saber si un recorrido o un mensaje en cola ya no debe salir (`order_closed`, `quote_closed`, `not_needed`). **`Support\RunChat`**, **`RunLead`** y **`RunOwner`**: el chat, el lead y la persona del equipo a los que les toca lo que hace un recorrido.
+- **`Support\FlowGone`** (lo elegido que ya no existe), **`WatchCopy`** (una copia hacia otro negocio) y **`Library\LibraryNeeds`** (qué le falta a cada una de la biblioteca para servir).
+- Los diez momentos están hechos, cada uno en su módulo (`Inbox`, `Bookings`, `Services\Leads`, `Payments`, `SalesQuotes`, `Cases`, `Commerce`). Uno nuevo es una clase con esa etiqueta, su frase en `flowsWaiting.say` y su prueba con `WaitingFlows`.
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|

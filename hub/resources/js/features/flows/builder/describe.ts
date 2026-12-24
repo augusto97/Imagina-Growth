@@ -2,9 +2,10 @@ import type { TFunction } from 'i18next';
 import { describe as describeSegment } from '@/features/segments/humanize';
 import { pushNodeConfig, pushNodeProblems } from '@/features/onsite/push/push';
 import type { Group } from '@/features/segments/types';
-import { branchLabel, eventLabel, summarize } from '../catalog';
+import { branchLabel, closeMissing, durationText, eventLabel, summarize } from '../catalog';
 import { completeGroup } from '../definition';
 import type { FlowOptions, Goal, GraphNode, Trigger } from '../types';
+import { watchExtras, watchSay } from '../watchText';
 import { messageExcerpt, stepTemplate } from './messagePreview';
 
 /*
@@ -70,6 +71,10 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
             const trigger = ctx.trigger;
             const missing = !trigger || trigger.type === null || (trigger.type === 'event' && !trigger.event) || (trigger.type === 'segment' && !trigger.segment_id) || (trigger.type === 'says' && trigger.phrase.trim() === '');
             const details = ctx.goal ? [t('flows.canvas.details.goal', { event: eventLabel(t, ctx.goal.event) })] : [t('flows.canvas.details.noGoal')];
+            // «Cuando algo no pasa» (0.93.0): lo principal arriba; en qué horario, canales y equipos, en el renglón de apoyo.
+            if (trigger?.type === 'watch') {
+                return base(watchSay(t, trigger, durationText(t, trigger.for), ctx.options), trigger.moment === null, [...watchExtras(t, trigger, ctx.options), ...details]);
+            }
             return base(trigger ? summarize(t, node, ctx.options, trigger) : t('flows.triggerText.pick'), missing, details);
         }
         case 'send_whatsapp':
@@ -137,7 +142,18 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
         case 'chat_form':
             return base(summarize(t, node, ctx.options), str(c.source_id) === '');
         case 'assign_agent':
-            return base(summarize(t, node, ctx.options), c.mode === 'user' && !c.user_id);
+            return base(
+                summarize(t, node, ctx.options),
+                (c.mode === 'user' && !c.user_id) || (c.mode === 'team' && (str(c.team_id) === '' || (ctx.options?.chat !== undefined && !ctx.options.chat.teams.some((m) => m.id === c.team_id)))),
+            );
+        case 'chat_close':
+            return base(summarize(t, node, ctx.options), closeMissing(node, ctx.options));
+        case 'chat_label': {
+            const empty = (!Array.isArray(c.add) || c.add.length === 0) && (!Array.isArray(c.remove) || c.remove.length === 0);
+            return base(summarize(t, node, ctx.options), empty);
+        }
+        case 'chat_note':
+            return base(summarize(t, node, ctx.options), str(c.text).trim() === '');
         default:
             return base(summarize(t, node, ctx.options));
     }

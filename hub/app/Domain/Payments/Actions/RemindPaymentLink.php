@@ -9,6 +9,7 @@ use App\Domain\Commerce\Support\OrderChat;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Support\MoneyReminder;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -18,7 +19,6 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
-use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
@@ -57,8 +57,8 @@ final class RemindPaymentLink
 
     public function handle(Workspace $workspace, PaymentLink $link, ?Conversation $conversation, string $userId): DispatchResult
     {
-        // Dos personas del equipo a la vez: sale uno solo.
-        $result = Cache::lock(RedisKey::for($workspace->id, 'paylink:remind:'.$link->id), 30)->block(10, function () use ($workspace, $link, $conversation, $userId): DispatchResult {
+        // Dos personas del equipo a la vez, o una de ellas y una automatización: sale uno solo.
+        $result = Cache::lock(MoneyReminder::lock($workspace->id, 'payment_links', $link->id), 30)->block(10, function () use ($workspace, $link, $conversation, $userId): DispatchResult {
             $link->refresh();
             $timezone = (string) ($workspace->timezone ?: 'America/Bogota');
             if (($why = self::blocked($link, $timezone)) !== null) {

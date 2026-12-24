@@ -12,6 +12,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { useFlowRuns } from '../api';
+import { endedText, undoneTexts } from '../runWords';
 import type { FlowOptions, GraphNode } from '../types';
 import { describeNode } from './describe';
 
@@ -74,6 +75,8 @@ export function RunsDialog({ flowId, open, onOpenChange, nodes, options }: { flo
                         <ul className="igr:max-h-[55vh] igr:divide-y igr:overflow-y-auto">
                             {runs.data.data.map((r) => {
                                 const going = r.status === 'waiting' || r.status === 'active';
+                                const ended = endedText(t, r, workspace);
+                                const undone = undoneTexts(t, r, stepLabel, options);
                                 const reason = r.exit_reason && r.exit_reason !== 'completed' ? t(`flows.runs.reasons.${r.exit_reason}`, { defaultValue: r.exit_reason }) : null;
                                 const step = stepLabel(r.current_node_id);
                                 return (
@@ -89,16 +92,23 @@ export function RunsDialog({ flowId, open, onOpenChange, nodes, options }: { flo
                                                 )}
                                                 {r.is_holdout ? <Badge variant="outline">{t('flows.runs.holdout')}</Badge> : null}
                                             </p>
+                                            {/* «Cuando algo no pasa» (0.93.0): por qué entró, antes de cuándo. */}
+                                            {r.watch?.why ? <p className="igr:text-caption">{r.watch.why}</p> : null}
                                             <p className="igr:text-caption igr:text-muted-foreground">{t('flows.runs.enteredOn', { date: date(r.started_at) })}</p>
                                             {r.said ? <p className="igr:text-caption igr:text-pretty igr:break-words igr:text-muted-foreground">{t('says.run.said', { quote: r.said })}</p> : null}
                                         </div>
                                         <div className="igr:min-w-0">
-                                            <p>{[t(`flows.runs.statuses.${r.status}`), reason].filter(Boolean).join(' · ')}</p>
+                                            <p className="igr:text-pretty">{ended ?? [t(`flows.runs.statuses.${r.status}`), reason].filter(Boolean).join(' · ')}</p>
                                             {step !== null || (going && r.next_run_at) ? (
                                                 <p className="igr:text-caption igr:text-pretty igr:text-muted-foreground">
                                                     {[step === null ? null : t('flows.runs.inStep', { step }), going && r.next_run_at ? t('flows.runs.continuesOn', { date: date(r.next_run_at) }) : null].filter(Boolean).join(' · ')}
                                                 </p>
                                             ) : null}
+                                            {undone.map((text, i) => (
+                                                <p key={i} className="igr:text-caption igr:text-pretty igr:text-muted-foreground">
+                                                    {text}
+                                                </p>
+                                            ))}
                                         </div>
                                     </li>
                                 );

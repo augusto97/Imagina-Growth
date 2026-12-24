@@ -69,7 +69,7 @@ final class AnswerCall
             }
             // Una persona atiende: la IA se pausa en ese chat y el chat deja de esperar.
             $this->conversations->pauseForTeam($conversation->refresh(), $userId, true);
-            $conversation->forceFill(['awaiting_since' => null, 'unread_count' => 0])->save();
+            $conversation->forceFill(['awaiting_since' => null, 'answered_at' => now(), 'unread_count' => 0])->save();
             event(new InboxUpdated($call->workspace_id, $conversation->publicId(), 'call', $conversation->assignee_id));
         }
 

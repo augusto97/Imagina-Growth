@@ -16,7 +16,9 @@ use Carbon\CarbonImmutable;
  * Deja de mirarse cuando la propia automatización hizo que dejara de esperar: si cierra el chat y después manda una encuesta, el chat ya no
  * espera porque ella lo cerró (`settleIfOver`). También cuando la despierta lo que estaba esperando: lo que sigue es para eso.
  *
- * En `context.watch`: `{moment, subject, thing, since, settings, settled?}`, sin datos de la persona.
+ * En `context.watch`: `{moment, subject, thing, since, waited, settings, settled?, ended?}`, sin datos de la persona. `waited`: los segundos que llevaba al
+ * entrar (o los que faltaban), como los cuenta la regla; `ended`: qué pasó y a qué hora, si terminó porque ya no hacía falta. Con los dos, el
+ * recorrido dice por qué entró y por qué salió (`WatchWords::run`).
  */
 final class WatchedRun
 {
@@ -27,9 +29,26 @@ final class WatchedRun
      *
      * @return array<string, mixed>
      */
-    public static function mark(WatchedMoment $moment, WatchRule $rule, string $thing, CarbonImmutable $since): array
+    public static function mark(Workspace $workspace, WatchedMoment $moment, WatchRule $rule, string $thing, CarbonImmutable $since): array
     {
-        return ['moment' => $moment->key(), 'subject' => $moment->subject(), 'thing' => $thing, 'since' => $since->utc()->toIso8601ZuluString(), 'settings' => $rule->settings];
+        return ['moment' => $moment->key(), 'subject' => $moment->subject(), 'thing' => $thing, 'since' => $since->utc()->toIso8601ZuluString(),
+            'waited' => $rule->elapsed($workspace, $since, CarbonImmutable::now()), 'settings' => $rule->settings];
+    }
+
+    /**
+     * Qué pasó entretanto, para el recorrido que termina porque ya no hacía falta (`FinishRun`).
+     *
+     * @return array<string, mixed>
+     */
+    public static function ended(FlowRun $run): array
+    {
+        $watch = (array) (($run->context ?? [])['watch'] ?? []);
+        $thing = self::thing($run);
+        $moment = app(WatchedMoments::class)->get((string) ($watch['moment'] ?? ''));
+        $workspace = Workspace::query()->find($run->workspace_id);
+        $what = $thing !== null && $moment !== null && $workspace !== null ? $moment->ended($workspace, $thing, CarbonImmutable::parse((string) ($watch['since'] ?? 'now'))) : null;
+
+        return $what === null ? [] : ['watch' => ['ended' => array_filter(['what' => $what[0], 'at' => $what[1] !== null ? CarbonImmutable::parse($what[1], 'UTC')->toIso8601ZuluString() : null])] + $watch];
     }
 
     /** La cosa (un chat, una cita) por la que entró, o null si empezó por otra cosa. */

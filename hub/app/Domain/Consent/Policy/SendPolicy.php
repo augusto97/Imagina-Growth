@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Consent\Policy;
 
 use App\Domain\Cases\Support\CaseMark;
+use App\Domain\Cases\Watches\CaseDueSoon;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
@@ -48,7 +49,7 @@ use Illuminate\Support\Facades\Redis;
  *    ventana de 24 h, y una persona hasta 7 días con HUMAN_AGENT (Instagram desde la 0.69.9).
  * 4c. Marketing y los casos (0.91.0, docs/diseno/casos-pqr-ayuda.md §2.6, `CaseMark`): con una queja, un reclamo, una devolución o una
  *    garantía sin resolver no sale (deny `open_case`; nunca se aplaza). Lo de su pedido, su cita, un cobro pendiente y la novedad de su caso
- *    sigue, y también la automatización que empieza porque se abrió o cambió un caso. Va también justo antes del proveedor (`recheck`), en los avisos del navegador y en las llamadas para vender. Se apaga en los
+ *    sigue, y también la automatización que empieza porque se abrió o cambió un caso, o porque le falta poco para vencerse (0.93.0). Va también justo antes del proveedor (`recheck`), en los avisos del navegador y en las llamadas para vender. Se apaga en los
  *    ajustes de los casos (`cases.quiet`).
  * 5. Marketing: ventana legal del país del contacto (LegalWindow) → se aplaza.
  * 5b. Marketing por WhatsApp: si Meta no le entregó uno hace poco por su tope por persona (131049,
@@ -160,6 +161,9 @@ final class SendPolicy
      * mensaje del chat (ventana, número y bloqueos) y, además, un recordatorio de pago nunca va a quien se dio de baja ni
      * fuera del horario legal, aunque acabe de escribir. Si hace más de 24 horas que no escribe (`$answering` falso) ya no es
      * parte de la conversación y cumple todas las reglas del marketing, como un seguimiento.
+     *
+     * También lo que manda una automatización que cobra (0.93.0, `Flows\Support\MoneyReminder`): va con una plantilla de aviso o por el
+     * chat abierto, así que siempre con `$answering`.
      */
     public function reminder(PolicyRequest $request, bool $answering, bool $reserve = false): PolicyDecision
     {
@@ -171,13 +175,20 @@ final class SendPolicy
             // Cumple lo mismo que un seguimiento, menos la espera de quien reclama (0.91.0): un cobro pendiente no es una promoción.
             return $this->evaluate($request->as(MessageKind::Marketing), $reserve, ownChat: true, sells: false);
         }
-        $commercial = $request->as(MessageKind::Marketing);
-        $blocked = $this->recheck($commercial);
-        if (in_array($blocked, [PolicyDecision::UNSUBSCRIBED, PolicyDecision::SUPPRESSED, PolicyDecision::EXCLUDED_REGISTRY], true)) {
+        $blocked = $this->recheckReminder($request);
+        if ($blocked !== null) {
             return PolicyDecision::deny($blocked);
         }
 
-        return $this->windowAllows($commercial);
+        return $this->windowAllows($request->as(MessageKind::Marketing));
+    }
+
+    /** ¿Se dio de baja? Un recordatorio de pago no le llega, aunque salga como un aviso y no pida permiso. Devuelve el motivo, o null. */
+    public function recheckReminder(PolicyRequest $request): ?string
+    {
+        $blocked = $this->recheck($request->as(MessageKind::Marketing));
+
+        return in_array($blocked, [PolicyDecision::UNSUBSCRIBED, PolicyDecision::SUPPRESSED, PolicyDecision::EXCLUDED_REGISTRY], true) ? $blocked : null;
     }
 
     /**
@@ -598,7 +609,10 @@ final class SendPolicy
             return false;
         }
 
-        return $request->flowId === null || ! in_array(Flow::query()->find($request->flowId, ['id', 'workspace_id', 'trigger'])?->trigger['event'] ?? null, ['case.opened', 'case.updated'], true);
+        $trigger = $request->flowId !== null ? Flow::query()->find($request->flowId, ['id', 'workspace_id', 'trigger'])?->trigger : null;
+
+        // También la que empieza porque a su caso le falta poco para vencerse (0.93.0).
+        return ! in_array($trigger['event'] ?? $trigger['moment'] ?? null, ['case.opened', 'case.updated', CaseDueSoon::KEY], true);
     }
 
     /** ¿La persona revocó `push` después de que este navegador aceptó? (Una baja más vieja la deja atrás el permiso.) */

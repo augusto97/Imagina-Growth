@@ -1433,7 +1433,7 @@ final class SalesAgent implements ConversationAgent
         ResponseClock::ai($conversation); // cuánto tardó la IA, aparte de lo que tarda el equipo (0.76.0)
         // La bandeja lo muestra como de la IA (0.8.0) y el chat deja de esperar: el cliente ya tiene respuesta.
         $waited = Undelivered::waited($conversation->awaiting_since);
-        $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
+        $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'answered_at' => now(), 'awaiting_since' => null])->save();
         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => $media !== null ? 'products' : 'text'] + $waited);
         Undelivered::check($result->messageId); // pudo fallar antes de llegar aquí (0.84.0)
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));

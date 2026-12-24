@@ -42,7 +42,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { ActivateSheet, readyToActivate } from '../ActivateSheet';
 import { fetchFlow, fetchFlowEntry, flowKeys, useFlow, useFlowAnalytics, useFlowCheck, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
-import { asksWho, EntryDialog, useActivateFlow } from '../EntryDialog';
+import { asksFirst, EntryDialog, useActivateFlow } from '../EntryDialog';
 import { useDuplicate } from '../FlowsPage';
 import { calmText, HealthBadge, HealthStrip } from '../Health';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
@@ -490,7 +490,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         fetchFlowEntry(workspace.id, flow.id)
             .then(
                 (found) => {
-                    if (!asksWho(found)) {
+                    if (!asksFirst(found)) {
                         runPublish();
                         return;
                     }
@@ -1262,6 +1262,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                     options={options}
                                     readOnly={readOnly}
                                     errors={fieldErrors}
+                                    problems={issues.trigger ?? []}
                                     active={flow.status === 'active'}
                                     webhookUrl={flow.webhook?.url ?? null}
                                     rotatingWebhook={rotateWebhook.isPending}
@@ -1326,6 +1327,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             {dialog === 'activate' ? <ActivateSheet flow={flow} options={options} onClose={() => setDialog(null)} onDone={onActivated} onError={onActivateFailed} /> : null}
             {entry ? (
                 <EntryDialog
+                    flowId={flow.id}
                     entry={entry}
                     title={t('flows.entry.titlePublish')}
                     confirmLabel={t('flows.builder.publish')}

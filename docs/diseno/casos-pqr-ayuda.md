@@ -69,7 +69,7 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
 
 - **Se niega, no se aplaza.** Una promoción que esperara a que se resuelva el caso saldría semanas después, fuera de contexto. Lo que ya estaba en la fila por el horario o por el cupo se mira otra vez justo antes de salir: si el caso sigue abierto, se cierra con ese motivo y
   devuelve el cupo; si ya se resolvió, sale normal. Una automatización que ya estaba esperando no manda ese mensaje, sigue su recorrido y el siguiente se decide solo.
-- **Sigue saliendo:** lo de su pedido y su cita, la novedad del caso, lo que se le contesta en el chat y el recordatorio de un cobro, que no es una promoción. También la automatización que empieza porque **se abrió o cambió un caso**: le habla de ese caso, y con la regla nunca
+- **Sigue saliendo:** lo de su pedido y su cita, la novedad del caso, lo que se le contesta en el chat y el recordatorio de un cobro, que no es una promoción. También la automatización que empieza porque **se abrió o cambió un caso**, o porque a su caso **le falta poco para vencerse** (0.93.0): le habla de ese caso, y con la regla nunca
   saldría. La que empieza porque se resolvió uno (pedir una reseña, por ejemplo) sí espera si todavía reclama por otro.
 - **Una reseña no se pide mientras reclama**, tampoco si el negocio la marcó como un aviso del pedido. El cupón de cumpleaños es una promoción: no sale.
 - **No cuesta una consulta por persona.** La ficha lleva anotado si tiene un caso abierto (`contacts.case_open`: 0 no, 1 una solicitud o una sugerencia, 2 un reclamo). Solo lo escribe `CaseMark`, contando otra vez sus casos en una sola sentencia cuando uno se abre, cambia de

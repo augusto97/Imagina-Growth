@@ -31,6 +31,7 @@ Route::post('flows/{flow}/restore/{version}', [FlowController::class, 'restore']
 Route::post('flows/{flow}/webhook-token', [FlowController::class, 'rotateWebhookToken'])->middleware('throttle:10,1,igr-flow-webhook-token');
 Route::get('flows/{flow}/versions/{version}', [FlowController::class, 'version']);
 Route::get('flows/{flow}/entry', [FlowPublishController::class, 'entry']);
+Route::get('flows/{flow}/already', [FlowPublishController::class, 'already']); // «43 ya están así», uno por uno (0.93.0)
 Route::get('flows/{flow}/analytics', [FlowController::class, 'analytics']);
 Route::get('flows/{flow}/runs', [FlowController::class, 'runs']);
 Route::post('flows/{flow}/test', [FlowController::class, 'test'])->middleware('throttle:20,1');

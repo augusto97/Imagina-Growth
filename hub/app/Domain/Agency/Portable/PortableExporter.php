@@ -6,6 +6,7 @@ namespace App\Domain\Agency\Portable;
 
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Watches\WatchCopy;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Models\Template;
@@ -108,11 +109,12 @@ final class PortableExporter
             'name' => $flow->name,
             'description' => $flow->description,
             'template_key' => $flow->template_key,
-            'trigger' => $this->walk((array) $flow->trigger, 'trigger'),
+            'trigger' => $this->walk(WatchCopy::portable((array) $flow->trigger, $this->warnings), 'trigger'),
             'goal' => $flow->goal === null ? null : $this->walk((array) $flow->goal, 'goal'),
             'reentry_policy' => (array) $flow->reentry_policy,
             'holdout_pct' => (int) $flow->holdout_pct,
-            'graph' => PortableGraph::clean((array) $this->walk((array) ($version->graph ?? []), 'graph'), $this->warnings),
+            // Primero lo que se sabe decir en palabras; lo demás que sea de este negocio lo quita `walk`.
+            'graph' => $this->walk(PortableGraph::clean((array) ($version->graph ?? []), $this->warnings), 'graph'),
         ]];
     }
 

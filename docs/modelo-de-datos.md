@@ -930,7 +930,7 @@ Sin migración: en `conversation_events`, `status` suma `until` (hasta cuándo s
 |---|---|---|
 | `outcome` | varchar 24, null | La clave del resultado (`Inbox\Outcomes\CloseOutcomes`); null con `outcome_at` = se cerró sin decirlo. Índice `conversations_outcome (workspace_id, outcome, outcome_at)` |
 | `outcome_at` | timestamp, null | Cuándo se cerró; null = se cerró antes de la 0.88.0 y no sale en las cifras. Índice `conversations_closed (workspace_id, outcome_at)` |
-| `outcome_by` | varchar 32, null | Quién lo cerró: una persona, `ai` o `system` (la inactividad) |
+| `outcome_by` | varchar 32, null | Quién lo cerró: una persona, `ai`, `system` (la inactividad) o `flow` (una automatización, 0.93.0) |
 
 Sin migración: `workspaces.settings.inbox.close` guarda `{mode: ask|skip|required, outcomes?: [{key, name?, color, archived?}]}`; sin `outcomes` valen los seis de fábrica, y el nombre de fábrica no se guarda. `conversation_events` suma en `status` el resultado (`outcome`, y `outcome_name` con el nombre de ese día) y `outcome_before` (lo que decía antes, para «Deshacer»), y el tipo `outcome` (alguien lo corrigió en un chat ya cerrado).
 
@@ -1353,6 +1353,18 @@ A los 7 días de terminar o deshacerse (`LeadImport::DAYS`, `igr:retention:purge
 - `2027_11_24_930002`: `flow_watch_hits` (llave `flow_id` y `thing_id`, el ULID del chat o de la cita): `since`, el comienzo de la espera con la que entró (otra espera del mismo chat tiene otro comienzo y vuelve a contar), `entered_at` (null: no pudo entrar, se intenta hasta
   cinco veces) y `tries`. Se purga a los 90 días de haber entrado; nunca antes de 60, porque la revisión mira hasta 30 días atrás.
 - `flow_runs.context.watch`: con qué espera entró el recorrido (`moment`, `subject`, `thing`, `since`, `settings` y `settled`, cuando fue la propia automatización la que cerró la espera).
+- `2027_11_24_930101`: dos relojes del chat. `conversations.answered_at`, cuándo le contestó de verdad una persona o el agente (`last_outbound_at` también lo mueve lo que sale solo: la bienvenida, «¿Sigues ahí?» o la propia automatización), y
+  `conversations.pending_since`, desde cuándo está en espera (lo escribe `UpdateConversation::status`; fuera de `pending` queda vacío). Quien le conteste a un cliente por un camino nuevo escribe `answered_at` junto con `last_outbound_at` y quita `awaiting_since`. Índice `conversations_answered` (negocio, estado,
+  respuesta). Los abiertos toman lo último que salió y los que están en espera, cuándo los dejaron así.
+- `2027_11_24_930102`: `conversation_notes.flow_id`, la automatización que dejó la nota (sin persona y sin esto, la escribió la IA).
+- `2027_11_24_930103`: índice `leads_stage_since` de `leads` (negocio, etapa, desde cuándo está en ella).
+- `2027_11_24_930104`: índice `payment_links_ws_status_created` de `payment_links` (negocio, estado, cuándo se creó). `reminded_at` lo escriben «Recordar» y la automatización que lo recuerda: a lo sumo una vez por día del negocio.
+- `2027_11_24_930105`: `sales_quotes.waiting_since`, desde cuándo se espera la respuesta del cliente: lo último que hizo el negocio (`QuoteDesk`: mandarla, cambiarla, recordarla, darle otra fecha). Vacío si no espera nada o si el cliente preguntó algo y falta contestarle. Con su índice.
+- `2027_11_24_930106`: `orders.needs_shipping`, si el pedido se le lleva al cliente (lo escribe `OrderProjector` con el método de envío; vacío si no se sabe, y entonces no espera nada), con el índice `orders_to_ship`. De los que ya estaban, solo los de los últimos 130 días que pagaron envío.
+- `2027_11_24_930107`: `store_subscriptions` (prefijo `ssu`): las suscripciones de la tienda como están hoy, una fila por sitio y número (`external_id`): `contact_id`, `status`, `next_payment_at`, `dated_at` (desde cuándo se sabe esa fecha), `total`, `currency`, `billing_period`, `as_of` (la fecha del último evento
+  aplicado: uno más viejo no la pisa) y `reminded_at` (el último recordatorio de ese cobro). La escribe `SubscriptionProjector` con los `subscription.*`; las de antes las llena `igr:subscriptions:fill` desde ClickHouse. Entra en la unión, la exportación y el borrado de una persona.
+- Lo que una automatización le hace a un chat queda en `conversation_events` con el actor `flow` y cuál fue en `data.flow` (`fl_…`, `Inbox\Support\ChatActor`). El tipo `rule_move` (`{flow}` o `{via: late}`) no se muestra: es cada vez que una regla lo pasó de unas manos a otras, para
+  contar las tres del día (`RuleMoves`).
 
 ### «Si el cliente dice…», muchos por lo mismo y avisos del momento (0.93.0)
 
