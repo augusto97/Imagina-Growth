@@ -102,6 +102,10 @@ export interface AgencyTemplate {
     warnings: string[];
     created_at: string | null;
     updated_at: string | null;
+    /** La última «Guardar esta mejora», en cuántos clientes está y a cuántos les falta esa versión (0.94.0). */
+    version: number;
+    clients: number;
+    behind: number;
 }
 
 export interface ApplyResult {
@@ -237,6 +241,10 @@ export interface AgencyKit {
     warnings: string[];
     source_workspace: string | null;
     created_at: string | null;
+    /** Como en una plantilla (0.94.0). */
+    version: number;
+    clients: number;
+    behind: number;
 }
 
 /** Lo que el kit dejó en el cliente nuevo, todo en borrador. */
@@ -335,13 +343,6 @@ export function useSaveTemplate(ws: string) {
         mutationFn: (body: { source_workspace: string; kind: PortableKind; id: string; name?: string; description?: string }) =>
             api.post<{ template: AgencyTemplate }>(`${base(ws)}/templates`, body),
         onSuccess: () => void qc.invalidateQueries({ queryKey: keys.templates(ws) }),
-    });
-}
-
-export function useApplyTemplate(ws: string) {
-    return useMutation({
-        mutationFn: ({ template, workspaces, name }: { template: string; workspaces: string[]; name?: string }) =>
-            api.post<{ results: ApplyResult[] }>(`${base(ws)}/templates/${encodeURIComponent(template)}/apply`, { workspaces, name }),
     });
 }
 
