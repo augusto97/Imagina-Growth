@@ -74,6 +74,9 @@
 - Entra en el reporte mensual y en el panel de la agencia, por cliente.
 - Vale para los anuncios de Meta, Google, TikTok y LinkedIn cuyo gasto ya se trae.
 
+**Cómo quedó:** «Citas» son las agendadas en el periodo, sin las canceladas. Una «no asistió» que puso la app sola cuenta como sin marcar: cobrarle al anuncio a alguien que sí fue sería mentir. Al marcar varias, lo que se le escribe al cliente espera 5 minutos
+y a las de hace más de 7 días no se les escribe, salvo que lo pidan. Las definiciones, en `inteligencia.md` §1.9.
+
 ## 5. Cuánto gana la agencia
 
 - **En la ficha de cada cliente, «Lo que le cobras»:** el valor, la moneda, cada cuánto y qué día. La app pone al lado **lo que te cuesta** ese cliente en el plan de agencia y **lo que te queda**.
@@ -81,6 +84,14 @@
 - **«Hoy te toca cobrarle a…»:** un aviso el día que se eligió, con el valor, para no olvidarlo.
 - **Solo lo ve quien es dueño de la agencia.** Ni el cliente, ni su equipo, ni los demás de la agencia, ni el soporte de la plataforma cuando entra a un negocio.
 - La app no le cobra a nadie por esto. Es la cuenta de la agencia, para decidir.
+
+**Cómo quedó:**
+
+- **Lo de arriba es una frase** dentro de la tarjeta de las cifras del mes, y no otra franja: «Te quedan $1.200.000 este mes», y de qué sale.
+- **No existe un cliente «pausado» en la app:** es «Dejar de cobrarle», y cuenta hasta ese día. Un valor de 0 es «No le cobras».
+- **El costo se reparte entre todos los clientes abiertos,** tengan precio o no, y suma la IA por consumo del mes anterior, que es la que entra en la factura.
+- **Al cambiar un precio cuyo cobro de este mes ya pasó,** la app pregunta si vale también para este mes; si no, el mes queda como estaba.
+- **El asistente no contesta lo que gana la agencia,** tampoco al dueño: lo lleva a la pantalla. Así ninguna conversación guardada lo tiene.
 
 ## 6. Lo que no entra
 
