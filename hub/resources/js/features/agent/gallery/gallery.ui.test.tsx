@@ -333,10 +333,14 @@ describe('Buscar en una hoja', () => {
         show(undefined, { at: back });
         expect(await screen.findByText(g('pending.resumed'))).toBeTruthy();
         expect(await screen.findByLabelText(t('sheets.file'))).toBeTruthy();
+        // Se dice al llegar; al seguir, ya no hace falta.
+        await pickSheet();
+        await screen.findByRole('table', { name: g('sheet.look') });
+        await press(g('foot.buttons.next'));
+        expect(screen.queryByText(g('pending.resumed'))).toBeNull();
         // Cerrarla a propósito es dejarla: ya no queda nada a medias.
         await userEvent.keyboard('{Escape}');
-        const sure = screen.queryByRole('alertdialog');
-        if (sure) await userEvent.click(within(sure).getAllByRole('button').at(-1) as HTMLElement);
+        await userEvent.click(await screen.findByRole('button', { name: t('ui.discard.discard') }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(place()).not.toContain('nueva');
         expect(screen.queryByText(g('pending.body'))).toBeNull();
@@ -346,7 +350,7 @@ describe('Buscar en una hoja', () => {
         const broken = action({
             down: { since: new Date().toISOString(), until: new Date(Date.now() + 3_600_000).toISOString(), retrying: false, error: 'changed', http_status: null, check: 'La columna «Precio» ya no está.' },
             detail: { ...action({}).detail, problem: { reason: 'column', text: 'La columna «Precio» ya no está.', fix: 'columns' } },
-        } as Partial<AgentAction>);
+        });
         const now = { ...prices, columns: [column(0, 'Producto', 'name'), column(1, 'Valor', 'say'), column(2, 'Costo', 'private')] };
         const spies = hub({
             actions: [broken],

@@ -74,6 +74,8 @@ export function SheetWizard({ type, action, startAt, variables, onBack, onDone, 
         onDone,
     });
     useEffect(() => onDirty(changed), [changed, onDirty]);
+    // «Seguimos donde la dejaste» se dice al llegar; al pasar a otro paso ya no hace falta.
+    if (resumed && wizard.step !== (kept?.step ?? startAt)) setResumed(false);
 
     const offline = useSheets(ws).data?.connected === false;
     const { step } = wizard;
@@ -114,7 +116,6 @@ export function SheetWizard({ type, action, startAt, variables, onBack, onDone, 
                     {resumed ? (
                         <Callout
                             tone="info"
-                            onDismiss={() => setResumed(false)}
                             action={
                                 <Button
                                     type="button"
