@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { useToasts } from '@/stores/toast';
 import { aiBadge, aiBodyFrom, aiFormFrom, aiFormProblems, aiHasWork, aiProposal, aiSummary, type CommentAiSettings, toggleIntent } from './ai';
 import type { CommentAiPageData } from './aiPage';
 import type { CommentsPage as CommentsPageData, SocialComment } from './api';
@@ -33,9 +34,16 @@ function wrap(node: ReactNode, ws: Workspace = workspace) {
         <QueryClientProvider client={client}>
             <MemoryRouter initialEntries={['/w/ws_1/comentarios']}>
                 <WorkspaceContext.Provider value={{ workspace: ws, me }}>{node}</WorkspaceContext.Provider>
+                <At />
             </MemoryRouter>
         </QueryClientProvider>
     );
+}
+
+/** En qué dirección quedó la pantalla. */
+function At() {
+    const { pathname, hash } = useLocation();
+    return <span data-testid="at">{`${pathname}${hash}`}</span>;
 }
 
 const off: CommentAiSettings = { enabled: false, public: 'off', private: 'off', private_scope: 'interest', private_intents: [], private_keywords: [], hide_spam: false, instructions: '' };
@@ -63,6 +71,7 @@ const review = (over: Partial<NonNullable<SocialComment['ai']>> = {}): SocialCom
     status: 'review',
     reason: null,
     intent: 'price',
+    topic: null,
     public_draft: '¡Hola Luisa! Te escribimos por privado con el precio.',
     private_draft: 'Hola Luisa, el galón terracota cuesta $89.900.',
     at: new Date().toISOString(),
@@ -119,7 +128,7 @@ describe('la IA en los comentarios: lógica', () => {
 
     it('propone solo lo que falta por enviar y dice cuándo lo hizo la IA', () => {
         expect(aiProposal(comment())).toBeNull();
-        expect(aiProposal(comment({ ai: review() }))).toEqual({ status: 'review', reason: null, public: review()?.public_draft, private: review()?.private_draft });
+        expect(aiProposal(comment({ ai: review() }))).toEqual({ status: 'review', reason: null, topic: null, public: review()?.public_draft, private: review()?.private_draft });
         // Ya alguien escribió por privado: solo queda la respuesta pública.
         const sentPrivate = comment({ ai: review(), private: { at: new Date().toISOString(), keyword: null, by: 'Camilo', conversation_id: null, by_ai: false } });
         expect(aiProposal(sentPrivate)?.private).toBeNull();
@@ -223,6 +232,62 @@ describe('la IA en los comentarios: pantalla', () => {
         expect(within(box).getByText('La IA te lo pasó')).toBeTruthy();
         expect(within(box).getByText('Es una queja: revisa la respuesta antes de enviarla.')).toBeTruthy();
         expect(within(box).getByRole<HTMLButtonElement>('button', { name: 'Enviar' }).disabled).toBe(false);
+    });
+
+    it('dice qué tema evitó y qué le dejó el negocio a su equipo (0.86.0)', async () => {
+        const team = (id: string, reason: string, topic: string | null) => comment({ id, ai: review({ status: 'team', reason, topic, private_draft: null, public_draft: null }) });
+        mockGet(page([team('smc_1', 'topic', 'Política o religión'), team('smc_2', 'chosen', null), team('smc_3', 'words', null), team('smc_4', 'long', null)]));
+        render(wrap(<CommentsPage />));
+        expect(await screen.findByText('Toca un tema que prefieres no tratar en público: Política o religión.')).toBeTruthy();
+        expect(screen.getByText('Elegiste que este tipo de comentario lo responda tu equipo.')).toBeTruthy();
+        expect(screen.getByText('No encontró cómo decirlo sin una palabra que evitas. Respóndelo tú.')).toBeTruthy();
+        expect(screen.getByText('La respuesta le quedó muy larga. Respóndelo tú.')).toBeTruthy();
+    });
+
+    describe('«Usar como ejemplo para la IA» (0.86.0)', () => {
+        const replied = (over: Partial<NonNullable<SocialComment['reply']>> = {}, more: Partial<SocialComment> = {}) =>
+            comment({ status: 'done', reply: { body: '¡Hola, Luisa! Claro, los sábados hasta las 2.', at: new Date().toISOString(), by: 'Camilo', by_ai: false, from_network: false, ...over }, ...more });
+        const link = () => screen.queryByRole('button', { name: 'Usar como ejemplo para la IA' });
+
+        beforeEach(() => useToasts.setState({ toasts: [] }));
+
+        it('lo que respondió una persona en público le enseña cómo responder, y el aviso lleva a los ejemplos', async () => {
+            const user = userEvent.setup();
+            mockGet(page([replied()]));
+            const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { added: true, total: 1 } });
+            render(wrap(<CommentsPage />));
+            await user.click(await screen.findByRole('button', { name: 'Usar como ejemplo para la IA' }));
+            await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/comments/smc_1/example', {}));
+            const [notice] = useToasts.getState().toasts;
+            expect(notice).toMatchObject({ title: 'Listo: la IA aprende de esta respuesta.', tone: 'success' });
+            expect(notice?.action?.label).toBe('Ver ejemplos');
+            act(() => notice?.action?.onClick());
+            expect(screen.getByTestId('at')).toHaveTextContent('/w/ws_1/comentarios/ia#ejemplos');
+        });
+
+        it('si ya la tenía o ya no caben más, lo dice', async () => {
+            const user = userEvent.setup();
+            mockGet(page([replied()]));
+            const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { added: false, total: 3 } });
+            render(wrap(<CommentsPage />));
+            await user.click(await screen.findByRole('button', { name: 'Usar como ejemplo para la IA' }));
+            await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toBe('La IA ya tenía ese ejemplo.'));
+            post.mockRejectedValue(new ApiError(422, 'validation_failed', 'Ya tienes 12 ejemplos, que son los que caben.', {}, {}));
+            await user.click(screen.getByRole('button', { name: 'Usar como ejemplo para la IA' }));
+            await waitFor(() => expect(useToasts.getState().toasts.at(-1)).toMatchObject({ tone: 'error', title: 'Ya tienes 12 ejemplos, que son los que caben.' }));
+        });
+
+        it.each([
+            ['la respondió la IA', replied({ by: null, by_ai: true }), workspace.abilities],
+            ['nadie la ha respondido en público', comment(), workspace.abilities],
+            ['el comentario era solo una foto', replied({}, { body: null }), workspace.abilities],
+            ['no administra el negocio', replied(), ['useInbox', 'useAi']],
+        ])('no se ofrece si %s', async (_why, row, abilities) => {
+            mockGet(page([row]));
+            render(wrap(<CommentsPage />, { ...workspace, abilities } as Workspace));
+            await screen.findByTestId('comment-card');
+            expect(link()).toBeNull();
+        });
     });
 
     it('a la derecha, lo que hace la IA en cada cuenta, lo que hizo y cómo habla', async () => {

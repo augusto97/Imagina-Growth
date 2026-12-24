@@ -125,6 +125,8 @@ export function aiSummary(settings: CommentAiSettings): string[] {
 export interface AiProposal {
     status: 'review' | 'team';
     reason: string | null;
+    /** El tema que el negocio prefiere no tratar en público, si fue por eso. */
+    topic: string | null;
     public: string | null;
     private: string | null;
 }
@@ -136,7 +138,7 @@ export function aiProposal(comment: Pick<SocialComment, 'ai' | 'status' | 'reply
     const privateDraft = comment.private === null ? ai.private_draft : null;
     if (ai.status === 'review' && publicDraft === null && privateDraft === null) return null;
     if (ai.status === 'team' && comment.status === 'done' && publicDraft === null && privateDraft === null) return null;
-    return { status: ai.status, reason: ai.reason, public: publicDraft, private: privateDraft };
+    return { status: ai.status, reason: ai.reason, topic: ai.topic, public: publicDraft, private: privateDraft };
 }
 
 /** La insignia de la IA en la tarjeta: respondió sola, ocultó el spam o se lo pasó al equipo. */

@@ -40,9 +40,14 @@ export interface SocialComment {
 
 export interface CommentAiState {
     status: 'answered' | 'review' | 'team' | 'hidden' | 'skipped' | 'dismissed';
-    /** Por qué quedó para el equipo o no respondió: `complaint`, `numbers`, `refused`, `meta`, `spam`, `limit`, `unavailable`, `nothing`. */
+    /**
+     * Por qué quedó para el equipo o no respondió: `complaint`, `numbers`, `refused`, `meta`, `spam`, `limit`, `unavailable`, `nothing` y,
+     * desde la 0.86.0, `topic` (el tema que el negocio evita), `chosen` (le dejó esa clase a su equipo), `words` y `long`.
+     */
     reason: string | null;
     intent: string | null;
+    /** El tema de su lista que tocaba el comentario (0.86.0). */
+    topic: string | null;
     public_draft: string | null;
     private_draft: string | null;
     at: string | null;

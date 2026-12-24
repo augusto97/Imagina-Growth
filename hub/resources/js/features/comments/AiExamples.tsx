@@ -54,7 +54,7 @@ export function ExamplesCard({
         open(example);
     };
     return (
-        <Card className="igr:overflow-hidden">
+        <Card id="ejemplos" className="igr:scroll-mt-4 igr:overflow-hidden">
             <CardHeading
                 title={t('comments.ai.examples.title')}
                 description={t('comments.ai.examples.description')}
