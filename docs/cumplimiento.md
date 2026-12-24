@@ -613,7 +613,7 @@ Quien aprueba puede ser alguien sin cuenta: el dueño de un negocio al que una a
   el contacto de quien no es del equipo.
 - **A nadie de la lista se le ve:** la página, el correo y la copia dicen cuántas personas son. El mensaje se muestra con una persona de ejemplo.
 - **El enlace es la llave.** No se adivina, en la base solo queda su huella, no sale en Google ni en los registros del servidor, no se guarda como enlace rastreado y con él ya no se puede responder después de la fecha de la campaña, si se anula o si se le pide a otra persona. Quien lo reenvía deja que otro responda: por eso la
-  página dice a quién se le pidió, la prueba guarda el nombre con el que respondieron y, si hace falta saber quién fue, se le puede pedir a alguien con cuenta.
+  página dice a quién se le pidió, la prueba guarda el nombre con el que respondieron y desde dónde y, si hace falta saber quién fue, se le puede pedir a alguien con cuenta. Quien la pidió, con su panel abierto en ese navegador, la ve y no la puede responder.
 - **Abrirlo no aprueba nada:** hace falta tocar «Aprobar». Los programas que lo visitan para mostrar una vista previa ven una portada con la marca, sin el mensaje ni las cifras.
 - **No reemplaza las reglas de envío:** con el sí del cliente, la campaña pasa igual por el consentimiento, el horario legal y la frecuencia (§2 y §3).
 

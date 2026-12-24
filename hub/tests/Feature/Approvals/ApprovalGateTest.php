@@ -120,6 +120,15 @@ it('cambiar el ritmo de una aprobada que todavía no sale pide otra aprobación;
     expect($this->apqState($campaign)->status)->toBe(ApprovalItem::APPROVED);
 });
 
+it('una aprobada que está en pausa sin haber salido vuelve a borrador apenas le cambian el ritmo, no a la hora de salir', function () {
+    $pace = ['size' => 50, 'every' => 10, 'hours' => 'legal'];
+    $campaign = $this->apqCampaign(patch: ['pace' => $pace]);
+    apqApprove($this, $this->apqAsk([$campaign]));
+    $this->actingAs($this->owner)->postJson($this->api('/'.$campaign->publicId().'/pause'))->assertOk()->assertJsonPath('status', Campaign::PAUSED);
+    $this->patchJson($this->api('/'.$campaign->publicId().'/pace'), ['pace' => ['size' => 20] + $pace])->assertOk()
+        ->assertJsonPath('campaign.status', Campaign::DRAFT)->assertJsonPath('campaign.approval.status', ApprovalItem::OUTDATED);
+});
+
 it('si al salir son muchas más personas de las que aprobó, no sale y se pregunta; si son unas pocas más, o menos, sale', function (int $more, bool $leaves) {
     $first = array_map(fn (int $i) => $this->contact('Persona '.$i), range(1, 60));
     $campaign = $this->apqCampaign(contacts: $first);

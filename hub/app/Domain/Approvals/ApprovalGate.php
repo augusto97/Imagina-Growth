@@ -39,6 +39,9 @@ final class ApprovalGate
     /** Cambió a quién va o qué dice: las cifras de la revisión son de antes, y la próxima vez que se pida se calculan otra vez. */
     private const STALE = ['compliance_check' => null, 'cost_estimate' => null];
 
+    /** Lista para salir y sin haber salido: también la que alguien puso en pausa antes de su hora. */
+    private const UNSENT = [Campaign::SCHEDULED, Campaign::PREPARING, Campaign::AWAITING_META, Campaign::PAUSED];
+
     public function __construct(private readonly SeenCopy $copy, private readonly ReviewCampaign $review, private readonly RecordAuditLog $audit) {}
 
     /**
@@ -122,7 +125,7 @@ final class ApprovalGate
     {
         $item = CurrentApproval::of($campaign);
         if ($item === null || ! in_array($item->status, [ApprovalItem::WAITING, ApprovalItem::APPROVED], true)
-            || ! in_array($campaign->status, [Campaign::DRAFT, Campaign::SCHEDULED, Campaign::PREPARING, Campaign::AWAITING_META], true)) {
+            || ! in_array($campaign->status, [Campaign::DRAFT, ...self::UNSENT], true)) {
             return;
         }
         $changed = CampaignFacts::of($campaign)->changedFrom((array) $item->seen['parts']);
@@ -157,8 +160,12 @@ final class ApprovalGate
      */
     private function back(Workspace $workspace, Campaign $campaign, ApprovalItem $item, ?array $changed): void
     {
-        if (! $campaign->moveTo(Campaign::DRAFT, [Campaign::SCHEDULED, Campaign::PREPARING, Campaign::AWAITING_META], ['meta_wait' => null] + (isset($changed['parts']) ? self::STALE : []))) {
-            return; // alguien la detuvo en ese instante
+        // Lo decide la base: si en ese instante empezó a salir, no vuelve a borrador una a medio enviar.
+        $back = Campaign::query()->whereKey($campaign->id)->whereNull('started_at')->whereIn('status', self::UNSENT)
+            ->update(['status' => Campaign::DRAFT, 'meta_wait' => null, 'updated_at' => now()] + (isset($changed['parts']) ? self::STALE : []));
+        $campaign->refresh();
+        if ($back !== 1) {
+            return;
         }
         if ($changed !== null) {
             ApprovalBook::outdate($item, $changed);

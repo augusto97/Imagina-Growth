@@ -1072,8 +1072,9 @@ crecía sin fin. Ahora el mensaje es **de la campaña** y Plantillas guarda solo
     agencia) o su WhatsApp (queda el mensaje listo y lo manda quien la pide desde el suyo: no gasta mensajes ni sale del número del negocio). Mientras espera dice «Esperando que Laura la apruebe» en la lista, el asistente, la ficha
     y el calendario. Se puede volver a mandar, pedírsela a otra persona (el enlace de antes deja de servir) o anular.
   - **Qué ve** (`/p/{clave}/aprobar/{enlace}`, sin cuenta, con la marca de la agencia o, si no hay, la del negocio): el mensaje como va a llegar, con una persona de ejemplo y el cupón de verdad (en una A/B, cada versión), a cuántas
-    personas, el día y la hora en que de verdad sale (si cae en domingo o festivo, dice cuándo y por qué) y cuánto cuesta. Nunca el nombre interno de la campaña ni a una persona de la lista. **Aprobar** o **Pedir un cambio**, con sus
+    personas, el día y la hora en que de verdad sale (si cae en domingo o festivo, dice cuándo y por qué; si va por tandas, también cuándo termina) y cuánto cuesta. Nunca el nombre interno de la campaña ni a una persona de la lista. **Aprobar** o **Pedir un cambio**, con sus
     palabras. Funciona sin JavaScript. **Abrir el enlace no aprueba nada**, y a los programas que lo abren para la vista previa de WhatsApp o para revisar un correo se les da una portada sin el contenido.
+    **Quien la pide solo la ve:** con su panel abierto en ese navegador, la página sale completa y sin botones (`LinkVisitor`); responde a quien se le pidió, y con su panel abierto queda con su cuenta.
   - **Aprobar es aprobar eso.** Se guarda una copia de lo que vio con su huella, por partes: el mensaje, el asunto, las versiones, por dónde sale, a quién, cuándo (con los límites y el ritmo) y el cupón. Si después cambia alguna, la
     aprobación deja de valer en ese momento, una programada vuelve a borrador, y al pedirla otra vez la persona ve qué cambió («Antes: … Ahora: …»). Lo que ella no ve (el nombre interno de la campaña o de su mensaje) no la tumba.
     **Más personas:** un grupo cambia solo; si al salir son más de una cuarta parte y más de 50 que las que aprobó (o cuesta esa parte más), no sale y se pregunta; con menos, sale.
@@ -1123,7 +1124,8 @@ llena los chats y nadie responde a tiempo. En «¿Cuándo?» hay una opción má
 - **Lo que vendió de más** se mide hasta los días de atribución después de la última tanda, no de la primera: a quien le llegó el quinto día
   también se le dan sus días para comprar.
 - **Desde la página** se cambia el ritmo de una que ya va saliendo, o se quita y sale lo que falta. El ritmo va con la campaña al
-  duplicarla, reprogramarla o copiarla a otro negocio de la agencia.
+  duplicarla, reprogramarla o copiarla a otro negocio de la agencia. Si alguien ya la aprobó (0.94.0) y todavía no sale, la ventana dice antes que
+  cambiarle las personas, cada cuánto o el horario la devuelve a borrador y hay que pedirla otra vez; con cuántos chats se detiene se cambia sin más.
 - `GET campaigns/{id}/pace` (la propuesta, la cuenta y en qué va), `PATCH …/pace`, `POST …/pace/preview` y `POST …/pace/chats` («Seguir ya»).
   Auditoría: `campaign.pace_changed`, `campaign.pace_ignored_chats` y `campaign.pace_watched_chats`.
 

@@ -43,9 +43,14 @@
 
 - **Quién puede responder.** Sin la regla de «siempre», solo la persona a la que se le pidió: si se eligió a Laura, el sí es de Laura. Con la regla, además los dueños del negocio y quien se elija. **El dueño que entra por la agencia no aprueba por el cliente:** si pudiera, la prueba no probaría nada. Si no
   queda nadie que pueda darla, se le puede pedir a cualquiera, para que el negocio no se quede sin poder enviar.
+- **Quien la pide solo la ve.** Tiene el enlace en la mano, lo abre para ver cómo quedó y con un toque aprobaría a nombre del cliente. Si en ese navegador está abierto el panel con la cuenta de alguien del negocio o de su agencia que no puede responder ese pedido, la página se ve completa y sin botones, y dice quién responde; mandar
+  el formulario por otro lado tampoco sirve. A quien se le pidió responde igual con su panel abierto y queda con su cuenta, también si se la mandaron como a alguien sin cuenta: se le reconoce por su correo o su nombre. **No es un candado:** en una ventana privada se puede, y en el dominio propio del negocio
+  no se ve la sesión del panel. Por eso siempre queda desde dónde se respondió, y a quien necesite más que eso le conviene pedírsela a alguien con cuenta, que responde en la app.
 - **Aprobar de verdad.** Abrir el enlace no cambia nada; hay que tocar «Aprobar», y vale solo para lo que esa persona tenía en la pantalla (su huella viaja con el botón). A los programas que visitan los enlaces (la vista previa de WhatsApp, el antivirus del correo) se les da una portada sin el contenido.
 - **Qué se aprueba.** El mensaje ya armado, el asunto, las versiones, por dónde sale, a quién, cuándo —con hasta cuándo, los límites por día y el ritmo por tandas (0.93.0)—, el cupón y el mensaje para quien se quede sin cupón. No cuentan el nombre interno, cuántas personas son hoy ni con cuántos chats esperando
   se detiene: eso solo la hace salir más despacio.
+- **Una campaña por tandas** dice también cuándo termina, con la misma cuenta que ve el equipo. Cambiarle el ritmo a una aprobada que todavía no sale pide otra aprobación, y la ventana lo dice antes de guardar. Cuando ya va saliendo, el ritmo lo lleva el equipo: es quien contesta los chats, y no cambia
+  lo que dice el mensaje ni a quién le llega.
 - **Un grupo que creció.** Vuelve a preguntar si al salir hay más de una cuarta parte y más de 50 personas por encima de las que se aprobaron, o si cuesta esa parte más. Con menos no vale la pena detenerla; con menos personas, tampoco. Se dice con las dos cifras: «Laura aprobó unas 1.200 personas y ahora son
   unas 2.600».
 - **La hora.** Se puede responder hasta dos minutos antes. Un solo recordatorio, el día antes y de 8:00 a 20:00 del negocio, y solo si se pidió con más de dos horas de anticipación a esa hora; si no alcanza a haberlo, se dice al pedirla. Sin fecha, el enlace dura 30 días. Las que vencen casi juntas van en el
