@@ -1,14 +1,13 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { parseKeywords } from '@/features/channels/commentReplies';
 import { api } from '@/lib/api';
 import { commentKeys, type SocialComment } from './api';
-import type { CommentNetwork } from './logic';
 
 /*
- * La IA responde los comentarios (0.65.0, modulos.md M11): los ajustes de cada página o cuenta
- * (`GET|PUT channels/{id}/comment-ai`, `CommentAiController`) y lo que la IA dejó en cada comentario (`ai` de la fila).
- * La lógica pura repite la del hub (`CommentAi`): los modos, a quién se le escribe por privado y los topes.
+ * La IA responde los comentarios (0.65.0, modulos.md M11): lo que hace en cada página o cuenta y lo que dejó en cada comentario
+ * (`ai` de la fila). La lógica pura repite la del hub (`CommentAi`): los modos, a quién se le escribe por privado y los topes. Desde la
+ * 0.86.0 los ajustes se leen y se guardan todos juntos, con la forma de hablar en redes (`aiPage.ts`).
  */
 
 export type AiMode = 'off' | 'auto' | 'review';
@@ -38,50 +37,6 @@ export interface CommentAiLimits {
     instructions: number;
     per_hour: number;
     reply_days: number;
-}
-
-export interface CommentAiData {
-    network: CommentNetwork;
-    settings: CommentAiSettings;
-    /** Por qué la IA no está disponible (`AiAvailability`): `disabled`, `plan` o `budget`; null = disponible. */
-    ai_unavailable: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | 'own_budget' | null;
-    stats: { days: number; public: number; private: number; review: number; team: number; hidden: number };
-    limits: CommentAiLimits;
-    intents: AiIntent[];
-    /** Lo que deja la red (0.66.0): LinkedIn no tiene mensaje privado ni deja ocultar comentarios ajenos. */
-    supports?: { private: boolean; hide: boolean };
-    subscription_error?: string | null;
-}
-
-export const commentAiKeys = {
-    one: (ws: string, account: string) => ['ws', ws, 'comment-ai', account] as const,
-};
-
-const commentAiQuery = (ws: string, account: string | null, enabled = true) => ({
-    queryKey: commentAiKeys.one(ws, account ?? '-'),
-    enabled: enabled && account !== null,
-    queryFn: ({ signal }: { signal: AbortSignal }) => api.get<{ data: CommentAiData }>(`${wsPath(ws)}/channels/${account}/comment-ai`, signal),
-});
-
-export function useCommentAi(ws: string, account: string | null) {
-    return useQuery(commentAiQuery(ws, account));
-}
-
-/** Los ajustes de varias cuentas a la vez, en el mismo orden. */
-export function useCommentAis(ws: string, accounts: string[], enabled: boolean) {
-    return useQueries({ queries: accounts.map((id) => commentAiQuery(ws, id, enabled)) });
-}
-
-export function useSaveCommentAi(ws: string, account: string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: (body: CommentAiSettings) => api.put<{ data: CommentAiData }>(`${wsPath(ws)}/channels/${account}/comment-ai`, body),
-        onSuccess: (res) => {
-            qc.setQueryData(commentAiKeys.one(ws, account), { data: res.data });
-            // La lista dice qué cuentas tienen la IA encendida.
-            void qc.invalidateQueries({ queryKey: commentKeys.all(ws) });
-        },
-    });
 }
 
 /** «Descartar» lo que propuso la IA: una de las dos propuestas o las dos. */
@@ -147,7 +102,8 @@ export type AiFormProblem = 'nothing' | 'noCases' | 'tooManyKeywords' | 'keyword
 export function aiFormProblems(form: CommentAiForm, limits: CommentAiLimits): AiFormProblem[] {
     const out: AiFormProblem[] = [];
     const words = parseKeywords(form.keywords);
-    if (form.private !== 'off' && form.private_scope === 'some' && form.private_intents.length === 0 && words.length === 0) out.push('noCases');
+    // Apagada no hace nada: ahí no falta elegir.
+    if (form.enabled && form.private !== 'off' && form.private_scope === 'some' && form.private_intents.length === 0 && words.length === 0) out.push('noCases');
     if (form.enabled && !aiHasWork(form) && !out.includes('noCases')) out.push('nothing');
     if (words.length > limits.keywords) out.push('tooManyKeywords');
     if (words.some((w) => w.length > limits.keyword)) out.push('keywordTooLong');
@@ -169,6 +125,8 @@ export function aiSummary(settings: CommentAiSettings): string[] {
 export interface AiProposal {
     status: 'review' | 'team';
     reason: string | null;
+    /** El tema que el negocio prefiere no tratar en público, si fue por eso. */
+    topic: string | null;
     public: string | null;
     private: string | null;
 }
@@ -180,7 +138,7 @@ export function aiProposal(comment: Pick<SocialComment, 'ai' | 'status' | 'reply
     const privateDraft = comment.private === null ? ai.private_draft : null;
     if (ai.status === 'review' && publicDraft === null && privateDraft === null) return null;
     if (ai.status === 'team' && comment.status === 'done' && publicDraft === null && privateDraft === null) return null;
-    return { status: ai.status, reason: ai.reason, public: publicDraft, private: privateDraft };
+    return { status: ai.status, reason: ai.reason, topic: ai.topic, public: publicDraft, private: privateDraft };
 }
 
 /** La insignia de la IA en la tarjeta: respondió sola, ocultó el spam o se lo pasó al equipo. */

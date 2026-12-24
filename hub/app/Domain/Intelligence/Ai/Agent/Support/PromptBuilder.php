@@ -45,8 +45,8 @@ final class PromptBuilder
         'returns' => 'Cambios, devoluciones y garantías', 'faq' => 'Preguntas frecuentes', 'other' => 'Otras políticas',
     ];
 
-    /** @var array<string, string> el estilo de la personalidad (0.10.0) */
-    private const TONES = [
+    /** @var array<string, string> el estilo de la personalidad (0.10.0); también el tono de los comentarios en redes (0.86.0) */
+    public const TONES = [
         'warm' => 'cercano, cálido y claro',
         'professional' => 'profesional, amable y claro',
         'cheerful' => 'alegre, entusiasta y positivo, sin exagerar',
@@ -92,28 +92,12 @@ final class PromptBuilder
         $persona = trim((string) ($settings->getAttribute('persona_name') ?? ''));
         // Cómo habla (0.10.0): estilo, trato, emojis, largo y saludo de la personalidad; el tono escrito, como notas de estilo.
         $personality = $settings->personalityRules();
-        $tone = self::TONES[$personality['style']].', en español neutro, '.($personality['address'] === 'usted' ? 'tratando a la persona de usted (nunca la tutees)' : 'tuteando');
-        $notes = trim((string) $settings->tone);
-        if ($notes !== '') {
-            $tone .= '. Además: '.rtrim($notes, '. ');
-        }
-        $length = self::LENGTH_RULES[$personality['length']];
-        $emojis = self::EMOJI_RULES[$personality['emojis']];
+        ['tone' => $tone, 'length' => $length, 'emojis' => $emojis] = self::voice($settings);
         $greeting = $personality['greeting'] !== null ? "\n- Cuando saludes al empezar, usa algo como «".str_replace(['«', '»'], '', $personality['greeting']).'» (adáptalo a la hora y a la persona).' : '';
         $who = $persona !== '' ? "Te llamas {$persona}; si te presentas, usa ese nombre." : 'Si te presentas, di que eres del equipo de '.$name.'.';
         $profileText = '';
-        // El único horario (Tu negocio, 0.34.0, A11): si el negocio lo guardó, va como «Horario de atención» y lo que
-        // escribió en la ficha sobre horarios queda como aclaración debajo.
-        $schedule = self::schedule($workspace);
-        foreach ($settings->profileTexts() as $key => $text) {
-            if ($key === 'hours' && $schedule !== null) {
-                continue;
-            }
+        foreach (self::profileParts($workspace, $settings) as $key => $text) {
             $profileText .= '## '.self::PROFILE_LABELS[$key]."\n".$text."\n\n";
-        }
-        if ($schedule !== null) {
-            $notes = $settings->profileTexts()['hours'] ?? null;
-            $profileText .= '## '.self::PROFILE_LABELS['hours']."\n".$schedule.($notes !== null ? "\nAclaraciones del negocio: ".$notes : '')."\n\n";
         }
         $profileText = $profileText !== '' ? rtrim($profileText) : '(El negocio todavía no llenó su ficha: usa tus herramientas y, si no tienes el dato, dilo.)';
         $discountRules = (array) ($settings->discount_rules ?? []);
@@ -351,6 +335,43 @@ final class PromptBuilder
             .'Son los pasos que sigue el equipo en situaciones concretas. Cuando la conversación encaje en uno, ábrelo con open_procedure antes de responder y sigue sus pasos (sus datos son ciertos); '
             .'si encaja en dos, abre el más específico. Uno que dice «Solo …» aplica únicamente cuando el contexto del mensaje lo cumple. '
             ."No le cuentes a la persona que tienes procedimientos.\n".implode("\n", $lines);
+    }
+
+    /**
+     * La ficha por partes, como la lee la IA. El único horario es el de Tu negocio (0.34.0, A11): si el negocio lo guardó, va
+     * al final como «Horarios de atención» y lo que escribió en la ficha sobre horarios queda como aclaración debajo.
+     *
+     * @return array<string, string> parte (`PROFILE_LABELS`) → texto
+     */
+    public static function profileParts(Workspace $workspace, AgentSettings $settings): array
+    {
+        $parts = $settings->profileTexts();
+        $schedule = self::schedule($workspace);
+        if ($schedule !== null) {
+            $notes = $parts['hours'] ?? null;
+            unset($parts['hours']);
+            $parts['hours'] = $schedule.($notes !== null ? "\nAclaraciones del negocio: ".$notes : '');
+        }
+
+        return $parts;
+    }
+
+    /**
+     * Cómo habla el agente, en palabras: el tono con el trato y las notas del dueño, el largo y los emojis. Así también le
+     * escribe por privado a quien comentó en las redes (0.86.0, `CommentPrompt`).
+     *
+     * @return array{tone: string, length: string, emojis: string}
+     */
+    public static function voice(AgentSettings $settings): array
+    {
+        $personality = $settings->personalityRules();
+        $tone = self::TONES[$personality['style']].', en español neutro, '.($personality['address'] === 'usted' ? 'tratando a la persona de usted (nunca la tutees)' : 'tuteando');
+        $notes = trim((string) $settings->tone);
+        if ($notes !== '') {
+            $tone .= '. Además: '.rtrim($notes, '. ');
+        }
+
+        return ['tone' => $tone, 'length' => self::LENGTH_RULES[$personality['length']], 'emojis' => self::EMOJI_RULES[$personality['emojis']]];
     }
 
     /**

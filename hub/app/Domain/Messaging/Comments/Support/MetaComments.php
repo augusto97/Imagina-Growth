@@ -25,8 +25,8 @@ final class MetaComments
 {
     public const REPLY_MAX = 2000;
 
-    /** Lo que se guarda del texto de la publicación. */
-    public const POST_TEXT_MAX = 280;
+    /** Lo que se guarda del texto de la publicación: en 1.000 letras (0.86.0; antes 280) cabe el precio que va al final. */
+    public const POST_TEXT_MAX = 1000;
 
     /** @return string el ID de la respuesta en Meta */
     public function reply(ChannelAccount $account, string $commentId, string $text): string

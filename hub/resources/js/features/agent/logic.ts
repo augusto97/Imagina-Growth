@@ -281,8 +281,11 @@ export type ReviewPart = (typeof REVIEW_PARTS)[number];
 export const VIEWER_REVIEW_PARTS: readonly ReviewPart[] = ['respuestas'];
 export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos'] as const;
 export type KnowPart = (typeof KNOW_PARTS)[number];
-/** «Cómo atiende»: desde la 0.22.0, también las acciones propias (las llamadas a los sistemas del negocio). */
-export const ATTEND_PARTS = ['personalidad', 'horario', 'avisos', 'habilidades', 'acciones', 'cobros', 'ordenar', 'seguimiento'] as const;
+/**
+ * «Cómo atiende»: desde la 0.22.0, también las acciones propias (las llamadas a los sistemas del negocio); desde la 0.86.0, al lado de
+ * la personalidad del chat, cómo habla en los comentarios de las redes.
+ */
+export const ATTEND_PARTS = ['personalidad', 'comentarios', 'horario', 'avisos', 'habilidades', 'acciones', 'cobros', 'ordenar', 'seguimiento'] as const;
 export type AttendPart = (typeof ATTEND_PARTS)[number];
 /** «Pruébalo» (0.18.0): el chat en vivo, los casos de prueba y, desde la 0.32.0, el historial de versiones. */
 export const TEST_PARTS = ['chat', 'casos', 'versiones'] as const;
@@ -424,12 +427,12 @@ export function visibleSkills(ctx: { store: boolean; services: boolean; bookings
 
 /**
  * Cómo sonaría con esta personalidad (la vista previa): un saludo y una respuesta de ejemplo según el estilo y el trato,
- * con emojis si los usa. Es una muestra escrita, no una respuesta de la IA.
+ * con emojis si los usa. Es una muestra escrita, no una respuesta de la IA: sirve para cualquier negocio, con un precio en su moneda.
  */
-export function personalityPreview(t: TFunction, p: AgentPersonality, name: string | null, business: string): string {
+export function personalityPreview(t: TFunction, p: AgentPersonality, name: string | null, { business, price }: { business: string; price: string }): string {
     const greeting = p.greeting?.trim() ? p.greeting.trim() : t(`agent.studio.preview.greeting.${p.address}`, { business });
     const intro = name ? t(`agent.studio.preview.intro.${p.address}`, { name, business }) : '';
-    const body = t(`agent.studio.preview.body.${p.style}.${p.address}`);
+    const body = t(`agent.studio.preview.body.${p.style}.${p.address}`, { price });
     const extra = p.length === 'short' ? '' : ` ${t(`agent.studio.preview.extra.${p.length}.${p.address}`)}`;
     const emoji = p.emojis === 'none' ? '' : p.emojis === 'few' ? ' 😊' : ' 😊✨';
     return `${greeting}${emoji}${intro ? ` ${intro}` : ''}\n${body}${extra}`;

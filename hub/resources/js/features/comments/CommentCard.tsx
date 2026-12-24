@@ -1,7 +1,7 @@
 import { Bot, Check, ExternalLink, Eye, EyeOff, Lock, MessageCircle, Pencil, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,8 +12,9 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
-import { toast } from '@/stores/toast';
+import { toast, useToasts } from '@/stores/toast';
 import { type AiProposal, aiBadge, aiProposal, useDismissAi } from './ai';
+import { useAddExample } from './aiPage';
 import { type SocialComment, useCommentAction, useCommentDraft } from './api';
 import { postExcerpt, PRIVATE_MAX, PRIVATE_SOON, privateDaysLeft, privateState, REPLY_MAX, textProblem } from './logic';
 import { NetworkIcon } from './NetworkIcon';
@@ -29,6 +30,7 @@ export function CommentCard({ comment, privateDays, showAccount }: { comment: So
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canAi = useCan('useAi');
+    const canManage = useCan('manageWorkspace');
     const action = useCommentAction(workspace.id);
     const draft = useCommentDraft(workspace.id);
     const [composer, setComposer] = useState<DraftMode | null>(null);
@@ -110,6 +112,7 @@ export function CommentCard({ comment, privateDays, showAccount }: { comment: So
                                   : t('comments.repliedBy', { name: comment.reply.by ?? t('comments.team'), when: formatRelative(comment.reply.at, workspace.locale) })}
                         </p>
                         {comment.reply.body ? <p className="igr:break-words igr:whitespace-pre-wrap">{comment.reply.body}</p> : null}
+                        {canManage && comment.body && comment.reply.body && !comment.reply.by_ai ? <UseAsExample comment={comment.id} /> : null}
                     </div>
                 ) : null}
                 {composer === 'private' ? null : <PrivateLine comment={comment} privateDays={privateDays} />}
@@ -188,6 +191,34 @@ export function CommentCard({ comment, privateDays, showAccount }: { comment: So
                 )}
             </div>
         </Card>
+    );
+}
+
+/**
+ * Lo que respondió una persona del equipo le enseña a la IA cómo responder en público (0.86.0): queda en «Ejemplos de cómo responder»,
+ * sin el nombre ni los datos de quien comentó.
+ */
+function UseAsExample({ comment }: { comment: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const navigate = useNavigate();
+    const add = useAddExample(workspace.id);
+    const use = () =>
+        add.mutate(comment, {
+            onSuccess: ({ data }) =>
+                useToasts.getState().push({
+                    title: t(data.added ? 'comments.ai.examples.added' : 'comments.ai.examples.already'),
+                    tone: data.added ? 'success' : 'default',
+                    action: { label: t('comments.ai.examples.see'), onClick: () => void navigate(`/w/${workspace.id}/comentarios/ia#ejemplos`) },
+                }),
+            onError: (e) => toast.error(errorMessage(e, t)),
+        });
+    return (
+        <p className="igr:mt-1 igr:text-caption">
+            <button type="button" disabled={add.isPending} onClick={use} className={cn('igr:font-medium igr:text-primary igr:hover:underline igr:disabled:opacity-50', TOUCH_LINE)}>
+                {t('comments.actions.example')}
+            </button>
+        </p>
     );
 }
 
@@ -277,12 +308,12 @@ function AiProposalBox({
     ];
 
     return (
-        <section aria-label={title} className="igr:space-y-3 igr:rounded-lg igr:border igr:border-ai-line igr:bg-ai-soft igr:p-3" data-testid="ai-proposal">
+        <div role="group" aria-label={title} className="igr:space-y-3 igr:rounded-lg igr:border igr:border-ai-line igr:bg-ai-soft igr:p-3" data-testid="ai-proposal">
             <div className="igr:flex igr:items-start igr:gap-2">
                 <Sparkles className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-ai-icon" aria-hidden />
                 <div className="igr:min-w-0 igr:flex-1">
                     <p className="igr:text-support igr:font-semibold">{title}</p>
-                    <p className="igr:text-caption igr:text-muted-foreground">{t(`comments.ai.proposal.reason.${proposal.reason ?? 'review'}`, { network: t(`comments.networks.${comment.network}`) })}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t(`comments.ai.proposal.reason.${proposal.reason ?? 'review'}`, { network: t(`comments.networks.${comment.network}`), topic: proposal.topic })}</p>
                 </div>
                 <Button
                     size="icon"
@@ -328,6 +359,6 @@ function AiProposalBox({
                     </div>
                 );
             })}
-        </section>
+        </div>
     );
 }

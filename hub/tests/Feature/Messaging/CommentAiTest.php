@@ -111,7 +111,7 @@ it('normaliza los ajustes y dice a quién se le escribe por privado', function (
 
     $some = CommentAi::normalize(['enabled' => true, 'public' => 'raro', 'private' => 'review', 'private_scope' => 'some',
         'private_intents' => ['price', 'price', 'complaint', 'buy'], 'private_keywords' => [' PRECIO ', 'precio', '', 'info  envío', str_repeat('x', 31)],
-        'instructions' => str_repeat('a', 600)]);
+        'instructions' => str_repeat('a', 1100)]); // hasta 1.000 desde la 0.86.0
     expect($some['enabled'])->toBeTrue()->and($some['public'])->toBe('off')
         ->and($some['private_intents'])->toBe(['price', 'buy'])
         ->and($some['private_keywords'])->toBe(['PRECIO', 'info envío'])

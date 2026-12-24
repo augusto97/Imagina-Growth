@@ -8,6 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { aiPageData, pageAccount } from '@/features/comments/fixtures';
 import { AgentPage } from './AgentPage';
 import { defaultReview } from './reviewer';
 import type { AgentSettings, AgentSettingsResponse } from './types';
@@ -187,6 +188,31 @@ describe('«Lo que sabe»', () => {
         // Lo único con caja y color antes del contenido es lo que impide que responda.
         expect(screen.getAllByRole('status').map((el) => el.textContent)).toEqual([expect.stringContaining('El agente no puede responder todavía')]);
         expect(screen.queryByText('¿No sabes qué poner en cada lugar?')).toBeNull();
+    });
+});
+
+describe('«Comentarios en redes» (0.86.0)', () => {
+    /** El hub de mentira de la pantalla y, además, cómo responde la IA en los comentarios. */
+    const withComments = (data: ReturnType<typeof aiPageData>) => {
+        open({ query: '?seccion=atiende' });
+        const rest = vi.mocked(api.get).getMockImplementation();
+        vi.mocked(api.get).mockImplementation(((path: string) => (path.endsWith('/inbox/comments/ai') ? Promise.resolve({ data }) : rest?.(path))) as typeof api.get);
+    };
+
+    it('está en «Cómo atiende»: por qué ahí habla distinto, qué hace en cada cuenta y dónde se cambia', async () => {
+        withComments(aiPageData({ accounts: [pageAccount({ id: 'cha_1', name: 'Pinturas La 14', settings: { enabled: true, public: 'review' } })] }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Comentarios en redes' }));
+        expect(await screen.findByRole('heading', { name: 'En los comentarios habla distinto' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Configurar' })).toHaveAttribute('href', '/w/ws_1/comentarios/ia');
+        expect(await screen.findByText('Pinturas La 14')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Configurar la IA de Pinturas La 14' })).toHaveAttribute('href', '/w/ws_1/comentarios/ia?cuenta=cha_1');
+    });
+
+    it('sin redes conectadas, lleva a conectarlas y deja preparar cómo habla', async () => {
+        withComments(aiPageData({ accounts: [] }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Comentarios en redes' }));
+        expect(await screen.findByRole('link', { name: 'Ir a Conexiones' })).toHaveAttribute('href', '/w/ws_1/conexiones?tarjeta=meta');
+        expect(screen.getByRole('link', { name: 'Configurar' })).toHaveAttribute('href', '/w/ws_1/comentarios/ia');
     });
 });
 

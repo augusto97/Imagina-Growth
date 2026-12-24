@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Comments\Http;
 
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Support\AiDown;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Comments\Actions\CommentActions;
@@ -113,10 +114,10 @@ final class CommentInboxController
         try {
             $text = $writer->write($found, (string) $data['mode']);
         } catch (AiUnavailable $e) {
-            return response()->json(['message' => $e->getMessage() !== '' ? $e->getMessage() : __('La IA no está disponible ahora.')], 503);
+            return AiDown::response($e, __('Mientras tanto, responde tu equipo.'));
         }
         if ($text === null) {
-            return response()->json(['message' => __('La IA no pudo escribir una respuesta sin inventar datos. Escríbela a mano.')], 422);
+            return response()->json(['message' => __('La IA no encontró cómo responder sin inventar datos ni salirse de lo que elegiste. Escríbela a mano.')], 422);
         }
 
         return response()->json(['text' => $text, 'mode' => $data['mode']]);
