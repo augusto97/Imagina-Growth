@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\SalesQuotes;
 
+use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Payments\Events\PaymentLinkSettled;
@@ -18,6 +19,7 @@ use App\Domain\SalesQuotes\Jobs\TellQuoteTeam;
 use App\Domain\SalesQuotes\Jobs\TidyQuoteCharges;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Support\QuoteChatRefresh;
+use App\Domain\SalesQuotes\Watches\QuoteUnanswered;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Scheduling\Schedule;
@@ -34,6 +36,7 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         // Lo que manda el agente cuando la aprueba el equipo o la confirma el cliente (0.92.0).
         $this->app->tag([QuoteRunner::class], ActionRunner::TAG);
+        $this->app->tag([QuoteUnanswered::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
     }
 
     public function boot(): void

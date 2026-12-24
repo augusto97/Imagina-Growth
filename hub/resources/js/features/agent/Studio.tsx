@@ -813,6 +813,15 @@ export function SkillsCard({ s, set, store, services, bookings }: { s: AgentSett
                         </li>
                     );
                 })}
+                {/* Abrir casos (0.93.0) se prende en Acciones, con cuándo y a quién le llegan: aquí se dice cómo está. */}
+                <li className="igr:flex igr:items-start igr:gap-3 igr:py-3">
+                    <LifeBuoy className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                    <div className="igr:min-w-0 igr:flex-1">
+                        <p className="igr:text-support igr:font-medium">{t('casesAgent.elsewhere.title')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('casesAgent.elsewhere.help')}</p>
+                        <OwnPermissionLine what="open_case" />
+                    </div>
+                </li>
                 <li className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:last:pb-0">
                     <Hand className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                     <div className="igr:min-w-0 igr:flex-1">

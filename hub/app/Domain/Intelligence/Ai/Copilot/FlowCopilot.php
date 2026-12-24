@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Copilot;
 
 use App\Domain\Flows\Actions\SaveFlow;
+use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Graph\Graph;
 use App\Domain\Flows\Graph\GraphValidator;
 use App\Domain\Flows\Graph\NodeTypes;
@@ -15,6 +16,11 @@ use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Flows\Watches\WatchedMoments;
+use App\Domain\Flows\Watches\WatchRule;
+use App\Domain\Flows\Watches\WatchWords;
+use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Copilot\Models\AiDraft;
 use App\Domain\Intelligence\Ai\Copilot\Support\CopilotCatalog;
@@ -28,6 +34,7 @@ use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 
 /**
@@ -39,6 +46,9 @@ use Carbon\CarbonImmutable;
  * Las plantillas van por clave: las de correo de la biblioteca se instalan al
  * aplicar (como en la biblioteca de flujos) y las de WhatsApp que falten quedan
  * como pendientes en el borrador, para elegir la aprobada.
+ *
+ * Conoce los «Cuando algo no pasa» (0.93.0) que ese negocio puede usar, con sus canales, equipos, servicios y etapas, y lo que se le puede hacer
+ * al chat. Los nombres del equipo no se le dan: si piden a alguien, lo elige la persona en el borrador.
  */
 final class FlowCopilot
 {
@@ -48,6 +58,7 @@ final class FlowCopilot
         private readonly CopilotCatalog $catalog,
         private readonly FlowRules $rules,
         private readonly GraphValidator $validator,
+        private readonly WatchedMoments $moments,
     ) {}
 
     /**
@@ -147,7 +158,29 @@ final class FlowCopilot
             'plantillas_correo_por_clave' => $email,
             'plantillas_whatsapp_aprobadas' => $whatsapp,
             'segmentos' => array_map(fn (array $s) => array_intersect_key($s, array_flip(['id', 'name', 'members', 'system_key'])), $this->catalog->segments(40)),
+            'momentos' => $this->watches($workspace),
+            'equipos' => InboxTeam::query()->orderBy('name')->get(['id', 'name'])->map(fn (InboxTeam $t) => ['id' => $t->publicId(), 'nombre' => $t->name])->values()->all(),
+            'resultados' => array_map(fn (array $o) => ['clave' => $o['key'], 'nombre' => $o['name']], CloseOutcomes::active($workspace)),
         ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    }
+
+    /** @return list<array<string, mixed>> lo que puede esperar una automatización de este negocio (0.93.0) */
+    private function watches(Workspace $workspace): array
+    {
+        $out = [];
+        foreach ($this->moments->all() as $moment) {
+            if (! $moment->available($workspace)) {
+                continue;
+            }
+            $span = $moment->span();
+            $choices = array_filter($moment->choices($workspace));
+            $out[] = ['clave' => $moment->key(), 'cuando' => $moment->words('…'), 'unidades' => $span['units'], 'minimo' => Durations::words(Durations::of($span['min'])), 'maximo' => Durations::words(Durations::of($span['max'])),
+                'de_siempre' => Durations::words(['value' => $span['value'], 'unit' => $span['unit']]), 'solo_horario' => $moment->businessHours()]
+                + ($moment->data() !== [] ? ['datos_para_los_mensajes' => $moment->data()] : [])
+                + ($choices !== [] ? ['elegir' => array_map(fn (array $options) => array_map(fn (array $o) => ['id' => $o['value'], 'nombre' => $o['label']], $options), $choices)] : []);
+        }
+
+        return $out;
     }
 
     /** @return array<string, mixed> */
@@ -184,6 +217,14 @@ final class FlowCopilot
                 $problems[(string) $field] = is_array($msg) ? implode(' ', $msg) : (string) $msg;
             }
         }
+        $watch = WatchRule::of($settings['trigger'] ?? null);
+        if ($watch !== null) {
+            if ($this->moments->get($watch->moment)?->available($workspace) !== true) {
+                $problems['trigger.moment'] = __('Este negocio no puede usar ese momento: elige uno de `momentos`.');
+            }
+            // Cada vez que vuelva a pasar es otra vez: con «una sola vez», la segunda nadie se enteraría.
+            $settings['reentry_policy'] = ($settings['reentry_policy']['mode'] ?? 'once') === 'every_days' ? $settings['reentry_policy'] : ['mode' => 'always'];
+        }
         if (! is_array($graphData)) {
             $problems['graph'] = __('graph_json no es un JSON válido.');
             $graphData = [];
@@ -217,6 +258,12 @@ final class FlowCopilot
                         continue;
                     }
                 }
+                // Pidieron a alguien por su nombre: aquí no se conoce a nadie del equipo, así que lo elige la persona en el borrador.
+                if ($type === NodeTypes::ASSIGN_AGENT && ($node['config']['mode'] ?? null) === 'user') {
+                    $warnings[] = __('Elige a quién le pasa el chat antes de activar la automatización.');
+
+                    continue;
+                }
                 $problems['graph.'.($nodeId === '' ? 'flujo' : $nodeId)] = isset($problems['graph.'.$nodeId]) ? $problems['graph.'.$nodeId].' '.$message : $message;
             }
         }
@@ -239,6 +286,7 @@ final class FlowCopilot
             'description' => is_string($raw['description'] ?? null) ? mb_substr($raw['description'], 0, 480) : null,
             'trigger' => $settings['trigger'] ?? (is_array($trigger) ? $trigger : ['type' => null]),
             'trigger_segment' => isset($settings['trigger']['segment_id']) ? Segment::findByPublicId((string) $settings['trigger']['segment_id'])?->name : null,
+            'trigger_text' => WatchWords::sentence($workspace, $settings['trigger'] ?? null),
             'goal' => $settings['goal'] ?? null,
             'reentry_policy' => $settings['reentry_policy'] ?? ['mode' => 'once'],
             'graph' => $clean,
@@ -281,6 +329,7 @@ final class FlowCopilot
                 NodeTypes::TAG => __('Etiqueta: :tags', ['tags' => implode(', ', (array) ($c['add'] ?? []))]),
                 NodeTypes::GIVE_POINTS => (int) ($c['points'] ?? 0) === 1 ? __('Da 1 punto') : __('Da :n puntos', ['n' => (string) ($c['points'] ?? '')]),
                 NodeTypes::NOTIFY_TEAM => __('Avisa al equipo'),
+                NodeTypes::ASSIGN_AGENT, NodeTypes::CHAT_CLOSE, NodeTypes::CHAT_PENDING, NodeTypes::CHAT_LABEL, NodeTypes::CHAT_NOTE, NodeTypes::CHAT_AI => self::chatStep((string) $node['type'], $c),
                 NodeTypes::EXIT => __('Sale de la automatización'),
                 default => (string) $node['type'],
             };
@@ -288,5 +337,34 @@ final class FlowCopilot
         }
 
         return $out;
+    }
+
+    /**
+     * Lo que le hace al chat, en palabras (0.93.0).
+     *
+     * @param  array<string, mixed>  $c
+     */
+    private static function chatStep(string $type, array $c): string
+    {
+        $outcome = is_string($c['outcome'] ?? null) ? CloseOutcomes::map(app(CurrentWorkspace::class)->get())[$c['outcome']]['name'] ?? null : null;
+        $labels = fn (string $field): string => implode(', ', array_filter((array) ($c[$field] ?? []), is_string(...)));
+
+        return match ($type) {
+            NodeTypes::ASSIGN_AGENT => match ($c['mode'] ?? 'auto') {
+                'team' => __('Pasa el chat a :who', ['who' => InboxTeam::findByPublicId(is_string($c['team_id'] ?? null) ? $c['team_id'] : null)->name ?? __('un equipo')]),
+                'user' => __('Pasa el chat a una persona de tu equipo'),
+                'other' => __('Pasa el chat a otra persona disponible'),
+                default => __('Pasa el chat a quien siga en turno'),
+            },
+            NodeTypes::CHAT_CLOSE => $outcome !== null ? __('Cierra el chat: :outcome', ['outcome' => $outcome]) : __('Cierra el chat'),
+            NodeTypes::CHAT_PENDING => ($c['mode'] ?? 'for') === 'tomorrow' ? __('Deja el chat en espera hasta mañana') : __('Deja el chat en espera :time', ['time' => Durations::words($c['duration'] ?? null)]),
+            NodeTypes::CHAT_LABEL => match (true) {
+                $labels('remove') === '' => __('Le pone al chat la etiqueta :labels', ['labels' => $labels('add')]),
+                $labels('add') === '' => __('Le quita al chat la etiqueta :labels', ['labels' => $labels('remove')]),
+                default => __('Cambia las etiquetas del chat: pone :add y quita :remove', ['add' => $labels('add'), 'remove' => $labels('remove')]),
+            },
+            NodeTypes::CHAT_NOTE => __('Deja una nota en el chat para el equipo'),
+            default => ($c['mode'] ?? 'auto') === 'off' ? __('Pausa la IA en ese chat') : __('Prende la IA en ese chat'),
+        };
     }
 }

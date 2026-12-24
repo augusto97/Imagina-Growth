@@ -18,6 +18,7 @@ import { couponText } from './moments';
 import { SheetSection, WhenFacts } from './reviewParts';
 import { SendList } from './SendList';
 import type { FlowDetail, FlowOptions } from './types';
+import { WhatHappens } from './WhatHappens';
 
 interface Props {
     flow: FlowDetail;
@@ -34,7 +35,7 @@ export function readyToActivate(flow: Pick<FlowDetail, 'issues' | 'waits_for_met
 }
 
 /**
- * «Revisar y activar» (0.84.0, revisiones M16 y U6): antes de prender una automatización se ve cuándo empieza, qué va a salir, qué
+ * «Revisar y activar» (0.84.0, revisiones M16 y U6): antes de prender una automatización se ve cuándo empieza, qué va a salir y a hacer, qué
  * descuento da y a quién le escribiría ya. La publica y la activa en un paso; la misma en el constructor y en el celular.
  */
 export function ActivateSheet({ flow, options, onClose, onDone, onError }: Props) {
@@ -69,9 +70,9 @@ export function ActivateSheet({ flow, options, onClose, onDone, onError }: Props
                 </SheetHeader>
                 <SheetBody className="igr:space-y-6">
                     <WhenFacts trigger={flow.trigger} goal={flow.goal} reentry={flow.reentry_policy} />
-                    <SheetSection title={t('flows.moments.title')}>
+                    <WhatHappens graph={flow.graph} options={options}>
                         <SendList graph={flow.graph} textOf={(node) => describeNode(t, node, { options, trigger: flow.trigger, goal: flow.goal }).message ?? null} />
-                    </SheetSection>
+                    </WhatHappens>
                     {coupon ? (
                         <SheetSection title={t('discount.title')}>
                             <p>{t('flows.activate.gives', { coupon: couponText(t, coupon, workspace.currency, workspace.locale) })}</p>
@@ -83,7 +84,16 @@ export function ActivateSheet({ flow, options, onClose, onDone, onError }: Props
                     ) : entry.isPending ? (
                         <Skeleton className="igr:h-10 igr:rounded-lg" />
                     ) : (
-                        <EntryQuestions entry={entry.data} finish={finish} onlyNew={onlyNew} onFinish={(v) => setPicked({ ...picked, finish: v })} onOnlyNew={(v) => setPicked({ ...picked, onlyNew: v })} />
+                        <EntryQuestions
+                            flowId={flow.id}
+                            entry={entry.data}
+                            finish={finish}
+                            onlyNew={onlyNew}
+                            alone={flow.waits_for_meta === true}
+                            onFinish={(v) => setPicked({ ...picked, finish: v })}
+                            onOnlyNew={(v) => setPicked({ ...picked, onlyNew: v })}
+                            onLeave={onClose}
+                        />
                     )}
                     {missing.length > 0 ? (
                         <Callout

@@ -11,6 +11,7 @@ use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Says\SaysHealth;
 use App\Domain\Flows\Support\FlowAttention;
 use App\Domain\Flows\Support\FlowChannels;
+use App\Domain\Flows\Support\FlowGone;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
@@ -67,6 +68,10 @@ final class FlowHealth
         }
         $connected ??= FlowChannels::connected();
         $attention = FlowAttention::of($workspace, $graphs);
+        // Lo que tenía elegido y ya no existe (0.93.0). Si por eso no hace nada, va primero: con la conexión arreglada seguiría sin entrar nadie.
+        foreach (FlowGone::of($workspace, $flows, $graphs) as $id => $gone) {
+            $attention[$id] = $gone['all'] ? $gone : $attention[$id] ?? $gone;
+        }
         $says = app(SaysHealth::class)->of($workspace, $flows, $graphs); // «Si el cliente dice…» sin IA que lea (0.93.0)
         $people ??= self::people($workspace, array_keys($graphs));
         $timezone = (string) ($workspace->timezone ?: 'America/Bogota');
@@ -166,7 +171,7 @@ final class FlowHealth
      * Lo primero es lo que más se pierde: nada sale, nadie entra, sale a medias, espera a Meta y, si todo va bien, cuánta gente ha entrado.
      *
      * @param  array<string, mixed>|null  $graph
-     * @param  array{kind: string, waiting: bool, message: string, path: string, blocked: int}|null  $attention
+     * @param  array{kind: string, waiting: bool, message: string, path: string, blocked: int, all?: bool}|null  $attention
      * @param  array{stops: bool, message: string, label: string, path: string, shared: bool}|null  $says
      * @param  array{week: int, month: int}  $people
      * @return Health
@@ -176,14 +181,14 @@ final class FlowHealth
         $stuck = $connected->stuck($graph);
         $missing = array_values($stuck);
         $blocked = ($attention['blocked'] ?? 0) + self::messages($graph, $stuck);
-        $nothing = $blocked >= self::messages($graph);
+        $nothing = $attention['all'] ?? $blocked >= self::messages($graph);
         $down = match (true) {
             // Hay WhatsApp, pero no el número que eligió ese paso.
             $missing !== [] && $missing[0] === 'whatsapp' && $connected->has('whatsapp') => [FlowAttention::CHANNEL, __('El número de WhatsApp que elegiste ya no está conectado: elige otro o déjalo en automático.'),
                 __('Elegir otro número'), 'flujos/'.$flow->publicId().'?paso='.array_key_first($stuck)],
             $missing !== [] => [FlowAttention::CHANNEL, __('No tienes conectado :channel, y sus mensajes salen por ahí.', ['channel' => FlowChannels::name($missing[0])]), __('Conectar'), 'conexiones'],
             $attention !== null && ! $attention['waiting'] => [$attention['kind'], $attention['message'], match ($attention['kind']) {
-                FlowAttention::CHANNEL => __('Ver la conexión'), FlowAttention::TEMPLATE => __('Ver el mensaje'), default => __('Ver el paso'),
+                FlowAttention::CHANNEL => __('Ver la conexión'), FlowAttention::TEMPLATE => __('Ver el mensaje'), FlowGone::KIND => __('Elegir otro'), default => __('Ver el paso'),
             }, $attention['path']],
             default => null,
         };

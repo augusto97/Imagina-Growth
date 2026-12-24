@@ -7,15 +7,14 @@ import { MAYBE_PERSONAL_LABEL } from '@/features/contacts/relationship';
 import { useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { useInboxLabels } from '../api';
-import { labelChoices } from '../lib';
+import { labelChoices, useInboxLabels } from '../labels';
 
 const ROW = 'igr:flex igr:min-h-9 igr:w-full igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-1.5 igr:text-left igr:text-support igr:outline-none igr:hover:bg-accent igr:focus-visible:bg-accent igr:disabled:opacity-60 igr:pointer-coarse:min-h-10';
 
 /** Una etiqueta como se lee: la que pone la app sola tiene su propio nombre. */
 export function useLabelName(): (label: string) => string {
     const { t } = useTranslation();
-    return (label) => (label === MAYBE_PERSONAL_LABEL ? t('inbox.personal.maybeBadge') : label);
+    return (label) => (label === MAYBE_PERSONAL_LABEL ? t('inbox.labels.maybePersonal') : label);
 }
 
 /**
@@ -76,7 +75,7 @@ export function LabelBox({
             <div onKeyDown={(e) => (e.key === 'Escape' ? undefined : e.stopPropagation())} className="igr:flex igr:flex-col igr:gap-1.5">
                 {/* Con el dedo, el teclado taparía las etiquetas: casi siempre se elige una de las que ya hay. */}
                 <Input autoFocus={!touch} aria-label={t('inbox.labels.field')} placeholder={t('inbox.labels.placeholder')} maxLength={32} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} className="igr:h-9" />
-                <div role="group" aria-label={t('inbox.chat.labels')} className="igr:max-h-60 igr:overflow-y-auto">
+                <div role="group" aria-label={t('inbox.labels.title')} className="igr:max-h-60 igr:overflow-y-auto">
                     {options.map((label) => {
                         const on = state(label);
                         const more = note?.(label) ?? null;

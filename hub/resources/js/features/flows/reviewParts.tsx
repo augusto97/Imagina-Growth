@@ -4,6 +4,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { useFlowOptions } from './api';
 import { eventLabel, triggerText } from './catalog';
 import type { Goal, ReentryPolicy, Trigger } from './types';
+import { watchEnds } from './watchText';
 
 /*
  * Las piezas de «antes de activar» (0.84.0): las usan la hoja de la biblioteca (LibraryPreviewSheet.tsx) y «Revisar y activar» de
@@ -17,7 +18,7 @@ export function WhenFacts({ trigger, goal, reentry }: { trigger: Trigger | null 
     const options = useFlowOptions(workspace.id);
     const facts = [
         trigger ? { label: t('flows.library.previewSheet.starts'), value: triggerText(t, trigger, options.data) } : null,
-        { label: t('flows.library.previewSheet.ends'), value: goal ? t('flows.library.previewSheet.goal', { event: eventLabel(t, goal.event) }) : t('flows.library.previewSheet.noGoal') },
+        { label: t('flows.library.previewSheet.ends'), value: endsText(t, trigger, goal) },
         reentry ? { label: t('flows.library.previewSheet.repeat'), value: reentryText(t, reentry) } : null,
     ].filter((f) => f !== null);
     return (
@@ -39,6 +40,13 @@ export function SheetSection({ title, children }: { title: string; children: Rea
             {children}
         </section>
     );
+}
+
+/** La que empieza porque algo no pasa (0.93.0) también termina apenas eso pasa. */
+function endsText(t: ReturnType<typeof useTranslation>['t'], trigger: Trigger | null | undefined, goal: Goal | null | undefined): string {
+    const event = goal ? eventLabel(t, goal.event) : '';
+    if (trigger?.type === 'watch') return watchEnds(t, trigger, goal, event);
+    return goal ? t('flows.library.previewSheet.goal', { event }) : t('flows.library.previewSheet.noGoal');
 }
 
 function reentryText(t: ReturnType<typeof useTranslation>['t'], policy: ReentryPolicy): string {

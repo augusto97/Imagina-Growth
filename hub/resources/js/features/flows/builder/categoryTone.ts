@@ -10,5 +10,6 @@ export const CATEGORY_TONE: Record<Category, string> = {
     wait: 'igr:bg-warning-soft igr:text-warning',
     logic: 'igr:bg-primary/10 igr:text-primary',
     action: 'igr:bg-accent igr:text-accent-foreground',
+    chat: 'igr:bg-accent igr:text-accent-foreground',
     control: 'igr:bg-muted igr:text-muted-foreground',
 };

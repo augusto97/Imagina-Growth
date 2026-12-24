@@ -11,6 +11,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Queries\InboxNow;
 use App\Domain\Inbox\Realtime\InboxPeopleChanged;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Models\Conversation;
@@ -318,7 +319,7 @@ final class TransferChats
             return [];
         }
         $out = [];
-        foreach (ConversationEvent::query()->whereIn('conversation_id', $ids)->where('id', '>', min($lines))->whereNotIn('actor', ['ai', 'system'])->get(['id', 'conversation_id']) as $event) {
+        foreach (ConversationEvent::query()->whereIn('conversation_id', $ids)->where('id', '>', min($lines))->whereNotIn('actor', ['ai', 'system', ChatActor::FLOW])->get(['id', 'conversation_id']) as $event) {
             if ($event->id > (int) $t->moved[$event->conversation_id][1]) {
                 $out[$event->conversation_id] = true;
             }
