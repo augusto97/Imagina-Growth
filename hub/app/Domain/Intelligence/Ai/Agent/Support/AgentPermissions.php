@@ -34,20 +34,20 @@ final class AgentPermissions
         $rows = [];
         foreach (array_keys(OwnThings::BORN) as $key) {
             if ($this->applies($ws, $key)) {
-                $rows[] = self::row($key, self::state($now, $key, $packages !== []), self::state($next, $key, $packages !== []), $now, $next, $packages);
+                $rows[] = self::row($ws, $key, self::state($now, $key, $packages !== []), self::state($next, $key, $packages !== []), $now, $next, $packages);
             }
         }
 
         return $rows;
     }
 
-    /** ¿Ese negocio la usa? El cupón, si tiene tienda; las citas, si agenda. El cobro, siempre: es donde se entera de que se puede. */
+    /** ¿Ese negocio la usa? El cupón, si tiene tienda; las citas, si agenda. El cobro y cotizar, siempre: es donde se entera de que se puede. */
     public function applies(Workspace $ws, string $key): bool
     {
         return match ($key) {
             OwnThings::COUPON => Site::query()->where('workspace_id', $ws->id)->mainSite()->first()?->platform === 'woocommerce',
             OwnThings::CANCEL, OwnThings::MOVE => $this->entitlements->allows($ws, 'bookings') && BookingService::query()->where('workspace_id', $ws->id)->where('active', true)->exists(),
-            default => true,
+            default => true, // el cobro y cotizar
         };
     }
 
@@ -101,14 +101,14 @@ final class AgentPermissions
 
     /**
      * `mode`: lo que hace hoy. `next`: lo que hará al publicar, si es otra cosa. `needs`: lo que le falta para hacerla
-     * (skill | setup | publish | account | currency), o null.
+     * (skill | setup | publish | account | currency | limit), o null.
      *
      * @param  array{skilled: bool, ready: bool, mode: string, by: list<string>}  $is
      * @param  array{skilled: bool, ready: bool, mode: string, by: list<string>}  $will
      * @param  list<string>  $packages
      * @return array<string, mixed>
      */
-    private static function row(string $key, array $is, array $will, AgentConfigView $now, AgentConfigView $next, array $packages): array
+    private static function row(Workspace $ws, string $key, array $is, array $will, AgentConfigView $now, AgentConfigView $next, array $packages): array
     {
         $on = $is['mode'] !== OwnThings::OFF;
 
@@ -123,11 +123,13 @@ final class AgentPermissions
                 ! $is['ready'] && ! $will['ready'] && $is['skilled'] => 'setup',
                 ! $on && $will['mode'] !== OwnThings::OFF => 'publish',
                 $key === OwnThings::CHARGE && $on => self::account($now->settings, $packages !== []),
+                // Cotiza por su cuenta y no se sabe hasta cuánto (0.92.0): mientras tanto, todas las ve el equipo.
+                $key === OwnThings::QUOTE && in_array($is['mode'], ['alone', 'customer'], true) && OwnThings::quoteLimit($now->settings, self::currency($ws)) === null => 'limit',
                 default => null,
             },
             'given_by' => $on ? $is['by'] : [],
             // Si todavía no está publicada, con lo que se escribió en el borrador.
-            'detail' => (object) self::detail($key, $is['ready'] || ! $will['ready'] ? $now : $next, $packages),
+            'detail' => (object) self::detail($ws, $key, $is['ready'] || ! $will['ready'] ? $now : $next, $packages),
         ];
     }
 
@@ -144,14 +146,23 @@ final class AgentPermissions
         };
     }
 
+    /** La moneda en la que cotiza el negocio. */
+    public static function currency(Workspace $ws): string
+    {
+        return strtoupper($ws->currency ?: 'COP');
+    }
+
     /**
      * Con qué la hace, en datos: las palabras las pone la pantalla.
      *
      * @param  list<string>  $packages
      * @return array<string, mixed>
      */
-    private static function detail(string $key, AgentConfigView $view, array $packages): array
+    private static function detail(Workspace $ws, string $key, AgentConfigView $view, array $packages): array
     {
+        if ($key === OwnThings::QUOTE) {
+            return ['limit' => OwnThings::quoteLimit($view->settings, self::currency($ws)), 'currency' => self::currency($ws)];
+        }
         if ($key === OwnThings::COUPON) {
             $offers = [];
             foreach (self::agents($view) as $agent) {

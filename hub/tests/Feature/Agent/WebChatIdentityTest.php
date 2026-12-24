@@ -495,7 +495,7 @@ it('la puerta solo cambia quién contesta: a la IA le llegan las mismas herramie
 
 it('cada herramienta del agente está en una de las dos listas: lo que es de alguien o lo de todos', function () {
     $names = [];
-    foreach (['Domain/Intelligence/Ai/Agent/Tools', 'Domain/Intelligence/Ai/Agent/Support', 'Domain/Bookings/Chat', 'Domain/Quotes/Chat', 'Domain/Services/Leads/Qualification'] as $folder) {
+    foreach (['Domain/Intelligence/Ai/Agent/Tools', 'Domain/Intelligence/Ai/Agent/Support', 'Domain/Bookings/Chat', 'Domain/Quotes/Chat', 'Domain/SalesQuotes/Chat', 'Domain/Services/Leads/Qualification'] as $folder) {
         foreach (Finder::create()->files()->in(app_path($folder))->name('*.php') as $file) {
             $code = $file->getContents();
             preg_match_all('/new AiTool\(\s*(?:\'([a-z_]+)\'|(\w+)::([A-Z_]+))/', $code, $m, PREG_SET_ORDER);

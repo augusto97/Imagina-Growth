@@ -25,7 +25,11 @@ use App\Domain\Payments\Events\PaymentLinkSettled;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentLinkEvents;
 use App\Domain\Payments\Support\PaymentTexts;
+use App\Domain\SalesQuotes\Models\SalesQuote;
+use App\Domain\SalesQuotes\Notices\QuoteCopy;
+use App\Domain\SalesQuotes\Notices\QuoteTeamNotice;
 use App\Domain\SalesQuotes\Support\QuoteMoney;
+use App\Domain\SalesQuotes\Support\QuotePath;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
@@ -251,8 +255,11 @@ final class SettlePaymentLink
 
             return;
         }
+        $quote = $link->sales_quote_id !== null ? SalesQuote::query()->find($link->sales_quote_id) : null;
         if ($link->balance_for !== null) {
             $this->balance->paid($workspace, $link, $conversation); // cuánto pagó y si queda algo: por el chat o por correo (0.82.0)
+        } elseif ($conversation !== null && $quote !== null) {
+            $this->chat->say($conversation, QuoteCopy::paid($workspace, $quote, $link), null, 'pyl:'.$link->id.':paid', 'auto'); // con su cotización (0.92.0)
         } elseif ($conversation !== null && $link->package_purchase_id === null) {
             $this->chat->say($conversation, match ($link->kind) {
                 'deposit' => __('¡Recibimos tu anticipo de :amount por :concept! Gracias, seguimos con lo tuyo.', ['amount' => $amount, 'concept' => $link->concept]),
@@ -272,6 +279,9 @@ final class SettlePaymentLink
         $targets = $conversation !== null
             ? InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->getAttribute('team_id'))
             : InboxAlerts::targets($workspace, is_string($owner) ? $owner : null);
+        if ($quote !== null) {
+            $targets = QuoteTeamNotice::people($workspace, $quote, $conversation); // quien la mandó y quien atiende el chat (0.92.0)
+        }
         $targets = array_values(array_unique(array_filter([...$targets, $link->created_by], fn ($id) => is_string($id) && $id !== '')));
         if ($targets === []) {
             return;
@@ -286,6 +296,7 @@ final class SettlePaymentLink
             },
             body: __('«:concept»: :provider aprobó el pago.', ['concept' => $link->concept, 'provider' => $provider]),
             path: $conversation !== null ? 'bandeja/'.$conversation->publicId() : match (true) {
+                $quote !== null => QuotePath::panel($quote),
                 $link->lead_id !== null => 'leads?lead='.Lead::query()->find($link->lead_id)?->publicId(),
                 $link->balance_for !== null => 'agenda?cita='.PrefixedId::encode(Appointment::ID_PREFIX, $link->balance_for),
                 $link->package_purchase_id !== null => 'agenda?paquete='.PrefixedId::encode(PackagePurchase::ID_PREFIX, $link->package_purchase_id),

@@ -8,6 +8,7 @@ use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Graph\Durations;
+use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadTask;
@@ -18,7 +19,8 @@ use App\Support\Ids\PrefixedId;
 /**
  * «Crear tarea» (M09): una tarea o llamada para el vendedor que aparece en «Hoy»,
  * ligada al lead abierto del contacto (si hay). Va al vendedor del lead o a la
- * persona elegida en el nodo; sin vendedor, la ven quienes ven todo. Vence al
+ * persona elegida en el nodo; si empezó por una cotización y el lead no tiene
+ * vendedor, a quien la mandó (0.92.0); sin nadie, la ven quienes ven todo. Vence al
  * pasar la espera del nodo (hoy si no tiene). La clave del paso evita duplicarla en
  * un reintento. El grupo de control y las pruebas no crean tareas.
  */
@@ -37,6 +39,8 @@ final class CrmTaskHandler implements NodeHandler
         $owner = ($c['assign'] ?? 'lead_owner') === 'user' ? PrefixedId::decode(User::ID_PREFIX, (string) ($c['user_id'] ?? '')) : $lead?->owner_id;
         // La persona elegida en el flujo ya no es del equipo (0.75.0): la tarea es de quien tiene el lead.
         $owner = TeamMembership::has($state->workspace->id, $owner) ? $owner : $lead?->owner_id;
+        $seller = $owner === null ? TriggerQuote::seller($state->run) : null;
+        $owner ??= TeamMembership::has($state->workspace->id, $seller) ? $seller : null;
         $due = Durations::after($state->now, $c['due_in'] ?? null) ?? $state->now;
         $ref = $state->idempotencyKey($node['id']);
         $task = LeadTask::query()->where('source_ref', $ref)->first() ?? LeadTask::query()->create([

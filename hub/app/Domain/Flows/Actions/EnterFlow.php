@@ -11,6 +11,7 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\LiveRunHint;
 use App\Domain\Flows\Support\RunSubject;
+use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -23,7 +24,8 @@ use Throwable;
  * 1. El flujo está activo y tiene una versión publicada.
  * 2. Política de reentrada: una vez, cada N días o siempre; nunca dos runs vivos
  *    del mismo flujo para el mismo contacto. Si empezó por una cita, un pedido, un
- *    envío o una suscripción, nunca dos por esa misma cosa (0.84.0, `RunSubject`).
+ *    envío o una suscripción, nunca dos por esa misma cosa (0.84.0, `RunSubject`); una
+ *    cotización mandada por el chat sigue donde iba la de la etapa (0.92.0, `TriggerQuote`).
  * 3. Exclusión mutua: no entra si está vivo en un flujo excluyente.
  * 4. Sorteo del grupo de control (`holdout_pct`).
  * 5. `trigger_key` única por flujo: el mismo evento nunca crea dos runs.
@@ -89,6 +91,9 @@ final class EnterFlow
             $lock->release();
         }
 
+        if (! $test && $subject !== null) {
+            TriggerQuote::takeOver($flow, $run, $subject);
+        }
         if (! $test) {
             FlowHealth::entered($flow, $triggerKey);
             $workspace = Workspace::query()->find($flow->workspace_id);
@@ -120,7 +125,7 @@ final class EnterFlow
             ->where(fn ($q) => $q->whereNull('exit_reason')->orWhere('exit_reason', '!=', 'filter'));
         // Con dos citas, dos pedidos o dos envíos a la vez, cada uno tiene su recorrido (0.84.0).
         foreach ((clone $previous)->whereIn('status', FlowRun::LIVE)->get(['id', 'context']) as $live) {
-            if (RunSubject::clash($subject, RunSubject::ofRun($live))) {
+            if (RunSubject::clash($subject, RunSubject::ofRun($live)) && ! TriggerQuote::takesOver($subject, $live)) {
                 LiveRunHint::mark($flow->workspace_id, $flow->id, $contactId, RunSubject::ofRun($live));
 
                 return false;
@@ -131,7 +136,11 @@ final class EnterFlow
         if ($mode === 'once' && (clone $previous)->exists()) {
             return false;
         }
-        if ($mode === 'every_days' && (clone $previous)->where('started_at', '>=', now()->subDays(max(1, (int) ($policy['days'] ?? 30))))->exists()) {
+        if (TriggerQuote::oneEach($flow, $subject)) {
+            if ((clone $previous)->get(['id', 'context'])->contains(fn (FlowRun $run): bool => $subject?->is(RunSubject::ofRun($run)) === true)) {
+                return false;
+            }
+        } elseif ($mode === 'every_days' && (clone $previous)->where('started_at', '>=', now()->subDays(max(1, (int) ($policy['days'] ?? 30))))->exists()) {
             return false;
         }
         $exclusions = array_values(array_filter((array) ($flow->exclusions ?? []), 'is_string'));

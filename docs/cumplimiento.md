@@ -154,7 +154,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 | Tipo | Ejemplos | ¿Aplica la ventana? |
 |---|---|---|
-| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0), el código para comprobar quién es en el chat de la web (0.90.0) | No (art. 8) **[validar el caso de la cita]** |
+| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0), el código para comprobar quién es en el chat de la web (0.90.0), la copia de la cotización que aceptó y el código para aceptarla (0.92.0) | No (art. 8) **[validar el caso de la cita]** |
 | `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, la copia del cupón que la persona ya vio en un formulario del sitio (0.78.0) | **Sí** |
 | Ambiguo → **marketing por defecto** | recordatorio de pago pendiente, aviso de stock solicitado por la persona | Sí por defecto; el cliente puede reclasificarlo con una justificación (auditoría) **[validar]** |
 
@@ -334,7 +334,10 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   deja de abrir.
 - **Cotizaciones (0.92.0):** la exportación y su PDF incluyen las que se le mandaron (renglones, valores, condiciones, cuándo las abrió, qué contestó y si la firmó, sin la
   imagen de la firma). Al borrarla, de cada una quedan el número, las fechas y los totales, para que las cuentas del negocio no cambien; se van a quién era, los textos, el nombre
-  con el que aceptó, su firma, su huella y la copia de lo que vio. La que seguía abierta se retira y su enlace de pago se cierra.
+  con el que aceptó, su firma, su huella y la copia de lo que vio. La que seguía abierta se retira y su enlace de pago se cierra. Lo que hubiera firmado sin escribir el código
+  se borra solo en una hora y ya no sirve.
+- **Aceptar una cotización (0.92.0)** es una aceptación electrónica sencilla: queda qué aceptó, con su huella, la fecha, la hora, su nombre, su firma y, si el negocio lo pide, por dónde
+  comprobó un código. Ningún texto la llama «certificada» ni promete validez legal (Decreto 2364 de 2012). El código llega al dato que el negocio ya tenía, nunca a uno que se escriba en la página.
 - **Lo que se guarda de una venta (0.92.0):** la exportación incluye en cada solicitud lo que la IA leyó de lo que escribió, con su frase (en qué quedó, por qué no compró), cómo
   salió cada llamada y el nombre de los archivos que se guardaron en ella, sin las notas del equipo. La supresión borra los archivos del disco y todo lo demás con el lead.
 - **Un embudo traído de otro programa (0.92.0):** las personas llegan **sin permiso** para promociones en ningún canal, aunque el archivo diga que lo dieron: sin la evidencia no
