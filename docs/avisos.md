@@ -23,6 +23,7 @@
 | Hay que borrar a mano lo que el agente anotó de una persona en una hoja (0.90.0) | `ForgetSheetRows` (al borrar sus datos o al vencer el plazo) | «Mis avisos» → Conexiones (`privacy.sheet_rows`), a dueños y administradores, una vez por hoja y solicitud | — | Nuevo: solo si la hoja ya no se puede abrir. Trae el nombre de la hoja y los códigos de las filas, nunca un dato de la persona | — |
 | A un cliente de una agencia se le cayó un canal, la IA o su web, o ya volvió (0.87.0) | `AgencyAlerts` (lo anota cuando avisan `ConnectionAlerts` y `SiteAlerts`), `AlertWatch` y `DeliverAgencyAlerts` | campana, correo de la plataforma y celular, a la gente de la agencia, según «Mis avisos» → «Clientes de tu agencia» (`agency.client_down`, `agency.client_back`) | correo de la plataforma configurado | Nuevo: lleva el nombre del cliente y a dónde ir, una vez al caerse y otra al volver, y todo junto si son varios. Antes la agencia solo lo sabía si alguien suyo era también dueño en ese negocio, con un correo por cada cliente | — |
 | **Los casos (0.91.0)**: entra uno, te lo pasan, el cliente agrega algo o dice que no quedó resuelto, y se va a vencer o se venció | `CaseDesk` y su reloj (`igr:cases:tick`) → `CaseMoved` → `Cases\Support\CaseTeamNotices` | campana, correo de la plataforma, celular y WhatsApp, según «Mis avisos» → Casos (`case.*`) | correo de la plataforma configurado | Nuevo: a quien lo tiene, a su equipo o, si ya nadie lo tiene, a quien administra (§2) | — |
+| **Hoy te toca cobrarle a… (0.94.0)** | `igr:agency:charges` (cada hora) → `Agency\Earnings\TellCharges` | campana (`agency.charge_due`) y correo de la plataforma, solo a los dueños de la agencia | correo de la plataforma configurado | Nuevo: uno solo con todos los de ese día, desde las 8:00 de la agencia | — |
 | Muchas personas escriben por lo mismo, o ya nadie escribe por eso (0.93.0) | `Incidents\ReviewIncidents` → `IncidentNotices` | «Mis avisos» → Conversaciones (`conversation.incident`, `conversation.incident_over`), a quien administra la bandeja y a quien está disponible | — | Nuevo: uno por problema y otro al terminar, no uno por persona que escribe | — |
 | Terminó una acción del chat (0.79.0) | `EndChatTask` | «Mis avisos» → Conversaciones (`conversation.task_ended`), a quien la inició y, si sigue una persona, a quien atiende el chat | — | Nuevo: dice cómo terminó. Si agendó, sale el de la cita y no este | — |
 | Comprobó quién es en el chat de la web (0.90.0) | `AfterCheck::tellTeam` | «Mis avisos» → Conversaciones (`conversation.identity_verified`), a quien atiende el chat y a quien se lo pidió | — | Nuevo: solo si le contesta una persona; si atiende la IA, ella sigue y no se avisa | — |
@@ -178,6 +179,11 @@
   solo «Clientes de tu agencia», con una línea que lo explica. Lo demás que mande no se guarda. Quien entra como soporte de la plataforma ve
   que esos avisos le llegan al equipo.
 - **Al negocio no le cambia nada:** sus dueños y administradores reciben lo de siempre, aunque lo de la agencia falle.
+
+### Cobros a tus clientes (0.94.0)
+
+Grupo `agency_charges` de «Mis avisos», solo para quien es dueño de una agencia: en la app y por correo, prendidos de fábrica. Sale el día elegido en «Lo que le cobras» (si ese mes no lo tiene, el último), con el valor. Va al correo de cada dueño y nunca a
+un buzón compartido, y no lo ve quien entra como esa persona. Marcado con «Ya le cobré», no sale; sin marcar, queda a la vista 31 días en Agencia → Clientes y no cambia ninguna cuenta.
 
 ### Campañas por aprobar (0.94.0)
 

@@ -1398,3 +1398,10 @@ A los 7 días de terminar o deshacerse (`LeadImport::DAYS`, `igr:retention:purge
 - La regla «Toda campaña necesita aprobación» va en `workspaces.settings.campaign_approval` (JSON: `required`, `users`, `guest` **cifrado**, `since`, `changed_at` y `changed_by`); sin esa clave, apagada.
 
 Duplicar una campaña no copia sus aprobaciones. Al borrar una campaña o el negocio se van con ella. Retención, en `cumplimiento.md` §10.
+
+### Cuánto costó cada cita y cuánto gana la agencia (0.94.0)
+
+- `agency_client_prices` (nueva, por **cuenta** y no por negocio: el cliente va en `client_id`): `account_id`, `client_id`, `amount`, `currency`, `every` (`month`, `quarter`, `year`), `day` (1 a 31; en un mes más corto, el último), `month`? (un mes en que
+  se cobra), `starts_on`, `ends_on`? (desde ese día ya no vale), `charged_month`? («Ya le cobré») y `told_on`? (el último cobro avisado). Un cambio de precio es otra fila. Sin datos de personas.
+- Las citas por anuncio no guardan nada: se calculan. Índices nuevos: `appointments (workspace_id, created_at)` y `(workspace_id, updated_at)`, `audit_logs (subject_id, action)` y `leads (workspace_id, created_at)`.
+- `account_user.notices` suma `charges`: por dónde quiere cada dueño «Cobros a tus clientes».
