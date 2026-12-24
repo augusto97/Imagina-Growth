@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Incidents;
 use App\Domain\Inbox\Incidents\Models\ChatIncident;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentMoment;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
@@ -50,8 +51,8 @@ final class IncidentView
             'ended_at' => $i->ended_at?->toIso8601String(), 'ended' => $i->ended_at !== null ? IncidentNotices::when($workspace, CarbonImmutable::instance($i->ended_at)) : null,
             'known' => $i->knows($userId),
             'moment' => $moment !== null ? ['id' => $moment->publicId(), 'text' => $moment->text, 'until' => AgentMoments::until($workspace, CarbonImmutable::instance($moment->ends_at))] : null,
-            // Lo que se propone decir, para revisarlo antes: al agente y a los clientes.
-            'say' => ['agent' => IncidentReplies::forAgent($i), 'people' => IncidentReplies::forPeople($i)],
+            // Lo que se propone decir, para revisarlo antes: a los clientes y al agente (null si está apagado o ya nadie escribe por esto).
+            'say' => ['agent' => $i->ended_at === null && AgentSettings::current($workspace->id)->enabled ? IncidentReplies::forAgent($i) : null, 'people' => IncidentReplies::forPeople($i)],
         ];
     }
 

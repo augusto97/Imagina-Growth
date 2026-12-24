@@ -78,6 +78,7 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
         case 'later':
         case 'procedure':
         case 'team':
+        case 'moment':
             return named ? kind : null;
         case 'follow_up':
         case 'points':

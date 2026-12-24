@@ -6,6 +6,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Incidents\Jobs\ReviewIncidentsJob;
 use App\Domain\Inbox\Push\FakePushNotifier;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -223,8 +224,21 @@ it('«Ver los chats» abre justo esos, y a quien solo atiende, los suyos', funct
     expect($list($this->owner, 'status=all'))->toEqualCanonicalizing(array_map(fn ($c) => $c->publicId(), $chats))->and($list($this->owner, ''))->toHaveCount(11)
         ->and($list($this->laura, 'status=all'))->toEqualCanonicalizing([$chats[0]->publicId(), $chats[1]->publicId()]);
     $this->actingAs($this->laura)->getJson("{$this->api}/inbox/incidents")->assertOk()->assertJsonPath('data.0.people', 12)->assertJsonPath('data.0.chats', 2)->assertJsonPath('data.0.title', '12 personas escriben porque el cupón NAVIDAD no funciona')
-        ->assertJsonPath('data.0.say.people', 'Hola, ya sabemos que el cupón NAVIDAD no funciona. Lo estamos arreglando y te escribimos apenas quede.');
+        ->assertJsonPath('data.0.say.people', 'Hola, ya sabemos que el cupón NAVIDAD no funciona. Lo estamos arreglando: prueba otra vez en un rato y, si sigue igual, escríbenos por aquí.');
     $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations?incident=otro")->assertStatus(422);
+});
+
+it('propone qué decir solo si sirve: con el agente apagado no hay a quién contarle, y cuando ya pasó no queda nada que avisar', function () {
+    $this->aiNames('el cupón NAVIDAD no funciona');
+    $this->peopleSay(12, self::COUPON);
+    $this->review();
+    $say = fn (): array => $this->actingAs($this->owner)->getJson("{$this->api}/inbox/incidents/{$this->incidents()[0]->publicId()}")->assertOk()->json('data.say');
+    expect($say()['agent'])->toBeNull()->and($say()['people'])->toStartWith('Hola, ya sabemos');
+    ($this->in)(fn () => AgentSettings::query()->create(['workspace_id' => $this->ws->id, 'enabled' => true, 'default_mode' => 'auto']));
+    expect($say()['agent'])->toBe('Ya sabemos que el cupón NAVIDAD no funciona. Lo estamos arreglando y esperamos que quede en una hora.');
+    $this->travel(70)->minutes();
+    $this->review();
+    expect($say())->toBe(['agent' => null, 'people' => '']);
 });
 
 it('cada cinco minutos solo revisa donde escribió gente suficiente o hay un problema abierto', function () {

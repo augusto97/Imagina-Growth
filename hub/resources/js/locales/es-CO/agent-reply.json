@@ -86,6 +86,7 @@
             "later": "Quedó de avisarle cuando haya novedad del pedido {{name}}",
             "procedure": "Siguió el procedimiento {{name}}",
             "team": "Tu equipo le pidió: {{name}}",
+            "moment": "Tuvo en cuenta el aviso del momento: {{name}}",
             "forms": "Leyó lo que la persona respondió en un formulario",
             "catalog_order": "Leyó el pedido que armó en WhatsApp",
             "media": "Tuvo en cuenta la foto, el audio o el archivo que mandó",

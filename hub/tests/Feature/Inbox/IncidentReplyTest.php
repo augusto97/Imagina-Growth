@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Inbox\Jobs\SendToNextChat;
 use App\Domain\Inbox\Models\BulkSend;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
@@ -7,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Feature\Inbox\Support\IncidentFixtures;
 
@@ -77,6 +79,15 @@ it('quien solo atiende les responde a los suyos', function () {
 it('si otra persona toma un chat mientras sale, ese no se toca', function () {
     ($this->set)(0, ['assignee_id' => $this->laura->id]);
     ($this->to)('/preview')->assertJsonPath('to', 10); // quien administra los ve todos y sabe de quién es cada uno
+    Queue::fake([SendToNextChat::class]);
+    ($this->to)('', ['key' => (string) Str::uuid()])->assertCreated();
+    ($this->set)(5, ['assignee_id' => $this->laura->id]);
+    // Cada trabajo deja en la cola el del chat que sigue.
+    for ($ran = 0; $ran < Queue::pushed(SendToNextChat::class)->count() && $ran < 20; $ran++) {
+        ($this->in)(fn () => app()->call([Queue::pushed(SendToNextChat::class)[$ran], 'handle']));
+    }
+    $sent = ($this->in)(fn () => BulkSend::query()->sole());
+    expect($sent->status)->toBe('done')->and($sent->items[$this->chats[5]->id]['reason'] ?? null)->toBe('taken')->and(($this->out)())->toHaveCount(9)->not->toContain('Ya lo arreglamos, Persona 5.');
 });
 
 it('un mensaje escrito en el momento solo sirve para un problema de muchos', function () {

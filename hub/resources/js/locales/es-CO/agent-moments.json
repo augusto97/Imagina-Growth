@@ -1,0 +1,57 @@
+{
+    "agentMoments": {
+        "title": "Avisos del momento",
+        "help": "El agente los cuenta ahora y se borran solos a su hora.",
+        "invite": "¿Hoy cambia algo? «Hoy cerramos a las 3», «no hay señal en la línea fija». Cuéntaselo al agente y a la hora que elijas deja de decirlo.",
+        "add": "Poner un aviso",
+        "another": "Poner otro",
+        "full": "Van {{max}} avisos a la vez, el máximo. Quita uno para poner otro.",
+        "offTitle": "El agente está apagado: nadie está contando estos avisos.",
+        "until": "Vale hasta {{until}}",
+        "by": "lo puso {{name}}",
+        "because": "por «{{name}}»",
+        "left": {
+            "minutes_one": "queda 1 minuto",
+            "minutes_other": "quedan {{count}} minutos",
+            "hours_one": "queda 1 hora",
+            "hours_other": "quedan {{count}} horas",
+            "days_one": "queda 1 día",
+            "days_other": "quedan {{count}} días"
+        },
+        "change": "Cambiar",
+        "changeLabel": "Cambiar el aviso «{{text}}»",
+        "remove": "Quitar",
+        "removeLabel": "Quitar el aviso «{{text}}»",
+        "removed": "Aviso quitado",
+        "removedHelp": "El agente ya no lo cuenta.",
+        "saved": "Listo, el agente ya lo sabe",
+        "savedOff": "Aviso puesto",
+        "savedHelp": "Vale hasta {{until}}",
+        "failed": "No pudimos traer los avisos.",
+        "dialog": {
+            "add": "Aviso del momento",
+            "change": "Cambiar el aviso",
+            "incident": "Qué contesta el agente",
+            "help": "El agente lo tiene en cuenta desde ahora, por todos los canales donde contesta. A la hora que elijas se borra solo.",
+            "text": "Qué tiene que saber",
+            "placeholder": "Hoy cerramos a las 3",
+            "hint": "Escríbelo como se lo contarías a alguien de tu equipo. Sus reglas de siempre siguen: con un aviso no inventa precios ni cobra.",
+            "count": "{{used}} de {{max}}",
+            "until": "Hasta cuándo vale",
+            "at": "Fecha y hora",
+            "atHint": "Con la hora de tu negocio. Máximo {{days}} días: lo que es para siempre va en lo que sabe el agente.",
+            "off": "El agente está apagado. El aviso queda puesto, pero nadie lo cuenta hasta que lo prendas.",
+            "save": "Poner el aviso",
+            "update": "Guardar"
+        },
+        "presets": {
+            "in_1h": "1 hora",
+            "in_3h": "3 horas",
+            "closing": "Hasta que cierren hoy",
+            "today": "Hasta que termine el día",
+            "tomorrow": "Hasta mañana en la noche",
+            "custom": "Otra fecha y hora"
+        },
+        "option": "{{name}} ({{when}})"
+    }
+}

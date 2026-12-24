@@ -1247,6 +1247,8 @@ export interface InboxSettings {
     read_receipts?: boolean;
     /** Si al cerrar un chat se pregunta cómo terminó, y con qué lista (0.88.0). */
     close?: CloseSettings;
+    /** Si avisa cuando muchos escriben por lo mismo (0.93.0). */
+    incidents?: boolean;
 }
 
 export type AutoReplyKind = 'welcome' | 'away';
