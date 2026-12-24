@@ -54,6 +54,9 @@
   quienes administran la bandeja (dueños y administradores) por los canales de Conversaciones que eligió cada uno (aviso
   `agent.questions`, «Tu agente con IA tiene N preguntas para ti», con la primera pregunta, sin datos de clientes); lleva a
   Conversaciones → Agente con IA → «Por revisar» → «Te pregunta». Como mucho uno por hora y por espacio de trabajo.
+- La IA necesita algo de tu equipo **en un chat** (`agent.question`, 0.87.0): lo que no sabe («Ana pregunta algo que la IA no sabe», con «Responder») o, desde la 0.90.0, el permiso para hacer algo
+  («La IA pide permiso en el chat de Ana», con «Revisar»). Le llega a quien tiene ese chat o, si no es de nadie, a su equipo o a quienes ven todos los chats, por los canales de Conversaciones; abre el chat
+  en la tarjeta. Uno por petición; en la pantalla bloqueada no sale lo que pide.
 - El agente ordena lo que sabe (0.14.0, inteligencia.md §6.11): cuando la revisión diaria deja propuestas nuevas (algo que choca, se
   repite, está en otro lugar o no se entiende), avisa a quienes administran la bandeja por los canales de Conversaciones (aviso
   `agent.knowledge`, «Tu agente con IA ordenó lo que sabe: N cambios para revisar», con el título de la primera); lleva a «Por

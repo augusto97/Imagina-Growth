@@ -14,7 +14,8 @@ Dos cosas que hacen que el agente resuelva más sin que el dueño pierda el cont
    usarla y la prueba. Hay dos clases:
    - **Consultar** (`read`): trae algo (dónde va un envío, el saldo de un cliente, si hay cupo). El agente la usa sola.
    - **Cambiar algo** (`write`): crea o modifica (una reserva, una solicitud de garantía, un pedido especial). El agente
-     **nunca** la ejecuta sin que el cliente confirme en el chat con un botón o un «sí»; queda registrada.
+     no la ejecuta sin que el cliente confirme en el chat con un botón o un «sí»; queda registrada. Desde la 0.90.0 el dueño
+     elige otra cosa para cada una, si quiere: que la autorice alguien del equipo o que la haga sola (§3.6).
 2. **Revisor en temas delicados.** Cuando el chat toca un tema delicado (reclamos, devoluciones y reembolsos, amenazas
    legales, salud o los temas que marque el negocio), la respuesta del agente no sale: queda como **borrador** para que
    una persona la apruebe, la edite o la descarte, con un tiempo máximo y aviso. Al cliente le llega, si el dueño quiere,
@@ -260,9 +261,11 @@ el agente seguía llamándolo en cada chat y nadie se enteraba.
 `docs/diseno/conexiones-abiertas.md` §5 y §10.
 
 - **Lo que decide si pregunta es `permission`**, no `kind`: `alone` (la usa sola), `customer` (le pide confirmación al cliente, §3.2 punto 4) o
-  `team` (le pregunta al equipo). Las que existían quedaron como estaban: `read` → `alone`, `write` → `customer`; una nueva nace igual.
+  `team` (le pregunta al equipo: la petición, la tarjeta y quién decide, en `docs/inteligencia.md` §6.23). Las que existían quedaron como estaban: `read` → `alone`, `write` → `customer`; una nueva nace igual.
   «Apagada» es `status = paused`, y recuerda su permiso. Si una acción pasa de cambiar algo a consultar, o al revés, el permiso vuelve al de fábrica.
-- **Una que consulta también puede pedir confirmación**: sin `done_template`, la respuesta al confirmar son sus datos («Estado: En camino»).
+- **El permiso se cambia en el momento** (`SetAgentPermission`, `PUT agent/permissions/{aga}`), sin volver a borrador ni pedir otra prueba. En el
+  panel, a una que solo consulta no se le ofrece preguntarle al cliente: no hay nada que confirmar.
+- **Una que consulta también puede pedir confirmación** si llega así por otro camino: sin `done_template`, la respuesta al confirmar son sus datos («Estado: En camino»).
 - **Una que cambia algo y se hace sola**: la ejecución queda `confirmed` antes de llamar (con su `Idempotency-Key`), el chat dice una sola
   línea al terminar, y la misma acción con los mismos datos en ese chat no se repite en 24 horas (la IA recibe `already_done` con lo que
   contestó la primera). Si no se supo el resultado, la IA no puede decir que quedó hecho ni intentarlo otra vez, y `igr:agent:actions-expire`

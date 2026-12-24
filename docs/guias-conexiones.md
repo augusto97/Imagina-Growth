@@ -101,7 +101,7 @@ llaves de cobro que no sirven. En Medición, Audiencias y Leads de anuncios es u
 ### 2.2 Fuera de Conexiones (0.81.0)
 
 Usan el mismo formato y los mismos botones: **los webhooks** (`webhooks`: la prueba que falla deja en su tarjeta el código que respondió el
-otro sistema), **el conector de Claude** (`mcp`) y **las acciones del agente** (`actions`, en el paso «Probar»).
+otro sistema), **el conector de Claude y ChatGPT** (`mcp`; desde la 0.90.0 se conecta en Agente con IA → Claude y ChatGPT) y **las acciones del agente** (`actions`, en el paso «Probar»).
 
 **La clave de IA propia** (Ajustes → IA; `aiKey`) no lleva la guía de los cuatro proveedores a la vista (0.84.0): cada proveedor es una fila y,
 al conectarlo, el formulario trae solo lo suyo (dónde se crea la clave, que la suscripción de Claude o ChatGPT no sirve y sus dos enlaces). «Lo
