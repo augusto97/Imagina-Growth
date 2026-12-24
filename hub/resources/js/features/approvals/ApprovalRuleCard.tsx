@@ -17,9 +17,8 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import { useApprovalActions, useApprovalRule } from './api';
 import { checkGuest, EMPTY_GUEST, GuestFields } from './GuestFields';
-import type { ApprovalRule, GuestPerson } from './types';
+import { type ApprovalRule, type GuestPerson, useApprovalRule, useSaveApprovalRule } from './rule';
 
 /** A donde llevan los enlaces «quién aprueba». */
 const ANCHOR = 'aprobacion';
@@ -59,7 +58,7 @@ export function ApprovalRuleCard() {
 function Rule({ rule: r }: { rule: ApprovalRule }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { saveRule } = useApprovalActions(workspace.id);
+    const saveRule = useSaveApprovalRule(workspace.id);
     const chosen = r.people.filter((p) => p.approves && !p.always).map((p) => p.id);
     const [required, setRequired] = useState(r.required);
     const [users, setUsers] = useState<string[]>(chosen);

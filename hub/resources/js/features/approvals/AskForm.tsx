@@ -14,7 +14,8 @@ import { isApiError } from '@/lib/api';
 import { blockedByError } from '@/lib/staleQuery';
 import { useApprovalActions, useAskOptions } from './api';
 import { checkGuest, EMPTY_GUEST, GuestFields } from './GuestFields';
-import type { ApprovalRequest, AskCampaign, AskOptions, AskTo, GuestPerson, OnApprove } from './types';
+import type { GuestPerson } from './rule';
+import type { ApprovalRequest, AskCampaign, AskOptions, AskTo, OnApprove } from './types';
 import type { LeftOut } from './useCheckMany';
 
 /** Con más personas que estas en el equipo se elige de una lista: una fila por cada una llenaría la pantalla. */

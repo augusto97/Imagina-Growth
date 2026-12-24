@@ -1,4 +1,5 @@
 import type { CampaignChannel, CampaignStatus } from '@/features/campaigns/types';
+import type { GuestPerson, TeamPerson } from './rule';
 
 /* Formas JSON de las aprobaciones (hub/routes/api/approvals.php, docs/diseno/para-la-agencia.md §3). */
 
@@ -28,21 +29,6 @@ export interface CampaignApproval {
     message: string | null;
     outcome: ApprovalOutcome | null;
     outcome_note: string | null;
-}
-
-export interface TeamPerson {
-    id: string;
-    name: string;
-    email: string;
-    role: string;
-    agency: boolean;
-}
-
-/** Alguien sin cuenta: su nombre y por dónde le llega el enlace. */
-export interface GuestPerson {
-    name: string;
-    channel: 'email' | 'whatsapp';
-    contact: string;
 }
 
 export interface AskCampaign {
@@ -159,19 +145,3 @@ export interface ApprovalEntry extends Pick<SeenCopy, 'status' | 'due_at' | 'ans
 }
 
 export type ApprovalProof = SeenCopy & { person: string | null; who: string; asked_at: string | null };
-
-/** «Toda campaña necesita aprobación», y de quién. */
-export interface ApprovalRule {
-    required: boolean;
-    can_manage: boolean;
-    can_approve: boolean;
-    approvers: string[];
-    people: (TeamPerson & { approves: boolean; always: boolean })[];
-    guest: GuestPerson | null;
-}
-
-export interface ApprovalRuleBody {
-    required: boolean;
-    users: string[];
-    guest: GuestPerson | null;
-}

@@ -4,7 +4,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import type { GuestPerson } from './types';
+import type { GuestPerson } from './rule';
 
 export const EMPTY_GUEST: GuestPerson = { name: '', channel: 'whatsapp', contact: '' };
 

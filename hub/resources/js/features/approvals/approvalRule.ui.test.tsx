@@ -6,7 +6,7 @@ import { loadTexts } from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
 import { ApprovalRuleCard } from './ApprovalRuleCard';
 import { show } from './testing';
-import type { ApprovalRule } from './types';
+import type { ApprovalRule } from './rule';
 
 /* «Toda campaña necesita aprobación», y de quién (0.94.0). */
 
