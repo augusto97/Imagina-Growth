@@ -8,12 +8,12 @@ import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatMoney } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { useQuoteTemplates } from './api';
 import { CopyDialog } from './CopyDialog';
 import { useQuoteSheet } from './open';
 import { DeleteDialog } from './QuoteActions';
+import { amountOf } from './state';
 import type { QuoteRow } from './types';
 
 /** Las plantillas del negocio (0.92.0): usar una para alguien, corregirla o borrarla. */
@@ -49,7 +49,7 @@ export function TemplatesDialog({ onClose }: { onClose: () => void }) {
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <p className="igr:text-body igr:font-medium igr:break-words">{row.name}</p>
                                     <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
-                                        {[t('quoteList.templates.lines', { count: row.count ?? 0 }), formatMoney(row.total, row.currency, workspace.locale)].join(' · ')}
+                                        {[t('quoteList.templates.lines', { count: row.count ?? 0 }), amountOf(row, workspace.locale)].filter(Boolean).join(' · ')}
                                     </p>
                                 </div>
                                 <Button size="sm" variant="outline" className="igr:pointer-coarse:h-10" onClick={() => setUsing(row)}>

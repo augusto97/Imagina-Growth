@@ -1,4 +1,5 @@
 import type { BadgeProps } from '@/components/ui/badge';
+import { formatMoney } from '@/lib/format';
 import type { QuoteTask } from './open';
 import type { QuoteRow, QuoteState } from './types';
 
@@ -10,6 +11,9 @@ export const isDraft = (quote: Pick<QuoteRow, 'state'>): boolean => quote.state 
 
 /** Las que esperan una respuesta de la persona. */
 export const isWaiting = (quote: Pick<QuoteRow, 'state'>): boolean => quote.state === 'sent' || quote.state === 'viewed';
+
+/** Cuánto es. Null si todavía no tiene ningún precio: «$0» diría que es gratis, y lo que falta ya se dice al lado. */
+export const amountOf = (q: Pick<QuoteRow, 'total' | 'currency' | 'missing'>, locale: string): string | null => (q.missing > 0 && Number(q.total) === 0 ? null : formatMoney(q.total, q.currency, locale));
 
 /** Cómo se llama el botón que cobra lo que sigue; null si hoy no hay nada que cobrarle o ya viene un pago en camino. */
 export function chargeKey(q: Pick<QuoteRow, 'state' | 'money' | 'can'>): 'chargeDeposit' | 'chargeLeft' | 'charge' | null {

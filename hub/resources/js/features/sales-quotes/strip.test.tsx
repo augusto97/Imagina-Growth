@@ -86,6 +86,13 @@ describe('en el lead y en el perfil', () => {
         expect(router.state.location.search).toBe('?cotizar=ld_1');
     });
 
+    it('la que todavía no tiene ningún precio no parece gratis', () => {
+        show(<QuotesHistory quotes={[row({ name: 'Pintura de la casa', total: '0.00', missing: 1 })]} target={{ chat: 'cnv_1' }} />);
+        expect(screen.getByRole('link', { name: 'Pintura de la casa' })).toBeInTheDocument();
+        expect(screen.getByText(/falta 1 precio/)).toBeInTheDocument();
+        expect(screen.queryByText(/\$0/)).toBeNull();
+    });
+
     it('si nunca se le ha cotizado, o quien mira no usa el embudo, no sale', async () => {
         const hub = fakeHub({ 'GET contacts/ct_1/sales-quotes': () => ({ live: [], data: [] }) });
         const first = show(<QuotesSection contact="ct_1" target={{ contact: 'ct_1' }} framed />);

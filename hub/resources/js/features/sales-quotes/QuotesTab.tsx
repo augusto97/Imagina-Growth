@@ -13,14 +13,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney, formatNumber } from '@/lib/format';
+import { formatNumber } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { type QuoteListFilters, useQuoteList } from './api';
 import { dayName, daysTo } from './dates';
 import { DEFAULT_PERIOD, DEFAULT_STATE, monthName, parsePeriod, parseState, sumText, TODO_STATES, visibleStates } from './list';
 import { useQuoteSheet } from './open';
 import { QuickActions, QuoteLink } from './QuoteLine';
-import { isWaiting } from './state';
+import { amountOf, isWaiting } from './state';
 import { StateBadge } from './StateText';
 import { TemplatesDialog } from './TemplatesDialog';
 import { LIST_PERIODS, type QuoteRow } from './types';
@@ -230,7 +230,7 @@ function Row({ quote: q, team }: { quote: QuoteRow; team: boolean }) {
                     {[q.name, q.title !== null && q.number !== null ? t('quoteList.number', { number: q.number }) : null, team ? q.owner?.name : null].filter(Boolean).join(' · ')}
                 </p>
             </div>
-            <p className="igr:text-right igr:text-body igr:font-semibold igr:tabular-nums igr:lg:order-3">{formatMoney(q.total, q.currency, workspace.locale)}</p>
+            <p className="igr:text-right igr:text-body igr:font-semibold igr:tabular-nums igr:lg:order-3">{amountOf(q, workspace.locale)}</p>
             <div className="igr:col-span-2 igr:text-caption igr:text-muted-foreground igr:lg:order-2 igr:lg:col-span-1">
                 <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
                     <StateBadge quote={q} />

@@ -9,7 +9,6 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Skeleton } from '@/components/ui/skeleton';
 import { ContactPicker } from '@/features/contacts/ContactPicker';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatMoney } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { useToasts } from '@/stores/toast';
 import { quoteQuery, useQuoteStart } from './api';
@@ -19,6 +18,7 @@ import { type QuoteDialog, QuoteDialogs } from './QuoteActions';
 import { QuoteView } from './QuoteView';
 import { QuoteWork, type WorkGuard } from './QuoteWork';
 import { SendStep } from './SendStep';
+import { amountOf } from './state';
 import { StateText } from './StateText';
 import type { QuoteDetail, QuoteFor, QuoteStart, SendVia } from './types';
 import { isGone, keptDraft } from './useQuoteDraft';
@@ -169,11 +169,11 @@ function HalfDone({ start, onOther }: { start: QuoteStart; onOther: () => void }
     return (
         <>
             <Head title={start.person.name !== null ? t('salesQuotes.edit.for', { name: start.person.name }) : t('salesQuotes.edit.new')} />
-            <SheetBody>
-                <div className="igr:max-w-lg igr:rounded-2xl igr:border igr:p-5">
+            <SheetBody data-quote-read>
+                <div className="igr:rounded-2xl igr:border igr:p-5">
                     <h3 className="igr:text-heading igr:font-semibold">{t('salesQuotes.half.title')}</h3>
                     <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
-                        {[draft.title, t('salesQuotes.half.lines', { count: draft.count ?? 0 }), formatMoney(draft.total, draft.currency, workspace.locale)].filter(Boolean).join(' · ')}
+                        {[draft.title, t('salesQuotes.half.lines', { count: draft.count ?? 0 }), amountOf(draft, workspace.locale)].filter(Boolean).join(' · ')}
                     </p>
                     <p className="igr:text-support igr:text-muted-foreground">
                         <StateText quote={draft} />

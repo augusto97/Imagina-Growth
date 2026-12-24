@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney } from '@/lib/format';
 import { QuickActions, QuoteLink } from './QuoteLine';
+import { amountOf } from './state';
 import { StateText } from './StateText';
 import type { QuoteRow, QuoteState } from './types';
 
@@ -50,17 +50,19 @@ export function QuoteStrip({ quotes }: { quotes: QuoteRow[] | undefined }) {
 function Summary({ quote: q }: { quote: QuoteRow }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const amount = formatMoney(q.total, q.currency, workspace.locale);
+    const amount = amountOf(q, workspace.locale);
     return (
         <QuoteLink quote={q} className="igr:group igr:min-w-0 igr:flex-1 igr:py-1 igr:text-support">
             <span className="igr:sr-only">{t('quoteStrip.do.view')} </span>
             <span className="igr:flex igr:min-w-0 igr:flex-col igr:@lg:flex-row igr:@lg:gap-x-1.5">
                 <span className="igr:flex igr:min-w-0 igr:gap-x-1.5">
                     <span className="igr:min-w-0 igr:truncate igr:font-medium igr:text-foreground igr:underline-offset-4 igr:group-hover:underline">{q.name}</span>
-                    <span className="igr:shrink-0 igr:tabular-nums">
-                        <span aria-hidden>· </span>
-                        {amount}
-                    </span>
+                    {amount !== null ? (
+                        <span className="igr:shrink-0 igr:tabular-nums">
+                            <span aria-hidden>· </span>
+                            {amount}
+                        </span>
+                    ) : null}
                 </span>
                 <span className="igr:min-w-0 igr:truncate igr:text-muted-foreground igr:@max-lg:text-caption">
                     <span aria-hidden className="igr:hidden igr:@lg:inline">

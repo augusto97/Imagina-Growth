@@ -6,10 +6,10 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { quoteQuery, useQuoteTemplates } from './api';
 import { filled, fromData, isBlank, type QuoteForm } from './form';
+import { amountOf } from './state';
 import type { QuoteDetail, QuoteRow } from './types';
 import type { QuoteDraft } from './useQuoteDraft';
 
@@ -63,7 +63,7 @@ export function TemplateMenu({ draft, currency, known }: { draft: QuoteDraft; cu
                 {templates.data?.map((row) => (
                     <DropdownMenuItem key={row.id} onSelect={() => void apply(row)}>
                         <span className="igr:min-w-0 igr:flex-1 igr:truncate">{row.name}</span>
-                        <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{formatMoney(row.total, row.currency, workspace.locale)}</span>
+                        <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{amountOf(row, workspace.locale)}</span>
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>

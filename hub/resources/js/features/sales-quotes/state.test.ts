@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cans, row } from './fixtures';
-import { chargeKey, isDraft, isWaiting, quickActions, stateLine } from './state';
+import { amountOf, chargeKey, isDraft, isWaiting, quickActions, stateLine } from './state';
 import type { QuoteMoneyNow, QuoteRow } from './types';
 
 /* En qué va una cotización y qué sigue (0.92.0): una sola regla para la franja del chat, el lead, el perfil, la lista y la cotización abierta. */
@@ -52,6 +52,14 @@ describe('qué sigue', () => {
         expect(quickActions(row({ state: 'expired' }), NOW)).toEqual([]);
         expect(quickActions(row({ state: 'declined' }), NOW)).toEqual([]);
         expect(quickActions(row({ state: 'cancelled' }), NOW)).toEqual([]);
+    });
+});
+
+describe('cuánto es', () => {
+    it('sin ningún precio no dice «$0»: no es gratis, falta escribirlos', () => {
+        expect(amountOf(row({ total: '0.00', missing: 1 }), 'es-CO')).toBeNull();
+        expect(amountOf(row({ total: '340000.00', missing: 1 }), 'es-CO')).toBe('$340.000');
+        expect(amountOf(row({ total: '0.00', missing: 0 }), 'es-CO')).toBe('$0'); // una con el 100 % de descuento
     });
 });
 

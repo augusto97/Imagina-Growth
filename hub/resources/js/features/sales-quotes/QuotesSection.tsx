@@ -6,10 +6,10 @@ import { Card } from '@/components/ui/card';
 import { SIDE_ACTION, SideSection } from '@/components/ui/side-section';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney } from '@/lib/format';
 import { useContactQuotes } from './api';
 import { useQuoteSheet } from './open';
 import { QuickActions, QuoteLink } from './QuoteLine';
+import { amountOf } from './state';
 import { StateBadge } from './StateText';
 import type { QuoteFor, QuoteRow } from './types';
 
@@ -80,7 +80,7 @@ function Line({ quote: q, actions = false }: { quote: QuoteRow; actions?: boolea
                 <QuoteLink quote={q} className="igr:min-w-0 igr:font-medium igr:break-words igr:underline-offset-4 igr:after:absolute igr:after:inset-0 igr:hover:underline">
                     {q.name}
                 </QuoteLink>
-                <span className="igr:shrink-0 igr:font-medium igr:tabular-nums">{formatMoney(q.total, q.currency, workspace.locale)}</span>
+                <span className="igr:shrink-0 igr:font-medium igr:tabular-nums">{amountOf(q, workspace.locale)}</span>
             </div>
             <div className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
                 <StateBadge quote={q} />
