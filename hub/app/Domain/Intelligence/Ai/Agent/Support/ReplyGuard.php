@@ -38,6 +38,8 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    no vuelve esa dirección un enlace del negocio.
  * 5. Las reseñas (0.87.0, `ReviewClaims`): la calificación solo sale de la herramienta, lo que contó un comprador vale
  *    como opinión y no como dato, y una reseña no respalda un precio, una promoción ni un enlace.
+ * 6. Un espacio sin llenar («[precio]», `UnfilledBlanks`) tampoco sale (0.89.0): es un dato que el negocio no ha escrito. Los
+ *    corchetes de un producto de la tienda («Camiseta [negra]») o de lo que escribió la persona no son un espacio.
  */
 final class ReplyGuard
 {
@@ -67,7 +69,7 @@ final class ReplyGuard
      * @param  list<string>  $customerTexts
      * @param  list<string>  $said  lo que el negocio ya le escribió en el chat (la IA y el equipo; 0.24.1)
      * @param  list<string>|null  $ownHosts  los dominios del negocio (`LinkGuard::ownHosts`); null no revisa los enlaces
-     * @return array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>, reviews?: list<string>}
+     * @return array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>, blanks: list<string>, reviews?: list<string>}
      */
     public function check(string $reply, array $toolCalls, array $policies, array $customerTexts, array $said = [], ?array $ownHosts = null): array
     {
@@ -108,8 +110,15 @@ final class ReplyGuard
             $said,
         ], $ownHosts);
 
-        return ['ok' => $figures['unknown'] === [] && ! $needsLookup && $links === [], 'unknown' => $figures['unknown'], 'needs_lookup' => $needsLookup,
-            'checked' => $figures['checked'], 'links' => $links] + ($figures['reviews'] !== [] ? ['reviews' => $figures['reviews']] : []);
+        $blanks = UnfilledBlanks::in($reply);
+        if ($blanks !== []) {
+            $named = array_filter($toolCalls, fn (array $c): bool => ! in_array($c['name'], ['search_knowledge', 'open_procedure'], true));
+            $literal = implode("\n", [(string) json_encode(array_column($named, 'output'), JSON_UNESCAPED_UNICODE), ...$customerTexts]);
+            $blanks = array_values(array_filter($blanks, fn (string $b): bool => ! str_contains($literal, $b)));
+        }
+
+        return ['ok' => $figures['unknown'] === [] && ! $needsLookup && $links === [] && $blanks === [], 'unknown' => $figures['unknown'], 'needs_lookup' => $needsLookup,
+            'checked' => $figures['checked'], 'links' => $links, 'blanks' => $blanks] + ($figures['reviews'] !== [] ? ['reviews' => $figures['reviews']] : []);
     }
 
     /**

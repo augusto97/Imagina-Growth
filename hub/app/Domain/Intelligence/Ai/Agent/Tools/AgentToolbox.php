@@ -21,6 +21,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\UnfilledBlanks;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
 use App\Domain\Knowledge\Data\KnowledgeHit;
@@ -211,7 +212,8 @@ final class AgentToolbox
                     'tools' => $tools !== [] ? $tools : null,
                     'condition' => $condition !== '' ? $condition : null,
                     'note' => 'Sigue estos pasos (steps) con tus palabras, de a un paso por mensaje si hace falta, y respeta lo de cautions. Sus datos y cifras son ciertos: úsalos tal cual. '
-                        .'Si un paso pide algo que no puedes hacer, o el caso se sale del procedimiento, sigue lo que dice handoff o pásalo a una persona.',
+                        .'Si un paso pide algo que no puedes hacer, o el caso se sale del procedimiento, sigue lo que dice handoff o pásalo a una persona.'
+                        .UnfilledBlanks::note($procedure->steps, (string) $procedure->cautions, (string) $procedure->handoff),
                 ], fn ($v) => $v !== null);
             });
     }
@@ -727,7 +729,7 @@ final class AgentToolbox
                 }
 
                 return ['found' => true, 'results' => array_map(fn (KnowledgeHit $h) => ['source' => $h->sourceTitle, 'section' => $h->heading, 'text' => $h->text], $hits),
-                    'note' => 'Responde solo con lo que dicen estos fragmentos (las cifras tal cual). Si no responden la pregunta, dilo.'];
+                    'note' => 'Responde solo con lo que dicen estos fragmentos (las cifras tal cual). Si no responden la pregunta, dilo.'.UnfilledBlanks::note(...array_map(fn (KnowledgeHit $h): string => $h->text, $hits))];
             })];
     }
 

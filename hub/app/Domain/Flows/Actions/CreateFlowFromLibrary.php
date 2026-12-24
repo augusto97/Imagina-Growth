@@ -38,6 +38,9 @@ use Throwable;
  *
  * Una por negocio (0.84.0, revisión M11): si ya existe (sin archivar), se devuelve esa tal como está (`existing`), también si
  * dos personas la piden a la vez. Otra a propósito se hace con «Duplicar» (DuplicateFlow).
+ *
+ * `draft` (0.89.0) la deja como borrador para revisar («Dejar todo listo para mi oficio», `Onboarding\Kits`): no manda sus
+ * textos a Meta ni toca las que el negocio ya tiene.
  */
 final class CreateFlowFromLibrary
 {
@@ -47,7 +50,7 @@ final class CreateFlowFromLibrary
      *
      * @var array<string, list<string>>
      */
-    private const EXCLUSIVE = [
+    public const EXCLUSIVE = [
         'abandoned_cart' => ['abandoned_checkout'], 'abandoned_checkout' => ['abandoned_cart'],
         'service_lead' => ['enrollment_followup', 'property_interest'],
         'enrollment_followup' => ['service_lead'], 'property_interest' => ['service_lead'],
@@ -73,6 +76,31 @@ final class CreateFlowFromLibrary
      */
     public function handle(string $key, bool $activate, ?string $userId = null, ?bool $whatsapp = null, int|array|null $discount = null): array
     {
+        return $this->once($key, fn (Workspace $workspace, array $definition): array => $this->create($workspace, $definition, $activate, $userId, $whatsapp, $discount));
+    }
+
+    /**
+     * La automatización como borrador para revisar (0.89.0): sus textos de WhatsApp quedan guardados sin enviarlos a Meta y las
+     * parecidas que el negocio ya tiene no cambian (solo ella las respeta). Si todavía no conecta ningún canal, conserva sus
+     * mensajes de WhatsApp: el oficio se elige antes de conectar el número, y sin ellos quedaría vacía.
+     *
+     * @return array{flow: Flow, issues: array<string, list<string>>, activated: bool, waiting: bool, existing: bool}
+     *
+     * @throws InvalidFlow
+     */
+    public function draft(string $key, ?string $userId = null): array
+    {
+        return $this->once($key, fn (Workspace $workspace, array $definition): array => $this->create($workspace, $definition, false, $userId, null, null, review: true));
+    }
+
+    /**
+     * @param  callable(Workspace, array<string, mixed>): array{flow: Flow, issues: array<string, list<string>>, activated: bool, waiting: bool}  $create
+     * @return array{flow: Flow, issues: array<string, list<string>>, activated: bool, waiting: bool, existing: bool}
+     *
+     * @throws InvalidFlow
+     */
+    private function once(string $key, callable $create): array
+    {
         $definition = FlowLibrary::find($key);
         if ($definition === null || $definition['graph'] === null) {
             throw new InvalidFlow(['key' => __('Esa automatización de la biblioteca todavía no está disponible.')]);
@@ -80,11 +108,11 @@ final class CreateFlowFromLibrary
         $workspace = $this->current->get();
         try {
             // Mirar si ya existe y crearla, bajo el mismo candado: dos clics o dos pestañas no dejan dos.
-            return Cache::lock(RedisKey::for($workspace->id, "flow-library:{$key}"), 60)->block(15, function () use ($workspace, $key, $definition, $activate, $userId, $whatsapp, $discount): array {
+            return Cache::lock(RedisKey::for($workspace->id, "flow-library:{$key}"), 60)->block(15, function () use ($workspace, $key, $definition, $create): array {
                 $flow = LibraryCopies::find($key);
 
                 return $flow === null
-                    ? $this->create($workspace, $definition, $activate, $userId, $whatsapp, $discount) + ['existing' => false]
+                    ? $create($workspace, $definition) + ['existing' => false]
                     : ['flow' => $flow, 'issues' => [], 'activated' => $flow->isActive(), 'waiting' => $flow->waiting_since !== null, 'existing' => true];
             });
         } catch (LockTimeoutException) {
@@ -95,13 +123,15 @@ final class CreateFlowFromLibrary
     /**
      * @param  array<string, mixed>  $definition
      * @param  int|array<string, mixed>|null  $discount
+     * @param  bool  $review  un borrador para revisar: no manda nada a Meta ni cambia otras automatizaciones (0.89.0)
      * @return array{flow: Flow, issues: array<string, list<string>>, activated: bool, waiting: bool}
      *
      * @throws InvalidFlow
      */
-    private function create(Workspace $workspace, array $definition, bool $activate, ?string $userId, ?bool $whatsapp, int|array|null $discount): array
+    private function create(Workspace $workspace, array $definition, bool $activate, ?string $userId, ?bool $whatsapp, int|array|null $discount, bool $review = false): array
     {
-        $definition = LibraryAdapter::forWorkspace($definition, $workspace->id, $whatsapp === false ? false : null);
+        $assume = $review && ! LibraryAdapter::hasWhatsapp($workspace->id) && ! LibraryAdapter::hasEmail($workspace->id) ? true : null;
+        $definition = LibraryAdapter::forWorkspace($definition, $workspace->id, $whatsapp === false ? false : $assume, whatsappMarketing: $assume);
         $definition['graph'] = LibraryDiscount::apply((array) $definition['graph'], $discount);
         foreach ((array) $definition['graph']['nodes'] as $node) {
             $template = $node['config']['template_key'] ?? null;
@@ -109,7 +139,7 @@ final class CreateFlowFromLibrary
             if (is_string($template) && $channel !== null && LibraryAdapter::installable($template) && TemplateRef::resolve($workspace->id, $channel, null, $template) === null) {
                 TemplateLibrary::install($workspace, $template, null, $userId);
             } elseif (is_string($template) && $node['type'] === 'send_whatsapp') {
-                $this->whatsapp($workspace, $template, $userId);
+                $this->whatsapp($workspace, $template, $userId, ! $review);
             }
         }
         $result = $this->save->handle(null, [
@@ -122,7 +152,7 @@ final class CreateFlowFromLibrary
             'graph' => $definition['graph'],
         ], $userId);
         $flow = $result['flow'];
-        $this->excludeSiblings($flow);
+        $this->excludeSiblings($flow, ! $review);
         $activated = false;
         $waiting = false;
         $issues = $result['issues'];
@@ -150,17 +180,17 @@ final class CreateFlowFromLibrary
 
     /**
      * El texto de WhatsApp de un paso, de la biblioteca, si el espacio de trabajo no tiene uno listo: con número oficial
-     * se envía a revisión de Meta; con uno no oficial queda listo. Una falla de Meta no impide crear el flujo: el paso
-     * lo sigue pidiendo con el motivo.
+     * se envía a revisión de Meta (salvo `$submit = false`: queda guardado para enviarlo después); con uno no oficial queda
+     * listo. Una falla de Meta no impide crear el flujo: el paso lo sigue pidiendo con el motivo.
      */
-    private function whatsapp(Workspace $workspace, string $key, ?string $userId): void
+    private function whatsapp(Workspace $workspace, string $key, ?string $userId, bool $submit = true): void
     {
         $entry = TemplateLibrary::entry($key);
         if ($entry === null || $entry['channel'] !== 'whatsapp' || TemplateRef::resolve($workspace->id, 'whatsapp', null, $key) !== null) {
             return;
         }
         try {
-            $this->installWhatsapp->handle($workspace, $key, null, $userId);
+            $this->installWhatsapp->handle($workspace, $key, null, $userId, submit: $submit);
         } catch (Throwable $e) {
             report($e);
         }
@@ -170,9 +200,9 @@ final class CreateFlowFromLibrary
      * Carrito y checkout abandonados se excluyen entre sí por defecto: quien deja el
      * checkout también deja el carrito, y no se le escribe dos veces por lo mismo.
      * Igual el lead de servicios con los de cursos y propiedades. Se cambia en la
-     * configuración del flujo.
+     * configuración del flujo. Con `$both = false` solo lo respeta la nueva: la otra no cambia.
      */
-    private function excludeSiblings(Flow $flow): void
+    private function excludeSiblings(Flow $flow, bool $both = true): void
     {
         $siblings = self::EXCLUSIVE[$flow->template_key] ?? [];
         if ($siblings === []) {
@@ -181,7 +211,9 @@ final class CreateFlowFromLibrary
         $others = Flow::query()->whereIn('template_key', $siblings)->where('status', '!=', Flow::ARCHIVED)->where('id', '!=', $flow->id)->get();
         foreach ($others as $other) {
             $flow->exclusions = array_values(array_unique([...(array) $flow->exclusions, $other->id]));
-            $other->forceFill(['exclusions' => array_values(array_unique([...(array) $other->exclusions, $flow->id]))])->save();
+            if ($both) {
+                $other->forceFill(['exclusions' => array_values(array_unique([...(array) $other->exclusions, $flow->id]))])->save();
+            }
         }
         $flow->save();
     }

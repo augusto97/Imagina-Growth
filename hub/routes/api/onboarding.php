@@ -5,6 +5,7 @@ use App\Domain\Home\Http\HomeController;
 use App\Domain\Home\Http\HomeDetailController;
 use App\Domain\Home\Http\NavPinsController;
 use App\Domain\Home\Http\SectionController;
+use App\Domain\Onboarding\Http\BusinessKitController;
 use App\Domain\Onboarding\Http\OnboardingAgentController;
 use App\Domain\Onboarding\Http\OnboardingController;
 use Illuminate\Support\Facades\Route;
@@ -47,3 +48,9 @@ Route::post('onboarding/agent/apply', [OnboardingAgentController::class, 'apply'
 Route::post('onboarding/agent/start', [OnboardingAgentController::class, 'start'])->middleware('throttle:20,1');
 // 0.20.0: el chat de prueba desde el celular llega en vivo al último paso (se pregunta cada pocos segundos).
 Route::get('onboarding/agent/live', [OnboardingAgentController::class, 'live'])->middleware('throttle:60,1');
+
+// 0.89.0: «Negocio listo por oficio» (docs/diseno/se-mantiene-solo.md §5): elegirlo, ver qué trae, aplicarlo y deshacerlo.
+Route::get('onboarding/kits', [BusinessKitController::class, 'index']);
+Route::get('onboarding/kits/{kit}', [BusinessKitController::class, 'show']);
+Route::post('onboarding/kits/{kit}/apply', [BusinessKitController::class, 'apply'])->middleware('throttle:20,1');
+Route::post('onboarding/kits/{kit}/undo', [BusinessKitController::class, 'undo'])->middleware('throttle:20,1');

@@ -1090,10 +1090,10 @@ final class SalesAgent implements ConversationAgent
     }
 
     /**
-     * Lo que se le pide corregir: un precio o una disponibilidad sin consultar, cifras sin respaldo y enlaces que no son
-     * del negocio (0.67.0, E3).
+     * Lo que se le pide corregir: un precio o una disponibilidad sin consultar, cifras sin respaldo, un espacio sin llenar
+     * (0.89.0, `UnfilledBlanks`) y enlaces que no son del negocio (0.67.0, E3).
      *
-     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>, reviews?: list<string>}  $check
+     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>, blanks: list<string>, reviews?: list<string>}  $check
      */
     private static function correction(array $check): string
     {
@@ -1102,6 +1102,9 @@ final class SalesAgent implements ConversationAgent
             $parts[] = 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products (o get_product para una variación). Reescribe la respuesta con esos datos.';
         } elseif ($check['unknown'] !== []) {
             $parts[] = 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.';
+        }
+        if ($check['blanks'] !== []) {
+            $parts[] = 'Escribiste '.implode(', ', $check['blanks']).': ese dato el negocio no lo ha escrito todavía. Reescribe la respuesta sin corchetes: si sabes ese dato por la conversación, dilo; si no, es un dato que no tienes, así que no lo inventes.';
         }
         // Reseñas (0.87.0): una calificación que no es la de la herramienta, o lo que contó un comprador dicho como un dato.
         if (($check['reviews'] ?? []) !== []) {
@@ -1117,13 +1120,15 @@ final class SalesAgent implements ConversationAgent
     /**
      * La última corrección de las cifras (0.24.1): sin lo que no puede respaldar, que responda lo demás.
      *
-     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>}  $check
+     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>, blanks: list<string>, reviews?: list<string>}  $check
      */
     private static function withoutNumbers(array $check): string
     {
-        $what = $check['unknown'] !== []
-            ? 'Estas cifras siguen sin respaldo: '.implode(', ', $check['unknown']).'. Escribe la respuesta otra vez sin ellas'
-            : 'Sigues dando un precio o una disponibilidad sin consultarlo. Escribe la respuesta otra vez sin precios ni cantidades que no hayas consultado';
+        $what = match (true) {
+            $check['unknown'] !== [] => 'Estas cifras siguen sin respaldo: '.implode(', ', $check['unknown']).'. Escribe la respuesta otra vez sin ellas',
+            $check['blanks'] !== [] => 'Todavía hay un espacio sin llenar: '.implode(', ', $check['blanks']).'. Escribe la respuesta otra vez sin corchetes y sin ese dato',
+            default => 'Sigues dando un precio o una disponibilidad sin consultarlo. Escribe la respuesta otra vez sin precios ni cantidades que no hayas consultado',
+        };
 
         return $what.': responde lo demás que dijo la persona y, si te pidió ese dato y no lo encuentras con tus herramientas, díselo con naturalidad, sin inventarlo ni calcularlo.';
     }

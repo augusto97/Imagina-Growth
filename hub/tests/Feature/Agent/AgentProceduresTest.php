@@ -264,6 +264,28 @@ it('lo aprobado en «Por revisar» se publica directo y también queda en el bor
         ->toMatchArray(['about' => 'Tienda de ropa en Medellín y Envigado.', 'shipping' => 'Envíos a todo el país.']);
 });
 
+it('lo aprobado se suma a lo que esa parte de la ficha tenía esperando en el borrador (0.89.0)', function () {
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/knowledge/profile", ['draft' => true, 'profile' => ['shipping' => 'Entregamos en dos días.', 'returns' => 'Cambios en 30 días.']])->assertOk();
+    $carry = fn (array $profile) => ($this->in)(function () use ($profile) {
+        $settings = AgentSettings::current($this->ws->id);
+        $before = $settings->profileTexts();
+        $settings->profile = $profile + $before;
+        AgentConfig::carryToDraft($settings, $before, $settings->instructionSections());
+        $settings->save();
+    });
+    $draft = fn (): array => ($this->in)(fn () => AgentConfig::draft($this->ws->id)->settings->profileTexts());
+
+    $carry(['shipping' => 'El envío es gratis en la ciudad.']);
+    expect($draft()['shipping'])->toBe("Entregamos en dos días.\nEl envío es gratis en la ciudad.");
+    // Otra respuesta, y la misma otra vez: se suma una sola vez.
+    $carry(['shipping' => "El envío es gratis en la ciudad.\nTambién a pueblos."]);
+    $carry(['shipping' => "El envío es gratis en la ciudad.\nTambién a pueblos.\n"]);
+    expect($draft()['shipping'])->toBe("Entregamos en dos días.\nEl envío es gratis en la ciudad.\nTambién a pueblos.");
+    // Si lo publicado se reescribe entero, manda lo nuevo, como antes.
+    $carry(['shipping' => 'Solo recogida en tienda.']);
+    expect($draft()['shipping'])->toBe('Solo recogida en tienda.');
+});
+
 it('las plantillas del tipo de negocio llegan apagadas y no se activan con algo entre corchetes', function () {
     $templates = $this->actingAs($this->owner)->getJson("{$this->api}/agent/procedures/templates")->assertOk()->json('templates');
     expect(collect($templates)->pluck('key')->all())->toContain('devoluciones', 'agendar')

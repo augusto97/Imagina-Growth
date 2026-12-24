@@ -344,6 +344,9 @@ historial → tus canales → estrategias → listo. Propuesta:
   «Continuar» guarda el horario que se cambió en ese paso (si no se pudo, no avanza). «Listo» dice «Te faltan N pasos» con
   «Hacerlo ahora» en cada uno y solo celebra cuando no falta nada; la tarjeta del Inicio nombra el primer paso pendiente. Los
   ejemplos de la ficha del agente son del oficio del negocio (salud, educación, inmobiliaria…), no de una tienda.
+- **Lo del oficio, en un toque (0.89.0, [`se-mantiene-solo.md`](se-mantiene-solo.md) §5):** en «Tu negocio», debajo del tipo, se elige el oficio que más se parece y quedan en borrador el agente, las situaciones, las
+  preguntas, el embudo, las etiquetas, las automatizaciones y las plantillas. Va dentro del primer paso: el asistente sigue teniendo los mismos y la meta de 10 minutos baja, porque «Tu agente aprende» ya no pide la plantilla
+  y solo completa lo que falta, y «Pruébalo» trae preguntas de ese oficio. «Ninguno de estos» sigue como antes.
 - **La bienvenida** (`WelcomePage`) promete «Atiende y vende por WhatsApp con IA» (tienda) o «Responde, califica y
   agenda por WhatsApp con IA» (servicios), con los pilares en el orden nuevo.
 

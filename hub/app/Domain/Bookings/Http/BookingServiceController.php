@@ -89,13 +89,7 @@ final class BookingServiceController
         }
         $data = $this->rules($model, $data);
         if (! $model->exists) {
-            $base = Str::slug((string) $data['name']) ?: 'servicio';
-            $base = in_array($base, BookingService::RESERVED_SLUGS, true) ? $base.'-servicio' : $base;
-            $slug = $base;
-            for ($i = 2; BookingService::query()->where('slug', $slug)->exists(); $i++) {
-                $slug = $base.'-'.$i;
-            }
-            $data['slug'] = mb_substr($slug, 0, 80);
+            $data['slug'] = BookingService::freeSlug((string) $data['name']);
             $data['workspace_id'] = $this->current->id();
         }
         $model->fill($data)->save();

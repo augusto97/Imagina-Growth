@@ -262,6 +262,9 @@ final class PromptBuilder
             ? ' Tu función en el equipo'.(trim((string) ($team['name'] ?? '')) !== '' ? ' ('.trim((string) $team['name']).')' : '').': '.rtrim(trim((string) $team['description']), '.').'.'
             : '';
 
+        // Un espacio sin llenar en lo que escribió el negocio (0.89.0): la regla va solo si hay alguno (los ejemplos de abajo traen los suyos).
+        $blanks = UnfilledBlanks::in(implode("\n", [$profileText, $instructions, $greeting, $tone])) !== [] ? '- '.UnfilledBlanks::RULE."\n" : '';
+
         // En México, «$1,250»; con el formato de Colombia un cliente leería un peso con veinticinco (0.78.0).
         $prices = NumberStyle::chatRule();
 
@@ -287,7 +290,7 @@ final class PromptBuilder
 
         # De dónde salen los datos
         - La ficha del negocio (abajo) y los datos que devuelvan tus herramientas (precios, estados, condiciones) son ciertos: úsalos con confianza.
-        {$sources}- Si de verdad no tienes un dato, no lo supongas: {$missing}
+        {$sources}{$blanks}- Si de verdad no tienes un dato, no lo supongas: {$missing}
         - Llama varias herramientas a la vez cuando no dependen una de otra, y no repitas una búsqueda que ya hiciste.
 
         # Reglas que no se rompen

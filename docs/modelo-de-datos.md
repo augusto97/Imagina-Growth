@@ -1152,3 +1152,10 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
   `dismissed`, `expired`, `reverted`), `base_version_id` (la versión sobre la que se pensó: si ya no es la que envía, la propuesta no vale), `applied_version_id` (la que salió de aplicarla, o el borrador), `change` (JSON: el recorrido como quedaría, qué es nuevo,
   cambió o se quitó, los mensajes por crear y, si la llevaron al borrador, los que se crearon; si se unen dos conexiones del mismo número, `JoinSplitAccounts` también lo pone al día aquí), `facts` (JSON con las cifras de donde salió), `score`, `problem` (por qué Meta no dejó publicarla), `applied_at` (desde cuándo se compara), `decided_at` y `decided_by`, `result` con `result_at` (cómo le fue,
   `MeasureSuggestion`) y `closed_at` (ya lo vieron).
+
+### Negocio listo por oficio (0.89.0)
+
+`docs/diseno/se-mantiene-solo.md` §5.3. Actualizar no aplica ningún oficio.
+
+- `2027_11_20_890301`: `business_kits` (prefijo `bkt`): un oficio aplicado en un negocio. Una fila vigente por negocio y oficio (`undone_at` null); al deshacerla, la siguiente vez es otra. `kit` es la clave de `hub/resources/kits/<clave>.json` y `country`, con qué textos se aplicó. `created` (JSON): `[{part, item, type, id, hash}]`, lo que creó cada parte y la huella de cómo quedó: solo lo que conserva su huella se pone al día o se deshace. `answers` (**cifrado**): `values`, los datos que la persona escribió, y `before`, lo que decían la ficha y el tono antes del cambio. `applied_by`, `applied_at`, `undone_by`. No guarda datos de contactos.
+- `ai_agent_questions.origin = setup` reúne lo de la primera vez y lo que deja preguntado un oficio; no cuenta para el tope de preguntas pendientes con el que el agente deja de proponer.

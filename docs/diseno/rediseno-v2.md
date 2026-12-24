@@ -400,13 +400,13 @@ estrategias recomendadas, el embudo de leads por defecto, las métricas del Inic
 |---|---|---|---|
 | `store` Tienda online | moda, belleza, hogar, ferretería | — (pedidos) | carritos, recompra, reseñas |
 | `professional` Servicios profesionales | abogados, contadores, consultores, agencias | Nuevo → Contactado → Reunión → Propuesta → Ganado/Perdido | responder rápido, cotizar, seguimiento |
-| `health` Salud y bienestar | clínicas, odontología, estética, spa, gimnasios | Nuevo → Contactado → Cita agendada → Asistió → Paciente | citas, inasistencias, controles periódicos, reseñas |
+| `health` Salud y bienestar | clínicas, odontología, estética, spa, gimnasios, veterinarias | Nuevo → Contactado → Cita agendada → Asistió → Paciente | citas, inasistencias, controles periódicos, reseñas |
 | `education` Educación | academias, cursos, colegios, idiomas | Interesado → Info enviada → Visita/clase de prueba → Inscrito | inscripciones, fechas límite, recordatorios |
 | `real_estate` Inmobiliaria | venta y arriendo | Nuevo → Contactado → Visita agendada → Oferta → Cerrado | interés por propiedad, visitas, seguimiento largo |
 | `hospitality` Turismo, hoteles y restaurantes | hoteles, tours, restaurantes | Consulta → Cotizado → Reservado | reservas, reseñas de Google, temporadas |
 | `automotive` Automotriz | talleres, concesionarios | Nuevo → Cotizado → Cita de taller/prueba → Cerrado | mantenimientos periódicos, cotizaciones |
 | `b2b` Empresas B2B / industrial | distribuidores, manufactura, software | Nuevo → Calificado → Reunión → Propuesta → Negociación → Ganado | ciclos largos, cotizaciones, nutrición por correo |
-| `other` Otro | — | Nuevo → Contactado → Ganado/Perdido | leads y seguimiento |
+| `other` Otro | plomería, limpieza y otros servicios en la casa | Nuevo → Contactado → Ganado/Perdido | leads y seguimiento |
 
 Un espacio de trabajo puede ser «tienda + servicios» (p. ej. una ferretería que también instala).
 
@@ -448,7 +448,7 @@ Un espacio de trabajo puede ser «tienda + servicios» (p. ej. una ferretería q
 | 23 | `appointment_confirmation` | salud, servicios | Pide confirmar la cita 48 h antes con botones; si no confirma, avisa al equipo |
 | 24 | `no_show_recovery` | salud, servicios | No asistió: mensaje amable con enlace para reagendar el mismo día |
 | 25 | `post_service` | servicios | Después del servicio: cómo te fue, reseña en Google y enlace de referido |
-| 26 | `periodic_service` | salud, automotriz, belleza | Control o mantenimiento cada N meses: recordatorio con enlace para agendar |
+| 26 | `periodic_service` | salud, automotriz, belleza y, desde la 0.89.0, «Otro» (arreglos, limpieza y fumigación también tienen su mantenimiento) | Control o mantenimiento cada N meses: recordatorio con enlace para agendar |
 | 27 | `event_registration` | educación, B2B | Inscripción a evento o webinar: confirmación, recordatorio 1 día y 1 h antes, grabación después |
 | 28 | `enrollment_followup` | educación | Interesado en un curso: información, testimonios y fecha límite de inscripción |
 | 29 | `property_interest` | inmobiliaria | Interés en una propiedad: similares, agendar visita y seguimiento |
