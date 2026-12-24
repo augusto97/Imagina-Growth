@@ -664,6 +664,9 @@ it('resultados del chat: chats, solo la IA, con el equipo, traspasos, datos, cal
         'payload' => ['type' => 'text', 'text' => 'Sí, de un año.'],
     ]));
     ($this->in)(fn () => ConversationEvent::record($this->ws->id, $aiConv->id, 'message', 'ai', ['message' => $aiReply->publicId(), 'type' => 'text']));
+    // La respuesta automática y una automatización también escriben ahí, y no son el equipo (0.93.0).
+    ($this->in)(fn () => ConversationEvent::record($this->ws->id, $aiConv->id, 'message', 'auto', ['type' => 'text']));
+    ($this->in)(fn () => ConversationEvent::record($this->ws->id, $aiConv->id, 'message', 'flow', ['type' => 'text']));
     $this->actingAs($this->owner)->patchJson("{$this->api}/inbox/conversations/{$aiConv->publicId()}", ['status' => 'closed'])->assertOk();
     webChatPost($this, 'chat/rating', ['chat_token' => $ai, 'score' => 5], '181.50.3.5')->assertOk();
     $this->actingAs($this->owner)->patchJson("{$this->api}/inbox/conversations/{$teamConv->publicId()}", ['status' => 'closed'])->assertOk();

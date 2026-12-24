@@ -16,6 +16,13 @@ final class ChatActor
 {
     public const FLOW = 'flow';
 
+    /**
+     * Quienes escriben en un chat sin ser una persona del equipo: la IA, las respuestas automáticas, el sistema, otra app, el cliente y las
+     * automatizaciones. **La** lista para contar lo que hizo el equipo: las demás cuentas la usan, para que el siguiente que escriba solo no quede
+     * como una persona en unas sí y en otras no.
+     */
+    public const NOT_PEOPLE = ['ai', AutoReply::ACTOR, 'system', 'api', 'contact', self::FLOW];
+
     public static function flow(string $flowId): string
     {
         return self::FLOW.':'.$flowId;

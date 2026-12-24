@@ -603,12 +603,13 @@ it('el tiempo ahorrado vale lo que tarda el equipo en responder, sin la IA ni la
     }
     expect(TimeSaved::measure($this->ws->id))->toBe(['minutes' => 1.0, 'measured' => false, 'samples' => 19]);
 
-    // Lo que no es una persona atendiendo no cuenta: la IA, la bienvenida automática, un envío fallido y una respuesta
-    // al otro día.
+    // Lo que no es una persona atendiendo no cuenta: la IA, la bienvenida automática, una automatización (0.93.0), un envío
+    // fallido y una respuesta al otro día.
     $later = $start->addDays(2);
     $message('in', null, $later);
     $message('out', 'ai', $later->addSeconds(5));
     $message('out', 'auto', $later->addSeconds(6));
+    $message('out', 'flow', $later->addSeconds(7));
     $message('out', $person, $later->addSeconds(30), 'failed');
     $message('in', null, $later->addHour());
     $message('out', $person, $later->addDay());

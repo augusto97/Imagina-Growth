@@ -1961,3 +1961,92 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 - **Pruebas:** `tests/Feature/Leads/Import` (ayudas en `ImportFiles.php`, `ImportRuns.php` e `ImportFigures.php`; `IMPORT_BIG=1` lee 100.000 filas), `tests/Tenancy/LeadImportTenancyTest.php` y `features/leads/import/*.test.*`.
 - **El motivo de la pérdida (con `Leads\Close`):** `LostReasons::brought($label, $text)` da la clave de la lista y, de detalle, lo que decía allá; sin la lista, el texto. Para mostrarlo fuera del panel (hoja, API, MCP), `LostReasons::text($key, $detail)`.
 - **Quitar un lead** (`DismissLead::REFERENCES`): una tabla nueva con `lead_id` que se queda sin él va ahí; `PersonalContactsTest` compara la lista con la base de datos. Un cobro sin lead sigue sumando por su cuenta (`MoneyGenerated::linkCharges`).
+
+## 32. Reglas que esperan, lo que dice el cliente y campañas por tandas (0.93.0)
+
+> El diseño está en `docs/diseno/reglas-y-ritmo.md` (y el del agente que abre casos, en `docs/diseno/casos-pqr-ayuda.md` §3.1); los detalles, en modulos.md M09, M10 y M11, inteligencia.md §6.29 a §6.32, modelo-de-datos.md y cumplimiento.md §10.18. Aquí van solo las reglas que hay que seguir al tocar cada parte.
+
+### «Cuando algo no pasa»
+
+- **`Flows/Watches`, `docs/diseno/reglas-y-ritmo.md` §2 y §10:** un momento nuevo es una clase `WatchedMoment`
+  en su módulo, con la etiqueta `igr.flows.watched_moment`: su consulta (`waiting`, con índice y medida con 100.000), sus palabras (`words`,
+  `why`, `ended`), lo que se elige (`choices`, `settings`) y lo que la app ya hace por lo mismo (`alongside`). En el panel, su frase en
+  `flowsWaiting.say` y su ícono; su prueba, con `Tests\Feature\Flows\Support\WaitingFlows` (`waitingWorld`, `waitingFlow`, `later`).
+- **Si un recorrido o un mensaje ya no debe salir, se pregunta en `Support\RunOver`** (`order_closed`, `quote_closed`, `not_needed`), en ningún otro
+  lado. Un recorrido en espera solo se vuelve a mirar cuando termina su espera, al escribir y al salir de la cola.
+- **Un recordatorio de dinero sale por `Support\MoneyReminder`** (una vez al día por enlace o suscripción, `SendPolicy::reminder`) y su momento
+  implementa `RemindsMoney`. **Los cambios de manos que hace la app sola, por `Inbox\Support\RuleMoves`** (tres al día).
+- **Quien contesta un chat de verdad (una persona o el agente) guarda `answered_at`** junto con `awaiting_since => null`; lo que sale solo mueve
+  `last_outbound_at` y nada más. El que está en espera guarda `pending_since`.
+- **Contar lo que hizo el equipo en un chat se decide con `Inbox\Support\ChatActor`** (`NOT_PEOPLE` en una consulta, `isTeam` en código), nunca con
+  una lista propia: la respuesta automática y las automatizaciones (`flow`) escriben en el chat y no son una persona. Quien agregue otro que
+  escriba solo lo suma ahí.
+- Los pasos de un recorrido actúan en `RunChat`, `RunLead` y, para dejarle algo a alguien del equipo, `RunOwner`.
+- Lo elegido que se borró (equipo, etapa, servicio) nunca vuelve a «todos»: `FlowGone` lo dice y no deja publicar. Un `trigger` de tipo `watch`
+  nunca se activa al crearla de la biblioteca.
+- Los textos de una automatización que espera: en PHP, `WatchWords`; en el panel, `flows-waiting.json`.
+- **Un canal nuevo en `LibraryCatalog::channels` va también en `FlowSummary.channels`, en los `CHANNEL_ICON` de `FlowsPage` y `LibraryGallery` y en
+  `flows.channels`:** sin su ícono, la lista no abre. La que no le escribe a nadie ni tiene objetivo muestra otros resultados (`quietResults`).
+- **Lo que vino de otro programa no «lleva días en la misma etapa»:** al traer un embudo, `stage_changed_at` es la hora en que llegó, así que todos cumplirían
+  a la vez. `LeadInStage` cuenta solo los que alguien movió aquí (`BroughtLeads::movedHere`). Un momento nuevo que mire una fecha de los leads usa esa
+  misma regla y se declara en `PastSalesInventoryTest`.
+- **Un comando programado nuevo que mire personas** se declara en `SilenceInventoryTest` (`POR_RELOJ`), con por qué no le escribe a quien acaba de llegar en
+  una importación.
+
+### «Si el cliente dice…», muchos por lo mismo y avisos del momento
+
+- **«Si el cliente dice…» (`Inbox/Says` y `Flows/Says`, `docs/diseno/reglas-y-ritmo.md` §3.1, inteligencia.md §6.29).** La idea vive donde
+  se usa (el `trigger` `says`, la condición `mode: says`, `when.says` del reparto): no hay tabla de «mis frases» que editar, `message_conditions`
+  solo cuenta. **Quién usa ideas** lo dice cada módulo con un `PhraseUser` (etiqueta `PhraseUser::TAG`); la lista en uso está en `PhraseList`, que se
+  recuerda en Redis y se rehace al publicar, prender, pausar, borrar o cambiar las reglas. Un lugar nuevo donde se use = otro `PhraseUser` y el
+  mismo campo del panel (`features/says/SaysField`).
+  - **Una pregunta por mensaje, con todas las ideas** (`ReadSays` → `AskSays`, función `chat_says`, cola `ai`, `ReadSaysJob` con candado por
+    chat). Lo ya preguntado está en `message_condition_reads`: nunca llames a `AskSays` por tu cuenta, pide la respuesta a `SaysReads::answer`.
+  - **La IA no decide sola:** sin una cita que esté de verdad en el mensaje (`Quote::find`) o si la niega lo de antes o es una orden
+    (`Quote::holds`), es «no». Se guarda `[mensaje, letra, largo]`, nunca el texto: para mostrarlo, `Flows\Says\SaidQuotes`.
+  - Al terminar avisa con `SaysRead`, interno (no es un evento del contrato), también si la IA falló: quien espera sigue. Lo escuchan
+    `EnterBySaying` y `RouteBySaying`.
+  - **El reparto no espera a la IA más de 15 segundos** (`SaysRouting`: `hold` lo deja sin asignar, `settle` lo reparte una sola vez y
+    `DecideHeldChat` es el plazo). Una condición del recorrido, dos minutos como mucho (`SaysCondition`).
+  - Una idea delicada no se guarda (`SensitiveIdea`, y `CheckIdeaJob` la vuelve a mirar con la IA); el motivo sale en el campo y en el estado de la
+    automatización (`SaysHealth`).
+  - En el panel, la idea se muestra con `phraseText()`: de corrido si ya empieza con lo que hace el cliente, entre comillas si no.
+- **Muchos escriben por lo mismo (`Inbox/Incidents`, §4.1).** `igr:inbox:incidents` cada 5 minutos encola `ReviewIncidentsJob` solo donde
+  escribió gente suficiente. **La cuenta es del código** (`IncidentWindow` → `IncidentGroups` → `UsualVolume`), de personas y con las palabras de
+  `FrictionWords`; la IA solo pone el nombre (`AskIncidentName`, función `chat_incidents`, una vez por problema). Si tocas los umbrales
+  (`Usual`), corre `tests/Unit/Inbox/IncidentGroupsTest` e `IncidentsTest`: ahí están los casos de alarma falsa.
+  - «Responderles a todos» es el mismo envío a varios chats (`SendToChats`, `BulkRecipients`, `inbox_bulk_sends`) con `{incident, text}`: los chats los
+    pone el hub (`IncidentChats::latest`) y las reglas son las de siempre más `IncidentChats::waiting`.
+  - Los avisos enlazan a `bandeja?problema=inc_…`.
+- **Avisos del momento (`Agent/Moments`, tabla `agent_moments`, §4.2).** Se leen una sola vez por turno (`AgentMoments::forReply`,
+  `AgentRun->moments`): no los vuelvas a consultar a mitad de una respuesta. Entran al contexto por encima de la ficha y por debajo de las reglas
+  que no se rompen, y sus cifras respaldan como las de la ficha. **¿El agente los está contando?** se pregunta en `AgentMoments::told()`, en ningún
+  otro lado.
+- **Si la idea se cumple después de que el chat ya tiene a alguien,** `AssignConversation::bySaying` lo mueve solo si nadie del equipo lo ha tocado
+  (`untouched`, mirado otra vez con la fila bloqueada) y pasa por `RuleMoves` con la regla `says`: cuenta en las tres veces del día.
+
+### Campañas al ritmo del equipo (`Campaigns\Pace`)
+
+- **`campaigns.pace` es el único tope de una campaña que sale por tandas** (`{size, every, hours, pause_at, resume_at}`): toma el lugar de `daily_cap`. Sin él,
+  la campaña sale igual que siempre.
+- **Cuántas caben ahora lo dice solo `CampaignPace::room`:** cuenta los mensajes de la campaña desde que se abrió la tanda (no hay un contador aparte) y abre la
+  siguiente con la campaña bloqueada. Dos trabajos a la vez, uno que se corta o un cambio de ritmo a la mitad no repiten ni saltan a nadie.
+- **Esperar a los chats no es `paused`:** la campaña sigue `sending` y no toma a nadie. Los chats que esperan salen de `WaitingChats`, como en el menú.
+- **Cuándo termina se calcula en un solo lugar** (`PaceForecast`, con `PaceAudience` y `DailyRoom`): la revisión, «¿Cuándo?» y la página de la campaña muestran lo mismo.
+  Lo propuesto (`PaceProposal`) sale de cifras del negocio y las dice.
+- **La primera tanda** (`FirstBatch`) usa el freno de siempre (`HoldCampaign`, motivo `first_batch`) con los umbrales de «Hallazgos». Lo que quien administra ya dejó
+  seguir no se vuelve a preguntar.
+- Pruebas: `CampaignPaceTest` (con `PaceFixtures`), `Tenancy/CampaignPaceTenancyTest` y, en el panel, `features/campaigns/pace`.
+
+### El agente abre casos (`Cases\Chat`)
+
+- **El agente abre casos (0.93.0, `docs/diseno/casos-pqr-ayuda.md` §3.1, `docs/inteligencia.md` §6.32):** `Cases\Chat\CaseAgentTools` tiene las tres herramientas: `open_case`, `my_cases` y `add_to_case`. En una sugerencia al asesor queda solo `my_cases`. Con el permiso apagado no hay herramientas, reglas ni una consulta de más, y una prueba lo cuenta: quien agregue algo aquí lo mira detrás de `OwnThings::mode(…, OPEN_CASE)`.
+- **El permiso es `open_case` de `OwnThings`,** en `ai_agent_settings.permissions` (`off` si no está; sin migración). `permissions.case_when` es cuándo lo abre, hasta 500 letras; vacío, `OwnThings::caseWhenDefault`. A quién le llega es el ajuste de los casos (`CaseSettings`) y no se guarda dos veces. Solo lo cambia `SetAgentPermission`, y no viaja al copiar un agente a otro negocio.
+- **`CaseRunner` abre lo que se guardó al pedirlo** (`data`), nunca lo que la IA escriba después, y vuelve a comprobar que el pedido o la cita sean de esa persona. Su `key` es el `client_id` del caso: decir «Sí» dos veces es un solo caso. `withSummary` pone el resumen debajo de la respuesta aunque la IA lo olvide.
+- **`OpenedCase` es el caso que la persona todavía no sabe que tiene.** `told()` pone número, fecha y enlace en la respuesta y `sent()` anota ese mensaje como el aviso del caso. Mientras nadie lo llame, el paso `opened` sigue en `pending` y lo manda `igr:cases:tick`. Quien cree otro camino por donde conteste la IA llama a los dos.
+- **`PersonCases` es la única lectura de los casos de una persona para la IA:** por contacto o, sin comprobar quién es, solo los que nacieron en ese chat. También decide si algo es «lo mismo» (`sameOpen`). A la IA le llega solo lo `visible` (`CaseAgentTools::shown`): nunca notas, responsable ni lo que el equipo escribió en «Qué pasó».
+- **`CaseClaims` revisa cada respuesta con el permiso prendido:** `opened` (un caso o un número que no existe), `promise` (devolver, cambiar, compensar) y `date` (otra fecha). Se corrige una vez y, si insiste, sale `CaseClaims::safe`. Una frase nueva entra con su prueba en `CaseClaimsTest`. Lo que ya dijo el equipo va en `said`: quien cree otro lugar donde el equipo le hable a la IA lo suma en `CaseClaims::given`.
+- **`support_case_events.data` del paso `opened`** lleva `said` (se lo cuenta el agente en su respuesta) y `confirmed` (la persona leyó el resumen y dijo que sí). `CasePage::theirs` usa `confirmed` para mostrar «Nos contaste»; el panel (`reads`) y el PDF también lo dicen, hasta que el equipo corrige el texto.
+- **`CaseMenu::used` decide si «Casos» sale en el menú** sin pedirlo: ya hubo uno o el agente los abre. Lo usan `WorkspaceFeatures` y los ajustes de los casos; el panel vuelve a pedir `me` al cambiar ese permiso.
+- **En el chat de la web,** `open_case` está en `IdentityGate::OPEN` y las otras dos en `PERSONAL`. Al comprobar quién es, `CaseMark::handedOver` pasa el caso a su nombre y vuelve a calcular la marca de «sin promociones». El turno (`ai_agent_turns`) no guarda lo que contó la persona (`CaseAgentTools::withoutWords`).
+- Pruebas: `tests/Feature/Agent/{CaseAgentTest,CaseWebChatTest,AgentPermissionsTest,WebChatIdentityTest}`, `tests/Unit/Cases/CaseClaimsTest`, `tests/Feature/Agency/AgencyAgentCopyTest` y `tests/Feature/Cases/{CaseAroundTest,CaseEvidenceTest}`; en el panel, `permissions.test.tsx`, `reply.test.tsx` y `caseSheet.test.tsx`. `FakeAiGateway` se instala justo antes de cada mensaje, con una respuesta por cada vez que la IA vaya a escribir.

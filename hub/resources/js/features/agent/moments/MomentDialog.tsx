@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -71,7 +71,7 @@ function Form({ data, start, incident, onClose }: { data: MomentsResponse; start
     const when: MomentWhen | null = until !== 'custom' ? { until } : at === saved?.local ? null : { at };
     const ready = text.trim() !== '' && (until !== 'custom' || isLocalDateTime(at));
 
-    const submit = (e: FormEvent) => {
+    const submit = (e: SyntheticEvent) => {
         e.preventDefault();
         if (!ready) return;
         setErrors({});

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
@@ -51,7 +51,7 @@ const moments = {
 let open: Incident[];
 let one: Incident | ApiError;
 let asked: string[];
-let post: ReturnType<typeof vi.spyOn>;
+let post: MockInstance<typeof api.post>;
 const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 const lists = () => asked.filter((path) => /inbox\/conversations\?/.test(path)).map((path) => path.split('?')[1]);
 const posted = (end: string) => (post.mock.calls as [string, Record<string, unknown>][]).filter(([path]) => path.endsWith(end)).map(([, body]) => body);
@@ -244,7 +244,7 @@ describe('responderles a todos y decirle al agente', () => {
         expect(dialog).not.toHaveTextContent('promoción');
         expect(posted('/inbox/bulk-sends')).toHaveLength(0);
         await user.click(within(dialog).getByRole('button', { name: 'Enviar a 10 chats' }));
-        await waitFor(() => expect(posted('/inbox/bulk-sends')[0]).toMatchObject({ incident: 'inc_1', text: 'Ya quedó, {{ contacto.nombre }}', version: 'v1', key: expect.any(String) }));
+        await waitFor(() => expect(posted('/inbox/bulk-sends')[0]).toMatchObject({ incident: 'inc_1', text: 'Ya quedó, {{ contacto.nombre }}', version: 'v1', key: expect.any(String) as string }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 

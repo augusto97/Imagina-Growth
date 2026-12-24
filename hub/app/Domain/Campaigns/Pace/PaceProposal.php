@@ -7,7 +7,7 @@ namespace App\Domain\Campaigns\Pace;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Queries\CampaignListResults;
 use App\Domain\Contacts\Support\ContactRelationship;
-use App\Domain\Inbox\Support\ResponseClock;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Workspaces\Models\Workspace;
@@ -142,11 +142,11 @@ final class PaceProposal
         $messages = fn () => DB::table('conversation_events as e')->join('conversations as v', 'v.id', '=', 'e.conversation_id')
             ->where('e.workspace_id', $workspaceId)->where('e.kind', 'message')->where('e.created_at', '>=', $since)
             ->tap(fn ($q) => ContactRelationship::onlyBusiness($q, 'v.contact_id'));
-        $byHour = array_map(intval(...), $messages()->whereNotIn('e.actor', ResponseClock::NOT_PEOPLE)
+        $byHour = array_map(intval(...), $messages()->whereNotIn('e.actor', ChatActor::NOT_PEOPLE)
             ->selectRaw("DATE_FORMAT(e.created_at, '%Y-%m-%d %H') AS h, COUNT(DISTINCT e.conversation_id) AS n")->groupBy('h')->orderBy('n')->pluck('n')->all());
         $toPeople = null;
         if (WaitingChats::aiAnswers($workspaceId)) {
-            $row = $messages()->whereNotIn('e.actor', ['system', 'auto', 'api'])
+            $row = $messages()->whereNotIn('e.actor', array_values(array_diff(ChatActor::NOT_PEOPLE, ['ai'])))
                 ->selectRaw("COUNT(DISTINCT e.conversation_id) AS total, COUNT(DISTINCT CASE WHEN e.actor <> 'ai' THEN e.conversation_id END) AS people")->first();
             // Aunque la IA lo resuelva casi todo, nunca se cuenta con que nadie del equipo hará falta.
             $toPeople = $row === null || (int) $row->total < 20 ? null : max(0.1, round((int) $row->people / (int) $row->total, 2));

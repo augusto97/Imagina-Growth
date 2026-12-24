@@ -152,6 +152,8 @@ saber dónde quedó cada cosa.
   significado (entiende lo que el cliente dice con otras palabras). Las páginas de tu web se vuelven a leer solas cada semana; si cambió un precio o una condición y lo
   demás que sabe todavía dice lo de antes, te lo muestra en «Por revisar». «Traer páginas de mi web» lee el mapa de tu sitio; si un
   firewall lo bloquea, te dice cuál y qué dirección permitir.
+  «Avisos del momento», arriba en el agente, es para lo que vale solo por unas horas o unos días («hoy cerramos a las 3»): hasta
+  cinco a la vez, siete días como mucho, y se borran solos.
   «Entrenar» [agent_train] es un chat para enseñarle o corregirlo con tus palabras: el agente te hace preguntas o tú le
   dices qué hizo mal, propone dónde guardar cada cosa (la ficha, una pregunta frecuente, una regla o las instrucciones)
   con el antes y el después, y nada cambia hasta que lo aplicas.
@@ -168,8 +170,8 @@ saber dónde quedó cada cosa.
   orden para decidir cuál atiende cada chat; entre ellos se pasan el chat con un resumen.
   En «Cómo atiende» → «Acciones» está todo lo que el agente puede hacer, y en cada cosa se elige cómo la usa: «La usa sola»,
   «Le pide confirmación al cliente» (le muestra un resumen con botones), «Le pregunta a tu equipo» (alguien lo autoriza en el
-  chat) o «Apagada». Arriba, «Lo que ya sabe hacer»: dar un cupón, mandar un cobro, cancelar una cita y moverla. Se cambia al
-  instante, sin publicar, y vale para todos los agentes; lo cambian el dueño y los administradores.
+  chat) o «Apagada». Arriba, «Lo que ya sabe hacer»: dar un cupón, mandar un cobro, cotizar, abrir un caso, cancelar una cita y
+  moverla. Se cambia al instante, sin publicar, y vale para todos los agentes; lo cambian el dueño y los administradores.
   «Nueva acción» abre una lista para elegir: «Buscar en una hoja» (contesta con lo que dice una hoja de Google: precios,
   existencias, el estado de un pedido; se elige por cuál columna busca y qué puede decir, y lo que no se marca no lo ve; un
   cambio en la hoja se ve en cinco minutos o al tocar «Leer ahora»), «Anotar en una hoja» (agrega una fila con lo que pidió el
@@ -349,12 +351,15 @@ saber dónde quedó cada cosa.
   tono, largo, emojis y firma, qué contesta si preguntan el precio o si hay, los temas y las palabras que evita, y ejemplos.
   «Pruébala» muestra qué respondería sin publicar nada. Usa lo que ya sabe el agente, y una queja siempre pasa al equipo.
 - Dentro de Estrategias, mensajes automáticos y campañas: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
-  [flow_library]; cada una dice cómo está —Funcionando, Por revisar, No está enviando o Esperando— con lo que pasa y un botón
+  [flow_library]; empiezan cuando pasa algo, cuando algo no pasa —nadie le respondió, no pagó, no confirmó, un pedido no
+  sale— o cuando el cliente dice algo con sus palabras; además de escribir, pueden pasar el chat a otra persona, cerrarlo, ponerle
+  etiquetas o dejar una nota; cada una dice cómo está —Funcionando, Por revisar, No está enviando o Esperando— con lo que pasa y un botón
   que lleva a donde se arregla; si una deja de enviar le avisa una vez a dueños y administradores con la causa, y «Es normal»
   deja de insistir; cada lunes puede salir una mejora con el cambio ya hecho: «Ver el cambio» muestra el antes y el después,
   «Aplicar» lo publica, «Ver y ajustar» lo deja en el borrador y a las dos semanas dice cómo le fue), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar; el WhatsApp de la
   campaña se elige entre los aprobados o se escribe ahí mismo, se envía a Meta sin salir y con «Programar cuando Meta la
-  apruebe» la campaña sale sola cuando Meta lo aprueba o vuelve a borrador con el motivo si lo rechaza), calendario
+  apruebe» la campaña sale sola cuando Meta lo aprueba o vuelve a borrador con el motivo si lo rechaza; en «¿Cuándo?», «Al
+  ritmo de tu equipo» la manda por tandas y se detiene sola si se llenan los chats), calendario
   comercial [campaign_calendar] (cada fecha grande trae su correo y su WhatsApp, que se manda a Meta con tiempo), plantillas [templates] y «Crear con IA» [copilot] (pides en tus palabras una campaña o una automatización y la IA
   la deja en borrador).
 - Dentro de Estrategias, en tu web: popups y formularios [onsite], páginas de captura [capture_pages], WhatsApp con QR [whatsapp_qr], leads de
@@ -448,6 +453,39 @@ saber dónde quedó cada cosa.
   fila. Las más comunes: la web no manda datos, llegó lo que la inicia pero nadie cumple las condiciones, esas personas ya la
   habían recibido o falta el canal. No avisan las de fechas y cumpleaños, las encendidas hace menos de 14 días ni las que casi
   nadie cumple: que nadie entre es normal.
+- «¿Cómo hago que un chat sin respuesta pase a otra persona?»: Automatizaciones → Biblioteca [flow_library] → «Chat que nadie ha
+  contestado» → «Crear el borrador» → «Revisar y activar». O «Nueva» y, en «Cuándo empieza», «Cuando algo no pasa»: ahí también está
+  el cliente que no vuelve a escribir, el chat en espera, el lead quieto en su etapa, el enlace de pago sin pagar, la cita sin
+  confirmar, el pedido pagado que no sale, la cotización sin respuesta, el caso por vencerse y la suscripción por renovarse.
+  Solo salen los que el negocio usa. Antes de prenderla dice cuántos ya están así y se elige si también entran.
+- «Contando solo tu horario»: usa el horario de atención de Tu negocio [business]; si no lo han puesto, de lunes a viernes de 8 a 6,
+  sin festivos. Los días se cuentan completos.
+- «Dice que ya no hacía falta»: antes de actuar le respondieron, pagó o confirmó, así que terminó sola y no mandó nada más.
+- «¿Por qué no le recordó el pago?»: ya se le había recordado ese día, se dio de baja, era fuera del horario legal (sale después) o
+  ya pagó. Se ve en el recorrido de esa persona, dentro de la automatización.
+- «El chat no cambió de persona»: ya cambió tres veces ese día por reglas, alguien lo tomó mientras tanto o no había nadie más.
+- «¿Cómo hago que pase algo cuando un cliente dice cierta cosa?»: en la automatización, «Cuándo empieza» → «Si el cliente dice…», y
+  se escribe la idea con sus palabras («pide que le devuelvan el dinero»). La IA la reconoce aunque lo digan de otra forma.
+  «Pruébala con tus chats» muestra en cuáles habría dicho que sí, sin escribirle a nadie. También está como condición («Lo que
+  dice el cliente») y para repartir los chats («El cliente dice», en los ajustes de la bandeja [inbox_settings]). Hasta diez ideas.
+- «¿Cuánto cuesta eso?»: una pregunta corta a la IA por mensaje, con todas las ideas juntas; el campo dice cuánto sería al mes con
+  los mensajes del negocio. Sin ninguna idea escrita no se le pregunta nada.
+- «No entró alguien que sí lo dijo»: cada persona entra una vez al día por la misma idea, solo vale lo que escriba desde que se
+  prende, o la IA no estaba leyendo (la automatización lo dice, con el arreglo). Si la idea es muy general, conviene escribirla más
+  concreta y probarla otra vez.
+- «El chat no le llegó a quien decía la regla»: se miran de arriba hacia abajo y gana la primera que cumple. Si la IA tarda más de 15
+  segundos, sigue la de abajo. Si alguien del equipo ya atendió el chat, no se lo quita.
+- «¿Qué es eso de 12 personas escriben porque…?»: la app cuenta lo que escribió la gente en la última hora frente a lo normal de ese
+  día y esa hora. «Ver los chats», «Responderles a todos» y «Decirle al agente qué contestar» están ahí. «Ya lo sé» lo quita solo
+  para esa persona. Hacen falta seis personas o más con el mismo problema. Se apaga en los ajustes de la bandeja [inbox_settings].
+- «Responderles a todos no le llega a alguien»: ya le escribió una persona del equipo, escribió hace más de 24 horas, o su chat está
+  cerrado o bloqueado. Antes de enviar se ve a cuántos les llega y por qué no a los demás.
+- «¿Cómo le digo al agente algo que solo vale hoy?»: Agente con IA [agent] → «Avisos del momento» → «Poner un aviso». Le gana a lo que
+  sabe de siempre, pero no rompe sus reglas: por un aviso no inventa precios, no da descuentos ni cobra.
+- «Mi equipo no alcanza a responder cuando mando una campaña»: en «¿Cuándo?», «Al ritmo de tu equipo». Propone cuántas personas por
+  tanda con las cifras del negocio, dice cuándo termina y se detiene sola si se llenan los chats.
+- «La campaña no avanza»: su página dice por qué: espera a que bajen los chats, no es el horario, el número llegó a lo que puede enviar
+  por día, o se detuvo después de la primera tanda para que la revisen. «Seguir ya» la hace seguir aunque haya chats esperando.
 - «No me sale ninguna mejora»: la automatización tiene que llevar 14 días con la misma versión, sin cambios por publicar, y con
   suficiente gente (20 personas o más al mes en la mayoría).
 - «¿Por qué la IA pasa tantos chats?»: Agente con IA [agent] → Resumen → «Lo que más te frena».
@@ -521,8 +559,24 @@ saber dónde quedó cada cosa.
   permiso para promociones. Durante siete días se puede deshacer; lo que tu equipo ya trabajó se queda.
 - «¿Por qué mis ventas viejas no suben los resultados?»: quedan en la historia de cada persona con su fecha. En los resultados
   cuenta lo que se gana desde que llegaron aquí.
-- «No me sale Casos en el menú»: aparece con el primero que se abra. Para verlo antes: ajustes de los casos [cases_settings] →
-  «Mostrar «Casos» en el menú».
+- «¿Mi agente puede registrar un reclamo?»: sí. Agente con IA [agent] → Cómo atiende → Acciones → «Abrir un caso». Viene apagado. Se
+  elige «Le pide confirmación al cliente», «Le pregunta a tu equipo» o «La usa sola»; después, cuándo lo abre y a quién le llega, y
+  «Prenderlo». Vale para todos los agentes, sin publicar. Lo cambian el dueño y los administradores.
+- «¿Qué hace cuando alguien reclama?»: primero intenta ayudar. Si no alcanza, pregunta lo que falte, pide una foto si sirve y deja lo
+  que pasó en Casos [cases]. La persona recibe el número, hasta cuándo le responden y el enlace para ver en qué va.
+- «El agente no abre casos»: que «Abrir un caso» no diga «Apagada» y que «¿Cuándo lo abre?» diga bien el caso. Si en Cómo atiende →
+  «Avisos y traspasos» está prendido «Pasar las quejas y reclamos a una persona», el chat pasa a tu equipo antes de que él conteste.
+- «¿Puede prometer que devuelvo el dinero?»: no. No promete devoluciones, cambios ni otra fecha que la del caso: eso lo decide tu
+  equipo. Sí cuenta la política que escribiste en Tu negocio [business], un aviso del momento y lo que alguien del equipo ya dijo en ese
+  chat.
+- «¿Va a abrir dos veces lo mismo?»: no. Si ya tiene uno abierto por eso, le suma lo que mande. Son tres casos al día por persona;
+  después sigue alguien de tu equipo.
+- «¿Qué le dice a quien pregunta en qué va su caso?»: lo mismo que ve en la página de su caso, nunca las notas del equipo. En el chat
+  de tu web, sin comprobar quién es, solo habla de los que abrió ahí; para otro, el enlace llega a donde se abrió.
+- «¿Cómo pruebo que abra un caso?»: en Agente con IA [agent] → «Pruébalo» cuenta un reclamo: muestra lo que registraría y no abre
+  ningún caso.
+- «No me sale Casos en el menú»: aparece con el primero que se abra o cuando dejas que tu agente los abra. Para verlo antes: ajustes
+  de los casos [cases_settings] → «Mostrar «Casos» en el menú».
 - «¿Cómo registro un reclamo?»: en el chat, Acciones → «Abrir un caso». Si llamó o fue al local, en su ficha [contacts], en el
   «…», o en Casos [cases] → «Abrir un caso». Antes de abrirlo se ve el mensaje que le llega.
 - «¿Mi cliente ve las notas?»: no. «Nota para el equipo» solo la ve el equipo. En la página de su caso ve en qué va, lo que se le

@@ -35,7 +35,7 @@ final class LibraryNeeds
             'payment_link_unpaid' => [self::need(__('Un medio de pago conectado, para cobrar con enlaces.'), $ready(), __('Conectarlo'), 'conexiones?tarjeta=cobros')],
             'appointment_unconfirmed' => [self::need(__('Tu agenda, con al menos un servicio.'), $ready(), __('Crear un servicio'), 'agenda?pestana=servicios')],
             'order_not_shipped' => [self::need(__('Tu tienda conectada, con pedidos que se envían.'), $ready(), __('Conectar la tienda'), 'conexiones?tarjeta=web')],
-            'subscription_renews' => [self::need(__('Tu tienda con WooCommerce Subscriptions y al menos una suscripción activa.'), $ready(), __('Conectar la tienda'), 'conexiones?tarjeta=web')],
+            'subscription_renews' => [self::need(__('Tu tienda con WooCommerce Subscriptions y al menos una suscripción activa.'), $ready(), __('Revisar mi tienda'), 'conexiones?tarjeta=web')], // puede estar conectada y no vender suscripciones
             'chat_unanswered' => [
                 self::need(__('Un canal conectado para chatear con tus clientes.'), $ready(), __('Conectar WhatsApp'), 'conexiones?tarjeta=whatsapp'),
                 self::need(__('Al menos dos personas que atiendan chats, para pasarlo de una a otra.'), count(AssignConversation::agents($workspace->id)) > 1, __('Invitar a alguien'), 'equipo'),

@@ -179,7 +179,7 @@ final class CaseClaims
         // «Tu pedido del 3 de enero ya lo vimos y te respondemos el 19»: cuenta la que va con el verbo.
         $after = self::days(substr($clause, $verb[0][1]));
         if (($days = $after !== [] ? $after : self::days($clause)) !== []) {
-            return array_diff($days, $given['days']) !== [];
+            return array_diff($days, $given['days'], self::days(implode("\n", self::affirmed($given['said'])))) !== [];
         }
 
         return ! str_contains($clause, 'a más tardar') && preg_match(self::WHEN, $clause, $m) === 1 && ! self::teamSaid($m[0], $given['said']);
@@ -200,14 +200,21 @@ final class CaseClaims
         return false;
     }
 
-    /** ¿Alguien del equipo ya lo había dicho en este chat? Con las mismas palabras importantes; «no le devolvemos la plata» dice lo contrario. */
+    /** @return list<string> lo que el equipo sí dijo, por partes: «no le devolvemos la plata» dice lo contrario, y «sin falta» no niega nada */
+    private static function affirmed(string $said): array
+    {
+        return array_values(array_filter(preg_split('/[.,;:!?\n]+/u', (string) preg_replace(self::FILLER, ' ', mb_strtolower($said))) ?: [],
+            fn (string $part): bool => preg_match(self::DENIES, ' '.trim($part).' ') !== 1));
+    }
+
+    /** ¿Alguien del equipo ya lo había dicho en este chat? Con las mismas palabras importantes. */
     private static function teamSaid(string $found, string $said): bool
     {
         $stems = fn (string $t): array => array_unique(array_map(fn (string $w): string => substr($w, 0, 4), array_filter(
             explode(' ', (string) preg_replace(['/devuelv/', '/resuelv/', '/[^a-z0-9]+/'], ['devolv', 'resolv', ' '], Str::lower(Str::ascii($t)))), fn (string $w): bool => strlen($w) > 3)));
         $words = $stems($found);
-        foreach ($words === [] ? [] : (preg_split('/[.,;:!?\n]+/u', mb_strtolower($said)) ?: []) as $part) {
-            if (preg_match(self::DENIES, ' '.trim($part).' ') !== 1 && array_diff($words, $stems($part)) === []) {
+        foreach ($words === [] ? [] : self::affirmed($said) as $part) {
+            if (array_diff($words, $stems($part)) === []) {
                 return true;
             }
         }
@@ -273,7 +280,8 @@ final class CaseClaims
             $given['policy'] = preg_match('/devoluci|reembols|cambios?\b|garant/u', mb_strtolower(implode("\n", $run->settings->profileTexts()).$run->settings->instructionsText())) === 1;
         }
         $given['numbers'] = array_values($given['numbers']);
-        $given['said'] = implode("\n", [...$run->chatInstructions, ...array_map(fn (TeamQuestion $q): string => (string) $q->answer, array_filter([...$run->teamQuestions, ...($run->news->questions ?? [])], fn (TeamQuestion $q): bool => $q->status === 'answered'))]);
+        // Lo que ya dijo el equipo: en este chat o en un aviso del momento, que es para todos («a quienes compraron el martes les devolvemos el dinero»).
+        $given['said'] = implode("\n", [...array_column($run->moments, 'text'), ...$run->chatInstructions, ...array_map(fn (TeamQuestion $q): string => (string) $q->answer, array_filter([...$run->teamQuestions, ...($run->news->questions ?? [])], fn (TeamQuestion $q): bool => $q->status === 'answered'))]);
 
         return $given;
     }

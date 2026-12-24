@@ -38,6 +38,7 @@ import { PUSH_NODE_DEFAULTS } from '@/features/onsite/push/push';
 import { phraseText } from '@/features/says/phrase';
 import { messageExcerpt } from './builder/messagePreview';
 import { AI_REACTIVATE_DEFAULTS, aiReactivateSummary } from './builder/nodes/AiReactivateConfig';
+import { eventLabel } from './eventLabel';
 import type { FlowOptions, GraphNode, Trigger } from './types';
 import { watchExtras, watchSay } from './watchText';
 
@@ -303,9 +304,7 @@ export function untilDateText(t: TFunction, c: Record<string, unknown>): string 
     return t(c.direction === 'after' ? 'flows.summary.untilDateAfter' : 'flows.summary.untilDateBefore', { duration: durationText(t, c.offset), anchor });
 }
 
-export function eventLabel(t: TFunction, event: string): string {
-    return t(`flows.events.${event.replace(/\./g, '_')}`, { defaultValue: event });
-}
+export { eventLabel };
 
 /**
  * «Segunda compra» en palabras con el número real de la tienda (revisión M4): el disparador busca a quien hizo su
