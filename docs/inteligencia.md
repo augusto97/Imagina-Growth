@@ -959,7 +959,7 @@ están en `docs/diseno/agente-pregunta-equipo.md` §2; aquí, cómo se cumplen.
   persona. Y si preguntó pero no se lo dijo al cliente, se agrega la frase. Un «ya te pagué» sin comprobante también se pregunta de verdad (hasta la 0.86.0 el
   agente contestaba «nuestro equipo lo verifica» y nadie se enteraba); solo entonces, si una persona dijo que el pago llegó, el agente lo puede decir (§6.13).
 - **La hora es del código:** el plazo cuenta en el horario del negocio (`BusinessHours::openMinutesLater`). Con el negocio cerrado, el agente dice cuándo lo confirma
-  («mañana desde las 8:00 a. m.») con la hora que se le da; si no la escribe se agrega y si promete «en un momento» se cambia por la real (`TeamQuestions::withWhen`).
+  («mañana desde las 8:00 a. m.») con la hora que se le da; si no la escribe se agrega, y si promete «en un momento», «hoy», «el lunes» o a otra hora se cambia por la real (`TeamQuestions::withWhen`).
 - **Volver con la respuesta (`SalesAgent::comeBack`, `TellTeamAnswer` en `ai:live`):** es un turno como los demás, con el mismo candado del chat y las mismas
   reglas para revisar lo que sale. Lo que contestó la persona vale como hecho, con sus cifras («dos» y «2» son lo mismo); una cifra que no dijo no sale. Si
   el cliente escribió mientras tanto, su turno contesta las dos cosas. Antes de enviar, la respuesta queda ligada al turno (`reply_turn_id`): si el proceso se

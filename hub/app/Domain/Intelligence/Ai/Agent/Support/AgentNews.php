@@ -44,7 +44,7 @@ final class AgentNews
     public static function teamAnswers(array $questions, bool $wroteSince = false): self
     {
         $many = count($questions) > 1;
-        $notes = [self::HEAD.($many ? 'Tu equipo contestó lo que le preguntaste para esta persona.' : 'Tu equipo contestó lo que le preguntaste para esta persona.')
+        $notes = [self::HEAD.'Tu equipo contestó lo que le preguntaste para esta persona.'
             .' Escríbele un mensaje corto con '.($many ? 'esas respuestas' : 'esa respuesta').', con tus palabras: es lo que quedaste de confirmarle.'
             .' Di solo lo que la respuesta dice: no le agregues datos, condiciones ni disculpas, no prometas confirmarlo otra vez y no digas quién contestó.'
             .' No vuelvas a saludar. Si con eso ya puede avanzar (comprar, agendar o elegir), proponle el siguiente paso en una frase.'

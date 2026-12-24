@@ -59,6 +59,20 @@ final class TeamQuestions
     /** Promete contestar ya: fuera del horario no es cierto (`withWhen`). */
     private const SOON = '/\b(?:en un (?:momento|momentico|momentito|rato|ratico|ratito|instante|minuto)|en unos (?:minutos|momentos)|en breve|enseguida|en seguida|hoy mismo)\b[ ,]*/iu';
 
+    /** Una hora que puso el modelo: «a las 10 a. m.», «antes de las 3 de la tarde». */
+    private const HOUR = '(?:a|desde|sobre|hacia|después de|antes de) las? \d{1,2}(?::\d{2})?(?: ?[ap]\.? ?m\b\.?| de la (?:mañana|tarde|noche))?';
+
+    /** Un día que puso el modelo, con su hora si la trae: «hoy en la tarde», «el lunes a primera hora», «mañana a las 10». */
+    private const DAY = '(?:hoy|(?:pasado )?mañana|esta (?:misma )?(?:mañana|tarde|noche)|(?:el|este)(?: próximo)? (?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)(?: \d{1,2}(?: de \pL+)?)?)'
+        .'(?: mismo| temprano| a primera hora| (?:en|por) la (?:mañana|tarde|noche))?(?: '.self::HOUR.')?';
+
+    /** Dice que vuelve: «te cuento», «se lo confirmamos». */
+    private const BACK = '(?:te|le|les|se)(?: l[oa]s?)? (?:confirm(?:o|amos)|cuento|contamos|aviso|avisamos|digo|decimos|escribo|escribimos|respondo|respondemos)';
+
+    /** Cuándo dice que vuelve. Solo junto al verbo: en «si el lunes hay cupo, te cuento», el lunes es lo que va a preguntar. */
+    private const OTHER_TIME = '/\b'.self::BACK.'(?: por (?:aquí|este (?:chat|medio)))? \K(?:'.self::DAY.'|'.self::HOUR.'|a primera hora)(?![\pL\pN])[ ,]*'
+        .'|\b(?:'.self::DAY.'|'.self::HOUR.'|a primera hora)(?= (?:ya )?'.self::BACK.'\b)[ ,]*/iu';
+
     /** Lo del equipo en el turno: si puede preguntar y lo que ya preguntó en el chat. Lo llama `SalesAgent` antes de armar las herramientas. */
     public static function prepare(AgentRun $run, string $mode, bool $followUp): void
     {
@@ -437,7 +451,7 @@ final class TeamQuestions
 
     /**
      * Fuera del horario, la respuesta dice cuándo lo confirma y la hora la pone el código: si el modelo no la escribió, se agrega; si
-     * prometió «en un momento», se cambia por la hora real.
+     * prometió «en un momento», «hoy» o a otra hora, se cambia por la real.
      */
     public static function withWhen(string $reply, ?string $when): string
     {
@@ -447,7 +461,7 @@ final class TeamQuestions
         $said = self::saysWhen($reply, $when);
         $parts = [];
         foreach (TeamPromises::split($reply) as $sentence) {
-            if (TeamPromises::later($sentence) && preg_match(self::SOON, $sentence, $m, PREG_OFFSET_CAPTURE) === 1) {
+            if (TeamPromises::later($sentence) && ((! $said && preg_match(self::OTHER_TIME, $sentence, $m, PREG_OFFSET_CAPTURE) === 1) || preg_match(self::SOON, $sentence, $m, PREG_OFFSET_CAPTURE) === 1)) {
                 [$before, $after] = [substr($sentence, 0, $m[0][1]), substr($sentence, $m[0][1] + strlen($m[0][0]))];
                 $middle = $said ? '' : $when.' ';
                 $sentence = preg_match('/[\pL\pN]/u', $before) === 1 ? $before.$middle.$after : $before.mb_ucfirst($middle.$after);
@@ -455,8 +469,8 @@ final class TeamQuestions
             }
             $parts[] = $sentence;
         }
-        $reply = (string) preg_replace('/ +([.,;:!?])/u', '$1', implode('', $parts));
-        $reply = $said ? $reply : rtrim($reply).' '.__('Te lo confirmo :when.', ['when' => $when]);
+        $reply = rtrim((string) preg_replace('/ +([.,;:!?])/u', '$1', implode('', $parts)));
+        $reply = $said ? $reply : $reply.' '.__('Te lo confirmo :when.', ['when' => $when]);
 
         // «… desde las 8:00 a. m..»: el punto de la hora ya cierra la frase.
         return (string) preg_replace('/\b([ap])\. m\.\./u', '$1. m.', $reply);
