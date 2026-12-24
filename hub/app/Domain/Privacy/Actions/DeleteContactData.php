@@ -11,6 +11,7 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Bookings\Packages\PackagePrices;
 use App\Domain\Bookings\Packages\PackageTeamNotice;
+use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
@@ -318,6 +319,8 @@ final class DeleteContactData
             // Sus paquetes de sesiones con su historia (0.83.0); el cobro queda sin sus datos.
             $ws('package_movements')->whereIn('purchase_id', $ws('package_purchases')->select('id')->whereIn('contact_id', $ids))->delete();
             $counts['package_purchases'] = $ws('package_purchases')->whereIn('contact_id', $ids)->delete();
+            // Sus casos (0.91.0): quedan el número, de qué era y las fechas, sin ella. Uno abierto se anula.
+            $counts['support_cases'] = CasePrivacy::forget($workspace->id, $ids);
             $counts['quotes'] = $ws('quotes')->where(function ($q) use ($ids, $anonymous): void {
                 $q->whereIn('contact_id', $ids);
                 if ($anonymous !== []) {

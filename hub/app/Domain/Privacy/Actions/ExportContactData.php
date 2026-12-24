@@ -12,6 +12,7 @@ use App\Domain\Capture\Models\FormSubmission;
 use App\Domain\Capture\Models\LandingPage;
 use App\Domain\Capture\Models\LandingSubmission;
 use App\Domain\Capture\Models\LeadAdLead;
+use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Consent\Models\ConsentEvent;
 use App\Domain\Consent\Models\ContactConsent;
@@ -237,6 +238,8 @@ final class ExportContactData
             'spreadsheets' => DB::table('sheet_rows as r')->join('sheet_links as l', 'l.id', '=', 'r.link_id')->where('r.workspace_id', $workspace->id)->whereIn('r.contact_id', $ids)
                 ->where('r.state', 'written')->whereNull('r.erase')->groupBy('l.id', 'l.subject')->orderBy('l.id')->get(['l.subject', DB::raw('COUNT(*) as n'), DB::raw('MIN(r.written_at) as since')])
                 ->map(fn ($r) => ['what' => (string) __('sheets.subjects.'.$r->subject), 'rows' => (int) $r->n, 'since' => $r->since])->all(),
+            // Lo que pidió o reclamó, con lo que se le contestó (0.91.0).
+            'support_cases' => CasePrivacy::export($ids),
             'events' => array_map(function (array $e): array {
                 $e['properties'] = json_decode((string) $e['properties'], true);
 

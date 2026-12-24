@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Privacy\Support;
 
+use App\Domain\Cases\Support\CaseTexts;
 use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Surveys\Support\HdyhauAnswers;
@@ -101,6 +102,10 @@ final class ContactDataPdf
                 $day($q['created_at'] ?? null), self::plain($q['calculator'] ?? ''), self::answers($q['answers'] ?? []),
                 implode(' – ', array_filter([$money($q['estimate_min'] ?? null, $q['currency'] ?? null), $money($q['estimate_max'] ?? null, $q['currency'] ?? null)])),
             ], $list('quotes'))),
+            self::section(__('Tus casos y reclamos'), [__('Fecha'), __('Número'), __('Qué pasó'), __('Lo que te respondieron')], array_map(fn (array $c) => [
+                $day($c['received_at'] ?? null), self::plain($c['number'] ?? '').' · '.CaseTexts::kind((string) ($c['kind'] ?? '')),
+                trim(self::plain($c['subject'] ?? '')."\n".self::plain($c['what'] ?? '')), self::plain($c['answer'] ?? $c['cancel_reason'] ?? ''),
+            ], $list('support_cases'))),
             self::section(__('Formularios y encuestas'), [__('Fecha'), __('Formulario'), __('Lo que respondiste')], array_map(fn (array $f) => [$day($f[0]), $f[1], $f[2]], $forms)),
             self::section(__('Reseñas'), [__('Fecha'), __('Calificación'), __('Lo que escribiste')], array_map(fn (array $r) => [
                 $day($r['created_at'] ?? null), is_numeric($r['rating'] ?? null) ? $r['rating'].'/5' : '', trim(self::plain($r['title'] ?? '')."\n".self::plain($r['body'] ?? '')),

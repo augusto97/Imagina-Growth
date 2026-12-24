@@ -53,6 +53,8 @@ final class ProfileQuery
             'payment_link.paid', 'payment_link.expired',
             // Sus paquetes de sesiones (0.83.0).
             'package.purchased', 'package.used', 'package.expiring', 'package.finished', 'package.expired'],
+        // Lo que pidió o reclamó y hubo que averiguar (0.91.0): de todos, también de una tienda.
+        'casos' => ['case.opened', 'case.updated', 'case.resolved'],
     ];
 
     /** @return array<string, mixed> */
@@ -322,6 +324,10 @@ final class ProfileQuery
             'calculator' => str_starts_with($event, 'quote.') ? ($p['calculator_name'] ?? null) : null,
             'estimate_min' => $event === 'quote.requested' ? ($p['estimate_min'] ?? null) : null,
             'estimate_max' => $event === 'quote.requested' ? ($p['estimate_max'] ?? null) : null,
+            // Los casos (0.91.0): su número, de qué es y qué cambió. La calificación va en `rating`.
+            'case_number' => str_starts_with($event, 'case.') ? ($p['number'] ?? null) : null,
+            'case_kind' => str_starts_with($event, 'case.') ? ($p['kind'] ?? null) : null,
+            'case_change' => $event === 'case.updated' ? ($p['change'] ?? null) : null,
         ], fn ($v) => $v !== null && $v !== '');
     }
 

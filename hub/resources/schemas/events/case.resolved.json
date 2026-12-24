@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/case.resolved.json",
+  "title": "case.resolved",
+  "description": "Generado en el hub (v25): se le respondió. Si se vuelve a abrir y se responde otra vez, sale otra vez.",
+  "type": "object",
+  "required": [
+    "case_id",
+    "number",
+    "kind",
+    "on_time",
+    "business_days",
+    "reopened"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "`case_…`"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "El número con el que lo nombran el negocio y el cliente."
+    },
+    "kind": {
+      "enum": [
+        "request",
+        "complaint",
+        "claim",
+        "return",
+        "warranty",
+        "suggestion"
+      ],
+      "description": "Solicitud, queja, reclamo, devolución, garantía o sugerencia."
+    },
+    "on_time": {
+      "type": "boolean",
+      "description": "Se respondió dentro del plazo que se le dijo a la persona."
+    },
+    "business_days": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Los días hábiles que pasaron desde que lo dijo; 0 si fue el mismo día."
+    },
+    "reopened": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Cuántas veces se había vuelto a abrir."
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "on_time": true,
+      "business_days": 4,
+      "reopened": 0
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "warranty",
+      "on_time": false,
+      "business_days": 17,
+      "reopened": 1
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "business_days": 4,
+      "reopened": 0
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "on_time": true,
+      "business_days": -1,
+      "reopened": 0
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "on_time": true,
+      "business_days": 4,
+      "reopened": 0,
+      "answer": "Se le devolvió el dinero"
+    }
+  ]
+}

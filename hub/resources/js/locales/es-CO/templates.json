@@ -124,6 +124,9 @@
                 "cobro": {
                     "help": "En automatizaciones de «Pagó un cobro» y «Se venció un cobro»."
                 },
+                "caso": {
+                    "help": "En la plantilla «Novedad de tu caso» y en automatizaciones que empiezan con un caso o un reclamo."
+                },
                 "evento": {
                     "help": "En inscripciones a un evento o webinar, con los datos de su formulario."
                 },
@@ -133,6 +136,8 @@
             },
             "hints": {
                 "cita_enlace": "Para que la persona reprograme o cancele sola.",
+                "caso_novedad": "Por ejemplo, «lo recibimos», «necesitamos más tiempo» o «ya tiene respuesta».",
+                "caso_enlace": "La página donde la persona ve en qué va su caso, sin crear una cuenta.",
                 "envio_url": "La página con el estado y la historia del envío, con tu marca.",
                 "envio_novedad": "Solo cuando la transportadora reporta un problema con la entrega.",
                 "enlaces_agendar": "Tu página de reservas (Agenda); si no tienes servicios en la agenda, lleva a tu web.",
@@ -605,6 +610,10 @@
                 "quoteValue": "Valor cotizado",
                 "chargeConcept": "Qué se cobró",
                 "chargeValue": "Valor del cobro",
+                "caseNumber": "Número del caso",
+                "caseNews": "Qué pasó con el caso",
+                "caseDue": "Hasta cuándo se le responde",
+                "caseLink": "Página del caso",
                 "eventName": "Nombre del evento",
                 "eventDate": "Fecha del evento",
                 "eventTime": "Hora del evento",
@@ -1007,6 +1016,7 @@
             "lead": "una solicitud",
             "cotizacion": "una cotización",
             "cobro": "un cobro por enlace",
+            "caso": "un caso",
             "evento": "un evento",
             "list": "{{list}} y {{last}}"
         }

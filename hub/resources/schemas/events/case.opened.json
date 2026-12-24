@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/case.opened.json",
+  "title": "case.opened",
+  "description": "Generado en el hub (v25): se abrió un caso, una petición, una queja o un reclamo que hay que averiguar. Lo que contó la persona no va aquí.",
+  "type": "object",
+  "required": [
+    "case_id",
+    "number",
+    "kind",
+    "via",
+    "due_at"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "`case_…`"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "El número con el que lo nombran el negocio y el cliente."
+    },
+    "kind": {
+      "enum": [
+        "request",
+        "complaint",
+        "claim",
+        "return",
+        "warranty",
+        "suggestion"
+      ],
+      "description": "Solicitud, queja, reclamo, devolución, garantía o sugerencia."
+    },
+    "via": {
+      "enum": [
+        "chat",
+        "form",
+        "agent",
+        "team",
+        "api"
+      ],
+      "description": "Por dónde entró: alguien del equipo desde un chat, el formulario público, el agente con IA, el equipo sin un chat (llamaron, fueron al local) o la API."
+    },
+    "order_id": {
+      "$ref": "_defs.json#/$defs/external_id_or_null",
+      "description": "El pedido del que habla, con su ID en la tienda."
+    },
+    "appointment_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 40,
+      "description": "La cita de la que habla."
+    },
+    "due_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Hasta cuándo se le puede responder: el final del último día hábil, en la hora del negocio."
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "via": "form",
+      "order_id": "1234",
+      "appointment_id": null,
+      "due_at": "2027-01-20T04:59:59Z"
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "request",
+      "via": "team",
+      "order_id": null,
+      "appointment_id": "ap_01JE",
+      "due_at": "2027-01-20T04:59:59Z"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "via": "form",
+      "order_id": "1234",
+      "appointment_id": null
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "reclamo",
+      "via": "form",
+      "order_id": "1234",
+      "appointment_id": null,
+      "due_at": "2027-01-20T04:59:59Z"
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "via": "form",
+      "order_id": "1234",
+      "appointment_id": null,
+      "due_at": "2027-01-20T04:59:59Z",
+      "what": "Llegó roto"
+    }
+  ]
+}

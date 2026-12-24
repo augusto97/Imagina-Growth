@@ -20,7 +20,7 @@ final class SchemaRegistry
      * La última versión del contrato que acepta el hub (`_envelope.json`, eventos.md §8). El plugin la lee en
      * `/v1/s/config` y no manda una más nueva (0.75.0).
      */
-    public const VERSION = 24;
+    public const VERSION = 25;
 
     /** Eventos que solo genera el hub (eventos.md §4.6): ningún sitio puede enviarlos. */
     public const HUB_ONLY = [
@@ -35,7 +35,7 @@ final class SchemaRegistry
     ];
 
     /** Prefijos de eventos que solo genera el hub (eventos.md §4.6). */
-    public const HUB_ONLY_PREFIXES = ['message.', 'flow.', 'points.', 'wallet.', 'product_watch.', 'lead.', 'appointment.', 'quote.', 'payment_link.', 'package.'];
+    public const HUB_ONLY_PREFIXES = ['message.', 'flow.', 'points.', 'wallet.', 'product_watch.', 'lead.', 'appointment.', 'quote.', 'payment_link.', 'package.', 'case.'];
 
     private Validator $validator;
 

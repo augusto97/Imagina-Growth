@@ -715,6 +715,11 @@
             "sessions": "Sesiones que trae",
             "sessions_left": "Sesiones que le quedan",
             "days_left": "Días que faltan para que venza",
+            "via": "Por dónde entró",
+            "change": "Qué cambió",
+            "on_time": "Se respondió a tiempo",
+            "business_days": "Días hábiles que tardó la respuesta",
+            "reopened": "Veces que se volvió a abrir",
             "location": "Dónde es la cita",
             "channel": "Canal",
             "paid": "Ya está pagada",
@@ -767,6 +772,32 @@
                 "hot": "Caliente",
                 "warm": "Tibio",
                 "cold": "Frío"
+            },
+            "case_kind": {
+                "request": "Solicitud",
+                "complaint": "Queja",
+                "claim": "Reclamo",
+                "return": "Devolución",
+                "warranty": "Garantía",
+                "suggestion": "Sugerencia"
+            },
+            "case_via": {
+                "chat": "Desde un chat",
+                "form": "El formulario de tu web",
+                "agent": "El agente con IA",
+                "team": "Lo abrió tu equipo",
+                "api": "Integración"
+            },
+            "case_change": {
+                "edited": "Cambió de tipo",
+                "reviewing": "Alguien lo está revisando",
+                "waiting": "Quedó en espera",
+                "added": "La persona agregó algo",
+                "step": "Avanzó un paso",
+                "extended": "Tiene más tiempo",
+                "reopened": "Se volvió a abrir",
+                "cancelled": "Se anuló",
+                "rated": "La persona calificó la respuesta"
             },
             "location": {
                 "onsite": "En el local",
@@ -889,6 +920,9 @@
             "package_expiring": "Su paquete vence pronto",
             "package_finished": "Terminó su paquete",
             "package_expired": "Venció su paquete",
+            "case_opened": "Se abrió un caso",
+            "case_updated": "Cambió su caso",
+            "case_resolved": "Se respondió su caso",
             "lead_created": "Llegó una solicitud nueva (lead)",
             "lead_stage_changed": "Su solicitud cambió de etapa",
             "lead_won": "Se volvió cliente (lead ganado)",
@@ -1448,6 +1482,7 @@
             "appointments": "Citas y paquetes",
             "leads": "Solicitudes y cobros",
             "messages": "Mensajes y chat",
+            "cases": "Casos y reclamos",
             "loyalty": "Puntos, niveles y referidos",
             "opinions": "Reseñas y encuestas",
             "site": "Tu sitio web",

@@ -23,6 +23,8 @@ final class WebhookEvents
         // Paquetes de sesiones (0.83.0).
         'packages' => ['package.purchased', 'package.used', 'package.expiring', 'package.finished', 'package.expired'],
         'messages' => ['message.sent', 'message.delivered', 'message.read', 'message.clicked', 'message.replied', 'message.failed', 'message.bounced', 'message.complained', 'message.opened', 'message.unsubscribed', 'whatsapp.inbound', 'social.inbound'],
+        // Peticiones, quejas y reclamos (0.91.0).
+        'cases' => ['case.opened', 'case.updated', 'case.resolved'],
         'reviews' => ['review.submitted', 'review.updated', 'review.collected', 'nps.answered', 'survey.answered'],
         'loyalty' => ['points.earned', 'points.redeemed', 'points.expired', 'tier.changed', 'referral.converted', 'wallet.credited', 'wallet.debited'],
         'subscriptions' => ['subscription.created', 'subscription.renewed', 'subscription.renewal_failed', 'subscription.cancel_requested', 'subscription.paused',

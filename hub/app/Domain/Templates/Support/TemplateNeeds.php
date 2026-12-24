@@ -24,7 +24,7 @@ use stdClass;
 final class TemplateNeeds
 {
     /** Los datos que no están en todos los envíos. `pago`: los de un pedido que espera el pago (`pedido.url_pago`, `pedido.datos_pago`). */
-    public const DATA = ['carrito', 'pedido', 'pago', 'producto', 'envio', 'cupon', 'cita', 'paquete', 'lead', 'cotizacion', 'cobro', 'evento'];
+    public const DATA = ['carrito', 'pedido', 'pago', 'producto', 'envio', 'cupon', 'cita', 'paquete', 'lead', 'cotizacion', 'cobro', 'caso', 'evento'];
 
     private const PAYMENT = ['url_pago', 'datos_pago'];
 
@@ -112,6 +112,7 @@ final class TemplateNeeds
             'lead' => __('una solicitud'),
             'cotizacion' => __('una cotización'),
             'cobro' => __('un cobro por enlace'),
+            'caso' => __('un caso'),
             'evento' => __('un evento'),
             default => $d,
         }, array_values($data))));
