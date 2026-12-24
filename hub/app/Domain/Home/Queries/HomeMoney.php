@@ -9,6 +9,7 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Strategies\Support\StrategyContext;
+use App\Domain\Strategies\Support\StrategyDefinition;
 use App\Domain\Strategies\Support\StrategyPotential;
 use App\Domain\Workspaces\Models\Workspace;
 
@@ -48,26 +49,36 @@ final class HomeMoney
     public function topPotential(Workspace $workspace, StrategyContext $ctx): ?array
     {
         return $ctx->remember('home.potential.top', function () use ($workspace, $ctx): ?array {
-            $potentials = $this->potential->forWorkspace($workspace);
             $best = null;
             $bestScore = null;
             foreach (StrategyRegistry::all() as $definition) {
-                $p = $definition->potential !== null ? ($potentials[$definition->potential] ?? null) : null;
-                if ($p === null || ! $ctx->serves($definition)) {
-                    continue;
-                }
-                $status = $this->catalog->evaluate($definition, $ctx)['status'];
-                if (! in_array($status, ['available', 'needs_setup', 'paused'], true)) {
-                    continue;
-                }
-                $score = [(float) ($p['estimated'] ?? 0), (float) ($p['value'] ?? 0), (int) $p['count']];
-                if ($bestScore === null || $score > $bestScore) {
+                $p = $this->potentialOf($workspace, $ctx, $definition);
+                $score = $p === null ? null : [(float) ($p['estimated'] ?? 0), (float) ($p['value'] ?? 0), (int) $p['count']];
+                if ($score !== null && ($bestScore === null || $score > $bestScore)) {
                     $bestScore = $score;
-                    $best = ['strategy' => $definition->key, 'name' => $this->catalog->texts($definition->key, $ctx)['name'], 'status' => $status] + $p;
+                    $best = $p;
                 }
             }
 
             return $best;
         });
+    }
+
+    /**
+     * Lo que podría traer esa estrategia si se prende; null si ya está prendida, no es para este negocio o no hay nada en juego.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function potentialOf(Workspace $workspace, StrategyContext $ctx, StrategyDefinition $definition): ?array
+    {
+        $potentials = $ctx->remember('home.potentials', fn (): array => $this->potential->forWorkspace($workspace));
+        $p = $definition->potential !== null ? ($potentials[$definition->potential] ?? null) : null;
+        if ($p === null || ! $ctx->serves($definition)) {
+            return null;
+        }
+        $status = $this->catalog->evaluate($definition, $ctx)['status'];
+
+        return in_array($status, ['available', 'needs_setup', 'paused'], true)
+            ? ['strategy' => $definition->key, 'name' => $this->catalog->texts($definition->key, $ctx)['name'], 'status' => $status] + $p : null;
     }
 }

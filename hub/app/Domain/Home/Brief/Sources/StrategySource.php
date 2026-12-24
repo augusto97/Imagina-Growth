@@ -7,6 +7,7 @@ namespace App\Domain\Home\Brief\Sources;
 use App\Domain\Home\Brief\BriefContext;
 use App\Domain\Home\Brief\BriefPoint;
 use App\Domain\Home\Brief\BriefSource;
+use App\Domain\Home\Brief\FindsBriefPoint;
 use App\Domain\Home\Queries\HomeMoney;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
@@ -16,8 +17,10 @@ use App\Domain\Workspaces\Models\Workspace;
  * Las estrategias (0.89.0): las prendidas que tienen un problema, una sola vez por problema aunque afecte a varias, y la que más podría
  * traer de las que faltan por prender, solo mientras el dinero generado esté en cero o bajo (antes era la tarjeta «Te conviene prender»).
  */
-final class StrategySource implements BriefSource
+final class StrategySource implements BriefSource, FindsBriefPoint
 {
+    private const ACTIVATE = 'activate_strategy';
+
     /** Problemas que ya dice un aviso rojo de arriba del Inicio, con la clave de ese aviso (`HomeConversations::alerts`). */
     private const ABOVE = ['template_rejected' => 'templates_rejected'];
 
@@ -48,11 +51,28 @@ final class StrategySource implements BriefSource
                 count($strategies), ['name' => $this->catalog->texts($strategies[0], $known)['name']], 'strategy_attention:'.$problem, __('strategies.problems.'.$problem), dismissible: false);
         }
         if ($known->hasSite() && $this->money->low($workspace, $known) && ($top = $this->money->topPotential($workspace, $known)) !== null) {
-            $points[] = OwnPoint::make('activate_strategy', $this->group(), BriefPoint::GAIN, ['kind' => 'flow', 'to' => 'estrategias/'.$top['strategy'], 'payload' => ['strategy' => $top['strategy']]],
-                params: ['name' => (string) $top['name']], key: 'activate_strategy:'.$top['strategy'], why: (string) $top['summary'],
-                money: (float) ($top['estimated'] ?? 0) > 0 ? (float) $top['estimated'] : null, ability: 'manageMarketing');
+            $points[] = $this->activate($top);
         }
 
         return $points;
+    }
+
+    /** La de ayer sigue sirviendo aunque hoy otra traiga más: se abre desde su aviso mientras no se prenda. */
+    public function find(Workspace $workspace, BriefContext $context, string $key): ?BriefPoint
+    {
+        $definition = str_starts_with($key, self::ACTIVATE.':') ? StrategyRegistry::find(substr($key, strlen(self::ACTIVATE) + 1)) : null;
+        $potential = $definition !== null && $context->strategies->hasSite() ? $this->money->potentialOf($workspace, $context->strategies, $definition) : null;
+
+        return $potential === null ? null : $this->activate($potential);
+    }
+
+    /** @param array<string, mixed> $potential `HomeMoney::potentialOf` */
+    private function activate(array $potential): BriefPoint
+    {
+        $key = (string) $potential['strategy'];
+
+        return OwnPoint::make(self::ACTIVATE, $this->group(), BriefPoint::GAIN, ['kind' => 'flow', 'to' => 'estrategias/'.$key, 'payload' => ['strategy' => $key]],
+            params: ['name' => (string) $potential['name']], key: self::ACTIVATE.':'.$key, why: (string) $potential['summary'],
+            money: (float) ($potential['estimated'] ?? 0) > 0 ? (float) $potential['estimated'] : null, ability: 'manageMarketing');
     }
 }

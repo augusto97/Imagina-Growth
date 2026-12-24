@@ -5,8 +5,9 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
 import { FieldGroup } from '@/components/ui/field-group';
-import { Input } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,6 +18,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
+import { dateTimeFormat } from '@/lib/intlCache';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
@@ -31,7 +33,7 @@ import {
 } from './api';
 import { useNoticeCenter } from './model';
 
-// «Resumen de cada mañana» (0.15.0): lo de tus conversaciones mientras no estabas, por correo o WhatsApp (solo dueños y administradores).
+// «Resumen de cada mañana» (0.15.0): cómo fue ayer y los puntos de «Para hoy», por correo, celular o WhatsApp (solo dueños y administradores).
 const GROUPS: NoticeGroup[] = ['appointments', 'leads', 'conversations', 'connections', 'daily_summary'];
 
 function kindIcon(kind: string) {
@@ -215,6 +217,9 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                                 description={t('notices.prefs.preview.help')}
                             />
                         ) : null}
+                        {group === 'daily_summary' && channels.some((channel) => draft.daily_summary[channel] === true) ? (
+                            <SummaryTime value={draft.daily_summary} hours={data.hours} onChange={(patch) => set('daily_summary', patch)} />
+                        ) : null}
                         {scoped ? (
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:pt-1">
                                 <span className="igr:text-caption igr:text-muted-foreground">{t('notices.prefs.scope.label')}</span>
@@ -264,5 +269,33 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                 {t('notices.prefs.save')}
             </Button>
         </form>
+    );
+}
+
+/** A qué hora llega el resumen de cada mañana y qué días (0.89.0). */
+function SummaryTime({ value, hours, onChange }: { value: NoticeGroupSettings; hours: number[]; onChange: (patch: NoticeGroupSettings) => void }) {
+    const { t, i18n } = useTranslation();
+    const time = dateTimeFormat(i18n.language, { hour: 'numeric', minute: '2-digit' });
+    return (
+        <div className="igr:space-y-3 igr:pt-1">
+            <Field label={t('notices.prefs.hour.label')} hint={t('notices.prefs.hour.help')} className="igr:max-w-48">
+                {(field) => (
+                    <Select {...field} value={value.hour ?? 7} onChange={(e) => onChange({ hour: Number(e.target.value) })}>
+                        {hours.map((hour) => (
+                            <option key={hour} value={hour}>
+                                {time.format(new Date(2026, 0, 1, hour))}
+                            </option>
+                        ))}
+                    </Select>
+                )}
+            </Field>
+            <Switch
+                size="sm"
+                checked={value.business_days === true}
+                onCheckedChange={(checked) => onChange({ business_days: checked })}
+                label={t('notices.prefs.businessDays.label')}
+                description={t('notices.prefs.businessDays.help')}
+            />
+        </div>
     );
 }

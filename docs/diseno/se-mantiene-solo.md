@@ -25,16 +25,23 @@ Lo que no tiene nada que decir, no aparece.
 - **El botón dice lo que hace:** «Dejar lista la campaña», «Contestar aquí», «Prender», «Ver qué pasó». Al tocarlo se abre una hoja con el arreglo: a cuántas personas
   llega, el mensaje como lo verá el cliente, cuánto cuesta, cuándo sale; y dos botones, **Aprobar** y **Cambiar**. «Cambiar» abre el editor con todo puesto.
 - **Sin nada pendiente** dice «Hoy no hay nada por arreglar» y una línea de cómo fue ayer.
-- **En el correo, en WhatsApp y en el celular** llegan los mismos puntos en el resumen de cada mañana, después de lo de ayer. Al tocar uno se abre el Inicio en ese punto.
+- **En el correo, en WhatsApp y en el celular** llegan los mismos puntos en el resumen de cada mañana, después de lo de ayer. Al tocar uno se abre el Inicio en ese punto; en el correo, que trae el botón de cada uno, lo que se
+  arregla en su propia pantalla va directo.
 - **«Pregúntale a la IA»** abre con esos puntos y sus botones si todavía no se han visto; y «¿qué hago hoy?» responde lo mismo, nunca otra lista.
 - «Tu agente necesita» y «Te conviene prender» dejan de ser tarjetas del Inicio: entran como puntos. La tarjeta de estrategias queda con las que están prendidas.
 
 ### 2.2 Cuándo calla
 
-- Un punto se **avisa una vez**. Vuelve a salir en el aviso si empeoró de verdad (la mitad más) o a los 7 días. En el Inicio sigue hasta que se arregle o se descarte.
-- «No me interesa» lo quita 90 días; «Más tarde», 3 días; «Ya lo hice», 30. Vale para esa persona, como hoy.
-- Si ayer no hubo movimiento y no hay puntos nuevos, ese día no llega nada.
-- Nunca más de un aviso al día. La hora se elige en «Mis avisos» (de 6 a 11 de la mañana; 7 de fábrica) y también «Solo días hábiles».
+- Un punto se **avisa una vez**. Vuelve a salir en el aviso si empeoró de verdad (la mitad más) o a los 7 días; a quien lleva un mes sin entrar al panel no se le repite cada semana. En el Inicio sigue hasta que se arregle o se
+  descarte. Lo que se arregló y vuelve a pasar es nuevo.
+- «No me interesa» lo quita 90 días; «Más tarde», 3 días; «Ya lo hice», 30. Vale para esa persona, como hoy. Lo que está fallando no se quita: se arregla.
+- **Sale si ayer hubo movimiento o si hay algo nuevo.** Si no, ese día no llega nada. Un día con movimiento y sin puntos nuevos cuenta cómo fue ayer y cuántos pendientes siguen en el Inicio, sin repetirlos.
+- **Lo que grita en rojo arriba del Inicio** (canal caído, IA sin saldo) va primero en el aviso, y **los chats que esperan a una persona**, después de lo de ayer: en el Inicio tienen su sitio y no son puntos. Se dicen cada vez que hay aviso, pero
+  por sí solos no hacen uno diario: el rojo, una vez; los chats, si alguien más empezó a esperar.
+- **Nunca más de un aviso al día** por persona y negocio, aunque corra dos veces, cambie la hora o cambie la zona del negocio (`home_brief_notices`: el día se aparta antes de armarlo). Se decide una vez, a su hora: lo que pase después espera a
+  mañana. Si no pudo salir, se intenta a la hora siguiente hasta el mediodía.
+- La hora se elige en «Mis avisos» (de 6 a 11 de la mañana; 7 de fábrica) y también «Solo días hábiles»: calla los fines de semana y los festivos del país, y el primer día hábil cuenta todo ese tramo («Desde el viernes la IA atendió…»).
+- **Al celular** (nuevo) solo se prende al actualizar a quien ya recibía el resumen y tenía activos los avisos del celular en ese negocio. A los demás les queda apagado, y quien tenía apagado el resumen sigue igual.
 
 ### 2.3 De dónde salen
 
@@ -50,8 +57,10 @@ motivo, cifra (`magnitude`, para saber si empeoró), dinero si lo hay, el arregl
 | Recomendaciones | Los hallazgos abiertos, como hoy (`OpenInsights`) |
 | Estrategia por prender | La que más podría generar, solo si falta dinero generado |
 
-**Orden:** primero lo que está perdiendo dinero ahora, después lo que puede traer más, después lo que mejora. **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo que ya
-grita arriba en rojo (canal caído, IA sin saldo) no se repite.
+**Orden:** primero lo que está perdiendo dinero ahora, después lo que puede traer más, después lo que mejora; y en cada uno, antes lo que falta conectar. Lo que se está perdiendo va por grupo (un pago por revisar o una automatización detenida, antes
+que una recomendación); lo que puede traer más, por el dinero en juego. **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo que ya grita arriba en rojo (canal caído, IA sin saldo) no se repite: la fuente dice a cuál se
+debe (`fix.payload.cause`, la clave del aviso rojo). Una automatización o una estrategia sale una sola vez aunque la digan dos fuentes. Y un aviso o un enlace siempre abre su punto, aunque la persona ya lo haya quitado o hoy no esté entre los
+primeros de su fuente (`FindsBriefPoint`).
 
 ### 2.4 El arreglo listo
 

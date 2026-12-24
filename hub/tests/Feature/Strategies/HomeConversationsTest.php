@@ -17,9 +17,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Tests\Feature\Home\Support\BriefFixtures;
 use Tests\Feature\Strategies\Support\StrategyFixtures;
 
-uses(StrategyFixtures::class);
+uses(StrategyFixtures::class, BriefFixtures::class);
 
 /*
  * El Inicio centrado en conversaciones (0.15.0 «Enfoque», docs/diseno/enfoque-v3.md §4): quién espera, lo que hizo
@@ -466,13 +467,14 @@ it('las estrategias activas dicen cuánto cambiaron frente al mes anterior', fun
 
 it('el resumen de la mañana sale una vez a dueños y administradores con su aviso prendido, y nada si no pasó nada', function () {
     $dispatcher = FakeMessageDispatcher::install();
+    $this->onlyPoints([]);                                                            // los puntos de «Para hoy» los prueba DailySummaryTest
     homeAgentOn($this);
     $admin = $this->addMember($this->ws, WorkspaceRole::Admin, true);
     $this->addMember($this->ws, WorkspaceRole::Marketing);
     $run = fn (string $at) => $this->artisan('igr:home:daily-summary', ['--now' => CarbonImmutable::parse($at, 'America/Bogota')->toIso8601String()])->assertSuccessful();
 
-    // Sin chats ni ventas, no sale nada.
-    $run('2026-11-20 08:00');
+    // Sin chats, ventas ni nada por hacer, no sale nada.
+    $run('2026-11-19 08:00');
     expect($dispatcher->dispatched)->toBe([]);
 
     $chat = homeChat($this, 'Ana', ['last_message_at' => now()->subHour(), 'ai_hold' => 'handoff', 'awaiting_since' => now()->subHour()]);
@@ -504,12 +506,13 @@ it('el resumen de la mañana sale una vez a dueños y administradores con su avi
 
 it('«Buenos días» solo sale en la mañana, y si no pudo salir se intenta otra vez (0.84.0, R14)', function () {
     $dispatcher = FakeMessageDispatcher::install();
+    $this->onlyPoints([]);
     homeAgentOn($this);
     homeChat($this, 'Ana', ['last_message_at' => now()->subHour(), 'ai_hold' => 'handoff', 'awaiting_since' => now()->subHour()]);
     $run = fn (string $at) => $this->artisan('igr:home:daily-summary', ['--now' => CarbonImmutable::parse($at, 'America/Bogota')->toIso8601String()])->assertSuccessful();
 
     // El primer chat llegó por la tarde: el «Buenos días» espera a mañana.
-    foreach (['2026-11-20 11:09', '2026-11-20 15:09', '2026-11-20 21:09'] as $late) {
+    foreach (['2026-11-20 12:09', '2026-11-20 15:09', '2026-11-20 21:09'] as $late) {
         $run($late);
     }
     expect($dispatcher->dispatched)->toBe([]);

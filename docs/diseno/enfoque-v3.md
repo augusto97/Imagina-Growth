@@ -258,10 +258,10 @@ una hoja lateral (`DetailSheet`), con el enlace a cada chat, pedido o lead. Desd
 misma hoja con sus fechas (`period=range&from=&to=`) y los pasos de su embudo (`replied`, `linked`), y «Mientras
 dormías» con el tramo fuera de horario (`period=night`, R10).
 
-**El resumen de cada mañana** (`Home\Support\DailySummary`, `igr:home:daily-summary` cada hora): entre las 7:00 y las
-11:00 en la hora del negocio, una vez al día, lo mismo que «Mientras no estabas» de las últimas 24 horas a dueños y
-administradores, por correo (encendido de fábrica) o WhatsApp (`team_alert`) según «Mis avisos» → «Resumen de cada
-mañana» (`daily_summary`, avisos.md). Si no pasó nada, no sale.
+**El resumen de cada mañana** (`igr:home:daily-summary`): a dueños y administradores, una vez al día y a la hora que
+eligieron, cómo fue ayer y los puntos de «Para hoy», por correo (encendido de fábrica), WhatsApp o celular según «Mis
+avisos» → «Resumen de cada mañana» (`daily_summary`, avisos.md; cambió en la 0.89.0, `se-mantiene-solo.md` §2.2). Si no
+hay nada nuevo que contar, no sale.
 
 ---
 

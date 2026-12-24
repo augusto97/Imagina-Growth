@@ -56,13 +56,46 @@ return [
         'other' => 'Otros',
     ],
 
-    // 0.15.0: el resumen de cada mañana de tus conversaciones (Home\Support\DailySummary), por correo o WhatsApp.
+    // El resumen de cada mañana (Home\Morning, 0.89.0), por correo, celular o WhatsApp: cómo fue ayer y los puntos de «Para hoy» que tocan, que
+    // traen sus propios textos (brief.php).
     'daily' => [
-        'title' => 'Tus conversaciones de ayer a hoy',
-        'text' => 'Buenos días:name. En las últimas 24 horas: :list. Míralo en tu Inicio.',
-        'attended' => '{1} la IA atendió 1 chat (resolvió sola :alone)|[2,*] la IA atendió :n chats y resolvió sola :alone',
-        'sales' => '{1} 1 venta por tus chats, de :amount|[2,*] :n ventas por tus chats, que suman :amount',
+        'title' => 'Tu resumen de la mañana',
+        'greeting' => 'Buenos días:name',
+        'yesterday' => 'ayer',
+        'since' => 'desde el :day',
+        'quiet' => 'Así fue :since',
+        'more' => '{1} :first y 1 cosa más|[2,*] :first y :n cosas más',
+        'attended' => '{1} :Since la IA atendió 1 chat.|[2,*] :Since la IA atendió :n chats.',
+        'attended_some' => ':Since la IA atendió :n chats y resolvió sola :alone.',
+        'attended_all' => '{1} :Since la IA atendió 1 chat y lo resolvió sola.|[2,*] :Since la IA atendió :n chats y los resolvió sola.',
+        'sales' => '{1} Vendiste :amount por tus chats, en 1 venta.|[2,*] Vendiste :amount por tus chats, en :n ventas.',
+        'sales_since' => '{1} :Since vendiste :amount por tus chats, en 1 venta.|[2,*] :Since vendiste :amount por tus chats, en :n ventas.',
         'waiting' => '{1} 1 chat espera a una persona|[2,*] :n chats esperan a una persona',
-        'nobody_waiting' => 'nadie espera respuesta',
+        'todo' => 'Para hoy: :list',
+        'also' => 'También: :list',
+        'others' => '{1} Queda 1 pendiente más en tu Inicio.|[2,*] Quedan :n pendientes más en tu Inicio.',
+        'pending' => '{1} Tienes 1 pendiente en tu Inicio.|[2,*] Tienes :n pendientes en tu Inicio.',
+
+        // Lo que grita en rojo arriba del Inicio (en el panel, `home.alerts`).
+        'alerts' => [
+            'whatsapp_down' => ['title' => 'Tu WhatsApp está desconectado', 'body' => 'Tus clientes escriben y nadie les responde.'],
+            'templates_rejected' => ['title' => '{1} Meta rechazó 1 plantilla de WhatsApp|[2,*] Meta rechazó :n plantillas de WhatsApp', 'body' => 'Los mensajes que las usan no están saliendo.'],
+            'ai_off' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'La IA no está disponible en este momento. Mientras tanto, tu equipo responde todo.'],
+            'ai_plan' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'Tu plan no incluye la IA. Mientras tanto, tu equipo responde todo.'],
+            'ai_budget' => ['title' => 'Tu agente con IA llegó al tope del mes', 'body' => 'Tu equipo responde todo hasta que subas el tope o empiece el mes siguiente.'],
+            'ai_own_key' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'Falta conectar una clave de IA. Mientras tanto, tu equipo responde todo.'],
+            'ai_own_models' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'Falta elegir qué modelo de tu clave usa. Mientras tanto, tu equipo responde todo.'],
+            'ai_own_error' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'Tu clave de IA dejó de funcionar. Mientras tanto, tu equipo responde todo.'],
+            'ai_own_budget' => ['title' => 'Tu agente con IA llegó al tope de tu clave', 'body' => 'Tu equipo responde todo hasta que subas el tope o empiece el mes siguiente.'],
+        ],
+
+        'mail' => [
+            'today' => 'Para hoy',
+            'fix' => 'Arreglarlo',
+            'chats' => 'Ver los chats',
+            'see' => 'Ver tu Inicio',
+            'foot' => 'Recibes este resumen de :workspace a las :hour, cuando hay algo que contarte.',
+            'settings' => 'Cambiar la hora o apagarlo',
+        ],
     ],
 ];

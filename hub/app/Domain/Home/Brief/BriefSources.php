@@ -48,6 +48,26 @@ final class BriefSources
                 return $point;
             }
         }
+
+        return $this->ask($workspace, $context, $key);
+    }
+
+    /**
+     * De esas claves, las que ya no tienen punto: lo que decían se arregló.
+     *
+     * @param  list<string>  $keys
+     * @return list<string>
+     */
+    public function gone(Workspace $workspace, BriefContext $context, array $keys): array
+    {
+        $here = $keys === [] ? [] : array_map(fn (BriefPoint $p) => $p->key, $this->points($workspace, $context));
+
+        return array_values(array_filter(array_diff($keys, $here), fn (string $key) => $this->ask($workspace, $context, $key) === null));
+    }
+
+    /** Lo que solo sabe la fuente, porque ya no está entre sus primeros (`FindsBriefPoint`). */
+    private function ask(Workspace $workspace, BriefContext $context, string $key): ?BriefPoint
+    {
         foreach ($this->app->tagged(BriefSource::TAG) as $source) {
             $point = $source instanceof FindsBriefPoint ? $source->find($workspace, $context, $key) : null;
             if ($point !== null && ($point->ability === null || $context->role->can($point->ability))) {

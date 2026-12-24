@@ -60,13 +60,22 @@
   IA sigue en el chat)», «… dejó los datos de su pedido» o «… pide que alguien le escriba o le llame», con el resumen sin correos
   ni teléfonos) a quien atiende el chat o, sin dueño, a quienes ven todos los chats y eligieron «De todo el negocio», por los
   canales de Conversaciones; lleva al chat. Una vez por chat, motivo y día.
-- Resumen de cada mañana (0.15.0, grupo `daily_summary` de «Mis avisos», `Home\Support\DailySummary`): entre las 7:00 y las
-  11:00 en la hora del negocio, una vez al día (`igr:home:daily-summary` cada hora; si no pudo salir, lo intenta a la hora
-  siguiente, y el del primer chat de la tarde espera a la mañana: 0.84.0), a dueños y administradores, lo de las últimas 24
-  horas de las conversaciones: chats que atendió la IA, cuántos resolvió sola, ventas desde conversaciones y quién espera a
-  una persona, con el enlace al Inicio. Por correo (encendido de fábrica para dueños y administradores) o por WhatsApp
-  (plantilla de utilidad `team_alert`, si lo elige y tiene su número). Solo hechos calculados y sin datos de clientes; si no
-  pasó nada, no sale.
+- Resumen de cada mañana (0.15.0; desde la 0.89.0 con los puntos de «Para hoy», `diseno/se-mantiene-solo.md` §2; grupo `daily_summary`
+  de «Mis avisos», `Home\Morning\DailySummary`): a dueños y administradores, cómo fue ayer (chats que atendió la IA, cuántos resolvió
+  sola, ventas desde conversaciones), lo que grita en rojo arriba del Inicio, quién espera a una persona y los mismos tres puntos del
+  Inicio, en su orden y con su botón.
+  - **Hora:** la que elige cada persona, de 6 a 11 de la mañana en la zona del negocio (7 de fábrica). `igr:home:daily-summary` corre cada
+    hora y encola un trabajo por negocio; si no pudo salir, lo intenta a la hora siguiente hasta el mediodía. «Solo días hábiles» calla los
+    fines de semana y los festivos del país, y el primer día hábil cuenta todo ese tramo.
+  - **Cuándo sale:** si ayer hubo movimiento o hay algo nuevo. Cada punto se avisa una vez y vuelve si su cifra creció la mitad o a los 7
+    días (a quien lleva 30 sin entrar al panel, no); lo que se arregló y vuelve a pasar es nuevo. Se decide una vez al día: lo que pase
+    después espera a mañana. Nunca más de uno por persona, negocio y día (`home_brief_notices`).
+  - **Por dónde:** correo (encendido de fábrica), por el de la plataforma o, si no hay, por el del negocio con `team_alert`; WhatsApp, en una
+    línea, con la plantilla de utilidad `team_alert` (si salió por ahí, no va además el correo); y el celular o el navegador (0.89.0), además
+    de lo anterior y apagado de fábrica. Al actualizar solo se prendió a quien ya recibía el resumen y tenía activos los avisos del celular
+    en ese negocio.
+  - **Qué abre:** el arreglo listo en el Inicio (`?punto=<clave>`); en el correo, lo que se arregla en su propia pantalla va directo.
+  - Solo hechos calculados y sin datos de clientes; lo que haya escrito un cliente sale sin enlaces ni formato.
 - Llegó un comprobante de pago (0.16.0, inteligencia.md §6.13): cuando la IA ve un comprobante en una foto o un PDF del
   cliente, avisa (aviso `inbox.payment_receipt`, «Ana Gómez mandó un comprobante de pago», con lo visible: monto, banco y
   referencia, siempre «sin verificar») a quien atiende el chat o, sin dueño, a quienes ven todos los chats y eligieron

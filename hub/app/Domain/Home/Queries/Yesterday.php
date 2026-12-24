@@ -12,7 +12,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * Cómo fue ayer (0.89.0): los chats que atendió la IA, los que resolvió sola y las ventas desde los chats, del día completo en la zona del
- * negocio. Lo dicen el Inicio cuando no hay nada por arreglar y el resumen de la mañana, con las mismas cifras.
+ * negocio. Lo dicen el Inicio cuando no hay nada por arreglar y el resumen de la mañana, con las mismas cifras. Quien recibe el resumen solo
+ * en días hábiles ve el tramo desde el último (`$from`).
  *
  * @phpstan-type Facts array{date: string, attended: int, resolved_alone: int, sales: array{total: string, orders: int}}
  */
@@ -20,14 +21,17 @@ final class Yesterday
 {
     public function __construct(private readonly AgentPerformance $performance, private readonly MoneyGenerated $money) {}
 
-    /** @return Facts */
-    public function of(Workspace $workspace, CarbonImmutable $now): array
+    /**
+     * @param  CarbonImmutable|null  $from  el primer día que cuenta; sin él, ayer
+     * @return Facts
+     */
+    public function of(Workspace $workspace, CarbonImmutable $now, ?CarbonImmutable $from = null): array
     {
         $today = $now->startOfDay();
-        $from = $today->subDay();
+        $from = $from?->startOfDay() ?? $today->subDay();
 
         /** @var Facts */
-        return MetricQueryRunner::remember($workspace, 'home:yesterday:'.$from->toDateString(), function () use ($workspace, $from, $today): array {
+        return MetricQueryRunner::remember($workspace, 'home:yesterday:'.$from->toDateString().':'.$today->toDateString(), function () use ($workspace, $from, $today): array {
             $ai = $this->performance->counts($from, $today);
             $sales = $this->money->fromConversations($workspace, $from, $today);
 

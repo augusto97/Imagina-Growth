@@ -184,8 +184,9 @@ describe('Avisos: pantallas', () => {
                 leads: ['in_app', 'push'],
                 conversations: ['in_app'],
                 connections: ['in_app'],
-                daily_summary: ['email', 'whatsapp'],
+                daily_summary: ['email', 'push', 'whatsapp'],
             },
+            hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: false,
             phone: null,
             phone_hint: '+57*****233',
@@ -209,16 +210,17 @@ describe('Avisos: pantallas', () => {
         expect(body.phone).toBeNull();
     });
 
-    it('«Mis avisos»: dueños y administradores eligen el resumen de cada mañana por correo o WhatsApp (0.15.0)', async () => {
+    it('«Mis avisos»: dueños y administradores eligen el resumen de cada mañana: por dónde, a qué hora y si es solo en días hábiles (0.15.0, 0.89.0)', async () => {
         const prefs: NoticePreferencesData = {
             settings: {
                 appointments: { in_app: true, scope: 'all' },
                 leads: { in_app: true, scope: 'all' },
                 conversations: { in_app: true, scope: 'all' },
                 connections: { in_app: true },
-                daily_summary: { email: true, whatsapp: false },
+                daily_summary: { email: true, push: false, whatsapp: false, hour: 7, business_days: false },
             },
-            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email', 'whatsapp'] },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email', 'push', 'whatsapp'] },
+            hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: true,
             phone: null,
             phone_hint: null,
@@ -230,12 +232,22 @@ describe('Avisos: pantallas', () => {
 
         const legend = await screen.findByText('Resumen de cada mañana');
         const group = legend.closest('fieldset') as HTMLElement;
-        expect(within(group).getByRole('switch', { name: 'Correo' })).toBeChecked();
+        const mail = within(group).getByRole('switch', { name: 'Correo' });
+        expect(mail).toBeChecked();
+        const hour = within(group).getByRole<HTMLSelectElement>('combobox', { name: 'Hora' });
+        expect(hour.selectedOptions[0]?.textContent).toMatch(/^7:00/);
+        expect(within(hour).getAllByRole('option')).toHaveLength(6);
+        // Sin ningún canal no hay hora que elegir.
+        fireEvent.click(mail);
+        expect(within(group).queryByRole('combobox')).toBeNull();
+        expect(within(group).queryByRole('switch', { name: 'Solo días hábiles' })).toBeNull();
         fireEvent.click(within(group).getByRole('switch', { name: 'WhatsApp' }));
+        fireEvent.change(within(group).getByRole('combobox', { name: 'Hora' }), { target: { value: '9' } });
+        fireEvent.click(within(group).getByRole('switch', { name: 'Solo días hábiles' }));
         fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
         const body = JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string) as { settings: NoticePreferencesData['settings'] };
-        expect(body.settings.daily_summary).toEqual({ email: true, whatsapp: true });
+        expect(body.settings.daily_summary).toEqual({ email: false, push: false, whatsapp: true, hour: 9, business_days: true });
     });
 
     it('«Mis avisos»: el mensaje se ve en el aviso de entrada y se puede apagar (0.77.0)', async () => {
@@ -248,6 +260,7 @@ describe('Avisos: pantallas', () => {
                 daily_summary: { email: false },
             },
             channels: { appointments: ['in_app', 'push'], leads: ['in_app'], conversations: ['in_app', 'push'], connections: ['in_app'], daily_summary: ['email'] },
+            hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: false,
             phone: null,
             phone_hint: null,
