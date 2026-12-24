@@ -13,9 +13,11 @@ use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Models\Notice;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Feature\Agent\Support\TeamQuestionFixtures;
 
 /*
@@ -64,6 +66,36 @@ it('la lista marca el chat, «Te preguntan» lo trae y «Por atender» lo pone p
     $all = ($this->list)();
     expect($all['counts']['ai_question'])->toBe(0)->and($all['counts']['needs_person'])->toBe(1)->and(collect($all['data'])->pluck('ai_question')->filter()->all())->toBe([])
         ->and(($this->list)('?ai_question=1')['data'])->toBe([]);
+});
+
+it('lo que la IA pregunta va antes que quien lleva más tiempo esperando: en el Inicio, en su detalle y en «Atender el siguiente»', function () {
+    ($this->asks)();
+    $old = ($this->in)(function () {
+        $ana = Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Ana', 'phone' => '+573009990011']);
+
+        return Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $ana->id, 'channel_account_id' => $this->chat()->channel_account_id, 'status' => 'open', 'ai_mode' => 'auto',
+            'ai_hold' => 'handoff', 'awaiting_since' => now()->subHours(3), 'last_inbound_at' => now()->subHours(3), 'last_message_at' => now()->subHours(3), 'window_expires_at' => now()->addDay()]);
+    });
+    $order = [$this->chat()->publicId() => true, $old->publicId() => false];
+    $waiting = $this->actingAs($this->owner)->getJson("{$this->api}/home")->assertOk()->json('conversations.waiting');
+    expect(collect($waiting['top'])->pluck('asks', 'id')->all())->toBe($order)
+        ->and(CarbonImmutable::parse($waiting['oldest_since'])->equalTo($old->refresh()->awaiting_since))->toBeTrue();
+    expect(collect($this->actingAs($this->owner)->getJson("{$this->api}/home/detail?metric=waiting")->assertOk()->json('rows'))->pluck('asks', 'id')->all())->toBe($order);
+    expect(($this->list)()['next_waiting'])->toBe($this->chat()->publicId());
+});
+
+it('con más preguntas sin contestar de las que caben en la lista corta, los números y el orden siguen iguales', function () {
+    ($this->asks)();
+    ($this->in)(fn () => DB::table('ai_team_questions')->insert(array_map(fn () => ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'conversation_id' => strtoupper((string) Str::ulid()),
+        'question' => 'x', 'reusable' => false, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()], range(1, 501))));
+    $all = ($this->list)();
+    expect($all['counts']['ai_question'])->toBe(1)->and($all['counts']['needs_person'])->toBe(1)->and($all['next_waiting'])->toBe($this->chat()->publicId());
+    expect(collect(($this->list)('?ai_question=1')['data'])->pluck('id')->all())->toBe([$this->chat()->publicId()])
+        ->and(collect(($this->list)('?view=needs_person')['data'])->pluck('id')->all())->toBe([$this->chat()->publicId()]);
+    $this->actingAs($this->owner)->getJson("{$this->api}/home")->assertOk()->assertJsonPath('conversations.waiting.count', 1)->assertJsonPath('conversations.waiting.questions', 1)
+        ->assertJsonPath('conversations.waiting.top.0.asks', true);
+    $this->actingAs($this->owner)->getJson("{$this->api}/home/detail?metric=waiting")->assertOk()->assertJsonPath('total', 1)->assertJsonPath('rows.0.asks', true);
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/badge")->assertOk()->assertJsonPath('questions', 1);
 });
 
 it('la tarjeta del chat trae lo que hace falta para contestar y la historia cuenta qué pasó', function () {

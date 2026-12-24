@@ -17,6 +17,8 @@
             "allClear": "Todo al día: nadie espera a una persona.",
             "attend": "Atender",
             "attendWho": "Atender el chat de {{name}}, el que más espera",
+            "answer": "Responder",
+            "answerWho": "Responderle a la IA en el chat de {{name}}",
             "openInbox": "Ver chats"
         },
         "money": {

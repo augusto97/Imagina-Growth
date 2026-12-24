@@ -12,7 +12,8 @@ import type { HomeConversations } from './types';
 /*
  * La primera pantalla del Inicio en el celular (0.29.0, R5): una franja en lugar del saludo y sus dos botones,
  * «$2,19 M vendidos por chats este mes · 3 esperan · Atender». La cifra sale de las ventas desde conversaciones
- * (`MoneyGenerated::fromConversations`), los que esperan de `WaitingChats` y «Atender» abre el chat que más espera.
+ * (`MoneyGenerated::fromConversations`), los que esperan de `WaitingChats` y «Atender» abre el chat que más espera; si la IA
+ * le pregunta algo a tu equipo (0.87.0), «Responder» abre ese con el cursor en la respuesta.
  * Solo en el celular y la tableta (`igr:lg:hidden`); en el escritorio siguen el saludo y el bloque de conversaciones.
  */
 export function MobileStrip({ conversations, currency, base, canOpen, title }: { conversations: HomeConversations; currency: string; base: string; canOpen: boolean; title: string }) {
@@ -46,8 +47,8 @@ export function MobileStrip({ conversations, currency, base, canOpen, title }: {
             </p>
             {strip.next ? (
                 <Button asChild size="sm" variant="brand" className="igr:shrink-0">
-                    <Link to={`${base}/${chatLink(strip.next)}`} aria-label={t('home.strip.attendWho', { name: strip.next.name })}>
-                        {t('home.strip.attend')}
+                    <Link to={`${base}/${chatLink(strip.next)}`} aria-label={t(strip.next.asks ? 'home.strip.answerWho' : 'home.strip.attendWho', { name: strip.next.name })}>
+                        {t(strip.next.asks ? 'home.strip.answer' : 'home.strip.attend')}
                         <ArrowRight aria-hidden />
                     </Link>
                 </Button>

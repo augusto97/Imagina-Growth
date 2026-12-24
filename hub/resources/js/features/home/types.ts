@@ -258,6 +258,8 @@ export interface DetailChatRow {
     channel: string | null;
     status: string;
     handoff: boolean;
+    /** La IA le pregunta algo al equipo (0.87.0). */
+    asks?: boolean;
     at: string | null;
     waiting_since: string | null;
 }

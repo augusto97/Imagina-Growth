@@ -889,6 +889,7 @@
                 "asked": "Preguntas",
                 "askedAnswered": "Contestadas",
                 "askedTime": "Tiempo en contestar",
+                "askedTimeHelp": "La mitad de las respuestas llegó en este tiempo o menos. Las horas en que tu negocio está cerrado no cuentan.",
                 "askedKept": "Chats que no tuvo que pasarte",
                 "proceduresTitle": "Procedimientos",
                 "proceduresHelp": "Los chats en los que el agente abrió cada procedimiento en los últimos {{days}} días, cuántos pasó a tu equipo y lo que se vendió.",
@@ -1029,7 +1030,7 @@
                     },
                     "orders": {
                         "title": "Pedidos",
-                        "help": "Dice el estado de un pedido del número de ese chat y pide cancelarlo o cambiar la dirección; el cliente lo confirma con un botón antes de que cambie en la tienda."
+                        "help": "Dice cómo va un pedido del número de ese chat y le escribe al cliente apenas salga o entre su pago. También pide cancelarlo o cambiar la dirección: el cliente lo confirma con un botón antes de que cambie en la tienda."
                     },
                     "loyalty": {
                         "title": "Consultar puntos",
