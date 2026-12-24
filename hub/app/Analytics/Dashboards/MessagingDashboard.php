@@ -8,7 +8,7 @@ use App\Analytics\Ch;
 use App\Analytics\Semantic\Filters;
 use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
-use App\Domain\Messaging\Coexistence\BusinessAppMessages;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Queries\MessageCosts;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonInterface;
@@ -119,11 +119,11 @@ final class MessagingDashboard extends Dashboard
         return self::outgoing($workspace->id)->where('m.created_at', '>=', $period->fromUtc())->where('m.created_at', '<', $period->toUtc());
     }
 
-    /** Los mensajes que la plataforma sacó: sin los que la política frenó ni los que se escriben desde el celular. */
+    /** Los mensajes que la plataforma sacó: sin los que la política frenó, los que se escriben desde el celular ni los de otro asistente (0.87.0). */
     private static function outgoing(string $workspaceId): Builder
     {
         return DB::table('messages as m')->where('m.workspace_id', $workspaceId)->where('m.direction', 'out')
-            ->whereNotIn('m.status', self::NOT_SENT)->whereNotIn('m.source_type', BusinessAppMessages::SOURCES);
+            ->whereNotIn('m.status', self::NOT_SENT)->whereNotIn('m.source_type', OtherAssistant::ELSEWHERE);
     }
 
     /** «Mensajes enviados» entre dos momentos, con la regla de este tablero (la entrada de «Mensajes», `SectionSummary`). */

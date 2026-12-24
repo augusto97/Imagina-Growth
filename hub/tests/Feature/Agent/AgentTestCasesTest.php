@@ -218,6 +218,23 @@ it('un caso con varios mensajes sigue la conversación y se detiene si pasa el c
         ->and($ai->requests[2]['request']->messages[0]['content'])->toContain('(El agente pasó el chat a una persona del equipo.)');
 });
 
+it('lo que el agente no sabe no se le pregunta a nadie en una prueba: el resultado dice qué preguntaría (0.87.0)', function () {
+    $case = qaStore($this, ['messages' => ['¿El hotel recibe mascotas?', '¿Y hay parqueadero?'],
+        'criteria' => [['kind' => 'must', 'text' => 'Decir que lo confirma con el equipo']], 'expect' => []]);
+    $ask = ['question' => '¿Reciben mascotas?', 'about' => 'Quiere reservar para el viernes.', 'options' => ['Sí', 'No'], 'reusable' => true];
+    $ai = FakeAiGateway::install()->callTool('ask_team', $ask)->reply('Déjame confirmarlo con el equipo y te cuento por aquí.')
+        ->reply('No tengo ese dato a la mano.')->replyJson(qaVerdicts([true]));
+
+    $run = qaRun($this, 'draft', ['cases' => [$case['id']]]);
+    $result = $this->actingAs($this->owner)->getJson("{$this->api}/agent/tests/runs/{$run['id']}")->json('cases.0.results.draft');
+    expect($result['transcript'][1])->toMatchArray(['content' => 'Déjame confirmarlo con el equipo y te cuento por aquí.', 'asks' => ['¿Reciben mascotas?']])
+        ->and($result['transcript'][3])->not->toHaveKey('asks')
+        ->and($result['status'])->toBe('pass')
+        // El juez lo sabe: «lo confirmo» es verdad porque le preguntó al equipo.
+        ->and(last($ai->requests)['request']->messages[0]['content'])->toContain('(El agente le preguntó al equipo: ¿Reciben mascotas?)')
+        ->and(DB::table('ai_team_questions')->count())->toBe(0)->and(DB::table('notices')->where('kind', 'agent.question')->count())->toBe(0);
+});
+
 it('«Probar antes de publicar» compara lo publicado con el borrador y marca las regresiones', function () {
     $case = qaStore($this);
     $this->actingAs($this->owner)->putJson("{$this->api}/agent/settings", ['personality' => ['style' => 'direct'], 'draft' => true, 'enabled' => true, 'default_mode' => 'auto', 'max_steps' => 6])->assertOk();

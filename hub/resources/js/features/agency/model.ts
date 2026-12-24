@@ -23,6 +23,7 @@ export function billingNeedsAttention(c: AgencyClient): boolean {
 export const SIGNAL_LEVEL: Record<ClientSignal, Exclude<ClientLevel, 'ok'>> = {
     whatsapp_down: 'critical',
     ai_unavailable: 'critical',
+    fallen: 'critical',
     waiting_long: 'critical',
     whatsapp_problem: 'attention',
     waiting: 'attention',
@@ -43,6 +44,8 @@ export interface HealthChip {
     params: Record<string, number>;
     /** «hace 3 horas»: la clave y la cantidad, para traducir aparte y pasar como `since`. */
     since?: { key: string; count: number };
+    /** Lo que ya viene en palabras del hub (lo que se le cayó). */
+    text?: string;
 }
 
 export function levelTone(level: ClientLevel): ChipTone {
@@ -94,9 +97,17 @@ function accountChips(c: AgencyClient): HealthChip[] {
     return chips;
 }
 
+/** Las de una señal. Lo que se le cayó (0.87.0) va cosa por cosa, y la señal general que ya cuenta con más detalle no se repite. */
+function signalChips(c: AgencyClient, signal: ClientSignal): HealthChip[] {
+    if (signal === 'fallen') {
+        return c.fallen.map(({ text }) => ({ ...signalChip(c, signal), text }));
+    }
+    return c.fallen.some((f) => f.covers === signal) ? [] : [signalChip(c, signal)];
+}
+
 /** Lo que el cliente tiene por revisar, de lo más urgente a lo menos; sin nada, «Todo en orden». */
 export function healthChips(c: AgencyClient): HealthChip[] {
-    const chips = [...c.state.signals.map((s) => signalChip(c, s)), ...accountChips(c)];
+    const chips = [...c.state.signals.flatMap((s) => signalChips(c, s)), ...accountChips(c)];
     return chips.length > 0 ? chips : [{ signal: 'ok', tone: 'success', key: 'agency.signals.ok', params: {} }];
 }
 
@@ -116,7 +127,7 @@ export function matchesFilter(c: AgencyClient, filter: ClientFilter): boolean {
         case 'waiting':
             return c.conversations.waiting.count > 0;
         case 'whatsapp':
-            return hasSignal(c, 'whatsapp_down', 'whatsapp_problem', 'no_whatsapp');
+            return hasSignal(c, 'whatsapp_down', 'whatsapp_problem', 'no_whatsapp') || c.fallen.some((f) => f.covers === 'whatsapp_problem');
         case 'disconnected':
             return c.health.status === 'disconnected';
         case 'critical':

@@ -47,6 +47,17 @@ export interface KnowledgeSource {
     synced_at: string | null;
     updated_at: string | null;
     can_resync: boolean;
+    /** Una foto (0.87.0): no se lee sola; `body` es «Qué trae», lo que el agente sabe de ella. */
+    photo?: boolean;
+    /** Archivos que manda el agente (0.87.0): si se puede marcar, si lo está, cuándo, con qué nombre le llega y cómo lo ve el cliente. */
+    can_send?: boolean;
+    sendable?: boolean;
+    send_when?: string | null;
+    send_name?: string | null;
+    sent_as?: string | null;
+    sent_url?: string | null;
+    /** Trae un texto que intenta darle órdenes al agente y nadie lo ha revisado (0.87.0): ese pedazo no se usa. */
+    hidden_order?: boolean;
 }
 
 export interface KnowledgeResponse {
@@ -54,7 +65,7 @@ export interface KnowledgeResponse {
     sources: KnowledgeSource[];
     usage: { sources: number; words: number; max_sources: number; max_words: number };
     gaps_open: number;
-    limits: { file_mb: number; file_types: string[]; web_import_pages: number; profile_words: number };
+    limits: { file_mb: number; file_types: string[]; web_import_pages: number; profile_words: number; sendable?: number };
     site_url: string | null;
     can_manage: boolean;
     /** Búsqueda por significado (0.7.0): `off`, `ready`, `preparing` (calculando vectores) o `unavailable`. */
@@ -123,6 +134,10 @@ export interface SourceInput {
     body?: string;
     url?: string;
     file?: File | null;
+    /** Si el agente lo puede mandar, cuándo y con qué nombre (0.87.0). */
+    sendable?: boolean;
+    send_when?: string;
+    send_name?: string;
     /** Lo que deja de usarse porque esto lo reemplaza (0.14.0). */
     replaces?: string[];
 }

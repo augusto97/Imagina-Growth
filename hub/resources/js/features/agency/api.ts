@@ -13,6 +13,7 @@ export type ClientLevel = 'critical' | 'attention' | 'ok';
 export type ClientSignal =
     | 'whatsapp_down'
     | 'ai_unavailable'
+    | 'fallen'
     | 'waiting_long'
     | 'whatsapp_problem'
     | 'waiting'
@@ -67,6 +68,8 @@ export interface AgencyClient {
     usage: { plan: string | null; metric: 'orders' | 'contacts'; used: number | null; limit: number | null; pct: number | null };
     billing: { status: string | null; trial_ends_at: string | null; grace_ends_at: string | null };
     conversations: ClientConversations;
+    /** Lo que se le cayó, con las palabras del aviso (0.87.0). `covers`: la señal general que ya cuenta con más detalle. */
+    fallen: { text: string; covers: ClientSignal | null }[];
     state: ClientState;
 }
 

@@ -20,6 +20,9 @@ use Illuminate\Validation\ValidationException;
  * «Correr todos», «Correr este caso» y «Probar antes de publicar» (0.18.0, inteligencia.md §6.15): arma la corrida y
  * encola un trabajo por caso en la cola `ai` (`RunAgentTestCaseJob`). Topes: `igr-ai.tests.max_cases` casos por corrida
  * y `igr-ai.tests.daily_runs` corridas al día por espacio de trabajo; el gasto va a `ai_usage` y respeta el tope mensual.
+ *
+ * Al comprobar una corrección hecha en el chat (0.87.0, `CorrectReply`), los casos corren en el orden en que llegan (primero el de esa
+ * respuesta) y la corrida guarda cómo había salido cada uno antes (`$baseline`).
  */
 final class StartAgentTestRun
 {
@@ -27,8 +30,9 @@ final class StartAgentTestRun
 
     /**
      * @param  list<string>|null  $casePublicIds  null = todos los activos
+     * @param  array<string, array{status: string, at: string|null}>|null  $baseline
      */
-    public function handle(Workspace $workspace, string $target, ?array $casePublicIds, string $purpose, ?string $userId): AgentTestRun
+    public function handle(Workspace $workspace, string $target, ?array $casePublicIds, string $purpose, ?string $userId, ?array $baseline = null): AgentTestRun
     {
         if (! in_array($target, AgentTestRun::TARGETS, true)) {
             throw ValidationException::withMessages(['target' => __('Elige qué probar: el borrador, lo publicado o los dos.')]);
@@ -42,6 +46,7 @@ final class StartAgentTestRun
             throw ValidationException::withMessages(['target' => __('Ya corriste las pruebas :max veces en las últimas 24 horas. Vuelve a intentarlo más tarde.', ['max' => $daily])]);
         }
         $query = AgentTestCase::query()->where('workspace_id', $workspace->id);
+        $ids = [];
         if ($casePublicIds !== null) {
             $ids = array_values(array_filter(array_map(fn (string $id) => AgentTestCase::findByPublicId($id)?->id, $casePublicIds)));
             $query->whereIn('id', $ids)->where('status', '!=', 'suggested');
@@ -56,10 +61,14 @@ final class StartAgentTestRun
             throw ValidationException::withMessages(['cases' => __('No hay casos de prueba activos para correr. Crea uno o acepta uno sugerido.')]);
         }
 
-        $run = DB::transaction(function () use ($workspace, $target, $purpose, $cases, $userId): AgentTestRun {
+        if ($purpose === AgentTestRun::CORRECTION) {
+            $cases = array_values(array_intersect($ids, $cases));
+        }
+
+        $run = DB::transaction(function () use ($workspace, $target, $purpose, $cases, $userId, $baseline): AgentTestRun {
             return AgentTestRun::query()->create([
-                'workspace_id' => $workspace->id, 'target' => $target, 'purpose' => in_array($purpose, ['manual', 'before_publish'], true) ? $purpose : 'manual',
-                'status' => 'queued', 'case_ids' => $cases, 'cases_total' => count($cases),
+                'workspace_id' => $workspace->id, 'target' => $target, 'purpose' => in_array($purpose, AgentTestRun::PURPOSES, true) ? $purpose : 'manual',
+                'status' => 'queued', 'case_ids' => $cases, 'baseline' => $baseline, 'cases_total' => count($cases),
                 'version_number' => AgentVersion::latestFor($workspace->id)?->number, 'draft_changes' => count(AgentConfig::changes($workspace->id)),
                 'started_by' => $userId,
             ]);

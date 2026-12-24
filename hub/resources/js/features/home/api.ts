@@ -119,15 +119,19 @@ export function nightHasNews(night: HomeNight | null): night is HomeNight {
     return night !== null && night.attended + night.sales.orders > 0;
 }
 
-/** Las partes de «Tu agente necesita» con algo pendiente, cada una con su parte de «Por revisar». */
+/** Las partes de «Tu agente necesita» con algo pendiente, cada una con su parte de «Por revisar» (las acciones que fallan, con las acciones). */
 export function agentNeedRows(needs: AgentNeeds | null): { key: Exclude<keyof AgentNeeds, 'total'>; count: number; to: string }[] {
     if (needs === null || needs.total === 0) {
         return [];
     }
-    const parts: Record<Exclude<keyof AgentNeeds, 'total'>, string> = { questions: 'preguntas', proposals: 'orden', lessons: 'reglas', gaps: 'vacios' };
-    return (Object.keys(parts) as (keyof typeof parts)[])
-        .filter((k) => needs[k] > 0)
-        .map((k) => ({ key: k, count: needs[k], to: `bandeja/agente?seccion=revisar&parte=${parts[k]}` }));
+    const parts: Record<Exclude<keyof AgentNeeds, 'total'>, string> = {
+        actions: 'atiende&parte=acciones',
+        questions: 'revisar&parte=preguntas',
+        proposals: 'revisar&parte=orden',
+        lessons: 'revisar&parte=reglas',
+        gaps: 'revisar&parte=vacios',
+    };
+    return (Object.keys(parts) as (keyof typeof parts)[]).map((k) => ({ key: k, count: needs[k] ?? 0, to: `bandeja/agente?seccion=${parts[k]}` })).filter((row) => row.count > 0);
 }
 
 /** «La primera semana de tu agente» se esconde al completarla. */
@@ -197,9 +201,9 @@ export function agentSales(sales: { agents?: unknown }): (AgentSales & { pct: nu
         .sort((a, b) => Number(b.revenue) - Number(a.revenue));
 }
 
-/** Adónde lleva «Atender» un chat que espera. */
-export function chatLink(chat: Pick<WaitingChat, 'id'>): string {
-    return `bandeja/${chat.id}`;
+/** Adónde lleva «Atender» un chat que espera; si la IA pregunta algo (0.87.0), con el cursor en la respuesta. */
+export function chatLink(chat: Pick<WaitingChat, 'id' | 'asks'>): string {
+    return `bandeja/${chat.id}${chat.asks ? '?accion=contestar' : ''}`;
 }
 
 /**
@@ -328,8 +332,8 @@ export function moneyPartRows(parts: MoneyParts | undefined): MoneyPartRow[] {
 
 /**
  * La franja del Inicio en el celular (0.29.0, R5): lo vendido por los chats en el mes, cuántos esperan a una persona
- * (`WaitingChats`, la misma cuenta del bloque de conversaciones) y el chat que «Atender» abre: el que más espera
- * (`waiting.top[0]`, el mismo de «Atender el siguiente» de la bandeja). Sin ventas, nada de «$0»; sin permiso de la
+ * (`WaitingChats`, la misma cuenta del bloque de conversaciones) y el chat que «Atender» abre: uno en el que la IA le
+ * pregunta algo al equipo (0.87.0) o, si no hay, el que más espera (`waiting.top[0]`, el mismo de «Atender el siguiente» de la bandeja). Sin ventas, nada de «$0»; sin permiso de la
  * bandeja, sin «Atender».
  */
 export function mobileStrip(conv: Pick<HomeConversations, 'sales' | 'waiting'>, canOpen: boolean): { sold: string | null; waiting: number; next: WaitingChat | null } {

@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 @if ($keeps)
 # {{ __('Quiere quedarse con su plan') }}
 

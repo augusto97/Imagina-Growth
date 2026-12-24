@@ -25,10 +25,12 @@ use App\Domain\Platform\Legal\Support\LegalPages;
 final class SetupGuideValues
 {
     /**
-     * Campos del webhook de WhatsApp que lee `MetaCloudDriver` (los de coexistencia incluidos y, desde la 0.45.0,
-     * `user_preferences`: la persona detuvo o reanudó las promociones). Se suscriben en la app.
+     * Campos del webhook de WhatsApp que lee `MetaCloudDriver` (los de coexistencia incluidos; desde la 0.45.0,
+     * `user_preferences`: la persona detuvo o reanudó las promociones; y desde la 0.87.0, `standby` y `messaging_handovers`: los
+     * chats que tiene otro asistente en Meta, `OtherAssistant`). Se suscriben en la app.
      */
-    public const META_WHATSAPP_FIELDS = ['messages', 'message_template_status_update', 'template_category_update', 'message_template_quality_update', 'phone_number_quality_update', 'account_update', 'user_preferences', 'history', 'smb_app_state_sync', 'smb_message_echoes'];
+    public const META_WHATSAPP_FIELDS = ['messages', 'message_template_status_update', 'template_category_update', 'message_template_quality_update', 'phone_number_quality_update', 'account_update', 'user_preferences', 'history', 'smb_app_state_sync', 'smb_message_echoes',
+        'standby', 'messaging_handovers'];
 
     /**
      * Objeto `page`: Messenger (`MetaMessengerDriver`, con `standby` y `messaging_handovers` desde la 0.69.9), los

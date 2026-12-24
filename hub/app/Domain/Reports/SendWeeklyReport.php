@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Features\Analyst\WeeklyAnalyst;
 use App\Domain\Reports\Mail\WeeklyReportMail;
 use App\Domain\Reports\Support\ReportEmails;
 use App\Domain\Services\Leads\Support\LeadFunnelReport;
+use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -30,6 +31,7 @@ final class SendWeeklyReport
         private readonly LeadFunnelReport $leads,
         private readonly QualityTrends $quality,
         private readonly CurrentWorkspace $current,
+        private readonly Branding $branding,
     ) {}
 
     /** @return array{status: string, recipients: list<string>, delivery_id: string|null} */
@@ -59,8 +61,9 @@ final class SendWeeklyReport
             // «Qué cambió esta semana» en los chats (0.18.0): solo si hubo chats calificados.
             $facts['conversations'] = $this->conversations($workspace, $weekStart);
         }
+        $brand = $this->branding->for($workspace);
         foreach ($recipients as $user) {
-            Mail::to($user->email)->locale(WorkspaceLocale::of($workspace))->queue(new WeeklyReportMail($facts, $user->name));
+            Mail::to($user->email)->locale(WorkspaceLocale::of($workspace))->queue(new WeeklyReportMail($facts, $user->name, $brand));
         }
 
         $id = $existing->id ?? strtoupper((string) Str::ulid());

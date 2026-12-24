@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Notifications;
 
+use App\Domain\Platform\Branding\PlatformBrandStore;
 use App\Domain\Workspaces\Support\EmailChange;
 use App\Support\Queue\RetriesMail;
 use Illuminate\Bus\Queueable;
@@ -30,7 +31,7 @@ final class ConfirmEmailChange extends Notification implements ShouldBeEncrypted
 
     public function toMail(object $notifiable): MailMessage
     {
-        $app = (string) config('app.name');
+        $app = PlatformBrandStore::name();
 
         return (new MailMessage)->subject(__('Confirma tu correo nuevo de :app', ['app' => $app]))
             ->line(__('Pidieron usar este correo para entrar a una cuenta de :app. Si fuiste tú, confírmalo:', ['app' => $app]))

@@ -23,6 +23,7 @@ import { ShortcutSheet } from './Premium';
 import { prefetchConversation } from './premiumApi';
 import { useSending } from './sending';
 import { type InboxShortcut, type ShortcutHandlers, neighborOf, shortcutOf, useInboxShortcuts } from './shortcuts';
+import { useAnswerFromNotice } from './teamQuestionApi';
 import type { ConversationDetail, ConversationSummary } from './types';
 import { useListActions, useUndoableActions } from './undo';
 
@@ -114,7 +115,7 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         suggest: canSuggest ? () => void sendToComposer(c.id, 'suggest') : undefined,
         assignMe: me && c.assignee?.id !== me ? () => undoable.assign(me) : undefined,
         take: state === 'auto' || (state === 'handoff' && c.assignee?.id !== me) ? () => actions.take.mutate(undefined, { onError: fail }) : undefined,
-        giveBack: agentOn && state !== 'auto' && state !== 'agent_off' && state !== 'closed' ? () => undoable.setAiMode('auto') : undefined,
+        giveBack: agentOn && state !== 'auto' && state !== 'agent_off' && state !== 'closed' && state !== 'other' ? () => undoable.setAiMode('auto') : undefined,
         pending: c.status !== 'pending' ? () => undoable.setStatus('pending') : undefined,
         close: c.status !== 'closed' ? () => undoable.setStatus('closed') : undefined,
     };
@@ -138,11 +139,13 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
     }
     useScreenCommands({ owner: `chat:${c.id}`, title: t('inbox.shortcuts.chatCommands', { name: c.contact?.name ?? t('inbox.unknownContact') }), commands });
 
-    // El aviso del celular abre el chat con lo que se tocó: «Tomar», «Responder» o «Revisar» (la respuesta que espera aprobación).
+    // El aviso del celular abre el chat con lo que se tocó: «Tomar», «Responder», «Revisar» (la respuesta que espera aprobación) y, desde
+    // la 0.87.0, contestar lo que pregunta la IA o enviar una plantilla.
     const accion = params.get('accion');
-    const latest = useRef({ run, params, setParams });
+    const contestar = useAnswerFromNotice(workspace.id, c.id);
+    const latest = useRef({ run, params, setParams, contestar });
     useEffect(() => {
-        latest.current = { run, params, setParams };
+        latest.current = { run, params, setParams, contestar };
     });
     useEffect(() => {
         if (accion === null) return;
@@ -150,10 +153,12 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         if (accion === 'tomar') (now.take ?? now.assignMe)?.();
         if (accion === 'responder') now.reply?.();
         if (accion === 'revisar') focusReview();
+        if (accion === 'contestar') latest.current.contestar();
+        if (accion === 'plantilla') sendToComposer(c.id, 'template');
         const next = new URLSearchParams(current);
         next.delete('accion');
         set(next, { replace: true });
-    }, [accion]);
+    }, [accion, c.id]);
 
     const ready = c.id;
     useEffect(() => perfEnd(ready), [ready]);

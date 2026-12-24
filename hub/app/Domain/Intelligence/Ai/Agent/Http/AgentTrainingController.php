@@ -8,7 +8,7 @@ use App\Domain\Intelligence\Ai\Agent\Actions\TrainAgent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTraining;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTrainingMessage;
-use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Support\VisibleTurns;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -25,7 +25,7 @@ use Illuminate\Validation\Rule;
  */
 final class AgentTrainingController
 {
-    public function __construct(private readonly CurrentWorkspace $current) {}
+    public function __construct(private readonly CurrentWorkspace $current, private readonly VisibleTurns $visible) {}
 
     /** GET agent/training: la conversación abierta de la persona (o null), si puede aplicar y si hay IA. */
     public function show(Request $request, AiAvailability $availability): JsonResponse
@@ -56,11 +56,8 @@ final class AgentTrainingController
             'turn' => ['nullable', 'string', 'max:40'],
             'question' => ['nullable', 'string', 'max:40'],
         ]);
-        $turn = null;
-        if ($data['kind'] === 'turn') {
-            $id = PrefixedId::decode(AgentTurn::ID_PREFIX, (string) ($data['turn'] ?? ''));
-            $turn = ($id !== null ? AgentTurn::query()->where('workspace_id', $ws->id)->whereKey($id)->first() : null) ?? abort(404);
-        }
+        // Solo una respuesta de un chat que ve: la conversación trae lo que escribió el cliente (0.87.0).
+        $turn = $data['kind'] === 'turn' ? $this->visible->find($request, (string) ($data['turn'] ?? '')) : null;
         $question = null;
         if ($data['kind'] === 'question') {
             $id = PrefixedId::decode(AgentQuestion::ID_PREFIX, (string) ($data['question'] ?? ''));
@@ -89,19 +86,35 @@ final class AgentTrainingController
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
         $m = self::ownMessage($ws, $request, $message);
-        $data = $request->validate([
+        $edits = self::edits($request->validate(self::editRules()));
+        $train->apply($ws, $m, self::user($request), Gate::allows('ws.manageInbox'), $edits);
+
+        return response()->json(['data' => self::presentMessage($ws, $m->refresh())]);
+    }
+
+    /** @return array<string, list<string>> lo que la persona puede cambiar de una propuesta antes de aplicarla */
+    public static function editRules(): array
+    {
+        return [
             'edits' => ['nullable', 'array', 'max:10'],
             'edits.*.text' => ['nullable', 'string', 'max:5000'],
             'edits.*.question' => ['nullable', 'string', 'max:500'],
             'edits.*.skip' => ['nullable', 'boolean'],
-        ]);
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data  validado con `editRules()`
+     * @return array<int, array{text: string|null, question: string|null, skip: bool}>
+     */
+    public static function edits(array $data): array
+    {
         $edits = [];
         foreach ((array) ($data['edits'] ?? []) as $i => $e) {
             $edits[(int) $i] = ['text' => $e['text'] ?? null, 'question' => $e['question'] ?? null, 'skip' => (bool) ($e['skip'] ?? false)];
         }
-        $train->apply($ws, $m, self::user($request), Gate::allows('ws.manageInbox'), $edits);
 
-        return response()->json(['data' => self::presentMessage($ws, $m->refresh())]);
+        return $edits;
     }
 
     /** POST agent/training/messages/{message}/dismiss: así no. */

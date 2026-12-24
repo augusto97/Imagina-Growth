@@ -225,6 +225,37 @@ final class BusinessHours
     }
 
     /**
+     * El momento en que habrán pasado esos minutos de horario abierto (0.87.0, la espera de una pregunta al equipo): cerrado,
+     * empieza a contar cuando abre, y lo que falte al cerrar sigue al abrir. Sin horario o sin ningún día de atención, corre
+     * siempre.
+     *
+     * @param  array<array-key, mixed>|null  $hours
+     */
+    public static function openMinutesLater(Workspace $workspace, ?array $hours, CarbonInterface $from, int $minutes): CarbonImmutable
+    {
+        $start = CarbonImmutable::instance($from)->setTimezone(self::timezone($workspace));
+        if ($hours === null || $minutes <= 0) {
+            return $start->addMinutes(max(0, $minutes));
+        }
+        [$at, $left] = [$start, $minutes * 60];
+        while (true) {
+            $closing = self::closing($workspace, $hours, $at);
+            if ($closing !== null) {
+                $open = max(0, $closing->getTimestamp() - $at->getTimestamp());
+                if ($left <= $open) {
+                    return $at->addSeconds($left);
+                }
+                [$at, $left] = [$closing, $left - $open];
+            }
+            $next = self::nextOpening($workspace, $hours, $at);
+            if ($next === null) {
+                return $start->addMinutes($minutes);
+            }
+            $at = $next;
+        }
+    }
+
+    /**
      * Las franjas de atención de los últimos días hasta hoy (en la zona del espacio de trabajo), de la más vieja a la más
      * nueva.
      *

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Media;
 
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Knowledge\Support\SendableFile;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use finfo;
@@ -168,18 +169,30 @@ final class InboxMedia
         return str_starts_with($head, 'OggS') && substr($head, 28, 8) === 'OpusHead';
     }
 
-    /** @return array{id: string, name: string, kind: string, mime: string, size: int, voice: bool, path: string}|null */
+    /** @return array{id: string, name: string, kind: string, mime: string, size: int, voice: bool, path: string, library?: array{source: string, version: string, name: string}}|null */
     public static function pending(string $workspaceId, string $conversationId, string $id): ?array
     {
         $upload = Cache::get(self::uploadKey($workspaceId, $conversationId, $id));
         if (! is_array($upload) || ! is_string($upload['path'] ?? null) || ! Storage::disk(self::DISK)->exists($upload['path'])) {
             return null;
         }
+        $library = self::library($upload['library'] ?? null);
 
         return [
             'id' => (string) ($upload['id'] ?? $id), 'name' => (string) ($upload['name'] ?? 'archivo'), 'kind' => (string) ($upload['kind'] ?? 'document'),
             'mime' => (string) ($upload['mime'] ?? ''), 'size' => (int) ($upload['size'] ?? 0), 'voice' => ($upload['voice'] ?? false) === true, 'path' => $upload['path'],
-        ];
+        ] + ($library !== null ? ['library' => $library] : []);
+    }
+
+    /**
+     * De qué archivo de la biblioteca salió (0.87.0): lo que se anota en el chat para no repetirlo.
+     *
+     * @return array{source: string, version: string, name: string}|null
+     */
+    private static function library(mixed $library): ?array
+    {
+        return is_array($library) && is_string($library['source'] ?? null) && is_string($library['version'] ?? null)
+            ? ['source' => $library['source'], 'version' => $library['version'], 'name' => (string) ($library['name'] ?? '')] : null;
     }
 
     /**
@@ -249,6 +262,41 @@ final class InboxMedia
         return $upload;
     }
 
+    /**
+     * El archivo de la biblioteca que una persona eligió con «@» (0.87.0) queda a la espera del envío en ese chat, como si lo
+     * hubiera adjuntado. Null si el archivo ya no está.
+     *
+     * @return array{id: string, name: string, kind: string, mime: string, size: int}|null
+     */
+    public static function stageLibraryFile(string $conversationId, SendableFile $file): ?array
+    {
+        $path = self::fromLibrary($file);
+        if ($path === null) {
+            return null;
+        }
+        $id = pathinfo($path, PATHINFO_FILENAME);
+        $upload = ['id' => $id, 'name' => $file->name, 'kind' => $file->kind, 'mime' => $file->mime, 'size' => $file->size];
+        Cache::put(self::uploadKey($file->workspaceId, $conversationId, $id), $upload + ['path' => $path, 'library' => ['source' => $file->id, 'version' => $file->version, 'name' => $file->name]], now()->addHour());
+
+        return $upload;
+    }
+
+    /**
+     * El archivo de la biblioteca con la ruta propia de un mensaje (0.87.0): borrar el mensaje nunca toca el de la biblioteca ni
+     * el de otro chat. Es otro nombre para el mismo contenido (un enlace duro), así mandarle la lista de precios a mil clientes
+     * no ocupa mil veces el disco; donde no se pueda, se copia. Null si el archivo ya no está.
+     */
+    public static function fromLibrary(SendableFile $file): ?string
+    {
+        $disk = Storage::disk(self::DISK);
+        $path = 'inbox/'.$file->workspaceId.'/out/'.now()->format('Y/m').'/'.strtolower((string) Str::ulid()).self::extension($file->mime);
+        if (! $disk->exists($file->path) || ! $disk->makeDirectory(dirname($path))) {
+            return null;
+        }
+
+        return @link($disk->path($file->path), $disk->path($path)) || $disk->copy($file->path, $path) ? $path : null;
+    }
+
     /** Borra el archivo de una respuesta rápida (al cambiarlo, quitarlo o borrar la respuesta). */
     public static function deleteQuickReplyFile(string $workspaceId, mixed $file): void
     {
@@ -265,11 +313,25 @@ final class InboxMedia
 
     /**
      * URL pública firmada (un día) para que el proveedor descargue un archivo que manda el equipo. La ruta va cifrada
-     * (en base64 para URL, sin `/`), así que no dice de qué espacio de trabajo es.
+     * (en base64 para URL, sin `/`), así que no dice de qué espacio de trabajo es. El nombre queda legible (`urlName`).
      */
     public static function publicUrl(string $path, string $name): string
     {
-        return URL::temporarySignedRoute('inbox.media.public', now()->addDay(), ['token' => rtrim(strtr(base64_encode(Crypt::encryptString($path)), '+/', '-_'), '='), 'name' => $name]);
+        return URL::temporarySignedRoute('inbox.media.public', now()->addDay(), ['token' => rtrim(strtr(base64_encode(Crypt::encryptString($path)), '+/', '-_'), '='), 'name' => self::urlName($name)]);
+    }
+
+    /**
+     * El nombre de un archivo como va en su dirección (0.87.0): «Lista de precios 2027.pdf» → `Lista-de-precios-2027.pdf`. Imagina
+     * Whats no deja decir el nombre aparte: el cliente ve este.
+     */
+    public static function urlName(string $name): string
+    {
+        $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $extension = preg_match('/^[a-z0-9]{2,4}$/', $extension) === 1 ? $extension : '';
+        $base = $extension === '' ? $name : mb_substr($name, 0, -strlen($extension) - 1);
+        $base = trim((string) preg_replace('/[^A-Za-z0-9]+/', '-', Str::ascii($base)), '-');
+
+        return (trim(substr($base, 0, 60), '-') ?: 'archivo').'.'.($extension ?: 'bin');
     }
 
     /** La ruta de un archivo enviado a partir del token de su URL pública (null si no es válido). */

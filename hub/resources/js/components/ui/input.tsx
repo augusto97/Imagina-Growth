@@ -1,4 +1,4 @@
-import type { ComponentProps, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import type { ComponentProps, InputHTMLAttributes, SelectHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 import { TOUCH_TALL } from './touch';
 
@@ -17,7 +17,7 @@ export function Input({ className, ...props }: ComponentProps<'input'>) {
     return <input className={cn(fieldClass, 'igr:h-9', TOUCH_TALL, className)} {...props} />;
 }
 
-export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
     return <textarea className={cn(fieldClass, 'igr:min-h-20 igr:py-2 igr:leading-relaxed', className)} {...props} />;
 }
 

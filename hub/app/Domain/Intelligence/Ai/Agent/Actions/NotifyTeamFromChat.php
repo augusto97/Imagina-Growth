@@ -21,7 +21,7 @@ use App\Domain\Workspaces\Models\Workspace;
  * la IA en el chat: aquí el chat sigue con la IA y el equipo se entera para cerrar, despachar o llamar.
  *
  * Deja el resumen como nota del chat, el evento `team_notified` en la historia y un aviso `agent.notify` (grupo
- * conversaciones, a quien atiende el chat o, sin dueño, a quienes ven todo; `InboxAlerts::targets`) una vez por chat,
+ * conversaciones, a quien atiende el chat o, sin dueño, al equipo de su cola o a quienes ven todo; `InboxAlerts::targets`) una vez por chat,
  * motivo y día. El cuerpo del aviso va sin correos ni teléfonos.
  */
 final class NotifyTeamFromChat
@@ -43,7 +43,7 @@ final class NotifyTeamFromChat
             ConversationNote::query()->create(['workspace_id' => $conversation->workspace_id, 'conversation_id' => $conversation->id, 'user_id' => null, 'body' => $summary]);
         }
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
-        $targets = InboxAlerts::targets($workspace, $conversation->assignee_id);
+        $targets = InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->team_id);
         if ($targets === []) {
             return false;
         }

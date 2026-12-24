@@ -220,6 +220,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 - **Qué escrito da de baja (0.75.0, decisión del dueño):** solo una frase clara: «baja», «quiero darme de baja», «stop», «unsubscribe», «no quiero más mensajes», «no me escriban», «no me envíen más», «cancelar suscripción» y sus variantes, solas o dentro de un mensaje corto («hola, quiero darme de baja»). Se registra y se confirma al instante, como siempre.
   - **Las dudosas no dan de baja:** «no más», «para», «parar», «cancelar», «eliminarme» o «borrarme» sueltas, y «no más, gracias». Las responde la IA o una persona. Si lo último que se le envió por ese canal fue una promoción, la IA le pregunta con naturalidad si quiere dejar de recibirlas y le dice que basta con escribir BAJA; al equipo le queda una nota interna en el chat (una cada 12 horas). Por SMS, donde no hay chat, sale un solo mensaje que dice cómo darse de baja.
   - **Una palabra suelta en otra frase no cuenta:** «talla baja», «baja velocidad», «cancelar mi cita».
+  - **Si el chat lo atiende otro asistente conectado al número (0.87.0),** «BAJA» se cumple igual: la persona le habla al número del negocio. No sale la confirmación, porque Meta no deja escribir en un chat que tiene otra herramienta.
   - **La lectura con IA** sigue registrando la baja cuando la persona la pide con claridad en sus propias palabras (confianza de 0,8 o más), nunca con una dudosa suelta. **[validar con el abogado]**
 - **La persona detiene el marketing desde WhatsApp** (código 131050, o «Detener» en el webhook `user_preferences`): se revoca el consentimiento de marketing de WhatsApp de ese contacto, como una baja, con la evidencia de Meta. Los mensajes transaccionales siguen. Si después toca «Reanudar», el permiso vuelve solo si lo había quitado ese «Detener»; una baja escrita («BAJA») o una revocación de otro origen no se deshacen así, y «Reanudar» nunca crea un permiso que no existía.
 - **Marketing Messages API:** se usa para el marketing por su entrega optimizada y sus métricas. La Cloud API queda para servicio, utilidad y conversaciones.
@@ -264,6 +265,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
   - Derechos ARCO (§9).
 - **REPEP (PROFECO):** se importa la lista para excluir números de la publicidad **[validar el alcance y el mecanismo de consulta]**.
 - **Ventana horaria:** no tenemos identificada una ley equivalente a la colombiana para mensajes comerciales. Por defecto: lunes a sábado de 9:00 a 20:00 en la hora local del contacto, configurable **[validar]**. Festivos oficiales de México en el calendario.
+- **Cobros automáticos** ([Ley Federal de Protección al Consumidor](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPC.pdf), art. 76 bis, fracciones VIII y IX, desde el 12 de diciembre de 2025): decir con claridad que el cobro es automático, cada cuánto, de cuánto y cuándo; pedir el consentimiento expreso; avisar **al menos cinco días naturales antes** de una renovación automática, y dejar cancelar de inmediato y sin penalización. En el software: la plataforma avisa siete días antes de cobrar un plan (0.87.0, modulos.md M21) y se cancela en «Plan y facturación». Las suscripciones que vende una tienda con WooCommerce Subscriptions son responsabilidad de la tienda **[validar con abogado el alcance]**.
 
 ---
 
@@ -333,6 +335,8 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Filas para corregir de una importación (0.78.0, cifradas) | 7 días |
 | Enlaces personales para agendar (0.79.0: solo su huella) | 90 días después de vencer |
 | Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
+| Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
+| Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |

@@ -7,9 +7,11 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Knowledge\Models\KnowledgeSource;
+use App\Domain\Knowledge\Support\KnowledgeHits;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use Throwable;
@@ -271,7 +273,9 @@ final class KnowledgeInventory
     /** @return array{ref: string, type: string, label: string, question: string|null, text: string, version: string, editable: bool} */
     private static function doc(int $chunkId, KnowledgeSource $source, ?string $heading, string $text): array
     {
-        $label = trim((string) $source->title).($heading !== null && trim($heading) !== '' ? ' › '.trim($heading) : '');
+        // Lo que una página o un archivo traiga para darle órdenes a la IA no va (0.87.0).
+        ['heading' => $heading, 'text' => $text] = KnowledgeHits::chunk((string) $heading, $text) ?? ['heading' => '', 'text' => ''];
+        $label = trim(UntrustedText::safe((string) $source->title)).($heading !== '' ? ' › '.$heading : '');
 
         return self::item('chk_'.$chunkId, 'doc', $label, null, mb_substr($text, 0, self::DOC_CHARS), false, $text);
     }

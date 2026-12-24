@@ -1,4 +1,4 @@
-import { Bot, ClipboardList, Clock, CreditCard, FileText, Lock, MessageSquareText, MoreHorizontal, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X } from 'lucide-react';
+import { Bot, ClipboardList, Clock, CreditCard, FileText, FolderOpen, Lock, MessageSquareText, MoreHorizontal, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X } from 'lucide-react';
 import { type ClipboardEvent, type DragEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -39,6 +39,7 @@ import {
     settleAttempt,
 } from './lib';
 import { LaterDialog } from './Later';
+import { useLibrary, WithFiles } from './LibraryFiles';
 import { canScheduleDraft, type LaterWhen, type NotYet, notYetOf, refusalOf, templateScheduleBody, useLaterActions } from './later';
 import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
@@ -53,6 +54,7 @@ import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 import { dropUnsent, joinText, keepUnsent, putInComposer, restOf, tellUnsentElsewhere, unsentReason } from './unsent';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
 import { useVoiceRecorder, VoiceButton, VoiceRecordingBar } from './VoiceRecorder';
+import { WouldAsk } from './WouldAsk';
 
 type Dialog = 'template' | 'product' | 'coupon' | null;
 
@@ -96,6 +98,9 @@ const ACTIONS = 'igr:shrink-0 igr:gap-1 igr:px-2 igr:text-caption igr:pointer-co
  *
  * 0.85.0: un texto que no cabe en un mensaje del canal sale en varios, y se dice antes de enviarlo (`SendsIn`, `sendPlan`); si
  * pasa de los que salen seguidos, no se envía y dice cuánto recortar.
+ *
+ * 0.87.0: «@» saca un archivo de la biblioteca (`useLibrary`), y una sugerencia de la IA lleva los suyos: «Enviar» los manda
+ * después del texto y «Editar» los deja adjuntos.
  */
 export function Composer({
     c,
@@ -213,6 +218,20 @@ export function Composer({
             setAction(next);
         },
         onReply: quick.pick,
+    });
+    // «@» (0.87.0): un archivo de la biblioteca queda adjunto; donde solo se puede escribir, su nombre y el enlace.
+    const library = useLibrary(c, {
+        id: `inbox-library-${c.id}`,
+        text,
+        enabled: !note && canType,
+        canAttach,
+        files,
+        getText: () => latestText.current,
+        setText: (value) => {
+            latestText.current = value;
+            setText(value);
+        },
+        focus: () => window.requestAnimationFrame(() => textRef.current?.focus()),
     });
     const attach = (chosen: File[]) => {
         void files.add(chosen).then((ready) => (ready ? textRef.current?.focus() : undefined));
@@ -372,9 +391,33 @@ export function Composer({
     };
     const suggest = () =>
         actions.suggest.mutate(undefined, {
-            onSuccess: (r) => (r.suggestion ? placeSuggestion(r.suggestion) : toast.info(t('inbox.composer.noSuggestion'))),
+            onSuccess: (r) => {
+                if (r.suggestion) placeSuggestion(r.suggestion);
+                else toast.info(t('inbox.composer.noSuggestion'));
+                r.files?.forEach((file) => void library.add(file));
+                // Lo que no sabe (0.87.0): la sugerencia dice que lo confirma y aquí se ve qué falta.
+                if (r.asks && r.asks.length > 0) toast.info(t('inbox.question.wouldAsk', { questions: r.asks.join(' ') }));
+            },
             onError: (e) => toast.error(errorMessage(e, t)),
         });
+    /** La sugerencia sale como cualquier texto y, detrás, sus archivos (0.87.0). El que no salga queda en la caja para reintentarlo. */
+    const sendSuggestion = async (s: AiSuggestion) => {
+        const said = await send({ type: 'text', text: s.text });
+        for (const file of s.files ?? []) {
+            if (said !== 'sent') {
+                await library.add(file);
+                continue;
+            }
+            const ready = await library.prepare(file.id).catch((e: unknown) => {
+                toast.error(errorMessage(e, t));
+                return null;
+            });
+            if (ready === null) continue;
+            const { upload } = ready;
+            const outcome = await send(upload ? { type: 'media', upload_id: upload.id } : { type: 'text', text: ready.text });
+            if (outcome === 'failed' && upload) await files.addLibrary({ ...upload, id: file.id }, () => Promise.resolve(ready));
+        }
+    };
     // R, N y ⌘J (también desde ⌘K y los avisos del celular), 0.19.0.
     const focusEditor = () => window.requestAnimationFrame(() => textRef.current?.focus());
     useComposerPremium(c, {
@@ -388,6 +431,10 @@ export function Composer({
         },
         suggest: () => {
             if (open && !actions.suggest.isPending) suggest();
+        },
+        // Una respuesta que ya está lista y no se pudo dar en 24 horas (0.87.0).
+        template: () => {
+            if (c.channel === 'whatsapp' && block !== 'paused' && block !== 'off') pickTemplate(null);
         },
     });
     const review = useComposerReview(c, { setText, focus: focusEditor });
@@ -546,7 +593,7 @@ export function Composer({
     }
 
     const canSend =
-        canType && !busy && !recording && !files.uploading && !quick.loading && left >= 0 && !tooLong && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
+        canType && !busy && !recording && !files.uploading && !quick.loading && !library.loading && left >= 0 && !tooLong && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
     const voiceBlock = voiceBlocked({ note, open, mediaTypes, busy: busy || files.files.length > 0, browser: voiceBrowser });
     const firstFile = files.files[0];
     // «Enviar más tarde» programa un mensaje: con un archivo ya subido o solo el texto.
@@ -558,6 +605,17 @@ export function Composer({
             ? [
                   { key: 'product', icon: Package, label: t('inbox.composer.product'), disabled: !canType, run: () => setDialog('product') },
                   { key: 'coupon', icon: TicketPercent, label: t('inbox.composer.coupon'), disabled: !canType, run: () => setDialog('coupon') },
+              ]
+            : []),
+        ...(library.offered
+            ? [
+                  {
+                      key: 'library',
+                      icon: FolderOpen,
+                      label: t('inbox.composer.library.more'),
+                      disabled: false,
+                      run: () => setText((now) => (now === '' || /\s$/.test(now) ? `${now}@` : `${now} @`)),
+                  },
               ]
             : []),
     ];
@@ -582,7 +640,9 @@ export function Composer({
                     </p>
                     {/* Una larga se desliza adentro: en el celular dejaba los botones y la caja fuera de la pantalla. */}
                     <p className="igr:max-h-40 igr:overflow-y-auto igr:text-support igr:break-words igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
+                    <WithFiles files={suggestion.files} className="igr:mt-2" />
                     <SuggestionSources sources={suggestion.sources} />
+                    <WouldAsk asks={suggestion.asks} />
                     <SendsIn plan={suggestionPlan} className="igr:mt-1.5 igr:block" />
                     <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                         {suggestion.flagged ? null : (
@@ -593,7 +653,7 @@ export function Composer({
                                 onClick={() => {
                                     // Sale como cualquier texto: si no llega, se queda en el chat para reintentarlo.
                                     doneWith(suggestion);
-                                    void send({ type: 'text', text: suggestion.text });
+                                    void sendSuggestion(suggestion);
                                 }}
                             >
                                 <Send aria-hidden />
@@ -606,6 +666,7 @@ export function Composer({
                             className="igr:pointer-coarse:h-10"
                             onClick={() => {
                                 placeSuggestion(suggestion.text);
+                                suggestion.files?.forEach((file) => void library.add(file));
                                 doneWith(suggestion);
                             }}
                         >
@@ -644,6 +705,7 @@ export function Composer({
                     </div>
                 ) : null}
                 {slash.list}
+                {library.list}
                 {/* En cuántos mensajes sale va al final de las pestañas (0.85.0): aparece sin mover la caja ni las herramientas. En un
                     celular angosto va en dos renglones, para no tapar «Nota interna». */}
                 <div className="igr:flex igr:items-center">
@@ -673,6 +735,7 @@ export function Composer({
                     aria-describedby={instruction ? `inbox-composer-left-${c.id}` : plan?.split ? planId : undefined}
                     aria-invalid={tooLong || undefined}
                     {...slash.field}
+                    {...library.field}
                     placeholder={
                         instruction
                             ? t('inbox.instructions.placeholder')
@@ -681,7 +744,7 @@ export function Composer({
                               : canType
                                 ? firstFile
                                     ? t(files.files.every((f) => f.kind === 'audio') ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
-                                    : t(phone ? 'inbox.composer.placeholderShort' : 'inbox.composer.placeholder')
+                                    : t(phone ? 'inbox.composer.placeholderShort' : library.offered ? 'inbox.composer.library.placeholder' : 'inbox.composer.placeholder')
                                 : t(block && block !== 'problem' ? 'inbox.account.placeholder' : 'inbox.composer.placeholderNone')
                     }
                     value={text}
@@ -691,7 +754,7 @@ export function Composer({
                         if (!note) signalTyping(c.id);
                     }}
                     onKeyDown={(e) => {
-                        if (slash.onKey(e.key)) {
+                        if (slash.onKey(e.key) || library.onKey(e.key)) {
                             e.preventDefault();
                         } else if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends)) {
                             e.preventDefault();
@@ -738,7 +801,7 @@ export function Composer({
                                     className={TOOL}
                                     disabled={!canAttach || busy}
                                     onClick={() => fileRef.current?.click()}
-                                    title={mediaTypes.length === 0 ? t('inbox.composer.noFiles') : t('inbox.composer.attachHelp')}
+                                    title={mediaTypes.length === 0 ? t('inbox.composer.noFiles') : [t('inbox.composer.attachHelp'), ...(library.offered ? [t('inbox.composer.library.hint')] : [])].join(' ')}
                                 >
                                     <Paperclip aria-hidden />
                                     <span className="igr:sr-only">{t('inbox.composer.attach')}</span>
@@ -789,7 +852,16 @@ export function Composer({
                                                 <span className="igr:sr-only">{t('inbox.composer.more')}</span>
                                             </Button>
                                         </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="start" collisionPadding={8}>
+                                        <DropdownMenuContent
+                                            align="start"
+                                            collisionPadding={8}
+                                            onCloseAutoFocus={(e) => {
+                                                // «Un archivo de la biblioteca» abre la lista de «@»: se sigue en la caja.
+                                                if (library.list === null) return;
+                                                e.preventDefault();
+                                                focusEditor();
+                                            }}
+                                        >
                                             {extras.map(({ key, icon: Icon, label, disabled, run }) => (
                                                 <DropdownMenuItem key={key} disabled={disabled} onSelect={run}>
                                                     <Icon aria-hidden />

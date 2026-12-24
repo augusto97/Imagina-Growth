@@ -7,6 +7,7 @@ import {
     GraduationCap,
     MessageCircleQuestion,
     Moon,
+    Plug,
     ScrollText,
     Search,
     type LucideIcon,
@@ -206,7 +207,8 @@ export function RecapCard({ night, away, currency, withWaiting = true }: { night
     );
 }
 
-const NEED_ICON: Record<'questions' | 'proposals' | 'lessons' | 'gaps', LucideIcon> = {
+const NEED_ICON: Record<'actions' | 'questions' | 'proposals' | 'lessons' | 'gaps', LucideIcon> = {
+    actions: Plug,
     questions: MessageCircleQuestion,
     proposals: ScrollText,
     lessons: GraduationCap,
@@ -245,7 +247,7 @@ export function AgentNeedsCard({ needs, base }: { needs: AgentNeeds; base: strin
             </ul>
             <div className="igr:border-t igr:p-3 igr:sm:px-5">
                 <Button asChild size="sm" variant="soft" className="igr:w-full">
-                    <Link to={`${base}/bandeja/agente?seccion=revisar`}>
+                    <Link to={`${base}/${rows.every((r) => r.key === 'actions') ? 'bandeja/agente?seccion=atiende&parte=acciones' : 'bandeja/agente?seccion=revisar'}`}>
                         <BookOpenCheck aria-hidden />
                         {t('home.needs.cta')}
                     </Link>

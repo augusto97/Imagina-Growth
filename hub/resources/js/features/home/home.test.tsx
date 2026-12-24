@@ -189,8 +189,11 @@ function server(data: Home, down: () => boolean = () => false, connectionAlerts:
                     period: 'today',
                     from: '2026-12-06T05:00:00Z',
                     currency: 'COP',
-                    total: 1,
-                    rows: [{ id: 'cnv_9', name: 'Pedro Lara', channel: 'whatsapp', status: 'open', handoff: false, at: '2026-12-06T14:00:00Z', waiting_since: null }],
+                    total: 2,
+                    rows: [
+                        { id: 'cnv_8', name: 'Rosa Díaz', channel: 'whatsapp', status: 'open', handoff: false, asks: true, at: '2026-12-06T14:00:00Z', waiting_since: null },
+                        { id: 'cnv_9', name: 'Pedro Lara', channel: 'whatsapp', status: 'open', handoff: false, at: '2026-12-06T14:00:00Z', waiting_since: null },
+                    ],
                 }),
             );
         }
@@ -237,6 +240,11 @@ describe('lógica del Inicio de conversaciones', () => {
             { key: 'lessons', count: 1, to: 'bandeja/agente?seccion=revisar&parte=reglas' },
         ]);
         expect(agentNeedRows({ questions: 0, proposals: 0, lessons: 0, gaps: 0, total: 0 })).toEqual([]);
+        // Una acción con fallas (0.87.0) va primero y lleva a las acciones, no a «Por revisar».
+        expect(agentNeedRows({ actions: 1, questions: 2, proposals: 0, lessons: 0, gaps: 0, total: 3 })).toEqual([
+            { key: 'actions', count: 1, to: 'bandeja/agente?seccion=atiende&parte=acciones' },
+            { key: 'questions', count: 2, to: 'bandeja/agente?seccion=revisar&parte=preguntas' },
+        ]);
 
         expect(firstWeekOpen({ steps: [], completed: 3, total: 3 })).toBe(false);
         expect(firstWeekOpen({ steps: [], completed: 1, total: 3 })).toBe(true);
@@ -434,6 +442,28 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.getByRole('link', { name: '2 preguntas para ti' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=revisar&parte=preguntas');
     });
 
+    it('si lo que espera es una pregunta de la IA, lo dice y «Responder» deja el cursor en la respuesta (0.87.0)', async () => {
+        const base = conversations();
+        const [laura, ...others] = base.waiting.top.map((c) => ({ ...c, handoff: false }));
+        server(home({ conversations: { ...base, waiting: { ...base.waiting, questions: 1, top: laura ? [{ ...laura, asks: true }, ...others] : [] } } }));
+        const some = render(wrap(<HomePage />));
+        expect(await screen.findByText('· en 1 la IA te pregunta algo')).toBeInTheDocument();
+        expect(screen.getByText('La IA te pregunta')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Responder: Laura Pérez' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1?accion=contestar');
+        expect(screen.getByRole('link', { name: 'Atender: Carlos Ruiz' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_2');
+        // En el celular, el botón de la franja abre el mismo chat igual.
+        const strip = screen.getByRole('link', { name: 'Responderle a la IA en el chat de Laura Pérez' });
+        expect(strip).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1?accion=contestar');
+        expect(strip).toHaveTextContent('Responder');
+        some.unmount();
+
+        // Si todos son preguntas, se dice una vez.
+        server(home({ conversations: { ...base, waiting: { ...base.waiting, count: 1, questions: 1, top: laura ? [{ ...laura, asks: true }] : [] } } }));
+        render(wrap(<HomePage />));
+        expect(await screen.findByText('· la IA te pregunta algo')).toBeInTheDocument();
+        expect(screen.queryByText('La IA te pregunta')).toBeNull();
+    });
+
     it('quien no ve los contactos sabe cuántos esperan y desde cuándo, sin nombres (0.84.0)', async () => {
         const base = conversations();
         server(home({ conversations: { ...base, waiting: { ...base.waiting, top: [] } } }));
@@ -497,6 +527,8 @@ describe('el Inicio (enfoque v3 §4)', () => {
         const sheet = await screen.findByRole('dialog', { name: 'Chats que atendió la IA' });
         expect(calls.some((c) => c.url.includes('/home/detail?metric=attended&period=today'))).toBe(true);
         expect(await within(sheet).findByRole('link', { name: /Pedro Lara/ })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_9');
+        // Donde la IA pregunta algo lo dice, y el cursor queda en la respuesta (0.87.0).
+        expect(within(sheet).getByRole('link', { name: /Rosa Díaz.*La IA te pregunta/ })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_8?accion=contestar');
     });
 
     it('«Ventas» de «Tu negocio» se abre y dice de qué está hecha: pedidos y cobros (0.76.0)', async () => {

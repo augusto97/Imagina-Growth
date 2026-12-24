@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Mail;
 
+use App\Domain\Platform\Branding\PlatformBrandStore;
 use App\Domain\Platform\Support\PlatformPanel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -19,7 +20,7 @@ final class PlatformAlertMail extends Mailable
 
     public function envelope(): Envelope
     {
-        $app = (string) config('app.name');
+        $app = PlatformBrandStore::name();
 
         return new Envelope(subject: $this->solved ? __('Resuelto en :app: :title', ['app' => $app, 'title' => $this->solvedTitle()]) : __('Revisa :app: :title', ['app' => $app, 'title' => $this->title]));
     }

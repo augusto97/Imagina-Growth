@@ -1,4 +1,4 @@
-import { ArrowRight, Hand } from 'lucide-react';
+import { ArrowRight, Hand, MessageCircleQuestion } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
-import { useHomeDetail } from './api';
+import { chatLink, useHomeDetail } from './api';
 import type { DetailChatRow, DetailMetric, DetailPeriod, DetailRange, DetailSalePart, DetailSaleRow, HomeCan } from './types';
 
 /*
@@ -26,7 +26,12 @@ function ChatRow({ row, base, canOpen }: { row: DetailChatRow; base: string; can
             <span className="igr:min-w-0 igr:flex-1">
                 <span className="igr:flex igr:items-center igr:gap-2">
                     <span className="igr:truncate igr:text-support igr:font-medium igr:text-foreground">{row.name}</span>
-                    {row.handoff ? (
+                    {row.asks ? (
+                        <Badge variant="warning" className="igr:shrink-0">
+                            <MessageCircleQuestion className="igr:size-3" aria-hidden />
+                            {t('home.conv.asks')}
+                        </Badge>
+                    ) : row.handoff ? (
                         <Badge variant="warning" className="igr:shrink-0">
                             <Hand className="igr:size-3" aria-hidden />
                             {t('home.conv.handoff')}
@@ -45,7 +50,7 @@ function ChatRow({ row, base, canOpen }: { row: DetailChatRow; base: string; can
         <li>
             {canOpen ? (
                 <Link
-                    to={`${base}/bandeja/${row.id}`}
+                    to={`${base}/${chatLink(row)}`}
                     className="igr:flex igr:items-center igr:gap-3 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                 >
                     {body}

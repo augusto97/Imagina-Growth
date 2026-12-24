@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 @if ($status === 'trial')
 # {{ __('Tu prueba termina el :date', ['date' => $date]) }}
 

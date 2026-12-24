@@ -401,6 +401,17 @@ describe('Pruébalo desde tu celular (0.20.0)', () => {
         vi.useRealTimers();
     });
 
+    it('si en Meta contesta otro asistente, no dice que tu agente está escribiendo: explica qué pasa y cómo recuperarlo (0.87.0)', async () => {
+        liveServer([{ since, chat: { id: 'cnv_1', name: 'Ana', messages: [inbound, { id: 'msg_2', direction: 'out', author: 'other', type: 'text', text: 'Hola, soy un asistente', at: since }, { ...inbound, id: 'msg_3' }], waiting_reply: true, other_assistant: true } }]);
+        const state = onboarding({}, { whatsapp_link: LINK, whatsapp_qr: QR, agent: { enabled: true, mode: 'auto', when: 'always' } });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+        expect(await screen.findByText('Otro asistente está contestando en este número')).toBeTruthy();
+        expect(screen.getByText('Otro asistente')).toBeTruthy();
+        expect(screen.queryByText('Tu agente está escribiendo…')).toBeNull();
+        expect(screen.queryByText(/Tu agente todavía no está atendiendo/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Cómo recuperarlo' })).toBeTruthy();
+    });
+
     it('muestra el QR y el chat de prueba llega en vivo hasta la respuesta del agente', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const calls = liveServer([
