@@ -14,6 +14,8 @@ use App\Domain\Flows\Support\RunSubject;
 use App\Domain\Flows\Watches\WatchedRun;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
+use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -29,13 +31,43 @@ use Throwable;
  * 4. Sorteo del grupo de control (`holdout_pct`).
  * 5. `trigger_key` única por flujo: el mismo evento nunca crea dos runs.
  *
- * Emite flow.entered (salvo en las pruebas). Devuelve null si no entra.
+ * Emite flow.entered (salvo en las pruebas). Devuelve null si no entra. Quien mete a muchos de una vez los mete con `together`.
  */
 final class EnterFlow
 {
     private const LOCK_SECONDS = 10;
 
+    /** @var list<array{event: string, properties: array<string, mixed>, contact_id: string|null, at?: CarbonInterface|null}>|null los `flow.entered` que salen juntos */
+    private ?array $held = null;
+
     public function __construct(private readonly HubEvents $events) {}
+
+    /**
+     * Varias entradas seguidas (0.93.0): sus `flow.entered` salen juntos al final, en una sola escritura. Cada escritura suelta espera a la base
+     * de los eventos casi una décima de segundo, y con cien personas eran diez.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $entries
+     * @return T
+     */
+    public function together(Workspace $workspace, Closure $entries): mixed
+    {
+        $this->held = [];
+        try {
+            return $entries();
+        } finally {
+            $items = $this->held ?? [];
+            $this->held = null;
+            if ($items !== []) {
+                try {
+                    $this->events->emitMany($workspace, $items);
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
+        }
+    }
 
     /** @param array<string, mixed> $context */
     public function handle(Flow $flow, string $contactId, string $triggerKey, array $context, bool $test = false, ?FlowVersion $version = null): ?FlowRun
@@ -92,18 +124,24 @@ final class EnterFlow
 
         if (! $test) {
             FlowHealth::entered($flow, $triggerKey);
+            $properties = array_filter([
+                'flow_id' => $flow->publicId(),
+                'flow_name' => mb_substr($flow->name, 0, 200),
+                'version' => $version->version,
+                'run_id' => $run->publicId(),
+                'is_holdout' => $holdout,
+                'trigger' => isset($context['trigger']) ? mb_substr((string) $context['trigger'], 0, 64) : null,
+                'template_key' => $flow->template_key,
+            ], fn ($v) => $v !== null);
+            if ($this->held !== null) {
+                $this->held[] = ['event' => 'flow.entered', 'properties' => $properties, 'contact_id' => $contactId, 'at' => now()];
+
+                return $run;
+            }
             $workspace = Workspace::query()->find($flow->workspace_id);
             if ($workspace !== null) {
                 try {
-                    $this->events->emit($workspace, 'flow.entered', array_filter([
-                        'flow_id' => $flow->publicId(),
-                        'flow_name' => mb_substr($flow->name, 0, 200),
-                        'version' => $version->version,
-                        'run_id' => $run->publicId(),
-                        'is_holdout' => $holdout,
-                        'trigger' => isset($context['trigger']) ? mb_substr((string) $context['trigger'], 0, 64) : null,
-                        'template_key' => $flow->template_key,
-                    ], fn ($v) => $v !== null), $contactId);
+                    $this->events->emit($workspace, 'flow.entered', $properties, $contactId);
                 } catch (Throwable $e) {
                     report($e);
                 }
