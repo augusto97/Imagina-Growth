@@ -137,8 +137,9 @@ final class TeamStatus
             'version' => self::version($row),
             // Solo si se lo puso otra persona: «Lo cambió Marta».
             'by' => $row !== null && $by !== null && $by !== $row->user_id ? (string) User::query()->whereKey($by)->value('name') : null,
-            // La hora del servidor: un celular con el reloj corrido no pregunta antes de tiempo.
-            'now' => CarbonImmutable::now()->toIso8601String(),
+            // La hora del servidor, con milésimas: un celular con el reloj corrido no pregunta antes de tiempo, y de dos respuestas que
+            // llegan cruzadas el panel se queda con la más nueva.
+            'now' => CarbonImmutable::now()->toIso8601ZuluString('millisecond'),
         ];
     }
 

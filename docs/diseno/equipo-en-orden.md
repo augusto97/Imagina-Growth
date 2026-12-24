@@ -110,13 +110,15 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 ## 6. Estados con motivo y hora de regreso
 
 - El interruptor «Disponible» pasa a un menú: **Disponible · En pausa · Almuerzo · En reunión · No disponible**. Los tres del medio piden hasta cuándo: 15 o 30 minutos, 1 hora o una hora
-  propia; con un toque basta (el almuerzo propone una hora).
+  propia; con un toque basta (el almuerzo propone una hora). En México el almuerzo es la «Comida». Si atiende una sola persona, sigue el interruptor de siempre.
 - **Fuera de «Disponible»** no le llegan chats nuevos ni le suenan llamadas. Los suyos siguen a su nombre. El equipo ve por qué y hasta cuándo al asignarle uno: «Laura · Almuerzo, vuelve a las 2:00».
   Nada automático le pasa uno, tampoco una regla, una automatización o la calificación de leads que la nombran: decide la regla que sigue o el reparto, porque el cliente espera ahora (el lead sí queda a
   su nombre). Una persona del equipo sí puede asignárselo.
-- **A la hora de volver** la app pregunta: «¿Ya volviste?» (Sí, disponible · 15 minutos más), y le llega al celular. No se pone disponible sola: llegarían chats a quien sigue en la reunión.
+- **A la hora de volver** la app pregunta: «¿Ya volviste?» (Sí, disponible · 15 minutos más), en una franja arriba de cualquier pantalla que no tapa nada, y le llega al celular con los mismos dos
+  botones. No se pone disponible sola: llegarían chats a quien sigue en la reunión. La hora se mide con el reloj del hub: un celular con la hora corrida no pregunta antes de tiempo.
 - **Vale para todos sus aparatos.** El estado se guarda en el hub: una pausa en el computador también apaga el celular que quedó abierto. El latido de un aparato nunca lo cambia, y un botón viejo no pisa
-  un cambio más nuevo (cada estado tiene su versión). Quien administra puede cambiar el de otra persona; se le avisa, y si ella lo cambió primero gana ella.
+  un cambio más nuevo (cada estado tiene su versión). Quien administra puede cambiar el de otra persona; se le avisa, y si ella lo cambió primero gana ella. Sin conexión el cambio no se queda
+  esperando para salir solo más tarde: se dice que no se pudo y se vuelve a ver lo que tiene el hub.
 - **Ausente si deja de responder** (apagado de fábrica, junto al tiempo máximo de respuesta): si 3 chats seguidos de una persona pasan el tiempo máximo sin que escriba en ninguno, queda «Ausente» y
   deja de recibir. Se le avisa a ella y a quienes administran. Vuelve con un toque. Además tiene que llevar ese mismo tiempo sin hacer nada en la bandeja: quien atiende bien a un cliente mientras se le
   acumulan otros tres está trabajando. No cuentan los chats que le pasaron ya tarde ni el tiempo antes de volver a «Disponible».

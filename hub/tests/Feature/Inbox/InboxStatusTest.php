@@ -138,8 +138,8 @@ it('vale para todos sus aparatos: la pausa del computador apaga el celular que q
 it('sin haber elegido nunca un estado manda el latido, como siempre', function () {
     crewOpen($this, $this->laura);
     $people = app(InboxPresence::class)->people($this->ws->id, [$this->laura->id, $this->mateo->id]);
-    expect($people[$this->laura->id])->toBe(['status' => 'available', 'back_at' => null, 'online' => true])
-        ->and($people[$this->mateo->id])->toBe(['status' => 'off', 'back_at' => null, 'online' => false])
+    expect($people[$this->laura->id])->toMatchArray(['status' => 'available', 'back_at' => null, 'online' => true])
+        ->and($people[$this->mateo->id])->toMatchArray(['status' => 'off', 'back_at' => null, 'online' => false])
         ->and($this->actingAs($this->laura)->getJson("{$this->api}/status")->json('data'))->toMatchArray(['status' => null, 'version' => 'none', 'agent' => true, 'team' => true]);
 });
 
@@ -233,7 +233,7 @@ it('ponerla disponible desde afuera no la deja recibiendo si no tiene la app abi
     $this->actingAs($this->laura)->putJson("{$this->api}/status", ['status' => 'pause'])->assertOk();
     $this->actingAs($this->owner)->putJson("{$this->api}/people/{$this->laura->publicId()}/status", ['status' => 'available'])->assertOk();
     $people = app(InboxPresence::class)->people($this->ws->id, [$this->laura->id]);
-    expect($people[$this->laura->id])->toBe(['status' => 'available', 'back_at' => null, 'online' => false]);
+    expect($people[$this->laura->id])->toMatchArray(['status' => 'available', 'back_at' => null, 'online' => false]);
 });
 
 /*

@@ -394,6 +394,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             if (e.data.via === 'rule' || e.data.via === 'sticky' || e.data.via === 'turns' || e.data.via === 'least_busy' || e.data.via === 'late') {
                 return { key: `inbox.timeline.assignedVia.${e.data.via}`, values: { name: e.data.user } };
             }
+            // «Ahora» (0.88.0): alguien repartió los chats de otra persona o los que nadie tenía.
+            if (e.data.via === 'shared') return { key: 'inboxNow.event.shared', values: { name: e.data.user } };
             return { key: 'inbox.timeline.assigned', values: { name: e.data.user } };
         case 'team':
             if (!e.data.team) return { key: 'inbox.timeline.teamLeft', values: {} };

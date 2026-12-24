@@ -103,6 +103,9 @@ export const inboxKeys = {
     later: (ws: string, id: string) => ['ws', ws, 'inbox', 'later', id] as const,
     questionSets: (ws: string) => ['ws', ws, 'inbox', 'question-sets'] as const,
     blocked: (ws: string) => ['ws', ws, 'inbox', 'blocked'] as const,
+    /** Mi estado (0.88.0, `myStatus.ts`) y la pestaña «Ahora» (`now/api.ts`). */
+    status: (ws: string) => ['ws', ws, 'inbox', 'status'] as const,
+    now: (ws: string) => ['ws', ws, 'inbox', 'now'] as const,
 };
 
 /** Lo que va en «Tomar el chat»: a quién se veía asignado; sin el chat en la caché, nada (el hub no lo compara). */
@@ -817,15 +820,6 @@ export function useInboxAgents(ws: string, poll = true) {
         queryKey: inboxKeys.agents(ws),
         queryFn: ({ signal }) => api.get<{ data: InboxAgent[] }>(`${wsPath(ws)}/inbox/agents`, signal),
         refetchInterval: poll ? 60_000 : false,
-    });
-}
-
-export function usePresence(ws: string) {
-    return useMutation({
-        mutationFn: (available: boolean) =>
-            api.post<{ ok: boolean }>(`${wsPath(ws)}/inbox/presence`, {
-                available,
-            }),
     });
 }
 

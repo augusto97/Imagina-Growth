@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { inboxKeys } from './api';
+import type { PersonStatus } from './teamStatus';
 import type { ConversationDetail, Intent } from './types';
 
 /*
@@ -49,10 +50,9 @@ export interface RoutingAccount {
     channel: RuleChannel;
 }
 
-export interface TeamMember {
+export interface TeamMember extends PersonStatus {
     id: string;
     name: string;
-    online: boolean;
     open: number;
 }
 
@@ -189,7 +189,7 @@ export function routingBody(d: RoutingDraft): RoutingDraft {
 }
 
 /** Lo que dice la historia del chat cuando alguien lo recibe por el reparto (`assigned` con `via`). */
-export type AssignedVia = 'rule' | 'team' | 'sticky' | 'turns' | 'least_busy';
+export type AssignedVia = 'rule' | 'team' | 'sticky' | 'turns' | 'least_busy' | 'late' | 'shared';
 
 /** Las personas disponibles de un equipo y cuántas son. */
 export function teamAvailability(team: InboxTeam): { online: number; total: number } {

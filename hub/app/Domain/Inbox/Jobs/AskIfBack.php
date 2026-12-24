@@ -23,8 +23,8 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * «¿Ya volviste?» (0.88.0, docs/diseno/equipo-en-orden.md §6): `SetInboxStatus` lo deja programado para la hora en que la persona
- * dijo que volvía. Si a esa hora sigue en **el mismo** estado (la misma `version`), la app abierta le pregunta (la tarjeta de
- * `InboxHost`) y le llega al celular, con «Sí, disponible» y «15 minutos más». **Nunca la pone disponible sola**: llegarían chats a
+ * dijo que volvía. Si a esa hora sigue en **el mismo** estado (la misma `version`), la app abierta le pregunta (la franja
+ * `StatusStrip`) y le llega al celular, con «Sí, disponible» y «15 minutos más». **Nunca la pone disponible sola**: llegarían chats a
  * quien sigue en la reunión. Si ya cambió de estado o pidió más tiempo, no hace nada.
  */
 final class AskIfBack implements ShouldQueue, WorkspaceAware
@@ -73,7 +73,7 @@ final class AskIfBack implements ShouldQueue, WorkspaceAware
                 url: '/w/'.$workspace->publicId().'/bandeja',
                 body: (string) __('Estás en «:status». Mientras tanto no te llegan chats nuevos ni llamadas.', ['status' => TeamStatus::label($row->status)]),
                 tag: self::TAG,
-                // Los hace la app al abrirse, con la sesión de la persona (`StatusHost`).
+                // Los hace la app al abrirse, con la sesión de la persona (`StatusStrip`, `?accion=volver` y `?accion=mas`).
                 actions: [['action' => 'back', 'title' => (string) __('Sí, disponible')], ['action' => 'more', 'title' => (string) __('15 minutos más')]],
             ));
         }

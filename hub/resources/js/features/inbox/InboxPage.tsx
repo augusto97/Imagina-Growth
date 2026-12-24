@@ -7,7 +7,6 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { HelpTip } from '@/components/ui/help-tip';
-import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAgentSettings } from '@/features/agent/api';
 import { agentChipState } from '@/features/agent/aiUnavailable';
@@ -20,7 +19,6 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel, useRealtimeBack } from '@/lib/realtime';
 import { applyInboxBatch, createEventBatcher, type ListFilters, useChatGone, useConversations } from './api';
-import { setAvailable, useAvailable } from './available';
 import { CalmCenter } from './Calm';
 import { sendToComposer } from './chatBus';
 import { ChatPane } from './ChatPane';
@@ -29,6 +27,7 @@ import { ContactPanel } from './ContactPanel';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
 import { accountsNoticeKey, dismissNotice, noticeDismissed, panelColumnShown, useInboxLayout } from './inboxLayout';
 import { accountsNeedingAttention } from './lib';
+import { MyStatusControl } from './MyStatus';
 import { NewChatButton, useContactParamChat } from './NewChat';
 import { NobodyAvailable } from './NobodyAvailable';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
@@ -151,7 +150,7 @@ export function InboxPage() {
                 // chat abierto, nada: el chat ocupa la pantalla.
                 <div className={cn('igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:gap-1 igr:border-b igr:bg-card igr:px-3', chatOnly && 'igr:hidden')}>
                     <h1 className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-section igr:font-semibold igr:tracking-tight">{tab === 'conversaciones' ? t('inbox.title') : t(`inbox.tabs.${tab}`)}</h1>
-                    <Availability compact />
+                    <MyStatusControl compact />
                     <NewChatButton accounts={list.data?.accounts} compact />
                     <InboxMoreMenu canManage={canManage} tab={tab} onTab={setTab} />
                 </div>
@@ -167,7 +166,7 @@ export function InboxPage() {
                         ))}
                     </TabsList>
                     <div className="igr:ml-auto igr:flex igr:shrink-0 igr:items-center igr:gap-1">
-                        <Availability />
+                        <MyStatusControl />
                         <AlertsButton />
                         <AgentLink />
                         <span aria-hidden className="igr:mx-1 igr:h-5 igr:w-px igr:bg-border" />
@@ -402,38 +401,6 @@ function AlertsButton() {
             </Tooltip>
             <LazyPrefsDialog open={open} onOpenChange={setOpen} initialTab="alerts" />
         </>
-    );
-}
-
-/**
- * «Disponible»: mientras está encendido, la asignación automática puede darle conversaciones. Se le avisa al hub desde
- * cualquier pantalla de la app (`InboxHost`, 0.78.0).
- */
-function Availability({ compact = false }: { compact?: boolean }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const available = useAvailable(workspace.id);
-    const change = (on: boolean) => setAvailable(workspace.id, on);
-    const label = available ? t('inbox.available') : t('inbox.unavailable');
-    if (compact) {
-        // Celular: el interruptor con su texto (0.84.0: solo, no se sabía qué prendía).
-        return (
-            <label className="igr:flex igr:h-8 igr:cursor-pointer igr:items-center igr:gap-1.5 igr:px-1 igr:pointer-coarse:h-10">
-                <span className={cn('igr:text-caption igr:font-medium igr:whitespace-nowrap igr:max-[349px]:sr-only', available ? 'igr:text-success' : 'igr:text-muted-foreground')} aria-hidden>
-                    {t('inbox.available')}
-                </span>
-                <Switch size="sm" checked={available} onCheckedChange={change} aria-label={t('inbox.available')} />
-            </label>
-        );
-    }
-    // Escritorio: el interruptor con un punto y el estado en pocas letras; qué hace, en el tooltip.
-    return (
-        <Tooltip content={t('inbox.availableHelp')} side="bottom">
-            <label className="igr:flex igr:h-8 igr:cursor-pointer igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:transition-colors igr:hover:bg-accent">
-                <Switch size="sm" checked={available} onCheckedChange={change} aria-label={t('inbox.available')} />
-                <span className={cn('igr:whitespace-nowrap igr:max-lg:sr-only', available && 'igr:text-success')}>{label}</span>
-            </label>
-        </Tooltip>
     );
 }
 

@@ -65,14 +65,14 @@ const c = {
     notes: [],
 } as unknown as ConversationDetail;
 
-function renderHeader(panelOpen = false, over: Partial<ConversationDetail> = {}) {
+function renderHeader(panelOpen = false, over: Partial<ConversationDetail> = {}, ws: Workspace = workspace) {
     const onTogglePanel = vi.fn();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     client.setQueryData(['me'], me);
     const wrap = (node: ReactNode) => (
         <QueryClientProvider client={client}>
             <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace, me }}>
+                <WorkspaceContext.Provider value={{ workspace: ws, me }}>
                     <TooltipProvider>{node}</TooltipProvider>
                 </WorkspaceContext.Provider>
             </MemoryRouter>
@@ -110,6 +110,25 @@ describe('la cabecera del chat', () => {
     it('con el perfil abierto, el botón dice «Ocultar el perfil» y está presionado', () => {
         renderHeader(true);
         expect(screen.getAllByRole('button', { name: 'Ocultar el perfil' })[1]).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('al asignar se ve en qué anda cada quien y cuándo vuelve, y se le puede asignar igual (0.88.0)', async () => {
+        const back = new Date(Date.now() + 40 * 60_000).toISOString();
+        vi.mocked(api.get).mockImplementation((path: string) =>
+            Promise.resolve(
+                path === '/api/me' ? me : path.endsWith('/inbox/agents')
+                    ? { data: [{ id: 'usr_1', name: 'Dueño', status: 'available', back_at: null, online: true, version: 'a' }, { id: 'usr_2', name: 'Laura Gómez', status: 'lunch', back_at: back, online: false, version: 'b' }, { id: 'usr_3', name: 'Mateo Ruiz', status: 'available', back_at: null, online: false, version: 'c' }] }
+                    : { data: [] },
+            ),
+        );
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ ...c, assignee: { id: 'usr_2', name: 'Laura Gómez' } });
+        const user = userEvent.setup();
+        renderHeader(false, {}, { ...workspace, abilities: [...workspace.abilities, 'viewAllContacts'] });
+        await user.click(screen.getByRole('button', { name: /^Asignar a|^Asignado a|Sin asignar/ }));
+        expect(await screen.findByRole('menuitem', { name: /Laura Gómez\s*Almuerzo, vuelve (mañana )?a las? \d/ })).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', { name: /Mateo Ruiz\s*Con la app cerrada/ })).toBeInTheDocument();
+        await user.click(screen.getByRole('menuitem', { name: /Laura Gómez/ }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining('/conversations/cnv_1/assign'), expect.objectContaining({ user_id: 'usr_2' })));
     });
 
     it('tocar el nombre también abre el perfil, como en WhatsApp', async () => {

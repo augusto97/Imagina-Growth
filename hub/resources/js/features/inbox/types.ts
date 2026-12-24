@@ -11,6 +11,7 @@ import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/fea
 import type { CallStats } from './calls/stats';
 import type { OrderActionsOfOrder } from './orderActions';
 import type { ShipmentFacts } from './shipment';
+import type { PersonStatus } from './teamStatus';
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 export type AiMode = 'off' | 'assist' | 'auto';
@@ -997,10 +998,12 @@ export interface InboxTemplate {
     variables: string[];
 }
 
-export interface InboxAgent {
+/** Quien atiende la bandeja, con en qué anda (0.88.0): `online`, si puede recibir un chat ahora. */
+export interface InboxAgent extends PersonStatus {
     id: string;
     name: string;
-    online: boolean;
+    /** La de su estado: la manda quien se lo cambia, para no pisar un cambio que no vio. */
+    version: string;
 }
 
 export interface InboxSettings {
@@ -1101,7 +1104,8 @@ export interface RatingStats {
 
 /** Atención medible (0.47.0, `ServiceLevel` en el hub): tiempo máximo de respuesta, encuesta y cierre por inactividad. */
 export interface ServiceSettings {
-    response: { enabled: boolean; minutes: number; hours_only: boolean; reassign: boolean };
+    /** `away` (0.88.0): «Ausente» a quien deja de responder. */
+    response: { enabled: boolean; minutes: number; hours_only: boolean; reassign: boolean; away: boolean };
     rating: { enabled: boolean };
     idle: { enabled: boolean; remind: boolean; remind_hours: number; close_hours: number; text: string | null };
 }

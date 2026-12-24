@@ -18,6 +18,8 @@ import { StaleLine } from '@/components/StaleLine';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useStatusClock } from '@/features/inbox/statusClock';
+import { statusText } from '@/features/inbox/teamStatus';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -25,7 +27,7 @@ import { formatDate, formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { firstError, InviteDialog, ROLES } from './InviteDialog';
-import { busyInvitation, invitationStatus, seatsFull, seatsLabel, type TeamSummary, teamSummary } from './logic';
+import { busyInvitation, invitationStatus, seatsFull, seatsLabel, steppedOut, type TeamSummary, teamSummary } from './logic';
 
 /** El enlace nuevo de «Copiar enlace» (el anterior ya no sirve). */
 function LinkDialog({ issued, onClose }: { issued: IssuedInvitation | null; onClose: () => void }) {
@@ -207,6 +209,7 @@ function TeamLine({ summary }: { summary: TeamSummary }) {
 export function TeamPage() {
     const { t } = useTranslation();
     const { workspace, me } = useWorkspace();
+    const clock = useStatusClock();
     const qc = useQueryClient();
     const members = useMembers(workspace.id);
     const canManage = useCan('manageMembers');
@@ -411,7 +414,7 @@ export function TeamPage() {
                                                     )}
                                                 </span>
                                                 <span className={cn('igr:text-caption', m.online ? 'igr:font-medium igr:text-success' : 'igr:text-muted-foreground')}>
-                                                    {m.online ? t('teamPage.online') : formatRelative(m.last_login_at, workspace.locale)}
+                                                    {m.online ? t('teamPage.online') : steppedOut(m) ? statusText({ status: m.status ?? null, back_at: m.back_at ?? null, online: false }, clock) : formatRelative(m.last_login_at, workspace.locale)}
                                                 </span>
                                                 <span className="igr:flex igr:justify-end igr:@max-[44rem]:ml-auto">
                                                     {editable ? (
