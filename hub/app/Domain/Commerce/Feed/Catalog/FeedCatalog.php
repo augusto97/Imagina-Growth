@@ -384,7 +384,7 @@ final class FeedCatalog
         $parent = null;
         foreach (array_slice(array_filter(array_map(trim(...), explode('>', $path)), fn (string $n): bool => $n !== '' && preg_match('/^(home|inicio|all|todos)$/i', $n) !== 1), 0, 6) as $name) {
             $walked .= '>'.mb_strtolower($name);
-            $id = 'c:'.sha1($walked);
+            $id = 'c'.substr(sha1($walked), 0, 31);
             $this->categories[$id] ??= ['name' => mb_substr($name, 0, 200), 'parent' => $parent];
             $ids[] = $parent = $id;
         }

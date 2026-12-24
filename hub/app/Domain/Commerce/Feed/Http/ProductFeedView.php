@@ -36,7 +36,7 @@ final class ProductFeedView
                 'data_at' => $feed->data_at?->toIso8601String(),
                 'changed_at' => $feed->changed_at?->toIso8601String(),
                 'next_at' => $feed->next_at?->toIso8601String(),
-                'stale' => FeedAge::of($feed->data_at) === FeedAge::STALE,
+                'stale' => FeedAge::unsure($feed->data_at),
                 'question' => self::question($feed->question),
                 'history' => array_map(fn (array $entry): array => $entry['kind'] === 'failed' ? ['problem' => FeedProblemText::of((string) ($entry['reason'] ?? ''))['title']] + $entry : $entry, $feed->history ?? []),
             ],

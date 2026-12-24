@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Comments\Support;
 
+use App\Domain\Commerce\Feed\Support\FeedPrices;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Intelligence\Insights\Money;
@@ -64,7 +65,7 @@ final class CommentProducts
                     $q->orWhere('name', 'like', '%'.self::stem($word).'%');
                 }
             })->orderByDesc('purchases_30d')->limit(self::CANDIDATES)
-            ->get(['id', 'type', 'name', 'price', 'regular_price', 'stock_status', 'short_description', 'description', 'specs', 'permalink'])->all();
+            ->get(['id', 'type', 'name', 'price', 'regular_price', 'currency', 'stock_status', 'short_description', 'description', 'specs', 'permalink', 'product_feed_id'])->all();
 
         $names = array_map(fn (Product $p): array => self::words((string) $p->getAttribute('name'), 20), $rows);
         $scores = array_fill_keys(array_keys($rows), 0.0);
@@ -78,8 +79,9 @@ final class CommentProducts
         arsort($scores);
         $best = (float) reset($scores);
         $currency = (string) ($site->currency ?: Workspace::query()->whereKey($workspaceId)->value('currency'));
+        $unsure = FeedPrices::unsure($workspaceId, array_map(fn (Product $p): mixed => $p->getAttribute('product_feed_id'), $rows));
 
-        return array_values(array_map(fn (int $i): array => self::present($rows[$i], $currency),
+        return array_values(array_map(fn (int $i): array => self::present($rows[$i], $currency, isset($unsure[(string) $rows[$i]->getAttribute('product_feed_id')])),
             array_slice(array_keys(array_filter($scores, fn (float $s) => $s > 0 && $s >= self::CLOSE * $best)), 0, $limit)));
     }
 
@@ -106,22 +108,29 @@ final class CommentProducts
      * El precio (con el de antes, si está en oferta), si hay y para qué sirve. Una descripción puede llevar un precio viejo: sus
      * montos no van.
      *
+     * Uno de un archivo (0.95.0) va en su moneda y, si el archivo no dice si hay, lo dice. Con un catálogo de más de tres días (`$unsure`) no va ni el
+     * precio ni si hay: la respuesta es pública y nadie la revisa antes.
+     *
      * @return array{name: string, text: string}
      */
-    private static function present(Product $product, string $currency): array
+    private static function present(Product $product, string $currency, bool $unsure = false): array
     {
         // La ficha llega de la tienda: sus datos sirven y una orden escondida en ellos no llega a la IA (0.87.0).
         $name = UntrustedText::line((string) $product->getAttribute('name'), 250);
         $price = (float) $product->getAttribute('price');
         $regular = (float) $product->getAttribute('regular_price');
+        $file = $product->getAttribute('product_feed_id') !== null;
+        $own = $file ? strtoupper((string) $product->getAttribute('currency')) : '';
+        $money = fn (float $amount): string => $own === '' || $own === strtoupper($currency) ? Money::format($amount, $currency) : Money::format($amount, $own).' '.$own;
         $text = $name;
-        if ($price > 0) {
-            $text .= ': '.($product->getAttribute('type') === 'variable' ? 'desde ' : '').Money::format($price, $currency)
-                .($regular > $price ? ' (antes '.Money::format($regular, $currency).')' : '');
+        if ($price > 0 && ! $unsure) {
+            $text .= ': '.($product->getAttribute('type') === 'variable' ? 'desde ' : '').$money($price).($regular > $price ? ' (antes '.$money($regular).')' : '');
         }
-        $text .= '. '.match ((string) $product->getAttribute('stock_status')) {
-            'outofstock' => 'Agotado',
-            'onbackorder' => 'Por encargo',
+        $text .= '. '.match (true) {
+            $unsure => 'El precio y si hay están por confirmar: el catálogo es de hace días',
+            $product->getAttribute('stock_status') === 'outofstock' => 'Agotado',
+            $product->getAttribute('stock_status') === 'onbackorder' => 'Por encargo',
+            $file && $product->getAttribute('stock_status') === null => 'No sabemos si hay hoy',
             default => 'Disponible',
         }.'.';
         foreach ([$product->getAttribute('short_description') ?: $product->getAttribute('description'), $product->getAttribute('specs')] as $detail) {

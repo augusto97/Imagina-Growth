@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Commerce\Feed\Support;
 
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
@@ -25,9 +26,21 @@ final class FeedAge
     public static function of(?CarbonInterface $at): string
     {
         return match (true) {
-            $at === null || $at->lt(now()->subDays(self::STALE_DAYS)) => self::STALE,
-            $at->lt(now()->subHours(self::FRESH_HOURS)) => self::OLD,
+            self::unsure($at) => self::STALE,
+            $at?->lt(now()->subHours(self::FRESH_HOURS)) === true => self::OLD,
             default => self::FRESH,
         };
+    }
+
+    /** ¿Ni el precio ni si hay se dan como seguros? Pasa de tres días, o la tienda nunca confirmó de cuándo son. */
+    public static function unsure(?CarbonInterface $at): bool
+    {
+        return $at === null || $at->lt(self::unsureBefore());
+    }
+
+    /** Lo mismo, para una consulta. */
+    public static function unsureBefore(): CarbonImmutable
+    {
+        return CarbonImmutable::now('UTC')->subDays(self::STALE_DAYS);
     }
 }

@@ -49,7 +49,7 @@ final class StaleCatalog
     /** ¿Sus precios y sus existencias ya no se dan como seguros? Pasa de tres días, o la tienda nunca confirmó de cuándo son. */
     public static function unsure(AgentRun $run): bool
     {
-        return $run->productFile() !== null && FeedAge::of($run->productFile()->data_at) === FeedAge::STALE;
+        return $run->productFile() !== null && FeedAge::unsure($run->productFile()->data_at);
     }
 
     /**

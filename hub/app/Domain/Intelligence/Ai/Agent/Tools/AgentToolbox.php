@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Tools;
 use App\Domain\Bookings\Chat\BookingAgentTools;
 use App\Domain\Cases\Chat\CaseAgentTools;
 use App\Domain\Commerce\Actions\RequestOrderAction;
+use App\Domain\Commerce\Feed\Support\FeedPrices;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
@@ -469,7 +470,7 @@ final class AgentToolbox
                 foreach ($wanted as $id) {
                     $product = $rows->get($id);
                     if ($product instanceof Product) {
-                        $photo = ($unsure ? ['price' => null, 'regular_price' => null, 'sale_price' => null, 'stock_status' => null] : []) + ProductPhotos::fromCatalog($product);
+                        $photo = ($unsure ? FeedPrices::UNSURE : []) + ProductPhotos::fromCatalog($product);
                         $run->productPhotos[] = $photo;
                         $queued[] = ['product_id' => $id, 'name' => (string) $photo['name'], 'with_photo' => ProductPhotos::image($photo) !== null];
                     }

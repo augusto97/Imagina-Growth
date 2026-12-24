@@ -135,7 +135,8 @@ final class SaveFeedProducts
     }
 
     /**
-     * Las categorías del archivo llevan un código propio (`c:`): las que dejó de usar quedan quitadas.
+     * Las categorías del archivo llevan un código propio, una «c» y su huella (solo letras y números, para que sirva en `catalogo.categoria_<id>` de los
+     * correos): las que dejó de usar quedan quitadas.
      *
      * @param  array<string, array{name: string, parent: string|null}>  $categories
      */

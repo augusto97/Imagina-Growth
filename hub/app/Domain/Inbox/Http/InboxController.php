@@ -32,6 +32,7 @@ use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Inbox\Queries\ProductPicker;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\ChatTaken;
@@ -75,7 +76,6 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -327,12 +327,13 @@ final class InboxController
             'text' => ['required_if:type,text', 'nullable', 'string'],
             'template_id' => ['required_if:type,template', 'nullable', 'string', 'max:40'],
             'variables' => ['nullable', 'array', 'max:20'],
-            'product_id' => ['required_if:type,product', 'nullable', 'string', 'max:20'],
+            // 64 (0.95.0): el producto de un archivo lleva el código que le puso la tienda.
+            'product_id' => ['required_if:type,product', 'nullable', 'string', 'max:64'],
             'note' => ['nullable', 'string', 'max:500'],
             // Productos con foto (0.27.0): de 1 a 3, cada uno con su foto si el canal manda imágenes.
             // Hasta 10 con carrusel (0.52.0); SendInboxMessage aplica el tope del número.
             'product_ids' => ['required_if:type,products', 'nullable', 'array', 'min:1', 'max:10'],
-            'product_ids.*' => ['string', 'max:20'],
+            'product_ids.*' => ['string', 'max:64'],
             'items' => ['required_if:type,cart_link', 'required_if:type,payment_link', 'nullable', 'array', 'max:20'],
             // El envío del enlace de pago (0.80.0): la dirección, la tarifa elegida y el total que se vio con ella.
             'shipping' => ['sometimes', 'nullable', 'array:address,rate_id,total'],
@@ -685,14 +686,8 @@ final class InboxController
     public function products(Request $request): JsonResponse
     {
         Gate::authorize('ws.useInbox');
-        $q = trim((string) $request->query('q', ''));
-        $rows = DB::table('products')->where('workspace_id', $this->current->id())->whereNull('deleted_at')->where('status', 'publish')
-            ->whereIn('type', ['simple', 'variable'])
-            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $q).'%')->orWhere('sku', $q)))
-            ->orderByDesc('purchases_30d')->limit(12)->get(['external_id', 'type', 'name', 'sku', 'price', 'currency', 'stock_status', 'image_url', 'permalink']);
 
-        return response()->json(['data' => $rows->map(fn ($r) => ['id' => (string) $r->external_id, 'name' => (string) $r->name, 'sku' => $r->sku, 'price' => $r->price,
-            'currency' => $r->currency, 'in_stock' => $r->stock_status !== 'outofstock', 'image' => $r->image_url, 'url' => $r->permalink, 'variable' => $r->type === 'variable'])->all()]);
+        return response()->json(ProductPicker::search($this->current->id(), trim((string) $request->query('q', ''))));
     }
 
     /** GET inbox/conversations/{id}/products/{product}/options: las opciones de un producto variable, en vivo (0.24.2). */

@@ -27,8 +27,8 @@ import type {
     InboxChannel,
     InboxMetrics,
     InboxPeek,
-    InboxProduct,
     InboxProductOption,
+    InboxProducts,
     AutoReplySettings,
     BlockedPerson,
     InboxSettings,
@@ -805,7 +805,7 @@ export function useInboxTemplates(ws: string, enabled = true, conversationId?: s
 export function useInboxProducts(ws: string, q: string, enabled: boolean) {
     return useQuery({
         queryKey: inboxKeys.products(ws, q),
-        queryFn: ({ signal }) => api.get<{ data: InboxProduct[] }>(`${wsPath(ws)}/inbox/products?q=${encodeURIComponent(q)}`, signal),
+        queryFn: ({ signal }) => api.get<InboxProducts>(`${wsPath(ws)}/inbox/products?q=${encodeURIComponent(q)}`, signal),
         enabled,
         placeholderData: keepPreviousData,
     });

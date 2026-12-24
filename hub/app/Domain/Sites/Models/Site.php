@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Sites\Models;
 
+use App\Domain\Commerce\Models\ProductFeed;
 use App\Domain\Sites\Support\SiteCapabilities;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -115,11 +117,19 @@ class Site extends Model
      * El que responde por el negocio cuando nadie elige uno (0.84.0): la tienda, aunque la página corporativa se haya conectado antes;
      * sin tienda, el primero conectado. A la página que no vende no se le pide un cupón, el costo del envío ni un enlace de pago.
      *
+     * Después de la que nos manda sus pedidos va la que tiene sus productos en un archivo (0.95.0), aunque esté hecha a la medida o todavía le falte la
+     * línea de código: el agente ya le vende por WhatsApp.
+     *
      * @param  Builder<self>  $query
      */
     public function scopeMainSite(Builder $query): void
     {
-        $query->whereIn('status', [self::STATUS_CONNECTED, self::STATUS_DEGRADED])->storeFirst();
+        $file = fn (QueryBuilder $q) => $q->selectRaw('1')->from('product_feeds')->whereColumn('product_feeds.site_id', 'sites.id')->where('product_feeds.status', ProductFeed::ACTIVE);
+        $query->where(fn (Builder $q) => $q->whereIn('status', [self::STATUS_CONNECTED, self::STATUS_DEGRADED])
+            ->orWhere(fn (Builder $w) => $w->where('status', self::STATUS_PENDING)->whereNull('removed_at')->whereExists($file)))
+            ->orderByRaw('case when install = ? and platform = ? then 0 when exists (select 1 from product_feeds where product_feeds.site_id = sites.id and product_feeds.status = ?) then 1 else 2 end',
+                [SiteCapabilities::PLUGIN, 'woocommerce', ProductFeed::ACTIVE])
+            ->storeFirst();
     }
 
     /**

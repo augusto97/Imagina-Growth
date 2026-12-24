@@ -7,6 +7,8 @@ namespace App\Domain\Inbox\Actions;
 use App\Domain\Commerce\Contracts\CouponIssuer;
 use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
+use App\Domain\Commerce\Feed\Support\FeedLookup;
+use App\Domain\Commerce\Feed\Support\FeedPrices;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Consent\Policy\PolicyRequest;
@@ -634,13 +636,16 @@ final class SendInboxMessage
     private function productText(Conversation $conversation, string $productId, mixed $note): string
     {
         $product = $this->lookup($conversation, $productId);
-        $currency = (string) ($this->siteFor($conversation)->currency ?: 'COP');
+        $currency = (string) ($product['currency'] ?? '') ?: (string) ($this->siteFor($conversation)->currency ?: 'COP');
         $lines = [(string) ($product['name'] ?? '')];
         $price = (string) ($product['sale_price'] ?? '') !== '' ? (string) $product['sale_price'] : (string) ($product['price'] ?? '');
         if ($price !== '') {
             $lines[] = self::money($price, $currency);
         }
-        $lines[] = ($product['stock_status'] ?? 'instock') === 'outofstock' ? __('Agotado por ahora') : __('Disponible');
+        // Si el archivo de la tienda no dice si hay, el mensaje tampoco (0.95.0): ahí llega en null; la tienda en vivo siempre lo dice.
+        $lines[] = match (array_key_exists('stock_status', $product) ? $product['stock_status'] : 'instock') {
+            null => '', 'outofstock' => __('Agotado por ahora'), default => __('Disponible')
+        };
         if (is_string($note) && trim($note) !== '') {
             array_unshift($lines, trim($note));
         }
@@ -660,19 +665,9 @@ final class SendInboxMessage
      */
     public function lookupMany(Conversation $conversation, array $ids): array
     {
-        foreach ($ids as $id) {
-            if (preg_match('/^\d{1,20}$/', $id) !== 1) {
-                throw new InvalidArgumentException(__('Elige un producto.'));
-            }
-        }
-        try {
-            $data = $this->site->handle($this->siteFor($conversation), 'product.lookup', ['ids' => $ids, 'limit' => count($ids)], timeout: 8);
-        } catch (RuntimeException $e) {
-            throw new InvalidArgumentException(__('La tienda no respondió: :msg', ['msg' => $e->getMessage()]), 0, $e);
-        }
         $byId = [];
-        foreach ((array) ($data['products'] ?? []) as $p) {
-            if (is_array($p) && isset($p['id'])) {
+        foreach ($this->inStore($conversation, $ids) as $p) {
+            if (isset($p['id'])) {
                 $byId[(string) $p['id']] = $p;
             }
         }
@@ -692,20 +687,30 @@ final class SendInboxMessage
     /** @return array<string, mixed> el producto, con precio y stock en vivo */
     public function lookup(Conversation $conversation, string $productId): array
     {
-        if (preg_match('/^\d{1,20}$/', $productId) !== 1) {
-            throw new InvalidArgumentException(__('Elige un producto.'));
+        return $this->inStore($conversation, [$productId])[0] ?? throw new InvalidArgumentException(__('Ese producto ya no está publicado en la tienda.'));
+    }
+
+    /**
+     * Lo que la tienda dice hoy de esos productos; sin plugin, lo de su archivo (0.95.0): sin precio ni si hay cuando es de hace días.
+     *
+     * @param  list<string>  $ids
+     * @return list<array<string, mixed>>
+     */
+    private function inStore(Conversation $conversation, array $ids): array
+    {
+        $site = $this->siteFor($conversation);
+        // El de WooCommerce es un número; el de un archivo, el código que le puso la tienda.
+        $valid = FeedLookup::feed($site) !== null ? '/^.{1,64}$/su' : '/^\d{1,20}$/';
+        foreach ($ids as $id) {
+            if (preg_match($valid, $id) !== 1) {
+                throw new InvalidArgumentException(__('Elige un producto.'));
+            }
         }
         try {
-            $data = $this->site->handle($this->siteFor($conversation), 'product.lookup', ['ids' => [$productId], 'limit' => 1], timeout: 8);
+            return FeedPrices::toSend($this->site->handle($site, 'product.lookup', ['ids' => $ids, 'limit' => count($ids)], timeout: 8));
         } catch (RuntimeException $e) {
             throw new InvalidArgumentException(__('La tienda no respondió: :msg', ['msg' => $e->getMessage()]), 0, $e);
         }
-        $product = $data['products'][0] ?? null;
-        if (! is_array($product)) {
-            throw new InvalidArgumentException(__('Ese producto ya no está publicado en la tienda.'));
-        }
-
-        return $product;
     }
 
     /**

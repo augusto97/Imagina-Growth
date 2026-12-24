@@ -566,7 +566,8 @@ export type ChatCard =
           url: string;
           title: string;
           image?: string;
-          price: string;
+          /** Sin precio: el catálogo no lo tiene o es de hace días (0.95.0). */
+          price?: string;
           regular_price?: string;
           currency?: string;
           out_of_stock?: boolean;
@@ -1333,6 +1334,15 @@ export interface InboxProduct {
     url: string | null;
     /** Tiene opciones (talla, color, licencia…): hay que elegir una para el carrito (0.24.2). */
     variable?: boolean;
+    /** `false` si sale del archivo de la tienda (0.95.0): se manda con su enlace y no entra al carrito. */
+    cart?: boolean;
+}
+
+/** `inbox/products`. `cart`: hay una tienda con carrito. `catalog`: de cuándo son los que salen de un archivo (0.95.0). */
+export interface InboxProducts {
+    data: InboxProduct[];
+    cart?: boolean;
+    catalog?: { at: string | null; stale: boolean } | null;
 }
 
 /** Una opción de un producto variable, con precio y stock en vivo de la tienda (0.24.2). */

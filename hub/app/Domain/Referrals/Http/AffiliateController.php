@@ -74,7 +74,7 @@ final class AffiliateController
             'stats' => self::stats($stats),
             // Códigos únicos por clic (0.56.0): cuántos se entregaron y cuántos se usaron, nunca cuáles.
             'unique_stats' => UniqueCodes::counts($this->current->id(), [$model->id])[$model->id] ?? ['issued' => 0, 'used' => 0],
-            'links' => Site::query()->mainSite()->get()
+            'links' => Site::query()->mainSite()->get()->filter(fn (Site $s): bool => $s->isActive())
                 ->map(fn (Site $s) => ['site' => $s->name ?: $s->host, 'url' => ReferralCodes::link($s, $model->link_code)])->values(),
             'conversions' => $conversions->map(fn (AffiliateConversion $c) => AffiliateConversionController::present($c, null, $orders->get($c->order_id)))->values(),
         ]);
