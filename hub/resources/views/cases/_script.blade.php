@@ -85,8 +85,8 @@
                 var wrong = light === null ? T.heic : light.size > maxMb * MB ? T.big : '';
                 if (wrong) { set(job, 'bad', wrong); next(); return; }
                 if (/^image\//.test(light.type) && window.URL && URL.createObjectURL) {
-                    var img = make('img'); img.alt = ''; img.src = URL.createObjectURL(light); img.onload = function () { URL.revokeObjectURL(img.src); };
-                    job.pic.textContent = ''; job.pic.appendChild(img);
+                    var img = make('img'); img.alt = ''; img.src = URL.createObjectURL(light);
+                    img.onload = function () { URL.revokeObjectURL(img.src); job.pic.textContent = ''; job.pic.appendChild(img); };
                 }
                 send(job, light, true);
             });
@@ -213,12 +213,15 @@
             wanted = true; tell('');
             if (pending()) { busy(true, T.waiting); } else { go(); }
         });
-        form.addEventListener('input', save);
-        form.addEventListener('change', function (e) {
-            save();
+        /** Lo que ya se corrigió deja de estar marcado mientras se escribe. */
+        function fixed(e) {
             var el = e.target, id = el.name === 'kind' ? 'kind-error' : el.id + '-error';
-            if (el !== input && byId(id) && byId(id).textContent && String(el.value).replace(/\s/g, '') !== '') { mark(el.type === 'radio' ? null : el, id, ''); tell(''); if (el.id === 'phone') { mark(byId('email'), 'email-error', ''); } }
-        });
+            save();
+            if (el === input || String(el.value).replace(/\s/g, '') === '') { return; }
+            each([[el.type === 'radio' ? null : el, id]].concat(el.id === 'phone' ? [[byId('email'), 'email-error']] : []), function (x) { if (byId(x[1]) && byId(x[1]).textContent) { mark(x[0], x[1], ''); tell(''); } });
+        }
+        form.addEventListener('input', fixed);
+        form.addEventListener('change', fixed);
         window.addEventListener('pageshow', function (e) { if (e.persisted && !pending()) { busy(false); } });
         restore();
     }
