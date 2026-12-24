@@ -47,6 +47,7 @@ imagina-growth/
 │   ├── validacion-clientes.md ← guion de entrevistas y pruebas de uso con clientes reales
 │   ├── revision-modulos-2026-12.md ← revisión de todos los módulos: errores y mejoras priorizadas (lista de trabajo)
 │   ├── competencia-funciones-2026-12.md ← funciones de la competencia que faltan (ManyChat, Omnisend, Kommo, Leadsales…) con el orden propuesto de la 0.45.0 a la 0.57.0
+│   ├── competencia-plataformas-2026-12.md ← segunda comparación, sobre la 0.85.0: centros de contacto, chatbots con conectores, bandejas, CRM, agencias y la región, con el orden propuesto de la 0.87.0 a la 0.96.0 y las decisiones del dueño (propuesta: se construye lo que él elija)
 │   ├── auditoria-2026-12.md ← auditoría de cada módulo e integración sobre la 0.74.1: errores, funciones a medias y permisos sin aprovechar, con el orden de la 0.75.0 a la 0.81.0 (cerrada en la 0.81.0)
 │   ├── auditoria-2026-12b.md ← segunda auditoría, sobre la 0.83.0: fallas, estabilidad, accesibilidad, facilidad de uso y acabado de todas las pantallas, con el estado de cada punto (se cierra en la 0.84.0; lo que decidió el dueño, en la 0.85.0)
 │   └── CHANGELOG.md          ← historial de la especificación y cierre de fases
