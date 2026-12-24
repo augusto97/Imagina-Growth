@@ -12,6 +12,7 @@ use App\Domain\Cases\Support\CaseTexts;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Media\InboxMedia;
+use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
@@ -468,6 +469,16 @@ describe('lo que dice de un caso', function () {
         $this->says('¿Y para cuándo me responden?');
         expect($ai->requests)->toHaveCount(2)->and(last($this->received()))->toContain("Tu caso {$case->number} sigue abierto y el equipo lo está viendo.")->and(($this->opens)(last($this->received()), $case))->toBeTrue()
             ->and($this->chat()->ai_mode)->toBe('auto');
+    });
+
+    it('la fecha que dio alguien del equipo en el chat sí la puede decir', function () {
+        ($this->open)();
+        FakeAiGateway::install()->reply('Lo estamos revisando.');
+        $this->says('Hola, vengo por mi reclamo');
+        ($this->in)(fn () => ConversationNote::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $this->chat()->id, 'user_id' => $this->owner->id, 'body' => 'Dile que le respondemos el 3 de febrero sin falta.', 'for_ai' => true]));
+        $ai = FakeAiGateway::install()->reply('Te respondemos el 3 de febrero, sin falta.');
+        $this->says('¿Para cuándo me responden?');
+        expect($ai->requests)->toHaveCount(1)->and(last($this->received()))->toContain('3 de febrero');
     });
 });
 

@@ -141,7 +141,12 @@ it('lo que ya dijo una persona del equipo se puede contar, y lo contrario no', f
     expect(claims('Te devolvemos el dinero.', ['said' => 'Sí, devuélvanle el dinero']))->toBe([])
         ->and(claims('El equipo te envió otro vaso.', ['said' => 'No: ya le enviamos otro vaso']))->toBe([])
         ->and(claims('Te devolvemos el dinero.', ['said' => 'No le devolvemos el dinero']))->toBe(['promise'])
-        ->and(claims('Te devolvemos el dinero.', ['said' => 'Está en camino']))->toBe(['promise']);
+        ->and(claims('Te devolvemos el dinero.', ['said' => 'Está en camino']))->toBe(['promise'])
+        ->and(claims('Te devolvemos el dinero.', ['said' => 'Dile que le devolvemos el dinero sin problema']))->toBe([])
+        // La fecha que dio el equipo, y no otra.
+        ->and(claims('Te respondemos el 3 de febrero.', ['said' => 'Dile que le respondemos el 3 de febrero sin falta']))->toBe([])
+        ->and(claims('Te respondemos el 4 de febrero.', ['said' => 'Dile que le respondemos el 3 de febrero']))->toBe(['date'])
+        ->and(claims('Te respondemos el 3 de febrero.', ['said' => 'No alcanzamos a responderle el 3 de febrero']))->toBe(['date']);
 });
 
 it('prometer otra fecha', function (string $reply) {
