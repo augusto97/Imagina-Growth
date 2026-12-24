@@ -1,0 +1,119 @@
+<?php
+
+use App\Domain\Onboarding\Kits\KitCatalog;
+use App\Domain\Onboarding\Kits\KitText;
+use Tests\Feature\Kits\Support\KitRules;
+
+/*
+ * Los oficios de «Negocio listo» (0.89.0, docs/diseno/se-mantiene-solo.md §5): cada archivo de resources/kits cumple el
+ * molde y no inventa nada del negocio. Si escribes uno nuevo (resources/kits/LEEME.md), corre este archivo: dice todo lo que
+ * hay que corregir y dónde.
+ */
+
+function rawKit(string $key): array
+{
+    return json_decode((string) file_get_contents(resource_path("kits/{$key}.json")), true, 512, JSON_THROW_ON_ERROR);
+}
+
+it('cumple el molde y no inventa nada del negocio', function (string $key) {
+    $problems = KitRules::problems($key, rawKit($key));
+
+    expect($problems)->toBe([], $problems === [] ? '' : "Corrige resources/kits/{$key}.json:\n- ".implode("\n- ", $problems));
+})->with(fn () => array_map(fn (string $path): string => basename($path, '.json'), glob(__DIR__.'/../../../resources/kits/*.json') ?: []));
+
+it('cada oficio tiene su lugar y su nombre', function () {
+    $kits = KitCatalog::all();
+
+    expect(count(array_unique(array_map(fn ($k) => $k->position, $kits))))->toBe(count($kits))
+        ->and(count(array_unique(array_map(fn ($k) => KitText::name($k->name), $kits))))->toBe(count($kits));
+});
+
+it('encuentra lo que está mal y dice dónde', function (Closure $break, string $expected) {
+    $raw = rawKit('clinica_dental');
+    $break($raw);
+
+    expect(implode("\n", KitRules::problems('clinica_dental', $raw)))->toContain($expected);
+})->with([
+    'una clave mal escrita' => [function (array &$k) {
+        $k['faqs'][0]['anser'] = 'x';
+    }, 'faqs[0].anser: esa clave no existe en el molde'],
+    'una parte que falta' => [function (array &$k) {
+        unset($k['tests']);
+    }, 'falta «tests»'],
+    'un precio' => [function (array &$k) {
+        $k['faqs'][2]['answer'] .= ' Desde $90.000.';
+    }, 'faqs[2].answer: trae «$»'],
+    'una hora' => [function (array &$k) {
+        $k['quick_replies'][3]['body'] = 'Te esperamos a las 8 de la mañana.';
+    }, 'quick_replies[3].body: trae «8»'],
+    'una marca' => [function (array &$k) {
+        $k['quick_replies'][5]['body'] = 'Puedes pagar por Nequi cuando quieras.';
+    }, 'nombra «nequi»'],
+    'un espacio sin declarar' => [function (array &$k) {
+        $k['faqs'][3]['answer'] = 'Así es el tiempo: [tiempo].';
+    }, 'el espacio [tiempo] no está declarado'],
+    'un espacio en mitad de la frase' => [function (array &$k) {
+        $k['faqs'][5]['answer'] = 'Recibimos [pagos] todos los días.';
+    }, 'el espacio [pagos] va después de dos puntos'],
+    'una automatización que no existe' => [function (array &$k) {
+        $k['flows'][] = 'no_existe';
+    }, 'flows[6]: «no_existe» no se puede crear'],
+    'una automatización de tienda' => [function (array &$k) {
+        $k['flows'][] = 'abandoned_cart';
+    }, '«abandoned_cart» no es para este tipo de negocio'],
+    'una plantilla que no existe' => [function (array &$k) {
+        $k['templates'][] = 'gal_nada';
+    }, '«gal_nada» no está en la galería'],
+    'una herramienta que no existe' => [function (array &$k) {
+        $k['procedures'][0]['tools'][] = 'hacer_magia';
+    }, '«hacer_magia» no es una herramienta'],
+    'una herramienta sin declarar' => [function (array &$k) {
+        $k['procedures'][1]['steps'][] = 'Agenda con book_appointment.';
+    }, 'nombra «book_appointment» y no está en sus herramientas'],
+    'un dato de salud que llena la IA' => [function (array &$k) {
+        $k['fields'][3]['ai_fill'] = true;
+    }, 'un dato sensible (salud, creencias…) no lo llena la IA'],
+    'un texto muy largo' => [function (array &$k) {
+        $k['labels'][0]['name'] = str_repeat('Urgencia ', 5);
+    }, 'labels[0].name: es muy largo'],
+    'otro trato' => [function (array &$k) {
+        $k['quick_replies'][5]['body'] = 'Hola, ¿pudo revisar su plan de tratamiento?';
+    }, 'dice «su» y este agente trata de «tú»'],
+    'una palabra nuestra' => [function (array &$k) {
+        $k['summary'] = 'Convierte cada lead en un paciente y agenda la cita.';
+    }, 'dice «lead»'],
+    'solo falla en un país' => [function (array &$k) {
+        $k['faqs'][4]['mx']['answer'] = 'Desde $800 pesos.';
+    }, 'clinica_dental (MX) · faqs[4].answer: trae «$»'],
+    'una palabra de un país que no se usa' => [function (array &$k) {
+        $k['mx']['words'] = ['parqueadero de motos' => 'estacionamiento'];
+    }, 'mx.words: «parqueadero de motos» no aparece'],
+]);
+
+it('cambia las palabras del país sin tocar los espacios ni las herramientas', function () {
+    $raw = ['name' => 'Arriendos', 'vertical' => 'real_estate', 'blanks' => [], 'faqs' => [
+        ['question' => '¿Qué piden para el arriendo?', 'answer' => 'Para el arriendo: [arriendo]. Arriendo desde un año.', 've' => ['question' => '¿Qué piden para alquilar?']],
+    ], 'procedures' => [['key' => 'arriendo', 'name' => 'Arriendo', 'trigger' => 'x', 'steps' => ['Pide arriendo_tool y habla del arriendo.'], 'tools' => ['arriendo_tool']]],
+        'mx' => ['words' => ['arriendo' => 'renta', 'el arriendo' => 'la renta', 'del arriendo' => 'de la renta']]];
+
+    $mx = KitCatalog::fromArray('x', $raw, 'MX');
+    $ve = KitCatalog::fromArray('x', $raw, 'VE');
+    $co = KitCatalog::fromArray('x', $raw, 'CO');
+
+    expect($mx->faqs[0]['answer'])->toBe('Para la renta: [arriendo]. Renta desde un año.')
+        ->and($mx->procedures[0]['steps'])->toBe('1. Pide arriendo_tool y habla de la renta.')
+        ->and($mx->procedures[0]['key'])->toBe('arriendo')
+        ->and($mx->procedures[0]['tools'])->toBe(['arriendo_tool'])
+        ->and($ve->faqs[0]['question'])->toBe('¿Qué piden para alquilar?')
+        ->and($ve->faqs[0]['answer'])->toBe('Para el arriendo: [arriendo]. Arriendo desde un año.')
+        ->and($co->faqs[0]['question'])->toBe('¿Qué piden para el arriendo?');
+});
+
+it('llena los espacios en una línea y deja con nombre los que faltan', function () {
+    $labels = ['pagos' => 'Formas de pago', 'precios' => 'Precios desde'];
+    $values = ['pagos' => "Efectivo\nTarjeta.\n\nTransferencia."];
+
+    expect(KitText::fill('Puedes pagar así: [pagos]. Y cuesta: [precios].', $values, $labels))->toBe('Puedes pagar así: Efectivo; Tarjeta; Transferencia. Y cuesta: [Precios desde].')
+        ->and(KitText::missing($values, 'a [pagos]', null, 'b [precios] [precios]'))->toBe(['precios'])
+        ->and(KitText::name('Cita para un Niño'))->toBe(KitText::name('citas para un NIÑO.'));
+});
