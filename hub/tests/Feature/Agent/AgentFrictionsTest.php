@@ -208,6 +208,20 @@ it('respeta el tope diario de llamadas del aprendizaje', function () {
     expect($ai->requests)->toBe([])->and($this->frictions()['data'][0]['count'])->toBe(3);
 });
 
+it('lo que la IA no alcanzó a ver se suma a lo que acaba de juntar, sin hacer otra pregunta de lo mismo', function () {
+    config(['igr-ai.frictions.batch' => 10, 'igr-ai.frictions.batches' => 1]);
+    for ($i = 0; $i < 14; $i++) {
+        $this->passed($this->chatOf(), '¿Cuánto se demora el envío?', query: 'tiempo de entrega');
+    }
+    $ai = FakeAiGateway::install()->replyJson(['asuntos' => [
+        $this->theme('tus tiempos de entrega', array_map(fn (int $i): string => 's'.$i, range(1, 10)), 'Varios clientes preguntan cuánto se demora la entrega. ¿Qué les digo?', '¿Cuánto se demora el envío?'),
+    ], 'ajenas' => []]);
+    $this->group();
+
+    expect($ai->requests)->toHaveCount(1)->and($this->questions())->toHaveCount(1)
+        ->and($this->frictions()['data'][0])->toMatchArray(['theme' => 'tus tiempos de entrega', 'count' => 14]);
+});
+
 it('no guarda un nombre que no dice nada, con datos de alguien o con una cifra que nadie dijo', function (string $name) {
     for ($i = 0; $i < 3; $i++) {
         $this->passed($this->chatOf(), '¿Cuánto se demora el envío?', query: 'tiempo de entrega');

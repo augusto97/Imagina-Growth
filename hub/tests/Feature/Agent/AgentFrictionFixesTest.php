@@ -272,6 +272,15 @@ it('desde «Para hoy» se contesta ahí mismo, con la misma cifra, y ofrece prob
         ->and($this->keys($this->brief($this->ws, $this->owner)->all()))->not->toContain('agent_friction:'.$q->publicId());
 });
 
+it('desde «Para hoy», sin la IA disponible no ofrece probarla: lleva a lo que sabe', function () {
+    $q = frictionAnswered($this, '');
+    $key = rawurlencode('agent_friction:'.$q->publicId());
+    FakeAiGateway::install()->enabled = false;
+    $seen = $this->actingAs($this->owner)->postJson("{$this->api}/home/brief/{$key}/prepare")->assertOk()->json('sheet.seen');
+    $done = $this->actingAs($this->owner)->postJson("{$this->api}/home/brief/{$key}/apply", ['mode' => 'approve', 'input' => ['answer' => 'De 3 a 5 días hábiles.'], 'seen' => $seen])->assertOk()->json('result');
+    expect($done)->toMatchArray(['status' => 'done', 'to' => 'bandeja/agente?seccion=conocimiento', 'to_label' => 'Ver lo que sabe']);
+});
+
 it('los temas que pasa a tu equipo no salen aparte si ya se dice qué frena', function () {
     $insight = fn () => ($this->in)(fn () => Insight::query()->create(['workspace_id' => $this->ws->id, 'detector_key' => 'ai_handoff_topics', 'severity' => 'warning', 'title' => 'Tu agente pasa muchos chats por «Envíos»',
         'facts' => [], 'recommended_action' => [], 'status' => 'new']));

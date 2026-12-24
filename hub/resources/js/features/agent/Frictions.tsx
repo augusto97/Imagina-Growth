@@ -57,7 +57,7 @@ function FrictionRow({ row, lead }: { row: Friction; lead: boolean }) {
                     </p>
                     {why === null ? null : <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{why}</p>}
                 </div>
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:@2xl:shrink-0 igr:@2xl:flex-row-reverse">
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:empty:hidden igr:@2xl:shrink-0 igr:@2xl:flex-row-reverse">
                     {fix === null ? null : (
                         <Button asChild size="sm" variant={lead ? 'default' : 'outline'}>
                             <Link {...fix} aria-describedby={title}>

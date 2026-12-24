@@ -325,6 +325,9 @@ export function Overview({
     };
     const reasons = handoffReasons(p.handoff_reasons);
     const explained = p.handoffs > 0 && reasons.some((r) => r.key !== 'other');
+    // «Todo está al día» solo si de verdad no falta nada: con algo por atender arriba, sin más que decir, la tarjeta no sale (0.89.0).
+    const clear = todo.length === 0 && told.length === 0;
+    const improve = clear || todo.length + facts.length > 0;
     const points = p.resolved_rate !== null && prev?.resolved_rate != null ? p.resolved_rate - prev.resolved_rate : null;
     return (
         <>
@@ -385,25 +388,27 @@ export function Overview({
                     <StatCard label={t('agent.studio.overview.speed')} value={secondsLabel(p.avg_latency_ms, workspace.locale) ?? '—'} hint={t('agent.studio.overview.speedHint')} />
                 </StatGrid>
             )}
-            {quiet && todo.length === 0 ? null : (
-                <div className={cn('igr:mt-4 igr:grid igr:items-start igr:gap-4', explained && 'igr:xl:grid-cols-2')}>
+            {(quiet && todo.length === 0) || !(explained || improve) ? null : (
+                <div className={cn('igr:mt-4 igr:grid igr:items-start igr:gap-4', explained && improve && 'igr:xl:grid-cols-2')}>
                     {explained ? <HandoffReasons reasons={reasons} handoffs={p.handoffs} /> : null}
-                    <Card className="igr:overflow-hidden">
-                        <CardHeading as="h3" title={t('agent.studio.overview.improveTitle')} description={todo.length > 0 ? t('agent.studio.overview.improveHelp') : undefined} />
-                        {todo.length === 0 ? (
-                            <p className="igr:-mt-3 igr:flex igr:items-center igr:gap-2 igr:px-4 igr:pb-4 igr:text-support igr:text-muted-foreground igr:sm:-mt-4 igr:sm:px-5 igr:sm:pb-5">
-                                <CircleCheck className="igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
-                                {t('agent.studio.overview.allClear')}
-                            </p>
-                        ) : null}
-                        {todo.length + facts.length > 0 ? (
-                            <ul className={CARD_ROWS}>
-                                {[...todo, ...facts].map((item) => (
-                                    <ImproveRow key={item.key} item={item} />
-                                ))}
-                            </ul>
-                        ) : null}
-                    </Card>
+                    {improve ? (
+                        <Card className="igr:overflow-hidden">
+                            <CardHeading as="h3" title={t('agent.studio.overview.improveTitle')} description={todo.length > 0 ? t('agent.studio.overview.improveHelp') : undefined} />
+                            {clear ? (
+                                <p className="igr:-mt-3 igr:flex igr:items-center igr:gap-2 igr:px-4 igr:pb-4 igr:text-support igr:text-muted-foreground igr:sm:-mt-4 igr:sm:px-5 igr:sm:pb-5">
+                                    <CircleCheck className="igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
+                                    {t('agent.studio.overview.allClear')}
+                                </p>
+                            ) : null}
+                            {todo.length + facts.length > 0 ? (
+                                <ul className={CARD_ROWS}>
+                                    {[...todo, ...facts].map((item) => (
+                                        <ImproveRow key={item.key} item={item} />
+                                    ))}
+                                </ul>
+                            ) : null}
+                        </Card>
+                    ) : null}
                 </div>
             )}
             {p.team_questions && p.team_questions.asked > 0 ? <TeamQuestions q={p.team_questions} onSetUp={manages ? () => onGo('atiende', 'avisos') : undefined} /> : null}

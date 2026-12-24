@@ -13,6 +13,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentQuestionController;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentFrictions;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Validation\ValidationException;
 
@@ -31,7 +32,7 @@ final class AnswerFix implements FixHandler
     /** Lo más largo que puede ser una respuesta que no es una regla (`AnswerAgentQuestion`). */
     private const ANSWER_MAX = 5000;
 
-    public function __construct(private readonly AnswerAgentQuestion $answers, private readonly RetireKnowledge $retire) {}
+    public function __construct(private readonly AnswerAgentQuestion $answers, private readonly RetireKnowledge $retire, private readonly AiAvailability $ai) {}
 
     public function handles(BriefPoint $point): bool
     {
@@ -67,7 +68,8 @@ final class AnswerFix implements FixHandler
         // Lo que decía otra cosa y la persona eligió reemplazar (el mismo aviso de «Te pregunta»).
         $this->retire->handle($workspace, $request->list('replaces'), $request->user->id, [(string) AgentQuestionController::present($answered)['result_id']]);
         $rule = in_array($saveAs, ['lesson', 'handoff'], true);
-        if (self::isFriction($point) && $saveAs !== 'handoff') {
+        // Sin la IA no hay con qué probarla: la hoja tampoco lo ofrece.
+        if (self::isFriction($point) && $saveAs !== 'handoff' && $this->ai->reason($workspace->id) === null) {
             return new FixResult(FixResult::DONE, __('brief.fix.answer.done.'.$saveAs), AgentFrictions::sheet($question), __('brief.fix.answer.try'));
         }
 

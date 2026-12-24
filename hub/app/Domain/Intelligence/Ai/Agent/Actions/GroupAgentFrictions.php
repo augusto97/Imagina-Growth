@@ -63,7 +63,8 @@ final class GroupAgentFrictions
         if (array_filter($left, fn (FrictionSignal $s): bool => $s->fresh) !== []) {
             $unseen = $this->ask->available($workspace->id) ? $this->withAi($workspace, $questions, $left, $judged) : $left;
             if ($unseen !== []) {
-                $this->byWords($workspace->id, $unseen);
+                // Lo que la IA no alcanzó a ver puede ser de lo que acaba de juntar.
+                $this->byWords($workspace->id, count($unseen) < count($left) ? $this->join($this->existing($workspace->id), $unseen) : $unseen);
                 $all = false;
             }
         }

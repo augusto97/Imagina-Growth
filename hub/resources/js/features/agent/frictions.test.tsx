@@ -212,6 +212,23 @@ describe('la tarjeta en «Cómo va»', () => {
         expect(screen.getByText('1 acción con fallas en tu sistema')).toBeInTheDocument();
     });
 
+    it('con algo por atender arriba, debajo no dice que todo está al día', async () => {
+        hub({ data: [friction({ question: null, to: null })] });
+        open('', { manages: false });
+        await card();
+        expect(await screen.findByText('Chats atendidos')).toBeInTheDocument();
+        expect(screen.queryByText('Todo está al día.')).not.toBeInTheDocument();
+        expect(screen.queryByText('Para que responda mejor')).not.toBeInTheDocument();
+        cleanup();
+
+        // Un dato del periodo sí se cuenta: no dice que no falte nada.
+        hub({ data: [friction({ question: null, to: null })], performance: { follow_ups: 5 } });
+        open('', { manages: false });
+        await card();
+        expect(await screen.findByText('5 seguimientos enviados')).toBeInTheDocument();
+        expect(screen.queryByText('Todo está al día.')).not.toBeInTheDocument();
+    });
+
     it('quien no administra la bandeja lo ve sin el botón de contestar y puede ver los chats', async () => {
         hub({ data: [friction({ question: null, to: null })] });
         open('', { manages: false });
