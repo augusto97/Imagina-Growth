@@ -1116,11 +1116,15 @@ function NoteBubble(note: NoteProps) {
                     found && FOUND_RING,
                 )}
             >
-                <p className="igr:mb-0.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption">
-                    {n.by_ai ? <Bot className="igr:size-3.5 igr:text-warning-icon" aria-hidden /> : <StickyNote className="igr:size-3.5 igr:text-warning-icon" aria-hidden />}
-                    <span className="igr:font-medium igr:text-warning">{n.by_ai ? t('inbox.notes.byAi') : (n.author ?? t('inbox.notes.team'))}</span>
-                    <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-muted-foreground">
-                        · <Lock className="igr:size-3" aria-hidden />
+                {/* «La automatización «…»» puede ser larga (0.93.0): en el celular ocupa su línea y «solo tu equipo» baja, sin encoger los íconos. */}
+                <p className="igr:mb-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:text-caption">
+                    <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5">
+                        {n.by_ai ? <Bot className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden /> : <StickyNote className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />}
+                        <span className="igr:font-medium igr:text-warning">{n.by_ai ? t('inbox.notes.byAi') : (n.author ?? t('inbox.notes.team'))}</span>
+                    </span>
+                    <span className="igr:inline-flex igr:items-center igr:gap-1 igr:whitespace-nowrap igr:text-muted-foreground">
+                        <span className="igr:max-sm:hidden">·</span>
+                        <Lock className="igr:size-3" aria-hidden />
                         {t('inbox.notes.private')}
                     </span>
                 </p>

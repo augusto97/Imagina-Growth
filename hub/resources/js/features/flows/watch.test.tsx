@@ -260,10 +260,10 @@ describe('antes de prenderla', () => {
     const row = (n: number, patch: Partial<AlreadyRow> = {}): AlreadyRow => ({ id: `cv_${n}`, contact: { id: `ct_${n}`, name: `Cliente ${n}` }, since: new Date(Date.now() - 3 * 3_600_000).toISOString(), what: 'WhatsApp', amount: null, currency: null, path: `bandeja/cv_${n}`, ...patch });
     let pages: AlreadyPage[] = [];
     const open = (onConfirm: (choice: EntryChoice) => void = () => undefined, from = entry, onClose: () => void = () => undefined) => {
-        vi.spyOn(api, 'get').mockImplementation(((path: string) => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) => {
             const page = pages[Number(new URL(path, 'https://x.test').searchParams.get('page')) - 1];
             return page ? Promise.resolve(page) : Promise.reject(new Error(`sin respuesta para ${path}`));
-        }) as typeof api.get);
+        });
         render(inWorkspace(<EntryDialog flowId="fl_1" entry={from} title="Antes de activar" confirmLabel="Activar" loading={false} onConfirm={onConfirm} onClose={onClose} />));
         return screen.getByRole('dialog');
     };

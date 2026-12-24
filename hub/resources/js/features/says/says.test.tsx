@@ -129,12 +129,12 @@ describe('la idea', () => {
         render(wrap(<Harness start="pide una cotización" />));
         expect(await screen.findByText('La IA no está leyendo los mensajes')).toBeTruthy();
         expect(screen.getByRole('link', { name: 'Conectar la IA' }).getAttribute('href')).toBe('/w/ws_1/ia');
-        expect((screen.getByRole('button', { name: 'Pruébala con tus chats' }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pruébala con tus chats' }).disabled).toBe(true);
     });
 
     it('quien no administra la ve sin poder tocarla, y no pide nada al hub', () => {
         render(wrap(<Harness start="pide una cotización" readOnly />, agent));
-        expect((screen.getByLabelText('Qué dice el cliente') as HTMLInputElement).disabled).toBe(true);
+        expect(screen.getByLabelText<HTMLInputElement>('Qué dice el cliente').disabled).toBe(true);
         expect(screen.queryByRole('button', { name: 'Pruébala con tus chats' })).toBeNull();
         expect(api.get).not.toHaveBeenCalled();
     });
@@ -215,10 +215,10 @@ describe('en una automatización', () => {
         render(wrap(<Settings trigger={{ type: 'event', event: null, filters: [] }} errors={{ 'trigger.phrase': 'Escribe una idea completa.' }} />));
         fireEvent.change(screen.getByLabelText('Cuándo empieza'), { target: { value: 'says' } });
         fireEvent.change(await screen.findByLabelText('Qué dice el cliente'), { target: { value: 'pide una cotización' } });
-        expect(JSON.parse(written() ?? '')).toEqual([{ type: 'says', phrase: 'pide una cotización' }, { mode: 'every_days', days: 1 }]);
+        expect(JSON.parse(written())).toEqual([{ type: 'says', phrase: 'pide una cotización' }, { mode: 'every_days', days: 1 }]);
         expect(screen.getByText('Escribe una idea completa.')).toBeTruthy();
         fireEvent.change(screen.getByLabelText('Cuándo empieza'), { target: { value: 'manual' } });
-        expect(JSON.parse(written() ?? '')).toEqual([{ type: 'manual' }, { mode: 'once' }]);
+        expect(JSON.parse(written())).toEqual([{ type: 'manual' }, { mode: 'once' }]);
     });
 
     it('se dice con palabras en la lista y en el lienzo, y sin la idea le falta algo', () => {
@@ -245,7 +245,7 @@ describe('en una automatización', () => {
         render(wrap(<Condition />));
         fireEvent.change(document.getElementById('cond-mode') as HTMLSelectElement, { target: { value: 'says' } });
         fireEvent.change(await screen.findByLabelText('Qué dice el cliente'), { target: { value: 'pide una cotización' } });
-        expect(JSON.parse(written() ?? '')).toEqual({ mode: 'says', phrase: 'pide una cotización', exit_if_no: false });
+        expect(JSON.parse(written())).toEqual({ mode: 'says', phrase: 'pide una cotización', exit_if_no: false });
         expect(screen.getByText(/Si no lo dijo o la IA no está, sigue por «No»\./)).toBeTruthy();
     });
 });

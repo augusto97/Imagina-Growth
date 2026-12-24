@@ -135,7 +135,7 @@ function Control({ start = pace, over = {}, channel = 'whatsapp' as const }: { s
         </>
     );
 }
-const value = () => JSON.parse(screen.getByTestId('value').textContent ?? '{}') as Pace;
+const value = () => JSON.parse(screen.getByTestId('value').textContent) as Pace;
 
 describe('el control del ritmo', () => {
     it('se mueve con uno solo y se puede volver a lo propuesto', () => {
@@ -277,7 +277,7 @@ describe('la página de la campaña', () => {
     it('si la primera tanda salió mal, el aviso pide decidir', () => {
         page(
             <CampaignHoldNotice
-                campaign={{ ...campaign, status: 'paused', hold: { reason: 'first_batch', message: 'De las primeras 30 personas, a 9 no les llegó.', at: '', auto: false, ready: false } } as CampaignDetail}
+                campaign={{ ...campaign, status: 'paused', hold: { reason: 'first_batch', message: 'De las primeras 30 personas, a 9 no les llegó.', at: '', auto: false, ready: false } }}
                 workspaceId="ws_1"
             />,
         );

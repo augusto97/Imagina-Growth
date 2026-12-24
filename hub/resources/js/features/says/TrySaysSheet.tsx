@@ -11,6 +11,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { samePhrase, type Trial, type TrialRow, useSays, useStartTrial, useTrial } from './api';
 import { aboutMoney, PHRASE_MAX } from './SaysField';
 
@@ -86,7 +87,7 @@ export function TrySaysSheet({ open, phrase, onOpenChange, onUse }: { open: bool
                         </div>
                     </form>
                     {failed && fieldError === undefined ? <Callout tone="danger">{errorMessage(failed, t)}</Callout> : null}
-                    {query.isError && trial === undefined ? <Callout tone="danger">{errorMessage(query.error, t)}</Callout> : null}
+                    {blockedByError(query) && trial === undefined ? <Callout tone="danger">{errorMessage(query.error, t)}</Callout> : null}
                     {trial ? <TrialResult trial={trial} /> : null}
                 </SheetBody>
                 <SheetFooter>

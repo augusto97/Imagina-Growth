@@ -8,7 +8,7 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
-use App\Domain\Inbox\Support\ResponseClock;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Messaging\Calls\Queries\CallStats;
 use App\Domain\Messaging\Models\Conversation;
@@ -67,7 +67,7 @@ final class InboxMetrics
         $replies = $base('first_response')->get(['actor', DB::raw("JSON_VALUE(data, '$.seconds') AS v"),
             DB::raw("COALESCE(JSON_VALUE(data, '$.own_seconds'), JSON_VALUE(data, '$.seconds')) AS own")]);
         // Las de una persona: sin las de la IA ni las automáticas (0.76.0).
-        $firsts = $replies->whereNotIn('actor', ResponseClock::NOT_PEOPLE);
+        $firsts = $replies->whereNotIn('actor', ChatActor::NOT_PEOPLE);
         $resolution = self::seconds($closed);
 
         // Ventas cerradas en un chat (0.26.1, E10): las de la IA y las del equipo (por quien mandó el enlace).
