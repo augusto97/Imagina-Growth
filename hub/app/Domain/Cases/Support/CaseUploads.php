@@ -9,6 +9,7 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -26,6 +27,8 @@ use Illuminate\Support\Str;
 final class CaseUploads
 {
     public const DIR = 'cases-tmp';
+
+    private const SENT = 'igr:case-upload-sent:';
 
     /** Hasta dónde se busca si un PDF pide una clave para abrirse. */
     private const LOOK_BYTES = 12 * 1024 * 1024;
@@ -49,22 +52,26 @@ final class CaseUploads
     }
 
     /**
-     * Los de esas claves. Una que venció, que es de otra página o que alguien cambió no cuenta: quien llama ve cuántas faltan.
+     * Los de esas claves. Una que venció, que es de otra página o que alguien cambió no cuenta: quien llama ve cuántas faltan (`sent`).
      *
      * @return list<Upload>
      */
     public static function find(Workspace $workspace, string $scope, mixed $keys): array
     {
         $found = [];
-        foreach (array_slice(is_array($keys) ? array_values($keys) : [], 0, CaseFiles::MAX + 1) as $key) {
-            $data = is_string($key) ? self::read($key) : null;
-            if ($data !== null && $data['w'] === $workspace->id && $data['s'] === $scope && $data['x'] >= now()->getTimestamp()
-                && str_starts_with($data['p'], self::DIR.'/') && ! str_contains($data['p'], '..') && Storage::disk(CaseFiles::DISK)->exists($data['p'])) {
+        foreach (self::valid($workspace, $scope, $keys) as $key => $data) {
+            if (Storage::disk(CaseFiles::DISK)->exists($data['p'])) {
                 $found[$data['p']] = ['key' => $key, 'name' => $data['n'], 'size' => $data['b'], 'mime' => $data['m'], 'path' => $data['p']];
             }
         }
 
         return array_values($found);
+    }
+
+    /** Cuántos de esos ya quedaron en un caso: la red se cortó antes de que la persona viera la respuesta y lo está enviando otra vez. */
+    public static function sent(Workspace $workspace, string $scope, mixed $keys): int
+    {
+        return count(array_filter(self::valid($workspace, $scope, $keys), fn (array $data): bool => Cache::has(self::SENT.$data['p'])));
     }
 
     /**
@@ -81,8 +88,9 @@ final class CaseUploads
     /** @param  list<Upload>  $uploads  los que ya quedaron en el caso */
     public static function drop(array $uploads): void
     {
-        if ($uploads !== []) {
-            Storage::disk(CaseFiles::DISK)->delete(array_column($uploads, 'path'));
+        foreach ($uploads as $upload) {
+            Cache::put(self::SENT.$upload['path'], true, now()->addHours(self::hours()));
+            Storage::disk(CaseFiles::DISK)->delete($upload['path']);
         }
     }
 
@@ -131,6 +139,20 @@ final class CaseUploads
         return max(1, (int) config('igr-public.cases.uploads_hours', 6));
     }
 
+    /** @return array<string, array{w: string, s: string, p: string, n: string, m: string, b: int, x: int}> por su clave */
+    private static function valid(Workspace $workspace, string $scope, mixed $keys): array
+    {
+        $valid = [];
+        foreach (array_slice(is_array($keys) ? array_values($keys) : [], 0, CaseFiles::MAX + 1) as $key) {
+            $data = is_string($key) ? self::read($key) : null;
+            if ($data !== null && $data['w'] === $workspace->id && $data['s'] === $scope && $data['x'] >= now()->getTimestamp() && str_starts_with($data['p'], self::DIR.'/') && ! str_contains($data['p'], '..')) {
+                $valid[$key] = $data;
+            }
+        }
+
+        return $valid;
+    }
+
     /** @return array{w: string, s: string, p: string, n: string, m: string, b: int, x: int}|null */
     private static function read(string $key): ?array
     {
@@ -143,6 +165,11 @@ final class CaseUploads
             return null;
         }
 
-        return is_array($data) && array_diff_key(array_flip(['w', 's', 'p', 'n', 'm', 'b', 'x']), $data) === [] ? $data : null;
+        if (! is_array($data) || array_diff_key(array_flip(['w', 's', 'p', 'n', 'm', 'b', 'x']), $data) !== []) {
+            return null;
+        }
+
+        /** @var array{w: string, s: string, p: string, n: string, m: string, b: int, x: int} $data la cifró `put` */
+        return $data;
     }
 }

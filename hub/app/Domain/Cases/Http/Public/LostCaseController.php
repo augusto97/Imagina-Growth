@@ -49,13 +49,13 @@ final class LostCaseController
             $now = now()->getTimestamp();
             $notice = match (true) {
                 $errors !== [] => null,
-                $age === null => __('La página estuvo abierta mucho tiempo. Envíalo otra vez.'),
-                BotSignals::trapped($request->all()) => __('No pudimos enviarlo la primera vez. Revisa lo que escribiste y envíalo otra vez.'),
+                $age === null => (string) __('La página estuvo abierta mucho tiempo. Envíalo otra vez.'),
+                BotSignals::trapped($request->all()) => (string) __('No pudimos enviarlo la primera vez. Revisa lo que escribiste y envíalo otra vez.'),
                 BotSignals::tooFast($now - $age, $now) => BotSignals::tooFastNotice(),
                 default => null,
             };
             if ($errors !== [] || $notice !== null || $number === null || $value === null) {
-                return $this->page($workspace, $publicKey, $old, $errors, $notice !== null ? (string) $notice : null, 422, $request->input('t'));
+                return $this->page($workspace, $publicKey, $old, $errors, $notice, 422, $request->input('t'));
             }
             if (! CaseLimits::allow('ask:'.$workspace->id.':'.ClientIp::key($request), CaseLimits::max('links_per_network_per_day'))) {
                 return $this->page($workspace, $publicKey, $old, [], (string) __('Hoy ya se pidieron muchos enlaces desde tu conexión. Escríbenos directamente.'), 429);

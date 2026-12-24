@@ -29,7 +29,7 @@ final class CaseLimits
     /** true si esa red pasó el límite de este minuto (y cuenta el intento). */
     public static function tooMany(Request $request, string $bucket, int $perMinute): bool
     {
-        return ! self::allow($bucket.':'.ClientIp::key($request), $perMinute, 60);
+        return ! self::allow('minute:'.$bucket.':'.ClientIp::key($request), $perMinute, 60);
     }
 
     public static function max(string $name): int

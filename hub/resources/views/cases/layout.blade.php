@@ -22,7 +22,7 @@
             --accent: {{ $colors['accent'] }}; --accent-fg: {{ $colors['text'] }}; --edge: {{ $colors['light']['edge'] }}; --mark: {{ $colors['light']['mark'] }}; color-scheme: light; }
         @media (prefers-color-scheme: dark) { :root { --fg: #eef0f4; --muted: #a7b0be; --bg: #0c0e13; --card: #14171f; --line: #2a303b; --field: #717b8c; --soft: #1c2029; --ok: #6ee0b4; --ok-soft: #0f2a22; --warn: #f6cf7a; --warn-soft: #2d2411; --err: #fca79f; --err-soft: #361b1b;
             --edge: {{ $colors['dark']['edge'] }}; --mark: {{ $colors['dark']['mark'] }}; color-scheme: dark; } }
-        * { box-sizing: border-box; }
+        *, *::before, *::after { box-sizing: border-box; }
         html { -webkit-text-size-adjust: 100%; }
         body { margin: 0; min-height: 100vh; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background: var(--bg); color: var(--fg); }
         h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: break-word; }
@@ -53,7 +53,7 @@
         .btn.quiet { background: transparent; border-color: var(--field); color: var(--fg); }
         .btn.quiet:hover { background: var(--soft); }
         .btn[disabled] { opacity: .65; cursor: progress; }
-        .btns { display: flex; flex-wrap: wrap; margin: 0 -8px -8px 0; }
+        .btns { display: flex; flex-wrap: wrap; margin-right: -8px; margin-bottom: -8px; }
         .btns > * { margin: 0 8px 8px 0; }
         .link { display: inline-flex; align-items: center; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
@@ -109,11 +109,13 @@
         @media print {
             :root { --fg: #000; --muted: #444; --bg: #fff; --card: #fff; --line: #bbb; --soft: #fff; --ok: #000; --ok-soft: #fff; --warn: #000; --warn-soft: #fff; color-scheme: light; }
             body { min-height: 0; font-size: 11.5pt; }
-            .wrap { max-width: none; padding: 0; }
+            .wrap { max-width: none !important; padding: 0; }
             .brand img { background: none; padding: 0; }
             .card { padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
             .noprint, .js .onlyjs { display: none !important; }
-            .paper { display: block; }
+            .paper { display: block; margin: 0 0 12px; word-break: break-all; }
+            .foot { margin: 0; }
+            .brand { margin: 0 0 12px; }
         }
     </style>
     @yield('style')

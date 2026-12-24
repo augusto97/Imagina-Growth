@@ -8,6 +8,7 @@ use App\Domain\Bookings\Http\Public\BookingContactForm;
 use App\Domain\Cases\CaseDesk;
 use App\Domain\Cases\Exceptions\CaseRefused;
 use App\Domain\Cases\Models\SupportCase;
+use App\Domain\Cases\Models\SupportCaseEvent;
 use App\Domain\Cases\Models\SupportCaseFile;
 use App\Domain\Cases\Support\CaseFiles;
 use App\Domain\Cases\Support\CaseForm;
@@ -59,6 +60,10 @@ final class CasePageController
                 return $again((string) __('Hoy ya agregaste muchas cosas a este caso. Vuelve a intentarlo mañana.'), status: 429);
             }
             $clientId = 'p'.substr(hash('sha256', implode('|', [$case->id, $action, (string) $request->string('t'), (string) $body])), 0, 40);
+            $made = $this->made($case, $action, $clientId);
+            if ($made !== null) {
+                return $this->back($request, $publicKey, $made, $action);
+            }
             if ($action === 'calificar') {
                 return $this->done($request, $publicKey, $case, $action, $again, [], fn (): SupportCase => $this->desk->rate($case, $request->integer('rating')));
             }
@@ -122,9 +127,25 @@ final class CasePageController
             }, $uploads, in_array($e->reason, ['closed', 'open', 'late', 'cancelled'], true) ? 409 : 422);
         }
         CaseUploads::drop($uploads);
+
+        return $this->back($request, $publicKey, $now, $action);
+    }
+
+    private function back(Request $request, string $publicKey, SupportCase $now, string $action): Response
+    {
         $url = CaseFormController::base($publicKey).'/caso/'.CaseLink::token($now).($action === 'otro' ? '?nuevo=1' : '?hecho='.self::ACTIONS[$action]);
 
         return $request->expectsJson() ? CaseFormController::json(['url' => $url]) : redirect()->to($url, 303)->withHeaders(['Cache-Control' => 'no-store, private']);
+    }
+
+    /** Lo mismo ya se había guardado: la red se cortó antes de que viera la respuesta, o tocó dos veces. */
+    private function made(SupportCase $case, string $action, string $clientId): ?SupportCase
+    {
+        if ($action === 'otro') {
+            return SupportCase::query()->where('client_id', $clientId)->first();
+        }
+
+        return SupportCaseEvent::query()->where('case_id', $case->id)->where('client_id', $clientId)->exists() ? $case : null;
     }
 
     /**
@@ -143,7 +164,7 @@ final class CasePageController
         return $this->desk->open(new CaseInput(kind: $kind, what: $body, contact: $contact, orderId: $case->order_id, reference: $case->reference, parentId: $case->id, known: $case->known, files: $files, sender: $case->sender), 'form', null, $clientId);
     }
 
-    /** @param  list<Upload>  $uploads */
+    /** @param  array<array-key, mixed>  $uploads  los que ya subieron (`CaseUploads::find`) */
     private function again(Request $request, Workspace $workspace, SupportCase $case, string $publicKey, string $action, ?string $body, ?string $error, array $uploads, int $status): Response
     {
         if ($request->expectsJson()) {

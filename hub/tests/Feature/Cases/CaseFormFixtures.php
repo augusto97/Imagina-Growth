@@ -71,6 +71,20 @@ function cfoPhoto(string $name = 'foto.jpg'): UploadedFile
     return UploadedFile::fake()->image($name, 40, 30);
 }
 
+/** Un archivo con lo que se le ponga adentro: el de pruebas dice el tipo que tiene el nombre, y aquí importa el contenido. */
+function cfoFile(string $name, string $content, string $says = 'image/jpeg'): UploadedFile
+{
+    file_put_contents($path = (string) tempnam(sys_get_temp_dir(), 'cfo'), $content);
+
+    return new UploadedFile($path, $name, $says, test: true);
+}
+
+/** Un PDF de verdad; con `$locked`, de los que dicen que llevan clave. */
+function cfoPdf(string $name = 'factura.pdf', bool $locked = false): UploadedFile
+{
+    return cfoFile($name, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<".($locked ? '/Encrypt 5 0 R' : '').">>\n%%EOF", 'application/pdf');
+}
+
 /** Las identidades de Ana, como las de cualquiera que ya compró o escribió: por ellas se reconoce a quien llena el formulario. */
 function cfoKnown($test): void
 {

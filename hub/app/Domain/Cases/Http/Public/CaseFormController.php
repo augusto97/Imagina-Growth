@@ -73,14 +73,14 @@ final class CaseFormController
             $age = FormStamp::age(PublicCases::stampScope($workspace), $request->input('t'));
             $now = now()->getTimestamp();
             $notice = match (true) {
-                $age === null => __('La página estuvo abierta mucho tiempo. Lo que escribiste sigue aquí: envíalo otra vez.'),
+                $age === null => (string) __('La página estuvo abierta mucho tiempo. Lo que escribiste sigue aquí: envíalo otra vez.'),
                 // Un campo que las personas no ven: a veces lo llena el navegador. Vuelve vacío y la segunda vez sí se envía.
-                BotSignals::trapped($request->all()) => __('No pudimos enviarlo la primera vez. Revisa lo que escribiste y envíalo otra vez.'),
+                BotSignals::trapped($request->all()) => (string) __('No pudimos enviarlo la primera vez. Revisa lo que escribiste y envíalo otra vez.'),
                 BotSignals::tooFast($now - $age, $now) => BotSignals::tooFastNotice(),
                 default => null,
             };
             if ($notice !== null) {
-                return $again([], (string) $notice);
+                return $again([], $notice);
             }
             try {
                 $case = $this->open->handle($workspace, $site, ['kind' => (string) $old['kind'], 'what' => (string) $old['what'], 'order' => $old['order'], 'name' => (string) $old['name'], 'email' => $old['email'], 'phone' => $phone],

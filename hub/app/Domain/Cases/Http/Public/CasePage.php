@@ -75,17 +75,22 @@ final class CasePage
     {
         $until = CaseDeadline::reopenUntil($ws, $case);
         $reopen = $until !== null && $until->isFuture();
-        $of = fn (?SupportCaseEvent $event): array => $event === null ? [] : $files->where('event_id', $event->id)->map(fn (SupportCaseFile $f): array => self::file($f))->values()->all();
+        $of = fn (?SupportCaseEvent $event): array => $event === null ? [] : array_values($files->where('event_id', $event->id)->map(fn (SupportCaseFile $f): array => self::file($f))->all());
         $answered = $case->status === 'resolved' ? $events->where('kind', 'resolved')->last() : null;
+        $onCustomer = $case->status === 'waiting' && $case->waiting_on === 'customer';
+        // Lo que se le pidió, junto a donde lo contesta.
+        $asked = $onCustomer ? $events->whereIn('kind', ['told', 'extended'])->whereNotNull('body')->last() : null;
         $due = CaseTexts::day($ws, $case->due_at);
 
         return [
             'number' => $case->number, 'kind' => CaseForm::label($ws, $case->kind), 'status' => $case->status, 'open' => $case->isOpen(),
             'badge' => self::badge($case), 'headline' => self::headline($case, $due),
-            'received' => CaseTexts::moment($ws, $case->received_at), 'due' => $case->isOpen() ? $due : null, 'late' => $case->late(), 'onCustomer' => $case->status === 'waiting' && $case->waiting_on === 'customer',
-            'order' => self::order($case), 'url' => CaseLink::url($ws, $case),
+            'received' => CaseTexts::moment($ws, $case->received_at), 'due' => $case->isOpen() ? $due : null, 'late' => $case->late(), 'onCustomer' => $onCustomer,
+            'asked' => $asked !== null ? ['text' => $asked->body, 'when' => CaseTexts::moment($ws, $asked->created_at ?? $case->received_at)] : null,
+            'order' => self::order($case), 'parent' => $case->parent_id !== null ? SupportCase::query()->whereKey($case->parent_id)->value('number') : null, 'url' => CaseLink::url($ws, $case),
             'steps' => $case->status === 'cancelled' ? [] : self::steps($ws, $case, $events, $due),
             'list' => array_map(fn (array $s): array => ['label' => $s['label'], 'when' => $s['done_at'] !== null ? CaseTexts::day($ws, CarbonImmutable::parse($s['done_at'])) : null], $case->steps ?? []),
+            'listTitle' => (string) ($case->kind === 'warranty' ? __('Los pasos de la garantía') : __('Los pasos de la devolución')),
             'answer' => $answered !== null ? ['text' => $case->answer, 'when' => CaseTexts::moment($ws, $case->resolved_at ?? $answered->created_at ?? now()), 'files' => $of($answered)] : null,
             'cancelled' => $case->status === 'cancelled' ? $case->cancel_reason : null,
             'talk' => array_reverse($this->talk($ws, $case, $events, $of, $answered)),
@@ -117,7 +122,7 @@ final class CasePage
         return match (true) {
             $case->status === 'received' && ! $case->late() => (string) __('Ya lo recibimos.').' '.$when,
             $case->status === 'reviewing' && ! $case->late() => (string) __('Lo estamos revisando.').' '.$when,
-            $case->status === 'waiting' && $case->waiting_on === 'customer' => (string) __('Para seguir nos falta algo tuyo. Mira lo que te escribimos y agrégalo aquí.'),
+            $case->status === 'waiting' && $case->waiting_on === 'customer' => (string) __('Para seguir nos falta algo tuyo: agrégalo aquí abajo.'),
             $case->status === 'waiting' && ! $case->late() => (string) __('Esperamos a alguien más para poder responderte.').' '.$when,
             $case->isOpen() => $when,
             $case->status === 'resolved' => (string) __('Ya tiene respuesta.'),

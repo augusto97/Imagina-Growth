@@ -34,7 +34,8 @@ final class CaseFilesField
     {
         $keys = array_values(array_filter((array) $request->input('files', []), fn (mixed $key): bool => is_string($key) && $key !== ''));
         $uploads = CaseUploads::find($workspace, $scope, $keys);
-        $error = count($uploads) < count(array_unique($keys)) && count($uploads) < CaseFiles::MAX ? (string) __('Un archivo se perdió porque pasó mucho tiempo. Súbelo otra vez.') : null;
+        $lost = count($uploads) + CaseUploads::sent($workspace, $scope, $keys) < min(CaseFiles::MAX, count(array_unique($keys)));
+        $error = $lost ? (string) __('Un archivo se perdió porque pasó mucho tiempo. Súbelo otra vez.') : null;
         $locked = false;
         foreach (self::photos($request) as $file) {
             if (count($uploads) >= CaseFiles::MAX) {

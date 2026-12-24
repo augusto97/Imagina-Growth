@@ -14,7 +14,9 @@
         .badge.wait { background: var(--warn-soft); color: var(--warn); }
         .badge.done { background: var(--ok-soft); color: var(--ok); }
         .lead { font-size: 17px; }
-        .facts { margin: 14px 0 0; padding: 0; border-top: 1px solid var(--line); }
+        .facts { margin-bottom: 0; padding: 0; }
+        .facts div:first-child { border-top: 1px solid var(--line); }
+        .facts div:last-child { border-bottom: 0; padding-bottom: 0; }
         .facts div { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
         .facts dt { margin-right: 16px; color: var(--muted); }
         .facts dd { margin: 0; font-weight: 600; }
@@ -27,7 +29,7 @@
         .attached a { display: inline-flex; align-items: center; min-height: 40px; margin-right: 8px; max-width: 100%; word-break: break-word; }
         .attached .i { width: 18px; height: 18px; margin-right: 6px; color: var(--muted); }
 
-        .steps { list-style: none; margin: 4px 0 0; padding: 0; }
+        .steps { list-style: none; margin-bottom: 0; padding: 0; }
         .steps li { position: relative; min-height: 40px; padding: 0 0 16px 38px; color: var(--muted); }
         .steps li:last-child { min-height: 0; padding-bottom: 0; }
         .steps li::before { content: ""; position: absolute; top: 2px; left: 0; width: 22px; height: 22px; border: 2px solid var(--field); border-radius: 50%; background: var(--card); }
@@ -41,12 +43,14 @@
         .steps .i { position: absolute; top: 6px; left: 4px; width: 14px; height: 14px; color: var(--accent-fg); stroke-width: 3; }
         .steps .now::before { box-shadow: inset 0 0 0 4px var(--card), inset 0 0 0 12px var(--mark); }
         .steps .when, .steps .what { display: block; font-size: 14px; }
-        .checks { list-style: none; margin: 0; padding: 0; }
+        .steps + h3 { padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; }
+        .checks { list-style: none; margin-bottom: 0; padding: 0; }
+        .steps + h3 + .checks { margin-top: 4px; }
         .checks li { display: flex; align-items: center; min-height: 36px; }
         .checks .i { margin-right: 10px; color: var(--ok); }
         .checks .dot { width: 20px; height: 20px; margin-right: 10px; flex: none; border: 2px solid var(--field); border-radius: 50%; }
 
-        .talk { list-style: none; margin: 0; padding: 0; }
+        .talk { list-style: none; margin-bottom: 0; padding: 0; }
         .talk li { padding: 12px 0; border-top: 1px solid var(--line); }
         .talk li:first-child { padding-top: 0; border-top: 0; }
         .talk li:last-child { padding-bottom: 0; }
@@ -72,7 +76,16 @@
             .steps li { flex: 1; padding: 34px 10px 0 0; }
             .steps li::after { top: 12px; right: 0; bottom: auto; left: 28px; width: auto; height: 2px; }
         }
-        @media print { .steps li::before { border-color: #000 !important; } .steps .done::before { background: #000; } .steps .i { color: #fff; } .talk li, .steps li { page-break-inside: avoid; } .url { padding: 0; } }
+        /* En papel no salen los fondos: el chulo va en negro sobre blanco. */
+        @media print {
+            .steps li::before { border-color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .steps .done::before { background: #fff; }
+            .steps li::after { background: #999 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .steps .i { color: #000; }
+            .badge { padding: 0; }
+            .answer { border-left-color: #000; }
+            .talk li, .steps li, .answer { page-break-inside: avoid; }
+        }
     </style>
 @endsection
 @section('content')
@@ -107,6 +120,9 @@
             @if ($order)
                 <div><dt>{{ __('Pedido o factura') }}</dt><dd>{{ $order }}</dd></div>
             @endif
+            @if ($parent)
+                <div><dt>{{ __('Viene del caso') }}</dt><dd>{{ $parent }}</dd></div>
+            @endif
         </dl>
         @if ($answer)
             <div class="answer">
@@ -130,7 +146,7 @@
                 <p class="scale muted small" aria-hidden="true"><span>{{ __('Muy mal') }}</span><span>{{ __('Muy bien') }}</span></p>
             </form>
             @if ($can['reopen'])
-                <details id="reabrir" @if ($failed && $error) open @endif>
+                <details id="reabrir"{{ $failed && $error ? ' open' : '' }}>
                     <summary class="btn quiet">{{ __('No quedó resuelto') }}</summary>
                     @include('cases._write', ['action' => 'reabrir', 'ask' => __('¿Qué faltó?'), 'need' => __('Cuéntanos qué faltó.'), 'button' => __('Volver a abrirlo')])
                 </details>
@@ -160,6 +176,7 @@
                 @endforeach
             </ol>
             @if ($list !== [])
+                <h3>{{ $listTitle }}</h3>
                 <ul class="checks">
                     @foreach ($list as $item)
                         <li>@if ($item['when'])@include('cases._icon', ['i' => 'check'])@else<span class="dot"></span>@endif<span>{{ $item['label'] }}@if ($item['when'])<span class="sr"> ({{ __('listo') }})</span> <span class="muted small">{{ $item['when'] }}</span>@endif</span></li>

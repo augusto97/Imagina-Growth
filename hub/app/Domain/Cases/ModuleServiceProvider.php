@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Cases;
 
 use App\Domain\Cases\Console\CasesCommand;
+use App\Domain\Cases\Console\CaseUploadsCommand;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,6 +22,18 @@ final class ModuleServiceProvider extends ServiceProvider
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:cases:tick')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
+        });
+        $this->publicPages();
+    }
+
+    /** Lo que ve el cliente: el formulario, la página del caso y «recibirlo por WhatsApp». */
+    private function publicPages(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([CaseUploadsCommand::class]);
+        }
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('igr:cases:sweep-uploads')->hourlyAt(47)->withoutOverlapping()->onOneServer();
         });
     }
 }

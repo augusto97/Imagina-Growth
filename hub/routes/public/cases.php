@@ -5,7 +5,6 @@ declare(strict_types=1);
 use App\Domain\Cases\Http\Public\CaseFormController;
 use App\Domain\Cases\Http\Public\CasePageController;
 use App\Domain\Cases\Http\Public\LostCaseController;
-use App\Domain\Cases\Support\CaseLink;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -19,7 +18,8 @@ Route::prefix('p/{publicKey}')->group(function (): void {
     Route::get('pqr/ejemplo', [CaseFormController::class, 'sample']);
     Route::get('pqr/mi-caso', [LostCaseController::class, 'ask']);
     Route::post('pqr/mi-caso', [LostCaseController::class, 'send']);
-    Route::prefix('caso/{token}')->where(['token' => CaseLink::PATTERN])->group(function (): void {
+    // Sin exigir la forma de la clave: un enlace cortado al copiarlo muestra nuestra página, con otra forma de escribirle al negocio.
+    Route::prefix('caso/{token}')->group(function (): void {
         Route::get('/', [CasePageController::class, 'show']);
         Route::post('archivo', [CasePageController::class, 'upload']);
         Route::get('archivo/{file}', [CasePageController::class, 'file'])->where('file', 'cfi_[0-9A-Za-z]{26}');

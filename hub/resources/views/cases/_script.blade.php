@@ -100,7 +100,7 @@
                 job.xhr = null;
                 if (status === 200 && body && body.key) { ready(job, body.key, body.size, body.locked); }
                 else if (status === 409 && body && body.stamp && fresh) { stamp.value = body.stamp; send(job, file, false); return; }
-                else if (body && body.error) { set(job, 'bad', body.error, status === 429); }
+                else if (body && (body.error || body.notice)) { set(job, 'bad', body.error || body.notice, status === 429); }
                 else { set(job, 'bad', status === 413 ? T.big : T.lost, status !== 413); }
                 next();
             }, function (percent) { set(job, 'up', put(T.uploading, {percent: percent})); });

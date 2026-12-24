@@ -154,6 +154,6 @@ final class PublicCases
             ->flatMap(fn (Site $site): array => [$site->host, ...array_values((array) ($site->domains ?? []))])
             ->map(fn (mixed $host): string => strtolower((string) $host))->filter(fn (string $host): bool => preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $host) === 1)->unique()->take(10)->values()->all();
 
-        return array_map(fn (string $host): string => 'https://'.$host, $hosts);
+        return array_values(array_map(fn (string $host): string => 'https://'.$host, $hosts));
     }
 }
