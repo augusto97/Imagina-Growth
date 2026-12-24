@@ -18,6 +18,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Flows\Models\Flow;
 use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Erase\EraseClientFile;
@@ -35,6 +36,7 @@ use App\Domain\Inbox\Quality\ScoreCards;
 use App\Domain\Inbox\Quality\ScoreSight;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatAccess;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPayments;
 use App\Domain\Inbox\Support\ChatRating;
@@ -805,14 +807,15 @@ final class InboxQuery
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
             ->latest()->orderByDesc('id')->limit(self::WINDOW_CAP)->get();
         $names = $this->userNames(array_values(array_unique(array_filter($notes->pluck('user_id')->all(), 'is_string'))));
+        $flows = self::flowNames($notes->pluck('flow_id')->all());
         // A quiénes nombra con «@» (0.88.0), como quedó escrito, y si es a quien la lee o a uno de sus equipos.
         $me = (string) Auth::id();
         $teams = $me !== '' && $notes->contains(fn (ConversationNote $n): bool => ($n->mentions ?? []) !== []) ? InboxTeam::idsOf($me) : [];
         $mentions = fn (ConversationNote $n): array => array_map(fn (array $m): array => ['label' => (string) $m['label'],
             'me' => isset($m['user']) ? $m['user'] === $me : in_array($m['team'] ?? null, $teams, true)], $n->mentions ?? []);
 
-        return array_values($notes->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body, 'mentions' => $mentions($n), 'author' => $n->user_id !== null ? ($names[$n->user_id] ?? null) : null,
-            'by_ai' => $n->user_id === null, 'at' => $n->created_at?->toIso8601String(),
+        return array_values($notes->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body, 'mentions' => $mentions($n), 'author' => $n->user_id !== null ? ($names[$n->user_id] ?? null) : ($n->flow_id !== null ? self::flowTitle($flows[$n->flow_id] ?? null) : null),
+            'by_ai' => $n->user_id === null && $n->flow_id === null, 'at' => $n->created_at?->toIso8601String(),
             // Instrucción para la IA (0.16.0): vale mientras no la quiten ni se cierre el chat.
             'for_ai' => (bool) $n->for_ai, 'active' => (bool) $n->for_ai && $n->ai_cleared_at === null])->all());
     }
@@ -935,7 +938,7 @@ final class InboxQuery
     private function events(Conversation $c, ?CarbonInterface $from = null, ?CarbonInterface $to = null): array
     {
         // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto solo cuando los puso la IA (lo de una persona
-        // ya se ve en su lugar). La calificación del chat de la web (0.26.0, chat-web.md §7.4) va con su puntaje y el
+        // ya se ve en su lugar) o, las etiquetas, una automatización (0.93.0). La calificación del chat de la web (0.26.0, chat-web.md §7.4) va con su puntaje y el
         // comentario que abrió el chat (0.32.0, C12), con la palabra y la red.
         // «Enviar más tarde» (0.32.0, C7): `scheduled {at}`, `scheduled_failed {reason}` y `scheduled_cancelled {user}` (0.84.0, el
         // cliente escribió antes; `user`, quien lo programó); el recordatorio es de una persona.
@@ -959,13 +962,14 @@ final class InboxQuery
         // de más arriba que ya estaban en la pantalla.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
             ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'order_check', 'outcome', EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
-                ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
+                ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai'))
+                ->orWhere(fn ($q) => $q->where('kind', 'label')->where('actor', ChatActor::FLOW)))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
             ->orderByDesc('id')->limit(self::WINDOW_CAP)->get()->reverse()->values();
         $people = [];
         foreach ($rows as $e) {
-            if (! in_array($e->actor, ['ai', 'system', 'contact', BusinessAppMessages::ACTOR], true)) {
+            if (! in_array($e->actor, ['ai', 'system', 'contact', ChatActor::FLOW, BusinessAppMessages::ACTOR], true)) {
                 $people[] = $e->actor;
             }
             $user = PrefixedId::decode(User::ID_PREFIX, (string) ($e->data['user'] ?? ''));
@@ -974,9 +978,11 @@ final class InboxQuery
             }
         }
         $names = $this->userNames(array_values(array_unique($people)));
+        $flowOf = fn (ConversationEvent $e): ?string => $e->actor === ChatActor::FLOW ? PrefixedId::decode(Flow::ID_PREFIX, is_string($e->data['flow'] ?? null) ? $e->data['flow'] : null) : null;
+        $flows = self::flowNames($rows->map($flowOf)->all());
         $questions = TeamQuestionCards::texts($rows->map(fn (ConversationEvent $e) => $e->data['question'] ?? null)->all());
 
-        return array_values($rows->map(function (ConversationEvent $e) use ($names, $questions, $c): array {
+        return array_values($rows->map(function (ConversationEvent $e) use ($names, $flows, $flowOf, $questions, $c): array {
             $data = (array) ($e->data ?? []);
             $asked = is_string($data['question'] ?? null) ? ($questions[$data['question']] ?? null) : null;
             $user = PrefixedId::decode(User::ID_PREFIX, (string) ($data['user'] ?? ''));
@@ -991,8 +997,8 @@ final class InboxQuery
                     BusinessAppMessages::ACTOR => ['kind' => 'phone', 'name' => self::phoneApp($this->accountChannel($c->channel_account_id))],
                     'contact' => ['kind' => 'contact', 'name' => null],
                     'api' => ['kind' => 'user', 'name' => (string) __('Otro sistema (API)')],
-                    // El formulario que manda una automatización (0.81.0): «Una automatización mandó el formulario…».
-                    'flow' => ['kind' => 'user', 'name' => (string) __('Una automatización')],
+                    // Lo que hizo una automatización (0.93.0; el formulario que manda, 0.81.0), con cuál fue: el panel la abre.
+                    ChatActor::FLOW => ['kind' => 'user', 'name' => self::flowTitle($flows[(string) $flowOf($e)] ?? null)] + (isset($flows[(string) $flowOf($e)]) ? ['flow' => (string) $data['flow']] : []),
                     default => ['kind' => 'user', 'name' => $names[$e->actor] ?? null],
                 },
                 'data' => array_filter([
@@ -1022,6 +1028,7 @@ final class InboxQuery
                     'team' => isset($data['team']) ? ($this->teamOf(PrefixedId::decode(InboxTeam::ID_PREFIX, (string) $data['team']))['name'] ?? null) : null,
                     // 0.24.0: `label {added}` y `contact_field {labels}` de la IA, en una línea cada uno.
                     'labels' => $e->kind === 'label' && ($data['added'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['added'])) : null,
+                    'labels_removed' => $e->kind === 'label' && ($data['removed'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['removed'])) : null,
                     'fields' => $e->kind === 'contact_field' && ($data['labels'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['labels'])) : null,
                     'score' => $e->kind === 'visitor_rating' && is_int($data['score'] ?? null) ? $data['score'] : null,
                     // 0.32.0 (C4): `payment_confirmed {order, number}`, «Laura confirmó el pago del pedido #1042».
@@ -1529,6 +1536,25 @@ final class InboxQuery
     private function userNames(array $ids): array
     {
         return $ids === [] ? [] : User::query()->whereIn('id', $ids)->get(['id', 'name'])->mapWithKeys(fn (User $u) => [$u->id => (string) $u->name])->all();
+    }
+
+    /**
+     * Las automatizaciones que hicieron algo en el chat (0.93.0), por su id.
+     *
+     * @param  array<array-key, mixed>  $ids
+     * @return array<string, string>
+     */
+    private static function flowNames(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, is_string(...))));
+
+        return $ids === [] ? [] : Flow::query()->whereIn('id', $ids)->pluck('name', 'id')->map(fn ($name): string => (string) $name)->all();
+    }
+
+    /** «La automatización “Nadie contesta”»; sin nombre si ya la borraron. */
+    private static function flowTitle(?string $name): string
+    {
+        return $name !== null ? (string) __('La automatización «:name»', ['name' => $name]) : (string) __('Una automatización');
     }
 
     /**

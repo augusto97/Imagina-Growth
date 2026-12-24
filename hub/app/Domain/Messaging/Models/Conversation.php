@@ -62,7 +62,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $outcome cómo terminó la última vez que se cerró (0.88.0): una clave de `Inbox\Outcomes\CloseOutcomes`. Lo escribe solo
  *                                `UpdateConversation`, al cerrar o al corregirlo, y se conserva si el chat se vuelve a abrir
  * @property CarbonInterface|null $outcome_at cuándo fue ese cierre; null = nunca se ha cerrado contando su resultado
- * @property string|null $outcome_by quién lo cerró: una persona, `ai` o `system` (la inactividad)
+ * @property string|null $outcome_by quién lo cerró: una persona, `ai`, `system` (la inactividad) o `flow` (una automatización, 0.93.0)
  * @property CarbonInterface|null $other_assistant_at la última vez que se supo que otro asistente tiene el chat en Meta (0.87.0);
  *                                                    vence: se pregunta con `OtherAssistant::holds`
  */

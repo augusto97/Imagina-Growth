@@ -5,12 +5,14 @@ use App\Domain\Inbox\Actions\CloseIdleChats;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\SnoozeChat;
 use App\Domain\Inbox\Actions\UpdateConversation;
+use App\Domain\Inbox\Models\HeldSend;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Feature\Flows\Support\WaitingFlows;
 
 uses(WaitingFlows::class);
@@ -158,4 +160,18 @@ it('la respuesta del agente cuenta como respuesta y el «¿Sigues ahí?» del ci
     $this->inside(fn () => app(CloseIdleChats::class)->handle($this->ws->fresh()));
     $chat = $this->inside(fn () => $chat->refresh());
     expect($chat->idle_reminded_at)->not->toBeNull()->and($chat->last_outbound_at->toDateTimeString())->toBe(now()->toDateTimeString())->and($chat->answered_at->toDateTimeString())->toBe($answered);
+});
+
+it('mientras alguien le está contestando (todavía lo puede deshacer), nadie más lo toca', function () {
+    $this->waitingFlow($this->watchOf('chat_unanswered', 30, 'minutes'));
+    $chat = $this->waitingChat(25);
+    $this->travel(5)->minutes();
+    $held = $this->inside(fn () => HeldSend::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $chat->id, 'user_id' => $this->owner->id, 'client_id' => (string) Str::uuid(),
+        'items' => [], 'status' => 'held', 'clicked_at' => now(), 'release_at' => now()->addSeconds(10)]));
+    $this->later(0);
+    expect($this->entered())->toBe([]);
+    // Lo deshizo: el cliente sigue sin respuesta.
+    $this->inside(fn () => $held->forceFill(['status' => 'undone'])->save());
+    $this->later(1);
+    expect($this->entered())->toBe([$chat->id]);
 });

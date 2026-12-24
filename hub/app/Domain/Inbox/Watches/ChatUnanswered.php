@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Watches;
 
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Database\Query\Builder;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Nadie de tu equipo contesta un chat (0.93.0). Es exactamente «Necesitan a una persona» de la bandeja, con su mismo reloj
  * (`WaitingChats`): lo que la automatización toca es lo que se ve en esa lista. Los que la IA atiende sola no cuentan; los que pasó a una
- * persona, sí, desde que los pasó.
+ * persona, sí, desde que los pasó. A quien le están contestando en este instante (el mensaje todavía se puede deshacer, 0.88.0), tampoco.
  */
 final class ChatUnanswered extends ChatMoment
 {
@@ -42,7 +43,7 @@ final class ChatUnanswered extends ChatMoment
             ->where('conversations.workspace_id', $workspace->id);
         WaitingChats::waiting($query, WaitingChats::cutoff($workspace->id), WaitingChats::askingNow([$workspace->id]));
 
-        return self::chosen($query, $settings, $only)->select(['conversations.id as thing_id', 'conversations.contact_id'])
+        return self::chosen(HeldSends::without($query, $workspace->id), $settings, $only)->select(['conversations.id as thing_id', 'conversations.contact_id'])
             ->selectRaw('IF(asked.asked_at IS NULL, '.WaitingChats::sinceSql().', LEAST(COALESCE('.WaitingChats::clockSql().', asked.asked_at), asked.asked_at)) AS since')
             ->selectRaw('NULL AS born, NULL AS site_id');
     }

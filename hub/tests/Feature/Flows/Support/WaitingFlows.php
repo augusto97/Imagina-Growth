@@ -8,9 +8,14 @@ use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowRunStep;
+use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 
@@ -20,6 +25,9 @@ trait WaitingFlows
     use FlowFixtures;
 
     public FakeMessageDispatcher $sent;
+
+    /** @var list<string> quienes tienen la bandeja abierta: siguen ahí mientras pasa el tiempo */
+    public array $online = [];
 
     public function waitingWorld(string $at = '2026-11-18 10:00:00'): void
     {
@@ -80,6 +88,7 @@ trait WaitingFlows
     public function later(int $minutes): void
     {
         $this->travel($minutes)->minutes();
+        array_map(fn (string $user) => app(InboxPresence::class)->heartbeat($this->ws->id, $user, true), $this->online);
         $this->artisan('igr:flows:watch')->assertSuccessful();
         $this->flowTick();
     }
@@ -118,5 +127,37 @@ trait WaitingFlows
         $this->inside(fn () => Conversation::query()->whereKey($chat->id)->update($attrs));
 
         return $this->inside(fn () => $chat->refresh());
+    }
+
+    /** Alguien del equipo que atiende la bandeja y está conectado. */
+    public function seller(string $name, bool $online = true): User
+    {
+        $user = $this->addMember($this->ws, WorkspaceRole::Agent);
+        $user->forceFill(['name' => $name])->save();
+        if ($online) {
+            $this->online[] = $user->id;
+            app(InboxPresence::class)->heartbeat($this->ws->id, $user->id, true);
+        }
+
+        return $user;
+    }
+
+    /** Un chat en el que nadie del equipo ha contestado desde hace esos minutos. */
+    public function waitingChat(int $minutes = 0, array $attrs = [], ?string $contactId = null): Conversation
+    {
+        $since = now()->subMinutes($minutes);
+
+        return $this->chatOf($attrs + ['awaiting_since' => $since, 'last_inbound_at' => $since, 'answered_at' => null, 'last_outbound_at' => null], $contactId);
+    }
+
+    public function team(string $name, User ...$members): InboxTeam
+    {
+        return $this->inside(fn () => InboxTeam::query()->create(['workspace_id' => $this->ws->id, 'name' => $name, 'member_ids' => array_map(fn (User $u): string => $u->id, $members)]));
+    }
+
+    /** @return list<ConversationEvent> la historia de un chat, de lo más viejo a lo más nuevo */
+    public function history(Conversation $chat, string ...$kinds): array
+    {
+        return $this->inside(fn () => ConversationEvent::query()->where('conversation_id', $chat->id)->when($kinds !== [], fn ($q) => $q->whereIn('kind', $kinds))->orderBy('id')->get()->all());
     }
 }

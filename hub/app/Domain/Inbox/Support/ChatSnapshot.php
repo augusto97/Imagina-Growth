@@ -26,7 +26,7 @@ final class ChatSnapshot
     public const DECIDED = ['status', 'assignee_id', 'team_id', 'ai_mode', 'ai_hold'];
 
     /** Al volver a abrirlo empieza otro ciclo (`UpdateConversation::status`): deshacer un cierre también devuelve el de antes. */
-    private const CYCLE = ['opened_at', 'resolved_at', 'first_response_seconds', 'ai_routed_at'];
+    private const CYCLE = ['opened_at', 'resolved_at', 'first_response_seconds', 'ai_routed_at', 'pending_since'];
 
     /**
      * Lo que un chat tiene ahora, sin pasar por el modelo.

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Models;
 
+use App\Domain\Flows\Models\Flow;
+use App\Domain\Inbox\Support\ChatActor;
+use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +23,8 @@ use Illuminate\Database\Eloquent\Model;
  * avisarle de un pedido (`{number, waiting_for}`, `Agent\Orders\OrderChecks`).
  * `other_assistant` (0.87.0, `OtherAssistant`): otra herramienta conectada al número tomó el chat, volvió a llegar aquí o nos lo pasaron; con ese
  * mismo actor, un `message` es lo que ella contestó.
+ * Lo que hace una automatización (0.93.0) tiene el actor `flow` y cuál fue en `data.flow` (`fl_…`, `ChatActor`). `rule_move` no es una línea:
+ * cuenta las veces que las reglas pasaron el chat en el día (`RuleMoves`).
  * `file_erased` (0.88.0, `EraseClientFile`): alguien borró un archivo del cliente (`{message, what, reason}`); el chat lo dice en ese mensaje.
  *
  * @property int $id
@@ -46,6 +51,11 @@ class ConversationEvent extends Model
     /** @param array<string, mixed> $data */
     public static function record(string $workspaceId, string $conversationId, string $kind, string $actor, array $data = []): self
     {
+        $flow = ChatActor::flowId($actor);
+        if ($flow !== null) {
+            [$actor, $data] = [ChatActor::FLOW, $data + ['flow' => PrefixedId::encode(Flow::ID_PREFIX, $flow)]];
+        }
+
         return self::query()->create([
             'workspace_id' => $workspaceId, 'conversation_id' => $conversationId, 'kind' => $kind,
             'actor' => mb_substr($actor, 0, 32), 'data' => $data === [] ? null : $data, 'created_at' => now(),

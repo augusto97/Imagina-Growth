@@ -248,6 +248,7 @@ final class GraphValidator
             NodeTypes::CHAT_REPLY => $this->chatReplyConfig($id, $c),
             NodeTypes::CHAT_FORM => $this->chatFormConfig($id, $c, $workspaceId),
             NodeTypes::SEND_PUSH => $this->pushConfig($id, $c),
+            NodeTypes::CHAT_CLOSE, NodeTypes::CHAT_PENDING, NodeTypes::CHAT_LABEL, NodeTypes::CHAT_NOTE, NodeTypes::CHAT_AI => $this->chatStepConfig($id, $type, $c, $workspaceId),
             default => null,
         };
     }
@@ -268,6 +269,15 @@ final class GraphValidator
         $unknown = QuickReplyContent::unknown($text);
         if ($unknown !== []) {
             $this->add($id, __('La respuesta usa datos que no existen aquí: :vars.', ['vars' => implode(', ', $unknown)]));
+        }
+    }
+
+    /** @param array<string, mixed> $c */
+    private function chatStepConfig(string $id, string $type, array $c, string $workspaceId): void
+    {
+        $problem = ChatStepRules::problem($type, $c, $workspaceId);
+        if ($problem !== null) {
+            $this->add($id, $problem);
         }
     }
 
@@ -353,7 +363,11 @@ final class GraphValidator
     /** @param array<string, mixed> $c */
     private function assignConfig(string $id, array $c, string $workspaceId): void
     {
-        $this->assigneeConfig($id, (string) ($c['mode'] ?? 'auto'), ['auto', 'user'], $c['user_id'] ?? null, $workspaceId);
+        // «team» y «other» (0.93.0): a un equipo de la bandeja y a otra persona disponible.
+        $this->assigneeConfig($id, (string) ($c['mode'] ?? 'auto'), ['auto', 'user', 'team', 'other'], $c['user_id'] ?? null, $workspaceId);
+        if (($c['mode'] ?? 'auto') === 'team' && ChatStepRules::team($c['team_id'] ?? null, $workspaceId) === null) {
+            $this->add($id, __('Elige un equipo de tu bandeja.'));
+        }
     }
 
     /** @param list<string> $modes */

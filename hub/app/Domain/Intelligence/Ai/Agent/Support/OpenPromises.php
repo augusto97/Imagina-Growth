@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
-use App\Domain\Messaging\Models\Conversation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
@@ -23,7 +22,7 @@ final class OpenPromises
     /**
      * Los chats sin nada pendiente, en la misma consulta que los busca.
      *
-     * @template TQuery of Builder<Conversation>|QueryBuilder
+     * @template TQuery of Builder<*>|QueryBuilder
      *
      * @param  TQuery  $chats
      * @return TQuery

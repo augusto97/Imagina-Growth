@@ -925,7 +925,7 @@ Sin migración: en `conversation_events`, `status` suma `until` (hasta cuándo s
 |---|---|---|
 | `outcome` | varchar 24, null | La clave del resultado (`Inbox\Outcomes\CloseOutcomes`); null con `outcome_at` = se cerró sin decirlo. Índice `conversations_outcome (workspace_id, outcome, outcome_at)` |
 | `outcome_at` | timestamp, null | Cuándo se cerró; null = se cerró antes de la 0.88.0 y no sale en las cifras. Índice `conversations_closed (workspace_id, outcome_at)` |
-| `outcome_by` | varchar 32, null | Quién lo cerró: una persona, `ai` o `system` (la inactividad) |
+| `outcome_by` | varchar 32, null | Quién lo cerró: una persona, `ai`, `system` (la inactividad) o `flow` (una automatización, 0.93.0) |
 
 Sin migración: `workspaces.settings.inbox.close` guarda `{mode: ask|skip|required, outcomes?: [{key, name?, color, archived?}]}`; sin `outcomes` valen los seis de fábrica, y el nombre de fábrica no se guarda. `conversation_events` suma en `status` el resultado (`outcome`, y `outcome_name` con el nombre de ese día) y `outcome_before` (lo que decía antes, para «Deshacer»), y el tipo `outcome` (alguien lo corrigió en un chat ya cerrado).
 
@@ -1304,3 +1304,6 @@ La exportación de una persona incluye las que se le mandaron, con lo que contes
 - `2027_11_24_930101`: dos relojes del chat. `conversations.answered_at`, cuándo le contestó de verdad una persona o el agente (`last_outbound_at` también lo mueve lo que sale solo: la bienvenida, «¿Sigues ahí?» o la propia automatización), y
   `conversations.pending_since`, desde cuándo está en espera (lo escribe `UpdateConversation::status`; fuera de `pending` queda vacío). Quien le conteste a un cliente por un camino nuevo escribe `answered_at` junto con `last_outbound_at` y quita `awaiting_since`. Índice `conversations_answered` (negocio, estado,
   respuesta). Los abiertos toman lo último que salió y los que están en espera, cuándo los dejaron así.
+- `2027_11_24_930102`: `conversation_notes.flow_id`, la automatización que dejó la nota (sin persona y sin esto, la escribió la IA).
+- Lo que una automatización le hace a un chat queda en `conversation_events` con el actor `flow` y cuál fue en `data.flow` (`fl_…`, `Inbox\Support\ChatActor`). El tipo `rule_move` (`{flow}` o `{via: late}`) no se muestra: es cada vez que una regla lo pasó de unas manos a otras, para
+  contar las tres del día (`RuleMoves`).
