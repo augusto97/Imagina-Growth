@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Moments;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentMoment;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
@@ -25,6 +27,12 @@ final class AgentMoments
 
     /** Letras de cada uno: es un aviso, no una guía. */
     public const LENGTH = 280;
+
+    /** ¿Alguien los está contando? El agente prendido y la IA con qué contestar: si no, están puestos pero nadie los dice. */
+    public static function told(string $workspaceId): bool
+    {
+        return AgentSettings::current($workspaceId)->enabled && ! app(AiAvailability::class)->blocked($workspaceId);
+    }
 
     /** @return Collection<int, AgentMoment> los que valen ahora, primero el que se acaba antes */
     public static function live(string $workspaceId, ?CarbonImmutable $now = null): Collection

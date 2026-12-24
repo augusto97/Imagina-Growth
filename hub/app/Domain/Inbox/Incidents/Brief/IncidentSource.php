@@ -12,6 +12,7 @@ use App\Domain\Inbox\Incidents\IncidentNotices;
 use App\Domain\Inbox\Incidents\IncidentWords;
 use App\Domain\Inbox\Incidents\Models\ChatIncident;
 use App\Domain\Inbox\Incidents\ReviewIncidents;
+use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Workspaces\Models\Workspace;
 
 /**
@@ -33,10 +34,11 @@ final class IncidentSource implements BriefSource
             return [];
         }
         $mine = array_filter(self::open($workspace, $context), fn (ChatIncident $i): bool => $context->userId === null || ! $i->knows($context->userId));
+        $why = $mine !== [] && AgentMoments::told($workspace->id) ? 'brief.points.incident.why' : 'brief.points.incident.whyTeam';
 
         return array_values(array_map(fn (ChatIncident $i): BriefPoint => new BriefPoint(
             key: 'incident:'.$i->publicId(), group: $this->group(), urgency: BriefPoint::LOSING,
-            title: $i->title(), why: IncidentNotices::since($workspace, $i).' '.__('brief.points.incident.why'), action: __('brief.points.incident.action'),
+            title: $i->title(), why: IncidentNotices::since($workspace, $i).' '.__($why), action: __('brief.points.incident.action'),
             fix: ['kind' => 'link', 'to' => 'bandeja?problema='.$i->publicId(), 'payload' => ['cause' => self::cause($i)]], magnitude: (float) $i->people,
         ), $mine));
     }

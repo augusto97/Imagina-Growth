@@ -3,6 +3,7 @@
 use App\Domain\Inbox\Incidents\IncidentWords;
 use App\Domain\Inbox\Incidents\Models\ChatIncident;
 use App\Domain\Intelligence\Ai\Agent\Actions\GroupAgentFrictions;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Tests\Feature\Agent\Support\FrictionFixtures;
@@ -17,7 +18,8 @@ uses(FrictionFixtures::class, BriefFixtures::class);
 
 beforeEach(function () {
     $this->setUpFrictions();
-    FakeAiGateway::install()->enabled = false;
+    $this->ai = FakeAiGateway::install();
+    $this->ai->enabled = false;
     $this->incident = fn (array $with = []): ChatIncident => ($this->in)(fn () => ChatIncident::query()->create($with + ['workspace_id' => $this->ws->id, 'name' => 'el cupón NAVIDAD no funciona', 'words' => ['$falla', '$cupon', 'navid'],
         'labels' => ['cupón', 'navidad'], 'failing' => true, 'people' => 12, 'usual' => 1, 'threshold' => 6, 'round' => 1, 'started_at' => now()->subMinutes(20), 'last_at' => now()]));
 });
@@ -27,9 +29,14 @@ it('sale primero, con cuántos son, desde cuándo y el enlace a esos chats', fun
     $brief = $this->brief($this->ws, $this->owner);
     expect($brief->top[0]->key)->toBe('incident:'.$incident->publicId())
         ->and([$brief->top[0]->title, $brief->top[0]->why, $brief->top[0]->action, $brief->top[0]->fix['to'], $brief->top[0]->urgency])->toBe([
-            '12 personas escriben porque el cupón NAVIDAD no funciona', 'Empezó a las 9:40 a. m. A esta hora lo normal es una. Respóndeles a todos o dile al agente qué contestar mientras se arregla.',
+            '12 personas escriben porque el cupón NAVIDAD no funciona', 'Empezó a las 9:40 a. m. A esta hora lo normal es una. Respóndeles a todos desde la bandeja.',
             'Ver los chats', 'bandeja?problema='.$incident->publicId(), 'losing',
         ]);
+    // Con el agente contestando, también se le puede decir qué contestar.
+    ($this->in)(fn () => AgentSettings::query()->updateOrCreate(['workspace_id' => $this->ws->id], ['enabled' => true, 'default_mode' => 'auto']));
+    $this->ai->enabled = true;
+    expect($this->brief($this->ws, $this->owner)->top[0]->why)->toEndWith('Respóndeles a todos o dile al agente qué contestar mientras se arregla.');
+    $this->ai->enabled = false;
     // Quien ya dijo que lo sabe no lo ve; los demás, sí. Y quien no usa la bandeja, tampoco.
     ($this->in)(fn () => $incident->forceFill(['known_by' => [$this->owner->id]])->save());
     $admin = $this->addMember($this->ws, WorkspaceRole::Admin, true);

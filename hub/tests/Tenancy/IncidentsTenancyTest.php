@@ -2,6 +2,7 @@
 
 use App\Domain\Inbox\Incidents\Models\ChatIncident;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentMoment;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -56,6 +57,7 @@ it('un aviso del momento es de un solo negocio', function () {
 });
 
 it('quien solo atiende puede contarle al agente un problema por el que escriben, y nada más', function () {
+    app(CurrentWorkspace::class)->run($this->a['ws'], fn () => AgentSettings::query()->create(['workspace_id' => $this->a['ws']->id, 'enabled' => true, 'default_mode' => 'auto']));
     $laura = $this->addMember($this->a['ws'], WorkspaceRole::Agent);
     $this->actingAs($laura)->postJson("{$this->a['api']}/agent/moments", ['text' => 'Hoy no abrimos', 'until' => 'today'])->assertForbidden();
     $made = $this->actingAs($laura)->postJson("{$this->a['api']}/agent/moments", ['text' => 'Ya sabemos del cupón: en una hora queda', 'until' => 'in_1h', 'incident' => $this->a['incident']->publicId()])->assertCreated();

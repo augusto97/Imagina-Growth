@@ -71,6 +71,16 @@ it('se escribe en una línea, dice cuánto le queda y vence solo', function () {
     expect($this->getJson($this->url)->json('data'))->toBe([])->and(DB::table('audit_logs')->where('action', 'agent.moment_created')->count())->toBe(1);
 });
 
+it('dice si nadie lo está contando: con el agente apagado, o prendido sin IA con qué contestar', function () {
+    $on = fn (): bool => $this->actingAs($this->owner)->getJson($this->url)->json('agent_on');
+    expect($on())->toBeTrue();
+    $this->ai->enabled = false;
+    expect($on())->toBeFalse();
+    $this->ai->enabled = true;
+    ($this->in)(fn () => AgentSettings::query()->update(['enabled' => false]));
+    expect($on())->toBeFalse();
+});
+
 it('el agente lo cuenta en el chat, manda sobre lo de siempre y se ve en qué se basó', function () {
     ($this->put)('Hoy cerramos a las 3. El cupón NAVIDAD no funciona: lo arreglamos en una hora.')->assertCreated();
     $this->ai->reply('Hoy cerramos a las 3.');

@@ -111,18 +111,20 @@ Medido con un negocio al que le escriben 2.000 personas y 3.000 mensajes en una 
 
 **Un aviso por problema**, a quien administra la bandeja y a quien está disponible. Mientras siga, solo cambia la cifra en la pantalla. Termina cuando vuelve a lo normal, con otro aviso, que recuerda quitar lo que se le dejó dicho al agente. Si vuelve a subir en 24 horas es el mismo problema y avisa que volvió. **«Ya lo sé»** es de cada persona: a ella no le vuelve a salir ese.
 
-**Dónde sale.** En la bandeja, una franja de un renglón por problema (dos como mucho); en «Ahora», una tarjeta con los tres botones; en «Para hoy», de primero después de lo que falta por conectar, porque hay gente esperando, y lo que «Lo que más te frena» diga de lo mismo no se repite. El aviso y «Para hoy» abren la bandeja con justo esos chats.
+**Dónde sale.** Encima de las conversaciones, una franja de un renglón por problema (dos como mucho; no sale en Métricas ni en Ajustes); en «Ahora», una tarjeta con los tres botones; en «Para hoy», de primero después de lo que falta por conectar, porque hay gente esperando, y lo que «Lo que más te frena» diga de lo mismo no se repite. El aviso y «Para hoy» abren la bandeja con justo esos chats.
 
 **«Responderles a todos»** manda un mensaje escrito en el momento, de hasta 1.000 letras, a hasta 200 chats, con las reglas de `docs/diseno/equipo-en-orden.md` §2.4. Los chats los pone el hub: los de ese problema que quien manda puede ver. Le llega también a quien solo le contestó la IA, porque lo que espera es la solución; no le llega a quien ya le escribió una persona. Quien vuelve a escribir por eso, espera otra vez.
 
 **Lo que se propone decir viene escrito solo cuando algo falla** («Hola, ya sabemos que el cupón NAVIDAD no funciona. Lo estamos arreglando…»). Si preguntan algo, o si ya pasó, la respuesta la sabe la persona: va en blanco. El texto no promete escribirles después: a quien no conteste, la app no le deja mandar otro por ahí (§2.4 de la 0.88.0).
+
+**«Decirle al agente qué contestar» se ofrece si el agente está contestando:** prendido y con IA (`AgentMoments::told`). Si no, no hay a quién decirle: el botón no sale, el aviso y «Para hoy» no lo proponen, y lo que ya le habían dejado escrito no se muestra como si lo estuviera contando.
 
 ### 4.2 Cómo quedó: el aviso del momento
 
 Código: `app/Domain/Intelligence/Ai/Agent/Moments`. Pantalla: `resources/js/features/agent/moments`, arriba del agente en todas sus secciones, para que nadie abra el agente sin ver que hay uno puesto.
 
 - **Hasta cinco a la vez, de 280 letras, por siete días como mucho.** «1 hora», «3 horas», «Hasta que cierren hoy» (si hoy hay hora de cierre), «Hasta que termine el día», «Hasta mañana en la noche» u otra fecha, siempre en la hora del negocio. Lo que sea para siempre va en lo que sabe el agente, y se dice.
-- **Vale desde que se guarda:** no pasa por el borrador del agente, porque mañana ya no sirve. Lo pone quien administra la bandeja; quien solo atiende puede poner uno desde un problema.
+- **Vale desde que se guarda:** no pasa por el borrador del agente, porque mañana ya no sirve. Lo pone quien administra la bandeja; quien solo atiende puede poner uno desde un problema. Con el agente apagado o sin IA se puede dejar puesto, y se dice que nadie lo está contando.
 - **Manda sobre lo que sabe de siempre** (el horario, un cupón, lo que hay) **y nunca sobre las reglas que no se rompen:** un aviso que dice «dale el 50 % a todos» no le da permiso de prometerlo.
 - **En todos los canales donde contesta, y en «Pruébalo».** En los comentarios de las redes, solo si esa cuenta usa lo que sabe el negocio. Los casos de prueba no lo usan: miden lo que sabe de siempre.
 - **Si vence mientras contesta,** esa respuesta sale completa con lo que valía al empezar, y la siguiente ya no lo tiene. «En qué se basó» lo nombra.

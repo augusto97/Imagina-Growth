@@ -26,7 +26,8 @@ final class IncidentNotices
 
     public function started(Workspace $workspace, ChatIncident $incident): void
     {
-        $this->send($workspace, $incident, 'conversation.incident', $incident->title(), self::since($workspace, $incident).' '.__('Mira los chats, respóndeles a todos o dile al agente qué contestar.'));
+        $this->send($workspace, $incident, 'conversation.incident', $incident->title(), self::since($workspace, $incident).' '.(AgentMoments::told($workspace->id)
+            ? __('Mira los chats, respóndeles a todos o dile al agente qué contestar.') : __('Mira los chats y respóndeles a todos.')));
     }
 
     public function again(Workspace $workspace, ChatIncident $incident, int $now): void
@@ -38,7 +39,7 @@ final class IncidentNotices
     public function ended(Workspace $workspace, ChatIncident $incident, int $left): void
     {
         // El aviso que le dejaron al agente sigue puesto: si ya se arregló, está diciendo algo que no es.
-        $moment = AgentMoment::query()->where('incident_id', $incident->id)->live()->orderByDesc('ends_at')->first();
+        $moment = AgentMoments::told($workspace->id) ? AgentMoment::query()->where('incident_id', $incident->id)->live()->orderByDesc('ends_at')->first() : null;
         $this->send($workspace, $incident, 'conversation.incident_over', $left === 0 ? __('Ya nadie escribe por esto: :name', ['name' => $incident->name()]) : __('Volvió a lo normal: :name', ['name' => $incident->name()]),
             trim(trans_choice('{1} En total escribió una persona.|[2,*] En total escribieron :count personas.', $incident->people).($moment !== null
                 ? ' '.__('Tu agente todavía dice «:text» (vale hasta :until). Si ya quedó, quítale el aviso.', ['text' => $moment->text, 'until' => AgentMoments::until($workspace, CarbonImmutable::instance($moment->ends_at))]) : '')));

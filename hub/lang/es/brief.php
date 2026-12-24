@@ -67,6 +67,8 @@ return [
         // Muchos escriben por lo mismo (0.93.0): el título y desde cuándo los dice el problema (`ChatIncident::title`).
         'incident' => [
             'why' => 'Respóndeles a todos o dile al agente qué contestar mientras se arregla.',
+            // Con el agente apagado o sin IA no hay a quién decirle.
+            'whyTeam' => 'Respóndeles a todos desde la bandeja.',
             'action' => 'Ver los chats',
         ],
         // Lo que más frena al agente (0.89.0, §6): «no sabe tus tiempos de entrega» o, sin nombre, «no sabe responder «¿…?»».

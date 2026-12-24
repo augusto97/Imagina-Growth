@@ -7,7 +7,6 @@ namespace App\Domain\Inbox\Incidents;
 use App\Domain\Inbox\Incidents\Models\ChatIncident;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentMoment;
-use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
@@ -28,19 +27,25 @@ final class IncidentView
         $incidents = ChatIncident::query()->open()->orderByDesc('people')->orderByDesc('started_at')->limit(self::MAX)->get()->all();
         $ids = array_values(array_map(fn (ChatIncident $i): string => $i->id, $incidents));
         $visible = $ids === [] ? [] : $this->visible($ids, $userId, $seesAll);
-        $moments = $ids === [] ? [] : self::moments($ids);
+        $told = $ids !== [] && AgentMoments::told($workspace->id);
+        $moments = $told ? self::moments($ids) : [];
 
-        return array_values(array_map(fn (ChatIncident $i): array => $this->data($workspace, $i, $userId, $visible[$i->id] ?? 0, $moments[$i->id] ?? null), $incidents));
+        return array_values(array_map(fn (ChatIncident $i): array => $this->data($workspace, $i, $userId, $visible[$i->id] ?? 0, $told, $moments[$i->id] ?? null), $incidents));
     }
 
     /** @return array<string, mixed> */
     public function one(Workspace $workspace, ChatIncident $incident, string $userId, bool $seesAll): array
     {
-        return $this->data($workspace, $incident, $userId, $this->visible([$incident->id], $userId, $seesAll)[$incident->id] ?? 0, self::moments([$incident->id])[$incident->id] ?? null);
+        $told = AgentMoments::told($workspace->id);
+
+        return $this->data($workspace, $incident, $userId, $this->visible([$incident->id], $userId, $seesAll)[$incident->id] ?? 0, $told, $told ? self::moments([$incident->id])[$incident->id] ?? null : null);
     }
 
-    /** @return array<string, mixed> */
-    private function data(Workspace $workspace, ChatIncident $i, string $userId, int $visible, ?AgentMoment $moment): array
+    /**
+     * @param  bool  $told  el agente está contestando: hay a quién decirle qué contestar
+     * @return array<string, mixed>
+     */
+    private function data(Workspace $workspace, ChatIncident $i, string $userId, int $visible, bool $told, ?AgentMoment $moment): array
     {
         return [
             'id' => $i->publicId(), 'title' => $i->title(), 'name' => $i->name(), 'named' => $i->name !== null, 'failing' => $i->failing,
@@ -51,8 +56,8 @@ final class IncidentView
             'ended_at' => $i->ended_at?->toIso8601String(), 'ended' => $i->ended_at !== null ? IncidentNotices::when($workspace, CarbonImmutable::instance($i->ended_at)) : null,
             'known' => $i->knows($userId),
             'moment' => $moment !== null ? ['id' => $moment->publicId(), 'text' => $moment->text, 'until' => AgentMoments::until($workspace, CarbonImmutable::instance($moment->ends_at))] : null,
-            // Lo que se propone decir, para revisarlo antes: a los clientes y al agente (null si está apagado o ya nadie escribe por esto).
-            'say' => ['agent' => $i->ended_at === null && AgentSettings::current($workspace->id)->enabled ? IncidentReplies::forAgent($i) : null, 'people' => IncidentReplies::forPeople($i)],
+            // Lo que se propone decir, para revisarlo antes: a los clientes y al agente (null si no está contestando o ya nadie escribe por esto).
+            'say' => ['agent' => $told && $i->ended_at === null ? IncidentReplies::forAgent($i) : null, 'people' => IncidentReplies::forPeople($i)],
         ];
     }
 
@@ -71,7 +76,7 @@ final class IncidentView
     }
 
     /**
-     * El aviso que ya tiene el agente por cada problema, si sigue puesto.
+     * Lo que el agente está contestando por cada problema: el aviso que le dejaron, si sigue puesto.
      *
      * @param  list<string>  $incidents
      * @return array<string, AgentMoment>

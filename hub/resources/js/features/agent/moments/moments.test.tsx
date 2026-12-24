@@ -107,7 +107,7 @@ describe('los avisos puestos', () => {
         hub.data = [moment()];
         hub.agent_on = false;
         mount();
-        expect(await screen.findByText('El agente está apagado: nadie está contando estos avisos.')).toBeInTheDocument();
+        expect(await screen.findByText('El agente no está contestando: nadie está contando estos avisos.')).toBeInTheDocument();
     });
 
     it('sin ninguno, en «Resumen» se ofrece poner uno; en las demás secciones no aparece', async () => {

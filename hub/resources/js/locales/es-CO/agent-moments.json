@@ -6,7 +6,7 @@
         "add": "Poner un aviso",
         "another": "Poner otro",
         "full": "Van {{max}} avisos a la vez, el máximo. Quita uno para poner otro.",
-        "offTitle": "El agente está apagado: nadie está contando estos avisos.",
+        "offTitle": "El agente no está contestando: nadie está contando estos avisos.",
         "until": "Vale hasta {{until}}",
         "by": "lo puso {{name}}",
         "because": "por «{{name}}»",
@@ -40,7 +40,7 @@
             "until": "Hasta cuándo vale",
             "at": "Fecha y hora",
             "atHint": "Con la hora de tu negocio. Máximo {{days}} días: lo que es para siempre va en lo que sabe el agente.",
-            "off": "El agente está apagado. El aviso queda puesto, pero nadie lo cuenta hasta que lo prendas.",
+            "off": "El agente no está contestando. El aviso queda puesto, pero nadie lo cuenta hasta que vuelva a contestar.",
             "save": "Poner el aviso",
             "update": "Guardar"
         },

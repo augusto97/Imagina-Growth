@@ -6,7 +6,6 @@ namespace App\Domain\Intelligence\Ai\Agent\Http;
 
 use App\Domain\Inbox\Incidents\Models\ChatIncident;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentMoment;
-use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Moments\MomentRefused;
 use App\Domain\Intelligence\Ai\Agent\Moments\MomentUntil;
@@ -84,8 +83,8 @@ final class AgentMomentController
 
         return [
             'max' => AgentMoments::MAX, 'max_days' => AgentMoments::MAX_DAYS, 'length' => AgentMoments::LENGTH, 'can_add' => $manages,
-            // Con el agente apagado se puede dejar puesto, pero nadie lo cuenta: el panel lo dice.
-            'agent_on' => (bool) AgentSettings::current($workspace->id)->enabled,
+            // Con el agente apagado o sin IA se puede dejar puesto, pero nadie lo cuenta: el panel lo dice.
+            'agent_on' => AgentMoments::told($workspace->id),
             'presets' => MomentUntil::presets($workspace),
             'data' => array_values($moments->map(fn (AgentMoment $m): array => [
                 'id' => $m->publicId(), 'text' => $m->text, 'ends_at' => $m->ends_at->toIso8601String(), 'local' => MomentUntil::local($workspace, CarbonImmutable::instance($m->ends_at)),

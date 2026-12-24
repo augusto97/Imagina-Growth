@@ -41,7 +41,7 @@ it('doce personas escriben por el mismo cupón: un aviso con las personas, desde
     [$incident] = $this->incidents();
     expect($incident->people)->toBe(12)->and($incident->name)->toBe('el cupón NAVIDAD no funciona')->and($incident->failing)->toBeTrue()->and($incident->usual)->toBe(1.0)
         ->and($this->told())->toBe([[$this->owner->id, '12 personas escriben porque el cupón NAVIDAD no funciona',
-            'Empezó a las 10:40 a. m. A esta hora lo normal es una. Mira los chats, respóndeles a todos o dile al agente qué contestar.']])
+            'Empezó a las 10:40 a. m. A esta hora lo normal es una. Mira los chats y respóndeles a todos.']])
         ->and($this->push->sent[0]['url'])->toBe("/w/{$this->ws->publicId()}/bandeja?problema=".$incident->publicId())
         ->and(count($this->named()))->toBe(1);
     // Lo que se guarda no trae nada de lo que escribieron.
@@ -58,6 +58,14 @@ it('mientras siga, la cifra se pone al día sin otro aviso y sin volver a pregun
     $this->review();
     [$incident] = $this->incidents();
     expect($incident->people)->toBe(17)->and($this->told())->toHaveCount(1)->and($this->named())->toHaveCount(1);
+});
+
+it('el aviso propone decirle al agente qué contestar solo si el agente está contestando', function () {
+    ($this->in)(fn () => AgentSettings::query()->create(['workspace_id' => $this->ws->id, 'enabled' => true, 'default_mode' => 'auto']));
+    $this->aiNames('el cupón NAVIDAD no funciona');
+    $this->peopleSay(12, self::COUPON);
+    $this->review();
+    expect($this->told()[0][2])->toEndWith('Mira los chats, respóndeles a todos o dile al agente qué contestar.');
 });
 
 it('avisa a quien administra y a quien está atendiendo ahora, no a quien no está', function () {
@@ -228,14 +236,21 @@ it('«Ver los chats» abre justo esos, y a quien solo atiende, los suyos', funct
     $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations?incident=otro")->assertStatus(422);
 });
 
-it('propone qué decir solo si sirve: con el agente apagado no hay a quién contarle, y cuando ya pasó no queda nada que avisar', function () {
+it('propone qué decir solo si sirve: con el agente apagado o sin IA no hay a quién contarle, y cuando ya pasó no queda nada que avisar', function () {
     $this->aiNames('el cupón NAVIDAD no funciona');
     $this->peopleSay(12, self::COUPON);
     $this->review();
-    $say = fn (): array => $this->actingAs($this->owner)->getJson("{$this->api}/inbox/incidents/{$this->incidents()[0]->publicId()}")->assertOk()->json('data.say');
+    $show = fn (string $key): mixed => $this->actingAs($this->owner)->getJson("{$this->api}/inbox/incidents/{$this->incidents()[0]->publicId()}")->assertOk()->json('data.'.$key);
+    $say = fn (): array => $show('say');
     expect($say()['agent'])->toBeNull()->and($say()['people'])->toStartWith('Hola, ya sabemos');
     ($this->in)(fn () => AgentSettings::query()->create(['workspace_id' => $this->ws->id, 'enabled' => true, 'default_mode' => 'auto']));
     expect($say()['agent'])->toBe('Ya sabemos que el cupón NAVIDAD no funciona. Lo estamos arreglando y esperamos que quede en una hora.');
+    // Lo que ya le dijeron se ve mientras de verdad lo esté contando: sin IA, el agente está prendido y no contesta.
+    $this->postJson("{$this->api}/agent/moments", ['text' => 'Ya sabemos lo del cupón.', 'until' => 'today', 'incident' => $this->incidents()[0]->publicId()])->assertCreated();
+    expect($show('moment.text'))->toBe('Ya sabemos lo del cupón.');
+    $this->ai->enabled = false;
+    expect($show('moment'))->toBeNull()->and($say()['agent'])->toBeNull();
+    $this->ai->enabled = true;
     $this->travel(70)->minutes();
     $this->review();
     expect($say())->toBe(['agent' => null, 'people' => '']);
