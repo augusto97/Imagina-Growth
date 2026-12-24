@@ -131,6 +131,8 @@
             "required": "Necesita aprobación",
             "editWaiting": "Está esperando que {{who}} la apruebe. Si cambias el mensaje, a quién va o cuándo sale, hay que pedirla otra vez.",
             "editApproved": "{{who}} ya la aprobó. Si cambias el mensaje, a quién va o cuándo sale, hay que pedirla otra vez.",
+            "paceApproved": "{{who}} ya la aprobó. Si cambias cuántas personas por tanda, cada cuánto o el horario, vuelve a borrador y hay que pedirla otra vez.",
+            "paceBack": "La campaña volvió a borrador: pide la aprobación otra vez",
             "until": "Puede responder hasta el {{when}}.",
             "thenSend": "Apenas la apruebe queda programada.",
             "thenNow": "Apenas la apruebe empieza a salir.",

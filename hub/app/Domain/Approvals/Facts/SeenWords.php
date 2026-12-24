@@ -332,6 +332,7 @@ final class SeenWords
         $spread = [
             is_array($when['pace'] ?? null) ? self::pace($when['pace']) : null,
             $when['daily_cap'] !== null ? __('Sale repartida: a :count personas por día como máximo.', ['count' => Money::number((int) $when['daily_cap'])]) : null,
+            ($when['ends_at'] ?? null) !== null ? __('Termina más o menos el :moment.', ['moment' => self::moment((string) $when['ends_at'], $zone)]) : null,
             $when['days'] !== null ? trans_choice('Termina de salir en un día.|Termina de salir en unos :count días.', (int) $when['days'], ['count' => $when['days']]) : null,
             $when['until'] !== null ? __('No le llega a nadie después del :moment.', ['moment' => self::moment((string) $when['until'], $zone)]) : null,
         ];

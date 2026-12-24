@@ -6,6 +6,7 @@ namespace App\Domain\Approvals\Facts;
 
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Pace\PaceForecast;
 use App\Domain\Campaigns\Support\SendWindowExplainer;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Models\Workspace;
@@ -24,7 +25,7 @@ final class SeenCopy
     /** Con qué se reconoce una campaña sin su nombre interno: el asunto o las primeras palabras. */
     private const TITLE = 70;
 
-    public function __construct(private readonly MessagePreview $preview) {}
+    public function __construct(private readonly MessagePreview $preview, private readonly PaceForecast $forecast) {}
 
     /** @return array<string, mixed> */
     public function handle(Workspace $workspace, Campaign $campaign, CampaignFacts $facts, ?CarbonImmutable $now = null): array
@@ -50,7 +51,7 @@ final class SeenCopy
             'cost' => self::cost((array) $campaign->cost_estimate),
             'coupon' => CampaignFacts::coupon($campaign),
             'currency' => $workspace->currency ?: 'COP',
-            'when' => self::when($workspace, $campaign, $check, $now ?? CarbonImmutable::now()),
+            'when' => $this->when($workspace, $campaign, $check, $now ?? CarbonImmutable::now()),
         ];
     }
 
@@ -103,16 +104,18 @@ final class SeenCopy
     }
 
     /**
-     * Cuándo pidieron que saliera y cuándo sale de verdad: un domingo, un festivo o fuera de horario la ley lo mueve.
+     * Cuándo pidieron que saliera y cuándo sale de verdad: un domingo, un festivo o fuera de horario la ley lo mueve. Por tandas, cuándo termina
+     * lo dice la misma cuenta que ve el equipo, que ya trae lo que el número deja mandar por día.
      *
      * @param  array<string, mixed>  $check
      * @return array<string, mixed>
      */
-    private static function when(Workspace $workspace, Campaign $campaign, array $check, CarbonImmutable $now): array
+    private function when(Workspace $workspace, Campaign $campaign, array $check, CarbonImmutable $now): array
     {
         $at = $campaign->send_mode === 'now' ? null : $campaign->send_at;
         $explained = SendWindowExplainer::explain($workspace, $campaign->send_mode, $at === null ? null : CarbonImmutable::instance($at), $now);
         $spread = is_array($check['meta_limit'] ?? null) && ($check['meta_limit']['spread'] ?? false) ? $check['meta_limit'] : ($check['warmup'] ?? null);
+        $paced = $this->forecast->handle($workspace, $campaign, null, $now);
 
         return [
             'mode' => $campaign->send_mode,
@@ -120,14 +123,31 @@ final class SeenCopy
             'leaves_at' => $at === null ? null : CarbonImmutable::parse($explained['sends_at'])->utc()->toIso8601ZuluString(),
             'why' => $at !== null && $explained['moved'] ? $explained['reason'] : null,
             'holiday' => $explained['holiday'],
-            'first_at' => $explained['per_contact'] ? ($check['first_send_at'] ?? null) : null,
-            'last_at' => $explained['per_contact'] ? ($check['last_send_at'] ?? null) : null,
+            'first_at' => $explained['per_contact'] && $paced === null ? ($check['first_send_at'] ?? null) : null,
+            'last_at' => $explained['per_contact'] && $paced === null ? ($check['last_send_at'] ?? null) : null,
             'until' => $campaign->send_until?->copy()->utc()->toIso8601ZuluString(),
             'daily_cap' => $campaign->daily_cap,
             'pace' => CampaignFacts::pace($campaign),
-            'days' => is_array($spread) && isset($spread['days']) ? (int) $spread['days'] : null,
+            // Con fecha, la hora de la última tanda; «apenas se apruebe» depende de cuándo sea: cuántos días tarda.
+            'ends_at' => $at !== null && $paced !== null && $paced['batches'] > 1 ? $paced['ends_at'] : null,
+            'days' => $paced !== null ? ($at === null ? self::days($paced, $explained['timezone']) : null) : (is_array($spread) && isset($spread['days']) ? (int) $spread['days'] : null),
             'country' => $explained['country'],
             'timezone' => $explained['timezone'],
         ];
+    }
+
+    /**
+     * En cuántos días terminan de salir las tandas; null si caben en una.
+     *
+     * @param  array{batches: int, starts_at: string|null, ends_at: string|null, ...}  $forecast
+     */
+    private static function days(array $forecast, string $timezone): ?int
+    {
+        if ($forecast['batches'] < 2 || $forecast['starts_at'] === null || $forecast['ends_at'] === null) {
+            return null;
+        }
+        $day = fn (string $at): CarbonImmutable => CarbonImmutable::parse($at)->setTimezone($timezone)->startOfDay();
+
+        return (int) round($day($forecast['starts_at'])->diffInDays($day($forecast['ends_at']))) + 1;
     }
 }

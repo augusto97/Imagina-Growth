@@ -8,11 +8,14 @@ import type { Ability, Me, Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MonthView } from '@/features/calendar/MonthView';
 import { CampaignsPage } from '@/features/campaigns/CampaignsPage';
+import type { Pace, PaceStatus, PaceView } from '@/features/campaigns/pace/pace';
+import { PaceCard } from '@/features/campaigns/pace/PaceCard';
 import { ReviewStep } from '@/features/campaigns/ReviewStep';
 import type { CampaignDetail, CampaignListRow, CampaignOptions, CampaignSummary, ComplianceCheck, CostEstimate, SendWindow } from '@/features/campaigns/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { loadTexts } from '@/lib/i18n';
+import { useToasts } from '@/stores/toast';
 import { ApprovalCard } from './ApprovalCard';
 import { ApprovalNotice } from './ApprovalNotice';
 import { copy, options as askOptions, request } from './testing';
@@ -53,7 +56,7 @@ const review = (over: Partial<CampaignDetail> = {}, at = '/') => open(<ReviewSte
 const button = (name: string | RegExp) => screen.queryByRole<HTMLButtonElement>('button', { name });
 
 beforeAll(async () => {
-    await loadTexts(['approvals', 'campaigns', 'templates', 'copilot', 'ui']);
+    await loadTexts(['approvals', 'campaigns', 'campaigns-pace', 'templates', 'copilot', 'ui']);
 });
 beforeEach(() => {
     answers = () => undefined;
@@ -109,6 +112,36 @@ describe('los botones de la revisión', () => {
         await user.click(await screen.findByRole('button', { name: 'Listo' }));
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(router.state.location.search).toBe('?paso=review');
+    });
+});
+
+describe('el ritmo de una que ya se aprobó', () => {
+    const pace: Pace = { size: 50, every: 10, hours: 'legal', pause_at: 30, resume_at: 20 };
+    const paced = (over: Partial<CampaignDetail>) => {
+        const status = { state: 'not_started', next_at: null, chats: 0, waiting: null, ignoring: false, batch: null, pauses: { count: 0, last: null }, left_out: 0, forecast: null } as PaceStatus;
+        answers = (path) => (path.endsWith('/pace') ? ({ pace, status, proposal: { pace, basis: { campaigns: 0, sent: 0, replied: 0, reply_rate: null, per_hour: null, hours: 0, to_people: null, chats_per_hour: null }, forecast: null }, chats: 0, team_hours: null } satisfies PaceView) : undefined);
+        post.mockResolvedValue({ forecast: null });
+        open(<PaceCard campaign={campaign({ status: 'scheduled', pace, approval: approval({ status: 'approved' }), ...over })} progress={null} />);
+    };
+
+    it('avisa antes de cambiarlo que hay que pedirla otra vez, y al guardarlo no dice que la campaña sigue', async () => {
+        const user = userEvent.setup();
+        useToasts.setState({ toasts: [] });
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({ campaign: campaign({ pace, approval: approval({ status: 'outdated' }) }), status: null });
+        paced({});
+        await user.click(await screen.findByRole('button', { name: 'Cambiar el ritmo' }));
+        expect(within(screen.getByRole('dialog')).getByText(/^Laura ya la aprobó\. Si cambias cuántas personas por tanda, cada cuánto o el horario, vuelve a borrador/)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Guardar el ritmo' }));
+        await waitFor(() => expect(patch).toHaveBeenCalled());
+        await waitFor(() => expect(useToasts.getState().toasts.map((toast) => toast.title)).toEqual(['La campaña volvió a borrador: pide la aprobación otra vez']));
+    });
+
+    it('cuando ya va saliendo, el ritmo lo lleva el equipo: no hay aviso', async () => {
+        const user = userEvent.setup();
+        paced({ status: 'sending', started_at: '2027-01-07T15:00:00Z' });
+        await user.click(await screen.findByRole('button', { name: 'Cambiar el ritmo' }));
+        expect(screen.getByRole('dialog')).toBeTruthy();
+        expect(screen.queryByText(/ya la aprobó/)).toBeNull();
     });
 });
 

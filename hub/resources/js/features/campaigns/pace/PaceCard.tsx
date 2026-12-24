@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -163,10 +164,13 @@ function PaceDialog({ campaign, view, current, left, onClose }: { campaign: Camp
     const [dropping, setDropping] = useState(false);
     const preview = usePacePreview(workspace.id, campaign.id, hoursProblem(pace.hours) ? null : { pace });
     const { change } = usePaceActions(workspace.id, campaign.id);
+    // Ya la aprobaron y todavía no sale (0.94.0): el ritmo es parte de lo que se aprobó.
+    const approved = campaign.started_at === null && campaign.approval?.status === 'approved' ? campaign.approval : null;
     const save = (next: Pace | null) =>
         change.mutate(next, {
-            onSuccess: () => {
-                toast.success(t(next === null ? 'campaignPace.edit.dropped' : 'campaignPace.edit.saved'));
+            onSuccess: ({ campaign: saved }) => {
+                if (saved.status === 'draft') toast.info(t('approvals.notice.paceBack'));
+                else toast.success(t(next === null ? 'campaignPace.edit.dropped' : 'campaignPace.edit.saved'));
                 onClose();
             },
         });
@@ -190,6 +194,7 @@ function PaceDialog({ campaign, view, current, left, onClose }: { campaign: Camp
                     <DialogTitle>{t('campaignPace.edit.title')}</DialogTitle>
                     <DialogDescription>{t('campaignPace.edit.help')}</DialogDescription>
                 </DialogHeader>
+                {approved ? <Callout tone="info">{t('approvals.notice.paceApproved', { who: approved.who })}</Callout> : null}
                 <PaceField
                     value={pace}
                     onChange={setPace}

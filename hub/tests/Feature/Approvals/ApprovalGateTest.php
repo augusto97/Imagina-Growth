@@ -101,6 +101,25 @@ it('cada cosa que se vio cuenta: fecha, asunto, grupo, cupón y número', functi
     'el cupón' => [['coupon' => ['kind' => 'percent', 'amount' => 15]], ['coupon']],
 ]);
 
+it('cambiar el ritmo de una aprobada que todavía no sale pide otra aprobación; con cuántos chats se detiene, o si ya va saliendo, no', function () {
+    $pace = ['size' => 50, 'every' => 10, 'hours' => 'legal', 'pause_at' => 30, 'resume_at' => 20];
+    $campaign = $this->apqCampaign(patch: ['pace' => $pace]);
+    $url = $this->api('/'.$campaign->publicId().'/pace');
+    apqApprove($this, $this->apqAsk([$campaign]));
+
+    $this->actingAs($this->owner)->patchJson($url, ['pace' => ['pause_at' => 45, 'resume_at' => 30] + $pace])->assertOk()
+        ->assertJsonPath('campaign.status', Campaign::SCHEDULED)->assertJsonPath('campaign.approval.status', ApprovalItem::APPROVED);
+    $this->patchJson($url, ['pace' => ['size' => 20] + $pace])->assertOk()
+        ->assertJsonPath('campaign.status', Campaign::DRAFT)->assertJsonPath('campaign.approval.status', ApprovalItem::OUTDATED)
+        ->assertJsonPath('campaign.approval.message', 'Después de que Laura la aprobó cambió cuándo sale. Pídela otra vez.');
+
+    // Se la pide otra vez y, cuando ya va saliendo, el ritmo lo lleva el equipo.
+    apqApprove($this, $this->apqAsk([$campaign->refresh()]));
+    DB::table('campaigns')->where('id', $campaign->id)->update(['status' => Campaign::SENDING, 'started_at' => now()]);
+    $this->patchJson($url, ['pace' => $pace])->assertOk()->assertJsonPath('campaign.status', Campaign::SENDING);
+    expect($this->apqState($campaign)->status)->toBe(ApprovalItem::APPROVED);
+});
+
 it('si al salir son muchas más personas de las que aprobó, no sale y se pregunta; si son unas pocas más, o menos, sale', function (int $more, bool $leaves) {
     $first = array_map(fn (int $i) => $this->contact('Persona '.$i), range(1, 60));
     $campaign = $this->apqCampaign(contacts: $first);

@@ -14,12 +14,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Approvals\ApprovalFixtures;
+use Tests\Feature\Campaigns\PaceFixtures;
 
 /*
  * Pedir la aprobación (0.94.0, docs/diseno/para-la-agencia.md §3): a quién, cómo le llega, varias en un solo enlace, y qué pasa al aprobarla.
  */
 
-uses(ApprovalFixtures::class);
+uses(ApprovalFixtures::class, PaceFixtures::class);
 
 beforeEach(function () {
     $this->approvalWorld();
@@ -145,6 +146,13 @@ it('no se pide aprobar algo que no va a poder salir, y dice qué le falta a cada
     $options = $this->actingAs($this->owner)->getJson($this->apqApi('approvals/options?campaigns[]='.$lista->publicId().'&campaigns[]='.$tarde->publicId()))->assertOk();
     expect($options->json('campaigns.0.problem'))->toBeNull()->and($options->json('campaigns.0.reminder'))->toBeTrue()
         ->and($options->json('campaigns.1.problem'))->toStartWith('Sale en menos de');
+});
+
+it('con un ritmo con el que tarda más de cuatro meses no se pide: primero se arregla', function () {
+    $campaign = $this->readyCampaign([$this->crowd(700, channel: 'email')], ['send_mode' => 'scheduled', 'send_at' => '2026-11-26T15:00:00Z', 'pace' => ['size' => 5, 'every' => 1440, 'hours' => 'legal']], 'email');
+
+    expect($this->apqPost([$campaign])->assertUnprocessable()->json('errors.campaigns.0'))->toStartWith('Con este ritmo la campaña tarda más de cuatro meses.')
+        ->and(DB::table('approval_requests')->count())->toBe(0);
 });
 
 it('un WhatsApp cambiado aquí y sin mandar a Meta no se pide: saldría el de antes', function () {

@@ -7,13 +7,14 @@ use App\Domain\Approvals\Facts\SeenWords;
 use App\Domain\Campaigns\Models\Campaign;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Approvals\ApprovalFixtures;
+use Tests\Feature\Campaigns\PaceFixtures;
 
 /*
  * Lo que cuenta para aprobar una campaña (0.94.0) incluye lo que trae la 0.93.0: el ritmo por tandas y el cupón solo para quien lo necesita.
  * Quien aprueba ve las dos cosas, y cambiarlas pide otra aprobación.
  */
 
-uses(ApprovalFixtures::class);
+uses(ApprovalFixtures::class, PaceFixtures::class);
 
 beforeEach(function () {
     $this->approvalWorld();
@@ -45,6 +46,25 @@ it('el ritmo por tandas se ve y cuenta; con cuántos chats se detiene es cosa de
             ->and($notes(['every' => 240, 'hours' => 'legal']))->toBe(['Sale por tandas: 50 personas cada 4 horas.'])
             ->and($notes(['every' => 1440, 'hours' => 'team']))->toBe(['Sale por tandas: 50 personas cada día, en el horario de atención del equipo.']);
     });
+});
+
+it('por tandas también se ve cuándo termina, con la misma cuenta que ve el equipo', function () {
+    $crowd = $this->crowd(300, channel: 'email');
+    $notes = function (array $patch) use ($crowd): array {
+        $item = $this->apqAsk([$this->readyCampaign([$crowd], $patch, 'email')])->items->first();
+
+        return str_replace("\u{00A0}", ' ', collect(SeenWords::facts($item->seen))->firstWhere('key', 'when')['notes']);
+    };
+    $dated = ['send_mode' => 'scheduled', 'send_at' => '2026-11-26T15:00:00Z'];
+
+    expect($notes($dated + ['pace' => ['size' => 50, 'every' => 10, 'hours' => 'legal']]))->toBe(['Sale por tandas: 50 personas cada 10 minutos.', 'Termina más o menos el jueves 26 de noviembre a las 10:50 a. m.'])
+        // Con hora límite, quienes no alcanzan ya no están en la cuenta de personas.
+        ->and($notes($dated + ['pace' => ['size' => 50, 'every' => 10, 'hours' => 'legal'], 'send_until' => '2026-11-26T15:25:00Z']))
+        ->toBe(['Sale por tandas: 50 personas cada 10 minutos.', 'Termina más o menos el jueves 26 de noviembre a las 10:20 a. m.', 'No le llega a nadie después del jueves 26 de noviembre a las 10:25 a. m.'])
+        // Caben todas en una sola tanda: no hay nada que decir.
+        ->and($notes($dated + ['pace' => ['size' => 500, 'every' => 10, 'hours' => 'legal']]))->toBe(['Sale por tandas: 500 personas cada 10 minutos.'])
+        // Sin fecha depende de cuándo la aprueben: se dice cuánto tarda.
+        ->and($notes(['send_mode' => 'now', 'pace' => ['size' => 100, 'every' => 1440, 'hours' => 'legal']]))->toBe(['Sale por tandas: 100 personas cada día.', 'Termina de salir en unos 3 días.']);
 });
 
 it('con el cupón solo para quien lo necesita, quien aprueba ve también el mensaje sin cupón', function () {

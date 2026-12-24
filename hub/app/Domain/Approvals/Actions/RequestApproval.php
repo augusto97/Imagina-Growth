@@ -106,6 +106,7 @@ final class RequestApproval
             throw ValidationException::withMessages(['send_at' => $campaign->send_at->isPast() ? __('Elige una fecha de envío en el futuro.') : __('Sale en menos de :minutes minutos. Elige una hora más tarde, para que la alcance a ver.', ['minutes' => self::LEAST_MINUTES])]);
         }
         ApproveCampaign::assertDeadline($campaign);
+        ApproveCampaign::assertPace($workspace, $campaign);
         ApproveCampaign::assertChannel($campaign);
         ApproveCampaign::assertMessage($workspace, $campaign);
         ApproveCampaign::assertCoupon($campaign);
