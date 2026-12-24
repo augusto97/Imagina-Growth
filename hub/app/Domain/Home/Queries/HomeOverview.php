@@ -10,6 +10,7 @@ use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Home\Actions\DismissTodayItem;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Queries\OpenInsights;
 use App\Domain\Onboarding\Queries\OnboardingState;
@@ -259,7 +260,7 @@ final class HomeOverview
         $waiting = HomeConversations::waitingQuery($workspace->id);
         $count = $ctx->module('inbox') && ! $this->conversations->live($workspace, $ctx) ? (clone $waiting)->count() : 0;
         if ($count > 0) {
-            $oldest = $waiting->min(DB::raw('COALESCE(conversations.awaiting_since, conversations.last_inbound_at)'));
+            $oldest = $waiting->min(DB::raw(WaitingChats::sinceSql()));
             $items[] = $this->item('reply_conversations', 'conversations', 85, 'bandeja', ['count' => $count], ['count' => $count,
                 'since' => $oldest !== null ? CarbonImmutable::parse((string) $oldest, 'UTC')->toIso8601String() : null]);
         }

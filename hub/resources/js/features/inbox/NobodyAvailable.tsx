@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
-import { setAvailable, useAvailable } from './available';
 import { dismissNotice, noticeDismissed } from './inboxLayout';
+import { useImAvailable, useSetMyStatus } from './myStatus';
 
 /**
  * «Nadie está disponible y 3 chats esperan sin asignar · Ponerme disponible» (0.84.0): con el reparto prendido, si nadie
@@ -16,7 +16,8 @@ import { dismissNotice, noticeDismissed } from './inboxLayout';
 export function NobodyAvailable({ count, className }: { count: number; className?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const available = useAvailable(workspace.id);
+    const available = useImAvailable(workspace.id);
+    const change = useSetMyStatus(workspace.id);
     const key = `igr:inbox:nobody:${workspace.id}`;
     const [hidden, setHidden] = useState(() => noticeDismissed(key));
     if (count === 0 || available || hidden) return null;
@@ -28,11 +29,9 @@ export function NobodyAvailable({ count, className }: { count: number; className
                 size="sm"
                 variant="ghost"
                 className="igr:h-7 igr:shrink-0 igr:px-2 igr:text-caption igr:font-medium igr:text-primary"
-                title={t('inbox.availableHelp')}
-                onClick={() => {
-                    setAvailable(workspace.id, true);
-                    toast.success(t('inbox.nobody.done'));
-                }}
+                title={t('inboxNow.mine.available')}
+                loading={change.isPending}
+                onClick={() => change.mutate({ status: 'available' }, { onSuccess: () => toast.success(t('inbox.nobody.done')) })}
             >
                 {t('inbox.nobody.enable')}
             </Button>

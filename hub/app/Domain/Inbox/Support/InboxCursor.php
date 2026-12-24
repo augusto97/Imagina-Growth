@@ -7,8 +7,10 @@ namespace App\Domain\Inbox\Support;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Throwable;
 
@@ -22,8 +24,8 @@ final class InboxCursor
 {
     public const MAX_LENGTH = 80;
 
-    /** Las columnas que se pueden ordenar de forma ascendente, con los null al final. */
-    private const NULLS_LAST = ['awaiting_since' => 'awaiting_since IS NULL'];
+    /** Desde cuándo espera cada uno (0.88.0, `WaitingChats::sinceSql`), para ordenar por él como si fuera una columna. */
+    public const WAITING_SINCE = 'waiting_since';
 
     /** @param  CarbonInterface|null  $at  la fecha del último elemento de la página */
     public static function encode(?CarbonInterface $at, string $publicId): string
@@ -76,6 +78,7 @@ final class InboxCursor
         $at = $cursor['at'];
         $id = $cursor['id'];
         $op = $ascending ? '>' : '<';
+        $column = self::column($column);
         if ($id === null) {
             // Cursor de antes (solo la fecha).
             $query->where($column, $op, $at);
@@ -106,11 +109,20 @@ final class InboxCursor
         $key = $query->getModel()->getQualifiedKeyName();
         if ($ascending) {
             // En MariaDB los null van primero en un orden ascendente: se mandan al final.
-            $nullsLast = self::NULLS_LAST[$column] ?? throw new InvalidArgumentException("Sin orden ascendente para {$column}");
+            $nullsLast = match ($column) {
+                'awaiting_since' => 'awaiting_since IS NULL',
+                self::WAITING_SINCE => WaitingChats::sinceSql().' IS NULL',
+                default => throw new InvalidArgumentException("Sin orden ascendente para {$column}"),
+            };
 
-            return $query->orderByRaw($nullsLast)->orderBy($column)->orderBy($key);
+            return $query->orderByRaw($nullsLast)->orderBy(self::column($column))->orderBy($key);
         }
 
         return $query->orderByDesc($column)->orderByDesc($key);
+    }
+
+    private static function column(string $column): string|Expression
+    {
+        return $column === self::WAITING_SINCE ? DB::raw(WaitingChats::sinceSql()) : $column;
     }
 }

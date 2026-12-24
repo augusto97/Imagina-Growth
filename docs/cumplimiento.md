@@ -437,6 +437,16 @@ Los avisos que recibe el equipo en la app instalada (docs/avisos.md §2) muestra
 - **Qué se guarda:** ni el nombre ni el texto quedan en los registros (logs). El aviso de un mensaje nuevo no se guarda; los demás quedan cifrados en la campana, sin lo último que escribió el cliente, y se borran al borrar los datos de la persona.
 - **En la pantalla bloqueada:** cada persona puede apagar «Mostrar el mensaje en el aviso»; el sistema del celular también permite ocultar el contenido con la pantalla bloqueada. Si el negocio trata datos sensibles (salud, por ejemplo), conviene pedirle al equipo que lo apague.
 
+### 10.10 Estados del equipo (0.88.0)
+
+El estado de cada persona que atiende (Disponible, En pausa, Almuerzo, En reunión, No disponible, Ausente) sirve para no mandarle clientes a quien no está. **No es un control de horario:**
+
+- **No se guarda cuánto dura cada pausa.** El estado es una sola fila que se reemplaza; el anterior no queda en ninguna parte, ni en la actividad del negocio. Lo único que se mide es lo de siempre, las horas con la app abierta y «Disponible» (se borran a los 400 días), sin decir por qué dejó de estarlo.
+- **No hay informes ni tablas de posiciones** de pausas, almuerzos o ausencias, y la pantalla no muestra desde cuándo está en pausa alguien, solo a qué hora dijo que volvía.
+- **Lo ve el equipo que atiende** (al asignar un chat) y quien ve todos los chats (en «Ahora»). Un motivo que revele salud u otro dato sensible no se pide: «En pausa» basta, y no hay un campo para escribirlo.
+- **Si alguien se lo cambia a otra persona**, a ella se le avisa quién fue y eso sí queda en la actividad del negocio, porque es una decisión sobre otra persona.
+- Se borra cuando la persona sale del equipo.
+
 ## 11. Documentos legales a preparar (con abogado)
 
 1. Términos y condiciones de Imagina Growth.

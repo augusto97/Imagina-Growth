@@ -24,12 +24,13 @@ import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } 
 import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
 import { QuestionFilterChip, QuestionRowMark } from './TeamQuestionCard';
 import { type ConversationListQuery, type ListFilters, useInboxLabels } from './api';
-import { activeFilterCount, filterChoices, INTENT_OPTIONS, type KeptRow, keepOpened, narrowed, narrowedBesidesSearch, offeredViews, showChannelFilter, withKept, withSearch } from './calm';
+import { activeFilterCount, chosen, filterChoices, INTENT_OPTIONS, type KeptRow, keepOpened, narrowed, narrowedBesidesSearch, offeredViews, showChannelFilter, withKept, withSearch } from './calm';
 import { ChannelBadge } from './ChannelIcon';
 import { GiveBackBar } from './GiveBackBar';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { heldByOther, INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
+import { FigureChips } from './now/FigureChips';
 import type { ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 import { useUnsent } from './unsent';
 
@@ -186,7 +187,7 @@ export function ConversationListPane({
     const phone = useMedia(PHONE_QUERY);
     const [sheet, setSheet] = useState(false);
     const q = useDebounced(search, 300);
-    const set = (patch: Partial<ListFilters>) => onFiltersChange((prev) => ({ ...prev, ...patch }));
+    const set = (patch: Partial<ListFilters>) => onFiltersChange((prev) => chosen(prev, patch));
     // La búsqueda llega a los filtros (y a la API) 300 ms después de dejar de escribir.
     useEffect(() => {
         onFiltersChange((prev) => withSearch(prev, q));
@@ -522,6 +523,8 @@ export function ConversationListPane({
                     {filterTail}
                 </div>
             )}
+            {/* De una cifra de «Ahora» (0.88.0): a la vista también en el celular, donde los demás filtros van en la hoja. */}
+            <FigureChips filters={filters} onChange={set} />
             {eligible.length > 1 || picking ? <GiveBackBar eligible={eligible} picks={picking ? picks : null} onPicks={setPicks} /> : null}
             <div ref={listRef} className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                 {showingStale(list) ? <StaleNotice className="igr:sticky igr:top-0 igr:z-10 igr:bg-card" /> : null}

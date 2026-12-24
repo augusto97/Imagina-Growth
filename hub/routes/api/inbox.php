@@ -2,7 +2,9 @@
 
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Http\InboxMediaController;
+use App\Domain\Inbox\Http\InboxNowController;
 use App\Domain\Inbox\Http\InboxSettingsController;
+use App\Domain\Inbox\Http\InboxStatusController;
 use App\Domain\Inbox\Http\InboxTeamController;
 use App\Domain\Inbox\Http\LibraryFileController;
 use App\Domain\Inbox\Http\QuickReplyController;
@@ -55,7 +57,7 @@ Route::post('inbox/conversations/{conversation}/shipping-quote', [InboxControlle
 Route::get('inbox/conversations/{conversation}/products/{product}/options', [InboxController::class, 'productOptions'])->where(['conversation' => $cnv, 'product' => '[0-9]{1,20}'])->middleware('throttle:60,1');
 Route::get('inbox/templates', [InboxController::class, 'templates']);
 Route::get('inbox/agents', [InboxController::class, 'agents']);
-Route::post('inbox/presence', [InboxController::class, 'presence']);
+Route::post('inbox/presence', [InboxStatusController::class, 'heartbeat']);
 Route::get('inbox/metrics', [InboxController::class, 'metrics']);
 Route::get('inbox/metrics/export', [InboxController::class, 'exportMetrics'])->middleware('throttle:20,1');
 Route::get('inbox/settings', [InboxSettingsController::class, 'show']);
@@ -87,3 +89,14 @@ Route::post('inbox/conversations/{conversation}/quick-replies/{reply}/use', [Qui
 Route::get('inbox/library-files', [LibraryFileController::class, 'index']);
 Route::post('inbox/conversations/{conversation}/library-files/{source}/use', [LibraryFileController::class, 'use'])
     ->where(['conversation' => 'cnv_[0-9A-Z]{26}', 'source' => 'kns_[0-9A-Z]{26}'])->middleware('throttle:120,1');
+
+// Quién atiende y en qué anda (0.88.0, docs/diseno/equipo-en-orden.md §6): tu estado en todos tus aparatos y el de otra persona.
+Route::get('inbox/status', [InboxStatusController::class, 'show']);
+Route::put('inbox/status', [InboxStatusController::class, 'update'])->middleware('throttle:60,1');
+Route::put('inbox/people/{user}/status', [InboxStatusController::class, 'updateFor'])->where('user', 'usr_[0-9A-Z]{26}')->middleware('throttle:60,1');
+// «Ahora» (0.88.0, §5): quién espera, quién atiende y qué hace la IA; pasar los chats de una persona, repartir la cola y «Avísame».
+Route::get('inbox/now', [InboxNowController::class, 'show']);
+Route::post('inbox/now/people/{user}/hand-over', [InboxNowController::class, 'handOver'])->where('user', 'usr_[0-9A-Z]{26}')->middleware('throttle:30,1');
+Route::post('inbox/now/share', [InboxNowController::class, 'share'])->middleware('throttle:30,1');
+Route::post('inbox/now/transfers/{transfer}/undo', [InboxNowController::class, 'undo'])->where('transfer', 'itr_[0-9A-Z]{26}')->middleware('throttle:30,1');
+Route::put('inbox/now/watch', [InboxNowController::class, 'watch'])->middleware('throttle:30,1');

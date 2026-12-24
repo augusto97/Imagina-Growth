@@ -32,7 +32,8 @@ final class MemberController
     /**
      * GET /api/w/{workspace}/members (con `seats`: personas e invitaciones pendientes frente al límite del plan).
      * Desde la 0.61.0 cada persona trae `online` (atendiendo la bandeja ahora, `InboxPresence`) y `teams` (los nombres
-     * de sus equipos de la bandeja, `InboxTeam`), para la pantalla de Equipo.
+     * de sus equipos de la bandeja, `InboxTeam`), para la pantalla de Equipo; desde la 0.88.0, también su estado (`status` y
+     * `back_at`, `TeamStatus`).
      */
     public function index(TeamSeats $seats, InboxPresence $presence): JsonResponse
     {
@@ -42,14 +43,17 @@ final class MemberController
         // El *global scope* de InboxTeam ya filtra por el espacio de trabajo actual; el where lo deja explícito.
         $teams = InboxTeam::query()->where('workspace_id', $ws->id)->orderBy('name')->get(['name', 'member_ids']);
 
-        $members = $ws->users()->orderBy('name')->get()->map(fn (User $u) => [
+        $users = $ws->users()->orderBy('name')->get();
+        $people = $presence->people($ws->id, array_values($users->map(fn (User $u): string => $u->id)->all()));
+
+        $members = $users->map(fn (User $u) => [
             'id' => $u->publicId(),
             'name' => $u->name,
             'email' => $canManage ? $u->email : Pii::maskEmail($u->email),
             'role' => $u->pivot?->getAttribute('role'),
             'two_factor_enabled' => $u->hasTwoFactorEnabled(),
             'last_login_at' => $u->getAttribute('last_login_at')?->toIso8601String(),
-            'online' => $presence->isOnline($ws->id, $u->id),
+            ...$people[$u->id],
             'teams' => $teams->filter(fn (InboxTeam $team) => in_array($u->id, $team->members(), true))->pluck('name')->values()->all(),
         ]);
         // Las vencidas de los últimos `EXPIRED_DAYS` días también salen (A9): «Reenviar» les da otro enlace.

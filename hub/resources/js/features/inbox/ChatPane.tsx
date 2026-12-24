@@ -78,6 +78,7 @@ import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
 import { useUndoableActions } from './undo';
 import { RenameContact } from './RenameContact';
+import { PersonStatusLine } from './StatusMark';
 import { TaskBar } from './TaskBar';
 import { TeamQuestionCard } from './TeamQuestionCard';
 import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus, InboxAiAgent } from './types';
@@ -562,8 +563,11 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
                           .map((a) => (
                               <DropdownMenuItem key={a.id} onSelect={() => assign(a.id, a.name)}>
                                   <Avatar name={a.name} seed={a.id} size="xs" />
-                                  <span className="igr:flex-1 igr:truncate">{a.name}</span>
-                                  {a.online ? <span className="igr:size-2 igr:rounded-full igr:bg-success-icon" title={t('inbox.available')} aria-label={t('inbox.available')} /> : null}
+                                  {/* 0.88.0: por qué no está y cuándo vuelve; se le puede asignar igual. */}
+                                  <span className="igr:min-w-0 igr:flex-1">
+                                      <span className="igr:block igr:truncate">{a.name}</span>
+                                      <PersonStatusLine person={a} />
+                                  </span>
                                   {c.assignee?.id === a.id ? <Check className="igr:text-primary" aria-hidden /> : null}
                               </DropdownMenuItem>
                           ))

@@ -225,12 +225,11 @@ describe('la IA en el chat (0.8.0)', () => {
         expect(timeline([msg('a', '2026-11-18T14:00:00Z')], [event({ id: 2, at: '2026-11-18T10:00:00Z' })], false).map((i) => i.type)).toEqual(['event', 'message']);
     });
 
-    it('cuánto lleva esperando a una persona (no cuenta si la IA lo atiende)', () => {
-        const now = new Date('2026-11-18T15:30:00Z');
-        const base = { awaiting_since: '2026-11-18T15:00:00Z', status: 'open' as const };
-        expect(waitingMinutes({ ...base, ai_mode: 'off', ai_hold: 'handoff' }, now)).toBe(30);
-        expect(waitingMinutes({ ...base, ai_mode: 'auto', ai_hold: null }, now)).toBeNull();
-        expect(waitingMinutes({ ...base, ai_mode: 'assist', ai_hold: null }, now)).toBe(30);
-        expect(waitingMinutes({ ...base, status: 'closed', ai_mode: 'off', ai_hold: null }, now)).toBeNull();
+    it('cuánto lleva esperando a una persona, según el hub (0.88.0)', () => {
+        const now = new Date('2026-11-18T15:30:40Z');
+        expect(waitingMinutes({ waiting_since: '2026-11-18T15:00:00Z' }, now)).toBe(30);
+        expect(waitingMinutes({ waiting_since: '2026-11-18T15:31:00Z' }, now)).toBe(0); // el reloj del aparato va atrasado
+        expect(waitingMinutes({ waiting_since: null }, now)).toBeNull();
+        expect(waitingMinutes({}, now)).toBeNull();
     });
 });

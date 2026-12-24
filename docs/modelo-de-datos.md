@@ -858,6 +858,35 @@ Migración `2027_04_06_470100_add_attention_tracking` (`modulos.md` M11 «Atenci
 
 Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled, minutes, hours_only, reassign}, rating: {enabled}, idle: {enabled, remind, remind_hours, close_hours, text}}` y `settings.frequency` suma `skip_complaints` y `pause_active_chat` (`ChatGuard`, los dos encendidos si faltan). `conversation_events` suma `response_late` (`{minutes, user?}`, actor `system`) y `rating_asked`; `visitor_rating` suma `user` (a quién se atribuye), `ai` y `via` (`web` en el chat de la web); el cierre por inactividad es `status` con `reason = idle`.
 
+### El equipo en orden (0.88.0)
+
+`inbox_statuses` (migración `2027_11_19_880301`): en qué anda cada persona que atiende (`Support\TeamStatus`). Una fila por persona y negocio que **se reemplaza** con cada cambio: no hay historial ni duración de las pausas (docs/cumplimiento.md §10.10). Sin fila, manda el latido de la app. Se borra cuando la persona sale del equipo (`ReleaseMember`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | — |
+| `workspace_id`, `user_id` | char 26 | Única `inbox_statuses_person` |
+| `status` | varchar 16 | `available`, `pause`, `lunch`, `meeting`, `off` o `absent` («Ausente», que solo pone la app) |
+| `back_at` | timestamp, null | A qué hora dijo que volvía (`pause`, `lunch` y `meeting`) |
+| `set_by` | char 26, null | Quién lo puso: ella, alguien que administra, o null si fue la app |
+| `since` | timestamp | Desde cuándo vale lo de ahora: con `status` y `back_at` da la versión que evita pisar un cambio que no se había visto |
+
+`inbox_transfers` (migración `2027_11_19_880302`): cada vez que en «Ahora» se pasan los chats de una persona o se reparte la cola (`Actions\TransferChats`). Guarda la lista para hacerlo por tandas y poder deshacerlo; solo identificadores. Se borra a los 30 días (`igr:retention:purge`): la historia de cada chat ya dice quién lo pasó.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Público `itr_…` |
+| `workspace_id` | char 26 | Índice `inbox_transfers_recent (workspace_id, created_at)` |
+| `from_user_id`, `team_id` | char 26, null | De quién eran, o de la cola de qué equipo; los dos vacíos: de los que esperaban sin asignar |
+| `to_user_id` | char 26, null | A quién se le pasan; vacío: se reparten |
+| `status` | varchar 12 | `running`, `done`, `failed` (se cortó: los que faltaban siguen como estaban), `undoing` o `undone` |
+| `conversation_ids`, `total`, `position` | json, int, int | Los chats, fijos desde que se pide, y por cuál va |
+| `moved`, `moved_count` | json, int | Con quién quedó cada uno y su línea en la historia: con eso se sabe si alguien lo tocó antes de deshacer |
+| `unplaced`, `undone` | int | Los que no cupieron con nadie y los que volvieron al deshacer |
+| `requested_by`, `finished_at` | char 26; timestamp, null | Quién lo pidió y cuándo terminó |
+
+`inbox_queue_watches` (migración `2027_11_19_880303`): quién pidió «Avísame» en «Ahora». Una fila por persona y negocio (`inbox_queue_watches_person`): `chats` (5), `minutes` (15) y `notified_at` (como mucho un aviso por hora). Sin fila no hay aviso. Se borra al apagarlo, cuando la persona deja de ver todos los chats o sale del equipo.
+
 ### Imagina Base de ida y vuelta (0.64.0)
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.

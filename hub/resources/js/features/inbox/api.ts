@@ -83,6 +83,15 @@ export interface ListFilters {
     unread?: boolean;
     /** Buscar pasó el estado de «Abiertas» a «Todas» (0.78.0): al borrar la búsqueda vuelve, y no cuenta como un filtro puesto. */
     widened?: boolean;
+    /** De una cifra de «Ahora» (0.88.0): los de una persona (`usr_…`; `assigneeName` es para mostrarlo) o los que no tiene nadie (`none`). */
+    assignee?: string;
+    assigneeName?: string;
+    /** El nombre del `team`, si se llegó por la cola de un equipo. */
+    teamName?: string;
+    /** Los que esperan a una persona hace más de tantos minutos. */
+    waited?: number;
+    /** Los que la IA atiende sola en este momento. */
+    ai_alone?: boolean;
 }
 
 export const inboxKeys = {
@@ -109,6 +118,9 @@ export const inboxKeys = {
     questionSets: (ws: string) => ['ws', ws, 'inbox', 'question-sets'] as const,
     blocked: (ws: string) => ['ws', ws, 'inbox', 'blocked'] as const,
     libraryFiles: (ws: string) => ['ws', ws, 'inbox', 'library-files'] as const,
+    /** Mi estado (0.88.0, `myStatus.ts`) y la pestaña «Ahora» (`now/api.ts`). */
+    status: (ws: string) => ['ws', ws, 'inbox', 'status'] as const,
+    now: (ws: string) => ['ws', ws, 'inbox', 'now'] as const,
 };
 
 /** Lo que va en «Tomar el chat»: a quién se veía asignado; sin el chat en la caché, nada (el hub no lo compara). */
@@ -171,6 +183,9 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.team) p.set('team', f.team);
     if (f.unread) p.set('unread', '1');
     if (f.sort === 'waiting') p.set('sort', 'waiting');
+    if (f.assignee) p.set('assignee', f.assignee);
+    if (f.waited) p.set('waited', String(f.waited));
+    if (f.ai_alone) p.set('ai_alone', '1');
     if (before) p.set('before', before);
     return `?${p.toString()}`;
 }
@@ -842,15 +857,6 @@ export function useInboxAgents(ws: string, poll = true) {
         queryKey: inboxKeys.agents(ws),
         queryFn: ({ signal }) => api.get<{ data: InboxAgent[] }>(`${wsPath(ws)}/inbox/agents`, signal),
         refetchInterval: poll ? 60_000 : false,
-    });
-}
-
-export function usePresence(ws: string) {
-    return useMutation({
-        mutationFn: (available: boolean) =>
-            api.post<{ ok: boolean }>(`${wsPath(ws)}/inbox/presence`, {
-                available,
-            }),
     });
 }
 

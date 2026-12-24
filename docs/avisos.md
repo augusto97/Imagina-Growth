@@ -88,6 +88,17 @@
   enviar. Una vez por espera, y otra si la vuelven a enviar y tampoco sale. Si el problema es de la conexión (sin saldo, el
   permiso venció…), lo de la IA no avisa por chat: lo dice el aviso de la conexión.
 
+- El equipo en orden (0.88.0, modulos.md M11, `docs/diseno/equipo-en-orden.md` §5 y §6), por los canales de Conversaciones:
+  - **«¿Ya volviste?»** a la hora en que la persona dijo que volvía, solo a su celular, con «Sí, disponible» y «15 minutos más» en el mismo
+    aviso (`Jobs\AskIfBack`, sin guardar nada en la campana: es una pregunta, no una noticia).
+  - `conversation.status_changed`: alguien que administra le cambió el estado. `conversation.marked_absent`: quedó «Ausente» porque sus chats
+    pasaron el tiempo máximo, a ella y a quienes administran la bandeja.
+  - `conversation.assigned_many`: «Te pasaron 12 chats de Laura», con cuántos esperan respuesta; uno solo por vez, no uno por chat, y lleva a
+    sus chats. `conversation.passed_on`: a quien los tenía, «Marta le pasó 12 de tus chats a Mateo», y lo mismo si se deshace.
+  - `conversation.queue_waiting` («Avísame» de la pestaña «Ahora», apagado de fábrica): «5 clientes llevan más de 15 minutos esperando», con
+    cuánto lleva el que más y si nadie está disponible. A quien lo pidió, en el horario de atención y como mucho uno por hora
+    (`igr:inbox:queue-watch`); lleva a «Ahora».
+
 - No se pudo cambiar un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»): el cliente confirmó en el chat cancelar,
   cambiar la dirección o pagar ya y la tienda dijo que no (se despachó mientras tanto, ya estaba pagado, el sitio no
   respondió…). Avisa (aviso `order.action_failed`, «No se pudo cambiar el pedido #… de Ana Gómez», con qué pidió el cliente y por qué
