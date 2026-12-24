@@ -8,6 +8,7 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Models\BookingPackage;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Packages\PackageCatalog;
+use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRules;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
@@ -448,6 +449,8 @@ final class AgentSettingsController
                 'cost_usd' => $turn->cost_usd !== null ? (float) $turn->cost_usd : null] : null,
             // Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe»).
             'sources' => array_values((array) ($validation['sources'] ?? [])),
+            // Los archivos que le mandaría al cliente (0.87.0); en la prueba no sale nada.
+            'files' => SendTurnFiles::shown($turn),
             // Los procedimientos que abrió (0.17.0).
             'procedures' => array_values((array) ($validation['procedures'] ?? [])),
             // Varios agentes (0.23.0): quién respondió, si lo eligieron las reglas y los traspasos de la prueba.

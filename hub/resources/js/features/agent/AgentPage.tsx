@@ -95,6 +95,7 @@ import { ConflictDialog } from './ConflictDialog';
 import { type DraftConflict, draftConflict, same, useDraftForm } from './draftForm';
 import { ReviewerSection } from './Reviewer';
 import { SectionsEditor } from './Sections';
+import { FilesLine } from './SendingFields';
 import { FollowUpSection } from './FollowUp';
 import { PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioCard, StudioNav } from './Studio';
 import { type AgentSettings, type AgentSettingsResponse, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
@@ -864,6 +865,8 @@ function SandboxCard({
     const [last, setLast] = useState<SandboxResult | null>(null);
     // Las fuentes de la biblioteca que usó cada respuesta (por su lugar en la conversación).
     const [sourcesAt, setSourcesAt] = useState<Record<number, string[]>>({});
+    // Y los archivos que le mandaría al cliente (0.87.0).
+    const [filesAt, setFilesAt] = useState<Record<number, { name: string }[]>>({});
     // Varios agentes (0.23.0): con quién se prueba y, por respuesta, quién respondió, por qué regla y los traspasos.
     const [as, setAs] = useState<string>(agentKey);
     const [agentAt, setAgentAt] = useState<Partial<Record<number, { who: string | null; lines: string[] }>>>({});
@@ -879,6 +882,7 @@ function SandboxCard({
                 setLast(r);
                 const titles = sourceTitles(r.sources);
                 if (titles.length > 0) setSourcesAt((prev) => ({ ...prev, [next.length]: titles }));
+                if ((r.files ?? []).length > 0) setFilesAt((prev) => ({ ...prev, [next.length]: r.files ?? [] }));
                 if (lookup) {
                     const who = r.agent ? agentLabel(r.agent.key === MAIN_AGENT ? lookup.main : r.agent) : null;
                     setAgentAt((prev) => ({ ...prev, [next.length]: { who, lines: sandboxAgentLines(t, r, lookup, as === ROUTE_AGENT) } }));
@@ -926,6 +930,7 @@ function SandboxCard({
                                 setHistory([]);
                                 setLast(null);
                                 setSourcesAt({});
+                                setFilesAt({});
                                 setAgentAt({});
                             }}
                         >
@@ -989,6 +994,7 @@ function SandboxCard({
                                     {t('agent.knowledge.sandboxSources', { list: sourcesAt[i].join(', ') })}
                                 </span>
                             ) : null}
+                            {m.role === 'assistant' && filesAt[i] ? <FilesLine files={filesAt[i]} className="igr:mt-1.5 igr:border-t igr:pt-1.5" /> : null}
                         </li>
                         </Fragment>
                     ))}
@@ -1047,6 +1053,7 @@ function SandboxCard({
                                 setHistory([]);
                                 setLast(null);
                                 setSourcesAt({});
+                                setFilesAt({});
                                 setAgentAt({});
                             }}
                             disabled={history.length === 0}
@@ -1427,6 +1434,7 @@ function TurnDialog({ id, onClose }: { id: string | null; onClose: () => void })
                                 {t('agent.knowledge.sandboxSources', { list: sourceTitles(turn.data.validation?.sources).join(', ') })}
                             </p>
                         ) : null}
+                        <FilesLine files={turn.data.validation?.files ?? []} className="igr:gap-1.5 igr:text-support" />
                         <div>
                             <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.review.toolCalls')}</p>
                             {turn.data.tool_calls.length === 0 ? (

@@ -466,6 +466,8 @@ export interface TurnDetail extends TurnRow {
         /** El detalle técnico, solo para el administrador de la plataforma. */
         error_detail?: string | null;
         sources?: { id: string; title: string }[];
+        /** Los archivos que eligió (0.87.0): `sent` salió, `pending` espera o es una prueba, `skipped` y `failed` no salieron. */
+        files?: { source: string; name: string; status: string }[];
         /** Esta respuesta esperaría la aprobación de una persona (0.22.0): el tema y, si es propio, su título. */
         review?: { topic: string; title?: string | null } | null;
     } | null;
@@ -523,6 +525,8 @@ export interface SandboxResult {
     validation: TurnDetail['validation'];
     /** Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe», 0.5.0). */
     sources?: { id: string; title: string }[];
+    /** Los archivos que le mandaría al cliente (0.87.0); en la prueba no sale nada. */
+    files?: { id: string; name: string }[];
     /** Por qué no respondió (status `failed`, 0.5.1): el mensaje para quien lo ve y, al administrador, el detalle. */
     error?: AiFailure | null;
     /** Cuánto tardó la respuesta (0.6.0). */

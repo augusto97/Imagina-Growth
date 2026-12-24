@@ -420,8 +420,9 @@ it('en una sugerencia no sale nada: la persona ve el archivo y lo manda ella', f
 
 it('en «Pruébalo» dice qué mandaría y no manda nada', function () {
     FakeAiGateway::install()->callTool('send_file', ['file' => $this->list->publicId()])->reply('Aquí te va la lista de precios.');
-    $turn = ($this->in)(fn () => app(SalesAgent::class)->sandbox($this->ws, [['role' => 'user', 'content' => '¿Me mandas la lista?']], null, null, 'published'));
+    $answer = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/agent/sandbox", ['messages' => [['role' => 'user', 'content' => '¿Me mandas la lista?']], 'config' => 'published'])->assertOk()->json();
 
-    expect($turn->validation['files'])->toBe([['source' => $this->list->publicId(), 'name' => 'Lista de precios 2027.pdf', 'status' => 'pending']])
+    expect($answer['files'])->toBe([['id' => $this->list->publicId(), 'name' => 'Lista de precios 2027.pdf']])
+        ->and($answer['validation']['files'])->toBe([['source' => $this->list->publicId(), 'name' => 'Lista de precios 2027.pdf', 'status' => 'pending']])
         ->and($this->graph)->toBe([])->and(($this->in)(fn () => Message::query()->where('direction', 'out')->count()))->toBe(0);
 });

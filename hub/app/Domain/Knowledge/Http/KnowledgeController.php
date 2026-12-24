@@ -442,9 +442,9 @@ final class KnowledgeController
             'body' => $s->kind === 'faq' || $s->isPhoto() || ($full && $s->kind === 'text') ? $s->body : null,
             'chunks' => $s->chunks_count, 'words' => $s->words, 'synced_at' => $s->synced_at?->toIso8601String(),
             'updated_at' => $s->updated_at?->toIso8601String(), 'can_resync' => $s->canResync(),
-            // Archivos que manda el agente (0.87.0): si se puede marcar, si lo está, cuándo y con qué nombre le llega al cliente.
+            // Archivos que manda el agente (0.87.0): si se puede marcar, si lo está, cuándo, con qué nombre le llega al cliente y qué abre.
             'photo' => $s->isPhoto(), 'can_send' => $fits, 'sendable' => $s->sendable, 'send_when' => $s->send_when, 'send_name' => $s->send_name,
-            'sent_as' => $fits ? SendableFiles::name($s) : null,
+            'sent_as' => $fits ? SendableFiles::name($s) : null, 'sent_url' => SendableFiles::linkOf($s),
         ];
     }
 
