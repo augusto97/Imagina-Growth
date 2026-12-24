@@ -6,6 +6,7 @@ namespace App\Domain\Home\Brief;
 
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Home\Actions\DismissTodayItem;
+use App\Domain\Home\Models\HomeBriefFix;
 use App\Domain\Home\Queries\HomeConversations;
 use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Workspaces\Models\Workspace;
@@ -20,7 +21,8 @@ use App\Domain\Workspaces\Models\Workspace;
  * - **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo demás queda en «Ver los otros».
  * - **Nada repetido:** una automatización o una estrategia sale una vez aunque la digan dos fuentes (gana la que va primero), y no sale
  *   lo que ya dice un aviso rojo de arriba (`fix.payload.cause`: la clave del aviso, `HomeConversations::alerts`).
- * - Lo que la persona descartó no vuelve hasta su fecha (`DismissTodayItem`).
+ * - Lo que la persona descartó no vuelve hasta su fecha (`DismissTodayItem`), ni lo que ya quedó hecho aunque su fuente no se entere
+ *   (`HomeBriefFix::hides`).
  *
  * Corre con el espacio de trabajo activo. Se arma una vez por petición (va en la memoria del `StrategyContext`).
  */
@@ -41,7 +43,9 @@ final class MorningBrief
     {
         $points = $this->sources->points($workspace, $context);
         $dismissed = $points === [] ? [] : DismissTodayItem::active($workspace, $context->userId);
-        $points = array_values(array_filter($points, fn (BriefPoint $p) => ! $p->dismissible || ! isset($dismissed[$p->key])));
+        $fixes = $points === [] ? collect() : HomeBriefFix::query()->whereIn('status', [HomeBriefFix::DONE, HomeBriefFix::REQUESTED])
+            ->whereIn('point_key', array_map(fn (BriefPoint $p) => $p->key, $points))->get()->keyBy('point_key');
+        $points = array_values(array_filter($points, fn (BriefPoint $p) => (! $p->dismissible || ! isset($dismissed[$p->key])) && $fixes->get($p->key)?->hides($p) !== true));
         usort($points, self::compare(...));
         $points = $this->unrepeated($workspace, $context, $points);
 
@@ -60,7 +64,9 @@ final class MorningBrief
             }
         }
 
-        return new Brief($top, $more, array_values(array_filter($points, fn (BriefPoint $p) => $p->noticeOnly)));
+        $requested = $fixes->where('status', HomeBriefFix::REQUESTED)->map(fn (HomeBriefFix $fix) => (string) ($fix->kept('requested')['by'] ?? ''))->filter()->all();
+
+        return new Brief($top, $more, array_values(array_filter($points, fn (BriefPoint $p) => $p->noticeOnly)), $requested);
     }
 
     /** El orden de la lista; con todo igual, la clave, para que no baile de una carga a otra. */

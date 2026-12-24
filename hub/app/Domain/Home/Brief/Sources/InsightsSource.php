@@ -7,6 +7,7 @@ namespace App\Domain\Home\Brief\Sources;
 use App\Domain\Home\Brief\BriefContext;
 use App\Domain\Home\Brief\BriefPoint;
 use App\Domain\Home\Brief\BriefSource;
+use App\Domain\Home\Brief\FindsBriefPoint;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Queries\OpenInsights;
 use App\Domain\Intelligence\Insights\Support\InsightActions;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Lang;
  * Las recomendaciones abiertas (0.89.0, `OpenInsights`: las mismas de su pantalla). La que pide escribirle a un grupo deja lista la campaña;
  * la que pide prender algo, lo prende desde la hoja; las demás llevan al lugar.
  */
-final class InsightsSource implements BriefSource
+final class InsightsSource implements BriefSource, FindsBriefPoint
 {
     public const LIMIT = 3;
 
@@ -37,6 +38,13 @@ final class InsightsSource implements BriefSource
         $currency = (string) ($workspace->currency ?: 'COP');
 
         return array_values($this->insights->get($workspace, $context->strategies)->take(self::LIMIT)->map(fn (Insight $insight) => $this->point($insight, $currency))->all());
+    }
+
+    public function find(Workspace $workspace, BriefContext $context, string $key): ?BriefPoint
+    {
+        $insight = str_starts_with($key, 'insight:') ? $this->insights->get($workspace, $context->strategies)->first(fn (Insight $i) => 'insight:'.$i->publicId() === $key) : null;
+
+        return $insight === null ? null : $this->point($insight, (string) ($workspace->currency ?: 'COP'));
     }
 
     private function point(Insight $insight, string $currency): BriefPoint

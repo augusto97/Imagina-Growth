@@ -105,15 +105,17 @@ it('lo que solo va en el aviso de la mañana no ocupa un lugar en el Inicio', fu
 });
 
 it('el Inicio trae los puntos de cualquier fuente, con su botón y sin lo que el servidor necesita para arreglarlo', function () {
-    $this->onlyPoints(array_map(fn (string $kind, string $group) => $this->point('p_'.$kind, $group, kind: $kind, payload: ['secreto' => 'x'], to: 'sitio/'.$kind),
+    // Lo que cada arreglo necesita para dejarse listo; quien no lo trae, o un tipo que nadie atiende todavía, lleva al lugar.
+    $payloads = ['campaign' => ['segments' => ['sg_1'], 'about' => 'el grupo', 'email' => 'winback_1'], 'answer' => ['question' => 'aqs_1'], 'flow' => ['strategy' => 'abandoned_cart']];
+    $this->onlyPoints(array_map(fn (string $kind, string $group) => $this->point('p_'.$kind, $group, kind: $kind, payload: ['secreto' => 'x'] + ($payloads[$kind] ?? []), to: 'sitio/'.$kind),
         BriefPoint::FIXES, ['insights', 'agent', 'strategy', 'flows', 'money']));
 
     $today = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('today');
     $all = [...$today['points'], ...$today['more']];
     expect($today['points'])->toHaveCount(3)->and($all)->toHaveCount(5)
-        ->and(array_column(array_column($all, 'fix'), 'kind'))->toEqualCanonicalizing(BriefPoint::FIXES)
+        ->and(array_column(array_column($all, 'fix'), 'kind', 'to'))->toEqualCanonicalizing(['sitio/campaign' => 'campaign', 'sitio/answer' => 'answer', 'sitio/flow' => 'flow', 'sitio/flow_change' => 'link', 'sitio/link' => 'link'])
         ->and(json_encode($today))->not->toContain('secreto')
-        ->and($today['points'][0])->toHaveKeys(['key', 'group', 'urgency', 'title', 'why', 'action', 'fix', 'dismissible', 'seen'])
+        ->and($today['points'][0])->toHaveKeys(['key', 'group', 'urgency', 'title', 'why', 'action', 'fix', 'dismissible', 'seen', 'requested_by'])
         ->and($today['quiet'])->toBeNull();
 });
 

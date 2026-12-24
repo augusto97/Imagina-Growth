@@ -96,7 +96,7 @@ it('las preguntas del agente se contestan desde el Inicio, y lo que aprendió es
 
 it('cada recomendación trae su arreglo: dejar lista la campaña, prender algo o ir al lugar', function () {
     $this->strategyWorld(channels: ['email']);
-    $risk = briefInsight($this, 'valuable_customers_at_risk', 'critical', ['kind' => 'create_campaign', 'label' => 'Crear campaña', 'to' => 'campanas', 'payload' => ['system_key' => 'rfm_at_risk']],
+    $risk = briefInsight($this, 'valuable_at_risk', 'critical', ['kind' => 'create_campaign', 'label' => 'Crear campaña', 'to' => 'campanas', 'payload' => ['system_key' => 'rfm_at_risk']],
         ['customers' => 49, 'historical_revenue' => 95_981_800], 9_598_180);
     $flow = briefInsight($this, 'first_purchase_stalled', 'warning', ['kind' => 'activate_flow', 'label' => 'Prender', 'to' => 'flujos', 'payload' => ['library_key' => 'second_purchase']], impact: 1_234_000);
     $link = briefInsight($this, 'slow_pages', 'info', ['label' => 'Ver las páginas', 'to' => 'web']);

@@ -71,7 +71,7 @@ return [
     'insights' => [
         'why' => 'Calculamos que hay unos :amount en juego.',
         'why_plain' => 'Lo vimos en tus datos de esta semana.',
-        'valuable_customers_at_risk' => [
+        'valuable_at_risk' => [
             'title' => '{1} 1 cliente valioso lleva más de lo normal sin comprar|[2,*] :count clientes valiosos llevan más de lo normal sin comprar',
             'why' => 'Han comprado :amount en total. Un mensaje a tiempo los trae de vuelta.',
         ],
@@ -81,5 +81,159 @@ return [
         'campaign' => 'Dejar lista la campaña',
         'flow' => 'Prender',
         'insight' => 'Ver la recomendación',
+    ],
+
+    'when' => [
+        'today' => 'hoy a las :time',
+        'tomorrow' => 'mañana a las :time',
+        'day' => 'el :day a las :time',
+    ],
+
+    'and' => 'y',
+
+    // La hoja del arreglo (§2.4): lo que sirve para cualquiera.
+    'fix' => [
+        'approve' => 'Aprobar',
+        'edit' => 'Cambiar',
+        'request' => 'Dejarla para aprobación',
+        'see' => 'Ver qué pasó',
+        'requested' => [
+            'notice' => ':name te dejó algo para aprobar: :title',
+            'done' => 'Listo: le avisamos a quien administra el negocio para que lo apruebe.',
+        ],
+        'errors' => [
+            'elsewhere' => 'Esto se arregla en su propia pantalla: ábrela con el botón del punto.',
+            'busy' => 'Alguien de tu equipo lo está preparando ahora. Inténtalo en unos segundos.',
+            'nothing_to_undo' => 'Esto ya no se puede deshacer desde aquí.',
+            'input' => 'Ese dato no sirve aquí. Revísalo e inténtalo de nuevo.',
+        ],
+
+        'answer' => [
+            'title' => 'Enséñale a tu agente',
+            'teach' => 'Enseñárselo',
+            'handoff' => 'Que lo atienda mi equipo',
+            'elsewhere' => 'Guardarla en otro lugar',
+            'kept' => [
+                'faq' => 'Queda en sus preguntas frecuentes y la usa desde ya.',
+                'lesson' => 'Queda como una regla y la sigue desde ya.',
+                'profile' => 'Queda en la ficha de tu negocio y la usa desde ya.',
+            ],
+            'done' => [
+                'faq' => 'Listo: tu agente ya lo sabe.',
+                'lesson' => 'Listo: tu agente ya sigue esa regla.',
+                'profile' => 'Listo: quedó en la ficha de tu negocio.',
+                'handoff' => 'Listo: cuando le pregunten eso, pasa el chat a tu equipo.',
+            ],
+            'see_knows' => 'Ver lo que sabe',
+            'see_rules' => 'Ver sus reglas',
+            'next' => 'Contestar la siguiente',
+            'gone' => 'Esta pregunta ya tiene respuesta.',
+        ],
+
+        'flow' => [
+            'title' => 'Prende «:name»',
+            'stake' => 'En juego',
+            'see' => 'Ver cómo quedó',
+            'done' => 'Listo: «:name» ya está funcionando.',
+            'waiting' => 'Listo: «:name» empieza sola cuando Meta apruebe sus mensajes.',
+            'undone' => 'Quedó en pausa. Puedes volver a prenderla cuando quieras.',
+            'on' => 'Ya está prendida.',
+            'attention' => 'Ya está prendida, pero necesita que la revises.',
+            'open' => 'Abrirla',
+            'soon' => 'Todavía no está disponible para tu negocio.',
+            'plans' => 'Ver planes',
+            'paused' => 'La tenías en pausa: sigue donde iba, y no envía lo que debía salir hace días.',
+            'meta' => '{1} Usa 1 mensaje de WhatsApp que Meta debe aprobar. Se lo enviamos al prenderla y empieza sola cuando lo apruebe.|[2,*] Usa :count mensajes de WhatsApp que Meta debe aprobar. Se los enviamos al prenderla y empieza sola cuando los apruebe.',
+        ],
+    ],
+
+    // La campaña lista para aprobar.
+    'campaign' => [
+        'title' => [
+            'email' => 'Un correo para :about',
+            'whatsapp' => 'Un WhatsApp para :about',
+        ],
+        'about' => [
+            'away' => 'quienes dejaron de comprar',
+            'away_services' => 'quienes dejaron de venir',
+        ],
+        'closing' => 'Gracias por acompañarnos. Si necesitas algo, responde a este correo y te ayudamos.',
+        'open' => 'Abrir la campaña',
+        'group' => 'Ver el grupo',
+        'channel' => [
+            'label' => 'Por dónde',
+            'email' => 'Correo',
+            'whatsapp' => 'WhatsApp',
+            'by_email' => 'por correo',
+            'by_whatsapp' => 'por WhatsApp',
+            'address_email' => 'correo',
+            'address_whatsapp' => 'WhatsApp',
+        ],
+        'people' => [
+            'label' => 'Le llega a',
+            'value' => '{0} Nadie|{1} 1 persona|[2,*] :count personas',
+            'about' => 'Unas :count personas',
+            'of' => 'De :total del grupo, :reasons.',
+        ],
+        // Quiénes quedan fuera: «De 49 del grupo, 2 no aceptaron recibir promociones por correo y 1 se dio de baja».
+        'out' => [
+            'no_consent' => '{1} 1 no aceptó recibir promociones :channel|[2,*] :count no aceptaron recibir promociones :channel',
+            'no_address' => '{1} 1 no tiene :address|[2,*] :count no tienen :address',
+            'unsubscribed' => '{1} 1 se dio de baja|[2,*] :count se dieron de baja',
+            'suppressed' => '{1} a 1 no se le puede escribir porque rebotó, se quejó o te bloqueó|[2,*] a :count no se les puede escribir porque rebotaron, se quejaron o te bloquearon',
+            'excluded_registry' => '{1} 1 pidió al Estado no recibir promociones|[2,*] :count pidieron al Estado no recibir promociones',
+            'not_customer' => '{1} 1 no es cliente (es del equipo, proveedor o familia)|[2,*] :count no son clientes (son del equipo, proveedores o familia)',
+            'open_complaint' => '{1} 1 tiene una queja sin resolver|[2,*] :count tienen una queja sin resolver',
+            'contact_blocked' => '{1} 1 está bloqueado|[2,*] :count están bloqueados',
+            'channel_unavailable' => 'el canal no está conectado',
+            'quality_low' => 'Meta frenó las campañas de tu número',
+            'unofficial_marketing' => 'tu conexión de WhatsApp no envía promociones',
+            'other' => '{1} 1 no lo recibe por otro motivo|[2,*] :count no lo reciben por otros motivos',
+        ],
+        'cost' => [
+            'label' => 'Cuesta',
+            'your_plan' => 'Según tu plan de correo',
+            'under' => 'Menos de :amount',
+            'missing' => 'No tenemos la tarifa de Meta de algún país de este grupo: puede costar un poco más.',
+        ],
+        'when' => [
+            'label' => 'Sale',
+            'soon' => 'Unos minutos después de aprobarla',
+            'outside_hours' => 'A esta hora no se pueden enviar promociones.',
+            'sunday' => 'Los domingos no se envían promociones.',
+            'holiday' => 'Es festivo y no se envían promociones.',
+            'date' => 'Con tiempo para que alcancen a verla.',
+        ],
+        'notes' => [
+            'ai' => 'El texto lo escribió la IA para tu negocio. Léelo antes de aprobar.',
+            'changed' => 'Cuando lo vimos eran :before personas; hoy el grupo tiene :now.',
+            'later' => '{1} A 1 persona le llega después, cuando se le pueda escribir.|[2,*] A :count personas les llega después, cuando se les pueda escribir.',
+            'later_recent' => '{1} A 1 persona le llega unos días después, porque ya recibió un mensaje hace poco.|[2,*] A :count personas les llega unos días después, porque ya recibieron un mensaje hace poco.',
+            'meta_limit' => 'Meta te deja escribirles a :count personas al día, así que sale repartida en :days días.',
+            'warmup' => 'Tu correo es nuevo y sube de a poco para no caer en spam: termina de salir en :days días.',
+        ],
+        'blocked' => [
+            'gone' => 'Esto ya no hace falta: cambió desde que lo vimos.',
+            'exists' => 'Ya hay una campaña para esta fecha: «:name».',
+            'no_channel' => 'Falta por dónde enviarla: conecta WhatsApp o un correo.',
+            'empty' => 'El grupo quedó vacío: ya no hay a quién escribirle.',
+            'nobody' => 'Hoy no se le puede escribir a nadie de este grupo: :reasons.',
+        ],
+        // Por WhatsApp solo sale un mensaje que Meta ya aprobó.
+        'meta' => [
+            'missing' => 'Para enviar una promoción por WhatsApp, Meta tiene que aprobar antes el mensaje. Este todavía no se lo has enviado.',
+            'submit' => 'Enviárselo a Meta',
+            'pending' => 'Meta está revisando este mensaje. Suele tardar de unos minutos a un día; cuando lo apruebe, puedes enviarlo desde aquí.',
+            'see' => 'Ver el mensaje',
+            'sent' => 'Se lo enviamos a Meta. Cuando lo apruebe, vuelve aquí y aprueba la campaña.',
+            'approved' => 'Meta ya lo aprobó: la campaña quedó lista para aprobar.',
+            'failed' => 'No pudimos enviárselo a Meta. Revisa la conexión de tu WhatsApp e inténtalo de nuevo.',
+        ],
+        'approved' => 'Lista: sale :when para :who.',
+        'drafted' => 'Quedó como borrador con todo puesto. Cámbiala y apruébala cuando esté lista.',
+        'undone' => 'Listo: no se le envía a nadie.',
+        'errors' => [
+            'undo' => 'Ya empezó a salir o alguien la cambió. Ábrela en Campañas para detenerla.',
+        ],
     ],
 ];

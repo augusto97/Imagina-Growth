@@ -69,7 +69,7 @@ final class AuditActions
         'chat_task' => 'agent', 'question_set' => 'agent', 'comments' => 'agent',
         'campaign' => 'marketing', 'flow' => 'marketing', 'template' => 'marketing', 'wa_template' => 'marketing',
         'segment' => 'marketing', 'strategy' => 'marketing', 'insight' => 'marketing', 'predictions' => 'marketing',
-        'ask_data' => 'marketing',
+        'ask_data' => 'marketing', 'brief' => 'marketing',
         'contact' => 'contacts', 'contacts' => 'contacts', 'consent' => 'contacts', 'consent_text' => 'contacts',
         'suppression' => 'contacts', 'data_request' => 'contacts', 'board' => 'contacts',
         'lead' => 'sales', 'leads' => 'sales', 'order' => 'sales', 'appointment' => 'sales', 'booking_service' => 'sales',

@@ -6,7 +6,6 @@ namespace App\Domain\Home\Http;
 
 use App\Domain\Home\Actions\DismissTodayItem;
 use App\Domain\Home\Brief\BriefContext;
-use App\Domain\Home\Brief\BriefPoint;
 use App\Domain\Home\Brief\BriefSources;
 use App\Domain\Home\Queries\HomeDetail;
 use App\Domain\Strategies\StrategyRegistry;
@@ -60,8 +59,7 @@ final class HomeDetailController
         $data = $request->validate(['key' => ['required', 'string', 'max:120'], 'reason' => ['required', Rule::in(DismissTodayItem::REASONS)]]);
         $ws = $current->get();
         $userId = (string) $request->user()?->getAuthIdentifier();
-        $points = $sources->points($ws, BriefContext::for($ws, $current->role() ?? WorkspaceRole::Viewer, $userId));
-        $point = array_values(array_filter($points, fn (BriefPoint $p) => $p->key === $data['key']))[0] ?? null;
+        $point = $sources->find($ws, BriefContext::for($ws, $current->role() ?? WorkspaceRole::Viewer, $userId), (string) $data['key']);
         if ($point?->dismissible !== true) {
             throw ValidationException::withMessages(['key' => $point === null ? __('Este punto ya no está en tu lista.') : __('Este punto se quita solo cuando se arregla.')]);
         }

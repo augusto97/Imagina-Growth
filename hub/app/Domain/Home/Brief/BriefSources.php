@@ -36,4 +36,25 @@ final class BriefSources
 
         return array_values($out);
     }
+
+    /**
+     * El punto con esa clave, aunque la persona lo haya quitado de su lista, salga repetido o ya no esté entre los primeros de su fuente:
+     * un aviso o un enlace siempre abre el suyo. Null si ya se arregló o si esa persona no puede atenderlo.
+     */
+    public function find(Workspace $workspace, BriefContext $context, string $key): ?BriefPoint
+    {
+        foreach ($this->points($workspace, $context) as $point) {
+            if ($point->key === $key) {
+                return $point;
+            }
+        }
+        foreach ($this->app->tagged(BriefSource::TAG) as $source) {
+            $point = $source instanceof FindsBriefPoint ? $source->find($workspace, $context, $key) : null;
+            if ($point !== null && ($point->ability === null || $context->role->can($point->ability))) {
+                return $point;
+            }
+        }
+
+        return null;
+    }
 }
