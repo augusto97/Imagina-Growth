@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AgentWake;
@@ -163,6 +164,9 @@ final class RecordOtherAssistant
             && AgentWake::for($workspace, $chat, $last, AgentSettings::current($workspace->id), $relation['alerts']) !== null;
         if ($relation['alerts'] && ! $ai) {
             $this->tell($workspace, $chat, $handover, $assignee);
+        }
+        if ($relation['alerts']) {
+            WatchResponseTime::begin($chat, $handover->at); // lo que escribió mientras lo tenía otro no se contaba (0.88.0)
         }
         $this->signals->after($account, $chat, $signal);
     }

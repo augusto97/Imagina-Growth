@@ -12,6 +12,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
@@ -249,8 +250,8 @@ final class RunOrderAction
         $action->reason = $reason;
         $this->finish($action, $conversation, $number, 'failed');
         $this->chat->say($conversation, __('No pudimos hacerlo desde aquí con tu pedido #:number. Alguien del equipo te escribe enseguida.', ['number' => $number]), null, RequestOrderAction::key($action, 'auto', 'failed'), 'auto');
-        // El chat espera a una persona: sube en la bandeja y avisa a quien lo tiene (o a su equipo).
-        $conversation->forceFill(['awaiting_since' => $conversation->awaiting_since ?? now()])->save();
+        // El chat espera a una persona: sube en la bandeja, cuenta el tiempo de respuesta y avisa a quien lo tiene (o a su equipo).
+        TeamQuestions::waits($conversation);
         $workspace = Workspace::query()->find($action->workspace_id);
         if ($workspace !== null) {
             DeliverTeamNotice::for($workspace, new TeamNotice(

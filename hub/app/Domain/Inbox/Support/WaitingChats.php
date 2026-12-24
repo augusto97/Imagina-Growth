@@ -144,7 +144,17 @@ final class WaitingChats
      */
     public static function sinceSql(): string
     {
-        return "COALESCE(IF(conversations.ai_hold = 'handoff', conversations.person_since, NULL), conversations.awaiting_since, conversations.last_inbound_at)";
+        return 'COALESCE('.self::clockSql().', conversations.last_inbound_at)';
+    }
+
+    /**
+     * `clock` en SQL: null si nadie está esperando.
+     *
+     * @return literal-string
+     */
+    public static function clockSql(): string
+    {
+        return "COALESCE(IF(conversations.ai_hold = 'handoff', conversations.person_since, NULL), conversations.awaiting_since)";
     }
 
     /** Lo mismo para un chat ya leído: por esta hora se ordena la lista. Si espera o no, lo dice `since`. */

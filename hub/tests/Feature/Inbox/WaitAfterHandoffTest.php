@@ -13,12 +13,15 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Services\Leads\Models\Lead;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
+
+require_once __DIR__.'/../Api/ApiHelpers.php';
 
 uses(MessagingFixtures::class);
 
@@ -198,6 +201,34 @@ it('si el mensaje de la persona no llega, el chat vuelve a esperar desde el tras
         Undelivered::check($message->id);
     });
     expect(wahRow($this)['waiting_since'])->toBe($since);
+});
+
+it('el Inicio, «Hoy», los tableros y la API dicen la misma espera que la bandeja', function () {
+    wahAsksForHelp($this);
+    $since = wahChat($this)->person_since?->getTimestamp();
+    $this->travel(5)->minutes();
+    wahSays($this, '¿Hay alguien ahí?');
+    FakeAiGateway::install()->reply('Sí, ya le avisé al equipo.');
+    wahAiAnswers($this, 10);
+    $chat = wahChat($this);
+    expect($chat->awaiting_since)->toBeNull();
+
+    $api = "/api/w/{$this->ws->publicId()}";
+    $this->actingAs($this->owner);
+    expect(CarbonImmutable::parse($this->getJson("{$api}/home/detail?metric=waiting")->assertOk()->json('rows.0.waiting_since'))->getTimestamp())->toBe($since);
+
+    ($this->in)(fn () => Lead::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'stage' => 'new', 'stage_changed_at' => now(), 'origin' => 'form',
+        'service' => 'Pintura', 'score' => 30, 'temperature' => 'warm', 'score_reasons' => [], 'last_activity_at' => now()]));
+    $today = collect($this->getJson("{$api}/leads/today")->assertOk()->json('items'));
+    expect($today)->not->toBeEmpty()->and($today->pluck('kind')->unique()->all())->toBe(['reply'])
+        ->and($today->map(fn (array $i): int => CarbonImmutable::parse($i['since'])->getTimestamp())->unique()->all())->toBe([$since]);
+
+    $board = $this->postJson("{$api}/boards", ['name' => 'Seguimiento', 'columns' => [['label' => 'Nuevo']]])->assertCreated()->json();
+    $this->postJson("{$api}/boards/{$board['id']}/cards", ['contact_id' => $this->contact->publicId(), 'column' => $board['columns'][0]['key']])->assertCreated();
+    expect($this->getJson("{$api}/boards/{$board['id']}")->assertOk()->json('columns.0.cards.0.chat.awaiting'))->toBeTrue();
+
+    [$token] = apiToken($this->ws, ['conversations:read']);
+    expect(CarbonImmutable::parse($this->getJson('/api/v1/conversations/'.$chat->publicId(), apiHeaders($token))->assertOk()->json('data.waiting_since'))->getTimestamp())->toBe($since);
 });
 
 it('al actualizar, los chats que ya estaban pasados saben desde cuándo esperan', function () {
