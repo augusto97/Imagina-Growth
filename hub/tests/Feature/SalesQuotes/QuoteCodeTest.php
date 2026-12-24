@@ -91,7 +91,7 @@ it('firmar no la acepta: le llega un código por el mismo chat y, al escribirlo,
         ->and($now->signature)->toBe(sqpSignature())
         ->and(SalesQuoteEvent::withoutWorkspaceScope()->where('quote_id', $quote->id)->where('kind', 'accepted')->first()->data)->toMatchArray(['by' => 'contact', 'verified' => 'whatsapp']);
 
-    expect(sqpText(sqpOpen($this, $quote)))->toContain('Escribió un código que le llegó a su WhatsApp');
+    expect(sqpText(sqpOpen($this, $quote)))->toContain('Confirmó que es su WhatsApp');
 
     // Ese código ya se usó: repetirlo muestra la aceptada.
     sqcType($this, $quote, $step, $message->secret)->assertStatus(303);
