@@ -40,8 +40,9 @@ const limits = {
     // Chat de la web (0.26.0): solo carga en sitios con el chat y después de la página (tracker/CLAUDE.md §8). 0.72.0: +256
     // por la conexión abierta, que quita casi todas las consultas del navegador mientras el chat está a la vista. 0.84.0:
     // +128 por los mensajes de a uno (dos seguidos abrían dos conversaciones), la confirmación de que es una persona y el
-    // cursor dentro del chat a pantalla completa.
-    'igr-w-chat.js': 12672,
+    // cursor dentro del chat a pantalla completa. 0.91.0: +128 por el enlace a las peticiones, quejas y reclamos al pie y por
+    // abrirse solo con `#igr-chat` (juntos, 12.723 B).
+    'igr-w-chat.js': 12800,
     // Conversión en la tienda (0.55.0, plugin 0.1.18): la barra de envío gratis, «sale hoy» y cuenta regresiva (con la
     // barra de arriba que empuja la página, lib/pin.ts, compartida con la de captación), el botón de compra fijo, los
     // sugeridos con «Agregar» por la Store API y la popularidad. ≤ 6,25 KB porque son cuatro widgets en un paquete; solo
