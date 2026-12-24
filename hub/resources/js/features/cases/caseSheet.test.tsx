@@ -135,6 +135,16 @@ describe('Un caso a un lado', () => {
         expect(within(box).getByText('Nuevo')).toBeTruthy(); // y en la historia
     });
 
+    it('lo que escribió el agente dice si el cliente lo confirmó antes de abrirlo (0.93.0)', async () => {
+        now = aDetail({ via: 'agent', reads: true });
+        show();
+        expect(await screen.findByText('Lo escribió el agente con IA y el cliente lo confirmó ·')).toBeTruthy();
+        cleanup();
+        now = aDetail({ via: 'agent' });
+        show();
+        expect(await screen.findByText('Lo escribió el agente con IA ·')).toBeTruthy();
+    });
+
     it('los datos que escribió en la página pública y nadie comprobó se dicen como lo que son', async () => {
         now = aDetail({ known: false, via: 'form', sender: { name: 'Ana R.', email: 'otra@example.com', phone: null } });
         show();
