@@ -3,6 +3,7 @@ import { wsPath } from '@/api/queries';
 import { api, isApiError } from '@/lib/api';
 import { isRealtimeConnected, usePollInterval } from '@/lib/realtime';
 import { useEffect, useState } from 'react';
+import { beingSaved } from './held';
 import { addHistoryPage, type ChatHistory, eventTouchesList, type ListPages, mergeListPages, withFirstPage } from './lib';
 import type { StartChatBody } from './newChat';
 import { confirmSending, endSending, startSending } from './sending';
@@ -586,7 +587,11 @@ export function useConversationActions(ws: string, id: string) {
          */
         send: useMutation({
             scope: { id: `inbox-send:${id}` },
-            mutationFn: (body: SendBody) => api.post<SendResult>(`${base}/messages`, body),
+            mutationFn: (body: SendBody) => {
+                const post = () => api.post<SendResult>(`${base}/messages`, body);
+                // Lo que se escribió antes y todavía se puede deshacer llega primero al hub: así sale en su orden (0.88.0).
+                return beingSaved(id)?.then(post) ?? post();
+            },
             onMutate: (body: SendBody) => {
                 if (body.type === 'text' && body.text) startSending(id, { clientId: body.client_id, text: body.text, replyTo: body.reply_to ?? null });
             },

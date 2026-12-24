@@ -52,6 +52,7 @@ import { sendPlan } from './textParts';
 import type { AiSuggestion, ConversationDetail, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 import { dropUnsent, joinText, keepUnsent, putInComposer, restOf, tellUnsentElsewhere, unsentReason } from './unsent';
+import { useComposerHold } from './useComposerHold';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
 import { useVoiceRecorder, VoiceButton, VoiceRecordingBar } from './VoiceRecorder';
 import { WouldAsk } from './WouldAsk';
@@ -101,6 +102,9 @@ const ACTIONS = 'igr:shrink-0 igr:gap-1 igr:px-2 igr:text-caption igr:pointer-co
  *
  * 0.87.0: «@» saca un archivo de la biblioteca (`useLibrary`), y una sugerencia de la IA lleva los suyos: «Enviar» los manda
  * después del texto y «Editar» los deja adjuntos.
+ *
+ * 0.88.0: lo que se escribe aquí espera 5 o 10 segundos en el hub y se puede deshacer (`useComposerHold`); las plantillas, los
+ * productos, los cupones y las acciones no esperan: tienen su propia ventana para revisarlos. Con «No esperar», todo sale como antes.
  */
 export function Composer({
     c,
@@ -186,9 +190,6 @@ export function Composer({
     const templates = useInboxTemplates(workspace.id, mode === 'template' && !note, c.id);
     const help = note || block ? null : mode === 'human' ? 'humanAgentHelp' : mode === 'none' ? `closedHelp_${c.channel}` : null;
     const name = c.contact?.name ?? t('inbox.unknownContact');
-    // Un texto sale al instante (0.10.3): el editor queda libre para el siguiente mientras el servidor confirma; un
-    // archivo, una nota o un diálogo sí esperan.
-    const busy = actions.note.isPending || sendingFiles;
     const files = useComposerFiles({ mediaTypes, canAttach, upload: actions.upload.mutateAsync });
     // Respuestas rápidas con datos de la persona, archivo y ubicación (0.32.0, C6).
     const quick = useQuickReplyPicker(c, {
@@ -233,6 +234,28 @@ export function Composer({
         },
         focus: () => window.requestAnimationFrame(() => textRef.current?.focus()),
     });
+    // Con la espera puesta (0.88.0), lo que hay en la caja sale por aquí y se puede deshacer.
+    const hold = useComposerHold(c, name, {
+        text: latestText,
+        setText: (value) => {
+            latestText.current = value;
+            setText(value);
+        },
+        files,
+        quick,
+        quote,
+        library,
+        keepAi: offerKeepAi && keepAi,
+        note,
+        canWrite: mode === 'free' || mode === 'human',
+        reply: () => {
+            setNote(false);
+            window.requestAnimationFrame(() => textRef.current?.focus());
+        },
+    });
+    // Un texto sale al instante (0.10.3): el editor queda libre para el siguiente mientras el servidor confirma; un
+    // archivo, una nota o un diálogo sí esperan.
+    const busy = actions.note.isPending || sendingFiles || hold.busy;
     const attach = (chosen: File[]) => {
         void files.add(chosen).then((ready) => (ready ? textRef.current?.focus() : undefined));
     };
@@ -241,7 +264,7 @@ export function Composer({
         onDone: ({ file, voice: isVoice, then }) => {
             void files.add([file], isVoice).then((ready) => {
                 if (!ready) return;
-                if (then === 'send') void sendFiles();
+                if (then === 'send') void (hold.on ? hold.send() : sendFiles());
                 else textRef.current?.focus();
             });
         },
@@ -368,15 +391,20 @@ export function Composer({
             void send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
         };
         if (files.files.length > 0) {
-            void sendFiles();
+            void (hold.on ? hold.send() : sendFiles());
             return;
         }
         if (value === '') {
-            sendPlace();
+            if (hold.on) void hold.send();
+            else sendPlace();
             return;
         }
         // Una respuesta de la IA que espera aprobación y se editó: enviarla la aprueba con este texto (0.22.0).
         if (review.submit(value, () => setText(''))) return;
+        if (hold.on) {
+            void hold.send();
+            return;
+        }
         // El texto se ve en el chat apenas se envía y el editor queda vacío; si no sale, se queda en el chat para reintentarlo.
         setText('');
         const quoted = quote.quote;
@@ -402,6 +430,8 @@ export function Composer({
         });
     /** La sugerencia sale como cualquier texto y, detrás, sus archivos (0.87.0). El que no salga queda en la caja para reintentarlo. */
     const sendSuggestion = async (s: AiSuggestion) => {
+        if (hold.on) return hold.sendSuggestion(s, () => doneWith(s));
+        doneWith(s);
         const said = await send({ type: 'text', text: s.text });
         for (const file of s.files ?? []) {
             if (said !== 'sent') {
@@ -436,6 +466,7 @@ export function Composer({
         template: () => {
             if (c.channel === 'whatsapp' && block !== 'paused' && block !== 'off') pickTemplate(null);
         },
+        undoSend: () => void hold.undoLast(),
     });
     const review = useComposerReview(c, { setText, focus: focusEditor });
     // Un texto que llega de afuera (el envío de un pedido, lo que no salió, un cupón ya creado) se suma a lo escrito. Una nota
@@ -650,11 +681,9 @@ export function Composer({
                                 size="sm"
                                 className="igr:pointer-coarse:h-10"
                                 disabled={(suggestionPlan?.over ?? 0) > 0}
-                                onClick={() => {
-                                    // Sale como cualquier texto: si no llega, se queda en el chat para reintentarlo.
-                                    doneWith(suggestion);
-                                    void sendSuggestion(suggestion);
-                                }}
+                                loading={hold.busy}
+                                // Sale como cualquier texto: si no llega, se queda en el chat para reintentarlo.
+                                onClick={() => void sendSuggestion(suggestion)}
                             >
                                 <Send aria-hidden />
                                 {t('inbox.composer.suggestionSend')}

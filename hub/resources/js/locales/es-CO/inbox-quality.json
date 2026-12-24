@@ -1,0 +1,26 @@
+{
+    "inbox": {
+        "shortcuts": {
+            "actions": {
+                "undoSend": "Deshacer el último envío"
+            }
+        }
+    },
+    "inboxSend": {
+        "sending": "Enviando…",
+        "undo": "Deshacer",
+        "undoing": "Deshaciendo…",
+        "undone": "lo deshiciste",
+        "tooLate": "Ese mensaje ya había salido",
+        "prefs": {
+            "title": "Tiempo para deshacer un envío",
+            "options": {
+                "s0": "No esperar",
+                "s5": "5 segundos",
+                "s10": "10 segundos"
+            },
+            "help": "Ese rato el mensaje dice «Enviando… Deshacer» y tu cliente todavía no lo recibe. Las plantillas, los cobros y los cupones salen de una vez.",
+            "helpOff": "Tus mensajes salen apenas los envías y no se pueden deshacer."
+        }
+    }
+}

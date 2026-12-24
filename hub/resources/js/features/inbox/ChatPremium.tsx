@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type LucideIcon, Bot, CheckCircle2, Clock, Hand, MessageSquareText, Sparkles, StickyNote, UserCheck } from 'lucide-react';
+import { type LucideIcon, Bot, CheckCircle2, Clock, Hand, MessageSquareText, Sparkles, StickyNote, Undo2, UserCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -16,6 +16,7 @@ import { type ComposerCommand, openChatAction, sendToComposer, useComposerComman
 import { useChatPresenceChannel } from './chatPresence';
 import type { SwipeAction } from './gestures';
 import { focusReview } from './aiReview';
+import { useHeld } from './held';
 import { aiChatState } from './lib';
 import type { RowExtras } from './ListRowExtras';
 import { perfEnd, perfStart } from './perf';
@@ -88,6 +89,7 @@ const COMMAND_ICONS: Partial<Record<InboxShortcut, LucideIcon>> = {
     reply: MessageSquareText,
     note: StickyNote,
     suggest: Sparkles,
+    undoSend: Undo2,
     assignMe: UserCheck,
     take: Hand,
     giveBack: Bot,
@@ -107,6 +109,8 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
     const actions = useConversationActions(workspace.id, c.id);
     const [params, setParams] = useSearchParams();
     const state = aiChatState(c, agentOn);
+    // Sin nada que se pueda deshacer, ⌘Z sigue siendo la del navegador (0.88.0).
+    const canUndo = useHeld(c.id).some((h) => h.state === 'waiting');
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
     const run: ShortcutHandlers = {
@@ -118,6 +122,7 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         giveBack: agentOn && state !== 'auto' && state !== 'agent_off' && state !== 'closed' && state !== 'other' ? () => undoable.setAiMode('auto') : undefined,
         pending: c.status !== 'pending' ? () => undoable.setStatus('pending') : undefined,
         close: c.status !== 'closed' ? () => undoable.setStatus('closed') : undefined,
+        undoSend: canUndo ? () => void sendToComposer(c.id, 'undoSend') : undefined,
     };
     useInboxShortcuts(run);
 
@@ -172,7 +177,8 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
 export function useComposerPremium(c: ConversationDetail, on: Record<ComposerCommand, () => void>) {
     useComposerCommands(c.id, (command) => on[command]());
     const sending = useSending(c.id);
-    useEffect(() => sending.forEach((s) => perfEnd(s.clientId)), [sending]);
+    const held = useHeld(c.id);
+    useEffect(() => [...sending, ...held].forEach((s) => perfEnd(s.clientId)), [sending, held]);
 }
 
 /** Empieza a medir un envío de texto (el mensaje se ve en el chat antes de que el servidor lo confirme). */

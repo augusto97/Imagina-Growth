@@ -799,6 +799,8 @@ export interface ChatPrefs {
     spacing: (typeof MESSAGE_SPACINGS)[number];
     /** Enter envía (Shift+Enter, nueva línea); si no, Ctrl/⌘+Enter envía. */
     enterSends: boolean;
+    /** Cuántos segundos se puede deshacer un envío (0.88.0); 0: sale de una vez. */
+    undoSeconds: (typeof UNDO_SECONDS)[number];
     /** Sonido al llegar un mensaje o un chat que la IA pasa a una persona. */
     sound: boolean;
     /** Aviso del sistema (escritorio o celular) con la pestaña en segundo plano. */
@@ -807,6 +809,9 @@ export interface ChatPrefs {
     titleCount: boolean;
 }
 
+/** Lo que puede esperar un envío (`HeldSends::SECONDS` del hub). */
+export const UNDO_SECONDS = [0, 5, 10] as const;
+
 export const DEFAULT_CHAT_PREFS: ChatPrefs = {
     wallpaper: 'dots',
     bubble: 'brand',
@@ -814,6 +819,7 @@ export const DEFAULT_CHAT_PREFS: ChatPrefs = {
     lineHeight: 'normal',
     spacing: 'normal',
     enterSends: true,
+    undoSeconds: 5,
     sound: true,
     desktop: true,
     titleCount: true,
@@ -849,6 +855,7 @@ export function parseChatPrefs(raw: string | null): ChatPrefs {
         lineHeight: pick(data.lineHeight, LINE_HEIGHTS, d.lineHeight),
         spacing: pick(data.spacing, MESSAGE_SPACINGS, legacySpacing ?? d.spacing),
         enterSends: bool(data.enterSends, d.enterSends),
+        undoSeconds: UNDO_SECONDS.find((s) => s === data.undoSeconds) ?? d.undoSeconds,
         sound: bool(data.sound, d.sound),
         desktop: bool(data.desktop, d.desktop),
         titleCount: bool(data.titleCount, d.titleCount),

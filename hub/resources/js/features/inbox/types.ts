@@ -381,6 +381,8 @@ export interface ChatMessage {
     ai_turn?: string | null;
     /** Ya la corrigieron (0.87.0): está aplicada o espera revisión. */
     ai_fix?: 'applied' | 'sent' | null;
+    /** Solo en pantalla (0.88.0, `held.ts`): la última burbuja de un envío que se puede deshacer o que no salió. */
+    held?: HeldMark;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
@@ -506,6 +508,8 @@ export interface ChatAttachment {
     ready?: boolean;
     /** Por qué no se pudo bajar (0.23.4, `InboxMedia::PROBLEMS`): la burbuja lo dice y deja volver a intentar. */
     problem?: MediaProblem | null;
+    /** Todavía no sale (0.88.0, `held.ts`): cómo se ve desde este aparato. */
+    local?: { preview: string | null; voice: boolean };
 }
 
 /** Por qué no se guardó un archivo que mandó el cliente: el código, el HTTP y el servidor que respondió. */
@@ -807,6 +811,8 @@ export interface ConversationDetail extends ConversationSummary {
     hold?: BookingHold | null;
     /** Lo que la IA le preguntó al equipo y todavía pide algo, lo más antiguo primero (0.87.0). */
     ai_questions?: AiQuestion[];
+    /** Lo que uno mismo mandó y todavía puede deshacer, o no pudo salir (0.88.0). */
+    held?: HeldData[];
 }
 
 /** Una página de mensajes anteriores de un chat con sus notas y eventos (`GET inbox/conversations/{id}/history`, 0.26.1). */
@@ -1211,4 +1217,41 @@ export interface ServiceSettings {
 export interface ServiceLevelData extends ServiceSettings {
     default_idle_text: string;
     limits: { minutes: [number, number]; remind_hours: [number, number]; close_hours: [number, number]; text: number };
+}
+
+/* ---- Deshacer un envío (0.88.0, `HeldSends` en el hub y `held.ts` aquí) ---- */
+
+/** Una parte de lo que se mandó con un clic: el texto, un archivo (con su texto) o la ubicación de una respuesta rápida. */
+export interface HeldItem {
+    type: 'text' | 'media' | 'location';
+    client_id: string;
+    text: string | null;
+    reply_to: string | null;
+    location: QuickReplyPlace | null;
+    upload: (InboxUpload & { library?: string }) | null;
+}
+
+/** Cómo va un envío en el hub. `items`: lo que falta por salir (vacío si ya salió). */
+export interface HeldData {
+    client_id: string;
+    status: 'held' | 'releasing' | 'sent' | 'undone' | 'failed';
+    at: string;
+    keep_ai: boolean;
+    /** Los milisegundos que quedan para deshacerlo. */
+    release_in: number;
+    items: HeldItem[];
+    problem: { status: string; reason: string | null; until: string | null; message?: string | null; partly?: boolean } | null;
+}
+
+/**
+ * En qué va en la pantalla: `waiting` todavía se puede deshacer, `undoing` se pidió, `going` ya va saliendo, `sent` salió (falta que el
+ * chat lo traiga) y `failed` no salió.
+ */
+export type HeldState = 'waiting' | 'undoing' | 'going' | 'sent' | 'failed';
+
+export interface HeldMark {
+    /** El `client_id` del envío. */
+    send: string;
+    state: HeldState;
+    reason: string | null;
 }

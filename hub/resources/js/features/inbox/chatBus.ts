@@ -6,8 +6,8 @@ import type { ChatActionKey } from './types';
  * gestos del celular le hablan al editor sin que `ChatPane` tenga que pasar nada por props.
  */
 
-/** `template` (0.87.0): abre las plantillas de WhatsApp. */
-export type ComposerCommand = 'reply' | 'note' | 'suggest' | 'template';
+/** `template` (0.87.0): abre las plantillas de WhatsApp. `undoSend` (0.88.0): deshace el último envío que todavía se puede. */
+export type ComposerCommand = 'reply' | 'note' | 'suggest' | 'template' | 'undoSend';
 
 const listeners = new Map<string, (command: ComposerCommand) => void>();
 

@@ -32,7 +32,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     gallery: ['templates'],
     guides: ['guides'],
     home: ['agent', 'allow-visits', 'analytics', 'connections', 'contacts', 'home', 'other-assistant', 'strategies'],
-    inbox: ['agenda', 'agenda-payment', 'agent', 'agent-reply', 'analytics', 'boards', 'business', 'channels', 'chat-actions', 'contacts', 'home', 'inbox', 'inbox-now', 'leads', 'other-assistant', 'packages', 'payments', 'qualification', 'reviews'],
+    inbox: ['agenda', 'agenda-payment', 'agent', 'agent-reply', 'analytics', 'boards', 'business', 'channels', 'chat-actions', 'contacts', 'home', 'inbox', 'inbox-now', 'inbox-quality', 'leads', 'other-assistant', 'packages', 'payments', 'qualification', 'reviews'],
     insights: ['analytics', 'discount', 'insights'],
     integrations: ['contacts', 'guides', 'imagina-base', 'integrations'],
     intelligence: ['agent', 'analytics', 'insights', 'intelligence'],

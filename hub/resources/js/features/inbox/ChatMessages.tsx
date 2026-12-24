@@ -20,6 +20,8 @@ import { toComposerQuote, visibleCards } from './bubble';
 import { sendQuoteToComposer } from './chatBus';
 import { type FailedAction, FailedLine } from './FailedMessage';
 import { MESSAGE_ATTR, useMessageGestures } from './gestures';
+import { HeldLine } from './HeldLine';
+import { type HeldAction, useHeldSends } from './heldSends';
 import { LazyQuestionDialog } from './LazyQuestionDialog';
 import {
     accountBlock,
@@ -88,7 +90,8 @@ const FAR_FROM_END_PX = 320;
  * reseñas, el menú de un mensaje de texto del cliente trae «Guardar como pregunta de un producto» (con la respuesta que
  * le siguió en el chat). Desde la 0.84.0, leer lo de arriba no se interrumpe: si llega algo, un botón dice cuántos
  * mensajes nuevos hay y lleva al final; y las opciones de cada mensaje están en `MessageActions` (con el dedo, mantener
- * presionado o deslizar para responder). Lo que se escribió y no salió queda al final con su motivo y qué hacer (`unsent.ts`).
+ * presionado o deslizar para responder). Lo que se escribió y no salió queda al final con su motivo y qué hacer (`unsent.ts`); desde la
+ * 0.88.0, lo que todavía se puede deshacer dice «Enviando… Deshacer» (`HeldLine`).
  *
  * Rendimiento (0.42.0): la historia, el orden, los días y los pliegues se calculan una vez por cambio del chat y cada
  * burbuja es un `MessageRow` memorizado; un mensaje nuevo o un cambio de estado vuelve a pintar solo esa burbuja.
@@ -125,6 +128,7 @@ export function ChatMessages({
     // Lo que está saliendo y lo que no salió van con los demás, a su hora (0.84.0).
     const messages = useOwnMessages(c, shown.messages);
     const { onUnsent, resend, resending, editText } = useUnsentActions(workspace.id, c, c.contact?.name ?? t('inbox.unknownContact'));
+    const { act: onHeld } = useHeldSends(c, c.contact?.name ?? t('inbox.unknownContact'));
     const writing = composerMode(c);
     const block = accountBlock(c.account, writing === 'template');
     const canSend = !c.blocked && block !== 'paused' && block !== 'off';
@@ -383,6 +387,7 @@ export function ChatMessages({
                                 onOpenQuoted={openQuoted}
                                 found={found === m.id}
                                 onUnsent={m.status === 'failed' && m.id.startsWith(OPTIMISTIC_PREFIX) ? onUnsent : undefined}
+                                onHeld={m.held ? onHeld : undefined}
                                 onResend={canSend && m.problem?.retry ? resend : undefined}
                                 resending={resending === m.id}
                                 onEditText={canEdit ? editText : undefined}
@@ -470,6 +475,7 @@ const MessageRow = memo(function MessageRow({
     onOpenQuoted,
     found,
     onUnsent,
+    onHeld,
     onResend,
     resending,
     onEditText,
@@ -505,6 +511,8 @@ const MessageRow = memo(function MessageRow({
     found: boolean;
     /** Solo en lo que no salió del navegador: reintentar, editar o quitar. */
     onUnsent?: ((clientId: string, action: UnsentAction) => void) | undefined;
+    /** Solo en la última burbuja de un envío con la espera puesta (0.88.0): deshacerlo o, si no salió, reintentar, editar o quitar. */
+    onHeld?: ((clientId: string, action: HeldAction) => void) | undefined;
     /** Solo en lo que la persona no recibió y sirve volver a enviar. */
     onResend?: ((messageId: string) => void) | undefined;
     resending: boolean;
@@ -662,6 +670,14 @@ const MessageRow = memo(function MessageRow({
             {out ? null : actions}
         </div>
     );
+    if (m.held && onHeld) {
+        return (
+            <>
+                {row}
+                <HeldLine mark={m.held} canEdit={onEditText !== undefined} onAct={onHeld} />
+            </>
+        );
+    }
     if (!reason || settled || !UNDELIVERED.has(m.status)) return row;
     const local = (action: UnsentAction) => () => onUnsent?.(m.id.slice(OPTIMISTIC_PREFIX.length), action);
     const text = m.type === 'text' && !media ? m.text : null;
@@ -765,6 +781,7 @@ function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: 
     // Lo compartido sin tipo todavía (0.71.1) se nombra por lo que es («Publicación», «Historia»), no como documento.
     const shared = sharedKind(a.kind);
     const label = shared !== null && !a.ready ? t(`inbox.attachment.shared.${shared}`) : t(`inbox.attachment.${view}`, { defaultValue: a.kind });
+    if (a.local) return <LocalAttachment a={a} label={label} preview={a.local.preview} />;
     if (a.id && !a.ready && a.problem) {
         return <FailedAttachment key={`${a.problem.code}:${a.problem.at ?? ''}`} label={label} id={a.id} problem={a.problem} conversationId={conversationId} />;
     }
@@ -811,6 +828,27 @@ function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: 
             </span>
             <Download className="igr-bubble-meta igr:size-4 igr:shrink-0" aria-hidden />
         </a>
+    );
+}
+
+/** Un archivo que todavía no sale (0.88.0): la foto o el audio se ven desde este aparato; de lo demás, su nombre y cuánto pesa. */
+function LocalAttachment({ a, label, preview }: { a: ChatAttachment; label: string; preview: string | null }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    if (a.kind === 'image' && preview) return <img src={preview} alt={label} className="igr:max-h-80 igr:w-full igr:min-w-40 igr:rounded-xl igr:object-cover" />;
+    if (a.kind === 'audio' && preview) return <audio controls preload="none" src={preview} className="igr:h-10 igr:w-64 igr:max-w-full" aria-label={label} />;
+    return (
+        <div className="igr:flex igr:min-w-52 igr:items-center igr:gap-3 igr:rounded-xl igr:bg-black/5 igr:px-3 igr:py-2.5 igr:dark:bg-white/5">
+            <span className="igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-black/10 igr:dark:bg-white/10">
+                <FileText className="igr:size-4.5" aria-hidden />
+            </span>
+            <span className="igr:min-w-0 igr:flex-1">
+                <span className="igr:block igr:truncate igr:text-support igr:font-medium">{a.name ?? label}</span>
+                <span className="igr-bubble-meta igr:block igr:text-caption">
+                    {a.kind === 'document' ? docLabel(a.mime, t) : label} · {formatBytes(a.size, workspace.locale)}
+                </span>
+            </span>
+        </div>
     );
 }
 
