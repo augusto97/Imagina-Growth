@@ -17,6 +17,8 @@ use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
+use App\Domain\Knowledge\Support\KnowledgePhoto;
+use App\Domain\Knowledge\Support\SendableFiles;
 use App\Domain\Knowledge\Support\SitemapReader;
 use App\Domain\Knowledge\Support\SitePages;
 use App\Domain\Knowledge\Support\SiteSearch;
@@ -30,11 +32,14 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * «Lo que sabe» el agente (M11, Conversaciones → Agente con IA): la ficha del negocio, la biblioteca (preguntas y
  * respuestas, textos, archivos y páginas web, también importadas del sitemap del sitio conectado) y las preguntas
  * sin responder. Ver lo ve quien usa la bandeja; cambiar, quien la administra. Rutas en routes/api/agent.php.
+ *
+ * Desde la 0.87.0 un PDF o una foto se puede marcar para que el agente se lo mande a los clientes (`SendableFiles`).
  */
 final class KnowledgeController
 {
@@ -56,6 +61,8 @@ final class KnowledgeController
             'limits' => [
                 'file_mb' => (int) config('igr-ai.knowledge.max_file_mb', 10), 'file_types' => (array) config('igr-ai.knowledge.file_types'),
                 'web_import_pages' => (int) config('igr-ai.knowledge.web_import_pages', 30), 'profile_words' => KnowledgeLimits::profileWords(),
+                // Cuántos archivos puede tener el agente para mandar (0.87.0).
+                'sendable' => SendableFiles::MAX,
             ],
             'site_url' => self::site()?->url,
             'can_manage' => Gate::allows('ws.manageInbox'),
@@ -143,7 +150,11 @@ final class KnowledgeController
         }
         $file = $request->file('file');
         $user = (string) $request->user()?->getAuthIdentifier();
-        $source = $save->create($ws, (string) $data['kind'], $data, $file instanceof UploadedFile ? $file : null, $user);
+        try {
+            $source = $save->create($ws, (string) $data['kind'], $data, $file instanceof UploadedFile ? $file : null, $user);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['file' => $e->getMessage()]);
+        }
         $retire->handle($ws, $replaces, $user, [$source->publicId()]);
 
         return response()->json(['source' => self::source($source->refresh())], 201);
@@ -153,11 +164,16 @@ final class KnowledgeController
     {
         Gate::authorize('ws.manageInbox');
         $model = self::find($source);
-        $data = $this->validateSource($request, $model->kind, false);
+        $data = $this->validateSource($request, $model->kind, false, $model);
         $replaces = self::replaces($request);
         $file = $request->file('file');
-        $save->update($model, $data, $file instanceof UploadedFile ? $file : null);
-        $retire->handle($this->current->get(), $replaces, (string) $request->user()?->getAuthIdentifier(), [$model->publicId()]);
+        $user = (string) $request->user()?->getAuthIdentifier();
+        try {
+            $save->update($model, $data, $file instanceof UploadedFile ? $file : null, $user);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['file' => $e->getMessage()]);
+        }
+        $retire->handle($this->current->get(), $replaces, $user, [$model->publicId()]);
 
         return response()->json(['source' => self::source($model->refresh())]);
     }
@@ -299,7 +315,7 @@ final class KnowledgeController
     }
 
     /** @return array<string, mixed> */
-    private function validateSource(Request $request, string $kind, bool $creating): array
+    private function validateSource(Request $request, string $kind, bool $creating, ?KnowledgeSource $source = null): array
     {
         $maxKb = KnowledgeLimits::maxFileBytes() / 1024;
         $required = $creating ? 'required' : 'sometimes';
@@ -307,13 +323,17 @@ final class KnowledgeController
         $rules += match ($kind) {
             'faq' => ['question' => [$required, 'string', 'max:500'], 'body' => [$required, 'string', 'max:5000']],
             'text' => ['body' => [$required, 'string', 'max:200000']],
-            'file' => ['file' => [$required, 'file', 'max:'.$maxKb, 'extensions:'.implode(',', (array) config('igr-ai.knowledge.file_types'))]],
+            'file' => ['file' => [$required, 'file', 'max:'.$maxKb, 'extensions:'.implode(',', (array) config('igr-ai.knowledge.file_types'))],
+                'body' => ['nullable', 'string', 'max:'.KnowledgePhoto::MAX_ABOUT]],
             'web' => ['url' => [$required, 'string', 'max:1000', 'url:http,https']],
             default => [],
         };
+        $rules += ['sendable' => ['sometimes', 'boolean'], 'send_when' => ['nullable', 'string', 'max:200'], 'send_name' => ['nullable', 'string', 'max:80']];
         $data = $request->validate($rules, [
             'file.max' => __('El archivo pesa más de :mb MB. Pártelo o súbelo en PDF sin imágenes.', ['mb' => (int) config('igr-ai.knowledge.max_file_mb', 10)]),
-            'file.extensions' => __('Sube un PDF, un Word (.docx) o un texto (.txt o .md).'),
+            'file.extensions' => __('Sube un PDF, un Word (.docx), un texto (.txt o .md) o una foto (JPG, PNG o WebP).'),
+            'send_when.max' => __('Dilo en menos de 200 letras: cuándo mandarlo, no qué dice.'),
+            'send_name.max' => __('El nombre puede tener hasta 80 letras.'),
         ]);
         if ($kind === 'web' && isset($data['url']) && ($problem = SafeUrl::problem((string) $data['url'], false)) !== null) {
             throw ValidationException::withMessages(['url' => $problem]);
@@ -322,8 +342,36 @@ final class KnowledgeController
         if ($kind === 'file' && $file instanceof UploadedFile && ! self::looksLike($file)) {
             throw ValidationException::withMessages(['file' => __('El archivo no es lo que dice su extensión. Ábrelo y guárdalo de nuevo como PDF o Word.')]);
         }
+        $this->checkSending($kind, $data, $file instanceof UploadedFile ? $file : null, $source);
 
         return $data;
+    }
+
+    /**
+     * Lo que se le puede mandar a un cliente (0.87.0): un PDF o una foto, hasta `SendableFiles::MAX`. De una foto hay que decir qué
+     * trae, porque no se lee sola.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function checkSending(string $kind, array $data, ?UploadedFile $file, ?KnowledgeSource $source): void
+    {
+        $extension = $kind !== 'file' ? '' : ($file !== null ? $file->getClientOriginalExtension() : (string) pathinfo((string) $source?->file_name, PATHINFO_EXTENSION));
+        if (KnowledgePhoto::is($extension)) {
+            // Al cambiar un PDF por una foto no hay nada escrito todavía; al cambiar una foto por otra vale lo que ya decía.
+            $about = array_key_exists('body', $data) ? $data['body'] : ($source?->isPhoto() === true ? $source->body : null);
+            if (trim((string) $about) === '') {
+                throw ValidationException::withMessages(['body' => __('Escribe qué trae la foto: es lo que el agente sabrá de ella.')]);
+            }
+        }
+        if (! (array_key_exists('sendable', $data) ? filter_var($data['sendable'], FILTER_VALIDATE_BOOL) : $source?->sendable === true)) {
+            return;
+        }
+        if (! SendableFiles::accepts($extension)) {
+            throw ValidationException::withMessages(['sendable' => __('El agente puede mandar un PDF o una foto. Guarda este archivo como PDF y súbelo otra vez.')]);
+        }
+        if ($source?->sendable !== true && ! SendableFiles::hasRoom($this->current->id(), $source?->id)) {
+            throw ValidationException::withMessages(['sendable' => __('El agente puede tener hasta :max archivos para mandar. Quítale el permiso a uno que ya no uses.', ['max' => SendableFiles::MAX])]);
+        }
     }
 
     /** El contenido corresponde a la extensión (un .pdf empieza con %PDF, un .docx es un zip). */
@@ -334,6 +382,8 @@ final class KnowledgeController
         return match (strtolower($file->getClientOriginalExtension())) {
             'pdf' => str_starts_with($head, '%PDF'),
             'docx' => str_starts_with($head, "PK\x03\x04"),
+            // Una foto se revisa por lo que es, al volver a guardarla (`KnowledgePhoto::read`).
+            'jpg', 'jpeg', 'png', 'webp' => true,
             default => ! str_contains($head, "\0"),
         };
     }
@@ -380,14 +430,21 @@ final class KnowledgeController
     /** @return array<string, mixed> */
     public static function source(KnowledgeSource $s, bool $full = false): array
     {
+        $fits = SendableFiles::fits($s);
+        $error = $s->error !== null ? (string) __('knowledge.errors.'.$s->error) : null;
+
         return [
             'id' => $s->publicId(), 'kind' => $s->kind, 'title' => $s->title, 'status' => $s->status,
-            'error' => $s->error, 'error_message' => $s->error !== null ? __('knowledge.errors.'.$s->error) : null,
+            // Un PDF escaneado no se puede leer, pero sí mandar (0.87.0).
+            'error' => $s->error, 'error_message' => $error !== null && $s->sendable && $s->error !== 'file_missing' ? $error.' '.__('knowledge.still_sent') : $error,
             'url' => $s->url, 'file_name' => $s->file_name, 'bytes' => $s->bytes,
             'question' => $s->kind === 'faq' ? $s->question : null,
-            'body' => $s->kind === 'faq' || ($full && $s->kind === 'text') ? $s->body : null,
+            'body' => $s->kind === 'faq' || $s->isPhoto() || ($full && $s->kind === 'text') ? $s->body : null,
             'chunks' => $s->chunks_count, 'words' => $s->words, 'synced_at' => $s->synced_at?->toIso8601String(),
             'updated_at' => $s->updated_at?->toIso8601String(), 'can_resync' => $s->canResync(),
+            // Archivos que manda el agente (0.87.0): si se puede marcar, si lo está, cuándo y con qué nombre le llega al cliente.
+            'photo' => $s->isPhoto(), 'can_send' => $fits, 'sendable' => $s->sendable, 'send_when' => $s->send_when, 'send_name' => $s->send_name,
+            'sent_as' => $fits ? SendableFiles::name($s) : null,
         ];
     }
 
