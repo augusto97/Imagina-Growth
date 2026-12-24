@@ -6,6 +6,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\SalesQuotes\QuoteAcceptance;
 use App\Domain\SalesQuotes\QuoteDesk;
+use App\Domain\Services\Leads\Close\StageAsks;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
@@ -209,6 +210,12 @@ it('si pagan sin aceptarla, el lead también queda con el valor de la cotizació
 it('con «ganado al aceptarla» el lead queda ganado sin esperar el pago, y uno ya ganado conserva lo suyo', function () {
     sqtSettings($this, ['win_on_accept' => true]);
     $lead = sqnLead($this);
+    // Lo que el embudo le pide a una persona para ganarlo no frena al cliente que acepta.
+    bookingIn($this->ws, function () {
+        $pipeline = Pipelines::default($this->ws->id);
+        $pipeline->forceFill(['stage_rules' => ['asks' => StageAsks::with($pipeline, ['won' => [['field' => 'city', 'must' => true], ['field' => 'timing', 'must' => true]]], now())]])->save();
+        expect(StageAsks::for($pipeline->refresh(), 'won'))->toHaveCount(2);
+    });
     sqpSign($this, sqtSent($this, [], null, ['lead' => $lead]))->assertRedirect();
     expect($lead->refresh()->won_at)->not->toBeNull()->and((string) $lead->value_ws)->toBe('1200000.00')->and($lead->won_by_payment)->toBeFalse();
 
