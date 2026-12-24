@@ -59,6 +59,9 @@ final class FakeMcpServer
 
     private bool $gone = false;
 
+    /** Dónde se entra con la cuenta (`needsLogin`). */
+    public FakeLogin $login;
+
     private function __construct(public readonly string $url) {}
 
     public static function install(string $url = self::URL): self
@@ -150,6 +153,18 @@ final class FakeMcpServer
         return $this;
     }
 
+    /**
+     * Pide entrar con una cuenta (`$this->login`).
+     *
+     * @param  array<string, mixed>  $about  cómo se presenta el lugar donde se entra
+     */
+    public function needsLogin(array $about = []): self
+    {
+        $this->login = new FakeLogin($this->url, $about);
+
+        return $this;
+    }
+
     /** Lo siguiente que le pidan falla: un código HTTP, `timeout`, `connection`, `html` o `empty`. */
     public function fail(int|string $how, int $times = 1): self
     {
@@ -195,6 +210,10 @@ final class FakeMcpServer
     /** @return PromiseInterface|Closure|array<string, mixed>|null */
     private function handle(Request $request): mixed
     {
+        $about = '/.well-known/oauth-protected-resource'.parse_url($this->url, PHP_URL_PATH);
+        if (isset($this->login) && parse_url($request->url(), PHP_URL_PATH) === $about) {
+            return Http::response(['resource' => $this->login->resource, 'authorization_servers' => [$this->login->about['issuer']], 'scopes_supported' => ['read', 'write']]);
+        }
         if ($this->gone || $request->url() !== $this->url) {
             return Http::response('Not Found', 404);
         }
@@ -207,6 +226,9 @@ final class FakeMcpServer
         }
         if ($this->key !== null && $request->header($this->key['header']) !== [$this->key['value']]) {
             return Http::response(['error' => 'unauthorized'], 401, ['WWW-Authenticate' => 'Bearer']);
+        }
+        if (isset($this->login) && ! $this->login->lets($request)) {
+            return Http::response(['error' => 'invalid_token'], 401, ['WWW-Authenticate' => 'Bearer error="invalid_token", resource_metadata="https://'.parse_url($this->url, PHP_URL_HOST).$about.'"']);
         }
         if ($request->method() === 'DELETE') {
             return Http::response('', 405);

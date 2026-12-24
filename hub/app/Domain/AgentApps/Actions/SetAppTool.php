@@ -17,6 +17,7 @@ use App\Domain\Intelligence\Ai\Support\LooseTools;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -34,6 +35,9 @@ final class SetAppTool
     private const SECRET = '/(?:^|_)(?:api_?key|access_?key|secret|token|password|passwd|contrasena|clave)(?:$|_)/';
 
     private const FIXED_MAX = 500;
+
+    /** Los que una persona puede dejar siempre igual: los de un solo valor. */
+    public const SIMPLE = ['string', 'number', 'integer', 'boolean', 'date', 'datetime', 'enum'];
 
     public function __construct(private readonly SaveAgentAction $save, private readonly RecordAuditLog $audit) {}
 
@@ -108,6 +112,11 @@ final class SetAppTool
         return ['app' => ['name' => $app->name, 'service' => $app->service, 'auth' => $app->auth]];
     }
 
+    public static function looksSecret(string $key): bool
+    {
+        return preg_match(self::SECRET, strtolower((string) preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', '_', $key))) === 1;
+    }
+
     private function turn(AgentAction $action, string $status, string $before, ?string $userId): void
     {
         if ($action->status !== $status) {
@@ -152,17 +161,30 @@ final class SetAppTool
 
                 continue;
             }
-            if (preg_match(self::SECRET, strtolower($f['key'])) === 1) {
+            if (! in_array($f['type'], self::SIMPLE, true)) {
+                throw ValidationException::withMessages(['data.'.$f['key'].'.from' => __('«:label» lleva varios valores: ese dato lo pone tu agente.', ['label' => $shown])]);
+            }
+            if (self::looksSecret($f['key'])) {
                 throw ValidationException::withMessages([$at => __('«:label» parece una clave. No la escribas aquí: la clave de una app va al conectarla, que es donde se guarda protegida.', ['label' => $shown])]);
             }
             $raw = is_string($d['value'] ?? null) ? mb_substr($d['value'], 0, self::FIXED_MAX) : ($d['value'] ?? null);
             [$values, $problem] = ToolFields::values([['label' => $shown, 'required' => true, 'nullable' => false] + $f], [$f['key'] => $raw]);
             if ($problem !== null) {
-                throw ValidationException::withMessages([$at => $problem['message']]);
+                throw ValidationException::withMessages([$at => $problem['missing'] ? __('Escribe qué va siempre en «:label».', ['label' => $shown]) : __('«:label» tiene que ser :what.', ['label' => $shown, 'what' => self::what($f)])]);
             }
             $fill[$f['key']] = ['from' => 'fixed', 'value' => $values[$f['key']]];
         }
 
         return [$labels, $fill];
+    }
+
+    /** @param  array<string, mixed>  $f */
+    private static function what(array $f): string
+    {
+        return match ($f['type']) {
+            'number' => __('un número'), 'integer' => __('un número sin decimales'), 'boolean' => __('sí o no'), 'date' => __('una fecha, como 2026-12-31'), 'datetime' => __('una fecha con su hora, como 2026-12-31T15:00'),
+            'enum' => __('una de estas opciones: :options', ['options' => Str::limit(implode(', ', array_map(fn (mixed $o): string => is_bool($o) ? ($o ? 'true' : 'false') : (string) $o, $f['options'])), 160, '…')]),
+            default => __('un texto'),
+        };
     }
 }

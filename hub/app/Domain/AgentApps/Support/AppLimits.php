@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\AgentApps\Support;
 
 use App\Domain\AgentApps\Models\AgentApp;
+use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
+use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
@@ -71,6 +73,22 @@ final class AppLimits
             throw ValidationException::withMessages(['status' => __('«:name» cambió en :app. Ábrela y revísala para volver a usarla.', self::names($action))]);
         }
         if (self::left($action->workspace_id) <= 0) {
+            throw ValidationException::withMessages(['status' => self::full()]);
+        }
+        // Apagada no contaba para el tope de acciones (`SaveAgentAction::used`).
+        $workspace = $action->getOriginal('status') === 'paused' ? Workspace::query()->find($action->workspace_id) : null;
+        $save = app(SaveAgentAction::class);
+        if ($workspace !== null && $save->used($workspace) >= $save->max($workspace)) {
+            throw ValidationException::withMessages(['status' => __('Llegaste al tope de :max acciones. Borra las que no uses.', ['max' => $save->max($workspace)])]);
+        }
+    }
+
+    /** Dos personas prendieron dos a la vez por caminos distintos: la que sobra se apaga y se dice. */
+    public static function settle(AgentAction $action): void
+    {
+        if ($action->type === 'mcp' && $action->status === 'active' && $action->wasChanged('status') && self::left($action->workspace_id) < 0) {
+            AgentAction::query()->whereKey($action->id)->toBase()->update(['status' => 'paused']);
+            $action->forceFill(['status' => 'paused'])->syncOriginalAttribute('status');
             throw ValidationException::withMessages(['status' => self::full()]);
         }
     }

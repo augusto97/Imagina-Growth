@@ -68,10 +68,12 @@ final class AppLink
         return new self($url, self::key($key, $header) ?? $inside, $header, $service, $host);
     }
 
-    /** ¿Es el enlace de prueba de n8n? Solo contesta mientras alguien lo prueba allá. */
-    public static function isTrial(#[SensitiveParameter] string $url): bool
+    /** El enlace de prueba de n8n (`trial`: solo contesta mientras alguien lo prueba allá) o uno de la forma de antes (`old`). */
+    public function kind(): ?string
     {
-        return str_contains((string) parse_url($url, PHP_URL_PATH), '/mcp-test/');
+        $path = rtrim((string) parse_url($this->url, PHP_URL_PATH), '/');
+
+        return str_contains($path.'/', '/mcp-test/') ? 'trial' : (str_ends_with($path, '/sse') ? 'old' : null);
     }
 
     public function access(): AppAccess

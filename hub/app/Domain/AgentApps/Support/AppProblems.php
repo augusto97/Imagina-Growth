@@ -14,11 +14,16 @@ final class AppProblems
 {
     /**
      * @param  string  $auth  cómo se entra: none | key | login
-     * @param  bool  $trial  es el enlace de prueba de n8n (`AppLink::isTrial`)
+     * @param  string|null  $link  qué tiene de raro el enlace que pegó: trial | old (`AppLink::kind`)
      * @param  bool  $alone  se vuelve a intentar solo: no hay que pedirle a la persona que lo haga
      */
-    public static function text(string $reason, string $app, string $auth = 'none', bool $trial = false, bool $alone = false): string
+    public static function text(string $reason, string $app, string $auth = 'none', ?string $link = null, bool $alone = false): string
     {
+        if ($link !== null && in_array($reason, ['gone', 'not_app', 'moved', 'http_5xx', 'timeout'], true)) {
+            return $link === 'trial'
+                ? __('Ese es el enlace de prueba de n8n: solo contesta mientras lo pruebas allá. Copia el de producción («Production URL») y activa el flujo.')
+                : __('Ese enlace es de los de antes: termina en /sse. Busca en :app el que no termina así y pégalo.', ['app' => $app]);
+        }
         $data = ['app' => $app, 'seconds' => AppClient::seconds()];
         $again = $alone ? '' : ' '.__('Inténtalo otra vez en un momento.');
 
@@ -27,9 +32,7 @@ final class AppProblems
             'unsafe_url' => __('No encontramos esa dirección en internet. Revisa que el enlace esté completo y que no sea de una red interna.'),
             'connection' => __('No pudimos conectarnos con :app. Revisa que el enlace esté completo y que esa app esté encendida.', $data),
             'timeout' => __(':app tardó más de :seconds segundos en contestar.', $data).$again,
-            'gone' => $trial
-                ? __('Ese es el enlace de prueba de n8n y solo contesta mientras lo pruebas allá. Copia el de producción («Production URL») y activa el flujo.')
-                : __('En ese enlace ya no hay nada. Vuelve a copiarlo desde :app.', $data),
+            'gone' => __('En ese enlace ya no hay nada. Vuelve a copiarlo desde :app.', $data),
             'moved' => __('Ese enlace nos manda a otra dirección. Vuelve a copiarlo desde :app.', $data),
             'auth' => match ($auth) {
                 'login' => __(':app ya no nos deja entrar con tu cuenta. Vuelve a entrar.', $data),

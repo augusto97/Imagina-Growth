@@ -26,6 +26,7 @@ final class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         AgentAction::saving(AppLimits::guard(...));
+        AgentAction::saved(AppLimits::settle(...));
         if ($this->app->runningInConsole()) {
             $this->commands([CheckAgentAppsCommand::class]);
         }
