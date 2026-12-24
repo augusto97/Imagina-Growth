@@ -7,6 +7,7 @@ use App\Domain\Inbox\LostSales\LostSales;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Queries\InboxMetrics;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -137,6 +138,20 @@ it('si la IA pasó el chat pero siguió respondiendo, la persona se mide desde e
     rtSays($this, '¿Y hacen envíos?');
     rtAi($this, 'Sí, hacemos envíos.');
     expect(rtChat($this)->awaiting_since)->toBeNull();
+    $this->travel(5)->minutes();
+    rtReply($this, $this->owner);
+
+    expect(rtChat($this)->first_response_seconds)->toBe(900);
+});
+
+it('lo que escribe una automatización mientras el cliente espera no es la respuesta de una persona (0.93.0)', function () {
+    rtSays($this, '¿Cuánto vale el galón?');
+    ($this->in)(fn () => app(UpdateConversation::class)->handoff(rtChat($this), 'unverified_numbers', 'ai', keepAi: true));
+    $this->travel(10)->minutes();
+    rtSays($this, '¿Y hacen envíos?');
+    rtAi($this, 'Sí, hacemos envíos.');
+    // «Si nadie contesta», el paso «Responder en el chat» de una automatización le escribe ahí mismo.
+    ($this->in)(fn () => ConversationEvent::record($this->ws->id, rtChat($this)->id, 'message', ChatActor::FLOW, ['type' => 'text']));
     $this->travel(5)->minutes();
     rtReply($this, $this->owner);
 
