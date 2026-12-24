@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Listeners;
 
+use App\Domain\Cases\Chat\OpenedCase;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\UpdateConversation;
@@ -207,6 +208,9 @@ final class ActionConfirmationReply implements ShouldQueue
         if (isset($outcome->left['charge'])) {
             SendInboxMessage::markSell($messageId, ['kind' => 'charge', 'link' => $outcome->left['charge']]);
             PaymentLink::query()->whereKey($outcome->left['charge'])->update(['message_id' => $messageId]);
+        }
+        if (isset($outcome->left['case'])) {
+            OpenedCase::find($this->current->get(), $outcome->left['case'])?->sent($messageId); // ya sabe su número (0.92.0)
         }
     }
 

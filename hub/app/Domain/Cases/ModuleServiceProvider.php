@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Cases;
 
 use App\Domain\Cases\Brief\CaseBriefSource;
+use App\Domain\Cases\Chat\CaseRunner;
 use App\Domain\Cases\Console\CaseMarksCommand;
 use App\Domain\Cases\Console\CasesCommand;
 use App\Domain\Cases\Console\CaseUploadsCommand;
@@ -13,6 +14,7 @@ use App\Domain\Cases\Listeners\CaseClaimInbound;
 use App\Domain\Cases\Listeners\CaseToTeam;
 use App\Domain\Home\Brief\BriefSource;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -26,6 +28,8 @@ final class ModuleServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([CaseBriefSource::class], BriefSource::TAG);
+        // «Abrir un caso», del agente (0.92.0).
+        $this->app->tag([CaseRunner::class], ActionRunner::TAG);
     }
 
     public function boot(): void

@@ -63,6 +63,18 @@ final class CaseMark
         }
     }
 
+    /**
+     * El visitante del chat de la web comprobó quién es (0.92.0, `HandOver`): lo que abrió ahí ya va a su nombre, y ahora sí sabemos que es esa persona.
+     */
+    public static function handedOver(string $workspaceId, string $chatId, string $visitorId, string $personId): void
+    {
+        $cases = fn () => DB::table('support_cases')->where('workspace_id', $workspaceId)->where('conversation_id', $chatId)->where('contact_id', $personId);
+        if ($cases()->exists()) {
+            $cases()->where('known', false)->whereIn('created_via', ['agent', 'chat'])->update(['known' => true, 'updated_at' => now()]);
+            self::refresh($workspaceId, [$visitorId, $personId]);
+        }
+    }
+
     /** @param list<string> $values */
     private static function marks(array $values): string
     {

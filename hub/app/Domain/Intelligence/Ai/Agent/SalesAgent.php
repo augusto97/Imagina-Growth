@@ -11,6 +11,10 @@ use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
 use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Capture\Support\WhatsAppOptIn;
 use App\Domain\Capture\Support\WidgetClaimCode;
+use App\Domain\Cases\Chat\CaseAgentTools;
+use App\Domain\Cases\Chat\CaseClaims;
+use App\Domain\Cases\Chat\CaseRunner;
+use App\Domain\Cases\Chat\OpenedCase;
 use App\Domain\Cases\Listeners\CaseClaimInbound;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
@@ -58,6 +62,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentNews;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRouter;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\OrderAttempts;
+use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Agent\Support\PaymentClaims;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
 use App\Domain\Intelligence\Ai\Agent\Support\RecentActions;
@@ -565,6 +570,11 @@ final class SalesAgent implements ConversationAgent
         TeamQuestions::prepare($run, $mode, $followUp);
         // Los pedidos de los que quedó de avisar (0.87.0): si ya hay novedad, la cuenta en esta respuesta.
         OrderChecks::prepare($run, $mode, $followUp);
+        // El caso que abrió en este chat y nadie le ha contado a la persona (0.92.0): lo cuenta en esta respuesta.
+        $cases = OwnThings::mode($run->settings, OwnThings::OPEN_CASE) !== OwnThings::OFF;
+        if ($cases && $mode === 'auto' && ! $followUp && $run->conversation !== null) {
+            $run->openedCase = OpenedCase::untold($run->workspace, $run->conversation, $run->contact);
+        }
         $run->seenUntil = $seenUntil;
         $customerTexts = [...$customerTexts, ...array_map(fn (TeamQuestion $q) => $q->question, $run->teamQuestions)];
         $tools = $this->toolbox->for($run);
@@ -619,6 +629,8 @@ final class SalesAgent implements ConversationAgent
                 'files' => SendFileTools::facts($run),
                 // Los enlaces de la página de ayuda que lee en la ficha (0.91.0): las cifras de una dirección no son un dato inventado.
                 'help_links' => implode("\n", AnswerLinks::all($run->workspace)),
+                // El número y la fecha del caso que todavía le tiene que contar (0.92.0).
+                'case' => (string) $run->openedCase?->text,
                 // El único horario de Tu negocio (0.34.0, A11), que va en la ficha del system.
                 'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
             // Los dominios del negocio: un enlace solo sale si es de ahí o si lo dio una herramienta (0.67.0, E3).
@@ -628,6 +640,8 @@ final class SalesAgent implements ConversationAgent
             // Ningún pago dado por bueno, haya o no comprobante (0.42.0): un «ya te pagué» escrito no lo vuelve cierto.
             // Salvo que una persona del equipo le haya dicho que ese pago llegó, o que la tienda tenga el pedido pagado (0.87.0).
             $claims = PaymentClaims::confirms($reply) && ! TeamQuestions::confirmsPayment($run) && ! OrderChecks::confirmsPayment($run);
+            // Ni un caso que no quedó abierto, ni una devolución o una fecha que nadie decidió (0.92.0). Solo si el negocio le deja abrir casos.
+            $caseClaims = $cases ? CaseClaims::in($reply, CaseClaims::given($run, $calls, $reply)) : [];
             // Se cortó o solo promete revisar (0.78.0): nadie va a volver a escribirle, así que eso no es una respuesta.
             $unfinished = self::unfinished($run, $result, $reply);
             // Prometió volver y nadie quedó avisado, o se le pasó darle lo que el equipo ya contestó (0.87.0).
@@ -635,14 +649,14 @@ final class SalesAgent implements ConversationAgent
             $tellsNow = $mode === 'auto' && $reply !== '' && $run->handoffReason === null && ! self::skipsNews($run, $reply);
             $untold = $tellsNow ? TeamQuestions::untold($run, $reply) : [];
             $untoldOrders = $tellsNow ? OrderChecks::untold($run, $reply) : [];
-            $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : []) + ($unfinished ? ['unfinished' => true] : [])
+            $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : []) + ($caseClaims !== [] ? ['case_claim' => $caseClaims] : []) + ($unfinished ? ['unfinished' => true] : [])
                 + ($loose ? ['loose_promise' => true] : []) + ($untold !== [] ? ['untold' => count($untold)] : []) + ($untoldOrders !== [] ? ['untold_orders' => count($untoldOrders)] : [])];
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa), un pago dado por bueno y,
             // de paso, cómo suena.
-            if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims || $loose || $untold !== [] || $untoldOrders !== [])))) {
+            if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims || $caseClaims !== [] || $loose || $untold !== [] || $untoldOrders !== [])))) {
                 $correction = trim(($loose ? TeamPromises::CORRECTION : ($unfinished ? (SendFileTools::claims($run, $reply) ? SendFileTools::CORRECTION : ReplyStyle::UNFINISHED) : '')).' '.(! $check['ok'] ? self::correction($check) : ''));
                 $correction = trim($correction.' '.($untold !== [] ? TeamQuestions::untoldCorrection($untold) : '').' '.($untoldOrders !== [] ? OrderChecks::untoldCorrection($untoldOrders) : ''));
-                $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
+                $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($caseClaims !== [] ? CaseClaims::correction($caseClaims, $run) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
                 $retry = $this->ai->withTools($request->followUp($reply !== '' ? $reply : '…', $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
                 $usage = self::add($usage, $retry);
@@ -685,6 +699,12 @@ final class SalesAgent implements ConversationAgent
                 $attempts[] = ['payment_claim' => 'replaced'];
                 TeamQuestions::askPayment($run, $last); // ese texto dice que el equipo lo verifica: que alguien lo sepa (0.87.0)
             }
+            // Y lo mismo con los casos (0.92.0): lo que sale en su lugar es cierto, así que sus cifras no se vuelven a revisar.
+            if ($cases && $reply !== '' && ! $result->refused() && CaseClaims::in($reply, CaseClaims::given($run, $calls, $reply)) !== []) {
+                [$reply, $unfinished, $style] = [CaseClaims::safe($run), false, []];
+                $attempts[] = ['case_claim' => 'replaced'];
+                $check = $this->guard->check('', [], [], []);
+            }
             // Si le pregunta al equipo (0.87.0), el cliente se entera de que se lo van a confirmar y, con el negocio cerrado, de cuándo.
             $loose = self::loosePromise($run, $reply, $last);
             if (! $result->refused() && $run->handoffReason === null) {
@@ -693,6 +713,15 @@ final class SalesAgent implements ConversationAgent
             // Lo que autorizó el equipo y dejó un enlace (0.90.0): el mensaje que lo cuenta lo lleva siempre.
             if (! $result->refused()) {
                 $reply = TeamQuestions::withLinks($run, $reply);
+            }
+            // El caso (0.92.0): el resumen que se confirma, o su número, su fecha y su enlace, van siempre, aunque el modelo no los escriba.
+            if (! $result->refused() && ! $followUp) {
+                if ($run->caseToConfirm !== null && $run->openedCase === null) {
+                    [$reply, $unfinished] = [CaseRunner::withSummary($reply, $run->caseToConfirm), $reply !== '' && $unfinished];
+                }
+                if ($run->openedCase !== null) {
+                    [$reply, $unfinished] = [$run->openedCase->told($reply), $reply !== '' && $unfinished];
+                }
             }
             if ($run->handoffReason !== null) {
                 $run->handoffSummary = TeamQuestions::forTheTeam($run, $run->handoffSummary);
@@ -1323,6 +1352,10 @@ final class SalesAgent implements ConversationAgent
             return false;
         }
         app(SendTextParts::class)->handle($conversation, (string) $result->messageId, $more, 'ai');
+        // Ya sabe el número de su caso (0.92.0): el reloj no se lo manda otra vez.
+        if ($run->openedCase?->isIn($text) === true) {
+            $run->openedCase->sent((string) $result->messageId);
+        }
 
         return true;
     }
@@ -1717,8 +1750,12 @@ final class SalesAgent implements ConversationAgent
     {
         return array_map(function (array $c): array {
             // Lo que le preguntó al equipo y lo que contestaron (0.87.0) va cifrado en `ai_team_questions`, no aquí.
-            [$in, $out] = $c['name'] === TeamQuestionTools::NAME ? [array_intersect_key($c['input'], ['reusable' => true]), array_diff_key($c['output'] ?? [], ['answer' => true, 'next' => true])]
-                : [$c['input'], $c['output']];
+            // Lo que pasó en un caso y lo que contestó el equipo (0.92.0), en `support_cases`, también cifrado.
+            [$in, $out] = match (true) {
+                $c['name'] === TeamQuestionTools::NAME => [array_intersect_key($c['input'], ['reusable' => true]), array_diff_key($c['output'] ?? [], ['answer' => true, 'next' => true])],
+                in_array($c['name'], CaseAgentTools::NAMES, true) => CaseAgentTools::withoutWords($c['input'], $c['output']),
+                default => [$c['input'], $c['output']],
+            };
 
             return [
                 'name' => $c['name'],

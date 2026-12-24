@@ -43,6 +43,17 @@ const CHARGE: OwnThing = {
 };
 const CANCEL: OwnThing = { key: 'cancel_appointment', name: 'Cancelar una cita', permission: 'customer', mode: 'customer', next: null, needs: null, given_by: [], detail: {} };
 const MOVE: OwnThing = { ...CANCEL, key: 'reschedule_appointment', name: 'Mover una cita' };
+const USUAL = 'Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado o un servicio mal hecho.';
+const CASE: OwnThing = {
+    key: 'open_case',
+    name: 'Abrir un caso',
+    permission: 'customer',
+    mode: 'off',
+    next: null,
+    needs: null,
+    given_by: [],
+    detail: { when: USUAL, default: USUAL, custom: false, kinds: ['complaint', 'claim'], to: null, complaints_pass: false },
+};
 const QUOTE: OwnThing = { key: 'quote', name: 'Cotizar', permission: 'team', mode: 'off', next: null, needs: null, given_by: [], detail: { limit: null, currency: 'COP' } };
 
 const list = (items: OwnThing[], extra: Partial<PermissionsResponse> = {}): PermissionsResponse => ({ items, alone_understood: false, can_manage: true, ...extra });
@@ -283,6 +294,118 @@ describe('cotizar (0.92.0): para que salga sin que el equipo la vea hay que deci
         render(wrap(<OwnThings />));
         expect(within(await rowOf('Cotizar')).getByText('Tu agente no cotiza.')).toBeTruthy();
         expect(within(await rowOf('Cotizar')).getByRole('link', { name: 'Ir a Habilidades' })).toBeTruthy();
+    });
+});
+
+describe('abrir casos (0.92.0): al prenderlo se dice cuándo y a quién le llegan', () => {
+    const PUT = '/api/w/ws_1/agent/permissions/open_case';
+    const TITLE = '¿Cuándo abre casos tu agente?';
+    const answers = (items: OwnThing[], extra: Partial<PermissionsResponse> = {}) =>
+        vi.spyOn(api, 'get').mockImplementation((url: string) =>
+            Promise.resolve(url.endsWith('/inbox/agents') ? { data: [{ id: 'usr_2', name: 'Luisa Ortiz' }] } : url.endsWith('/inbox/teams') ? { data: [{ id: 'itm_1', name: 'Soporte', members: [] }] } : list(items, extra)),
+        );
+    const pick = async (user: ReturnType<typeof userEvent.setup>, n: number) => {
+        await user.click(within(await rowOf('Abrir un caso')).getByRole('button', { name: /^Abrir un caso/ }));
+        await user.click((await screen.findAllByRole('menuitemradio'))[n] as HTMLElement);
+        return screen.findByRole('dialog', { name: TITLE });
+    };
+
+    it('viene apagado; prenderlo abre la ventana con lo de siempre, y nada cambia hasta decir que sí', async () => {
+        answers([CASE]);
+        const on: OwnThing = { ...CASE, mode: 'customer', detail: { ...CASE.detail, when: 'Cuando algo llegó dañado.', custom: true, to: { type: 'team', id: 'itm_1', name: 'Soporte' } } };
+        const put = vi.spyOn(api, 'put').mockResolvedValue(list([on]));
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({});
+        const user = userEvent.setup();
+        render(wrap(<OwnThings />));
+        const row = await rowOf('Abrir un caso');
+        expect(within(row).getByText(/Primero intenta ayudar\. Si no alcanza, deja lo que pasó registrado con número y fecha de respuesta/)).toBeTruthy();
+        // Apagado no dice cuándo ni a quién: todavía no abre ninguno.
+        expect(within(row).queryByText(USUAL)).toBeNull();
+        const dialog = await pick(user, 1);
+        expect(dialog.textContent).toContain('Le muestra a la persona lo que va a quedar registrado y lo abre cuando dice que sí.');
+        expect(put).not.toHaveBeenCalled();
+        const when = within(dialog).getByRole<HTMLTextAreaElement>('textbox', { name: '¿Cuándo lo abre?' });
+        expect(when.value).toBe(USUAL);
+        expect(within(dialog).queryByRole('button', { name: 'Volver al de siempre' })).toBeNull();
+        await user.clear(when);
+        await user.type(when, 'Cuando algo llegó dañado.');
+        expect(within(dialog).getByRole('button', { name: 'Volver al de siempre' })).toBeTruthy();
+        const who = within(dialog).getByRole<HTMLSelectElement>('combobox', { name: '¿A quién le llegan?' });
+        expect(who.value).toBe('');
+        expect(dialog.textContent).toContain('Esperan a que alguien los tome, y le avisamos a quien administra.');
+        await user.selectOptions(who, await within(who).findByRole('option', { name: 'Soporte' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Prenderlo' }));
+        await waitFor(() => expect(put).toHaveBeenCalledWith(PUT, { mode: 'customer', when: 'Cuando algo llegó dañado.' }));
+        expect(patch).toHaveBeenCalledWith('/api/w/ws_1/cases/settings', { owner: null, team: 'itm_1' });
+        // Primero a quién y después se prende.
+        expect(patch.mock.invocationCallOrder[0]).toBeLessThan(put.mock.invocationCallOrder[0] as number);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(within(await rowOf('Abrir un caso')).getByText('Cuando algo llegó dañado.')).toBeTruthy();
+        expect(within(await rowOf('Abrir un caso')).getByText('Soporte')).toBeTruthy();
+        expect(titles()).toEqual(['«Abrir un caso»: Le pide confirmación al cliente']);
+    });
+
+    it('sin tocar nada se guarda el de siempre y no se cambia a quién le llegan; solo, lo explica en la misma ventana', async () => {
+        answers([CASE]);
+        const put = vi.spyOn(api, 'put').mockResolvedValue(list([{ ...CASE, permission: 'alone', mode: 'alone' }], { alone_understood: true }));
+        const patch = vi.spyOn(api, 'patch');
+        const user = userEvent.setup();
+        render(wrap(<OwnThings />));
+        const dialog = await pick(user, 0);
+        expect(within(dialog).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+            'Nadie lo revisa antes: ni la persona ni tu equipo.',
+            'Cada caso le dice a la persona hasta cuándo esperar tu respuesta.',
+            'Queda en el historial y puedes cambiarlo cuando quieras.',
+        ]);
+        await user.click(within(dialog).getByRole('button', { name: 'Sí, que los abra solo' }));
+        await waitFor(() => expect(put).toHaveBeenCalledWith(PUT, { mode: 'alone', understood: true, when: '' }));
+        expect(patch).not.toHaveBeenCalled();
+    });
+
+    it('si no se puede guardar a quién le llegan, no se prende nada y se dice ahí', async () => {
+        answers([CASE]);
+        const put = vi.spyOn(api, 'put');
+        vi.spyOn(api, 'patch').mockRejectedValue(new ApiError(422, 'invalid', 'Esa persona ya no atiende en este negocio.'));
+        const user = userEvent.setup();
+        render(wrap(<OwnThings />));
+        const dialog = await pick(user, 2);
+        const who = within(dialog).getByRole('combobox', { name: '¿A quién le llegan?' });
+        await user.selectOptions(who, await within(who).findByRole('option', { name: 'Luisa Ortiz' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Prenderlo' }));
+        expect(await within(dialog).findByText('Esa persona ya no atiende en este negocio.')).toBeTruthy();
+        expect(put).not.toHaveBeenCalled();
+    });
+
+    it('prendido dice cuándo y a quién, avisa si las quejas pasan derecho a una persona y se cambia ahí mismo', async () => {
+        const on: OwnThing = { ...CASE, mode: 'customer', detail: { ...CASE.detail, to: { type: 'person', id: 'usr_9', name: 'Marta Ruiz' }, complaints_pass: true } };
+        answers([on], { alone_understood: true });
+        const put = vi.spyOn(api, 'put').mockResolvedValue(list([{ ...on, mode: 'team', permission: 'team' }], { alone_understood: true }));
+        const user = userEvent.setup();
+        render(wrap(<OwnThings />));
+        const row = await rowOf('Abrir un caso');
+        expect([...row.querySelectorAll('dl > div')].map((d) => d.textContent)).toEqual([`Lo abre: ${USUAL}`, 'Le llegan a: Marta Ruiz']);
+        expect(within(row).getByRole('link', { name: 'Cambiarlo' }).getAttribute('href')).toBe('/w/ws_1/bandeja/agente?seccion=atiende&parte=avisos');
+        await user.click(within(row).getByRole('button', { name: 'Cambiar cuándo y a quién' }));
+        const dialog = await screen.findByRole('dialog', { name: TITLE });
+        // Quien ya los recibe sigue elegido aunque no salga en la lista.
+        expect(within(dialog).getByRole<HTMLSelectElement>('combobox', { name: '¿A quién le llegan?' }).value).toBe('usr_9');
+        await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+        expect(put).not.toHaveBeenCalled();
+        // Cambiar quién lo autoriza no vuelve a preguntar lo demás.
+        await user.click(within(row).getByRole('button', { name: /^Abrir un caso/ }));
+        await user.click((await screen.findAllByRole('menuitemradio'))[2] as HTMLElement);
+        await waitFor(() => expect(put).toHaveBeenCalledWith(PUT, { mode: 'team' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('en Habilidades dice cómo está y dónde se prende', async () => {
+        const get = answers([CASE]);
+        const view = render(wrap(<OwnPermissionLine what="open_case" />));
+        expect((await screen.findByRole('link', { name: 'Prenderlo en Acciones' })).closest('p')?.textContent).toBe('Está apagado. Prenderlo en Acciones');
+        view.unmount();
+        get.mockResolvedValue(list([{ ...CASE, mode: 'customer' }]));
+        render(wrap(<OwnPermissionLine what="open_case" />));
+        expect((await screen.findByRole('link', { name: 'Cambiar en Acciones' })).closest('p')?.textContent).toBe('Cuando algo no se resuelve en el chat: Le pide confirmación al cliente. Cambiar en Acciones');
     });
 });
 

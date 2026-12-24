@@ -8,11 +8,15 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Models\BookingPackage;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Packages\PackageCatalog;
+use App\Domain\Cases\Support\CaseSettings;
+use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 
 /**
  * Lo que el agente ya sabía hacer, en Agente → Acciones (0.90.0, `OwnThings`): qué hace hoy cada una, con qué, quién la hace si hay
@@ -41,13 +45,13 @@ final class AgentPermissions
         return $rows;
     }
 
-    /** ¿Ese negocio la usa? El cupón, si tiene tienda; las citas, si agenda. El cobro y cotizar, siempre: es donde se entera de que se puede. */
+    /** ¿Ese negocio la usa? El cupón, si tiene tienda; las citas, si agenda. El cobro, cotizar y abrir un caso, siempre: es donde se entera de que se puede. */
     public function applies(Workspace $ws, string $key): bool
     {
         return match ($key) {
             OwnThings::COUPON => Site::query()->where('workspace_id', $ws->id)->mainSite()->first()?->platform === 'woocommerce',
             OwnThings::CANCEL, OwnThings::MOVE => $this->entitlements->allows($ws, 'bookings') && BookingService::query()->where('workspace_id', $ws->id)->where('active', true)->exists(),
-            default => true, // el cobro y cotizar
+            default => true, // el cobro, cotizar y abrir un caso
         };
     }
 
@@ -163,6 +167,9 @@ final class AgentPermissions
         if ($key === OwnThings::QUOTE) {
             return ['limit' => OwnThings::quoteLimit($view->settings, self::currency($ws)), 'currency' => self::currency($ws)];
         }
+        if ($key === OwnThings::OPEN_CASE) {
+            return self::cases($ws, $view->settings);
+        }
         if ($key === OwnThings::COUPON) {
             $offers = [];
             foreach (self::agents($view) as $agent) {
@@ -183,5 +190,29 @@ final class AgentPermissions
         }
 
         return [];
+    }
+
+    /**
+     * Abrir un caso (0.92.0): cuándo, qué recibe el negocio y a quién le llega (sin nadie, a quien tenga el chat). `complaints_pass`: hoy el chat de
+     * quien se queja pasa a una persona antes de que el agente alcance a preguntarle, así que ahí no abre ninguno.
+     *
+     * @return array<string, mixed>
+     */
+    private static function cases(Workspace $ws, AgentSettings $settings): array
+    {
+        $cases = CaseSettings::for($ws);
+        $team = $cases['team'] !== null ? InboxTeam::query()->whereKey($cases['team'])->value('name') : null;
+        $owner = $cases['owner'] !== null ? User::query()->whereKey($cases['owner'])->value('name') : null;
+
+        return [
+            'when' => OwnThings::caseWhen($settings), 'default' => OwnThings::caseWhenDefault(), 'custom' => OwnThings::caseWhen($settings) !== OwnThings::caseWhenDefault(),
+            'kinds' => array_keys(array_filter($cases['kinds'], fn (array $rule): bool => $rule['on'])),
+            'to' => match (true) {
+                is_string($owner) => ['type' => 'person', 'id' => PrefixedId::encode(User::ID_PREFIX, (string) $cases['owner']), 'name' => $owner],
+                is_string($team) => ['type' => 'team', 'id' => PrefixedId::encode(InboxTeam::ID_PREFIX, (string) $cases['team']), 'name' => $team],
+                default => null,
+            },
+            'complaints_pass' => in_array('complaint', (array) ($settings->handoffRules()['intents'] ?? []), true),
+        ];
     }
 }

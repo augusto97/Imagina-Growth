@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { formatMoney } from '@/lib/format';
 import type { ActionKind, ActionMode, ActionPermission } from '../actions';
 import { chargesLink, skillsLink } from '../origin';
+import type { CaseDetail } from './CaseSetup';
 
 /*
  * El permiso de cada cosa que hace el agente (0.90.0, docs/diseno/conexiones-abiertas.md §5): tipos de `agent/permissions` y las
@@ -11,7 +12,7 @@ import { chargesLink, skillsLink } from '../origin';
 /** En el orden en que se eligen: de la más suelta a la más estricta. */
 export const MODES = ['alone', 'customer', 'team', 'off'] as const satisfies readonly ActionMode[];
 
-export const OWN_KEYS = ['coupon', 'charge', 'quote', 'cancel_appointment', 'reschedule_appointment'] as const;
+export const OWN_KEYS = ['coupon', 'charge', 'quote', 'open_case', 'cancel_appointment', 'reschedule_appointment'] as const;
 export type OwnKey = (typeof OWN_KEYS)[number];
 
 /** Lo que le falta para hacerla: la habilidad, con qué hacerla, publicar, la cuenta para cobrar, que cobre en esa moneda o decir hasta cuánto. */
@@ -42,7 +43,7 @@ export interface OwnThing {
         packages?: string[];
         /** Hasta cuánto cotiza sin que el equipo la vea (0.92.0), en `currency`; null si nadie lo ha dicho. */
         limit?: string | null;
-    };
+    } & Partial<CaseDetail>;
 }
 
 export interface PermissionsResponse {
@@ -100,7 +101,14 @@ export function whatItDoes(t: TFunction, row: OwnThing, locale: string, currency
         if (packages.length > 0) out.push(t(names.length > 0 ? 'actionPermission.own.charge.packagesToo' : 'actionPermission.own.charge.packages', { count: packages.length, list: listOf(packages, locale) }));
         return out.length > 0 ? out.join(' ') : t('actionPermission.own.charge.none');
     }
+    if (row.key === 'open_case') return t('casesAgent.what');
     return t(`actionPermission.own.${row.key}.what`);
+}
+
+/** Lo de «Abrir un caso» (0.92.0); null en las demás. */
+export function caseDetail({ key, detail }: Pick<OwnThing, 'key' | 'detail'>): CaseDetail | null {
+    const { when, default: usual, custom = false, kinds = [], to = null, complaints_pass = false } = detail;
+    return key === 'open_case' && when !== undefined && usual !== undefined ? { when, default: usual, custom, kinds, to, complaints_pass } : null;
 }
 
 /** Dónde se arregla lo que le falta. */

@@ -10,7 +10,8 @@ namespace App\Domain\Intelligence\Ai\Agent\Data;
  * respuesta (solo para la prueba del estudio; nunca va a los logs). `note` es qué debe hacer la IA con ese resultado cuando la
  * frase de siempre no alcanza (0.90.0: «no hay ninguna igual: no digas la más parecida como si fuera esa»). `why` es el motivo en
  * palabras para la persona del equipo cuando se sabe más que la clave («Ese horario ya se ocupó»). `left` es lo que dejó además de sus
- * valores: `say` (cómo se le cuenta al cliente), `link` (el enlace que tiene que recibir) y `cart` o `charge`, a cuál corresponde.
+ * valores: `say` (cómo se le cuenta al cliente), `link` (el enlace que tiene que recibir), `cart` o `charge`, a cuál corresponde, y `case`, el paso
+ * del caso que quedó abierto (0.92.0): el mensaje que lo cuenta queda anotado como su aviso.
  *
  * También desde la 0.90.0, lo que solo sabe quien la hizo: `found`, si una búsqueda que contestó encontró algo; `sure`, que esa falla no se
  * arregla esperando (la columna ya no está, la clave se venció) y no hacen falta tres para pausarla; `hint`, qué fue lo que pasó, para decir
@@ -30,7 +31,7 @@ final class ActionOutcome
 
     /**
      * @param  array<string, mixed>  $values
-     * @param  array{say?: string, link?: string, cart?: string, charge?: string}  $left
+     * @param  array{say?: string, link?: string, cart?: string, charge?: string, case?: string}  $left
      */
     public function __construct(
         public readonly bool $ok,

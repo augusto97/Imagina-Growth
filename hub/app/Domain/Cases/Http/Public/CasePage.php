@@ -29,16 +29,13 @@ use Illuminate\Support\Str;
  * respuesta y lo que ha pasado. Solo lo que tiene `visible`.
  *
  * - **Quien tiene el enlace la ve**, así que no sale el nombre, el correo ni el teléfono de la persona, ni quién la atiende.
- * - Lo que pasó sale solo si lo escribió la persona (en el formulario) o lo confirmó hablando con el agente. Lo que escribió el equipo es
- *   para el equipo.
+ * - Lo que pasó sale solo si lo escribió la persona (en el formulario) o lo leyó y dijo que sí hablando con el agente (`theirs`). Lo que
+ *   escribió el equipo, o el agente por su cuenta, es para el equipo.
  *
  * Corre con el espacio de trabajo activo.
  */
 final class CasePage
 {
-    /** Lo que contó la persona, con sus palabras. */
-    private const THEIR_WORDS = ['form', 'agent'];
-
     /** @return array<string, mixed> */
     public function of(Workspace $ws, SupportCase $case): array
     {
@@ -104,7 +101,7 @@ final class CasePage
     }
 
     /** @return array{label: string, tone: 'ok'|'wait'|'done'|'off'} */
-    private static function badge(SupportCase $case): array
+    public static function badge(SupportCase $case): array
     {
         return match ($case->status) {
             'received' => ['label' => (string) __('Recibido'), 'tone' => 'ok'],
@@ -179,10 +176,9 @@ final class CasePage
         $reviewed = false;
         foreach ($events as $event) {
             $you = in_array($event->actor, ['customer', 'agent'], true);
-            $theirs = in_array($case->created_via, self::THEIR_WORDS, true);
             $data = $event->data ?? [];
             [$who, $title, $text] = match ($event->kind) {
-                'opened' => $theirs ? ['you', __('Nos contaste'), $case->what] : ['us', __('Abrimos tu caso'), null],
+                'opened' => self::theirs($case, $event) ? ['you', __('Nos contaste'), $case->what] : ['us', __('Abrimos tu caso'), null],
                 'reviewing' => ['app', $reviewed ? __('Volvimos a revisarlo') : __('Empezamos a revisarlo'), null],
                 'waiting' => ['app', ($data['on'] ?? null) === 'customer' ? __('Quedó en espera de algo tuyo') : __('Quedó en espera de alguien más'), null],
                 'told' => ['us', __('Te escribimos'), $event->body],
@@ -200,6 +196,15 @@ final class CasePage
         }
 
         return $out;
+    }
+
+    /**
+     * ¿Lo que cuenta el caso son sus palabras? Lo escribió en la página pública o lo leyó en el resumen del agente y dijo que sí (0.92.0). Si el
+     * agente lo abrió por su cuenta o lo aprobó el equipo, no lo ha leído.
+     */
+    public static function theirs(SupportCase $case, ?SupportCaseEvent $opened): bool
+    {
+        return $case->created_via === 'form' || ($case->created_via === 'agent' && ($opened?->data['confirmed'] ?? false) === true);
     }
 
     private static function until(Workspace $ws, mixed $day, SupportCase $case): string

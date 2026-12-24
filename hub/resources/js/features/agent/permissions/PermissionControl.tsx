@@ -8,6 +8,7 @@ import { isApiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import type { ActionMode, AgentAction } from '../actions';
+import { type CaseSetup, CaseSetupDialog } from './CaseSetup';
 import { type PermissionAbout, PermissionSelect } from './PermissionSelect';
 import { modesFor } from './permissions';
 import { useSetPermission } from './permissionsApi';
@@ -25,6 +26,7 @@ export function PermissionControl({
     mode,
     note,
     limit,
+    cases,
     disabled,
     onNeedsTest,
     onChanged,
@@ -37,6 +39,8 @@ export function PermissionControl({
     note?: string;
     /** Hasta cuánto puede hacerla sin que el equipo la vea: solo cotizar (0.92.0). */
     limit?: QuoteLimit;
+    /** Cuándo abre un caso y a quién le llega: solo abrir casos (0.92.0). */
+    cases?: CaseSetup;
     disabled?: boolean;
     /** Se eligió usarla y no hay una prueba correcta de como está ahora. */
     onNeedsTest?: () => void;
@@ -48,14 +52,16 @@ export function PermissionControl({
     const set = useSetPermission(workspace.id);
     const [asking, setAsking] = useState(false);
     const [limiting, setLimiting] = useState<LimitedMode | null>(null);
+    const [opening, setOpening] = useState<Exclude<ActionMode, 'off'> | null>(null);
 
-    const apply = (to: ActionMode, understood = false, upTo?: string) =>
+    const apply = (to: ActionMode, understood = false, more: { limit?: string; when?: string } = {}) =>
         set.mutate(
-            { what, mode: to, understood, limit: upTo },
+            { what, mode: to, understood, ...more },
             {
                 onSuccess: ({ action }) => {
                     setAsking(false);
                     setLimiting(null);
+                    setOpening(null);
                     toast.success(t('actionPermission.saved', { name, mode: t(`actionPermission.modes.${to}.name`) }));
                     if (action) onChanged?.(action);
                 },
@@ -75,7 +81,10 @@ export function PermissionControl({
 
     const pick = (to: ActionMode) => {
         const missing = limit !== undefined && (to === 'customer' || to === 'alone') && (limit.value === null || (to === 'alone' && !limit.understood));
+        // Prender los casos es decir cuándo y a quién le llegan; después, cambiar quién lo autoriza es un toque.
+        const asks = cases !== undefined && to !== 'off' && (mode === 'off' || (to === 'alone' && !cases.understood));
         if (missing) setLimiting(to);
+        else if (asks) setOpening(to);
         else apply(to);
     };
 
@@ -103,7 +112,15 @@ export function PermissionControl({
                     )}
                 </p>
             ) : null}
-            {limit !== undefined ? <QuoteLimitDialog mode={limiting} limit={limit} loading={set.isPending} onClose={() => setLimiting(null)} onSave={(to, upTo) => apply(to, to === 'alone', upTo)} /> : null}
+            {cases !== undefined && mode !== 'off' && !disabled ? (
+                <p className="igr:mt-1 igr:text-caption">
+                    <Button variant="link" className="igr:h-auto igr:p-0 igr:text-caption" onClick={() => setOpening(mode)}>
+                        {t('casesAgent.change')}
+                    </Button>
+                </p>
+            ) : null}
+            {cases !== undefined ? <CaseSetupDialog mode={opening} setup={cases} on={mode !== 'off'} loading={set.isPending} onClose={() => setOpening(null)} onSave={(to, when) => apply(to, to === 'alone', { when })} /> : null}
+            {limit !== undefined ? <QuoteLimitDialog mode={limiting} limit={limit} loading={set.isPending} onClose={() => setLimiting(null)} onSave={(to, upTo) => apply(to, to === 'alone', { limit: upTo })} /> : null}
             <AloneDialog open={asking} name={name} loading={set.isPending} onClose={() => setAsking(false)} onConfirm={() => apply('alone', true)} />
         </>
     );

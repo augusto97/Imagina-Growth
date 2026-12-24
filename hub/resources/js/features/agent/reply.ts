@@ -70,6 +70,10 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
             return named ? 'balance' : 'balanceAny';
         case 'photos':
             return named ? 'photos' : null;
+        // Los casos (0.92.0): el que abrió y al que le sumó algo, con su número si lo dijo; «cases» es mirarlos.
+        case 'case':
+        case 'case_added':
+            return named ? kind : `${kind}Any`;
         case 'source':
         case 'not_found':
         case 'order_change':
@@ -94,6 +98,7 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
         case 'packages_for_sale':
         case 'sales_quote':
         case 'sales_quotes':
+        case 'cases':
         case 'qualification':
         case 'forms':
         case 'catalog_order':
@@ -110,7 +115,7 @@ export function basisLink(item: BasisItem, workspace: string): string | null {
     if (item.gone) return null;
     if (item.kind === 'source') return item.id !== undefined ? libraryLink(workspace, item.id) : null;
     if (item.kind === 'procedure') return item.id !== undefined ? proceduresLink(workspace) : null;
-    if (item.kind === 'system' || item.kind === 'own' || item.kind === 'sales_quote') return actionsLink(workspace);
+    if (item.kind === 'system' || item.kind === 'own' || item.kind === 'sales_quote' || item.kind === 'case') return actionsLink(workspace);
     if (item.kind === 'charge') return chargesLink(workspace);
     return null;
 }

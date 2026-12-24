@@ -1,0 +1,44 @@
+{
+    "casesAgent": {
+        "what": "Primero intenta ayudar. Si no alcanza, deja lo que pasó registrado con número y fecha de respuesta, y después le dice a la persona en qué va.",
+        "when": "Lo abre:",
+        "to": "Le llegan a:",
+        "anyone": "quien los tome primero",
+        "change": "Cambiar cuándo y a quién",
+        "passes": "Las quejas pasan hoy a una persona antes de que el agente responda, así que en esos chats no abre casos.",
+        "passesGo": "Cambiarlo",
+        "title": "¿Cuándo abre casos tu agente?",
+        "how": {
+            "customer": "Le muestra a la persona lo que va a quedar registrado y lo abre cuando dice que sí.",
+            "team": "Te manda lo que quiere registrar y alguien de tu equipo decide. Mientras tanto, la persona lee que lo están revisando.",
+            "alone": "Lo abre en el momento y le dice a la persona su número y para cuándo le responden."
+        },
+        "whenLabel": "¿Cuándo lo abre?",
+        "whenHint": "Escríbelo como se lo dirías a alguien nuevo en tu equipo.",
+        "whenBack": "Volver al de siempre",
+        "whoLabel": "¿A quién le llegan?",
+        "whoAnyone": "A quien los tome primero",
+        "whoHint": {
+            "anyone": "Esperan a que alguien los tome, y le avisamos a quien administra. Vale también para los que llegan por tu página.",
+            "person": "Le avisamos con cada uno. Vale también para los que llegan por tu página.",
+            "team": "Le avisamos a todo el equipo y lo toma cualquiera. Vale también para los que llegan por tu página."
+        },
+        "teams": "Equipos",
+        "people": "Personas",
+        "days": "Los tipos de caso y los días para responder se eligen en los ajustes de los casos.",
+        "daysGo": "Abrir los ajustes",
+        "alone": {
+            "nobody": "Nadie lo revisa antes: ni la persona ni tu equipo.",
+            "promise": "Cada caso le dice a la persona hasta cuándo esperar tu respuesta.",
+            "change": "Queda en el historial y puedes cambiarlo cuando quieras.",
+            "confirm": "Sí, que los abra solo"
+        },
+        "turnOn": "Prenderlo",
+        "elsewhere": {
+            "title": "Abrir casos",
+            "help": "Deja registrada una queja, una devolución o una garantía con número y fecha de respuesta.",
+            "on": "Cuando algo no se resuelve en el chat:",
+            "off": "Está apagado."
+        }
+    }
+}

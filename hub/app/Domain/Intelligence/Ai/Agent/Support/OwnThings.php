@@ -12,8 +12,8 @@ use App\Support\Money\Decimal;
 
 /**
  * Lo que el agente ya sabía hacer y compromete al negocio (0.90.0, docs/diseno/conexiones-abiertas.md §5): dar un cupón, mandar un
- * cobro, cancelar una cita y moverla. Desde la 0.92.0, también cotizar (docs/diseno/venta-en-el-chat.md §2.5). No son acciones que cree el negocio, pero llevan el mismo permiso; para preguntarle al cliente o
- * al equipo siguen el mismo camino (`ActionTools::own`) con una `AgentAction` sin guardar que sabe hacer su `ActionRunner` (`own_…`).
+ * cobro, cancelar una cita y moverla. Desde la 0.92.0, también cotizar (docs/diseno/venta-en-el-chat.md §2.5) y abrir un caso
+ * (docs/diseno/casos-pqr-ayuda.md §3). No son acciones que cree el negocio, pero llevan el mismo permiso; para preguntarle al cliente o al equipo siguen el mismo camino (`ActionTools::own`) con una `AgentAction` sin guardar que sabe hacer su `ActionRunner` (`own_…`).
  *
  * **No hay un segundo interruptor.** Un cupón está apagado si lo está el descuento (`discount_rules`) y un cobro, si lo están los
  * cobros de la IA (`charges`): quien los apaga aquí, los apaga allá. Las citas no tenían uno, y su «Apagada» vive en
@@ -22,7 +22,8 @@ use App\Support\Money\Decimal;
  * `permissions` se cambia al instante, fuera del borrador y de las versiones, y vale para todos los agentes del negocio.
  *
  * **Cotizar es nueva** y manda algo que ese negocio nunca había mandado: está apagada hasta que alguien elige (`untouched`), y para
- * mandarla sin que nadie del equipo la vea hace falta decir hasta cuánto (`quoteLimit`).
+ * mandarla sin que nadie del equipo la vea hace falta decir hasta cuánto (`quoteLimit`). **Abrir un caso también es nueva**: es un compromiso con
+ * fecha, así que empieza apagada; al prenderla se dice cuándo (`caseWhen`) y a quién le llega (`CaseSettings`).
  */
 final class OwnThings
 {
@@ -36,19 +37,22 @@ final class OwnThings
     /** Armar una cotización y mandarla (0.92.0, `SalesQuotes\Chat`). */
     public const QUOTE = 'quote';
 
+    /** Registrar un reclamo, una devolución o una garantía con número, responsable y fecha límite (0.92.0, `Cases\Chat`). */
+    public const OPEN_CASE = 'open_case';
+
     public const CANCEL = 'cancel_appointment';
 
     public const MOVE = 'reschedule_appointment';
 
-    /** Las que tienen su fila en Agente → Acciones, con el permiso que ya tenían en la práctica. El de cotizar, el que se propone al prenderla. */
-    public const BORN = [self::COUPON => 'alone', self::CHARGE => 'alone', self::QUOTE => 'team', self::CANCEL => 'customer', self::MOVE => 'customer'];
+    /** Las que tienen su fila en Agente → Acciones, con el permiso que ya tenían en la práctica. El de las nuevas (cotizar, abrir un caso), el que se propone al prenderlas. */
+    public const BORN = [self::COUPON => 'alone', self::CHARGE => 'alone', self::QUOTE => 'team', self::OPEN_CASE => 'customer', self::CANCEL => 'customer', self::MOVE => 'customer'];
 
     /** La habilidad de «Lo que hace» que trae cada una: apagada, el agente no la tiene, diga lo que diga su permiso. */
     public const SKILLS = [self::COUPON => 'cart', self::QUOTE => 'quotes', self::CANCEL => 'booking', self::MOVE => 'booking'];
 
     /** La herramienta de siempre con la que la IA hace cada una. */
     public const TOOLS = ['create_checkout_link' => self::COUPON, 'send_charge' => self::CHARGE, 'send_package_link' => self::PACKAGE, 'prepare_quote' => self::QUOTE,
-        'cancel_appointment' => self::CANCEL, 'reschedule_appointment' => self::MOVE];
+        'open_case' => self::OPEN_CASE, 'cancel_appointment' => self::CANCEL, 'reschedule_appointment' => self::MOVE];
 
     public const OFF = 'off';
 
@@ -57,6 +61,12 @@ final class OwnThings
 
     /** En `permissions`, junto a los permisos: hasta cuánto cotiza sin que el equipo la vea, `{amount, currency}`. */
     public const QUOTE_LIMIT = 'quote_limit';
+
+    /** También ahí: cuándo abre un caso, con las palabras del negocio. Sin nada, `caseWhenDefault`. */
+    public const CASE_WHEN = 'case_when';
+
+    /** Lo más largo que se guarda de «cuándo»: va en las instrucciones de cada respuesta. */
+    public const CASE_WHEN_MAX = 500;
 
     /** En `action_key` de sus ejecuciones: la clave de una acción del negocio nunca lleva dos puntos. */
     private const PREFIX = 'own:';
@@ -77,7 +87,7 @@ final class OwnThings
         $off = match (self::rowOf($key)) {
             self::COUPON => ! self::hasDiscount((array) ($settings->discount_rules ?? [])),
             self::CHARGE => ! $settings->chargeRules()['enabled'],
-            self::QUOTE => ! in_array($saved, AgentAction::PERMISSIONS, true),
+            self::QUOTE, self::OPEN_CASE => ! in_array($saved, AgentAction::PERMISSIONS, true),
             default => $saved === self::OFF,
         };
 
@@ -91,7 +101,7 @@ final class OwnThings
      */
     public static function untouched(): array
     {
-        return [self::QUOTE => self::OFF] + self::BORN;
+        return [self::QUOTE => self::OFF, self::OPEN_CASE => self::OFF] + self::BORN;
     }
 
     /**
@@ -103,6 +113,19 @@ final class OwnThings
         $amount = $limit['amount'] ?? null;
 
         return is_numeric($amount) && (float) $amount > 0 && ($limit['currency'] ?? null) === strtoupper($currency) ? Decimal::of((string) $amount) : null;
+    }
+
+    /** Cuándo abre un caso (0.92.0): lo que escribió el negocio o, si no ha escrito nada, lo que casi todos esperan. */
+    public static function caseWhen(AgentSettings $settings): string
+    {
+        $when = ((array) ($settings->permissions ?? []))[self::CASE_WHEN] ?? null;
+
+        return is_string($when) && trim($when) !== '' ? trim($when) : self::caseWhenDefault();
+    }
+
+    public static function caseWhenDefault(): string
+    {
+        return (string) __('Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado o un servicio mal hecho.');
     }
 
     /**
@@ -173,6 +196,7 @@ final class OwnThings
             self::CHARGE => __('Mandar un cobro'),
             self::PACKAGE => __('Mandar el enlace de un paquete'),
             self::QUOTE => __('Cotizar'),
+            self::OPEN_CASE => __('Abrir un caso'),
             self::CANCEL => __('Cancelar una cita'),
             default => __('Mover una cita'),
         };

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Cases\Chat\OpenedCase;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -407,6 +408,11 @@ final class TeamQuestions
         $telling = array_map(fn (TeamQuestion $q) => $q->id, $run->news->questions ?? []);
         foreach ([...($run->news->questions ?? []), ...$run->teamQuestions] as $q) {
             $link = self::owed($q) ? $q->link() : null;
+            // El caso que autorizó (0.92.0): su número, su fecha y su enlace los pone `OpenedCase::told`.
+            $case = self::owed($q) ? ($q->proposal['result']['case'] ?? null) : null;
+            if (is_string($case) && (in_array($q->id, $telling, true) || self::touched($q, $reply))) {
+                $run->openedCase ??= OpenedCase::find($run->workspace, $case);
+            }
             if ($link === null || ! (str_contains($reply, $link) || in_array($q->id, $telling, true) || self::touched($q, $reply))) {
                 continue;
             }

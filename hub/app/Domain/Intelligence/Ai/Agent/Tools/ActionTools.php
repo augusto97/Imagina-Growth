@@ -261,6 +261,24 @@ final class ActionTools
     }
 
     /**
+     * Lo mismo que ya espera el sí de la persona, otra vez a la vista (0.92.0): la misma espera, así que sirven los botones de los dos mensajes.
+     *
+     * @return array<string, mixed>
+     */
+    public function again(AgentRun $run, AgentAction $action, AgentActionRun $pending): array
+    {
+        $runner = $this->runners->for($action);
+        if ($runner === null) {
+            return ['ok' => false, 'note' => 'Esto lo hace una persona del equipo: pásale el chat (needs_person).'];
+        }
+        $summary = $runner->summary(ActionCall::for($action, (array) ($pending->input ?? []), $run->contact, $run->conversation, $pending->id, ! $run->hidesProfile()));
+        $pending->forceFill(['expires_at' => now()->addMinutes(max(1, (int) config('igr-ai.actions.confirm_minutes', 30)))])->save();
+        $run->interactive = self::buttons($summary, $pending->id);
+
+        return ['needs_confirmation' => true, 'summary' => $summary, 'note' => 'Ya se lo habías mostrado y no ha contestado. Muéstrale este resumen y pídele que confirme con los botones; no digas que ya quedó hecho'];
+    }
+
+    /**
      * La autoriza el equipo: aquí solo se pide (`TeamApproval`). Lo que ya se hizo igual en este chat no se vuelve a pedir.
      *
      * @return array<string, mixed>

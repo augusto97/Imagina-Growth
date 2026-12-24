@@ -34,7 +34,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Al pasar a «Le pregunta a tu equipo» o «Apagada», lo que esperaba el «Sí» de un cliente vence: ya no basta con él.
  *
- * Cotizar (0.92.0) sin que nadie del equipo la vea pide además hasta cuánto (`OwnThings::QUOTE_LIMIT`), en la moneda del negocio.
+ * Cotizar (0.92.0) sin que nadie del equipo la vea pide además hasta cuánto (`OwnThings::QUOTE_LIMIT`), en la moneda del negocio. Abrir un caso
+ * lleva cuándo (`OwnThings::CASE_WHEN`): volver al texto de siempre lo borra, para que siga al idioma y a las mejoras de la app.
  */
 final class SetAgentPermission
 {
@@ -102,12 +103,13 @@ final class SetAgentPermission
      * Algo que el agente ya sabía hacer.
      *
      * @param  string|null  $limit  solo al cotizar: hasta cuánto la manda sin que el equipo la vea; null deja el que tenía
+     * @param  string|null  $when  solo al abrir casos: cuándo lo hace; null deja lo que tenía y vacío vuelve a lo de siempre
      *
      * @throws PermissionProblem
      */
-    public function own(Workspace $workspace, string $key, string $mode, string $userId, bool $understood = false, ?string $limit = null): void
+    public function own(Workspace $workspace, string $key, string $mode, string $userId, bool $understood = false, ?string $limit = null, ?string $when = null): void
     {
-        DB::transaction(function () use ($workspace, $key, $mode, $userId, $understood, $limit): void {
+        DB::transaction(function () use ($workspace, $key, $mode, $userId, $understood, $limit, $when): void {
             $settings = AgentSettings::query()->where('workspace_id', $workspace->id)->lockForUpdate()->first() ?? AgentSettings::current($workspace->id);
             $row = collect($this->list->rows($workspace))->firstWhere('key', $key);
             if ($row === null) {
@@ -121,7 +123,9 @@ final class SetAgentPermission
             $currency = AgentPermissions::currency($workspace);
             $had = $key === OwnThings::QUOTE ? OwnThings::quoteLimit($settings, $currency) : null;
             $upTo = $key === OwnThings::QUOTE && $limit !== null ? Decimal::of($limit) : $had;
-            if ($mode === $shown && $mode === $today && $upTo === $had) {
+            $hadWhen = OwnThings::caseWhen($settings);
+            $newWhen = $key === OwnThings::OPEN_CASE && $when !== null ? (trim($when) !== '' ? trim($when) : OwnThings::caseWhenDefault()) : $hadWhen;
+            if ($mode === $shown && $mode === $today && $upTo === $had && $newWhen === $hadWhen) {
                 return;
             }
             if ($mode !== OwnThings::OFF) {
@@ -151,12 +155,15 @@ final class SetAgentPermission
             if ($upTo !== $had) {
                 $permissions[OwnThings::QUOTE_LIMIT] = ['amount' => $upTo, 'currency' => $currency];
             }
+            if ($newWhen !== $hadWhen) {
+                $permissions[OwnThings::CASE_WHEN] = $newWhen !== OwnThings::caseWhenDefault() ? $newWhen : null;
+            }
             match ($key) {
                 OwnThings::COUPON => $permissions[self::COUPON_FROM] = $this->coupons($settings, $mode !== OwnThings::OFF, (array) ($permissions[self::COUPON_FROM] ?? []), $userId),
                 OwnThings::CHARGE => $this->charges($workspace, $settings, $mode !== OwnThings::OFF),
                 default => null,
             };
-            $settings->permissions = array_filter($permissions, fn (mixed $v): bool => $v !== []);
+            $settings->permissions = array_filter($permissions, fn (mixed $v): bool => $v !== [] && $v !== null);
             AgentConfig::prune($settings);
             $settings->save();
             $this->config->switched($workspace, $photo, $userId);
@@ -164,7 +171,8 @@ final class SetAgentPermission
                 self::expire($workspace->id, $key);
             }
             $limits = fn (?string $v): array => $upTo !== $had ? ['limit' => $v !== null ? OrderActions::money($v, $currency) : null] : [];
-            $this->audit->handle('agent.permission_changed', null, ['what' => OwnThings::name($key), 'before' => ['permission' => $shown] + $limits($had), 'after' => ['permission' => $mode] + $limits($upTo)],
+            $whens = fn (string $v): array => $newWhen !== $hadWhen ? ['case_when' => $v] : [];
+            $this->audit->handle('agent.permission_changed', null, ['what' => OwnThings::name($key), 'before' => ['permission' => $shown] + $limits($had) + $whens($hadWhen), 'after' => ['permission' => $mode] + $limits($upTo) + $whens($newWhen)],
                 $workspace->id, null, $userId);
         });
     }
