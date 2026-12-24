@@ -61,6 +61,14 @@ it('limpia lo que llega: solo lo que existe, sin repetir y con topes', function 
         ->and(CommentStyle::normalize($many))->toBe($many);
 });
 
+it('no guarda el correo ni el teléfono de quien comentó en un ejemplo; lo que responde el negocio queda como lo escribió', function () {
+    $examples = CommentStyle::normalize(['examples' => [
+        ['id' => 'ej1a', 'comment' => 'Me interesa, mi número es 300 765 4321 o ana@ejemplo.com', 'reply' => '¡Hola! Escríbenos al 300 123 4567.'],
+    ]])['examples'];
+
+    expect($examples)->toBe([['id' => 'ej1a', 'comment' => 'Me interesa, mi número es [teléfono] o [correo]', 'reply' => '¡Hola! Escríbenos al 300 123 4567.']]);
+});
+
 it('dice qué hacer en público con cada clase; una queja siempre es del equipo y el spam no se contesta', function () {
     $style = CommentStyle::normalize(['actions' => ['price' => 'answer', 'praise' => 'none', 'other' => 'team']]);
 

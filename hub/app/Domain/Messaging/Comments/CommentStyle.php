@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Comments;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Comments\Models\CommentAiStyle;
 use Illuminate\Support\Str;
 
@@ -163,12 +164,17 @@ final class CommentStyle
         return array_slice(array_values($out), 0, $count);
     }
 
-    /** @return list<Example> */
+    /**
+     * Lo que comentan va sin correos ni teléfonos: puede ser el comentario de una persona de verdad. Lo que responde el negocio
+     * queda como lo escribió.
+     *
+     * @return list<Example>
+     */
     private static function examples(mixed $list): array
     {
         $out = [];
         foreach (is_array($list) ? $list : [] as $item) {
-            $comment = is_array($item) && is_string($item['comment'] ?? null) ? trim($item['comment']) : '';
+            $comment = is_array($item) && is_string($item['comment'] ?? null) ? trim((string) PiiScrubber::scrub($item['comment'])) : '';
             $reply = is_array($item) && is_string($item['reply'] ?? null) ? trim($item['reply']) : '';
             if ($comment === '' || $reply === '') {
                 continue;
