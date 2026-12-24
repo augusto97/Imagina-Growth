@@ -170,6 +170,30 @@ describe('el chat que lleva otra persona', () => {
         expect((await screen.findAllByRole('menuitem')).map((x) => x.textContent)).toEqual(['Apariencia del chat']);
     });
 
+    it('de las respuestas rápidas usa las que llevan un mensaje, y solo el mensaje: lo que le hacen al chat es de quien lo lleva', async () => {
+        const get = vi.mocked(api.get).getMockImplementation();
+        const delayed = { id: 'qr_1', shortcut: 'demora', title: 'Se demora', body: 'Tu pedido llega mañana.', attachment: null, location: null, steps: [{ type: 'labels', add: ['Demorado'], remove: [] }], does: [{ type: 'labels', text: 'etiqueta Demorado', problem: null }] };
+        const logistics = { id: 'qr_2', shortcut: 'logistica', title: 'Pasar a Logística', body: '', attachment: null, location: null, steps: [{ type: 'assign', team: 'itm_1' }], does: [{ type: 'assign', text: 'pasa a Logística', problem: null }] };
+        vi.mocked(api.get).mockImplementation((path: string) => (path.endsWith('/inbox/quick-replies') ? Promise.resolve({ data: [delayed, logistics] }) : (get?.(path) ?? Promise.resolve({}))));
+        const replies = async () => {
+            await userEvent.click(screen.getByRole('button', { name: 'Respuestas rápidas' }));
+            return (await screen.findAllByRole('menuitem')).map((x) => x.textContent);
+        };
+        await open(null);
+        expect(await replies()).toEqual([expect.stringMatching(/Se demora.*etiqueta Demorado/), expect.stringMatching(/Pasar a Logística.*pasa a Logística/)]);
+        cleanup();
+        calls = [];
+        await open(GUEST);
+        const mine = await replies();
+        expect(mine).toHaveLength(1);
+        expect(mine[0]).toContain('Se demora');
+        expect(mine[0]).not.toContain('Demorado');
+        await userEvent.click(screen.getByRole('menuitem', { name: /Se demora/ }));
+        expect(screen.getByRole('textbox', { name: /mensaje/i })).toHaveValue('Tu pedido llega mañana.');
+        expect(screen.queryByText(/^Al enviar:/)).toBeNull();
+        expect(calls.filter((x) => !x.startsWith('GET'))).toEqual([]);
+    });
+
     it('las teclas de quien lo lleva no hacen nada, y no salen en ⌘K', async () => {
         await open(GUEST);
         await userEvent.keyboard('eatsi');
