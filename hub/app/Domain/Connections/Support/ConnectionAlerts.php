@@ -207,7 +207,8 @@ class ConnectionAlerts
     public function channelProblem(ChannelAccount $account): void
     {
         $fault = (string) $account->problem;
-        // Una cuenta que se cae y vuelve cada pocos minutos no llena el correo: el mismo problema, una vez por hora.
+        // Una cuenta que se cae y vuelve cada pocos minutos no llena el correo: el mismo problema, una vez por hora. Si se queda así, sale cuando
+        // pasa la hora (`igr:connections:pending-alerts`, 0.87.0).
         if ($fault === '' || ! Cache::add(RedisKey::for($account->workspace_id, 'channel_alert:'.$account->id.':'.$fault), 1, now()->addHour())) {
             return;
         }
