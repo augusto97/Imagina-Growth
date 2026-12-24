@@ -447,7 +447,7 @@ Un espacio de trabajo puede ser «tienda + servicios» (p. ej. una ferretería q
 | 23 | `appointment_confirmation` | salud, servicios | Pide confirmar la cita 48 h antes con botones; si no confirma, avisa al equipo |
 | 24 | `no_show_recovery` | salud, servicios | No asistió: mensaje amable con enlace para reagendar el mismo día |
 | 25 | `post_service` | servicios | Después del servicio: cómo te fue, reseña en Google y enlace de referido |
-| 26 | `periodic_service` | salud, automotriz, belleza | Control o mantenimiento cada N meses: recordatorio con enlace para agendar |
+| 26 | `periodic_service` | salud, automotriz, belleza y, desde la 0.89.0, «Otro» (arreglos, limpieza y fumigación también tienen su mantenimiento) | Control o mantenimiento cada N meses: recordatorio con enlace para agendar |
 | 27 | `event_registration` | educación, B2B | Inscripción a evento o webinar: confirmación, recordatorio 1 día y 1 h antes, grabación después |
 | 28 | `enrollment_followup` | educación | Interesado en un curso: información, testimonios y fecha límite de inscripción |
 | 29 | `property_interest` | inmobiliaria | Interés en una propiedad: similares, agendar visita y seguimiento |

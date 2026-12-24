@@ -25,6 +25,8 @@ function kitBusinesses(): array
         'academia' => 'Instituto de Idiomas Horizonte',
         'inmobiliaria' => 'Puerta Roja Inmobiliaria',
         'taller' => 'Taller Automotriz Hermanos Rueda',
+        'abogados_contadores' => 'Andrade y Mora Abogados',
+        'servicios_hogar' => 'Plomería y Electricidad El Relevo',
     ];
 }
 
@@ -60,6 +62,8 @@ it('un nombre que engaña cae donde debe', function (string $name, string $key) 
     'un hotel de mascotas es de la veterinaria' => ['Hotel para Mascotas Patitas', 'veterinaria'],
     'un hotel boutique no vende ropa' => ['Hotel Boutique Casa Azul', 'hotel'],
     'una escuela de belleza enseña' => ['Escuela de Belleza Rosales', 'academia'],
+    'un consultorio jurídico no es médico' => ['Consultorio Jurídico Andrade', 'abogados_contadores'],
+    'el taller de aires acondicionados va a las casas' => ['Aires Acondicionados El Polo', 'servicios_hogar'],
     'los productos de belleza se venden' => ['Productos de Belleza Lía', 'belleza_cuidado'],
 ]);
 
@@ -73,6 +77,7 @@ it('lo que no es de ninguno no sugiere nada', function (string $name) {
     'empieza como «spa»' => 'Spazio Interiores',
     'perros que no van a la veterinaria' => 'Perros Calientes El Paisa',
     'un hogar que no es una tienda' => 'Hogar Geriátrico La Esperanza',
+    'un hogar que se muda' => 'Mudanzas Hogar Feliz',
     'un hospital no es un hospedaje' => 'Hospital San Rafael',
     'la mecánica dental no arregla carros' => 'Mecánica Dental Precisa',
 ]);
