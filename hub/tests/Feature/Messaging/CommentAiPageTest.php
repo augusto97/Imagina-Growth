@@ -7,8 +7,11 @@ use App\Domain\Messaging\Comments\CommentStyle;
 use App\Domain\Messaging\Comments\Models\CommentAiStyle;
 use App\Domain\Messaging\Comments\Models\SocialComment;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Messaging\Support\CommentFixtures;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
@@ -119,6 +122,23 @@ it('no pisa lo que guardó otra persona mientras tanto', function () {
     $before = $this->actingAs($this->owner)->getJson($this->url)->json('data');
     $this->linkedin->forceFill(['status' => 'disconnected'])->save();
     expect(capSave($this, [], [], $before)->assertStatus(409)->json('data.accounts'))->toHaveCount(2);
+});
+
+it('si otra persona está guardando justo ahora, lo dice en palabras y no guarda nada', function () {
+    $before = $this->actingAs($this->owner)->getJson($this->url)->json('data');
+    $answered = $this->comment('¿Abren el domingo?', ['reply_body' => 'Sí, con gusto.', 'replied_at' => now()]);
+    Sleep::fake(syncWithCarbon: true);
+    $lock = Cache::lock(RedisKey::for($this->ws->id, 'comments:ai'), 600);
+    expect($lock->get())->toBeTrue();
+    try {
+        $save = capSave($this, ['tone' => 'direct'], [], $before)->assertStatus(409)->assertJsonPath('error', 'busy');
+        $example = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/inbox/comments/{$answered->publicId()}/example")->assertStatus(409);
+    } finally {
+        $lock->release();
+        Sleep::fake(false);
+    }
+    expect($save->json('message'))->toContain('Otra persona está guardando')->and($example->json('message'))->toBe($save->json('message'))
+        ->and(CommentAiStyle::query()->withoutGlobalScopes()->count())->toBe(0);
 });
 
 it('valida lo que llega y no guarda nada a medias', function () {

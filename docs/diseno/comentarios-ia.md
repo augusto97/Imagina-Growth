@@ -164,7 +164,8 @@ comentario lo responda tu equipo»), `words` («No encontró cómo decirlo sin u
 - `PUT inbox/comments/ai` (`manageWorkspace`, 30 por minuto) `{version, style, accounts: [{id, …sus ajustes}]}` → lo mismo del `GET` más
   `subscription_errors`. La voz y las cuentas en una sola petición; solo se guarda, audita y (al encender) suscribe lo que cambió. `version` es una
   huella de la voz y de las cuentas enviadas, no `updated_at`: así también se nota lo que cambió por otro lado (el panel de antes, «Usar como
-  ejemplo»). Si no coincide, 409 `comments_ai_conflict` con lo de ahora y no se guarda nada. Una cuenta que Meta no dejó suscribir se guarda y lo dice.
+  ejemplo»). Si no coincide, 409 `comments_ai_conflict` con lo de ahora y no se guarda nada. Se guarda de a uno por negocio: si otra persona está
+  guardando y se demora, 409 `busy` en palabras. Una cuenta que Meta no dejó suscribir se guarda y lo dice.
 - `POST inbox/comments/ai/try` (`useInbox` y `useAi`) `{style, network, account?, comment, post?}` → `{intent, topic, public, private, outcome, reason,
   sends, sources, assumed}`. `account` son los ajustes de esa cuenta tal como están en la pantalla, no su ID: así se prueba lo que no se ha guardado.
   `assumed`: estaba apagada y se probó como encendida. 20 por minuto por persona; cuenta en el consumo de IA. Con la IA sin servicio, 503 con el

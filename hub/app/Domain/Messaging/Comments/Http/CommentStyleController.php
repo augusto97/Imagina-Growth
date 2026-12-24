@@ -19,6 +19,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
 use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -140,13 +141,17 @@ final class CommentStyleController
     }
 
     /**
-     * De a uno por negocio: se lee, se compara y se guarda sin que otro se meta.
+     * De a uno por negocio: se lee, se compara y se guarda sin que otro se meta. Si el otro se demora (Meta no contesta), se dice.
      *
      * @param  Closure(): JsonResponse  $fn
      */
     private function locked(Closure $fn): JsonResponse
     {
-        return Cache::lock(RedisKey::for($this->current->id(), 'comments:ai'), 60)->block(10, $fn);
+        try {
+            return Cache::lock(RedisKey::for($this->current->id(), 'comments:ai'), 60)->block(10, $fn);
+        } catch (LockTimeoutException) {
+            return response()->json(['error' => 'busy', 'message' => __('Otra persona está guardando esto en este momento. Espera unos segundos y vuelve a intentarlo.')], 409);
+        }
     }
 
     /** @return array<string, string> cómo se llama cada cosa en un error */
