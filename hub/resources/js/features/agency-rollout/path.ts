@@ -1,4 +1,4 @@
-import type { PortableKind } from './types';
+import type { PortableKind } from '@/features/agency/api';
 
 /** «Llevar a mis clientes» de una plantilla o un kit; con `client`, abre a ese cliente comparado con la plantilla. */
 export const rolloutPath = (ws: string, template: string, client?: string): string =>

@@ -20,7 +20,7 @@
             "costArrival": "Costo por persona que llegó",
             "costArrivalHelp": "Lo que gastaste, dividido entre las personas que llegaron. Va bajando a medida que llegan las que faltan.",
             "sales": "Ventas de esos chats",
-            "salesHelp": "Lo que compraron quienes escribieron desde un anuncio de Meta: las mismas ventas desde conversaciones del Inicio.",
+            "salesHelp": "Lo que compraron quienes escribieron desde un anuncio de Meta: es parte de las ventas por tus chats del Inicio.",
             "leftOut": "Sin contar {{platforms}}"
         },
         "count": {
@@ -86,8 +86,10 @@
         "unmarked": {
             "title_one": "{{count}} cita sin marcar",
             "title_other": "{{count}} citas sin marcar",
-            "body": "Ya pasaron y falta decir si la persona llegó. Mientras tanto no cuentan como que llegaron.",
-            "action": "Marcarlas",
+            "body_one": "Ya pasó y falta decir si la persona llegó. Mientras tanto no cuenta como que llegó.",
+            "body_other": "Ya pasaron y falta decir si la persona llegó. Mientras tanto no cuentan como que llegaron.",
+            "action_one": "Marcarla",
+            "action_other": "Marcarlas",
             "old_one": "{{count}} cita de hace más de {{days}} días quedó sin marcar y ya no cuenta.",
             "old_other": "{{count}} citas de hace más de {{days}} días quedaron sin marcar y ya no cuentan."
         },
@@ -154,7 +156,8 @@
         "notice_one": "{{count}} cita ya pasó y falta decir si la persona llegó",
         "notice_other": "{{count}} citas ya pasaron y falta decir si la persona llegó",
         "noticeHelp": "Así sabes cuántas llegan y cuánto te cuesta cada una.",
-        "mark": "Marcarlas"
+        "mark_one": "Marcarla",
+        "mark_other": "Marcarlas"
     },
     "agencyVisits": {
         "column": "Llegaron a su cita",

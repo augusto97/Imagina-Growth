@@ -68,7 +68,7 @@ function agent(patch: Partial<AgentRow> = {}): AgentRow {
         own: { persona_name: null, personality: null, scope: null, instruction_sections: null, skills: null, actions: null, discount_rules: null, follow_up: null, max_steps: null },
         transfer: { enabled: true, to: null, when: null },
         handoff_assignees: [],
-        stats_30d: { chats: 10, resolved: 7, handoffs: 2, transfers_out: 1, transfers_in: 0, avg_score: 4.2, revenue: '350000', orders: 3 },
+        stats_30d: { chats: 10, resolved: 7, handoffs: 2, cases: 0, transfers_out: 1, transfers_in: 0, avg_score: 4.2, revenue: '350000', orders: 3 },
         ...patch,
     };
 }

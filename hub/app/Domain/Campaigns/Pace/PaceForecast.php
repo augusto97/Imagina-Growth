@@ -277,7 +277,7 @@ final class PaceForecast
             'left_out' => $tooLong ? 0 : $left,
             'because' => array_keys($because),
             'waits_for' => $firstWaits,
-            'closed_days' => $first === null || $last === null ? [] : self::closedDays($workspace, max($now->getTimestamp(), min(array_map(fn (array $g): int => $g['at']->getTimestamp(), $groups))), $last),
+            'closed_days' => $first === null || $last === null || $groups === [] ? [] : self::closedDays($workspace, max($now->getTimestamp(), min(array_map(fn (array $g): int => $g['at']->getTimestamp(), $groups))), $last),
             'too_long' => $tooLong,
         ];
     }

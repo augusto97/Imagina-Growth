@@ -9,6 +9,7 @@ use App\Domain\Approvals\Models\ApprovalRequest;
 use App\Domain\Approvals\Support\ApprovalLink;
 use App\Domain\Approvals\Support\CurrentApproval;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -35,6 +36,7 @@ trait ApprovalFixtures
         config(['mail.default' => 'array', 'mail.from.address' => 'hola@growth.test']);
         $this->travelTo(CarbonImmutable::parse(self::APQ_NOW, 'America/Bogota'));
         $this->campaignWorkspace();
+        FakeMessageDispatcher::install(); // aquí se mira si la campaña sale, no el correo: nada llama a la red
         $this->ws->forceFill(['name' => 'Café La Montaña'])->save();
         $this->owner->forceFill(['name' => 'Camila Rojas'])->save();
     }

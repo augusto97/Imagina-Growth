@@ -89,7 +89,7 @@ it('mientras Meta lo reconecta recibe, guarda los envíos y sigue siendo el prin
     Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/2222/subscribed_apps'));
     $this->artisan('igr:messages:requeue')->assertSuccessful();
     expect($message()->status)->toBe('sent');
-    expect(DB::table('audit_logs')->whereIn('action', ['channel.reconnecting', 'channel.reconnected'])->pluck('action')->all())->toBe(['channel.reconnecting', 'channel.reconnected']);
+    expect(DB::table('audit_logs')->whereIn('action', ['channel.reconnecting', 'channel.reconnected'])->orderBy('id')->pluck('action')->all())->toBe(['channel.reconnecting', 'channel.reconnected']);
 });
 
 it('un aviso viejo que llega después de reconectar no lo vuelve a sacar, y uno repetido no cuenta dos veces', function () {

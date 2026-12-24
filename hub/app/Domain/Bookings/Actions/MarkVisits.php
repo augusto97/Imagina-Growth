@@ -59,9 +59,9 @@ final class MarkVisits
             }
         }
         if ($announce !== []) {
-            $token = Str::random(16);
-            AnnounceMarkedVisits::hold(array_column($announce, 'id'), $token);
-            AnnounceMarkedVisits::dispatch($workspace->id, $announce, $token)->delay(now()->addMinutes(UndoDelete::MINUTES)->addSeconds(10))->afterCommit();
+            $mark = Str::random(16);
+            AnnounceMarkedVisits::hold(array_column($announce, 'id'), $mark);
+            AnnounceMarkedVisits::dispatch($workspace->id, $announce, $mark)->delay(now()->addMinutes(UndoDelete::MINUTES)->addSeconds(10))->afterCommit();
         }
 
         return ['marked' => count($before), 'skipped' => count($arrived) - count($before), 'undo' => $before === [] ? null : Crypt::encryptString(json_encode([

@@ -31,7 +31,7 @@ final class AnnounceMarkedVisits implements ShouldQueue, WorkspaceAware
     /**
      * @param  list<array{id: string, status: string, quiet: bool}>  $visits  `quiet`: cuenta, pero no le escribe a la persona
      */
-    public function __construct(public string $workspaceIdValue, public array $visits, public string $token)
+    public function __construct(public string $workspaceIdValue, public array $visits, public string $mark)
     {
         $this->onQueue('default');
     }
@@ -52,9 +52,9 @@ final class AnnounceMarkedVisits implements ShouldQueue, WorkspaceAware
      *
      * @param  list<string>  $ids
      */
-    public static function hold(array $ids, string $token): void
+    public static function hold(array $ids, string $mark): void
     {
-        Cache::putMany(array_fill_keys(array_map(self::key(...), $ids), $token), now()->addDay());
+        Cache::putMany(array_fill_keys(array_map(self::key(...), $ids), $mark), now()->addDay());
     }
 
     public function handle(): void
@@ -67,8 +67,8 @@ final class AnnounceMarkedVisits implements ShouldQueue, WorkspaceAware
         foreach ($this->visits as $v) {
             $visit = $rows->get($v['id']);
             // Sin la marca (se vació la caché) manda cómo está la cita.
-            $latest = Cache::get(self::key($v['id'])) ?? $this->token;
-            if ($visit === null || $visit->status !== $v['status'] || $latest !== $this->token) {
+            $latest = Cache::get(self::key($v['id'])) ?? $this->mark;
+            if ($visit === null || $visit->status !== $v['status'] || $latest !== $this->mark) {
                 continue;
             }
             AppointmentEvents::status($workspace, $visit, $v['status'], startsFlows: ! $v['quiet']);
