@@ -32,13 +32,13 @@ const IEH_EVIL_MJML = '<mjml><mj-body><mj-section><mj-column>'
 
 const IEH_EVIL_STATE = '{"pages":[{"frames":[{"component":{"type":"wrapper","components":[{"tagName":"iframe","attributes":{"srcdoc":"<script>alert(1)</script>"}},{"type":"default","content":"<img src=x onerror=alert(1)>"}]}}]}]}';
 
-function iehAssertClean(?string $html): void
+function iehAssertClean(?string $html, string $image = 'https://tienda.co/foto.jpg'): void
 {
     expect($html)->not->toBeNull()
         ->not->toContain('<iframe')->not->toContain('srcdoc')->not->toContain('onerror')->not->toContain('<script')
         ->not->toContain('JavaScript:')->not->toContain('&#106avascript')->not->toContain('java&#x09;script')
         ->toContain('<mj-button background-color="#4F46E5">Comprar</mj-button>')
-        ->toContain('<mj-image src="https://tienda.co/foto.jpg" href="{{ producto.url }}" />');
+        ->toContain('<mj-image src="'.$image.'" href="{{ producto.url }}" />');
 }
 
 it('guarda el correo limpio y descarta el proyecto del editor que trae código', function () {
@@ -76,7 +76,7 @@ it('un paquete de la agencia entra limpio al negocio del cliente', function () {
     ]], $this->owner);
 
     $template = app(CurrentWorkspace::class)->run($this->ws, fn () => Template::query()->findOrFail(substr($result['id'], strlen(Template::ID_PREFIX) + 1)));
-    iehAssertClean($template->body_mjml);
+    iehAssertClean($template->body_mjml, '[imagen]'); // la foto es de otro negocio: no viaja (0.94.0)
     expect($template->body_html)->toBe('<a>Hola</a>')->and($template->editor_state)->toBeNull();
 });
 
