@@ -297,7 +297,6 @@
                 "voiceCallLong": "El botón de llamar admite hasta 20 letras.",
                 "oneVoiceCall": "Solo un botón de «Llamar por WhatsApp» por plantilla.",
                 "permissionNoButtons": "Una plantilla que pide permiso para llamar no lleva otros botones: Meta pone el suyo.",
-                "permissionCategory": "El permiso para llamar va en una plantilla de marketing o de utilidad.",
                 "formRequired": "Elige el formulario que abre el botón.",
                 "oneForm": "Solo un formulario por plantilla."
             },
@@ -536,8 +535,7 @@
             "nameHelp": "Solo minúsculas, números y guion bajo. No se puede cambiar después.",
             "categoryHelp": {
                 "MARKETING": "Promociones, ofertas, carritos abandonados, novedades.",
-                "UTILITY": "Sobre una compra o una solicitud del cliente: confirmación, envío, pago pendiente.",
-                "AUTHENTICATION": "Códigos de verificación."
+                "UTILITY": "Sobre una compra o una solicitud del cliente: confirmación, envío, pago pendiente."
             },
             "header": "Encabezado",
             "headerFormat": {
