@@ -280,7 +280,7 @@ describe('las pantallas que saben si hay cambios', () => {
         });
         // La verificación en dos pasos no tiene nada escrito que perder; en Consumo e Informes, el «paso» es el mes o el informe que se abre.
         // En Campañas lo guarda cada paso al cambiar (`StepGuard`), y pregunta al salir. El de las acciones del agente es solo el marco: va en el
-        // cajón de `ActionStudio`, que pregunta al cerrarse y al volver a la lista.
-        expect(silent.sort()).toEqual(['agent/gallery/Wizard.tsx', 'campaigns/CampaignWizardPage.tsx', 'consumption/ConsumptionPage.tsx', 'intelligence/InformesPage.tsx', 'intelligence/ReportsPage.tsx', 'security/SecurityPage.tsx']);
+        // cajón de `ActionStudio`, que pregunta al cerrarse y al volver a la lista. En «Traer mi embudo» cada paso se guarda al seguir y pregunta él mismo.
+        expect(silent.sort()).toEqual(['agent/gallery/Wizard.tsx', 'campaigns/CampaignWizardPage.tsx', 'consumption/ConsumptionPage.tsx', 'intelligence/InformesPage.tsx', 'intelligence/ReportsPage.tsx', 'leads/import/ImportRunPage.tsx', 'security/SecurityPage.tsx']);
     });
 });
