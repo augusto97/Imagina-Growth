@@ -38,7 +38,10 @@ const PREVIEW: Record<string, Partial<LibraryFlowPreview>> = {
     },
     chat_unanswered: {
         goal: null,
-        graph: { nodes: [{ id: 'trigger', type: 'trigger', config: {} }, { id: 'sorry', type: 'chat_reply', config: { text: 'Hola, perdona la demora.' } }], edges: [{ from: 'trigger', to: 'sorry' }] },
+        graph: {
+            nodes: [{ id: 'trigger', type: 'trigger', config: {} }, { id: 'move', type: 'assign_agent', config: { mode: 'other' } }, { id: 'sorry', type: 'chat_reply', config: { text: 'Hola, perdona la demora.' } }],
+            edges: [{ from: 'trigger', to: 'move' }, { from: 'move', to: 'sorry' }],
+        },
         messages: [{ node_id: 'sorry', channel: 'chat', template_key: '', name: 'Respuesta en el chat', kind: 'service', subject: null, preheader: null, text: 'Laura, perdona la demora.', buttons: [], in_library: true, coupon: false }],
         needs_approval: false,
     },
@@ -121,6 +124,9 @@ describe('antes de crearla', () => {
         await user.click(sheet.getByRole('button', { name: /Respuesta en el chat/ }));
         expect(sheet.getAllByText('Laura, perdona la demora.').length).toBeGreaterThan(1);
         expect(sheet.getByText('Sale en el mismo chat donde escribió: WhatsApp, Instagram, Messenger o la web.')).toBeInTheDocument();
+        // Y lo que le hace al chat, que no es un mensaje.
+        const does = within(sheet.getByRole('heading', { name: 'Qué va a hacer' }).closest('section')!);
+        expect(does.getByRole('listitem')).toHaveTextContent('Apenas empieza · Asignar a una persona o equipoA otra persona disponible');
         expect(sheet.getByText('Queda en borrador. Al activarla te decimos cuántos ya están así y decides si también entran.')).toBeInTheDocument();
     });
 

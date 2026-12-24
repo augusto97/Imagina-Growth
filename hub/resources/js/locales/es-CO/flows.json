@@ -1494,7 +1494,7 @@
             "titlePublish": "Antes de publicar"
         },
         "activate": {
-            "help": "Revisa qué va a salir antes de activarla.",
+            "help": "Revisa qué va a pasar antes de activarla.",
             "publish": "Publicar y activar",
             "review": "Revisar y activar",
             "gives": "Un {{coupon}}.",

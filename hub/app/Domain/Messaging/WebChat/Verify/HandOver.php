@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\WebChat\Verify;
 
 use App\Domain\Contacts\Actions\JoinChats;
 use App\Domain\Contacts\Support\ContactTables;
+use App\Domain\Flows\Watches\MovedChat;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\WebChat\WebChatPresence;
@@ -68,6 +69,7 @@ final class HandOver
                 return ['chat' => $kept, 'from' => (string) $first->id, 'left' => null];
             }
             DB::table('conversations')->where('id', $chat->id)->update(['contact_id' => $personId, 'updated_at' => now()]);
+            MovedChat::follow($workspaceId, $chat->id, $chat->id, [(string) $own->contact_id], $personId);
 
             return ['chat' => $chat->id, 'from' => (string) $first->id, 'left' => null];
         }
@@ -79,7 +81,10 @@ final class HandOver
         if ($theirs !== null) {
             DB::table('conversations')->where('id', $target)->update(JoinChats::joined($theirs, $visit) + ['updated_at' => now()]);
         }
-        $this->leaveBehind($own, $since);
+        if (! $this->leaveBehind($own, $since)) {
+            // Lo que «Cuando algo no pasa» ya había empezado por esta visita también pasa (0.93.0).
+            MovedChat::follow($workspaceId, $own->id, $target, [(string) $own->contact_id], $personId);
+        }
         self::moveSeen($workspaceId, $chat->id, $target);
         event(new InboxUpdated($workspaceId, Conversation::ID_PREFIX.'_'.$target, 'merged', $visit->assignee_id));
 
@@ -179,8 +184,8 @@ final class HandOver
         return $id;
     }
 
-    /** El chat del visitante, sin esta visita: vuelve a como estaba. Si no quedó nadie esperando, se cierra. */
-    private function leaveBehind(stdClass $own, string $since): void
+    /** El chat del visitante, sin esta visita: vuelve a como estaba. Si no quedó nadie esperando, se cierra. Devuelve si alguien espera ahí. */
+    private function leaveBehind(stdClass $own, string $since): bool
     {
         $last = fn (string $direction): ?string => DB::table('messages')->where('conversation_id', $own->id)->where('direction', $direction)->max('created_at');
         [$in, $out] = [$last('in'), $last('out')];
@@ -190,6 +195,8 @@ final class HandOver
             'updated_at' => now(),
         ] + ($waits ? [] : ['status' => 'closed', 'resolved_at' => now(), 'unread_count' => 0, 'awaiting_since' => null]));
         event(new InboxUpdated((string) $own->workspace_id, Conversation::ID_PREFIX.'_'.$own->id, 'merged', $own->assignee_id));
+
+        return $waits;
     }
 
     /** Dónde está mirando y de dónde llegó: la bandeja lo sigue mostrando «en línea». */

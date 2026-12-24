@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Actions\ChangeFlowStatus;
+use App\Domain\Flows\Models\Flow;
 use App\Domain\Inbox\Actions\CloseIdleChats;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\SnoozeChat;
@@ -174,4 +176,29 @@ it('mientras alguien le está contestando (todavía lo puede deshacer), nadie m�
     $this->inside(fn () => $held->forceFill(['status' => 'undone'])->save());
     $this->later(1);
     expect($this->entered())->toBe([$chat->id]);
+});
+
+it('se pausa una semana y vuelve: quien iba a mitad de camino solo sigue si todavía hace falta, y lo de la pausa no entra', function () {
+    $flow = $this->waitingFlow($this->watchOf('chat_unanswered', 30, 'minutes'), [self::waitStep(1), self::messageStep()]);
+    $still = $this->waitingChat();
+    $answered = $this->waitingChat(0, contactId: $this->flowContact('leo@ejemplo.com', '+573009998877')->id);
+    $this->later(31);
+    expect($this->runs())->toHaveCount(2);
+
+    $this->inside(fn () => app(ChangeFlowStatus::class)->handle($flow->refresh(), Flow::PAUSED));
+    $this->waitingChat(0, contactId: $this->flowContact('eva@ejemplo.com', '+573008887766')->id);
+    $this->later(3 * 1440);
+    $this->chat($answered, ['awaiting_since' => null, 'answered_at' => now(), 'last_outbound_at' => now()]);
+    $this->later(4 * 1440);
+    expect($this->sent->dispatched)->toBe([])->and($this->runs())->toHaveCount(2);
+
+    $this->inside(fn () => app(ChangeFlowStatus::class)->handle($flow->refresh(), Flow::ACTIVE));
+    $this->later(5);
+    expect($this->sent->dispatched)->toHaveCount(1)->and($this->sent->dispatched[0]->contactId)->toBe($still->contact_id)
+        ->and(array_map(fn ($run) => $run->exit_reason, $this->runs()))->toEqualCanonicalizing(['completed', 'not_needed']);
+
+    // Lo que empieza a esperar desde ahí sí entra, como siempre.
+    $new = $this->waitingChat(0, contactId: $this->flowContact('iris@ejemplo.com', '+573007776655')->id);
+    $this->later(31);
+    expect(array_slice($this->entered(), 2))->toBe([$new->id]);
 });

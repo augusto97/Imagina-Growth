@@ -46,6 +46,7 @@ import { asksFirst, EntryDialog, useActivateFlow } from '../EntryDialog';
 import { useDuplicate } from '../FlowsPage';
 import { calmText, HealthBadge, HealthStrip } from '../Health';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
+import { quietResults } from '../runWords';
 import { SuggestionStrips } from '../Suggestion';
 import type { FlowDetail, FlowEntry, FlowOptions, GraphNode } from '../types';
 import { WaitingForMetaBadge } from '../WaitingForMeta';
@@ -1107,7 +1108,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             </header>
             <HealthStrip flow={flow} />
             <SuggestionStrips flow={flow} busy={dirty} onChanged={reload} />
-            {showResults ? <ResultsBar data={analytics.data} days={days} onDays={setDays} loading={analytics.isFetching} /> : null}
+            {showResults ? <ResultsBar data={analytics.data} days={days} onDays={setDays} loading={analytics.isFetching} quiet={quietResults(flow, analytics.data?.summary)} /> : null}
             {readOnly && !canManage ? (
                 <p className="igr:border-b igr:bg-muted/50 igr:px-3 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('flows.builder.readOnly')}</p>
             ) : null}

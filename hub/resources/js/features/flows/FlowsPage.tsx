@@ -8,6 +8,7 @@ import {
     Library,
     Mail,
     MessageCircle,
+    MessageSquareReply,
     MessageSquareText,
     Pause,
     Play,
@@ -48,7 +49,7 @@ import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
 import { useArchivedFlows, useCreateFlow, useDuplicateFlow, useFlowLibrary, useFlowOptions, useFlows, useFlowStatus, useUpdateFlow } from './api';
 import { useActivateFlow } from './EntryDialog';
 import { calmText, CONDITION_LOOK, HealthBadge, HealthNote, troubleOf } from './Health';
-import { actsQuietly, timesText } from './runWords';
+import { actsQuietly, timesText, worksInside } from './runWords';
 import { PHONE_QUERY } from './builder/prefs';
 import { businessKind, servesAudience } from './business';
 import { triggerText } from './catalog';
@@ -384,7 +385,7 @@ const CHIP_ICON: Record<Exclude<StatusFilter, 'all'>, string> = {
     draft: '',
 };
 
-const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, push: BellRing } as const;
+const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, push: BellRing, chat: MessageSquareReply } as const;
 
 function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMeta | undefined; store: boolean }) {
     const { t } = useTranslation();
@@ -637,7 +638,7 @@ function RowMenu({ flow: f, to }: { flow: FlowSummary; to: string }) {
                         {t('flows.builder.activate')}
                     </DropdownMenuItem>
                 ) : null}
-                {canManage && f.holdout_pct === 0 && f.has_published && f.status !== 'archived' ? (
+                {canManage && f.holdout_pct === 0 && f.has_published && f.status !== 'archived' && !worksInside(f) ? (
                     <DropdownMenuItem disabled={update.isPending} onSelect={measure}>
                         <FlaskConical />
                         {t('flows.list.control.measure')}

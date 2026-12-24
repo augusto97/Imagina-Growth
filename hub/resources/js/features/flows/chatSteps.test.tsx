@@ -68,7 +68,7 @@ describe('los pasos del chat', () => {
     });
 
     it('cada uno dice qué hace, y lo que le falta', () => {
-        expect(text('chat_close')).toMatchObject({ title: 'Cerrar el chat', summary: 'Lo cierra', incomplete: false });
+        expect(text('chat_close')).toMatchObject({ title: 'Cerrar el chat', summary: 'Sin decir cómo terminó', incomplete: false });
         expect(text('chat_close', { outcome: 'done' })).toMatchObject({ summary: 'Lo cierra como «Resuelto»', incomplete: false });
         expect(text('chat_close', { outcome: 'otro' })).toMatchObject({ summary: 'Elige cómo terminó', incomplete: true });
         // El negocio pide decir cómo terminó: sin eso no se publica.
@@ -91,6 +91,7 @@ describe('los pasos del chat', () => {
         const { unmount } = render(<Panel type="chat_close" />);
         const select = screen.getByLabelText('Cómo terminó');
         expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Sin decirlo', 'Resuelto']);
+        expect(screen.getByRole('link', { name: 'Cambiarlos' })).toHaveAttribute('href', '/w/ws_1/bandeja?tab=ajustes#al-cerrar');
         fireEvent.change(select, { target: { value: 'done' } });
         expect(saved()).toEqual({ outcome: 'done' });
         fireEvent.change(select, { target: { value: '' } });

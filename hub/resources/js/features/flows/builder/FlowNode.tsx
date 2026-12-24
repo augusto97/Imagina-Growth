@@ -96,7 +96,8 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
                     {sent ? <Stat label={t('flows.analytics.node.sent')} value={formatNumber(sent, locale)} /> : null}
                     {notSent ? <Stat label={t(data.node.type === 'coupon' ? 'flows.analytics.node.noCoupon' : 'flows.analytics.node.notSent')} value={formatNumber(notSent, locale)} /> : null}
                     {s.messages.clicked ? <Stat label={t('flows.analytics.node.clicked')} value={formatNumber(s.messages.clicked, locale)} /> : null}
-                    <Stat label={t('flows.analytics.node.converted')} value={formatNumber(s.converted, locale)} />
+                    {/* Una que espera a que algo no pase casi nunca tiene objetivo: «0 convirtieron» en cada paso no dice nada (0.93.0). */}
+                    {trigger.type !== 'watch' || goal !== null || s.converted > 0 ? <Stat label={t('flows.analytics.node.converted')} value={formatNumber(s.converted, locale)} /> : null}
                 </div>
             ) : null}
             {labeled && free.length > 0 ? (

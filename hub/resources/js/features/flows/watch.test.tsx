@@ -111,7 +111,7 @@ describe('elegir lo que no pasa', () => {
 
     it('la frase se lee completa y se cambia ahí mismo', () => {
         render(<Settings trigger={watch()} />);
-        expect(sentence()).toBe('Cuando nadie de tu equipo le responde a un cliente en 30 minutos, contando solo tu horario, en todos los canales, en los chats de todo tu equipo.');
+        expect(sentence()).toBe('Cuando nadie de tu equipo le responde en 30 minutos, contando solo tu horario, en todos los canales, en los chats de todo tu equipo.');
         pick(/^En qué canales/, 'WhatsApp');
         // El menú sigue abierto: se marcan varios de una vez.
         fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Instagram' }));
@@ -135,7 +135,7 @@ describe('elegir lo que no pasa', () => {
     it('sin nada que elegir no lo pregunta: un solo canal y ningún equipo', () => {
         const alone = { ...chat, choices: { channels: [{ value: 'cha_1', label: 'WhatsApp' }], teams: [] } };
         render(<Settings trigger={watch()} from={{ ...options, watches: [alone] }} />);
-        expect(sentence()).toBe('Cuando nadie de tu equipo le responde a un cliente en 30 minutos, contando solo tu horario.');
+        expect(sentence()).toBe('Cuando nadie de tu equipo le responde en 30 minutos, contando solo tu horario.');
     });
 
     it('la cantidad se puede borrar para escribir otra, y fuera del tope lo dice', () => {
@@ -235,20 +235,20 @@ describe('elegir lo que no pasa', () => {
     it('quien solo puede mirar lee la frase completa, sin controles', () => {
         render(<Settings trigger={watch({ settings: { channels: ['cha_2'], teams: [] } })} readOnly />);
         const box = screen.getByRole('group', { name: 'Cuándo empieza, en una frase' });
-        expect(box.textContent).toBe('Cuando nadie de tu equipo le responde a un cliente en 30 minutos, contando solo tu horario, en Instagram, en los chats de todo tu equipo.');
+        expect(box.textContent).toBe('Cuando nadie de tu equipo le responde en 30 minutos, contando solo tu horario, en Instagram, en los chats de todo tu equipo.');
         expect(within(box).queryAllByRole('button')).toHaveLength(0);
         expect(within(box).queryAllByRole('combobox')).toHaveLength(0);
     });
 
     it('en la lista y en el recorrido se lee la misma frase, y sabe qué datos trae', () => {
         const some = watch({ settings: { channels: ['cha_1'], teams: ['itm_1'] } });
-        expect(triggerText(i18n.t, some, options)).toBe('Cuando nadie de tu equipo le responde a un cliente en 30 minutos, contando solo tu horario, en WhatsApp, en los chats de Ventas');
+        expect(triggerText(i18n.t, some, options)).toBe('Cuando nadie de tu equipo le responde en 30 minutos, contando solo tu horario, en WhatsApp, en los chats de Ventas');
         expect(triggerText(i18n.t, watch({ moment: 'appointment_unconfirmed', for: { value: 1, unit: 'days' }, business_hours: false, settings: { services: ['bks_1'] } }), options)).toBe('Cuando una cita de Limpieza sigue sin confirmar a 1 día de empezar');
         expect(triggerText(i18n.t, watch({ moment: 'order_not_shipped', for: { value: 2, unit: 'days' }, settings: { cod: true } }), options)).toBe('Cuando un pedido pagado lleva 2 días sin salir, también los de contraentrega');
         expect(triggerText(i18n.t, watch({ moment: null }))).toBe('Elige cuándo empieza');
         // En el lienzo, lo principal arriba y lo demás en el renglón de apoyo.
         const node = describeNode(i18n.t, { id: 'trigger', type: 'trigger', config: {} }, { options, trigger: some, goal: null });
-        expect(node.summary).toBe('Cuando nadie de tu equipo le responde a un cliente en 30 minutos');
+        expect(node.summary).toBe('Cuando nadie de tu equipo le responde en 30 minutos');
         expect(node.details.slice(0, 3)).toEqual(['contando solo tu horario', 'en WhatsApp', 'en los chats de Ventas']);
         expect(triggerData(watch({ moment: 'appointment_unconfirmed' }), options)).toEqual(['cita']);
         expect(triggerData(watch(), options)).toEqual([]);

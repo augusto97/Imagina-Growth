@@ -75,7 +75,7 @@
             "assignOther": "A otra persona disponible",
             "pickTeam": "Elige el equipo",
             "goneTeam": "Ese equipo ya no existe",
-            "chatClose": "Lo cierra",
+            "chatClose": "Sin decir cómo terminó",
             "chatCloseAs": "Lo cierra como «{{name}}»",
             "chatPendingFor": "En espera durante {{duration}}",
             "chatPendingTomorrow": "En espera hasta mañana",
@@ -106,6 +106,10 @@
             "order_not_shipped": "apenas el pedido salga o se cancele",
             "subscription_renews": "apenas cambie la fecha o la cancelen"
         },
+        "does": {
+            "title": "Qué va a hacer",
+            "quiet": "No le escribe a nadie."
+        },
         "library": {
             "needs": "Lo que necesita",
             "ready": "Listo:",
@@ -121,7 +125,7 @@
         "unavailable": "{{name}} (hoy no lo usas)",
         "unavailableHelp": "Tu negocio todavía no usa esto, así que nadie entra. Elige otra cosa o empieza a usarlo.",
         "say": {
-            "chat_unanswered": "Cuando nadie de tu equipo le responde a un cliente en [time]",
+            "chat_unanswered": "Cuando nadie de tu equipo le responde en [time]",
             "customer_silent": "Cuando un cliente no vuelve a escribir en [time]",
             "chat_pending": "Cuando un chat lleva [time] en espera",
             "appointment_unconfirmed": "Cuando una cita sigue sin confirmar a [time] de empezar",
@@ -254,7 +258,8 @@
             "outcome": "Cómo terminó",
             "outcomeNone": "Sin decirlo",
             "outcomePick": "Elige cómo terminó",
-            "outcomeHelp": "Los resultados se cambian en los ajustes de la bandeja.",
+            "outcomeHelp": "Son los mismos de la bandeja.",
+            "outcomeGo": "Cambiarlos",
             "outcomeGone": "Ya no existe",
             "pendingMode": "Hasta cuándo",
             "pendingFor": "Durante un tiempo",
