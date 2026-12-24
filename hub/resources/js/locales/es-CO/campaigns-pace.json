@@ -371,6 +371,7 @@
             "messages_other": "{{n}} mensajes",
             "done_one": "Prendido en {{count}} automatización.",
             "done_other": "Prendido en {{count}} automatizaciones.",
+            "already": "Ya estaba prendido.",
             "skipped": "«{{name}}» quedó como estaba. {{reason}}",
             "drafts_one": "Esta tiene cambios sin publicar. Préndelo en su paso de WhatsApp y publica todo junto:",
             "drafts_other": "Estas tienen cambios sin publicar. Préndelo en su paso de WhatsApp y publica todo junto:"

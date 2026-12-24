@@ -140,6 +140,7 @@ function OpenChatAction({ tip, locale }: { tip: OpenChatTip; locale: string }) {
                 onSuccess: (done) => {
                     setOpen(false);
                     if (done.changed.length > 0) toast.success(t('savings.open_chat.done', { count: done.changed.length }));
+                    else if (done.skipped.length === 0) toast.success(t('savings.open_chat.already'));
                     for (const f of done.skipped) toast.error(t('savings.open_chat.skipped', { name: f.name, reason: f.reason }));
                 },
             },
