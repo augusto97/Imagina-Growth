@@ -340,7 +340,7 @@ final class QuotePage
             'drawn' => $q->signature_kind === 'drawn' && $q->signature !== null ? $q->signature : null,
             'typed' => $q->signature_kind === 'typed',
             // Por dónde comprobó el código, si se le pidió: `whatsapp` o `email`.
-            'verified' => $q->verify && $q->accepted_by === 'contact' ? (SalesQuoteEvent::query()->where('quote_id', $q->id)->where('kind', 'accepted')->orderByDesc('id')->first()?->data['verified'] ?? null) : null,
+            'verified' => $q->verifiedBy(),
             'mark' => $q->accepted_hash !== null ? strtoupper(implode(' ', str_split(substr($q->accepted_hash, 0, 16), 4))) : null,
         ];
     }

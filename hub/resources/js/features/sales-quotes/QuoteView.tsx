@@ -50,6 +50,7 @@ export function QuoteView({ quote, onDialog, onEdit, onSend, onCopy }: { quote: 
                         </div>
                         <p className="igr:mt-2 igr:text-figure igr:font-semibold igr:tabular-nums">{money(quote.total)}</p>
                         <Dates quote={quote} />
+                        <Accepted accepted={quote.accepted} />
                         <Around quote={quote} />
                     </div>
                     {quote.decline !== null && (quote.decline.label !== null || quote.decline.note !== null) ? (
@@ -206,6 +207,21 @@ function Dates({ quote }: { quote: QuoteDetail }) {
     return (
         <p className={cn('igr:text-support', left <= 1 ? 'igr:font-medium igr:text-warning' : 'igr:text-muted-foreground')}>
             {left <= 0 ? t('salesQuotes.view.untilToday') : left === 1 ? t('salesQuotes.view.untilTomorrow') : t('salesQuotes.view.until', { day: dayName(quote.valid_until, workspace.locale), count: left })}
+        </p>
+    );
+}
+
+/** Quién la aceptó, que puede no ser con quien se habla, y si confirmó el código. */
+function Accepted({ accepted }: Pick<QuoteDetail, 'accepted'>) {
+    const { t } = useTranslation();
+    if (accepted === null) return null;
+    const staff = accepted.by === 'staff' || accepted.by === 'payment';
+    return (
+        <p className="igr:text-support igr:break-words igr:text-muted-foreground">
+            {[
+                !staff && accepted.name !== null ? t('salesQuotes.view.acceptedBy', { name: accepted.name }) : t(`salesQuotes.history.accepted.${staff ? accepted.by : 'contact'}`),
+                ...(accepted.verified !== null ? [t(`salesQuotes.view.verified.${accepted.verified}`)] : []),
+            ].join('. ')}
         </p>
     );
 }

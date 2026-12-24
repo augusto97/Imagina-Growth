@@ -294,10 +294,13 @@ describe('la que el cliente ya tiene', () => {
     });
 
     it('una aceptada no se cambia: se cobra o se hace otra', async () => {
-        desk({}, sent({ state: 'accepted', accepted_at: '2027-01-04T12:55:00Z', can: cans({ edit: false, send: false, charge: true, pay: true, delete: false }), money: { paid: '0.00', left: '100000.00', kind: 'deposit', next: '50000.00', processing: false, paid_at: null, link: null, blocked: null } }));
+        desk({}, sent({ state: 'accepted', accepted_at: '2027-01-04T12:55:00Z', can: cans({ edit: false, send: false, charge: true, pay: true, delete: false }), money: { paid: '0.00', left: '100000.00', kind: 'deposit', next: '50000.00', processing: false, paid_at: null, link: null, blocked: null },
+            accepted: { by: 'contact', name: 'Pedro Gómez', signed: true, verified: 'whatsapp' } }));
         const user = userEvent.setup();
         show(<QuoteHost />, { at: `${CHAT}?cotizacion=sqt_1` });
         expect(await screen.findByRole('button', { name: 'Cobrar el anticipo' })).toBeInTheDocument();
+        // Quien la aceptó puede no ser con quien se habla.
+        expect(screen.getByText('La aceptó Pedro Gómez. Confirmó el código que le llegó a su WhatsApp')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Cambiarla' })).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Más opciones' }));
         expect(await screen.findByRole('menuitem', { name: 'Duplicar' })).toBeInTheDocument();

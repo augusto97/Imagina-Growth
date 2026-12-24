@@ -71,6 +71,18 @@ it('la de una aceptada lleva solo lo que eligió, con su nombre, la firma, la fe
     expect(sqpCall($this, 'GET', $quote->publicId().'/pdf')->assertOk()->getContent())->toStartWith('%PDF');
 });
 
+it('si se le pidió un código, el papel y el panel dicen por dónde lo confirmó', function () {
+    $quote = sqtSent($this, ['verify' => true]);
+    sqtDo($this, fn (QuoteDesk $d) => $d->accept(sqtNow($this, $quote), QuoteAcceptance::contact(1, [], 'Ana Ruiz', verified: 'email')));
+    expect(sqpPaper($this, $quote))->toContain('Comprobación Confirmó que es su correo');
+    sqpCall($this, 'GET', $quote->publicId())->assertOk()->assertJsonPath('quote.accepted', ['by' => 'contact', 'name' => 'Ana Ruiz', 'signed' => true, 'verified' => 'email']);
+
+    // Sin código no se dice nada: nadie comprobó nada.
+    $plain = sqtSent($this);
+    sqtDo($this, fn (QuoteDesk $d) => $d->accept(sqtNow($this, $plain), QuoteAcceptance::contact(1, [], 'Ana Ruiz')));
+    expect(sqpPaper($this, $plain))->toContain('Cómo quedó aceptada')->not->toContain('Comprobación');
+});
+
 it('el cliente la baja con su enlace; un borrador, una retirada o la de otro negocio lo devuelven a la página', function () {
     $quote = sqtSent($this);
     $this->app['auth']->forgetGuards();

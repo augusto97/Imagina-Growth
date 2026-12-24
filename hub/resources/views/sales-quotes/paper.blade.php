@@ -139,6 +139,7 @@
             @if ($accepted['at'])<tr><td>{{ __('Cuándo') }}</td><td>{{ $accepted['at'] }}</td></tr>@endif
             @if ($accepted['drawn'])<tr><td>{{ __('Firma') }}</td><td><img src="{{ $accepted['drawn'] }}" alt="{{ __('Firma') }}"></td></tr>@elseif ($accepted['typed'])<tr><td>{{ __('Firma') }}</td><td>{{ __('Firmó escribiendo su nombre') }}</td></tr>@endif
             @if ($accepted['by'] === 'payment')<tr><td>{{ __('Cómo') }}</td><td>{{ __('La aceptó al pagar') }}</td></tr>@elseif ($accepted['by'] === 'staff')<tr><td>{{ __('Cómo') }}</td><td>{{ __('La anotó el negocio') }}</td></tr>@endif
+            @if ($accepted['verified'])<tr><td>{{ __('Comprobación') }}</td><td>{{ $accepted['verified'] === 'whatsapp' ? __('Confirmó que es su WhatsApp') : __('Confirmó que es su correo') }}</td></tr>@endif
             @if ($accepted['mark'])<tr><td>{{ __('Código de lo que se aceptó') }}</td><td class="mark">{{ $accepted['mark'] }}</td></tr>@endif
         </table>
     </div>

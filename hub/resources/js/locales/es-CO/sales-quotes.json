@@ -36,6 +36,7 @@
             },
             "more": "Más del renglón {{n}}",
             "moreFields": "Detalle, opcional e impuesto",
+            "moreFieldsNoTax": "Detalle y opcional",
             "less": "Uno menos",
             "plus": "Uno más",
             "drag": "Arrastra para ordenar",
@@ -115,10 +116,11 @@
             "summaryUntil": "Vale hasta el {{day}}",
             "noDeposit": "Sin anticipo",
             "withDeposit": "Anticipo de {{amount}}",
+            "withDepositPercent": "Anticipo del {{rate}} %",
             "noTerms": "sin condiciones",
             "withTerms": "con condiciones",
             "verify": "Pedir un código para aceptarla",
-            "verifyHelp": "Le llega a su WhatsApp o a su correo. Úsalo cuando el valor sea alto."
+            "verifyHelp": "Le llega a su WhatsApp o a su correo. Si no tienes ninguno de los dos, no la puede aceptar en la página."
         },
         "taxes": {
             "title": "Impuestos",
@@ -348,6 +350,11 @@
             "until_other": "Vale hasta el {{day}}: quedan {{count}} días",
             "untilToday": "Se vence hoy",
             "untilTomorrow": "Se vence mañana",
+            "acceptedBy": "La aceptó {{name}}",
+            "verified": {
+                "whatsapp": "Confirmó el código que le llegó a su WhatsApp",
+                "email": "Confirmó el código que le llegó a su correo"
+            },
             "optionalIn": "Opcional, lo lleva",
             "optionalOut": "Opcional, no lo lleva",
             "history": "Lo que ha pasado",
@@ -389,7 +396,7 @@
         "remind": {
             "title": "Recordársela",
             "help": "{{name}}. El mensaje ya está escrito: cámbialo si quieres.",
-            "go": "Enviar recordatorio",
+            "go": "Enviar",
             "done": "Recordatorio enviado",
             "doneEmail": "Recordatorio enviado por correo"
         },

@@ -87,6 +87,7 @@ final class QuotePaper
                 'at' => $quote->accepted_at !== null ? self::date($quote->accepted_at, $tz).', '.PublicBooking::time(CarbonImmutable::instance($quote->accepted_at), $tz) : null,
                 'drawn' => $quote->signature_kind === 'drawn' && $quote->signature !== null ? PaperImage::signature($quote->signature) : null,
                 'typed' => $quote->signature_kind === 'typed',
+                'verified' => $quote->verifiedBy(),
                 // Como lo muestra su página.
                 'mark' => $quote->accepted_hash !== null ? strtoupper(implode(' ', str_split(substr($quote->accepted_hash, 0, 16), 4))) : null,
             ] : null,

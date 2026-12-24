@@ -118,7 +118,7 @@ final class QuotePresenter
             'totals' => ['subtotal' => $totals->subtotal, 'saved' => $totals->saved, 'tax' => $totals->tax, 'total' => $totals->total, 'deposit' => $totals->deposit,
                 'balance' => $totals->balance, 'missing' => $totals->missing],
             'url' => $q->sent_at !== null && $q->status !== 'cancelled' && $q->contact_id !== null ? QuoteLink::url($ws, $q) : null,
-            'accepted' => $q->status === 'accepted' ? ['by' => $q->accepted_by, 'name' => $q->accepted_name, 'signed' => $q->signature_kind !== null] : null,
+            'accepted' => $q->status === 'accepted' ? ['by' => $q->accepted_by, 'name' => $q->accepted_name, 'signed' => $q->signature_kind !== null, 'verified' => $q->verifiedBy()] : null,
             'history' => $q->sent_at !== null ? self::history($q) : [],
         ];
     }

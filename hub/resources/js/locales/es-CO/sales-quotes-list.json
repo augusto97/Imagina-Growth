@@ -32,7 +32,7 @@
             "month": "Este mes",
             "90": "Últimos 90 días",
             "365": "Último año",
-            "all": "Todo"
+            "all": "Cualquier fecha"
         },
         "owner": "Quién la lleva",
         "everyone": "Todo el equipo",
@@ -85,7 +85,7 @@
             "byHandOnline": "Como cobras en línea con {{provider}}, tu cliente ve el botón para pagar. Esto sale cuando no se puede: por ejemplo, si la cotización está en otra moneda.",
             "byHandPlaceholder": "Ej.: Nequi 300 123 4567 a nombre de Taller Andino",
             "verify": "Pedir un código para aceptar",
-            "verifyHelp": "Le llega a su WhatsApp o a su correo. Se puede cambiar en cada cotización.",
+            "verifyHelp": "Le llega a su WhatsApp o a su correo; sin ninguno de los dos, no la puede aceptar en la página. Si lleva más de 24 horas sin escribirte por WhatsApp, Meta cobra ese mensaje.",
             "win": "Marcar el lead como ganado cuando acepte",
             "winHelp": "Si no, le avisamos a quien la hizo y lo marca con un toque. Cuando paga, siempre pasa solo.",
             "whatsapp": "Mensaje de WhatsApp",

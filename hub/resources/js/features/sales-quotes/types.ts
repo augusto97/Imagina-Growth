@@ -100,7 +100,7 @@ export interface QuoteEvent {
     version: number;
     by: string | null;
     at: string | null;
-    data: { channel?: string; until?: string; by?: string; reason?: string; what?: string; signature?: string; verified?: boolean; [k: string]: unknown };
+    data: { channel?: string; until?: string; by?: string; reason?: string; what?: string; signature?: string; verified?: string; [k: string]: unknown };
 }
 
 /** Una cotización abierta. */
@@ -109,7 +109,8 @@ export interface QuoteDetail extends QuoteRow {
     lines: CatalogNow[];
     totals: { subtotal: string; saved: string; tax: string; total: string; deposit: string; balance: string; missing: number };
     url: string | null;
-    accepted: { by: string | null; name: string | null; signed: boolean } | null;
+    /** `verified`: por dónde confirmó el código, si se le pidió («whatsapp» o «email»). */
+    accepted: { by: string | null; name: string | null; signed: boolean; verified: string | null } | null;
     history: QuoteEvent[];
 }
 

@@ -46,7 +46,7 @@ describe('recordársela', () => {
         expect(text).toHaveValue('Hola María, ¿alcanzaste a ver la cotización?');
         expect(hub.of('GET sales-quotes/sqt_1/route')[0]?.query.get('for')).toBe('remind');
         await user.type(text, ' Vale hasta el martes.');
-        await user.click(dialog.getByRole('button', { name: 'Enviar recordatorio' }));
+        await user.click(dialog.getByRole('button', { name: 'Enviar' }));
         await closed();
         expect(hub.of('POST sales-quotes/sqt_1/remind')[0]?.body).toMatchObject({ way: 'chat', text: 'Hola María, ¿alcanzaste a ver la cotización? Vale hasta el martes.' });
         expect(said()).toEqual([['Recordatorio enviado', undefined]]);
