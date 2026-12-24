@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Suggestions;
 
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\WaitingForMeta;
@@ -16,13 +18,15 @@ use App\Domain\Templates\Library\WhatsAppLibrary;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BrandKit;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Los mensajes que una mejora necesita y el negocio todavía no tiene (0.89.0). Mientras es una propuesta no se crea ninguno: el recorrido los
  * nombra con `new:1`, o por su clave si son de la biblioteca, y se crean al aplicarla o al llevarla al borrador.
  *
  * @phpstan-type NewMessage array{ref: string, how: string, name: string, library_key?: string, copy?: array<string, string>, of?: string, subject?: string}
- * @phpstan-type Change array{graph: array<string, mixed>, marks: array{added: list<string>, changed: list<string>, removed: list<string>}, templates: list<NewMessage>}
+ * @phpstan-type Change array{graph: array<string, mixed>, marks: array{added: list<string>, changed: list<string>, removed: list<string>}, templates: list<NewMessage>, created?: list<string>}
  */
 final class NewMessages
 {
@@ -105,19 +109,38 @@ final class NewMessages
      * Crea los propios de la propuesta y devuelve el recorrido con todos.
      *
      * @param  Change  $change
-     * @return array{graph: array<string, mixed>, pending: list<string>} `pending`: los mensajes que Meta todavía está revisando
+     * @return array{graph: array<string, mixed>, pending: list<string>, created: list<string>} `pending`: los mensajes que Meta todavía está
+     *                                                                                          revisando; `created`: los que se crearon
      *
      * @throws InvalidFlow si uno ya no se puede usar, en palabras
      */
     public function create(Workspace $workspace, array $change, ?string $userId): array
     {
-        $graph = self::own($workspace, $change, $userId);
+        [$graph, $created] = self::own($workspace, $change, $userId);
         $check = WaitingForMeta::check($workspace->id, $graph);
         if ($check['blocked'] !== []) {
             throw new InvalidFlow(['graph' => $check['blocked'][0]]);
         }
 
-        return ['graph' => $graph, 'pending' => $check['pending']];
+        return ['graph' => $graph, 'pending' => $check['pending'], 'created' => $created];
+    }
+
+    /**
+     * Los que se crearon para una propuesta que descartaron: se archivan, salvo los que ya usen en otra parte. Cuenta cualquier versión de una
+     * automatización, no solo la última: la que envía puede llevarlo aunque su borrador ya no, y siempre hay quien va por la mitad de una anterior.
+     *
+     * @param  list<string>  $ids
+     */
+    public static function discard(string $workspaceId, array $ids): void
+    {
+        foreach (Template::query()->whereKey(array_map(TemplateRef::decode(...), $ids))->get() as $template) {
+            $named = '%'.$template->id.'%';
+            $used = FlowVersion::query()->whereIn('flow_id', Flow::query()->select('id'))->where('graph', 'like', $named)->exists()
+                || DB::table('campaigns')->where('workspace_id', $workspaceId)->where(fn (Builder $q) => $q->where('template_id', $template->id)->orWhere('variants', 'like', $named))->exists();
+            if (! $used) {
+                $template->forceFill(['status' => 'archived'])->save();
+            }
+        }
     }
 
     /**
@@ -144,7 +167,7 @@ final class NewMessages
             $template->forceFill(['wa_template_id' => $approved->id, 'variables' => $compiled['variables']])->save();
         }
 
-        return self::own($workspace, $change, null);
+        return self::own($workspace, $change, null)[0];
     }
 
     /**
@@ -177,7 +200,7 @@ final class NewMessages
      * Guarda los mensajes propios de la propuesta y pone su ID en el recorrido.
      *
      * @param  Change  $change
-     * @return array<string, mixed>
+     * @return array{0: array<string, mixed>, 1: list<string>} el recorrido y los ID
      */
     private static function own(Workspace $workspace, array $change, ?string $userId): array
     {
@@ -195,7 +218,7 @@ final class NewMessages
             }
         }
 
-        return $graph;
+        return [$graph, array_values($ids)];
     }
 
     /** El número elegido en el paso, si es uno oficial: con él se manda a la revisión de Meta. */

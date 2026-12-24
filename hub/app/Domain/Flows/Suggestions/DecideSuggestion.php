@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  * - `apply`: publica el cambio. Quien va por la mitad termina con la versión que tenía. Si Meta tiene que aprobar un mensaje nuevo, lo manda a
  *   revisión y queda esperando; `finish` lo publica cuando lo apruebe.
  * - `draft`: «Ver y ajustar», el cambio queda en el borrador. Cuando se publique, cuenta como aplicada (`DraftedSuggestion`).
- * - `dismiss`: «No, gracias», no se vuelve a proponer. Si estaba en el borrador, el borrador se descarta.
+ * - `dismiss`: «No, gracias», no se vuelve a proponer. Si estaba en el borrador, se descarta el borrador con el mensaje que se creó para ella.
  * - `revert`: vuelve a la versión de antes. `keep`: deja el asunto nuevo. `close`: ya vio cómo le fue.
  *
  * Si la automatización cambió desde que se propuso, el cambio ya no vale: se dice y no se toca nada.
@@ -103,9 +103,9 @@ final class DecideSuggestion
     {
         return $this->once($suggestion, [FlowSuggestion::OPEN], function (FlowSuggestion $suggestion) use ($workspace, $userId): void {
             $flow = $this->unchanged($suggestion);
-            $this->withMessages($workspace, $suggestion, $userId, function (array $graph) use ($flow, $suggestion, $userId): void {
+            $this->withMessages($workspace, $suggestion, $userId, function (array $graph, bool $pending, array $created) use ($flow, $suggestion, $userId): void {
                 $draft = $this->save->saveDraft($flow, $graph);
-                $suggestion->fill(['status' => FlowSuggestion::DRAFTED, 'applied_version_id' => $draft->id, 'decided_at' => now(), 'decided_by' => $userId])->save();
+                $suggestion->fill(['status' => FlowSuggestion::DRAFTED, 'applied_version_id' => $draft->id, 'change' => ['created' => $created] + $suggestion->change, 'decided_at' => now(), 'decided_by' => $userId])->save();
                 $this->log('flow.suggestion_drafted', $flow, $suggestion, $userId);
             });
         });
@@ -168,7 +168,7 @@ final class DecideSuggestion
     /**
      * Con los mensajes que faltaban ya creados. Primero se habla con Meta; lo demás queda todo o nada.
      *
-     * @param  callable(array<string, mixed>, bool): void  $do  recibe el recorrido, y si Meta todavía está revisando algo
+     * @param  callable(array<string, mixed>, bool, list<string>): void  $do  recibe el recorrido, si Meta todavía está revisando algo y los mensajes creados
      *
      * @throws InvalidFlow
      */
@@ -177,7 +177,7 @@ final class DecideSuggestion
         $this->messages->install($workspace, $suggestion->change, $userId);
         DB::transaction(function () use ($workspace, $suggestion, $userId, $do): void {
             $ready = $this->messages->create($workspace, $suggestion->change, $userId);
-            $do($ready['graph'], $ready['pending'] !== []);
+            $do($ready['graph'], $ready['pending'] !== [], $ready['created']);
         });
         $this->index->forget($workspace->id);
     }
@@ -218,6 +218,7 @@ final class DecideSuggestion
                 FlowRun::query()->where('flow_version_id', $draft->id)->update(['flow_version_id' => $suggestion->flow()->current_version_id ?? $suggestion->base_version_id]);
                 $draft->delete();
             }
+            NewMessages::discard($suggestion->workspace_id, $suggestion->change['created'] ?? []);
         });
     }
 

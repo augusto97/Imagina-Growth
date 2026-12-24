@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Flows\Actions\ChangeFlowStatus;
 use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\SaveFlow;
@@ -364,4 +365,29 @@ describe('dejarla para otro día', function () {
             ->and($test->refresh()->flow_version_id)->toBe($flow->current_version_id)
             ->and(auditOf($this))->toBe(['flow.suggestion_drafted', 'flow.suggestion_dismissed']);
     });
+
+    it('el mensaje que se creó para ella se archiva, salvo que ya lo usen en otra parte', function (string $status, Closure $use) {
+        $this->whatsappNumber(null);
+        $this->libraryTemplate('abandoned_cart_1');
+        $flow = $this->handmade('cart.abandoned', ['em1' => ['send_email', ['template_key' => 'abandoned_cart_1', 'kind' => 'marketing']]]);
+        $this->people($flow, 30, ['em1' => 'opened']);
+        $suggestion = decide($this, 'draft', $this->suggest());
+        $new = $this->in(fn () => Template::query()->whereNull('library_key')->sole());
+        expect($suggestion->rule)->toBe('single_try')->and($new->status)->toBe('ready');
+        $use($this, $new, $flow);
+
+        decide($this, 'dismiss', $suggestion);
+
+        expect($new->refresh()->status)->toBe($status)
+            ->and($this->in(fn () => Template::query()->where('library_key', 'abandoned_cart_1')->sole()->status))->toBe('ready');
+    })->with([
+        'nadie más lo usa' => ['archived', fn () => null],
+        'otra automatización lo envía' => ['ready', fn ($t, Template $new) => $t->handmade('cart.abandoned', ['em1' => ['send_email', ['template_id' => $new->publicId()]]])],
+        'otra lo envía, aunque su borrador ya no lo trae' => ['ready', function ($t, Template $new, Flow $flow) {
+            $other = $t->handmade('cart.abandoned', ['em1' => ['send_email', ['template_id' => $new->publicId()]]]);
+            $t->in(fn () => app(SaveFlow::class)->saveDraft($other, $flow->currentVersion()->graph));
+        }],
+        'una campaña lo lleva' => ['ready', fn ($t, Template $new) => $t->in(fn () => Campaign::query()->create(['workspace_id' => $t->ws->id, 'name' => 'Navidad', 'channel' => 'email', 'template_id' => $new->id]))],
+        'una campaña lo prueba contra otro' => ['ready', fn ($t, Template $new) => $t->in(fn () => Campaign::query()->create(['workspace_id' => $t->ws->id, 'name' => 'Navidad', 'channel' => 'email', 'variants' => [['key' => 'b', 'template_id' => $new->publicId()]]]))],
+    ]);
 });

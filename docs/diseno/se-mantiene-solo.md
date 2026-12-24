@@ -155,7 +155,7 @@ Guarda: `flow_health` (una fila por automatización activa: estado, causa, cifra
 - **Ningún canal nuevo sin verlo:** agregar un WhatsApp siempre pasa por el antes y después con su costo.
 - **Si Meta tiene que aprobar el mensaje,** se manda a revisión al aplicar y la mejora queda esperando: se publica sola cuando lo apruebe. Si lo rechaza, dice por qué; si mientras tanto alguien cambió la automatización, no se publica y lo dice.
 - **Quien ya va por la mitad** termina con la versión que tenía.
-- **Descartar la que está en el borrador** borra ese borrador (lo pregunta antes); la automatización sigue como estaba.
+- **Descartar la que está en el borrador** borra ese borrador (lo pregunta antes) y archiva el correo que se creó para ella, salvo que ya esté en otra automatización o en una campaña; la automatización sigue como estaba.
 
 ### 4.4 Cómo le fue
 
