@@ -113,6 +113,13 @@ return [
         'min_seconds' => 2,
     ],
 
+    // El enlace para aprobar una campaña (0.94.0): por red y por minuto. Cada página con correos pide además uno por versión.
+    'approvals' => [
+        'views_per_network_per_minute' => (int) env('IGR_APPROVALS_VIEWS_PER_NETWORK', 90),
+        'answers_per_network_per_minute' => (int) env('IGR_APPROVALS_ANSWERS_PER_NETWORK', 20),
+        'mails_per_network_per_minute' => (int) env('IGR_APPROVALS_MAILS_PER_NETWORK', 240),
+    ],
+
     // Peticiones, quejas y reclamos (0.91.0, docs/diseno/casos-pqr-ayuda.md §4 y §5). Pasado un tope no se pierde lo escrito: la página dice
     // por dónde más escribir.
     'cases' => [

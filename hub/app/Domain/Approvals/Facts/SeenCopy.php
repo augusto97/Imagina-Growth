@@ -73,7 +73,8 @@ final class SeenCopy
         $groups = fn (array $ids): array => array_values(array_filter(array_map(function (string $id) use ($names): ?array {
             $row = $names->get((string) PrefixedId::decode(Segment::ID_PREFIX, $id));
 
-            return $row === null ? null : ['name' => (string) $row->name, 'about' => trim((string) $row->description) ?: null];
+            // De la descripción, la primera frase: lo que sigue suele ser para quien arma la campaña («Ideal para…»).
+            return $row === null ? null : ['name' => (string) $row->name, 'about' => (preg_split('/(?<=[.!?])\s+(?=\p{Lu})/u', trim((string) $row->description), 2) ?: [''])[0] ?: null];
         }, $ids)));
 
         return ['all' => $audience['all_contacts'], 'include' => $audience['all_contacts'] ? [] : $groups($audience['segments_include']), 'exclude' => $groups($audience['segments_exclude']),

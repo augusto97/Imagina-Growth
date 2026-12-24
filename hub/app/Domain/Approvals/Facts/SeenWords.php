@@ -23,6 +23,9 @@ final class SeenWords
     private const CITIES = ['Bogota' => 'Bogotá', 'Mexico City' => 'Ciudad de México', 'Panama' => 'Panamá', 'Cancun' => 'Cancún', 'Merida' => 'Mérida', 'Mazatlan' => 'Mazatlán',
         'Ciudad Juarez' => 'Ciudad Juárez', 'New York' => 'Nueva York', 'Los Angeles' => 'Los Ángeles', 'Sao Paulo' => 'São Paulo', 'Asuncion' => 'Asunción', 'Santo Domingo' => 'Santo Domingo'];
 
+    /** En diciembre, «jueves 7 de enero» se entiende sin el año; medio año después ya no. */
+    private const YEAR_AFTER_DAYS = 150;
+
     /**
      * @param  array<string, mixed>  $seen  `SeenCopy`
      * @param  CarbonImmutable|null  $now  si todavía se puede aprobar: con «apenas la apruebes», cuándo saldría de verdad
@@ -34,8 +37,8 @@ final class SeenWords
         if (is_array($seen['coupon'] ?? null)) {
             $facts[] = self::coupon($seen);
         }
-        if (is_array($seen['sender'] ?? null)) {
-            $facts[] = self::fact('sender', __('Sale desde'), self::sender($seen));
+        if (is_array($seen['sender'] ?? null) && ($from = self::sender($seen)) !== '') {
+            $facts[] = self::fact('sender', __('Sale desde'), $from);
         }
         if (is_array($seen['test'] ?? null)) {
             $facts[] = self::fact('versions', __('Dos versiones'), self::versions($seen));
@@ -51,7 +54,19 @@ final class SeenWords
      */
     public static function line(array $seen): string
     {
-        return implode(' · ', array_filter([self::channel((string) $seen['channel']), Str::lcfirst(self::count($seen)), Str::lcfirst(self::date($seen))]));
+        return implode(' · ', array_filter([self::channel((string) $seen['channel']), Str::lcfirst(self::count($seen)), self::leaves($seen)]));
+    }
+
+    /**
+     * Con qué se reconoce entre varias: «WhatsApp · jueves 7 de enero».
+     *
+     * @param  array<string, mixed>  $seen
+     */
+    public static function name(array $seen): string
+    {
+        $when = (array) $seen['when'];
+
+        return self::channel((string) $seen['channel']).' · '.($when['mode'] === 'now' ? __('sin fecha') : self::day((string) ($when['leaves_at'] ?? $when['at']), (string) $when['timezone']));
     }
 
     public static function channel(string $channel): string
@@ -161,7 +176,17 @@ final class SeenWords
         return Str::ucfirst($when['mode'] === 'best_time' ? self::day((string) $when['at'], (string) $when['timezone']) : self::moment((string) ($when['leaves_at'] ?? $when['at']), (string) $when['timezone']));
     }
 
-    /** «sábado 2 de enero a las 10:00 a. m.», con el año si no es el de ahora. */
+    /**
+     * El día que sale, dentro de una frase: «sábado 2 de enero a las 10:00 a. m.».
+     *
+     * @param  array<string, mixed>  $seen
+     */
+    public static function leaves(array $seen): string
+    {
+        return Str::lcfirst(self::date($seen));
+    }
+
+    /** «sábado 2 de enero a las 10:00 a. m.», con el año si no se entiende cuál es. */
     public static function moment(string|CarbonImmutable $at, string $timezone): string
     {
         $at = (is_string($at) ? CarbonImmutable::parse($at) : $at)->setTimezone($timezone);
@@ -172,8 +197,9 @@ final class SeenWords
     private static function day(string|CarbonImmutable $at, string $timezone): string
     {
         $at = (is_string($at) ? CarbonImmutable::parse($at) : $at)->setTimezone($timezone);
+        $far = abs($at->diffInDays(CarbonImmutable::now($timezone))) > self::YEAR_AFTER_DAYS;
 
-        return Moment::day($at).($at->year === CarbonImmutable::now($timezone)->year ? '' : ' '.__('de :year', ['year' => $at->year]));
+        return Moment::day($at).($far ? ' '.__('de :year', ['year' => $at->year]) : '');
     }
 
     /** «hora de Bogotá» */
@@ -255,7 +281,8 @@ final class SeenWords
         };
     }
 
-    private static function by(string $channel): string
+    /** «por WhatsApp» */
+    public static function by(string $channel): string
     {
         return match ($channel) {
             'whatsapp' => __('por WhatsApp'),
@@ -355,10 +382,22 @@ final class SeenWords
         $address = (string) ($sender['address'] ?? '');
 
         return match (true) {
-            $seen['channel'] === 'email' => $address !== '' ? __(':name, con el correo :address', ['name' => $sender['from'] ?? $sender['name'], 'address' => $address]) : (string) $sender['name'],
+            $seen['channel'] === 'email' && $address !== '' => __(':name, con el correo :address', ['name' => $sender['from'] ?? $sender['name'], 'address' => $address]),
             str_starts_with($address, '+') => self::channel((string) $seen['channel']).' '.Phone::display($address),
-            default => self::channel((string) $seen['channel']).' · '.($address !== '' ? $address : $sender['name']),
+            default => self::called($seen, $address !== '' ? $address : (string) $sender['name']),
         };
+    }
+
+    /**
+     * «WhatsApp · Ventas»; nada si la cuenta se llama igual que el canal.
+     *
+     * @param  array<string, mixed>  $seen
+     */
+    private static function called(array $seen, string $name): string
+    {
+        $channel = self::channel((string) $seen['channel']);
+
+        return $name === '' || mb_strtolower($name) === mb_strtolower($channel) ? '' : $channel.' · '.$name;
     }
 
     /** @param array<string, mixed> $seen */

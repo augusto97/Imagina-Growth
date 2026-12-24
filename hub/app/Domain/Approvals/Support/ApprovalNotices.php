@@ -114,7 +114,7 @@ final class ApprovalNotices
             $first->outcome === ApprovalItem::WAITING_META => __('Sale sola cuando Meta apruebe el mensaje.'),
             count($items) > 1 => __('Salen solas en su fecha.'),
             $first->seen['when']['mode'] === 'now' => __('Ya empezó a salir.'),
-            default => __('Sale sola: :date.', ['date' => mb_strtolower(mb_substr($date = SeenWords::date($first->seen), 0, 1)).mb_substr($date, 1)]),
+            default => __('Sale sola: :date.', ['date' => SeenWords::leaves($first->seen)]),
         };
         self::tell($workspace, $first->request?->requested_by, 'campaign.approval_approved', $title, $body, self::path($held !== [] ? $held : $items), 'approved:'.implode(',', array_column($items, 'id')), $first);
     }

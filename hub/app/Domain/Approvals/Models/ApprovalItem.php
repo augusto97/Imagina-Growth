@@ -32,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $answered_name
  * @property string|null $answered_from el aparato y la red recortada
  * @property string|null $comment lo que pidió cambiar
- * @property string|null $outcome scheduled | waiting_meta | notified | held
+ * @property string|null $outcome scheduled | waiting_meta | notified | held; y `replaced` en la que se cerró porque se pidió otra vez
  * @property string|null $outcome_note por qué no quedó programada
  * @property array<string, mixed>|null $changed qué cambió si dejó de valer: {parts: list<string>} o {grew: {people: [antes, ahora], cost: [antes, ahora]}}
  * @property CarbonInterface|null $closed_at cuándo dejó de valer, venció o se anuló
@@ -67,6 +67,9 @@ class ApprovalItem extends Model
     public const NOTIFIED = 'notified';
 
     public const HELD = 'held';
+
+    /** No la anuló nadie: la reemplazó otro pedido. Su enlace lleva al nuevo si es de la misma persona. */
+    public const REPLACED = 'replaced';
 
     protected $fillable = ['workspace_id', 'request_id', 'campaign_id', 'position', 'status', 'live', 'fingerprint', 'seen', 'due_at', 'remind_at', 'reminded_at',
         'answered_at', 'answered_by', 'answered_name', 'answered_from', 'comment', 'outcome', 'outcome_note', 'changed', 'closed_at', 'previous_id'];

@@ -18,17 +18,21 @@ final class ApprovalBook
      */
     public static function add(ApprovalRequest $request, Campaign $campaign, CampaignFacts $facts, array $seen, array $more = []): ApprovalItem
     {
-        self::retire((string) $campaign->id);
+        self::retire((string) $campaign->id, replaced: true);
 
         return ApprovalItem::query()->create(['workspace_id' => $request->workspace_id, 'request_id' => $request->id, 'campaign_id' => $campaign->id,
             'fingerprint' => $facts->fingerprint(), 'seen' => $seen] + $more);
     }
 
-    /** La que mandaba deja de mandar: si esperaba respuesta queda anulada; si ya la tenía, se conserva lo que se respondió. */
-    public static function retire(string $campaignId): int
+    /**
+     * La que mandaba deja de mandar: si esperaba respuesta queda anulada; si ya la tenía, se conserva lo que se respondió.
+     *
+     * @param  bool  $replaced  llega otro pedido; false = alguien la anuló, y su enlace no lleva a ninguna parte
+     */
+    public static function retire(string $campaignId, bool $replaced = false): int
     {
         ApprovalItem::query()->where('campaign_id', $campaignId)->where('live', true)->where('status', ApprovalItem::WAITING)
-            ->update(['status' => ApprovalItem::CANCELLED, 'closed_at' => now()]);
+            ->update(['status' => ApprovalItem::CANCELLED, 'closed_at' => now(), 'outcome' => $replaced ? ApprovalItem::REPLACED : null]);
 
         return ApprovalItem::query()->where('campaign_id', $campaignId)->where('live', true)->update(['live' => false]);
     }

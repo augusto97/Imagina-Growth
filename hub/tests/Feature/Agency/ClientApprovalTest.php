@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Agency\Models\AccountBranding;
 use App\Domain\Approvals\Mail\RequesterMail;
+use App\Domain\Approvals\Models\ApprovalRequest;
+use App\Domain\Approvals\Support\ApprovalLink;
 use App\Domain\Approvals\Support\CurrentApproval;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Inbox\Push\FakePushNotifier;
@@ -115,3 +118,18 @@ it('quien apagó los correos de sus clientes no recibe correo, pero la campana s
     expect(Notice::withoutWorkspaceScope()->where('user_id', $this->w->member->id)->where('kind', 'campaign.approval_changes')->sole()->body)->toBe('Que salga el viernes')
         ->and(NoticePreferences::GROUPS)->toContain('campaigns');
 });
+
+it('el enlace lleva la marca de la agencia; sin ella, la del negocio', function (bool $brand) {
+    if ($brand) {
+        AccountBranding::query()->create(['account_id' => $this->w->agency->id, 'brand_name' => 'Imagina La Web', 'primary_color' => '#0f766e', 'white_label' => true]);
+    }
+    $id = apqClient($this, $this->w->member, 'POST', 'approvals', ['campaigns' => [$this->campaign->publicId()], 'to' => ['name' => 'Laura', 'channel' => 'whatsapp', 'contact' => '3001234567'], 'on_approve' => 'send'])->assertCreated()->json('id');
+    $link = (string) parse_url($this->inWs(fn () => ApprovalLink::url($this->w->a->refresh(), ApprovalRequest::findByPublicId($id))), PHP_URL_PATH);
+    app('auth')->forgetGuards();
+    $page = (string) $this->withHeader('User-Agent', 'Mozilla/5.0 (Linux; Android 14; SM-A155M) AppleWebKit/537.36 Chrome/129.0.0.0 Mobile Safari/537.36')->get($link)->assertOk()->getContent();
+
+    // Nunca dice nada de otro cliente.
+    expect($page)->toContain('la preparó para Pinturas La 14')->not->toContain((string) $this->w->b->name)
+        ->toContain($brand ? '<title>Aprobar una campaña · Imagina La Web</title>' : '<title>Aprobar una campaña · Pinturas La 14</title>');
+    expect(str_contains($page, 'Con Imagina Growth'))->toBe(! $brand)->and(stripos($page, '#0f766e') !== false)->toBe($brand);
+})->with(['con marca' => true, 'sin marca' => false]);
