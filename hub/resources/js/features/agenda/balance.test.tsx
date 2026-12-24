@@ -173,9 +173,9 @@ describe('una cita que debe el saldo', () => {
         expect(amount).toHaveValue('56000');
         await user.click(form.getByRole('radio', { name: 'Transferencia' }));
         await user.type(form.getByLabelText('Nota para tu equipo (opcional)'), 'Recibo 14');
-        await user.click(form.getByRole('button', { name: 'Registrar el pago' }));
+        await user.click(form.getByRole('button', { name: 'Anotar el pago' }));
         expect(await form.findByRole('alert')).toBeInTheDocument();
-        await user.click(form.getByRole('button', { name: 'Registrar el pago' }));
+        await user.click(form.getByRole('button', { name: 'Anotar el pago' }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
         expect(post.mock.calls[0]).toEqual([`${BASE}/balance-paid`, expect.objectContaining({ amount: '56000', method: 'transfer', note: 'Recibo 14' })]);
         expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
@@ -188,7 +188,7 @@ describe('una cita que debe el saldo', () => {
         panel();
         await user.click(await (await sheet()).findByRole('button', { name: 'Ya lo pagó aquí' }));
         await user.clear(await screen.findByLabelText('Cuánto pagó (COP)'));
-        await user.click(screen.getByRole('button', { name: 'Registrar el pago' }));
+        await user.click(screen.getByRole('button', { name: 'Anotar el pago' }));
         expect(await screen.findByText('Escribe cuánto pagó.')).toBeInTheDocument();
         expect(post).not.toHaveBeenCalled();
     });
