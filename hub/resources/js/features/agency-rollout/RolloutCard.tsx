@@ -214,7 +214,7 @@ function Details({ client, piece: p }: { client: { id: string; name: string }; p
                     {note}
                 </p>
             ))}
-            {p.piece !== null && elsewhere(p) ? <OpenThere client={client} kind={p.kind} piece={p.piece} variant="link" className="igr:h-7" /> : null}
+            {p.piece !== null && elsewhere(p) ? <OpenThere client={client} kind={p.kind} piece={p.piece} variant="link" className="igr:h-7 igr:px-0" /> : null}
         </>
     );
 }
