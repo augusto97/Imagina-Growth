@@ -44,6 +44,8 @@ function question(patch: Partial<AgentQuestion> = {}): AgentQuestion {
     return {
         id: 'aqs_1',
         question: 'Varios clientes preguntan si hacen envíos a Medellín. ¿Los hacen?',
+        theme: null,
+        chats: 0,
         kind: 'unknown',
         target: 'faq',
         status: 'pending',
@@ -51,6 +53,8 @@ function question(patch: Partial<AgentQuestion> = {}): AgentQuestion {
         situation: '¿Hacen envíos a Medellín?',
         examples: ['¿Hacen envíos a Medellín?', '¿Mandan a Medallo?'],
         team: 'Sí, enviamos con Servientrega y llega en 2 a 4 días.',
+        replies: [],
+        differ: false,
         proposed_answer: 'Sí, enviamos a Medellín con Servientrega. Llega en 2 a 4 días hábiles.',
         answer: null,
         saved_as: null,
@@ -126,6 +130,22 @@ describe('«Te pregunta»: la lógica', () => {
 });
 
 describe('«Te pregunta»: responder', () => {
+    it('una que deja varios chats sin respuesta dice cuántos y los abre; si el equipo dijo cosas distintas, se elige (0.89.0)', async () => {
+        const user = userEvent.setup();
+        const replies = [
+            { text: 'Sí, en 2 días.', times: 3 },
+            { text: 'No llegamos allá.', times: 1 },
+        ];
+        render(wrap(<QuestionCard question={question({ chats: 32, differ: true, replies, proposed_answer: null, origin: 'friction' })} />));
+        // La misma cifra de «Lo que más te frena», no la de cuando se hizo la pregunta.
+        expect(screen.getByRole('link', { name: '32 chats sin respuesta en los últimos 30 días' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=resumen&freno=aqs_1&ver=chats');
+        expect(screen.queryByText('Lo preguntaron 3 veces')).not.toBeInTheDocument();
+        const field = screen.getByLabelText('Tu respuesta');
+        expect(field).toHaveValue('');
+        await user.click(screen.getByRole('radio', { name: /Sí, en 2 días\./ }));
+        expect(field).toHaveValue('Sí, en 2 días.');
+    });
+
     it('muestra la pregunta con lo que vio y la respuesta sugerida, revisa que no choque y la enseña como pregunta frecuente', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(response([question()]));
         const post = mockPost();
@@ -240,6 +260,14 @@ describe('«Te pregunta»: responder', () => {
         expect(closing()).toBe(false);
         await user.type(screen.getByLabelText('Tu respuesta'), ' También los domingos.');
         expect(closing()).toBe(true);
+    });
+
+    it('la respuesta que dejó lista el oficio no dice que salió de lo que respondió el equipo', () => {
+        const { rerender } = render(wrap(<QuestionCard question={question()} />));
+        expect(screen.getByText(/Te propone esta respuesta con lo que respondió tu equipo/)).toBeTruthy();
+        rerender(wrap(<QuestionCard question={question({ origin: 'setup', kind: 'confirm', team: null, why: 'La dejó lista tu oficio. Revísala antes de que la use.' })} />));
+        expect(screen.queryByText(/con lo que respondió tu equipo/)).toBeNull();
+        expect(screen.getByText('La dejó lista tu oficio. Revísala antes de que la use.')).toBeTruthy();
     });
 
     it('como regla avisa si es muy larga; en la ficha elige la parte; «que lo atienda mi equipo» no pide respuesta ni revisa choques', async () => {

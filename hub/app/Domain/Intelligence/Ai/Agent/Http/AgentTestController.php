@@ -21,6 +21,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -42,8 +43,8 @@ final class AgentTestController
     {
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
-        $cases = AgentTestCase::query()->orderByRaw("case when status = 'suggested' then 1 else 0 end")->orderByDesc('created_at')->orderByDesc('id')->get();
-        $last = AgentTestRun::query()->orderByDesc('created_at')->first();
+        $cases = AgentTestCase::kept()->orderByRaw("case when status = 'suggested' then 1 else 0 end")->orderByDesc('created_at')->orderByDesc('id')->get();
+        $last = self::ownRuns()->orderByDesc('created_at')->first();
         if ($last !== null) {
             AgentTests::expireStale($last);
         }
@@ -181,7 +182,7 @@ final class AgentTestController
     {
         Gate::authorize('ws.useInbox');
 
-        return response()->json(['runs' => AgentTestRun::query()->orderByDesc('created_at')->limit(10)->get()
+        return response()->json(['runs' => self::ownRuns()->orderByDesc('created_at')->limit(10)->get()
             ->map(fn (AgentTestRun $r) => AgentTests::presentRun($r))->values()]);
     }
 
@@ -224,10 +225,20 @@ final class AgentTestController
         return response()->json(['settings' => $settings->qualityRules()]);
     }
 
+    /**
+     * Las corridas del negocio, sin las que prueban una respuesta de «Lo que más te frena» (0.89.0).
+     *
+     * @return Builder<AgentTestRun>
+     */
+    private static function ownRuns(): Builder
+    {
+        return AgentTestRun::query()->where('purpose', '!=', AgentTestRun::FRICTION);
+    }
+
     private static function find(string $publicId, bool $suggested = false): AgentTestCase
     {
         $model = AgentTestCase::findByPublicId($publicId);
-        if ($model === null || ($model->status === 'suggested') !== $suggested) {
+        if ($model === null || $model->status === AgentTestCase::TRIAL || ($model->status === 'suggested') !== $suggested) {
             abort(404);
         }
 

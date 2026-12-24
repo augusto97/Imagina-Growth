@@ -23,6 +23,7 @@ import { useAgentQuestions, useAnswerQuestion, useDismissQuestion, useReviewQues
 import { useConflictGuard } from './Conflicts';
 import { PROFILE_KEYS, type ProfileKey } from './knowledge';
 import { QUESTION_ANSWER_MAX, QUESTION_RULE_MAX, answerProblem, defaultSaveAs } from './logic';
+import { QuestionChats, TeamReplies } from './QuestionParts';
 import { StudioCard } from './Studio';
 import { trainingLink } from './training';
 import { type AgentQuestion, QUESTION_SAVE_AS, type QuestionSaveAs, type QuestionStatus } from './types';
@@ -161,9 +162,9 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
                 <div className="igr:min-w-0 igr:flex-1 igr:space-y-1">
                     <h3 className="igr:text-body igr:font-semibold igr:break-words">{question.question}</h3>
                     {question.why ? <p className="igr:text-support igr:text-muted-foreground">{question.why}</p> : null}
-                    <div className="igr:flex igr:flex-wrap igr:gap-1.5">
+                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1.5">
                         <Badge variant="secondary">{t(`agent.studio.questions.kinds.${question.kind}`)}</Badge>
-                        {question.asks > 1 ? <Badge variant="outline">{t('agent.studio.questions.asks', { count: question.asks })}</Badge> : null}
+                        {question.chats > 0 ? <QuestionChats question={question} /> : question.asks > 1 ? <Badge variant="outline">{t('agent.studio.questions.asks', { count: question.asks })}</Badge> : null}
                     </div>
                 </div>
             </div>
@@ -197,9 +198,10 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
                     </dl>
                 </InlineFold>
             ) : null}
+            {saveAs === 'handoff' ? null : <TeamReplies question={question} value={text} onPick={setText} />}
             <div className="igr:space-y-1.5">
                 <Label htmlFor={`${id}-answer`}>{t(saveAs === 'handoff' ? 'agent.studio.questions.handoffNote' : 'agent.studio.questions.yourAnswer')}</Label>
-                {question.proposed_answer ? (
+                {question.proposed_answer && question.origin !== 'setup' ? (
                     <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                         <Sparkles className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-ai-icon" aria-hidden />
                         {t('agent.studio.questions.proposedHelp')}

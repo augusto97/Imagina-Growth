@@ -16,7 +16,7 @@ import { CalendarTab } from './CalendarTab';
 import { PageTab } from './PageTab';
 import { pageOpens } from './rules';
 import { ServicesTab } from './ServicesTab';
-import { StaffTab } from './StaffTab';
+import { StaffHours } from './StaffHours';
 import { PackagesTab } from '@/features/packages/PackagesTab';
 import { LazyPurchasePanel } from '@/features/packages/LazyPackages';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
@@ -49,6 +49,8 @@ export function AgendaPage() {
         else p.set('pestana', next);
         // Los filtros de Paquetes son de esa pestaña.
         if (next !== 'paquetes') ['paquete', 'ver', 'estado', 'de', 'q'].forEach((k) => p.delete(k));
+        // El servicio que se quedó sin espacio es de «Horarios».
+        if (tab === 'personas') p.delete('servicio');
         p.delete('google');
         p.delete('microsoft');
         setParams(p, { replace: true });
@@ -182,7 +184,7 @@ export function AgendaPage() {
                     <PackagesTab services={data.services} onOpen={showPurchase} />
                 </TabsContent>
                 <TabsContent value="personas" className="igr:pt-4">
-                    <StaffTab data={data} />
+                    <StaffHours data={data} service={params.get('servicio')} />
                 </TabsContent>
                 <TabsContent value="pagina" className="igr:pt-4">
                     <PageTab data={data} onServices={() => setTab('servicios')} />

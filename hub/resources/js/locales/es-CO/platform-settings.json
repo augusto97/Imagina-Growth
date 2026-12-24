@@ -423,6 +423,14 @@
                     "label": "Esfuerzo: Preguntas del agente",
                     "help": "Solo para esta función. Vacío: el de su grupo."
                 },
+                "feature_agent_frictions_model": {
+                    "label": "Modelo: Lo que más frena al agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_frictions_effort": {
+                    "label": "Esfuerzo: Lo que más frena al agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
                 "feature_agent_knowledge_review_model": {
                     "label": "Modelo: Orden de lo que sabe el agente",
                     "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
@@ -1193,6 +1201,10 @@
                 "agent_questions": {
                     "name": "Preguntas del agente",
                     "help": "Una vez al día el agente revisa sus chats y te pregunta lo que no sabe."
+                },
+                "agent_frictions": {
+                    "name": "Lo que más frena al agente",
+                    "help": "Una vez por noche junta por asunto los chats en los que el agente no supo qué responder y le pone un nombre corto a cada uno. Los chats los cuenta el sistema."
                 },
                 "agent_knowledge_review": {
                     "name": "Orden de lo que sabe el agente",
