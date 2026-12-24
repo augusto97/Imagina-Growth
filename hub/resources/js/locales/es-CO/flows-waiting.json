@@ -121,7 +121,7 @@
         "unavailable": "{{name}} (hoy no lo usas)",
         "unavailableHelp": "Tu negocio todavía no usa esto, así que nadie entra. Elige otra cosa o empieza a usarlo.",
         "say": {
-            "chat_unanswered": "Cuando nadie de tu equipo le responde a un cliente en [time]",
+            "chat_unanswered": "Cuando nadie de tu equipo le responde en [time]",
             "customer_silent": "Cuando un cliente no vuelve a escribir en [time]",
             "chat_pending": "Cuando un chat lleva [time] en espera",
             "appointment_unconfirmed": "Cuando una cita sigue sin confirmar a [time] de empezar",

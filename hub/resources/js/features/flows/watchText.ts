@@ -72,7 +72,7 @@ export function slots(text: string): { text?: string; slot?: string }[] {
 
 export const fill = (text: string, values: Record<string, string>): string => slots(text).map((p) => (p.slot ? (values[p.slot] ?? '') : p.text)).join('');
 
-/** «Cuando nadie de tu equipo le responde a un cliente en 30 minutos». */
+/** «Cuando nadie de tu equipo le responde en 30 minutos». */
 export function watchSay(t: TFunction, trigger: WatchTrigger, time: string, options?: FlowOptions): string {
     if (trigger.moment === null) return t('flows.triggerText.pick');
     const watch = watchOption(options, trigger);
