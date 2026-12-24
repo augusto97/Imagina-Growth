@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Intelligence\Ai\Agent\Support\FrictionSignals;
 use App\Domain\Intelligence\Ai\Agent\Support\FrictionSlots;
 use App\Domain\Intelligence\Ai\Agent\Support\FrictionWords;
+use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -42,7 +43,7 @@ final class GroupAgentFrictions
     /** Lo que se le muestra a la IA de lo que ya tiene: suficiente para no repetir un asunto. */
     private const MAX_THEMES = 60;
 
-    /** Cuánto se espera a la IA por noche: lo que junta se guarda al final y el trabajo se corta a los 300 segundos. */
+    /** Cuánto se espera a la IA por noche, con sus reintentos: lo que junta se guarda al final y el trabajo se corta a los 300 segundos. */
     private const AI_SECONDS = 180;
 
     public function __construct(private readonly AskFrictionThemes $ask, private readonly PrepareFrictionAnswers $prepare) {}
@@ -174,7 +175,9 @@ final class GroupAgentFrictions
         foreach (array_chunk($signals, max(10, (int) config('igr-ai.frictions.batch', 80))) as $i => $batch) {
             // En el orden en que pasaron: así se entienden los que siguen a otro.
             usort($batch, fn (FrictionSignal $a, FrictionSignal $b): int => $a->turn <=> $b->turn);
-            $answer = $unseen === [] && $i < (int) config('igr-ai.frictions.batches', 6) && now()->lt($until) ? $this->ask->handle($workspace, $themes, $batch) : null;
+            $seconds = now()->diffInSeconds($until);
+            $answer = $unseen === [] && $i < (int) config('igr-ai.frictions.batches', 6) && $seconds > 0
+                ? AiDeadline::within($seconds, fn (): ?array => $this->ask->handle($workspace, $themes, $batch)) : null;
             if ($answer === null) {
                 array_push($unseen, ...$batch);
 

@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Agent\Jobs\GroupFrictions;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Knowledge\Models\KnowledgeGap;
@@ -227,12 +228,18 @@ it('si la IA se demora, no la espera toda la noche: guarda lo que juntó y suma 
     for ($i = 0; $i < 12; $i++) {
         $this->passed($this->chatOf(), '¿Cuánto se demora el envío?', query: 'tiempo de entrega');
     }
-    $ai = FakeAiGateway::install()->during(fn () => $this->travel(4)->minutes())->replyJson(['asuntos' => [
+    $seconds = null;
+    $ai = FakeAiGateway::install()->during(function () use (&$seconds): void {
+        // El plazo es uno para la llamada con sus reintentos: el trabajo no muere a mitad.
+        $seconds = AiDeadline::clamp(999.0);
+        $this->travel(4)->minutes();
+    })->replyJson(['asuntos' => [
         $this->theme('tus tiempos de entrega', array_map(fn (int $i): string => 's'.$i, range(1, 10)), '¿En cuánto entregan?', '¿Cuánto se demora el envío?'),
     ], 'ajenas' => []]);
     $this->group();
 
-    expect($ai->requests)->toHaveCount(1)->and($this->frictions()['data'][0])->toMatchArray(['theme' => 'tus tiempos de entrega', 'count' => 12]);
+    expect($ai->requests)->toHaveCount(1)->and($seconds)->toBeLessThanOrEqual(180.0)
+        ->and($this->frictions()['data'][0])->toMatchArray(['theme' => 'tus tiempos de entrega', 'count' => 12]);
 });
 
 it('no guarda un nombre que no dice nada, con datos de alguien o con una cifra que nadie dijo', function (string $name) {
