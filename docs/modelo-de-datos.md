@@ -853,7 +853,8 @@ Migración `2027_04_06_470100_add_attention_tracking` (`modulos.md` M11 «Atenci
 
 | Tabla | Columna | Para qué |
 |---|---|---|
-| `conversations` | `response_late_at` (timestamp, null) | La espera en curso pasó el tiempo máximo de respuesta (`WatchResponseTime`); la marca vale mientras `awaiting_since` sea anterior (`ServiceLevel::isLate`) |
+| `conversations` | `response_late_at` (timestamp, null) | La espera en curso pasó el tiempo máximo de respuesta (`WatchResponseTime`); la marca vale mientras la espera (`WaitingChats::clock`) sea anterior (`ServiceLevel::isLate`) |
+| `conversations` | `person_since` (timestamp, null; 0.88.0, `2027_11_19_880304`) | Con `ai_hold = handoff`: desde cuándo espera a una persona el chat que la IA pasó, aunque ella le siga contestando y quite `awaiting_since`. Fuera de un traspaso no dice nada: se lee con `WaitingChats::clock` (el reloj de la respuesta) o `WaitingChats::sinceSql` (el orden de la bandeja, «Ahora», el Inicio y la agencia) |
 | `conversations` | `idle_reminded_at` (timestamp, null) | Cuándo salió «¿Sigues ahí?» (`CloseIdleChats`); uno posterior al último mensaje del cliente cuenta como ya recordado. Índice `conversations_idle_scan` (`workspace_id`, `status`, `awaiting_since`, `last_outbound_at`) |
 
 Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled, minutes, hours_only, reassign}, rating: {enabled}, idle: {enabled, remind, remind_hours, close_hours, text}}` y `settings.frequency` suma `skip_complaints` y `pause_active_chat` (`ChatGuard`, los dos encendidos si faltan). `conversation_events` suma `response_late` (`{minutes, user?}`, actor `system`) y `rating_asked`; `visitor_rating` suma `user` (a quién se atribuye), `ai` y `via` (`web` en el chat de la web); el cierre por inactividad es `status` con `reason = idle`.
