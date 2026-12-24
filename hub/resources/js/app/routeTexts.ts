@@ -7,7 +7,8 @@
  */
 export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     account: ['account'],
-    agency: ['agency', 'platform', 'team'],
+    agency: ['agency', 'agency-rollout', 'platform', 'team'],
+    'agency-rollout': ['agency', 'agency-carry', 'agency-rollout', 'agent', 'analytics', 'business', 'campaigns', 'channels', 'flows', 'loyalty', 'onsite', 'reactivation', 'segments'],
     agenda: ['agenda', 'agenda-payment', 'agenda-rules', 'business', 'connections', 'contacts', 'guides', 'notices', 'packages', 'payments', 'sheets', 'strategy-steps'],
     agent: ['action-gallery', 'action-permission', 'agenda-payment', 'agent', 'agent-apps', 'agent-frictions', 'agent-moments', 'agent-reply', 'allow-visits', 'analytics', 'assistants', 'business', 'cases-agent', 'chat-verify', 'comments', 'contacts', 'flows-says', 'guides', 'help-page', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'qualification', 'sheets', 'strategy-steps'],
     'ai-settings': ['ai-settings', 'contacts', 'guides', 'platform-settings'],
@@ -48,7 +49,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     measurement: ['ad-visits', 'analytics', 'audiences', 'connections', 'guides', 'measurement', 'strategy-steps'],
     notices: ['notices'],
     onboarding: ['agent', 'analytics', 'business', 'channels', 'connect', 'connections', 'discount', 'guides', 'home', 'kits', 'onboarding', 'other-assistant', 'strategies', 'team'],
-    onsite: ['analytics', 'business', 'chat-verify', 'contacts', 'onsite', 'onsite-launcher', 'sheets', 'strategy-steps', 'web-push'],
+    onsite: ['agency-carry', 'analytics', 'business', 'chat-verify', 'contacts', 'onsite', 'onsite-launcher', 'sheets', 'strategy-steps', 'web-push'],
     outcome: ['agenda-payment', 'business', 'contacts', 'leads-close', 'qualification', 'today'],
     packages: ['agenda', 'agenda-payment', 'business', 'contacts', 'packages'],
     payments: ['allow-visits', 'analytics', 'business', 'channels', 'connect', 'connections', 'contacts', 'guides', 'other-assistant', 'payments', 'platform-settings', 'sites'],
@@ -64,7 +65,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     'sales-quotes': ['agenda-payment', 'business', 'contacts', 'payments', 'qualification', 'sales-quotes', 'sales-quotes-list', 'sales-quotes-strip', 'templates'],
     says: ['contacts', 'flows-says'],
     sections: ['discount', 'section-entry', 'strategies', 'strategy-steps'],
-    segments: ['analytics', 'audiences', 'contacts', 'qualification', 'segments', 'today'],
+    segments: ['agency-carry', 'analytics', 'audiences', 'contacts', 'qualification', 'segments', 'today'],
     services: ['analytics'],
     settings: ['agenda', 'agenda-payment', 'business', 'kits'],
     sheets: ['allow-visits', 'analytics', 'business', 'channels', 'connect', 'connections', 'contacts', 'guides', 'other-assistant', 'platform-settings', 'sheets', 'sites'],

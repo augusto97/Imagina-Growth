@@ -60,14 +60,7 @@ final class FlowChannels
         foreach ((array) ($graph['nodes'] ?? []) as $node) {
             $type = (string) ($node['type'] ?? '');
             $config = (array) ($node['config'] ?? []);
-            $options = match (true) {
-                $type === NodeTypes::SEND_WHATSAPP => ['whatsapp'],
-                $type === NodeTypes::SEND_EMAIL => ['email'],
-                $type === NodeTypes::SEND_SMS => ['sms'],
-                $type === NodeTypes::NOTIFY_TEAM => [(string) ($config['channel'] ?? 'email')],
-                in_array($type, [NodeTypes::CHANNEL_SPLIT, NodeTypes::LEAD_FOLLOWUP, NodeTypes::AI_REACTIVATE], true) => array_values(array_map(strval(...), (array) ($config['channels'] ?? []))),
-                default => [],
-            };
+            $options = self::options($type, $config);
             if ($options === []) {
                 continue;
             }
@@ -78,6 +71,24 @@ final class FlowChannels
         }
 
         return $stuck;
+    }
+
+    /**
+     * Por cuáles canales puede salir un paso; ninguno si no manda nada.
+     *
+     * @param  array<string, mixed>  $config
+     * @return list<string>
+     */
+    public static function options(string $type, array $config): array
+    {
+        return match (true) {
+            $type === NodeTypes::SEND_WHATSAPP => ['whatsapp'],
+            $type === NodeTypes::SEND_EMAIL => ['email'],
+            $type === NodeTypes::SEND_SMS => ['sms'],
+            $type === NodeTypes::NOTIFY_TEAM => [(string) ($config['channel'] ?? 'email')],
+            in_array($type, [NodeTypes::CHANNEL_SPLIT, NodeTypes::LEAD_FOLLOWUP, NodeTypes::AI_REACTIVATE], true) => array_values(array_map(strval(...), (array) ($config['channels'] ?? []))),
+            default => [],
+        };
     }
 
     /** El nombre del canal en una frase: «Conecta WhatsApp y el correo». */

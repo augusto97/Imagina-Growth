@@ -12,6 +12,7 @@ import { Input, Select } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { CarryItem, CarryNotice } from '@/features/agency-rollout/Carry';
 import { errorMessage } from '@/features/contacts/errors';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useUnsaved } from '@/hooks/useUnsaved';
@@ -206,6 +207,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                     <Copy />
                                     {t('onsite.actions.duplicate')}
                                 </DropdownMenuItem>
+                                <CarryItem kind="widget" id={widget.id} disabled={dirty} />
                                 <DropdownMenuItem onSelect={() => actions.archive.mutate(undefined, { onSuccess: () => toast.info(t('onsite.editor.archived')) })}>
                                     <Archive />
                                     {t('onsite.actions.archive')}
@@ -220,6 +222,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                 ) : null}
             </header>
             <SaveError error={error} />
+            {canManage ? <CarryNotice kind="widget" id={widget.id} busy={dirty} saved={payload(initial)} className="igr:mb-4" /> : null}
             <ConfirmDialog
                 open={confirmDelete}
                 onOpenChange={setConfirmDelete}
