@@ -10,6 +10,13 @@ export const libraryLink = (workspace: string, id: string): string => `/w/${work
 
 export const actionsLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=atiende&parte=acciones`;
 
+export const chargesLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=atiende&parte=cobros`;
+
+export const proceduresLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=conocimiento&parte=procedimientos`;
+
+/** Lo que espera la aprobación de quien administra el agente. */
+export const reviewLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=revisar&parte=orden`;
+
 export interface OriginLink {
     to: string;
     /** Clave del texto del botón. */

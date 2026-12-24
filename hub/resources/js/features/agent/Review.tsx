@@ -18,16 +18,17 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useAgentLessons, useAgentProposals, useAgentQuestions, useApplyProposal, useDismissProposal, useReviewKnowledge } from './api';
+import { ChangeRow } from './ChangeRow';
 import { GapsCard } from './KnowledgeTab';
 import { PendingLessons } from './Learning';
 import { ProcedureSuggestionsPart } from './Procedures';
 import { ExperiencePart } from './Quality';
-import { changeShape, REVIEW_PARTS, type ReviewCounts, type ReviewPart, reviewTotal, type StudioSection } from './logic';
+import { REVIEW_PARTS, type ReviewCounts, type ReviewPart, reviewTotal, type StudioSection } from './logic';
 import { hiddenOrderLink } from './origin';
 import { QuestionsFilter, QuestionsList, ReviewQuestionsButton } from './Questions';
 import { useReviewCounts } from './reviewCounts';
 import { PartNav, SectionHeader, StudioCard } from './Studio';
-import { type AgentProposal, type AgentSettings, type ProposalChange, type ProposalKind } from './types';
+import { type AgentProposal, type AgentSettings, type ProposalKind } from './types';
 
 /**
  * «Por revisar» (0.14.0, modulos.md M11, inteligencia.md §6.10 y §6.11): una sola bandeja con todo lo que el agente
@@ -407,40 +408,6 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
                 )}
             </div>
         </li>
-    );
-}
-
-/** Un cambio de una propuesta: dónde, cómo está y cómo quedaría. */
-export function ChangeRow({ change: c }: { change: ProposalChange }) {
-    const { t } = useTranslation();
-    const shape = changeShape(c);
-    return (
-        <div className="igr:overflow-hidden igr:rounded-lg igr:border">
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:bg-muted/40 igr:px-3 igr:py-1.5 igr:text-caption">
-                <Badge variant={shape === 'delete' ? 'destructive' : shape === 'create' ? 'success' : 'info'}>{t(`agent.proposals.op.${shape}`)}</Badge>
-                <span className="igr:text-muted-foreground">{t(`agent.items.${c.type}`, { defaultValue: t('agent.items.other') })}</span>
-                {c.label && c.type !== 'rule' ? <span className="igr:min-w-0 igr:truncate igr:font-medium">{c.label}</span> : null}
-            </div>
-            {c.question && c.question !== c.label ? <p className="igr:px-3 igr:pt-2 igr:text-caption igr:font-medium">{c.question}</p> : null}
-            {c.before !== null && shape !== 'create' ? (
-                <p className="igr:flex igr:gap-2 igr:bg-destructive-soft igr:px-3 igr:py-2 igr:text-support igr:text-muted-foreground">
-                    <span className="igr:font-mono igr:text-destructive" aria-hidden>
-                        −
-                    </span>
-                    <span className="igr:sr-only">{t('agent.proposals.before')}</span>
-                    <span className={cn('igr:min-w-0 igr:whitespace-pre-line igr:break-words', shape === 'delete' && 'igr:line-through igr:decoration-destructive-line')}>{c.before}</span>
-                </p>
-            ) : null}
-            {c.after !== null && shape !== 'delete' ? (
-                <p className="igr:flex igr:gap-2 igr:bg-success-soft igr:px-3 igr:py-2 igr:text-support">
-                    <span className="igr:font-mono igr:text-success" aria-hidden>
-                        +
-                    </span>
-                    <span className="igr:sr-only">{t('agent.proposals.after')}</span>
-                    <span className="igr:min-w-0 igr:whitespace-pre-line igr:break-words">{c.after}</span>
-                </p>
-            ) : null}
-        </div>
     );
 }
 

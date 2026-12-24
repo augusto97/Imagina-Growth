@@ -331,8 +331,10 @@ export interface ChatMessage {
     cards?: ChatCard[];
     /** El mensaje que cita (0.27.0); `id` null: no está en la bandeja (un estado o uno de antes de conectar el número). */
     quoted?: ChatQuoted | null;
-    /** El turno del agente que escribió esta respuesta (0.38.0): «Corregir» abre «Entrenar» con ella. */
+    /** El turno del agente que escribió esta respuesta (0.38.0): con él se ve en qué se basó y se corrige (`AiReply`). */
     ai_turn?: string | null;
+    /** Ya la corrigieron (0.87.0): está aplicada o espera revisión. */
+    ai_fix?: 'applied' | 'sent' | null;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;

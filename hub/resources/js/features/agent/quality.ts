@@ -59,6 +59,8 @@ export interface TestSituation {
     customer?: 'new' | 'returning';
     channel?: 'whatsapp' | 'messenger' | 'instagram' | 'web';
     source?: 'ad' | 'other';
+    /** Con varios agentes, el que atendió ese chat (0.87.0). */
+    agent?: string;
 }
 export interface TestExpect {
     handoff: boolean | null;
@@ -97,7 +99,8 @@ export type RunTarget = 'draft' | 'published' | 'compare';
 export interface TestRun {
     id: string;
     target: RunTarget;
-    purpose: 'manual' | 'before_publish';
+    /** `correction` (0.87.0): comprobó una respuesta corregida desde el chat. */
+    purpose: 'manual' | 'before_publish' | 'correction';
     status: 'queued' | 'running' | 'done' | 'failed';
     cases_total: number;
     passed: number;
@@ -163,6 +166,14 @@ export function caseProblem(input: TestCaseInput): 'name' | 'messages' | 'nothin
     if (p.messages.length === 0) return 'messages';
     if (p.criteria.length === 0 && p.expect.handoff === null && p.expect.procedure === null && p.expect.tools.length === 0) return 'nothing';
     return null;
+}
+
+/** Lo esperado de una revisión exacta en palabras: sí o no, el nombre del procedimiento o la herramienta. */
+export function expectedText(value: unknown, t: (key: string) => string): string {
+    if (value === true) return t('agent.tests.handoffOpt.yes');
+    if (value === false) return t('agent.tests.handoffOpt.no');
+    if (typeof value === 'string' || typeof value === 'number') return String(value);
+    return '';
 }
 
 /** ¿La corrida sigue en marcha? (la pantalla vuelve a preguntar cada pocos segundos). */

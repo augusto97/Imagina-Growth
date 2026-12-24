@@ -2784,7 +2784,7 @@
                 "free": "Corregir o enseñar",
                 "howApply": "Nada cambia hasta que tocas «Aplicar»: antes ves cómo está hoy y cómo quedaría.",
                 "howReview": "Lo que le enseñes llega a «Por revisar» y quien administra la bandeja lo aplica.",
-                "fromInbox": "También puedes tocar «Corregir» en una respuesta del agente, en la bandeja o en «Por revisar», para corregirla aquí."
+                "fromInbox": "También puedes tocar «Corregir» en una respuesta del agente: en un chat de la bandeja la corriges ahí mismo, y en «Por revisar», aquí."
             },
             "confirmNew": {
                 "title": "¿Empezar otra conversación?",
@@ -2821,14 +2821,16 @@
                 "applied": "Aplicado",
                 "sent": "Enviado a revisión",
                 "dismissed": "Descartado",
-                "stale": "Ya no aplica"
+                "stale": "Ya no aplica",
+                "undone": "Deshecho"
             },
             "statusHint": {
                 "pending": "Espera que lo apliques.",
                 "applied": "Aplicado: ya forma parte de lo que sabe.",
                 "sent": "Espera en «Por revisar» a que quien administra la bandeja lo aplique.",
                 "dismissed": "No se cambió nada.",
-                "stale": "Algo de lo que tocaba cambió mientras tanto. Cuéntamelo otra vez y lo vuelvo a ordenar."
+                "stale": "Algo de lo que tocaba cambió mientras tanto. Cuéntamelo otra vez y lo vuelvo a ordenar.",
+                "undone": "Se deshizo: el agente responde como antes de este cambio."
             },
             "correctInChat": "Corregir en el chat",
             "correctHint": "¿Respondió mal? Cuéntale cómo debió responder y ordena lo que tiene que aprender.",

@@ -13,7 +13,8 @@ import { useToasts } from '@/stores/toast';
 import { NotifySection } from './AgentPage';
 import type { KnowledgeResponse } from './knowledge';
 import type { ReviewPart } from './logic';
-import { ChangeRow, KnowledgeHealth, ReviewSection } from './Review';
+import { ChangeRow } from './ChangeRow';
+import { KnowledgeHealth, ReviewSection } from './Review';
 import type { AgentLesson, AgentProposal, AgentSettings, LessonsResponse, ProposalsResponse, QuestionsResponse } from './types';
 
 /* «Por revisar» (0.14.0): una sola bandeja con lo que el agente necesita de ti, lo que propone ordenar en lo que sabe y cuándo te avisa. */
@@ -255,7 +256,7 @@ describe('«Por revisar»: lo que propone ordenar', () => {
 
         const card = (await screen.findByText('Cambió tu página «Envíos»')).closest('li') as HTMLElement;
         expect(within(card).getByText('Esto cambió en la página:')).toBeTruthy();
-        expect(within(card).getByText('Cuesta $15.000')).toBeTruthy();
+        expect(within(card).getByText('Después:').closest('p')?.textContent).toContain('Cuesta $15.000');
         expect(within(card).queryByRole('button', { name: /Aplicar/ })).toBeNull();
         await user.click(within(card).getByRole('button', { name: 'Entendido' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/proposals/agp_1/dismiss'));
@@ -297,10 +298,11 @@ describe('«Por revisar»: lo que propone ordenar', () => {
     it('un cambio dice dónde, cómo está y cómo quedaría (también al lector de pantalla)', () => {
         render(wrap(<ChangeRow change={{ op: 'edit', ref: 'kns_2', type: 'faq', label: '¿Horario?', question: null, before: 'De 8 a 5.', after: 'De 8 a 6.' }} />));
         expect(screen.getByText('Pregunta frecuente')).toBeTruthy();
-        expect(screen.getByText('Antes:')).toBeTruthy();
-        expect(screen.getByText('De 8 a 5.')).toBeTruthy();
-        expect(screen.getByText('Después:')).toBeTruthy();
-        expect(screen.getByText('De 8 a 6.')).toBeTruthy();
+        expect(screen.getByText('Antes:').closest('p')?.textContent).toBe('−Antes:De 8 a 5.');
+        expect(screen.getByText('Después:').closest('p')?.textContent).toBe('+Después:De 8 a 6.');
+        // Lo que cambia va resaltado.
+        expect(screen.getByText('5').className).toContain('bg-destructive');
+        expect(screen.getByText('6').className).toContain('bg-success');
     });
 });
 

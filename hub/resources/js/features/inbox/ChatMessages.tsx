@@ -1,7 +1,6 @@
 import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { type CSSProperties, Fragment, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -13,7 +12,9 @@ import { cn } from '@/lib/cn';
 import { foldMarks } from '@/lib/fold';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import type { AiFix } from '@/features/agent/reply';
 import { agentNames, inboxAgentOptions } from './aiAgents';
+import { AiReplyLinks, type AiReplyStart, useAiReply } from './AiReply';
 import { attachmentUrl, useChatHistory, useConversationActions } from './api';
 import { toComposerQuote, visibleCards } from './bubble';
 import { sendQuoteToComposer } from './chatBus';
@@ -285,6 +286,9 @@ export function ChatMessages({
         return m?.text ? { id: m.id, question: m.text.trim(), answer: nextAnswer(shown.messages, m.id) } : null;
     }, [qaId, shown.messages]);
 
+    // «En qué se basó» y «Corregir» una respuesta de la IA, sin salir del chat (0.87.0).
+    const aiReply = useAiReply(shown.messages, customer);
+
     return (
         <>
         <div
@@ -361,7 +365,6 @@ export function ChatMessages({
                             <MessageRow
                                 m={m}
                                 conversationId={c.id}
-                                workspaceId={workspace.id}
                                 customer={customer}
                                 first={newDay || prev?.type !== 'message' || authorKey(prev.message) !== authorKey(m)}
                                 spacing={spacing}
@@ -384,6 +387,8 @@ export function ChatMessages({
                                 resending={resending === m.id}
                                 onEditText={canEdit ? editText : undefined}
                                 connectTo={m.problem?.fix === 'connection' ? connectTo : undefined}
+                                aiFix={aiReply.fixOf(m)}
+                                onAiReply={aiReply.show}
                             />
                         </Fragment>
                     );
@@ -431,6 +436,7 @@ export function ChatMessages({
                 <ArrowDown className="igr:size-4" aria-hidden />
             </button>
         ) : null}
+        {aiReply.dialog}
         </>
     );
 }
@@ -446,7 +452,6 @@ const SYSTEM_PILL = 'igr:rounded-full igr:bg-card/80 igr:px-2.5 igr:py-0.5 igr:t
 const MessageRow = memo(function MessageRow({
     m,
     conversationId,
-    workspaceId,
     customer,
     first,
     spacing,
@@ -469,10 +474,11 @@ const MessageRow = memo(function MessageRow({
     resending,
     onEditText,
     connectTo,
+    aiFix,
+    onAiReply,
 }: {
     m: ChatMessage;
     conversationId: string;
-    workspaceId: string;
     customer: string;
     /** El primero de una tanda del mismo autor: lleva el nombre, más aire arriba y la esquina que lo une a su lado. */
     first: boolean;
@@ -506,6 +512,10 @@ const MessageRow = memo(function MessageRow({
     onEditText?: ((text: string) => boolean) | undefined;
     /** Dónde se arregla la conexión, si lo que falló es eso y esta persona puede. */
     connectTo?: string | undefined;
+    /** Si esa respuesta de la IA ya está corregida. */
+    aiFix: AiFix;
+    /** Ver en qué se basó esa respuesta o corregirla. */
+    onAiReply: (turn: string, start: AiReplyStart) => void;
 }) {
     const { t } = useTranslation();
     const out = m.direction === 'out';
@@ -518,8 +528,8 @@ const MessageRow = memo(function MessageRow({
     const settled = (m.status === 'denied' || m.status === 'skipped') && !problem?.retry && !problem?.fix;
     const author = m.author === null ? null : m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : m.author.name;
     const showAuthor = first && out && author !== null;
-    // «Corregir» (0.38.0): abre «Entrenar» con esta respuesta para decirle cómo debió responder.
-    const correctTo = ai && m.ai_turn ? `/w/${workspaceId}/bandeja/agente?seccion=entrenar&respuesta=${encodeURIComponent(m.ai_turn)}` : null;
+    const turn = ai ? m.ai_turn : null;
+    const showReply = turn ? (start: AiReplyStart) => onAiReply(turn, start) : undefined;
     const meta = (
         <span className="igr-bubble-meta igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:whitespace-nowrap igr:tabular-nums">
             {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}
@@ -528,7 +538,7 @@ const MessageRow = memo(function MessageRow({
         </span>
     );
     // La hora cierra el último renglón del texto si después no viene nada más; si no, va abajo de todo.
-    const metaInText = Boolean(m.text) && correctTo === null && !m.sell && !m.transcript && !m.vision && (!out || visibleCards(m.cards).length === 0);
+    const metaInText = Boolean(m.text) && !showReply && !m.sell && !m.transcript && !m.vision && (!out || visibleCards(m.cards).length === 0);
     const actions = (
         <MessageActions
             m={m}
@@ -540,7 +550,8 @@ const MessageRow = memo(function MessageRow({
             suggestBusy={suggestBusy}
             suggesting={suggesting}
             onSaveQuestion={onSaveQuestion ? () => onSaveQuestion(m.id) : undefined}
-            correctTo={correctTo}
+            onAiReply={showReply}
+            aiFix={aiFix}
         />
     );
     const row = (
@@ -610,14 +621,7 @@ const MessageRow = memo(function MessageRow({
                     {out && m.sell ? <SellBadge sell={m.sell} /> : null}
                     {metaInText ? null : (
                         <div className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-3">
-                            {correctTo !== null ? (
-                                <Link
-                                    to={correctTo}
-                                    className="igr:relative igr:mr-auto igr:rounded-sm igr:text-caption igr:font-medium igr:text-ai igr:underline-offset-2 igr:outline-none igr:after:absolute igr:after:-inset-x-2 igr:after:-inset-y-3 igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                                >
-                                    {t('inbox.chat.correctAi')}
-                                </Link>
-                            ) : null}
+                            {showReply ? <AiReplyLinks fix={aiFix} onShow={showReply} /> : null}
                             {meta}
                         </div>
                     )}

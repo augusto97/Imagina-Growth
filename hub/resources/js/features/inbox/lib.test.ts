@@ -181,6 +181,7 @@ describe('la IA en el chat (0.8.0)', () => {
         expect(handoffReasonKey('queja inventada')).toBe('other');
         expect(handoffReasonKey(null)).toBe('other');
         expect(handoffReasonKey('empty_reply')).toBe('empty_reply');
+        expect(handoffReasonKey('manipulation')).toBe('manipulation');
     });
 
     it('la IA sigue respondiendo tras un traspaso por una falla suya (0.24.1)', () => {
