@@ -130,7 +130,7 @@ export type ChatField = 'wrote' | 'intent' | 'topic' | 'label' | 'ai_attended' |
 export interface ChatCondition {
     type: 'chat';
     field: ChatField;
-    /** Solo en `wrote`: any | whatsapp | messenger | instagram | web. */
+    /** Solo en `wrote`: any | whatsapp | messenger | instagram | web | email. */
     channel?: string;
     operator: string;
     value?: Scalar | Scalar[] | null;

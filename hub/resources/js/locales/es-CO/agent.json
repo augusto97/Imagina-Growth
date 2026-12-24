@@ -336,7 +336,8 @@
                 "whatsapp": "WhatsApp",
                 "messenger": "Messenger",
                 "instagram": "Instagram",
-                "web": "Chat de la web"
+                "web": "Chat de la web",
+                "email": "Correo"
             },
             "enable": "Prender el agente",
             "modeTitle": "¿Cómo quieres que trabaje?",

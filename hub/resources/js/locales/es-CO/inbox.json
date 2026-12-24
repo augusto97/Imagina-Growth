@@ -278,6 +278,8 @@
             "noWindowHelp": "Este número es de WhatsApp no oficial: no tiene la ventana de 24 horas de Meta, así que puedes escribirle al cliente cuando quieras. Respeta su consentimiento y los horarios legales.",
             "noWindowHelp_web": "El chat de la web no tiene la ventana de 24 horas: respondes con texto libre cuando quieras, sin plantillas. El visitante ve tu respuesta en el sitio, también si vuelve otro día desde el mismo navegador.",
             "explainLabel_web": "Cómo funciona el chat de la web",
+            "noWindowHelp_email": "Un correo no tiene ventana de 24 horas: respondes con texto libre cuando quieras. Le llega como respuesta en la misma conversación de su correo.",
+            "explainLabel_email": "Cómo funciona el correo en la bandeja",
             "openShort": "Ventana abierta · {{hours}} h {{minutes}} min",
             "openMinutesShort": "Ventana abierta · {{minutes}} min",
             "closedShort": "Pasaron 24 h: solo puedes escribirle con una plantilla aprobada",
@@ -2056,7 +2058,8 @@
                 "whatsapp": "WhatsApp",
                 "messenger": "Messenger",
                 "instagram": "Instagram",
-                "web": "El chat de la web"
+                "web": "El chat de la web",
+                "email": "El correo"
             },
             "labelPlaceholder": "mayorista",
             "hours": {

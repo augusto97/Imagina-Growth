@@ -1089,13 +1089,13 @@ function WindowLine({ c }: { c: ConversationDetail }) {
         );
     }
     // WhatsApp no oficial (Imagina Whats, Zender): no hay ventana de 24 h; se dice por qué número se conversa (0.9.0).
-    // El chat de la web tampoco tiene ventana (0.21.0): se dice por qué sitio llega.
-    if (c.no_window || c.channel === 'web') {
-        const web = c.channel === 'web';
+    // El chat de la web tampoco tiene ventana (0.21.0), ni un correo (0.96.0): se dice por qué sitio o a qué dirección llega.
+    if (c.no_window || c.channel === 'web' || c.channel === 'email') {
+        const about = c.channel === 'web' || c.channel === 'email' ? `_${c.channel}` : '';
         return (
             <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                 <span className="igr:truncate">{[t(`inbox.channel.${c.channel}`), c.account?.name].filter(Boolean).join(' · ')}</span>
-                <HelpTip content={t(web ? 'inbox.window.noWindowHelp_web' : 'inbox.window.noWindowHelp')} label={t(web ? 'inbox.window.explainLabel_web' : 'inbox.window.explainLabel')} />
+                <HelpTip content={t(`inbox.window.noWindowHelp${about}`)} label={t(`inbox.window.explainLabel${about}`)} />
             </p>
         );
     }

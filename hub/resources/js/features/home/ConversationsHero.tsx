@@ -10,6 +10,7 @@ import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { HeroCard } from '@/components/ui/hero-card';
 import { Kbd } from '@/components/ui/kbd';
 import { lastMessageSummary } from '@/features/contacts/list/lastMessage';
+import { MailGlyph } from '@/features/inbox/ChannelIcon';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatRelative } from '@/lib/format';
@@ -100,7 +101,13 @@ const BRANDS: Partial<Record<string, Brand>> = { whatsapp: 'whatsapp', messenger
 /** El logo del canal sobre el avatar, como en la bandeja; su nombre va escrito en la fila. */
 function Face({ chat }: { chat: WaitingChat }) {
     const brand = chat.channel ? BRANDS[chat.channel] : undefined;
-    const mark = brand ? <BrandGlyph brand={brand} className="igr:size-3.5" /> : chat.channel === 'web' ? <Globe className="igr:size-3 igr:text-primary" strokeWidth={2.4} aria-hidden /> : null;
+    const mark = brand ? (
+        <BrandGlyph brand={brand} className="igr:size-3.5" />
+    ) : chat.channel === 'web' ? (
+        <Globe className="igr:size-3 igr:text-primary" strokeWidth={2.4} aria-hidden />
+    ) : chat.channel === 'email' ? (
+        <MailGlyph className="igr:size-3.5" />
+    ) : null;
     return (
         <span className="igr:relative igr:flex igr:shrink-0">
             <Avatar name={chat.name} />

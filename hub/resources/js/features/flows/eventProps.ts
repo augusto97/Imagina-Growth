@@ -92,7 +92,7 @@ const PROPS: Record<string, EventProp[]> = {
         {
             prop: 'origin',
             kind: 'choice',
-            values: ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'],
+            values: ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat', 'email', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'],
         },
         { prop: 'service', kind: 'text' },
         { prop: 'temperature', kind: 'choice', values: ['hot', 'warm', 'cold'] },
@@ -136,6 +136,10 @@ const PROPS: Record<string, EventProp[]> = {
     'social.inbound': [
         { prop: 'channel', kind: 'choice', values: ['instagram', 'messenger'], labels: 'channel' },
         { prop: 'type', kind: 'choice', values: ['text', 'button', 'image', 'audio', 'video', 'document', 'share', 'story_reply', 'story_mention', 'other'], labels: 'social_type' },
+    ],
+    'email.inbound': [
+        { prop: 'reply', kind: 'yesno' },
+        { prop: 'attachments', kind: 'number' },
     ],
     'consent.granted': CONSENT,
     'consent.revoked': CONSENT,

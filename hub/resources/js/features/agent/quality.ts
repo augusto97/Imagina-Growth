@@ -57,7 +57,7 @@ export interface TestCriterion {
 export interface TestSituation {
     hours?: 'open' | 'closed';
     customer?: 'new' | 'returning';
-    channel?: 'whatsapp' | 'messenger' | 'instagram' | 'web';
+    channel?: 'whatsapp' | 'messenger' | 'instagram' | 'web' | 'email';
     source?: 'ad' | 'other';
     /** Con varios agentes, el que atendió ese chat (0.87.0). */
     agent?: string;

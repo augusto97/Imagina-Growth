@@ -32,8 +32,8 @@ export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 
 export type AiHold = 'person' | 'team' | 'handoff' | 'review' | 'task' | null;
 /** `personal`: charla de familia o amigos (no crea leads ni la atiende la IA). */
 export type Intent = 'purchase' | 'support' | 'complaint' | 'optout' | 'personal' | 'other';
-/** Canal de la conversación (Messenger e Instagram desde la Fase 5; el chat de la web, `web`, desde la 0.21.0). */
-export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'web';
+/** Canal de la conversación (Messenger e Instagram desde la Fase 5; el chat de la web, `web`, desde la 0.21.0; el correo, desde la 0.96.0). */
+export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'web' | 'email';
 
 /**
  * El visitante de un chat de la web (0.21.0, docs/diseno/chat-web.md §3.6): `online` si consultó hace menos de 30 s,

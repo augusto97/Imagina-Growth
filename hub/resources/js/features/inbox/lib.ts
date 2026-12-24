@@ -26,8 +26,8 @@ import type {
 
 /* Lógica pura de la bandeja (probada con Vitest). */
 
-/** Los canales de la bandeja en el orden de los filtros (el chat de la web desde la 0.21.0). */
-export const INBOX_CHANNELS: readonly InboxChannel[] = ['whatsapp', 'messenger', 'instagram', 'web'];
+/** Los canales de la bandeja en el orden de los filtros (el chat de la web desde la 0.21.0; el correo desde la 0.96.0). */
+export const INBOX_CHANNELS: readonly InboxChannel[] = ['whatsapp', 'messenger', 'instagram', 'web', 'email'];
 
 /** Tiempo que le queda a la ventana de 24 h, en milisegundos (0 si está cerrada). */
 export function windowLeft(expiresAt: string | null, now: Date = new Date()): number {
@@ -44,13 +44,13 @@ export function windowLeft(expiresAt: string | null, now: Date = new Date()): nu
  * - `none`: Messenger o Instagram pasados 7 días: nada hasta que el cliente vuelva a escribir.
  *
  * Un WhatsApp no oficial (Imagina Whats, Zender) no tiene ventana: siempre `free` (0.9.0). El chat de la web tampoco
- * (0.21.0): texto libre siempre, sin plantillas.
+ * (0.21.0), ni un correo (0.96.0): texto libre siempre, sin plantillas.
  */
 export function composerMode(
     c: Pick<ConversationSummary, 'channel' | 'window_state' | 'window_expires_at'> & { no_window?: boolean },
     now: Date = new Date(),
 ): 'free' | 'human' | 'template' | 'none' {
-    if (c.no_window || c.channel === 'web') return 'free';
+    if (c.no_window || c.channel === 'web' || c.channel === 'email') return 'free';
     const state = c.window_state === 'open' && windowLeft(c.window_expires_at, now) <= 0 ? (c.channel === 'messenger' || c.channel === 'instagram' ? 'human_agent' : 'closed') : c.window_state;
     if (state === 'open') return 'free';
     if (state === 'human_agent') return 'human';

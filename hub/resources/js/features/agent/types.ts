@@ -193,7 +193,7 @@ export interface AgentSettingsResponse {
     ai_unavailable?: AiUnavailable | null;
     store_connected: boolean;
     can_manage: boolean;
-    /** Las cuentas activas que conversan (whatsapp, messenger, instagram): dónde responde. */
+    /** Las cuentas activas que conversan (whatsapp, messenger, instagram, web y email si hay un buzón): dónde responde. */
     channels?: string[];
     /** El único horario de Tu negocio, un horario por día (0.34.0, `features/settings/hours.ts`); null si no lo han definido. */
     business_hours?: BusinessHours | null;

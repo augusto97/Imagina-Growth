@@ -615,6 +615,7 @@
                 "messenger": "Messenger",
                 "instagram": "Instagram",
                 "web_chat": "Chat de la web",
+                "email": "Correo",
                 "quote": "Cotizador",
                 "booking": "Agenda",
                 "manual": "Manual",
@@ -989,7 +990,8 @@
             "whatsapp": "WhatsApp",
             "messenger": "Messenger",
             "instagram": "Instagram",
-            "web": "Chat de la web"
+            "web": "Chat de la web",
+            "email": "Correo"
         },
         "computingSlow": "Está tardando más de lo normal. Sigue en la cola y la cifra aparece sola cuando termine.",
         "table": {

@@ -11,7 +11,7 @@ import type { ConversationDetail, Intent } from './types';
  * La regla del hub es `Inbox\Support\InboxRouting`: gana la primera regla que cumple **todas** sus condiciones.
  */
 
-export type RuleChannel = 'whatsapp' | 'messenger' | 'instagram' | 'web';
+export type RuleChannel = 'whatsapp' | 'messenger' | 'instagram' | 'web' | 'email';
 export type RoutingMethod = 'round_robin' | 'least_busy';
 
 export interface RuleWhen {
@@ -75,7 +75,7 @@ export interface TeamRef {
     mine?: boolean;
 }
 
-export const RULE_CHANNELS: RuleChannel[] = ['whatsapp', 'messenger', 'instagram', 'web'];
+export const RULE_CHANNELS: RuleChannel[] = ['whatsapp', 'messenger', 'instagram', 'web', 'email'];
 export const RULE_INTENTS: Intent[] = ['purchase', 'support', 'complaint', 'other'];
 export const ROUTING_METHODS: RoutingMethod[] = ['round_robin', 'least_busy'];
 export const DEFAULT_ROUTING: RoutingOptions = { method: 'round_robin', max_open: null, sticky: false, reopen_offline: false };

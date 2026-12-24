@@ -5,7 +5,7 @@ import type { InboxChannel } from './types';
 
 /*
  * Íconos de los canales con sus colores de marca (0.9.0): WhatsApp, Messenger e Instagram usan los logos compartidos
- * (`components/ui/brand-mark.tsx`) y el chat de la web (0.21.0), su globo, dibujado aquí.
+ * (`components/ui/brand-mark.tsx`); el chat de la web (0.21.0) y el correo (0.96.0), que no son de una marca, se dibujan aquí.
  */
 
 /** El chat de la web (0.21.0): un globo terráqueo en el índigo de la marca. */
@@ -21,12 +21,25 @@ function WebGlyph({ className }: { className?: string }) {
     );
 }
 
-/** Ícono del canal de la conversación (WhatsApp, Messenger, Instagram o la web) en sus colores, con su nombre para lectores de pantalla. */
+/** El correo (0.96.0): un sobre en azul, para que no se confunda con el globo de la web. */
+export function MailGlyph({ className }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden>
+            <circle cx="12" cy="12" r="10" fill="#0369A1" />
+            <g fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="6" y="7.8" width="12" height="8.6" rx="1.4" />
+                <path d="m6.4 8.8 5.6 4.3 5.6-4.3" />
+            </g>
+        </svg>
+    );
+}
+
+/** Ícono del canal de la conversación (WhatsApp, Messenger, Instagram, la web o el correo) en sus colores, con su nombre para lectores de pantalla. */
 export function ChannelIcon({ channel, className }: { channel: InboxChannel; className?: string }) {
     const { t } = useTranslation();
     return (
         <span role="img" aria-label={t(`inbox.channel.${channel}`)} className={cn('igr:inline-flex igr:size-3.5 igr:shrink-0', className)}>
-            {channel === 'web' ? <WebGlyph className="igr:size-full" /> : <BrandGlyph brand={channel} className="igr:size-full" />}
+            {channel === 'web' ? <WebGlyph className="igr:size-full" /> : channel === 'email' ? <MailGlyph className="igr:size-full" /> : <BrandGlyph brand={channel} className="igr:size-full" />}
         </span>
     );
 }
