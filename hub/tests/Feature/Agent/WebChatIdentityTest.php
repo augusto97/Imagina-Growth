@@ -293,3 +293,45 @@ it('en un sitio con el plugin de antes, el agente le pide que lo escriba en el c
     checkSay($this, '¿Dónde va mi pedido 1045?', null, ['v' => 4])->assertCreated();
     expect(wciOut(wciTurn($this))['message'])->toContain('escriba aquí')->not->toContain('tarjeta');
 });
+
+it('el código escrito en el mensaje también sirve: contesta lo que había preguntado y a la IA no le llega nada de eso', function (int $v) {
+    $ai = FakeAiGateway::install()->callTool('get_order_status', ['order_number' => '1045'])->reply('Escribe tu correo y te llega un código para comprobar que eres tú.');
+    $token = checkSay($this, '¿Dónde va mi pedido 1045?', null, ['v' => $v])->assertCreated()->json('chat_token');
+    $token = checkSay($this, 'ana@correo.co', $token, ['v' => $v])->assertCreated()->json('chat_token');
+    $this->travel(20)->seconds();
+    $code = checkLastCode();
+    $ai->callTool('get_order_status', ['order_number' => '1045'])->reply('Ana, tu pedido 1045 está en preparación.');
+    $mine = checkSay($this, 'Es '.$code, $token, ['v' => $v])->assertCreated()->assertJsonPath('message.text', 'Es ••••••')->json('chat_token');
+
+    $seen = wciSees($this, $mine);
+    expect(end($seen))->toBe('Ana, tu pedido 1045 está en preparación.')->and(json_encode($seen))->not->toContain($code)->and($ai->pending())->toBe(0)
+        ->and(collect($ai->requests)->filter(fn ($r) => $r['request']->feature === 'sales_agent'))->toHaveCount(2);
+    $said = json_encode(collect($ai->requests)->map(fn ($r) => $r['request']->messages)->all(), JSON_UNESCAPED_UNICODE);
+    expect($said)->not->toContain($code)->not->toContain('••••••')->not->toContain('ana@correo.co');
+})->with(['con la tarjeta' => 5, 'con un plugin de antes' => 4]);
+
+it('un código equivocado mientras la IA prepara otra respuesta no la deja sin salir', function () {
+    $ai = FakeAiGateway::install();
+    $token = wciProves($this, $ai);
+    $ai->during(fn () => checkSay($this, '000000', $token)->assertCreated())->reply('Sí, enviamos a toda Colombia.');
+    checkSay($this, '¿Y hacen envíos a Pasto?', $token)->assertCreated();
+    $seen = wciSees($this, $token);
+    expect($seen)->toContain('Sí, enviamos a toda Colombia.')->and(wciTurn($this)->status)->toBe('replied');
+});
+
+it('si con el código o el correo pide algo más, eso también se contesta', function () {
+    bookingHours($this->ws);
+    bookingService($this->ws);
+    $ai = FakeAiGateway::install()->callTool('my_appointments', [])->reply('Para ver tu cita, comprueba que eres tú en la tarjeta de abajo.');
+    $token = checkSay($this, '¿Cuándo es mi cita?')->assertCreated()->json('chat_token');
+    // Con el correo: sale el código y el agente atiende lo que pidió.
+    $ai->callTool('my_appointments', [])->reply('Te llegó un código: escríbelo en la tarjeta y la revisamos.');
+    checkSay($this, 'ana@correo.co quiero cancelarla', $token)->assertCreated()->assertJsonPath('check.step', 'code');
+    $this->travel(20)->seconds();
+    // Con el código: un solo mensaje de vuelta, con lo nuevo a la vista de la IA.
+    $ai->reply('Ana, no tienes citas pendientes por cancelar.');
+    $mine = checkSay($this, checkLastCode().' cancélala de una vez', $token)->assertCreated()->json('chat_token');
+    $said = json_encode(end($ai->requests)['request']->messages, JSON_UNESCAPED_UNICODE);
+    $seen = wciSees($this, $mine);
+    expect($said)->toContain('•••••• cancélala de una vez')->and(array_slice($seen, -2))->toBe(['•••••• cancélala de una vez', 'Ana, no tienes citas pendientes por cancelar.'])->and($ai->pending())->toBe(0);
+});

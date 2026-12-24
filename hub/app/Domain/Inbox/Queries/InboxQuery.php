@@ -748,7 +748,7 @@ final class InboxQuery
      */
     private function suggestion(Conversation $c): ?array
     {
-        $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $c->id)->asked()->orderByDesc('id')->first();
         if ($last === null || RunConversationAgent::answered($c, $last)) {
             return null;
         }
@@ -799,7 +799,7 @@ final class InboxQuery
             return [];
         }
         $turns = AgentTurn::query()->whereIn('id', array_values($turnIds))->where('approval_status', 'pending')->get()->keyBy('id');
-        $newest = Message::query()->whereIn('conversation_id', array_keys($turnIds))->where('direction', 'in')
+        $newest = Message::query()->whereIn('conversation_id', array_keys($turnIds))->asked()
             ->groupBy('conversation_id')->selectRaw('conversation_id, max(id) as last_id')->pluck('last_id', 'conversation_id')->all();
         $out = [];
         foreach ($turnIds as $conversationId => $turnId) {
@@ -1111,7 +1111,7 @@ final class InboxQuery
     {
         $contact = Contact::query()->find($c->contact_id);
         $channel = $this->accountChannel($c->channel_account_id);
-        $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $c->id)->asked()->orderByDesc('id')->first();
         $text = $last !== null && is_string(((array) $last->payload)['text'] ?? null) ? (string) ((array) $last->payload)['text'] : null;
 
         return [

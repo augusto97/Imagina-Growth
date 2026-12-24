@@ -21,8 +21,9 @@ use Illuminate\Support\Str;
  */
 final class TypedCheck
 {
-    /** Hasta cuántas letras puede traer además de su correo («mi correo es …») para no ser otra cosa que su respuesta. */
-    private const ASIDE = 30;
+    /** Lo que acompaña al correo o al código sin pedir nada más: «mi correo es …», «listo, es el …», «aquí está …, gracias». */
+    private const ASIDE = '/(?<![\p{L}\p{N}])(?:es|este|esta|está|son|el|la|los|lo|mi|me|a|al|en|ya|s[ií]|ok|okey|okay|vale|bueno|hola|listo|gracias|por|favor|aqu[ií]|ah[ií]|tengo|lleg[oó]|sali[oó]|dice|c[oó]digo|clave|code'
+        .'|correo|electr[oó]nico|e-?mail|mail|n[uú]mero|celular|cel|tel[eé]fono|tel|whatsapp|wpp|wasap)(?![\p{L}\p{N}])/iu';
 
     /** Seis números juntos, «482 913» o «482-913», que no son parte de un teléfono, un precio ni un número de pedido. */
     private const SIX = '(?<![\d#$])(?<!\d[\s\-])(\d{3}[\s\-]?\d{3})(?![\s\-]?\d)';
@@ -48,7 +49,7 @@ final class TypedCheck
             return $this->tryCode($workspace, $pass, $code, $card, $network, $store);
         }
         $found = CheckAddress::in($workspace, $text);
-        $alone = $found !== null && mb_strlen($found['rest']) <= self::ASIDE;
+        $alone = $found !== null && self::nothingElse($found['rest']);
         if ($found === null || (! $alone && ($open->to_bidx === $found['address']->bidx || ! in_array($found['address']->channel, CheckChannels::via($workspace), true)))) {
             return null;
         }
@@ -76,7 +77,7 @@ final class TypedCheck
             if (! $card) {
                 $this->say($chat, __('Listo, ya comprobamos que eres tú.'));
             }
-        });
+        }, ! $code['alone']);
         if ($result['pass'] !== null) {
             return ['pass' => $result['pass'], 'message' => $message, 'text' => $code['masked'], 'error' => null];
         }
@@ -122,6 +123,12 @@ final class TypedCheck
         $this->service->send($chat->refresh(), $text, 'agent:check:'.Str::ulid());
     }
 
+    /** El mensaje con el código tapado, si trae uno. */
+    public static function masked(string $text): string
+    {
+        return self::code($text)['masked'] ?? $text;
+    }
+
     /**
      * El código dentro del mensaje: sus números, el mensaje con él tapado, si no decía nada más (`alone`) y si lo llama código (`named`).
      *
@@ -135,9 +142,13 @@ final class TypedCheck
             return null;
         }
         $rest = str_replace($m[1], '', $text);
-        $named = preg_match(self::WORDS, $rest) === 1;
 
-        return ['digits' => $digits, 'masked' => str_replace($m[1], SecretText::MASK, $text), 'named' => $named,
-            'alone' => preg_match('/[\p{L}\p{N}]/u', $rest) !== 1 || ($named && mb_strlen(trim($rest)) <= self::ASIDE && ! str_contains($rest, '?'))];
+        return ['digits' => $digits, 'masked' => str_replace($m[1], SecretText::MASK, $text), 'named' => preg_match(self::WORDS, $rest) === 1, 'alone' => self::nothingElse($rest)];
+    }
+
+    /** ¿Sin su correo o el código no queda nada que contestar? Si pide algo más («… quiero cancelarla»), eso le llega al agente. */
+    private static function nothingElse(string $rest): bool
+    {
+        return preg_match('/[\p{L}\p{N}]/u', (string) preg_replace(self::ASIDE, ' ', $rest)) !== 1;
     }
 }

@@ -74,7 +74,7 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
         if ($conversation === null || $workspace === null) {
             return;
         }
-        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->value('id');
+        $last = Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->value('id');
         if ($last !== $this->messageId) {
             return;
         }

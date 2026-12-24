@@ -11,6 +11,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatRating;
+use App\Domain\Intelligence\Ai\Agent\Jobs\AnswerAfterCheck;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Inbound\InboundHandler;
@@ -110,10 +111,11 @@ final class WebChat
 
         // El mismo client_id devuelve el mismo mensaje (reintento del navegador), solo a quien lo escribió.
         $existing = Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', 'web:'.$clientId)->where('direction', 'in')->first();
-        $token = $pass = null;
+        $token = $pass = $again = null;
         if (($body['chat_token'] ?? null) !== null) {
             $token = ChatToken::verify($site, $body['chat_token']);
-            $pass = ChatPass::again($site, $account, $token, $clientId) ?? ChatPass::open($site, $account, $token);
+            $again = ChatPass::again($site, $account, $token, $clientId);
+            $pass = $again ?? ChatPass::open($site, $account, $token);
             if ($pass === null || ($pass->locked && ! $card)) {
                 return [401, ['error' => 'chat_expired']];
             }
@@ -157,12 +159,15 @@ final class WebChat
             text: $said,
         );
         $typed = null;
-        if ($pass !== null) {
+        if ($again !== null) {
+            $text = TypedCheck::masked($text); // repite el envío con el que lo comprobó, que no alcanzó a guardarse
+        } elseif ($pass !== null) {
             $typed = $this->typed->read($workspace, $pass, $text, $card, $network,
                 fn (Conversation $chat, string $shown): Message => $this->inbound->handleCheck($account, $chat, $in((string) $chat->contact_id, $shown), $aid, $page, $widget->publicId(), $card));
         }
+        $proved = $typed !== null && $typed['pass'] !== $pass;
         if ($typed !== null) {
-            if ($typed['pass'] !== $pass) {
+            if ($proved) {
                 $typed['pass']->remember($site, $token, $clientId);
             }
             [$pass, $text] = [$typed['pass'], $typed['text']];
@@ -192,6 +197,9 @@ final class WebChat
         }
         if ($holder !== null) {
             ChatChecks::account($conversation, $holder);
+        }
+        if ($proved && $pass?->check !== null) {
+            AnswerAfterCheck::dispatch($workspace->id, $pass->check->id); // el código venía con algo más: por si su turno no le contesta
         }
 
         return [201, $this->sent($workspace, $site, $conversation, $message, $clientId, $aid, $pass, $card, $typed['error'] ?? null)];

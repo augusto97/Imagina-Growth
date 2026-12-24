@@ -49,7 +49,7 @@ final class DraftAgentTestCase
     {
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         $names = array_values(array_filter(array_map(fn ($n) => trim((string) $n), [$contact?->first_name, $contact?->last_name]), fn (string $n) => mb_strlen($n) >= 3));
-        $query = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in');
+        $query = Message::query()->where('conversation_id', $conversation->id)->asked();
         if ($untilMessageId !== null) {
             $query->where('id', '<=', $untilMessageId);
         }

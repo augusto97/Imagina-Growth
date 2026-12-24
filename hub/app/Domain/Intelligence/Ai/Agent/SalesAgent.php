@@ -239,7 +239,7 @@ final class SalesAgent implements ConversationAgent
         // Sugerir sobre un mensaje en particular del cliente (0.16.0): la conversación hasta ese mensaje.
         $last = $message !== null && $message->conversation_id === $conversation->id && $message->direction === 'in'
             ? $message
-            : Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+            : Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first();
         if ($last === null) {
             return null;
         }
@@ -333,7 +333,7 @@ final class SalesAgent implements ConversationAgent
     public function draftForReview(Conversation $conversation): ?AgentTurn
     {
         $settings = AgentSettings::current($conversation->workspace_id);
-        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first();
         if (! $settings->enabled || $last === null) {
             return null;
         }
@@ -977,7 +977,7 @@ final class SalesAgent implements ConversationAgent
     private static function readMedia(AgentRun $run, Conversation $conversation, Message $inbound): void
     {
         $lastOut = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')->where('id', '<', $inbound->id)->max('id');
-        $recent = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '<=', $inbound->id)
+        $recent = Message::query()->where('conversation_id', $conversation->id)->asked()->where('id', '<=', $inbound->id)
             ->where('created_at', '>=', now()->subDays(7))->orderByDesc('id')->limit(20)->get();
         foreach ($recent as $m) {
             // Un pedido del catálogo (0.80.0): sus precios y su total vienen de Meta, no de lo que escribió la persona.
@@ -1569,7 +1569,7 @@ final class SalesAgent implements ConversationAgent
     /** ¿La persona escribió después del último mensaje que leyó el turno? (por el ULID, que ordena con milisegundos) */
     private static function newerInbound(Conversation $conversation, string $seenUntil): bool
     {
-        return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '>', $seenUntil)->exists();
+        return Message::query()->where('conversation_id', $conversation->id)->asked()->where('id', '>', $seenUntil)->exists();
     }
 
     /**

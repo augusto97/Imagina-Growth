@@ -26,9 +26,10 @@ final class AfterCheck
     /**
      * @param  array{chat: string, from: string|null, left: string|null}  $moved  lo que devolvió `HandOver`
      * @param  Closure(Conversation): void|null  $before  lo que va en el chat antes de contestarle
+     * @param  bool  $more  el código venía con algo más: quien guarda ese mensaje despacha `AnswerAfterCheck` después (`WebChat::send`)
      * @return Conversation el chat donde sigue
      */
-    public function handle(Workspace $workspace, Conversation $was, WebChatCheck $check, array $moved, ?Closure $before = null): Conversation
+    public function handle(Workspace $workspace, Conversation $was, WebChatCheck $check, array $moved, ?Closure $before = null, bool $more = false): Conversation
     {
         $chat = Conversation::query()->findOrFail($moved['chat']);
         $public = fn (string $id): string => PrefixedId::encode(Conversation::ID_PREFIX, $id);
@@ -49,7 +50,9 @@ final class AfterCheck
         }
         WebChatPulse::touch($workspace->id, $chat->id);
         event(new InboxUpdated($workspace->id, $chat->publicId(), 'identity', $chat->assignee_id));
-        AnswerAfterCheck::dispatch($workspace->id, $check->id)->afterCommit();
+        if (! $more) {
+            AnswerAfterCheck::dispatch($workspace->id, $check->id)->afterCommit();
+        }
 
         return $chat;
     }

@@ -233,14 +233,14 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     /** El último mensaje del cliente si todavía espera un turno: nadie lo respondió ni lo atendió (0.87.0, `TellTeamAnswer`). */
     public static function waiting(Conversation $conversation): ?Message
     {
-        $latest = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $latest = Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first();
 
         return $latest === null || self::answered($conversation, $latest) || self::attended($latest) ? null : $latest;
     }
 
     private function latest(Conversation $conversation): ?Message
     {
-        return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first()
+        return Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first()
             ?? Message::query()->find($this->messageId);
     }
 

@@ -7,7 +7,6 @@ namespace App\Domain\Messaging\WebChat\Verify;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
-use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -111,9 +110,10 @@ final class ChatChecks
      * les cuenta un intento a todos. Si es, el chat pasa a la persona (`HandOver`) y ese navegador queda con su permiso.
      *
      * @param  Closure(Conversation): void|null  $before  lo que va en su chat antes de contestarle (lo que escribió, ya tapado)
+     * @param  bool  $more  el código venía con algo más: su mensaje entra enseguida y lo contesta todo junto
      * @return array{pass: ChatPass|null, left: int} `pass`: con lo que sigue, o null si no era; `left`: los intentos que le quedan
      */
-    public function verify(Workspace $workspace, ChatPass $pass, string $code, ?Closure $before = null): array
+    public function verify(Workspace $workspace, ChatPass $pass, string $code, ?Closure $before = null, bool $more = false): array
     {
         $max = CheckRules::get('attempts', 5);
         /** @var array{check: WebChatCheck|null, moved: array{chat: string, from: string|null, left: string|null}|null, left: int} $result */
@@ -151,7 +151,7 @@ final class ChatChecks
         }
         SecretText::forget($workspace->id, 'check:'.$result['check']->id);
 
-        return ['pass' => ChatPass::of($this->after->handle($workspace, $pass->chat, $result['check'], $result['moved'], $before), $result['check']), 'left' => $max];
+        return ['pass' => ChatPass::of($this->after->handle($workspace, $pass->chat, $result['check'], $result['moved'], $before, $more), $result['check']), 'left' => $max];
     }
 
     /**
@@ -269,7 +269,7 @@ final class ChatChecks
     /** Lo último que escribió la persona: lo que se le contesta cuando compruebe quién es. */
     private static function lastQuestion(string $chatId): ?string
     {
-        $id = Message::query()->where('conversation_id', $chatId)->where('direction', 'in')->where('kind', '!=', MessageKind::Authentication->value)->orderByDesc('id')->value('id');
+        $id = Message::query()->where('conversation_id', $chatId)->asked()->orderByDesc('id')->value('id');
 
         return is_string($id) ? $id : null;
     }

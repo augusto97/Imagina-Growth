@@ -55,7 +55,7 @@ final class ChatPreview
     /** El último mensaje del cliente en el chat. */
     public static function last(Conversation $chat): ?Message
     {
-        return Message::query()->where('conversation_id', $chat->id)->where('direction', 'in')->orderByDesc('id')->first();
+        return Message::query()->where('conversation_id', $chat->id)->asked()->orderByDesc('id')->first();
     }
 
     /** El comienzo de lo último que escribió el cliente; null si el chat no tiene mensajes suyos. */
