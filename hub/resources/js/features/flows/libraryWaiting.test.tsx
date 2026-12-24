@@ -98,7 +98,7 @@ describe('antes de crearla', () => {
         const user = userEvent.setup();
         open('payment_link_unpaid');
         const sheet = within(await screen.findByRole('dialog'));
-        const needs = within((await sheet.findByRole('heading', { name: 'Lo que necesita' })).closest('section')!);
+        const needs = within((await sheet.findByRole('heading', { name: 'Lo que necesita' })).closest('section') as HTMLElement);
         expect(needs.getByText('Un medio de pago conectado, para cobrar con enlaces.')).toBeInTheDocument();
         expect(needs.getByRole('link', { name: 'Conectarlo' })).toHaveAttribute('href', '/w/ws_1/conexiones?tarjeta=cobros');
         expect(sheet.getByText('Al recorrer todos los pasos, o antes: apenas lo pague o el enlace deje de servir.')).toBeInTheDocument();
@@ -114,18 +114,18 @@ describe('antes de crearla', () => {
         const user = userEvent.setup();
         open('chat_unanswered', { whatsapp: false });
         const sheet = within(await screen.findByRole('dialog'));
-        const needs = within((await sheet.findByRole('heading', { name: 'Lo que necesita' })).closest('section')!);
-        const [channel, people] = needs.getAllByRole('listitem');
-        expect(within(channel!).getByText('Listo:')).toHaveClass('igr:sr-only');
-        expect(within(channel!).queryByRole('link')).toBeNull();
-        expect(within(people!).getByRole('link', { name: 'Invitar a alguien' })).toHaveAttribute('href', '/w/ws_1/equipo');
+        const needs = within((await sheet.findByRole('heading', { name: 'Lo que necesita' })).closest('section') as HTMLElement);
+        const [channel, people] = needs.getAllByRole('listitem') as [HTMLElement, HTMLElement];
+        expect(within(channel).getByText('Listo:')).toHaveClass('igr:sr-only');
+        expect(within(channel).queryByRole('link')).toBeNull();
+        expect(within(people).getByRole('link', { name: 'Invitar a alguien' })).toHaveAttribute('href', '/w/ws_1/equipo');
         // Contesta en el chat: no sale por correo aunque no haya WhatsApp.
         expect(sheet.queryByText(/salen solo por correo/)).toBeNull();
         await user.click(sheet.getByRole('button', { name: /Respuesta en el chat/ }));
         expect(sheet.getAllByText('Laura, perdona la demora.').length).toBeGreaterThan(1);
         expect(sheet.getByText('Sale en el mismo chat donde escribió: WhatsApp, Instagram, Messenger o la web.')).toBeInTheDocument();
         // Y lo que le hace al chat, que no es un mensaje.
-        const does = within(sheet.getByRole('heading', { name: 'Qué va a hacer' }).closest('section')!);
+        const does = within(sheet.getByRole('heading', { name: 'Qué va a hacer' }).closest('section') as HTMLElement);
         expect(does.getByRole('listitem')).toHaveTextContent('Apenas empieza · Asignar a una persona o equipoA otra persona disponible');
         expect(sheet.getByText('Queda en borrador. Al activarla te decimos cuántos ya están así y decides si también entran.')).toBeInTheDocument();
     });

@@ -157,7 +157,7 @@ describe('cuándo sale de verdad un mensaje', () => {
     const watch = (value: number, unit = 'hours'): Trigger => ({ type: 'watch', moment: 'chat_unanswered', for: { value, unit }, business_hours: false, settings: {} }) as Trigger;
     const graph = (nodes: GraphNode[], branch: string | null = null): Graph => {
         const all = [{ id: 'trigger', type: 'trigger', config: {} }, ...nodes];
-        return { nodes: all, edges: nodes.map((n, i) => ({ from: (all[i] as GraphNode).id, to: n.id, branch: (all[i] as GraphNode).type === 'wait_event' ? branch : null })) } as unknown as Graph;
+        return { nodes: all, edges: nodes.map((n, i) => ({ from: (all[i] as GraphNode).id, to: n.id, branch: (all[i] as GraphNode).type === 'wait_event' ? branch : null })) };
     };
     const wait = (hours: number): GraphNode => ({ id: 'w', type: 'wait', config: { mode: 'duration', duration: { value: hours, unit: 'hours' } } });
     const send = (type: string, config: Record<string, unknown> = {}): GraphNode => ({ id: 's', type, config });
