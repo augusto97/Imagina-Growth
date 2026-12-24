@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Gate;
  */
 final class AgentReplyController
 {
-    public function __construct(private readonly VisibleTurns $visible, private readonly CurrentWorkspace $current) {}
+    public function __construct(private readonly VisibleTurns $visible, private readonly CurrentWorkspace $current, private readonly AiGateway $ai) {}
 
     /**
      * GET agent/turns/{turn}/basis: «En qué se basó». Nunca devuelve lo que contestaron las herramientas ni una clave interna
@@ -59,7 +59,7 @@ final class AgentReplyController
     }
 
     /** POST agent/turns/{turn}/correction {text, after?}: qué debió responder. La IA propone el cambio; nada cambia todavía. */
-    public function propose(Request $request, string $turn, CorrectReply $correct, AiGateway $ai): JsonResponse
+    public function propose(Request $request, string $turn, CorrectReply $correct): JsonResponse
     {
         $t = $this->turn($request, $turn);
         $data = $request->validate(['text' => ['required', 'string', 'max:'.TrainAgent::TEXT_MAX], 'after' => ['nullable', 'string', 'max:40']]);
@@ -70,7 +70,7 @@ final class AgentReplyController
 
         return response()->json([
             'message' => AgentTrainingController::presentMessage($workspace, $message), 'can_manage' => $manage,
-            'tests' => $manage ? ReplyCorrection::tests($workspace, $t, $ai) : null,
+            'tests' => $manage ? ReplyCorrection::tests($workspace, ReplyCorrection::of($t), $this->ai) : null,
         ], 201);
     }
 
@@ -96,7 +96,7 @@ final class AgentReplyController
         return response()->json(['correction' => $this->state($request, $m->refresh())], 202);
     }
 
-    /** POST agent/turns/{turn}/correction/{message}/undo: todo vuelve a como estaba. */
+    /** POST agent/turns/{turn}/correction/{message}/undo: todo vuelve a como estaba. `fix`: si a esa respuesta le queda una corrección de antes. */
     public function undo(Request $request, string $turn, string $message, CorrectReply $correct): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
@@ -104,7 +104,7 @@ final class AgentReplyController
         $m = $this->current($t, $message);
         $correct->undo($this->current->get(), $t, $m, InboxAccess::userId($request));
 
-        return response()->json(['correction' => $this->state($request, $m->refresh())]);
+        return response()->json(['correction' => $this->state($request, $m->refresh()), 'fix' => ReplyCorrection::of($t->refresh())?->change_status]);
     }
 
     /** POST agent/turns/{turn}/correction/{message}/dismiss: cerró sin aplicar. */
@@ -119,7 +119,16 @@ final class AgentReplyController
     /** @return array<string, mixed> */
     private function state(Request $request, AgentTrainingMessage $message): array
     {
-        return ReplyCorrection::present($this->current->get(), $message, InboxAccess::userId($request), Gate::allows('ws.manageInbox'));
+        $workspace = $this->current->get();
+        $userId = InboxAccess::userId($request);
+        $state = ReplyCorrection::present($workspace, $message, $userId, Gate::allows('ws.manageInbox'));
+        $running = ($state['check']['status'] ?? null) === 'running';
+        if ($state['check'] !== null && ! $running && $message->test_run_id !== null) {
+            ReplyCorrection::markSeen($workspace->id, $message->test_run_id, $userId);
+        }
+
+        // Cuántas pruebas correría «Comprobar», para decirlo antes. Mientras corre no se ofrece, y lo que aplicó otra pantalla no se comprueba aquí.
+        return $state + ['tests' => $state['can_undo'] && ! $running ? ReplyCorrection::tests($workspace, $message, $this->ai) : null];
     }
 
     /** Una respuesta de un chat que esta persona ve. Las de «Pruébalo» no tienen chat. */

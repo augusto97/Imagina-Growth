@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Intelligence\Ai\Agent\Jobs\TellCorrectionResult;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestResult;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestRun;
@@ -32,14 +33,15 @@ final class AgentTests
         return $run->target === 'compare' ? 'draft' : $run->target;
     }
 
-    /** Recalcula las cifras de la corrida con sus resultados y la cierra si ya están todos. */
+    /** Recalcula las cifras de la corrida con sus resultados y la cierra si ya están todos. Al terminar de comprobar una corrección, avisa si salió mal. */
     public static function refresh(string $runId): void
     {
-        DB::transaction(function () use ($runId): void {
+        $closed = DB::transaction(function () use ($runId): ?AgentTestRun {
             $run = AgentTestRun::query()->whereKey($runId)->lockForUpdate()->first();
             if ($run === null) {
-                return;
+                return null;
             }
+            $open = ! $run->finished();
             $results = AgentTestResult::query()->where('run_id', $run->id)->get(['case_id', 'target', 'status', 'cost_usd']);
             $primary = self::primaryTarget($run);
             $mine = $results->where('target', $primary);
@@ -59,7 +61,12 @@ final class AgentTests
                 'cost_usd' => round((float) $results->sum(fn (AgentTestResult $r) => (float) ($r->cost_usd ?? 0)), 6),
                 'status' => $done ? 'done' : 'running', 'started_at' => $run->started_at ?? Carbon::now(), 'finished_at' => $done ? Carbon::now() : null,
             ])->save();
+
+            return $open && $done ? $run : null;
         });
+        if ($closed?->purpose === AgentTestRun::CORRECTION) {
+            TellCorrectionResult::dispatch($closed->workspace_id, $closed->id)->delay(TellCorrectionResult::WAIT_SECONDS);
+        }
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -60,10 +61,10 @@ final class ReplyCorrection
      *
      * @return array{others: int, own: bool, per_run: int, runs_left: int, ai: bool}
      */
-    public static function tests(Workspace $workspace, AgentTurn $turn, AiGateway $ai): array
+    public static function tests(Workspace $workspace, ?AgentTrainingMessage $correction, AiGateway $ai): array
     {
         // La prueba que ya tiene esa respuesta por una corrección de antes: es la misma, no una más.
-        $own = self::of($turn)?->test_case_id;
+        $own = $correction?->test_case_id;
         $active = AgentTestCase::query()->where('workspace_id', $workspace->id)->where('status', 'active')->pluck('id');
 
         return [
@@ -72,6 +73,22 @@ final class ReplyCorrection
             'runs_left' => max(0, (int) config('igr-ai.tests.daily_runs', 20) - AgentTestRun::query()->where('workspace_id', $workspace->id)->where('created_at', '>=', Carbon::now()->subDay())->count()),
             'ai' => $ai->available($workspace->id),
         ];
+    }
+
+    /** Esa persona ya vio cómo salió la comprobación: no hace falta avisarle (`TellCorrectionResult`). */
+    public static function markSeen(string $workspaceId, string $runId, string $userId): void
+    {
+        Cache::put(self::seenKey($workspaceId, $runId, $userId), 1, 86400);
+    }
+
+    public static function wasSeen(AgentTestRun $run, string $userId): bool
+    {
+        return Cache::has(self::seenKey($run->workspace_id, $run->id, $userId));
+    }
+
+    private static function seenKey(string $workspaceId, string $runId, string $userId): string
+    {
+        return 'ws:'.$workspaceId.':agent-correction-seen:'.$runId.':'.$userId;
     }
 
     /** @return array{can_undo: bool, test: array{id: string, name: string}|null, check: array<string, mixed>|null} */

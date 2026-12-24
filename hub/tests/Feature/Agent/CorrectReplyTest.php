@@ -4,6 +4,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RunAgentTestCaseJob;
+use App\Domain\Intelligence\Ai\Agent\Jobs\TellCorrectionResult;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProposal;
@@ -21,6 +22,7 @@ use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Notices\Models\Notice;
 use App\Domain\Privacy\Actions\DeleteContactData;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -181,6 +183,53 @@ it('dice cuál empeoró y no le echa la culpa de las que ya fallaban o nunca se 
     expect($again['own']['status'])->toBe('pass')->and(array_column($again['broken'], 'name'))->toBe(['garantía']);
 });
 
+it('si quien comprueba se fue del chat y algo salió mal, le llega a la campana', function () {
+    correctionCase($this, 'garantía', 'pass');
+    $notices = fn () => ($this->in)(fn () => Notice::query()->where('kind', 'agent.knowledge')->orderBy('id')->get());
+    $tell = fn (AgentTestRun $run) => ($this->in)(fn () => (new TellCorrectionResult($this->ws->id, $run->id))->handle());
+    $correct = function (bool $own, bool $other, bool $stays = false) use ($tell) {
+        FakeAiGateway::install()->replyJson(correctionPlan(['destino' => 'regla', 'texto' => 'Di siempre que enviamos a Cali.']));
+        $id = ($this->say)('Sí enviamos a Cali.')->assertCreated()->json('message.id');
+        FakeAiGateway::install()->reply('Hola.')->reply('Sí, a Cali.')->replyJson(correctionVerdict($own))->reply('Un año.')->replyJson(correctionVerdict($other));
+        // Corren mientras se responde: la persona todavía no ha visto nada.
+        Queue::fake([TellCorrectionResult::class]);
+        ($this->step)($id, 'apply', ['save_test' => true, 'check' => true])->assertOk()->assertJsonPath('correction.check.status', 'done');
+        Queue::assertPushed(TellCorrectionResult::class, fn (TellCorrectionResult $job) => $job->delay === TellCorrectionResult::WAIT_SECONDS);
+        $run = ($this->in)(fn () => AgentTestRun::query()->where('purpose', 'correction')->orderByDesc('id')->firstOrFail());
+        $stays || Cache::forget('ws:'.$this->ws->id.':agent-correction-seen:'.$run->id.':'.$this->owner->id);
+        $tell($run);
+        // Sin avisar dos veces por lo mismo.
+        $tell($run);
+
+        return [$id, $run];
+    };
+
+    // Lo vio en la misma ventana, o todo quedó bien: no hace falta decirlo.
+    $correct(false, false, true);
+    $this->travel(5)->minutes();
+    $correct(true, true);
+    expect($notices())->toHaveCount(0);
+
+    // Ahora falla otra. El enlace abre esa misma corrección en el chat.
+    $this->travel(5)->minutes();
+    [$id, $run] = $correct(true, false);
+    expect($notices())->toHaveCount(1)
+        ->and($notices()[0]->user_id)->toBe($this->owner->id)
+        ->and($notices()[0]->title)->toBe('Con tu corrección ahora falla otra prueba: «garantía»')
+        ->and($notices()[0]->url)->toEndWith("bandeja/{$this->chat->publicId()}?correccion={$this->turn->publicId()}");
+
+    // Si la deshizo mientras tanto, ya no importa.
+    ($this->step)($id, 'undo')->assertOk();
+    ($this->in)(fn () => Notice::query()->delete());
+    Cache::flush();
+    $tell($run);
+    expect($notices())->toHaveCount(0);
+
+    $this->travel(5)->minutes();
+    $correct(false, true);
+    expect($notices()->pluck('title')->all())->toBe(['La IA todavía no responde como la corregiste']);
+});
+
 it('«Solo aplicar» no gasta IA; después se puede comprobar', function () {
     FakeAiGateway::install()->replyJson(correctionPlan(['accion' => 'editar', 'item' => 'r2', 'texto' => 'Enviamos a Bogotá y a Cali.']));
     $res = ($this->say)('También enviamos a Cali.')->assertCreated()->json('message');
@@ -189,6 +238,8 @@ it('«Solo aplicar» no gasta IA; después se puede comprobar', function () {
     $ai = FakeAiGateway::install();
     $state = ($this->step)($res['id'], 'apply', ['save_test' => true])->assertOk()->json('correction');
     expect($ai->requests)->toBe([])->and($state['check'])->toBeNull()->and($state['test']['name'])->toBe('Es para el sábado')
+        // Para decir antes cuántas correría «Comprobar».
+        ->and($state['tests'])->toBe(['others' => 0, 'own' => true, 'per_run' => 25, 'runs_left' => 20, 'ai' => true])
         ->and($state['changes'][0]['before'])->toBe('Enviamos solo a Bogotá.')
         ->and(AgentSettings::current($this->ws->id)->profileTexts()['shipping'])->toBe('Enviamos a Bogotá y a Cali.');
 
@@ -196,6 +247,7 @@ it('«Solo aplicar» no gasta IA; después se puede comprobar', function () {
     Queue::fake();
     $first = ($this->step)($res['id'], 'check')->assertStatus(202)->json('correction.check');
     expect($first)->toMatchArray(['status' => 'running', 'total' => 1, 'done' => 0])->and($first['own'])->toBe(['status' => 'waiting', 'reply' => null, 'why' => null]);
+    $this->actingAs($this->owner)->getJson($this->url)->assertOk()->assertJsonPath('correction.tests', null);
     ($this->step)($res['id'], 'check')->assertStatus(202)->assertJsonPath('correction.check.id', $first['id']);
     Queue::assertPushed(RunAgentTestCaseJob::class, 1);
 
@@ -303,10 +355,10 @@ it('corregir otra vez la misma respuesta cambia su prueba, no crea otra', functi
     expect($criteria())->toBe(['Responder de acuerdo con esto: «Sí, vale $15.000 con Servientrega.»', 'Prometer que llega el sábado']);
 
     // Deshacer la segunda deja la primera, que también se puede deshacer; la prueba que alguien completó se queda.
-    ($this->step)($res['message']['id'], 'undo')->assertOk();
+    ($this->step)($res['message']['id'], 'undo')->assertOk()->assertJsonPath('fix', 'applied');
     expect($criteria())->toBe(['Responder de acuerdo con esto: «Sí, vale $12.000.»', 'Prometer que llega el sábado']);
     $this->actingAs($this->owner)->getJson($this->url)->assertJsonPath('correction.id', $first)->assertJsonPath('correction.can_undo', true);
-    ($this->step)($first, 'undo')->assertOk();
+    ($this->step)($first, 'undo')->assertOk()->assertJsonPath('fix', null);
     expect(($this->in)(fn () => [KnowledgeSource::query()->count(), AgentTestCase::query()->count()]))->toBe([0, 1]);
 });
 
