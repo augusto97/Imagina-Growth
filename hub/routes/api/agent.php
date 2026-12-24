@@ -4,6 +4,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentActionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentApprovalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentPermissionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProcedureController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProfileController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProposalController;
@@ -145,6 +146,9 @@ Route::post('agent/actions/{action}/test', [AgentActionController::class, 'test'
 Route::post('agent/actions/{action}/activate', [AgentActionController::class, 'activate'])->where('action', $aga);
 Route::post('agent/actions/{action}/pause', [AgentActionController::class, 'pause'])->where('action', $aga);
 Route::get('agent/actions/{action}/runs', [AgentActionController::class, 'runs'])->where('action', $aga);
+// Un permiso por cada cosa que hace el agente (0.90.0, docs/diseno/conexiones-abiertas.md §5): sus acciones y lo que ya sabía hacer.
+Route::get('agent/permissions', [AgentPermissionController::class, 'index']);
+Route::put('agent/permissions/{what}', [AgentPermissionController::class, 'update'])->where('what', 'aga_[0-9A-Z]{26}|coupon|charge|cancel_appointment|reschedule_appointment')->middleware('throttle:60,1');
 // El revisor en el chat: aprobar, descartar o preparar otra respuesta (permisos del chat, InboxAccess).
 $cnv = 'cnv_[0-9A-Z]{26}';
 Route::post('inbox/conversations/{conversation}/ai-review/approve', [AgentApprovalController::class, 'approve'])->where('conversation', $cnv)->middleware('throttle:60,1');

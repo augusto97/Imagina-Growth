@@ -158,6 +158,7 @@ return [
         'agent.action_saved' => 'Guardó una acción del agente',
         'agent.action_deleted' => 'Borró una acción del agente',
         'agent.action_status' => 'Prendió o apagó una acción del agente',
+        'agent.permission_changed' => 'Cambió el permiso de algo que hace el agente',
         'agent.test_case_created' => 'Creó un caso de prueba del agente',
         'agent.test_case_accepted' => 'Aceptó un caso de prueba que sugirió la IA',
         'agent.test_case_deleted' => 'Borró un caso de prueba del agente',
@@ -681,6 +682,10 @@ return [
         'account_role' => 'Perfil en la agencia',
         'enabled' => 'Encendido',
         'mode' => 'Modo',
+        'permission' => 'Permiso',
+        // Qué quería hacer la IA, o qué se permitió, cuando no es una acción que creó el negocio (0.90.0).
+        'what' => 'Qué',
+        'changed' => 'Cambió',
         'default_mode' => 'Modo',
         'when' => 'Cuándo atiende',
         'channel' => 'Canal',
@@ -1064,6 +1069,13 @@ return [
                 'no_reply' => 'No respondió',
                 'closed' => 'Se cerró el chat',
                 'taken_over' => 'Respondió una persona',
+            ],
+            // El permiso de cada cosa que hace el agente (0.90.0).
+            'permission' => [
+                'alone' => 'La usa sola',
+                'customer' => 'Le pide confirmación al cliente',
+                'team' => 'Le pregunta a tu equipo',
+                'off' => 'Apagada',
             ],
             'mode' => [
                 'test' => 'De prueba',
