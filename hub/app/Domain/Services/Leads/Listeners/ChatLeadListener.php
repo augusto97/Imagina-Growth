@@ -74,7 +74,7 @@ final class ChatLeadListener
     /**
      * El origen del lead que nace en esta conversación, o null si su canal no crea leads.
      *
-     * @return 'whatsapp'|'messenger'|'instagram'|'web_chat'|null
+     * @return 'whatsapp'|'messenger'|'instagram'|'web_chat'|'email'|null
      */
     public static function channelOf(Conversation $conversation): ?string
     {
@@ -83,7 +83,7 @@ final class ChatLeadListener
         return self::originFor(is_string($channel) ? $channel : null);
     }
 
-    /** @return 'whatsapp'|'messenger'|'instagram'|'web_chat'|null */
+    /** @return 'whatsapp'|'messenger'|'instagram'|'web_chat'|'email'|null */
     public static function originFor(?string $channel): ?string
     {
         return match ($channel) {
@@ -91,6 +91,7 @@ final class ChatLeadListener
             'messenger' => 'messenger',
             'instagram' => 'instagram',
             'web' => 'web_chat',
+            'email' => 'email',
             default => null,
         };
     }

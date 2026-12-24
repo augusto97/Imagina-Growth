@@ -162,7 +162,7 @@ final class StrategyContext
     {
         return $this->remember('channels', function (): array {
             $out = [];
-            foreach (DB::table('channel_accounts')->where('workspace_id', $this->id())->get(['channel', 'status']) as $row) {
+            foreach (DB::table('channel_accounts')->where('workspace_id', $this->id())->where('provider', '!=', ChannelAccount::MAILBOX)->get(['channel', 'status']) as $row) {
                 $channel = (string) $row->channel;
                 if (in_array($row->status, ChannelAccount::CONNECTED, true)) {
                     $out[$channel] = 'active';

@@ -72,7 +72,7 @@ final class StartConversation
             $existing = null;
             $chosen = $account !== null;
             if ($account !== null) {
-                $existing = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first();
+                $existing = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->orderByDesc('last_message_at')->first();
                 if ($existing === null && $account->channel !== Channel::WhatsApp) {
                     throw new InvalidArgumentException(__('Por ese canal solo puedes responder cuando la persona te escribe primero.'));
                 }

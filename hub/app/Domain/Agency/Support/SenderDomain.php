@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Support;
 
+use App\Domain\Messaging\Models\ChannelAccount;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,7 +20,7 @@ final class SenderDomain
         if ($domain === '') {
             return false;
         }
-        foreach (DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'email')->where('status', 'active')->get(['identity']) as $row) {
+        foreach (DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'email')->where('provider', '!=', ChannelAccount::MAILBOX)->where('status', 'active')->get(['identity']) as $row) {
             $identity = strtolower((string) ($row->identity ?? ''));
             if ($identity === $domain || str_ends_with($identity, '@'.$domain)) {
                 return true;

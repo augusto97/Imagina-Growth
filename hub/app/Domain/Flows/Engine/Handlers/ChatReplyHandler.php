@@ -49,7 +49,7 @@ final class ChatReplyHandler implements NodeHandler
     public const TEXT_MAX = 1000;
 
     /** Los canales donde se puede contestar en el chat. */
-    public const CHANNELS = [Channel::WhatsApp, Channel::Messenger, Channel::Instagram, Channel::Web];
+    public const CHANNELS = [Channel::WhatsApp, Channel::Messenger, Channel::Instagram, Channel::Web, Channel::Email];
 
     public function __construct(private readonly QuickReplyContent $content, private readonly MessageDispatcher $dispatcher, private readonly SendChatForm $forms) {}
 
@@ -90,7 +90,7 @@ final class ChatReplyHandler implements NodeHandler
         $result = $this->dispatcher->dispatch(new OutboundMessage(
             $state->workspace->id, $state->run->contact_id, $account->channel, MessageKind::Service, 'flow',
             sourceId: $state->flow->id, context: $context, idempotencyKey: $state->idempotencyKey($node['id']),
-            channelAccountId: $account->id, flowId: $state->flow->id,
+            channelAccountId: $account->id, flowId: $state->flow->id, conversationId: $conversation->id,
         ));
         if ($result->status === DispatchResult::QUEUED && $result->messageId !== null) {
             Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);

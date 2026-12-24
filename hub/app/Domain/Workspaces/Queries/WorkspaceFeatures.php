@@ -103,9 +103,11 @@ final class WorkspaceFeatures
         foreach (DB::table('channel_accounts')->whereIn('workspace_id', $ids)
             ->where(fn ($q) => $q->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error'])
                 // Un canal de conversación que se desconectó conserva su historial: la bandeja se puede abrir (y avisa).
-                ->orWhere(fn ($q) => $q->where('status', 'disconnected')->whereIn('channel', self::CONVERSATION_CHANNELS)
+                ->orWhere(fn ($q) => $q->where('status', 'disconnected')
+                    ->where(fn ($q) => $q->whereIn('channel', self::CONVERSATION_CHANNELS)->orWhere('provider', ChannelAccount::MAILBOX))
                     ->whereExists(fn ($q) => $q->selectRaw('1')->from('conversations')->whereColumn('conversations.channel_account_id', 'channel_accounts.id'))))
-            ->select('workspace_id', 'channel')->distinct()->orderBy('channel')->get() as $row) {
+            // Una dirección que recibe correos (0.96.0) conversa y no envía: no es lo mismo que tener conectado el correo.
+            ->selectRaw('workspace_id, IF(provider = ?, ?, channel) AS channel', [ChannelAccount::MAILBOX, ChannelAccount::MAILBOX])->distinct()->orderBy('channel')->get() as $row) {
             $channels[(string) $row->workspace_id][] = (string) $row->channel;
         }
         // Cobros (0.51.0): con una pasarela activa, «Cobrar» aparece en el chat; con una conectada o algún enlace, «Cobros»

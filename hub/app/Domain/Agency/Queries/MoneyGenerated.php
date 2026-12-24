@@ -81,15 +81,15 @@ final class MoneyGenerated
     public const CHANNELS = ['whatsapp', 'email', 'sms', 'social', 'web', 'referrals', 'ads', 'other'];
 
     /** Origen del lead (leads.origin) → módulo que lo captó. Los que no están (a mano, API) son ventas, no dinero generado. */
-    public const LEAD_ORIGINS = ['form' => 'leads', 'whatsapp' => 'leads', 'messenger' => 'leads', 'instagram' => 'leads', 'web_chat' => 'leads', 'landing' => 'leads',
+    public const LEAD_ORIGINS = ['form' => 'leads', 'whatsapp' => 'leads', 'messenger' => 'leads', 'instagram' => 'leads', 'web_chat' => 'leads', 'email' => 'leads', 'landing' => 'leads',
         'meta_lead_ads' => 'leads', 'google_lead_form' => 'leads', 'linkedin_lead_form' => 'leads', 'booking' => 'bookings', 'quote' => 'quotes'];
 
     /** Origen del lead → canal por el que llegó (`byChannel`). */
     private const LEAD_CHANNELS = ['form' => 'web', 'landing' => 'web', 'web_chat' => 'web', 'booking' => 'web', 'quote' => 'web', 'whatsapp' => 'whatsapp',
-        'messenger' => 'social', 'instagram' => 'social', 'meta_lead_ads' => 'ads', 'google_lead_form' => 'ads', 'linkedin_lead_form' => 'ads'];
+        'email' => 'email', 'messenger' => 'social', 'instagram' => 'social', 'meta_lead_ads' => 'ads', 'google_lead_form' => 'ads', 'linkedin_lead_form' => 'ads'];
 
     /** Leads que llegaron por un chat (cuentan en las ventas desde conversaciones). */
-    private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram', 'web_chat'];
+    private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram', 'web_chat', 'email'];
 
     /** La lista de ventas de un periodo en la memoria de la petición (`RequestMemo`): hasta cuántas ventas y cuántos periodos. */
     public const MEMO_BUCKET = 'money.sales';

@@ -53,6 +53,7 @@ final class AgentContext
                 Channel::Messenger => 'Messenger',
                 Channel::Instagram => 'Instagram',
                 Channel::Web => 'el chat de la web del negocio (la persona escribe desde el sitio)',
+                Channel::Email => 'correo',
                 default => 'WhatsApp',
             }.'.',
         ];

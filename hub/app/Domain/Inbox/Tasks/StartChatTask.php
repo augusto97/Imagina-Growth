@@ -64,7 +64,8 @@ final class StartChatTask
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $reason = self::channelBlock($conversation, $account)
-            ?? ($account === null || $conversation->contact_id === null || ! $account->channel->isConversational() ? 'unsupported' : null)
+            // En un correo (0.96.0) no: son preguntas de a una con opciones para tocar.
+            ?? ($account === null || $conversation->contact_id === null || ! $account->holdsChats() || $conversation->isMail() ? 'unsupported' : null)
             ?? ($kind === 'booking' && ! $this->entitlements->allows($workspace, 'bookings') ? 'plan' : null)
             ?? ($kind === 'booking' && ! BookingService::query()->where('active', true)->where('on_chat', true)->exists() ? 'no_services' : null);
 

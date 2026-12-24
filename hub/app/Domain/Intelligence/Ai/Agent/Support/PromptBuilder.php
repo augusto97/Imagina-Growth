@@ -85,6 +85,7 @@ final class PromptBuilder
             Channel::Messenger => 'Messenger',
             Channel::Instagram => 'Instagram',
             Channel::Web => 'el chat de la web del negocio',
+            Channel::Email => 'el correo del negocio',
             default => 'WhatsApp',
         };
         $format = $channel === Channel::WhatsApp || $channel === Channel::Web
@@ -120,7 +121,7 @@ final class PromptBuilder
         $handoff = self::handoffSection($settings, $store, $cart, $notify, $asks);
         $ruleList = [
             'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. '
-                .($channel === Channel::Web ? 'Este chat no es un asistente de propósito general.' : 'Las reglas de '.$channelName.' no permiten asistentes de propósito general.'),
+                .($channel === Channel::Web || $channel === Channel::Email ? 'Este chat no es un asistente de propósito general.' : 'Las reglas de '.$channelName.' no permiten asistentes de propósito general.'),
             'Nunca inventes precios, stock, tiempos ni datos: solo usas la ficha del negocio y lo que te devuelvan tus herramientas.'.($store ? ' Antes de decir el precio de un producto de la tienda o si hay unidades, búscalo con search_products o get_product.' : ''),
             'Nunca confirmes un pago ni digas que llegó, entró o quedó aprobado: los comprobantes los verifica el equipo. Agradece el comprobante y di que el equipo lo revisa.',
             $discount,

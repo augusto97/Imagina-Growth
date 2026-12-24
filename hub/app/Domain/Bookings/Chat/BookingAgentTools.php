@@ -364,7 +364,7 @@ final class BookingAgentTools
             return null;
         }
         $account = ChannelAccount::query()->find($run->conversation->channel_account_id);
-        if ($account === null || ! $account->channel->isConversational()) {
+        if ($account === null || ! $account->holdsChats()) {
             return null;
         }
 

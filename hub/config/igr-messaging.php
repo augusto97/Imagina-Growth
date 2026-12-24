@@ -147,6 +147,9 @@ return [
         'resend' => ['api_url' => 'https://api.resend.com', 'rate_per_second' => 5],
         'sendgrid' => ['api_url' => ['us' => 'https://api.sendgrid.com', 'eu' => 'https://api.eu.sendgrid.com'], 'rate_per_second' => 10],
     ],
+    // El correo que entra (0.96.0, docs/diseno/correo-que-entra.md §6): el dominio de las direcciones a las que los negocios reenvían el suyo, con su
+    // MX hacia quien lo recibe. Sin él nadie puede crear una.
+    'inbound_mail' => ['domain' => env('IGR_INBOUND_MAIL_DOMAIN')],
     // Una cuenta con problemas (0.77.0, `ChannelHealth`): cada cuántos minutos sale un mensaje de prueba, cada cuántos vuelven a
     // intentar los demás y cuántas horas se guarda un mensaje automático antes de darlo por perdido.
     'health' => ['probe_minutes' => 5, 'retry_minutes' => 15, 'hold_hours' => 24],

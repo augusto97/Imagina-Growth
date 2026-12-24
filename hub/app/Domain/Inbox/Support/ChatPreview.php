@@ -43,7 +43,7 @@ final class ChatPreview
     /** Por dónde escribió, si el negocio atiende por más de un canal o número: «Instagram» o el nombre del número. */
     public static function channel(Conversation $chat): ?string
     {
-        $accounts = ChannelAccount::query()->notRemoved()->get(['id', 'channel', 'display_name'])->filter(fn (ChannelAccount $a) => $a->channel->isConversational());
+        $accounts = ChannelAccount::query()->notRemoved()->holdsChats()->get(['id', 'channel', 'display_name']);
         $mine = $accounts->firstWhere('id', $chat->channel_account_id);
         if ($mine === null || $accounts->count() < 2) {
             return null;

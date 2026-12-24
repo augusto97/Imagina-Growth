@@ -39,8 +39,10 @@ final class PlatformMailDriver implements ChannelDriver
             htmlBody: $message->html,
             textBody: $message->text,
             fromName: PlatformMail::fromName($workspace),
-            replyToAddress: PlatformMail::replyTo($workspace),
+            // La respuesta a un correo vuelve a la dirección que los recibe (0.96.0, `MailReply`), no al correo de contacto.
+            replyToAddress: $message->mail['reply_to'] ?? PlatformMail::replyTo($workspace),
             reference: $message->messageId,
+            extraHeaders: $message->threadHeaders(),
         );
         try {
             $sent = Mail::to($message->to)->send($mail);

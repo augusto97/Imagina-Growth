@@ -421,6 +421,8 @@
             "other_assistant": "Otro asistente está contestando su chat",
             "channel_no_marketing": "Meta no permite promociones por Messenger ni Instagram",
             "web_chat_service_only": "Por el chat de la web solo se responde a quien escribió",
+            "email_chat_service_only": "Por ahí solo se le responde a quien ya escribió",
+            "email_no_sender": "Falta conectar el correo con el que se responde",
             "push_not_subscribed": "No tiene los avisos del navegador activos",
             "sms_too_long": "El SMS no cabe en un mensaje (ni sin tildes)",
             "holdout": "Grupo de control",

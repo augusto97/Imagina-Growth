@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class InboxRouting
 {
-    public const CHANNELS = ['whatsapp', 'messenger', 'instagram', 'web'];
+    public const CHANNELS = ['whatsapp', 'messenger', 'instagram', 'web', 'email'];
 
     /** `personal` sigue para las reglas de antes de la 0.39.0; la pantalla ya no la ofrece. */
     public const INTENTS = ['purchase', 'support', 'complaint', 'other', 'personal'];

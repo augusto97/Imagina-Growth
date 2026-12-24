@@ -17,6 +17,7 @@ use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -54,6 +55,9 @@ final class ClassifyInboundMessage implements ShouldQueue
 
     public const PERSONAL_CONFIDENCE = PersonalTalk::CONFIDENCE;
 
+    /** Lo que se lee de un correo. */
+    private const MAIL_TEXT = 2000;
+
     public string $queue = 'ai:live';
 
     /** Intentos del worker; explícitos para no depender del supervisor de Horizon (perfil pequeño). */
@@ -80,6 +84,8 @@ final class ClassifyInboundMessage implements ShouldQueue
             // Una nota de voz se clasifica por su transcripción (0.16.0); una baja que se leyó ahí nunca revoca sola.
             $heard = $text === '' && is_array($message?->payload) ? SharedContent::heard($message->payload) : null;
             $text = $heard ?? $text;
+            // Un correo (0.96.0) puede ser muy largo: lo que quiere la persona se sabe con el comienzo.
+            $text = $message?->channel === Channel::Email ? mb_substr($text, 0, self::MAIL_TEXT) : $text;
             // La respuesta a «¿Cómo te atendimos?» (0.47.0) no dice nada del chat: no se clasifica ni gasta IA. Tampoco un
             // mensaje del chat de la web por encima de sus topes (0.67.0, B2, `WebChatGuard`: `no_ai`).
             if ($message === null || $text === '' || ChatRating::score(((array) $message->payload)['button_payload'] ?? null) !== null
@@ -156,7 +162,7 @@ final class ClassifyInboundMessage implements ShouldQueue
             app(MessageDispatcher::class)->dispatch(new OutboundMessage(
                 $workspace->id, (string) $inbound->contact_id, $inbound->channel, MessageKind::Service, 'system',
                 context: ['text' => __('Listo, ya no te enviaremos promociones por este medio. Si fue un error, escríbenos.')],
-                channelAccountId: $inbound->channel_account_id,
+                channelAccountId: $inbound->channel_account_id, conversationId: $inbound->conversation_id,
             ));
         } catch (Throwable $e) {
             report($e);

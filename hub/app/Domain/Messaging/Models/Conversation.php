@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $workspace_id
  * @property string $contact_id
  * @property string $channel_account_id
+ * @property string $thread_key el hilo de un correo (0.96.0, `Email\Mailbox\MailThread`); vacío en los demás canales, que tienen un solo chat por persona
+ * @property string|null $subject el asunto con el que empezó, en el correo (cifrado)
  * @property string $status
  * @property CarbonInterface|null $window_expires_at
  * @property CarbonInterface|null $ad_entry_at
@@ -69,11 +71,11 @@ class Conversation extends Model
 
     public const ID_PREFIX = 'cnv';
 
-    protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'team_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
+    protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'thread_key', 'subject', 'status', 'assignee_id', 'team_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
         'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'purchase_intent_at', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since', 'person_since',
         'ai_agent_id', 'ai_transfer', 'ai_routed_at', 'ad_entry_at', 'ad_free_until'];
 
-    protected $hidden = ['handoff_summary', 'ai_transfer'];
+    protected $hidden = ['handoff_summary', 'ai_transfer', 'subject'];
 
     protected function casts(): array
     {
@@ -90,6 +92,7 @@ class Conversation extends Model
             'awaiting_since' => 'datetime',
             'person_since' => 'datetime',
             'ai_resume_at' => 'datetime',
+            'subject' => 'encrypted',
             'handoff_summary' => 'encrypted',
             'ai_transfer' => 'encrypted:array',
             'ai_routed_at' => 'datetime',
@@ -109,5 +112,11 @@ class Conversation extends Model
     public function isBlocked(): bool
     {
         return $this->blocked_at !== null;
+    }
+
+    /** ¿Es un hilo de correo? Son los únicos con `thread_key` (0.96.0). */
+    public function isMail(): bool
+    {
+        return (string) $this->thread_key !== '';
     }
 }

@@ -447,7 +447,7 @@ final class CampaignController
         // Un canal cuenta para campañas solo si alguna de sus cuentas activas manda marketing: un WhatsApp no oficial
         // (Imagina Whats, Zender) no sirve para campañas (cumplimiento.md §5.2, ChannelCapabilities).
         // Los avisos del navegador (0.57.0) no van en campañas: solo automatizaciones y «Avísame».
-        $rows = DB::table('channel_accounts')->where('workspace_id', $ws->id)->whereIn('status', ChannelAccount::CONNECTED)->where('channel', '!=', 'push')->get(['channel', 'provider']);
+        $rows = DB::table('channel_accounts')->where('workspace_id', $ws->id)->where('provider', '!=', ChannelAccount::MAILBOX)->whereIn('status', ChannelAccount::CONNECTED)->where('channel', '!=', 'push')->get(['channel', 'provider']);
         $registry = app(DriverRegistry::class);
         $accounts = $rows->filter(fn ($r) => isset(DriverRegistry::PROVIDERS[(string) $r->provider]) && $registry->for((string) $r->provider)->capabilities()->marketing)
             ->pluck('channel')->unique()->values();

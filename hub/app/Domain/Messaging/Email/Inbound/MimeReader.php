@@ -10,7 +10,7 @@ use Throwable;
 /**
  * Lee un correo entero, como llega de afuera (0.96.0, docs/diseno/correo-que-entra.md §8): sus partes, sus idiomas y sus archivos. No
  * hay una librería en el proyecto que lo haga; esta sale de los RFC 5322, 2045 a 2047, 2231, 2387 y 3676 y de una colección de correos
- * como los que mandan Gmail, Outlook, el iPhone y los demás (`tests/Fixtures/mail`).
+ * como los que mandan Gmail, Outlook, el iPhone y los demás (`tests/fixtures/mail`).
  *
  * Un correo ajeno nunca puede tumbar a quien lo lee: con partes dentro de partes, sin cierre, con una codificación que no existe o con
  * miles de pedazos, se lee lo que se pueda y no se lanza nada. Los archivos no se copian (`MailAttachment`).

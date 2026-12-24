@@ -15,6 +15,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Email\Mailbox\MailReply;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Forms\Support\TemplateForms;
 use App\Domain\Messaging\Jobs\SendMessageJob;
@@ -112,6 +113,18 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             $sender !== null => $sender->pick($contact?->id, (string) $message->templateId, $message->kind->isCommercial(), $message->sourceType),
             default => ChannelAccount::defaultFor($message->channel),
         };
+        // Responder un correo (0.96.0): la dirección que lo recibió no envía. Sale por el correo del negocio, en el hilo de esa persona.
+        $reply = null;
+        if ($account?->isMailbox() === true && $message->channel === Channel::Email && $contact !== null) {
+            $chat = $this->policy->check(new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->sourceType, $account, $now, $message->isTest));
+            if (! $chat->allowed()) {
+                return DispatchResult::denied((string) $chat->reason);
+            }
+            $quoted = $message->context['reply_to'] ?? null;
+            $reply = MailReply::for($workspace, $account, $contact, $message->chatId(),
+                is_array($quoted) && is_string($quoted['id'] ?? null) ? PrefixedId::decode(Message::ID_PREFIX, $quoted['id']) : null);
+            $account = $reply?->sender;
+        }
         // Correo transaccional o de utilidad sin un correo del negocio conectado: sale por el correo de la plataforma con
         // el nombre del negocio (lote 0.4.0, docs/avisos.md §3). Nunca marketing.
         if ($account === null && $message->channelAccountId === null && PlatformMail::covers($workspace, $message->channel, $message->kind)) {
@@ -128,7 +141,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         if ($sender !== null && $sender->elsewhere($account, (string) $message->templateId)) {
             return DispatchResult::denied(PolicyDecision::TEMPLATE_OTHER_NUMBER);
         }
-        $to = $this->recipient($message, $contact, $workspace, $account);
+        $to = $reply !== null ? $reply->to : $this->recipient($message, $contact, $workspace, $account);
         if ($to === null) {
             return DispatchResult::denied(PolicyDecision::NO_ADDRESS);
         }
@@ -164,13 +177,13 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             return DispatchResult::denied('template_error', $e instanceof TemplateRenderException ? $e->getMessage() : null);
         }
         try {
-            $model = DB::transaction(function () use ($workspace, $message, $contact, $account, $rendered, $composed, $to, $id, $publicId, $now): Message {
+            $model = DB::transaction(function () use ($workspace, $message, $contact, $account, $reply, $rendered, $composed, $to, $id, $publicId, $now): Message {
                 $links = new LinkRewriter($workspace->id, $id, $contact?->id);
                 $marketing = $message->kind->isCommercial() && ! $message->isTest;
                 $caps = $this->drivers->capabilitiesOf($account);
                 $payload = [
                     'to' => $to,
-                    'subject' => $rendered->subject,
+                    'subject' => $reply !== null ? $reply->subject : $rendered->subject,
                     'preheader' => $rendered->preheader,
                     'html' => $links->html($marketing && $message->channel === Channel::Email ? $this->complianceFooter($workspace, $rendered->html, $contact, $publicId) : $rendered->html),
                     // Lo que se escribe en un chat ya viene partido a la medida del canal: un enlace que crece no lo pasa del tope (0.85.0).
@@ -188,7 +201,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     ] : [],
                     'test' => $message->isTest,
                     'attempts' => 0,
-                ] + ($message->writtenAt !== null ? ['clicked_at' => $message->writtenAt->toIso8601String()] : []);
+                ] + ($message->writtenAt !== null ? ['clicked_at' => $message->writtenAt->toIso8601String()] : []) + ($reply !== null ? ['mail' => $reply->mail] : []);
                 // El aviso del navegador (0.57.0): título, texto, el enlace rastreado como cualquier otro, la imagen del producto,
                 // cuánto vale (`ttl`) y su tema. El driver arma lo que va cifrado (`PushPayload`).
                 $push = $message->channel === Channel::Push ? self::pushContent($message->context['push'] ?? null) : null;
@@ -298,6 +311,8 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     'workspace_id' => $workspace->id,
                     'contact_id' => $contact?->id,
                     'channel_account_id' => $account->id,
+                    // La cuenta que envía no dice de qué chat es: queda anotado desde el principio (0.96.0).
+                    'conversation_id' => $reply?->chat->id,
                     'channel' => $message->channel,
                     'provider' => $account->provider,
                     'direction' => 'out',

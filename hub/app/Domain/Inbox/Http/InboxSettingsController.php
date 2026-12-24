@@ -50,7 +50,7 @@ final class InboxSettingsController
             'routing_limits' => ['rules' => InboxRouting::MAX_RULES, 'label' => InboxRouting::LABEL_MAX,
                 'max_open' => InboxRouting::MAX_OPEN_MAX, 'sticky_days' => InboxRouting::STICKY_DAYS],
             // Los números y las páginas para la condición «Llega a» de una regla.
-            'accounts' => ChannelAccount::query()->whereIn('channel', array_diff(InboxRouting::CHANNELS, ['web']))
+            'accounts' => ChannelAccount::query()->holdsChats()->where('channel', '!=', 'web')
                 ->where('status', '!=', 'deleted')->orderBy('display_name')->limit(50)->get()
                 ->map(fn (ChannelAccount $a): array => ['id' => $a->publicId(), 'name' => $a->display_name, 'channel' => $a->channel->value])
                 ->values()->all(),

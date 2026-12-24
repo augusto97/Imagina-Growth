@@ -36,7 +36,7 @@ final class AudienceReach
     {
         $now ??= CarbonImmutable::now();
         $total = $this->audience->count($workspace, $definition);
-        $connected = DB::table('channel_accounts')->where('workspace_id', $workspace->id)->whereIn('status', ChannelAccount::CONNECTED)->pluck('channel')->unique()->all();
+        $connected = DB::table('channel_accounts')->where('workspace_id', $workspace->id)->where('provider', '!=', ChannelAccount::MAILBOX)->whereIn('status', ChannelAccount::CONNECTED)->pluck('channel')->unique()->all();
         $channels = [];
         $cost = null;
         foreach (self::CHANNELS as $channel) {

@@ -108,7 +108,7 @@ final class InboxController
             'q' => ['nullable', 'string', 'max:120'],
             // La página siguiente (0.26.1): `{fecha}|{id}` de `next_before` (o una fecha sola, como hasta la 0.26.0).
             'before' => ['nullable', 'string', 'max:'.InboxCursor::MAX_LENGTH],
-            'channel' => ['nullable', Rule::in(['whatsapp', 'messenger', 'instagram', 'web'])],
+            'channel' => ['nullable', Rule::in(['whatsapp', 'messenger', 'instagram', 'web', 'email'])],
             // La calidad (0.18.0): «Nota baja» y los chats de un tema.
             'quality' => ['nullable', Rule::in(['low'])],
             'topic' => ['nullable', 'string', 'max:40'],
@@ -902,6 +902,17 @@ final class InboxController
                 'web_chat_service_only' => __('Por el chat de la web solo se responde a quien escribió: no salen campañas, automatizaciones ni avisos.'),
                 'channel_unavailable' => __('El chat de la web de este sitio está en pausa: recibes los mensajes, pero no se envía nada.'),
                 'no_address' => __('Este visitante no ha escrito por el chat de la web.'),
+                default => self::denied($reason),
+            };
+        }
+        if ($channel === Channel::Email) {
+            return match ($reason) {
+                PolicyDecision::EMAIL_NO_SENDER => __('Para responder correos, conecta el correo de tu negocio en Conexiones → Correo.'),
+                PolicyDecision::EMAIL_CHAT_SERVICE_ONLY => __('Por aquí solo se le responde a quien ya te escribió un correo: no salen campañas ni promociones.'),
+                PolicyDecision::CHANNEL_UNAVAILABLE => __('El correo de tu negocio está en pausa o desconectado, y por eso no sale nada. Revísalo en Conexiones.'),
+                PolicyDecision::NO_ADDRESS => __('Este contacto no tiene un correo para escribirle.'),
+                PolicyDecision::SUPPRESSED => __('A ese correo no se le puede escribir: un mensaje anterior volvió o la persona lo marcó como spam.'),
+                PolicyDecision::UNSUBSCRIBED, PolicyDecision::EXCLUDED_REGISTRY => __('Este contacto pidió no recibir más mensajes.'),
                 default => self::denied($reason),
             };
         }

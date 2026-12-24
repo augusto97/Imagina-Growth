@@ -7,6 +7,8 @@ namespace App\Domain\Consent\Policy;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Mailbox\MailReply;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -21,6 +23,7 @@ use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
+use App\Support\Pii\BlindIndex;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -389,6 +392,24 @@ final class SendPolicy
             }
         }
 
+        // 1a. Una dirección que recibe correos (0.96.0, docs/diseno/correo-que-entra.md §4): solo se le responde a quien ya escribió. No envía ella,
+        // sino el correo del negocio: el despachador revisa después esa cuenta y la dirección de la persona (`MailReply`).
+        if ($account->isMailbox()) {
+            if ($commercial || $request->contact === null) {
+                return PolicyDecision::deny(PolicyDecision::EMAIL_CHAT_SERVICE_ONLY);
+            }
+            $box = Mailboxes::of($account);
+            $open = DB::table('conversations')->where('workspace_id', $request->workspace->id)
+                ->where('contact_id', $request->contact->id)->where('channel_account_id', $account->id)->exists();
+
+            return match (true) {
+                ! $open => PolicyDecision::deny(PolicyDecision::NO_ADDRESS),
+                ChatBlock::of($account->workspace_id, $account->id, $request->contact->id) !== null => PolicyDecision::deny(PolicyDecision::CONTACT_BLOCKED),
+                $box === null || MailReply::sender($request->workspace, $box) === null => PolicyDecision::deny(PolicyDecision::EMAIL_NO_SENDER),
+                default => PolicyDecision::allow(),
+            };
+        }
+
         // 1b. Chat de la web (0.21.0, docs/diseno/chat-web.md §3.3): solo servicio desde la bandeja o el agente, a una
         // conversación que el visitante abrió. Ni campañas, ni flujos, ni avisos; sin ventana ni lista de supresión propia.
         if ($request->channel === Channel::Web) {
@@ -482,7 +503,8 @@ final class SendPolicy
         // 2. Contacto: dirección y supresión.
         $contact = $request->contact;
         $bidx = $contact === null ? null : match (true) {
-            $request->channel === Channel::Email => $contact->email_bidx,
+            // A quien escribió un correo se le responde a esa dirección, que puede no ser la de su ficha (0.96.0).
+            $request->channel === Channel::Email => $request->to !== null ? BlindIndex::email($request->workspace->id, $request->to) : $contact->email_bidx,
             $request->channel->isSocial() => self::socialBidx($request, $contact, $account),
             // Sin teléfono, el BSUID de quien escribió con nombre de usuario (0.69.9), solo por un número oficial.
             $request->channel === Channel::WhatsApp && $account->provider === 'meta_cloud' => WhatsAppUserId::addressBidx($request->workspace->id, $contact),
@@ -492,8 +514,8 @@ final class SendPolicy
             return PolicyDecision::NO_ADDRESS;
         }
         // El equipo la bloqueó en esta cuenta (0.80.0): por ahí no le sale nada, ni un aviso de su pedido. Solo se bloquea en
-        // los canales con chat; el correo de la plataforma ni siquiera es una cuenta guardada.
-        if ($request->channel->isConversational() && ChatBlock::of($account->workspace_id, $account->id, $contact->id) !== null) {
+        // las cuentas con chats; el correo de la plataforma ni siquiera es una cuenta guardada.
+        if ($account->holdsChats() && ChatBlock::of($account->workspace_id, $account->id, $contact->id) !== null) {
             return PolicyDecision::CONTACT_BLOCKED;
         }
         $suppressions = DB::table('suppressions')->where('workspace_id', $request->workspace->id)

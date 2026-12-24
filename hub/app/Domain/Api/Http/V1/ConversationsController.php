@@ -49,7 +49,7 @@ final class ConversationsController
         $request->validate([
             'contact_id' => ['sometimes', 'string', 'max:40'],
             'status' => ['sometimes', Rule::in(UpdateConversation::STATUSES)],
-            'channel' => ['sometimes', Rule::in(['whatsapp', 'messenger', 'instagram', 'web'])],
+            'channel' => ['sometimes', Rule::in(['whatsapp', 'messenger', 'instagram', 'web', 'email'])],
             'updated_since' => ['sometimes', 'date'],
             'limit' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);

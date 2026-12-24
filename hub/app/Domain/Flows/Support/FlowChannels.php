@@ -18,10 +18,10 @@ final class FlowChannels
     /** @param list<ChannelAccount> $accounts las cuentas con las que se cuenta */
     private function __construct(private readonly array $accounts) {}
 
-    /** Con las cuentas conectadas del negocio; `$without` hace de cuenta que esa ya no está. */
+    /** Con las cuentas conectadas del negocio que envían; `$without` hace de cuenta que esa ya no está. */
     public static function connected(?ChannelAccount $without = null): self
     {
-        return new self(array_values(ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)->get(['id', 'channel', 'status'])
+        return new self(array_values(ChannelAccount::query()->sends()->whereIn('status', ChannelAccount::CONNECTED)->get(['id', 'channel', 'status'])
             ->filter(fn (ChannelAccount $a): bool => $a->id !== $without?->id)->all()));
     }
 

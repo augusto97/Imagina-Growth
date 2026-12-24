@@ -51,9 +51,9 @@ final class FlowDelivery
         'address' => [PolicyDecision::NO_ADDRESS, 'no_contact'],
         'coupon' => ['no_coupon', 'coupon_failed'],
         'text' => ['no_template', 'template', 'template_error', 'no_text', PolicyDecision::TEMPLATE_PROBLEM, PolicyDecision::TEMPLATE_OTHER_NUMBER],
-        'channel' => ['no_channel', PolicyDecision::CHANNEL_UNAVAILABLE, PolicyDecision::CHANNEL_PROBLEM, PolicyDecision::CHANNEL_RESTRICTED, PolicyDecision::CHANNEL_RECONNECTING, PolicyDecision::QUALITY_LOW, PolicyDecision::UNOFFICIAL_MARKETING, PolicyDecision::CHANNEL_NO_MARKETING],
+        'channel' => ['no_channel', PolicyDecision::CHANNEL_UNAVAILABLE, PolicyDecision::EMAIL_NO_SENDER, PolicyDecision::CHANNEL_PROBLEM, PolicyDecision::CHANNEL_RESTRICTED, PolicyDecision::CHANNEL_RECONNECTING, PolicyDecision::QUALITY_LOW, PolicyDecision::UNOFFICIAL_MARKETING, PolicyDecision::CHANNEL_NO_MARKETING],
         'limit' => [PolicyDecision::FREQUENCY_DAY, PolicyDecision::FREQUENCY_WEEK, PolicyDecision::FREQUENCY_CHANNEL_WEEK, PolicyDecision::FREQUENCY_PREFERENCE, PolicyDecision::META_MARKETING_LIMIT],
-        'window' => ['no_open_chat', PolicyDecision::OUTSIDE_24H_WINDOW, PolicyDecision::OUTSIDE_HUMAN_AGENT_WINDOW, PolicyDecision::WEB_CHAT_SERVICE_ONLY],
+        'window' => ['no_open_chat', PolicyDecision::OUTSIDE_24H_WINDOW, PolicyDecision::OUTSIDE_HUMAN_AGENT_WINDOW, PolicyDecision::WEB_CHAT_SERVICE_ONLY, PolicyDecision::EMAIL_CHAT_SERVICE_ONLY],
         'left' => [PolicyDecision::UNSUBSCRIBED, PolicyDecision::SUPPRESSED, PolicyDecision::EXCLUDED_REGISTRY, PolicyDecision::CONTACT_BLOCKED],
         'push' => [PolicyDecision::PUSH_NOT_SUBSCRIBED],
     ];

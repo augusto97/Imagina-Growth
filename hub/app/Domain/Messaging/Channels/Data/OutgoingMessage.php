@@ -22,6 +22,8 @@ namespace App\Domain\Messaging\Channels\Data;
  * y Resend guardan un día la respuesta de cada clave: con la misma, contestarían otra vez el rechazo (`HoldMessage`).
  * `options` (0.80.0) son las opciones que `text` ya trae numeradas (`NumberedOptions`): Messenger e Instagram las muestran
  * además como respuestas rápidas.
+ * `mail` (0.96.0) es lo propio de la respuesta a un correo (`MailReply`): con qué dirección sale, a cuál se contesta y a qué hilo va. Solo lo
+ * miran los que envían correo.
  */
 final class OutgoingMessage
 {
@@ -33,6 +35,7 @@ final class OutgoingMessage
      * @param  array{lat: float, lng: float, name?: string, address?: string}|null  $location  la ubicación del local (0.32.0, C6), solo si el proveedor la manda
      * @param  array{title?: string, body?: string, url?: string|null, image?: string|null, ttl?: int, topic?: string|null}|null  $push  el aviso del navegador (0.57.0)
      * @param  list<array{n: int, id: string, title: string}>  $options
+     * @param  array{from?: string, reply_to?: string, in_reply_to?: string, references?: list<string>}  $mail  la respuesta a un correo (0.96.0)
      */
     public function __construct(
         public readonly string $messageId,
@@ -53,7 +56,16 @@ final class OutgoingMessage
         public readonly ?array $push = null,
         public readonly int $round = 0,
         public readonly array $options = [],
+        public readonly array $mail = [],
     ) {}
+
+    /** @return array<string, string> las cabeceras que dejan la respuesta en el hilo del buzón de la persona; ninguna si no responde un correo */
+    public function threadHeaders(): array
+    {
+        $ids = fn (string ...$ids): string => implode(' ', array_map(fn (string $id): string => '<'.$id.'>', $ids));
+
+        return array_filter(['In-Reply-To' => $ids(...array_filter([$this->mail['in_reply_to'] ?? null])), 'References' => $ids(...($this->mail['references'] ?? []))]);
+    }
 
     /** La clave de idempotencia para el proveedor: la misma en cada reintento y otra después de un rechazo de la cuenta. */
     public function idempotencyKey(): string

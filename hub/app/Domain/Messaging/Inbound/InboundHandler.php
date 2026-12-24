@@ -16,6 +16,7 @@ use App\Domain\Inbox\Events\InboundHints;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\BlockAtProvider;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
@@ -62,7 +63,7 @@ use Throwable;
 
 /**
  * Mensaje entrante de WhatsApp, SMS, Messenger o Instagram (hub/CLAUDE.md §8); el del chat de la web entra por
- * `handleWeb` (0.21.0):
+ * `handleWeb` (0.21.0) y un correo, por `handleEmail` (0.96.0):
  *
  * - Busca al contacto por el teléfono (índice ciego) o, en Messenger e Instagram,
  *   por su PSID/IGSID en la página (SocialIdentity), o lo crea.
@@ -227,11 +228,16 @@ final class InboundHandler
      *
      * @param  array<string, mixed>  $attributes
      * @param  string|null  $signal  lo que el mensaje dice de quién contesta el número (0.87.0, `OtherAssistantSignals`)
+     * @param  MailIn|null  $mail  un correo (0.96.0): va en el chat de su hilo, no en el único de la persona
      */
-    private function store(ChannelAccount $account, Contact $contact, InboundMessage $in, array $attributes, ?string &$signal = null): Message
+    private function store(ChannelAccount $account, Contact $contact, InboundMessage $in, array $attributes, ?string &$signal = null, ?MailIn $mail = null): Message
     {
-        return DB::transaction(function () use ($account, $contact, $in, $attributes, &$signal): Message {
-            $conversation = $account->channel->isConversational() ? OpenChat::for($account, $contact->id) : null;
+        return DB::transaction(function () use ($account, $contact, $in, $attributes, &$signal, $mail): Message {
+            $conversation = match (true) {
+                $mail !== null => $mail->chat ?? OpenChat::for($account, $contact->id, thread: $mail->thread, subject: $mail->subject),
+                $account->holdsChats() => OpenChat::for($account, $contact->id),
+                default => null,
+            };
             $signal = $conversation !== null ? OtherAssistantSignals::message($account, $conversation, $in) : null;
             $conversation?->fill(['status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
 
@@ -297,8 +303,10 @@ final class InboundHandler
      * Escribió alguien bloqueado (0.80.0, `ChatBlock`): queda guardado en su chat por si hay que mirarlo, y nada más. No reabre el
      * chat, no suma no leídos, no baja sus archivos, no avisa a nadie ni despierta a la IA o a las automatizaciones. Una palabra de
      * baja sí se cumple. Si en el canal todavía puede escribir, se intenta bloquear también allá.
+     *
+     * @param  array<string, mixed>  $more  lo demás que se guarda del mensaje (el asunto y los datos de un correo)
      */
-    private function storeBlocked(Workspace $workspace, ChannelAccount $account, Contact $contact, Conversation $chat, InboundMessage $in): Message
+    private function storeBlocked(Workspace $workspace, ChannelAccount $account, Contact $contact, Conversation $chat, InboundMessage $in, array $more = []): Message
     {
         if (self::optOutWord($account, $in) !== null) {
             $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
@@ -308,7 +316,7 @@ final class InboundHandler
             'channel' => $account->channel, 'provider' => $account->provider, 'provider_message_id' => $in->providerMessageId,
             'direction' => 'in', 'kind' => MessageKind::Service, 'source_type' => 'inbox', 'status' => 'received', 'queued_at' => $in->at,
             'payload' => array_filter(['type' => $in->type, 'text' => $in->text ?? $in->caption, 'context_id' => $in->contextMessageId,
-                'location' => $in->location, 'contacts' => $in->contacts, 'order' => $in->order, 'no_ai' => true, 'quiet' => true], fn ($v) => $v !== null),
+                'location' => $in->location, 'contacts' => $in->contacts, 'order' => $in->order, 'no_ai' => true, 'quiet' => true] + $more, fn ($v) => $v !== null),
         ]);
         $message->save();
         OtherAssistantSignals::message($account, $chat, $in); // quién tiene el chat en Meta, por si lo desbloquean
@@ -374,7 +382,7 @@ final class InboundHandler
             if ($contact === null) {
                 return null;
             }
-            $blocked = $account->channel->isConversational() ? ChatBlock::of($workspace->id, $account->id, $contact->id) : null;
+            $blocked = $account->holdsChats() ? ChatBlock::of($workspace->id, $account->id, $contact->id) : null;
             if ($blocked !== null) {
                 return $this->storeBlocked($workspace, $account, $contact, $blocked, $in);
             }
@@ -463,7 +471,7 @@ final class InboundHandler
         // En `standby` no empieza ninguna automatización y la baja se cumple sin confirmarla: Meta no dejaría salir el mensaje.
         $keyword = self::optOutWord($account, $in);
         $this->markReplied($workspace, $account, $contact, $message, $in, $keyword);
-        $waRef = self::waRef($in->text);
+        $waRef = $account->channel === Channel::Email ? null : self::waRef($in->text); // en un correo, «ref: 4521» es de quien escribe
         if ($waRef !== null) {
             $this->linkVisitor($workspace, $contact, $waRef);
         }
@@ -483,6 +491,8 @@ final class InboundHandler
             $this->emitInbound($workspace, $account, $contact, $message, $in, $keyword, $waRef);
         } elseif (in_array($account->channel, [Channel::Messenger, Channel::Instagram], true) && ! $in->standby) {
             $this->emitSocial($workspace, $account, $contact, $message, $in);
+        } elseif ($account->channel === Channel::Email) {
+            $this->emitEmail($workspace, $account, $contact, $message, $in);
         }
         FetchQuotedMessage::whenMissing($account, $message);
 
@@ -547,6 +557,62 @@ final class InboundHandler
                     'no_ai' => ($flags['no_ai'] ?? false) === true ? true : null, 'quiet' => ($flags['quiet'] ?? false) === true ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ]);
+
+            return $this->finish($workspace, $account, $contact, $message, $in);
+        });
+    }
+
+    /**
+     * Un correo de una persona (0.96.0, docs/diseno/correo-que-entra.md §3). Quién escribe y en qué hilo ya lo resolvió quien llama
+     * (`HandleInboundEmail`). Va en el chat de su hilo, sin ventana, y despierta a la bandeja como cualquier entrante; la IA solo contesta
+     * si el negocio lo encendió (`AgentAttention`). Se puede repetir: un correo que ya está devuelve el suyo, con lo que le faltaba.
+     *
+     * @throws InboundRetry otro proceso lo está guardando
+     */
+    public function handleEmail(ChannelAccount $account, Contact $contact, MailIn $mail): Message
+    {
+        $workspace = Workspace::query()->findOrFail($account->workspace_id);
+        $claim = self::claim($account, $mail->in->providerMessageId);
+        if (! $claim->get()) {
+            throw new InboundRetry('Otro proceso está guardando este correo.');
+        }
+        try {
+            return $this->inTurn($workspace, $account, $contact->id, fn (): Message => $this->storeEmail($workspace, $account, $contact, $mail));
+        } finally {
+            $claim->release();
+        }
+    }
+
+    private function storeEmail(Workspace $workspace, ChannelAccount $account, Contact $contact, MailIn $mail): Message
+    {
+        return $this->current->run($workspace, function () use ($workspace, $account, $contact, $mail): Message {
+            $in = $mail->in;
+            $known = Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', $in->providerMessageId)->where('direction', 'in')->first();
+            if ($known !== null) {
+                ($mail->files)($known);
+
+                return ($known->status === self::RECEIVING ? $this->again($workspace, $account, $known, false) : null) ?? $known;
+            }
+            $blocked = ChatBlock::of($workspace->id, $account->id, $contact->id);
+            if ($blocked !== null) {
+                return $this->storeBlocked($workspace, $account, $contact, $blocked, $in, $mail->payload());
+            }
+            $doubt = OptOutWords::doubtful($in->text) && self::lastWasPromotion($account, $contact);
+            $message = $this->store($account, $contact, $in, [
+                'workspace_id' => $workspace->id,
+                'contact_id' => $contact->id,
+                'channel_account_id' => $account->id,
+                'channel' => Channel::Email,
+                'provider' => $account->provider,
+                'provider_message_id' => $in->providerMessageId,
+                'direction' => 'in',
+                'kind' => MessageKind::Service,
+                'source_type' => 'inbox',
+                'status' => self::RECEIVING,
+                'payload' => $mail->payload() + array_filter(['text' => $in->text, 'optout_doubt' => $doubt ? true : null], fn ($v) => $v !== null),
+                'queued_at' => $in->at,
+            ], mail: $mail);
+            ($mail->files)($message);
 
             return $this->finish($workspace, $account, $contact, $message, $in);
         });
@@ -714,10 +780,13 @@ final class InboundHandler
 
     private function markReplied(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message, InboundMessage $in, ?string $keyword): void
     {
-        $original = $in->contextMessageId !== null
-            ? self::outbound(ProviderMessages::find($account->id, $in->contextMessageId, $contact->id))
-            : Message::query()->where('contact_id', $contact->id)->where('direction', 'out')->whereNotNull('sent_at')
-                ->where('sent_at', '>=', now()->subDays(3))->latest('sent_at')->first();
+        $original = match (true) {
+            // Un correo dice a cuál responde (0.96.0); si no lo dice, no se adivina: «lo último» pudo ser un WhatsApp.
+            $account->channel === Channel::Email => self::answered($contact, $message),
+            $in->contextMessageId !== null => self::outbound(ProviderMessages::find($account->id, $in->contextMessageId, $contact->id)),
+            default => Message::query()->where('contact_id', $contact->id)->where('direction', 'out')->whereNotNull('sent_at')
+                ->where('sent_at', '>=', now()->subDays(3))->latest('sent_at')->first(),
+        };
         if ($original === null) {
             return;
         }
@@ -734,6 +803,14 @@ final class InboundHandler
     private static function eventId(Message $message, string $event): string
     {
         return Uuid::uuid5(Uuid::NAMESPACE_URL, 'igr:inbound:'.$message->id.':'.$event)->toString();
+    }
+
+    /** El correo nuestro al que responde esta persona. El que le mandamos a otra y ella recibió reenviado no cuenta como respondido. */
+    private static function answered(Contact $contact, Message $mail): ?Message
+    {
+        $id = ((array) (((array) $mail->payload)['mail'] ?? []))['answers'] ?? null;
+
+        return is_string($id) ? Message::query()->whereKey($id)->where('contact_id', $contact->id)->where('direction', 'out')->first() : null;
     }
 
     private static function outbound(?Message $message): ?Message
@@ -794,21 +871,21 @@ final class InboundHandler
             return;
         }
         if ($account->channel === Channel::Sms) {
-            $this->say($workspace, $account, $contact, __('Si ya no quieres recibir promociones, responde BAJA.'), 'optout-doubt:'.$message->id);
+            $this->say($workspace, $account, $contact, $message, __('Si ya no quieres recibir promociones, responde BAJA.'), 'optout-doubt:'.$message->id);
         }
     }
 
     private function confirm(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message): void
     {
-        $this->say($workspace, $account, $contact, __('Listo, ya no te enviaremos promociones por este medio. Si fue un error, escríbenos.'), 'optout-confirm:'.$message->id);
+        $this->say($workspace, $account, $contact, $message, __('Listo, ya no te enviaremos promociones por este medio. Si fue un error, escríbenos.'), 'optout-confirm:'.$message->id);
     }
 
-    private function say(Workspace $workspace, ChannelAccount $account, Contact $contact, string $text, string $idempotencyKey): void
+    private function say(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message, string $text, string $idempotencyKey): void
     {
         try {
             app(MessageDispatcher::class)->dispatch(new OutboundMessage(
                 $workspace->id, $contact->id, $account->channel, MessageKind::Service, 'system',
-                context: ['text' => $text], idempotencyKey: $idempotencyKey, channelAccountId: $account->id,
+                context: ['text' => $text], idempotencyKey: $idempotencyKey, channelAccountId: $account->id, conversationId: $message->conversation_id,
             ));
         } catch (Throwable $e) {
             report($e);
@@ -865,6 +942,22 @@ final class InboundHandler
                 'referral_source_id' => $in->referralSourceId !== null ? mb_substr($in->referralSourceId, 0, 60) : null,
                 'provider' => $account->provider,
             ], fn ($v) => $v !== null), $contact->id, null, $in->at, self::eventId($message, 'inbound'));
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** Un correo de una persona (0.96.0, eventos.md §6.3): `email.inbound` sin el texto, el asunto ni las direcciones. */
+    private function emitEmail(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message, InboundMessage $in): void
+    {
+        try {
+            $this->hubEvents->emit($workspace, 'email.inbound', [
+                'message_id' => $message->publicId(),
+                'channel_account_id' => $account->publicId(),
+                'reply' => self::answered($contact, $message) !== null,
+                'attachments' => MessageAttachment::query()->where('message_id', $message->id)->where('inline', false)->count(),
+                'provider' => $account->provider,
+            ], $contact->id, null, $in->at, self::eventId($message, 'inbound'));
         } catch (Throwable $e) {
             report($e);
         }

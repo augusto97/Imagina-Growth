@@ -50,7 +50,8 @@ final class OneByOneReach
         $socialClosed = false;
         foreach ($conversations as $c) {
             $account = $accounts->get($c->channel_account_id);
-            if (! $account instanceof ChannelAccount) {
+            // En un hilo de correo (0.96.0) no se retoma a nadie con otro tema: le va un correo aparte.
+            if (! $account instanceof ChannelAccount || $account->isMailbox()) {
                 continue;
             }
             if (ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, $at, $account->isUnofficial()) === ConversationWindow::OPEN) {

@@ -295,6 +295,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 is_array($payload['push'] ?? null) ? self::push($payload['push']) : null,
                 (int) ($payload['round'] ?? 0),
                 NumberedOptions::fromPayload($payload),
+                (array) ($payload['mail'] ?? []),
             ));
         } catch (Throwable $e) {
             // Una excepción del driver dejaba el mensaje en `sending` para siempre (F9): queda fallido con el motivo.

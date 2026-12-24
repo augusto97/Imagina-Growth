@@ -92,7 +92,7 @@ final class FollowUpResults
      */
     public static function channels(string $workspaceId): array
     {
-        $active = ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)->get();
+        $active = ChannelAccount::query()->sends()->whereIn('status', ChannelAccount::CONNECTED)->get();
         $whatsapp = $active->filter(fn (ChannelAccount $a) => $a->channel === Channel::WhatsApp);
 
         return [

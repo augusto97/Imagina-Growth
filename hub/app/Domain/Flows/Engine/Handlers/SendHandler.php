@@ -158,7 +158,7 @@ final class SendHandler implements NodeHandler
     /** ¿El canal se cayó solo? El número elegido en el paso o, sin elegir, alguno de ese canal. */
     private static function channelDown(Channel $channel, ?string $accountId): bool
     {
-        return ChannelAccount::query()->where('channel', $channel->value)->when($accountId !== null, fn ($q) => $q->whereKey($accountId))->get()
+        return ChannelAccount::query()->sends()->where('channel', $channel->value)->when($accountId !== null, fn ($q) => $q->whereKey($accountId))->get()
             ->contains(fn (ChannelAccount $a): bool => $a->isDown());
     }
 

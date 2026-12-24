@@ -146,6 +146,7 @@ final class OutcomeStats
             'messenger' => 'Messenger',
             'instagram' => 'Instagram',
             'web' => __('Chat de la web'),
+            'email' => __('Correo'),
             default => $channel,
         };
     }

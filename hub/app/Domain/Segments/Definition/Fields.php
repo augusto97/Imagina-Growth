@@ -194,7 +194,7 @@ final class Fields
     ];
 
     /** Por dónde escribió la persona (K5): los canales de la bandeja. */
-    public const CHAT_CHANNELS = ['any', 'whatsapp', 'messenger', 'instagram', 'web'];
+    public const CHAT_CHANNELS = ['any', 'whatsapp', 'messenger', 'instagram', 'web', 'email'];
 
     /** Días máximos de «preguntó y no compró en N días». */
     public const ASKED_MAX_DAYS = 90;

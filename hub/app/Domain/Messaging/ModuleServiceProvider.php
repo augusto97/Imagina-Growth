@@ -10,6 +10,7 @@ use App\Domain\Messaging\Calls\Listeners\ResyncCallHours;
 use App\Domain\Messaging\Comments\Console\PollLinkedInCommentsCommand;
 use App\Domain\Messaging\Console\CheckImaginaWhatsCommand;
 use App\Domain\Messaging\Console\FillImaginaWhatsNamesCommand;
+use App\Domain\Messaging\Console\PendingMailCommand;
 use App\Domain\Messaging\Console\RecoverInboundCommand;
 use App\Domain\Messaging\Console\RefreshSmsBalancesCommand;
 use App\Domain\Messaging\Console\RefreshWhatsAppNumbersCommand;
@@ -54,13 +55,15 @@ final class ModuleServiceProvider extends ServiceProvider
         Message::saved(fn (Message $m) => WebChatPulse::messageSaved($m));
         Conversation::saved(fn (Conversation $c) => WebChatPulse::conversationSaved($c));
         if ($this->app->runningInConsole()) {
-            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, RecoverInboundCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, CheckImaginaWhatsCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class, SyncWhatsAppTemplatesCommand::class, SyncWhatsAppCostsCommand::class, RefreshSmsBalancesCommand::class, RepairSplitAccountsCommand::class, SubscribePageEchoesCommand::class]);
+            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, RecoverInboundCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, CheckImaginaWhatsCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class, SyncWhatsAppTemplatesCommand::class, SyncWhatsAppCostsCommand::class, RefreshSmsBalancesCommand::class, RepairSplitAccountsCommand::class, SubscribePageEchoesCommand::class, PendingMailCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:messages:requeue')->everyMinute()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:messages:stuck')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // Mensajes que entraron y quedaron sin chat (0.75.0): la primera vez, toda la historia; después, los últimos días.
             $schedule->command('igr:messages:recover-inbound')->hourlyAt(7)->withoutOverlapping()->onOneServer();
+            // Los correos que llegaron y no se terminaron de leer (0.96.0).
+            $schedule->command('igr:mail:pending')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // Los números y páginas que quedaron en dos cuentas al volver a conectarlos (0.77.0): por tandas hasta terminar.
             $schedule->command('igr:channels:repair-splits')->hourlyAt(41)->withoutOverlapping()->onOneServer();
             // Lo que el equipo responde desde Messenger (0.77.0): las páginas ya conectadas se suscriben una vez.

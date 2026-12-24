@@ -10,6 +10,7 @@ use App\Domain\Contacts\Support\ImportIssues;
 use App\Domain\Flows\Watches\WatchList;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
+use App\Domain\Messaging\Email\Mailbox\ForgetMail;
 use App\Domain\Messaging\Push\ShopperPush;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
@@ -59,6 +60,7 @@ use Throwable;
  * | `home_dismissals` (lo que cada persona quitó de «Para hoy» o de una sección), después de vencer | 7 |
  * | `home_brief_states` (qué puntos de «Para hoy» vio cada persona y de cuáles se le avisó, 0.89.0) y `home_brief_fixes` (el arreglo que se preparó y qué quedó hecho), desde la última vez que se tocaron | 180 (`igr.retention.home_brief`) |
  * | `flow_watch_hits` (con qué espera entró cada chat o cita a una automatización «Cuando algo no pasa», 0.93.0), desde que entró. Nunca menos de los 30 días que esas reglas miran hacia atrás, o lo viejo volvería a entrar | 90 (`igr.retention.flow_watch_hits`) |
+ * | los correos que no fueron un chat (`inbound_emails` en «Otros correos», 0.96.0: quién, el asunto y el correo entero); los que sí, con su mensaje | 30 (`InboundEmail::KEEP_DAYS`) |
  * | lo que dicen los casos cerrados (`support_cases`, 0.91.0: textos, historia, archivos y de quién era; el número, el tipo y las fechas quedan), igual que los mensajes y nunca menos de un año | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
@@ -156,6 +158,8 @@ final class RetentionPurgeCommand extends Command
             'flow_watch_hits' => $this->trim(DB::table('flow_watch_hits')->where('entered_at', '<', $now->copy()->subDays(max(2 * WatchList::LOOK_BACK_DAYS, $days('flow_watch_hits', 90))))),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
+            // Los correos que no fueron un chat (0.96.0), con el correo entero.
+            'inbound_emails' => rescue(fn (): int => ForgetMail::expired($now->toImmutable(), ArchiveOldMessages::retentionDays(), (bool) $this->option('dry-run'))),
             // Casos (0.91.0): la fila se queda, o su número se podría repetir.
             'support_cases' => rescue(fn (): int => CasePrivacy::expire($now->copy()->subDays($days('messages', 730)), (bool) $this->option('dry-run'))),
         ];

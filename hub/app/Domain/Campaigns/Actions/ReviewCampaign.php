@@ -407,7 +407,7 @@ final class ReviewCampaign
     /** El proveedor de la cuenta que usaría la campaña (la activa por defecto del canal), o null. */
     private static function provider(Workspace $workspace, Channel $channel): ?string
     {
-        $provider = ChannelAccount::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->where('channel', $channel->value)
+        $provider = ChannelAccount::withoutWorkspaceScope()->sends()->where('workspace_id', $workspace->id)->where('channel', $channel->value)
             ->where('status', 'active')->orderByDesc('is_default')->orderBy('created_at')->value('provider');
 
         return is_string($provider) ? $provider : null;

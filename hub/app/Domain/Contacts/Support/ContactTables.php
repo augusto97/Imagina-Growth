@@ -33,6 +33,8 @@ final class ContactTables
         'support_cases',
         // La agenda con reglas y pago (0.79.0): las horas apartadas y los enlaces personales.
         'booking_holds', 'booking_access_links', 'package_purchases',
+        // Los correos que mandó (0.96.0): los de sus chats van con ellos y los que quedaron en «Otros correos», también.
+        'inbound_emails',
         // Ventas y fidelización. Las filas del libro de puntos pasan enteras: así no se pierden ni lo pendiente ni el vencimiento.
         'carts', 'coupons_issued', 'payment_links', 'loyalty_ledger', 'affiliates', 'product_watches', 'reviews', 'review_requests',
         // Captación y automatizaciones.
@@ -86,7 +88,7 @@ final class ContactTables
         'ai_agent_test_cases' => 'source_conversation_id',
         'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'ai_team_questions' => 'conversation_id',
         'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id', 'inbox_held_sends' => 'conversation_id', 'ai_agent_sheet_rows' => 'conversation_id',
-        'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id',
+        'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id', 'inbound_emails' => 'conversation_id',
     ];
 
     /**

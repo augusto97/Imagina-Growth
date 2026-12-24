@@ -121,8 +121,8 @@ final class SendInboxMessage
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = $account->channel ?? Channel::WhatsApp;
         if ($type === 'template' && $channel !== Channel::WhatsApp) {
-            throw new InvalidArgumentException($channel === Channel::Web
-                ? __('Las plantillas solo existen en WhatsApp: en el chat de la web respondes con texto libre.')
+            throw new InvalidArgumentException($channel->hasNoWindow()
+                ? ($channel === Channel::Web ? __('Las plantillas solo existen en WhatsApp: en el chat de la web respondes con texto libre.') : __('Las plantillas solo existen en WhatsApp: en un correo respondes con texto libre.'))
                 : __('Las plantillas solo existen en WhatsApp: en :channel solo puedes responder mientras la ventana esté abierta.', ['channel' => $channel === Channel::Instagram ? 'Instagram' : 'Messenger']));
         }
         $clientId = (string) ($input['client_id'] ?? Str::uuid());

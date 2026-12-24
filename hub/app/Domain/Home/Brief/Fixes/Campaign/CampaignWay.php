@@ -28,7 +28,7 @@ final readonly class CampaignWay
     public static function all(Workspace $workspace, CampaignProposal $proposal): array
     {
         $ways = [];
-        if ($proposal->email !== null && ChannelAccount::query()->where('channel', 'email')->whereIn('status', ChannelAccount::CONNECTED)->exists()) {
+        if ($proposal->email !== null && ChannelAccount::query()->sends()->where('channel', 'email')->whereIn('status', ChannelAccount::CONNECTED)->exists()) {
             $ways[] = new self('email', $proposal->email);
         }
         if ($proposal->whatsapp !== [] && CalendarChannel::for((string) $workspace->id)['channel'] === 'whatsapp') {

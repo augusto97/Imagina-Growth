@@ -86,7 +86,8 @@ final class FollowUpPlan
         $total = count($rules['steps']);
         $none = fn (string $why, ?CarbonImmutable $since = null, ?Contact $contact = null, int $step = 0): self => new self($step, $total, 0, null, $why, false, $since, $contact);
 
-        if (! $rules['enabled']) {
+        // En un correo (0.96.0) no se insiste solo.
+        if (! $rules['enabled'] || $c->isMail()) {
             return $none('disabled');
         }
         if ($c->status !== 'open') {

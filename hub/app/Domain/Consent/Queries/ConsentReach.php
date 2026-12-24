@@ -54,7 +54,7 @@ final class ConsentReach
         $since = $now->subDays(self::CHANGE_DAYS);
         $weeksFrom = $now->subDays(7 * self::WEEKS);
 
-        $connected = DB::table('channel_accounts')->where('workspace_id', $ws)->whereIn('status', ChannelAccount::CONNECTED)
+        $connected = DB::table('channel_accounts')->where('workspace_id', $ws)->where('provider', '!=', ChannelAccount::MAILBOX)->whereIn('status', ChannelAccount::CONNECTED)
             ->distinct()->pluck('channel')->map(fn ($c) => (string) $c)->all();
 
         // Los permisos vigentes de las personas que cuentan, por canal y estado (una consulta).

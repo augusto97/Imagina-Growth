@@ -40,7 +40,7 @@ use Illuminate\Validation\Rule;
  */
 final class LeadReviewController
 {
-    private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram', 'web_chat'];
+    private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram', 'web_chat', 'email'];
 
     public function __construct(
         private readonly CurrentWorkspace $current,

@@ -65,6 +65,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\ReplyToComment;
+use App\Domain\Messaging\Email\Mailbox\MailFiles;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -376,7 +377,7 @@ final class InboxQuery
     }
 
     /**
-     * Las cuentas que conversan en la bandeja (WhatsApp, Messenger, Instagram y el chat de la web) con su estado, para que la bandeja diga
+     * Las cuentas que conversan en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web y las direcciones de correo) con su estado, para que la bandeja diga
      * en palabras si alguna está desconectada o con error y hay que reconectarla para responder. Sin las que quitó una persona
      * en Conexiones (0.71.1, `ChannelAccount::scopeNotRemoved`): esas no se avisan.
      *
@@ -384,7 +385,7 @@ final class InboxQuery
      */
     private function accounts(): array
     {
-        return array_values(ChannelAccount::query()->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value, Channel::Web->value])
+        return array_values(ChannelAccount::query()->holdsChats()
             ->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error', 'disconnected'])->notRemoved()->orderBy('created_at')->limit(20)->get()
             ->map(fn (ChannelAccount $a): array => [
                 'id' => $a->publicId(), 'channel' => $a->channel->value, 'name' => (string) $a->display_name,
@@ -555,7 +556,8 @@ final class InboxQuery
         // Y quién borró un archivo del cliente (0.88.0, `ErasedFile`).
         $erased = array_filter($messages->mapWithKeys(fn (Message $m): array => [$m->id => ErasedFile::of((array) $m->payload)])->all());
         $names = $this->userNames(array_values(array_filter(array_unique([...array_values($authors), ...array_column($erased, 'by')]), fn ($a) => ! in_array($a, ['ai', 'system', 'flow', BusinessAppMessages::ACTOR, OtherAssistant::ACTOR], true))));
-        $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
+        // Sin las imágenes que van dentro de un correo (0.96.0): el logo de la firma no es algo que mandó la persona.
+        $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->where('inline', false)->orderBy('id')->get()->groupBy('message_id');
         // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
         $sells = SellStatus::forMessages($messages);
         // Lo que ve el cliente (0.27.0): tarjetas de producto, carrito o pago (las mismas del chat de la web) y la cita.
@@ -567,8 +569,10 @@ final class InboxQuery
         $account = $messages->contains(fn (Message $m): bool => $m->direction === 'out' && in_array($m->status, Undelivered::STATUSES, true))
             ? ChannelAccount::query()->find($c->channel_account_id) : null;
         $window = $account !== null ? ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, null, $account->isUnofficial()) : null;
+        // Un correo sale por otra cuenta, la que envía (0.96.0, `MailReply`): lo que falló es de ella.
+        $senders = $account?->isMailbox() === true ? ChannelAccount::query()->whereIn('id', $messages->pluck('channel_account_id')->filter()->unique()->values()->all())->get()->keyBy('id') : null;
 
-        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $window, $erased): array {
+        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $senders, $window, $erased): array {
             $payload = (array) $m->payload;
             $author = $authors[$m->publicId()] ?? null;
             // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
@@ -624,16 +628,18 @@ final class InboxQuery
                 'attachments' => ! empty($payload['revoked']) ? [] : ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                     'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
                     // Cómo se llama (0.87.0): «Lista de precios 2027.pdf» dice más que «PDF».
-                    'name' => self::fileName($payload),
+                    'name' => $a->name ?? self::fileName($payload),
                     'size' => $a->getAttribute('size') !== null ? (int) $a->getAttribute('size') : null, 'ready' => $a->getAttribute('disk_path') !== null,
                     // Por qué no se pudo bajar (0.23.4, `InboxMedia::recordProblem`): la burbuja lo dice y deja reintentar.
+                    // El de un correo (0.96.0) no se baja de ninguna parte: pesaba mucho o puede dañar un equipo.
                     'problem' => $a->getAttribute('disk_path') === null && is_array($payload['media_problem'] ?? null)
-                        ? array_intersect_key($payload['media_problem'], array_flip(['code', 'status', 'host', 'at'])) : null,
+                        ? array_intersect_key($payload['media_problem'], array_flip(['code', 'status', 'host', 'at']))
+                        : (($missing = MailFiles::missing($a)) !== null ? ['code' => $missing] : null),
                 ])->values()->all(),
                 'failed_reason' => $m->getAttribute('failed_reason'),
                 // No salió (0.84.0, `DeliveryProblem`): por qué en palabras, lo que dijo el proveedor, si sirve volver a enviarlo
                 // (`POST …/messages/{id}/retry`) y, si no, cuál es la salida.
-                'problem' => $m->direction === 'out' && in_array($m->status, Undelivered::STATUSES, true) ? DeliveryProblem::of($m, $account, $window) : null,
+                'problem' => $m->direction === 'out' && in_array($m->status, Undelivered::STATUSES, true) ? DeliveryProblem::of($m, $senders !== null ? $senders->get($m->channel_account_id) : $account, $window) : null,
                 // Aplazado (0.10.3): a qué hora sale y por qué (el tope del número, el del proveedor, el horario).
                 'deferred_until' => $m->status === 'deferred' ? $m->getAttribute('deferred_until')?->toIso8601String() : null,
                 'deferred_reason' => $m->status === 'deferred' ? $m->getAttribute('policy_reason') : null,
@@ -1313,6 +1319,8 @@ final class InboxQuery
             'id' => $c->publicId(),
             'contact' => $contact === null ? null : ['id' => $contact->publicId(), 'name' => self::name($contact, $channel), 'relationship' => $contact->getAttribute('relationship')],
             'channel' => $channel->value,
+            // De qué es el hilo, si es un correo (0.96.0).
+            'subject' => $c->isMail() ? $c->subject : null,
             'window_state' => $state,
             'human_agent_until' => $state === ConversationWindow::HUMAN_AGENT ? $c->last_inbound_at?->copy()->addDays(ConversationWindow::HUMAN_AGENT_DAYS)->toIso8601String() : null,
             'status' => $c->status,
@@ -1619,6 +1627,9 @@ final class InboxQuery
         }
         if ($name === '' && ! is_string($contact->phone) && $channel === Channel::Web) {
             return self::webVisitorName($contact);
+        }
+        if ($name === '' && $channel === Channel::Email && is_string($contact->email)) {
+            return Pii::maskEmail($contact->email);
         }
 
         return $name !== '' ? $name : (is_string($contact->phone) ? Pii::maskPhone($contact->phone) : __('Sin nombre'));

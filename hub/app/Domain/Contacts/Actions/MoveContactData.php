@@ -219,11 +219,13 @@ final class MoveContactData
         if ($theirs->isEmpty()) {
             return [[], []];
         }
-        $mine = $of($winnerId)->keyBy('channel_account_id');
+        // En el correo hay un chat por hilo (0.96.0): dos hilos distintos no se juntan.
+        $key = fn (stdClass $chat): string => $chat->channel_account_id.'|'.$chat->thread_key;
+        $mine = $of($winnerId)->keyBy($key);
         $moved = [];
         $joined = [];
         foreach ($theirs as $chat) {
-            $other = $mine->get($chat->channel_account_id);
+            $other = $mine->get($key($chat));
             if ($other !== null) {
                 $joined[] = JoinChats::handle($workspaceId, $chat, $other, ['contact_id' => $winnerId]);
 

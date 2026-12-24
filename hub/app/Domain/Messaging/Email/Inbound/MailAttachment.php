@@ -12,7 +12,7 @@ final readonly class MailAttachment
     /** Lo que puede hacer daño al abrirlo: programas, atajos, páginas y documentos con macros. */
     private const RISKY = '/\.(?:ade|adp|apk|app|appx|bat|bin|cab|chm|cmd|com|cpl|deb|dll|dmg|dotm|docm|exe|hta|html?|img|ins|iso|isp|jar|jnlp|js|jse|lib|lnk|mde|mht|mhtml|msc|msi|msix|msp|mst|nsh|one|pif|pkg|potm|ppam|ppsm|pptm|ps1|psm1|reg|rpm|scr|sct|sh|shtml|sldm|svg|svgz|sys|url|vb|vbe|vbs|vhd|vhdx|vxd|wsc|wsf|wsh|xhtml|xlam|xll|xlsm|xltm)(?:\.(?:zip|gz|7z|rar))?$/i';
 
-    private const RISKY_MIME = '/^(?:text\/html|image\/svg\+xml|application\/(?:x-msdownload|x-msdos-program|x-dosexec|x-sh|x-bat|hta|java-archive|javascript|x-javascript|xhtml\+xml|vnd\.ms-(?:word|excel|powerpoint)\..*macroenabled.*))$/i';
+    private const RISKY_MIME = '/^(?:text\/html|image\/svg\+xml|text\/(?:x-shellscript|x-php|x-perl|x-python|javascript|vbscript)|application\/(?:x-msdownload|x-msdos-program|x-dosexec|vnd\.microsoft\.portable-executable|x-executable|x-pie-executable|x-sharedlib|x-mach-binary|x-ms-shortcut|x-sh|x-shellscript|x-bat|hta|java-archive|javascript|x-javascript|xhtml\+xml|vnd\.ms-(?:word|excel|powerpoint)\..*macroenabled.*))$/i';
 
     /**
      * @param  string  $name  sin rutas ni letras que no se ven
@@ -59,7 +59,13 @@ final readonly class MailAttachment
     /** ¿Puede hacer daño al abrirlo? No se ofrece para abrir. */
     public function risky(): bool
     {
-        return preg_match(self::RISKY, $this->name) === 1 || preg_match(self::RISKY_MIME, $this->mime) === 1;
+        return preg_match(self::RISKY, $this->name) === 1 || self::riskyMime($this->mime);
+    }
+
+    /** Un tipo que puede hacer daño, venga con el nombre que venga. */
+    public static function riskyMime(string $mime): bool
+    {
+        return preg_match(self::RISKY_MIME, $mime) === 1;
     }
 
     public function withInline(bool $inline): self

@@ -18,6 +18,7 @@ use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Messaging\Actions\ResolveStuckMessages;
 use App\Domain\Messaging\Data\DispatchResult;
+use App\Domain\Messaging\Email\Mailbox\MailReply;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -25,6 +26,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use App\Support\Phone\Phone;
 use Carbon\CarbonImmutable;
 use InvalidArgumentException;
@@ -66,7 +68,20 @@ final class RetryInboxMessage
         $account = ChannelAccount::query()->find($message->channel_account_id);
         $contact = Contact::query()->find($conversation->contact_id);
         $now = CarbonImmutable::now();
-        $payload = $this->payload($conversation, $message, $contact, $workspace, $account, $actor, $now);
+        $mail = null;
+        if ($conversation->isMail()) {
+            // Un correo (0.96.0): si se le puede responder lo dice la dirección que lo recibió, y sale por el correo que el negocio tiene ahora.
+            $box = ChannelAccount::query()->find($conversation->channel_account_id);
+            $may = $this->policy->check(new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $box, $now, humanAgent: true));
+            $quoted = ((array) $message->payload)['reply_to'] ?? null;
+            $mail = $may->allowed() && $box !== null && $contact !== null
+                ? MailReply::for($workspace, $box, $contact, $conversation->id, is_string($quoted) ? PrefixedId::decode(Message::ID_PREFIX, $quoted) : null) : null;
+            if ($mail === null) {
+                return $result(DispatchResult::DENIED, $may->reason ?? PolicyDecision::EMAIL_NO_SENDER);
+            }
+            $account = $mail->sender;
+        }
+        $payload = ($mail !== null ? ['to' => $mail->to, 'mail' => $mail->mail] : []) + $this->payload($conversation, $message, $contact, $workspace, $account, $actor, $now);
         if ($message->kind->isCommercial() && ! app(Entitlements::class)->allows($workspace, 'marketing_sends')) {
             return $result(DispatchResult::DENIED, 'billing_suspended');
         }
@@ -77,7 +92,8 @@ final class RetryInboxMessage
         }
 
         $fresh = (clone $message)->forceFill(['status' => 'queued', 'payload' => $payload, 'policy_reason' => null, 'deferred_until' => null, 'failed_reason' => null, 'error_code' => null,
-            'provider_message_id' => null, 'sent_at' => null, 'delivered_at' => null, 'read_at' => null, 'conversation_id' => $conversation->id, 'queued_at' => $now, 'created_at' => $now, 'quota_at' => null]);
+            'provider_message_id' => null, 'sent_at' => null, 'delivered_at' => null, 'read_at' => null, 'conversation_id' => $conversation->id, 'queued_at' => $now, 'created_at' => $now, 'quota_at' => null]
+            + ($mail !== null ? ['channel_account_id' => $mail->sender->id, 'provider' => $mail->sender->provider] : []));
         if (Message::query()->whereKey($message->id)->whereIn('status', Undelivered::STATUSES)->update($fresh->getDirty() + ['updated_at' => $now]) !== 1) {
             $this->policy->release($request, $now); // otra persona lo tocó al mismo tiempo
 

@@ -64,6 +64,12 @@ final class PolicyDecision
     /** Chat de la web (0.21.0): solo responde la bandeja o el agente a quien escribió en la página; nada más sale por ahí. */
     public const WEB_CHAT_SERVICE_ONLY = 'web_chat_service_only';
 
+    /** Correo que entra (0.96.0): por una dirección que recibe solo se le responde a quien ya escribió. */
+    public const EMAIL_CHAT_SERVICE_ONLY = 'email_chat_service_only';
+
+    /** Correo que entra (0.96.0): el negocio recibe correos aquí, pero no conectó con cuál responde. */
+    public const EMAIL_NO_SENDER = 'email_no_sender';
+
     /** «Cerrar este negocio» (0.34.0, A14): un negocio cerrado no envía nada, ni pruebas. */
     public const WORKSPACE_CLOSED = 'workspace_closed';
 
@@ -189,6 +195,8 @@ final class PolicyDecision
             self::OUTSIDE_HUMAN_AGENT_WINDOW => __('Pasaron más de 7 días desde su último mensaje: Meta ya no deja responderle'),
             self::CHANNEL_NO_MARKETING => __('Meta no permite promociones por Messenger ni Instagram'),
             self::WEB_CHAT_SERVICE_ONLY => __('Por el chat de la web solo se responde a quien escribió'),
+            self::EMAIL_CHAT_SERVICE_ONLY => __('Por ahí solo se le responde a quien ya escribió'),
+            self::EMAIL_NO_SENDER => __('Falta conectar el correo con el que se responde'),
             self::OPEN_COMPLAINT => __('Tiene una queja sin resolver en un chat'),
             self::ACTIVE_CHAT => __('Está conversando ahora: le sale 12 horas después de su último mensaje'),
             self::META_MARKETING_LIMIT => __('Meta no le entregó una promoción hace poco: espera un día'),

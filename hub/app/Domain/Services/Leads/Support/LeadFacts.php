@@ -87,9 +87,9 @@ final class LeadFacts
     {
         $parts = [];
         $channel = self::channelLabel(is_string($lead->source['channel'] ?? null) ? $lead->source['channel'] : null);
-        if (in_array($lead->origin, ['whatsapp', 'messenger', 'instagram', 'web_chat'], true)) {
+        if (in_array($lead->origin, ['whatsapp', 'messenger', 'instagram', 'web_chat', 'email'], true)) {
             $parts[] = __('Escribió por :channel', ['channel' => match ($lead->origin) {
-                'messenger' => 'Messenger', 'instagram' => 'Instagram', 'web_chat' => __('el chat de la web'), default => 'WhatsApp',
+                'messenger' => 'Messenger', 'instagram' => 'Instagram', 'web_chat' => __('el chat de la web'), 'email' => __('correo'), default => 'WhatsApp',
             }]);
         } elseif ($channel !== null) {
             $parts[] = __('Vino de :channel', ['channel' => $channel]);

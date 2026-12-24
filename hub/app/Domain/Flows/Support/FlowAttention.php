@@ -126,7 +126,7 @@ final class FlowAttention
      */
     private static function channels(Workspace $workspace, array $graphs): array
     {
-        $accounts = ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)->orderByDesc('is_default')->orderBy('created_at')->get();
+        $accounts = ChannelAccount::query()->sends()->whereIn('status', ChannelAccount::CONNECTED)->orderByDesc('is_default')->orderBy('created_at')->get();
         $why = [];
         foreach ($accounts as $account) {
             $why[$account->id] = ChannelHealth::notice($account, (string) ($workspace->timezone ?: 'America/Bogota'))['message'] ?? null;

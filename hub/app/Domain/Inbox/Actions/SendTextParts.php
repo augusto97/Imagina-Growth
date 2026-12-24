@@ -105,7 +105,7 @@ final class SendTextParts
             $result = $this->dispatcher->dispatch(new OutboundMessage(
                 $conversation->workspace_id, $conversation->contact_id, $first->channel, $first->kind, $first->source_type,
                 sourceId: $conversation->id, context: ['text' => $text], idempotencyKey: $first->idempotency_key.':'.($n + 2),
-                channelAccountId: $first->channel_account_id, humanAgent: $humanAgent, writtenAt: $clickedAt?->addMilliseconds($n + 1),
+                channelAccountId: $conversation->channel_account_id, humanAgent: $humanAgent, writtenAt: $clickedAt?->addMilliseconds($n + 1),
             ));
             if (! $result->sent()) {
                 $stopped = [$result, $n];

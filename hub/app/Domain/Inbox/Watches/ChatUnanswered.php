@@ -52,7 +52,7 @@ final class ChatUnanswered implements WatchedMoment
 
     public function available(Workspace $workspace): bool
     {
-        return ChannelAccount::query()->whereIn('channel', self::channels())->exists();
+        return ChannelAccount::query()->holdsChats()->exists();
     }
 
     /** `channels` y `teams`: solo los chats de esos canales o de esos equipos; vacío, todos. */
@@ -61,7 +61,7 @@ final class ChatUnanswered implements WatchedMoment
         $channels = $teams = [];
         foreach ((array) ($raw['channels'] ?? []) as $id) {
             $account = is_string($id) ? ChannelAccount::findByPublicId($id) : null;
-            if ($account === null || ! $account->channel->isConversational()) {
+            if ($account === null || ! $account->holdsChats()) {
                 $errors['channels'] = __('Uno de los canales que elegiste ya no existe.');
 
                 continue;

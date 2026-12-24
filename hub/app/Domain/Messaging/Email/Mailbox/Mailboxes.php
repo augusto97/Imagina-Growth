@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Messaging\Email\Mailbox;
+
+use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\InboundMailbox;
+use App\Domain\Services\Leads\Support\LeadDefaults;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\BlindIndex;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Las direcciones que reciben correos (0.96.0, docs/diseno/correo-que-entra.md §2). **La** forma de crearlas y de encontrarlas:
+ *
+ * - Cada una es una cuenta de la bandeja (`ChannelAccount`, proveedor `mailbox`) con su fila en `inbound_mailboxes`. Nunca envía: lo que se
+ *   contesta sale por el correo del negocio (`MailReply`).
+ * - La dirección es `tu-negocio-7k2m@correo.<la plataforma>`. No se repite en toda la plataforma ni se vuelve a usar: los correos de quien
+ *   la tenía seguirían llegando a otro negocio.
+ */
+final class Mailboxes
+{
+    /** Sin letras ni números que se confunden al dictarlos (0 y o, 1, l e i). */
+    private const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+    private const TRIES = 6;
+
+    /** El dominio de la plataforma que recibe correos (Plataforma → Ajustes), o null si no se ha conectado. */
+    public static function domain(): ?string
+    {
+        $domain = strtolower(trim((string) config('igr-messaging.inbound_mail.domain')));
+
+        return $domain !== '' ? $domain : null;
+    }
+
+    public static function ready(): bool
+    {
+        return self::domain() !== null;
+    }
+
+    /** La dirección a la que se reenvían los correos. */
+    public static function address(InboundMailbox $box): string
+    {
+        return $box->local_part.'@'.(self::domain() ?? 'invalid');
+    }
+
+    /**
+     * @param  string  $name  cómo la ve el equipo: «Ventas»
+     * @param  string|null  $public  la dirección del negocio (ventas@…) desde la que se reenvía, si ya se sabe
+     */
+    public static function create(Workspace $workspace, string $name, ?string $public = null): InboundMailbox
+    {
+        $base = trim(Str::limit(Str::slug((string) $workspace->name), 30, ''), '-');
+        for ($try = 1; ; $try++) {
+            try {
+                return DB::transaction(function () use ($workspace, $name, $public, $base): InboundMailbox {
+                    $box = new InboundMailbox(['workspace_id' => $workspace->id, 'local_part' => ($base !== '' ? $base : 'negocio').'-'.self::code(),
+                        'public_address' => $public !== null ? BlindIndex::normalizeEmail($public) : null]);
+                    $box->id = strtoupper((string) Str::ulid());
+                    $account = ChannelAccount::query()->create(['workspace_id' => $workspace->id, 'channel' => Channel::Email, 'provider' => ChannelAccount::MAILBOX,
+                        'display_name' => $name, 'external_id' => $box->id, 'status' => 'active', 'is_default' => false, 'config' => []]);
+                    $box->channel_account_id = $account->id;
+                    $box->save();
+
+                    return $box;
+                }, 3);
+            } catch (UniqueConstraintViolationException $e) {
+                if ($try >= self::TRIES) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    /** La que recibe en esa dirección, de cualquier negocio. «…+algo@» llega a la misma. */
+    public static function find(string $recipient): ?InboundMailbox
+    {
+        $email = BlindIndex::normalizeEmail($recipient);
+        $at = (int) strrpos($email, '@');
+        if ($at < 1 || substr($email, $at + 1) !== self::domain()) {
+            return null;
+        }
+
+        return InboundMailbox::withoutWorkspaceScope()->where('local_part', explode('+', substr($email, 0, $at), 2)[0])->first();
+    }
+
+    public static function of(ChannelAccount $account): ?InboundMailbox
+    {
+        return $account->isMailbox() ? InboundMailbox::withoutWorkspaceScope()->where('workspace_id', $account->workspace_id)->where('channel_account_id', $account->id)->first() : null;
+    }
+
+    public static function account(InboundMailbox $box): ?ChannelAccount
+    {
+        return ChannelAccount::withoutWorkspaceScope()->where('workspace_id', $box->workspace_id)->where('id', $box->channel_account_id)->first();
+    }
+
+    /**
+     * Los dominios y las direcciones del negocio: quien escribe desde ahí es el negocio mismo (el formulario de su web, un compañero que
+     * reenvía), no un cliente. De un correo gratuito, solo la dirección: medio mundo tiene uno de Gmail. También el correo de la plataforma: el
+     * aviso «te escribieron» que llega al buzón que se reenvía no puede volverse otro chat, que avisaría otra vez.
+     *
+     * @return list<string>
+     */
+    public static function own(Workspace $workspace): array
+    {
+        $addresses = InboundMailbox::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->whereNotNull('public_address')->pluck('public_address')->all();
+        foreach (ChannelAccount::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->where('channel', Channel::Email->value)->sends()->notRemoved()->get() as $account) {
+            array_push($addresses, $account->credential('from_email'), $account->credential('reply_to'), $account->credential('domain'));
+        }
+        foreach (Site::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->get(['id', 'workspace_id', 'host', 'domains']) as $site) {
+            array_push($addresses, $site->host, ...array_filter((array) $site->domains, 'is_string'));
+        }
+        $addresses[] = config('mail.from.address');
+        $own = [(string) self::domain()];
+        foreach ($addresses as $one) {
+            $one = BlindIndex::normalizeEmail((string) $one);
+            $domain = (string) preg_replace('/^www\.|:\d+$/', '', str_contains($one, '@') ? substr((string) strrchr($one, '@'), 1) : $one);
+            array_push($own, ...(str_contains($one, '@') ? [$one] : []), ...(in_array($domain, LeadDefaults::FREE_EMAIL_DOMAINS, true) ? [] : [$domain]));
+        }
+
+        return array_values(array_unique(array_filter($own, fn (string $o): bool => $o !== '' && str_contains($o, '.'))));
+    }
+
+    private static function code(): string
+    {
+        $code = '';
+        for ($i = 0; $i < 4; $i++) {
+            $code .= self::ALPHABET[random_int(0, strlen(self::ALPHABET) - 1)];
+        }
+
+        return $code;
+    }
+}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Actions;
 
 use App\Domain\Inbox\Media\InboxMedia;
+use App\Domain\Messaging\Email\Mailbox\ForgetMail;
 use App\Domain\Messaging\Queries\MessageCosts;
 use App\Support\Money\ExchangeRates;
 use Carbon\CarbonImmutable;
@@ -17,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  * 1. suma el lote en `message_archive_daily` (conteos por día, canal, dirección, categoría, origen, flujo y campaña, y
  *    el costo en USD; sin contacto, destino ni contenido);
  * 2. borra lo que depende de esos mensajes y lleva datos personales: `tracked_links` (URL y contacto; el enlace /c/ deja
- *    de redirigir) y `message_attachments` (descripción cifrada) con sus archivos en el disco (`InboxMedia::purge`);
+ *    de redirigir), `message_attachments` (descripción cifrada) con sus archivos en el disco (`InboxMedia::purge`) e `inbound_emails` (el
+ *    correo como venía, 0.96.0);
  * 3. borra los mensajes (destino, asunto y texto cifrados).
  *
  * Todo en una transacción por lote. `orders.attributed_message_id` y `campaign_recipients.message_id` se quedan (solo
@@ -132,6 +134,8 @@ final class ArchiveOldMessages
                     (int) $r->bounced, (int) $r->failed, round($usd, 5), $now, $now],
             );
         }
+
+        ForgetMail::ofMessages($wsId, $ids); // el correo como venía (0.96.0)
 
         return [
             'tracked_links' => DB::table('tracked_links')->where('workspace_id', $wsId)->whereIn('message_id', $ids)->delete(),

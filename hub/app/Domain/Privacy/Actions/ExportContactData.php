@@ -30,6 +30,8 @@ use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Intelligence\Ai\Agent\Models\OrderCheck;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Messaging\Email\Mailbox\ForgetMail;
+use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
@@ -96,6 +98,9 @@ final class ExportContactData
                 ->map(fn (ContactMemory $m) => ['facts' => $m->texts(), 'pending' => $m->pending, 'updated_at' => $m->updated_at?->toIso8601String()])->all(),
             // Sus mensajes y los que recibió, con el texto (0.78.0).
             'messages' => self::messages($ids),
+            // Los correos suyos que no fueron a un chat (0.96.0), mientras se guardan.
+            'other_emails' => InboundEmail::query()->whereIn('id', ForgetMail::theirs($workspace->id, $ids, ForgetMail::addresses($workspace->id, $ids))->where('state', '!=', InboundEmail::CHAT)->select('id'))
+                ->orderBy('received_at')->get()->map(fn (InboundEmail $e) => ['received_at' => $e->received_at->toIso8601String(), 'from' => $e->writer['email'] ?? null, 'subject' => $e->subject])->all(),
             // Acciones propias del agente (0.22.0): lo que se consultó o cambió en los sistemas del negocio con sus datos.
             'ai_agent_actions' => AgentActionRun::query()->where('is_test', false)->where(fn ($q) => $q->whereIn('contact_id', $ids)
                 ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))

@@ -34,7 +34,8 @@ final class LeadReach
 
     /**
      * @param  list<'whatsapp'|'email'>|null  $channels  canales permitidos, en orden (null = todos)
-     * @param  bool  $marketing  un envío comercial (el seguimiento automático): Messenger e Instagram no lo permiten
+     * @param  bool  $marketing  un envío comercial (el seguimiento automático): Messenger, Instagram, el chat de la web y un hilo de correo no
+     *                           lo permiten, y se busca otro camino (su WhatsApp, un correo aparte)
      * @return array{mode: 'text'|'template'|'email'|'none', channel: string|null, conversation: Conversation|null, template_id: string|null, reason: string|null}
      */
     public static function for(string $workspaceId, ?Contact $contact, ?array $channels = null, ?CarbonImmutable $at = null, bool $marketing = false): array
@@ -52,7 +53,7 @@ final class LeadReach
             if (! $account instanceof ChannelAccount) {
                 continue;
             }
-            if (($account->channel === Channel::WhatsApp && ! in_array('whatsapp', $allowed, true)) || ($marketing && $account->channel->isSocial())) {
+            if (($account->channel === Channel::WhatsApp && ! in_array('whatsapp', $allowed, true)) || ($marketing && ($account->channel->isSocial() || $account->channel->hasNoWindow()))) {
                 continue;
             }
             $state = ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, $at, $account->isUnofficial());
