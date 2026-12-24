@@ -242,6 +242,7 @@
 | Consentimiento | puede recibir WhatsApp o correo de marketing |
 | Fidelización | nivel, puntos, saldo, referidos |
 | Servicios | etapa del lead, puntaje, cita agendada |
+| Casos (0.94.0) | tiene un caso abierto; abrió un caso en los últimos N días |
 
 - Tamaño en vivo con conteo por canal disponible, y valor del segmento (ingresos históricos y CLV previsto).
 - **Un solo nombre (0.81.0):** en la interfaz, los correos y los errores se dice **grupos de clientes**. «Segmento» queda en el código, las rutas, la API, el MCP y este documento.
@@ -304,6 +305,12 @@ el tiempo, así que además lo calcula la noche y cualquier `order.*` del contac
 En el constructor es el tipo «Chats» (`features/segments/builder/ConditionEditor.tsx`, `ChatEditor`): el dato, el
 canal, los temas para tocar, las etiquetas con sugerencias y los días de «preguntó y no compró»; cada condición se
 describe en palabras («Escribió por WhatsApp al menos 2 veces · en los últimos 30 días»).
+
+**Estado (0.94.0): grupos por casos** (`type: case`, `docs/diseno/casos-pqr-ayuda.md` §3.2). «Tiene un caso abierto» lee la marca de la ficha (`contacts.case_open`,
+que solo escribe `CaseMark`), de cualquier tipo de caso. «Abrió un caso en los últimos N días» cuenta desde que la persona lo dijo (`received_at`), ya resuelto o no; uno anulado se abrió
+por error y no cuenta. Cualquier evento `case.*` recalcula a esa persona. «Agregar condición» los ofrece solo a un negocio que usa los casos (`cases` en `segments/options`), pero un
+grupo que ya los tenga se entiende siempre. Los conocen también «Descríbelo con tus palabras» y las campañas y automatizaciones que arma la IA (`CopilotPrompts::SEGMENT_GUIDE`). Quien
+reclama sigue sin recibir promociones aunque el grupo sea ese: la revisión de la campaña dice cuántos son y por qué.
 
 **Calculados al instalar y al importar (K8):** los grupos de la biblioteca se calculan al crearse el espacio de trabajo,
 y todos los grupos dinámicos al terminar la importación de la historia de la tienda o de un CSV de personas, en la cola

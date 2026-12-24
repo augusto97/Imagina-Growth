@@ -7,6 +7,7 @@ namespace App\Domain\Segments\Compiler;
 use App\Analytics\Ch;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Cases\Support\CaseMark;
 use App\Domain\Contacts\Support\ContactReach;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Models\Flow;
@@ -125,6 +126,7 @@ final class SegmentCompiler
             'lead' => $this->lead($q, $c, $ctx),
             'service' => $this->service($q, $c, $ctx),
             'chat' => $this->chat($q, $c, $ctx),
+            'case' => $this->case($q, $c, $ctx),
             default => $q->whereRaw('1 = 0'),
         };
     }
@@ -601,6 +603,23 @@ final class SegmentCompiler
                 $yes ? $x->whereExists($over)->whereNotExists($usable) : $x->whereNotExists($over)->orWhereExists($usable);
             }),
             default => $q->whereRaw('1 = 0'),
+        };
+    }
+
+    /**
+     * Casos (0.94.0, M19): «tiene uno abierto» es la marca de su ficha, sin mirar los casos, y «abrió uno en los últimos N días», alguno que no esté
+     * anulado.
+     *
+     * @param  array<string, mixed>  $c
+     */
+    private function case(Builder $q, array $c, CompileContext $ctx): void
+    {
+        $def = Fields::CASE_FIELDS[$c['field']] ?? null;
+        match (true) {
+            $def === null => $q->whereRaw('1 = 0'),
+            $def['type'] === 'bool' => $q->where($def['column'], ($c['operator'] ?? 'is_true') === 'is_true' ? '>' : '=', CaseMark::NONE),
+            default => $q->whereExists(fn (Builder $s) => $this->column($s->from('support_cases as sc')->selectRaw('1')
+                ->whereColumn('sc.workspace_id', 'c.workspace_id')->whereColumn('sc.contact_id', 'c.id')->where('sc.status', '<>', 'cancelled'), $def['column'], $def['type'], $c, $ctx)),
         };
     }
 

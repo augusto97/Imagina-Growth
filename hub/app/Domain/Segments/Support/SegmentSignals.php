@@ -29,6 +29,9 @@ final class SegmentSignals
     /** Seudoevento de los paquetes de sesiones (0.83.0): el equipo ajustó, devolvió o le cambió la fecha a uno, o volvió una sesión. */
     public const PACKAGE_CHANGED = 'package.changed';
 
+    /** Seudoevento de un caso que pasó a otra persona (0.94.0): el visitante del chat de la web comprobó quién es. Lo demás de un caso sí es un evento. */
+    public const CASE_MOVED = 'case.moved';
+
     private const ONE_BY_ONE = 100;
 
     public static function contact(string $workspaceId, ?string $contactId, string $event): void
