@@ -8,6 +8,7 @@ import { Callout } from '@/components/ui/callout';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EditConflictDialog, isEditConflict } from '@/components/ui/edit-conflict';
 import { TOUCH_LINE } from '@/components/ui/touch';
+import { CarryNotice } from '@/features/agency-rollout/Carry';
 import { errorMessage } from '@/features/contacts/errors';
 import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -270,6 +271,7 @@ export function TemplateEditor({ template, onReload }: { template: TemplateDetai
                 ) : isNew ? null : (
                     <PendingChecks checks={dirty ? live : checks} live={dirty} />
                 )}
+                {isNew || status === 'archived' ? null : <CarryNotice kind="template" id={template.id} busy={dirty} saved={saved} />}
 
                 {template.channel === 'email' ? <EmailEditor draft={draft} set={set} canEdit={canEdit} canvas={canvas} errors={errors} /> : null}
                 {template.channel === 'sms' ? (

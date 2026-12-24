@@ -6,14 +6,18 @@ namespace App\Domain\Campaigns\Actions;
 
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Pace\PaceAudience;
+use App\Domain\Campaigns\Pace\PaceForecast;
 use App\Domain\Campaigns\Support\CampaignCoupon;
+use App\Domain\Campaigns\Support\DailyRoom;
 use App\Domain\Campaigns\Support\SendSchedule;
 use App\Domain\Campaigns\Support\WaRateCard;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
+use App\Domain\Campaigns\WithoutCoupon\CouponSplit;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Messaging\Calls\Support\CallingRequirements;
 use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -25,6 +29,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Templates\Support\TemplateNeeds;
 use App\Domain\Templates\Support\WhatsAppApproval;
+use App\Domain\Templates\Support\WithoutCoupon;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\ExchangeRates;
 use Carbon\CarbonImmutable;
@@ -37,6 +42,8 @@ use Illuminate\Support\Facades\DB;
  * La revisión de cumplimiento usa SendPolicy::check (sin reservar cupos) a la
  * hora planeada de cada contacto. Con audiencias grandes revisa una muestra
  * aleatoria de SAMPLE contactos y extrapola (`estimated: true`).
+ *
+ * Si la campaña da un cupón, dice también cuántos de los que la reciben compran sin descuento (0.94.0, `WithoutCoupon\CouponSplit`).
  */
 final class ReviewCampaign
 {
@@ -62,7 +69,20 @@ final class ReviewCampaign
         $now = ($now ?? CarbonImmutable::now())->utc();
         $total = $this->audience->count($workspace, $campaign->audience ?? []);
 
-        ['compliance' => $compliance, 'countries' => $countries] = $this->compliance($workspace, $campaign, $total, $now);
+        ['compliance' => $compliance, 'countries' => $countries, 'split' => $split] = $this->compliance($workspace, $campaign, $total, $now);
+        $rule = $split === null ? null : CouponNeed::rule($campaign);
+        $compliance['coupon_split'] = $rule === null ? null
+            : $split?->result($rule, $compliance['will_receive'], (string) ($workspace->currency ?: 'COP'), $compliance['estimated'], CouponNeed::enabled($campaign));
+        if ($campaign->pace !== null && $campaign->send_until !== null) {
+            // Por tandas y con hora límite (0.93.0): quienes no alcanzan no la reciben, y las cifras y el costo lo dicen.
+            $audience = PaceAudience::reviewed($workspace, $campaign, $compliance, $now);
+            $compliance = self::leaveOut($compliance, app(PaceForecast::class)->handle($workspace, $campaign, null, $now, $audience)['left_out'] ?? 0);
+            $countries = self::scale($countries, $compliance['will_receive']);
+        }
+        if ($rule !== null && is_array($compliance['coupon_split'])) {
+            // Con el cupón solo para quien lo necesita, el mensaje de los demás puede seguir hablando del descuento: se avisa y se corrige.
+            $compliance['coupon_split'] = CouponSplit::with(['people' => $compliance['will_receive'], 'still_talks' => self::stillTalks($campaign)] + $compliance['coupon_split'], $rule);
+        }
         $receives = $compliance['will_receive'];
         $cost = $this->cost($workspace, $campaign, $receives, $countries, $now);
         $compliance['audience'] = $total;
@@ -70,7 +90,7 @@ final class ReviewCampaign
         $compliance['coupon_issues'] = self::couponIssues($campaign);
         $compliance['message_issues'] = self::messageIssues($workspace, $campaign);
         // Dominio de correo nuevo (0.75.0): cuántos días tomará con el tope de cada día.
-        $account = self::account($campaign);
+        $account = DailyRoom::account($campaign);
         $compliance['warmup'] = $account === null ? null : SendCaps::warmupPlan($account, $receives,
             CarbonImmutable::instance($campaign->send_at ?? $now), (string) ($workspace->country ?: 'CO'), $workspace->timezone);
         $compliance['meta_limit'] = self::metaLimit($campaign, $account, $receives);
@@ -109,7 +129,7 @@ final class ReviewCampaign
     /** Lo que mira la revisión: a quién, qué, por dónde y cuándo. */
     private static function reviewed(Campaign $campaign): string
     {
-        return (string) json_encode($campaign->only(['channel', 'channel_account_id', 'audience', 'template_id', 'variants', 'holdout_pct', 'coupon', 'send_at', 'send_mode', 'send_until', 'daily_cap']));
+        return (string) json_encode($campaign->only(['channel', 'channel_account_id', 'audience', 'template_id', 'variants', 'holdout_pct', 'coupon', 'coupon_need', 'send_at', 'send_mode', 'send_until', 'daily_cap', 'pace']));
     }
 
     /**
@@ -121,33 +141,38 @@ final class ReviewCampaign
      */
     private static function metaLimit(Campaign $campaign, ?ChannelAccount $account, int $recipients): ?array
     {
-        $limit = $account?->provider === 'meta_cloud' ? CallingRequirements::limitOf($account->messaging_limit_tier) : null;
-        if ($limit === null || $limit <= 0 || ($recipients <= $limit && $campaign->daily_cap === null)) {
+        $limit = DailyRoom::ofNumber($account);
+        if ($limit === null || ($recipients <= $limit && $campaign->daily_cap === null)) {
             return null;
         }
-        $perDay = $campaign->daily_cap ?? max(1, (int) floor($limit * 0.9));
+        $perDay = $campaign->daily_cap ?? DailyRoom::share($limit);
 
         return ['limit' => $limit, 'recipients' => $recipients, 'per_day' => $perDay, 'days' => max(1, (int) ceil($recipients / $perDay)), 'spread' => $campaign->daily_cap !== null];
     }
 
     /**
      * Lo que le falta al mensaje de cada variante para poder enviarse (0.78.0): un correo sin asunto o vacío, un SMS sin cómo
-     * darse de baja, un dato sin llenar en WhatsApp. `schedule` no aprueba la campaña con ninguno.
+     * darse de baja, un dato sin llenar en WhatsApp. `schedule` no aprueba la campaña con ninguno. Con el cupón solo para quien lo
+     * necesita (0.94.0), el mensaje sin cupón (`plain`) se revisa igual y no puede mostrar el código.
      *
      * @return list<array{variant: string, code: string, message: string}>
      */
     public static function messageIssues(Workspace $workspace, Campaign $campaign): array
     {
         $issues = [];
-        foreach ($campaign->variantList() as $variant) {
+        foreach (CouponNeed::versions($campaign) as $variant) {
             $template = $variant['template_id'] !== null ? Template::query()->find($variant['template_id']) : null;
             if ($template === null) {
+                if ($variant['key'] === CouponNeed::PLAIN) {
+                    $issues[] = ['variant' => $variant['key'], 'code' => 'no_message', 'message' => __('Falta el mensaje sin cupón: escríbelo en el paso «Tu mensaje».')];
+                }
+
                 continue;
             }
             foreach (TemplateChecks::blockers($template, $workspace) as $check) {
                 $issues[] = ['variant' => $variant['key'], 'code' => $check['code'], 'message' => $check['message']];
             }
-            if (($missing = self::missingData($template, $campaign)) !== null) {
+            if (($missing = self::missingData($template, $campaign, $variant['key'] === CouponNeed::PLAIN)) !== null) {
                 $issues[] = ['variant' => $variant['key'], 'code' => 'data_missing', 'message' => $missing];
             }
         }
@@ -157,38 +182,41 @@ final class ReviewCampaign
 
     /**
      * El mensaje muestra algo que una campaña no tiene (0.84.0): a todas las personas les salía vacío y WhatsApp no acepta datos
-     * vacíos, así que la campaña no le llegaba a nadie. El cupón sí lo puede dar la campaña.
+     * vacíos, así que la campaña no le llegaba a nadie. El cupón sí lo puede dar la campaña, menos al mensaje sin cupón (`$plain`).
      */
-    private static function missingData(Template $template, Campaign $campaign): ?string
+    private static function missingData(Template $template, Campaign $campaign, bool $plain = false): ?string
     {
         $needs = TemplateNeeds::of($template)['needs'];
         $other = array_values(array_diff($needs, ['cupon']));
 
         return match (true) {
             $other !== [] => (string) __('Este mensaje necesita :data, y una campaña no lo tiene: a todas las personas les saldría vacío. Elige otro mensaje, o quita ese dato.', ['data' => TemplateNeeds::words($other)]),
+            $needs !== [] && $plain => (string) __('El mensaje sin cupón todavía muestra datos del cupón y saldrían vacíos: quítalos.'),
             $needs !== [] && ! CampaignCoupon::enabled($campaign) => (string) __('El mensaje muestra un cupón y la campaña no da ninguno: enciende «Dar un cupón único a cada persona» en el paso «Tu mensaje» o quita el código.'),
             default => null,
         };
     }
 
-    /** La cuenta que envía: el número elegido en la campaña o la de siempre del canal. */
-    private static function account(Campaign $campaign): ?ChannelAccount
+    /** ¿El mensaje sin cupón todavía habla del descuento? No impide mandarla: quien lo recibe preguntaría por un descuento que no tiene. */
+    private static function stillTalks(Campaign $campaign): bool
     {
-        return $campaign->channel_account_id !== null
-            ? ChannelAccount::query()->find($campaign->channel_account_id)
-            : ChannelAccount::defaultFor(Channel::from($campaign->channel));
+        $id = CouponNeed::templateId($campaign);
+        $message = $id !== null ? Template::query()->find($id) : null;
+
+        return $message !== null && WithoutCoupon::leftIn($message, ($campaign->coupon['kind'] ?? null) === 'free_shipping');
     }
 
     /**
      * Qué pasa con cada persona elegida (0.84.0, las cifras suman): la recibe a la hora planeada (`will_send`) o más tarde
      * (`deferred`), queda fuera (`excluded`) o está en el grupo de control (`holdout`, el mismo sorteo que al enviar).
      *
-     * @return array{compliance: array<string, mixed>, countries: array<string, int>} `countries`: quienes la reciben, por país
+     * @return array{compliance: array<string, mixed>, countries: array<string, int>, split: CouponSplit|null} `countries`: quienes la
+     *                                                                                                         reciben, por país; `split`: cómo compran, si hay cupón
      */
     private function compliance(Workspace $workspace, Campaign $campaign, int $total, CarbonImmutable $now): array
     {
         $channel = Channel::from($campaign->channel);
-        $account = self::account($campaign);
+        $account = DailyRoom::account($campaign);
         // En automático, cada persona se revisa con el número que de verdad le va a escribir (0.77.0): su calidad manda.
         $template = $channel === Channel::WhatsApp && $campaign->channel_account_id === null ? $campaign->variantList()[0]['template_id'] : null;
         $sender = $template !== null ? new WhatsAppSender($workspace->id) : null;
@@ -200,10 +228,13 @@ final class ReviewCampaign
 
         $tally = ['send:' => 0, 'holdout:' => 0]; // «out:motivo» y «later:motivo», los demás
         $countries = [];
+        $waves = []; // de dónde son y desde cuándo les puede llegar, para la cuenta de cuándo termina (0.93.0, `Pace\PaceForecast`)
+        $split = CampaignCoupon::enabled($campaign) ? new CouponSplit($workspace->id, $campaign->coupon ?? [], $now) : null;
         $firstSend = null;
         $lastSend = null;
         foreach (array_chunk(array_values(array_map(strval(...), $ids)), 500) as $chunk) {
             $sender?->preload($chunk);
+            $receive = [];
             foreach (Contact::query()->whereIn('id', $chunk)->get() as $contact) {
                 if (CampaignSender::inHoldout($campaign, $contact->id)) {
                     $tally['holdout:']++;
@@ -224,13 +255,17 @@ final class ReviewCampaign
                 if (str_starts_with($key, 'out:')) {
                     continue;
                 }
+                $receive[] = $contact->id;
                 $country = strtoupper((string) ($contact->getAttribute('country') ?: ($workspace->country ?: 'CO')));
                 $countries[$country] = ($countries[$country] ?? 0) + 1;
+                $wave = $country.'|'.$contact->getAttribute('timezone').'|'.PaceAudience::moment($decision->deferred() ? ($decision->until ?? $at) : $at, $now);
+                $waves[$wave] = ($waves[$wave] ?? 0) + 1;
                 if ($key === 'send:') {
                     $firstSend = $firstSend === null || $at->lessThan($firstSend) ? $at : $firstSend;
                     $lastSend = $lastSend === null || $at->greaterThan($lastSend) ? $at : $lastSend;
                 }
             }
+            $split?->add($receive);
         }
         $people = self::scale($tally, $estimated ? $total : array_sum($tally));
         $bucket = fn (string $kind): array => collect($people)
@@ -243,6 +278,7 @@ final class ReviewCampaign
 
         return [
             'countries' => self::scale($countries, $people['send:'] + $later),
+            'split' => $split,
             'compliance' => [
                 'checked_at' => $now->toIso8601String(),
                 'checked' => count($ids),
@@ -258,8 +294,43 @@ final class ReviewCampaign
                 'holdout' => $people['holdout:'],
                 'first_send_at' => $firstSend?->toIso8601String(),
                 'last_send_at' => $lastSend?->toIso8601String(),
+                'waves' => self::scale($waves, $people['send:'] + $later),
             ],
         ];
+    }
+
+    /**
+     * Los que no alcanzan a recibirla antes de la hora límite por ir en tandas (0.93.0): salen de los que la reciben —primero los que
+     * ya iban más tarde— y quedan fuera con ese motivo, así las cifras siguen sumando. `paced_out` recuerda cuántos son: al cambiar el
+     * ritmo de una que ya sale (`CampaignPace::change`) vuelven a contar antes de sacar a los que no alcanzan con el nuevo.
+     *
+     * @param  array<string, mixed>  $compliance
+     * @return array<string, mixed>
+     */
+    public static function leaveOut(array $compliance, int $people): array
+    {
+        $excluded = array_column((array) ($compliance['excluded'] ?? []), null, 'reason');
+        $late = PolicyDecision::TOO_LATE;
+        $before = (int) ($compliance['paced_out'] ?? 0);
+        $compliance['will_send'] += $before;
+        $compliance['will_receive'] += $before;
+        $people = min($people, (int) $compliance['will_receive']);
+        $compliance['paced_out'] = $people;
+        $left = $people;
+        foreach ($compliance['deferred'] as $i => $row) {
+            $n = min($left, (int) $row['count']);
+            $compliance['deferred'][$i]['count'] = (int) $row['count'] - $n;
+            $left -= $n;
+        }
+        $compliance['deferred'] = array_values(array_filter($compliance['deferred'], fn (array $row): bool => $row['count'] > 0));
+        $compliance['deferred_total'] = (int) array_sum(array_column($compliance['deferred'], 'count'));
+        $compliance['will_send'] -= $left;
+        $compliance['will_receive'] -= $people;
+        $excluded[$late] = ['reason' => $late, 'label' => PolicyDecision::label($late), 'count' => $people - $before + (int) ($excluded[$late]['count'] ?? 0)];
+        $compliance['excluded'] = collect(array_values($excluded))->filter(fn (array $row): bool => (int) $row['count'] > 0)->sortByDesc('count')->values()->all();
+        $compliance['excluded_total'] = (int) array_sum(array_column($compliance['excluded'], 'count'));
+
+        return $compliance;
     }
 
     /**
@@ -268,7 +339,7 @@ final class ReviewCampaign
      * @param  array<string, int>  $counts
      * @return array<string, int>
      */
-    private static function scale(array $counts, int $total): array
+    public static function scale(array $counts, int $total): array
     {
         $checked = array_sum($counts);
         if ($checked === 0 || $checked === $total) {
@@ -292,15 +363,17 @@ final class ReviewCampaign
      * Las plantillas de WhatsApp que Meta no aprobó (0.26.1, revisión E3): con una así cada envío quedaba
      * `template_error`. La revisión lo dice en palabras y `schedule` no aprueba la campaña. Vacío en los otros canales.
      *
+     * Con `$all`, también la del mensaje sin cupón (0.94.0), salvo que se haya elegido enviar ya a los del cupón mientras Meta la aprueba.
+     *
      * @return list<array{variant: string, code: string, message: string, name: string|null}>
      */
-    public static function templateIssues(Campaign $campaign): array
+    public static function templateIssues(Campaign $campaign, bool $all = true): array
     {
         if ($campaign->channel !== Channel::WhatsApp->value) {
             return [];
         }
         $issues = [];
-        foreach ($campaign->variantList() as $variant) {
+        foreach ($all && ! CouponNeed::later($campaign) ? CouponNeed::versions($campaign) : $campaign->variantList() as $variant) {
             if ($variant['template_id'] === null) {
                 continue;
             }
@@ -355,8 +428,10 @@ final class ReviewCampaign
         $smsProvider = $emailProvider = null;
         if ($campaign->channel === 'whatsapp') {
             arsort($countries);
+            // La tarifa del día en que sale (0.94.0): Meta las cambia cada trimestre, y quien aprueba ve lo que va a costar.
+            $at = $campaign->send_mode !== 'now' && $campaign->send_at !== null ? CarbonImmutable::instance($campaign->send_at)->max($now) : $now;
             foreach ($countries as $country => $count) {
-                $rate = WaRateCard::rate((string) $country, 'marketing', $now);
+                $rate = WaRateCard::rate((string) $country, 'marketing', $at);
                 $missingRates = $missingRates || $rate === null;
                 $usd = $count * ($rate ?? 0.0);
                 $totalUsd += $usd;

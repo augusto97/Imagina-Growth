@@ -1,0 +1,58 @@
+{
+    "quoteStrip": {
+        "title": "Cotizaciones",
+        "quote": "Cotizar",
+        "more_one": "y {{count}} más",
+        "more_other": "y {{count}} más",
+        "less": "Ver menos",
+        "older_one": "Ver {{count}} anterior",
+        "older_other": "Ver {{count}} anteriores",
+        "do": {
+            "view": "Ver",
+            "continue": "Seguir",
+            "remind": "Recordársela",
+            "renew": "Renovarla",
+            "chargeDeposit": "Cobrar el anticipo",
+            "chargeLeft": "Cobrar lo que falta",
+            "charge": "Cobrar",
+            "pay": "Anotar un pago"
+        },
+        "state": {
+            "draft": "Borrador",
+            "sent": "Enviada",
+            "viewed": "Abierta",
+            "accepted": "Aceptada",
+            "declined": "No aceptada",
+            "expired": "Vencida",
+            "cancelled": "Retirada"
+        },
+        "now": {
+            "draft": "Borrador de {{ago}}",
+            "draftMissing_one": "Borrador: falta {{count}} precio",
+            "draftMissing_other": "Borrador: faltan {{count}} precios",
+            "sent": "Sin abrir, enviada {{ago}}",
+            "viewed": "La abrió {{ago}}",
+            "accepted": "La aceptó {{ago}}",
+            "processing": "Aceptada, con un pago en camino",
+            "paid": "Pagada {{ago}}",
+            "partlyPaid": "Aceptada, ya pagó una parte",
+            "declined": "Dijo que no {{ago}}",
+            "expired": "Se venció el {{day}}",
+            "cancelled": "Retirada"
+        },
+        "beside": {
+            "draft": "{{ago}}",
+            "draftMissing_one": "falta {{count}} precio",
+            "draftMissing_other": "faltan {{count}} precios",
+            "sent": "{{ago}}, sin abrir",
+            "viewed": "{{ago}}",
+            "accepted": "{{ago}}",
+            "processing": "hay un pago en camino",
+            "paid": "pagada {{ago}}",
+            "partlyPaid": "ya pagó una parte",
+            "declined": "{{ago}}",
+            "expired": "el {{day}}",
+            "cancelled": ""
+        }
+    }
+}

@@ -9,7 +9,9 @@ import {
     CreditCard,
     FileText,
     Gift,
+    Hourglass,
     Image,
+    LifeBuoy,
     ListChecks,
     type LucideIcon,
     Megaphone,
@@ -102,6 +104,9 @@ const ICONS: Record<string, LucideIcon> = {
     quote: Calculator,
     sales_quote: FileText,
     sales_quotes: FileText,
+    case: LifeBuoy,
+    cases: LifeBuoy,
+    case_added: LifeBuoy,
     charge: CreditCard,
     qualification: ClipboardList,
     reviews: Star,
@@ -118,6 +123,7 @@ const ICONS: Record<string, LucideIcon> = {
     ad: Megaphone,
     follow_up: Repeat,
     later: Repeat,
+    moment: Hourglass,
 };
 
 /** Una línea por cosa, con el enlace a donde se cambia para quien administra el agente. */

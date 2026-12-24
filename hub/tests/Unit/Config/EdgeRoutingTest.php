@@ -55,6 +55,8 @@ it('lo que espera a otro sistema va al panel, y los avisos y eventos, a las rép
         // Puede crear un cupón en la tienda del cliente.
         'p/{publicKey}/affiliate/code',
         // Páginas públicas.
+        'p/{publicKey}/aprobar/{token}',
+        'p/{publicKey}/aprobar/{token}/correo/{item}/{version}',
         'p/{publicKey}/ayuda',
         'p/{publicKey}/ayuda/tema/{topic}',
         'p/{publicKey}/ayuda/{slug}',
@@ -81,6 +83,7 @@ it('lo que espera a otro sistema va al panel, y los avisos y eventos, a las rép
         'p/{publicKey}/cotizacion/{token}/codigo',
         'p/{publicKey}/cotizacion/{token}/estado',
         'p/{publicKey}/cotizacion/{token}/pagar',
+        'p/{publicKey}/cotizacion/{token}/pdf',
         'p/{publicKey}/cotizacion/{token}/pregunta',
         'p/{publicKey}/cotizacion/{token}/total',
         'p/{publicKey}/cotizar/{calculator}',

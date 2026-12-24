@@ -16,6 +16,7 @@ import { eventLine } from '@/features/inbox/lib';
 import type { ChatEvent } from '@/features/inbox/types';
 import { leadKeys } from '@/features/leads/api';
 import { highlightKeys } from '@/features/contacts/highlightsApi';
+import { quoteKeys } from '@/features/sales-quotes/api';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -183,6 +184,8 @@ describe('lógica de cobros', () => {
             inboxKeys.panel('ws_1', 'cnv_1'),
             highlightKeys.highlights('ws_1', { kind: 'contact', id: 'ct_1' }),
             ...refreshKeys('ws_1', { kind: 'contact', id: 'ct_1' }),
+            quoteKeys.contact('ws_1', 'ct_1'),
+            quoteKeys.lists('ws_1'),
         ]) {
             expect(covered(key), key.join('/')).toBe(true);
         }

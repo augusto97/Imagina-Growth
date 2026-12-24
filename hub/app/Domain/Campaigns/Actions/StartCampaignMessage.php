@@ -7,6 +7,7 @@ namespace App\Domain\Campaigns\Actions;
 use App\Domain\Campaigns\Http\CampaignPresenter;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CampaignMessages;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -56,6 +57,14 @@ final class StartCampaignMessage
     /** Una letra que ya existe o la siguiente (B después de A con mensaje); nunca un hueco. */
     private function checkVariant(Campaign $campaign, string $variant): void
     {
+        if ($variant === CouponNeed::PLAIN) {
+            // El mensaje sin cupón (0.94.0): solo si la campaña da el cupón a quien lo necesita.
+            if (! CouponNeed::enabled($campaign)) {
+                throw ValidationException::withMessages(['variant' => __('Esa versión no existe en la campaña.')]);
+            }
+
+            return;
+        }
         $list = $campaign->variantList();
         $keys = array_column($list, 'key');
         if (in_array($variant, $keys, true)) {

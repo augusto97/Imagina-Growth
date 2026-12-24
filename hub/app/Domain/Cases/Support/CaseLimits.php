@@ -26,6 +26,14 @@ final class CaseLimits
         return true;
     }
 
+    /** Los segundos que faltan para que quepa otro (0.94.0); null si cabe. No cuenta nada. */
+    public static function wait(string $key, int $max): ?int
+    {
+        $key = 'igr-cases:'.$key;
+
+        return (int) RateLimiter::attempts($key) < $max ? null : RateLimiter::availableIn($key);
+    }
+
     /** true si esa red pasó el límite de este minuto (y cuenta el intento). */
     public static function tooMany(Request $request, string $bucket, int $perMinute): bool
     {

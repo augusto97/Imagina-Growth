@@ -36,6 +36,7 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { itemVisible, navContext } from '@/components/layout/nav';
 import { MoneyInput } from '@/components/ui/money-input';
+import { CarryNotice } from '@/features/agency-rollout/Carry';
 import { useActivateStrategy } from '@/features/strategies/api';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useUnsaved } from '@/hooks/useUnsaved';
@@ -51,6 +52,7 @@ import { LearningSection, RulesPanel } from './Learning';
 import { AgentIntro, SummarySection, TodayOrIntro, TodayStrip } from './Summary';
 import { AgentIdentity, type AgentMode, ModeChoice } from './Identity';
 import { FrictionHost } from './FrictionHost';
+import { Moments } from './moments/Moments';
 import { useReviewCounts } from './reviewCounts';
 import { aiUnavailableNotice } from './aiUnavailable';
 import { TestCasesPart } from './TestCases';
@@ -214,6 +216,7 @@ export function AgentPage() {
                     <AgentIdentity s={settings.data.settings} data={settings.data}>
                         {section === 'resumen' ? <TodayStrip /> : null}
                     </AgentIdentity>
+                    <Moments />
                     <div className={STUDIO_GRID}>
                         <StudioNav sections={allowed} value={section} onChange={(next) => go(next)} />
                         <div className="igr:min-w-0">
@@ -371,6 +374,7 @@ function SettingsStudio({
         <div className="igr:space-y-5 igr:pb-20">
             <Notices data={data} short={phone && section !== 'resumen'} />
             <PublishBar draft={data.draft} dirty={dirty || editor.dirty} onDiscarded={draft.reset} />
+            {data.draft?.version ? <CarryNotice kind="agent" id="agent" busy={dirty || editor.dirty || data.draft.pending > 0} saved={data.draft.version} /> : null}
             <ConflictDialog
                 fields={conflict?.fields.map((f) => settingName(t, f)) ?? null}
                 saving={save.isPending}
@@ -394,6 +398,7 @@ function SettingsStudio({
                     />
                 ) : null}
             </AgentIdentity>
+            <Moments invite={section === 'resumen' && !firstTime} />
 
             <div className={STUDIO_GRID}>
                 <StudioNav sections={STUDIO_SECTIONS} value={section} onChange={(next) => onSection(next)} badges={{ revisar: review ? reviewTotal(review) : 0 }} />

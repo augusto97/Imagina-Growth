@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Outcomes;
 
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Support\ChatAccess;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
@@ -35,7 +36,7 @@ final class OutcomeStats
         $channels = ChannelAccount::query()->whereIn('id', $rows->pluck('channel_account_id')->unique()->all())->get(['id', 'channel'])->mapWithKeys(fn (ChannelAccount $a): array => [$a->id => $a->channel->value]);
         $cells = [];
         foreach ($rows as $r) {
-            $by = PrefixedId::isUlid((string) $r->outcome_by) ? PrefixedId::encode(User::ID_PREFIX, (string) $r->outcome_by) : ((string) $r->outcome_by === 'ai' ? 'ai' : 'system');
+            $by = PrefixedId::isUlid((string) $r->outcome_by) ? PrefixedId::encode(User::ID_PREFIX, (string) $r->outcome_by) : (in_array((string) $r->outcome_by, ClosedChats::NOT_PEOPLE, true) ? (string) $r->outcome_by : 'system');
             $channel = (string) ($channels[$r->channel_account_id] ?? 'whatsapp');
             $id = $r->outcome.'|'.$by.'|'.$channel;
             $cells[$id] = ['outcome' => $r->outcome !== null ? (string) $r->outcome : null, 'by' => $by, 'channel' => $channel, 'chats' => ($cells[$id]['chats'] ?? 0) + (int) $r->n];
@@ -84,6 +85,7 @@ final class OutcomeStats
                 $out[] = [(string) match ($p['id']) {
                     'ai' => __('La IA'),
                     'system' => __('Por inactividad'),
+                    ChatActor::FLOW => __('Una automatización'),
                     default => $p['name'] ?? __('Alguien que ya no está'),
                 }, self::channelName($channel), ...array_map(fn ($key): int => $sum(fn (array $c): bool => $mine($c) && $c['outcome'] === (string) $key), array_keys($names)),
                     $sum(fn (array $c): bool => $mine($c) && $c['outcome'] === null), $all];

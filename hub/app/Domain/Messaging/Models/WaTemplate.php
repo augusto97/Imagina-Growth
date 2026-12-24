@@ -36,6 +36,9 @@ class WaTemplate extends Model
 
     public const CATEGORIES = ['MARKETING', 'UTILITY', 'AUTHENTICATION'];
 
+    /** Las que llevan un texto propio; el de los códigos (`AUTHENTICATION`) lo pone Meta (`WebChat\Verify\CheckTemplate`). */
+    public const WRITABLE = ['MARKETING', 'UTILITY'];
+
     protected $fillable = ['workspace_id', 'channel_account_id', 'name', 'language', 'category', 'status', 'quality', 'components', 'form', 'meta_template_id', 'rejected_reason', 'synced_at'];
 
     protected function casts(): array

@@ -1,4 +1,4 @@
-import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, LifeBuoy, Link2, ListChecks, type LucideIcon, ShieldCheck, Ticket } from 'lucide-react';
+import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, FileText, LifeBuoy, Link2, ListChecks, type LucideIcon, ShieldCheck, Ticket } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -10,6 +10,8 @@ import { useCaseDoor } from '@/features/cases/door';
 import { LazyNewCaseDialog } from '@/features/cases/lazy';
 import { LazySellDialogs } from '@/features/packages/LazyPackages';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
+import { useQuoteSheet } from '@/features/sales-quotes/open';
+import { warmQuotes } from '@/features/sales-quotes/QuoteHost';
 import { blockedByError } from '@/lib/staleQuery';
 import { useChatActions } from './api';
 import { type ActionItem, actionItems, actionQuery, blockKey, entryId, firstPick, matchActions, nextPick, setItems, slashEntries } from './chatActions';
@@ -29,12 +31,19 @@ const LazyQuestionsDialog = lazyDialog(() => import('./StartQuestionsDialog').th
 const LazyAccessLinkDialog = lazyDialog(() => import('./AccessLinkDialog').then((m) => m.AccessLinkDialog));
 const LazyIdentityDialog = lazyDialog(() => import('./IdentityDialog').then((m) => m.IdentityDialog));
 
-export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, package: Ticket, access_link: Link2, form: ClipboardList, identity: ShieldCheck, case: LifeBuoy };
+export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, quote: FileText, package: Ticket, access_link: Link2, form: ClipboardList, identity: ShieldCheck, case: LifeBuoy };
 
 /** Qué diálogo está abierto y, en «Pedir datos», con qué juego (por su propio atajo). */
 export interface OpenAction {
     key: ChatActionKey;
     set?: string | null;
+}
+
+/** Qué acción está abierta en este chat. «Cotizar» (0.92.0) no es un diálogo de aquí: abre su hoja, que cuida lo que se escribe. */
+export function useOpenAction(c: ConversationDetail): [OpenAction | null, (action: OpenAction | null) => void] {
+    const [action, setAction] = useState<OpenAction | null>(null);
+    const { start } = useQuoteSheet();
+    return [action, (next) => (next?.key === 'quote' ? start({ chat: c.id }) : setAction(next))];
 }
 
 /** Las acciones de este chat para el menú, `/` y ⌘K; solo se piden con `enabled`. */
@@ -51,7 +60,8 @@ export function useActionItems(c: ConversationDetail, enabled: boolean) {
         identity_off: identityFix,
         identity_no_channel: identityFix,
     };
-    const items = actionItems(query.data, { charges: workspace.connections?.payments === true, forms: c.account?.forms === true, task: c.task })
+    const quotes = useCan('useLeads') && c.contact !== null;
+    const items = actionItems(query.data, { charges: workspace.connections?.payments === true, forms: c.account?.forms === true, quotes, task: c.task })
         .map((item) => ({ ...item, fix: item.reason === null ? null : (fixes[item.reason] ?? null) }))
         // Apagado, solo la ve quien lo puede prender.
         .filter((item) => item.reason !== 'identity_off' || item.fix !== null);
@@ -89,8 +99,15 @@ export function ChatActionsMenu({ c, className, onPick }: { c: ConversationDetai
     const [open, setOpen] = useState(false);
     const navigate = useNavigate();
     const { items, failed, retry } = useActionItems(c, open);
+    const quotes = useCan('useLeads');
     return (
-        <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenu
+            open={open}
+            onOpenChange={(next) => {
+                setOpen(next);
+                if (next && quotes) warmQuotes();
+            }}
+        >
             <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="ghost" className={className} title={t('chatActions.buttonHelp')}>
                     <CirclePlus aria-hidden className="igr:text-primary" />

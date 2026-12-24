@@ -24,7 +24,7 @@ final class LibraryDiscount
         $coupon = self::coupon($graph);
 
         return ($coupon['kind'] ?? null) !== 'percent' ? null : [
-            'percent' => (int) $coupon['amount'],
+            'percent' => (int) ($coupon['amount'] ?? 0),
             'expires_in_days' => (int) ($coupon['expires_in_days'] ?? 7),
             'removable' => LibraryCatalog::messages(self::without($graph)) > 0,
         ];
@@ -45,6 +45,16 @@ final class LibraryDiscount
         }
 
         return null;
+    }
+
+    /**
+     * ¿Le falta el valor? Así llega el de una automatización o un formulario que trajo la agencia (0.94.0): cada negocio decide el suyo.
+     *
+     * @param  array<string, mixed>|null  $coupon  `{kind, amount…}`
+     */
+    public static function isBlank(?array $coupon): bool
+    {
+        return $coupon !== null && ($coupon['kind'] ?? 'percent') !== 'free_shipping' && ! (is_numeric($coupon['amount'] ?? null) && (float) $coupon['amount'] > 0);
     }
 
     /**

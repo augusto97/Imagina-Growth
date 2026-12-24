@@ -570,7 +570,8 @@ agente contesta igual que antes.
   dicen o cambian algo de alguien; `OPEN`, las de todos. Una que no está en ninguna espera el código y hace fallar una
   prueba. En `asks` no se ejecutan: el chat muestra la tarjeta y la IA recibe qué escribirle, nunca si esa persona está
   registrada. Lo que nació en ese mismo chat (la cita que agendó, el paquete que compró) sigue abierto. `my_quotes` (0.92.0) va en `PERSONAL` con la misma excepción: sin comprobarlo, solo las cotizaciones
-  que se mandaron en ese chat; `prepare_quote`, en `OPEN`. Y la página de una cotización mandada por ahí no saluda por su nombre a quien no ha dejado sus datos en ese chat (`QuotePage::known`).
+  que se mandaron en ese chat; `prepare_quote`, en `OPEN`. Igual los casos (0.93.0): `my_cases` y `add_to_case` van en `PERSONAL` y, sin comprobarlo, solo ven los que nacieron en ese chat; `open_case`, en `OPEN`, porque reclamar no pide
+  identificarse. Al comprobar quién es, el caso que abrió ahí pasa a su nombre (`HandOver`). Y la página de una cotización mandada por ahí no saluda por su nombre a quien no ha dejado sus datos en ese chat (`QuotePage::known`).
 - **Las acciones propias** (`Agent\Support\PersonalActions`): la que consulta con el correo o el teléfono de la ficha
   espera siempre; las que el dueño marcó (`content.verify_actions`), también; y cualquiera que tome algo de la ficha,
   cuando esa ficha ya era de alguien antes de este chat. Un tipo de acción que toma datos de la ficha lo declara con

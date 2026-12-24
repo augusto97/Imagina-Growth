@@ -147,7 +147,8 @@ it('copia campañas como borrador y widgets sin sitio, con la audiencia remapead
         $widget = OnsiteWidget::query()->firstOrFail();
         expect($widget->status)->toBe('draft')->and($widget->site_id)->toBeNull()
             ->and($widget->targeting['segments'])->toBe([Segment::query()->where('name', 'Compradores de Manizales')->firstOrFail()->publicId()])
-            ->and($widget->targeting['pages'])->toBe(['/tienda']);
+            // En qué páginas sale es del sitio de origen: no viaja (0.94.0).
+            ->and($widget->targeting['pages'])->toBeNull();
     });
 });
 

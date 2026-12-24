@@ -11,6 +11,12 @@ final class QuotePath
 {
     public static function panel(SalesQuote $quote): string
     {
-        return 'leads?tab=cotizaciones&cotizacion='.$quote->publicId();
+        return self::of($quote->publicId());
+    }
+
+    /** Lo mismo con su ID público (0.93.0: lo que lleva un recorrido). */
+    public static function of(string $publicId): string
+    {
+        return 'leads?tab=cotizaciones&cotizacion='.$publicId;
     }
 }

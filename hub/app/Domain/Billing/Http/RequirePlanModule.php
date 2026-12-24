@@ -13,16 +13,17 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Frena lo que crea algo nuevo de un módulo que el plan no incluye (M21): responde
  * 402 `plan_required` con el motivo en español. Leer lo que ya existe sigue abierto.
- * Uso en una ruta del panel: `->middleware(RequirePlanModule::class.':bookings')`.
+ * Uso en una ruta del panel: `->middleware(RequirePlanModule::class.':bookings')`; con un segundo valor, lo que se quiso crear se dice con su
+ * nombre (`:services,sales_quotes`, 0.92.0).
  */
 final class RequirePlanModule
 {
     public function __construct(private readonly CurrentWorkspace $current, private readonly Entitlements $entitlements) {}
 
-    public function handle(Request $request, Closure $next, string $module): Response
+    public function handle(Request $request, Closure $next, string $module, ?string $what = null): Response
     {
         if (! $this->entitlements->allows($this->current->get(), $module)) {
-            return response()->json(['error' => 'plan_required', 'module' => $module, 'message' => self::message($module)], 402);
+            return response()->json(['error' => 'plan_required', 'module' => $module, 'message' => self::message($what ?? $module)], 402);
         }
 
         return $next($request);
@@ -35,6 +36,7 @@ final class RequirePlanModule
             'bookings' => __('Tu plan no incluye la agenda de citas. Cámbialo en Plan y facturación para recibir reservas.'),
             'quotes' => __('Tu plan no incluye el cotizador. Cámbialo en Plan y facturación para crear cotizadores.'),
             'onsite' => __('Tu plan no incluye la captación. Cámbialo en Plan y facturación para crear páginas de captura y QR.'),
+            'sales_quotes' => __('Tu plan no incluye el embudo, que es donde se llevan las cotizaciones. Cámbialo en Plan y facturación.'),
             default => __('Tu plan no incluye esta función. Cámbialo en Plan y facturación.'),
         };
     }

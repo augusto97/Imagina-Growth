@@ -37,15 +37,17 @@ import { dropUnsaved } from '@/lib/unsaved';
 import { toast } from '@/stores/toast';
 import { useEffectiveTheme } from '@/stores/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { CarryItem, CarryNotice } from '@/features/agency-rollout/Carry';
 import { useCreateTemplate } from '@/features/templates/api';
 import { blockedByError } from '@/lib/staleQuery';
 import { ActivateSheet, readyToActivate } from '../ActivateSheet';
 import { fetchFlow, fetchFlowEntry, flowKeys, useFlow, useFlowAnalytics, useFlowCheck, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
-import { asksWho, EntryDialog, useActivateFlow } from '../EntryDialog';
+import { asksFirst, EntryDialog, useActivateFlow } from '../EntryDialog';
 import { useDuplicate } from '../FlowsPage';
 import { calmText, HealthBadge, HealthStrip } from '../Health';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
+import { quietResults } from '../runWords';
 import { SuggestionStrips } from '../Suggestion';
 import type { FlowDetail, FlowEntry, FlowOptions, GraphNode } from '../types';
 import { WaitingForMetaBadge } from '../WaitingForMeta';
@@ -490,7 +492,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         fetchFlowEntry(workspace.id, flow.id)
             .then(
                 (found) => {
-                    if (!asksWho(found)) {
+                    if (!asksFirst(found)) {
                         runPublish();
                         return;
                     }
@@ -1074,6 +1076,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                         <Copy />
                                         {t('flows.duplicate')}
                                     </DropdownMenuItem>
+                                    <CarryItem kind="flow" id={flow.id} disabled={dirty} />
                                 </>
                             ) : null}
                             {canManage && flow.status === 'archived' ? (
@@ -1107,7 +1110,10 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             </header>
             <HealthStrip flow={flow} />
             <SuggestionStrips flow={flow} busy={dirty} onChanged={reload} />
-            {showResults ? <ResultsBar data={analytics.data} days={days} onDays={setDays} loading={analytics.isFetching} /> : null}
+            {flow.status === 'archived' ? null : (
+                <CarryNotice strip kind="flow" id={flow.id} busy={dirty} saved={[flow.name, flow.description, flow.trigger, flow.goal, flow.reentry_policy, flow.holdout_pct, flow.graph]} />
+            )}
+            {showResults ? <ResultsBar data={analytics.data} days={days} onDays={setDays} loading={analytics.isFetching} quiet={quietResults(flow, analytics.data?.summary)} /> : null}
             {readOnly && !canManage ? (
                 <p className="igr:border-b igr:bg-muted/50 igr:px-3 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('flows.builder.readOnly')}</p>
             ) : null}
@@ -1262,6 +1268,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                     options={options}
                                     readOnly={readOnly}
                                     errors={fieldErrors}
+                                    problems={issues.trigger ?? []}
                                     active={flow.status === 'active'}
                                     webhookUrl={flow.webhook?.url ?? null}
                                     rotatingWebhook={rotateWebhook.isPending}
@@ -1326,6 +1333,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             {dialog === 'activate' ? <ActivateSheet flow={flow} options={options} onClose={() => setDialog(null)} onDone={onActivated} onError={onActivateFailed} /> : null}
             {entry ? (
                 <EntryDialog
+                    flowId={flow.id}
                     entry={entry}
                     title={t('flows.entry.titlePublish')}
                     confirmLabel={t('flows.builder.publish')}

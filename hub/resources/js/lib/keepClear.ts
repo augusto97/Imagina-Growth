@@ -5,11 +5,16 @@
 
 const PRESSABLE = 'button, a[href], input, select, textarea, [role="button"], [contenteditable="true"]';
 
-/** La parte fija donde está algo que se toca (su barra, o él mismo si la pantalla no se desplaza); null si se puede desplazar. */
+/**
+ * La parte fija donde está algo que se toca (su barra, o él mismo si la pantalla no se desplaza); null si se puede desplazar. Un cajón es fijo
+ * de arriba abajo: de él solo cuenta su pie (0.92.0).
+ */
 function fixedPart(node: Element): Element | null {
+    let foot: Element | null = null;
     for (let n: Element | null = node; n !== null && n !== document.body; n = n.parentElement) {
         const style = getComputedStyle(n);
-        if (style.position === 'sticky' || style.position === 'fixed') return n;
+        if (n.hasAttribute('data-igr-footer')) foot = n;
+        if (style.position === 'sticky' || style.position === 'fixed') return foot ?? n;
         if (/auto|scroll/.test(style.overflowY) && n.scrollHeight > n.clientHeight + 1) return null;
     }
     return node;

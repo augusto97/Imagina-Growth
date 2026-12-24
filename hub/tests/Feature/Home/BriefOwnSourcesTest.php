@@ -137,7 +137,7 @@ it('cada recomendación trae su arreglo: dejar lista la campaña, prender algo o
         ->and($points['insight:'.$flow]->why)->toBe('Calculamos que hay unos $1.200.000 en juego.')
         ->and($points['insight:'.$link]->fix)->toMatchArray(['kind' => 'link', 'to' => 'web'])
         ->and($points['insight:'.$link]->action)->toBe('Ver las páginas');
-    // Quien no puede enviar campañas ve la campaña (la deja para aprobación), pero no lo que se prende.
+    // Quien no puede enviar campañas ve la campaña (se la deja a quien administra), pero no lo que se prende.
     expect($this->keys($this->brief($this->ws, null, WorkspaceRole::Viewer)->all()))->toContain('insight:'.$risk, 'insight:'.$link)->not->toContain('insight:'.$flow);
 });
 

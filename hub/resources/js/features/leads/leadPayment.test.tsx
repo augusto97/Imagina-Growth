@@ -7,6 +7,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { PaymentLink } from '@/features/payments/api';
+import { cans, row } from '@/features/sales-quotes/fixtures';
+import type { QuoteRow } from '@/features/sales-quotes/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import { loadAllTexts } from '@/lib/i18n';
@@ -49,8 +51,9 @@ function wrap(node: ReactNode) {
     );
 }
 
-async function sheet(data: LeadDetail) {
+async function sheet(data: LeadDetail, quotes: QuoteRow[] = []) {
     vi.spyOn(api, 'get').mockImplementation((url: string) => {
+        if (url.endsWith('/contacts/ct_1/sales-quotes')) return Promise.resolve({ live: quotes, data: quotes });
         if (url.includes('/notices')) return Promise.resolve({ data: [] });
         if (url.includes('/leads/ld_1')) return Promise.resolve(data);
         if (url.includes('/leads/settings')) return Promise.resolve({ pipelines: [] });
@@ -90,6 +93,7 @@ describe('cuánto va pagado', () => {
 describe('«Solo pagó una parte» al marcarlo ganado', () => {
     it('lleva a anotar el pago con el valor que ya se había escrito', async () => {
         const post = vi.spyOn(api, 'post').mockResolvedValue({ link: paidLink(), links: [] });
+        vi.spyOn(api, 'get').mockResolvedValue({ live: [], data: [] });
         const user = userEvent.setup();
         render(wrap(<Mover lead={lead({ value: null })} to="won" />));
         await user.click(screen.getByRole('button', { name: 'mover' }));
@@ -99,8 +103,8 @@ describe('«Solo pagó una parte» al marcarlo ganado', () => {
         const dialog = within(await screen.findByRole('dialog', { name: 'Anotar un pago' }));
         expect(screen.queryByRole('dialog', { name: 'Marcar como ganado' })).toBeNull();
         expect(dialog.getByText(/Queda en «Ganado» y en tus ventas cuenta lo que va pagando\. A la persona no se le manda nada\./)).toBeInTheDocument();
+        await user.click(await dialog.findByRole('button', { name: 'Anotar el pago' }));
         expect(dialog.queryByLabelText('Valor completo del negocio (opcional)')).toBeNull();
-        await user.click(dialog.getByRole('button', { name: 'Anotar el pago' }));
         expect(dialog.getByText('Escribe cuánto pagó.')).toBeInTheDocument();
         expect(post).not.toHaveBeenCalled();
         await user.type(dialog.getByLabelText('Cuánto pagó (COP)'), '150.000');
@@ -208,6 +212,67 @@ describe('en la ficha del lead', () => {
         await user.click(ask.getByRole('button', { name: 'Deshacer el pago' }));
         await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith('/api/w/ws_1/payments/links/pyl_1/undo', {}));
         await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toBe('El pago quedó deshecho'));
+    });
+});
+
+describe('si aceptó una cotización que todavía debe (0.92.0)', () => {
+    const owes = (over: Partial<QuoteRow> = {}) =>
+        row({
+            id: 'sqt_9', name: 'Cocina integral', state: 'accepted', total: '2000000.00', can: cans({ edit: false, send: false, pay: true, delete: false }),
+            money: { paid: '0.00', left: '2000000.00', kind: 'deposit', next: '600000.00', processing: false, paid_at: null, link: null, blocked: null }, ...over,
+        });
+    const record = async (quotes: QuoteRow[]) => {
+        const user = userEvent.setup();
+        const view = await sheet(lead(), quotes);
+        await user.click(view.getByRole('button', { name: 'Más acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Anotar un pago' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Anotar un pago' }));
+        await dialog.findByLabelText('Cuánto pagó (COP)');
+        return { user, dialog };
+    };
+
+    it('sale elegida con lo que toca, y el pago va por ella', async () => {
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ link: paidLink(), links: [] });
+        const { user, dialog } = await record([owes(), row({ id: 'sqt_8', name: 'Otra', state: 'viewed' })]);
+        const pick = dialog.getByRole('combobox', { name: '¿De qué es el pago?' });
+        expect(within(pick).getAllByRole('option').map((o) => o.textContent)).toEqual(['Cotización «Cocina integral»: faltan $2.000.000', 'Otra cosa']);
+        expect(pick).toHaveValue('sqt_9');
+        expect(dialog.getByLabelText('Cuánto pagó (COP)')).toHaveValue('600000');
+        expect(dialog.queryByLabelText('Valor completo del negocio (opcional)')).toBeNull();
+        await user.click(dialog.getByRole('button', { name: 'Anotar el pago' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/leads/ld_1/payments', { amount: '600000', method: 'cash', note: null, quote_id: 'sqt_9', client_id: expect.any(String) as string }));
+    });
+
+    it('si es de otra cosa se anota como siempre, y lo escrito no se pierde al cambiar', async () => {
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ link: paidLink(), links: [] });
+        const { user, dialog } = await record([owes()]);
+        await user.type(dialog.getByLabelText('Nota para tu equipo (opcional)'), 'Domicilio');
+        await user.selectOptions(dialog.getByRole('combobox', { name: '¿De qué es el pago?' }), 'Otra cosa');
+        expect(dialog.getByLabelText('Cuánto pagó (COP)')).toHaveValue('');
+        await user.type(dialog.getByLabelText('Cuánto pagó (COP)'), '50000');
+        // Lo que escribió la persona se queda aunque vuelva a cambiar de qué es.
+        await user.selectOptions(dialog.getByRole('combobox', { name: '¿De qué es el pago?' }), 'sqt_9');
+        expect(dialog.getByLabelText('Cuánto pagó (COP)')).toHaveValue('50000');
+        await user.selectOptions(dialog.getByRole('combobox', { name: '¿De qué es el pago?' }), 'Otra cosa');
+        await user.click(dialog.getByRole('button', { name: 'Anotar el pago' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/leads/ld_1/payments', { amount: '50000', method: 'cash', note: 'Domicilio', client_id: expect.any(String) as string }));
+    });
+
+    it('una que ya se pagó, que espera respuesta o con un pago en camino no se ofrece', async () => {
+        const money = owes().money as NonNullable<QuoteRow['money']>;
+        const { dialog } = await record([owes({ money: { ...money, left: '0.00' } }), owes({ id: 'sqt_7', money: { ...money, processing: true } }), row({ state: 'sent' })]);
+        expect(dialog.queryByRole('combobox')).toBeNull();
+        expect(dialog.getByLabelText('Cuánto pagó (COP)')).toHaveValue('');
+    });
+
+    it('sin red para saberlo, el pago se puede anotar igual', async () => {
+        const user = userEvent.setup();
+        const view = await sheet(lead());
+        vi.mocked(api.get).mockImplementation((url: string) => (url.endsWith('/sales-quotes') ? Promise.reject(new ApiError(0, 'network', 'x')) : Promise.resolve({ data: [] })));
+        await user.click(view.getByRole('button', { name: 'Más acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Anotar un pago' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Anotar un pago' }));
+        expect(await dialog.findByLabelText('Cuánto pagó (COP)')).toBeInTheDocument();
     });
 });
 

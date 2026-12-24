@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Strategies\Blocks;
 
+use App\Domain\Flows\Library\LibraryDiscount;
 use App\Domain\Onsite\Actions\ChangeWidgetStatus;
 use App\Domain\Onsite\Actions\CreateWidget;
 use App\Domain\Onsite\Models\OnsiteWidget;
@@ -111,6 +112,8 @@ final class WidgetBlock implements GivesDiscount, StrategyBlock
 
             return match (true) {
                 ! WidgetSchema::givesCoupon($widget) => null,
+                // La que trajo la agencia llega sin valor (0.94.0): se propone el de siempre y se elige al prenderla.
+                self::isBlank($widget) => StrategyDiscount::recommended((int) WidgetSchema::defaults('popup')['coupon_config']['amount'], max(1, (int) ($widget->coupon_config['expires_in_days'] ?? 7)), $widget->kind === 'popup'),
                 // Cada premio de la ruleta tiene el suyo.
                 $widget->kind === 'spin_wheel' => ['percent' => null, 'label' => __('strategies.discount.prizes'), 'expires_in_days' => 0, 'removable' => false, 'editable' => false, 'to' => $to],
                 default => StrategyDiscount::existing((array) $widget->coupon_config, $ctx, $to),
@@ -155,6 +158,10 @@ final class WidgetBlock implements GivesDiscount, StrategyBlock
     {
         $widget = $this->existing($ctx);
         if ($widget !== null) {
+            if (self::isBlank($widget)) {
+                $this->fillCoupon($widget = clone $widget, (int) ($options['discount'] ?? WidgetSchema::defaults('popup')['coupon_config']['amount']), $ctx);
+            }
+
             return Previews::widget($widget->kind, (array) $widget->content);
         }
 
@@ -176,8 +183,32 @@ final class WidgetBlock implements GivesDiscount, StrategyBlock
             $content['wa'] = ['number' => Requirements::waNumber($ctx, $options) ?? ''] + (array) ($content['wa'] ?? []);
             $widget->content = $content;
         }
+        if (self::isBlank($widget)) {
+            $this->fillCoupon($widget, (int) ($options['discount'] ?? WidgetSchema::defaults('popup')['coupon_config']['amount']), $ctx);
+        }
         if ($widget->isDirty()) {
             $widget->save();
+        }
+    }
+
+    /** ¿Da un porcentaje y nadie ha dicho cuánto? */
+    private static function isBlank(OnsiteWidget $widget): bool
+    {
+        return $widget->status === 'draft' && $widget->kind !== 'spin_wheel' && WidgetSchema::givesCoupon($widget)
+            && ($widget->coupon_config['kind'] ?? 'percent') === 'percent' && LibraryDiscount::isBlank((array) $widget->coupon_config);
+    }
+
+    /** El descuento que se eligió al prenderla, en el cupón y en los textos que lo prometen; con 0, la ventana que no regala nada. */
+    private function fillCoupon(OnsiteWidget $widget, int $percent, StrategyContext $ctx): void
+    {
+        $fill = function (mixed $v) use (&$fill, $percent): mixed {
+            return is_array($v) ? array_map($fill, $v) : (is_string($v) ? str_replace('[descuento]', $percent.' %', $v) : $v);
+        };
+        $plain = $percent > 0 ? [] : self::texts($ctx->canGiveCoupons() ? 'popup_plain' : 'popup_services', $ctx->hasChannel('whatsapp') || ! $ctx->hasChannel('email') ? 'body' : 'email_body');
+        $widget->coupon_config = ['enabled' => $percent > 0] + ($percent > 0 ? ['amount' => (string) $percent] : []) + (array) $widget->coupon_config;
+        $widget->content = $plain + $fill((array) $widget->content);
+        if ($widget->variants !== null) {
+            $widget->variants = array_map(fn (mixed $v): mixed => is_array($v) && is_array($v['content'] ?? null) ? ['content' => $plain + $fill($v['content'])] + $v : $v, (array) $widget->variants);
         }
     }
 

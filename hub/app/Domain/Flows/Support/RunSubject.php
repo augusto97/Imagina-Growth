@@ -33,7 +33,7 @@ final readonly class RunSubject
      * Lo mismo para lo que empieza «Cuando algo no pasa» (0.93.0): cada chat, cada lead y cada cobro tiene su recorrido. Los eventos de un
      * lead siguen siendo de la persona, como siempre: por eso van aparte y no en `IDS`.
      */
-    private const WATCHED = ['chat' => ['conversation_id'], 'lead' => ['lead_id'], 'payment_link' => ['payment_link_id'], 'quote' => ['quote_id']];
+    private const WATCHED = ['chat' => ['conversation_id'], 'lead' => ['lead_id'], 'payment_link' => ['payment_link_id']];
 
     /** Con estos avisos la cosa ya terminó: lo que venga después de ese tipo es de otra (volvió a agendar, volvió a comprar). */
     private const ENDED = ['appointment.completed', 'appointment.no_show', 'appointment.cancelled', 'order.completed', 'order.cancelled', 'order.refunded', 'case.resolved',

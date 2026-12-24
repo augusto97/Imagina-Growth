@@ -139,7 +139,9 @@ it('una cotización mandada por el chat, sin lead: el seguimiento sale solo, con
     expect(qfuTold($this))->toHaveCount(1);
     $vars = qfuTold($this)[0]->context['cotizacion'];
     expect($vars)->toBe(['servicio' => 'Pintar la casa', 'valor' => '1200000.00', 'moneda' => 'COP', 'numero' => (string) $quote->number,
-        'enlace' => $vars['enlace'], 'vence' => '1 de febrero'])
+        'enlace' => $vars['enlace'], 'vence' => '1 de febrero', 'rango' => $vars['rango']])
+        // Un mensaje escrito para el cotizador («está entre {{ cotizacion.rango }}») también sirve para esta: no queda en blanco (0.93.0).
+        ->and($vars['rango'])->toContain('1.200.000')
         ->and($vars['enlace'])->toContain('/cotizacion/'.strtoupper($quote->id));
 
     // Cambió el valor y le dieron más tiempo: el siguiente mensaje lleva lo de hoy.

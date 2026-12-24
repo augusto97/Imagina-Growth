@@ -19,32 +19,23 @@ function useLeftText(): (client: ClientEarnings) => { value: string; detail: str
     };
 }
 
-/** El valor abre «Lo que le cobras»; sin precio, un botón para ponerlo. */
-function Left({ client, onEdit, align }: { client: ClientEarnings; onEdit: () => void; align: 'right' | 'left' }): ReactNode {
+/** El valor, con el precio debajo; sin precio, un botón que abre la ficha para ponerlo. */
+function Left({ client, onPut }: { client: ClientEarnings; onPut: () => void }): ReactNode {
     const { t } = useTranslation();
     const text = useLeftText();
-    const name = t('agencyEarnings.priceOf', { name: client.name });
     if (client.state === 'none') {
         return (
-            <Button size="sm" variant="outline" onClick={onEdit} aria-label={t('agencyEarnings.putName', { name: client.name })}>
+            <Button size="sm" variant="outline" onClick={onPut} aria-label={t('agencyEarnings.putName', { name: client.name })}>
                 {t('agencyEarnings.put')}
             </Button>
         );
     }
     const { value, detail, tone } = text(client);
     return (
-        <button
-            type="button"
-            onClick={onEdit}
-            aria-description={name}
-            className={cn(
-                'igr:group igr:rounded-sm igr:tabular-nums igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:outline-none igr:pointer-coarse:min-h-10',
-                align === 'right' ? 'igr:text-right' : 'igr:text-left',
-            )}
-        >
-            <span className={cn('igr:block igr:font-medium igr:whitespace-nowrap igr:underline-offset-4 igr:group-hover:underline', tone)}>{value}</span>
-            {detail ? <span className="igr:block igr:text-caption igr:text-muted-foreground">{detail}</span> : null}
-        </button>
+        <>
+            <span className={cn('igr:block igr:font-medium igr:whitespace-nowrap igr:tabular-nums', tone)}>{value}</span>
+            {detail ? <span className="igr:block igr:text-caption igr:text-muted-foreground igr:tabular-nums">{detail}</span> : null}
+        </>
     );
 }
 
@@ -53,7 +44,7 @@ export function LeftCell({ id, money }: { id: string; money: ClientMoney }) {
     const client = money.of(id);
     return (
         <TD className="igr:text-right igr:text-muted-foreground">
-            {client ? <Left client={client} onEdit={() => money.edit(id)} align="right" /> : money.loading ? <Skeleton className="igr:ml-auto igr:h-4 igr:w-16" /> : '—'}
+            {client ? <Left client={client} onPut={() => money.put([id])} /> : money.loading ? <Skeleton className="igr:ml-auto igr:h-4 igr:w-16" /> : '—'}
         </TD>
     );
 }
@@ -66,7 +57,7 @@ export function LeftLine({ id, money }: { id: string; money: ClientMoney }) {
     return (
         <div className="igr:text-body">
             <p className="igr:text-caption igr:text-muted-foreground">{t('agencyEarnings.left')}</p>
-            <Left client={client} onEdit={() => money.edit(id)} align="left" />
+            <Left client={client} onPut={() => money.put([id])} />
         </div>
     );
 }

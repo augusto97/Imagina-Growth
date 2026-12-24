@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { FlaskConical } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +17,13 @@ import type { GraphNode } from '../types';
 
 /** Lo que quien prueba tiene que ver primero: qué le llegó y qué no salió. Lo que solo siguió de largo no lleva color. */
 const TONE: Record<string, 'success' | 'destructive' | 'secondary'> = { sent: 'success', failed: 'destructive', denied: 'destructive' };
+
+/** Una condición por lo que dice el cliente (0.93.0): la frase en la que se apoyó o por qué siguió por «No». */
+const SAYS = ['no', 'nothing', 'no_ai', 'late'];
+function saysText(t: TFunction, { quote, says }: Record<string, unknown>): string | null {
+    if (typeof quote === 'string') return t('says.run.said', { quote });
+    return typeof says === 'string' && SAYS.includes(says) ? t(`says.run.${says}`) : null;
+}
 
 /** Modo prueba (modulos.md M09): recorre el borrador sin esperas, los mensajes van a quien prueba y cada paso dice qué pasó (0.84.0, M17). */
 export function TestDialog({ flowId, open, onOpenChange, nodes }: { flowId: string; open: boolean; onOpenChange: (open: boolean) => void; nodes: GraphNode[] }) {
@@ -76,6 +84,7 @@ export function TestDialog({ flowId, open, onOpenChange, nodes }: { flowId: stri
                                                     {typeof s.details.error === 'string' && s.details.error !== '' ? s.details.error : `${reasonText(t, s.details.reason)}.`}
                                                 </p>
                                             ) : null}
+                                            {saysText(t, s.details) !== null ? <p className="igr:text-support igr:text-pretty igr:break-words igr:text-muted-foreground">{saysText(t, s.details)}</p> : null}
                                         </div>
                                         <Badge variant={TONE[s.outcome] ?? 'secondary'} className="igr:shrink-0">
                                             {t(`flows.test.outcomes.${s.outcome}`, { defaultValue: t('flows.test.outcomes.continue') })}

@@ -845,10 +845,12 @@
                 "quotesEmpty": "Todavía no enviaste cotizaciones en este periodo",
                 "quote": {
                     "sent": "Enviadas",
+                    "made": "Hechas aquí",
                     "from_calculator": "Del cotizador",
                     "accepted": "Aceptadas",
                     "acceptance_rate": "Aceptación"
                 },
+                "makeQuote": "Hacer una cotización",
                 "setupQuotes": "Configurar el cotizador",
                 "sources": "Contactos por fuente",
                 "sourcesTop_one": "{{source}} trajo más contactos ({{count}})",

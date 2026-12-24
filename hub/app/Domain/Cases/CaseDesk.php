@@ -123,7 +123,8 @@ final class CaseDesk
                 ]);
                 // Llegó solo (por la página, por el agente o desde otro sistema) y nadie del equipo lo ha visto.
                 $case->forceFill(['news_at' => $actor !== 'team' ? now() : null])->save();
-                $event = $this->log($case, 'opened', $actor, $userId, visible: true, data: ['via' => $via, 'days' => $rule['days']], tell: $input->tell);
+                $event = $this->log($case, 'opened', $actor, $userId, visible: true, data: ['via' => $via, 'days' => $rule['days']] + array_filter(['said' => $input->said, 'confirmed' => $input->confirmed]), tell: $input->tell,
+                    later: $input->said);
                 CaseFiles::keep($case, $event, $files, $actor === 'app' ? 'team' : $actor, $userId, visible: true);
                 CaseEvents::opened($ws, $case);
 
@@ -300,8 +301,9 @@ final class CaseDesk
 
         return $this->locked($case, function (SupportCase $c, array $taken) use ($ws, $actor, $text, $clientId): void {
             $this->mustBeOpen($c);
-            // Desde lo primero que nadie ha visto: así se sabe qué es nuevo, y el equipo recibe un aviso y no uno por foto.
-            $c->forceFill(['news_at' => $c->news_at ?? now()])->save();
+            // Desde lo primero que nadie ha visto: así se sabe qué es nuevo, y el equipo recibe un aviso y no uno por foto. Con cada cosa el caso
+            // cambia (0.94.0): quien lo lee por la API pide lo que cambió desde una hora.
+            $c->forceFill(['news_at' => $c->news_at ?? now(), 'updated_at' => now()])->save();
             $event = $this->log($c, 'added', $actor, null, visible: true, body: $text, data: self::count($taken), clientId: $clientId);
             CaseFiles::keep($c, $event, $taken, $actor, null, visible: true);
             CaseEvents::updated($ws, $c, $event);
@@ -596,15 +598,16 @@ final class CaseDesk
     }
 
     /**
-     * Un paso de la historia. Con `$tell` le llega al cliente cuando ya quedó guardado; si el proceso se cae ahí, el reloj lo manda.
+     * Un paso de la historia. Con `$tell` le llega al cliente cuando ya quedó guardado; si el proceso se cae ahí, el reloj lo manda. Con `$later`
+     * (0.93.0) se lo dice quien lo hizo en su propia respuesta (`Chat\OpenedCase`): el reloj solo lo manda si esa respuesta no salió.
      *
      * @param  array<string, mixed>|null  $data  sin datos personales
      */
-    private function log(SupportCase $c, string $kind, string $actor, ?string $userId = null, bool $visible = false, ?string $body = null, ?array $data = null, ?string $clientId = null, bool $tell = false): SupportCaseEvent
+    private function log(SupportCase $c, string $kind, string $actor, ?string $userId = null, bool $visible = false, ?string $body = null, ?array $data = null, ?string $clientId = null, bool $tell = false, bool $later = false): SupportCaseEvent
     {
         $event = SupportCaseEvent::query()->create(['workspace_id' => $c->workspace_id, 'case_id' => $c->id, 'kind' => $kind, 'actor' => $actor, 'user_id' => $userId, 'visible' => $visible,
             'body' => $body, 'data' => $data !== null && $data !== [] ? $data : null, 'sent_by' => $tell ? SupportCaseEvent::PENDING : null, 'client_id' => self::key($clientId)]);
-        if ($tell) {
+        if ($tell && ! $later) {
             $ws = $this->current->get();
             DB::afterCommit(fn () => rescue(fn () => $this->messenger->send($ws, $c, $event, $actor === 'team' ? $userId : null)));
         }

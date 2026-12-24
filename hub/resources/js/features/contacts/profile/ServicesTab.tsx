@@ -37,7 +37,8 @@ export function AppointmentDue({ appointment: a }: { appointment: ContactAppoint
 
 /**
  * Pestaña «Citas y cotizaciones» del perfil (negocios de servicios): sus procesos (leads) con la etapa en palabras, sus
- * citas (las próximas primero) y sus cotizaciones. Cada proceso abre su ficha en Leads.
+ * citas (las próximas primero) y, si lo usó, lo que calculó en el cotizador de la página. Cada proceso abre su ficha en Leads. Sus
+ * cotizaciones (0.92.0) están en su tarjeta: al lado y, en el celular, arriba de esto (`ProfilePage`).
  */
 export function ServicesTab({ data, error, onRetry }: { data: ContactServices | undefined; error: unknown; onRetry: () => void }) {
     const { t } = useTranslation();
@@ -108,23 +109,25 @@ export function ServicesTab({ data, error, onRetry }: { data: ContactServices | 
                 </ul>
             </Section>
 
-            <Section icon={<IconTile icon={Calculator} tone="emerald" size="sm" />} title={t('contacts.services.quotes')} empty={data.quotes.length === 0 ? t('contacts.services.noQuotes') : null}>
-                <ul className="igr:divide-y">
-                    {data.quotes.map((q) => (
-                        <li key={q.id} className="igr:flex igr:items-center igr:gap-3 igr:px-5 igr:py-3">
-                            <div className="igr:min-w-0 igr:flex-1">
-                                <p className="igr:truncate igr:font-medium">{q.calculator ?? t('contacts.services.quote')}</p>
-                                <p className="igr:text-support igr:text-muted-foreground">{formatDate(q.created_at, workspace.locale, workspace.timezone)}</p>
-                            </div>
-                            <span className="igr:shrink-0 igr:font-semibold igr:tabular-nums">
-                                {q.estimate_min && q.estimate_max && q.estimate_min !== q.estimate_max
-                                    ? `${formatMoney(q.estimate_min, q.currency, workspace.locale)} – ${formatMoney(q.estimate_max, q.currency, workspace.locale)}`
-                                    : formatMoney(q.estimate_max ?? q.estimate_min, q.currency, workspace.locale)}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            </Section>
+            {data.quotes.length > 0 ? (
+                <Section icon={<IconTile icon={Calculator} tone="emerald" size="sm" />} title={t('contacts.services.quotes')} empty={null}>
+                    <ul className="igr:divide-y">
+                        {data.quotes.map((q) => (
+                            <li key={q.id} className="igr:flex igr:items-center igr:gap-3 igr:px-5 igr:py-3">
+                                <div className="igr:min-w-0 igr:flex-1">
+                                    <p className="igr:truncate igr:font-medium">{q.calculator ?? t('contacts.services.quote')}</p>
+                                    <p className="igr:text-support igr:text-muted-foreground">{formatDate(q.created_at, workspace.locale, workspace.timezone)}</p>
+                                </div>
+                                <span className="igr:shrink-0 igr:font-semibold igr:tabular-nums">
+                                    {q.estimate_min && q.estimate_max && q.estimate_min !== q.estimate_max
+                                        ? `${formatMoney(q.estimate_min, q.currency, workspace.locale)} – ${formatMoney(q.estimate_max, q.currency, workspace.locale)}`
+                                        : formatMoney(q.estimate_max ?? q.estimate_min, q.currency, workspace.locale)}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </Section>
+            ) : null}
         </div>
     );
 }

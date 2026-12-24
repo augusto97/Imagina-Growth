@@ -64,6 +64,13 @@ return [
             'why_asked' => '«:question» Se la hicieron :asks veces.',
             'action' => 'Contestar aquí',
         ],
+        // Muchos escriben por lo mismo (0.93.0): el título y desde cuándo los dice el problema (`ChatIncident::title`).
+        'incident' => [
+            'why' => 'Respóndeles a todos o dile al agente qué contestar mientras se arregla.',
+            // Con el agente apagado o sin IA no hay a quién decirle.
+            'whyTeam' => 'Respóndeles a todos desde la bandeja.',
+            'action' => 'Ver los chats',
+        ],
         // Lo que más frena al agente (0.89.0, §6): «no sabe tus tiempos de entrega» o, sin nombre, «no sabe responder «¿…?»».
         'agent_friction' => [
             'title' => '{1} En 1 chat la IA se quedó sin respuesta: no sabe :about|[2,*] En :count chats la IA se quedó sin respuesta: no sabe :about',
@@ -147,11 +154,12 @@ return [
     'fix' => [
         'approve' => 'Aprobar',
         'edit' => 'Cambiar',
-        'request' => 'Dejarla para aprobación',
+        // No es la aprobación de una campaña (0.94.0): se la deja a alguien que sí puede hacerlo.
+        'request' => 'Dejársela a quien administra',
         'see' => 'Ver qué pasó',
         'requested' => [
-            'notice' => ':name te dejó algo para aprobar: :title',
-            'done' => 'Listo: le avisamos a quien administra el negocio para que lo apruebe.',
+            'notice' => ':name te dejó algo para revisar: :title',
+            'done' => 'Listo: le avisamos a quien administra el negocio para que lo revise.',
         ],
         'errors' => [
             'elsewhere' => 'Esto se arregla en su propia pantalla: ábrela con el botón del punto.',
@@ -213,6 +221,8 @@ return [
         ],
         'closing' => 'Gracias por acompañarnos. Si necesitas algo, responde a este correo y te ayudamos.',
         'open' => 'Abrir la campaña',
+        // En este negocio toda campaña necesita aprobación, y quien la ve no es quien aprueba (0.94.0).
+        'ask' => 'Prepararla y pedir la aprobación',
         'group' => 'Ver el grupo',
         'channel' => [
             'label' => 'Por dónde',

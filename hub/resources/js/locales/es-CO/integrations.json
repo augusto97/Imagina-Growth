@@ -71,6 +71,8 @@
             "appointments_write": "Agendar, mover y cancelar citas",
             "payments_read": "Ver los enlaces de pago",
             "payments_write": "Crear enlaces de pago",
+            "cases_read": "Leer los casos y lo que se les respondió (sin las notas de tu equipo)",
+            "cases_write": "Abrir casos",
             "webhooks_manage": "Suscribir y borrar webhooks (Zapier, Make, n8n)",
             "analytics_read": "Consultar métricas e indicadores",
             "agent_read": "Ver lo que sabe el agente con IA (ficha, instrucciones, preguntas frecuentes y reglas)",

@@ -28,6 +28,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantSignals;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Messaging\Sending\HoldMessage;
+use App\Domain\Messaging\Sending\OpenChatMessage;
 use App\Domain\Messaging\Sending\StopQueuedMessage;
 use App\Domain\Messaging\Sending\WebhookProcessor;
 use App\Domain\Messaging\Support\AdFreeWindow;
@@ -78,7 +79,8 @@ use Throwable;
  *    llega durante la llamada y ya dejó el mensaje entregado o fallido, la
  *    respuesta del envío no lo pisa.
  *    Ya tomado, su cupo pasa al día en que sale (0.84.0, `waitsForQuota`): si se preparó otro día y hoy la persona ya
- *    recibió otra promoción, espera al siguiente día con cupo.
+ *    recibió otra promoción, espera al siguiente día con cupo. Lo último antes de salir (0.94.0, `OpenChatMessage`): con el
+ *    chat abierto, el paso que lo tiene prendido sale como mensaje del chat; si se cerró, como plantilla.
  * 5. Si la falla es de la cuenta y no de la persona (0.77.0, `ChannelFault`), se anota en `ChannelHealth` y el mensaje no se
  *    pierde: espera a que la cuenta vuelva (`HoldMessage`). Con la cuenta con problemas sale uno de prueba cada pocos minutos.
  * 6. Si se envió y el proveedor no contestó (0.78.0, `LostAnswer`), marketing no se repite y lo demás se repite una vez.
@@ -153,7 +155,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         });
     }
 
-    public function handle(SendPolicy $policy, DriverRegistry $drivers, MessageEvents $events, StopQueuedMessage $stop, ChannelHealth $health, HoldMessage $hold): void
+    public function handle(SendPolicy $policy, DriverRegistry $drivers, MessageEvents $events, StopQueuedMessage $stop, ChannelHealth $health, HoldMessage $hold, OpenChatMessage $openChat): void
     {
         $message = Message::query()->find($this->messageId);
         if ($message === null || $message->status !== 'queued') {
@@ -197,8 +199,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
-        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01).
-        $window = $policy->windowAllows($request);
+        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01, ni recordar un pago: 0.93.0).
+        $window = $policy->windowAllows(($payload['reminder'] ?? false) === true ? $request->as(MessageKind::Marketing) : $request);
         if (! $window->allowed()) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $window->until, 'policy_reason' => $window->reason])->save();
             if (! $request->isTest) {
@@ -284,6 +286,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
 
             return;
         }
+        $openChat->decide($message, $account, $contact);
+        $payload = $message->payload ?? [];
         $body = ['html' => $payload['html'] ?? null, 'text' => $payload['text'] ?? null, 'wa' => (array) ($payload['wa']['components'] ?? [])];
         $body = $secret === null ? $body : SecretText::reveal($body, $secret);
         try {
@@ -384,6 +388,11 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         } elseif ($hold->pausedTemplate($workspace, $message, $account, $result->errorCode, $result->error)) {
             return;
+        } elseif ($openChat->backToTemplate($message, $account)) {
+            // Como mensaje del chat Meta no lo quiso (0.94.0): sale como plantilla.
+            $this->release(1);
+
+            return;
         }
         $this->fail($message, $policy, $request, $events, (string) $result->error, $result->errorCode);
     }
@@ -438,7 +447,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 return PolicyDecision::EXPIRED;
             }
         }
-        $blocked = $policy->recheck($request);
+        $blocked = $policy->recheck($request) ?? ((($message->payload ?? [])['reminder'] ?? false) === true ? $policy->recheckReminder($request) : null);
         if ($blocked !== null) {
             return $blocked;
         }

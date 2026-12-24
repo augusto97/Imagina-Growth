@@ -17,7 +17,7 @@ export function useMessageScope(): MessageScope {
 }
 
 /** Los datos que solo existen en automatizaciones: salen de como empezó cada una. */
-export const AUTOMATION_DATA = ['carrito', 'pedido', 'producto', 'envio', 'cita', 'paquete', 'lead', 'cotizacion', 'cobro', 'caso', 'evento'];
+export const AUTOMATION_DATA = ['carrito', 'pedido', 'producto', 'envio', 'cita', 'paquete', 'lead', 'cotizacion', 'cobro', 'suscripcion', 'caso', 'evento'];
 
 /** ¿Ese texto o bloque muestra datos que solo hay en automatizaciones? */
 export function usesAutomationData(content: string): boolean {
@@ -26,7 +26,7 @@ export function usesAutomationData(content: string): boolean {
 
 /** «un carrito», «un pedido y un cupón». Un pedido que espera el pago ya es un pedido: no se repite. */
 export function dataWords(t: TFunction, data: string[]): string {
-    const words = data.filter((d) => d !== 'pedido' || !data.includes('pago')).map((d) => t(`templates.data.${d}`, { defaultValue: d }));
+    const words = data.filter((d) => (d !== 'pedido' || !data.includes('pago')) && (d !== 'cobro' || !data.includes('cobro_pendiente'))).map((d) => t(`templates.data.${d}`, { defaultValue: d }));
     const last = words.pop() ?? '';
     return words.length === 0 ? last : t('templates.data.list', { list: words.join(', '), last });
 }

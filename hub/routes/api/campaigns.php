@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Campaigns\Http\CampaignController;
+use App\Domain\Campaigns\Http\CampaignCouponNeedController;
+use App\Domain\Campaigns\Http\CampaignPaceController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -28,3 +30,13 @@ Route::post('campaigns/{campaign}/pause', [CampaignController::class, 'pause']);
 Route::post('campaigns/{campaign}/resume', [CampaignController::class, 'resume']);
 Route::post('campaigns/{campaign}/cancel', [CampaignController::class, 'cancel']);
 Route::get('campaigns/{campaign}/report', [CampaignController::class, 'report']);
+// Al ritmo del equipo (0.93.0): el que se propone, cuándo terminaría con otro, cambiar el de una que ya sale y «Seguir ya».
+Route::get('campaigns/{campaign}/pace', [CampaignPaceController::class, 'show']);
+Route::patch('campaigns/{campaign}/pace', [CampaignPaceController::class, 'update']);
+Route::post('campaigns/{campaign}/pace/preview', [CampaignPaceController::class, 'preview']);
+Route::post('campaigns/{campaign}/pace/chats', [CampaignPaceController::class, 'chats']);
+// El cupón solo para quien lo necesita (0.94.0): prenderlo con su regla, ver otra, apagarlo y decidir qué reciben los que esperan a Meta.
+Route::put('campaigns/{campaign}/coupon-need', [CampaignCouponNeedController::class, 'update']);
+Route::delete('campaigns/{campaign}/coupon-need', [CampaignCouponNeedController::class, 'destroy']);
+Route::post('campaigns/{campaign}/coupon-need/preview', [CampaignCouponNeedController::class, 'preview']);
+Route::post('campaigns/{campaign}/coupon-need/waiting', [CampaignCouponNeedController::class, 'waiting']);

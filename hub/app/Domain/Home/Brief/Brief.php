@@ -11,7 +11,7 @@ final readonly class Brief
      * @param  list<BriefPoint>  $top  hasta tres, de grupos distintos
      * @param  list<BriefPoint>  $more  «Ver los otros»
      * @param  list<BriefPoint>  $noticeOnly  en el Inicio ya se ven en otra parte
-     * @param  array<string, string>  $requested  los que alguien dejó para aprobación: clave del punto => quién (`users.id`)
+     * @param  array<string, string>  $requested  los que alguien le dejó a quien administra: clave del punto => quién (`users.id`)
      */
     public function __construct(public array $top, public array $more = [], public array $noticeOnly = [], public array $requested = []) {}
 

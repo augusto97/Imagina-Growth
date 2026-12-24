@@ -8,6 +8,7 @@ import { Callout } from '@/components/ui/callout';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ApprovalNotice } from '@/features/approvals/ApprovalNotice';
 import { useStepFocus } from '@/hooks/useStepFocus';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -18,7 +19,7 @@ import { useCampaign, useCampaignActions, useCampaignOptions } from './api';
 import { AudienceStep } from './AudienceStep';
 import { ContentStep } from './ContentStep';
 import { StatusBadge } from './labels';
-import { variantFromParam, variantsOf, wizardParams } from './message';
+import { messageKeyFrom, wizardParams } from './message';
 import { MessageStep } from './MessageStep';
 import { MissingState } from './MissingState';
 import { ReviewStep } from './ReviewStep';
@@ -26,7 +27,7 @@ import { ScheduleStep } from './ScheduleStep';
 import type { StepGuard } from './stepGuard';
 import { stepFromParam, type WizardStep } from './wizard';
 import { WizardSteps } from './WizardSteps';
-import type { CampaignDetail, CampaignOptions, VariantKey } from './types';
+import type { CampaignDetail, CampaignOptions, MessageKey } from './types';
 
 /*
  * El asistente de campañas: cinco pasos (0.62.0) — a quién → con qué empiezas (el canal y la galería) → tu mensaje (el
@@ -98,7 +99,7 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
     const canManage = useCan('manageMarketing');
     const [params, setParams] = useSearchParams();
     const step = stepFromParam(params.get('paso'));
-    const variant = variantFromParam(params.get('variante'), variantsOf(campaign));
+    const variant = messageKeyFrom(params.get('variante'), campaign);
     const actions = useCampaignActions(workspace.id, campaign.id);
 
     // Al pasar de paso, el foco va al título del que se abre (0.84.0): «Continuar» desaparecía y el lector de pantalla no decía nada.
@@ -107,13 +108,13 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
     const [moving, setMoving] = useState<WizardStep | null>(null);
 
     /** Cambia de paso sin mirar si falta guardar algo (ya se guardó). */
-    const go = (s: WizardStep, v?: VariantKey | null) => {
+    const go = (s: WizardStep, v?: MessageKey | null) => {
         if (s !== step) dropUnsaved();
         setParams(wizardParams(s, v), { replace: true });
     };
 
     /** Guarda lo que tenga el paso abierto y cambia; si no se pudo guardar, se queda (el paso dice por qué). */
-    const leave = async (s: WizardStep, v?: VariantKey | null) => {
+    const leave = async (s: WizardStep, v?: MessageKey | null) => {
         if (moving !== null || (s === step && v === undefined)) return;
         setMoving(s);
         const saved = guard.current?.dirty ? await guard.current.save() : true;
@@ -136,13 +137,14 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
         );
     }
 
-    const shared = { campaign, options, canManage, moving, onLeave: (s: WizardStep, v?: VariantKey | null) => void leave(s, v) };
+    const shared = { campaign, options, canManage, moving, onLeave: (s: WizardStep, v?: MessageKey | null) => void leave(s, v) };
 
     return (
         <>
             <PageHeader title={campaign.name} description={t('campaigns.wizard.subtitle')} meta={<StatusBadge status={campaign.status} />} breadcrumb={false} />
             <WizardSteps campaign={campaign} step={step} moving={moving} onGo={shared.onLeave} />
             <MetaWaitNotice campaign={campaign} canManage={canManage} saving={actions.update.isPending} onStopWaiting={() => actions.update.mutate({})} onFix={() => shared.onLeave('message')} />
+            <ApprovalNotice campaign={campaign} canManage={canManage} step={step} className="igr:mb-4" />
             <div ref={stepBox}>
                 {step === 'audience' && <AudienceStep {...shared} guard={guard} />}
                 {step === 'content' && <ContentStep key={variant} {...shared} guard={guard} variant={variant} onGo={go} />}

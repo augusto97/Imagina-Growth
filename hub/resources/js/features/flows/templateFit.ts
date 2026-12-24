@@ -17,6 +17,7 @@ export function triggerData(trigger: Trigger | null | undefined, options: Pick<F
         case 'segment':
         case 'threshold':
         case 'manual':
+        case 'says':
             return [];
         default:
             return null;

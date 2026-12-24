@@ -1,0 +1,98 @@
+{
+    "quoteList": {
+        "new": "Nueva cotización",
+        "noName": "Sin nombre",
+        "number": "n.º {{number}}",
+        "more": "Ver más",
+        "count_one": "{{count}} cotización",
+        "count_other": "{{count}} cotizaciones",
+        "figures": {
+            "label": "Resumen de las cotizaciones",
+            "waiting": "Esperan respuesta",
+            "expiring": "Se vencen hoy o mañana",
+            "month": "Aceptadas en {{month}}"
+        },
+        "search": "Buscar por persona, por nombre, por número o por valor",
+        "searchShort": "Persona, número o valor",
+        "stateLabel": "Estado de la cotización",
+        "states": {
+            "waiting": "Esperan respuesta",
+            "expiring": "Por vencer",
+            "sent": "Sin abrir",
+            "viewed": "Abiertas",
+            "draft": "Borradores",
+            "accepted": "Aceptadas",
+            "declined": "No aceptadas",
+            "expired": "Vencidas",
+            "cancelled": "Retiradas",
+            "all": "Todas"
+        },
+        "period": "Periodo",
+        "periods": {
+            "month": "Este mes",
+            "90": "Últimos 90 días",
+            "365": "Último año",
+            "all": "Cualquier fecha"
+        },
+        "owner": "Quién la lleva",
+        "everyone": "Todo el equipo",
+        "until": {
+            "day": "Vale hasta el {{day}}",
+            "today": "Se vence hoy",
+            "tomorrow": "Se vence mañana"
+        },
+        "empty": {
+            "waiting": "Ninguna espera respuesta",
+            "expiring": "Ninguna se vence hoy ni mañana",
+            "sent": "Ya abrieron todas las que mandaste",
+            "viewed": "Ninguna abierta espera respuesta",
+            "draft": "No tienes borradores",
+            "accepted": "Ninguna aceptada en este periodo",
+            "declined": "Nadie dijo que no en este periodo",
+            "expired": "Ninguna se venció en este periodo",
+            "cancelled": "No retiraste ninguna en este periodo",
+            "all": "No hay cotizaciones en este periodo"
+        },
+        "noResults": "Ninguna coincide con lo que buscas",
+        "never": {
+            "title": "Todavía no has mandado una cotización",
+            "help": "Ármala con tus productos o servicios, mándala por el chat y mira aquí quién la abrió, quién dijo que sí y qué falta por cobrar."
+        },
+        "templates": {
+            "open": "Plantillas",
+            "title": "Plantillas",
+            "help": "Lo que cotizas seguido, listo para usar. Si un precio cambió desde que la guardaste, te avisamos.",
+            "none": "Todavía no tienes plantillas",
+            "noneHelp": "Haz una cotización y, en «Más opciones», guárdala como plantilla.",
+            "lines_one": "{{count}} renglón",
+            "lines_other": "{{count}} renglones",
+            "use": "Usar",
+            "more": "Más opciones de «{{name}}»",
+            "edit": "Cambiarla",
+            "delete": "Borrarla"
+        },
+        "settings": {
+            "open": "Ajustes de las cotizaciones",
+            "title": "Cotizaciones",
+            "help": "Con esto empieza cada una. Quien la hace puede cambiarlo en esa cotización.",
+            "terms": "Condiciones de siempre",
+            "termsHelp": "Salen escritas en cada cotización nueva. Si las dejas en blanco, se recuerdan las de la última.",
+            "number": "La siguiente es la",
+            "numberHelp": "Úsalo para seguir la numeración que ya llevas.",
+            "numberUsed": "La última fue la {{number}}: escribe un número mayor.",
+            "byHand": "Cómo te pueden pagar por fuera",
+            "byHandHelp": "Sale en la página de la cotización cuando no se puede pagar en línea.",
+            "byHandOnline": "Como cobras en línea con {{provider}}, tu cliente ve el botón para pagar. Esto sale cuando no se puede: por ejemplo, si la cotización está en otra moneda.",
+            "byHandPlaceholder": "Ej.: Nequi 300 123 4567 a nombre de Taller Andino",
+            "verify": "Pedir un código para aceptar",
+            "verifyHelp": "Le llega a su WhatsApp o a su correo; sin ninguno de los dos, no la puede aceptar en la página. Si lleva más de 24 horas sin escribirte por WhatsApp, Meta cobra ese mensaje.",
+            "win": "Marcar el lead como ganado cuando acepte",
+            "winHelp": "Si no, le avisamos a quien la hizo y lo marca con un toque. Cuando paga, siempre pasa solo.",
+            "whatsapp": "Mensaje de WhatsApp",
+            "save": "Guardar",
+            "saved": "Ajustes guardados",
+            "readOnly": "Los cambia quien administra el embudo.",
+            "numberWrong": "Escribe un número mayor que cero."
+        }
+    }
+}

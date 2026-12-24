@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { eventLabel } from '@/features/flows/eventLabel';
+import { phraseText } from '@/features/says/phrase';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { AiBadge } from './AiBadge';
@@ -229,6 +231,9 @@ export function triggerLabel(trigger: Record<string, unknown>, segmentName?: str
             return ['copilot.trigger.segment', { segment: segmentName ?? str(trigger.segment_id) ?? str(trigger.system_key), on: str(trigger.on) ?? 'entered' }];
         case 'date':
             return ['copilot.trigger.date', { attribute: str(trigger.attribute) }];
+        // «Si el cliente dice…» (0.93.0).
+        case 'says':
+            return phraseText('copilot.trigger.says', str(trigger.phrase) ?? '');
         default:
             return ['copilot.trigger.other', { type: str(trigger.type) }];
     }
@@ -238,7 +243,13 @@ export function FlowProposalView({ draft }: { draft: FlowDraft }) {
     const { t } = useTranslation();
     const p = draft.proposal;
     const [key, params] = triggerLabel(p.trigger, p.trigger_segment);
-    const triggerText = t(key, { ...params, on: params.on !== undefined ? t(`copilot.trigger.on.${params.on}`) : undefined });
+    // Lo que pasa y las fechas, con el mismo nombre que tienen en la automatización: nunca su clave («order.paid»).
+    const names = {
+        event: params.event !== undefined ? eventLabel(t, params.event) : undefined,
+        attribute: params.attribute !== undefined ? t(`flows.dateAttributes.${params.attribute}`, { defaultValue: params.attribute }) : undefined,
+        on: params.on !== undefined ? t(`copilot.trigger.on.${params.on}`) : undefined,
+    };
+    const triggerText = p.trigger_text ?? t(key, { ...params, ...names });
 
     return (
         <div className="igr:space-y-3">
@@ -251,7 +262,7 @@ export function FlowProposalView({ draft }: { draft: FlowDraft }) {
             </div>
             <Section icon={CalendarClock} title={t('copilot.review.trigger')}>
                 <p className="igr:text-support">{triggerText}</p>
-                {p.goal ? <p className="igr:text-caption igr:text-muted-foreground">{t('copilot.review.goal', { event: p.goal.event })}</p> : null}
+                {p.goal ? <p className="igr:text-caption igr:text-muted-foreground">{t('copilot.review.goal', { event: eventLabel(t, p.goal.event) })}</p> : null}
             </Section>
             <Section icon={Users} title={t('copilot.review.steps')}>
                 <ol className="igr:list-decimal igr:space-y-0.5 igr:pl-5 igr:text-support">

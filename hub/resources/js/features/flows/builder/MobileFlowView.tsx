@@ -9,6 +9,7 @@ import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CarryNotice } from '@/features/agency-rollout/Carry';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -22,6 +23,7 @@ import { useActivateFlow } from '../EntryDialog';
 import { failingTexts } from '../filterText';
 import { QUICK_HOLDOUT_PCT } from '../FlowsPage';
 import { calmText, HealthBadge, HealthStrip } from '../Health';
+import { quietResults } from '../runWords';
 import { SuggestionStrips } from '../Suggestion';
 import type { FlowAnalytics, FlowDetail, FlowOptions, Goal, Graph, GraphNode, Trigger } from '../types';
 import { WaitingForMetaBadge } from '../WaitingForMeta';
@@ -111,6 +113,9 @@ export function MobileFlowView({ flow, options }: { flow: FlowDetail; options: F
             </div>
             <HealthStrip flow={flow} card />
             <SuggestionStrips flow={flow} card />
+            {flow.status === 'archived' ? null : (
+                <CarryNotice kind="flow" id={flow.id} saved={[flow.name, flow.description, flow.trigger, flow.goal, flow.reentry_policy, flow.holdout_pct, flow.graph]} />
+            )}
             <MobileStatus flow={flow} options={options} />
             {flow.current_version !== null ? <MobileResults flow={flow} /> : null}
             <section className="igr:space-y-3">
@@ -257,24 +262,30 @@ function ResultFigures({ data, flow }: { data: FlowAnalytics; flow: FlowDetail }
     const s = data.summary;
     const control = data.holdout.entered;
     const chatSales = s.chat_sales && s.chat_sales.orders > 0 ? s.chat_sales : null;
+    const quiet = quietResults(flow, s);
     const n = (value: number) => formatNumber(value, workspace.locale);
     return (
         <div className="igr:space-y-3">
             <FigureStrip label={t('flows.mobile.resultsTitle')}>
                 <FigureItem label={t('flows.analytics.entered')} value={<span data-testid="mobile-entered">{n(s.entered)}</span>} hint={control > 0 ? t('flows.analytics.inControl', { count: control }) : undefined} />
-                <FigureItem
-                    label={t('flows.analytics.converted')}
-                    value={<span data-testid="mobile-converted">{n(s.converted)}</span>}
-                    hint={s.conversion_rate === null ? undefined : `${t('flows.analytics.rate')}: ${formatPercent(s.conversion_rate, workspace.locale, 1)}`}
-                />
-                <FigureItem label={t('flows.analytics.attributedRevenue')} value={<span data-testid="mobile-revenue">{formatMoney(s.attributed_revenue, workspace.currency, workspace.locale)}</span>} />
-                <FigureItem
-                    label={t('flows.money.tile')}
-                    value={<span data-testid="mobile-replied">{n(s.replied ?? 0)}</span>}
-                    hint={chatSales ? `${t('flows.money.chatSales', { count: chatSales.orders, n: n(chatSales.orders) })} · ${formatMoney(chatSales.revenue, workspace.currency, workspace.locale)}` : undefined}
-                />
+                {s.not_needed || quiet ? <FigureItem label={t('flowsWaiting.count.label')} value={n(s.not_needed ?? 0)} /> : null}
+                {quiet ? null : (
+                    <>
+                        <FigureItem
+                            label={t('flows.analytics.converted')}
+                            value={<span data-testid="mobile-converted">{n(s.converted)}</span>}
+                            hint={s.conversion_rate === null ? undefined : `${t('flows.analytics.rate')}: ${formatPercent(s.conversion_rate, workspace.locale, 1)}`}
+                        />
+                        <FigureItem label={t('flows.analytics.attributedRevenue')} value={<span data-testid="mobile-revenue">{formatMoney(s.attributed_revenue, workspace.currency, workspace.locale)}</span>} />
+                        <FigureItem
+                            label={t('flows.money.tile')}
+                            value={<span data-testid="mobile-replied">{n(s.replied ?? 0)}</span>}
+                            hint={chatSales ? `${t('flows.money.chatSales', { count: chatSales.orders, n: n(chatSales.orders) })} · ${formatMoney(chatSales.revenue, workspace.currency, workspace.locale)}` : undefined}
+                        />
+                    </>
+                )}
             </FigureStrip>
-            <ControlLine data={data} flow={flow} />
+            {quiet ? null : <ControlLine data={data} flow={flow} />}
         </div>
     );
 }

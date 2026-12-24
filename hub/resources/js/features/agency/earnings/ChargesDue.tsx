@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import type { AgencyEarningsAccount, DueCharge } from './api';
 import { useMarkCharged } from './api';
@@ -13,7 +14,7 @@ import { useEarningsText } from './text';
 const SHOWN = 3;
 
 /** «Hoy te toca cobrarle a…» (0.94.0): los cobros que ya llegaron y nadie ha marcado. «Ya le cobré» los quita de aquí y no cambia ninguna cuenta. */
-export function ChargesDue({ account, onEmpty }: { account: AgencyEarningsAccount; onEmpty: () => void }) {
+export function ChargesDue({ account, className, onEmpty }: { account: AgencyEarningsAccount; className: string; onEmpty: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const say = useEarningsText();
@@ -40,7 +41,7 @@ export function ChargesDue({ account, onEmpty }: { account: AgencyEarningsAccoun
     };
     const shown = all ? due : due.slice(0, SHOWN);
     return (
-        <section aria-labelledby={title} className="igr:space-y-1 igr:px-4 igr:py-3 igr:sm:px-5">
+        <section aria-labelledby={title} className={cn(className, 'igr:space-y-1')}>
             <div className="igr:flex igr:min-h-8 igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                 <h3 ref={heading} id={title} tabIndex={-1} className="igr:text-support igr:font-semibold igr:outline-none">
                     {due.some((d) => d.on === today) ? t('agencyEarnings.due.today') : t('agencyEarnings.due.late')}

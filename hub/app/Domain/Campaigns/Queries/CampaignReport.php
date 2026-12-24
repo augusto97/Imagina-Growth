@@ -10,6 +10,8 @@ use App\Domain\Campaigns\Actions\CampaignSender;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Campaigns\Support\CampaignCoupon;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeedReport;
 use App\Domain\Messaging\Queries\MessageCosts;
 use App\Domain\Messaging\Queries\ReplySales;
 use App\Domain\Workspaces\Models\Workspace;
@@ -43,7 +45,7 @@ final class CampaignReport
     public function handle(Workspace $workspace, Campaign $campaign): array
     {
         $recipients = CampaignRecipient::query()->where('campaign_id', $campaign->id)
-            ->selectRaw('status, is_holdout, COUNT(*) AS n')->groupBy('status', 'is_holdout')->get();
+            ->selectRaw('status, is_holdout, coupon_group, COUNT(*) AS n')->groupBy('status', 'is_holdout', 'coupon_group')->get();
         $byStatus = [];
         $holdout = 0;
         $total = 0;
@@ -52,6 +54,8 @@ final class CampaignReport
             $total += $n;
             $holdout += $row->getAttribute('is_holdout') ? $n : 0;
             $status = (string) $row->getAttribute('status');
+            // Quienes esperan que Meta deje salir el mensaje sin cupón no esperan a la ganadora de la prueba A/B (0.94.0).
+            $status = $status === CampaignRecipient::HELD && $row->getAttribute('coupon_group') === CouponNeed::PLAIN ? CouponNeed::PLAIN : $status;
             $byStatus[$status] = ($byStatus[$status] ?? 0) + $n;
         }
         // Lo que ya se preparó pero sigue en la fila no cuenta como enviado (0.75.0).
@@ -116,6 +120,8 @@ final class CampaignReport
             'revenue' => ['orders' => $sold['orders'], 'total' => $revenue],
             // Cupón único por persona (0.34.0): cuántos se crearon y cuántos se usaron en un pedido.
             'coupons' => CampaignCoupon::enabled($campaign) ? self::coupons($workspace, $campaign) : null,
+            // El cupón solo para quien lo necesita (0.94.0): cada grupo contra su control, y si convino.
+            'coupon_need' => CouponNeedReport::for($workspace, $campaign),
             // Quiénes respondieron en su chat y lo que se vendió después ahí (ReplySales, M6).
             'replies' => ['replied' => $replied['replied'], 'chat_sales' => $replied['chat_sales'], 'window_days' => $replies['window_days']],
             'cost' => MessageCosts::returns($cost[''] ?? null, $revenue, $sold['orders']) + ['meta' => $this->costs->meta($currency)],
@@ -165,9 +171,7 @@ final class CampaignReport
         if ($campaign->holdout_pct <= 0 || $campaign->started_at === null) {
             return null;
         }
-        $days = max(1, (int) $workspace->setting('attribution.click_days', 5));
-        $from = CarbonImmutable::instance($campaign->started_at);
-        $to = $from->addDays($days);
+        ['days' => $days, 'from' => $from, 'to' => $to] = self::window($workspace, $campaign);
         $groups = DB::table('campaign_recipients as r')
             ->leftJoin('orders as o', function ($j) use ($workspace, $from, $to) {
                 $j->on('o.contact_id', '=', 'r.contact_id')->where('o.workspace_id', $workspace->id)
@@ -190,9 +194,25 @@ final class CampaignReport
     }
 
     /**
+     * Desde cuándo y hasta cuándo se miran las compras: los días de atribución desde que empezó. Si sale por tandas (0.93.0) cuentan
+     * desde que salió la última: a quien le llegó el quinto día también se le dan sus días para comprar.
+     *
+     * @return array{days: int, from: CarbonImmutable, to: CarbonImmutable}
+     */
+    public static function window(Workspace $workspace, Campaign $campaign): array
+    {
+        $days = max(1, (int) $workspace->setting('attribution.click_days', 5));
+        $from = CarbonImmutable::instance($campaign->started_at ?? now());
+        $last = $campaign->pace === null ? $from : CarbonImmutable::instance($campaign->finished_at ?? now());
+
+        return ['days' => $days, 'from' => $from, 'to' => $last->addDays($days)];
+    }
+
+    /**
      * Diferencia de conversión con IC del 95% (normal) e ingreso por destinatario.
      *
-     * @return array<string, mixed>
+     * @return array{treatment: array{recipients: int, converted: int, rate: float, revenue_per_recipient: float}, control: array{recipients: int, converted: int, rate: float, revenue_per_recipient: float},
+     *     lift: float, lift_relative: float|null, ci_low: float, ci_high: float, significant: bool, incremental_revenue: float}
      */
     public static function compare(int $nT, int $convT, float $revT, int $nC, int $convC, float $revC): array
     {

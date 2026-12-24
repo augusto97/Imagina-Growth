@@ -13,6 +13,7 @@ import { Input, Select } from '@/components/ui/input';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { OutdatedNotice } from '@/features/agency-rollout/OutdatedNotice';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -21,6 +22,7 @@ import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type AgencyClient, type AgencyOverview, useAgencyOverview, useEnterClient } from './api';
+import { ClientFileSheet } from './ClientFileSheet';
 import { LeftCell, LeftLine } from './earnings/LeftCell';
 import { type ClientMoney, useClientEarnings } from './earnings/useClientEarnings';
 import { NewClientDialog } from './NewClientDialog';
@@ -44,12 +46,13 @@ export function ClientsTab() {
     const [search, setSearch] = useState('');
     const [sort, setSort] = useState<ClientSort>('urgency');
     const [entering, setEntering] = useState<AgencyClient | null>(null);
+    const [viewing, setViewing] = useState<AgencyClient | null>(null);
     const [creating, setCreating] = useState(false);
     const phone = useMedia(PHONE_QUERY);
 
     const rows = useMemo(() => sortClients(filterClients(overview.data?.clients ?? [], filter, search), sort), [overview.data, filter, search, sort]);
     const counts = useMemo(() => filterCounts(overview.data?.clients ?? []), [overview.data]);
-    const money = useClientEarnings(overview.data);
+    const money = useClientEarnings(overview.data, setViewing);
 
     if (blockedByError(overview)) {
         return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
@@ -75,9 +78,21 @@ export function ClientsTab() {
     );
     const dialogs = (
         <>
+            <ClientFileSheet
+                client={viewing}
+                money={money}
+                onClose={() => {
+                    money.stop();
+                    setViewing(null);
+                }}
+                onEnter={() => {
+                    money.stop();
+                    setEntering(viewing);
+                    setViewing(null);
+                }}
+            />
             <EnterDialog client={entering} onClose={() => setEntering(null)} />
             {creating && <NewClientDialog ws={workspace.id} accounts={data.accounts} onClose={() => setCreating(false)} />}
-            {money.sheet}
         </>
     );
     if (data.clients.length === 0) {
@@ -91,8 +106,10 @@ export function ClientsTab() {
     return (
         <div className="igr:space-y-4">
             <StaleLine query={overview} className="igr:mb-0" />
-            <MonthStrip data={data} attention={counts.attention} own={workspace.currency} />
-            {money.cards}
+            <MonthStrip data={data} attention={counts.attention} own={workspace.currency}>
+                {money.line}
+            </MonthStrip>
+            <OutdatedNotice />
 
             {/* En el celular, buscar y «Nuevo cliente» van en un renglón, y mostrar y ordenar en el siguiente. */}
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
@@ -148,11 +165,11 @@ export function ClientsTab() {
                     {phone ? (
                         <ul className={cn(CARD_ROWS, 'igr:border-t-0')} aria-label={t('agency.tabs.clients')}>
                             {rows.map((c) => (
-                                <ClientItem key={c.id} client={c} showAccount={data.accounts.length > 1} money={money} onEnter={() => setEntering(c)} />
+                                <ClientItem key={c.id} client={c} showAccount={data.accounts.length > 1} money={money} onView={() => setViewing(c)} onEnter={() => setEntering(c)} />
                             ))}
                         </ul>
                     ) : (
-                        <ClientsTable rows={rows} showAccount={data.accounts.length > 1} showVisits={anyVisits(data.clients)} money={money} onEnter={setEntering} />
+                        <ClientsTable rows={rows} showAccount={data.accounts.length > 1} showVisits={anyVisits(data.clients)} money={money} onView={setViewing} onEnter={setEntering} />
                     )}
                 </Card>
             )}
@@ -161,8 +178,8 @@ export function ClientsTab() {
     );
 }
 
-/** El mes de la agencia: cuánto generaron sus clientes y quién la necesita. Cada cifra lleva a esos clientes. */
-function MonthStrip({ data, attention, own }: { data: AgencyOverview; attention: number; own: string }) {
+/** El mes de la agencia: cuánto generaron sus clientes y quién la necesita. Cada cifra lleva a esos clientes. Debajo, lo que gana ella (`children`). */
+function MonthStrip({ data, attention, own, children }: { data: AgencyOverview; attention: number; own: string; children: ReactNode }) {
     const { t, i18n } = useTranslation();
     const locale = i18n.language;
     const { totals } = data;
@@ -186,6 +203,7 @@ function MonthStrip({ data, attention, own }: { data: AgencyOverview; attention:
                 <FigureItem size="lg" label={t('agency.tiles.waiting')} value={formatNumber(totals.waiting, locale)} help={t('agency.tiles.waiting_hint')} to={totals.waiting > 0 ? '?ver=waiting' : undefined} />
                 <FigureItem size="lg" label={t('agency.tiles.critical')} value={formatNumber(totals.critical_insights, locale)} to={totals.critical_insights > 0 ? '?ver=critical' : undefined} />
             </FigureStrip>
+            {children}
         </Card>
     );
 }
@@ -210,7 +228,7 @@ function ClientsSkeleton() {
     );
 }
 
-function ClientsTable({ rows, showAccount, showVisits, money, onEnter }: { rows: AgencyClient[]; showAccount: boolean; showVisits: boolean; money: ClientMoney; onEnter: (client: AgencyClient) => void }) {
+function ClientsTable({ rows, showAccount, showVisits, money, onView, onEnter }: { rows: AgencyClient[]; showAccount: boolean; showVisits: boolean; money: ClientMoney; onView: (client: AgencyClient) => void; onEnter: (client: AgencyClient) => void }) {
     const { t, i18n } = useTranslation();
     const locale = i18n.language;
     return (
@@ -240,7 +258,7 @@ function ClientsTable({ rows, showAccount, showVisits, money, onEnter }: { rows:
                         <TD className="igr:max-w-56">
                             <button
                                 type="button"
-                                onClick={() => onEnter(c)}
+                                onClick={() => onView(c)}
                                 className="igr:rounded-sm igr:text-left igr:font-medium igr:text-foreground igr:underline-offset-4 igr:hover:underline igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                             >
                                 {c.name}
@@ -294,7 +312,7 @@ function Amount({ value, none, children }: { value: string; none: boolean; child
 }
 
 /** Un cliente en el celular (0.84.0): el nombre y «Entrar» arriba, lo que tiene por revisar y las dos cifras del mes. */
-function ClientItem({ client: c, showAccount, money: earned, onEnter }: { client: AgencyClient; showAccount: boolean; money: ClientMoney; onEnter: () => void }) {
+function ClientItem({ client: c, showAccount, money: earned, onView, onEnter }: { client: AgencyClient; showAccount: boolean; money: ClientMoney; onView: () => void; onEnter: () => void }) {
     const { t, i18n } = useTranslation();
     const locale = i18n.language;
     const { money } = c;
@@ -303,7 +321,13 @@ function ClientItem({ client: c, showAccount, money: earned, onEnter }: { client
         <li className="igr:space-y-3 igr:p-4">
             <div className="igr:flex igr:items-center igr:gap-3">
                 <div className="igr:min-w-0 igr:flex-1">
-                    <p className="igr:text-body igr:font-semibold igr:break-words">{c.name}</p>
+                    <button
+                        type="button"
+                        onClick={onView}
+                        className="igr:rounded-sm igr:text-left igr:text-body igr:font-semibold igr:break-words igr:underline-offset-4 igr:hover:underline igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:pointer-coarse:min-h-10"
+                    >
+                        {c.name}
+                    </button>
                     {showAccount && c.account ? <p className="igr:text-caption igr:text-muted-foreground">{c.account.name}</p> : null}
                 </div>
                 <Button variant="soft" onClick={onEnter} aria-label={t('agency.enter_title', { client: c.name })}>

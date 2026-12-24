@@ -7,6 +7,7 @@ namespace App\Domain\Cases\Queries;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Cases\CaseMessenger;
+use App\Domain\Cases\Http\Public\CasePage;
 use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Cases\Models\SupportCaseEvent;
 use App\Domain\Cases\Models\SupportCaseFile;
@@ -51,7 +52,8 @@ final class CaseDetail
         $sender = $case->sender;
 
         return $this->list->present($ws, [$case])[0] + [
-            'subject' => $case->subject, 'what' => $case->what, 'theirs' => $case->created_via === 'form', 'by' => $names[$case->created_by ?? ''] ?? null,
+            // `theirs`: lo escribió la persona y no se cambia. `reads`: lo lee en la página de su caso.
+            'subject' => $case->subject, 'what' => $case->what, 'theirs' => $case->created_via === 'form', 'reads' => CasePage::theirs($case, $events->firstWhere('kind', 'opened')), 'by' => $names[$case->created_by ?? ''] ?? null,
             // Lo que alguien escribió en la página pública: nadie comprobó que sea esa persona.
             'known' => $case->known,
             'sender' => $sender === null ? null : ['name' => $sender['name'] ?? null, 'email' => ContactAccess::email($sender['email'] ?? null), 'phone' => ContactAccess::phone($sender['phone'] ?? null)],

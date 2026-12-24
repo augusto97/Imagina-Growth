@@ -9,6 +9,8 @@ use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Graph\Filters;
+use App\Domain\Flows\Says\FlowPhrases;
+use App\Domain\Flows\Says\SaysCondition;
 use App\Domain\Flows\Support\FlowDates;
 use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Segments\Compiler\CompileContext;
@@ -19,15 +21,21 @@ use App\Domain\Segments\Compiler\SegmentCompiler;
  * segmentos, evaluado solo para el contacto), sobre los datos del disparador
  * (`mode: context`, p. ej. la respuesta por botón) o sobre cuánto falta para
  * una fecha (`mode: date`: «¿faltan más de 48 horas para la cita?», FlowDates;
- * sin fecha o con la cita inactiva, `no`). Sale por `yes` o `no`.
+ * sin fecha o con la cita inactiva, `no`). Sale por `yes` o `no`. Desde la 0.93.0,
+ * también por lo que dijo la persona (`mode: says`, SaysCondition).
  */
 final class ConditionHandler implements NodeHandler
 {
-    public function __construct(private readonly SegmentCompiler $compiler) {}
+    public function __construct(private readonly SegmentCompiler $compiler, private readonly SaysCondition $says) {}
 
     public function handle(RunState $state, array $node): Outcome
     {
         $config = $node['config'];
+        if (($config['mode'] ?? 'segment') === FlowPhrases::TYPE) {
+            $said = $this->says->ask($state, (string) ($config['phrase'] ?? ''));
+
+            return $said instanceof Outcome ? $said : $this->outcome($said['ok'], $config, $said['details']);
+        }
         if (($config['mode'] ?? 'segment') === 'context') {
             $data = (array) ($state->run->context ?? []);
             $ok = Filters::matches([['prop' => $config['path'] ?? '', 'operator' => $config['operator'] ?? 'eq', 'value' => $config['value'] ?? null]], $data);
@@ -71,13 +79,14 @@ final class ConditionHandler implements NodeHandler
      * sale con motivo `filter`, que no cuenta para la reentrada.
      *
      * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $details
      */
-    private function outcome(bool $ok, array $config): Outcome
+    private function outcome(bool $ok, array $config, array $details = []): Outcome
     {
         if (! $ok && ! empty($config['exit_if_no'])) {
             return Outcome::exit('filter');
         }
 
-        return Outcome::next($ok ? 'yes' : 'no', details: ['result' => $ok]);
+        return Outcome::next($ok ? 'yes' : 'no', details: ['result' => $ok] + $details);
     }
 }

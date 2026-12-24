@@ -217,6 +217,29 @@ describe('automatización en el celular', () => {
         await waitFor(() => expect(get).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/analytics?days=90', expect.anything()));
     });
 
+    it('la que no le escribe a nadie dice a cuántos les tocó, sin ventas en cero ni grupo de control (0.93.0)', async () => {
+        const watch: FlowDetail['trigger'] = { type: 'watch', moment: 'chat_unanswered', for: { value: 30, unit: 'minutes' }, business_hours: true, settings: {} };
+        const inside = (type: string, over: Partial<FlowDetail> = {}) =>
+            flowOf({ trigger: watch, goal: null, graph: { nodes: [{ id: 'trigger', type: 'trigger', config: {} }, { id: 'a', type, config: {} }], edges: [{ from: 'trigger', to: 'a' }] }, ...over });
+        const zero = { ...analyticsOf().summary, entered: 12, not_needed: 0, converted: 0, conversion_rate: 0, replied: 0, chat_sales: { orders: 0, revenue: '0' }, attributed_revenue: '0' };
+        server({ summary: zero });
+        const { unmount } = render(wrap(<MobileFlowView flow={inside('assign_agent')} options={options} />));
+        expect(await screen.findByTestId('mobile-entered')).toHaveTextContent('12');
+        const strip = screen.getByLabelText('Resultados', { selector: 'dl' });
+        expect(strip).toHaveTextContent('Ya no hacía falta0');
+        for (const id of ['mobile-converted', 'mobile-revenue', 'mobile-replied', 'mobile-control']) expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+        unmount();
+
+        // Si le escribe a alguien, o si antes logró algo, se ve todo.
+        const again = render(wrap(<MobileFlowView flow={inside('send_whatsapp')} options={options} />));
+        expect(await screen.findByTestId('mobile-converted')).toBeInTheDocument();
+        expect(screen.getByTestId('mobile-control')).toBeInTheDocument();
+        again.unmount();
+        server({ summary: { ...zero, converted: 2 } });
+        render(wrap(<MobileFlowView flow={inside('assign_agent')} options={options} />));
+        expect(await screen.findByTestId('mobile-converted')).toHaveTextContent('2');
+    });
+
     it('sin grupo de control, «Medir con grupo de control» lo prende en un toque', async () => {
         server();
         const patch = vi.spyOn(api, 'patch').mockResolvedValue(flowOf({ holdout_pct: QUICK_HOLDOUT_PCT }));

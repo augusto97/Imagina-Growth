@@ -128,6 +128,12 @@ final class VariableCatalog
             ['key' => 'cobro', 'label' => __('Cobro por enlace'), 'items' => [
                 ['expr' => "{{ cobro.concepto | default: 'tu compra' }}", 'label' => __('Qué se cobró'), 'example' => 'Consulta inicial', 'phase' => 5],
                 ['expr' => '{{ cobro.valor | moneda }}', 'label' => __('Valor'), 'example' => $money($price['pintura']), 'phase' => 5],
+                ['expr' => '{{ cobro.enlace }}', 'label' => __('Enlace para pagarlo (si sigue sin pagar)'), 'example' => $url.'/pagar/…', 'phase' => 5],
+            ]],
+            // En las automatizaciones de una suscripción de la tienda (0.93.0). Sin fecha si está en pausa o cancelada.
+            ['key' => 'suscripcion', 'label' => __('Suscripción'), 'items' => [
+                ['expr' => "{{ suscripcion.fecha | default: '".__('pronto')."' }}", 'label' => __('Cuándo se le cobra otra vez'), 'example' => '29 de diciembre', 'phase' => 5],
+                ['expr' => '{{ suscripcion.valor | moneda }}', 'label' => __('Cuánto se le cobra'), 'example' => $money($price['pintura']), 'phase' => 5],
             ]],
             // En las novedades y las automatizaciones de un caso (0.91.0). Ninguna queda vacía: sirven en una plantilla de WhatsApp.
             ['key' => 'caso', 'label' => __('Caso'), 'items' => [

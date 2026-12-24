@@ -1,5 +1,179 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-24 — Versión 0.93.0: cuando algo no pasa, la app actúa
+
+Hasta hoy una automatización empezaba cuando pasaba algo: un pedido, un formulario, un carrito. Ahora también empieza cuando **no** pasa
+(nadie le respondió, no pagó, no confirmó) y cuando tu cliente **dice** algo, con sus palabras. Las campañas salen al ritmo que tu equipo
+puede atender, te enteras cuando muchos escriben por el mismo problema, y tu agente puede dejar un reclamo registrado con número y fecha. Se
+instala con el botón de actualizar y no hace falta tocar el plugin de tu tienda.
+
+**Lo que vas a notar al actualizar**
+- **«Muchos escriben por lo mismo» viene prendido.** Solo mira y le avisa a tu equipo: no le escribe a ningún cliente. Se apaga en
+  Conversaciones → Ajustes.
+- **Lo demás espera a que lo uses.** Ninguna automatización nueva se prende sola, las campañas salen como siempre si no eliges tandas, el
+  agente no abre casos hasta que se lo permitas y, si no escribes ninguna idea en «Si el cliente dice…», no se le pregunta nada a la IA.
+
+**Cuando algo no pasa**
+- **Diez cosas que puedes esperar:** que nadie de tu equipo le conteste a un cliente, que un cliente no vuelva a escribir, que un chat siga
+  en espera, que un lead siga en la misma etapa, que un enlace de pago siga sin pagarse, que una cita siga sin confirmar, que un pedido
+  pagado no salga, que una cotización no tenga respuesta, que un caso esté por vencerse o que una suscripción esté por renovarse. Se arma en
+  una frase que se lee completa: «Cuando nadie de tu equipo le responde en 30 minutos, contando solo tu horario».
+- **Antes de prenderla te dice «43 ya están así»,** los ves uno por uno y decides: solo los que cumplan desde ahora, o también esos.
+- **Y ves qué va a hacer, paso a paso,** no solo qué mensajes salen: «Apenas empieza: lo pasa al equipo Ventas», «1 hora después: deja una
+  tarea». Si no le escribe a nadie, lo dice. Vale para todas tus automatizaciones y para las de la biblioteca.
+- **Vuelve a mirar antes de actuar.** Si mientras tanto le respondieron, pagó o confirmó, termina ahí y no manda nada: «Ya no hacía falta:
+  le respondieron a las 10:42».
+- **Cinco listas en la biblioteca:** el chat que nadie ha contestado, el enlace de pago sin pagar, la cita sin confirmar, el pedido que no
+  sale y la suscripción por renovarse. Cada una muestra sus mensajes y dice qué le falta a tu negocio para que sirva. Quedan en borrador
+  hasta que las actives.
+- **Una automatización ya puede mover el chat:** pasarlo a otro equipo o a otra persona que esté, cerrarlo diciendo cómo terminó, dejarlo en
+  espera, ponerle etiquetas, dejar una nota o prender y pausar la IA. En la historia queda cuál lo hizo.
+- **Nadie se pisa:** si alguien de tu equipo tomó el chat, no se lo quita. Un chat cambia de manos por reglas hasta tres veces al día; a la
+  tercera se queda donde está y te avisa.
+- **Con la plata, más cuidado:** un recordatorio de pago sale máximo una vez al día, contando el que mandes a mano, en horario legal y nunca
+  a quien ya pagó. Y a quien vino con tu embudo de otro programa no le llega nada por llevar días en su etapa: empieza a contar cuando
+  alguien lo mueve aquí.
+
+**«Si el cliente dice…»**
+- **Escribes la idea y la app la reconoce,** aunque el cliente lo diga de otra forma, con errores o en una nota de voz: «pide que le
+  devuelvan el dinero», «pregunta por ventas al por mayor». Sirve para que empiece una automatización, como condición en medio de una, o
+  para que el chat le llegue a quien sabe de eso.
+- **«Pruébala con tus chats» antes de usarla:** te muestra en cuáles de los últimos días habría dicho que sí, con la frase marcada, y en
+  cuáles no. No le escribe a nadie.
+- **No se deja engañar.** Cada «sí» se apoya en palabras que el cliente escribió de verdad. «No quiero que me devuelvan la plata» es no.
+- **Sabes lo que gasta antes de usarla,** con tus propios mensajes. Todas tus ideas se preguntan juntas, una vez por mensaje, y un «hola» no
+  gasta nada. Puedes tener hasta diez.
+- **Si la IA se cae, nadie se queda esperando:** cuenta como «no» y la automatización te dice que no está leyendo. Una idea para saber de la
+  salud, la religión o la política de alguien no se deja guardar.
+
+**Muchos escriben por lo mismo**
+- **«12 personas escriben porque el cupón NAVIDAD no funciona. Empezó a las 10:40».** Sale arriba en la bandeja, en «Ahora» y en «Para hoy»,
+  y les llega un solo aviso a quienes administran y a quienes atienden.
+- **Tres botones:** ver justo esos chats, responderles a todos los que esperan (antes te dice a cuántos les llega) y decirle al agente qué
+  contestar.
+- **Sin falsas alarmas:** lo que te preguntan siempre a esa hora no avisa, ni quien contesta una campaña que acabas de mandar.
+
+**Avisos del momento para tu agente**
+- **«Hoy cerramos a las 3», «se acabó la talla M».** Se lo cuentas en una frase, eliges hasta cuándo vale y a esa hora se borra solo. Le
+  gana a lo que sabe de siempre, pero no a las reglas que no puede romper: por un aviso no inventa precios ni cobra.
+
+**Campañas al ritmo de tu equipo**
+- **Una opción más en «¿Cuándo?»:** sale de a pocos, por ejemplo 50 personas cada 10 minutos, en el horario permitido, el de tu equipo o una
+  franja. Te dice cuándo termina, contando los festivos, la hora legal del país de cada persona y lo que tu número puede enviar por día.
+- **Si se llenan los chats se detiene sola, y sigue sola cuando bajan.** «Seguir ya» la hace seguir igual. Lo que te propone sale de tus
+  cifras: cuánta gente te respondió y cuántos chats atiende tu equipo en una hora buena.
+- **La primera tanda es una prueba:** si a muchas personas no les llega, se dan de baja o la reportan, se detiene y te avisa antes de seguir
+  con las demás. Cambias el ritmo a mitad de camino y nadie la recibe dos veces.
+
+**Tu agente abre casos**
+- **Un reclamo ya no se queda en un «te confirmo».** Primero intenta ayudar. Si no alcanza, pregunta lo que falte, pide la foto si sirve y
+  deja el caso abierto: a la persona le quedan el número, hasta cuándo le responden y el enlace para ver en qué va. Los casos salieron en la
+  0.91.0; faltaba que el agente también los abriera.
+- **Tú decides cuánto lo dejas solo:** le muestra a la persona lo que va a quedar registrado y espera su «Sí», le pregunta a tu equipo, o lo
+  abre en el momento. Viene apagado; se prende en Agente con IA → Cómo atiende → Acciones → «Abrir un caso». Desde ahí, un reclamo queda en
+  un caso en vez de pasar de una vez a una persona, salvo que tengas puesto que las quejas pasen derecho.
+- **«¿En qué va lo mío?» se contesta solo,** con lo mismo que la persona ve en la página de su caso. Si manda otra foto se suma al que ya
+  tiene, y si dice que no quedó resuelto se vuelve a abrir. Lo mismo no se abre dos veces.
+- **Nunca promete lo que nadie decidió:** no dice que van a devolver el dinero, no inventa otra fecha ni le habla a una persona del caso de
+  otra. Las notas de tu equipo no se las cuenta a nadie.
+
+**Corregido**
+- **Las cifras de tu equipo cuentan solo lo que escribe tu equipo.** El paso «Responder en el chat» de una automatización contaba como la
+  respuesta de una persona: acortaba el tiempo de respuesta, sumaba tiempo ahorrado y le preguntaba a un cliente cómo lo atendieron cuando
+  nadie lo había atendido. En los resultados del chat de tu web pasaba también con la respuesta automática.
+- **Lo que arma «Crear con IA» se lee en palabras:** decía «order.paid» donde ahora dice «Pedido pagado».
+
+Tus campañas por correo y SMS también salen por tandas; la notificación web, por ahora no. La lista completa: `docs/modulos.md` M09, M10 y
+M11. Diseño: `docs/diseno/reglas-y-ritmo.md` y `docs/diseno/casos-pqr-ayuda.md` §3.1. Contrato de eventos: versión 27.
+
+## 2026-12-24 — Versión 0.92.0: la venta se cierra en el chat
+
+Cotizar ya no es mandar un PDF y esperar. La armas en el chat con los precios de tu catálogo, tu cliente la abre en su celular, marca lo que
+quiere, la acepta y paga el anticipo ahí mismo, y tú ves cuándo la abrió. El embudo deja de llenarse a mano: cada tarjeta dice en qué quedó,
+y al moverla sale lo que falta ya escrito. Y si vienes de otro programa, traes tu embudo en unos minutos. Se instala con el botón de
+actualizar y no hace falta tocar el plugin de tu tienda. **Nada le escribe a tus clientes ni cobra solo.**
+
+**Lo que vas a notar al actualizar**
+- **Cada tarjeta del embudo dice en qué quedó,** sin abrirla: «Pidió hablar el lunes», «Le escribiste hace 3 días y no ha contestado». Sale
+  de lo que ya se habló.
+- **«¿Cómo te fue?»** sale al terminar una llamada o al marcar una tarea: con dos toques queda dicho y con lo que sigue. Es una ventana
+  pequeña que no estorba, y se puede apagar.
+- **«Sin próximo paso»** marca las ventas abiertas que nadie tiene pendientes, solo si tu equipo usa tareas o próximos pasos.
+- Lo demás se prende cuando lo quieras: los datos que pide cada etapa, los motivos para perder y que tu agente cotice.
+
+**Cotiza en un minuto, sin salir del chat**
+- **«Cotizar» está en las acciones del chat, en la venta y en el perfil de la persona.** Los renglones llegan con lo que pidió y el precio
+  de hoy de tu catálogo o de tu agenda. Lo que no está queda en blanco y señalado para que lo escribas tú: la IA nunca pone un precio.
+- **Se llena como una hoja de cálculo:** con el teclado, o pegando las filas que ya tienes en Excel o en Google Sheets. Cantidades,
+  descuentos, opcionales, impuestos, anticipo, condiciones y hasta cuándo vale. En el celular, cada renglón se abre con los botones a la
+  mano.
+- **Lo que cotizas siempre igual queda como plantilla,** y te avisa si un producto cambió de precio. Se guarda sola: si se cae la conexión,
+  no se pierde lo que ibas escribiendo.
+- **La ves como la verá tu cliente y sabes por dónde le llega antes de mandarla.** Sale por el chat con el botón «Ver la cotización»; si
+  pasaron más de 24 horas, con un mensaje de WhatsApp aprobado que se pide con un botón; si no, por correo. O copias el enlace. También la
+  descargas en PDF.
+- **Si la cambias, el enlace es el mismo:** antes de guardar te dice qué va a ver distinto tu cliente. Si otra persona de tu equipo la
+  cambió mientras escribías, ves qué cambió en lugar de borrar lo suyo.
+- **En el chat y en la venta, una franja dice en qué va:** cuánto es, cuándo la abrió, cuánto ha pagado y cuánto falta, con el botón de lo
+  que sigue: recordársela con el mensaje ya escrito, cobrar el anticipo o cambiarle la fecha. Lo que te pagan por fuera se anota ahí y se
+  puede deshacer.
+- **Clientes → Leads → Cotizaciones** las tiene todas: cuánto dinero espera respuesta, cuáles se vencen entre hoy y mañana y cuánto te
+  aceptaron en el mes. A quien le mandas una cotización entra a tu embudo, si no estaba.
+
+**Tu cliente recibe una página, no un PDF**
+- **Abre el enlace en su celular y entiende en diez segundos** qué le cotizas, cuánto es, con cuánto empieza y hasta cuándo vale. Sin cuenta
+  ni contraseña, con los colores y el logo de tu negocio.
+- **Marca un opcional y ve cambiar el total y el anticipo.** Lo que lleva descuento dice cuánto se ahorra.
+- **Acepta con su nombre y su firma,** con el dedo o escribiendo, y **paga el anticipo ahí mismo** con tu Mercado Pago o tu Wompi. Si no
+  tienes pasarela, ve cómo pagarte. Le queda su copia, y la puede imprimir.
+- **O pregunta, o dice que no por ahora** y, si quiere, por qué. Si ya venció, pide que la actualices con un toque.
+- **Si la cambias mientras la está leyendo, ve qué cambió antes de aceptar.** Queda guardado exactamente lo que aceptó, con la fecha y la
+  hora. Si quieres estar seguro de que es esa persona, puedes pedirle un código por WhatsApp o por correo.
+- **Volver del banco no es haber pagado:** la página lo confirma con la pasarela. Tocar dos veces «Pagar» no cobra dos veces.
+
+**Te enteras de todo, y de verdad**
+- **«Ana abrió tu cotización»** cuando la abre una persona. No cuentan la vista previa de WhatsApp, los robots de los correos ni alguien de
+  tu equipo. También cuando la acepta, cuando dice que no, cuando pide que la actualices, el día antes de vencerse y si algo se atora al
+  pagar.
+- **Al aceptarla, la venta toma su valor en el embudo.** Si paga, se gana con el pago; si prefieres que se gane al aceptar, se elige en los
+  ajustes.
+- **«Cotización sin respuesta»** (la automatización 22) también le hace seguimiento a estas: una vez por cotización, y se detiene si
+  contesta, la acepta o dice que no.
+
+**Tu agente las prepara**
+- **Cuando alguien pide precio de varias cosas,** el agente la arma con los precios de tu catálogo y tu agenda, y a tu equipo le llega «Ana
+  pide 3 cosas: $2.400.000» para mandarla, cambiarle algo o decir que no, sin salir del chat.
+- **O la manda sola** hasta el valor máximo que pongas, si todo tiene precio de catálogo. **Nunca pone un precio ni un descuento:** si le
+  piden «hazme el 50 %», te lo pasa a ti. Viene apagado; se prende en Agente con IA → Cómo atiende → Acciones → «Cotizar».
+
+**El embudo se llena solo**
+- **Al mover una tarjeta sale solo lo que falta, ya escrito con lo que tu cliente dijo** y su frase debajo: se confirma con un toque. Tú
+  eliges qué hace falta para llegar a cada etapa (el valor, el servicio, la ciudad, para cuándo…), obligatorio o «si lo sabe».
+- **Nada se traba:** «Moverla sin esto» siempre está, y la tarjeta dice qué le falta. Los pagos, los pedidos, las automatizaciones y tu
+  agente mueven igual que antes.
+- **Por qué se pierden las ventas y cuánto cuesta cada motivo,** en Indicadores, con una lista corta que se cambia. Si alguien dijo por qué
+  en el chat, el motivo ya sale marcado. Los que estaban escritos a mano se agrupan con un toque y se puede deshacer.
+- **Los archivos de la venta quedan en la venta:** «Guardar en el negocio» en una foto o un documento del chat, o súbelos desde la ficha. No
+  se borran cuando se vencen los del chat.
+
+**Trae tu embudo de otro programa**
+- **De Kommo, HubSpot, Pipedrive, Zoho, Bitrix24, Clientify o una hoja de Excel.** Está en Clientes → Leads → «Más acciones» → «Traer mi
+  embudo», y te explica cómo bajar el archivo de cada uno.
+- **Casi todo ya viene reconocido:** qué es cada columna, a dónde va cada etapa, quién la atiende aquí y por qué se perdió cada venta.
+  Confirmas, y ves cómo queda antes de traer nada.
+- **Entra en silencio:** nadie recibe un mensaje, no se dispara ninguna automatización y nadie queda con permiso para recibir promociones.
+  Lo que ganaste allá queda en la historia de cada persona y no se suma a lo que vendiste con la app.
+- **No pisa nada y se deshace durante siete días:** a quien ya estaba solo se le pone lo que le falta, y lo que no entró se descarga con su
+  motivo para corregirlo.
+
+**Arreglos**
+- **Los PDF de tus informes mensuales, los de tus clientes si eres agencia y las fotos de un caso** volvieron a abrir en otra pestaña: daban
+  un error de permiso.
+- Los avisos que salen abajo ya no tapan los botones de una ventana que se abre a un lado.
+
+La firma de la página deja constancia de quién aceptó, qué y cuándo; no es una firma electrónica certificada (`docs/cumplimiento.md`). La
+lista completa: `docs/modulos.md` M18. Diseño: `docs/diseno/venta-en-el-chat.md`. Contrato de eventos: versión 26.
+
 ## 2026-12-24 — Versión 0.91.0: casos, reclamos y página de ayuda
 
 Lo que no se resuelve en el momento ya no se pierde en un chat: cada queja, devolución o garantía queda con un número, alguien que la

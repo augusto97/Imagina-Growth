@@ -39,8 +39,9 @@ final class FlowAnalytics
                 COUNT(*) AS entered,
                 SUM(status IN ('active', 'waiting')) AS live,
                 SUM(exit_reason = 'goal_reached') AS converted,
-                SUM(status IN ('completed', 'exited', 'failed') AND COALESCE(exit_reason, '') NOT IN ('goal_reached', 'filter')) AS finished,
+                SUM(status IN ('completed', 'exited', 'failed') AND COALESCE(exit_reason, '') NOT IN ('goal_reached', 'filter', 'not_needed')) AS finished,
                 SUM(exit_reason = 'filter') AS filtered,
+                SUM(exit_reason = 'not_needed') AS not_needed,
                 COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(context, '$._goal.revenue_ws')) AS DECIMAL(16,2))), 0) AS revenue
             ")->groupBy('is_holdout')->get()->keyBy(fn ($r) => (int) $r->is_holdout ? 'holdout' : 'treatment');
         $treatment = $this->group($groups->get('treatment'));
@@ -68,6 +69,8 @@ final class FlowAnalytics
             'summary' => [
                 'entered' => $treatment['entered'] + $holdout['entered'],
                 'live' => $treatment['live'] + $holdout['live'],
+                // «Cuando algo no pasa» (0.93.0): las que terminaron porque entretanto pasó.
+                'not_needed' => $treatment['not_needed'] + $holdout['not_needed'],
                 'converted' => $treatment['converted'],
                 'conversion_rate' => $treatment['rate'],
                 'goal_revenue' => $treatment['revenue'],
@@ -97,7 +100,7 @@ final class FlowAnalytics
             ->when($to !== null, fn ($q) => $q->where('started_at', '<', $to));
     }
 
-    /** @return array{entered: int, live: int, converted: int, finished: int, filtered: int, rate: float|null, revenue: string, revenue_per_contact: string|null} */
+    /** @return array{entered: int, live: int, converted: int, finished: int, filtered: int, not_needed: int, rate: float|null, revenue: string, revenue_per_contact: string|null} */
     private function group(?object $row): array
     {
         $entered = (int) ($row->entered ?? 0);
@@ -112,6 +115,7 @@ final class FlowAnalytics
             'converted' => $converted,
             'finished' => (int) ($row->finished ?? 0),
             'filtered' => $filtered,
+            'not_needed' => (int) ($row->not_needed ?? 0),
             'rate' => $eligible > 0 ? round($converted / $eligible, 4) : null,
             'revenue' => number_format($revenue, 2, '.', ''),
             'revenue_per_contact' => $eligible > 0 ? number_format($revenue / $eligible, 2, '.', '') : null,

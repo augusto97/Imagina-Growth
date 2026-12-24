@@ -47,6 +47,7 @@ export function aDetail(over: Partial<CaseDetail> = {}): CaseDetail {
         subject: 'El bolso llegó con la correa rota',
         what: 'Compré el bolso negro el 15 y llegó con la correa rota. Quiero que me lo cambien.',
         theirs: false,
+        reads: false,
         by: 'Luisa Ortiz',
         known: true,
         sender: null,

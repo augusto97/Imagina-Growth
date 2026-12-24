@@ -84,6 +84,10 @@ it('lo que resumió el agente con IA no se le atribuye al equipo, hasta que algu
     expect(ceePaper($this, $case))->toContain('Como lo resumió el agente con IA')->not->toContain('Como lo registró el equipo');
     casDo($this, fn (CaseDesk $d) => $d->edit($case, ['what' => 'Llegó con la tapa rota y dos vinilos manchados.'], $this->owner->id));
     expect(ceePaper($this, $case))->toContain('manchados. Como lo registró el equipo')->not->toContain('resumió');
+
+    // Si la persona lo leyó y dijo que sí, eso también se cuenta (0.93.0).
+    $said = casOpen($this, ['via' => 'agent', 'by' => null, 'confirmed' => true]);
+    expect(ceePaper($this, $said))->toContain('Como lo resumió el agente con IA y lo confirmó el cliente')->not->toContain('Como lo registró el equipo');
 });
 
 it('se baja con el número en el nombre, lo que ve a medias sale a medias y queda en el registro de actividad', function () {

@@ -122,7 +122,10 @@
                     "help": "Cuando le mandaste una cotización. El enlace, el número y hasta cuándo vale están en las que mandas por el chat."
                 },
                 "cobro": {
-                    "help": "En automatizaciones de «Pagó un cobro» y «Se venció un cobro»."
+                    "help": "En automatizaciones de un cobro por enlace: cuando lo paga, se vence o lleva un tiempo sin pagarse."
+                },
+                "suscripcion": {
+                    "help": "En automatizaciones de las suscripciones de tu tienda, como «Una suscripción se renueva pronto»."
                 },
                 "caso": {
                     "help": "En la plantilla «Novedad de tu caso» y en automatizaciones que empiezan con un caso o un reclamo."
@@ -614,6 +617,9 @@
                 "quoteUntil": "Hasta cuándo vale",
                 "chargeConcept": "Qué se cobró",
                 "chargeValue": "Valor del cobro",
+                "chargeLink": "Enlace para pagarlo",
+                "subscriptionDate": "Cuándo se le cobra otra vez",
+                "subscriptionValue": "Cuánto se le cobra",
                 "caseNumber": "Número del caso",
                 "caseNews": "Qué pasó con el caso",
                 "caseDue": "Hasta cuándo se le responde",
@@ -1021,6 +1027,8 @@
             "lead": "una solicitud",
             "cotizacion": "una cotización",
             "cobro": "un cobro por enlace",
+            "cobro_pendiente": "un cobro sin pagar",
+            "suscripcion": "una suscripción",
             "caso": "un caso",
             "evento": "un evento",
             "list": "{{list}} y {{last}}"

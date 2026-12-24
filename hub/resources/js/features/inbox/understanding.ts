@@ -132,9 +132,14 @@ export function receiptChip(v: MediaVision | null | undefined, fallbackCurrency:
     return { amount, reference: r.reference ?? null, bank: r.bank ?? null };
 }
 
-/** El paso del enlace (enviado → abierto → pagado) como índice, para la barrita de la burbuja. */
+/** Los pasos de un enlace, para la barrita de la burbuja: enviado, abierto y pagado; una cotización (0.92.0), además, se acepta. */
+export function sellSteps(sell: Pick<SellInfo, 'kind'>): readonly SellInfo['status'][] {
+    return sell.kind === 'quote' ? ['sent', 'opened', 'accepted', 'paid'] : ['sent', 'opened', 'paid'];
+}
+
+/** En cuál va. */
 export function sellStep(sell: SellInfo): number {
-    return ['sent', 'opened', 'paid'].indexOf(sell.status);
+    return sellSteps(sell).indexOf(sell.status);
 }
 
 const NO_REPLY_FIX: Partial<Record<NoReplyReason, 'agent' | 'billing' | 'connections' | 'ai'>> = { no_balance: 'billing', own_budget: 'ai', ai_disabled: 'agent', blocked: 'agent', channel_off: 'connections' };

@@ -81,6 +81,15 @@ final class WhatsAppInteractive
     public const CARD_BUTTON = 20;
 
     /**
+     * Un botón que abre un enlace (0.92.0), dentro de la ventana de 24 h: cuerpo 1.024, botón 20 y pie 60.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-cta-url-messages
+     */
+    public const LINK = 'cta_url';
+
+    /** El título de texto de un mensaje con botones (0.94.0). */
+    public const HEADER = 60;
+
+    /**
      * Botones de respuesta (1 a 3).
      *
      * @param  list<array{id: string, title: string}>  $buttons
@@ -109,6 +118,24 @@ final class WhatsAppInteractive
             'footer' => $footer !== null && trim($footer) !== '' ? ['text' => self::cut($footer, self::FOOTER)] : null,
             'action' => ['buttons' => $out],
         ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * El mismo mensaje con un título o con una foto, un video o un documento arriba (0.94.0).
+     *
+     * @param  array<string, mixed>  $interactive
+     * @param  array{type: string, url: string}|null  $media
+     * @return array<string, mixed>
+     */
+    public static function withHeader(array $interactive, ?string $title, ?array $media = null): array
+    {
+        $header = match (true) {
+            $media !== null => ['type' => $media['type'], $media['type'] => ['link' => $media['url']]],
+            $title !== null && trim($title) !== '' => ['type' => 'text', 'text' => self::cut($title, self::HEADER)],
+            default => null,
+        };
+
+        return $header === null ? $interactive : ['type' => $interactive['type'] ?? '', 'header' => $header] + $interactive;
     }
 
     /**
@@ -178,6 +205,8 @@ final class WhatsAppInteractive
         $lines = [trim((string) ($interactive['body']['text'] ?? ''))];
         if (($interactive['type'] ?? '') === self::FLOW) {
             $lines[] = '📋 '.(string) ($interactive['action']['parameters']['flow_cta'] ?? '');
+        } elseif (($interactive['type'] ?? '') === self::LINK) {
+            $lines[] = (string) ($interactive['action']['parameters']['url'] ?? '');
         } elseif (($interactive['type'] ?? '') === self::CAROUSEL) {
             foreach ((array) ($interactive['action']['cards'] ?? []) as $card) {
                 $lines[] = '• '.trim((string) ($card['body']['text'] ?? '')).' '.(string) ($card['action']['parameters']['url'] ?? '');
@@ -282,6 +311,25 @@ final class WhatsAppInteractive
         return ['type' => self::CAROUSEL, 'body' => ['text' => self::cut($body, self::BUTTONS_BODY)], 'action' => ['cards' => $out]];
     }
 
+    /**
+     * Un mensaje con un botón que abre un enlace: la persona no ve la dirección.
+     *
+     * @return array<string, mixed>
+     */
+    public static function link(string $body, string $button, string $url, ?string $footer = null): array
+    {
+        if (trim($body) === '' || trim($button) === '' || preg_match('#^https?://#', $url) !== 1) {
+            throw new InvalidArgumentException('Un botón con enlace necesita un mensaje, su texto y la dirección.');
+        }
+
+        return array_filter([
+            'type' => self::LINK,
+            'body' => ['text' => self::cut($body, self::BUTTONS_BODY)],
+            'footer' => $footer !== null && trim($footer) !== '' ? ['text' => self::cut($footer, self::FOOTER)] : null,
+            'action' => ['name' => self::LINK, 'parameters' => ['display_text' => self::cut($button, self::CARD_BUTTON), 'url' => $url]],
+        ], fn ($v) => $v !== null);
+    }
+
     public static function valid(mixed $interactive): bool
     {
         if (! is_array($interactive) || ! is_string($interactive['body']['text'] ?? null) || trim($interactive['body']['text']) === '') {
@@ -295,6 +343,7 @@ final class WhatsAppInteractive
             self::FLOW => ($interactive['action']['name'] ?? null) === 'flow' && is_string($interactive['action']['parameters']['flow_id'] ?? null)
                 && is_string($interactive['action']['parameters']['flow_token'] ?? null),
             self::CAROUSEL => is_array($interactive['action']['cards'] ?? null) && count($interactive['action']['cards']) >= self::CAROUSEL_MIN,
+            self::LINK => is_string($interactive['action']['parameters']['url'] ?? null) && is_string($interactive['action']['parameters']['display_text'] ?? null),
             default => false,
         };
     }

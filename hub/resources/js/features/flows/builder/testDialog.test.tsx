@@ -11,6 +11,7 @@ import { TestDialog } from './TestDialog';
 const nodes = [
     { id: 'wa', type: 'send_whatsapp', config: {} },
     { id: 'tag', type: 'tag', config: {} },
+    { id: 'c', type: 'condition', config: { mode: 'says', phrase: 'pide que le devuelvan el dinero' } },
 ] as unknown as GraphNode[];
 
 function show() {
@@ -50,6 +51,23 @@ describe('Probar una automatización (0.84.0, revisión M17)', () => {
         expect(document.body.textContent).not.toMatch(/template_error|no_test_recipient/);
         expect(post.mock.calls[0]?.[1]).toEqual({ contact_id: null, phone: '300 123 4567' });
         expect(screen.getByRole('button', { name: 'Probar otra vez' })).toBeTruthy();
+    });
+
+    it('la condición por lo que dice el cliente cuenta en qué se apoyó, o por qué siguió por «No» (0.93.0)', async () => {
+        const step = (details: Record<string, unknown>) => ({ node_id: 'c', outcome: 'continue', details });
+        vi.spyOn(api, 'post').mockResolvedValue({
+            run_id: 'run_1', status: 'completed',
+            steps: [step({ branch: 'yes', quote: 'devuélvanme la plata' }), step({ branch: 'no', says: 'no' }), step({ branch: 'no', says: 'nothing' }), step({ branch: 'no', says: 'no_ai', ai_reason: 'budget' }), step({ branch: 'no', says: 'algo_nuevo' })],
+        });
+        show();
+        fireEvent.click(screen.getByRole('button', { name: 'Probar' }));
+        const rows = await screen.findAllByRole('listitem');
+        expect(rows[0]).toHaveTextContent('Dijo: «devuélvanme la plata»');
+        expect(rows[1]).toHaveTextContent('No lo dijo en lo último que escribió: sigue por «No».');
+        expect(rows[2]).toHaveTextContent('No ha escrito en los últimos 7 días: sigue por «No».');
+        expect(rows[3]).toHaveTextContent('La IA no contestó: sigue por «No».');
+        expect(rows[4]).not.toHaveTextContent('algo_nuevo');
+        expect(document.body.textContent).not.toMatch(/budget|says\./);
     });
 
     it('si el teléfono no sirve, lo dice en su campo', async () => {

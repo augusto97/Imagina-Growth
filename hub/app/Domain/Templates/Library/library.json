@@ -2805,6 +2805,33 @@
       }
     },
     {
+      "key": "wa_quote_ready",
+      "name": "Tu cotización está lista",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Le lleva a la persona la cotización que te pidió, con un botón para verla y aceptarla. La usan tus cotizaciones cuando ya pasaron 24 horas desde su último mensaje.",
+      "verticals": [
+        "all"
+      ],
+      "whatsapp": {
+        "name": "igr_quote_ready",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver la cotización",
+            "tracked": true,
+            "value": "{{ cotizacion.enlace }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, la cotización que pediste en {{ tienda.nombre }} está lista: {{ cotizacion.servicio }}, por {{ cotizacion.valor | moneda: cotizacion.moneda }}. Vale hasta el {{ cotizacion.vence }}. Ábrela para ver cada detalle, aceptarla o hacernos una pregunta."
+        }
+      }
+    },
+    {
       "key": "wa_shipment_shipped",
       "name": "Envío · despachado",
       "flow": 37,
@@ -2988,6 +3015,218 @@
           "preheader": "Todavía la tienes activa. Cuéntanos y buscamos una solución.",
           "headline": "Vimos que pediste cancelar tu suscripción",
           "intro": "{{ contacto.nombre | default: 'Hola' }}, tu suscripción en {{ tienda.nombre }} sigue activa hasta que acabe lo que ya pagaste. Si algo no salió bien, o prefieres otra fecha u otro producto, responde este correo y lo arreglamos. También puedes reactivarla desde tu cuenta.",
+          "cta": "Ir a la tienda",
+          "cta_url": "{{ tienda.url }}"
+        }
+      }
+    },
+    {
+      "key": "wa_payment_link_unpaid",
+      "name": "Enlace de pago · sigue sin pagar",
+      "flow": 39,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Recuerda el pago de un enlace que sigue sin pagar, con el botón para pagarlo.",
+      "whatsapp": {
+        "name": "igr_payment_link_unpaid",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Pagar ahora",
+            "tracked": true,
+            "value": "{{ cobro.enlace | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, te recordamos el pago de {{ cobro.concepto | default: 'tu compra' }} en {{ tienda.nombre }}. Son {{ cobro.valor | moneda }} y lo puedes hacer con el botón de abajo. Si ya pagaste o prefieres otro medio de pago, respóndenos por aquí."
+        }
+      }
+    },
+    {
+      "key": "payment_link_unpaid",
+      "name": "Enlace de pago · sigue sin pagar (correo)",
+      "flow": 39,
+      "channel": "email",
+      "category": "utility",
+      "description": "Recuerda el pago de un enlace que sigue sin pagar, con el botón para pagarlo.",
+      "blocks": [
+        "hero",
+        "button",
+        "whatsapp"
+      ],
+      "copy": {
+        "default": {
+          "subject": "Recordatorio de pago: {{ cobro.concepto | default: 'tu compra' }}",
+          "preheader": "Págalo con un clic. Si ya pagaste, no hagas nada.",
+          "headline": "Tu pago sigue pendiente",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, te recordamos el pago de {{ cobro.concepto | default: 'tu compra' }} en {{ tienda.nombre }}: {{ cobro.valor | moneda }}. Si ya pagaste, no hagas nada. Si prefieres otro medio de pago, escríbenos.",
+          "cta": "Pagar ahora",
+          "cta_url": "{{ cobro.enlace | default: tienda.url }}"
+        }
+      }
+    },
+    {
+      "key": "wa_appointment_unconfirmed",
+      "name": "Cita · falta que confirme",
+      "flow": 40,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Le pregunta otra vez si viene a quien no ha confirmado su cita, con un botón.",
+      "goal": "reminder",
+      "verticals": [
+        "health",
+        "professional",
+        "real_estate",
+        "automotive",
+        "education",
+        "other"
+      ],
+      "whatsapp": {
+        "name": "igr_appointment_unconfirmed",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Confirmo",
+            "payload": "appt_confirm"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Reprogramar",
+            "payload": "appt_reschedule"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, todavía no nos confirmas tu cita de {{ cita.servicio | default: 'servicio' }} el {{ cita.fecha }} a las {{ cita.hora }}. ¿Vienes? Si no puedes, la cambiamos y le damos el horario a otra persona."
+        }
+      }
+    },
+    {
+      "key": "appointment_unconfirmed",
+      "name": "Cita · falta que confirme (correo)",
+      "flow": 40,
+      "channel": "email",
+      "category": "utility",
+      "description": "Le pregunta otra vez si viene a quien no ha confirmado su cita.",
+      "goal": "reminder",
+      "verticals": [
+        "health",
+        "professional",
+        "real_estate",
+        "automotive",
+        "education",
+        "other"
+      ],
+      "blocks": [
+        "hero",
+        "appointment",
+        "button"
+      ],
+      "copy": {
+        "default": {
+          "subject": "Todavía no confirmas tu cita: {{ cita.servicio | default: 'mira los datos' }}",
+          "preheader": "Un clic para confirmar o cambiar la hora.",
+          "headline": "{{ contacto.nombre | default: 'Hola' }}, ¿vienes a tu cita?",
+          "intro": "Todavía no nos confirmas. Si no puedes asistir, cámbiala: así le damos el horario a otra persona.",
+          "cta": "Confirmar o cambiar la hora",
+          "cta_url": "{{ cita.enlace | default: tienda.url }}"
+        }
+      }
+    },
+    {
+      "key": "wa_order_delay",
+      "name": "Pedido · está tardando en salir",
+      "flow": 41,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Le cuenta al cliente que su pedido está tardando en salir y que lo están preparando.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_order_delay",
+        "buttons": []
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu pedido #{{ pedido.numero | default: 'reciente' }} de {{ tienda.nombre }} está tardando más de lo normal en salir. Lo estamos preparando. Si lo necesitas para una fecha o quieres cambiar algo, respóndenos por aquí."
+        }
+      }
+    },
+    {
+      "key": "order_delay",
+      "name": "Pedido · está tardando en salir (correo)",
+      "flow": 41,
+      "channel": "email",
+      "category": "utility",
+      "description": "Le cuenta al cliente que su pedido está tardando en salir y que lo están preparando.",
+      "verticals": [
+        "store"
+      ],
+      "blocks": [
+        "hero",
+        "order",
+        "whatsapp"
+      ],
+      "copy": {
+        "default": {
+          "subject": "Tu pedido #{{ pedido.numero | default: 'reciente' }} está tardando un poco más",
+          "preheader": "Lo estamos preparando.",
+          "headline": "Tu pedido está tardando en salir",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, tu pedido está tardando más de lo normal en salir y queríamos contártelo. Lo estamos preparando. Si lo necesitas para una fecha o quieres cambiar algo, escríbenos."
+        }
+      }
+    },
+    {
+      "key": "wa_subscription_renews",
+      "name": "Suscripción · se renueva pronto",
+      "flow": 42,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Dice cuándo y cuánto se le va a cobrar por su suscripción, antes de cobrarle.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_subscription_renews",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Cambiar o cancelar",
+            "payload": "subscription_change"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu suscripción en {{ tienda.nombre }} se renueva y se cobra sola. Fecha del cobro: {{ suscripcion.fecha | default: 'pronto' }}. Valor: {{ suscripcion.valor | moneda }}. Si quieres cambiarla o cancelarla, hazlo antes de ese día desde tu cuenta en la tienda, o toca el botón y te ayudamos."
+        }
+      }
+    },
+    {
+      "key": "subscription_renews",
+      "name": "Suscripción · se renueva pronto (correo)",
+      "flow": 42,
+      "channel": "email",
+      "category": "utility",
+      "description": "Dice cuándo y cuánto se le va a cobrar por su suscripción, antes de cobrarle.",
+      "verticals": [
+        "store"
+      ],
+      "blocks": [
+        "hero",
+        "button",
+        "whatsapp"
+      ],
+      "copy": {
+        "default": {
+          "subject": "Tu suscripción se renueva pronto: {{ suscripcion.valor | moneda }}",
+          "preheader": "Te contamos cuándo y cuánto, para que decidas con tiempo.",
+          "headline": "Tu suscripción se renueva pronto",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, tu suscripción en {{ tienda.nombre }} se renueva y se cobra sola. Fecha del cobro: {{ suscripcion.fecha | default: 'pronto' }}. Valor: {{ suscripcion.valor | moneda }}. Si quieres cambiarla o cancelarla, hazlo antes de ese día desde tu cuenta en la tienda, o responde este correo y te ayudamos.",
           "cta": "Ir a la tienda",
           "cta_url": "{{ tienda.url }}"
         }

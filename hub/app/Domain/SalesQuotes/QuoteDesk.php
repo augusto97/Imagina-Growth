@@ -55,6 +55,9 @@ final class QuoteDesk
     /** A qué hora del negocio se avisa que mañana se vence. */
     public const WARN_AT = 9;
 
+    /** Lo que el negocio hace para que conteste: desde ahí se cuenta cuánto lleva sin respuesta (0.93.0, `sales_quotes.waiting_since`). */
+    private const WAITS = ['sent', 'changed', 'renewed', 'reminded'];
+
     public function __construct(private readonly CurrentWorkspace $current, private readonly RecordAuditLog $audit) {}
 
     /**
@@ -135,6 +138,11 @@ final class QuoteDesk
             $q->save();
             if ($other || $moved) {
                 $this->log($q, $other ? 'changed' : 'renewed', $userId, ['until' => $q->valid_until?->toDateString()], QuoteContent::of($q));
+                if ($other) {
+                    $this->audit->handle('sales_quote.changed', $q, self::facts($q), $q->workspace_id, null, $userId);
+                } else {
+                    $this->audit->handle('sales_quote.renewed', $q, self::facts($q), $q->workspace_id, null, $userId);
+                }
             }
         });
     }
@@ -161,6 +169,7 @@ final class QuoteDesk
             $q->number = $this->number();
             $q->forceFill(['status' => 'sent', 'sent_at' => now(), 'owner_id' => $q->owner_id ?? $userId ?? $q->created_by])->save();
             $this->log($q, 'sent', $userId, ['channel' => $channel], QuoteContent::of($q));
+            $this->audit->handle('sales_quote.sent', $q, self::facts($q), $q->workspace_id, null, $userId);
             QuoteEvents::sent($this->current->get(), $q);
         });
     }
@@ -239,7 +248,7 @@ final class QuoteDesk
             $this->log($q, 'accepted', $by->userId, array_filter(['by' => $by->by, 'signature' => $by->signatureKind, 'verified' => $by->verified]), $content);
             QuoteEvents::accepted($this->current->get(), $q);
             if ($by->by === 'staff') {
-                $this->audit->handle('sales_quote.accepted_by_team', $q, ['number' => $q->number, 'total' => $q->total, 'currency' => $q->currency], $q->workspace_id, null, $by->userId);
+                $this->audit->handle('sales_quote.accepted_by_team', $q, self::facts($q), $q->workspace_id, null, $by->userId);
             }
         });
     }
@@ -268,6 +277,9 @@ final class QuoteDesk
             }
             $q->forceFill(['status' => 'declined', 'declined_at' => now(), 'decline_reason' => $reason, 'decline_note' => $note])->save();
             $this->log($q, 'declined', $userId, array_filter(['by' => $by, 'reason' => $reason]));
+            if ($by === 'staff') {
+                $this->audit->handle('sales_quote.declined_by_team', $q, self::facts($q), $q->workspace_id, null, $userId);
+            }
             QuoteEvents::declined($this->current->get(), $q, $by);
         });
     }
@@ -290,6 +302,7 @@ final class QuoteDesk
             $q->revision++;
             $q->save();
             $this->log($q, 'renewed', $userId, ['until' => $until], QuoteContent::of($q));
+            $this->audit->handle('sales_quote.renewed', $q, self::facts($q), $q->workspace_id, null, $userId);
         });
     }
 
@@ -308,7 +321,7 @@ final class QuoteDesk
             }
             $q->forceFill(['status' => 'cancelled', 'revision' => $q->revision + 1])->save();
             $this->log($q, 'cancelled', $userId);
-            $this->audit->handle('sales_quote.cancelled', $q, ['number' => $q->number, 'total' => $q->total, 'currency' => $q->currency], $q->workspace_id, null, $userId);
+            $this->audit->handle('sales_quote.cancelled', $q, self::facts($q), $q->workspace_id, null, $userId);
         });
     }
 
@@ -470,12 +483,21 @@ final class QuoteDesk
         return max(QuoteSettings::for($this->current->get())['first_number'], (int) $last + 1);
     }
 
+    /** @return array{number: int|null, total: string, currency: string} lo que dice la auditoría: cuál y de cuánto */
+    private static function facts(SalesQuote $q): array
+    {
+        return ['number' => $q->number, 'total' => $q->total, 'currency' => $q->currency];
+    }
+
     /**
      * @param  array<string, mixed>  $data  sin datos personales
      * @param  array<string, mixed>|null  $snapshot
      */
     private function log(SalesQuote $q, string $kind, ?string $userId = null, array $data = [], ?array $snapshot = null, bool $tell = true): void
     {
+        if ($kind === 'asked' || in_array($kind, self::WAITS, true)) {
+            $q->forceFill(['waiting_since' => $kind === 'asked' ? null : now()])->save();
+        }
         SalesQuoteEvent::query()->create(['workspace_id' => $q->workspace_id, 'quote_id' => $q->id, 'kind' => $kind, 'version' => $q->version, 'user_id' => $userId,
             'data' => $data !== [] ? $data : null, 'snapshot' => $snapshot]);
         $this->move($q, $kind, $tell, $userId);

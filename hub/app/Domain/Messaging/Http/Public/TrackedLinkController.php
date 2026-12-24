@@ -11,6 +11,7 @@ use App\Domain\Messaging\Models\TrackedLink;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Messaging\Support\LinkDestinations;
 use App\Domain\Messaging\Support\MessageEvents;
+use App\Domain\SalesQuotes\Support\QuoteLink;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Request;
@@ -28,7 +29,8 @@ use Symfony\Component\HttpFoundation\Response;
  * otro, una página dice a qué sitio lleva y la persona sigue con un toque. Así el dominio de los enlaces, que es de todos
  * los clientes, no sirve para disfrazar phishing.
  *
- * El enlace de un caso (0.91.0) lleva aquí su propia clave (`CaseLink`): no está guardado y no se cuenta el clic.
+ * El enlace de un caso (0.91.0) y el de una cotización (0.92.0) llevan aquí su propia clave (`CaseLink`, `QuoteLink`): no están guardados y no se
+ * cuenta el clic.
  */
 final class TrackedLinkController
 {
@@ -37,10 +39,10 @@ final class TrackedLinkController
     public function __invoke(Request $request, string $code, CurrentWorkspace $current, MessageEvents $events): Response
     {
         if (CaseLink::isToken($code)) {
-            $case = CaseLink::follow($code);
+            $page = CaseLink::follow($code) ?? QuoteLink::follow($code);
 
-            return $case === null ? response()->view('messaging.link-missing', [], 404)
-                : redirect()->away($case)->withHeaders(['Cache-Control' => 'no-store, private', 'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex, nofollow']);
+            return $page === null ? response()->view('messaging.link-missing', [], 404)
+                : redirect()->away($page)->withHeaders(['Cache-Control' => 'no-store, private', 'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex, nofollow']);
         }
         $link = TrackedLink::withoutWorkspaceScope()->find($code);
         $workspace = $link !== null ? Workspace::query()->find($link->workspace_id) : null;

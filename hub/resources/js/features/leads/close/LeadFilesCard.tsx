@@ -146,7 +146,7 @@ function FileRow({ file, onRemove }: { file: LeadFile; onRemove: () => void }) {
             <div className="igr:min-w-0 igr:flex-1">
                 <a
                     href={leadFileUrl(workspace.id, file.id, file.image)}
-                    {...(file.image ? { target: '_blank', rel: 'noreferrer' } : {})}
+                    {...(file.image ? { target: '_blank', rel: 'noopener' } : {})}
                     title={file.name}
                     className="igr:block igr:truncate igr:rounded-sm igr:font-medium igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                 >

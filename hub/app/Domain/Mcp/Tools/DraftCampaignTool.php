@@ -6,6 +6,8 @@ namespace App\Domain\Mcp\Tools;
 
 use App\Domain\Api\Http\V1\CampaignsController;
 use App\Domain\Api\Http\V1\Presenters;
+use App\Domain\Approvals\ApprovalGate;
+use App\Domain\Approvals\Support\ApprovalRule;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Mcp\Support\McpContext;
 use App\Domain\Templates\Models\Template;
@@ -55,18 +57,20 @@ final class DraftCampaignTool extends Tool
         }
 
         $message = $text !== '' && $campaign->template_id !== null ? Template::query()->find($campaign->template_id) : null;
+        $workspace = McpContext::workspace();
+        $asks = ApprovalRule::required($workspace);
 
         return Response::json([
-            'campaign' => Presenters::campaign($campaign),
+            'campaign' => Presenters::campaign($campaign, $asks),
             'message' => $message === null ? 'missing' : 'written',
             // Lo que hay que corregir antes de enviarla, en palabras (un SMS que no cabe, una variable que no existe…).
-            'message_problems' => $message === null ? [] : array_column(TemplateChecks::blockers($message, McpContext::workspace()), 'message'),
+            'message_problems' => $message === null ? [] : array_column(TemplateChecks::blockers($message, $workspace), 'message'),
             'approval_url' => CampaignsController::panelUrl($campaign),
             'note' => match (true) {
                 $message === null => __('Es un borrador sin mensaje: no se envió nada. Pide a la persona que escriba el mensaje, lo revise y lo envíe desde el panel.'),
                 $campaign->channel === 'whatsapp' => __('Es un borrador: no se envió nada. Pide a la persona que lo revise en el panel; con WhatsApp oficial, desde ahí se manda a aprobar a Meta antes de enviarlo.'),
                 default => __('Es un borrador: no se envió nada. Pide a la persona que lo revise y lo envíe desde el panel.'),
-            },
+            }.($asks ? ' '.ApprovalGate::reason($workspace, null).' '.__('Se pide desde la revisión de la campaña, en el panel.') : ''),
         ]);
     }
 

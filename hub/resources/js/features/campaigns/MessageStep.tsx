@@ -1,4 +1,4 @@
-import { BookmarkPlus, Copy, LayoutTemplate, Trash2 } from 'lucide-react';
+import { BookmarkPlus, Copy, LayoutTemplate, RotateCcw, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -15,30 +15,34 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { useCampaignActions, useStartMessage } from './api';
 import { couponBody, couponDraft, couponProblem } from './coupon';
-import { extrasPatch, messageCouponHints, messageOf, nextVariantKey, variantsOf } from './message';
+import { useNeedActions } from './coupon-need/api';
+import { extrasPatch, messageCouponHints, messageLabel, messageOf, nextVariantKey, variantsOf } from './message';
 import { MessageEditor, type MessageEditorHandle } from './MessageEditor';
 import { MessageExtras } from './MessageExtras';
 import { SaveAsTemplateDialog } from './SaveAsTemplateDialog';
 import { useStepGuard } from './stepGuard';
 import { messagesComplete, type WizardStep } from './wizard';
 import { StepActions, StepButtons, type StepProps } from './WizardParts';
-import type { AbConfig, VariantKey } from './types';
+import type { AbConfig, MessageKey } from './types';
 
 /*
  * «Tu mensaje» (0.62.0): el editor del mensaje de la versión como un paso más del asistente. En «Más», «Cambiar diseño»
  * (vuelve a la galería) y «Guardar como plantilla»; con prueba A/B, las versiones en pestañas; debajo, el cupón y las
  * opciones. Lo que no se ha guardado se guarda al cambiar de paso o de versión y antes de copiarlo a Plantillas.
+ * Con el cupón solo para quien lo necesita (0.94.0), el mensaje que va sin cupón es una pestaña más: no entra en la prueba A/B.
  */
 
 const DEFAULT_AB: AbConfig = { sample_pct: 20, metric: 'clicks', wait_hours: 4 };
 
-export function MessageStep({ campaign, options, canManage, guard, moving, variant, onLeave, onGo }: StepProps & { variant: VariantKey; onGo: (step: WizardStep, variant?: VariantKey | null) => void }) {
+export function MessageStep({ campaign, options, canManage, guard, moving, variant, onLeave, onGo }: StepProps & { variant: MessageKey; onGo: (step: WizardStep, variant?: MessageKey | null) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const actions = useCampaignActions(workspace.id, campaign.id);
     const start = useStartMessage(workspace.id, campaign.id);
+    const need = useNeedActions(workspace.id, campaign.id);
     const variants = variantsOf(campaign);
     const isAb = variants.length > 1;
+    const isPlain = variant === 'plain';
     const message = messageOf(campaign, variant);
     const nextKey = nextVariantKey(variants);
 
@@ -50,8 +54,9 @@ export function MessageStep({ campaign, options, canManage, guard, moving, varia
     const [coupon, setCoupon] = useState(() => couponDraft(campaign.coupon));
     const [ab, setAb] = useState<AbConfig>(campaign.ab_config ?? DEFAULT_AB);
     const [holdout, setHoldout] = useState(campaign.holdout_pct);
-    const [busy, setBusy] = useState<'variant' | 'copy' | null>(null);
+    const [busy, setBusy] = useState<'variant' | 'copy' | 'again' | null>(null);
     const [removing, setRemoving] = useState(false);
+    const [askingAgain, setAskingAgain] = useState(false);
     const [saveAsOpen, setSaveAsOpen] = useState(false);
     const problem = couponProblem(coupon, options.coupons?.max_days);
     const extras = extrasPatch(campaign, { coupon: couponBody(coupon), ab: isAb ? ab : null, holdout });
@@ -87,7 +92,7 @@ export function MessageStep({ campaign, options, canManage, guard, moving, varia
         }
     };
 
-    const switchTo = (key: VariantKey) =>
+    const switchTo = (key: MessageKey) =>
         void run('variant', async () => {
             await persist();
             onGo('message', key);
@@ -120,23 +125,32 @@ export function MessageStep({ campaign, options, canManage, guard, moving, varia
             await start.mutateAsync({ variant, from: 'template', template_id: message.id });
         });
 
+    /** Vuelve a proponer el mensaje sin cupón a partir del que lo lleva (0.94.0): lo escrito en este se borra. */
+    const proposeAgain = () =>
+        void run('again', async () => {
+            await need.save.mutateAsync({ again: true });
+            setAskingAgain(false);
+            toast.success(t('couponNeed.version.againToast'));
+        });
+
     const complete = message !== null && messagesComplete(campaign) && problem === null;
     const hints = [...messageCouponHints(campaign.messages ?? [], message?.owned && showsCoupon !== null ? { id: message.id, shows_coupon: showsCoupon } : null), ...options.templates];
-    const canAdd = canManage && nextKey !== null && message !== null;
+    const canAdd = canManage && nextKey !== null && message !== null && !isPlain;
+    const tabs: MessageKey[] = [...(isAb || campaign.coupon_need ? variants.map((v) => v.key) : []), ...(campaign.coupon_need ? (['plain'] as const) : [])];
 
     const heading = (
         <div className="igr:flex igr:min-w-0 igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2">
             <h2 className="igr:text-section igr:font-semibold">{t('campaigns.message.title')}</h2>
-            {isAb ? (
-                <SegmentedControl<VariantKey>
+            {tabs.length > 1 ? (
+                <SegmentedControl<MessageKey>
                     size="sm"
-                    label={t('campaigns.message.versionsLabel')}
+                    label={t(campaign.coupon_need ? 'couponNeed.version.label' : 'campaigns.message.versionsLabel')}
                     value={variant}
                     onChange={switchTo}
-                    options={variants.map((v) => ({ value: v.key, label: t('campaigns.content.variant', { key: v.key }) }))}
+                    options={tabs.map((key) => ({ value: key, label: !isAb && key !== 'plain' ? t('couponNeed.version.coupon') : messageLabel(t, key) }))}
                 />
             ) : null}
-            {isAb && canManage && variant !== 'A' ? (
+            {isAb && canManage && variant !== 'A' && !isPlain ? (
                 <Button
                     type="button"
                     size="icon"
@@ -189,6 +203,12 @@ export function MessageStep({ campaign, options, canManage, guard, moving, varia
                                     <BookmarkPlus />
                                     {t('campaigns.message.saveAsTemplate')}
                                 </DropdownMenuItem>
+                                {isPlain ? (
+                                    <DropdownMenuItem onSelect={() => setAskingAgain(true)}>
+                                        <RotateCcw />
+                                        {t('couponNeed.version.again')}
+                                    </DropdownMenuItem>
+                                ) : null}
                             </MoreMenu>
                         ) : null
                     }
@@ -221,22 +241,27 @@ export function MessageStep({ campaign, options, canManage, guard, moving, varia
                 </div>
             )}
 
-            <MessageExtras
-                options={options}
-                canManage={canManage}
-                variants={variants}
-                hints={hints}
-                currency={options.workspace.currency}
-                workspaceId={workspace.id}
-                coupon={coupon}
-                onCoupon={setCoupon}
-                ab={ab}
-                onAb={setAb}
-                holdout={holdout}
-                onHoldout={setHoldout}
-                adding={busy === 'variant'}
-                onAddVariant={canAdd ? addVariant : undefined}
-            />
+            {/* El cupón, la prueba A/B y el grupo de control son de los otros mensajes; si el cupón tiene algo mal, se ve para poder arreglarlo. */}
+            {isPlain && problem === null ? (
+                <p className="igr:text-support igr:text-muted-foreground">{t('couponNeed.version.help')}</p>
+            ) : (
+                <MessageExtras
+                    options={options}
+                    canManage={canManage}
+                    variants={variants}
+                    hints={hints}
+                    currency={options.workspace.currency}
+                    workspaceId={workspace.id}
+                    coupon={coupon}
+                    onCoupon={setCoupon}
+                    ab={ab}
+                    onAb={setAb}
+                    holdout={holdout}
+                    onHoldout={setHoldout}
+                    adding={busy === 'variant'}
+                    onAddVariant={canAdd ? addVariant : undefined}
+                />
+            )}
 
             <StepActions>
                 <StepButtons
@@ -259,6 +284,15 @@ export function MessageStep({ campaign, options, canManage, guard, moving, varia
                 confirmLabel={t('campaigns.message.removeConfirm')}
                 loading={busy === 'variant'}
                 onConfirm={removeVariant}
+            />
+            <ConfirmDialog
+                open={askingAgain}
+                onOpenChange={setAskingAgain}
+                title={t('couponNeed.version.againTitle')}
+                description={t('couponNeed.version.againHelp')}
+                confirmLabel={t('couponNeed.version.again')}
+                loading={busy === 'again'}
+                onConfirm={proposeAgain}
             />
         </div>
     );

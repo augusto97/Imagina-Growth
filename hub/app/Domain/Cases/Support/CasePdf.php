@@ -75,7 +75,7 @@ final class CasePdf
             'subject' => self::ink($case['subject']), 'what' => self::ink($case['what']),
             'whose' => match (true) {
                 $case['theirs'] => __('Como lo escribió el cliente'),
-                $case['via'] === 'agent' && ! in_array('edited', array_column($case['history'], 'kind'), true) => __('Como lo resumió el agente con IA'),
+                $case['via'] === 'agent' && ! in_array('edited', array_column($case['history'], 'kind'), true) => $case['reads'] ? __('Como lo resumió el agente con IA y lo confirmó el cliente') : __('Como lo resumió el agente con IA'),
                 default => __('Como lo registró el equipo'),
             },
             'checklist' => array_map(fn (array $s): array => ['label' => self::ink($s['label']), 'done' => $s['done_at'] !== null ? CaseRecord::moment($ws, $s['done_at']) : null], $case['checklist']),

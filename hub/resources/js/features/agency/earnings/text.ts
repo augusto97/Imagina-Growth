@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, formatNumber } from '@/lib/format';
 import { dateTimeFormat } from '@/lib/intlCache';
 import type { Amount, Every } from './api';
 
@@ -11,6 +11,7 @@ export function useEarningsText() {
     const money = (a: Amount) => formatMoney(a.amount, a.currency, locale);
     return {
         money,
+        number: (n: number) => formatNumber(n, locale),
         /** «$600.000, US$100,00 y MXN 3.000,00»: cada moneda por su lado. */
         list: (amounts: Amount[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(amounts.map(money)),
         /** «5 de diciembre»; con el año si no es el de `near`. */
