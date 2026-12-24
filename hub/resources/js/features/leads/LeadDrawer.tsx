@@ -38,6 +38,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { BriefCard } from './BriefCard';
 import { FormAnswers } from './FormAnswers';
 import { MoveFunnelDialog } from './FunnelFields';
+import { importedLine } from './import/importedLine';
 import { QualificationCard } from './QualificationCard';
 import { TasksCard } from './TasksCard';
 import { TemperatureTag } from './TemperatureTag';
@@ -542,6 +543,9 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 return t(`leads.timeline.proposal_${str(d.step, 'viewed')}`, { number: str(d.number) }).trim() + (d.total ? ` · ${formatMoney(str(d.total), str(d.currency, currency), workspace.locale)}` : '');
             case 'note':
                 return str(d.body);
+            case 'imported':
+                // 0.92.0: vino en el embudo que se trajo de otro programa.
+                return importedLine(d, t);
             default:
                 return a.kind;
         }

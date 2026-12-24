@@ -1,4 +1,4 @@
-import { Download, ListTodo, Plus, Search, SlidersHorizontal, SquareKanban } from 'lucide-react';
+import { Download, FileUp, ListTodo, Plus, Search, SlidersHorizontal, SquareKanban } from 'lucide-react';
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -108,6 +108,15 @@ export function LeadsPage() {
                                         <Download aria-hidden />
                                         {t('leads.bulk.export')}
                                     </a>
+                                </DropdownMenuItem>
+                            ) : null}
+                            {/* «Traer mi embudo» de otro programa (0.92.0). */}
+                            {canManage ? (
+                                <DropdownMenuItem asChild>
+                                    <Link to={`/w/${workspace.id}/leads/importar`}>
+                                        <FileUp aria-hidden />
+                                        {t('leadsImport.open')}
+                                    </Link>
                                 </DropdownMenuItem>
                             ) : null}
                         </MoreMenu>

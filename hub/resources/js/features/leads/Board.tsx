@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, BadgeCheck, CircleCheck, CircleX, Hourglass, ListOrdered, MoreHorizontal, Plus, Settings2, Sparkles, Workflow } from 'lucide-react';
+import { ArrowRight, BadgeCheck, CircleCheck, CircleX, FileUp, Hourglass, ListOrdered, MoreHorizontal, Plus, Settings2, Sparkles, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Chip, ChipGroup } from '@/components/ui/chip';
@@ -231,6 +231,17 @@ export function Board({
                         <Button variant="outline" onClick={onNew} aria-haspopup="dialog">
                             <Plus aria-hidden />
                             {t('contacts.manual.lead.open')}
+                        </Button>
+                    ) : undefined
+                }
+                // Quien viene de otro programa no empieza de cero (0.92.0).
+                secondary={
+                    can.manageServices ? (
+                        <Button variant="ghost" asChild>
+                            <Link to={`/w/${workspace.id}/leads/importar`}>
+                                <FileUp aria-hidden />
+                                {t('leadsImport.open')}
+                            </Link>
                         </Button>
                     ) : undefined
                 }
