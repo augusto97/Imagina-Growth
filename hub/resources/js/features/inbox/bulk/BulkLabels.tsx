@@ -55,7 +55,8 @@ export function BulkLabels({ bulk }: { bulk: PicksControl }) {
         // Es un cuadro con buscador, no un menú: las teclas son suyas, salvo Escape.
         <DropdownMenuContent side="top" align="start" role="dialog" aria-labelledby={undefined} aria-label={t('inboxBulk.labels.title', { count })} className="igr:w-72 igr:max-w-[calc(100vw-1rem)] igr:p-2">
             <div onKeyDown={(e) => (e.key === 'Escape' ? undefined : e.stopPropagation())} className="igr:flex igr:flex-col igr:gap-1.5">
-                <Input autoFocus aria-label={t('inbox.labels.field')} placeholder={t('inbox.labels.placeholder')} maxLength={32} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} className="igr:h-9" />
+                {/* Con el dedo, el teclado taparía las etiquetas: casi siempre se elige una de las que ya hay. */}
+                <Input autoFocus={!bulk.touch} aria-label={t('inbox.labels.field')} placeholder={t('inbox.labels.placeholder')} maxLength={32} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} className="igr:h-9" />
                 <div role="group" aria-label={t('inbox.chat.labels')} className="igr:max-h-60 igr:overflow-y-auto">
                     {options.map((label) => {
                         const has = counts.get(label) ?? 0;

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import i18n from '@/lib/i18n';
 import { keepTime } from '@/lib/intlCache';
 import type { ClockContext } from '../teamStatus';
-import { type BulkNames, type BulkRequest, type BulkResult, bulkText, keepsPicks, undoText } from './results';
+import { type BulkNames, type BulkRequest, type BulkResult, bulkText, keepsPicks, shortTime, undoText } from './results';
 
 const clock = (): ClockContext => ({ t: i18n.t, locale: 'es-CO', timeZone: 'America/Bogota', now: new Date('2026-11-17T20:00:00Z') });
 const result = (over: Partial<BulkResult> = {}): BulkResult => ({ done: 18, skipped: [], missing: [], undo: 'x', queued: 0, ...over });
@@ -29,6 +29,13 @@ describe('lo que dice el aviso al terminar', () => {
     it('al posponer dice cuándo vuelven, en la hora del negocio', () => {
         expect(bulkText({ action: 'snooze', preset: 'tomorrow_9' }, result({ until: '2026-11-18T14:00:00+00:00' }), {}, clock()).title).toBe(keepTime('18 chats pospuestos: vuelven mañana a las 9:00 a. m.'));
         expect(bulkText({ action: 'snooze', preset: 'in_1h' }, result({ done: 1, until: '2026-11-17T21:00:00+00:00' }), {}, clock()).title).toBe(keepTime('1 chat pospuesto: vuelve a las 4:00 p. m.'));
+    });
+
+    it('en el menú, la hora corta: la de hoy sin el día', () => {
+        expect(shortTime('2026-11-17T21:00:00+00:00', clock())).toBe(keepTime('4:00 p. m.'));
+        expect(shortTime('2026-11-18T14:00:00+00:00', clock())).toBe(keepTime('mié 18, 9:00 a. m.'));
+        // Ya es mañana en UTC, pero en el negocio sigue siendo hoy.
+        expect(shortTime('2026-11-18T03:30:00+00:00', clock())).toBe(keepTime('10:30 p. m.'));
     });
 
     it('dice cuántos siguen igual y por qué, con uno o con varios motivos', () => {

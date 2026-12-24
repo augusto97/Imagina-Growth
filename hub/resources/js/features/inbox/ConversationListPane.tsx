@@ -748,7 +748,7 @@ function Row({ c, selected, onSelect, picking, checked, asBox, showStatus }: { c
                 </span>
                 {/* La casilla toma el sitio de la foto: la fila no se corre ni se le quita ancho al nombre. */}
                 <span className={cn('igr:absolute igr:inset-0 igr:flex igr:items-center igr:justify-center', picking ? null : 'igr:opacity-0 igr:group-hover/row:opacity-100')}>
-                    <span className={cn('igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded-md igr:border', checked ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : 'igr:border-input igr:bg-card')}>
+                    <span className={cn('igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded-full igr:border', checked ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : 'igr:border-input igr:bg-card')}>
                         {checked ? <Check className="igr:size-3.5" /> : null}
                     </span>
                 </span>

@@ -1,5 +1,6 @@
+import { dateTimeFormat } from '@/lib/intlCache';
 import type { LaterPresetKey } from '../later';
-import { type ClockContext, clockText } from '../teamStatus';
+import { type ClockContext, clockText, timeText } from '../teamStatus';
 
 /*
  * Lo que se pide para varios chats y cómo se dice lo que pasó (0.88.0, docs/diseno/equipo-en-orden.md §2.1): qué cambió, cuántos siguen
@@ -43,6 +44,14 @@ export interface BulkNames {
 export interface BulkText {
     title: string;
     detail?: string;
+}
+
+/** «4:00 p. m.» si es hoy; si no, «mié 18, 9:00 a. m.». Para el menú, donde «Mañana a las 9» ya va escrito al lado. */
+export function shortTime(iso: string, clock: ClockContext): string {
+    const { locale, timeZone, now } = clock;
+    const day = (at: Date) => dateTimeFormat(locale, { weekday: 'short', day: 'numeric', timeZone }).format(at);
+    const at = day(new Date(iso));
+    return at === day(now) ? timeText(iso, clock) : `${at}, ${timeText(iso, clock)}`;
 }
 
 const listOf = (parts: string[], locale: string) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(parts);

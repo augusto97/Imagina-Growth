@@ -384,7 +384,7 @@ describe('lo que se les hace', () => {
         await waitFor(() => expect(label(/Mayorista/)).toHaveAttribute('aria-checked', 'false'));
         expect(label(/VIP/)).toHaveAttribute('aria-checked', 'true');
         expect(label(/Demorado/)).toHaveAttribute('aria-checked', 'mixed');
-        expect(label(/Demorado/)).toHaveTextContent('La tienen 1 de 2');
+        expect(label(/Demorado/)).toHaveTextContent('La tiene 1 de 2');
         expect(within(box).getByRole('button', { name: 'Guardar' })).toBeDisabled();
         await userEvent.click(label(/VIP/));
         await userEvent.click(label(/Demorado/));

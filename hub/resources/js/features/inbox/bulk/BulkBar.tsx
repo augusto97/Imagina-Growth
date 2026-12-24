@@ -12,13 +12,14 @@ import { Label } from '@/components/ui/label';
 import { useAgentSettings } from '@/features/agent/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDateTime } from '@/lib/format';
 import { useInboxAgents } from '../api';
 import { customRange, isLocalDateTime, offeredPresets, useLater } from '../later';
 import { teamAvailability, useInboxTeams } from '../routing';
+import { useStatusClock } from '../statusClock';
 import { PersonStatusLine } from '../StatusMark';
 import { BulkLabels } from './BulkLabels';
 import { MAX_PICKS } from './picks';
+import { shortTime } from './results';
 import type { BulkMenu, PicksControl } from './usePicks';
 
 /**
@@ -178,6 +179,7 @@ function SnoozeMenu({ bulk, open, onOpenChange }: { bulk: PicksControl; open: bo
     const { workspace } = useWorkspace();
     const { count, chosen, run, busy } = bulk;
     const [custom, setCustom] = useState(false);
+    const clock = useStatusClock();
     const later = useLater(workspace.id, chosen[0]?.id ?? '', open && chosen[0] !== undefined).data;
     const timeZone = later?.timezone ?? workspace.timezone;
     return (
@@ -193,7 +195,7 @@ function SnoozeMenu({ bulk, open, onOpenChange }: { bulk: PicksControl; open: bo
                         return (
                             <DropdownMenuItem key={key} onSelect={() => run({ action: 'snooze', preset: key })}>
                                 <span className="igr:min-w-0 igr:flex-1">{t(`inbox.later.presets.${key}`)}</span>
-                                {at ? <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{formatDateTime(at, workspace.locale, timeZone)}</span> : null}
+                                {at ? <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{shortTime(at, clock)}</span> : null}
                             </DropdownMenuItem>
                         );
                     })}

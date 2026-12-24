@@ -34,7 +34,8 @@
         "labels": {
             "title_one": "Etiquetas de {{count}} chat",
             "title_other": "Etiquetas de {{count}} chats",
-            "some": "La tienen {{count}} de {{total}}",
+            "some_one": "La tiene {{count}} de {{total}}",
+            "some_other": "La tienen {{count}} de {{total}}",
             "save": "Guardar"
         },
         "snooze": {
