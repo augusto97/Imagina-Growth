@@ -23,6 +23,8 @@ final class CaseInput
      * @param  CarbonInterface|null  $receivedAt  cuándo lo dijo, si fue antes de ahora (llamó ayer): de ahí se cuenta el plazo
      * @param  list<UploadedFile|MessageAttachment>  $files
      * @param  array{name: string|null, email: string|null, phone: string|null}|null  $sender  lo que escribió en el formulario, sin comprobar
+     * @param  bool  $said  se lo dice quien lo abre, en su propia respuesta (0.93.0, el agente): aquí no se le escribe, y si esa respuesta no sale lo manda el reloj
+     * @param  bool  $confirmed  la persona leyó lo que se iba a registrar y dijo que sí (0.93.0): lo ve en su página como suyo
      */
     public function __construct(
         public readonly string $kind,
@@ -41,5 +43,7 @@ final class CaseInput
         public readonly bool $tell = true,
         public readonly array $files = [],
         public readonly ?array $sender = null,
+        public readonly bool $said = false,
+        public readonly bool $confirmed = false,
     ) {}
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Cases\Chat\CaseAgentTools;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Intelligence\Ai\Agent\Actions\TrainAgent;
@@ -273,6 +274,8 @@ final class FrictionSignals
             'my_appointments', 'list_booking_services', 'my_packages', 'list_packages' => array_filter($out, is_array(...)) !== [],
             'calculate_quote', 'send_file', 'send_charge', 'create_checkout_link', 'send_package_link', 'pay_appointment_balance', 'book_appointment' => ($out['ok'] ?? false) === true,
             TeamQuestionTools::NAME => ($out['answered'] ?? false) === true,
+            // Un caso (0.93.0): lo abrió, lo dejó listo para que la persona lo confirme, le sumó algo o le contó en qué va.
+            CaseAgentTools::OPEN, CaseAgentTools::MINE, CaseAgentTools::ADD => ($out['needs_confirmation'] ?? false) === true || CaseAgentTools::gaveOne($tool, $out),
             default => false,
         };
     }
