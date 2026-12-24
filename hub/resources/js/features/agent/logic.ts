@@ -196,6 +196,7 @@ const REASONS = [
     'manipulation',
     'no_team_answer',
     'answer_not_sent',
+    'identity_answer',
     'promise_pending',
 ];
 /** Los que llegan con más detalle: «intent:complaint», «unreadable_audio», «agent:cobranza» (0.84.0: antes se leía el código). */
@@ -264,14 +265,14 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
  * seguimiento), los agentes por función (0.23.0, solo quien administra el agente), cómo aprende y la prueba en vivo (con
  * los casos de prueba y el historial de versiones).
  */
-export const STUDIO_SECTIONS = ['resumen', 'revisar', 'entrenar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar'] as const;
+export const STUDIO_SECTIONS = ['resumen', 'revisar', 'entrenar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar', 'conectar'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 
 /**
- * Lo que ve quien no administra la bandeja: el resumen (con el desempeño de sus chats), la revisión de las respuestas y
- * «Entrenar» (0.38.0), donde sus correcciones van a «Por revisar».
+ * Lo que ve quien no administra la bandeja: el resumen (con el desempeño de sus chats), la revisión de las respuestas,
+ * «Entrenar» (0.38.0), donde sus correcciones van a «Por revisar», y cómo conectar su Claude o su ChatGPT (0.90.0).
  */
-export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revisar', 'entrenar'];
+export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revisar', 'entrenar', 'conectar'];
 
 /* Las partes de cada sección (`?parte=`). La primera es la que abre. */
 

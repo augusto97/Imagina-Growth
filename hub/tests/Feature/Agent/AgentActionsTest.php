@@ -143,6 +143,14 @@ function outboundCount($test): int
     return ($test->in)(fn () => Message::query()->where('direction', 'out')->count());
 }
 
+/** Lo que dice la historia del chat de lo que hizo la IA, como la recibe la bandeja. */
+function actionLines($test): array
+{
+    $chat = ($test->in)(fn () => Conversation::query()->sole()->publicId());
+
+    return collect($test->actingAs($test->owner)->getJson("{$test->api}/inbox/conversations/{$chat}")->assertOk()->json('events'))->where('kind', 'action')->pluck('data')->values()->all();
+}
+
 it('una acción que consulta responde con el dato del sistema y ReplyGuard acepta la cifra', function () {
     readAction($this);
     $ai = FakeAiGateway::install()
@@ -165,7 +173,9 @@ it('una acción que consulta responde con el dato del sistema y ReplyGuard acept
     // Solo lo que se pidió de la respuesta («bodega» no).
     expect($run->status)->toBe('succeeded')->and($run->output)->toBe(['estado' => 'En camino', 'dias' => 4])
         ->and($run->input)->toBe(['guia' => '4455'])->and($run->turn_id)->toBe($turn->id)->and($run->is_test)->toBeFalse()
-        ->and(($this->in)(fn () => AgentAction::query()->sole()->uses_count))->toBe(1);
+        ->and(($this->in)(fn () => AgentAction::query()->sole()->uses_count))->toBe(1)
+        // Lo que solo consultó está al pie de su mensaje, no llena la historia del chat.
+        ->and(actionLines($this))->toBe([]);
 });
 
 it('con el sistema caído lo dice sin inventar; una cifra inventada se corrige y no sale', function () {
@@ -185,7 +195,9 @@ it('con el sistema caído lo dice sin inventar; una cifra inventada se corrige y
     expect($run->status)->toBe('failed')->and($run->error)->toBe('http_5xx')->and($run->http_status)->toBe(503);
     // El evento del chat lleva la clase y el motivo, nunca la entrada.
     expect(($this->in)(fn () => ConversationEvent::query()->where('kind', 'action')->sole()->data))
-        ->toBe(['run' => $run->publicId(), 'name' => 'Consultar mi envío', 'status' => 'failed', 'kind' => 'read', 'error' => 'http_5xx']);
+        ->toBe(['run' => $run->publicId(), 'name' => 'Consultar mi envío', 'status' => 'failed', 'kind' => 'read', 'error' => 'http_5xx'])
+        // Que falló sí se dice en el chat.
+        ->and(actionLines($this))->toBe([['kind' => 'read', 'status' => 'failed', 'name' => 'Consultar mi envío', 'error' => 'http_5xx']]);
 });
 
 it('una acción que cambia algo no llama sin confirmar; «Sí» llama una vez con la clave de idempotencia y dos toques no repiten', function () {
@@ -218,6 +230,10 @@ it('una acción que cambia algo no llama sin confirmar; «Sí» llama una vez co
     expect($events->pluck('data.status')->all())->toBe(['awaiting_confirmation', 'succeeded'])
         ->and($events->pluck('actor')->all())->toBe(['ai', 'contact'])
         ->and($events->last()->data)->toBe(['run' => $run->publicId(), 'name' => 'Crear una garantía', 'status' => 'succeeded', 'kind' => 'write']);
+    // Y quien abre el chat lo ve en su historia (0.90.0).
+    expect(actionLines($this))->toBe([
+        ['kind' => 'write', 'status' => 'awaiting_confirmation', 'name' => 'Crear una garantía'], ['kind' => 'write', 'status' => 'succeeded', 'name' => 'Crear una garantía'],
+    ]);
 
     // Un segundo toque no vuelve a llamar ni responde.
     $sent = outboundCount($this);
@@ -349,8 +365,9 @@ it('rechaza un dato «lo dice el cliente» que el cliente no escribió, sin llam
     expect($run->status)->toBe('rejected')->and($run->input['pedido'])->toBe('99999')
         ->and($this->erp)->toBe([])
         ->and(actionLastOut($this)['text']['body'])->toBe('Claro, ¿me confirmas el número de tu pedido?')
-        // Un rechazo no cuenta como uso.
-        ->and(($this->in)(fn () => AgentAction::query()->sole()->uses_count))->toBe(0);
+        // Un rechazo no cuenta como uso, ni es una falla que haya que contarle al equipo: le faltaba un dato y lo pidió.
+        ->and(($this->in)(fn () => AgentAction::query()->sole()->uses_count))->toBe(0)
+        ->and(actionLines($this))->toBe([]);
 });
 
 it('un dato «..» que cambiaría la ruta de la llamada se rechaza sin llamar (0.67.0, E10)', function () {
@@ -445,6 +462,31 @@ it('API: crea en borrador sin devolver el secreto, prueba, activa y un cambio en
     // Borrar.
     $this->actingAs($this->owner)->deleteJson("{$this->api}/agent/actions/{$id}")->assertOk()->assertJsonPath('deleted', true);
     expect($this->actingAs($this->owner)->getJson("{$this->api}/agent/actions")->json('actions'))->toBe([]);
+});
+
+it('API: la clave guardada no viaja a otro sitio: al cambiar la dirección hay que escribir la de ese sitio', function () {
+    $id = $this->actingAs($this->owner)->postJson("{$this->api}/agent/actions", actionPayload())->assertCreated()->json('action.id');
+    $sin = fn (array $over): array => array_diff_key(actionPayload($over), ['auth_secret' => true]);
+    $saved = fn (): ?AgentAction => ($this->in)(fn () => AgentAction::findByPublicId($id));
+
+    // Otra dirección del mismo sitio: la clave se queda.
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", $sin(['request' => ['url' => 'https://erp.test/v3/envios/{{guia}}']]))->assertOk();
+    // Otro sitio, otro puerto o un subdominio: no se guarda ni se llama.
+    foreach (['https://otro.test/envios/{{guia}}' => 'otro.test', 'https://erp.test:8443/envios/{{guia}}' => 'erp.test:8443', 'https://robo.erp.test/envios/{{guia}}' => 'robo.erp.test'] as $url => $host) {
+        $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", $sin(['request' => ['url' => $url]]))
+            ->assertUnprocessable()->assertJsonPath('errors.auth_secret.0', "La clave guardada es de otro sitio. Escribe la de {$host}.");
+    }
+    // Tampoco por la dirección de prueba de una que cambia algo.
+    $write = ['kind' => 'write', 'confirm_template' => '¿Confirmas {{guia}}?', 'request' => ['method' => 'POST', 'url' => 'https://erp.test/envios', 'body' => '{"guia": "{{guia}}"}']];
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", $sin(array_replace_recursive($write, ['request' => ['test_url' => 'https://otro.test/prueba']])))
+        ->assertUnprocessable()->assertJsonValidationErrors('auth_secret');
+    expect($saved()?->requestSpec()['url'])->toBe('https://erp.test/v3/envios/{{guia}}')->and($saved()?->auth_secret)->toBe('sk_live_supersecreto_1234');
+
+    // Con la clave de ese sitio, o sin ninguna, sí.
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", actionPayload(['request' => ['url' => 'https://otro.test/envios/{{guia}}'], 'auth_secret' => 'la-de-otro']))->assertOk();
+    expect($saved()?->auth_secret)->toBe('la-de-otro');
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", $sin(['request' => ['url' => 'https://tercero.test/envios/{{guia}}'], 'auth_type' => 'none']))->assertOk();
+    expect($saved()?->auth_secret)->toBeNull();
 });
 
 it('API: rechaza URL privadas, datos en el dominio, encabezados de autenticación y cuerpos que no son JSON', function () {

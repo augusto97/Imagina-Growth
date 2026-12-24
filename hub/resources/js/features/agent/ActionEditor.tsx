@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowRight, FlaskConical, KeyRound, Pause, Play, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
-import { type ReactNode, useId, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, FlaskConical, KeyRound, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -49,13 +49,15 @@ import {
     outgoingData,
     parseOptions,
     sampleValues,
+    secretMovesTo,
     slugKey,
     stepOfPath,
     stepsWithProblems,
     uniqueKey,
     valueText,
 } from './actions';
-import { useActionStatus, useDeleteAction, useSaveAction, useTestAction } from './actionsApi';
+import { useDeleteAction, useSaveAction, useTestAction } from './actionsApi';
+import { ActionPermission } from './permissions/ActionPermission';
 
 /*
  * El editor de una acción (0.22.0, docs/diseno/acciones-revisor.md §2): una hoja lateral con cinco pasos cortos — qué
@@ -82,7 +84,6 @@ export function ActionEditor({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveAction(workspace.id);
-    const status = useActionStatus(workspace.id);
     const remove = useDeleteAction(workspace.id);
     const [current, setCurrent] = useState<AgentAction | null>(action);
     const [draft, setDraft] = useState<ActionDraft>(() => draftOf(action));
@@ -91,9 +92,8 @@ export function ActionEditor({
     const [showAll, setShowAll] = useState(false);
     const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
     const [confirmDelete, setConfirmDelete] = useState(false);
-    const reasonId = useId();
     const vars: readonly string[] = variables.length > 0 ? variables : CHAT_VARIABLES;
-    const problems = useMemo(() => actionProblems(draft, vars), [draft, vars]);
+    const problems = useMemo(() => actionProblems(draft, vars, current), [draft, vars, current]);
     const baseline = useMemo(() => JSON.stringify(actionPayload(draftOf(current))), [current]);
     const dirty = current === null || JSON.stringify(actionPayload(draft)) !== baseline;
     const block = activationBlock(current, dirty);
@@ -141,21 +141,7 @@ export function ActionEditor({
         );
     };
 
-    const changeStatus = (to: 'activate' | 'pause') => {
-        if (!current) return;
-        status.mutate(
-            { id: current.id, to },
-            {
-                onSuccess: (a) => {
-                    setCurrent(a);
-                    toast.success(t(to === 'activate' ? 'agent.actions.activated' : 'agent.actions.paused'));
-                },
-                onError: (e) => toast.error(isApiError(e) && e.code === 'untested' ? t('agent.actions.block.untested') : errorMessage(e, t)),
-            },
-        );
-    };
-
-    /** La prueba queda en la acción: con una correcta de esta versión ya se puede activar y, si estaba fallando, vuelve (0.87.0). */
+    /** La prueba queda en la acción: con una correcta de esta versión ya se puede elegir cómo la usa y, si estaba fallando, vuelve (0.87.0). */
     const onTested = (r: ActionTestResponse) => {
         const down = r.action ? (r.action.down ?? null) : (current?.down ?? null);
         if (current?.down && down === null) toast.success(t('agent.actions.down.back', { name: current.name }));
@@ -242,30 +228,26 @@ export function ActionEditor({
                 {canManage ? (
                     <SheetFooter className="igr:items-center">
                         {current ? (
+                            <div className="igr:w-full">
+                                <ActionPermission
+                                    a={current}
+                                    canManage
+                                    blocked={block !== null && current.mode === 'off'}
+                                    note={block !== null && current.mode === 'off' ? t(`agent.actions.block.${block}`) : undefined}
+                                    onNeedsTest={() => setStep('test')}
+                                    onChanged={setCurrent}
+                                />
+                            </div>
+                        ) : null}
+                        {current ? (
                             <Button type="button" variant="ghost" className="igr:mr-auto igr:text-destructive" onClick={() => setConfirmDelete(true)}>
                                 <Trash2 aria-hidden />
                                 {t('agent.actions.delete')}
                             </Button>
                         ) : null}
-                        {current?.status === 'active' ? (
-                            <Button type="button" variant="outline" loading={status.isPending} onClick={() => changeStatus('pause')}>
-                                <Pause aria-hidden />
-                                {t('agent.actions.pause')}
-                            </Button>
-                        ) : current ? (
-                            <Button type="button" variant="outline" disabled={block !== null} loading={status.isPending} aria-describedby={block ? reasonId : undefined} onClick={() => changeStatus('activate')}>
-                                <Play aria-hidden />
-                                {t('agent.actions.activate')}
-                            </Button>
-                        ) : null}
                         <Button type="button" loading={save.isPending} disabled={!dirty} onClick={() => submit()}>
                             {t(current ? 'agent.actions.save' : 'agent.actions.create')}
                         </Button>
-                        {block !== null && current?.status !== 'active' ? (
-                            <p id={reasonId} className="igr:w-full igr:text-right igr:text-caption igr:text-muted-foreground">
-                                {t(`agent.actions.block.${block}`)}
-                            </p>
-                        ) : null}
                     </SheetFooter>
                 ) : null}
             </SheetContent>
@@ -296,6 +278,9 @@ export function ActionEditor({
 
 type ProblemAt = (path: string) => string | undefined;
 type SetDraft = (patch: Partial<ActionDraft>) => void;
+
+/** Una de la lista (Slack, Zapier) cuya dirección es la clave: aquí se ve su dominio y la completa está guardada (0.90.0). */
+const addressKept = (a: AgentAction | null): boolean => a?.type === 'http' && (a.detail as { address_kept?: unknown }).address_kept === true;
 
 /* ---- Piezas ---- */
 
@@ -558,6 +543,7 @@ function CallStep({ draft, set, saved, vars, problemAt }: { draft: ActionDraft; 
                 </Field>
             </div>
             <div className="igr:-mt-1">
+                {addressKept(saved) ? <p className="igr:text-support igr:text-foreground">{t('actionGallery.addressKept')}</p> : null}
                 <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.help.url', { example: '{{guia}}' })}</p>
                 <VariableChips target="act-url" names={names} value={draft.url} onChange={(v) => set({ url: v })} />
             </div>
@@ -633,6 +619,9 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
     const { t } = useTranslation();
     const configured = saved?.auth_configured === true;
     const secret = draft.secret;
+    // La guardada es de otro sitio: no se manda a este, se pide la suya.
+    const moved = secretMovesTo(draft, saved);
+    const asking = secret.mode === 'set' || (secret.mode === 'keep' && moved !== null);
     const setSecret = (patch: Partial<ActionDraft['secret']>) => set({ secret: { ...secret, ...patch } });
     const changeType = (auth_type: ActionDraft['auth_type']) =>
         set({
@@ -659,7 +648,7 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
                 </Field>
             ) : null}
             {draft.auth_type !== 'none' ? (
-                secret.mode === 'keep' ? (
+                secret.mode === 'keep' && !asking ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-support">
                         <KeyRound className="igr:size-4 igr:text-success-icon" aria-hidden />
                         <span className="igr:font-medium">{t('agent.actions.secret.configured', { hint: saved?.auth_hint ?? '····' })}</span>
@@ -685,20 +674,20 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
                         {draft.auth_type === 'basic' ? (
                             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                                 <Field id="act-secret-user" label={t('agent.actions.secret.user')}>
-                                    {(a) => <Input {...a} autoComplete="off" value={secret.user} onChange={(e) => setSecret({ user: e.target.value })} />}
+                                    {(a) => <Input {...a} autoComplete="off" value={secret.user} onChange={(e) => setSecret({ mode: 'set', user: e.target.value })} />}
                                 </Field>
                                 <Field id="act-secret-password" label={t('agent.actions.secret.password')}>
-                                    {(a) => <Input {...a} type="password" autoComplete="new-password" value={secret.password} onChange={(e) => setSecret({ password: e.target.value })} />}
+                                    {(a) => <Input {...a} type="password" autoComplete="new-password" value={secret.password} onChange={(e) => setSecret({ mode: 'set', password: e.target.value })} />}
                                 </Field>
                             </div>
                         ) : (
                             <Field id="act-secret" label={t(draft.auth_type === 'bearer' ? 'agent.actions.secret.token' : 'agent.actions.secret.key')}>
-                                {(a) => <Input {...a} type="password" autoComplete="new-password" className="igr:font-mono" value={secret.value} onChange={(e) => setSecret({ value: e.target.value })} />}
+                                {(a) => <Input {...a} type="password" autoComplete="new-password" className="igr:font-mono" value={secret.value} onChange={(e) => setSecret({ mode: 'set', value: e.target.value })} />}
                             </Field>
                         )}
                         <Problem id="act-secret-problem" message={problemAt('auth_secret')} />
-                        <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.secret.help')}</p>
-                        {configured ? (
+                        <p className="igr:text-caption igr:text-muted-foreground">{moved !== null ? t('agent.actions.secret.moved', { host: moved }) : t('agent.actions.secret.help')}</p>
+                        {configured && moved === null ? (
                             <Button type="button" size="sm" variant="ghost" onClick={() => setSecret({ mode: 'keep', value: '', user: '', password: '' })}>
                                 {t('agent.actions.secret.keep')}
                             </Button>
@@ -900,6 +889,7 @@ function TestStep({
                     {missing.length > 0 && saved !== null && !dirty ? <span className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.test.missing', { list: missing.join(', ') })}</span> : null}
                 </div>
                 {result ? <TestResult result={result} /> : null}
+                {result?.ok && !dirty && saved?.mode === 'off' ? <p className="igr:text-support igr:font-medium">{t('actionPermission.tested')}</p> : null}
                 <ConnectionGuide card="actions" failing={result !== null && !result.ok} focus={guide.focus} />
             </div>
         </GuideHelpContext.Provider>

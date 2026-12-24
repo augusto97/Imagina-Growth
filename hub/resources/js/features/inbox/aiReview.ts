@@ -55,7 +55,7 @@ export function isReviewSuggestion(c: Pick<ConversationDetail, 'ai_review'>, sug
 
 type Line = { key: string; values: Record<string, string> };
 
-const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'no_result'] as const;
+const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'auth', 'gone', 'changed', 'busy', 'refused', 'no_result'] as const;
 
 /**
  * Una ejecución de una acción en el chat, en palabras: «La IA consultó «Consultar mi envío»: correcto», «El cliente
@@ -63,6 +63,8 @@ const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_jso
  * muestran.
  */
 export function actionEventLine(e: ChatEvent): Line | null {
+    // Lo que autorizó o negó alguien del equipo (0.90.0) ya lo dice lo que la IA pidió permiso para hacer (`approvalEventLine`).
+    if (e.actor.kind === 'user') return null;
     const name = e.data.name ?? '';
     switch (e.data.status) {
         case 'succeeded':

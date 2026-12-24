@@ -43,8 +43,13 @@ function action(patch: Partial<AgentAction> = {}): AgentAction {
     return {
         id: 'aga_1',
         key: 'rastreo',
+        type: 'http',
+        system: 'api.tienda.co',
+        detail: {},
         name: 'Consultar mi envío',
         kind: 'read',
+        permission: 'alone',
+        mode: 'alone',
         status: 'active',
         when: 'Cuando el cliente pregunta por su envío.',
         fields: [{ key: 'guia', label: 'Número de guía', type: 'string', required: true, description: null, from_customer: true }],
@@ -108,7 +113,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-/** Pausada sola: su sistema falló varias veces seguidas (0.87.0). */
+/** Pausada sola: su sistema está fallando (0.87.0). */
 const failing = (patch: Partial<NonNullable<AgentAction['down']>> = {}): NonNullable<AgentAction['down']> => ({
     since: new Date(Date.now() - 10 * 60_000).toISOString(),
     until: new Date(Date.now() + 20 * 60_000).toISOString(),
@@ -223,9 +228,9 @@ describe('«Acciones» en «Cómo atiende»', () => {
         const onSet = vi.fn();
         const user = userEvent.setup();
         render(wrap(<Part onSet={onSet} />));
-        expect(await screen.findByText('Conecta el agente con tus sistemas')).toBeTruthy();
-        expect(screen.getByText(/«Consultar mi envío»: el cliente da su número de guía/)).toBeTruthy();
-        expect(screen.getByText(/«Crear garantía»: el agente arma la solicitud/)).toBeTruthy();
+        expect(await screen.findByText('Tu agente puede hacer más que conversar')).toBeTruthy();
+        expect(screen.getByText(/«¿Cuánto vale\?»: busca en tu hoja de Google/)).toBeTruthy();
+        expect(screen.getByText(/«Quiero pedir»: el cliente confirma los datos/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Nueva acción' })).toBeTruthy();
         await user.click(screen.getByRole('switch', { name: 'Usar acciones en el chat' }));
         expect(onSet).toHaveBeenCalledWith({ skills: expect.objectContaining({ actions: false, products: true }) as unknown });
@@ -235,36 +240,41 @@ describe('«Acciones» en «Cómo atiende»', () => {
         vi.spyOn(api, 'get').mockResolvedValue(
             actions([
                 action(),
-                action({ id: 'aga_2', key: 'garantia', name: 'Crear garantía', kind: 'write', status: 'draft', uses_30d: 0, test_result: { ok: false, http_status: null, ms: 8000, error: 'timeout' }, tested_current: false }),
+                action({ id: 'aga_2', key: 'garantia', name: 'Crear garantía', kind: 'write', status: 'draft', permission: 'customer', mode: 'off', uses_30d: 0, test_result: { ok: false, http_status: null, ms: 8000, error: 'timeout' }, tested_current: false }),
             ]),
         );
         render(wrap(<Part />));
         const first = (await screen.findByText('Consultar mi envío')).closest('article') as HTMLElement;
         expect(within(first).getByText('Consultar')).toBeTruthy();
-        expect(within(first).getByText('Activa')).toBeTruthy();
+        // Cómo la usa lo dice su permiso (0.90.0); no hay otra marca de «Activa» o «Pausada».
+        expect(within(first).getByRole('button', { name: 'Cómo usa «Consultar mi envío»: La usa sola' })).toBeTruthy();
+        expect(within(first).queryByText(/^(Activa|Apagada)$/)).toBeNull();
         expect(within(first).getByText(/hace 3 días · 240 ms/)).toBeTruthy();
         expect(within(first).getByText('12')).toBeTruthy();
         const second = screen.getByText('Crear garantía').closest('article') as HTMLElement;
         expect(within(second).getByText('Cambia algo')).toBeTruthy();
         expect(within(second).getByText('Borrador')).toBeTruthy();
+        expect(within(second).getByRole('button', { name: 'Cómo usa «Crear garantía»: Apagada' })).toBeTruthy();
         expect(within(second).getByText(/Tu sistema no respondió a tiempo/)).toBeTruthy();
         expect(within(second).getByText('(de una versión anterior)')).toBeTruthy();
         expect(screen.getByText('2 de 20 acciones')).toBeTruthy();
     });
 
-    it('arma una acción paso a paso, la prueba y solo entonces deja activarla', async () => {
-        const saved = action({ status: 'draft', key: 'consultar_mi_envio', fields: [{ key: 'numero_de_guia', label: 'Número de guía', type: 'string', required: true, description: null, from_customer: true }], request: { method: 'GET', url: 'https://api.tienda.co/envios/{{numero_de_guia}}', headers: {}, body: null, test_url: null }, auth_type: 'none', auth_configured: false, auth_hint: null, response_fields: [], tested_at: null, test_result: null, tested_current: false, uses_30d: 0 });
+    it('arma una acción paso a paso, la prueba y solo entonces deja elegir cómo la usa', async () => {
+        const saved = action({ status: 'draft', mode: 'off', key: 'consultar_mi_envio', fields: [{ key: 'numero_de_guia', label: 'Número de guía', type: 'string', required: true, description: null, from_customer: true }], request: { method: 'GET', url: 'https://api.tienda.co/envios/{{numero_de_guia}}', headers: {}, body: null, test_url: null }, auth_type: 'none', auth_configured: false, auth_hint: null, response_fields: [], tested_at: null, test_result: null, tested_current: false, uses_30d: 0 });
         vi.spyOn(api, 'get').mockResolvedValue(actions([]));
         const post = vi.spyOn(api, 'post').mockImplementation((path: string) => {
             if (path.endsWith('/test')) return Promise.resolve({ ok: true, http_status: 200, ms: 240, values: { estado: 'En camino' }, error: null, error_text: null, preview: '{"estado":"En camino"}' });
-            if (path.endsWith('/activate')) return Promise.resolve({ action: { ...saved, status: 'active' } });
             return Promise.resolve({ action: saved });
         });
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ items: [], alone_understood: false, can_manage: true, action: { ...saved, status: 'active', mode: 'alone' } });
         const user = userEvent.setup();
         render(wrap(<Part />));
         await user.click(await screen.findByRole('button', { name: 'Nueva acción' }));
-        const sheet = await screen.findByRole('dialog');
-        const steps = within(sheet).getByRole('navigation', { name: 'Pasos de la acción' });
+        // Primero la lista (0.90.0); la acción en blanco es «Tu propio sistema».
+        await user.click(await screen.findByRole('button', { name: 'Tu propio sistema' }));
+        const steps = await screen.findByRole('navigation', { name: 'Pasos de la acción' });
+        const sheet = screen.getByRole('dialog');
 
         // 1. Qué hace y cuándo usarla: el nombre interno sale del nombre.
         await user.type(within(sheet).getByLabelText('Nombre'), 'Consultar mi envío');
@@ -302,10 +312,10 @@ describe('«Acciones» en «Cómo atiende»', () => {
                 }),
             ),
         );
-        // Sin una prueba de esta versión, no se activa (y dice por qué).
-        const activate = await within(sheet).findByRole('button', { name: 'Activar' });
-        expect((activate as HTMLButtonElement).disabled).toBe(true);
-        expect(within(sheet).getByText(/Pruébala antes de activarla/)).toBeTruthy();
+        // Sin una prueba de esta versión, sigue apagada (y dice por qué).
+        const off = await within(sheet).findByRole('button', { name: 'Cómo usa «Consultar mi envío»: Apagada' });
+        expect((off as HTMLButtonElement).disabled).toBe(true);
+        expect(within(sheet).getByText('Pruébala como está ahora: después eliges cómo la usa.')).toBeTruthy();
 
         // 5. Probar con un valor de ejemplo.
         await user.click(within(steps).getByRole('button', { name: /Probar/ }));
@@ -317,14 +327,20 @@ describe('«Acciones» en «Cómo atiende»', () => {
         expect(within(result).getByText('Código 200')).toBeTruthy();
         expect(within(result).getByText('En camino')).toBeTruthy();
 
-        await waitFor(() => expect(within(sheet).getByRole<HTMLButtonElement>('button', { name: 'Activar' }).disabled).toBe(false));
-        await user.click(within(sheet).getByRole('button', { name: 'Activar' }));
-        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/actions/aga_1/activate'));
-        expect(await within(sheet).findByRole('button', { name: 'Pausar' })).toBeTruthy();
+        await waitFor(() => expect(within(sheet).getByRole<HTMLButtonElement>('button', { name: /^Cómo usa/ }).disabled).toBe(false));
+        expect(within(sheet).getByText('Salió bien. Elige abajo cómo la usa tu agente: ahora está apagada.')).toBeTruthy();
+        await user.click(within(sheet).getByRole('button', { name: /^Cómo usa/ }));
+        // A una que solo consulta no hay nada que el cliente le confirme.
+        const options = await screen.findAllByRole('menuitemradio');
+        expect(options).toHaveLength(3);
+        await user.click(options[0] as HTMLElement);
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/permissions/aga_1', { mode: 'alone' }));
+        expect(await within(sheet).findByRole('button', { name: 'Cómo usa «Consultar mi envío»: La usa sola' })).toBeTruthy();
+        expect(within(sheet).queryByText(/ahora está apagada/)).toBeNull();
     });
 
-    it('una prueba que falla lo dice en palabras y sigue sin dejar activar', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(actions([action({ status: 'draft', tested_current: false, test_result: null })]));
+    it('una prueba que falla lo dice en palabras y sigue apagada', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(actions([action({ status: 'draft', mode: 'off', tested_current: false, test_result: null })]));
         vi.spyOn(api, 'post').mockResolvedValue({ ok: false, http_status: null, ms: 8000, values: null, error: 'timeout', error_text: null, preview: null });
         const user = userEvent.setup();
         render(wrap(<Part />));
@@ -344,19 +360,38 @@ describe('«Acciones» en «Cómo atiende»', () => {
         expect(sheet.querySelector('details')?.open).toBe(true);
         await user.click(within(result).getByRole('button', { name: 'Ver cómo se arregla' }));
         expect(sheet.querySelector('[data-focused]')).toBeTruthy();
-        expect(within(sheet).getByRole<HTMLButtonElement>('button', { name: 'Activar' }).disabled).toBe(true);
+        expect(within(sheet).getByRole<HTMLButtonElement>('button', { name: /^Cómo usa/ }).disabled).toBe(true);
         expect(within(sheet).getByText(/La última prueba falló/)).toBeTruthy();
     });
 
-    it('activar sin prueba de la versión actual: el hub responde «untested» y se dice en palabras', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(actions([action({ status: 'paused' })]));
-        vi.spyOn(api, 'post').mockRejectedValue(new ApiError(422, 'untested', ''));
+    it('usarla sin una prueba de como está ahora: el hub responde «untested», lo dice y abre la prueba', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(actions([action({ kind: 'write', permission: 'team', status: 'paused', mode: 'off', tested_current: false })]));
+        const put = vi.spyOn(api, 'put').mockRejectedValue(new ApiError(422, 'untested', ''));
         const user = userEvent.setup();
         render(wrap(<Part />));
-        await user.click(await screen.findByRole('button', { name: 'Editar' }));
+        await user.click(await screen.findByRole('button', { name: 'Cómo usa «Consultar mi envío»: Apagada' }));
+        await user.click(await screen.findByRole('menuitemradio', { name: /^Le pregunta a tu equipo/ }));
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/permissions/aga_1', { mode: 'team' }));
         const sheet = await screen.findByRole('dialog');
-        await user.click(within(sheet).getByRole('button', { name: 'Activar' }));
-        await waitFor(() => expect(useToasts.getState().toasts.map((t) => t.title)).toContain('Pruébala antes de activarla: la última prueba no es de esta versión.'));
+        expect(within(sheet).getByRole('button', { name: /5\s*Probar/ }).getAttribute('aria-current')).toBe('step');
+        expect(useToasts.getState().toasts.map((t) => t.title)).toContain('Pruébala primero. Si sale bien, eliges cómo la usa.');
+    });
+
+    it('en la tarjeta se cambia de una vez; con las acciones apagadas, dice que hoy no la usa', async () => {
+        const write = action({ kind: 'write', name: 'Crear garantía', permission: 'customer', mode: 'customer', confirm_template: 'Crear la garantía de {{guia}}' });
+        vi.spyOn(api, 'get').mockResolvedValue(actions([write]));
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ items: [], alone_understood: false, can_manage: true, action: { ...write, permission: 'team', mode: 'team' } });
+        const user = userEvent.setup();
+        render(wrap(<Part />));
+        const select = await screen.findByRole('button', { name: 'Cómo usa «Crear garantía»: Le pide confirmación al cliente' });
+        await user.click(select);
+        expect(await screen.findAllByRole('menuitemradio')).toHaveLength(4);
+        await user.click(screen.getByRole('menuitemradio', { name: /^Le pregunta a tu equipo/ }));
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/permissions/aga_1', { mode: 'team' }));
+        await waitFor(() => expect(useToasts.getState().toasts.map((t) => t.title)).toEqual(['«Crear garantía»: Le pregunta a tu equipo']));
+
+        await user.click(screen.getByRole('switch', { name: 'Usar acciones en el chat' }));
+        expect(screen.getByText('Hoy no la usa: las acciones están apagadas arriba.')).toBeTruthy();
     });
 
     it('cambiar el secreto lo manda solo; borrar pide confirmación', async () => {
@@ -378,6 +413,27 @@ describe('«Acciones» en «Cómo atiende»', () => {
         expect(within(confirm).getByText('¿Borrar «Consultar mi envío»?')).toBeTruthy();
         await user.click(within(confirm).getByRole('button', { name: 'Borrar' }));
         await waitFor(() => expect(del).toHaveBeenCalledWith('/api/w/ws_1/agent/actions/aga_1'));
+    });
+
+    it('al cambiar la dirección a otro sitio pide la clave de ese sitio, y la de antes no se manda', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(actions([action()]));
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ action: action() });
+        const user = userEvent.setup();
+        render(wrap(<Part />));
+        await user.click(await screen.findByRole('button', { name: 'Editar' }));
+        const sheet = await screen.findByRole('dialog');
+        await user.click(within(within(sheet).getByRole('navigation', { name: 'Pasos de la acción' })).getByRole('button', { name: /La llamada/ }));
+        const url = within(sheet).getByLabelText(/Dirección/);
+        await user.clear(url);
+        await user.paste('https://otra.co/envios/1');
+        expect(within(sheet).getByText('Cambiaste la dirección a otra.co: la clave guardada es del sitio de antes y no se envía a este.')).toBeTruthy();
+        expect(within(sheet).queryByRole('button', { name: 'Dejar el que estaba' })).toBeNull();
+        await user.click(within(sheet).getByRole('button', { name: 'Guardar' }));
+        expect(within(sheet).getByText('La clave guardada es de otro sitio. Escribe la de otra.co.')).toBeTruthy();
+        expect(put).not.toHaveBeenCalled();
+        await user.type(within(sheet).getByLabelText('Token'), 'tok_otra');
+        await user.click(within(sheet).getByRole('button', { name: 'Guardar' }));
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/actions/aga_1', expect.objectContaining({ auth_secret: 'tok_otra' })));
     });
 
     it('el historial: resultado en palabras, sin datos del cliente; el detalle solo para quien gestiona la bandeja', async () => {
@@ -412,6 +468,19 @@ describe('«Acciones» en «Cómo atiende»', () => {
         const detail = await screen.findByRole('dialog', { name: 'Detalle de la ejecución' });
         expect(await within(detail).findByText(/7012345678/)).toBeTruthy();
         expect(within(detail).getByText(/En camino/)).toBeTruthy();
+    });
+
+    it('lo que decidió el equipo dice quién fue, y un «no» suyo no se lee como del cliente (0.90.0)', async () => {
+        const run = { created_at: '2026-12-06T10:00:00Z', ms: null, http_status: null, error: null, conversation_id: null, is_test: false };
+        const runs = [{ ...run, id: 'aar_1', status: 'succeeded', decided_by: 'Laura' }, { ...run, id: 'aar_2', status: 'declined', decided_by: 'Laura' }, { ...run, id: 'aar_3', status: 'declined', decided_by: null }];
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/runs') ? { runs, next_cursor: null } : actions([action()])));
+        const user = userEvent.setup();
+        render(wrap(<Part />));
+        await user.click(await screen.findByRole('button', { name: 'Historial' }));
+        const sheet = await screen.findByRole('dialog');
+        expect(await within(sheet).findByText('Tu equipo dijo que no')).toBeTruthy();
+        expect(within(sheet).getByText('El cliente dijo que no')).toBeTruthy();
+        expect(within(sheet).getAllByText('Lo decidió Laura')).toHaveLength(2);
     });
 
     it('sin permiso para gestionar la bandeja, el historial no ofrece el detalle', async () => {

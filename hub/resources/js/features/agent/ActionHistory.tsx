@@ -20,7 +20,7 @@ import { useActionRun, useActionRuns } from './actionsApi';
  * del cliente en la lista. El detalle (lo que entró y lo que salió) es solo para quien gestiona la bandeja.
  */
 
-export function ActionHistory({ action, onClose }: { action: AgentAction; onClose: () => void }) {
+export function ActionHistory({ action, onClose }: { action: Pick<AgentAction, 'id' | 'name'>; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canSeeDetail = useCan('manageInbox');
@@ -64,6 +64,9 @@ export function ActionHistory({ action, onClose }: { action: AgentAction; onClos
     );
 }
 
+/** Decir que no lo puede hacer el cliente o alguien del equipo (0.90.0). */
+const runLabel = (run: Pick<ActionRun, 'status' | 'decided_by'>) => `agent.actions.runStatus.${run.status === 'declined' && run.decided_by ? 'declinedTeam' : run.status}`;
+
 function RunRow({ run, canSeeDetail, onOpen }: { run: ActionRun; canSeeDetail: boolean; onOpen: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -71,12 +74,13 @@ function RunRow({ run, canSeeDetail, onOpen }: { run: ActionRun; canSeeDetail: b
         <li className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1.5 igr:px-3 igr:py-2.5">
             <div className="igr:min-w-0 igr:flex-1">
                 <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                    <Badge variant={runTone(run.status)}>{t(`agent.actions.runStatus.${run.status}`)}</Badge>
+                    <Badge variant={runTone(run.status)}>{t(runLabel(run))}</Badge>
                     {run.is_test ? <Badge variant="outline">{t('agent.actions.history.test')}</Badge> : null}
                     <span className="igr:text-caption igr:text-muted-foreground">{formatDateTime(run.created_at, workspace.locale, workspace.timezone)}</span>
                 </p>
                 <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                     {[
+                        run.decided_by ? t('agent.actions.history.decidedBy', { name: run.decided_by }) : null,
                         run.ms !== null ? t('agent.actions.test.ms', { ms: formatNumber(run.ms, workspace.locale) }) : null,
                         run.http_status !== null ? t('agent.actions.test.status', { code: run.http_status }) : null,
                         run.error ? t(`agent.actions.errors.${errorKey(run.error)}`) : null,
@@ -128,8 +132,9 @@ function RunDialog({ run, onClose }: { run: string | null; onClose: () => void }
                 {detail.data ? (
                     <div className="igr:space-y-3 igr:text-support">
                         <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                            <Badge variant={runTone(detail.data.status)}>{t(`agent.actions.runStatus.${detail.data.status}`)}</Badge>
+                            <Badge variant={runTone(detail.data.status)}>{t(runLabel(detail.data))}</Badge>
                             <span className="igr:text-caption igr:text-muted-foreground">{formatDateTime(detail.data.created_at, workspace.locale, workspace.timezone)}</span>
+                            {detail.data.decided_by ? <span className="igr:text-caption igr:text-muted-foreground">· {t('agent.actions.history.decidedBy', { name: detail.data.decided_by })}</span> : null}
                         </p>
                         <div>
                             <p className="igr:mb-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.actions.history.input')}</p>

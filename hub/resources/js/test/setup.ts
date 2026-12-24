@@ -1,5 +1,9 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
 import { loadAllTexts } from '@/lib/i18n';
+
+// Lo que se espera a que aparezca: un segundo no alcanza cuando la máquina está ocupada y la pantalla se carga aparte.
+configure({ asyncUtilTimeout: 5000 });
 
 // En la app cada pantalla trae sus textos (lib/i18n.ts, withTexts); en las pruebas se cargan todos de una vez.
 await loadAllTexts();

@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Http;
 
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentAction;
 use App\Domain\Intelligence\Ai\Agent\Actions\TestAgentAction;
+use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
+use App\Domain\Intelligence\Ai\Agent\Runners\ShowsCall;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
+use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -37,7 +43,7 @@ final class AgentActionController
     {
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
-        $actions = AgentAction::query()->orderBy('created_at')->orderBy('id')->get();
+        $actions = AgentAction::query()->with('sheetLink')->orderBy('created_at')->orderBy('id')->get();
         $uses = AgentActionRun::query()->where('is_test', false)->where('created_at', '>=', now()->subDays(30))
             ->whereNotIn('status', ['simulated', 'rejected'])->groupBy('action_id')->selectRaw('action_id, count(*) as c')->pluck('c', 'action_id')->all();
 
@@ -83,11 +89,12 @@ final class AgentActionController
         return response()->json(self::outcome($outcome) + ['action' => self::present($model->refresh())]);
     }
 
-    public function activate(Request $request, string $action, RecordAuditLog $audit): JsonResponse
+    public function activate(Request $request, string $action, RecordAuditLog $audit, ActionRunners $runners): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $model = self::find($action);
-        if (! $model->testedCurrent()) {
+        $runner = $runners->for($model);
+        if ($runner === null || ($runner->mustBeTested($model) && ! $model->testedCurrent())) {
             return response()->json(['message' => __('Prueba la acción como está ahora y, si sale bien, actívala.'), 'code' => 'untested', 'error' => 'untested'], 422);
         }
 
@@ -108,11 +115,14 @@ final class AgentActionController
         $model = self::find($action);
         $page = AgentActionRun::query()->where('action_id', $model->id)->orderByDesc('id')->cursorPaginate(25);
         $conversations = self::conversationIds(array_values(array_map(fn (AgentActionRun $r) => $r->conversation_id, $page->items())));
+        $people = self::names(array_values(array_map(fn (AgentActionRun $r) => $r->decided_by, $page->items())));
 
         return response()->json([
             'runs' => array_map(fn (AgentActionRun $r) => [
                 'id' => $r->publicId(), 'status' => $r->status, 'created_at' => $r->created_at?->toIso8601String(), 'ms' => $r->ms,
                 'http_status' => $r->http_status, 'error' => $r->error, 'conversation_id' => $conversations[$r->conversation_id ?? ''] ?? null, 'is_test' => (bool) $r->is_test,
+                // 0.90.0: quién del equipo la autorizó o dijo que no; null si la decidió el cliente o la hizo la IA sola.
+                'decided_by' => $people[$r->decided_by ?? ''] ?? null,
             ], $page->items()),
             'next_cursor' => $page->nextCursor()?->encode(),
         ]);
@@ -123,18 +133,32 @@ final class AgentActionController
     {
         Gate::authorize('ws.manageInbox');
         $model = AgentActionRun::findByPublicId($run) ?? abort(404);
-        $action = AgentAction::withTrashed()->find($model->action_id);
+        $action = $model->action_id !== null ? AgentAction::withTrashed()->find($model->action_id) : null;
+        // Lo que la IA ya sabía hacer (un cobro, mover una cita) no tiene fila propia (0.90.0): no está borrado, y sus datos van como se leían.
+        $own = $model->action_id === null ? OwnThings::keyOf($model->action_key) : null;
 
         return response()->json(['run' => [
             'id' => $model->publicId(),
-            'action' => ['id' => PrefixedId::encode(AgentAction::ID_PREFIX, $model->action_id), 'key' => $model->action_key, 'name' => $model->action_name, 'deleted' => $action?->trashed() ?? true],
+            'action' => ['id' => $model->action_id !== null ? PrefixedId::encode(AgentAction::ID_PREFIX, $model->action_id) : null, 'key' => $model->action_key, 'name' => $model->action_name,
+                'deleted' => $own === null && ($action?->trashed() ?? true)],
             'kind' => $model->kind, 'status' => $model->status, 'is_test' => (bool) $model->is_test,
             'created_at' => $model->created_at?->toIso8601String(), 'expires_at' => $model->expires_at?->toIso8601String(),
             'confirmed_at' => $model->confirmed_at?->toIso8601String(), 'executed_at' => $model->executed_at?->toIso8601String(),
             'ms' => $model->ms, 'http_status' => $model->http_status, 'error' => $model->error, 'error_text' => self::errorText($model->error),
             'conversation_id' => self::conversationIds([$model->conversation_id])[$model->conversation_id ?? ''] ?? null,
-            'input' => (array) ($model->input ?? []), 'output' => (array) ($model->output ?? []),
+            'decided_by' => self::names([$model->decided_by])[$model->decided_by ?? ''] ?? null,
+            'input' => $own === null ? (array) ($model->input ?? []) : self::ownInput($own, $model), 'output' => (array) ($model->output ?? []),
         ]]);
+    }
+
+    /** @return array<string, string> «Qué se cobra» => «Consulta inicial»: los mismos datos que vio quien la autorizó */
+    private static function ownInput(string $key, AgentActionRun $run): array
+    {
+        $action = OwnThings::action($key, $run->decided_by !== null ? 'team' : 'customer');
+        $runner = app(ActionRunners::class)->for($action);
+        $call = ActionCall::for($action, (array) ($run->input ?? []), Contact::withTrashed()->find($run->contact_id), Conversation::query()->find($run->conversation_id));
+
+        return $runner instanceof ShowsCall ? array_column($runner->fields($call), 'text', 'label') : [];
     }
 
     /**
@@ -143,6 +167,7 @@ final class AgentActionController
     public static function present(AgentAction $a, ?int $uses = null): array
     {
         $secret = (string) ($a->auth_secret ?? '');
+        $runner = app(ActionRunners::class)->for($a);
         // Los encabezados siempre como objeto `{nombre: valor}` (vacío, `{}` y no `[]`).
         $request = $a->requestSpec();
         $request['headers'] = (object) $request['headers'];
@@ -150,8 +175,14 @@ final class AgentActionController
         return [
             'id' => $a->publicId(),
             'key' => $a->key,
+            // Quién la hace, con quién habla y lo propio de ese tipo (0.90.0); `mode`: su permiso o «Apagada».
+            'type' => $a->type,
+            'system' => $runner?->system($a),
+            'detail' => (object) ($runner?->present($a) ?? []),
             'name' => $a->name,
             'kind' => $a->kind,
+            'permission' => $a->permission,
+            'mode' => $a->mode(),
             'status' => $a->status,
             'when' => $a->when,
             'fields' => $a->fieldList(),
@@ -186,6 +217,9 @@ final class AgentActionController
         if ($error === 'not_from_customer') {
             return __('El dato no lo escribió el cliente: no se llamó al sistema.');
         }
+        if ($error === 'already_done') {
+            return __('Eso mismo ya había quedado hecho para esa persona: no se repitió.');
+        }
 
         return ActionOutcome::errorText($error);
     }
@@ -216,6 +250,17 @@ final class AgentActionController
 
         return $ids === [] ? [] : Conversation::query()->whereIn('id', $ids)->pluck('id')
             ->mapWithKeys(fn ($id) => [(string) $id => PrefixedId::encode(Conversation::ID_PREFIX, (string) $id)])->all();
+    }
+
+    /**
+     * @param  list<string|null>  $ids
+     * @return array<string, string> quién del equipo lo decidió
+     */
+    private static function names(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+
+        return $ids === [] ? [] : array_map('strval', User::query()->whereKey($ids)->pluck('name', 'id')->all());
     }
 
     private static function find(string $publicId): AgentAction

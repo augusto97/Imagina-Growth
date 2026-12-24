@@ -156,7 +156,7 @@ function ToolsCard({ data }: { data: AiSettingsData }) {
     );
 }
 
-/** El mismo negocio, manejado desde Claude, ChatGPT u otro asistente: la dirección y los pasos están en API e integraciones. */
+/** El mismo negocio, manejado desde Claude o ChatGPT: la dirección y los pasos están en el estudio del agente (0.90.0). */
 function McpCard({ data }: { data: AiSettingsData }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -174,7 +174,7 @@ function McpCard({ data }: { data: AiSettingsData }) {
             {data.mcp.can_connect ? (
                 <div className="igr:px-4 igr:pb-4 igr:sm:px-5 igr:sm:pb-5">
                     <Button asChild size="sm" variant="outline">
-                        <Link to={`/w/${workspace.id}/integraciones?tab=mcp`}>{t('aiSettings.mcp.howTo')}</Link>
+                        <Link to={`/w/${workspace.id}/bandeja/agente?seccion=conectar`}>{t('aiSettings.mcp.howTo')}</Link>
                     </Button>
                 </div>
             ) : null}

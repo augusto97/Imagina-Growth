@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
+use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
-use App\Domain\Intelligence\Ai\Agent\Support\ActionCaller;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
-use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\RateLimiter;
@@ -29,19 +29,20 @@ final class TestAgentAction
 {
     private const PREVIEW_SAVED = 300;
 
-    public function __construct(private readonly ActionCaller $caller, private readonly ActionHealth $health) {}
+    public function __construct(private readonly ActionRunners $runners, private readonly ActionHealth $health) {}
 
     /**
      * @param  array<string, mixed>  $values  los valores de ejemplo de los campos
      */
     public function handle(Workspace $workspace, AgentAction $action, array $values, bool $useTestUrl = true, ?string $userId = null): ActionOutcome
     {
+        $runner = $this->runners->for($action) ?? throw ValidationException::withMessages(['type' => __('Esta versión no sabe hacer esta acción. Actualiza la app.')]);
         $limit = max(1, (int) config('igr-ai.actions.tests_per_hour', 20));
         $key = 'ws:'.$workspace->id.':action-tests';
         if (RateLimiter::tooManyAttempts($key, $limit)) {
             throw new ThrottleRequestsException(__('Hiciste muchas pruebas en la última hora. Espera un poco y vuelve a probar.'));
         }
-        [$typed, $problem] = ActionValues::coerce($action, $values);
+        [$typed, $problem] = $runner->values($action, $values);
         if ($problem !== null) {
             throw ValidationException::withMessages(['values.'.$problem['field'] => $problem['message']]);
         }
@@ -50,7 +51,7 @@ final class TestAgentAction
             'workspace_id' => $workspace->id, 'action_id' => $action->id, 'action_key' => $action->key, 'action_name' => $action->name, 'kind' => $action->kind,
             'status' => 'confirmed', 'input' => $typed, 'is_test' => true,
         ]);
-        $outcome = $this->caller->call($action, ActionValues::sampleContext($typed), $run->id, $useTestUrl);
+        $outcome = $runner->run(ActionCall::sample($action, $typed, $run->id, $useTestUrl));
         $run->forceFill([
             'status' => $outcome->ok ? 'succeeded' : 'failed', 'output' => AgentActionRun::clip($outcome->values), 'http_status' => $outcome->httpStatus,
             'ms' => $outcome->ms, 'error' => $outcome->error, 'executed_at' => now(),

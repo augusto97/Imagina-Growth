@@ -86,9 +86,11 @@
             "manipulation": "intentó varias veces darle órdenes a la IA",
             "no_team_answer": "nadie contestó a tiempo lo que le preguntó a tu equipo",
             "answer_not_sent": "no pudo dar la respuesta de tu equipo",
+            "identity_answer": "no pudo contestarle después de comprobar quién es",
             "promise_pending": "quedó de avisar algo de un pedido"
         },
         "tools": {
+            "check_identity": "Pedirle que compruebe quién es",
             "search_products": "Buscar productos",
             "get_product": "Precio y stock en vivo",
             "send_product_photos": "Enviar productos con foto",
@@ -237,6 +239,7 @@
             },
             "notifiedBody": "En un chat real te llega el aviso con el resumen y la IA sigue atendiendo.",
             "wouldAskBody": "En un chat real te llega esa pregunta, la IA sigue atendiendo y le da tu respuesta al cliente. En la prueba no se le pregunta a nadie.",
+            "wouldWantBody": "En un chat real te llega con sus datos: lo haces, le cambias algo o dices que no. En la prueba no se hace nada.",
             "inspector": {
                 "title": "Qué hizo el agente",
                 "lastHelp": "En su última respuesta de esta prueba.",
@@ -788,6 +791,10 @@
                     "title": "Pruébalo",
                     "description": "Escríbele como si fueras un cliente. No se envía nada a nadie.",
                     "more": "Al lado ves qué consultó y cuándo le pasaría el chat a tu equipo. En «Casos de prueba» repites las mismas preguntas después de cada cambio y en «Historial» vuelves a una versión anterior."
+                },
+                "conectar": {
+                    "title": "Claude y ChatGPT",
+                    "description": "Maneja tu negocio desde el asistente que ya usas. Cada persona conecta el suyo."
                 }
             },
             "parts": {
@@ -2058,7 +2065,8 @@
             "current": "En uso",
             "source": {
                 "restore": "Volvió a la versión {{number}}",
-                "undo": "Deshizo una publicación"
+                "undo": "Deshizo una publicación",
+                "switch": "Cambiado desde Acciones"
             },
             "undoable_one": "Se puede deshacer ({{count}} min)",
             "undoable_other": "Se puede deshacer ({{count}} min)",
@@ -2087,14 +2095,14 @@
             "undone": "Listo: el agente volvió a lo de antes (versión {{number}})."
         },
         "actions": {
-            "title": "Acciones",
+            "title": "Tus acciones",
             "help": {
                 "key": "Así la nombran los procedimientos. Solo minúsculas, números y guion bajo.",
                 "keyFixed": "No cambia después de crearla: así la nombran los procedimientos.",
                 "kind_read": "Solo consulta y responde con el dato. Se ejecuta en el momento.",
-                "kind_write": "Crea o cambia algo en tu sistema. El agente le muestra al cliente lo que va a hacer y solo lo hace si confirma.",
+                "kind_write": "Crea o cambia algo en tu sistema. Tú eliges si antes le pregunta al cliente o a tu equipo.",
                 "when": "Lo lee el agente para decidir cuándo usarla. Di la situación y qué datos debe tener antes.",
-                "confirm": "Lo que el agente le muestra al cliente antes de hacerlo, con los datos (usa {{example}}). El cliente confirma con dos botones.",
+                "confirm": "Lo que lee quien lo confirma antes de hacerlo, el cliente o tu equipo, con los datos (usa {{example}}).",
                 "fields": "Los datos que el agente necesita para hacer la llamada (hasta 8). Si un dato es obligatorio, el agente se lo pide al cliente antes de usar la acción.",
                 "options": "Sepáralas con comas (hasta {{max}}).",
                 "fromCustomer": "El valor tiene que aparecer en lo que escribió el cliente (como una guía o un número de pedido): así el agente no lo inventa.",
@@ -2106,20 +2114,20 @@
                 "done": "Lo que el agente le dice al cliente cuando quedó hecho. Puedes usar lo que leyó de la respuesta, como {{example}}.",
                 "testUrl": "Si tu sistema tiene un ambiente de pruebas, ponlo aquí: las pruebas lo usan en lugar del real."
             },
-            "intro": "Conecta el agente con tus sistemas: tu transportadora, tu software de reservas, tu sistema de garantías. Consulta datos al momento y, con la confirmación del cliente, hace cambios.",
+            "intro": "Lo que tu agente hace mientras atiende: consulta tu hoja de precios, anota un pedido o le avisa a tu equipo en las apps que ya usas.",
             "skill": "Usar acciones en el chat",
-            "skillOn": "El agente usa las acciones activas cuando hace falta.",
-            "skillOff": "Apagado: el agente no usa ninguna acción, aunque esté activa.",
+            "skillOn": "El agente usa tus acciones cuando hace falta, cada una con su permiso.",
+            "skillOff": "Apagado: el agente no usa ninguna de tus acciones.",
             "limits": "{{used}} de {{max}} acciones",
             "full": "Llegaste al máximo de {{max}} acciones. Borra una que no uses para crear otra.",
             "onlyAdmins": "Solo quien administra el espacio de trabajo crea o cambia acciones, porque conectan tus sistemas con sus claves.",
             "new": "Nueva acción",
             "newTitle": "Nueva acción",
-            "emptyTitle": "Conecta el agente con tus sistemas",
-            "emptyBody": "Tu agente puede consultar y hacer cosas en tus propios sistemas mientras atiende: sin código y sin que el cliente espere a tu equipo.",
-            "emptyExampleRead": "«Consultar mi envío»: el cliente da su número de guía y el agente le dice en qué va, con el dato de tu transportadora.",
-            "emptyExampleWrite": "«Crear garantía»: el agente arma la solicitud, el cliente la confirma con un botón y queda creada en tu sistema.",
-            "emptySafe": "Lo que cambia algo siempre pide la confirmación del cliente, y nada se activa sin una prueba correcta.",
+            "emptyTitle": "Tu agente puede hacer más que conversar",
+            "emptyBody": "Mientras atiende, consulta tus datos y deja las cosas hechas, sin que el cliente espere a tu equipo.",
+            "emptyExampleRead": "«¿Cuánto vale?»: busca en tu hoja de Google y contesta con el precio que dice ahí.",
+            "emptyExampleWrite": "«Quiero pedir»: el cliente confirma los datos, y el pedido queda anotado en tu hoja o le llega a tu equipo.",
+            "emptySafe": "Tú eliges si hace cada cambio en el momento o si antes le pregunta al cliente o a tu equipo. Ninguna empieza sin una prueba correcta.",
             "kinds": {
                 "read": "Consultar",
                 "write": "Cambia algo"
@@ -2127,13 +2135,13 @@
             "status": {
                 "draft": "Borrador",
                 "active": "Activa",
-                "paused": "Pausada"
+                "paused": "Apagada"
             },
             "down": {
                 "badge": "Pausada porque falló",
                 "badgeAgain": "Volviendo a probar",
-                "title": "Pausada {{when}}: falló varias veces seguidas",
-                "titleAgain": "Falló varias veces seguidas {{when}}",
+                "title": "Pausada {{when}} porque falló",
+                "titleAgain": "Falló {{when}}",
                 "waiting": "Tu agente dejó de ofrecerla y la vuelve a intentar {{when}}.",
                 "again": "Tu agente ya la ofrece otra vez: si con el próximo cliente funciona, este aviso se quita solo.",
                 "testUrl": "Para saber si tu sistema volvió, quita esta marca: la prueba lo llama de verdad y hace el cambio.",
@@ -2145,7 +2153,7 @@
             "edit": "Editar",
             "view": "Ver",
             "unsaved": "Sin guardar",
-            "sheetHelp": "Cinco pasos cortos. Nada llega a tus clientes hasta que la pruebes y la actives.",
+            "sheetHelp": "Cinco pasos cortos. Nada llega a tus clientes hasta que la pruebes y elijas cómo la usa tu agente.",
             "steps": {
                 "label": "Pasos de la acción",
                 "what": "Qué hace",
@@ -2160,7 +2168,7 @@
                 "key": "Nombre interno",
                 "kind": "Qué hace",
                 "when": "Úsala cuando…",
-                "confirm": "Lo que el cliente confirma",
+                "confirm": "Qué va a hacer, en una frase",
                 "fieldLabel": "Nombre del dato",
                 "fieldType": "Tipo",
                 "options": "Opciones",
@@ -2216,7 +2224,8 @@
                 "key": "Clave",
                 "user": "Usuario",
                 "password": "Contraseña",
-                "help": "Se guarda cifrado. Después solo verás los últimos 4 caracteres."
+                "help": "Se guarda cifrado. Después solo verás los últimos 4 caracteres.",
+                "moved": "Cambiaste la dirección a {{host}}: la clave guardada es del sitio de antes y no se envía a este."
             },
             "count": "{{count}} de {{max}}",
             "fieldN": "Dato {{n}}",
@@ -2240,7 +2249,9 @@
                 "contacto_nombre": "el nombre del contacto",
                 "contacto_telefono": "el teléfono del contacto",
                 "contacto_correo": "el correo del contacto",
-                "conversacion_id": "el número de la conversación"
+                "conversacion_id": "el número de la conversación",
+                "conversacion_enlace": "el enlace del chat en la app",
+                "fecha_hoy": "la fecha de hoy"
             },
             "outgoing": {
                 "title": "Lo que sale hacia {{host}}",
@@ -2255,13 +2266,13 @@
             "savedBackToDraft": "Guardada. Como cambió la llamada, quedó en borrador hasta probarla otra vez.",
             "fixFirst": "Revisa lo marcado antes de guardar.",
             "activate": "Activar",
-            "pause": "Pausar",
+            "pause": "Apagar",
             "activated": "Acción activa: el agente ya puede usarla.",
-            "paused": "Acción pausada: el agente no la usa.",
+            "paused": "Acción apagada: el agente no la usa.",
             "block": {
-                "unsaved": "Guarda los cambios y pruébala antes de activarla.",
-                "untested": "Pruébala antes de activarla: la última prueba no es de esta versión.",
-                "failed": "La última prueba falló. Corrígela y pruébala otra vez para activarla."
+                "unsaved": "Guarda los cambios y pruébala: después eliges cómo la usa.",
+                "untested": "Pruébala como está ahora: después eliges cómo la usa.",
+                "failed": "La última prueba falló. Corrígela y pruébala otra vez: después eliges cómo la usa."
             },
             "delete": "Borrar",
             "deleteTitle": "¿Borrar «{{name}}»?",
@@ -2287,11 +2298,12 @@
                 "bodyJson": "El cuerpo no es un JSON válido. Pon los datos entre comillas.",
                 "bodyTooLarge": "El cuerpo pasa de {{max}} KB.",
                 "secretRequired": "Escribe el secreto.",
+                "secretMoved": "La clave guardada es de otro sitio. Escribe la de {{host}}.",
                 "secretRemoved": "Para quitar el secreto, elige «Ninguna» en la autenticación o pon uno nuevo.",
                 "basicUser": "El usuario no puede llevar dos puntos (:).",
                 "unknownPlaceholder": "No existe: {{list}}. Usa los datos de la acción o las variables del chat.",
                 "labelRepeated": "Ya hay otra parte con este nombre.",
-                "pathFormat": "Escribe la ruta con puntos, sin espacios (data.estado)."
+                "pathFormat": "Escribe la ruta con puntos, sin llaves y sin empezar por un punto (data.estado)."
             },
             "test": {
                 "help": "Prueba la acción con valores de ejemplo: así ves lo que respondería tu sistema y lo que leería el agente.",
@@ -2329,7 +2341,15 @@
                 "not_json": "La respuesta no es un JSON que se pueda leer.",
                 "too_large": "La respuesta es demasiado grande.",
                 "connection": "No se pudo conectar con tu sistema.",
+                "auth": "La cuenta dejó de dar permiso. Vuelve a conectarla.",
+                "gone": "Lo que usa ya no existe o no tenemos permiso de verlo.",
+                "changed": "Lo que usa cambió desde que la configuraste. Revísala.",
+                "busy": "El sistema está recibiendo más de lo que acepta por ahora.",
+                "refused": "El sistema contestó que no con esos datos.",
                 "no_result": "No supimos si quedó hecho. Revísalo en tu sistema antes de repetirlo.",
+                "no_turn": "Muchos chats la estaban usando a la vez y no alcanzó el turno: no se hizo nada.",
+                "not_from_customer": "El dato no lo escribió el cliente: no se llamó al sistema.",
+                "already_done": "Eso mismo ya había quedado hecho para esa persona: no se repitió.",
                 "other": "No se pudo completar la llamada."
             },
             "runStatus": {
@@ -2338,6 +2358,7 @@
                 "awaiting_confirmation": "Esperando confirmación",
                 "confirmed": "Confirmada",
                 "declined": "El cliente dijo que no",
+                "declinedTeam": "Tu equipo dijo que no",
                 "expired": "Venció",
                 "simulated": "Simulada (prueba)",
                 "rejected": "Rechazada sin llamar"
@@ -2351,6 +2372,7 @@
                 "test": "Prueba",
                 "chat": "Ver el chat",
                 "detail": "Detalle",
+                "decidedBy": "Lo decidió {{name}}",
                 "detailTitle": "Detalle de la ejecución",
                 "detailHelp": "Lo que se envió y lo que respondió tu sistema.",
                 "input": "Lo que se envió",
@@ -2362,7 +2384,8 @@
                 "read": "Consultó «{{name}}»",
                 "failed": "«{{name}}» falló: {{reason}}",
                 "rejected": "No usó «{{name}}»: {{note}}",
-                "confirm": "Pediría confirmar: {{summary}} (en la prueba no se ejecuta)"
+                "confirm": "Pediría confirmar: {{summary}} (en la prueba no se ejecuta)",
+                "simulated": "Habría usado «{{name}}» sin preguntar: {{summary}} (en la prueba no se ejecuta)"
             }
         },
         "reviewer": {
@@ -2480,7 +2503,7 @@
             "noDiscount": "Ofrecer descuentos solo aplica con una tienda conectada.",
             "noActions": "Todavía no tienes acciones activas. Créalas en «Cómo atiende» → «Acciones» del principal.",
             "actionsTitle": "Acciones que puede usar",
-            "actionsWhere": "Las acciones se crean y se prueban en el principal; aquí eliges cuáles puede usar este agente.",
+            "actionsWhere": "Las acciones se crean y se prueban en el principal, y ahí se elige cómo las usa: vale para todos tus agentes. Aquí eliges cuáles tiene este.",
             "proceduresOf": "Ves los procedimientos que usa {{name}}: los suyos y los de todos los agentes.",
             "procedureAgents": "Qué agentes lo usan",
             "procedureAll": "Todos los agentes",

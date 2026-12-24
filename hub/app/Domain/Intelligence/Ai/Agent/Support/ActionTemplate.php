@@ -16,13 +16,14 @@ use App\Support\Net\UnsafeUrl;
  *   se concatena sin escapar.
  * - En los textos (`confirm_template`, `done_template`), tal cual.
  *
- * Las variables son los campos de la acción, `contacto.nombre`, `contacto.telefono`, `contacto.correo`,
- * `conversacion.id` y, en `done_template`, `respuesta.<etiqueta>`.
+ * Las variables son los campos de la acción, `contacto.nombre`, `contacto.telefono`, `contacto.correo`, `conversacion.id`, `conversacion.enlace`
+ * (el chat en el panel, para dejárselo al equipo), `fecha.hoy` (la del negocio, `2026-12-24`; las dos, 0.90.0) y, en `done_template`,
+ * `respuesta.<etiqueta>`.
  */
 final class ActionTemplate
 {
     /** Las variables del contacto y la conversación que ofrece el editor (además de los campos). */
-    public const CONTEXT_VARIABLES = ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id'];
+    public const CONTEXT_VARIABLES = ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id', 'conversacion.enlace', 'fecha.hoy'];
 
     private const PATTERN = '/\{\{\s*([^{}\s][^{}]*?)\s*\}\}/u';
 
@@ -94,6 +95,38 @@ final class ActionTemplate
     public static function text(string $template, array $vars): string
     {
         return trim((string) preg_replace_callback(self::PATTERN, fn (array $m) => self::scalar($vars[$m[1]] ?? ''), $template));
+    }
+
+    /**
+     * Lo que el negocio escribió para cuando queda hecho, con lo que contestó el sistema (`{{respuesta.etiqueta}}`); '' si no escribió nada.
+     *
+     * @param  array<string, mixed>  $vars
+     * @param  array<string, mixed>  $values
+     */
+    public static function done(?string $template, array $vars, array $values): string
+    {
+        $answer = [];
+        foreach ($values as $label => $value) {
+            $answer['respuesta.'.$label] = $value;
+        }
+
+        return $template === null || trim($template) === '' ? '' : self::text($template, $vars + $answer);
+    }
+
+    /**
+     * Lo que contestó el sistema, un dato por línea: «Reserva: R-15».
+     *
+     * @param  array<string, mixed>  $values
+     * @return list<string>
+     */
+    public static function listed(array $values): array
+    {
+        $out = [];
+        foreach ($values as $label => $value) {
+            $out[] = mb_ucfirst(str_replace('_', ' ', (string) $label)).': '.self::scalar($value);
+        }
+
+        return $out;
     }
 
     /** ¿El host de la URL lleva variables? (no se permite: la llamada siempre va al mismo servidor) */
