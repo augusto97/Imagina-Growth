@@ -35,7 +35,7 @@ final class CampaignFacts
 
     public const COUPON = 'coupon';
 
-    /** La versión sin cupón (0.93.0, el cupón solo para quien lo necesita): se ve y se aprueba como las demás. */
+    /** La versión sin cupón (0.94.0, el cupón solo para quien lo necesita): se ve y se aprueba como las demás. */
     public const PLAIN = 'plain';
 
     /** Hasta dónde se siguen los grupos que nombran a otros grupos. */
@@ -185,7 +185,7 @@ final class CampaignFacts
     }
 
     /**
-     * Una columna que trae la 0.93.0, si esta base ya la tiene.
+     * Una columna con datos en JSON, como está guardada.
      *
      * @return array<mixed>|null
      */

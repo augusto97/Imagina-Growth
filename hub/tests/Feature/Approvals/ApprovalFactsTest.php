@@ -10,7 +10,7 @@ use Tests\Feature\Approvals\ApprovalFixtures;
 use Tests\Feature\Campaigns\PaceFixtures;
 
 /*
- * Lo que cuenta para aprobar una campaña (0.94.0) incluye lo que trae la 0.93.0: el ritmo por tandas y el cupón solo para quien lo necesita.
+ * Lo que cuenta para aprobar una campaña (0.94.0) incluye el ritmo por tandas (0.93.0) y el cupón solo para quien lo necesita.
  * Quien aprueba ve las dos cosas, y cambiarlas pide otra aprobación.
  */
 
@@ -20,7 +20,7 @@ beforeEach(function () {
     $this->approvalWorld();
 });
 
-/** La campaña como la deja la 0.93.0, con las dos columnas que esa versión agrega. */
+/** La campaña con su ritmo por tandas y su cupón solo para quien lo necesita. */
 function apqWith(Campaign $campaign, array $extra): Campaign
 {
     return $campaign->newFromBuilder(array_map(fn ($v) => is_array($v) ? json_encode($v) : $v, $extra) + $campaign->refresh()->getAttributes());
