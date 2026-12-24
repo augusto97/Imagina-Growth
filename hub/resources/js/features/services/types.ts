@@ -96,6 +96,8 @@ export interface ServicesResults {
         from_calculator: number;
         /** Leads que entraron a una etapa de cotización, propuesta u oferta. */
         proposals: number;
+        /** Las que se hicieron con renglones en el panel, el chat o el agente (0.92.0), ya mandadas. */
+        made: number;
         accepted: number;
         accepted_value: string;
         acceptance_rate: number | null;

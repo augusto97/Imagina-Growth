@@ -231,7 +231,10 @@ final class DemoServicesSeeder
                     'utm_source' => match ($channel) {
                         'paid_meta' => 'facebook', 'paid_google' => 'google', default => null
                     },
-                    'utm_campaign' => in_array($channel, ['paid_meta', 'paid_google'], true) ? 'servicios-'.Str::slug($ask) : null]),
+                    // Las mismas campañas del gasto (0.94.0, `DemoAdVisits`).
+                    'utm_campaign' => match ($channel) {
+                        'paid_meta' => 'Valoración gratis', 'paid_google' => 'Búsqueda: cerca de mí', default => null
+                    }]),
                 'score' => $score = $this->int(5, 95), 'temperature' => LeadScorer::temperature($score, $scoring), 'score_reasons' => [],
                 'first_response_at' => $firstResponse?->utc(), 'created_at' => $created->utc(), 'updated_at' => $created->utc(), 'last_activity_at' => $created->utc(),
             ]);

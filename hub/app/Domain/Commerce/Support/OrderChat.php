@@ -42,7 +42,7 @@ final class OrderChat
         if ($result->status === 'queued' && $result->messageId !== null) {
             Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
             $waited = Undelivered::waited($conversation->awaiting_since);
-            $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
+            $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'answered_at' => now(), 'awaiting_since' => null])->save();
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, [
                 'message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text',
             ] + $waited);

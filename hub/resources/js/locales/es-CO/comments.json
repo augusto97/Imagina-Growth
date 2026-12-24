@@ -472,7 +472,8 @@
                     "instructions": "lo especial de esta cuenta",
                     "profile": "tu ficha ({{name}})",
                     "library": "«{{name}}»",
-                    "product": "tu producto «{{name}}»"
+                    "product": "tu producto «{{name}}»",
+                    "moment": "el aviso del momento «{{name}}»"
                 },
                 "verdict": {
                     "answered": {

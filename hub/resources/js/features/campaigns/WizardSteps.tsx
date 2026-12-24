@@ -1,10 +1,12 @@
 import { Check, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { approvalStep } from '@/features/approvals/status';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { useCampaignOptions } from './api';
 import { messageSummaryName } from './message';
+import { paceShort } from './pace/pace';
 import { STEPS, stepDone, type WizardStep } from './wizard';
 import type { CampaignDetail } from './types';
 
@@ -27,8 +29,9 @@ export function WizardSteps({ campaign, step, moving, onGo }: { campaign: Campai
               : t('campaigns.wizard.missing'),
         content: stepDone(campaign, 'content') ? t(`campaigns.channel.${campaign.channel}`) : t('campaigns.wizard.missing'),
         message: messageName !== null && stepDone(campaign, 'message') ? `${messageName}${campaign.is_ab ? ` · ${t('campaigns.list.ab')}` : ''}` : t('campaigns.wizard.missing'),
-        schedule: campaign.send_mode === 'scheduled' && campaign.send_at ? formatDateTime(campaign.send_at, workspace.locale, workspace.timezone) : t(`campaigns.schedule.mode.${campaign.send_mode}`),
-        review: stepDone(campaign, 'review') ? t('campaigns.wizard.readyToApprove') : t('campaigns.wizard.reviewPending'),
+        schedule: campaign.pace ? paceShort(t, campaign.pace, workspace.locale) : campaign.send_mode === 'scheduled' && campaign.send_at ? formatDateTime(campaign.send_at, workspace.locale, workspace.timezone) : t(`campaigns.schedule.mode.${campaign.send_mode}`),
+        // Con la aprobación de alguien más de por medio (0.94.0), en qué va; si no, si ya está revisada.
+        review: approvalStep(t, campaign) ?? (stepDone(campaign, 'review') ? t('campaigns.wizard.readyToApprove') : t('campaigns.wizard.reviewPending')),
     };
     return (
         <nav aria-label={t('campaigns.wizard.steps')} className="igr:mb-5">

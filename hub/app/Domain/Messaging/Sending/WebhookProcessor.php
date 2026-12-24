@@ -33,6 +33,7 @@ use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Domain\Messaging\Inbound\InboundRetry;
 use App\Domain\Messaging\Jobs\ImportBusinessAppHistoryJob;
 use App\Domain\Messaging\Jobs\RefreshWaTemplateJob;
+use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Jobs\SyncBusinessAppContactsJob;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
@@ -447,7 +448,7 @@ final class WebhookProcessor
             $contact = Contact::query()->find($message->contact_id);
             $country = strtoupper((string) ($contact?->getAttribute('country') ?: $workspace->country ?: 'CO'));
             $payload = array_diff_key((array) $message->payload, ['free_entry' => true]);
-            $message->forceFill(['cost_estimated' => $account !== null ? $this->drivers->for($account->provider)->estimateCost($account, $country, $message->kind) : null,
+            $message->forceFill(['cost_estimated' => $account !== null ? $this->drivers->for($account->provider)->estimateCost($account, $country, $message->billedAs()) : null,
                 'payload' => ['pricing' => $pricing] + $payload])->save();
             AdFreeWindow::charged($message);
 
@@ -518,6 +519,12 @@ final class WebhookProcessor
             case 'failed':
                 if (! in_array($message->status, Message::FINAL, true)) {
                     if ($this->returned($workspace, $message, $update)) {
+                        break;
+                    }
+                    if ($update->errorCode === OpenChatMessage::CLOSED && $message->delivered_at === null
+                        && app(OpenChatMessage::class)->backToTemplate($message, ChannelAccount::query()->find($message->channel_account_id), accepted: true)) {
+                        // Salió como mensaje del chat y el chat se cerró antes de que Meta lo entregara (0.94.0): sale como plantilla.
+                        SendMessageJob::dispatch($workspace->id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type, $message->kind));
                         break;
                     }
                     $message->forceFill(['status' => 'failed', 'failed_reason' => $update->error, 'error_code' => $update->errorCode])->save();

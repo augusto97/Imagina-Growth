@@ -69,13 +69,14 @@ export function KpisTab({ pipeline }: { pipeline: string }) {
                 <StatTile label={t('leads.kpis.leads')} value={k.leads} unit="count" fmt={fmt} hint={t('leads.kpis.open', { count: k.open.count, hot: k.open.hot })} />
                 <StatTile label={t('leads.kpis.closeRate')} value={k.conversion_rate} unit="ratio" fmt={fmt} hint={t('leads.kpis.wonInCohort', { count: k.won_in_cohort })} help={t('leads.kpis.closeRateHelp')} />
                 <StatTile label={t('leads.kpis.wonValue')} value={Number(k.won.value)} unit="money" fmt={fmt} hint={t('leads.kpis.wonCount', { count: k.won.count })} />
-                <Card className="igr:flex igr:min-w-0 igr:flex-col igr:p-4">
-                    <span className="igr:text-support igr:text-muted-foreground">{t('leads.kpis.firstResponse')}</span>
-                    <span className="igr:mt-1.5 igr:text-figure igr:font-semibold igr:tracking-tight igr:tabular-nums">{median}</span>
-                    <span className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
-                        {t('leads.kpis.within15', { rate: fmt.percent(k.first_response.within_15m_rate, 0), count: k.first_response.unanswered })}
-                    </span>
-                </Card>
+                <StatTile
+                    label={t('leads.kpis.firstResponse')}
+                    value={k.first_response.median_seconds}
+                    unit="count"
+                    display={median}
+                    fmt={fmt}
+                    hint={t('leads.kpis.within15', { rate: fmt.percent(k.first_response.within_15m_rate, 0), count: k.first_response.unanswered })}
+                />
             </TileGrid>
             <div className="igr:mt-3 igr:grid igr:gap-3 igr:lg:grid-cols-2">
                 <Card className="igr:p-4">

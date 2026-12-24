@@ -299,7 +299,7 @@ final class PieceWords
                 $text = $rest === 'mode' ? fn (mixed $v): ?string => is_string($v) ? self::or('agency_rollout.values.', $v === 'contact_timezone' ? 'timezone' : $v) : null
                     : ($rest === 'channel' ? fn (mixed $v): ?string => is_string($v) ? self::or('agency_rollout.channels.', $v) : null : null);
                 $out[] = [0, self::row($key, 'what', $text === null ? $a[$key] ?? null : $text($a[$key] ?? null), $text === null ? $b[$key] ?? null : $text($b[$key] ?? null),
-                    self::or('agency_rollout.what.', $rest), $rest === 'audience' ? 'none' : 'text', change: 'changed')];
+                    self::or('agency_rollout.what.', $rest), in_array($rest, ['audience', 'pace'], true) ? 'none' : 'text', change: 'changed')];
             }
         }
 

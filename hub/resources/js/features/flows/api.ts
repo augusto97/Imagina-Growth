@@ -2,7 +2,7 @@ import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient }
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { isStale } from './entryRules';
-import type { FlowAnalytics, FlowDetail, FlowEntry, FlowHealth, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, SuggestionDecision, SuggestionDetail, SuggestionOverview, SuggestionStatus, TestResult, Trigger } from './types';
+import type { AlreadyPage, FlowAnalytics, FlowDetail, FlowEntry, FlowHealth, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, SuggestionDecision, SuggestionDetail, SuggestionOverview, SuggestionStatus, TestResult, Trigger } from './types';
 
 export const flowKeys = {
     all: (ws: string) => ['ws', ws, 'flows'] as const,
@@ -12,6 +12,7 @@ export const flowKeys = {
     libraryPreview: (ws: string, key: string, discount: number | null) => ['ws', ws, 'flows', 'library', key, discount] as const,
     analytics: (ws: string, id: string, days: number) => ['ws', ws, 'flows', id, 'analytics', days] as const,
     runs: (ws: string, id: string, status: string, page: number) => ['ws', ws, 'flows', id, 'runs', status, page] as const,
+    already: (ws: string, id: string, page: number) => ['ws', ws, 'flows', id, 'already', page] as const,
     suggestions: (ws: string) => ['ws', ws, 'flows', 'suggestions'] as const,
     suggestion: (ws: string, id: string) => ['ws', ws, 'flows', 'suggestions', id] as const,
 };
@@ -81,6 +82,17 @@ export function useFlowRuns(ws: string, id: string, status: string, page: number
                 signal,
             ),
         enabled,
+        placeholderData: keepPreviousData,
+    });
+}
+
+/** Los que ya están así antes de prenderla (0.93.0, «Cuando algo no pasa»), de a 25. Se piden al abrirlos y cada vez de nuevo. */
+export function useFlowAlready(ws: string, id: string, page: number, enabled: boolean) {
+    return useQuery({
+        queryKey: flowKeys.already(ws, id, page),
+        queryFn: ({ signal }) => api.get<AlreadyPage>(`${base(ws)}/${encodeURIComponent(id)}/already?page=${page}`, signal),
+        enabled,
+        gcTime: 0,
         placeholderData: keepPreviousData,
     });
 }

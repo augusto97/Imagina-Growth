@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Agency;
 
 use App\Domain\Agency\Console\AgencyAlertsCommand;
+use App\Domain\Agency\Console\AgencyChargesCommand;
 use App\Domain\Agency\Console\MonthlyReportsCommand;
 use App\Domain\Agency\Console\ResumeRolloutsCommand;
 use App\Domain\Agency\Domains\DnsResolver;
@@ -37,7 +38,9 @@ final class ModuleServiceProvider extends ServiceProvider
         if (! $this->app->runningInConsole()) {
             return;
         }
-        $this->commands([MonthlyReportsCommand::class, AgencyAlertsCommand::class, ResumeRolloutsCommand::class]);
+        $this->commands([MonthlyReportsCommand::class, AgencyAlertsCommand::class, ResumeRolloutsCommand::class, AgencyChargesCommand::class]);
+        // «Hoy te toca cobrarle a…» (0.94.0): a los dueños de la agencia, desde las 8 de la mañana.
+        $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('igr:agency:charges')->hourlyAt(6)->withoutOverlapping()->onOneServer());
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:agency:monthly-reports --due')->hourlyAt(17)->withoutOverlapping()->onOneServer();
             // Lo que se le cayó a un cliente, junto con lo de los demás, y cuando vuelve (0.87.0).

@@ -15,6 +15,7 @@
 | Conexión por vencer, vencida o desconectada | `ConnectionAlerts` | correo de la plataforma a dueños y administradores | correo de la plataforma configurado | Bien (ya usaba el correo de la plataforma) | Además la **campana** |
 | Canal que dejó de enviar o que Meta restringió, y cuando ya funciona (0.77.0) | `ConnectionAlerts::channelProblem`, `channelRestricted` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse. El mismo problema, como mucho una vez por hora; si vuelve antes y se queda, sale cuando pasa la hora (0.87.0, `igr:connections:pending-alerts` cada 5 minutos) | — |
 | Campaña en pausa porque algo no la deja salir, o ya lista para reanudar (0.77.0) | `HoldCampaign` | campana (`campaign.held`, `campaign.ready`) | — | Nuevo: antes los que faltaban se perdían | — |
+| **Campañas por aprobar (0.94.0)**: te piden aprobar una, el recordatorio, la aprobaron, pidieron un cambio, llegó la hora sin respuesta o cambió después de aprobada | `Approvals\Support\ApprovalNotices` (`RequestApproval`, `AnswerApproval`, `ApprovalGate` y el reloj `igr:approvals:tick`) | al equipo, «Mis avisos» → Campañas por aprobar (`campaign.approval_*`): campana, correo de la plataforma, celular y WhatsApp. A quien aprueba sin tener cuenta, un correo de la plataforma con el enlace; si es por WhatsApp, no sale nada solo | correo de la plataforma configurado | Nuevo: antes se pedía un «dale» en un chat y nadie sabía qué pasó (§2) | — |
 | Meta pausó, rechazó o desactivó la plantilla de una automatización activa (0.84.0) | `WarnTemplateDownJob` | «Mis avisos» → Conexiones (`flow.template_down`), a dueños y administradores, una vez por plantilla y estado al día | — | Nuevo: antes esos mensajes se perdían y la automatización seguía «Activa», sin una marca | — |
 | Otro sistema no recibe los avisos de una automatización (0.84.0) | `WebhookDown` (paso «Avisar a otro sistema») | «Mis avisos» → Conexiones (`flow.webhook_down`), a dueños y administradores, una vez hasta que vuelva a responder | — | Nuevo: antes se intentaba una sola vez y el aviso se perdía sin decirlo | — |
 | Una acción propia del agente se pausó porque el sistema del negocio está fallando, o ya funciona (0.87.0) | `ActionHealth` | «Mis avisos» → Conexiones (`agent.action_down`, `agent.action_back`), a dueños y administradores, una vez al pausarse y otra al volver | — | Nuevo: dice qué revisar según el error y abre esa acción en la prueba. Antes el agente seguía llamando a un sistema caído y nadie se enteraba | — |
@@ -22,12 +23,14 @@
 | Hay que borrar a mano lo que el agente anotó de una persona en una hoja (0.90.0) | `ForgetSheetRows` (al borrar sus datos o al vencer el plazo) | «Mis avisos» → Conexiones (`privacy.sheet_rows`), a dueños y administradores, una vez por hoja y solicitud | — | Nuevo: solo si la hoja ya no se puede abrir. Trae el nombre de la hoja y los códigos de las filas, nunca un dato de la persona | — |
 | A un cliente de una agencia se le cayó un canal, la IA o su web, o ya volvió (0.87.0) | `AgencyAlerts` (lo anota cuando avisan `ConnectionAlerts` y `SiteAlerts`), `AlertWatch` y `DeliverAgencyAlerts` | campana, correo de la plataforma y celular, a la gente de la agencia, según «Mis avisos» → «Clientes de tu agencia» (`agency.client_down`, `agency.client_back`) | correo de la plataforma configurado | Nuevo: lleva el nombre del cliente y a dónde ir, una vez al caerse y otra al volver, y todo junto si son varios. Antes la agencia solo lo sabía si alguien suyo era también dueño en ese negocio, con un correo por cada cliente | — |
 | **Los casos (0.91.0)**: entra uno, te lo pasan, el cliente agrega algo o dice que no quedó resuelto, y se va a vencer o se venció | `CaseDesk` y su reloj (`igr:cases:tick`) → `CaseMoved` → `Cases\Support\CaseTeamNotices` | campana, correo de la plataforma, celular y WhatsApp, según «Mis avisos» → Casos (`case.*`) | correo de la plataforma configurado | Nuevo: a quien lo tiene, a su equipo o, si ya nadie lo tiene, a quien administra (§2) | — |
+| Muchas personas escriben por lo mismo, o ya nadie escribe por eso (0.93.0) | `Incidents\ReviewIncidents` → `IncidentNotices` | «Mis avisos» → Conversaciones (`conversation.incident`, `conversation.incident_over`), a quien administra la bandeja y a quien está disponible | — | Nuevo: uno por problema y otro al terminar, no uno por persona que escribe | — |
 | Terminó una acción del chat (0.79.0) | `EndChatTask` | «Mis avisos» → Conversaciones (`conversation.task_ended`), a quien la inició y, si sigue una persona, a quien atiende el chat | — | Nuevo: dice cómo terminó. Si agendó, sale el de la cita y no este | — |
 | Comprobó quién es en el chat de la web (0.90.0) | `AfterCheck::tellTeam` | «Mis avisos» → Conversaciones (`conversation.identity_verified`), a quien atiende el chat y a quien se lo pidió | — | Nuevo: solo si le contesta una persona; si atiende la IA, ella sigue y no se avisa | — |
 | Pagó y le falta hora (0.79.0) | `ConfirmPaidHold` | «Mis avisos» → Citas (`appointment.unplaced`), a dueños, administradores y quien atiende | — | Nuevo: el pago llegó tarde y la hora ya estaba ocupada | — |
 | Pago repetido (0.79.0) | `ApplyGatewayPayment` | «Mis avisos» → Conversaciones (`payment.duplicate`), a quienes reciben `payment.received` | — | Nuevo: un enlace pagado dos veces, para devolver uno | — |
 | Quedaron enlaces de cobro abiertos al desconectar la pasarela (0.84.0) | `CloseAccountLinks` | «Mis avisos» → Conexiones (`payment.links_open`), a dueños y administradores, una vez por cuenta | — | Nuevo: solo si la pasarela no respondió en unas horas; antes un pago por uno de esos enlaces no lo veía nadie | — |
 | No se pudo crear el enlace de pago de una cita (0.79.0) | `HoldSlot` | «Mis avisos» → Conexiones (`connection.alert`), a dueños y administradores, una vez al día por causa | — | Nuevo: dice el motivo y qué revisar en Conexiones → Cobros, sin datos de la persona | — |
+| Pasó algo con una cotización (0.92.0) | `SalesQuotes\TellQuoteTeam` (de `QuoteMoved`) y `QuoteTeamNotice` | «Mis avisos» → Conversaciones: la abrió (`quote.viewed`, la primera vez y como mucho una al día), la aceptó (`quote.accepted`), dijo que no (`quote.declined`), se vence mañana (`quote.expiring`), pide que la actualicen (`quote.renew`), pagó y no quedó aceptada (`quote.paid_anyway`), quiso pagar y no pudo (`quote.pay_failed`) o el código no le llegó (`quote.no_code`). A quien la mandó y a quien atiende el chat; si ninguno sigue en el equipo, a quien vería un chat sin dueño | — | Nuevo: lleva al chat o a la cotización. Si la aceptó pagando, lo dice `payment.received`. De alguien marcado como familia, equipo o proveedor no se avisa | — |
 | Copias de seguridad, Horizon o colas con problemas (0.77.0) | `PlatformAlerts` (`growth:monitor --ping`) | correo, solo a quienes administran la plataforma | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; sale sin pasar por las colas | — |
 | Clave de IA propia que dejó de servir, o ya funciona (0.77.0) | `ConnectionAlerts::aiKey` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; nunca lleva la clave | — |
 | IA del mes al 80 % y al 100 % (0.77.0) | `UsageAlerts::ai` | correo de la plataforma y campana (aviso `ai.budget`) | correo de la plataforma configurado | Nuevo: una vez por umbral, mes y tope | — |
@@ -45,6 +48,7 @@
 - «Mis avisos» por persona (`notice_preferences`): citas (en la app, correo, navegador, WhatsApp; de todo el negocio o solo las mías),
   leads (en la app, navegador; todo o solo los míos), conversaciones (en la app, navegador, correo y WhatsApp; de todo el negocio o solo
   las mías, 0.9.0; y «Mostrar el mensaje en el aviso», 0.77.0), casos (los cuatro canales; de todo el negocio o solo los míos, 0.91.0),
+  campañas por aprobar (los cuatro canales, 0.94.0),
   conexiones (en la app, solo dueños y administradores) y, para la gente de una agencia, «Clientes de tu agencia» (en la app, correo y navegador, 0.87.0, más abajo).
   De fábrica: dueños y administradores reciben todo; los demás, solo lo suyo. WhatsApp al equipo necesita un WhatsApp oficial y la
   plantilla `team_alert` aprobada; el número es el de «Mis avisos» o el de la ficha de vendedor.
@@ -70,6 +74,11 @@
   IA sigue en el chat)», «… dejó los datos de su pedido» o «… pide que alguien le escriba o le llame», con el resumen sin correos
   ni teléfonos) a quien atiende el chat o, sin dueño, a quienes ven todos los chats y eligieron «De todo el negocio», por los
   canales de Conversaciones; lleva al chat. Una vez por chat, motivo y día.
+- Muchos escriben por lo mismo (0.93.0, modulos.md M11, `diseno/reglas-y-ritmo.md` §4.1): cuando varias personas escriben por el mismo problema en una hora y eso no es normal, avisa a quienes administran la bandeja y a quienes
+  están disponibles, por los canales de Conversaciones y en las horas que eligió cada uno (aviso `conversation.incident`, «12 personas escriben porque el cupón NAVIDAD no funciona», con desde cuándo y lo normal a esa hora, sin datos de
+  nadie). Lleva a la bandeja con justo esos chats. **Uno por problema:** mientras siga, la cifra se pone al día en la pantalla y no vuelve a avisar; cuando ya nadie escribe por eso sale otro (`conversation.incident_over`), que recuerda
+  quitar el aviso que se le dejó al agente, si sigue puesto. Si vuelve a subir en 24 horas es el mismo problema y dice que volvió. «Ya lo sé» lo calla para esa persona, también el del final, y en Ajustes de la bandeja se apaga para
+  todos.
 - Resumen de cada mañana (0.15.0; desde la 0.89.0 con los puntos de «Para hoy», `diseno/se-mantiene-solo.md` §2; grupo `daily_summary`
   de «Mis avisos», `Home\Morning\DailySummary`): a dueños y administradores, cómo fue ayer (chats que atendió la IA, cuántos resolvió
   sola, ventas desde conversaciones), lo que grita en rojo arriba del Inicio, quién espera a una persona y los mismos tres puntos del
@@ -170,6 +179,20 @@
   que esos avisos le llegan al equipo.
 - **Al negocio no le cambia nada:** sus dueños y administradores reciben lo de siempre, aunque lo de la agencia falle.
 
+### Campañas por aprobar (0.94.0)
+
+Grupo `campaigns` de «Mis avisos» (`docs/diseno/para-la-agencia.md` §3): en la app, el correo y el celular, prendidos de fábrica, y WhatsApp, apagado. Lo decide `Approvals\Support\ApprovalNotices`.
+
+- **A quien aprueba, si es del equipo** (`campaign.approval_asked`): «Camila te pide aprobar 2 campañas de Café La Montaña». Abre `aprobar/{pedido}` en la app; el correo lleva además el enlace que abre sin entrar.
+- **A quien aprueba, si no tiene cuenta:** un correo de la plataforma con la marca de la agencia (o la de la plataforma), con las campañas, hasta cuándo puede responder y **un** botón. Si contesta ese correo, le llega a quien la pidió. Si se eligió su WhatsApp no sale nada solo: el mensaje
+  queda listo para que lo mande quien la pide, desde el suyo, y así no gasta mensajes ni sale del número del negocio.
+- **El recordatorio** (`campaign.approval_reminder`): uno solo, el día antes, entre las 8:00 y las 20:00 del negocio. A quien aprueba, por donde se le pidió; a quien la pidió, «Laura todavía no aprueba “Rebajas de enero”» y, si se la mandó por WhatsApp, que se lo recuerde él.
+- **A quien la pidió**, lo que pasó: la aprobaron y qué sigue (`campaign.approval_approved`; si no quedó programada, por qué), pidieron un cambio, con sus palabras (`campaign.approval_changes`), llegó la hora sin respuesta y no salió (`campaign.approval_expired`) o cambió después de aprobada
+  (`campaign.approval_outdated`: con más personas de las que aprobó dice cuántas eran y cuántas son). Varias a la vez van en un solo aviso.
+- **Si quien la pidió entra por la agencia**, le llega a la campana de su propio negocio, a su correo y a su celular, con el nombre del cliente (`TellRequester`), según «Clientes de tu agencia». Si ya no está, a los dueños del negocio: una campaña que no salió nunca se queda sin que alguien lo sepa.
+- **El enlace que da acceso va en el correo y nunca en la campana,** donde quedaría guardado.
+- «Dejársela a quien administra», de «Para hoy» (0.89.0), es otro aviso: pasa un arreglo a alguien del equipo. Esto es el sí a una campaña.
+
 ### Lo que dice el aviso del celular (0.77.0)
 
 Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a ciegas. Ahora dice de qué se trata, como WhatsApp.
@@ -195,6 +218,11 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
 | Terminó una acción (0.79.0) | Carlos respondió «Datos para soporte» | Sitio: mitienda.com · Necesita: no carga el pago |
 | Pagó y le falta hora (0.79.0) | Mario pagó y le falta elegir hora | Soporte por horas, $80.000. Su hora se ocupó mientras llegaba el pago. |
 | Pago repetido (0.79.0) | Mario pagó dos veces «Soporte por horas» | $80.000. Devuélvele uno en Mercado Pago: pago 123456790. |
+| Abrió la cotización (0.92.0) | Ana Gómez abrió tu cotización | Pintar la casa, $1.200.000. Es buen momento para escribirle. |
+| La aceptó (0.92.0) | Ana Gómez aceptó tu cotización | Pintar la casa, $1.200.000. Ya puede pagar el anticipo de $600.000 en la misma página; te avisamos cuando entre. |
+| Dijo que no (0.92.0) | Ana Gómez dijo que no por ahora | «Es más de lo que quiero gastar». Pintar la casa, $1.200.000. |
+| Se vence mañana (0.92.0) | Mañana se vence tu cotización para Ana Gómez | Pintar la casa, $1.200.000. La abrió y todavía no contesta. |
+| No le llegó el código (0.92.0) | Ana Gómez quiso aceptar tu cotización y no pudo | No salió el código que le pides para aceptar. Escríbele y, si está de acuerdo, anota tú que la aceptó. |
 | Comentarios por revisar (0.78.0) | Una queja en los comentarios de Facebook | Luz: Me estafaron, no llegó mi pedido |
 | Mensaje programado que no salió | No salió tu mensaje programado para Ana Gómez | El motivo |
 | Caso nuevo (0.91.0) | Caso nuevo 1042: reclamo de Ana Gómez | La silla llegó rota. Hay que responder a más tardar el 19 de enero. |

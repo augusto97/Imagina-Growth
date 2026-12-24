@@ -353,7 +353,7 @@ describe('grupos de clientes según el negocio', () => {
         expect(conditionTypesFor(false, true)).not.toContain('purchase');
         expect(conditionTypesFor(false, true)).toContain('service');
         expect(conditionTypesFor(true, false)).not.toContain('lead');
-        expect(conditionTypesFor(true, true)).toHaveLength(12);
+        expect(conditionTypesFor(true, true)).toHaveLength(13);
         expect(conditionTypesFor(false, true)).toContain('chat');
         expect(quickStarts(false, true).map((q) => q.key)).toEqual(['leadHot', 'leadOpen', 'upcoming', 'city', 'whatsapp']);
         expect(quickStarts(true, false).map((q) => q.key)).toEqual(['city', 'bought', 'viewed', 'cart', 'rfm']);

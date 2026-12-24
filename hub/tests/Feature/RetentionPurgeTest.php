@@ -63,6 +63,11 @@ beforeEach(function () {
         ['workspace_id' => $ws, 'flow_id' => $id(), 'thing_id' => $id(), 'since' => now()->subDays(95), 'entered_at' => now()->subDays(91), 'tries' => 1],
         ['workspace_id' => $ws, 'flow_id' => $id(), 'thing_id' => $id(), 'since' => now()->subDays(40), 'entered_at' => now()->subDays(39), 'tries' => 1],
     ]);
+    // «Si el cliente dice…» (0.93.0): lo que se leyó de cada mensaje.
+    DB::table('message_condition_reads')->insert(array_map(fn (int $days): array => ['message_id' => $id(), 'workspace_id' => $ws, 'asked' => '[]', 'said' => '{}', 'created_at' => now()->subDays($days)], [91, 20]));
+    // «Muchos escriben por lo mismo» y los avisos del momento del agente (0.93.0): los que siguen valiendo no se tocan aunque sean viejos.
+    DB::table('chat_incidents')->insert(array_map(fn (int $days): array => ['id' => $id(), 'workspace_id' => $ws, 'name' => 'hace '.$days, 'words' => '[]', 'labels' => '[]', 'started_at' => now()->subDays($days), 'last_at' => now()->subDays($days)], [181, 20]));
+    DB::table('agent_moments')->insert(array_map(fn (int $days): array => ['id' => $id(), 'workspace_id' => $ws, 'text' => 'hace '.$days, 'ends_at' => now()->subDays($days), 'created_at' => now()->subDays(100)], [91, 3, -1]));
 });
 
 it('con --dry-run solo cuenta', function () {
@@ -81,6 +86,9 @@ it('borra lo vencido de cada tabla y deja lo reciente y lo que sigue en uso', fu
         ->and(DB::table('password_reset_tokens')->pluck('email')->all())->toBe(['nueva@cliente.co'])
         ->and(DB::table('ai_agent_turns')->count())->toBe(1)
         ->and(DB::table('flow_watch_hits')->count())->toBe(1)
+        ->and(DB::table('message_condition_reads')->count())->toBe(1)
+        ->and(DB::table('chat_incidents')->pluck('name')->all())->toBe(['hace 20'])
+        ->and(DB::table('agent_moments')->orderBy('ends_at')->pluck('text')->all())->toBe(['hace 3', 'hace -1'])
         ->and(DB::table('send_deferral_days')->pluck('reason')->all())->toBe(['outside_hours']);
     // Del recorrido terminado se va el paso viejo; del que sigue esperando no se toca nada.
     expect(DB::table('flow_run_steps')->where('run_id', $this->doneRun)->count())->toBe(1)

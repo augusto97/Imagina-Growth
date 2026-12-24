@@ -9,6 +9,7 @@ use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
+use App\Domain\Flows\Support\MoneyReminder;
 use App\Domain\Flows\Support\TemplateContext;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -78,7 +79,8 @@ final class SendPushHandler implements NodeHandler
         $props = (array) (((array) ($state->run->context ?? []))['props'] ?? []);
         $cartId = is_string($props['cart_id'] ?? null) ? $props['cart_id'] : null;
 
-        $result = $this->dispatcher->dispatch(new OutboundMessage(
+        $key = $state->idempotencyKey($node['id']);
+        $result = MoneyReminder::send($state, $key, fn (bool $reminder): DispatchResult => $this->dispatcher->dispatch(new OutboundMessage(
             workspaceId: $state->workspace->id,
             contactId: $state->run->contact_id,
             channel: Channel::Push,
@@ -93,11 +95,12 @@ final class SendPushHandler implements NodeHandler
                 'ttl' => $link === 'cart' ? ShopperPush::CART_TTL : ShopperPush::DEFAULT_TTL,
                 'topic' => $link === 'cart' && $cartId !== null ? 'cart-'.strtolower(substr($cartId, -8)) : 'flow-'.strtolower(substr($state->flow->id, -8)),
             ]],
-            idempotencyKey: $state->idempotencyKey($node['id']),
+            idempotencyKey: $key,
             channelAccountId: ShopperPushAccounts::for($site)->id,
             flowId: $state->flow->id,
             to: $sub->publicId(),
-        ));
+            reminder: $reminder,
+        )));
 
         return match (true) {
             in_array($result->status, [DispatchResult::QUEUED, DispatchResult::DUPLICATE], true) => Outcome::next(record: 'sent', details: ['message_id' => $result->messageId, 'channel' => 'push']),

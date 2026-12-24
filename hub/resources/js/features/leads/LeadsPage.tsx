@@ -1,4 +1,4 @@
-import { Download, ListTodo, Plus, Search, SlidersHorizontal, SquareKanban } from 'lucide-react';
+import { Download, FileUp, ListTodo, Plus, Search, SlidersHorizontal, SquareKanban } from 'lucide-react';
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -9,6 +9,7 @@ import { Checkbox, Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
@@ -31,17 +32,19 @@ import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const NewLeadDialog = lazy(() => import('./NewLeadDialog'));
+const QuotesTab = lazy(() => import('@/features/sales-quotes/QuotesTab').then((m) => ({ default: m.QuotesTab })));
 
-const TABS = ['tablero', 'lista', 'indicadores', 'equipo', 'calificacion', 'ajustes'] as const;
+const TABS = ['tablero', 'lista', 'cotizaciones', 'indicadores', 'equipo', 'calificacion', 'ajustes'] as const;
 type Tab = (typeof TABS)[number];
 
-export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'paid_linkedin', 'ctwa', 'organic_search', 'organic_social', 'whatsapp', 'web_chat', 'email', 'referral', 'direct', 'manual'];
+export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'paid_linkedin', 'ctwa', 'organic_search', 'organic_social', 'whatsapp', 'web_chat', 'email', 'referral', 'direct', 'manual', 'import'];
 
 /**
  * Leads (modulos.md M18): tablero por etapas, lista, indicadores y ajustes. `?lead=` abre el detalle. Arriba del tablero
  * y de la lista, lo que salió de los chats y conviene revisar (lote 0.4.2). Desde la 0.33.0 (K14) se busca por nombre,
  * teléfono o correo (`?q=`) y en el celular los filtros van en una hoja. Desde la 0.54.0, «Equipo» (quien ve todos los
- * contactos) da el informe por asesor. Desde la 0.84.0 el periodo de los ganados y perdidos va con los filtros.
+ * contactos) da el informe por asesor. Desde la 0.84.0 el periodo de los ganados y perdidos va con los filtros. Desde la 0.92.0,
+ * «Cotizaciones» dice cuánto espera respuesta y cuánto se aceptó (`features/sales-quotes`).
  */
 export function LeadsPage() {
     const { t } = useTranslation();
@@ -119,8 +122,18 @@ export function LeadsPage() {
                                 </DropdownMenuItem>
                             ) : null}
                             {sheet.item}
+                            {/* «Traer mi embudo» de otro programa (0.92.0). */}
+                            {canManage ? (
+                                <DropdownMenuItem asChild>
+                                    <Link to={`/w/${workspace.id}/leads/importar`}>
+                                        <FileUp aria-hidden />
+                                        {t('leadsImport.open')}
+                                    </Link>
+                                </DropdownMenuItem>
+                            ) : null}
                         </MoreMenu>
-                        <Button onClick={() => setNewLead(true)} aria-haspopup="dialog">
+                        {/* En «Cotizaciones» lo principal es «Nueva cotización» (0.92.0). */}
+                        <Button variant={tab === 'cotizaciones' ? 'outline' : 'default'} onClick={() => setNewLead(true)} aria-haspopup="dialog">
                             <Plus aria-hidden />
                             {t('contacts.manual.lead.open')}
                         </Button>
@@ -177,6 +190,11 @@ export function LeadsPage() {
                 </TabsContent>
                 <TabsContent value="lista" className="igr:pt-4">
                     <LeadList filters={listFilters} onOpen={(id) => set('lead', id)} onChange={set} />
+                </TabsContent>
+                <TabsContent value="cotizaciones" className="igr:pt-4">
+                    <Suspense fallback={<Skeleton className="igr:h-96" />}>
+                        <QuotesTab />
+                    </Suspense>
                 </TabsContent>
                 <TabsContent value="indicadores" className="igr:mt-3">
                     <KpisTab pipeline={filters.pipeline ?? ''} />

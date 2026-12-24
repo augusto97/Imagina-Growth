@@ -26,6 +26,7 @@ import { ClientFileSheet } from './ClientFileSheet';
 import { NewClientDialog } from './NewClientDialog';
 import { CLIENT_FILTERS, CLIENT_SORTS, type ClientFilter, type ClientSort, type HealthChip, filterClients, filterCounts, formatDelta, healthChips, isOverLimit, moneyLines, sortClients } from './model';
 import { rememberSupportOrigin } from './support';
+import { anyVisits, VisitsCell, VisitsFigure } from './VisitsCell';
 
 /**
  * Panel de clientes (M22). Arriba, el mes de la agencia en cuatro cifras que llevan a su lista; abajo, los clientes por urgencia
@@ -158,7 +159,7 @@ export function ClientsTab() {
                             ))}
                         </ul>
                     ) : (
-                        <ClientsTable rows={rows} showAccount={data.accounts.length > 1} onView={setViewing} onEnter={setEntering} />
+                        <ClientsTable rows={rows} showAccount={data.accounts.length > 1} showVisits={anyVisits(data.clients)} onView={setViewing} onEnter={setEntering} />
                     )}
                 </Card>
             )}
@@ -216,7 +217,7 @@ function ClientsSkeleton() {
     );
 }
 
-function ClientsTable({ rows, showAccount, onView, onEnter }: { rows: AgencyClient[]; showAccount: boolean; onView: (client: AgencyClient) => void; onEnter: (client: AgencyClient) => void }) {
+function ClientsTable({ rows, showAccount, showVisits, onView, onEnter }: { rows: AgencyClient[]; showAccount: boolean; showVisits: boolean; onView: (client: AgencyClient) => void; onEnter: (client: AgencyClient) => void }) {
     const { t, i18n } = useTranslation();
     const locale = i18n.language;
     return (
@@ -228,6 +229,7 @@ function ClientsTable({ rows, showAccount, onView, onEnter }: { rows: AgencyClie
                     <TH className="igr:text-right" title={t('agency.columns.chat_sales_hint')}>
                         {t('agency.columns.chat_sales')}
                     </TH>
+                    {showVisits ? <TH className="igr:text-right">{t('agencyVisits.column')}</TH> : null}
                     <TH className="igr:text-right">{t('agency.columns.generated')}</TH>
                     <TH className="igr:text-right" title={t('agency.columns.change')}>
                         {t('agency.columns.change_short')}
@@ -255,7 +257,7 @@ function ClientsTable({ rows, showAccount, onView, onEnter }: { rows: AgencyClie
                             <StateCell client={c} />
                         </TD>
                         {c.money === null || c.conversations.sales === null ? (
-                            <TD colSpan={4} className="igr:text-muted-foreground">
+                            <TD colSpan={showVisits ? 5 : 4} className="igr:text-muted-foreground">
                                 {t(c.failed ? 'agency.pending.failed' : 'agency.pending.now')}
                             </TD>
                         ) : (
@@ -263,6 +265,7 @@ function ClientsTable({ rows, showAccount, onView, onEnter }: { rows: AgencyClie
                                 <Amount value={formatMoney(c.conversations.sales.total, c.conversations.sales.currency, locale)} none={c.conversations.sales.orders === 0}>
                                     {t('agency.chat_sales_orders', { count: c.conversations.sales.orders })}
                                 </Amount>
+                                {showVisits ? <VisitsCell visits={c.visits} /> : null}
                                 <Amount value={formatMoney(c.money.total, c.money.currency, locale)} none={Number(c.money.total) === 0}>
                                     {t('agency.of_store', { pct: formatPercent(c.money.share_pct / 100, locale, 1) })}
                                     {c.money.top_module ? ` · ${t(`agency.modules.${c.money.top_module}`)}` : null}
@@ -334,6 +337,7 @@ function ClientItem({ client: c, showAccount, onView, onEnter }: { client: Agenc
                         <dd className="igr:mt-0.5 igr:text-body igr:font-semibold igr:text-foreground igr:tabular-nums">{formatMoney(money.total, money.currency, locale)}</dd>
                         {money.delta_pct !== null ? <dd>{t('agency.delta_short', { delta: formatDelta(money.delta_pct, locale) })}</dd> : null}
                     </div>
+                    <VisitsFigure visits={c.visits} />
                 </dl>
             )}
         </li>

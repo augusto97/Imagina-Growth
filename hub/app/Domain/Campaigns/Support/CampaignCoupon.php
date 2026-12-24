@@ -67,6 +67,29 @@ final class CampaignCoupon
         return is_array($campaign->coupon) && $campaign->coupon !== [];
     }
 
+    /**
+     * Cuánto se le descontaría a alguien que paga `$amount` por sus productos y `$shipping` de envío (0.94.0): el porcentaje, el valor fijo
+     * sin pasar de lo que compra o el envío; 0 si no llega a la compra mínima. null si no se sabe cuánto paga.
+     *
+     * @param  array<string, mixed>  $coupon
+     */
+    public static function worth(array $coupon, ?float $amount, ?float $shipping): ?float
+    {
+        $rules = self::normalize($coupon);
+        if ($amount === null || $rules === null) {
+            return null;
+        }
+        if ($rules['minimum_amount'] !== null && $amount < (float) $rules['minimum_amount']) {
+            return 0.0;
+        }
+
+        return match ($rules['kind']) {
+            'percent' => $amount * (float) $rules['amount'] / 100,
+            'free_shipping' => $shipping ?? 0.0,
+            default => min((float) $rules['amount'], $amount),
+        };
+    }
+
     /** «10%», «envío gratis» o «$20.000», como lo dice `{{ cupon.descuento }}`. */
     public static function discount(string $kind, string $amount, string $currency): string
     {

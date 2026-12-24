@@ -287,7 +287,7 @@ describe('escribir listas y cifras', () => {
     });
 });
 
-/** Un borrador que manda un WhatsApp al pagar un pedido. */
+/** Un borrador que pone una etiqueta al pagar un pedido. */
 const draftGraph = {
     nodes: [
         { id: 'trigger', type: 'trigger', config: {} },
@@ -308,7 +308,8 @@ describe('la primera vez (0.84.0, M16)', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Publicar y activar' }));
         const sheet = await screen.findByRole('dialog', { name: 'Carrito' });
-        expect(sheet.textContent).toContain('Qué va a salir');
+        expect(sheet.textContent).toContain('Qué va a hacer');
+        expect(sheet.textContent).toContain('No le escribe a nadie.');
         expect(post).not.toHaveBeenCalled();
         const confirm = within(sheet).getByRole<HTMLButtonElement>('button', { name: 'Publicar y activar' });
         await waitFor(() => expect(confirm.disabled).toBe(false));

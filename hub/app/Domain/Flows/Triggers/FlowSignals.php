@@ -16,6 +16,7 @@ use App\Domain\Flows\Models\FlowRunStep;
 use App\Domain\Flows\Support\EventProps;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\RunSubject;
+use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Messaging\Models\Message;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -41,8 +42,8 @@ use Throwable;
  */
 final class FlowSignals
 {
-    /** Cierres que no se miden después: no pasó el filtro de entrada (no la recorrió) o se unió con otro perfil que ya la recorría. */
-    private const NOT_MEASURED = ['filter', 'merged'];
+    /** Cierres que no se miden después: no pasó el filtro de entrada (no la recorrió), se unió con otro perfil que ya la recorría o siguió en otro. */
+    private const NOT_MEASURED = ['filter', 'merged', TriggerQuote::REPLACED];
 
     public function __construct(private readonly FinishRun $finish, private readonly CurrentWorkspace $current) {}
 
@@ -136,7 +137,7 @@ final class FlowSignals
      *
      * @param  array<string, mixed>  $props
      */
-    private function goal(FlowRun $run, string $event, string $eventId, array $props, CarbonImmutable $at, ?string $site): void
+    public function goal(FlowRun $run, string $event, string $eventId, array $props, CarbonImmutable $at, ?string $site): void
     {
         if ($run->exit_reason === 'goal_reached') {
             return;

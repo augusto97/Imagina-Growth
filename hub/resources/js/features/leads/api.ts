@@ -119,7 +119,7 @@ export function useRecordLeadPayment(ws: string, lead: string) {
     const qc = useQueryClient();
     const url = `${wsPath(ws)}/leads/${lead}/payments`;
     return useMutation({
-        mutationFn: (body: RecordedPayment & { value?: string }) => once(url, body, (data) => api.post<ChargeResult>(url, data)),
+        mutationFn: (body: RecordedPayment & { value?: string; quote_id?: string }) => once(url, body, (data) => api.post<ChargeResult>(url, data)),
         onSettled: () => salesKeys(ws).forEach((queryKey) => void qc.invalidateQueries({ queryKey })),
     });
 }

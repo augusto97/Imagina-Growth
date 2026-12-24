@@ -13,6 +13,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Outcomes\ChatOutcome;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\ChatTaken;
@@ -111,7 +112,7 @@ final class UpdateConversation
         }
         // Cómo terminó (0.88.0) también cambia al deshacer un cierre: los grupos «Cómo terminó su último chat» se revisan.
         $ended = $c->isDirty(['outcome', 'outcome_at']);
-        $c->forceFill(['status' => $status])->save();
+        $c->forceFill(['status' => $status, 'pending_since' => $status === 'pending' ? now() : null])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'status', $actor, $data);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
         if ($ended) {
@@ -134,7 +135,7 @@ final class UpdateConversation
         if ($c->status !== 'closed' || $c->outcome === $outcome) {
             return $c;
         }
-        $c->forceFill(['outcome' => $outcome] + ($c->outcome_at === null ? ['outcome_at' => $c->resolved_at ?? now(), 'outcome_by' => $actor] : []))->save();
+        $c->forceFill(['outcome' => $outcome] + ($c->outcome_at === null ? ['outcome_at' => $c->resolved_at ?? now(), 'outcome_by' => ChatActor::stored($actor)] : []))->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'outcome', $actor, ChatOutcome::named($outcome));
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
         SegmentSignals::chatChanged($c->workspace_id, $c->contact_id);
@@ -476,6 +477,7 @@ final class UpdateConversation
      * 500 caracteres, vale hasta que la quiten o se cierre el chat. `$mentions` (0.88.0): a quiénes nombra con «@», tal como lo
      * leyó `NoteMentions`; para que además les avise, `MentionInNote`.
      *
+     * @param  string  $userId  quién la escribe: una persona o una automatización (`ChatActor::flow`, 0.93.0)
      * @param  list<array{label: string, user?: string, team?: string}>  $mentions
      */
     public function note(Conversation $c, string $body, string $userId, bool $forAi = false, array $mentions = []): ConversationNote
@@ -487,7 +489,8 @@ final class UpdateConversation
         if ($body === '' || mb_strlen($body) > 4000) {
             throw new InvalidArgumentException(__('La nota debe tener entre 1 y 4.000 caracteres.'));
         }
-        $note = ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $userId, 'body' => $body, 'for_ai' => $forAi,
+        $flow = ChatActor::flowId($userId);
+        $note = ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $flow === null ? $userId : null, 'flow_id' => $flow, 'body' => $body, 'for_ai' => $forAi,
             'mentions' => $mentions !== [] ? $mentions : null]);
         ConversationEvent::record($c->workspace_id, $c->id, $forAi ? 'ai_instruction' : 'note', $userId);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'note', $c->assignee_id));

@@ -7,6 +7,7 @@ namespace App\Domain\Agency\Rollout\Pieces;
 use App\Domain\Agency\Rollout\Arrival;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Pace\Pace;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,7 @@ use InvalidArgumentException;
 /** Una campaña (0.94.0): solo mientras es un borrador. La que ya tiene fecha o ya salió no se cambia. */
 final class CampaignPiece extends Piece
 {
-    private const COLUMNS = ['channel', 'audience', 'template_id', 'variants', 'ab_config', 'send_mode'];
+    private const COLUMNS = ['channel', 'audience', 'template_id', 'variants', 'ab_config', 'send_mode', 'pace'];
 
     public function find(string $id): ?Campaign
     {
@@ -56,6 +57,9 @@ final class CampaignPiece extends Piece
         // Con la fecha no viaja nada: solo si sale de una vez o a la mejor hora de cada persona.
         if ($arrival->touches('send_mode') && in_array($mode = $arrival->item('send_mode'), array_diff(Campaign::SEND_MODES, ['scheduled']), true)) {
             $data['send_mode'] = $mode;
+        }
+        if ($arrival->touches('pace')) {
+            $data['pace'] = Pace::from(is_array($pace = $arrival->item('pace')) ? $pace : null)?->toArray();
         }
         if ($arrival->touches('audience')) {
             try {

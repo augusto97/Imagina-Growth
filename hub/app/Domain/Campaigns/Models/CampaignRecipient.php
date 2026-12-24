@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $campaign_id
  * @property string $contact_id
  * @property string|null $variant
+ * @property string|null $coupon_group `coupon` o `plain` si la campaña da el cupón solo a quien lo necesita (0.94.0)
  * @property bool $is_holdout
  * @property string $status
  * @property string|null $reason
@@ -55,7 +56,7 @@ class CampaignRecipient extends Model
 
     public const FAILED = 'failed';
 
-    protected $fillable = ['workspace_id', 'campaign_id', 'contact_id', 'variant', 'is_holdout', 'status', 'reason', 'scheduled_for', 'message_id', 'coupon_id', 'coupon_attempts', 'attempts'];
+    protected $fillable = ['workspace_id', 'campaign_id', 'contact_id', 'variant', 'coupon_group', 'is_holdout', 'status', 'reason', 'scheduled_for', 'message_id', 'coupon_id', 'coupon_attempts', 'attempts'];
 
     protected function casts(): array
     {

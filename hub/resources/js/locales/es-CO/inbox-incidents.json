@@ -1,0 +1,46 @@
+{
+    "inboxIncidents": {
+        "title": "Muchos escriben por lo mismo",
+        "started": "Empezó {{when}}",
+        "ended": "Terminó {{when}}",
+        "usualNone": "A esta hora casi nadie escribe por eso",
+        "usual_one": "Lo normal a esta hora es 1 persona",
+        "usual_other": "Lo normal a esta hora son {{count}} personas",
+        "mine_one": "Puedes abrir 1 de esos chats",
+        "mine_other": "Puedes abrir {{count}} de esos chats",
+        "mineNone": "Ninguno de esos chats está en tu bandeja",
+        "overTitle": "Ya nadie escribe por esto",
+        "says": "El agente contesta, hasta {{until}}: «{{text}}»",
+        "stillSays": "El agente sigue contestando, hasta {{until}}: «{{text}}»",
+        "see": "Ver los chats",
+        "seeLabel": "Ver los chats: {{name}}",
+        "answer": "Responderles a todos",
+        "tell": "Decirle al agente qué contestar",
+        "change": "Cambiar lo que dice el agente",
+        "known": "Ya lo sé",
+        "knownLabel": "Ya lo sé: {{name}}",
+        "knownDone": "Listo, no te lo mostramos más",
+        "knownHelp": "Si ya nadie escribe por eso, tampoco te avisamos.",
+        "close": "Volver a todos los chats",
+        "gone": "Ese aviso ya no está.",
+        "failed": "No pudimos traer ese aviso.",
+        "dialog": {
+            "title": "Responderles a todos",
+            "text": "Qué les quieres decir",
+            "hint": "A cada persona le llega en su chat. Solo a quien espera respuesta y escribió en las últimas 24 horas.",
+            "name": "Poner su nombre",
+            "next": "Ver a quién le llega",
+            "reachAll_one": "Le llega a quien escribió",
+            "reachAll_other": "Le llega a los {{count}} que escribieron",
+            "reachSome": "Le llega a {{to}} de los {{total}} que escribieron",
+            "reachNone": "Ahora no le llega a nadie"
+        },
+        "settings": {
+            "title": "Cuando muchos escriben por lo mismo",
+            "label": "Avisarle al equipo",
+            "help": "Si varias personas escriben por el mismo problema en una hora, y eso no es normal para ese día, lo ves en la bandeja y les avisamos a quienes administran y a quienes están atendiendo.",
+            "off": "Listo: no se vuelve a avisar",
+            "on": "Listo: te avisamos si pasa"
+        }
+    }
+}

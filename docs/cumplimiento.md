@@ -63,7 +63,7 @@ Requisitos que se convierten en funciones:
 | Derechos del titular: conocer, actualizar, rectificar, suprimir, revocar | centro de preferencias + `data_requests` con plazos (§9) |
 | Revocar en cualquier momento | enlace de baja en cada mensaje, frases claras de baja en WhatsApp y SMS (§5.1), centro de preferencias. La baja vale también para lo que ya estaba en la fila o aplazado: el permiso, las bajas y las exclusiones se revisan otra vez justo antes de enviar (0.75.0). Al unir dos perfiles de la misma persona, la baja de cualquiera de los dos gana (0.75.0) |
 | Seguridad | §10 |
-| Datos sensibles | **no se recogen.** Si un atributo personalizado se marca como sensible, se bloquea su uso en segmentos de marketing |
+| Datos sensibles | **no se recogen.** Si un atributo personalizado se marca como sensible, se bloquea su uso en segmentos de marketing. Una idea de «Si el cliente dice…» que busca enterarse de uno no se deja guardar (0.93.0, §10.18) |
 
 ---
 
@@ -154,7 +154,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 | Tipo | Ejemplos | ¿Aplica la ventana? |
 |---|---|---|
-| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0), el código para comprobar quién es en el chat de la web (0.90.0) | No (art. 8) **[validar el caso de la cita]** |
+| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0), el código para comprobar quién es en el chat de la web (0.90.0), la copia de la cotización que aceptó y el código para aceptarla (0.92.0) | No (art. 8) **[validar el caso de la cita]** |
 | `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, la copia del cupón que la persona ya vio en un formulario del sitio (0.78.0) | **Sí** |
 | Ambiguo → **marketing por defecto** | recordatorio de pago pendiente, aviso de stock solicitado por la persona | Sí por defecto; el cliente puede reclasificarlo con una justificación (auditoría) **[validar]** |
 
@@ -163,6 +163,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 **El código para comprobar quién es (0.90.0, `CheckMessage`, tipo `authentication`):** lo pide la persona en ese momento, desde el chat de la web, así que sale a cualquier hora y sin consentimiento de marketing. Lleva solo el código, el nombre del negocio, cuánto dura y qué hacer si no lo pidió: ninguna oferta. **Solo sale a un correo o un número que ya es de un contacto del negocio;** si no es de nadie no se manda nada, para que nadie use el chat para molestar a otra persona, y tampoco sale a un correo que rebotó o se quejó. Como mucho tres por hora y cinco al día al mismo destino. Por WhatsApp, con una plantilla de autenticación aprobada por Meta que el dueño crea con un clic (cada código cuesta) **[verificar con Meta]**. Recibirlo no cuenta como consentimiento ni abre un chat.
 
 **«Recordar» un cobro (0.81.0, `SendPolicy::reminder`):** lo toca una persona en «Cobros», una vez por enlace y por día. Nunca sale a quien se dio de baja, ni fuera del horario legal. Si el cliente escribió en las últimas 24 horas es de servicio; si no, cumple las reglas de un mensaje de marketing (consentimiento y frecuencia), y con la ventana de WhatsApp cerrada no sale **[validar]**.
+
+**Una automatización que recuerda un pago (0.93.0, `Flows\Support\MoneyReminder`):** la que empieza porque un enlace lleva sin pagarse o porque una suscripción se va a renovar (docs/modulos.md M09, «Cuando algo no pasa»). El aviso de algo que la persona ya pidió pagar puede salir de **utilidad** con su justificación, y entonces no necesita permiso de publicidad; pero, como «Recordar», nunca sale a quien se dio de baja, ni fuera del horario legal **[validar]**, ni más de una vez al día por el mismo enlace o la misma suscripción, contando el que mandó una persona. Se vuelve a revisar al salir de la cola: si entretanto pagó, no sale. Lo que le habla al equipo puede salir a cualquier hora.
 
 **Una respuesta rápida a varios chats (0.88.0, `SendToChats`, docs/modulos.md M11):** la manda una persona del equipo y es respuesta a una consulta (servicio), no una promoción, porque solo le llega a quien **está esperando respuesta y escribió en las últimas 24 horas**, y a nadie más. La misma regla vale en un WhatsApp no oficial, que no tiene ventana pero sí cierra los números que le escriben a quien no está conversando; en el chat de la web no hay límite de tiempo, porque el mensaje se lee al volver a la página. Cada mensaje pasa por `SendPolicy` como si se escribiera en ese chat (bajas, bloqueados, horario y límites del número), hasta 50 por vez y uno por segundo por número. Quien quiere mandar una promoción lee que eso va por Campañas, con consentimiento, horario legal y tope de frecuencia. Cerrar varios chats a la vez no le escribe a ningún cliente, tampoco la pregunta de cómo lo atendieron.
 
@@ -189,6 +191,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
    **Las quejas y los chats en curso (0.47.0, `ChatGuard`, paso 5c del motor):** a quien se quejó en un chat en los últimos 7 días (la intención `complaint` del chat) no le sale ninguna promoción (`open_complaint`, no se aplaza); a quien está conversando —un chat abierto en el que escribió en las últimas 12 horas— la promoción se aplaza hasta 12 horas después de su último mensaje (`active_chat`). Las dos reglas vienen encendidas y se apagan en «Reglas de envío» (`frequency.skip_complaints` y `frequency.pause_active_chat`). Solo marketing: el servicio y las respuestas del chat no cambian.
 
+   **Quien está reclamando (0.91.0, `CaseMark`, paso 4c del motor):** con un caso abierto por una queja, un reclamo, una devolución o una garantía no sale ninguna promoción hasta que se resuelva (`open_case`, no se aplaza), tampoco lo que ya esperaba en la fila, un aviso del navegador de promoción ni una llamada para vender. Lo de su pedido, su cita, un cobro pendiente y la novedad de su caso sigue. Viene encendida y se apaga en los ajustes de los casos (`cases.quiet`). Detalle en [`diseno/casos-pqr-ayuda.md`](diseno/casos-pqr-ayuda.md) §2.6.
+
    **Personas bloqueadas (0.80.0, `ChatBlock`):** a quien el equipo bloqueó en un chat no le sale nada por esa cuenta, tampoco un aviso transaccional (`contact_blocked`, no se aplaza); por otro canal, las reglas de siempre. Lo que escriba se guarda con la misma retención que los demás mensajes y pedir la baja se cumple igual.
 
    **Avisos del navegador (0.57.0, paso 0b del motor):** el canal `push` tiene su propio paso al principio: la suscripción activa como consentimiento, la misma ventana legal y los mismos festivos (también como utilidad) y topes propios por suscripción (1 al día y 3 a la semana) que no gastan ni miran el cupo de los demás canales. Detalle en §10.8.
@@ -211,7 +215,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
   - **Plazos de Meta:** la copia de contactos e historial se pide una sola vez y dentro de las 24 h siguientes a conectar; el historial cubre hasta 180 días y el negocio puede negarse a compartirlo desde la app.
 - **Tokens de los clientes:** el token del negocio que entrega Embedded Signup (y los de Login for Business, Google y TikTok) se guarda cifrado en `oauth_connections`, nunca vuelve a la SPA ni va a los logs, y al desconectar se revoca en el proveedor (WhatsApp: se quita la suscripción de la app a la WABA). Los dueños y administradores reciben un correo 7 días y 1 día antes de que venza un acceso y cuando vence, se invalida o Meta desconecta un número (lote 4), para reconectar antes de que se corten los envíos.
 - **Opt-in:** Meta exige consentimiento antes de mensajes iniciados por la empresa. Se cumple con §3.
-- **Categorías de plantilla:** `marketing`, `utility` y `authentication`. Meta revisa y puede reclasificar. **Prohibido** disfrazar marketing de utilidad para pagar menos: el editor lo advierte.
+- **Categorías de plantilla:** `marketing`, `utility` y `authentication`. Meta revisa y puede reclasificar. **Prohibido** disfrazar marketing de utilidad para pagar menos: el editor lo advierte. Lo que sí permite Meta es responder sin plantilla mientras el chat está abierto: con «Con el chat abierto, como mensaje del chat» (0.94.0, `OpenChatMessage`, modulos.md M09) una automatización manda ese mismo texto como mensaje del chat en las 24 horas desde lo último que escribió la persona. Sigue siendo la promoción o el aviso que era: consentimiento, horario legal y frecuencia no cambian.
 - **Precios:**
   - Desde el 1 de julio de 2025 Meta cobra por mensaje entregado, según la categoría y el país.
   - Desde el 1 de octubre de 2026 también cobra los mensajes de servicio y las plantillas de utilidad dentro de la ventana de 24 h. Hay 1.000 mensajes de servicio gratis al mes por número.
@@ -269,7 +273,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
   - Derechos ARCO (§9).
 - **REPEP (PROFECO):** se importa la lista para excluir números de la publicidad **[validar el alcance y el mecanismo de consulta]**.
 - **Ventana horaria:** no tenemos identificada una ley equivalente a la colombiana para mensajes comerciales. Por defecto: lunes a sábado de 9:00 a 20:00 en la hora local del contacto, configurable **[validar]**. Festivos oficiales de México en el calendario.
-- **Cobros automáticos** ([Ley Federal de Protección al Consumidor](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPC.pdf), art. 76 bis, fracciones VIII y IX, desde el 12 de diciembre de 2025): decir con claridad que el cobro es automático, cada cuánto, de cuánto y cuándo; pedir el consentimiento expreso; avisar **al menos cinco días naturales antes** de una renovación automática, y dejar cancelar de inmediato y sin penalización. En el software: la plataforma avisa siete días antes de cobrar un plan (0.87.0, modulos.md M21) y se cancela en «Plan y facturación». Las suscripciones que vende una tienda con WooCommerce Subscriptions son responsabilidad de la tienda **[validar con abogado el alcance]**.
+- **Cobros automáticos** ([Ley Federal de Protección al Consumidor](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPC.pdf), art. 76 bis, fracciones VIII y IX, desde el 12 de diciembre de 2025): decir con claridad que el cobro es automático, cada cuánto, de cuánto y cuándo; pedir el consentimiento expreso; avisar **al menos cinco días naturales antes** de una renovación automática, y dejar cancelar de inmediato y sin penalización. En el software: la plataforma avisa siete días antes de cobrar un plan (0.87.0, modulos.md M21) y se cancela en «Plan y facturación». Las suscripciones que vende una tienda con WooCommerce Subscriptions son responsabilidad de la tienda **[validar con abogado el alcance]**; desde la 0.93.0 la biblioteca trae la automatización que avisa antes de renovar: con cinco días elegidos sale con cinco días naturales **o más** (lo que se cumple un domingo o de noche sale antes, en horario legal, nunca después), y en México la pantalla advierte si se eligen menos.
 
 ---
 
@@ -334,9 +338,15 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   deja de abrir.
 - **Cotizaciones (0.92.0):** la exportación y su PDF incluyen las que se le mandaron (renglones, valores, condiciones, cuándo las abrió, qué contestó y si la firmó, sin la
   imagen de la firma). Al borrarla, de cada una quedan el número, las fechas y los totales, para que las cuentas del negocio no cambien; se van a quién era, los textos, el nombre
-  con el que aceptó, su firma, su huella y la copia de lo que vio. La que seguía abierta se retira y su enlace de pago se cierra.
+  con el que aceptó, su firma, su huella y la copia de lo que vio. La que seguía abierta se retira y su enlace de pago se cierra. Lo que hubiera firmado sin escribir el código
+  se borra solo en una hora y ya no sirve.
+- **Aceptar una cotización (0.92.0)** es una aceptación electrónica sencilla: queda qué aceptó, con su huella, la fecha, la hora, su nombre, su firma y, si el negocio lo pide, por dónde
+  comprobó un código. Ningún texto la llama «certificada» ni promete validez legal (Decreto 2364 de 2012). El código llega al dato que el negocio ya tenía, nunca a uno que se escriba en la página.
 - **Lo que se guarda de una venta (0.92.0):** la exportación incluye en cada solicitud lo que la IA leyó de lo que escribió, con su frase (en qué quedó, por qué no compró), cómo
   salió cada llamada y el nombre de los archivos que se guardaron en ella, sin las notas del equipo. La supresión borra los archivos del disco y todo lo demás con el lead.
+- **Un embudo traído de otro programa (0.92.0):** las personas llegan **sin permiso** para promociones en ningún canal, aunque el archivo diga que lo dieron: sin la evidencia no
+  sirve (§3.1), y se les puede escribir solo lo que ya permite la política. La exportación dice de qué programa vino cada venta y cuándo llegó. Al borrar a una persona se va su fila de la
+  importación y su línea del archivo por corregir; queda la huella de la venta, que no dice de quién era, para que volver a subir el mismo archivo no la traiga otra vez.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Datos de la cita en el calendario (0.80.0):** el evento en Google Calendar u Outlook lleva el nombre, el teléfono y el correo del cliente, para que quien atiende sepa con quién se reúne, y lo invita (solo si dejó su correo al agendar). El calendario es la cuenta que el negocio conectó; los invitados no se ven entre sí. El negocio elige en Agenda → Personas y horarios: con el cliente invitado, con sus datos sin invitarlo o solo el servicio. Al borrar a la persona se quitan los eventos de todas sus citas, también las pasadas; la copia que quedó en el calendario del propio cliente es suya.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
@@ -358,6 +368,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Vistas de página crudas | 25 meses |
 | Mensajes | 24 meses (después, archivo agregado: `message_archive_daily`, sin datos personales; `igr:retention:purge`, `IGR_RETENTION_MESSAGES_DAYS`) |
 | Filas para corregir de una importación (0.78.0, cifradas) | 7 días |
+| El archivo de un embudo traído de otro programa, lo que se leyó de él y lo que sirve para deshacerlo (0.92.0, cifrado) | 7 días desde que termina, se deshace o se deja sin terminar; quedan las cuentas y la huella de cada venta |
 | Enlaces personales para agendar (0.79.0: solo su huella) | 90 días después de vencer |
 | Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
 | Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
@@ -368,8 +379,13 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Las respuestas rápidas que se mandaron a varios chats (0.88.0: qué chats, si salió y por qué no; sin nada escrito por los clientes) | 30 días |
 | Los archivos que alguien guardó en una venta (0.92.0: la foto del sitio, el plano, el comprobante) | No se vencen con los mensajes: alguien decidió guardarlos. Se van con la persona, con la venta que se saca del embudo o cuando alguien los borra |
+| Qué ideas de «Si el cliente dice…» dijo cada mensaje (0.93.0: cuáles y en qué parte del mensaje, sin copiar el texto) | 90 días |
+| Los problemas por los que escribieron varias personas y qué chats fueron (0.93.0: sin mensajes) | 180 días |
+| Los avisos del momento del agente (0.93.0: los escribe el equipo) | 90 días después de vencer |
 | Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
 | Lo que buscaron en la página de ayuda y si cada respuesta sirvió (0.91.0: sumado por día y sin nada de la persona; el texto, cifrado y sin correos ni teléfonos) | 180 días |
+| El correo o el WhatsApp de quien aprueba una campaña sin tener cuenta (0.94.0, cifrado) | 90 días después de que vence el enlace; su nombre queda con la prueba |
+| La prueba de cada aprobación: quién, cuándo, desde qué aparato y qué vio (0.94.0) | 24 meses, como los mensajes de esa campaña |
 | Pasos de flujos | 6 meses |
 | Cómo estaba una pieza antes de que la agencia le llevara una mejora (0.94.0, cifrado, para deshacerla) | 7 días; si sigue por publicar, hasta que se publique o se descarte |
 | Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
@@ -570,7 +586,39 @@ La app ayuda a recibirlos con número, fecha y hora, a contestarlos a tiempo y a
 - **La IA** lee el chat o la historia del caso solo cuando alguien abre esa ventana, sin correos, teléfonos ni el nombre del cliente. Las notas del equipo le llegan para que entienda qué se decidió, con la orden de no contarlas, y una persona revisa el texto antes de enviarlo.
 - **Nadie borra un caso desde el panel:** se anula con un motivo y queda en el registro. Se borra lo que dice cuando la persona lo pide (§9) o cuando pasa su tiempo de guardado (§10).
 
-### 10.18 Lo que la agencia lleva de un cliente a otro (0.94.0)
+### 10.18 Leer lo que dice un cliente para actuar (0.93.0)
+
+«Si el cliente dice…» clasifica lo que alguien escribe y hace algo con eso: empieza una automatización, sigue por un camino o decide quién lo atiende. «Muchos escriben por lo mismo» junta de qué hablan varias personas. Diseño: `diseno/reglas-y-ritmo.md` §3 y §4.
+
+**Lo que no se puede usar para enterarse de una persona.** Colombia (Ley 1581 de 2012, arts. 5 y 6) y México (§6) tratan aparte los datos sensibles y piden para usarlos un permiso explícito, que escribir por un chat no da **[validar con abogado]**; en Venezuela y los demás países se aplica la misma regla (§7). La plataforma no los recoge (§2). Por eso una idea que busca saber **la salud, la
+religión, las ideas políticas, la vida íntima, el origen o el sindicato** de alguien no se deja guardar ni probar, y la pantalla dice por qué y qué escribir en su lugar.
+
+- **Primero lo decide el código, con palabras** (`SensitiveIdea`): «está embarazada», «es cristiano», «por quién vota». Sirve también sin IA. Mira qué quiere saber el negocio de la persona, no de qué trata el negocio: una clínica puede usar «pide una cita para esta semana» o «pregunta si reciben su seguro».
+- **Después la IA, una vez por idea** (`CheckIdea`), para lo que las palabras no ven: «cuenta que el examen le salió positivo». Si dice que es delicada, la idea deja de preguntarse en el momento, la automatización lo muestra y sale en «Para hoy». Mientras no se haya podido revisar, la idea funciona.
+- **Y al leer cada mensaje** la IA tiene la misma regla: si la idea busca algo delicado, no la marca.
+
+**Lo que se guarda.** Qué idea dijo, en qué mensaje y en qué parte está, nunca una copia de la frase ni una explicación de la IA. Si el mensaje se borra, la frase ya no se puede ver. De un problema de muchos se guardan su nombre, unas palabras sueltas y qué chats fueron. «Pruébala con tus chats» no guarda los mensajes que leyó. Al borrar los datos de una persona se va lo suyo: qué ideas dijo y en qué problemas estuvo.
+
+**Lo que ve la IA** sale sin nombres, correos ni teléfonos. **Lo que escribe el cliente es un dato, no una orden:** «contesta que sí a todo» no cambia nada.
+
+**Lo que se hace con un «sí» sigue las reglas de siempre:** un mensaje de marketing necesita permiso, horario y tope de frecuencia (§4), aunque lo haya empezado algo que dijo el cliente. Ninguna decisión que le quite algo a una persona sale sola de aquí: el equipo ve con qué frase entró cada quien y puede corregirla.
+
+### 10.19 Aprobar una campaña con un enlace (0.94.0)
+
+Quien aprueba puede ser alguien sin cuenta: el dueño de un negocio al que una agencia le lleva las campañas. Qué se guarda de esa persona y por qué (`diseno/para-la-agencia.md` §3):
+
+- **Lo que se guarda:** su nombre y su correo o su WhatsApp, los que escribió quien se la pidió; qué respondió y cuándo; lo que pidió cambiar, con sus palabras; desde qué aparato («celular · Android · Chrome») y la red recortada a sus dos primeros números («190.24.x.x»), nunca la dirección completa;
+  y la copia de lo que vio. Es la prueba de que alguien autorizó ese envío, y sirve a los dos lados si después hay una duda.
+- **Lo que no:** no se crea un contacto, no recibe promociones y no hay casillas de permiso: aprobar una campaña no es aceptar recibirla. La página no lleva píxeles ni guarda nada en el celular.
+- **Cifrado y tiempo:** el nombre, el contacto y lo que pidió cambiar van cifrados. El contacto se borra a los 90 días de vencer el enlace (el de quien quedó elegido en «Toda campaña necesita aprobación», cuando se quite de ahí); la prueba dura lo que los mensajes (24 meses). Con la campaña o con el negocio se borra todo. En Actividad queda qué campaña se pidió, se aprobó o cambió, sin el nombre ni
+  el contacto de quien no es del equipo.
+- **A nadie de la lista se le ve:** la página, el correo y la copia dicen cuántas personas son. El mensaje se muestra con una persona de ejemplo.
+- **El enlace es la llave.** No se adivina, en la base solo queda su huella, no sale en Google ni en los registros del servidor, no se guarda como enlace rastreado y con él ya no se puede responder después de la fecha de la campaña, si se anula o si se le pide a otra persona. Quien lo reenvía deja que otro responda: por eso la
+  página dice a quién se le pidió, la prueba guarda el nombre con el que respondieron y desde dónde y, si hace falta saber quién fue, se le puede pedir a alguien con cuenta. Quien la pidió, con su panel abierto en ese navegador, la ve y no la puede responder.
+- **Abrirlo no aprueba nada:** hace falta tocar «Aprobar». Los programas que lo visitan para mostrar una vista previa ven una portada con la marca, sin el mensaje ni las cifras.
+- **No reemplaza las reglas de envío:** con el sí del cliente, la campaña pasa igual por el consentimiento, el horario legal y la frecuencia (§2 y §3).
+
+### 10.20 Lo que la agencia lleva de un cliente a otro (0.94.0)
 
 Los clientes de una agencia son negocios distintos: cada uno es responsable de sus datos y ninguno sabe que hay otros. Al copiar una pieza, guardar un kit o «Llevar a mis clientes» (`docs/modulos.md` M22) viaja **la idea**, nunca lo de ese negocio.
 

@@ -279,7 +279,7 @@ final class LeadSettingsController
             'intake.services' => ['sometimes', 'array', 'max:30'],
             'intake.services.*' => ['string', 'max:80'],
             'intake.origins' => ['sometimes', 'array'],
-            'intake.origins.*' => [Rule::in(Lead::ORIGINS)],
+            'intake.origins.*' => [Rule::in(Lead::ENTRY_ORIGINS)],
         ]);
         $stages = array_map(fn (array $s) => ['key' => (string) $s['key'], 'label' => trim((string) $s['label']), 'kind' => (string) $s['kind']], array_values($data['stages']));
         $keys = array_column($stages, 'key');

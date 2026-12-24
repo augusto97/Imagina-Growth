@@ -56,10 +56,11 @@ it('cada plantilla de la biblioteca se renderiza con datos de ejemplo en todas l
     expect($renderer)->toBeInstanceOf(TemplateRenderer::class);
 });
 
-it('trae las plantillas que necesitan los 38 flujos, con la copia de la industria', function () {
+it('trae las plantillas que necesitan los 43 flujos, con la copia de la industria', function () {
     $flows = array_values(array_unique(array_map(fn (array $e) => (int) $e['flow'], array_filter(TemplateLibrary::manifest()['templates'], fn (array $e) => $e['flow'] !== null))));
     sort($flows);
-    expect($flows)->toBe(range(1, 38))
+    // El 43 (chat que nadie ha contestado, 0.93.0) no lleva plantilla: contesta en el chat.
+    expect($flows)->toBe(range(1, 42))
         ->and(array_diff(FlowLibrary::EMAIL_KEYS, TemplateLibrary::keys()))->toBe([])
         // Todas las de WhatsApp de los flujos traen su texto propuesto para Meta (0.28.0, revisión M1).
         ->and(array_diff(FlowLibrary::WHATSAPP_KEYS, TemplateLibrary::keys()))->toBe([])

@@ -185,10 +185,11 @@ export function useCancelCharge(ws: string, source: ChargeSource) {
 
 /**
  * Lo que cambia con un pago anotado en un lead o deshecho (0.85.0): el lead gana o vuelve a su etapa, así que se piden de nuevo los leads, lo
- * que va al lado del chat, los destacados y «Cobros». Escritas aquí por lo mismo que `refreshKeys`; payments.test.tsx revisa que coincidan.
+ * que va al lado del chat, los destacados y «Cobros»; desde la 0.92.0, también las cotizaciones, que pueden ser lo que se pagó. Escritas aquí
+ * por lo mismo que `refreshKeys`; payments.test.tsx revisa que coincidan.
  */
 export function salesKeys(ws: string): (readonly string[])[] {
-    return [['charges'], ['leads'], ['inbox', 'panel'], ['highlights'], ['payments', 'contact']].map((key) => ['ws', ws, ...key]);
+    return [['charges'], ['leads'], ['inbox', 'panel'], ['highlights'], ['payments', 'contact'], ['sales-quotes']].map((key) => ['ws', ws, ...key]);
 }
 
 /** POST payments/links/{id}/undo: deshace un pago que se anotó en un lead. */

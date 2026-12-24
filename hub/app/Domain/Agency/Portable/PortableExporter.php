@@ -9,6 +9,7 @@ use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Suggestions\NewMessages;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Flows\Watches\WatchCopy;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
@@ -151,9 +152,10 @@ final class PortableExporter
         ];
 
         return ['name' => $flow->name, 'description' => $flow->description, 'raw' => $raw, 'item' => [
-            'trigger' => $this->walk($raw['trigger'], 'trigger'),
+            'trigger' => $this->walk(WatchCopy::portable($raw['trigger'], $this->warnings), 'trigger'),
             'goal' => $raw['goal'] === null ? null : $this->walk($raw['goal'], 'goal'),
-            'graph' => PortableGraph::clean((array) $this->walk($raw['graph'], 'graph'), $this->warnings),
+            // Primero lo que se sabe decir en palabras; lo demás que sea de este negocio lo quita `walk`.
+            'graph' => $this->walk(PortableGraph::clean($raw['graph'], $this->warnings), 'graph'),
         ] + $raw];
     }
 
@@ -265,6 +267,7 @@ final class PortableExporter
             'ab_config' => (array) $campaign->ab_config,
             'holdout_pct' => (int) $campaign->holdout_pct,
             'send_mode' => $campaign->send_mode === 'scheduled' ? 'now' : $campaign->send_mode,
+            'pace' => $campaign->pace, // el ritmo (0.93.0) no nombra nada del negocio: va tal cual
         ];
 
         return ['name' => $campaign->name, 'description' => null, 'raw' => $raw, 'item' => [

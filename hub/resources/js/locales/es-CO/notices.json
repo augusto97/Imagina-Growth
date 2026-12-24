@@ -35,11 +35,15 @@
                 },
                 "conversations": {
                     "title": "Conversaciones",
-                    "help": "Mensajes nuevos en tus chats, los chats que te asignan y los que la IA pasa a una persona. Con «De todo el negocio», también los chats sin dueño."
+                    "help": "Mensajes nuevos en tus chats, los chats que te asignan, los que la IA pasa a una persona y lo que pasa con tus cotizaciones. Con «De todo el negocio», también los chats sin dueño."
                 },
                 "cases": {
                     "title": "Casos",
                     "help": "Cuando te pasan uno, cuando el cliente agrega algo y cuando se va a vencer. Con «De todo el negocio», también los que entran, los que se vencen y los que no quedaron resueltos, los tenga quien los tenga."
+                },
+                "campaigns": {
+                    "title": "Campañas por aprobar",
+                    "help": "Cuando te piden aprobar una, y cuando la persona a la que se la pediste la aprueba, pide un cambio o no alcanza a responder."
                 },
                 "connections": {
                     "title": "Conexiones",

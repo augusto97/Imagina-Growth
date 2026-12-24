@@ -1,0 +1,14 @@
+{
+    "inbox": {
+        "labels": {
+            "title": "Etiquetas",
+            "maybePersonal": "¿Personal?",
+            "field": "Buscar o crear una etiqueta",
+            "placeholder": "Buscar o crear…",
+            "create": "Crear «{{label}}»",
+            "loading": "Cargando las etiquetas…",
+            "empty": "Escribe la primera etiqueta y toca «Crear».",
+            "full": "Ya tiene {{count}} etiquetas: quita una para poner otra."
+        }
+    }
+}

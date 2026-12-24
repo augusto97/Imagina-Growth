@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Agency\Http\AgencyBrandingController;
 use App\Domain\Agency\Http\AgencyController;
+use App\Domain\Agency\Http\AgencyEarningsController;
 use App\Domain\Agency\Http\AgencyRolloutController;
 use App\Domain\Agency\Http\AgencyStrategyController;
 use App\Domain\Agency\Http\AgencyTeamController;
@@ -46,6 +47,12 @@ Route::post('agency/strategies/copy', [AgencyStrategyController::class, 'copy'])
 Route::get('agency/kits', [AgencyStrategyController::class, 'kits']);
 Route::post('agency/kits', [AgencyStrategyController::class, 'storeKit'])->middleware('throttle:30,1');
 Route::delete('agency/kits/{kit}', [AgencyStrategyController::class, 'destroyKit']);
+
+// Cuánto gana la agencia (0.94.0): solo quien es su dueño (`EarningsDoor`).
+Route::get('agency/earnings', [AgencyEarningsController::class, 'index']);
+Route::post('agency/earnings/charged', [AgencyEarningsController::class, 'charged'])->middleware('throttle:60,1');
+Route::put('agency/clients/{client}/price', [AgencyEarningsController::class, 'price'])->middleware('throttle:60,1');
+Route::delete('agency/clients/{client}/price', [AgencyEarningsController::class, 'pause'])->middleware('throttle:60,1');
 
 // «Llevar a mis clientes» (0.94.0): una mejora de una plantilla en varios clientes, y cómo va.
 Route::get('agency/pieces', [AgencyRolloutController::class, 'piece']);

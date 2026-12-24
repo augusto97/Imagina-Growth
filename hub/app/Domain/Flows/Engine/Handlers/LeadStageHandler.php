@@ -7,8 +7,8 @@ namespace App\Domain\Flows\Engine\Handlers;
 use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
+use App\Domain\Flows\Support\RunLead;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
-use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Support\Pipelines;
 use Illuminate\Support\Facades\DB;
 
@@ -32,7 +32,7 @@ final class LeadStageHandler implements NodeHandler
             return Outcome::next(details: ['test' => true]);
         }
         $c = $node['config'];
-        $lead = UpdateLeadBrief::openLead($state->run->contact_id);
+        $lead = RunLead::of($state->run);
         if ($lead === null) {
             return Outcome::next('failed', 'failed', ['reason' => 'no_open_lead'], fallback: true);
         }

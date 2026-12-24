@@ -266,6 +266,7 @@ final class PieceParts
             'what/channel' => $item['channel'] ?? null,
             'start/audience' => self::refs($item['audience'] ?? null, $bundle),
             'start/mode' => $item['send_mode'] ?? null,
+            'start/pace' => $item['pace'] ?? null,
             'version/test' => self::refs($item['ab_config'] ?? null, $bundle),
         ] + self::sent(self::ALONE, $item['template_id'] ?? null, null, $bundle);
         foreach ((array) ($item['variants'] ?? []) as $i => $variant) {

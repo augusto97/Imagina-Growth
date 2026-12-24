@@ -23,8 +23,11 @@ use stdClass;
  */
 final class TemplateNeeds
 {
-    /** Los datos que no están en todos los envíos. `pago`: los de un pedido que espera el pago (`pedido.url_pago`, `pedido.datos_pago`). */
-    public const DATA = ['carrito', 'pedido', 'pago', 'producto', 'envio', 'cupon', 'cita', 'paquete', 'lead', 'cotizacion', 'cobro', 'caso', 'evento'];
+    /**
+     * Los datos que no están en todos los envíos. `pago`: los de un pedido que espera el pago (`pedido.url_pago`, `pedido.datos_pago`). `cobro_pendiente`: el
+     * enlace de un cobro que se puede pagar (0.93.0): el de uno pagado o vencido ya no sirve.
+     */
+    public const DATA = ['carrito', 'pedido', 'pago', 'producto', 'envio', 'cupon', 'cita', 'paquete', 'lead', 'cotizacion', 'cobro', 'cobro_pendiente', 'suscripcion', 'caso', 'evento'];
 
     private const PAYMENT = ['url_pago', 'datos_pago'];
 
@@ -55,7 +58,7 @@ final class TemplateNeeds
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->get(['id', 'updated_at']);
         $keys = [];
         foreach ($rows as $row) {
-            $keys[(string) $row->id] = 'ws:'.$workspaceId.':templates:needs:1:'.$row->id.':'.$row->updated_at;
+            $keys[(string) $row->id] = 'ws:'.$workspaceId.':templates:needs:2:'.$row->id.':'.$row->updated_at;
         }
         /** @var array<string, array{about: list<string>, needs: list<string>, automation_only: bool}|null> $cached */
         $cached = $keys === [] ? [] : Cache::many(array_values($keys));
@@ -99,7 +102,7 @@ final class TemplateNeeds
      */
     public static function words(array $data): string
     {
-        $data = in_array('pago', $data, true) ? array_diff($data, ['pedido']) : $data;
+        $data = array_diff($data, in_array('pago', $data, true) ? ['pedido'] : [], in_array('cobro_pendiente', $data, true) ? ['cobro'] : []);
         $words = array_values(array_unique(array_map(fn (string $d): string => match ($d) {
             'carrito' => __('un carrito'),
             'pedido' => __('un pedido'),
@@ -112,6 +115,8 @@ final class TemplateNeeds
             'lead' => __('una solicitud'),
             'cotizacion' => __('una cotización'),
             'cobro' => __('un cobro por enlace'),
+            'cobro_pendiente' => __('un cobro sin pagar'),
+            'suscripcion' => __('una suscripción'),
             'caso' => __('un caso'),
             'evento' => __('un evento'),
             default => $d,
@@ -206,6 +211,9 @@ final class TemplateNeeds
                 $found[] = $root;
                 if ($root === 'pedido' && in_array($field, self::PAYMENT, true)) {
                     $found[] = 'pago';
+                }
+                if ($root === 'cobro' && $field === 'enlace') {
+                    $found[] = 'cobro_pendiente';
                 }
             }
         }

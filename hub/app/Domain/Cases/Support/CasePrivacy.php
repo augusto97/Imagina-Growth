@@ -54,7 +54,12 @@ final class CasePrivacy
      */
     public static function forget(string $workspaceId, array $contactIds): int
     {
-        return self::clean(fn (): Builder => DB::table('support_cases')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds));
+        $clean = self::clean(fn (): Builder => DB::table('support_cases')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds));
+        if ($clean > 0) {
+            CaseMark::refresh($workspaceId, $contactIds);
+        }
+
+        return $clean;
     }
 
     /** Los que se cerraron hace tanto como dura un mensaje, y nunca menos de un año. */

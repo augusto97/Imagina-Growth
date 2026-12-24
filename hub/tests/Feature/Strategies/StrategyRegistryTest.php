@@ -128,6 +128,6 @@ it('cada vertical tiene sus recomendadas, que le sirven, y las del §11.4 en el 
         ->and(array_slice(StrategyRegistry::rankedFor('store'), 0, 4))->toBe(['abandoned_cart', 'cod_confirm', 'payment_pending', 'second_purchase']);
     // El mantenimiento cada cierto tiempo también es de quien arregla casas, fumiga o limpia, que están en «Otro» (0.89.0).
     expect(StrategyRegistry::find('periodic_service')->verticals)->toBe(['health', 'automotive', 'store', 'other']);
-    // El flujo «Reactivar con IA» lo crean las estrategias, no la biblioteca de Flujos (los 38 de M09).
-    expect(FlowLibrary::all())->toHaveCount(38)->and(FlowLibrary::find('ai_reactivate'))->not->toBeNull();
+    // El flujo «Reactivar con IA» lo crean las estrategias, no la biblioteca de Flujos (los 43 de M09).
+    expect(FlowLibrary::all())->toHaveCount(43)->and(FlowLibrary::find('ai_reactivate'))->not->toBeNull();
 });

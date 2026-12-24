@@ -15,6 +15,9 @@ export const chargesLink = (workspace: string): string => `/w/${workspace}/bande
 /** Lo que sabe hacer el agente: carritos, agenda, el cupón con el que cierra una venta (0.90.0). */
 export const skillsLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=atiende&parte=habilidades`;
 
+/** Avisos y traspasos: a quién le pasa el chat y cuándo, también las quejas. */
+export const handoffLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=atiende&parte=avisos`;
+
 export const proceduresLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=conocimiento&parte=procedimientos`;
 
 /** Lo que espera la aprobación de quien administra el agente. */

@@ -25,6 +25,7 @@ final class TeamNoticeMail extends Mailable
         public ?string $body,
         public string $url,
         public BrandingData $brand,
+        public ?string $button = null,
     ) {}
 
     public function envelope(): Envelope

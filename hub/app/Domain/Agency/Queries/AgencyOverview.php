@@ -84,6 +84,7 @@ final class AgencyOverview
                 'failed' => $mine === null && in_array((string) $ws->id, $failed, true),
                 'health' => $health,
                 'money' => $mine['money'] ?? null,
+                'visits' => $mine['visits'] ?? null, // sus citas del mes (0.94.0)
                 'critical_insights' => $insights,
                 'usage' => $usage,
                 'billing' => $billing[(string) $ws->id],

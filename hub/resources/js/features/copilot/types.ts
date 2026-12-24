@@ -49,6 +49,8 @@ export interface FlowProposal {
     description: string | null;
     trigger: Record<string, unknown>;
     trigger_segment: string | null;
+    /** Si empieza «Cuando algo no pasa» (0.93.0), la frase completa ya escrita. */
+    trigger_text?: string | null;
     goal: { event: string } | null;
     reentry_policy: { mode: string; days?: number };
     steps: { id: string; type: string; label: string }[];

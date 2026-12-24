@@ -343,8 +343,10 @@ it('funciona a medias: la mitad no recibe nada, y dice por qué', function () {
     $this->review();
     expect($this->healthOf($flow)['message'])->toBe('18 de 30 personas no recibieron nada en los últimos 30 días. 17 de ellas no dieron permiso para correo.');
 
-    // Quien ya había comprado no cuenta: no había que escribirle. Quedan menos de 20 y no se dice nada.
-    DB::table('flow_run_steps')->whereIn('run_id', array_map(fn (string $c) => $runs[$c], array_slice($people, 12, 12)))->update(['details' => json_encode(['channel' => 'email', 'reason' => 'already_bought'])]);
+    // Quien ya había comprado, o está reclamando (0.91.0), no cuenta: no había que escribirle. Quedan menos de 20 y no se dice nada.
+    foreach (['already_bought' => 12, 'open_case' => 18] as $why => $from) {
+        DB::table('flow_run_steps')->whereIn('run_id', array_map(fn (string $c) => $runs[$c], array_slice($people, $from, 6)))->update(['details' => json_encode(['channel' => 'email', 'reason' => $why])]);
+    }
     $this->review();
     expect($this->healthOf($flow))->toMatchArray(['state' => 'working', 'message' => '30 personas en los últimos 7 días']);
 });

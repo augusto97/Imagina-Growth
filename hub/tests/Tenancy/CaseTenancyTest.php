@@ -77,3 +77,17 @@ it('el reloj manda lo de cada negocio por sus canales, no por los del otro', fun
     expect(array_map(fn ($m) => [$m->workspaceId, $m->contactId], $this->mailer->dispatched))->toBe([[$this->ws->id, $this->contact->id]])
         ->and(casLast($theirs, 'opened')->sent_by)->toBe('email')->and(casLast($own, 'opened')->sent_by)->toBe('page');
 });
+
+it('los grupos por casos (0.94.0) solo miran los de su negocio', function () {
+    casSetup($this);
+    $case = casOpen($this, ['tell' => false]);
+    $boss = $this->userWith2fa();
+    $mine = $this->workspaceFor($boss, 'Mi negocio');
+    $luz = app(CurrentWorkspace::class)->run($mine, fn () => Contact::query()->create(['workspace_id' => $mine->id, 'first_name' => 'Luz']));
+    // Aunque el caso de ellos dijera que es de Luz, para mi negocio no existe.
+    DB::table('support_cases')->where('id', $case->id)->update(['contact_id' => $luz->id]);
+    $count = fn (string $field, string $operator, ?int $days = null): int => (int) $this->actingAs($boss)->postJson("/api/w/{$mine->publicId()}/segments/preview",
+        ['definition' => ['op' => 'and', 'conditions' => [['type' => 'case', 'field' => $field, 'operator' => $operator, 'value' => $days]]]])->assertOk()->json('count');
+    expect($count('has_open', 'is_true'))->toBe(0)->and($count('has_open', 'is_false'))->toBe(1)->and($count('opened_at', 'within_last_days', 30))->toBe(0)
+        ->and($this->getJson("/api/w/{$mine->publicId()}/segments/options")->assertOk()->json('cases'))->toBeFalse();
+});

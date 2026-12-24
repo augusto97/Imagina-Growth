@@ -10,6 +10,7 @@ use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Models\SalesQuoteItem;
 use App\Domain\SalesQuotes\Totals\QuoteLine;
 use App\Domain\SalesQuotes\Totals\QuoteTerms;
+use App\Domain\SalesQuotes\Totals\QuoteTotals;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use Illuminate\Support\Facades\Validator;
@@ -106,6 +107,24 @@ final readonly class QuoteInput
             'taxes' => $quote->taxes, 'tax_rate' => $quote->tax_rate, 'deposit_type' => $quote->deposit_type, 'deposit' => $quote->deposit_value, 'terms' => $quote->terms,
             'valid_days' => $quote->valid_until === null ? $quote->valid_days : null, 'valid_until' => $quote->valid_until?->toDateString(), 'verify' => $quote->verify,
         ];
+    }
+
+    /**
+     * Otra vez como datos, ya limpios: lo que se guarda mientras el equipo o el cliente deciden (`Chat\QuoteRunner`).
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        return ['title' => $this->title, 'lines' => $this->lines, 'taxes' => $this->taxes, 'tax_rate' => $this->taxRate, 'deposit_type' => $this->depositType, 'deposit' => $this->deposit,
+            'terms' => $this->terms, 'valid_days' => $this->validDays, 'valid_until' => $this->validUntil, 'verify' => $this->verify];
+    }
+
+    /** Cuánto suma en esa moneda, antes de guardarla. */
+    public function totals(string $currency): QuoteTotals
+    {
+        return QuoteTotals::of(array_map(fn (array $l): QuoteLine => new QuoteLine($l['quantity'], $l['price'], $l['discount_type'], $l['discount'], $l['tax_rate'], $l['optional'], $l['chosen']), $this->lines),
+            new QuoteTerms($currency, $this->taxes, $this->taxRate, $this->depositType, $this->deposit));
     }
 
     /** @return array<string, list<mixed>> */

@@ -31,7 +31,7 @@ describe('lógica', () => {
         expect(newButton()).not.toHaveProperty('ttl_days');
     });
 
-    it('valida como el hub: un solo botón de llamar, texto corto y el permiso sin otros botones ni de autenticación', () => {
+    it('valida como el hub: un solo botón de llamar, texto corto y el permiso sin otros botones', () => {
         const base = { ...emptyForm('cha_1'), name: 'llamanos', body: { text: '¿Hablamos?', examples: [] } };
         const voice = { ...newButton('VOICE_CALL'), text: 'Llamar por WhatsApp' };
         expect(formErrors({ ...base, buttons: [voice] }, true)).toEqual({});
@@ -39,7 +39,6 @@ describe('lógica', () => {
         expect(formErrors({ ...base, buttons: [{ ...voice, text: 'a'.repeat(21) }] }, true)).toEqual({ 'buttons.0.text': 'channels.wa.errors.voiceCallLong' });
         expect(formErrors({ ...base, call_permission: true }, true)).toEqual({});
         expect(formErrors({ ...base, call_permission: true, buttons: [voice] }, true)).toEqual({ buttons: 'channels.wa.errors.permissionNoButtons' });
-        expect(formErrors({ ...base, call_permission: true, category: 'AUTHENTICATION' }, true)).toEqual({ call_permission: 'channels.wa.errors.permissionCategory' });
         expect(usesCalling({ buttons: [voice] })).toBe(true);
         expect(usesCalling({ buttons: [], call_permission: true })).toBe(true);
         expect(usesCalling({ buttons: [] })).toBe(false);

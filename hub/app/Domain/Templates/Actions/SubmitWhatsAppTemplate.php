@@ -127,6 +127,18 @@ final class SubmitWhatsAppTemplate
     }
 
     /**
+     * Lo que se mandaría a Meta con el texto de ahora: para saber si ya hay una aprobada que dice lo mismo (0.94.0, `PlainMessage`).
+     *
+     * @return array{components: list<array<string, mixed>>, variables: array{body: array<int, string>, buttons: array<int, string>}}
+     */
+    public function compiled(Template $template): array
+    {
+        $compiled = WhatsAppLibrary::compile($this->entry($template), trim((string) $template->body_text));
+
+        return ['components' => WhatsAppLibrary::components($compiled), 'variables' => $compiled['variables']];
+    }
+
+    /**
      * El cambio de una aprobada (0.78.0): la enlazada sigue saliendo y el texto nuevo espera la aprobación aparte. Si Meta
      * rechazó el cambio anterior, se corrige ese mismo; si el texto volvió a ser el de la aprobada, el cambio se descarta.
      *

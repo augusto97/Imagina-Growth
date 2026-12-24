@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class ExportEvents
 {
-    private const LEAD = ['stage', 'pipeline_id', 'contact_id', 'service', 'value_ws', 'owner_id', 'source', 'origin', 'temperature', 'next_step', 'next_step_at', 'won_at', 'lost_at', 'lost_reason', 'won_order_id', 'won_by_payment'];
+    private const LEAD = ['stage', 'pipeline_id', 'contact_id', 'service', 'value_ws', 'owner_id', 'source', 'origin', 'temperature', 'next_step', 'next_step_at', 'won_at', 'lost_at', 'lost_reason', 'lost_reason_key', 'won_order_id', 'won_by_payment'];
 
     /** `snapshot_hash`: lo que compró puede cambiar sin que cambie lo demás. */
     private const ORDER = ['number', 'status', 'is_paid', 'paid_at', 'currency', 'total', 'total_ws', 'refunded', 'coupon_codes', 'payment_method_title', 'contact_id', 'channel_last', 'channel_first', 'snapshot_hash'];

@@ -2,9 +2,10 @@ import type { TFunction } from 'i18next';
 import { describe as describeSegment } from '@/features/segments/humanize';
 import { pushNodeConfig, pushNodeProblems } from '@/features/onsite/push/push';
 import type { Group } from '@/features/segments/types';
-import { branchLabel, eventLabel, summarize } from '../catalog';
+import { branchLabel, chatWhenOpen, closeMissing, couponIfNeeded, durationText, eventLabel, summarize } from '../catalog';
 import { completeGroup } from '../definition';
 import type { FlowOptions, Goal, GraphNode, Trigger } from '../types';
+import { watchExtras, watchSay } from '../watchText';
 import { messageExcerpt, stepTemplate } from './messagePreview';
 
 /*
@@ -68,8 +69,12 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
     switch (node.type) {
         case 'trigger': {
             const trigger = ctx.trigger;
-            const missing = !trigger || trigger.type === null || (trigger.type === 'event' && !trigger.event) || (trigger.type === 'segment' && !trigger.segment_id);
+            const missing = !trigger || trigger.type === null || (trigger.type === 'event' && !trigger.event) || (trigger.type === 'segment' && !trigger.segment_id) || (trigger.type === 'says' && trigger.phrase.trim() === '');
             const details = ctx.goal ? [t('flows.canvas.details.goal', { event: eventLabel(t, ctx.goal.event) })] : [t('flows.canvas.details.noGoal')];
+            // «Cuando algo no pasa» (0.93.0): lo principal arriba; en qué horario, canales y equipos, en el renglón de apoyo.
+            if (trigger?.type === 'watch') {
+                return base(watchSay(t, trigger, durationText(t, trigger.for), ctx.options), trigger.moment === null, [...watchExtras(t, trigger, ctx.options), ...details]);
+            }
             return base(trigger ? summarize(t, node, ctx.options, trigger) : t('flows.triggerText.pick'), missing, details);
         }
         case 'send_whatsapp':
@@ -83,6 +88,7 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
             // El número elegido en el paso (0.77.0); en automático no se dice nada.
             const number = node.type === 'send_whatsapp' ? ctx.options?.whatsapp_numbers?.find((n) => n.id === c.channel_account_id) : undefined;
             if (number) details.push(t('flows.canvas.details.number', { name: number.name }));
+            if (chatWhenOpen(node) && template?.chat_fits !== false) details.push(t('openChat.step.label'));
             return { ...base(summarize(t, node, ctx.options), missing, details), message };
         }
         case 'send_push': {
@@ -102,6 +108,9 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
                 const missing = c.anchor === 'prop' && str(c.path) === '';
                 return base(summarize(t, node, ctx.options), missing);
             }
+            if (c.mode === 'says') {
+                return base(summarize(t, node, ctx.options), str(c.phrase).trim() === '', c.exit_if_no === true ? [t('flows.canvas.details.exitIfNo')] : []);
+            }
             const { text, incomplete } = conditionText(t, c, ctx.options);
             return base(text, incomplete, c.exit_if_no === true ? [t('flows.canvas.details.exitIfNo')] : []);
         }
@@ -111,6 +120,8 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
         }
         case 'channel_split':
             return base(summarize(t, node, ctx.options), false, [t('flows.canvas.details.channelSplit')]);
+        case 'coupon':
+            return base(summarize(t, node, ctx.options), false, couponIfNeeded(node) ? [t('couponNeed.step.label')] : []);
         case 'notify_team': {
             const channel = t(`flows.channels.${str(c.channel) || 'email'}`);
             return base(summarize(t, node, ctx.options), false, [
@@ -134,7 +145,18 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
         case 'chat_form':
             return base(summarize(t, node, ctx.options), str(c.source_id) === '');
         case 'assign_agent':
-            return base(summarize(t, node, ctx.options), c.mode === 'user' && !c.user_id);
+            return base(
+                summarize(t, node, ctx.options),
+                (c.mode === 'user' && !c.user_id) || (c.mode === 'team' && (str(c.team_id) === '' || (ctx.options?.chat !== undefined && !ctx.options.chat.teams.some((m) => m.id === c.team_id)))),
+            );
+        case 'chat_close':
+            return base(summarize(t, node, ctx.options), closeMissing(node, ctx.options));
+        case 'chat_label': {
+            const empty = (!Array.isArray(c.add) || c.add.length === 0) && (!Array.isArray(c.remove) || c.remove.length === 0);
+            return base(summarize(t, node, ctx.options), empty);
+        }
+        case 'chat_note':
+            return base(summarize(t, node, ctx.options), str(c.text).trim() === '');
         default:
             return base(summarize(t, node, ctx.options));
     }

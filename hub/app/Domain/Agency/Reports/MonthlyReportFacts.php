@@ -12,6 +12,7 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Billing\Queries\PlatformReturn;
 use App\Domain\Intelligence\Insights\Queries\TopInsights;
 use App\Domain\Reports\Queries\ChatResults;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
@@ -40,6 +41,8 @@ use Illuminate\Support\Facades\Schema;
  * `retorno` (0.29.0, A5): lo generado frente al precio del plan y las veces que lo devolvió, con el mes anterior
  * (`PlatformReturn`, la misma cuenta de «Plan y facturación»). Sin precio (plan gratuito o de la plataforma) va lo
  * generado sin las veces; sin nada generado ni precio, no va.
+ *
+ * `citas` (0.94.0, `MonthlyReportVisits`): las que se agendaron, las personas que llegaron y lo que costó cada una, para un negocio con agenda.
  */
 final class MonthlyReportFacts
 {
@@ -48,6 +51,7 @@ final class MonthlyReportFacts
         private readonly ChatResults $chats,
         private readonly PlatformReturn $return,
         private readonly MetricQueryRunner $metrics,
+        private readonly MonthlyReportVisits $visits,
     ) {}
 
     /** @return array<string, string> */
@@ -138,6 +142,7 @@ final class MonthlyReportFacts
         ] + array_filter([
             'conversaciones' => $this->conversations($workspace, $from, $to, $prevFrom, $prevTo),
             'retorno' => $this->platformReturn($workspace, $money, $previous),
+            'citas' => $this->visits->facts($workspace, $from, $to, $prevFrom, $prevTo),
         ]);
     }
 
@@ -202,12 +207,12 @@ final class MonthlyReportFacts
     private function kpis(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $mode, string $sales): array
     {
         if ($mode === 'servicios') {
-            $won = DB::table('leads')->where('workspace_id', $workspace->id)
+            $won = BroughtLeads::wonHere(DB::table('leads')->where('workspace_id', $workspace->id))
                 ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc())
                 ->selectRaw('COUNT(*) AS n, COALESCE(SUM('.LeadMoney::SOLD.'), 0) AS revenue')->first();
             $n = (int) ($won->n ?? 0);
             $revenue = (float) ($won->revenue ?? 0);
-            $new = DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc())->count();
+            $new = BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc()))->count();
 
             return [
                 'ventas' => ['nombre' => __('Ventas'), 'valor' => self::round($sales), 'unidad' => 'money'],
@@ -220,8 +225,8 @@ final class MonthlyReportFacts
         $customers = MoneyGenerated::paidOrders($workspace->id, $from, $to)->distinct()->count('contact_id');
         $leads = ['new' => 0, 'won' => 0];
         if (Schema::hasTable('leads')) {
-            $leads['new'] = DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc())->count();
-            $leads['won'] = DB::table('leads')->where('workspace_id', $workspace->id)->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc())->count();
+            $leads['new'] = BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc()))->count();
+            $leads['won'] = BroughtLeads::wonHere(DB::table('leads')->where('workspace_id', $workspace->id)->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc()))->count();
         }
 
         return [

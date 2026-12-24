@@ -52,6 +52,7 @@ import { LearningSection, RulesPanel } from './Learning';
 import { AgentIntro, SummarySection, TodayOrIntro, TodayStrip } from './Summary';
 import { AgentIdentity, type AgentMode, ModeChoice } from './Identity';
 import { FrictionHost } from './FrictionHost';
+import { Moments } from './moments/Moments';
 import { useReviewCounts } from './reviewCounts';
 import { aiUnavailableNotice } from './aiUnavailable';
 import { TestCasesPart } from './TestCases';
@@ -215,6 +216,7 @@ export function AgentPage() {
                     <AgentIdentity s={settings.data.settings} data={settings.data}>
                         {section === 'resumen' ? <TodayStrip /> : null}
                     </AgentIdentity>
+                    <Moments />
                     <div className={STUDIO_GRID}>
                         <StudioNav sections={allowed} value={section} onChange={(next) => go(next)} />
                         <div className="igr:min-w-0">
@@ -396,6 +398,7 @@ function SettingsStudio({
                     />
                 ) : null}
             </AgentIdentity>
+            <Moments invite={section === 'resumen' && !firstTime} />
 
             <div className={STUDIO_GRID}>
                 <StudioNav sections={STUDIO_SECTIONS} value={section} onChange={(next) => onSection(next)} badges={{ revisar: review ? reviewTotal(review) : 0 }} />

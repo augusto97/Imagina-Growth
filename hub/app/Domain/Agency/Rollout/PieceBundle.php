@@ -343,7 +343,7 @@ final class PieceBundle
      */
     private static function campaign(array $mine, array $theirs, array $take, array &$templates): array
     {
-        foreach (['channel' => 'what/channel', 'audience' => 'start/audience', 'send_mode' => 'start/mode', 'ab_config' => 'version/test'] as $field => $part) {
+        foreach (['channel' => 'what/channel', 'audience' => 'start/audience', 'send_mode' => 'start/mode', 'pace' => 'start/pace', 'ab_config' => 'version/test'] as $field => $part) {
             if (in_array($part, $take, true)) {
                 $mine[$field] = $theirs[$field] ?? null;
             }

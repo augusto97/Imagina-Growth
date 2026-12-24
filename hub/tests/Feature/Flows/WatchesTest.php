@@ -471,6 +471,11 @@ it('una automatización con un error no detiene a las demás, y lo suyo se vuelv
             return [];
         }
 
+        public function choices(Workspace $workspace): array
+        {
+            return [];
+        }
+
         public function data(): array
         {
             return [];
@@ -496,6 +501,21 @@ it('una automatización con un error no detiene a las demás, y lo suyo se vuelv
         public function words(string $time): string
         {
             return '';
+        }
+
+        public function alongside(Workspace $workspace): array
+        {
+            return [];
+        }
+
+        public function why(string $time): string
+        {
+            return '';
+        }
+
+        public function ended(Workspace $workspace, string $thing, CarbonImmutable $since): ?array
+        {
+            return null;
         }
     };
     app()->instance('wtc.bad', $bad);

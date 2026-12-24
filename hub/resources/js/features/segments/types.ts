@@ -124,6 +124,14 @@ export interface ServiceCondition {
     value?: Scalar | Scalar[] | null;
 }
 
+/** Casos (0.94.0): tiene uno abierto o abrió uno en los últimos N días. */
+export interface CaseCondition {
+    type: 'case';
+    field: string;
+    operator: string;
+    value?: Scalar | Scalar[] | null;
+}
+
 /** Chats (0.32.0, K5): escribió por un canal, intención, tema, etiqueta, si lo atendió la IA, calificación, «preguntó y no compró» y cómo terminó su último chat (0.88.0). */
 export type ChatField = 'wrote' | 'intent' | 'topic' | 'label' | 'ai_attended' | 'rating' | 'asked_no_purchase' | 'outcome';
 
@@ -157,6 +165,7 @@ export type Condition =
     | LoyaltyCondition
     | LeadCondition
     | ServiceCondition
+    | CaseCondition
     | ChatCondition;
 
 export interface Group {
@@ -262,6 +271,9 @@ export interface SegmentOptions {
     service_fields: FieldOption[];
     loyalty_fields: FieldOption[];
     loyalty_tiers: { id: string; name: string; rank: number }[];
+    /** Casos (0.94.0): se ofrecen solo si el negocio los usa; sus datos vienen siempre, para entender un grupo que ya los tenga. */
+    cases?: boolean;
+    case_fields?: FieldOption[];
     /** 0.32.0 (K5): las condiciones de los chats y sus opciones. */
     chat_fields?: FieldOption[];
     chat_channels?: string[];

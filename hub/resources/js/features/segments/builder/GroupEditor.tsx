@@ -10,7 +10,7 @@ import { isGroup } from '../types';
 import { ConditionEditor, TYPE_ICONS } from './ConditionEditor';
 import { errorsFor, useBuilder } from './context';
 
-const TYPES: ConditionType[] = ['attribute', 'chat', 'purchase', 'event', 'cart', 'messaging', 'loyalty', 'lead', 'service', 'prediction', 'consent', 'segment'];
+const TYPES: ConditionType[] = ['attribute', 'chat', 'purchase', 'event', 'cart', 'messaging', 'loyalty', 'lead', 'service', 'case', 'prediction', 'consent', 'segment'];
 
 /** Tipos de condición que solo tienen sentido con tienda (compras, carritos, puntos, RFM) o con servicios (leads, citas). */
 const STORE_TYPES: ConditionType[] = ['purchase', 'cart', 'loyalty', 'prediction'];
@@ -126,7 +126,9 @@ function OpToggle({ value, onChange, disabled }: { value: Group['op']; onChange:
 
 export function AddConditionMenu({ onAdd, variant = 'outline' }: { onAdd: (type: ConditionType) => void; variant?: 'outline' | 'soft' }) {
     const { t } = useTranslation();
-    const types = useBuilder().types ?? TYPES;
+    const { types = TYPES, options } = useBuilder();
+    // Los casos (0.94.0), solo en un negocio que los usa.
+    const offered = types.filter((type) => type !== 'case' || options.cases === true);
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -136,7 +138,7 @@ export function AddConditionMenu({ onAdd, variant = 'outline' }: { onAdd: (type:
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="igr:w-72">
-                {types.map((type) => {
+                {offered.map((type) => {
                     const Icon = TYPE_ICONS[type];
                     return (
                         <DropdownMenuItem key={type} onSelect={() => onAdd(type)}>

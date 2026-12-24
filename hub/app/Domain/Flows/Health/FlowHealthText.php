@@ -6,6 +6,7 @@ namespace App\Domain\Flows\Health;
 
 use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Watches\WatchedMoments;
 use App\Domain\Flows\Watches\WatchRule;
 use App\Support\Money\NumberStyle;
@@ -103,6 +104,7 @@ final class FlowHealthText
             'threshold' => __('Espera a que alguien llegue a ese valor.'),
             'manual' => __('Empieza cuando agregas a alguien.'),
             WatchRule::TYPE => $this->watched(),
+            FlowPhrases::TYPE => __('Todavía nadie lo ha dicho: «:phrase».', ['phrase' => (string) ($this->flow->trigger['phrase'] ?? '')]),
             'webhook' => __('Espera a la primera persona que mande el otro sistema.'),
             'segment' => is_array($this->facts['segment'] ?? null)
                 ? ($event === 'segment.exited' ? __('Espera a que alguien salga del grupo «:name».', ['name' => $this->facts['segment']['name']]) : __('Espera a que alguien nuevo entre al grupo «:name».', ['name' => $this->facts['segment']['name']]))

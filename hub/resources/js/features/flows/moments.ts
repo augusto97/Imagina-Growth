@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { formatMoney, formatNumber } from '@/lib/format';
 import i18n from '@/lib/i18n';
-import { anchorText, branchesOf, durationText, eventLabel } from './catalog';
+import { anchorText, branchesOf, couponIfNeeded, durationText, eventLabel, metaOf } from './catalog';
 import { handleOf } from './graph';
 import type { Graph, GraphNode } from './types';
 
@@ -67,14 +67,14 @@ function leave(node: GraphNode, branch: string | null, at: Arrival, group: strin
     const same = { from: at.from, minutes: at.minutes };
     if (node.type in SENDS) return branch === 'failed' ? { ...same, joins: group, choice: at.choice } : { ...same, ...later };
     if (node.type === 'channel_split') return { ...same, joins: at.joins ?? node.id, choice: at.choice };
-    if (node.type === 'condition' || node.type === 'ab_split') return { ...same, joins: at.joins, choice: at.choice ?? node.id };
+    // Un cupón solo para quien lo necesita también reparte: a quien compra sin descuento le puede tocar otro mensaje (0.94.0).
+    if (node.type === 'condition' || node.type === 'ab_split' || couponIfNeeded(node)) return { ...same, joins: at.joins, choice: at.choice ?? node.id };
     return { ...same, joins: at.joins, choice: at.choice };
 }
 
-/** Los mensajes de un recorrido en el orden en que salen; lo que depende de una fecha o de la persona, al final. */
-export function sendMoments(graph: Graph): SendMoment[] {
+/** Cada paso con el momento en que se llega a él, en el orden en que pasan: a uno con dos caminos se llega por el más corto. */
+function* arrivals(graph: Graph): Generator<{ node: GraphNode; at: Arrival; group: string }> {
     const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-    const groups = new Map<string, SendMoment & { by: string | null }>();
     const seen = new Set<string>();
     const pending: Arrival[] = [{ id: 'trigger', from: null, minutes: 0, joins: null, choice: null }];
     while (pending.length > 0) {
@@ -85,17 +85,58 @@ export function sendMoments(graph: Graph): SendMoment[] {
         if (!node || seen.has(node.id)) continue;
         seen.add(node.id);
         const group = next.joins ?? node.id;
-        if (node.type in SENDS) {
-            const moment = groups.get(group) ?? { when: { from: next.from, minutes: next.minutes }, sends: [], choice: false, by: next.choice };
-            groups.set(group, { ...moment, sends: [...moment.sends, node] });
-        }
+        yield { node, at: next, group };
         for (const branch of branchesOf(node)) {
             const to = graph.edges.find((e) => e.from === node.id && handleOf(e.branch) === handleOf(branch))?.to;
             if (to !== undefined) pending.push({ id: to, ...leave(node, branch, next, group) });
         }
     }
+}
+
+/** Los mensajes de un recorrido en el orden en que salen; lo que depende de una fecha o de la persona, al final. */
+export function sendMoments(graph: Graph): SendMoment[] {
+    const groups = new Map<string, SendMoment & { by: string | null }>();
+    for (const { node, at, group } of arrivals(graph)) {
+        if (!(node.type in SENDS)) continue;
+        const moment = groups.get(group) ?? { when: { from: at.from, minutes: at.minutes }, sends: [], choice: false, by: at.choice };
+        groups.set(group, { ...moment, sends: [...moment.sends, node] });
+    }
     const moments = [...groups.values()];
     return moments.map(({ by, ...m }) => ({ ...m, choice: by !== null && moments.filter((o) => o.by === by).length > 1 }));
+}
+
+export interface StepMoment {
+    node: GraphNode;
+    when: When;
+    /** Depende de una pregunta o de que un mensaje no haya podido salir: no le pasa a todos. */
+    choice: boolean;
+}
+
+/** ¿Se llega de un paso a otro? */
+function reaches(graph: Graph, from: string, to: string, seen = new Set<string>()): boolean {
+    if (from === to) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    return graph.edges.some((e) => e.from === from && reaches(graph, e.to, to, seen));
+}
+
+/** ¿Una pregunta de antes puede llevar por otro camino que no pasa por este paso? La que solo decide si sigue o termina no cuenta, igual que en los mensajes. */
+function depends(graph: Graph, id: string): boolean {
+    const ends = new Set(graph.nodes.filter((n) => n.type === 'exit').map((n) => n.id));
+    return graph.nodes
+        .filter((n) => n.type === 'condition' || n.type === 'ab_split')
+        .map((question) => graph.edges.filter((e) => e.from === question.id && !ends.has(e.to)).map((e) => reaches(graph, e.to, id)))
+        .some((ways) => ways.includes(true) && ways.includes(false));
+}
+
+/**
+ * Lo que un recorrido hace además de escribirle a la persona (0.93.0): pasar o cerrar el chat, crear una tarea, avisar al equipo, etiquetar. Las esperas y
+ * las preguntas son el camino, y el cupón se dice aparte.
+ */
+export function stepMoments(graph: Graph): StepMoment[] {
+    return [...arrivals(graph)]
+        .filter(({ node }) => ['action', 'chat'].includes(metaOf(node.type).category) && !(node.type in SENDS) && node.type !== 'coupon')
+        .map(({ node, at }) => ({ node, when: { from: at.from, minutes: at.minutes }, choice: at.joins !== null || depends(graph, node.id) }));
 }
 
 /** «cupón del 15 %», «cupón de $20.000» o «cupón de envío gratis»: lo que da un paso «Generar cupón». */

@@ -45,6 +45,7 @@
             { "name": "una tilde en el texto fijo pasa a UCS-2", "body": "{{ contacto.nombre }}, tu cotización está lista", "encoding": "UCS-2", "length": 46, "segments": 1 },
             { "name": "variable desconocida: 20", "body": "{{ algo.raro }}", "encoding": "GSM-7", "length": 20, "segments": 1 },
             { "name": "truncate y append", "body": "{{ producto.nombre | truncate: 10 }}{{ 'hola' | append: '!!' }}", "encoding": "GSM-7", "length": 16, "segments": 1 },
+            { "name": "la cotización del chat: su número y hasta cuándo vale", "body": "Tu cotizacion {{ cotizacion.numero }} por {{ cotizacion.valor | moneda }} vale hasta el {{ cotizacion.vence }}", "encoding": "GSM-7", "length": 76, "segments": 1 },
             { "name": "se pasa por las variables", "body": "{{ tienda.nombre }}: {{ producto.nombre }} volvio. Compralo aqui: {{ producto.url }} y usa {{ cupon.codigo }} antes del {{ cupon.vence | fecha }}. Responde BAJA para salir.", "encoding": "GSM-7", "length": 212, "segments": 2 }
         ]
     }

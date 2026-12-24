@@ -204,6 +204,7 @@ final class OrderProjector
             'status' => $status,
             'is_paid' => $isPaid,
             'is_cod' => $isCod,
+            'needs_shipping' => array_key_exists('shipping_method', $o) ? self::needsShipping($o['shipping_method']) : $existing?->needs_shipping,
             'paid_at' => $paidAt,
             'currency' => $currency,
             'subtotal' => Decimal::of($totals['subtotal'] ?? '0'),
@@ -246,6 +247,14 @@ final class OrderProjector
 
             return $order;
         });
+    }
+
+    /** Se le lleva al cliente: tiene un método de envío y no es recoger en el local (0.93.0). Un curso o un servicio no tienen método. */
+    private static function needsShipping(mixed $method): bool
+    {
+        $id = is_array($method) ? (string) ($method['id'] ?? '') : '';
+
+        return $id !== '' && ! str_starts_with($id, 'local_pickup') && ! str_starts_with($id, 'pickup_location');
     }
 
     /**

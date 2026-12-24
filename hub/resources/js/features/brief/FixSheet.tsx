@@ -112,7 +112,7 @@ function Actions({ error, children }: { error: string | null; children: ReactNod
     );
 }
 
-/** El cupón que eligió quien lo dejó para aprobación; null, el recomendado. */
+/** El cupón que eligió quien se lo dejó a quien administra; null, el recomendado. */
 function keptDiscount(chosen: number | null | undefined): DiscountChoice {
     return chosen === null || chosen === undefined ? RECOMMENDED : chosen === 0 ? { given: false, percent: null } : { given: true, percent: String(chosen) };
 }

@@ -72,6 +72,10 @@ it('draft_campaign y draft_segment solo crean borradores que se aprueban en el p
     GrowthServer::tool(DraftCampaignTool::class, ['name' => 'Recompra noviembre', 'channel' => 'whatsapp', 'segment_ids' => [$vip->publicId()]])
         ->assertOk()->assertSee(['"status":"draft"', '/campanas/']);
     expect(($this->in)(fn () => Campaign::query()->sole()->status))->toBe(Campaign::DRAFT);
+    // «Toda campaña necesita aprobación» (0.94.0): se lo dice a la persona, con el nombre de quien la aprueba.
+    $this->ws->forceFill(['settings' => ['campaign_approval' => ['required' => true]] + (array) $this->ws->settings])->save();
+    GrowthServer::tool(DraftCampaignTool::class, ['name' => 'Enero', 'channel' => 'whatsapp'])->assertOk()
+        ->assertSee(['"needs_approval":true', 'En este negocio toda campaña necesita aprobación antes de salir. Pídesela a '.$this->owner->name.'. Se pide desde la revisión de la campaña, en el panel.']);
 
     $definition = ['op' => 'and', 'conditions' => [['type' => 'purchase', 'field' => 'orders_count', 'operator' => 'gte', 'value' => 2]]];
     GrowthServer::tool(DraftSegmentTool::class, ['name' => 'Recurrentes', 'definition' => ['op' => 'and', 'conditions' => [['type' => 'inventado']]]])->assertHasErrors();

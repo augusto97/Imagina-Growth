@@ -31,9 +31,6 @@ use Carbon\CarbonInterface;
  */
 final class ResponseClock
 {
-    /** Actores que no son una persona del equipo (`api`: otro sistema, 0.80.0). */
-    public const NOT_PEOPLE = ['ai', 'auto', 'system', 'api'];
-
     /** Tope de días que se recorren para descontar las horas cerradas; una espera más larga cuenta completa. */
     private const MAX_DAYS = 60;
 
@@ -63,7 +60,7 @@ final class ResponseClock
      */
     public static function person(Conversation $conversation, string $actor, CarbonInterface $at): ?array
     {
-        if ($conversation->first_response_seconds !== null || $conversation->opened_at === null || in_array($actor, self::NOT_PEOPLE, true)) {
+        if ($conversation->first_response_seconds !== null || $conversation->opened_at === null || in_array($actor, ChatActor::NOT_PEOPLE, true)) {
             return null;
         }
         $since = self::waitingSince($conversation);
@@ -100,7 +97,7 @@ final class ResponseClock
         // sigue esperando a la persona desde el traspaso (el primero después de lo último que escribió el equipo).
         $handoff = null;
         $events = ConversationEvent::query()->where('conversation_id', $conversation->id)->where('created_at', '>=', $conversation->opened_at)
-            ->where(fn ($q) => $q->where('kind', 'handoff')->orWhere(fn ($q) => $q->where('kind', 'message')->whereNotIn('actor', self::NOT_PEOPLE)))
+            ->where(fn ($q) => $q->where('kind', 'handoff')->orWhere(fn ($q) => $q->where('kind', 'message')->whereNotIn('actor', ChatActor::NOT_PEOPLE)))
             ->orderBy('id')->get(['id', 'kind', 'created_at']);
         foreach ($events as $event) {
             $handoff = $event->kind === 'handoff' ? $handoff ?? CarbonImmutable::instance($event->created_at) : null;
@@ -124,10 +121,14 @@ final class ResponseClock
         return $workspace === null ? self::between($since, $at) : self::openTime($workspace, $since, $at);
     }
 
-    /** Los segundos de `since` a `at` dentro del horario de atención guardado; todos, si el negocio no lo guardó. */
-    public static function openTime(Workspace $workspace, CarbonImmutable $since, CarbonImmutable $at): int
+    /**
+     * Los segundos de `since` a `at` dentro del horario de atención guardado (o de `$hours`, si se da uno); todos, si el negocio no lo guardó.
+     *
+     * @param  array<string, string|bool|null>|null  $hours
+     */
+    public static function openTime(Workspace $workspace, CarbonImmutable $since, CarbonImmutable $at, ?array $hours = null): int
     {
-        $hours = BusinessHours::of($workspace);
+        $hours ??= BusinessHours::of($workspace);
 
         return $hours === null ? self::between($since, $at) : self::openSeconds($workspace, $hours, $since, $at);
     }

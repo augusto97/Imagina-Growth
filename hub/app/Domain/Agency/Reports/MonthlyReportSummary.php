@@ -49,6 +49,7 @@ final class MonthlyReportSummary
         5. {$money} Sin datos personales.
         6. Si los hechos traen «conversaciones», di en el resumen lo vendido por los chats (vendido, por la IA y por el equipo) frente al mes anterior; puedes citar los chats atendidos y resueltos por la IA y el tiempo ahorrado (minutos_ahorrados u horas_ahorradas). Sin «conversaciones», no hables de chats.
         7. Si los hechos traen «retorno» con «veces», puedes decir que la plataforma generó esas veces lo que cuesta el plan (precio_plan). Sin «veces», no hables del precio del plan.
+        8. Si los hechos traen «citas», di cuántas se agendaron y cuántas personas llegaron. «frase» ya compara los anuncios con su costo: puedes decirla tal cual o con otras palabras, sin cambiar sus cifras ni sus nombres. «por_venir» son citas que todavía no llegan a su fecha: nunca digas que esas personas faltaron.
         TXT;
     }
 
@@ -155,6 +156,10 @@ final class MonthlyReportSummary
                 'ratio' => self::times((float) $return['veces']),
                 'price' => Money::format((float) $return['precio_plan'], $currency),
             ]);
+        }
+        $visits = MonthlyReportVisits::line($facts);
+        if ($visits !== null) {
+            $lines[] = $visits; // las citas del mes y cuál anuncio las trae por menos (0.94.0)
         }
         $insight = $facts['hallazgos'][0] ?? null;
         if (is_array($insight)) {

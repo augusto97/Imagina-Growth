@@ -58,13 +58,15 @@ motivo, cifra (`magnitude`, para saber si empeoró), dinero si lo hay, el arregl
 | Fuente | Qué trae |
 |---|---|
 | Configuración | Lo que falta para que algo funcione (sin sitio, historial que falló, sin canal) |
+| Muchos escriben por lo mismo (0.93.0) | El problema por el que varias personas están escribiendo en este momento, con el enlace a esos chats (`reglas-y-ritmo.md` §4). No le sale a quien dijo «Ya lo sé» |
 | Dinero que se pierde ya | Chats que esperan (solo en el aviso: en el Inicio ya se ven arriba), pagos por revisar, cobros sin pagar, leads sin atender |
+| Casos (0.91.0) | Los que se vencieron sin resolver y los que se vencen hoy, en un solo punto (`docs/diseno/casos-pqr-ayuda.md` §2.8) |
 | Automatizaciones | La que no está enviando o dejó de correr (§3) y la mejora de la semana (§4) |
 | Agente | Lo que más frena (§6), preguntas del agente sin contestar, algo aprendido por aprobar |
 | Recomendaciones | Los hallazgos abiertos, como hoy (`OpenInsights`) |
 | Estrategia por prender | La que más podría generar, solo si falta dinero generado |
 
-**Orden:** primero lo que está perdiendo dinero ahora, después lo que puede traer más, después lo que mejora; y en cada uno, antes lo que falta conectar. Lo que se está perdiendo va por grupo (un pago por revisar o una automatización detenida, antes
+**Orden:** primero lo que está perdiendo dinero ahora, después lo que puede traer más, después lo que mejora; y en cada uno, antes lo que falta conectar. Lo que se está perdiendo va por grupo (desde la 0.93.0, primero el problema por el que muchos escriben, porque hay gente esperando; un pago por revisar, un caso vencido o una automatización detenida, antes
 que una recomendación); lo que puede traer más, por el dinero en juego. **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo que ya grita arriba en rojo (canal caído, IA sin saldo) no se repite: la fuente dice a cuál se
 debe (`fix.payload.cause`, la clave del aviso rojo). **Lo que se arregla con una sola cosa sale una vez:** con el correo desconectado no salen «Conecta tu correo», «2 automatizaciones no están enviando» y «2 estrategias necesitan tu atención», sino el primero (la causa que
 comparten, `channel:email`, va en `payload.cause` o al final de la clave). Una automatización o una estrategia sale una sola vez aunque la digan dos fuentes. Y un aviso o un enlace siempre abre su punto, aunque la persona ya lo haya quitado o hoy no esté
@@ -92,12 +94,13 @@ opciones, notas, lo que la bloquea con su salida y los botones que esa persona p
 - **Contestar:** guarda lo que sabe el agente donde esa pregunta va (preguntas frecuentes, reglas o ficha) y ofrece la siguiente. «Que lo atienda mi equipo» lo deja como regla.
 - **Prender:** hace lo mismo que la pantalla de Estrategias (`ActivateStrategy`), con el cupón a la vista. Lo que podría traer va redondeado y dice de dónde sale («Unos $6.300.000», «Contamos con que compre el 18 %»), igual en el punto y en la hoja. Antes de prender dice si le
   va a mandar mensajes a Meta. «Deshacer» la deja en pausa.
-- **Quien no puede aprobar** ve «Dejarla para aprobación»: le llega a quien administra, en la campana, con el enlace que la abre; y quien aprueba ve quién se la dejó.
+- **Quien no puede aprobar** ve «Dejársela a quien administra»: le llega en la campana, con el enlace que la abre; y quien aprueba ve quién se la dejó. (Hasta la 0.93.0 el botón decía «Dejarla para aprobación». Desde la 0.94.0 «pedir la aprobación» es que el cliente apruebe una campaña con un enlace, `para-la-agencia.md` §3, y dos cosas distintas no se llaman igual.)
+- **Si en ese negocio toda campaña necesita aprobación** (0.94.0) y a quien abre la hoja no le toca darla, en vez de «Aprobar» sale «Prepararla y pedir la aprobación»: deja el borrador hecho y abre a quién pedírsela. Quien sí la da, la aprueba ahí mismo y queda registrado igual.
 - **Lo que no se entera:** si el punto viene de una fuente que no sabe que ya quedó hecho, no vuelve a salir en 30 días (salvo que cambie lo que propone).
 
 **No pesa más que antes:** la lista completa son entre 40 y 56 consultas (30 a 60 ms), sin una por fila, y el Inicio, con la caché llena, hace entre 2 y 19 menos que en la 0.88.0 (medido con los negocios de ejemplo). La IA solo escribe cuando alguien abre el arreglo.
 
-Guarda: `home_brief_states` (por persona y punto: cuándo se vio, cuándo y con qué cifra se avisó), `home_brief_notices` (por persona: qué día se le avisó, para que nunca sean dos) y `home_brief_fixes` (`hbf_`: por punto, lo que se preparó, quién la dejó para aprobación, quién la aprobó
+Guarda: `home_brief_states` (por persona y punto: cuándo se vio, cuándo y con qué cifra se avisó), `home_brief_notices` (por persona: qué día se le avisó, para que nunca sean dos) y `home_brief_fixes` (`hbf_`: por punto, lo que se preparó, quién se la dejó a quien administra, quién la aprobó
 y qué quedó). Los descartes siguen en `home_dismissals`.
 
 ## 3. El estado de cada automatización

@@ -1,4 +1,4 @@
-import { BellRing, Check, Lock, Mail, MapPin, Minus, Phone, Plus, X } from 'lucide-react';
+import { BellRing, Check, CirclePause, Lock, Mail, MapPin, Minus, Phone, Plus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
@@ -151,6 +151,12 @@ function ConsentRow({ profile, store }: { profile: ContactProfile; store: boolea
                 );
             })}
             <PushBadge profile={profile} store={store} />
+            {profile.promos_paused ? (
+                <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-support igr:font-medium igr:text-warning" data-promos-paused>
+                    <CirclePause className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden="true" />
+                    {t('contacts.header.promosPaused')}
+                </span>
+            ) : null}
         </div>
     );
 }
