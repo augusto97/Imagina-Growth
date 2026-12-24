@@ -524,4 +524,3 @@ describe('se pone al día sola', () => {
         expect(await screen.findByRole('link', { name: /Cliente/ })).toHaveTextContent('hace 4 min');
     });
 });
-
