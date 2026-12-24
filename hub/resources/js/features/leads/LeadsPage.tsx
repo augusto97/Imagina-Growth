@@ -25,6 +25,7 @@ import { QualificationTab } from './QualificationTab';
 import { SettingsTab } from './SettingsTab';
 import { TeamTab } from './TeamTab';
 import type { ClosedPeriod, LeadFilters, Temperature } from './types';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const NewLeadDialog = lazy(() => import('./NewLeadDialog'));
@@ -78,6 +79,9 @@ export function LeadsPage() {
         sort: (params.get('sort') ?? 'recent') as LeadFilters['sort'],
         page: Number(params.get('page') ?? 1),
     };
+    // «Guardar en una hoja» (0.90.0): el embudo que se está viendo; sin filtro, el principal.
+    const pipeline = filters.pipeline ? filters.pipeline : (settings.data?.pipelines ?? []).find((p) => p.is_default)?.id;
+    const sheet = useSaveToSheet({ subject: 'leads', pipeline_id: pipeline ?? null });
 
     return (
         <>
@@ -110,6 +114,7 @@ export function LeadsPage() {
                                     </a>
                                 </DropdownMenuItem>
                             ) : null}
+                            {sheet.item}
                         </MoreMenu>
                         <Button onClick={() => setNewLead(true)} aria-haspopup="dialog">
                             <Plus aria-hidden />
@@ -123,6 +128,7 @@ export function LeadsPage() {
                     <NewLeadDialog open onOpenChange={setNewLead} onCreated={(id) => set('lead', id)} pipelines={settings.data?.pipelines ?? []} pipeline={filters.pipeline ?? ''} />
                 </Suspense>
             ) : null}
+            {sheet.dialog}
             <StrategyPendingSteps screen="leads" />
             {tab === 'tablero' || tab === 'lista' ? <ChatLeadReviewNotice /> : null}
             <Tabs value={tab} onValueChange={(v) => set('tab', v === 'tablero' ? null : v)}>

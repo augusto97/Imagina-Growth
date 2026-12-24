@@ -79,17 +79,39 @@ una campaña dice cuántas personas quedan por fuera por esto.
   al final, calificar de 1 a 5. Se imprime bien. No muestra su teléfono, su correo ni nada del equipo; el enlace no se puede adivinar y no sale en Google.
 - **¿Perdió el enlace?** En la misma página de PQR escribe el número del caso y su correo o su WhatsApp, y se le manda **al contacto con que se abrió**. La página siempre dice lo mismo, exista o no.
 
+**Como quedó hecho (0.91.0):**
+
+- **Si se pasó la fecha, la página lo dice** («Te íbamos a responder a más tardar el 26 de enero y todavía estamos en eso»), no la esconde. «Qué pasó» solo se muestra si lo escribió la persona o se lo confirmó al agente: lo que anotó el equipo es del equipo.
+- **Pasados los siete días** para «No quedó resuelto», el botón es «Abrir otro caso», que dice de cuál viene. En la página nueva, el anterior va solo con su número, sin enlace.
+- **Funciona con el formulario apagado** y aunque el sitio de esa clave ya no esté conectado: a quien ya tiene un caso no se le quita.
+- **El correo de copia no lleva lo que se escribió**, solo el número, la fecha, el plazo y el enlace: cualquiera puede escribir el correo de otro.
+- **«Perdí mi enlace»** es `/p/{clave}/pqr/mi-caso` y sale por donde ya se le avisa a esa persona, nunca a lo que se escriba ahí. Con un WhatsApp conectado también se puede pedir escribiendo desde el número con que se abrió.
+- **El enlace no se guarda.** En los mensajes sale corto (`/c/{la clave del caso}`) y se resuelve con la firma, sin una fila en los enlaces rastreados: es la llave del caso y no cuenta clics.
+- **La plantilla «Novedad de tu caso»** (`wa_case_update`) no dice una fecha: así es cierta en cualquier paso. La manda a aprobar una persona, desde los ajustes o desde Plantillas.
+
 ## 5. El formulario de PQR
 
 - **`/p/{clave}/pqr`**, con el nombre que se usa en cada país: «Peticiones, quejas y reclamos» en Colombia, «Quejas y aclaraciones» en México, «Solicitudes y reclamos» en Venezuela. Pide de qué es, qué pasó, el número de pedido si lo tiene, nombre, y correo **o** WhatsApp.
   Hasta cinco fotos o PDF. En un celular se llena sin acercar la pantalla.
 - **Al enviarlo se ve de una vez** el número, la fecha y la hora, para cuándo tendrá respuesta y el enlace, y le llega una copia al correo. Con WhatsApp hay un botón «Recibirlo por WhatsApp»: la persona nos escribe con su número de caso, así se comprueba que es ella, el
-  chat queda unido al caso y no cuesta un mensaje. **Nunca se le escribe a un número que alguien escribió en un formulario** sin que esa persona escriba primero.
-- **Contra los robots**, lo mismo que protege la solicitud de datos personales (`FormStamp`, `BotSignals`, tope por dirección y por día, la misma respuesta siempre).
+  chat queda unido al caso y se le contesta sin plantilla (cuenta como respuesta de servicio: 1.000 gratis al mes por número, `cumplimiento.md` §5.1; 0.91.0, corrige «no cuesta un mensaje»). **Nunca se le escribe a un número que alguien escribió en un formulario** sin que esa persona escriba primero.
+- **Contra los robots**, lo mismo que protege la solicitud de datos personales (`FormStamp`, `BotSignals`, tope por dirección y por día). Aquí **no se finge que quedó recibido** (0.91.0, cambia lo que decía este punto): si el navegador llenó el campo trampa, si se
+  envió demasiado rápido o si se pasó un tope, vuelve el formulario con lo escrito y dice que no se guardó; si fue por un tope, también por dónde más escribir. Un reclamo que alguien cree haber puesto y nadie recibió es peor que un robot que se entera de que lo pararon.
 - **Dónde se pone:** en el chat de la web (un enlace al pie: «Peticiones, quejas y reclamos»), en la tienda con un bloque, un shortcode o un widget de Elementor, y con un botón **«Tengo un problema con este pedido»** en «Mi cuenta → Pedidos» de WooCommerce, que ya trae el
   número. Todo eso va en la versión nueva del plugin, apagado hasta que se elija.
 - **Los datos personales van por su camino de siempre:** quien pide conocer o borrar sus datos usa `CreateDataRequest` (su plazo es otro). El formulario lo dice y lleva allá.
 - En Colombia la página lleva el enlace a la Superintendencia de Industria y Comercio, y los ajustes recuerdan que la tienda también debe tenerlo.
+
+**Como quedó hecho (0.91.0):**
+
+- **Nace apagado** y lo prenden el dueño o un administrador en una sola pantalla: el enlace con su QR, el título y la bienvenida, cómo se entera el cliente y qué falta, el enlace al pie del chat de la web (plugin 0.1.31) y si sale en Google. La vista previa muestra lo que
+  está sin guardar, y un caso de ejemplo. Los tipos y los días son los de los ajustes de los casos.
+- **Dos toques, «Atrás» o una red que se cae son el mismo caso.** Y lo mismo que ya está abierto, enviado otra vez en 24 horas, también: si trae fotos nuevas, se suman.
+- **Con mala señal no se pierde nada:** lo escrito queda en el navegador, cada foto sube sola y se reintenta al volver la red. Sin JavaScript se envía todo junto, hasta 20 MB entre todos los archivos, y si falta un dato los que ya subieron no se vuelven a escoger.
+- **Las fotos del iPhone (HEIC)** las convierte el navegador cuando puede; si no, la página dice cómo mandarla. Un PDF con clave se recibe con un aviso.
+- **«Recibirlo por WhatsApp»** abre el chat del negocio con un texto que lleva una clave de un solo caso. Al mandarlo, ese chat queda unido y se le contesta con el plazo y el enlace. Si el chat lo lleva otro asistente se une, pero no se le escribe. Sin un WhatsApp conectado,
+  el botón no sale.
+- **`?tipo=` y `?pedido=`** traen el formulario lleno hasta ahí. El pedido se une al caso solo si es de esa persona; la página se ve igual si no lo es.
 
 ## 6. La página de ayuda
 
@@ -113,7 +135,7 @@ una campaña dice cuántas personas quedan por fuera por esto.
 
 | Tabla | Para qué |
 |---|---|
-| `support_cases` (`case_`) | Un caso: número (único por negocio), tipo, estado, a quién espera, asunto y «qué pasó» cifrados, contacto, chat, pedido o cita, por dónde entró, quién lo abrió, responsable y equipo, plazo y si se amplió, fechas de cada estado, respuesta cifrada, calificación, de cuál viene, token de la página |
+| `support_cases` (`case_`) | Un caso: número (único por negocio), tipo, estado, a quién espera, asunto y «qué pasó» cifrados, contacto, chat, pedido o cita, por dónde entró, quién lo abrió, responsable y equipo, plazo y si se amplió, fechas de cada estado, respuesta cifrada, calificación, de cuál viene y, cifrado, lo que escribió en el formulario quien lo abrió ahí (`sender`) |
 | `support_case_events` (`cev_`) | La historia: qué pasó, quién (persona, cliente, agente o la app), si el cliente lo ve, texto cifrado, por dónde salió y si llegó. Solo se agrega |
 | `support_case_files` (`cfi_`) | Un archivo del caso: privado, de quién es y si el cliente lo ve |
 | `help_feedback` | «¿Te sirvió?» y las búsquedas sin resultado, sin datos de la persona |
@@ -146,11 +168,16 @@ desde las nueve de la mañana en la hora del negocio, y uno que ya quedó atrás
 **Los archivos** (`CaseFiles`): hasta cinco por envío, de 10 MB cada uno; el tipo sale de lo que hay adentro. Uno del chat se copia, porque el del chat vence antes. `limits()` son los topes que dice la pantalla. Se bajan con `response()`, siempre como
 descarga, y solo una foto se puede ver en la página.
 
+**El formulario y la página del caso** (parte B): `CaseForm` lee sus ajustes (`settings.cases.form`), su nombre en cada país, su dirección y la autoridad; `OpenCaseFromForm` abre el caso; `CaseUploads` guarda lo que se sube antes de enviar, atado a una página, un
+negocio y unas horas; `CaseLimits`, los topes (`config/igr-public.php`, `cases`); `CaseClaim`, las claves de «Recibirlo por WhatsApp» y de «perdí mi enlace», que `CaseClaimInbound` lee cuando llega el mensaje; `CaseNews` dice por dónde le llegan las novedades al cliente y
+qué falta, y `PrepareCaseTemplate` manda la plantilla. Las páginas son `resources/views/cases/`, y las direcciones, `routes/public/cases.php`. Lo que la persona escribió ahí (`sender`) manda sobre el correo de su ficha: `CaseRoute::$to` lo trae y el panel lo muestra como sin
+comprobar.
+
 **El enlace del cliente** (`CaseLink`): va firmado y no se guarda. `find` devuelve null si no existe, si es de otro negocio o si la persona pidió borrar sus datos: la página dice lo mismo en los tres casos. Caddy ya manda `caso`, `pqr` y `ayuda` al panel y tapa
 `/caso/` en los registros.
 
 **Quién ve qué** (`CaseAccess`): lo suyo, lo que abrió, lo de su equipo que nadie ha tomado y lo del chat que atiende; quien ve a todos los clientes, todo. **Los ajustes** (`CaseSettings`): solo se guarda lo que el negocio cambió, y quien guarda comprueba antes que
-el responsable y el equipo son suyos. **El reloj** (`igr:cases:tick`, cada 15 minutos): los avisos del plazo, los que esperaban hasta hoy y lo que se quedó sin mandar.
+el responsable y el equipo son suyos. **El reloj** (`igr:cases:tick`, cada 15 minutos): los avisos del plazo, los que esperaban hasta hoy y lo que se quedó sin mandar; y `igr:cases:sweep-uploads`, cada hora, lo que alguien subió y no envió.
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|

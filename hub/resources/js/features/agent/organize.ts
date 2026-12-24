@@ -122,6 +122,7 @@ export function organizeLines(ops: readonly OrganizeOp[] | undefined, t: TFuncti
         } else if (o.kind === 'close') {
             const reason = o.reason?.trim() ? o.reason.trim() : null;
             if (o.skipped) lines.push(t('agent.organize.ops.closeSkipped', { why: t(`agent.organize.ops.skipped.${o.skipped}`) }));
+            else if (o.result) lines.push(t(reason ? 'agent.organize.ops.closeAs' : 'agent.organize.ops.closeAsNoReason', { result: o.result, reason: reason ?? '' }));
             else lines.push(reason ? t('agent.organize.ops.close', { reason }) : t('agent.organize.ops.closeNoReason'));
         } else if (o.kind === 'stage') {
             const stage = o.label ?? o.to;

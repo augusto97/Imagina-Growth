@@ -135,7 +135,7 @@ const CSS =
     '.w{display:flex;align-items:flex-end;gap:8px;margin:6px 12px 8px;padding:5px 5px 5px 14px;border:1px solid var(--ib);border-radius:24px;background:var(--bg)}.w:focus-within{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}' +
     'textarea{flex:1;min-height:36px;max-height:120px;padding:8px 0;border:0;resize:none;background:none;line-height:20px}' +
     '.sd{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--c);color:var(--f)}.sd:disabled{opacity:.35;cursor:default}.sd svg{width:18px;height:18px;fill:currentColor}' +
-    '.ft{padding:0 12px 10px;text-align:center;font-size:11.5px;color:var(--mt)}' +
+    '.ft{padding:0 12px 4px;text-align:center;font-size:11.5px;color:var(--mt)}.ft a{display:inline-block;margin:0 7px;padding:4px 0}' +
     // Vista previa sobre la burbuja (apertura cuando duda y mensajes con el chat cerrado).
     '.t{position:fixed;bottom:calc(var(--y) + var(--bs,60px) + 12px);right:var(--x);z-index:2147482999;display:flex;align-items:flex-start;gap:2px;width:300px;max-width:calc(100vw - 24px);padding:12px 6px 12px 12px;border-radius:16px;background:var(--bg);color:var(--tx);box-shadow:0 12px 36px rgba(0,0,0,.2)}' +
     '.tb{flex:1;display:flex;gap:10px;min-width:0;text-align:left}.tb b{display:block;font-size:12.5px;font-weight:500;color:var(--mt)}.tt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px}.t .ib{width:28px;height:28px}' +
@@ -295,9 +295,14 @@ register({
             });
             return a;
         };
+        /** Un enlace del hub que abre en otra pestaña, o nada. */
+        const link = (url: unknown, label?: string | null) => {
+            const href = label ? safeUrl(url) : null;
+            return href ? h('a', { href, target: '_blank', rel: 'noopener' }, label) : null;
+        };
         // «Llamar por WhatsApp» (0.36.0): el hub manda el enlace solo si el número tiene las llamadas activas.
         const callUrl = c.whatsapp && /^https:\/\/wa\.me\/call\/\d{8,15}$/.test(cfg.whatsapp_call ?? '') ? cfg.whatsapp_call : null;
-        const callA = callUrl ? h('a', { href: callUrl, target: '_blank', rel: 'noopener' }, 'Llamar por WhatsApp') : null;
+        const callA = link(callUrl, 'Llamar por WhatsApp');
         const leave = h('button', { type: 'button' }, 'Dejar mi WhatsApp o correo');
         const sound = c.sound !== false ? h('button', { type: 'button' }) : null;
         const mu = h('div', { class: 'mu', hidden: true }, waA(null), callA, leave, sound);
@@ -306,7 +311,9 @@ register({
         const ta = h('textarea', { rows: 1, maxlength: 1000, placeholder: c.placeholder || 'Escribe tu mensaje…', 'aria-label': c.placeholder || 'Escribe tu mensaje' });
         const sendB = h('button', { type: 'submit', class: 'sd', 'aria-label': 'Enviar', disabled: true }, ico(SEND));
         const form = h('form', { class: 'w' }, ta, sendB);
-        const privacy = safeUrl(cfg.privacy_url);
+        // El pie: la página de peticiones, quejas y reclamos (0.91.0, solo si el hub la manda) y la política.
+        const cases = link(cfg.cases_url, cfg.cases_label);
+        const privacy = link(cfg.privacy_url, 'Política de privacidad');
         const panel = h(
             'div',
             { class: 'p', id: pid, role: 'dialog', 'aria-labelledby': hid, hidden: true },
@@ -315,7 +322,7 @@ register({
             list,
             typing,
             form,
-            privacy ? h('p', { class: 'ft' }, h('a', { href: privacy, target: '_blank', rel: 'noopener' }, 'Política de privacidad')) : null,
+            cases || privacy ? h('p', { class: 'ft' }, cases, privacy) : null,
         );
         wrap.append(panel, bubble);
         root.append(wrap);

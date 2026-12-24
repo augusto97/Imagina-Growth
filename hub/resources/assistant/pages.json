@@ -19,6 +19,7 @@
     "connections_payments": "conexiones?tarjeta=cobros",
     "connections_shipping": "conexiones?tarjeta=envios",
     "connections_linkedin": "conexiones?tarjeta=linkedin",
+    "connections_sheets": "conexiones?tarjeta=sheets",
     "contacts": "contactos",
     "import_contacts": "contactos/importar",
     "segments": "segmentos",

@@ -257,10 +257,10 @@ final class WebChat
         return [200, ['ok' => true]];
     }
 
-    /** ¿Ya calificó desde el último cierre? */
+    /** ¿Ya calificó desde el último cierre, o no hay que preguntarle porque se cerró junto con otros (0.88.0)? */
     private static function rated(Conversation $conversation): bool
     {
-        return self::ratingEvent($conversation) !== null;
+        return self::ratingEvent($conversation) !== null || ChatRating::unasked($conversation);
     }
 
     private static function ratingEvent(Conversation $conversation): ?ConversationEvent

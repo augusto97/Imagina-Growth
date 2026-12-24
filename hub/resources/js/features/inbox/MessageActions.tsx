@@ -1,4 +1,4 @@
-import { BookOpenText, Copy, GraduationCap, Loader2, MessageCircleQuestion, MoreHorizontal, Reply, Sparkles } from 'lucide-react';
+import { BookOpenText, Copy, GraduationCap, Loader2, MessageCircleQuestion, MoreHorizontal, Reply, Sparkles, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { copyText } from '@/components/ui/copy-field';
@@ -12,8 +12,8 @@ import { sendQuoteToComposer } from './chatBus';
 import type { ChatMessage } from './types';
 
 /*
- * Lo que se puede hacer con un mensaje (0.84.0): responderlo, copiarlo, pedirle a la IA una respuesta, corregir a la IA o
- * guardarlo como pregunta. Con mouse o teclado, una sola barrita al lado de la burbuja; con el dedo, el menú se abre al
+ * Lo que se puede hacer con un mensaje (0.84.0): responderlo, copiarlo, pedirle a la IA una respuesta, corregir a la IA,
+ * guardarlo como pregunta o borrar el archivo que trae (0.88.0). Con mouse o teclado, una sola barrita al lado de la burbuja; con el dedo, el menú se abre al
  * mantener presionado el mensaje (`useMessageGestures`), como en WhatsApp, y en el último del cliente se deja ver el botón.
  */
 
@@ -51,6 +51,7 @@ export function MessageActions({
     onSaveQuestion,
     onAiReply,
     aiFix,
+    onErase,
 }: {
     m: ChatMessage;
     conversationId: string;
@@ -65,6 +66,8 @@ export function MessageActions({
     /** Solo en una respuesta de la IA (0.87.0): ver en qué se basó o corregirla. */
     onAiReply?: ((start: AiReplyStart) => void) | undefined;
     aiFix: AiFix;
+    /** Solo en una foto o un archivo del cliente (0.88.0). */
+    onErase?: (() => void) | undefined;
 }) {
     const { t } = useTranslation();
     // Lo que se hace al elegir una opción espera a que el menú cierre: si no, el foco vuelve al botón y no al editor.
@@ -72,7 +75,7 @@ export function MessageActions({
     const quote = toComposerQuote(m);
     const text = m.type === 'revoked' ? null : m.text;
     // Con mouse, responder y sugerir ya tienen su botón: el menú sale solo si trae algo más.
-    const more = Boolean(text) || onAiReply !== undefined || onSaveQuestion !== undefined;
+    const more = Boolean(text) || onAiReply !== undefined || onSaveQuestion !== undefined || onErase !== undefined;
     if (quote === null && !more && !onSuggest) return null;
     return (
         <div
@@ -158,6 +161,12 @@ export function MessageActions({
                         <DropdownMenuItem onSelect={() => (after.current = onSaveQuestion)}>
                             <MessageCircleQuestion aria-hidden />
                             {t('inbox.chat.saveQuestion')}
+                        </DropdownMenuItem>
+                    ) : null}
+                    {onErase ? (
+                        <DropdownMenuItem onSelect={() => (after.current = onErase)}>
+                            <Trash2 aria-hidden />
+                            {t('inboxFile.menu')}
                         </DropdownMenuItem>
                     ) : null}
                 </DropdownMenuContent>

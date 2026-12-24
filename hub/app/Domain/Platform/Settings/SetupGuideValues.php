@@ -15,6 +15,7 @@ use App\Domain\Connections\Support\GoogleProject;
 use App\Domain\Messaging\Support\MetaPageSubscription;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Legal\Support\LegalPages;
+use App\Domain\Sheets\Support\SheetsPicker;
 
 /**
  * Lo que la guía paso a paso de cada sección de Plataforma → Ajustes muestra para copiar (docs/guias-conexiones.md): las
@@ -101,6 +102,8 @@ final class SetupGuideValues
                 'privacy_url' => LegalPages::urls()['privacy_url'],
                 'terms_url' => LegalPages::urls()['terms_url'],
                 'legacy_callback_url' => GoogleCalendar::legacyConfigured() ? GoogleCalendar::redirect() : null,
+                // Los únicos sitios desde los que sirve la clave de API para elegir una hoja (0.90.0).
+                'picker_sites' => SheetsPicker::sites(),
             ], fn ($v) => $v !== null && $v !== ''),
             'tiktok' => ['callback_url' => ConnectionProvider::TikTok->callbackUrl()],
             'microsoft' => ['callback_url' => ConnectionProvider::Microsoft->callbackUrl(), 'scopes' => MicrosoftProvider::scopes()],

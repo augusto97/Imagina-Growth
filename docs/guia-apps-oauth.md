@@ -1,7 +1,7 @@
 # Guía para crear las apps de Meta, Google, TikTok, Microsoft y LinkedIn
 
 Esta guía es para quien administra la plataforma (el dueño de Imagina Growth). Con estas apps, los clientes
-conectan WhatsApp, sus anuncios, Messenger, Instagram, Google Ads, Analytics, la agenda de Google y TikTok **con un
+conectan WhatsApp, sus anuncios, Messenger, Instagram, Google Ads, Analytics, la agenda y las hojas de Google y TikTok **con un
 clic**, sin copiar ni pegar claves. Sin ellas, cada tarjeta de **Conexiones** dice qué falta y los campos manuales
 siguen funcionando. La app de Microsoft (§7) es solo para la agenda: el calendario de Outlook y las reuniones de
 Microsoft Teams. La de LinkedIn (§8) trae los leads de sus formularios, envía las conversiones a LinkedIn Ads y lleva los
@@ -237,21 +237,26 @@ conectarse.
 
 ---
 
-## 2. Google (Google Ads, Data Manager, Analytics y Calendar)
+## 2. Google (Google Ads, Data Manager, Analytics, Calendar y Sheets)
 
 Un solo cliente OAuth de la plataforma. El cliente autoriza una vez y elige después su cuenta de Google Ads, sus
-acciones de conversión y su propiedad de Analytics.
+acciones de conversión y su propiedad de Analytics. Google Sheets se conecta aparte, con la cuenta que el negocio
+quiera y un solo permiso (0.90.0).
 
 ### 2.1 Proyecto y APIs
 
 1. En [console.cloud.google.com](https://console.cloud.google.com) crea el proyecto «Imagina Growth».
 2. **APIs y servicios → Biblioteca**, habilita: **Google Ads API**, **Data Manager API**, **Google Analytics
-   Admin API** y **Google Calendar API**, y **Google Drive API** si las copias de seguridad van a
-   Google Drive (0.80.0). Si falta una, el destino o la audiencia dice «La API … no está activada» y se reintenta sola cuando
-   la habilitas. El panel tiene un botón para cada una, que la abre ya en este proyecto (0.81.0).
+   Admin API**, **Google Calendar API** y **Google Sheets API** (0.90.0: los negocios guardan en sus hojas), y
+   **Google Drive API** si las copias de seguridad van a Google Drive (0.80.0) o si los negocios podrán elegir una hoja
+   que ya tienen (2.6). Si falta una, el destino o la audiencia dice «La API … no está activada» y se reintenta sola cuando
+   la habilitas; la de Sheets se avisa en Plataforma → Instalación. El panel tiene un botón para cada una, que la abre ya en
+   este proyecto (0.81.0).
 
 La Data Manager API admite 300 peticiones por minuto y 100.000 al día **por proyecto** (todos los clientes juntos);
-pasado el tope, los envíos se reintentan solos.
+pasado el tope, los envíos se reintentan solos. La Google Sheets API, 300 lecturas y 300 escrituras por minuto en todo el
+proyecto y 60 por cuenta ([límites](https://developers.google.com/workspace/sheets/api/limits)): la plataforma se queda un
+poco por debajo, junta lo de cada minuto en una sola escritura por hoja y reparte por turnos entre los negocios.
 
 ### 2.2 Pantalla de consentimiento (Google Auth Platform)
 
@@ -270,7 +275,7 @@ pasado el tope, los envíos se reintentan solos.
 | `https://www.googleapis.com/auth/datamanager` | enviar ventas, leads ganados y audiencias (Data Manager API) |
 | `https://www.googleapis.com/auth/analytics.edit` | listar propiedades de Analytics y crear el secreto del Measurement Protocol |
 | `https://www.googleapis.com/auth/calendar.events` y `.../calendar.freebusy` | la agenda de citas (las dos son obligatorias: sin `freebusy` la agenda no ve las horas ocupadas) |
-| `https://www.googleapis.com/auth/drive.file` | copias de seguridad de la plataforma en Google Drive (0.80.0): solo lo que la app crea. No es un alcance sensible ([Google](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)). Solo lo pide Plataforma → Copias de seguridad, nunca a los clientes |
+| `https://www.googleapis.com/auth/drive.file` | las hojas que un negocio crea o elige en Google Sheets (0.90.0) y las copias de seguridad de la plataforma en Google Drive (0.80.0): solo esos archivos, nunca el resto de su Google. No es un alcance sensible ([Google](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)). Se pide solo, sin sumarlo a los demás permisos de esa cuenta. *Cambio (0.90.0): antes solo lo pedía Plataforma → Copias de seguridad* |
 
 ### 2.3 Cliente OAuth
 
@@ -313,6 +318,28 @@ La plataforma usa la **Google Ads API v26** (la vigente; la v21 ya no existe).
 Fuentes: [developer token](https://developers.google.com/google-ads/api/docs/api-policy/developer-token),
 [versiones y fechas de cierre](https://developers.google.com/google-ads/api/docs/sunset-dates),
 [Data Manager API: acceso](https://developers.google.com/data-manager/api/get-started/set-up-access).
+
+### 2.6 Google Sheets: elegir una hoja que ya existe (opcional, 0.90.0)
+
+Con la **Google Sheets API** habilitada y el alcance `drive.file` de 2.2, los negocios ya guardan en hojas nuevas que crea la
+app. Para que además elijan una que ya tienen en su Google, la plataforma necesita una clave de API, una sola vez:
+
+1. **APIs y servicios → Biblioteca:** habilita **Google Picker API** y **Google Drive API**.
+2. **APIs y servicios → Credenciales → Crear credenciales → Clave de API.** Cópiala.
+3. Abre esa clave y limítala. En **Restricciones de aplicaciones** elige **Sitios web** y agrega `https://growth.imagina.cloud/*` y
+   `https://docs.google.com/*` (desde ahí muestra Google su ventana: sin esa dirección no abre). En **Restricciones de API**
+   elige **Restringir clave** y marca **Google Picker API**.
+4. Pégala en Plataforma → Ajustes → Google, en «Clave de API para elegir una hoja». El **número del proyecto** sale solo del ID
+   de cliente; si no aparece, está en **IAM y administración → Configuración**.
+
+La clave viaja al navegador de quien elige una hoja (así funciona la ventana de Google): por eso se limita a esas direcciones.
+No abre los archivos de nadie; eso lo hace el permiso que da cada persona. Mientras falte, a los negocios se les ofrece la hoja
+nueva y no se les dice que falta algo. En el dominio propio de una agencia tampoco se ofrece: la clave solo sirve en la
+dirección de la plataforma.
+
+Fuentes: [Google Picker en la web](https://developers.google.com/workspace/drive/picker/guides/web-picker),
+[alcances de Google Sheets](https://developers.google.com/workspace/sheets/api/scopes). Los nombres en español de los pasos 2 y 3
+**[verificar en la consola]**.
 
 > Cada cliente, en su Google Ads (no la plataforma): acepta los términos de Customer Match y los de las
 > conversiones mejoradas, y crea las acciones de conversión del tipo correcto: **Sitio web** para compras,
@@ -412,6 +439,8 @@ y con la verificación en dos pasos). Se guarda con **Guardar** en cada sección
 | ID de la configuración de anuncios y mensajes (1.5 b) | Meta | Configuración de anuncios y mensajes |
 | ID de cliente de Google (2.3) | Google | ID de cliente |
 | Secreto del cliente de Google (2.3) | Google | Secreto del cliente |
+| Clave de API de Google (2.6, opcional) | Google | Clave de API para elegir una hoja |
+| Número del proyecto de Google (2.6), solo si no sale del ID de cliente | Google | Número del proyecto |
 | App ID de TikTok (3) | TikTok | App ID |
 | Secret de TikTok (3) | TikTok | Secret |
 | Id. de aplicación (cliente) de Microsoft (7) | Microsoft | ID de la aplicación (cliente) |
@@ -455,6 +484,8 @@ disponible». Prueba primero con tus propias cuentas.
 | Meta: «Anuncios: falta el permiso» (antes, «(#200) Missing Permissions») | Agrega `ads_management`, `ads_read` y `business_management` a la configuración b) de 1.5; el cliente vuelve a conectar y marca su cuenta publicitaria. Sin acceso avanzado a esos permisos (1.6), solo funciona con personas con un rol en la app. Messenger e Instagram no lo necesitan. **[verificar en el panel]** |
 | Agenda: «No ve su disponibilidad» junto a una persona | Al conectar su calendario desmarcó la casilla de ver la disponibilidad (Google deja desmarcar cada permiso). Vuelve a conectar y deja todas marcadas; mientras tanto la agenda puede ofrecer horas encima de sus reuniones. |
 | Google: «La API … no está activada en el proyecto» | Habilítala en 2.1. Se reintenta sola. |
+| Plataforma → Instalación dice que falta activar «Google Sheets API» (0.90.0) | Habilítala en 2.1. Al negocio no se le pide nada; lo pendiente se guarda y sale solo en unos minutos. |
+| La ventana para elegir una hoja no abre o dice que la clave no es válida (0.90.0) | La clave de 2.6 está limitada a otras direcciones o a otra API: revisa las dos direcciones y que tenga «Google Picker API». El cambio tarda unos minutos. |
 | Google: «no aceptó los términos de Customer Match o de las conversiones mejoradas» | Los acepta el cliente en su Google Ads: Herramientas → Administrador de públicos (Customer Match) y Objetivos → Configuración → Conversiones mejoradas. |
 | Google: «Esa acción de conversión no es del tipo que Google acepta» | Compras, formularios y clics van a una acción de **Sitio web**; el lead ganado, a una de **Importar → Clics**. El cliente la crea en Google Ads → Objetivos → Conversiones y la elige otra vez. |
 | Google: «La acción de conversión es muy nueva» | Google tarda unas horas en aceptar una acción recién creada. Se reintenta sola. |

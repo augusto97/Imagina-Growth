@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Intelligence\Ai\Agent\Gallery\ActionGallery;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
+use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\SafeUrl;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -27,7 +30,8 @@ use Illuminate\Validation\ValidationException;
  * de ejemplo) y que cada `{{…}}` nombre algo que existe. Cambiar la llamada recalcula `version_hash` y una acción activa
  * vuelve a borrador hasta probarla otra vez. Auditoría `agent.action_saved` / `agent.action_deleted` sin el secreto.
  *
- * `handle` es la de una llamada propia. Las de otro tipo (una hoja, la herramienta de otra app) revisan lo suyo y guardan con `store`.
+ * `handle` es la de una llamada propia. Las de otro tipo (una hoja, la herramienta de otra app) revisan lo suyo y guardan con `store`. Una hecha
+ * desde la lista (0.90.0, `Gallery\AppDraft`) es una llamada: pasa por la misma revisión (`read`) y se puede cambiar toda aquí.
  */
 final class SaveAgentAction
 {
@@ -51,9 +55,10 @@ final class SaveAgentAction
         return $this->entitlements->limit($workspace, 'agent_actions') ?? (int) config('igr-ai.actions.max_per_workspace', 20);
     }
 
+    /** Las que cuentan para el tope. Una herramienta de otra app que está apagada no: solo guarda lo que se escribió de ella (0.90.0). */
     public function used(Workspace $workspace): int
     {
-        return AgentAction::query()->where('workspace_id', $workspace->id)->count();
+        return AgentAction::query()->where('workspace_id', $workspace->id)->where(fn ($q) => $q->where('type', '!=', 'mcp')->orWhere('status', '!=', 'paused'))->count();
     }
 
     /**
@@ -64,22 +69,90 @@ final class SaveAgentAction
         if ($action !== null && $action->type !== 'http') {
             throw ValidationException::withMessages(['type' => __('Esta acción no es una llamada: se cambia desde su propia pantalla.')]);
         }
-        $data = $this->validate($input, $action);
+        [$data, $hash] = $this->read($input, $action);
+
+        return $this->store($workspace, $action, 'http', $data, $hash, $userId);
+    }
+
+    /**
+     * Lo que manda el estudio, revisado y con su huella, sin guardarlo (0.90.0): lo mismo se prueba y se guarda.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  array{template: string, template_setup: array<string, mixed>, hidden_url: string|null}|null  $app  lo de una acción de la lista (`AppDraft`); null, viene del editor de siempre
+     * @return array{0: array<string, mixed>, 1: string}
+     *
+     * @throws ValidationException
+     */
+    public function read(array $input, ?AgentAction $action, ?array $app = null): array
+    {
+        // Sin un texto propio, el resumen que confirma el cliente se arma con sus datos (`AskedSummary`).
+        $data = $this->validate($input, $app !== null || ($action !== null && ActionGallery::of($action)?->confirm !== null));
         $secret = $action?->auth_secret;
+        $moved = null;
         if (array_key_exists('auth_secret', $input)) {
             $secret = is_string($input['auth_secret']) && trim($input['auth_secret']) !== '' ? trim($input['auth_secret']) : null;
+        } elseif ($secret !== null && $action !== null) {
+            $moved = self::newPlace($action, $data['request']);
         }
         if ($data['auth_type'] === 'none') {
             $secret = null;
+        } elseif ($moved !== null) {
+            throw ValidationException::withMessages(['auth_secret' => __('La clave guardada es de otro sitio. Escribe la de :host.', ['host' => $moved])]);
         } elseif ($secret === null) {
             throw ValidationException::withMessages(['auth_secret' => __('Escribe la clave o el token para conectarte a tu sistema.')]);
         } elseif ($data['auth_type'] === 'basic' && (! str_contains($secret, ':') || str_starts_with($secret, ':'))) {
             // Con `basic`, el secreto es `usuario:contraseña` (el usuario no lleva «:»).
             throw ValidationException::withMessages(['auth_secret' => __('Escribe el usuario y la contraseña como usuario:contraseña.')]);
         }
-        $hash = AgentAction::hashFor($data['kind'], $data['request'], $data['fields'], $data['auth_type'], $data['auth_header'], $secret, $data['response_fields']);
+        $from = $app ?? self::stillFrom($action, $data['request']['url']);
+        if ($from['hidden_url'] !== null) {
+            $data['request']['url'] = AgentAction::hostOnly($from['hidden_url']);
+        }
+        $hash = AgentAction::hashFor($data['kind'], $data['request'], $data['fields'], $data['auth_type'], $data['auth_header'], $secret, $data['response_fields'], $from['hidden_url']);
+        if ($app === null && $hash !== $action?->version_hash) {
+            $from['template_setup'] = null;   // la cambiaron toda: sus pasos ya no la describen y se abre en el editor de siempre
+        }
 
-        return $this->store($workspace, $action, 'http', $data + ['auth_secret' => $secret], $hash, $userId);
+        return [$data + ['auth_secret' => $secret] + $from, $hash];
+    }
+
+    /**
+     * El sitio nuevo al que iría la clave guardada, o null. Una clave solo viaja al sitio para el que alguien la escribió: quien puede cambiar la
+     * dirección de una acción no tiene por qué conocer su clave, ni poder llevársela a otra parte.
+     *
+     * @param  array{url: string, test_url: string|null, ...}  $request
+     */
+    private static function newPlace(AgentAction $action, array $request): ?string
+    {
+        $before = $action->requestSpec();
+        $known = array_map(AgentAction::hostOnly(...), array_filter([$before['url'], $before['test_url']], is_string(...)));
+        foreach (array_filter([$request['url'], $request['test_url']], is_string(...)) as $url) {
+            if (! in_array(AgentAction::hostOnly($url), $known, true)) {
+                $parts = parse_url($url);
+
+                return (string) ($parts['host'] ?? '').(isset($parts['port']) ? ':'.$parts['port'] : '');
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Lo que le queda de la lista a una que cambiaron con el editor de siempre. Mientras hable con la misma app, se sigue diciendo qué revisar si
+     * falla; y si su dirección era la clave, la de ahora también lo es.
+     *
+     * @return array{template: string|null, template_setup: array<string, mixed>|null, hidden_url: string|null}
+     */
+    private static function stillFrom(?AgentAction $action, string $url): array
+    {
+        if ($action === null || $action->template === null) {
+            return ['template' => null, 'template_setup' => null, 'hidden_url' => null];
+        }
+        $before = $action->requestSpec()['url'];
+        $same = AgentAction::hostOnly($url) === AgentAction::hostOnly($before);
+
+        return ['template' => $same ? $action->template : null, 'template_setup' => $same ? $action->template_setup : null,
+            'hidden_url' => $action->hidden_url === null || ! $same ? null : ($url === $before ? $action->hidden_url : $url)];
     }
 
     /**
@@ -87,12 +160,14 @@ final class SaveAgentAction
      * fallas de antes, las confirmaciones que esperaban y la auditoría.
      *
      * @param  array<string, mixed>  $data  ya revisado: `key`, `name`, `kind`, `when` y lo propio de su tipo. `permission`, solo si lo eligió una persona
-     * @param  string  $hash  la huella de lo que hace (`AgentAction::fingerprint`): si cambia, vuelve a borrador hasta revisarla
+     * @param  string  $hash  la huella de lo que hace (`AgentAction::fingerprint`): si cambia, vuelve a borrador hasta revisarla. Si ya se probó
+     *                        así antes de guardar (`tested_hash` y `test_result` en `$data`), una encendida sigue encendida
+     * @param  (Closure(AgentAction): void)|null  $alongside  lo que se guarda con ella (su hoja): o queda todo o no queda nada
      */
-    public function store(Workspace $workspace, ?AgentAction $action, string $type, array $data, string $hash, ?string $userId): AgentAction
+    public function store(Workspace $workspace, ?AgentAction $action, string $type, array $data, string $hash, ?string $userId, ?Closure $alongside = null): AgentAction
     {
-        return Cache::lock('igr-agent:actions:'.$workspace->id, 10)->block(5, function () use ($workspace, $action, $type, $data, $hash, $userId): AgentAction {
-            if ($action === null && $this->used($workspace) >= $this->max($workspace)) {
+        return Cache::lock('igr-agent:actions:'.$workspace->id, 10)->block(5, function () use ($workspace, $action, $type, $data, $hash, $userId, $alongside): AgentAction {
+            if (($action === null || ($type === 'mcp' && $action->status === 'paused')) && $this->used($workspace) >= $this->max($workspace)) {
                 throw ValidationException::withMessages(['key' => __('Llegaste al tope de :max acciones. Borra las que no uses.', ['max' => $this->max($workspace)])]);
             }
             if (self::taken($workspace->id, (string) $data['key'], $action?->id)) {
@@ -109,14 +184,17 @@ final class SaveAgentAction
             if ($model->version_hash !== $hash) {
                 $model->version_hash = $hash;
                 // Lo que hace cambió: lo probado ya no vale y, si estaba activa, vuelve a borrador hasta probarla.
-                if ($model->status === 'active') {
+                if ($model->status === 'active' && ! $model->testedCurrent()) {
                     $model->status = 'draft';
                 }
                 // Y las fallas que llevaba eran de lo anterior (0.87.0).
                 $model->forceFill(ActionHealth::CLEAN);
             }
-            DB::transaction(function () use ($model): void {
+            DB::transaction(function () use ($model, $alongside): void {
                 $model->save();
+                if ($alongside !== null) {
+                    $alongside($model);
+                }
                 // Cambió lo que hace: las confirmaciones que esperaban con la versión de antes ya no valen.
                 if ($model->wasChanged('version_hash')) {
                     self::expirePending($model);
@@ -149,6 +227,8 @@ final class SaveAgentAction
         DB::transaction(function () use ($action): void {
             self::expirePending($action);
             $action->forceFill(['status' => 'paused'])->save();
+            // Su hoja se deja de usar, pero no se olvida: hace falta para vaciar en ella los datos de quien lo pida (0.90.0).
+            SheetLink::query()->where('workspace_id', $action->workspace_id)->where('subject', AgentAction::SHEET_SUBJECT)->where('subject_id', $action->id)->update(['status' => 'off', 'updated_at' => now()]);
             $action->delete();
         });
         $this->audit->handle('agent.action_deleted', $action, ['before' => self::auditView($action)], $workspace->id, null, $userId);
@@ -178,10 +258,11 @@ final class SaveAgentAction
 
     /**
      * @param  array<string, mixed>  $input
+     * @param  bool  $summed  el resumen para confirmar se arma solo si no lo escribieron
      * @return array{key: string, name: string, kind: string, when: string, fields: list<array<string, mixed>>, request: array<string, mixed>, auth_type: string,
      *               auth_header: string|null, response_fields: list<array{path: string, label: string}>, confirm_template: string|null, done_template: string|null}
      */
-    private function validate(array $input, ?AgentAction $action): array
+    private function validate(array $input, bool $summed): array
     {
         $input['request'] = is_array($input['request'] ?? null) ? $input['request'] : [];
         $input['request']['headers'] = self::headerList($input['request']['headers'] ?? []);
@@ -210,7 +291,8 @@ final class SaveAgentAction
             'auth_header' => ['sometimes', 'nullable', 'string', 'regex:'.self::HEADER_NAME],
             'auth_secret' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'response_fields' => ['sometimes', 'nullable', 'array', 'max:'.AgentAction::RESPONSE_FIELDS_MAX],
-            'response_fields.*.path' => ['required', 'string', 'max:120', 'regex:/^[\pL\pN_\-]+(\.[\pL\pN_\-]+)*$/u'],
+            // Con espacios y signos: hay sistemas que nombran sus datos como los ve la gente («Precio de venta»).
+            'response_fields.*.path' => ['required', 'string', 'max:200', 'regex:/^[^{}.\s\x00-\x1F][^{}\x00-\x1F]*$/u'],
             'response_fields.*.label' => ['required', 'string', 'max:40', 'regex:/^[\pL\pN_ ]+$/u', 'distinct'],
             'confirm_template' => ['sometimes', 'nullable', 'string', 'max:'.AgentAction::TEMPLATE_MAX],
             'done_template' => ['sometimes', 'nullable', 'string', 'max:'.AgentAction::TEMPLATE_MAX],
@@ -309,7 +391,7 @@ final class SaveAgentAction
 
         $confirm = is_string($data['confirm_template'] ?? null) && trim($data['confirm_template']) !== '' ? trim($data['confirm_template']) : null;
         $done = is_string($data['done_template'] ?? null) && trim($data['done_template']) !== '' ? trim($data['done_template']) : null;
-        if ($kind === 'write' && $confirm === null) {
+        if ($kind === 'write' && $confirm === null && ! $summed) {
             throw ValidationException::withMessages(['confirm_template' => __('Escribe el resumen que el cliente confirma antes del cambio.')]);
         }
         if ($confirm !== null) {

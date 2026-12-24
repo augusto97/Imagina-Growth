@@ -554,6 +554,8 @@
             "chat_intent_not_in": "Su chat no es de: {{value}}",
             "chat_topic_in": "Habló de: {{value}}",
             "chat_topic_not_in": "No habló de: {{value}}",
+            "chat_outcome_in": "Su último chat terminó así: {{value}}",
+            "chat_outcome_not_in": "Su último chat no terminó así: {{value}}",
             "chat_label_contains_any": "Su chat tiene la etiqueta: {{value}}",
             "chat_label_not_contains": "Su chat no tiene la etiqueta: {{value}}",
             "chat_ai_is_true": "Lo atendió la IA",
@@ -979,7 +981,8 @@
             "label": "Etiqueta del chat",
             "ai_attended": "Lo atendió la IA",
             "rating": "Calificación del chat",
-            "asked_no_purchase": "Preguntó para comprar y no compró"
+            "asked_no_purchase": "Preguntó para comprar y no compró",
+            "outcome": "Cómo terminó su último chat"
         },
         "chatChannel": {
             "any": "por cualquier canal",

@@ -53,7 +53,7 @@ export function ChangeRow({ change: c }: { change: ProposalChange }) {
 }
 
 /** El texto con lo que cambia resaltado. Es un apoyo para la vista: el lector de pantalla ya dice «Antes» y «Después». */
-function Marked({ parts, className }: { parts: DiffPart[]; className: string }): ReactNode {
+export function Marked({ parts, className }: { parts: DiffPart[]; className: string }): ReactNode {
     return parts.map((p, i) =>
         p.changed ? (
             <span key={i} className={cn('igr:rounded-sm igr:text-foreground', className)}>

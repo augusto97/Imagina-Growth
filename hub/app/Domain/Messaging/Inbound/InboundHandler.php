@@ -37,6 +37,7 @@ use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\CatalogOrder;
 use App\Domain\Messaging\Support\ChatBlock;
 use App\Domain\Messaging\Support\MessageEvents;
+use App\Domain\Messaging\Support\MessagePayload;
 use App\Domain\Messaging\Support\NumberedOptions;
 use App\Domain\Messaging\Support\OpenChat;
 use App\Domain\Messaging\Support\OptOutWords;
@@ -568,14 +569,9 @@ final class InboundHandler
         if ($target === null) {
             return;
         }
-        $payload = (array) $target->payload;
         $emoji = mb_substr(trim((string) $in->text), 0, 16);
-        if ($emoji === '') {
-            unset($payload['reaction']);
-        } else {
-            $payload['reaction'] = ['emoji' => $emoji, 'at' => $in->at->toIso8601String()];
-        }
-        $target->forceFill(['payload' => $payload])->save();
+        MessagePayload::edit($target, fn (array $payload): array => $emoji === '' ? array_diff_key($payload, ['reaction' => 1])
+            : [...$payload, 'reaction' => ['emoji' => $emoji, 'at' => $in->at->toIso8601String()]]);
         $conversation = $target->conversation_id !== null ? Conversation::query()->find($target->conversation_id) : null;
         if ($conversation !== null) {
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'reaction', $conversation->assignee_id));

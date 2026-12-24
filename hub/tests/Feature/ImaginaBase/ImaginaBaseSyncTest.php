@@ -446,6 +446,34 @@ it('lleva solo los pedidos pagados si así se pide', function () {
     expect($cells)->toMatchArray(['numero_de_pedido' => '1001'])->and((float) $cells['total'])->toBe(100000.0);
 });
 
+it('dice con palabras el pedido que la tienda borró, el que no cuenta en las ventas y un estado propio de la tienda (0.90.0)', function () {
+    [$site] = $this->connectedSite($this->ws);
+    $site->forceFill(['capabilities' => ['order_statuses' => ['processing' => 'Processing', 'en-taller' => 'En el taller']]])->save();
+    ($this->in)(function () use ($site) {
+        foreach ([['1', 'processing', null], ['2', 'trash', null], ['3', 'trash', 'completed'], ['4', 'en-taller', null], ['5', 'shipped', null]] as [$number, $status, $excluded]) {
+            $order = Order::query()->create(['workspace_id' => $this->ws->id, 'site_id' => $site->id, 'external_id' => $number, 'number' => $number,
+                'status' => $status, 'is_paid' => true, 'created_at' => now(), 'updated_at' => now(), 'projected_at' => now(), 'currency' => 'COP', 'subtotal' => '1000.00',
+                'total' => '1000.00', 'total_ws' => '1000.00', 'refunded' => '0.00']);
+            DB::table('orders')->where('id', $order->id)->update(['excluded_status' => $excluded]);
+        }
+    });
+    ibConnect($this);
+    ibSettle($this);
+    $this->actingAs($this->owner)->putJson("{$this->api}/syncs/orders", [
+        'list' => ['create' => ['name' => 'Pedidos']],
+        'fields' => [['growth' => 'growth_id', 'create' => true], ['growth' => 'number', 'create' => true], ['growth' => 'status', 'create' => true]],
+    ])->assertOk();
+    $orders = ($this->in)(fn () => BaseSync::query()->where('source', 'orders')->firstOrFail());
+    $labels = array_column($orders->meta((int) collect($orders->fields)->firstWhere('growth', 'status')['field_id'])['options'], 'label', 'value');
+    $seen = [];
+    foreach ($this->base->records[$orders->list_id] as $id => $record) {
+        $cells = $this->base->cells($orders->list_id, $id);
+        $seen[$cells['numero_de_pedido']] = $labels[$cells['estado']] ?? $cells['estado'];
+    }
+    ksort($seen);
+    expect($seen)->toBe([1 => 'Procesando', 2 => 'Borrado en la tienda', 3 => 'No cuenta en tus ventas', 4 => 'En el taller', 5 => 'Enviado']);
+});
+
 it('pausa, reanuda y quita una sincronización; desconectar quita el aviso en Base', function () {
     ibContact($this, 'Ana', 'ana@correo.co', null, ['city' => 'Manizales']);
     ibConnect($this);

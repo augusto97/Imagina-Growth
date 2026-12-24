@@ -11,15 +11,17 @@ namespace App\Domain\Sheets\Data;
  * columna de la persona); en una corrección, la vacía.
  *
  * Al corregir nunca se toca el formato de la celda. Al agregar tampoco: la columna ya tiene el suyo (`SheetColumn`). Con
- * `styled`, para una hoja que no hizo la app, cada celda nueva dice cómo se ve: sin eso, una fecha se vería como «46380,43».
+ * `styled`, para una hoja que no hizo la app, cada celda nueva dice cómo se ve: sin eso, una fecha se vería como «46380,43». Con
+ * `looks`, además, lo dice la columna y no el valor: también la celda que hoy queda vacía, para cuando se llene.
  */
 final class SheetChanges
 {
     /**
      * @param  list<SheetCell>  $cells
      * @param  list<list<string|int|float|bool|SheetDate|null>>  $rows
+     * @param  array<int, SheetColumn>  $looks  cómo se ve cada columna de las filas nuevas, por su número (con `styled`)
      */
-    public function __construct(public readonly array $cells = [], public readonly array $rows = [], public readonly bool $styled = false) {}
+    public function __construct(public readonly array $cells = [], public readonly array $rows = [], public readonly bool $styled = false, public readonly array $looks = []) {}
 
     public function isEmpty(): bool
     {

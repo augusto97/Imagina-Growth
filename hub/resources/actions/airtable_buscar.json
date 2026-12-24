@@ -1,0 +1,53 @@
+{
+    "app": "Airtable",
+    "name": "Buscar en Airtable",
+    "does": "Contesta con lo que dice tu tabla: un precio, si queda o cómo va un pedido.",
+    "group": "tables",
+    "icon": "table",
+    "position": 20,
+    "search": ["base", "registro", "tabla", "consultar", "inventario", "lista de precios"],
+    "kind": "read",
+    "checked": "2026-12-24",
+    "docs": ["https://airtable.com/developers/web/guides/personal-access-tokens", "https://airtable.com/developers/web/api/list-records", "https://support.airtable.com/docs/formula-field-reference",
+        "https://airtable.com/developers/web/api/rate-limits", "https://airtable.com/developers/web/api/errors", "https://support.airtable.com/docs/finding-airtable-ids"],
+    "steps": [
+        {"text": "Abre la página de claves de Airtable, toca **Create new token** y ponle un nombre.", "url": "https://airtable.com/create/tokens"},
+        {"text": "En los permisos agrega **data.records:read**: con ese, el agente lee y no cambia nada."},
+        {"text": "Toca **add a base** y elige la base que tiene tu tabla."},
+        {"text": "Crea la clave y cópiala: Airtable la muestra una sola vez."},
+        {"text": "Abre tu tabla en Airtable y copia la dirección completa que sale en el navegador."}
+    ],
+    "inputs": [
+        {"key": "token", "type": "secret", "max": 500, "label": "La clave de Airtable", "help": "La guardamos cifrada y no la volvemos a mostrar."},
+        {"key": "direccion", "type": "address", "label": "La dirección de tu tabla", "placeholder": "https://airtable.com/app…/tbl…", "sample": "https://airtable.com/appEjemplo/tblEjemplo/viwEjemplo",
+            "parts": "^https://airtable\\.com/(?<base>app[A-Za-z0-9]+)/(?<tabla>tbl[A-Za-z0-9]+)",
+            "wrong": "Esa no es la dirección de una tabla. Abre la tabla en Airtable y copia la del navegador completa: lleva una parte que empieza por app y otra que empieza por tbl."}
+    ],
+    "when": "Cuando el cliente pregunte por un precio, si hay disponible o por el estado de algo que está en la tabla.",
+    "fields": [
+        {"key": "busca", "label": "Qué busca", "type": "string", "required": true, "inside": "quotes",
+            "description": "La palabra que mejor lo nombra, en singular y sin artículos: «cemento», no «los cementos». Una referencia o un número van completos.", "example": "cemento"}
+    ],
+    "columns": {
+        "mode": "say",
+        "from": {"method": "GET", "url": "https://api.airtable.com/v0/[[base]]/[[tabla]]?maxRecords=20", "records": "records", "each": "fields",
+            "empty": "No vimos ningún registro en esa tabla. Si tiene datos, revisa que la clave tenga esa base en «add a base» y el permiso data.records:read."}
+    },
+    "request": {
+        "method": "GET",
+        "url": "https://api.airtable.com/v0/[[base]]/[[tabla]]",
+        "query": {"maxRecords": "3", "filterByFormula": "SEARCH(LOWER(\"{{busca}}\"), LOWER({[[busca_en]]}))"}
+    },
+    "auth": {"type": "bearer", "value": "[[token]]"},
+    "response": {"list": "records", "each": "fields", "max": 3},
+    "test": "Lee tu tabla y no cambia nada en ella.",
+    "success": "Airtable contestó. Esto es lo que el agente puede decir:",
+    "example": {"records": [{"id": "rec1", "fields": {"Producto": "Cemento gris 50 kg", "Precio": 32000}}]},
+    "errors": [
+        {"key": "bad_key", "status": 401, "fault": "auth", "sure": true, "fix": "key", "text": "Airtable no reconoce la clave. Crea otra en «Create new token», cópiala completa y pégala aquí."},
+        {"key": "no_access", "status": 403, "fault": "auth", "sure": true, "fix": "key", "text": "La clave no puede ver esa tabla. En Airtable, agrégale la base en «add a base» y el permiso data.records:read. Si la tabla es otra, pega aquí su dirección."},
+        {"key": "table_gone", "status": 404, "fault": "gone", "sure": true, "fix": "address", "text": "Airtable no encuentra esa tabla: puede que la hayan borrado. Abre la que usas ahora y pega aquí su dirección."},
+        {"key": "field_changed", "status": 422, "fault": "changed", "sure": true, "fix": "columns", "text": "Una columna cambió de nombre en Airtable. Vuelve a elegir por cuál busca y cuáles puede decir."},
+        {"key": "busy", "status": 429, "fault": "busy", "fix": "retry", "text": "Airtable recibe cinco consultas por segundo en cada base y llegaron más. Vuelve a intentarlo en medio minuto."}
+    ]
+}

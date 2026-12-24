@@ -13,7 +13,8 @@ use Symfony\Component\Uid\Ulid;
  * últimas 24 h, por proveedor, la mediana y el percentil 90 de tres tramos, en segundos:
  *
  * - `arrival`: desde que el proveedor recibió el mensaje del cliente hasta que llegó al hub (lo pone el proveedor);
- * - `queue`: desde que alguien envió en la bandeja hasta que el hub se lo entregó al proveedor (las colas del servidor);
+ * - `queue`: desde que alguien envió en la bandeja hasta que el hub se lo entregó al proveedor (las colas del servidor). Los segundos en
+ *   que se podía deshacer (0.88.0) no cuentan: `quota_at` dice cuándo salió hacia la fila;
  * - `delivery`: desde que el proveedor lo recibió hasta que llegó al celular del cliente (el proveedor; en Imagina Whats
  *   incluye su ritmo humanizado y sus horas silenciosas).
  *
@@ -31,14 +32,14 @@ final class ChatSpeed
         $from = self::ulidFloor($now->subDay());
         $rows = DB::table('messages')->where('id', '>=', $from)->where('source_type', 'inbox')->whereNotNull('provider')
             ->orderByDesc('id')->limit(self::LIMIT)
-            ->get(['provider', 'direction', 'created_at', 'queued_at', 'sent_at', 'delivered_at']);
+            ->get(['provider', 'direction', 'created_at', 'queued_at', 'quota_at', 'sent_at', 'delivered_at']);
         $spans = [];
         foreach ($rows as $row) {
             $provider = (string) $row->provider;
             if ($row->direction === 'in') {
                 self::add($spans, $provider, 'arrival', $row->queued_at, $row->created_at);
             } else {
-                self::add($spans, $provider, 'queue', $row->created_at, $row->sent_at);
+                self::add($spans, $provider, 'queue', $row->quota_at ?? $row->created_at, $row->sent_at);
                 self::add($spans, $provider, 'delivery', $row->sent_at, $row->delivered_at);
             }
         }

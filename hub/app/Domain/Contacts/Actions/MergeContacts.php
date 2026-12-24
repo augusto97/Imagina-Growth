@@ -13,6 +13,7 @@ use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Messaging\Models\ContactPreference;
 use App\Domain\Segments\Support\SegmentSignals;
+use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -129,6 +130,7 @@ final class MergeContacts
             $loser->forceFill(['email_bidx' => null, 'phone_bidx' => null]);
             $winner->save();
             $loser->forceFill(['merged_into_id' => $winner->id])->save();
+            ExportQueue::merged($winner->workspace_id, $winner->id, $loser->id);   // sus filas en las hojas de Google (0.90.0)
 
             $merge = ContactMerge::query()->create([
                 'workspace_id' => $winner->workspace_id,

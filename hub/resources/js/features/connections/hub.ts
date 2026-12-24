@@ -2,6 +2,7 @@ import type { Site } from '@/api/types';
 import { type ChannelAccount, type ChannelKind, isConnected, UNOFFICIAL_PROVIDERS } from '@/features/channels/api';
 import type { Destination, Platform } from '@/features/measurement/api';
 import { onlySpend } from '@/features/measurement/logic';
+import type { SheetsOverview } from '@/features/sheets/api';
 import type { Connection, ProviderInfo } from './api';
 
 /*
@@ -10,9 +11,9 @@ import type { Connection, ProviderInfo } from './api';
  * el estado de cada tarjeta. Los textos viven en `connections.hub.status.<clave>`.
  */
 
-export type CardKey = 'web' | 'capture' | 'shipping' | 'payments' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'sms' | 'meta' | 'google' | 'tiktok' | 'linkedin' | 'calendar';
+export type CardKey = 'web' | 'capture' | 'shipping' | 'payments' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'sms' | 'meta' | 'google' | 'tiktok' | 'linkedin' | 'calendar' | 'sheets';
 
-export type GroupKey = 'web' | 'conversations' | 'payments' | 'email' | 'ads' | 'agenda';
+export type GroupKey = 'web' | 'conversations' | 'payments' | 'email' | 'ads' | 'agenda' | 'sheets';
 
 /** `on`: funcionando; `attention`: conectada pero algo falta o falla; `off`: sin conectar. */
 export type CardTone = 'on' | 'attention' | 'off';
@@ -36,6 +37,8 @@ export const GROUPS: { key: GroupKey; cards: CardKey[] }[] = [
     // LinkedIn (0.66.0): leads de sus formularios y conversiones; deja lista la página para los comentarios.
     { key: 'ads', cards: ['meta', 'google', 'tiktok', 'linkedin'] },
     { key: 'agenda', cards: ['calendar'] },
+    // Google Sheets (0.90.0): una copia de los clientes, las ventas y las citas, al día sola. Solo quien administra el negocio.
+    { key: 'sheets', cards: ['sheets'] },
 ];
 
 export const CARD_KEYS: CardKey[] = GROUPS.flatMap((g) => g.cards);
@@ -56,6 +59,8 @@ export function cardFromParam(value: string | null | undefined): CardKey | null 
         pagos: 'payments',
         mercadopago: 'payments',
         wompi: 'payments',
+        hojas: 'sheets',
+        google_sheets: 'sheets',
     };
     if (!value) return null;
     if ((CARD_KEYS as string[]).includes(value)) return value as CardKey;
@@ -224,6 +229,16 @@ export function linkedinProducts(connection: Pick<Connection, 'uses' | 'linkedin
 export function calendarStatus(count: number | undefined, problems = 0): CardStatus {
     if (problems > 0) return { tone: 'attention', label: 'calendarReconnect', params: { count: problems } };
     return count && count > 0 ? { tone: 'on', label: 'calendarOn', params: { count } } : { tone: 'off', label: 'notConnected' };
+}
+
+/** Google Sheets (0.90.0): cuántas hojas se están llenando y si alguna necesita a alguien. */
+export function sheetsStatus(overview: SheetsOverview | undefined): CardStatus | undefined {
+    if (overview === undefined) return undefined;
+    const { status, uses, account: detail } = overview;
+    if (status === 'none') return { tone: 'off', label: 'notConnected' };
+    if (status === 'expired') return { tone: 'attention', label: 'reconnect', detail };
+    if (uses.broken > 0) return { tone: 'attention', label: 'sheetsBroken', params: { count: uses.broken }, detail };
+    return uses.exports > 0 ? { tone: 'on', label: 'sheetsOn', params: { count: uses.exports }, detail } : { tone: 'on', label: 'connected', params: { count: 1 }, detail };
 }
 
 /** El destino de Medición de cada plataforma (uno por plataforma; si hay varios, el activo). */

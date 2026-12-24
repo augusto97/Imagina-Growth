@@ -20,6 +20,7 @@ import { NewChargeDialog } from '@/features/payments/NewChargeDialog';
 import { conceptOf, linkTone, paidInAll } from '@/features/payments/payments';
 import { share, useShareText } from '@/features/payments/ShareLink';
 import { UndoRecordedDialog } from '@/features/payments/UndoRecordedDialog';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { useDebounced } from '@/hooks/useDebounced';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useNow } from '@/hooks/useNow';
@@ -65,6 +66,8 @@ export function ChargesPage() {
     const q = useDebounced(text.trim(), 350);
     const filters: ChargeFilters = { state: parseState(params.get('estado')), days: parsePeriod(params.get('dias')), q };
     const list = useCharges(workspace.id, filters, allowed);
+    // 0.90.0: solo quien administra el negocio.
+    const sheet = useSaveToSheet({ subject: 'charges' }, 'md');
 
     const set = (next: Partial<ChargeFilters>) => {
         const merged = { ...filters, ...next };
@@ -130,16 +133,19 @@ export function ChargesPage() {
                                     {download}
                                 </Button>
                             ) : null}
+                            {phone ? null : sheet.button}
                             {start('outline')}
-                            {canExport && rows.length > 0 && phone ? (
+                            {phone && ((canExport && rows.length > 0) || sheet.item) ? (
                                 <MoreMenu label={t('chargeList.actions')}>
-                                    <DropdownMenuItem asChild>{download}</DropdownMenuItem>
+                                    {canExport && rows.length > 0 ? <DropdownMenuItem asChild>{download}</DropdownMenuItem> : null}
+                                    {sheet.item}
                                 </MoreMenu>
                             ) : null}
                         </>
                     ) : null
                 }
             />
+            {sheet.dialog}
             <StaleLine query={list} />
             {blockedByError(list) ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
             {!blockedByError(list) && !never ? (

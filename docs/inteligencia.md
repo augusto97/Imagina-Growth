@@ -467,9 +467,9 @@ El agente recuerda a cada persona y aprende de cómo responde el equipo, sin ree
 
 Además de aprender de lo que hace el equipo (§6.9), el agente toma la iniciativa: una vez al día revisa sus conversaciones y le pregunta al dueño lo que no sabe o le genera dudas, como un empleado nuevo. Lo que el dueño responde queda en lo que sabe el agente; **nada se aprende sin esa respuesta**. Se prende o apaga en el estudio (`ai_agent_settings.learning.ask`, prendido de fábrica) y se ve en M11 «Te pregunta».
 
-- **Qué revisa** (`AgentQuestionSignals`, solo turnos reales): las preguntas que buscó y no encontró (`knowledge_gaps` abiertas, con cuántas veces las hicieron), los chats que pasó porque no sabía (`needs_person`, `unverified_numbers`, `empty_reply`, con lo que respondió el equipo después, desde la bandeja o el celular), las respuestas marcadas como error en la revisión y algunas respuestas recientes para revisarse a sí mismo. Todo pasa por `PiiScrubber` y se recorta a 400 caracteres. Lo que ya originó una pregunta (pendiente, respondida o descartada; `refs`) no vuelve a entrar.
+- **Qué revisa** (`AgentQuestionSignals`, solo turnos reales): las preguntas que buscó y no encontró (`knowledge_gaps` abiertas, con cuántas veces las hicieron), los chats que pasó porque no sabía (`needs_person`, `unverified_numbers`, `empty_reply`, con lo que respondió el equipo después, desde la bandeja o el celular), las respuestas marcadas como error en la revisión y algunas respuestas recientes para revisarse a sí mismo. Todo pasa por `PiiScrubber` y se recorta a 400 caracteres. Lo que ya originó una pregunta (pendiente, respondida o descartada; `refs`) no vuelve a entrar, y tampoco lo que ya es un freno (0.89.0, §6.26).
 - **Cómo pregunta** (`GenerateAgentQuestions`, función económica `agent_questions`): la IA recibe la ficha, las preguntas frecuentes, las reglas activas y lo que ya preguntó (para no repetirlo), y devuelve hasta 3 preguntas, de la más útil a la menos útil, agrupando lo que es lo mismo dicho de otra forma. Cada una trae por qué la hace («Me lo preguntaron 4 veces esta semana»), el tipo (`unknown`, `confirm`, `behavior`, `profile`), dónde quedaría la respuesta (`faq`, `lesson` o `profile:<parte>`), la pregunta del cliente para la pregunta frecuente y, solo si alguien del equipo ya respondió algo parecido, una **respuesta sugerida**. Validación: sin correos ni teléfonos; las cifras de la pregunta deben estar en lo que vio y las de la respuesta sugerida, en lo que escribió el equipo (si no, la pregunta no va o va sin sugerencia); se descartan las repetidas (`question_hash` y parecido de palabras con las pendientes). **Sin IA** (apagada, sin saldo o con falla) pregunta igual con reglas: las preguntas sin responder que más se repiten («Un cliente preguntó «…». ¿Qué le respondo?») y una parte importante de la ficha vacía (de qué se trata el negocio, qué ofrece, horario, medios de pago y contacto; envíos y cambios solo si vende en línea).
-- **Cuándo:** `igr:agent:questions` corre cada hora y encola `AskOwner` (cola `ai`, uno por espacio de trabajo) una vez al día (`igr-ai.learning.questions_every_hours`), entre las 9:00 y las 18:00 de la zona horaria del negocio. Como mucho 8 preguntas esperando (`GenerateAgentQuestions::MAX_PENDING`): si el dueño no responde, no insiste con más. Las que dejó la configuración o un oficio (`origin = 'setup'`) no cuentan (0.89.0): un oficio aplicado con el agente ya atendiendo deja hasta diez respuestas por aprobar, y con ellas dejaría de preguntar lo que sí le escriben los clientes. «Revisar ahora» (`POST agent/questions/review`, una vez cada 10 minutos) revisa sin esperar. Comparte el tope diario de llamadas del aprendizaje (`igr-ai.learning.daily_calls`).
+- **Cuándo:** `igr:agent:questions` corre cada hora y encola `AskOwner` (cola `ai`, uno por espacio de trabajo) una vez al día (`igr-ai.learning.questions_every_hours`), entre las 9:00 y las 18:00 de la zona horaria del negocio. Como mucho 8 preguntas esperando (`GenerateAgentQuestions::MAX_PENDING`): si el dueño no responde, no insiste con más. Las que dejó la configuración o un oficio (`origin = 'setup'`) no cuentan (0.89.0): un oficio aplicado con el agente ya atendiendo deja hasta diez respuestas por aprobar, y con ellas dejaría de preguntar lo que sí le escriben los clientes. Lo que más lo frena (§6.26) sí cuenta, para que no pregunte más mientras esperan, pero se agrega aunque ya haya 8: es lo que más chats le cuesta al negocio. «Revisar ahora» (`POST agent/questions/review`, una vez cada 10 minutos) revisa sin esperar. Comparte el tope diario de llamadas del aprendizaje (`igr-ai.learning.daily_calls`).
 - **Aviso:** con preguntas nuevas, `agent.questions` a dueños y administradores por los canales de Conversaciones de «Mis avisos» (avisos.md).
 - **Responder** (`AnswerAgentQuestion`; responder es aprobar, se usa desde el siguiente mensaje):
   - `faq`: una pregunta frecuente en la biblioteca (la pregunta del cliente, que el dueño puede cambiar, y su respuesta; cuenta para el tope de fuentes del plan).
@@ -549,6 +549,12 @@ Hasta la 0.15.0 el agente solo leía texto y esos mensajes quedaban sin respuest
   `done`, `failed`; motivos `download`, `too_long`, `too_large`, `limit`, `unavailable`, `provider`, `empty`,
   `unsupported`, `off`; `too_long`, `too_large` y `unsupported` son definitivos). Un fallo pasajero se reintenta a los
   15 y 45 s; desde el chat, «Transcribir» o «Volver a mirar» (`POST inbox/attachments/{id}/understand`).
+- **Si alguien borra ese archivo (0.88.0, `docs/diseno/equipo-en-orden.md` §8.2):** se va lo leído y también lo que la IA copió de ahí a otra
+  parte (`Erase\FileTraces`): memoria del cliente, campos y ficha que llenó sola, turnos (`tool_calls`, `basis`, `validation`), preguntas al equipo,
+  acciones, lecciones, «Entrenar», casos de prueba, resumen, notas y avisos automáticos. `FileWords` saca del archivo las palabras y los números
+  que lo identifican, quita los que el cliente escribió aparte o el negocio ya había dicho, y tacha el resto con `•••`. No usa IA. Una respuesta
+  por aprobar que lo cite se descarta. En su lugar, la IA lee «[Envió una foto y el equipo lo borró del chat por privacidad: documento de identidad]»: así no se la vuelve a pedir. **Una tabla nueva
+  donde la IA guarde lo que dijo el cliente se agrega a `FileTraces`.**
 - **Lo leen todos como texto:** `SharedContent::describe()` convierte la nota de voz en «[Nota de voz] …» y la foto en
   «[Envió una foto de un producto: …]» (un comprobante, marcado «sin verificar») para el agente, el clasificador de intención y la memoria del contacto.
 - **El agente espera:** mientras algo del último mensaje está `pending`, el turno espera hasta `igr-ai.media.wait_seconds`
@@ -643,11 +649,14 @@ Para confiar en el agente hay que poder medirlo antes y después de cada cambio.
 - **Corridas** (`ai_agent_test_runs` `atr_` y `ai_agent_test_results` `atx_`): `StartAgentTestRun` arma la corrida contra el borrador (`draft`), lo publicado (`published`) o los dos (`compare`) y encola un `RunAgentTestCaseJob` por caso en la cola `ai`. `RunAgentTestCase` simula la conversación con `SalesAgent::sandbox` (cada mensaje del cliente, la respuesta del agente y el siguiente; se detiene si pasa el chat a una persona), revisa **sin IA** lo exacto (traspaso, procedimiento abierto, herramientas usadas y que `ReplyGuard` no marcara cifras sin respaldo) y le pide al **juez** (`JudgeAgentTest`, función `agent_test_judge`, grupo principal con esfuerzo bajo, salida estructurada) cada frase con un motivo corto; el motivo solo puede citar cifras de la conversación o de las frases (`NumberValidator`; si no, queda sin motivo). Cada caso termina `pass`, `fail` o `error` (la IA no respondió: no cuenta como falla del agente). Topes: `tests.max_cases` (25) casos por corrida y `tests.daily_runs` (20) corridas al día; el gasto va a `ai_usage` y respeta el tope mensual. Una corrida sin avance en `AgentTests::STALE_MINUTES` (30) se da por perdida. Con más casos que el tope, cada corrida toma primero los nunca probados y los que llevan más tiempo sin probarse (0.78.0): todos se prueban por turnos, y la pantalla dice cuántos corren y, antes de publicar, que no son todos.
 - **Probar antes de publicar:** en `compare` las cifras de la corrida son las del borrador y una **regresión** es un caso que pasa con lo publicado y falla con el borrador (`AgentTests::refresh`). Con casos activos y «Probar siempre antes de publicar» (`ai_agent_settings.quality.test_before_publish`, apagado de fábrica), «Publicar» corre primero la comparación (`purpose = before_publish`) y muestra el resultado con «Seguir editando» y «Publicar de todos modos» si algo dejó de funcionar; sin la opción, «Probar (n casos)» queda junto a «Publicar».
 - **Nota de cada chat** (#37, `ScoreConversation`, función `conversation_quality`, económica, salida estructurada): `igr:agent:score` cada 15 minutos busca, en los espacios con «Calificar mis chats con IA» (`quality.score_chats`, prendido de fábrica), los chats de clientes que se cerraron o llevan `igr-ai.quality.quiet_hours` (3) en calma con mensajes nuevos desde su última nota, con al menos un mensaje del cliente y una respuesta, de los últimos `lookback_days` (7), hasta `batch` (50) por espacio de trabajo y vuelta, y encola `ScoreConversationJob` (cola `ai`). La IA lee ese tramo (hasta 40 mensajes y 6.000 caracteres) **sin correos, teléfonos ni el nombre del cliente** y devuelve la nota de 1 a 5 con su motivo en una línea, si se resolvió (la IA sola, con el equipo o sin resolver), el sentimiento del cliente, el tema y el mensaje donde se torció. **El resultado de negocio** (venta, cita o lead y su valor) sale de los datos del chat, nunca de la IA, y `ai_involved` dice si la IA respondió en ese tramo. La nota nueva de un chat deja la anterior con `latest = false` (la bandeja muestra la última). Nunca califica a familia, amigos, equipo ni proveedores (`ContactRelationship`). Tope mensual: `agent_scores` del plan o `quality.monthly_scores` (2.000); al llegar se pausa hasta el mes siguiente. Una nota de `ConversationScore::LOW` (2) o menos es **nota baja**.
+  - **De quién es (0.88.0, `Inbox\Quality\ScorePeople`):** de la persona del equipo que más escribió en ese tramo; si empatan, de la que escribió de último. De nadie si solo contestaron la IA, otro asistente o un mensaje automático, ni si salió mal (3 o menos) por un mensaje que no escribió una persona. Sale de los eventos del chat, **sin IA**; las notas de antes se completan igual, de noche (`igr:quality:people`) o al abrir «Calidad».
+  - **La frase que la explica (0.88.0):** la IA señala un mensaje por su número (`frase`), nunca lo escribe, y solo vale si es uno de los que leyó completos y no lo mandó otro asistente. Se guarda cuál es (`evidence_message_id`), no lo que dice: se lee al mostrarla, sin datos personales. A las notas de antes les queda el mensaje donde se torció, si la IA lo había marcado.
+  - **«Esta nota no cuenta» (0.88.0):** `ConversationScore::counted()` la saca de todo promedio y conteo de notas. No borra el chat de las ventas ni de cuántos hablaron de cada tema, no devuelve cupo del mes ni pide otra nota.
 - **Temas** (`ai_conversation_topics`, `act_`; `ConversationTopics`): la IA nombra el tema al calificar y ve los que ya existen (hasta `quality.max_topics`, 60) para reutilizarlos; el mismo tema escrito parecido («Costos de envío» y «costo del envío») se reconoce por `ConversationTopic::slugOf` o por parecido (`ConversationTopics::SIMILAR`), y con el tope lleno el nuevo cae en el más parecido. El dueño puede **unir** dos temas (`merged_into_id`): los chats del tema unido pasan al otro.
-- **Desempeño** (`Queries\ConversationQuality`, `GET agent/quality?days=7|30|90`): la nota promedio frente al periodo anterior, cuánto resolvió la IA sola y cuánto el equipo, los sin resolver y los de sentimiento negativo, las notas bajas, lo vendido desde chats calificados, la distribución, la nota día a día, los peores chats (solo los que la persona puede abrir) y los temas de la semana frente a la anterior con sus chats, su nota, lo que resolvió la IA y sus ventas; todo en consultas agrupadas, nunca una por fila. **Cada cifra lleva a sus chats:** «Nota baja» abre la bandeja con `?nota=baja` y cada tema con `?tema=act_…` (los filtros `quality=low` y `topic` de `InboxQuery`).
+- **Desempeño** (`Queries\ConversationQuality`, `GET agent/quality?days=7|30|90`): la nota promedio frente al periodo anterior, cuánto resolvió la IA sola y cuánto el equipo, los sin resolver y los de sentimiento negativo, las notas bajas, lo vendido desde chats calificados, la distribución, la nota día a día, los peores chats (solo los que la persona puede abrir y cuya nota puede ver, `ScoreSight`, 0.88.0) y los temas de la semana frente a la anterior con sus chats, su nota, lo que resolvió la IA y sus ventas; todo en consultas agrupadas, nunca una por fila. **Cada cifra lleva a sus chats:** «Nota baja» abre la bandeja con `?nota=baja` y cada tema con `?tema=act_…` (los filtros `quality=low` y `topic` de `InboxQuery`).
 - **«Qué cambió esta semana»** (`QualityTrends`, función `conversation_trends`, económica): dos o tres frases con lo que más cambió (temas que subieron o aparecieron, la nota, lo que resolvió la IA) y qué revisar, **solo con cifras de los hechos** (`NarrativeWriter`: se corrige una vez y, si no, la plantilla sin IA con los mismos hechos). Una vez al día por negocio (en caché), en «Desempeño» y en el correo del lunes (`SendWeeklyReport`, con la nota, lo que resolvió la IA y los temas principales).
 - **«Experiencia» en «Por revisar»** (#38, `GET agent/quality/review`, `POST agent/quality/scores/{id}/review`): los chats con nota baja que esperan, con el motivo y el mensaje donde se torció, y cuatro salidas: **«Enseñar una regla»** (`SaveAgentLesson`), **«Convertir en procedimiento»** (`DraftAgentProcedure`), **«Guardar como caso de prueba»** y **«Descartar»** (`review_status`: `taught`, `procedure`, `test_case` o `dismissed`).
-- **En la bandeja:** la lista marca los chats con nota baja y filtra por nota («Nota baja (1–2)») y por tema; el chat muestra su nota, su tema y el motivo, con «Guardar como caso de prueba».
+- **En la bandeja:** la lista marca los chats con nota baja y filtra por nota («Nota baja (1–2)») y por tema; el chat muestra su nota, su tema y el motivo, con «Guardar como caso de prueba». Desde la 0.88.0 va al lado del nombre y al tocarla se abre su detalle, y la nota de un chat que atendió una persona la ven quien administra y, si el dueño lo prende, ella misma (`Inbox\Quality\ScoreSight`, modulos.md M11 «Calidad por persona»); la de los que atendió solo la IA, quien puede abrir el chat.
 - **API** (lectura con `useInbox`, cambios con `manageInbox`): `GET agent/config/versions`, `GET agent/config/versions/{agv}`, `POST …/{agv}/restore` y `POST …/{agv}/undo`; `GET agent/tests` (casos, sugeridos, la última corrida, ajustes, topes), `POST agent/tests`, `PUT|DELETE agent/tests/{atc}`, `POST agent/tests/{atc}/accept|dismiss`, `POST agent/tests/draft-from-chat`, `POST agent/tests/suggest`, `POST agent/tests/run` (`{target, cases?, purpose?}`), `GET agent/tests/runs` y `GET agent/tests/runs/{atr}`; `PUT agent/quality/settings` (`score_chats`, `test_before_publish`); `GET agent/quality`, `GET agent/quality/trends`, `GET agent/quality/review`, `POST agent/quality/scores/{acs}/review` y `POST agent/quality/topics/{act}/merge`. La bandeja acepta `quality=low` y `topic=act_…` y devuelve `quality_score` en la lista y `quality` en el chat.
 - **Privacidad:** los mensajes y las frases de los casos, la conversación simulada, los veredictos y el motivo de la nota van cifrados. `DeleteContactData` borra las notas del contacto y los casos que salieron de sus chats con sus resultados. Retención (`igr:retention:purge`): el motivo de la nota a los 180 días (la nota, el tema y el resultado quedan para las cifras hasta 730, como los mensajes) y los resultados y las corridas terminadas a los 180.
 - **Costo:** la nota usa el modelo económico con esfuerzo bajo, una vez por tramo de chat y con tope mensual; el juez y las sugerencias usan el modelo principal solo cuando el dueño corre o pide casos; «Qué cambió esta semana», una vez al día.
@@ -655,7 +664,7 @@ Para confiar en el agente hay que poder medirlo antes y después de cada cambio.
 ### 6.16 Bandeja y perfil premium (0.19.0)
 
 Lo que hace que atender se sienta rápido y sin miedo (competencia-experiencia.md §3 #17 a #30). Hay tres funciones nuevas
-de IA, las tres económicas (grupo `fast`, esfuerzo bajo) y solo cuando alguien las pide o abre el chat: `inbox_rewrite`,
+de IA (y desde la 0.88.0 `close_outcome`, abajo), las tres económicas (grupo `fast`, esfuerzo bajo) y solo cuando alguien las pide o abre el chat: `inbox_rewrite`,
 `inbox_recap` y `contact_fields`. Ninguna guarda ni registra el texto de la conversación. Todo lo demás (atajos, ⌘K,
 gestos, plegado, precarga y medición) es de la SPA y no usa IA.
 
@@ -669,6 +678,12 @@ gestos, plegado, precarga y medición) es de la SPA y no usa IA.
   qué quedó (`status`), solo si vale la pena (`igr-ai.inbox_recap`: 30 mensajes o más, o un chat que se retoma después
   de 6 horas en calma con 10 o más). Hechos = los últimos 60 mensajes sin correos ni teléfonos; toda cifra del resumen
   está en la conversación (`NarrativeWriter`). En caché por el último mensaje. Sin IA no hay resumen.
+- **«¿Cómo terminó?» (0.88.0, `Inbox\Outcomes\OutcomeReader`, función `close_outcome`, `GET …/outcome` y `POST …/outcome/ai`,
+  `docs/diseno/equipo-en-orden.md` §4):** al cerrar un chat la app marca un resultado. Primero los datos (`OutcomeFacts`:
+  pagó, se le cotizó o no ha respondido); solo si no dicen nada, la IA lee lo de esta vez (los últimos 60 mensajes, sin
+  correos ni teléfonos) y elige **uno de la lista del negocio** o ninguno: la salida es un `enum` con esa lista, y un
+  nombre que no esté no vale. Abrir el menú nunca la llama; la pregunta va aparte y nadie la espera. Una vez por último
+  mensaje y por lista (7 días; si falló, no se repite en 10 minutos). No pregunta si el cliente no ha escrito en ese ciclo.
 - **Datos propuestos** (`ContactFieldSuggestions`, función `contact_fields`, `GET|POST …/contact-suggestions`,
   `POST …/contact-suggestions/dismiss {field, value}`): nombre, correo, ciudad, cumpleaños y empresa (atributo
   `empresa`), **solo los que faltan** en el perfil. El correo sale con una expresión regular; los demás, con la IA y solo
@@ -723,6 +738,13 @@ antes de que salga. Diseño completo en `docs/diseno/acciones-revisor.md`; en el
   una prueba que pasó con la llamada de ahora** (`version_hash` = `tested_hash`; cambiar la llamada o el secreto la
   devuelve a borrador). Topes: `Entitlements::limit('agent_actions')` o `igr-ai.actions.max_per_workspace` (20), 20
   pruebas por hora.
+- **La hoja y las apps de la lista (0.90.0, `docs/diseno/conexiones-abiertas.md` §2.3, §2.4 y §3):** «Nueva acción» abre una lista. **Buscar en una
+  hoja** (`SheetLookupRunner`): la IA dice qué busca y el código lo encuentra (`SheetSearch`); recibe hasta 5 filas con las columnas marcadas y, si no
+  está, los nombres parecidos sin su precio. Una columna sin marcar no le llega nunca, ni a la prueba, ni al historial, ni a un error. Una celda con órdenes
+  para la IA se quita (`UntrustedText`, §6.24). Si Google no contesta, usa la copia de hace menos de una hora y lo dice. 60 búsquedas por chat y hora,
+  aparte del tope de las demás. **Anotar en una hoja** (`SheetAppendRunner`): una fila por pedido, con su código; lo mismo de la misma persona en 24
+  horas no se repite, y solo se dice «quedó anotado» cuando ya está escrito. **Las apps** (`resources/actions/*.json`, `ActionGallery`) son acciones
+  `http` con la llamada ya armada y qué revisar según lo que contesta cada una. Variables nuevas del chat: `conversacion.enlace` y `fecha.hoy`.
 - **La llamada** (`ActionCaller`, **la** única): `SafeHttp` (DNS revisado en ese momento, solo IP públicas, sin
   redirecciones), 8 s, respuesta de hasta 256 KB, `Accept: application/json`, `User-Agent: ImaginaGrowth-Agent`,
   `X-IGR-Action` y, en las que cambian algo, `Idempotency-Key` = el id de la ejecución. Éxito = 2xx; el error queda con
@@ -734,6 +756,13 @@ antes de que salga. Diseño completo en `docs/diseno/acciones-revisor.md`; en el
   administradores les llega qué revisar según el error. Después se vuelve a ofrecer; si funciona, se quita solo y avisa que
   volvió. Un 400, 404, 409 o 422 no cuenta: suele ser del dato que dio el cliente, y así se lo dice al agente. «Probar ahora»
   contra la dirección de verdad la recupera al momento.
+- **Otra app con su enlace (0.90.0, módulo `AgentApps`, `docs/diseno/conexiones-abiertas.md` §4):** lo que sabe hacer una app conectada con un
+  enlace MCP es una acción más (`type = mcp`), y solo la que una persona prendió; con ninguna prendida, el agente recibe lo mismo de siempre. A la IA le
+  llega «Cuándo la usa», que escribió la persona, nunca la descripción de la app; de los datos, su nombre y lo que dice la app de ellos, limpio y en
+  140 letras. Su esquema se traduce al nuestro (`ToolSchemaReader`, `ToolFields`) y va sin modo estricto: si el proveedor de IA no lo acepta, el agente
+  contesta sin lo de las apps y la pantalla lo dice (`LooseTools`). Un dato de la ficha lo pone el hub y manda sobre lo que escriba la IA. Lo que
+  contesta la app entra por `UntrustedText` (§6.24), en 8 KB, sin imágenes ni archivos, y es un hecho del turno para `ReplyGuard`. Un solo intento, con 15
+  segundos para todo; la que cambia algo y no se supo si quedó hecha no se repite ni se da por hecha.
 - **En el chat** (`ActionTools`, habilidad `actions`): una herramienta por acción activa (en «Pruébalo», también las de
   borrador) con un esquema estricto. Un dato «lo dice el cliente» que no aparece en lo que escribió se rechaza sin llamar
   (ejecución `rejected`) y el agente se lo pide. Topes: 10 por chat y hora y `igr-ai.actions.daily_limit` (2.000) por
@@ -878,7 +907,9 @@ personas queda para cuando existan los equipos.
 - **Cerrar:** solo si la respuesta salió, no pasó el chat al equipo, no espera que el cliente toque una opción, la IA lo
   atiende sola (`ai_mode = auto`, sin `ai_hold`) y no estaba cerrado; si no, queda el motivo (`not_replied`,
   `waiting_choice`, `not_ai`, `already_closed`). El evento `status` lleva `reason` (sin correos ni teléfonos). Si el
-  cliente vuelve a escribir, el chat se abre solo, como siempre.
+  cliente vuelve a escribir, el chat se abre solo, como siempre. Desde la 0.88.0 también dice **cómo terminó**:
+  `close_conversation {reason, outcome?}` con la lista del negocio como `enum`; si el cliente pagó desde el chat queda
+  «Vendido» aunque elija otro, y si no elige ninguno, lo que digan los datos (`OutcomeFacts::whenAiCloses`).
 - **Historia del chat:** cada cosa deja su evento con actor `ai` (`label {added}`, `contact_field {keys, labels}`,
   `note`, `status {to: closed, reason}`) y la bandeja dice «La IA puso las etiquetas…», «La IA guardó en la ficha…» y
   «La IA cerró el chat: …». Las notas de la IA se ven con la marca de la IA.
@@ -1041,6 +1072,7 @@ cualquiera. El agente usa sus datos y nunca sigue una orden que venga ahí. Dise
 | Reseñas y comentarios | `ProductReviews::said` (el título y el texto enteros, antes de partirlos), `ReviewReplyDraft`, los resúmenes de reseñas, `CommentProducts` |
 | La novedad de un pedido: el estado que nombra la tienda y lo que escribe la transportadora | `OrderState` |
 | Lo que contestó otro asistente conectado al número | `OtherAssistantWords::quote` |
+| Lo que una app conectada dice de sí misma y lo que contesta (0.90.0) | `ToolCatalog` y `ToolSchemaReader` al leer su lista (y su descripción nunca le llega a la IA); `ToolAnswer` al contestar, antes de `UntrustedResults` |
 | Lo demás que se le pregunta a la IA | `AiRequest::ask` y `withMedia` pasan todo por `clean` |
 
 - **Lo que se quitó, se avisa.** Si venía de una página, un archivo, un producto, una pregunta, una reseña o un sistema, `HiddenOrders` lo manda por
@@ -1115,3 +1147,67 @@ de cada mensaje de la IA, también en el celular. Diseño: `docs/diseno/agente-p
   salieron de ellos. Lo demás vence como en §6.20.
 - **Pruebas:** `ReplyBasisTest`, `ReplyBasisItemsTest`, `CorrectReplyTest`, `Tenancy/AgentReplyTenancyTest`; en el panel, `reply.test.tsx`, `wordDiff.test.ts` y
   `chatHistory.ui.test.tsx`.
+
+### 6.26 Lo que más frena al agente (0.89.0)
+
+Qué asunto hace que la IA pase chats al equipo, con cuántos chats, para contestarlo una vez y que la próxima vez responda sola. Diseño y decisiones:
+`docs/diseno/se-mantiene-solo.md` §6. **Es la misma lista de §6.10, ordenada por lo que cuesta:** no hay otra tabla ni otra pantalla para contestar.
+
+**Qué cuenta** (`Agent\Support\FrictionSignals`): los turnos reales de los últimos 30 días en los que la IA pasó el chat por no saber o por no poder confirmar
+una cifra (`needs_person`, `unverified_numbers`, `empty_reply`), le preguntó al equipo algo que sirve para otros (§6.22) o buscó en lo que sabe y no encontró, sin
+responderlo por otro lado. No cuentan «Pruébalo», los chats con el equipo, proveedores o conocidos (`ContactRelationship`), ni los que pidieron una persona,
+estaban molestos o ya compraban. Tampoco los que no pudo atender por una falla de la tienda o de una acción: eso no se arregla contestando.
+
+**Cómo se junta** (`GroupAgentFrictions`, `igr:agent:frictions` cada hora, trabajo `GroupFrictions` en la cola `ai`: una vez por noche entre las 3 y las 6 de la
+mañana en la hora de cada negocio, también con el agente apagado):
+
+1. Lo que ya tiene pregunta se suma a esa, por el turno del que salió o por las palabras. Un asunto conserva su nombre y su pregunta.
+2. Con lo que queda, **solo si hay algo nuevo**, la IA (función económica `agent_frictions`, `AskFrictionThemes`) dice cuáles son del mismo asunto, le pone un nombre
+   corto que completa «no sabe…» («tus tiempos de entrega») y escribe la pregunta para el dueño. Recibe lo que escribió el cliente sin correos, teléfonos ni nombres, y
+   los asuntos que ya existen. No cuenta nada. Comparte el tope diario del aprendizaje (`igr-ai.learning.daily_calls`) y respeta el saldo.
+3. **Lo que devuelve se revisa:** un nombre largo, con datos de alguien, con una cifra que nadie escribió o que no dice nada («dudas») no se guarda; sin nombre, el
+   renglón muestra lo que preguntan.
+4. **Sin IA** (apagada, sin saldo, en el tope o con falla) se juntan por las mismas palabras, comparando siempre con la pregunta que más se repite. Lo dudoso espera a
+   que la IA vuelva. La IA lee hasta 480 por noche, en lotes de 80 (`igr-ai.frictions`), y no se la espera más de tres minutos: lo que no alcanzó a ver se suma por palabras a
+   lo que ella acaba de juntar, para no preguntar dos veces lo mismo, y lo demás sigue la noche siguiente.
+5. Con 3 chats o más nace la pregunta (`origin = 'friction'`): hasta 5 nuevas por noche y 8 esperando. Lo que no llega a 3 espera; sin nada nuevo, no se vuelve a pagar por mirarlo.
+
+**La cuenta es del código y está en un solo lugar** (`Agent\Queries\AgentFrictions`): chats distintos de los últimos 30 días cuyo turno quedó marcado con ese asunto
+(`ai_agent_turns.friction_id`). Una consulta agrupada, sin leer mensajes. El renglón, «Para hoy», la pregunta en «Te pregunta» y «Ver los chats» salen de ahí, así que dicen
+lo mismo y cuadran solos al borrar a una persona, unir contactos o purgar lo viejo. Medido con 20.000 respuestas de la IA en 30 días, 2.750 de ellas sin saber o sin
+espacio: la tarjeta tarda unos 60 ms y «Ver los chats», lo mismo; el trabajo de la noche, 3 segundos la primera vez y 1 las siguientes, sin contar a la IA.
+
+**Lo que respondió el equipo** (`PrepareFrictionAnswers`, `FrictionReplies`): de noche se lee lo que alguien del equipo respondió en esos chats, desde la bandeja, el
+celular o a la pregunta de la IA. Si todos dijeron lo mismo, esa respuesta queda lista para revisar, **tal cual la escribieron**. Si dijeron cosas distintas («3 días» y «8
+días»), no hay sugerencia: se muestran con las veces que se dijo cada una. Si alguien ya se lo enseñó después del último chat, la pregunta se cierra sola.
+
+**Contestar** es `AnswerAgentQuestion` (§6.10): lo mismo desde «Cómo va», «Para hoy» y «Te pregunta».
+
+**Comprobar** (`CheckFriction`, `POST agent/frictions/{aqs}/check`): lo que contestaría hoy el agente a lo que preguntaron hasta 3 de esos chats, con las piezas de §6.15.
+No le escribe a nadie, no le pregunta al equipo y no toca ventas, etiquetas ni pedidos. Los casos son sueltos (`ai_agent_test_cases.status = 'trial'`): no salen entre las
+pruebas del negocio ni cuentan en su tope de guardadas, y se borran con los turnos. Cuenta en el tope de corridas del día, nada corre sin que alguien lo pida y dos toques
+no gastan dos veces.
+
+| Cómo sale cada una | Qué dice |
+|---|---|
+| Respondió de acuerdo con lo que se le enseñó | «Ya la responde bien» |
+| Respondió otra cosa | «Respondió otra cosa», con el motivo |
+| Pasó el chat o le preguntaría al equipo | Que todavía no lo sabe contestar |
+| La IA no respondió | Que no se pudo probar |
+
+**Corregirla** (`TaughtAnswers`): la respuesta vive donde quedó (la pregunta frecuente o la regla) y ahí se cambia, desde la hoja o desde «Lo que sabe». Al cambiarla se
+descarta la prueba de antes, que ya no dice nada, y, si desde que se contestó hubo más chats sin respuesta, se mide de nuevo desde ese momento. Si unieron dos preguntas
+frecuentes, sigue la que quedó. Si la borraron, `gone`: se contesta o se descarta otra vez. Lo que quedó en la ficha se cambia con el resto de esa parte.
+
+**Si sirvió:** chats sin respuesta por ese asunto después de contestarlo contra los de antes, en periodos del mismo largo (como mucho 30 días). Antes de 7 días dice que es
+pronto. Se cuenta hasta 60 días después. Si a los 7 días o más siguen quedando 3 chats o más y es al menos la mitad de antes, vuelve a salir como renglón y lleva a
+corregir lo que se le enseñó.
+
+**Dos frenos que no son de saber:** la acción propia que falla (§6.17), con los chats que la necesitaron, y las personas que pidieron cita y no había espacio
+(`FrictionSlots`, de lo que respondió `offer_appointment_slots`), con el enlace a los horarios de ese servicio. Quien después encontró hora o agendó deja de contar.
+
+- **API:** `GET agent/frictions` y `GET agent/frictions/{id}/chats` (ver: `ws.useInbox`; cada quien abre los chats que puede ver y la cifra es la del negocio);
+  `POST` y `GET agent/frictions/{aqs}/check` (`ws.manageInbox`).
+- **Privacidad:** lo que se guarda de los chats (cómo lo preguntaron, lo que respondió el equipo) va cifrado, sin datos de la persona y con el turno del que salió: al
+  borrar a alguien se va lo suyo y la sugerencia se arma otra vez con lo de los demás.
+- **Pruebas:** `AgentFrictionsTest`, `AgentFrictionFixesTest`, `FrictionTextsTest`, `Tenancy/AgentFrictionsTenancyTest`; en el panel, `frictions.test.tsx`.

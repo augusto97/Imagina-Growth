@@ -16,13 +16,14 @@ use App\Support\Net\UnsafeUrl;
  *   se concatena sin escapar.
  * - En los textos (`confirm_template`, `done_template`), tal cual.
  *
- * Las variables son los campos de la acción, `contacto.nombre`, `contacto.telefono`, `contacto.correo`,
- * `conversacion.id` y, en `done_template`, `respuesta.<etiqueta>`.
+ * Las variables son los campos de la acción, `contacto.nombre`, `contacto.telefono`, `contacto.correo`, `conversacion.id`, `conversacion.enlace`
+ * (el chat en el panel, para dejárselo al equipo), `fecha.hoy` (la del negocio, `2026-12-24`; las dos, 0.90.0) y, en `done_template`,
+ * `respuesta.<etiqueta>`.
  */
 final class ActionTemplate
 {
     /** Las variables del contacto y la conversación que ofrece el editor (además de los campos). */
-    public const CONTEXT_VARIABLES = ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id'];
+    public const CONTEXT_VARIABLES = ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id', 'conversacion.enlace', 'fecha.hoy'];
 
     private const PATTERN = '/\{\{\s*([^{}\s][^{}]*?)\s*\}\}/u';
 

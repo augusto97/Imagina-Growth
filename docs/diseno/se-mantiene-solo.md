@@ -265,14 +265,34 @@ Otra (`KitRoundTripTest.php`) aplica cada oficio completo en un negocio nuevo, r
 
 ## 6. «Lo que más te frena»
 
-- **Arriba en «Cómo va» del agente,** y como punto en «Para hoy»: hasta tres renglones. «**32 chats** se pasaron a tu equipo porque no sabe **tus tiempos de entrega**», con **Contestar aquí** y «Ver los chats».
-- **Contestar aquí** abre un campo con lo que respondió tu equipo en esos chats, si dijo lo mismo, para corregirlo y guardar. Queda como pregunta frecuente (o en la ficha, si es de ahí).
+- **Arriba en «Cómo va» del agente,** y como punto en «Para hoy»: hasta tres renglones. «**32 chats** pasaron a tu equipo porque la IA no sabe **tus tiempos de entrega**», con **Contestar aquí** y «Ver los chats».
+- **Contestar aquí** abre un campo con lo que respondió tu equipo en esos chats, si dijo lo mismo, para corregirlo y guardar. Queda como pregunta frecuente (o en la ficha, si es de ahí). Si dijo cosas distintas, muestra cada una con las veces que la dijo y no elige por ti.
 - **Después ofrece comprobarlo:** «¿La probamos con 3 de esos chats?». Muestra lo que contestaría ahora a esas mismas preguntas, sin escribirle a nadie.
 - **Y dice si sirvió:** «Desde que lo contestaste, 1 chat se pasó por esto; antes, 32 en 30 días».
 - **Qué cuenta:** chats distintos de los últimos 30 días que la IA pasó por no saber o por no poder confirmar una cifra, los que le preguntó al equipo (0.87.0) y las preguntas que buscó y no encontró. No cuentan los que pidieron una persona, estaban molestos o ya compraban.
 - **Cómo se agrupa:** cada noche, la IA (función `agent_frictions`, económica) junta los que son del mismo asunto y le pone un nombre corto; **la cuenta la hace el código**. Sin IA, agrupa por las mismas palabras. Mínimo 3 chats para mostrarlo.
-- **Es la misma lista de preguntas del agente, ordenada por lo que cuesta:** no se crea otra. `ai_agent_questions` gana `theme`, `chats` y `refs.conversations`; lo nuevo del mismo asunto se suma a la pregunta que ya existe.
+- **Es la misma lista de preguntas del agente, ordenada por lo que cuesta:** no se crea otra. `ai_agent_questions` gana `theme`; lo nuevo del mismo asunto se suma a la pregunta que ya existe. Los chats no se copian en la pregunta: cada respuesta de la IA dice de qué asunto fue (`ai_agent_turns.friction_id`, ver 6.1).
 - También entran, con su propio arreglo, dos frenos que no son de saber: una acción del agente que falla (0.87.0) y «9 personas pidieron cita y no había espacio», con el enlace a los horarios.
+
+### 6.1 Lo que se decidió al construirlo (0.89.0)
+
+El detalle de cómo se junta, se cuenta y se comprueba está en `inteligencia.md` §6.26.
+
+- **El vínculo va en la respuesta de la IA, no en la pregunta.** El diseño pedía `chats` y `refs.conversations`. Con una copia, la cifra se desactualiza cuando se borra una persona, se unen dos contactos o se purga lo viejo. Con `friction_id` en el turno se cuenta en el momento, en una consulta: el renglón, «Para hoy», la pregunta y «Ver los chats» dicen lo mismo siempre.
+- **Dice lo que pasó.** «32 chats pasaron a tu equipo» solo si todos pasaron. Si en alguno la IA preguntó o dijo que no sabía, dice «En 32 chats la IA se quedó sin respuesta».
+- **La respuesta sugerida es lo que escribió tu equipo, tal cual.** La IA no la redacta ni la resume: así ninguna cifra es de ella. Solo cuenta lo que tu equipo dijo en los últimos 30 días.
+- **«¿La probamos?» usa el agente que atiende hoy** y las pruebas de siempre (`inteligencia.md` §6.15), con lo que esas personas escribieron, sin sus nombres. Antes de empezar dice que tarda cerca de un minuto y que usa la IA del plan. No queda entre las pruebas del negocio.
+- **Si sirvió, con periodos iguales:** doce días después de contestar se comparan con los doce de antes, nunca con treinta. Antes de una semana dice que es pronto. Si a pesar de contestarlo siguen quedando chats sin respuesta, vuelve a salir arriba y lleva a corregir lo que se le enseñó.
+- **Corregirla es ahí mismo,** con lo que contestó mal a la vista, y cambia donde quedó: esa pregunta frecuente o esa regla. La hoja, la prueba y «si sirvió» miran lo que la
+  IA sabe hoy, también si la corrigieron en «Lo que sabe». Si después de contestarla siguieron quedando chats sin respuesta, se mide otra vez desde la corrección y el renglón
+  deja de pedir que la revises. Si la borraron, la hoja lo dice y la trae para enseñársela otra vez.
+- **Sin espacio en la agenda cuenta personas, no chats,** y deja de contar a quien después encontró una hora o agendó. El dinero que se dice es un hecho («Cada cita vale $50.000»), no una estimación.
+- **La acción que falla va de primera en «Cómo va»** y ya no sale además en «Para que responda mejor». En «Para hoy» conserva su punto de siempre, en rojo: no sale dos veces.
+- **Lo que descartaste o dejaste para tu equipo no vuelve,** aunque lo sigan preguntando.
+- **Con «Que me pregunte lo que no sabe» apagado,** se ve en «Cómo va» y no se pone en «Para hoy».
+- **Contestar, ver los chats y probar son una sola hoja al lado** (`?freno=…`), encima de lo que se está viendo: se abre igual desde «Cómo va», «Te pregunta» y «Para hoy», y al volver de un chat sigue ahí. Quien no administra la bandeja abre los chats.
+- **«Ver los horarios» llega a quien atiende ese servicio** y dice las dos salidas: más horas en su semana o sumar a otra persona.
+- **El hallazgo «Tu agente pasa muchos chats por…» le deja el lugar en «Para hoy»:** hablaba de lo mismo con menos que hacer.
 
 ## 7. Lo que no entra
 

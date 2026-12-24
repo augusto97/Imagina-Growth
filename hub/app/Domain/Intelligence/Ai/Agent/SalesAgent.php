@@ -11,6 +11,7 @@ use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
 use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Capture\Support\WhatsAppOptIn;
 use App\Domain\Capture\Support\WidgetClaimCode;
+use App\Domain\Cases\Listeners\CaseClaimInbound;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
@@ -219,6 +220,10 @@ final class SalesAgent implements ConversationAgent
         // «Recíbelo por WhatsApp» de un popup o la ruleta (0.30.0, W3): el cupón lo entrega WidgetClaimInbound.
         $text = ((array) $inbound->payload)['text'] ?? null;
         if (is_string($text) && WidgetClaimCode::claim($text) !== null) {
+            return;
+        }
+        // «Recibirlo por WhatsApp» de la página de un caso (0.91.0): le contesta CaseClaimInbound.
+        if (CaseClaimInbound::handles($conversation, $inbound)) {
             return;
         }
         // Acciones y revisor (0.22.0): la confirmación de una acción la atiende ActionConfirmationReply, y con una respuesta

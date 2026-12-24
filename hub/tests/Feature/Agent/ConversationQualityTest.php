@@ -91,7 +91,7 @@ function cqReply(array $over = []): array
     return $over + ['nota' => 4, 'motivo' => 'Respondió lo que preguntó el cliente', 'resolucion' => 'ia', 'sentimiento' => 'positivo', 'tema' => 'Costo del envío', 'mensaje' => 0];
 }
 
-/** Una calificación hecha a mano (para «Desempeño», los temas y el correo), cada una en su propio chat. */
+/** Una calificación hecha a mano (para «Desempeño», los temas y el correo), cada una en su propio chat y de nadie del equipo. */
 function cqScore($test, array $attrs = [], ?Conversation $c = null): ConversationScore
 {
     $c ??= cqChat($test);
@@ -101,7 +101,7 @@ function cqScore($test, array $attrs = [], ?Conversation $c = null): Conversatio
     return ($test->in)(fn () => ConversationScore::query()->create($attrs + [
         'workspace_id' => $test->ws->id, 'conversation_id' => $c->id, 'contact_id' => $c->contact_id, 'latest' => true, 'score' => 4, 'resolution' => 'ai',
         'sentiment' => 'neutral', 'topic_id' => $topic !== null ? ConversationTopics::resolve($test->ws->id, $topic)?->id : null, 'ai_involved' => true,
-        'messages' => 4, 'source' => 'ai', 'scored_at' => now(), 'review_status' => ($attrs['score'] ?? 4) <= ConversationScore::LOW ? 'pending' : null,
+        'messages' => 4, 'source' => 'ai', 'scored_at' => now(), 'people_at' => now(), 'review_status' => ($attrs['score'] ?? 4) <= ConversationScore::LOW ? 'pending' : null,
     ]));
 }
 

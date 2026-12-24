@@ -4,6 +4,7 @@ use App\Domain\Inbox\Actions\ScheduledMessages;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\InboxReminder;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
+use App\Domain\Inbox\Support\LaterTimes;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Privacy\Actions\DeleteContactData;
@@ -60,13 +61,34 @@ it('da las horas sugeridas en la hora del negocio y lo pendiente del chat', func
     $r = $this->actingAs($this->owner)->getJson("{$this->url}/later")->assertOk();
 
     expect(collect($r->json('data.presets'))->pluck('local', 'key')->all())->toBe([
-        'in_1h' => '2026-12-10T11:00', 'tomorrow_9' => '2026-12-11T09:00', 'monday_9' => '2026-12-14T09:00',
+        'in_1h' => '2026-12-10T11:00', 'this_afternoon' => '2026-12-10T15:00', 'tomorrow_9' => '2026-12-11T09:00', 'monday_9' => '2026-12-14T09:00',
     ])
         ->and($r->json('data.window.state'))->toBe('open')
         ->and($r->json('data.window.templates'))->toBeTrue()
         ->and($r->json('data.reminders'))->toBe([])
         ->and($r->json('data.scheduled'))->toBe([]);
 });
+
+it('«Esta tarde» es a las 3, a las 5 si ya casi son y desde las 4 no se ofrece', function (string $now, ?string $local) {
+    $this->travelTo(CarbonImmutable::parse($now, 'America/Bogota'));
+    $presets = collect($this->actingAs($this->owner)->getJson("{$this->url}/later")->assertOk()->json('data.presets'))->pluck('local', 'key');
+    expect($presets->get('this_afternoon'))->toBe($local);
+    $asked = $this->actingAs($this->owner)->postJson("{$this->url}/reminders", ['preset' => 'this_afternoon']);
+    if ($local === null) {
+        $asked->assertUnprocessable()->assertJsonPath('message', 'Esa hora ya pasó: elige una más adelante.');
+        // El atajo guardado en una respuesta rápida no se queda sin hora: pasa a la mañana siguiente.
+        expect(LaterTimes::local($this->ws, LaterTimes::soon($this->ws, 'this_afternoon')))->toBe('2026-12-11T09:00');
+    } else {
+        $asked->assertCreated()->assertJsonPath('data.local', $local);
+    }
+})->with([
+    ['2026-12-10 07:30', '2026-12-10T15:00'],
+    ['2026-12-10 13:59', '2026-12-10T15:00'],
+    ['2026-12-10 14:00', '2026-12-10T17:00'],
+    ['2026-12-10 15:59', '2026-12-10T17:00'],
+    ['2026-12-10 16:00', null],
+    ['2026-12-10 21:00', null],
+]);
 
 it('«Recuérdame»: a la hora sube el chat y le avisa solo a quien lo pidió, una vez', function () {
     $admin = $this->addMember($this->ws, WorkspaceRole::Admin, true);

@@ -16,9 +16,10 @@ import { CalendarTab } from './CalendarTab';
 import { PageTab } from './PageTab';
 import { pageOpens } from './rules';
 import { ServicesTab } from './ServicesTab';
-import { StaffTab } from './StaffTab';
+import { StaffHours } from './StaffHours';
 import { PackagesTab } from '@/features/packages/PackagesTab';
 import { LazyPurchasePanel } from '@/features/packages/LazyPackages';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { ConnectFailure, type Failure } from '@/features/connections/ConnectFailure';
 import { blockedByError } from '@/lib/staleQuery';
@@ -43,12 +44,16 @@ export function AgendaPage() {
     const raw = params.get('pestana');
     const purchase = params.get('paquete');
     const tab: Tab = (TABS as readonly string[]).includes(raw ?? '') ? (raw as Tab) : purchase !== null ? 'paquetes' : 'calendario';
+    // «Guardar en una hoja» (0.90.0): las citas, mientras se ve el calendario.
+    const sheet = useSaveToSheet({ subject: 'appointments' });
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);
         if (next === 'calendario') p.delete('pestana');
         else p.set('pestana', next);
         // Los filtros de Paquetes son de esa pestaña.
         if (next !== 'paquetes') ['paquete', 'ver', 'estado', 'de', 'q'].forEach((k) => p.delete(k));
+        // El servicio que se quedó sin espacio es de «Horarios».
+        if (tab === 'personas') p.delete('servicio');
         p.delete('google');
         p.delete('microsoft');
         setParams(p, { replace: true });
@@ -81,20 +86,24 @@ export function AgendaPage() {
                 title={t('agenda.title')}
                 className="igr:mb-3"
                 actions={
-                    bookings.data && pageOpens(bookings.data.services) ? (
-                        <Button variant="outline" size="sm" asChild>
-                            <a href={bookings.data.page_url} target="_blank" rel="noreferrer">
-                                <ExternalLink />
-                                {/* En el celular, corto: así va al lado del título y el calendario empieza antes. */}
-                                <span aria-hidden className="igr:sm:hidden">
-                                    {t('agenda.openPageShort')}
-                                </span>
-                                <span className="igr:max-sm:sr-only">{t('agenda.openPage')}</span>
-                            </a>
-                        </Button>
-                    ) : null
+                    <>
+                        {bookings.data && pageOpens(bookings.data.services) ? (
+                            <Button variant="outline" size="sm" asChild>
+                                <a href={bookings.data.page_url} target="_blank" rel="noreferrer">
+                                    <ExternalLink />
+                                    {/* En el celular, corto: así va al lado del título y el calendario empieza antes. */}
+                                    <span aria-hidden className="igr:sm:hidden">
+                                        {t('agenda.openPageShort')}
+                                    </span>
+                                    <span className="igr:max-sm:sr-only">{t('agenda.openPage')}</span>
+                                </a>
+                            </Button>
+                        ) : null}
+                        {tab === 'calendario' && (bookings.data?.services.length ?? 0) > 0 ? sheet.button : null}
+                    </>
                 }
             />
+            {sheet.dialog}
             <StrategyPendingSteps screen="agenda" />
             {adminConsent !== null && bookings.data?.microsoft_admin_consent_url ? (
                 <Callout
@@ -182,7 +191,7 @@ export function AgendaPage() {
                     <PackagesTab services={data.services} onOpen={showPurchase} />
                 </TabsContent>
                 <TabsContent value="personas" className="igr:pt-4">
-                    <StaffTab data={data} />
+                    <StaffHours data={data} service={params.get('servicio')} />
                 </TabsContent>
                 <TabsContent value="pagina" className="igr:pt-4">
                     <PageTab data={data} onServices={() => setTab('servicios')} />

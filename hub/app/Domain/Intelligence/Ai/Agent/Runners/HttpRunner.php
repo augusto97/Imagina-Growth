@@ -6,11 +6,19 @@ namespace App\Domain\Intelligence\Ai\Agent\Runners;
 
 use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
+use App\Domain\Intelligence\Ai\Agent\Gallery\ActionGallery;
+use App\Domain\Intelligence\Ai\Agent\Gallery\AppCall;
+use App\Domain\Intelligence\Ai\Agent\Gallery\AppProblem;
+use App\Domain\Intelligence\Ai\Agent\Gallery\AppView;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionCaller;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
+use App\Domain\Intelligence\Ai\Agent\Support\AskedSummary;
 
-/** La acción de siempre: una llamada a un sistema del negocio (`ActionCaller`, 0.22.0). */
+/**
+ * La acción de siempre: una llamada a un sistema del negocio (`ActionCaller`, 0.22.0). Si salió de la lista (0.90.0, `Gallery\ActionGallery`), la
+ * llamada es la misma y aquí se suma lo que se sabe de esa app: cómo se llama, qué confirma el cliente y qué revisar si falla.
+ */
 final class HttpRunner extends FieldsRunner
 {
     public function __construct(private readonly ActionCaller $caller) {}
@@ -20,27 +28,47 @@ final class HttpRunner extends FieldsRunner
         return 'http';
     }
 
+    public function values(AgentAction $action, array $input): array
+    {
+        [$values, $problem] = parent::values($action, $input);
+
+        return [$values, $problem ?? AppCall::for($action)?->problem($action, $values)];
+    }
+
+    public function summary(ActionCall $call): string
+    {
+        $intro = ActionGallery::of($call->action)?->confirm;
+
+        return $intro === null || ActionTemplate::text((string) $call->action->confirm_template, $call->vars) !== '' ? parent::summary($call) : AskedSummary::text($intro, $call);
+    }
+
     /** Un valor `.` o `..` cambiaría la ruta de la llamada (0.67.0, seguridad E10): no se llama. */
     public function refuses(ActionCall $call): ?string
     {
-        return ActionTemplate::dotSegment($call->action->requestSpec()['url'], $call->vars) !== null ? 'unsafe_url' : null;
+        return ActionTemplate::dotSegment($call->action->callUrl(), $call->vars) !== null ? 'unsafe_url' : null;
     }
 
     public function preview(ActionCall $call): array
     {
         $spec = $call->action->requestSpec();
+        $app = AppCall::for($call->action);
+        $vars = $app === null ? $call->vars : $app->vars($call->vars, $call->action);
+        $body = $spec['method'] !== 'GET' && $spec['body'] !== null ? ActionTemplate::body($spec['body'], $vars) : null;
 
-        return ['method' => $spec['method'], 'url' => ActionTemplate::url($spec['url'], $call->vars),
-            'body' => $spec['method'] !== 'GET' && $spec['body'] !== null ? ActionTemplate::body($spec['body'], $call->vars) : null];
+        // La dirección que es una clave se ve sin ella (`AgentAction::callUrl`).
+        return ['method' => $spec['method'], 'url' => ActionTemplate::url($spec['url'], $vars), 'body' => $body === null || $app === null ? $body : $app->body($body)];
     }
 
     public function run(ActionCall $call): ActionOutcome
     {
-        return $this->caller->call($call->action, $call->vars, $call->runId, $call->useTestUrl);
+        return $this->caller->call($call->action, $call->vars, $call->runId, $call->useTestUrl, AppCall::for($call->action));
     }
 
     public function system(AgentAction $action): string
     {
+        if (($app = ActionGallery::of($action)) !== null) {
+            return $app->app;
+        }
         $host = parse_url($action->requestSpec()['url'], PHP_URL_HOST);
 
         return is_string($host) && $host !== '' ? $host : __('Tu sistema');
@@ -48,6 +76,9 @@ final class HttpRunner extends FieldsRunner
 
     public function check(AgentAction $action): string
     {
+        if (($app = ActionGallery::of($action)) !== null) {
+            return AppProblem::from($app, $action->fail_hint, (string) $action->fail_error, $action->fail_status)->getMessage();
+        }
         $data = ['system' => $this->system($action), 'code' => (string) $action->fail_status];
         $seconds = max(1, (int) config('igr-ai.actions.timeout_seconds', 8));
 
@@ -69,5 +100,12 @@ final class HttpRunner extends FieldsRunner
                 $data + ['kb' => (int) round(max(1024, (int) config('igr-ai.actions.max_response_bytes', 256 * 1024)) / 1024)]),
             default => __(':system no está contestando bien. Avísale a quien lo maneja.', $data),
         };
+    }
+
+    public function present(AgentAction $action): array
+    {
+        $app = ActionGallery::of($action);
+
+        return $app === null ? [] : AppView::of($app, $action);
     }
 }

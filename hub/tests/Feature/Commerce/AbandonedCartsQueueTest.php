@@ -36,6 +36,7 @@ beforeEach(function () {
 });
 
 it('un carrito con muchos productos también recibe su recordatorio y no frena a los que vienen detrás', function (int $lines) {
+    $this->freezeSecond(); // el enlace lleva su vencimiento al segundo: con el reloj andando, el del evento y el de la prueba a veces no eran el mismo
     $luis = ($this->person)('Luis');
     $big = ($this->cart)('c_token_luis', ['contact_id' => $luis->id, 'items' => ($this->lines)($lines), 'items_count' => $lines * 2, 'last_activity_at' => $this->start->subMinutes(10)]);
     $ana = ($this->cart)('c_token_ana_1', ['contact_id' => ($this->person)('Ana')->id]);

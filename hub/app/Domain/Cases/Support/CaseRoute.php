@@ -18,6 +18,7 @@ final class CaseRoute
      * @param  list<string>  $missing  qué haría falta para escribirle por algo mejor: `known` (escribió ese teléfono en el formulario y no sabemos si es
      *                                 suyo), `template` (no hay plantilla aprobada), `email_account` (el negocio no tiene correo), `address` (no
      *                                 dejó por dónde) o `blocked` (está bloqueado o su dirección no recibe)
+     * @param  string|null  $to  el correo que escribió al abrirlo en el formulario, si no es el de su ficha (`CaseMessenger::typedEmail`)
      */
     public function __construct(
         public readonly string $via,
@@ -25,5 +26,6 @@ final class CaseRoute
         public readonly ?ChannelAccount $account = null,
         public readonly ?Template $template = null,
         public readonly array $missing = [],
+        public readonly ?string $to = null,
     ) {}
 }

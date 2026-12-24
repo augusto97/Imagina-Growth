@@ -46,7 +46,7 @@
     <h2>{{ __('4. Para qué los usamos') }}</h2>
     <ul>
         <li>{{ __('Prestar el servicio: tu cuenta, el panel, las conversaciones, las automatizaciones, las campañas y los informes.') }}</li>
-        <li>{{ __('Usar las cuentas que conectas, solo para lo que activaste: enviar y recibir mensajes de WhatsApp, Messenger e Instagram; enviar conversiones y audiencias a tus cuentas publicitarias; leer el gasto de tus anuncios y tus clientes potenciales, y usar tu calendario para la agenda.') }}</li>
+        <li>{{ __('Usar las cuentas que conectas, solo para lo que activaste: enviar y recibir mensajes de WhatsApp, Messenger e Instagram; enviar conversiones y audiencias a tus cuentas publicitarias; leer el gasto de tus anuncios y tus clientes potenciales; usar tu calendario para la agenda, y llenar las hojas de Google que elijas.') }}</li>
         <li>{{ __('Proteger la plataforma, prevenir accesos indebidos y fraudes, y cumplir la ley.') }}</li>
         <li>{{ __('Darte soporte y avisarte de cambios, fallas y vencimientos del servicio.') }}</li>
         <li>{{ __('Facturar tu plan.') }}</li>
@@ -57,7 +57,7 @@
     <p>{{ __('Usamos lo que recibimos de Meta solo para las funciones que activas en la plataforma y no lo compartimos con nadie más. Puedes quitar el acceso cuando quieras desde Conexiones en la plataforma o desde la configuración de tu cuenta de Facebook (Configuración y privacidad → Configuración → Integraciones comerciales). Para pedir que borremos esos datos, sigue las instrucciones de') }} <a href="{{ $pages['deletion'] }}">{{ __('Borrado de datos') }}</a>.</p>
 
     <h2>{{ __('6. Datos de Google') }}</h2>
-    <p>{{ __('Si conectas Google, usamos Google Ads y Data Manager (conversiones y audiencias), Google Analytics (medición) y Google Calendar (la agenda) solo para esas funciones. No usamos los datos de las API de Google para publicidad, no los vendemos y ninguna persona los lee, salvo con tu permiso, por seguridad o por ley.') }}</p>
+    <p>{{ __('Si conectas Google, usamos Google Ads y Data Manager (conversiones y audiencias), Google Analytics (medición), Google Calendar (la agenda) y Google Sheets (las hojas que creas o eliges aquí, y ninguna otra) solo para esas funciones. No usamos los datos de las API de Google para publicidad, no los vendemos y ninguna persona los lee, salvo con tu permiso, por seguridad o por ley.') }}</p>
     <p>{{ __('El uso que hace :brand de la información recibida de las API de Google, y su transferencia a cualquier otra app, se ajusta a la', ['brand' => $brand]) }} <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">{{ __('Política de Datos del Usuario de los Servicios de API de Google') }}</a>{{ __(', incluidos los requisitos de Uso Limitado.') }}</p>
 
     <h2>{{ __('7. Inteligencia artificial') }}</h2>

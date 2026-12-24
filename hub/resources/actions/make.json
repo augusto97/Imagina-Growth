@@ -1,0 +1,51 @@
+{
+    "app": "Make",
+    "name": "Mandar datos a Make",
+    "does": "Le pasa a tu escenario lo que pidió el cliente, para que siga en otras apps.",
+    "group": "automation",
+    "icon": "workflow",
+    "position": 50,
+    "search": ["webhook", "escenario", "custom webhook", "automatizar", "conectar otra app"],
+    "kind": "write",
+    "checked": "2026-12-24",
+    "docs": ["https://apps.make.com/gateway", "https://help.make.com/webhooks"],
+    "steps": [
+        {"text": "En Make, abre tu escenario y agrega el módulo **Webhooks > Custom webhook**."},
+        {"text": "Junto a **Webhook**, toca **Add** y escribe un nombre en **Webhook name**."},
+        {"text": "Para que solo tu agente lo use, ponle una clave: en **API Key authentication** toca **+ Add API key** y **Create a keychain**. Escribe un **Name**, pega en **API key value** la misma clave que pones aquí y toca **Create**."},
+        {"text": "Toca **Save**, copia la dirección que crea Make y pégala aquí."}
+    ],
+    "after": ["Activa el escenario en Make para que los próximos datos sigan su camino."],
+    "inputs": [
+        {"key": "clave", "type": "secret", "optional": true, "generate": true, "max": 512, "label": "La clave", "help": "La inventas tú. Copia la misma en Make, que después no la vuelve a mostrar."},
+        {"key": "direccion", "type": "address", "secret": true, "label": "La dirección de tu webhook", "placeholder": "Pega aquí lo que copiaste en Make", "host": "make.com",
+            "help": "La guardamos cifrada y no la volvemos a mostrar completa."}
+    ],
+    "when": "Cuando el cliente ya dijo lo que necesita y hay que pasarlo a las otras apps del negocio.",
+    "columns": {
+        "mode": "send",
+        "start": [
+            {"title": "nombre", "source": "name"},
+            {"title": "telefono", "source": "phone"},
+            {"title": "solicitud", "source": "field", "field": {"label": "Qué necesita", "description": "En una o dos frases, lo que pidió el cliente.", "example": "Quiere 20 unidades para el viernes."}},
+            {"title": "chat", "source": "chat"}
+        ]
+    },
+    "request": {"method": "POST", "url": "[[direccion]]", "body": "[[columnas]]"},
+    "auth": {"type": "header", "header": "x-make-apikey", "value": "[[clave]]"},
+    "response": {"ignore": ["Accepted"], "note": "Make recibió los datos. No se sabe si lo demás salió bien: dile al cliente que su solicitud quedó enviada, no que ya está hecha."},
+    "confirm": "Voy a enviar tu solicitud:",
+    "done": "Listo, tu solicitud quedó enviada.",
+    "test": "Le manda a tu escenario los datos de un cliente de ejemplo.",
+    "success": "Make recibió los datos.",
+    "example": "Accepted",
+    "errors": [
+        {"key": "queue_full", "status": 400, "contains": "Queue is full", "fault": "busy", "fix": "retry", "text": "La cola de tu escenario está llena. Abre el webhook en Make y revisa la pestaña «Queue»."},
+        {"key": "rejected", "status": 400, "fault": "changed", "fix": "columns", "text": "Make no aceptó los datos. Si tu webhook tiene «Data structure», revisa que lleve los mismos nombres que mandas aquí."},
+        {"key": "bad_key", "status": [401, 403], "fault": "auth", "sure": true, "fix": "key", "text": "Make rechazó la clave: no es la misma que pusiste en «API key value». Pon la misma en los dos lados."},
+        {"key": "webhook_closed", "status": 410, "fault": "gone", "sure": true, "fix": "address", "text": "Make cerró este webhook. Pasa cuando lleva más de cinco días sin un escenario que lo use. Créalo otra vez y pega aquí su dirección."},
+        {"key": "webhook_gone", "status": 404, "fault": "gone", "sure": true, "fix": "address", "text": "Make no encuentra ese webhook. Puede que lo hayan borrado o que a la dirección le falte una parte: cópiala otra vez y pégala aquí."},
+        {"key": "busy", "status": 429, "fault": "busy", "fix": "retry", "text": "A Make le llegaron más datos de los que recibe en diez segundos. Vuelve a intentarlo en un momento."},
+        {"key": "scenario_failed", "status": 500, "fault": "http_5xx", "fix": "retry", "text": "Tu escenario falló a mitad de camino. Abre el webhook en Make y mira en la pestaña «Logs» en qué paso."}
+    ]
+}

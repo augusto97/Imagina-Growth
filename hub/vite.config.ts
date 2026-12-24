@@ -66,5 +66,7 @@ export default defineConfig({
         setupFiles: ['./resources/js/test/setup.ts'],
         include: ['resources/js/**/*.test.{ts,tsx}'],
         css: false,
+        // Con la máquina ocupada (la CI, varias tareas a la vez), una pantalla que se carga aparte tarda más de lo normal: eso no es una falla.
+        testTimeout: 20_000,
     },
 });

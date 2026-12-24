@@ -50,6 +50,7 @@ final class ConnectionAlertMail extends Mailable
             'low_balance' => __('Queda poco saldo de :provider en :workspace', $vars),
             'other_assistant' => __('Otro asistente está contestando en el :provider :account de :workspace', $vars),
             'other_assistant_ok' => __('Los chats del :provider :account de :workspace vuelven a llegar aquí', $vars),
+            'sheet' => __('«:account» de :workspace dejó de guardarse en tu hoja de Google', $vars),
             default => __('Vuelve a conectar :provider en :workspace', $vars),
         });
     }

@@ -1,0 +1,54 @@
+{
+    "app": "Airtable",
+    "name": "Anotar en Airtable",
+    "does": "Crea un registro en tu tabla con el pedido, la reserva o el reclamo.",
+    "group": "tables",
+    "icon": "table",
+    "position": 25,
+    "search": ["base", "registro", "tabla", "crear", "guardar", "pedidos"],
+    "kind": "write",
+    "checked": "2026-12-24",
+    "docs": ["https://airtable.com/developers/web/guides/personal-access-tokens", "https://airtable.com/developers/web/api/create-records", "https://airtable.com/developers/web/api/list-records",
+        "https://airtable.com/developers/web/api/rate-limits", "https://airtable.com/developers/web/api/errors", "https://support.airtable.com/docs/finding-airtable-ids"],
+    "needs": "Quien crea la clave debe ser editor de la base en Airtable.",
+    "steps": [
+        {"text": "Abre la página de claves de Airtable, toca **Create new token** y ponle un nombre.", "url": "https://airtable.com/create/tokens"},
+        {"text": "En los permisos agrega **data.records:read** y **data.records:write**."},
+        {"text": "Toca **add a base** y elige la base que tiene tu tabla."},
+        {"text": "Crea la clave y cópiala: Airtable la muestra una sola vez."},
+        {"text": "Abre tu tabla en Airtable y copia la dirección completa que sale en el navegador."}
+    ],
+    "inputs": [
+        {"key": "token", "type": "secret", "max": 500, "label": "La clave de Airtable", "help": "La guardamos cifrada y no la volvemos a mostrar."},
+        {"key": "direccion", "type": "address", "label": "La dirección de tu tabla", "placeholder": "https://airtable.com/app…/tbl…", "sample": "https://airtable.com/appEjemplo/tblEjemplo/viwEjemplo",
+            "parts": "^https://airtable\\.com/(?<base>app[A-Za-z0-9]+)/(?<tabla>tbl[A-Za-z0-9]+)",
+            "wrong": "Esa no es la dirección de una tabla. Abre la tabla en Airtable y copia la del navegador completa: lleva una parte que empieza por app y otra que empieza por tbl."}
+    ],
+    "when": "Cuando el cliente quiera hacer un pedido, una reserva o un reclamo y ya dio sus datos.",
+    "columns": {
+        "mode": "fill",
+        "from": {"method": "GET", "url": "https://api.airtable.com/v0/[[base]]/[[tabla]]?maxRecords=20", "records": "records", "each": "fields",
+            "empty": "No vimos ningún registro en esa tabla, y de ahí salen los nombres de las columnas. Llena una fila de ejemplo en Airtable y vuelve a traerlas, o escribe sus nombres aquí."},
+        "types": {"*": {"as": "{{valor}}", "sources": ["name", "phone", "email", "date", "chat", "field"]}}
+    },
+    "omit_empty": true,
+    "request": {"method": "POST", "url": "https://api.airtable.com/v0/[[base]]/[[tabla]]", "body": {"fields": "[[columnas]]", "typecast": true}},
+    "auth": {"type": "bearer", "value": "[[token]]"},
+    "response": {
+        "none": true,
+        "note": "El registro quedó creado en la tabla del negocio. Díselo sin prometer una hora.",
+        "warn": [{"key": "partial", "contains": "partialSuccess", "text": "Airtable creó el registro, pero dejó algún dato por fuera. Ábrelo y revísalo."}]
+    },
+    "confirm": "Voy a anotar esto:",
+    "done": "Listo, quedó anotado.",
+    "test": "Crea un registro de verdad en tu tabla, con un cliente de ejemplo. Bórralo después en Airtable.",
+    "success": "El registro de prueba quedó en tu tabla.",
+    "example": {"id": "rec1", "fields": {"Cliente": "Cliente de prueba"}},
+    "errors": [
+        {"key": "bad_key", "status": 401, "fault": "auth", "sure": true, "fix": "key", "text": "Airtable no reconoce la clave. Crea otra en «Create new token», cópiala completa y pégala aquí."},
+        {"key": "no_access", "status": 403, "fault": "auth", "sure": true, "fix": "key", "text": "La clave no puede escribir en esa tabla. En Airtable, agrégale la base en «add a base» y los permisos data.records:read y data.records:write. Si la tabla es otra, pega aquí su dirección."},
+        {"key": "table_gone", "status": 404, "fault": "gone", "sure": true, "fix": "address", "text": "Airtable no encuentra esa tabla: puede que la hayan borrado. Abre la que usas ahora y pega aquí su dirección."},
+        {"key": "field_changed", "status": 422, "fault": "changed", "fix": "columns", "text": "Airtable no aceptó los datos: una columna cambió de nombre o espera otra cosa, como un número o una fecha. Revisa qué va en cada una."},
+        {"key": "busy", "status": 429, "fault": "busy", "fix": "retry", "text": "Airtable recibe cinco registros por segundo en cada base y llegaron más. Vuelve a intentarlo en medio minuto."}
+    ]
+}

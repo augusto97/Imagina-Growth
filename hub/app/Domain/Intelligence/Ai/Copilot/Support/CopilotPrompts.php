@@ -31,6 +31,7 @@ Condiciones de los chats:
 - {"type":"chat","field":"wrote","channel":"any|whatsapp|messenger|instagram|web","operator":"ever|never|count_gte|count_lte|count_eq","value":número,"window":{"kind":"last_days","days":N}} (escribió por ese canal; value solo con count_*; window opcional)
 - {"type":"chat","field":"intent","operator":"in|not_in","value":["purchase","support","complaint","optout","personal","other"]} (la intención de alguno de sus chats: comprar, soporte, queja, baja, personal, otra)
 - {"type":"chat","field":"label","operator":"contains_any|not_contains","value":["etiqueta"]} (etiquetas del chat)
+- {"type":"chat","field":"outcome","operator":"in|not_in","value":["id"]} (cómo terminó el último chat que se le cerró; solo con los ids de `resultados`)
 - {"type":"chat","field":"ai_attended","operator":"is_true|is_false"} (lo atendió la IA)
 - {"type":"chat","field":"rating","operator":"lte|gte|eq","value":1..5} (calificación del chat)
 - {"type":"chat","field":"asked_no_purchase","operator":"days","value":días de 1 a 90} (preguntó por comprar y no compró en esos días)
