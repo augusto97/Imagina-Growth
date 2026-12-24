@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * El otro sistema al que avisa una automatización no respondió (0.84.0, revisión M13): queda anotado hasta que vuelva a responder. Lo
- * muestra «Revisar» en la lista (`FlowAttention`) y el equipo recibe un solo aviso por paso, aunque les pase a muchas personas.
+ * muestra el estado de la automatización (`Health\FlowHealth`) y el equipo recibe un solo aviso por paso, aunque les pase a muchas personas.
  */
 final class WebhookDown
 {

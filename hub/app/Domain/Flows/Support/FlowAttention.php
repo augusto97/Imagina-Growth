@@ -17,7 +17,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Por qué una automatización activa no está enviando algo (0.84.0, modulos.md M09): la marca «Revisar» de la lista, con el motivo
+ * Por qué una automatización activa no está enviando algo (0.84.0, modulos.md M09): lo que `Health\FlowHealth` (0.89.0) dice con el motivo
  * en palabras y el sitio donde se arregla. Antes seguía «Activa» y nadie se enteraba.
  *
  * - `channel`: la conexión por la que sale tiene un problema (`ChannelHealth`) o Meta la restringió.
