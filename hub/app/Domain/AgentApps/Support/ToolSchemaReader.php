@@ -219,7 +219,9 @@ final class ToolSchemaReader
     {
         if (! is_array($schema['properties'] ?? null) || $schema['properties'] === []) {
             // Con los nombres que uno quiera, como las columnas de una tabla de esa app.
-            return ['type' => 'map'];
+            $of = is_array($schema['additionalProperties'] ?? null) ? $schema['additionalProperties']['type'] ?? null : null;
+
+            return ['type' => 'map'] + (in_array($of, ['string', 'number', 'integer', 'boolean'], true) ? ['of' => $of] : []);
         }
         if ($depth >= self::DEPTH_MAX) {
             throw new UnusableTool('shape');
@@ -403,7 +405,7 @@ final class ToolSchemaReader
     private static function nameFor(string $key, array $taken): string
     {
         $base = preg_match('/^[A-Za-z0-9_-]{1,64}$/', $key) === 1 ? $key : trim(substr((string) preg_replace('/[^A-Za-z0-9_-]+/', '_', Str::ascii($key)), 0, 56), '_');
-        $base = $base === '' ? 'dato' : $base;
+        $base = preg_match('/^[A-Za-z_]/', $base) === 1 ? $base : rtrim('dato_'.$base, '_');
         for ($n = 1, $name = $base; isset($taken[$name]); $name = $base.'_'.(++$n)) {
         }
 

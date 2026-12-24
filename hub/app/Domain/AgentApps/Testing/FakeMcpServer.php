@@ -59,7 +59,7 @@ final class FakeMcpServer
 
     private bool $gone = false;
 
-    private function __construct(private string $url) {}
+    private function __construct(public readonly string $url) {}
 
     public static function install(string $url = self::URL): self
     {

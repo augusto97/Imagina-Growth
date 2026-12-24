@@ -15,10 +15,12 @@ use stdClass;
  *
  * Un dato: `key`, su nombre en la app · `name`, cómo se llama para la IA si el de la app no sirve · `label` · `type` (`TYPES`) · `required` ·
  * `nullable`, si obligatorio admite vacío · `description` · `options` · `fields`, los de adentro de un `object` · `item`, cada uno de una `list` ·
- * `value`, el valor fijo de un `const` (no se pregunta: se manda) · `header`.
+ * `of`, qué son los valores de un `map` si la app lo dice · `value`, el valor fijo de un `const` (no se pregunta: se manda) · `header` · `note`, lo
+ * que nosotros le decimos a la IA de ese dato (`AppTool`), en lugar de lo que dice la app.
  *
  * @phpstan-type Field array{key: string, label: string, type: string, required: bool, name?: string, nullable?: bool, description?: string,
- *     options?: list<bool|float|int|string>, fields?: list<array<string, mixed>>, item?: array<string, mixed>, value?: bool|float|int|string, header?: string}
+ *     options?: list<bool|float|int|string>, fields?: list<array<string, mixed>>, item?: array<string, mixed>, of?: string, value?: bool|float|int|string, header?: string,
+ *     note?: string}
  */
 final class ToolFields
 {
@@ -27,6 +29,9 @@ final class ToolFields
 
     /** `map`: pares de nombre y valor, cuando la app acepta los nombres que uno quiera (las columnas de una tabla suya). */
     public const TYPES = ['string', 'number', 'integer', 'boolean', 'date', 'datetime', 'enum', 'object', 'map', 'list', 'const'];
+
+    /** Qué puede ser el valor de un par, si la app no lo dice. */
+    private const PAIRS = ['texto', 'numero', 'si_no'];
 
     private const STRING_MAX = 4000;
 
@@ -69,33 +74,23 @@ final class ToolFields
             match ($f['type']) {
                 'date' => 'AAAA-MM-DD', 'datetime' => 'fecha y hora, AAAA-MM-DDTHH:MM:SS', 'map' => 'un nombre y su valor por cada dato', default => null,
             },
-            ($f['description'] ?? '') !== '' ? 'La app dice: '.$f['description'] : null,
+            ($f['note'] ?? '') !== '' ? $f['note'] : (($f['description'] ?? '') !== '' ? 'La app dice: '.$f['description'] : null),
         ]);
         $shape = match ($f['type']) {
             'number', 'integer', 'boolean' => ['type' => $f['type']],
-            'enum' => self::options($f['options']),
+            // Las opciones, siempre como texto: es lo único que aceptan todos los proveedores de IA. `values` las lleva a lo que son.
+            'enum' => ['type' => 'string', 'enum' => array_map(self::text(...), $f['options'])],
             'object' => self::schema($f['fields']),
             'list' => ['type' => 'array', 'items' => self::property($f['item'] + ['label' => ''])],
             // Un objeto sin campos declarados no lo aceptan todos los proveedores de IA: los pares, sí.
-            'map' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'value' => ['type' => ['string', 'number', 'boolean']]],
+            'map' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => isset($f['of'])
+                ? ['name' => ['type' => 'string'], 'value' => ['type' => $f['of']]]
+                : ['name' => ['type' => 'string'], 'value' => ['type' => 'string'], 'is' => ['type' => 'string', 'enum' => self::PAIRS, 'description' => 'Qué es el valor. Sin decirlo, un texto']],
                 'required' => ['name', 'value'], 'additionalProperties' => false]],
             default => ['type' => 'string'],
         };
 
         return $shape + ($text !== [] ? ['description' => implode('. ', $text)] : []);
-    }
-
-    /**
-     * @param  list<bool|float|int|string>  $options
-     * @return array<string, mixed>
-     */
-    private static function options(array $options): array
-    {
-        $types = array_unique(array_map(fn ($o): string => match (true) {
-            is_string($o) => 'string', is_int($o) => 'integer', is_float($o) => 'number', default => 'boolean',
-        }, $options));
-
-        return count($types) === 1 ? ['type' => reset($types), 'enum' => $options] : ['type' => 'string', 'enum' => array_map(self::text(...), $options)];
     }
 
     /**
@@ -154,7 +149,7 @@ final class ToolFields
         }
         $value = match ($f['type']) {
             'object' => is_array($raw) ? self::read($f['fields'], $raw, $label) : false,
-            'map' => is_array($raw) ? self::pairs($raw) : false,
+            'map' => is_array($raw) ? self::pairs($raw, $f['of'] ?? null) : false,
             'list' => self::items($f['item'], $raw, $label),
             'integer' => is_numeric($raw) && floor((float) $raw) === (float) $raw && abs((float) $raw) < 1e15 ? (int) $raw : false,
             'number' => is_int($raw) || is_float($raw) ? $raw : (is_string($raw) && is_numeric(trim($raw)) ? trim($raw) + 0 : false),
@@ -222,12 +217,18 @@ final class ToolFields
      * @param  array<array-key, mixed>  $raw
      * @return array<string, mixed>|false
      */
-    private static function pairs(array $raw): array|false
+    private static function pairs(array $raw, ?string $of): array|false
     {
         $out = [];
         foreach ($raw as $name => $value) {
+            $is = null;
             if (is_array($value) && isset($value['name']) && is_scalar($value['name']) && array_key_exists('value', $value)) {
-                [$name, $value] = [self::text($value['name']), $value['value']];
+                [$name, $value, $is] = [self::text($value['name']), $value['value'], $value['is'] ?? null];
+            }
+            if (is_string($value) && ($is === 'numero' || in_array($of, ['number', 'integer'], true)) && is_numeric(trim($value))) {
+                $value = trim($value) + 0;
+            } elseif (is_string($value) && ($is === 'si_no' || $of === 'boolean') && ($said = self::yesNo($value)) !== false) {
+                $value = $said === 1;
             }
             if (is_int($name) || ! (is_scalar($value) || is_array($value) || $value === null)) {
                 return false;
@@ -299,20 +300,37 @@ final class ToolFields
      *
      * @param  list<array<string, mixed>>  $fields
      * @param  array<string, mixed>  $values
-     * @param  array<string, string>  $labels  cómo los llamó el negocio
      * @return list<string> «Correo: ana@ejemplo.com»
      */
-    public static function lines(array $fields, array $values, array $labels = []): array
+    public static function lines(array $fields, array $values): array
     {
         $out = [];
-        foreach ($fields as $f) {
-            if (array_key_exists($f['key'], $values)) {
-                $out[] = ($labels[$f['key']] ?? $f['label']).': '.Str::limit(self::told($f, $values[$f['key']]), 160, '…');
-            }
+        foreach (self::named($fields, $values, 160) as $label => $value) {
+            $out[] = $label.': '.$value;
         }
         $more = count($out) - self::LINES_MAX;
 
         return $more > 0 ? [...array_slice($out, 0, self::LINES_MAX), trans_choice('{1}y :count dato más|[2,*]y :count datos más', $more, ['count' => $more])] : $out;
+    }
+
+    /**
+     * Cada dato con su nombre, dicho para una persona.
+     *
+     * @param  list<array<string, mixed>>  $fields
+     * @param  array<string, mixed>  $values
+     * @return array<string, string>
+     */
+    public static function named(array $fields, array $values, int $letters = 500): array
+    {
+        $out = [];
+        foreach ($fields as $f) {
+            if (array_key_exists($f['key'], $values)) {
+                $label = isset($out[$f['label']]) ? $f['label'].' ('.$f['key'].')' : $f['label'];
+                $out[$label] = Str::limit(self::told($f, $values[$f['key']]), $letters, '…');
+            }
+        }
+
+        return $out;
     }
 
     /** @param  array<string, mixed>  $f */

@@ -79,10 +79,12 @@ it('entiende objetos, listas, referencias y varias formas posibles', function ()
     atsValid(ToolFields::schema($fields));
 
     [$values, $problem] = ToolFields::values($fields, ['parent' => ['type' => 'page_id', 'page_id' => 'abc', 'database_id' => ''], 'items' => ['name' => 'Taza', 'price' => ['value' => '12000']],
-        'tags' => [], 'mode' => 'FAST', 'size' => 5, 'properties' => [['name' => 'Estado', 'value' => 'Nuevo'], ['name' => 'Valor', 'value' => 12000]]]);
+        'tags' => [], 'mode' => 'FAST', 'size' => 5, 'properties' => [['name' => 'Estado', 'value' => 'Nuevo'], ['name' => 'Valor', 'value' => '12000', 'is' => 'numero'],
+            ['name' => 'Celular', 'value' => '3001234567'], ['name' => 'Pagado', 'value' => 'no', 'is' => 'si_no']]]);
     expect($problem)->toBeNull()->and($values)->toBe(['parent' => ['type' => 'page_id', 'page_id' => 'abc'], 'items' => [['name' => 'Taza', 'price' => ['value' => 12000]]],
-        'mode' => 'fast', 'size' => '5', 'properties' => ['Estado' => 'Nuevo', 'Valor' => 12000]]);
-    expect(json_encode(ToolFields::wire($fields, $values)))->toBe('{"parent":{"type":"page_id","page_id":"abc"},"items":[{"name":"Taza","price":{"value":12000}}],"mode":"fast","size":"5","properties":{"Estado":"Nuevo","Valor":12000}}');
+        'mode' => 'fast', 'size' => '5', 'properties' => ['Estado' => 'Nuevo', 'Valor' => 12000, 'Celular' => '3001234567', 'Pagado' => false]]);
+    expect(json_encode(ToolFields::wire($fields, $values)))->toBe('{"parent":{"type":"page_id","page_id":"abc"},"items":[{"name":"Taza","price":{"value":12000}}],"mode":"fast","size":"5",'
+        .'"properties":{"Estado":"Nuevo","Valor":12000,"Celular":"3001234567","Pagado":false}}');
 });
 
 it('lo que la IA deja vacío no se manda, y lo que falta se dice con su nombre', function () {
@@ -97,6 +99,20 @@ it('lo que la IA deja vacío no se manda, y lo que falta se dice con su nombre',
     expect(ToolFields::values($fields, ['email' => 'ana@x.co', 'address' => []])[1])->toMatchArray(['field' => 'address', 'missing' => true])
         ->and(ToolFields::values($fields, ['email' => 'ana@x.co', 'address' => ['street' => 'Calle 1']])[1]['message'])->toBe('Falta «Dirección → Ciudad».')
         ->and(ToolFields::values($fields, ['email' => 'ana@x.co', 'address' => ['city' => 'Cali'], 'when' => 'mañana'])[1])->toMatchArray(['field' => 'when', 'missing' => false]);
+});
+
+it('un objeto con los nombres que uno quiera, si la app dice de qué son, llega con su tipo', function () {
+    ['fields' => $fields] = atsRead(['type' => 'object', 'properties' => ['prices' => ['type' => 'object', 'additionalProperties' => ['type' => 'number']]]]);
+    expect(((array) ToolFields::schema($fields)['properties'])['prices']['items']['properties']['value'])->toBe(['type' => 'number'])
+        ->and(ToolFields::values($fields, ['prices' => [['name' => 'Taza', 'value' => '12000']]])[0])->toBe(['prices' => ['Taza' => 12000]])
+        ->and(ToolFields::values($fields, ['prices' => ['Taza' => 12000]])[0])->toBe(['prices' => ['Taza' => 12000]]);
+});
+
+it('las opciones le llegan a la IA siempre como texto', function () {
+    ['fields' => $fields] = atsRead(['type' => 'object', 'properties' => ['level' => ['enum' => [1, 2]], 'kind' => ['enum' => ['a', 'b']]]]);
+    $properties = (array) ToolFields::schema($fields)['properties'];
+    expect($properties['level']['enum'])->toBe(['1', '2'])->and($properties['level']['type'])->toBe('string')->and($properties['kind']['enum'])->toBe(['a', 'b'])
+        ->and(ToolFields::values($fields, ['level' => '2'])[0])->toBe(['level' => 2]);
 });
 
 it('un sí o no y un cero son respuestas, no vacíos', function () {
