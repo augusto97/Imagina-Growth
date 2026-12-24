@@ -59,7 +59,8 @@ final class WebChatMedia
             return null;
         }
         $type = (string) $media['type'];
-        $filename = is_string($media['filename'] ?? null) && preg_match('/^[a-z0-9-]{1,60}\.[a-z0-9]{2,4}$/', $media['filename']) === 1 ? $media['filename'] : null;
+        // El nombre con que lo mandó el negocio, también con espacios y tildes (0.87.0: «Lista de precios 2027.pdf»).
+        $filename = is_string($media['filename'] ?? null) && preg_match('#^[^/\\\\\p{C}]{1,100}\.[a-z0-9]{2,4}$#u', $media['filename']) === 1 ? $media['filename'] : null;
         $url = $path !== null
             ? InboxMedia::publicUrl($path, $filename ?? 'archivo.'.pathinfo($path, PATHINFO_EXTENSION))
             : (is_string($media['url'] ?? null) ? $media['url'] : '');

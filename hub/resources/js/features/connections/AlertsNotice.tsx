@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { RecoverButton } from '@/features/channels/OtherAssistant';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
@@ -62,6 +63,8 @@ export function AlertAction({ alert }: { alert: ConnectionAlert }) {
             </p>
         );
     }
+    // Otro asistente contesta el número (0.87.0): los pasos se abren aquí mismo.
+    if (alert.state === 'other_assistant') return <RecoverButton />;
     const label =
         alert.kind === 'ai' ? (
             t('connections.alerts.goAi')

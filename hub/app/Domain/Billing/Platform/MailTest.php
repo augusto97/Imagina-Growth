@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Platform;
 
+use App\Domain\Platform\Branding\PlatformBrandStore;
 use Illuminate\Mail\SentMessage;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -38,8 +39,8 @@ final class MailTest
             Mail::purge('smtp');
         }
         try {
-            $sent = Mail::raw(__("Este es un correo de prueba de Imagina Growth.\n\nSi lo recibiste, el correo de la plataforma funciona: con él salen las invitaciones, la recuperación de contraseña, los informes y los avisos."), function ($message) use ($to): void {
-                $message->to($to)->subject(__('Correo de prueba de Imagina Growth'));
+            $sent = Mail::raw(__("Este es un correo de prueba de :app.\n\nSi lo recibiste, el correo de la plataforma funciona: con él salen las invitaciones, la recuperación de contraseña, los informes y los avisos.", ['app' => PlatformBrandStore::name()]), function ($message) use ($to): void {
+                $message->to($to)->subject(__('Correo de prueba de :app', ['app' => PlatformBrandStore::name()]));
             });
         } catch (Throwable $e) {
             report($e);

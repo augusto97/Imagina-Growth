@@ -199,7 +199,7 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
             ) : null}
             <div className="igr:space-y-1.5">
                 <Label htmlFor={`${id}-answer`}>{t(saveAs === 'handoff' ? 'agent.studio.questions.handoffNote' : 'agent.studio.questions.yourAnswer')}</Label>
-                {question.proposed_answer ? (
+                {question.proposed_answer && question.origin !== 'setup' ? (
                     <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                         <Sparkles className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-ai-icon" aria-hidden />
                         {t('agent.studio.questions.proposedHelp')}

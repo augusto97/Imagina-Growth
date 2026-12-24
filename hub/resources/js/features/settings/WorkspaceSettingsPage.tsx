@@ -18,6 +18,7 @@ import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AgendaHoursNote } from '@/features/agenda/AgendaHoursNote';
 import { WorkspaceFields, type WorkspaceFormValues } from '@/features/onboarding/WorkspaceFields';
+import { KitCard } from '@/features/kits/KitCard';
 import { useUpdateOnboarding } from '@/features/onboarding/api';
 import type { BusinessType, Vertical } from '@/features/strategies/types';
 import { useBusinessProfile, useUpdateBusinessProfile } from '@/features/templates/api';
@@ -48,7 +49,7 @@ export function WorkspaceSettingsPage() {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const canSee = useCan('viewDashboards');
-    const sections = settingsSections({ seeBrand: canSee, close: workspace.abilities.includes('deleteWorkspace') });
+    const sections = settingsSections({ seeBrand: canSee, close: workspace.abilities.includes('deleteWorkspace'), kit: canManage });
     const nav = sections.map((id) => ({ id, label: t(`business.nav.${id}`), icon: SECTION_ICONS[id], danger: id === 'cerrar' }));
     return (
         <>
@@ -61,6 +62,11 @@ export function WorkspaceSettingsPage() {
                     <section id="tipo" className="igr:scroll-mt-6">
                         <BusinessTypeCard />
                     </section>
+                    {canManage ? (
+                        <section id="oficio" className="igr:scroll-mt-6">
+                            <KitCard />
+                        </section>
+                    ) : null}
                     {/* En pantallas muy anchas, los datos y el horario lado a lado. */}
                     <div className="igr:grid igr:items-start igr:gap-6 igr:2xl:grid-cols-2">
                         <section id="datos" className="igr:scroll-mt-6">
@@ -95,6 +101,7 @@ export function WorkspaceSettingsPage() {
 
 const SECTION_ICONS: Record<SettingsSectionId, typeof Store> = {
     tipo: Briefcase,
+    oficio: Sparkles,
     datos: Building2,
     horario: Clock,
     marca: Paintbrush,

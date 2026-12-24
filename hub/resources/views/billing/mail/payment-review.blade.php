@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 # {{ __('Hay un pago por revisar') }}
 
 {{ match ($reason) {

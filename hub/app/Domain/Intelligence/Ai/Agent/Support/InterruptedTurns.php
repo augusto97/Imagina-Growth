@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -48,6 +49,7 @@ final class InterruptedTurns
             self::shown($conversation, $reply);
             $turn->forceFill(['status' => 'replied', 'reply_message_id' => $reply->id, 'latency_ms' => 0])->save();
             $conversation->forceFill(['awaiting_since' => null])->save();
+            app(SendTurnFiles::class)->handle($turn, $conversation); // los archivos que no alcanzaron a salir (0.87.0)
 
             return true;
         }
@@ -56,6 +58,7 @@ final class InterruptedTurns
             // Alcanzó a despedirse («te comunico con una persona»): se termina el traspaso, con el motivo que haya quedado.
             self::shown($conversation, $farewell);
             $turn->forceFill(['status' => 'handoff', 'handoff_reason' => $conversation->handoff_reason ?? 'needs_person', 'reply_message_id' => $farewell->id, 'latency_ms' => 0])->save();
+            app(SendTurnFiles::class)->handle($turn, $conversation);
             if ($conversation->ai_hold !== 'handoff') {
                 app(UpdateConversation::class)->handoff($conversation, 'needs_person', 'ai');
             }

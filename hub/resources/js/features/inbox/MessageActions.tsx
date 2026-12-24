@@ -1,11 +1,12 @@
-import { Copy, GraduationCap, Loader2, MessageCircleQuestion, MoreHorizontal, Reply, Sparkles } from 'lucide-react';
+import { BookOpenText, Copy, GraduationCap, Loader2, MessageCircleQuestion, MoreHorizontal, Reply, Sparkles } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 import { copyText } from '@/components/ui/copy-field';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import type { AiFix } from '@/features/agent/reply';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
+import type { AiReplyStart } from './AiReply';
 import { toComposerQuote } from './bubble';
 import { sendQuoteToComposer } from './chatBus';
 import type { ChatMessage } from './types';
@@ -48,7 +49,8 @@ export function MessageActions({
     suggestBusy,
     suggesting,
     onSaveQuestion,
-    correctTo,
+    onAiReply,
+    aiFix,
 }: {
     m: ChatMessage;
     conversationId: string;
@@ -60,8 +62,9 @@ export function MessageActions({
     suggestBusy: boolean;
     suggesting: boolean;
     onSaveQuestion?: (() => void) | undefined;
-    /** Dónde se corrige esta respuesta de la IA. */
-    correctTo: string | null;
+    /** Solo en una respuesta de la IA (0.87.0): ver en qué se basó o corregirla. */
+    onAiReply?: ((start: AiReplyStart) => void) | undefined;
+    aiFix: AiFix;
 }) {
     const { t } = useTranslation();
     // Lo que se hace al elegir una opción espera a que el menú cierre: si no, el foco vuelve al botón y no al editor.
@@ -69,7 +72,7 @@ export function MessageActions({
     const quote = toComposerQuote(m);
     const text = m.type === 'revoked' ? null : m.text;
     // Con mouse, responder y sugerir ya tienen su botón: el menú sale solo si trae algo más.
-    const more = Boolean(text) || correctTo !== null || onSaveQuestion !== undefined;
+    const more = Boolean(text) || onAiReply !== undefined || onSaveQuestion !== undefined;
     if (quote === null && !more && !onSuggest) return null;
     return (
         <div
@@ -139,13 +142,17 @@ export function MessageActions({
                             {t('inbox.chat.copyText')}
                         </DropdownMenuItem>
                     ) : null}
-                    {correctTo !== null ? (
-                        <DropdownMenuItem asChild>
-                            <Link to={correctTo}>
+                    {onAiReply ? (
+                        <>
+                            <DropdownMenuItem onSelect={() => (after.current = () => onAiReply('basis'))}>
+                                <BookOpenText aria-hidden />
+                                {t('agentReply.open.menuBasis')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => (after.current = () => onAiReply('fix'))}>
                                 <GraduationCap aria-hidden />
-                                {t('inbox.chat.correctAiFull')}
-                            </Link>
-                        </DropdownMenuItem>
+                                {t(aiFix === null ? 'agentReply.open.menuFix' : 'agentReply.open.menuFixed')}
+                            </DropdownMenuItem>
+                        </>
                     ) : null}
                     {onSaveQuestion ? (
                         <DropdownMenuItem onSelect={() => (after.current = onSaveQuestion)}>

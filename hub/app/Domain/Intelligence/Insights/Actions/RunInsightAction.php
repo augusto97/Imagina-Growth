@@ -11,6 +11,7 @@ use App\Domain\Flows\Actions\CreateFlowFromLibrary;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Intelligence\Insights\Support\CampaignChannel;
+use App\Domain\Intelligence\Insights\Support\InsightAudience;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Segments\Actions\SaveSegment;
 use App\Domain\Segments\Models\Segment;
@@ -78,12 +79,23 @@ final class RunInsightAction
 
             return ['to' => $to, 'result' => $result];
         }
+        $this->complete($insight, $result, $refs);
+
+        return ['to' => $to, 'result' => $result];
+    }
+
+    /**
+     * La recomendación quedó atendida, con lo que dejó (también desde «Para hoy», que aprueba la campaña sin pasar por el editor; 0.89.0).
+     *
+     * @param  array<string, list<string>>  $refs  las campañas, automatizaciones, grupos o estrategia que creó o prendió
+     */
+    public function complete(Insight $insight, string $result, array $refs): void
+    {
+        $action = (array) ($insight->recommended_action ?? []);
         unset($action['started']);
         $action['done'] = ['result' => $result, 'at' => now()->toIso8601String(), 'refs' => $refs];
         $insight->forceFill(['status' => 'actioned', 'dismissed_at' => now(), 'recommended_action' => $action])->save();
-        $this->audit->handle('insight.actioned', $insight, ['detector' => $insight->detector_key, 'action' => $kind, 'result' => $result], $workspaceId);
-
-        return ['to' => $to, 'result' => $result];
+        $this->audit->handle('insight.actioned', $insight, ['detector' => $insight->detector_key, 'action' => (string) ($action['kind'] ?? 'link'), 'result' => $result], (string) $insight->workspace_id);
     }
 
     /**
@@ -205,8 +217,8 @@ final class RunInsightAction
      */
     private function createCampaign(array $payload, User $user, string $workspaceId): array
     {
-        $segment = Segment::query()->where('system_key', (string) ($payload['system_key'] ?? ''))->first();
-        if ($segment === null) {
+        $segments = InsightAudience::segments((string) ($payload['system_key'] ?? ''));
+        if ($segments === []) {
             throw ValidationException::withMessages(['action' => __('No encontramos el grupo de clientes de esta acción.')]);
         }
         $channel = CampaignChannel::for($workspaceId);
@@ -215,9 +227,9 @@ final class RunInsightAction
         }
         $campaign = Campaign::query()->create([
             'workspace_id' => $workspaceId,
-            'name' => mb_substr((string) ($payload['name'] ?? $segment->name), 0, 160),
+            'name' => mb_substr((string) ($payload['name'] ?? $segments[0]->name), 0, 160),
             'channel' => $channel,
-            'audience' => AudienceQuery::normalize(['segments_include' => [$segment->publicId()]]),
+            'audience' => AudienceQuery::normalize(['segments_include' => array_map(fn (Segment $s) => $s->publicId(), $segments)]),
             'created_by' => $user->id,
         ]);
         $this->audit->handle('campaign.created', $campaign, ['name' => $campaign->name, 'channel' => $campaign->channel, 'source' => 'insight'], $workspaceId);

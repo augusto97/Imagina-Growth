@@ -11,6 +11,11 @@ use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRoute;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Models\OrderCheck;
+use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderNews;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderState;
+use App\Domain\Knowledge\Support\SendableFile;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -59,7 +64,7 @@ final class AgentRun
     /** @var array<string, string> fuentes de la biblioteca que leyó el turno (id público → título) */
     public array $knowledgeSources = [];
 
-    /** @var array{facts: list<string>, pending: string|null}|null lo que recuerda de la persona (0.12.0, `AgentMemory`) */
+    /** @var array{facts: list<string>, pending: string|null, keys?: list<string>}|null lo que recuerda de la persona (0.12.0, `AgentMemory`) */
     public ?array $memory = null;
 
     /** @var list<string> lo que respondió en los formularios del sitio y de los anuncios (0.75.0, `FormAnswers::forAi`) */
@@ -99,9 +104,12 @@ final class AgentRun
      * El mensaje que la persona citó al escribir (0.27.0, «Responder a este mensaje» en WhatsApp): quién lo escribió y su
      * texto, para que entienda «ese» o «eso». Va en `AgentContext`, nunca en el system.
      *
-     * @var array{from: 'business'|'customer', text: string}|null
+     * @var array{from: 'business'|'customer'|'other', text: string}|null
      */
     public ?array $quoted = null;
+
+    /** En lo que lee del chat también respondió otro asistente conectado al número (0.87.0, `OtherAssistantWords`): no lo dijo el negocio. */
+    public bool $otherAssistant = false;
 
     /** Respondió algo dudoso a una promoción (0.75.0, `OptOutWords`): se le pregunta si quiere dejar de recibirlas. */
     public bool $optOutDoubt = false;
@@ -175,6 +183,64 @@ final class AgentRun
      * @var list<array<string, mixed>>
      */
     public array $productPhotos = [];
+
+    /** Archivos de la biblioteca (0.87.0, `Tools\SendFileTools`): si el turno los puede mandar (en un seguimiento, no). Lo fija `SalesAgent`. */
+    public bool $sendsFiles = false;
+
+    /** @var list<SendableFile> los que el negocio marcó, como estaban al empezar el turno */
+    public array $sendableFiles = [];
+
+    /**
+     * Los que pidió mandar, en orden y hasta `SendFileTools::MAX`: `Actions\SendTurnFiles` los manda después de la respuesta.
+     *
+     * @var array<string, array{source: string, name: string, status: string}> por el ID de la fuente
+     */
+    public array $files = [];
+
+    /** @var list<array{source: string, version: string, name: string, minutes: int}>|null los que ya le llegaron en este chat (`SentFiles::for`) */
+    public ?array $sentFiles = null;
+
+    /**
+     * El agente le pregunta al equipo (0.87.0, `TeamQuestions::prepare`): `live` si en este turno puede preguntar, `preview` si solo
+     * se ve qué preguntaría (una sugerencia o «Pruébalo») y null si no pregunta.
+     */
+    public ?string $asksTeam = null;
+
+    /** Con el negocio cerrado, cuándo contesta el equipo («mañana desde las 8:00 a. m.»); abierto o sin horario guardado, null. */
+    public ?string $teamBack = null;
+
+    /** @var list<array{question: string, context: string|null, options: list<string>, reusable: bool}> lo que pregunta en este turno (`ask_team`) */
+    public array $teamAsks = [];
+
+    /** @var list<TeamQuestion> lo que ya preguntó en el chat: sin contestar, sin decirle al cliente o contestado hace poco */
+    public array $teamQuestions = [];
+
+    /** La novedad con la que vuelve al chat sin que el cliente escriba (0.87.0, `SalesAgent::comeBack`). */
+    public ?AgentNews $news = null;
+
+    /** Puede quedar de avisar de un pedido de la tienda en este turno (0.87.0, `check_later`, `Orders\OrderChecks::prepare`). */
+    public bool $checksOrders = false;
+
+    /** @var list<OrderState> los pedidos que consultó en este turno, como están ahora */
+    public array $ordersSeen = [];
+
+    /** @var list<array{order: OrderState, waiting_for: string}> los pedidos de los que queda de avisar en este turno */
+    public array $orderPromises = [];
+
+    /** @var list<OrderCheck> los pedidos de los que ya quedó de avisar en el chat, o que revisa el equipo */
+    public array $orderChecks = [];
+
+    /** @var list<OrderNews> lo que ya se sabe de esos pedidos y la persona todavía no */
+    public array $orderNews = [];
+
+    /** El último mensaje que leyó el turno (para saber si alguien escribió mientras preparaba la respuesta). */
+    public ?string $seenUntil = null;
+
+    /** @var list<string> Las acciones que no se ofrecen porque su sistema está fallando (0.87.0, `ActionHealth`), por su nombre. */
+    public array $restingActions = [];
+
+    /** @var array<string, true> Las acciones que ya fallaron en este turno (0.87.0): varias fallas en la misma respuesta cuentan una vez. */
+    public array $failedActions = [];
 
     /** La clave del agente del turno (`main` para el principal). */
     public function agentKey(): string

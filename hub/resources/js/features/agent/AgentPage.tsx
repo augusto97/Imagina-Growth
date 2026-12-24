@@ -67,6 +67,7 @@ import {
     REVIEW_PARTS,
     reviewTotal,
     SALE_CHOICES,
+    TEAM_WAITS,
     saleChoice,
     saleChoicePatch,
     sandboxFallbackText,
@@ -95,6 +96,7 @@ import { ConflictDialog } from './ConflictDialog';
 import { type DraftConflict, draftConflict, same, useDraftForm } from './draftForm';
 import { ReviewerSection } from './Reviewer';
 import { SectionsEditor } from './Sections';
+import { FilesLine } from './SendingFields';
 import { FollowUpSection } from './FollowUp';
 import { PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioCard, StudioNav } from './Studio';
 import { type AgentSettings, type AgentSettingsResponse, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
@@ -695,7 +697,8 @@ function Notices({ data, short }: { data: AgentSettingsResponse; short: boolean 
 /**
  * «Cuándo te avisa y cuándo te pasa el chat» (0.14.0): cuando el cliente decide comprar o contratar, la IA te avisa y
  * sigue atendiendo (lo recomendado), te pasa el chat o sigue sola sin avisarte; cuando agenda una cita, agenda sola (el
- * aviso de la cita te llega igual) o te pasa el chat.
+ * aviso de la cita te llega igual) o te pasa el chat. Desde la 0.87.0, cuando no sabe algo se lo pregunta a tu equipo y
+ * sigue atendiendo, o te pasa el chat.
  */
 export function NotifySection({
     rules,
@@ -710,6 +713,7 @@ export function NotifySection({
 }) {
     const { t } = useTranslation();
     const sale = saleChoice(rules);
+    const unknown = rules.unknown_answer ?? 'ask_team';
     return (
         <StudioCard title={t('agent.notify.title')} description={t('agent.notify.description')}>
             <fieldset className="igr:space-y-2">
@@ -729,6 +733,45 @@ export function NotifySection({
                         />
                     ))}
                 </div>
+            </fieldset>
+            <fieldset className="igr:space-y-2">
+                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.notify.unknown')}</legend>
+                <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
+                    {(['ask_team', 'handoff'] as const).map((choice) => (
+                        <ChoiceCard
+                            key={choice}
+                            size="sm"
+                            name="agent-unknown"
+                            value={choice}
+                            checked={unknown === choice}
+                            onChange={() => onChange({ unknown_answer: choice })}
+                            title={t(`agent.notify.unknownChoices.${choice}`)}
+                            description={t(`agent.notify.unknownHelp.${choice}`)}
+                            badge={choice === 'ask_team' ? <Badge variant="brand">{t('agent.notify.recommended')}</Badge> : null}
+                        />
+                    ))}
+                </div>
+                {unknown === 'ask_team' ? (
+                    <div className="igr:pt-1">
+                        <Label htmlFor="agent-team-wait">{t('agent.notify.unknownWait')}</Label>
+                        <Select
+                            id="agent-team-wait"
+                            aria-describedby="agent-team-wait-help"
+                            className="igr:mt-1.5 igr:sm:w-48"
+                            value={String(rules.team_wait_minutes ?? 15)}
+                            onChange={(e) => onChange({ team_wait_minutes: Number(e.target.value) })}
+                        >
+                            {TEAM_WAITS.map((minutes) => (
+                                <option key={minutes} value={minutes}>
+                                    {t(`agent.notify.unknownWaits.${minutes}`)}
+                                </option>
+                            ))}
+                        </Select>
+                        <p id="agent-team-wait-help" className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
+                            {t('agent.notify.unknownWaitHelp')}
+                        </p>
+                    </div>
+                ) : null}
             </fieldset>
             {bookings ? (
                 <fieldset className="igr:space-y-2">
@@ -864,6 +907,8 @@ function SandboxCard({
     const [last, setLast] = useState<SandboxResult | null>(null);
     // Las fuentes de la biblioteca que usó cada respuesta (por su lugar en la conversación).
     const [sourcesAt, setSourcesAt] = useState<Record<number, string[]>>({});
+    // Y los archivos que le mandaría al cliente (0.87.0).
+    const [filesAt, setFilesAt] = useState<Record<number, { name: string }[]>>({});
     // Varios agentes (0.23.0): con quién se prueba y, por respuesta, quién respondió, por qué regla y los traspasos.
     const [as, setAs] = useState<string>(agentKey);
     const [agentAt, setAgentAt] = useState<Partial<Record<number, { who: string | null; lines: string[] }>>>({});
@@ -879,6 +924,7 @@ function SandboxCard({
                 setLast(r);
                 const titles = sourceTitles(r.sources);
                 if (titles.length > 0) setSourcesAt((prev) => ({ ...prev, [next.length]: titles }));
+                if ((r.files ?? []).length > 0) setFilesAt((prev) => ({ ...prev, [next.length]: r.files ?? [] }));
                 if (lookup) {
                     const who = r.agent ? agentLabel(r.agent.key === MAIN_AGENT ? lookup.main : r.agent) : null;
                     setAgentAt((prev) => ({ ...prev, [next.length]: { who, lines: sandboxAgentLines(t, r, lookup, as === ROUTE_AGENT) } }));
@@ -926,6 +972,7 @@ function SandboxCard({
                                 setHistory([]);
                                 setLast(null);
                                 setSourcesAt({});
+                                setFilesAt({});
                                 setAgentAt({});
                             }}
                         >
@@ -989,6 +1036,7 @@ function SandboxCard({
                                     {t('agent.knowledge.sandboxSources', { list: sourcesAt[i].join(', ') })}
                                 </span>
                             ) : null}
+                            {m.role === 'assistant' && filesAt[i] ? <FilesLine files={filesAt[i]} className="igr:mt-1.5 igr:border-t igr:pt-1.5" /> : null}
                         </li>
                         </Fragment>
                     ))}
@@ -1047,6 +1095,7 @@ function SandboxCard({
                                 setHistory([]);
                                 setLast(null);
                                 setSourcesAt({});
+                                setFilesAt({});
                                 setAgentAt({});
                             }}
                             disabled={history.length === 0}
@@ -1427,6 +1476,7 @@ function TurnDialog({ id, onClose }: { id: string | null; onClose: () => void })
                                 {t('agent.knowledge.sandboxSources', { list: sourceTitles(turn.data.validation?.sources).join(', ') })}
                             </p>
                         ) : null}
+                        <FilesLine files={turn.data.validation?.files ?? []} className="igr:gap-1.5 igr:text-support" />
                         <div>
                             <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.review.toolCalls')}</p>
                             {turn.data.tool_calls.length === 0 ? (

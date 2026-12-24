@@ -8,7 +8,9 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
+use App\Domain\Intelligence\Ai\Agent\Support\ReplyBasis;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\DemoDriver;
@@ -70,7 +72,9 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
 
         // Tarea 5: la persona se encuentra por su nombre.
         $camilo = Contact::query()->where('email_bidx', BlindIndex::email($ws->id, 'camilo.herrera@correo.test'))->sole();
-        expect($camilo->first_name)->toBe('Camilo')->and(Conversation::query()->where('contact_id', $camilo->id)->exists())->toBeTrue();
+        expect($camilo->first_name)->toBe('Camilo')->and(Conversation::query()->where('contact_id', $camilo->id)->exists())->toBeTrue()
+            // «En qué se basó» de la demo no dice que sus respuestas son mensajes fijos (0.87.0).
+            ->and(AgentTurn::query()->get()->contains(fn (AgentTurn $t) => ReplyBasis::fixed($t)))->toBeFalse();
     });
 
     // Tarea 1: la lista de la bandeja dice que el último mensaje lo escribió la IA.
@@ -93,6 +97,16 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
     expect(app(CurrentWorkspace::class)->run($ws, fn () => [Conversation::query()->count(), AgentQuestion::query()->count(), ConversationEvent::query()->count()]))->toBe($before);
 });
 
+it('recién pasada la medianoche no deja nada fechado en el futuro: las métricas cuentan los chats cerrados', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-24 00:05:00', 'America/Bogota'));
+    $this->artisan('igr:seed-demo', ['--tipo' => 'servicios', '--vertical' => 'health', '--contacts' => 40, '--validacion' => true])->assertSuccessful();
+    $ws = Workspace::query()->where('name', 'Clínica Sonrisa Demo')->sole();
+    app(CurrentWorkspace::class)->run($ws, function () {
+        expect(ConversationEvent::query()->where('created_at', '>', now())->count())->toBe(0)
+            ->and(Conversation::query()->where('resolved_at', '>', now())->count())->toBe(0)->and(Conversation::query()->whereNotNull('resolved_at')->count())->toBeGreaterThan(0);
+    });
+});
+
 it('tienda: ventas de la IA, del equipo y de la automatización, la persona con sus compras y los carritos listos para prender', function () {
     $this->useIngestInfrastructure();
     $this->artisan('igr:seed-demo', ['--customers' => 60, '--orders' => 300, '--months' => 3, '--browsing' => 'none', '--process' => true, '--validacion' => true])
@@ -113,6 +127,10 @@ it('tienda: ventas de la IA, del equipo y de la automatización, la persona con 
             ->and(Flow::query()->where('template_key', 'second_purchase')->value('status'))->toBe(Flow::ACTIVE)
             // Las cifras de cada contacto se calculan con --process (no quedan esperando la cola).
             ->and(Contact::query()->where('orders_count', '>=', 2)->count())->toBeGreaterThan(5);
+
+        // «En qué se basó» cuenta lo que se ve en el chat: buscó, consultó el pedido, armó el carrito (0.87.0).
+        $kinds = AgentTurn::query()->get()->flatMap(fn (AgentTurn $t) => array_column(ReplyBasis::saved($t)['items'], 'kind'))->unique();
+        expect($kinds)->toContain('search', 'cart', 'order');
 
         // Tarea 3: el mes pasado hay ventas de la IA, del equipo y de la automatización.
         [$from, $to] = MoneyGenerated::month($ws, CarbonImmutable::now('America/Bogota')->startOfMonth()->subDay());

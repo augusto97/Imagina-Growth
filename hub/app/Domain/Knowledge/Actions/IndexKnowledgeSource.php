@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Knowledge\Actions;
 
+use App\Domain\Intelligence\Ai\Agent\Support\HiddenOrders;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Knowledge\Data\ExtractedText;
 use App\Domain\Knowledge\Extractors\DocxExtractor;
 use App\Domain\Knowledge\Extractors\HtmlExtractor;
@@ -13,6 +15,7 @@ use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Knowledge\Support\KnowledgeChunker;
 use App\Domain\Knowledge\Support\KnowledgeFailure;
+use App\Domain\Knowledge\Support\KnowledgeHits;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Knowledge\Support\PageChanges;
@@ -29,6 +32,9 @@ use Illuminate\Support\Facades\Storage;
  *
  * Leer una página o un PDF toma segundos: si mientras tanto la cambiaron o la borraron, lo leído se descarta (0.84.0). Quien la
  * cambió encoló su propia lectura; antes quedaba «Lista» con lo viejo.
+ *
+ * Lo que una página o un archivo traiga para darle órdenes a la IA no se guarda, y a quien administra le llega un aviso (0.87.0,
+ * `HiddenOrders`).
  *
  * Con `$again` (0.78.0) la relee sola el programador, sin nadie mirando: si la página viene casi vacía (en mantenimiento)
  * se queda con lo de antes. Devuelve los precios y las políticas que cambiaron.
@@ -57,8 +63,17 @@ final class IndexKnowledgeSource
             if ($doc->isEmpty()) {
                 throw new KnowledgeFailure('empty');
             }
-            $title = self::untitled($source) && $doc->title !== null ? mb_substr($doc->title, 0, 200) : null;
-            $chunks = $this->chunker->chunk($doc, $source->kind === 'faq' ? (string) $source->question : $title ?? $source->title);
+            $title = self::untitled($source) && $doc->title !== null ? (UntrustedText::safe(mb_substr($doc->title, 0, 200)) ?: null) : null;
+            $foreign = in_array($source->kind, KnowledgeHits::FOREIGN, true);
+            $heading = $source->kind === 'faq' ? (string) $source->question : $title ?? $source->title;
+            $chunks = $this->chunker->chunk($doc, $foreign ? UntrustedText::safe($heading) : $heading);
+            $orders = [];
+            if ($foreign) {
+                $chunks = self::withoutOrders($chunks, $orders);
+                if ($orders !== []) {
+                    HiddenOrders::found($source->workspace_id, ['type' => $source->kind === 'web' ? 'page' : 'file', 'ref' => $source->publicId(), 'name' => $title ?? $source->title, 'url' => $source->url, 'text' => $orders[0]]);
+                }
+            }
             if ($chunks === []) {
                 throw new KnowledgeFailure('empty');
             }
@@ -107,7 +122,31 @@ final class IndexKnowledgeSource
             return [];
         }
 
+        if ($kept && $foreign && $orders === []) {
+            HiddenOrders::cleared($source->workspace_id, $source->kind === 'web' ? 'page' : 'file', $source->publicId());
+        }
+
         return $kept ? $changes : [];
+    }
+
+    /**
+     * Una página o un archivo son texto ajeno (0.87.0): lo que le da órdenes a la IA ni se guarda.
+     *
+     * @param  list<array{heading: string, text: string, words: int}>  $chunks
+     * @param  list<string>  $orders
+     * @return list<array{heading: string, text: string, words: int}>
+     */
+    private static function withoutOrders(array $chunks, array &$orders): array
+    {
+        $out = [];
+        foreach ($chunks as $chunk) {
+            $safe = KnowledgeHits::chunk($chunk['heading'], $chunk['text'], $orders);
+            if ($safe !== null) {
+                $out[] = $safe + ['words' => $safe['text'] === $chunk['text'] ? $chunk['words'] : KnowledgeText::wordCount($safe['text'])];
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -158,6 +197,9 @@ final class IndexKnowledgeSource
         $disk = Storage::disk(self::DISK);
         if ($source->file_path === null || ! $disk->exists($source->file_path)) {
             throw new KnowledgeFailure('file_missing');
+        }
+        if ($source->isPhoto()) {
+            return (new TextExtractor)->extract((string) $source->body); // «Qué trae» (0.87.0)
         }
         $path = $disk->path($source->file_path);
 

@@ -1,12 +1,13 @@
-import { Bell, BotMessageSquare, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
-import { useState } from 'react';
+import { Bell, BotMessageSquare, Building2, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus, Workflow } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
 import { FieldGroup } from '@/components/ui/field-group';
-import { Input } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,13 +18,14 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
+import { dateTimeFormat } from '@/lib/intlCache';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
-    type NoticeGroup,
     type NoticeGroupSettings,
     type NoticeItem,
     type NoticePreferencesData,
+    type NoticeSection,
     useMarkNoticesRead,
     useNoticePreferences,
     useNotices,
@@ -31,8 +33,9 @@ import {
 } from './api';
 import { useNoticeCenter } from './model';
 
-// «Resumen de cada mañana» (0.15.0): lo de tus conversaciones mientras no estabas, por correo o WhatsApp (solo dueños y administradores).
-const GROUPS: NoticeGroup[] = ['appointments', 'leads', 'conversations', 'connections', 'daily_summary'];
+// «Resumen de cada mañana» (0.15.0): cómo fue ayer y los puntos de «Para hoy», por correo, celular o WhatsApp (solo dueños y administradores).
+// «Clientes de tu agencia» (0.87.0): lo que se les cae a los clientes de la agencia de la persona; quien no es de una no la recibe.
+const GROUPS: NoticeSection[] = ['appointments', 'leads', 'conversations', 'connections', 'agency', 'daily_summary'];
 
 function kindIcon(kind: string) {
     if (kind.startsWith('appointment.')) return CalendarClock;
@@ -40,6 +43,8 @@ function kindIcon(kind: string) {
     if (kind.startsWith('conversation.')) return MessagesSquare;
     if (kind.startsWith('connection.')) return PlugZap;
     if (kind.startsWith('agent.')) return BotMessageSquare;
+    if (kind.startsWith('agency.')) return Building2;
+    if (kind.startsWith('flow.')) return Workflow;
     return Bell;
 }
 
@@ -175,9 +180,16 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
     const save = useSaveNoticePreferences(workspace.id);
     const [draft, setDraft] = useState<NoticePreferencesData['settings']>(data.settings);
     const [phone, setPhone] = useState(data.phone ?? '');
-    const set = (group: NoticeGroup, patch: NoticeGroupSettings) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
-    const wantsWhatsapp = GROUPS.some((g) => draft[g].whatsapp === true);
+    const set = (group: NoticeSection, patch: NoticeGroupSettings) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
+    const wantsWhatsapp = GROUPS.some((g) => draft[g]?.whatsapp === true);
     const phoneError = isApiError(save.error) ? save.error.fieldErrors.phone : undefined;
+    // Quien viene a cambiar un aviso (0.89.0: el resumen de la mañana, desde su correo) llega a ese grupo, no al principio.
+    const at = useNoticeCenter((s) => s.at);
+    const asked = useRef<HTMLFieldSetElement>(null);
+    useEffect(() => {
+        asked.current?.scrollIntoView({ block: 'center' });
+        asked.current?.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true });
+    }, [at]);
 
     return (
         <form
@@ -190,17 +202,18 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
             <p className="igr:text-support igr:text-muted-foreground">{t('notices.prefs.intro')}</p>
             {GROUPS.map((group) => {
                 const channels = data.channels[group];
+                if (channels === undefined) return null;
                 const scoped = data.can_choose_scope && (group === 'appointments' || group === 'leads' || group === 'conversations');
                 if ((group === 'connections' || group === 'daily_summary') && !data.manager) return null;
                 return (
-                    <FieldGroup key={group} title={t(`notices.prefs.groups.${group}.title`)} contentClassName="igr:space-y-2">
+                    <FieldGroup key={group} ref={group === at ? asked : undefined} title={t(`notices.prefs.groups.${group}.title`)} contentClassName="igr:space-y-2">
                         <p className="igr:text-caption igr:text-muted-foreground">{t(`notices.prefs.groups.${group}.help`)}</p>
                         <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                             {channels.map((channel) => (
                                 <Switch
                                     key={channel}
                                     size="sm"
-                                    checked={draft[group][channel] === true}
+                                    checked={draft[group]?.[channel] === true}
                                     onCheckedChange={(checked) => set(group, { [channel]: checked })}
                                     label={t(`notices.prefs.channels.${channel}`)}
                                 />
@@ -214,6 +227,9 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                                 label={t('notices.prefs.preview.label')}
                                 description={t('notices.prefs.preview.help')}
                             />
+                        ) : null}
+                        {group === 'daily_summary' && channels.some((channel) => draft.daily_summary[channel] === true) ? (
+                            <SummaryTime value={draft.daily_summary} hours={data.hours} onChange={(patch) => set('daily_summary', patch)} />
                         ) : null}
                         {scoped ? (
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:pt-1">
@@ -264,5 +280,33 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                 {t('notices.prefs.save')}
             </Button>
         </form>
+    );
+}
+
+/** A qué hora llega el resumen de cada mañana y qué días (0.89.0). */
+function SummaryTime({ value, hours, onChange }: { value: NoticeGroupSettings; hours: number[]; onChange: (patch: NoticeGroupSettings) => void }) {
+    const { t, i18n } = useTranslation();
+    const time = dateTimeFormat(i18n.language, { hour: 'numeric', minute: '2-digit' });
+    return (
+        <div className="igr:space-y-3 igr:pt-1">
+            <Field label={t('notices.prefs.hour.label')} hint={t('notices.prefs.hour.help')} className="igr:max-w-48">
+                {(field) => (
+                    <Select {...field} value={value.hour ?? 7} onChange={(e) => onChange({ hour: Number(e.target.value) })}>
+                        {hours.map((hour) => (
+                            <option key={hour} value={hour}>
+                                {time.format(new Date(2026, 0, 1, hour))}
+                            </option>
+                        ))}
+                    </Select>
+                )}
+            </Field>
+            <Switch
+                size="sm"
+                checked={value.business_days === true}
+                onCheckedChange={(checked) => onChange({ business_days: checked })}
+                label={t('notices.prefs.businessDays.label')}
+                description={t('notices.prefs.businessDays.help')}
+            />
+        </div>
     );
 }

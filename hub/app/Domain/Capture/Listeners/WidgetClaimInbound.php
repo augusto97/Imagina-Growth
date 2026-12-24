@@ -17,6 +17,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Onsite\Actions\SubmitWidget;
 use App\Domain\Onsite\Models\OnsiteWidget;
@@ -98,7 +99,8 @@ final class WidgetClaimInbound implements ShouldQueue
                 return;
             }
             $code = WidgetClaimCode::in(is_string($payload['text'] ?? null) ? $payload['text'] : null);
-            if ($code === null) {
+            // Con otro asistente en el chat (0.87.0) el cupón no le llegaría: el toque queda para cuando vuelva a escribir aquí.
+            if ($code === null || OtherAssistant::waiting($message)) {
                 return;
             }
             $claim = WidgetWaClaim::query()->where('code', $code)->first();

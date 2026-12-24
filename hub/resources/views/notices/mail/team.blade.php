@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 # {{ $title }}
 
 @if ($body !== null && $body !== '')

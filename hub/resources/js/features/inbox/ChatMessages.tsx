@@ -1,7 +1,6 @@
-import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { type CSSProperties, Fragment, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -13,7 +12,9 @@ import { cn } from '@/lib/cn';
 import { foldMarks } from '@/lib/fold';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import type { AiFix } from '@/features/agent/reply';
 import { agentNames, inboxAgentOptions } from './aiAgents';
+import { AiReplyLinks, type AiReplyStart, useAiReply } from './AiReply';
 import { attachmentUrl, useChatHistory, useConversationActions } from './api';
 import { toComposerQuote, visibleCards } from './bubble';
 import { sendQuoteToComposer } from './chatBus';
@@ -285,6 +286,9 @@ export function ChatMessages({
         return m?.text ? { id: m.id, question: m.text.trim(), answer: nextAnswer(shown.messages, m.id) } : null;
     }, [qaId, shown.messages]);
 
+    // «En qué se basó» y «Corregir» una respuesta de la IA, sin salir del chat (0.87.0).
+    const aiReply = useAiReply(shown.messages, customer);
+
     return (
         <>
         <div
@@ -361,7 +365,6 @@ export function ChatMessages({
                             <MessageRow
                                 m={m}
                                 conversationId={c.id}
-                                workspaceId={workspace.id}
                                 customer={customer}
                                 first={newDay || prev?.type !== 'message' || authorKey(prev.message) !== authorKey(m)}
                                 spacing={spacing}
@@ -384,6 +387,8 @@ export function ChatMessages({
                                 resending={resending === m.id}
                                 onEditText={canEdit ? editText : undefined}
                                 connectTo={m.problem?.fix === 'connection' ? connectTo : undefined}
+                                aiFix={aiReply.fixOf(m)}
+                                onAiReply={aiReply.show}
                             />
                         </Fragment>
                     );
@@ -431,6 +436,7 @@ export function ChatMessages({
                 <ArrowDown className="igr:size-4" aria-hidden />
             </button>
         ) : null}
+        {aiReply.dialog}
         </>
     );
 }
@@ -446,7 +452,6 @@ const SYSTEM_PILL = 'igr:rounded-full igr:bg-card/80 igr:px-2.5 igr:py-0.5 igr:t
 const MessageRow = memo(function MessageRow({
     m,
     conversationId,
-    workspaceId,
     customer,
     first,
     spacing,
@@ -469,10 +474,11 @@ const MessageRow = memo(function MessageRow({
     resending,
     onEditText,
     connectTo,
+    aiFix,
+    onAiReply,
 }: {
     m: ChatMessage;
     conversationId: string;
-    workspaceId: string;
     customer: string;
     /** El primero de una tanda del mismo autor: lleva el nombre, más aire arriba y la esquina que lo une a su lado. */
     first: boolean;
@@ -506,20 +512,26 @@ const MessageRow = memo(function MessageRow({
     onEditText?: ((text: string) => boolean) | undefined;
     /** Dónde se arregla la conexión, si lo que falló es eso y esta persona puede. */
     connectTo?: string | undefined;
+    /** Si esa respuesta de la IA ya está corregida. */
+    aiFix: AiFix;
+    /** Ver en qué se basó esa respuesta o corregirla. */
+    onAiReply: (turn: string, start: AiReplyStart) => void;
 }) {
     const { t } = useTranslation();
     const out = m.direction === 'out';
     const ai = m.author?.kind === 'ai';
+    // Otro asistente conectado al mismo número (0.87.0): ni tu equipo ni tu IA.
+    const other = m.author?.kind === 'other';
     const media = m.attachments.length > 0;
     const empty = emptyBubbleLabel(m);
     // Por qué no salió, en palabras del hub (`DeliveryProblem`) o de lo que pasó en el navegador.
     const problem = m.problem ?? null;
     const reason = problem?.text ?? m.failed_reason;
     const settled = (m.status === 'denied' || m.status === 'skipped') && !problem?.retry && !problem?.fix;
-    const author = m.author === null ? null : m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : m.author.name;
+    const author = m.author === null ? null : m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : other ? t('otherAssistant.author') : m.author.name;
     const showAuthor = first && out && author !== null;
-    // «Corregir» (0.38.0): abre «Entrenar» con esta respuesta para decirle cómo debió responder.
-    const correctTo = ai && m.ai_turn ? `/w/${workspaceId}/bandeja/agente?seccion=entrenar&respuesta=${encodeURIComponent(m.ai_turn)}` : null;
+    const turn = ai ? m.ai_turn : null;
+    const showReply = turn ? (start: AiReplyStart) => onAiReply(turn, start) : undefined;
     const meta = (
         <span className="igr-bubble-meta igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:whitespace-nowrap igr:tabular-nums">
             {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}
@@ -528,7 +540,7 @@ const MessageRow = memo(function MessageRow({
         </span>
     );
     // La hora cierra el último renglón del texto si después no viene nada más; si no, va abajo de todo.
-    const metaInText = Boolean(m.text) && correctTo === null && !m.sell && !m.transcript && !m.vision && (!out || visibleCards(m.cards).length === 0);
+    const metaInText = Boolean(m.text) && !showReply && !m.sell && !m.transcript && !m.vision && (!out || visibleCards(m.cards).length === 0);
     const actions = (
         <MessageActions
             m={m}
@@ -540,7 +552,8 @@ const MessageRow = memo(function MessageRow({
             suggestBusy={suggestBusy}
             suggesting={suggesting}
             onSaveQuestion={onSaveQuestion ? () => onSaveQuestion(m.id) : undefined}
-            correctTo={correctTo}
+            onAiReply={showReply}
+            aiFix={aiFix}
         />
     );
     const row = (
@@ -567,7 +580,8 @@ const MessageRow = memo(function MessageRow({
                     media ? 'igr:p-1.5' : spacing.bubble,
                     !out && cn('igr:border igr:bg-card', first && 'igr:rounded-tl-md'),
                     out && first && 'igr:rounded-tr-md',
-                    out && !ai && bubbleClass,
+                    out && !ai && !other && bubbleClass,
+                    other && 'igr:border igr:bg-muted igr:text-foreground',
                     ai && 'igr:border igr:border-ai-line igr:bg-ai-soft igr:text-foreground',
                     m.status === 'failed' && 'igr:ring-1 igr:ring-destructive-line',
                     found && 'igr:ring-2 igr:ring-primary/60',
@@ -575,7 +589,7 @@ const MessageRow = memo(function MessageRow({
             >
                 {showAuthor ? (
                     <p className={cn('igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium', media && 'igr:px-2 igr:pt-1', ai ? 'igr:text-ai' : 'igr-bubble-meta')}>
-                        {ai ? <Bot className="igr:size-3.5" aria-hidden /> : null}
+                        {ai || other ? <Bot className="igr:size-3.5" aria-hidden /> : null}
                         {m.author?.kind === 'phone' ? <Smartphone className="igr:size-3.5" aria-hidden /> : null}
                         {m.author?.kind === 'auto' ? <Clock className="igr:size-3.5" aria-hidden /> : null}
                         {author}
@@ -610,14 +624,7 @@ const MessageRow = memo(function MessageRow({
                     {out && m.sell ? <SellBadge sell={m.sell} /> : null}
                     {metaInText ? null : (
                         <div className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-3">
-                            {correctTo !== null ? (
-                                <Link
-                                    to={correctTo}
-                                    className="igr:relative igr:mr-auto igr:rounded-sm igr:text-caption igr:font-medium igr:text-ai igr:underline-offset-2 igr:outline-none igr:after:absolute igr:after:-inset-x-2 igr:after:-inset-y-3 igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                                >
-                                    {t('inbox.chat.correctAi')}
-                                </Link>
-                            ) : null}
+                            {showReply ? <AiReplyLinks fix={aiFix} onShow={showReply} /> : null}
                             {meta}
                         </div>
                     )}
@@ -672,7 +679,7 @@ const MessageRow = memo(function MessageRow({
     return (
         <>
             {row}
-            <FailedLine reason={reason} detail={problem?.detail} actions={failed} />
+            <FailedLine reason={reason} detail={problem?.detail} actions={failed} recover={problem?.fix === 'other_assistant'} />
         </>
     );
 });
@@ -793,8 +800,14 @@ function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: 
                 <FileText className="igr:size-4.5" aria-hidden />
             </span>
             <span className="igr:min-w-0 igr:flex-1">
-                <span className="igr:block igr:truncate igr:text-support igr:font-medium">{docLabel(a.mime, t)}</span>
-                <span className="igr-bubble-meta igr:block igr:text-caption">{formatBytes(a.size, workspace.locale)}</span>
+                {/* Con qué nombre se mandó (0.87.0); sin nombre, qué es. */}
+                <span className="igr:block igr:truncate igr:text-support igr:font-medium" title={a.name ?? undefined}>
+                    {a.name ?? docLabel(a.mime, t)}
+                </span>
+                <span className="igr-bubble-meta igr:block igr:text-caption">
+                    {a.name ? `${docLabel(a.mime, t)} · ` : ''}
+                    {formatBytes(a.size, workspace.locale)}
+                </span>
             </span>
             <Download className="igr-bubble-meta igr:size-4 igr:shrink-0" aria-hidden />
         </a>
@@ -955,7 +968,9 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'status') return <CheckCircle2 className={cn(cls, 'igr:text-success-icon')} aria-hidden />;
     if (e.kind === 'label') return <Tag className={cls} aria-hidden />;
     if (e.kind === 'contact_field') return <UserPen className={cls} aria-hidden />;
-    if (e.kind === 'team_notified') return <BellRing className={cls} aria-hidden />;
+    if (e.kind === 'team_notified' || e.kind === 'order_check') return <BellRing className={cls} aria-hidden />;
+    if (e.kind === 'team_question' || e.kind === 'team_answered') return <MessageCircleQuestion className={cn(cls, 'igr:text-ai-icon')} aria-hidden />;
+    if (e.kind === 'team_question_expired') return <MessageCircleQuestion className={cn(cls, 'igr:text-warning-icon')} aria-hidden />;
     if (e.kind === 'follow_up' || e.kind === 'follow_up_on') return <Repeat className={cls} aria-hidden />;
     if (e.kind === 'follow_up_off') return <Repeat className={cls} aria-hidden />;
     if (e.kind === 'scheduled' || e.kind === 'scheduled_cancelled') return <Clock className={cls} aria-hidden />;
@@ -969,6 +984,7 @@ function EventIcon({ e }: { e: ChatEvent }) {
         const talked = e.data.call_status === 'completed' || e.data.call_status === 'answered';
         return talked ? <PhoneIncoming className={cn(cls, 'igr:text-success-icon')} aria-hidden /> : <PhoneMissed className={cn(cls, 'igr:text-destructive-icon')} aria-hidden />;
     }
+    if (e.kind === 'other_assistant') return <Bot className={cls} aria-hidden />;
     return <UserRoundCheck className={cls} aria-hidden />;
 }
 

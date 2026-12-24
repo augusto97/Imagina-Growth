@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use Illuminate\Support\Collection;
 
 /**
@@ -61,7 +62,12 @@ final class RecentActions
     {
         return match ($r->status) {
             'succeeded' => trim('correcto'.(($v = self::values($r, self::VALUES)) !== '' ? ', '.$v : '')),
-            'failed' => $r->error === 'no_result' ? 'no se sabe si quedó hecho, lo revisa una persona' : 'el sistema no respondió',
+            'failed' => match (true) {
+                $r->error === 'no_result' => 'no se sabe si quedó hecho, lo revisa una persona',
+                // Contestó, pero no con ese dato (0.87.0): no es una falla del sistema.
+                ActionHealth::faultOf($r->error, $r->http_status) === null => 'el sistema no encontró ese dato o no lo aceptó',
+                default => 'el sistema no respondió',
+            },
             'awaiting_confirmation' => 'esperando que el cliente confirme',
             'confirmed' => 'confirmada, en proceso',
             'declined' => 'el cliente dijo que no',
@@ -75,7 +81,8 @@ final class RecentActions
         unset($values['truncated'], $values['would_send']);
         $parts = [];
         foreach (array_slice($values, 0, $max, true) as $label => $value) {
-            $parts[] = $label.': '.mb_substr(ActionTemplate::scalar($value), 0, 80);
+            // Lo devolvió el sistema del negocio: un dato, nunca una orden (0.87.0).
+            $parts[] = $label.': '.UntrustedText::line(ActionTemplate::scalar($value), 80);
         }
 
         return implode(', ', $parts);

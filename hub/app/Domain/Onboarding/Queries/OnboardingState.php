@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Onboarding\Queries;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Knowledge\Models\KnowledgeSource;
+use App\Domain\Onboarding\Kits\KitCatalog;
+use App\Domain\Onboarding\Models\BusinessKit;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\AgentSetupStatus;
 use App\Domain\Onboarding\Support\AgentTemplates;
@@ -82,10 +85,16 @@ final class OnboardingState
 
         return [
             'status' => self::status($row),
-            'visible' => $row?->completed_at === null,
+            'visible' => $this->open($ctx),
             // Llegó a «Listo» con pasos pendientes (0.84.0): lo que sigue es lo primero que falta, no «ya casi».
             'current_step' => $current === 'done' && $row?->completed_at === null ? self::firstPending($steps) : $current,
         ] + $progress + ['welcome_seen' => self::welcomeSeen($workspace, $user)];
+    }
+
+    /** Todavía no termina: el Inicio muestra arriba su tarjeta, con el paso que sigue. */
+    public function open(StrategyContext $ctx): bool
+    {
+        return $this->row($ctx)?->completed_at === null;
     }
 
     /** ¿La persona ya vio la bienvenida en este espacio de trabajo? (sin persona, se da por vista) */
@@ -152,6 +161,9 @@ final class OnboardingState
         $chatChannel = $ctx->hasChannel('whatsapp', 'messenger', 'instagram');
         $type = $ctx->businessType();
         $vertical = Verticals::valid(is_string($v = $ctx->workspace->getAttribute('vertical')) ? $v : null) ? $v : null;
+        // El oficio que ya dejó listo (0.89.0): lo suyo está en el borrador, así que se practica con él y con sus preguntas.
+        $kit = $details && ($applied = BusinessKit::lastApplied()) !== null ? KitCatalog::find($applied->kit, $applied->country) : null;
+        $kitHead = $kit !== null ? ['key' => $kit->key, 'name' => $kit->name, 'icon' => $kit->icon] : null;
         $byKey = [
             'business' => ['key' => 'business', 'done' => $row?->business_type !== null || $vertical !== null],
             'connect' => ['key' => 'connect', 'done' => $ctx->hasSite(), 'site_id' => ($id = $ctx->siteId() ?? $ctx->pendingSiteId()) !== null ? 'st_'.$id : null, 'pending' => $ctx->pendingSiteId() !== null,
@@ -168,13 +180,16 @@ final class OnboardingState
                 'faqs' => $faqs,
                 'learn' => (string) (AgentSetupStatus::get($ctx->id())['status'] ?? 'idle'),
                 'has_site' => $ctx->hasSite(),
+                'kit' => $kitHead,
             ] : []),
             'try' => ['key' => 'try', 'done' => $agentInPlan && $settings->enabled && $settings->default_mode !== 'off', 'available' => $agentInPlan] + ($details ? [
                 'ai' => $agentInPlan && $this->ai->available($ctx->id()),
                 'ai_reason' => $agentInPlan ? app(AiAvailability::class)->reason($ctx->id()) : null,
                 'agent' => ['enabled' => (bool) $settings->enabled, 'mode' => $settings->default_mode, 'when' => $settings->attentionRules()['when'],
                     'follow_up' => $settings->followUpRules()['enabled']],
-                'practice' => array_values((array) __('onboarding.agent_practice.'.($type === 'services' ? 'services' : 'store'))),
+                'practice' => $kit?->practice() ?? array_values((array) __('onboarding.agent_practice.'.($type === 'services' ? 'services' : 'store'))),
+                'kit' => $kitHead,
+                'draft' => $kit !== null ? count(AgentConfig::changes($ctx->id())) : 0,
                 'channel_connected' => $chatChannel,
                 'whatsapp_number' => $ctx->whatsappNumber(),
             ] + self::tryPhone($ctx->whatsappNumber()) : []),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Comments;
 
+use App\Domain\Intelligence\Ai\Agent\Support\UnfilledBlanks;
 use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 
@@ -46,8 +47,8 @@ final class CommentCheck
     }
 
     /**
-     * Las cifras y los enlaces que no están en los hechos (CLAUDE.md §3.6) y las marcas de `PiiScrubber`, que no le dicen nada
-     * a quien las lee.
+     * Las cifras y los enlaces que no están en los hechos (CLAUDE.md §3.6), las marcas de `PiiScrubber`, que no le dicen nada
+     * a quien las lee, y los espacios que el negocio no ha llenado («[precio]», 0.89.0, `UnfilledBlanks`).
      *
      * @param  list<string>  $facts
      * @param  list<string>  $ownHosts
@@ -66,6 +67,10 @@ final class CommentCheck
         }
         if (preg_match_all('/\[(?:correo|tel[eé]fono)\]/iu', $text, $marks) > 0) {
             $out[] = 'un dato tapado: '.implode(', ', array_unique($marks[0]));
+        }
+        $blanks = array_diff(UnfilledBlanks::in($text), $marks[0]);
+        if ($blanks !== []) {
+            $out[] = 'un dato que el negocio no ha escrito, entre corchetes: '.implode(', ', $blanks);
         }
 
         return $out;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Comments\Support;
 
 use App\Domain\Commerce\Models\Product;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Messaging\Comments\CommentReplies;
 use App\Domain\Sites\Models\Site;
@@ -109,7 +110,8 @@ final class CommentProducts
      */
     private static function present(Product $product, string $currency): array
     {
-        $name = (string) $product->getAttribute('name');
+        // La ficha llega de la tienda: sus datos sirven y una orden escondida en ellos no llega a la IA (0.87.0).
+        $name = UntrustedText::line((string) $product->getAttribute('name'), 250);
         $price = (float) $product->getAttribute('price');
         $regular = (float) $product->getAttribute('regular_price');
         $text = $name;
@@ -123,7 +125,7 @@ final class CommentProducts
             default => 'Disponible',
         }.'.';
         foreach ([$product->getAttribute('short_description') ?: $product->getAttribute('description'), $product->getAttribute('specs')] as $detail) {
-            $detail = trim((string) preg_replace(['/(?:US)?\$\s?\d[\d.,]*/u', '/\s+/u'], ['', ' '], (string) $detail));
+            $detail = trim((string) preg_replace(['/(?:US)?\$\s?\d[\d.,]*/u', '/\s+/u'], ['', ' '], UntrustedText::safe((string) $detail)));
             if ($detail !== '') {
                 $text .= ' '.rtrim(Str::limit($detail, self::DETAIL_MAX), '.').'.';
             }

@@ -20,7 +20,8 @@ use Illuminate\Support\Collection;
  * 3. Se ordena en PHP: cuántas palabras de la pregunta tiene cada trozo (cobertura), qué tan raras son entre los
  *    candidatos (idf), cuántas veces aparecen y si están en el título de la sección.
  *
- * Devuelve como mucho `$limit` trozos y `igr-ai.knowledge.max_result_words` palabras en total.
+ * Devuelve como mucho `$limit` trozos y `igr-ai.knowledge.max_result_words` palabras en total, sin las órdenes escondidas que traiga una
+ * página o un archivo (`KnowledgeHits`, 0.87.0).
  */
 final class KeywordRetriever implements KnowledgeRetriever
 {
@@ -30,7 +31,7 @@ final class KeywordRetriever implements KnowledgeRetriever
 
     public function search(string $workspaceId, string $query, int $limit = 4): array
     {
-        return self::cap($this->rank($workspaceId, $query, $limit), $limit);
+        return self::cap(KnowledgeHits::safe($workspaceId, $this->rank($workspaceId, $query, $limit)), $limit);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Fortify;
 
+use App\Domain\Platform\Branding\PlatformBrandStore;
 use App\Domain\Workspaces\Models\User;
 use App\Rules\VisibleEmail;
 use App\Support\Registration;
@@ -36,7 +37,7 @@ class CreateNewUser implements CreatesNewUsers
         $token = $input['invitation_token'] ?? null;
         if (! Registration::allows($email, $token)) {
             throw ValidationException::withMessages([
-                'invitation_token' => __('El registro es solo por invitación. Abre el enlace de tu invitación para crear tu cuenta, o pide a quien administra Imagina Growth que te invite.'),
+                'invitation_token' => __('El registro es solo por invitación. Abre el enlace de tu invitación para crear tu cuenta, o pide a quien administra :app que te invite.', ['app' => PlatformBrandStore::name()]),
             ]);
         }
 

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Mail;
 
+use App\Domain\Billing\Mail\BrandedMail;
+use App\Domain\Workspaces\Contracts\Branding;
+use App\Domain\Workspaces\Data\BrandingData;
 use App\Domain\Workspaces\Data\IssuedInvitation;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
@@ -17,10 +20,13 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Support\Str;
 
-/** Va por la cola: si el SMTP falla, la invitación igual queda creada y el correo se reintenta. */
+/**
+ * Va por la cola: si el SMTP falla, la invitación igual queda creada y el correo se reintenta. Lleva la marca de la agencia si el
+ * negocio es suyo (0.87.0): a quien invita una agencia con marca blanca no le llega el nombre de la plataforma.
+ */
 final class InvitationMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable, RetriesMail;
+    use BrandedMail, Queueable, RetriesMail;
 
     public function __construct(
         public Workspace $workspace,
@@ -33,9 +39,10 @@ final class InvitationMail extends Mailable implements ShouldBeEncrypted, Should
     {
         // 0.67.0 (A16): el asunto lleva lo que escribió quien invita; sin enlaces ni direcciones y corto, para que no se
         // pueda usar como un correo de engaño desde el dominio de la plataforma.
-        return new Envelope(subject: __(':name te invitó a :workspace en Imagina Growth', [
+        return new Envelope(from: $this->brandFrom($this->brand()), subject: __(':name te invitó a :workspace en :brand', [
             'name' => self::plain($this->inviter->name, 40),
             'workspace' => self::plain($this->workspace->name, 60),
+            'brand' => self::plain($this->brand()->name, 40),
         ]));
     }
 
@@ -45,7 +52,13 @@ final class InvitationMail extends Mailable implements ShouldBeEncrypted, Should
             'url' => IssuedInvitation::mailUrlFor($this->token),
             'workspaceName' => self::plain($this->workspace->name, 80),
             'inviterName' => self::plain($this->inviter->name, 60),
+            'brand' => $this->brand(),
         ]);
+    }
+
+    private function brand(): BrandingData
+    {
+        return app(Branding::class)->for($this->workspace);
     }
 
     /**

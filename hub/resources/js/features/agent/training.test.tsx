@@ -5,8 +5,6 @@ import { type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
-import { ChatMessages } from '@/features/inbox/ChatMessages';
-import type { ChatMessage, ConversationDetail } from '@/features/inbox/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
@@ -32,7 +30,8 @@ import type { ProposalChange } from './types';
 
 /*
  * «Entrenar» (0.38.0, inteligencia.md §6.20): el chat para enseñarle y corregir al agente. Cómo empieza (también desde
- * «Corregir» en la bandeja), qué manda al hub al aplicar, y que quien no administra la bandeja lo manda a revisión.
+ * «Corregir» en «Por revisar»), qué manda al hub al aplicar, y que quien no administra la bandeja lo manda a revisión.
+ * Corregir desde un chat de la bandeja no viene aquí: va en su ventana (`reply.test.tsx`).
  */
 
 const workspace = {
@@ -212,8 +211,8 @@ describe('«Entrenar»: la pantalla', () => {
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/training/ats_1/messages', { text: 'Sí enviamos a Cali.' });
 
         expect(await screen.findByText('Propongo 2 cambios')).toBeTruthy();
-        expect(screen.getByText('Solo Bogotá.')).toBeTruthy();
-        expect(screen.getByText('Bogotá y Cali.')).toBeTruthy();
+        expect(screen.getByText('Antes:').closest('p')?.textContent).toContain('Solo Bogotá.');
+        expect(screen.getAllByText('Después:').map((after) => after.closest('p')?.textContent)).toEqual([expect.stringContaining('Sí, enviamos a Cali con Servientrega.'), expect.stringContaining('Bogotá y Cali.')]);
 
         await userEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0] as HTMLElement);
         const text = screen.getByRole('textbox', { name: 'Cómo quedaría' });
@@ -281,58 +280,5 @@ describe('«Entrenar»: la pantalla', () => {
         expect(screen.queryByRole('link')).toBeNull();
         expect(screen.getByText('Ordenado sin IA')).toBeTruthy();
         expect(screen.getByText(/Lo ordené sin IA/)).toBeTruthy();
-    });
-});
-
-describe('«Corregir» en la bandeja', () => {
-    function message(over: Partial<ChatMessage>): ChatMessage {
-        return {
-            id: 'msg_1',
-            direction: 'out',
-            kind: 'service',
-            source: 'inbox',
-            type: 'text',
-            text: 'No hacemos envíos a Cali.',
-            edited: false,
-            template: null,
-            status: 'sent',
-            author: { kind: 'ai', name: 'Asistente IA' },
-            attachments: [],
-            failed_reason: null,
-            media_url: null,
-            at: new Date().toISOString(),
-            delivered_at: null,
-            read_at: null,
-            ...over,
-        };
-    }
-
-    it('la respuesta de la IA con su turno lleva a «Entrenar»; la del equipo no', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue({});
-        const chat = {
-            id: 'cnv_1',
-            contact: { id: 'cnt_1', name: 'Laura Gómez', relationship: null },
-            channel: 'whatsapp',
-            window_state: 'open',
-            status: 'open',
-            assignee: null,
-            labels: [],
-            ai_mode: 'auto',
-            ai_hold: null,
-            unread_count: 0,
-            last_message_at: new Date().toISOString(),
-            window_open: true,
-            messages: [
-                message({ id: 'msg_ai', ai_turn: TURN }),
-                message({ id: 'msg_team', text: 'Sí enviamos, disculpa.', author: { kind: 'user', name: 'Ana' }, ai_turn: null }),
-            ],
-            has_more: false,
-            notes: [],
-        } as unknown as ConversationDetail;
-        render(wrap(<ChatMessages c={chat} />, '/w/ws_1/bandeja'));
-
-        const links = await screen.findAllByRole('link', { name: 'Corregir' });
-        expect(links).toHaveLength(1);
-        expect((links[0] as HTMLElement).getAttribute('href')).toBe(`/w/ws_1/bandeja/agente?seccion=entrenar&respuesta=${TURN}`);
     });
 });

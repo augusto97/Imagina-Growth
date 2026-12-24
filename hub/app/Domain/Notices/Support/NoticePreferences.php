@@ -21,9 +21,11 @@ use App\Domain\Workspaces\Models\Workspace;
  *   la persona. Un rol que no es dueño ni administrador siempre recibe solo lo suyo.
  * - `preview` (solo chats, 0.77.0): «Mostrar el mensaje en el aviso» del celular; encendido de fábrica. Apagado, el aviso
  *   dice de quién es y qué pasó, sin lo que escribió el cliente.
- * - `daily_summary` (0.15.0): el resumen de cada mañana de tus conversaciones («Mientras no estabas»: lo que atendió
- *   la IA, lo que resolvió sola, las ventas y quién espera), por correo o WhatsApp (Home\Support\DailySummary). Llega
- *   a dueños y administradores; por correo, encendido de fábrica.
+ * - `daily_summary` (0.15.0): el resumen de cada mañana, por correo, celular o WhatsApp (Home\Morning\DailySummary): cómo
+ *   fue ayer y los puntos de «Para hoy» (0.89.0). Llega a dueños y administradores; por correo, encendido de fábrica.
+ *   `hour` es a qué hora de la mañana (de `FIRST_HOUR` a `LAST_HOUR`, en la zona del negocio) y `business_days`, si calla
+ *   los fines de semana y los festivos.
+ * - «Clientes de tu agencia» (`agency`, 0.87.0) no va aquí: es de la persona en su agencia y no de un negocio (`Agency\Alerts\AgencyNotices`).
  */
 final class NoticePreferences
 {
@@ -37,13 +39,20 @@ final class NoticePreferences
         // la bandeja con estas mismas preferencias (InboxAlerts). WhatsApp y correo, para no perder un chat que espera.
         'conversations' => ['in_app', 'push', 'email', 'whatsapp'],
         'connections' => ['in_app'],
-        'daily_summary' => ['email', 'whatsapp'],
+        'daily_summary' => ['email', 'push', 'whatsapp'],
     ];
+
+    /** Las horas a las que puede llegar el resumen de la mañana, y la de fábrica (0.89.0). */
+    public const FIRST_HOUR = 6;
+
+    public const LAST_HOUR = 11;
+
+    private const HOUR = 7;
 
     /** Grupos que pueden ser de todo el negocio o solo de lo asignado. */
     public const SCOPED = ['appointments', 'leads', 'conversations'];
 
-    /** @return array<string, array<string, bool|string>> */
+    /** @return array<string, array<string, bool|int|string>> */
     public static function defaults(?WorkspaceRole $role): array
     {
         $manager = self::manager($role);
@@ -54,7 +63,7 @@ final class NoticePreferences
             // `all`: también los chats sin asignar (los mensajes nuevos y los que la IA pasa sin dueño).
             'conversations' => ['in_app' => true, 'push' => true, 'email' => false, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine', 'preview' => true],
             'connections' => ['in_app' => $manager],
-            'daily_summary' => ['email' => $manager, 'whatsapp' => false],
+            'daily_summary' => ['email' => $manager, 'push' => false, 'whatsapp' => false, 'hour' => self::HOUR, 'business_days' => false],
         ];
     }
 
@@ -67,7 +76,7 @@ final class NoticePreferences
     /**
      * Las preferencias de una persona: lo guardado encima de lo de su rol, solo con los canales de cada grupo.
      *
-     * @return array<string, array<string, bool|string>>
+     * @return array<string, array<string, bool|int|string>>
      */
     public static function for(string $userId, ?WorkspaceRole $role, ?NoticePreference $saved = null): array
     {
@@ -77,9 +86,9 @@ final class NoticePreferences
     }
 
     /**
-     * @param  array<string, array<string, bool|string>>  $base
+     * @param  array<string, array<string, bool|int|string>>  $base
      * @param  array<mixed>  $values
-     * @return array<string, array<string, bool|string>>
+     * @return array<string, array<string, bool|int|string>>
      */
     public static function merge(array $base, array $values, ?WorkspaceRole $role): array
     {
@@ -92,6 +101,10 @@ final class NoticePreferences
             }
             if (isset($base[$group]['preview']) && array_key_exists('preview', $given)) {
                 $base[$group]['preview'] = (bool) $given['preview'];
+            }
+            if ($group === 'daily_summary') {
+                $base[$group]['hour'] = max(self::FIRST_HOUR, min(self::LAST_HOUR, (int) ($given['hour'] ?? $base[$group]['hour'])));
+                $base[$group]['business_days'] = (bool) ($given['business_days'] ?? $base[$group]['business_days']);
             }
             if (in_array($group, self::SCOPED, true)) {
                 $scope = $given['scope'] ?? $base[$group]['scope'];

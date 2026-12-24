@@ -13,6 +13,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useInboxSettings, useSaveService } from './api';
 import { waitWords } from './autoReply';
+import { useMyStatus } from './myStatus';
 import { SettingsFooter } from './SettingsFooter';
 import { CLOSE_HOURS, REMIND_HOURS, RESPONSE_MINUTES, serviceBody, serviceChanged, serviceDraft, withValue } from './serviceLevel';
 import type { ServiceLevelData, ServiceSettings } from './types';
@@ -36,6 +37,7 @@ function ServiceLevelForm({ saved }: { saved: ServiceLevelData }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveService(workspace.id);
+    const team = useMyStatus(workspace.id)?.team === true;
     const [draft, setDraft] = useState<ServiceSettings>(() => serviceDraft(saved));
     const setResponse = (patch: Partial<ServiceSettings['response']>) => setDraft((d) => ({ ...d, response: { ...d.response, ...patch } }));
     const setIdle = (patch: Partial<ServiceSettings['idle']>) => setDraft((d) => ({ ...d, idle: { ...d.idle, ...patch } }));
@@ -64,6 +66,8 @@ function ServiceLevelForm({ saved }: { saved: ServiceLevelData }) {
                             </div>
                             <Switch checked={draft.response.hours_only} onCheckedChange={(v) => setResponse({ hours_only: v })} label={t('inbox.service.response.hoursOnly')} description={t('inbox.service.response.hoursOnlyHelp')} />
                             <Switch checked={draft.response.reassign} onCheckedChange={(v) => setResponse({ reassign: v })} label={t('inbox.service.response.reassign')} description={t('inbox.service.response.reassignHelp')} />
+                            {/* 0.88.0: apagado de fábrica, y solo si atienden dos o más (a una persona sola no hay a quién más pasarle los chats). */}
+                            {team ? <Switch checked={draft.response.away} onCheckedChange={(v) => setResponse({ away: v })} label={t('inboxNow.away.label')} description={t('inboxNow.away.help')} /> : null}
                             <p className="igr:text-caption igr:text-muted-foreground">
                                 {t('inbox.service.response.where')}{' '}
                                 <Link to={`/w/${workspace.id}/ajustes#horario`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">

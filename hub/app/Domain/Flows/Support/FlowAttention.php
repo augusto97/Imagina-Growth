@@ -17,7 +17,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Por qué una automatización activa no está enviando algo (0.84.0, modulos.md M09): la marca «Revisar» de la lista, con el motivo
+ * Por qué una automatización activa no está enviando algo (0.84.0, modulos.md M09): lo que `Health\FlowHealth` (0.89.0) dice con el motivo
  * en palabras y el sitio donde se arregla. Antes seguía «Activa» y nadie se enteraba.
  *
  * - `channel`: la conexión por la que sale tiene un problema (`ChannelHealth`) o Meta la restringió.
@@ -36,10 +36,11 @@ final class FlowAttention
     public const WEBHOOK = 'webhook';
 
     /**
-     * Lo primero que hay que revisar en cada una; las que están bien no salen.
+     * Lo primero que hay que revisar en cada una; las que están bien no salen. `blocked`: cuántos de sus mensajes no salen por eso
+     * (0.89.0): si son todos, no está enviando; si son algunos, sale a medias.
      *
      * @param  array<string, array<string, mixed>|null>  $graphs  por automatización activa, la versión que está enviando
-     * @return array<string, array{kind: string, waiting: bool, message: string, path: string}>
+     * @return array<string, array{kind: string, waiting: bool, message: string, path: string, blocked: int}>
      */
     public static function of(Workspace $workspace, array $graphs): array
     {
@@ -54,11 +55,12 @@ final class FlowAttention
                 'waiting' => $waiting,
                 'message' => $waiting ? __('Meta está revisando la plantilla «:name». Los mensajes esperan y salen solos cuando la apruebe.', ['name' => $first['name'] ?? '']) : $first['message'],
                 'path' => 'plantillas/'.TemplateRef::encode($first['template_id']),
+                'blocked' => count($problems),
             ];
         }
         $calling = array_map(strval(...), array_keys(array_filter($graphs, fn (?array $graph): bool => self::nodes($graph, NodeTypes::WEBHOOK) !== [])));
         foreach (WebhookDown::of($workspace->id, $calling) as $flowId => $down) {
-            $attention[$flowId] ??= ['kind' => self::WEBHOOK, 'waiting' => false, 'message' => $down['message'], 'path' => WebhookDown::path(PrefixedId::encode(Flow::ID_PREFIX, $flowId), $down['node'])];
+            $attention[$flowId] ??= ['kind' => self::WEBHOOK, 'waiting' => false, 'message' => $down['message'], 'path' => WebhookDown::path(PrefixedId::encode(Flow::ID_PREFIX, $flowId), $down['node']), 'blocked' => 0];
         }
 
         return $attention;
@@ -120,7 +122,7 @@ final class FlowAttention
 
     /**
      * @param  array<string, array<string, mixed>|null>  $graphs
-     * @return array<string, array{kind: string, waiting: bool, message: string, path: string}>
+     * @return array<string, array{kind: string, waiting: bool, message: string, path: string, blocked: int}>
      */
     private static function channels(Workspace $workspace, array $graphs): array
     {
@@ -139,7 +141,8 @@ final class FlowAttention
                     $number = $channel === 'whatsapp' ? self::number($config) : null;
                     $account = $number !== null ? $accounts->firstWhere('id', $number) : $accounts->first(fn (ChannelAccount $a): bool => $a->channel->value === $channel);
                     if ($account !== null && ($why[$account->id] ?? null) !== null) {
-                        $out[(string) $flowId] ??= ['kind' => self::CHANNEL, 'waiting' => false, 'message' => $why[$account->id], 'path' => 'conexiones'];
+                        $out[(string) $flowId] ??= ['kind' => self::CHANNEL, 'waiting' => false, 'message' => $why[$account->id], 'path' => 'conexiones', 'blocked' => 0];
+                        $out[(string) $flowId]['blocked']++;
                     }
                 }
             }

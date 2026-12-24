@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { cn } from '@/lib/cn';
 
 /**
@@ -6,12 +6,14 @@ import { cn } from '@/lib/cn';
  * línea, y al lado de una tarjeta se ve como un error. El grupo sigue teniendo nombre para el lector de pantalla.
  */
 export function FieldGroup({
+    ref,
     title,
     disabled,
     className,
     contentClassName,
     children,
 }: {
+    ref?: Ref<HTMLFieldSetElement>;
     title: ReactNode;
     disabled?: boolean;
     className?: string;
@@ -19,7 +21,7 @@ export function FieldGroup({
     children: ReactNode;
 }) {
     return (
-        <fieldset disabled={disabled} className={cn('igr:min-w-0 igr:rounded-xl igr:border igr:p-4', className)}>
+        <fieldset ref={ref} disabled={disabled} className={cn('igr:min-w-0 igr:rounded-xl igr:border igr:p-4', className)}>
             <legend className="igr:float-left igr:mb-2.5 igr:w-full igr:text-support igr:font-medium">{title}</legend>
             <div className={cn('igr:clear-both igr:space-y-3', contentClassName)}>{children}</div>
         </fieldset>

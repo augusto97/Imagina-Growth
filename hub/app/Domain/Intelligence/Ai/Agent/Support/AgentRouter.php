@@ -39,7 +39,7 @@ final class AgentRouter
         }
         $situation = AgentConditions::situation($run, $run->channel());
         $account = $conversation->channel_account_id !== null ? PrefixedId::encode(ChannelAccount::ID_PREFIX, (string) $conversation->channel_account_id) : null;
-        $text = SharedContent::describe((array) $message->payload);
+        $text = SharedContent::forAi((array) $message->payload);
 
         return $this->decide($conversation->workspace_id, $view, $situation, $account, $text,
             fn () => ClassificationContext::for($conversation, null, (string) $message->id)->lines);

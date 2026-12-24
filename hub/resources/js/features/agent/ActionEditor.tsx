@@ -21,6 +21,7 @@ import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { ActionStatusBadge, DownCallout } from './ActionDown';
 import {
     ACTION_LIMITS,
     type ActionDraft,
@@ -65,7 +66,19 @@ import { useActionStatus, useDeleteAction, useSaveAction, useTestAction } from '
 /** Lo que el hub manda en un 422 o lo que vimos aquí, en palabras; los de «falta» se callan hasta intentar guardar. */
 const QUIET = new Set(['required', 'secretRequired', 'optionsRequired']);
 
-export function ActionEditor({ action, variables, canManage, onClose }: { action: AgentAction | null; variables: string[]; canManage: boolean; onClose: () => void }) {
+export function ActionEditor({
+    action,
+    initialStep = 'what',
+    variables,
+    canManage,
+    onClose,
+}: {
+    action: AgentAction | null;
+    initialStep?: EditorStep;
+    variables: string[];
+    canManage: boolean;
+    onClose: () => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveAction(workspace.id);
@@ -73,7 +86,7 @@ export function ActionEditor({ action, variables, canManage, onClose }: { action
     const remove = useDeleteAction(workspace.id);
     const [current, setCurrent] = useState<AgentAction | null>(action);
     const [draft, setDraft] = useState<ActionDraft>(() => draftOf(action));
-    const [step, setStep] = useState<EditorStep>('what');
+    const [step, setStep] = useState<EditorStep>(initialStep);
     const stepBox = useStepFocus<HTMLFieldSetElement>(step);
     const [showAll, setShowAll] = useState(false);
     const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -142,11 +155,14 @@ export function ActionEditor({ action, variables, canManage, onClose }: { action
         );
     };
 
-    /** La prueba queda en la acción: con una correcta de esta versión ya se puede activar. */
-    const onTested = (r: ActionTestResponse) =>
+    /** La prueba queda en la acción: con una correcta de esta versión ya se puede activar y, si estaba fallando, vuelve (0.87.0). */
+    const onTested = (r: ActionTestResponse) => {
+        const down = r.action ? (r.action.down ?? null) : (current?.down ?? null);
+        if (current?.down && down === null) toast.success(t('agent.actions.down.back', { name: current.name }));
         setCurrent((c) =>
-            c ? { ...c, tested_at: new Date().toISOString(), tested_current: true, test_result: { ok: r.ok, http_status: r.http_status, ms: r.ms, error: r.error, preview: r.preview ?? null } } : c,
+            c ? { ...c, down, tested_at: new Date().toISOString(), tested_current: true, test_result: { ok: r.ok, http_status: r.http_status, ms: r.ms, error: r.error, preview: r.preview ?? null } } : c,
         );
+    };
 
     const index = EDITOR_STEPS.indexOf(step);
     const prev = EDITOR_STEPS[index - 1];
@@ -158,7 +174,7 @@ export function ActionEditor({ action, variables, canManage, onClose }: { action
                 <SheetHeader>
                     <SheetTitle className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                         <span className="igr:min-w-0 igr:break-words">{current ? current.name : t('agent.actions.newTitle')}</span>
-                        {current ? <Badge variant="outline">{t(`agent.actions.status.${current.status}`)}</Badge> : null}
+                        {current ? <ActionStatusBadge a={current} /> : null}
                         {dirty && current ? <Badge variant="warning">{t('agent.actions.unsaved')}</Badge> : null}
                     </SheetTitle>
                     <SheetDescription>{t('agent.actions.sheetHelp')}</SheetDescription>
@@ -195,6 +211,7 @@ export function ActionEditor({ action, variables, canManage, onClose }: { action
                     </ol>
                 </nav>
                 <SheetBody className="igr:space-y-4">
+                    {current?.down ? <DownCallout down={current.down} /> : null}
                     <fieldset ref={stepBox} disabled={readOnly} className="igr:min-w-0 igr:space-y-4">
                         <legend className="igr:sr-only">{t(`agent.actions.steps.${step}`)}</legend>
                         {step === 'what' ? <WhatStep draft={draft} set={set} isNew={current === null} vars={vars} problemAt={problemAt} /> : null}
@@ -826,6 +843,7 @@ function TestStep({
                             <Checkbox checked={useTestUrl} disabled={draft.test_url.trim() === ''} onChange={(e) => setUseTestUrl(e.target.checked)} />
                             {t('agent.actions.test.useTestUrl')}
                         </label>
+                        {saved?.down && useTestUrl && draft.test_url.trim() !== '' ? <p className="igr:-mt-2 igr:text-caption igr:text-muted-foreground">{t('agent.actions.down.testUrl')}</p> : null}
                     </>
                 ) : null}
                 {saved === null || dirty ? (
