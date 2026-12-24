@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentFollowUp;
 use App\Domain\Knowledge\Models\KnowledgeGap;
@@ -40,7 +41,8 @@ use Illuminate\Support\Facades\DB;
  * para comparar cada cifra, con las mismas reglas (`conversations` y `MoneyGenerated::aiSales`).
  *
  * Desde la 0.73.0, `follow_up` dice si el seguimiento automático está prendido, lo que logró en el periodo y, apagado,
- * cuántos chats se quedaron sin respuesta del cliente (la invitación a prenderlo).
+ * cuántos chats se quedaron sin respuesta del cliente (la invitación a prenderlo). Desde la 0.87.0, `actions_failing`: las
+ * acciones que fallan porque el sistema del negocio no contesta bien (`ActionHealth`).
  */
 final class AgentPerformance
 {
@@ -171,6 +173,8 @@ final class AgentPerformance
                 'requested' => array_sum($approvals), 'approved' => $approvals['approved'] ?? 0, 'edited' => $approvals['edited'] ?? 0,
                 'discarded' => $approvals['discarded'] ?? 0, 'expired' => $approvals['expired'] ?? 0, 'median_minutes' => self::approvalMinutes($from)],
             'gaps_open' => KnowledgeGap::query()->where('status', 'open')->count(),
+            // Las acciones que fallan porque el sistema del negocio no contesta bien (0.87.0).
+            'actions_failing' => ActionHealth::failing(),
             'learning' => [
                 'active' => AgentLesson::query()->where('status', 'active')->count(),
                 'pending' => AgentLesson::query()->where('status', 'pending')->count(),

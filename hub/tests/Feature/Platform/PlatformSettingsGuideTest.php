@@ -32,7 +32,7 @@ it('da los valores de Meta, Google y TikTok que usan las conexiones', function (
         'webhook_url' => 'https://growth.imagina.cloud/webhooks/meta',
     ])
         ->and($meta['callback_url'])->toBe('https://growth.imagina.cloud/oauth/meta/callback')
-        ->and($meta['whatsapp_fields'])->toContain('smb_message_echoes', 'account_update', 'history')
+        ->and($meta['whatsapp_fields'])->toContain('smb_message_echoes', 'account_update', 'history', 'standby', 'messaging_handovers')
         ->and($meta['page_fields'])->toContain('leadgen')
         ->and($meta['login_permissions'])->toContain('leads_retrieval', 'pages_messaging', 'ads_management', 'instagram_manage_comments');
 

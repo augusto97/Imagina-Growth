@@ -190,6 +190,7 @@
                 "template_other_number": "la plantilla es de otro número",
                 "template_error": "la plantilla tiene un error",
                 "account_cap": "llegaste al tope de envíos",
+                "other_assistant": "otro asistente contesta su chat",
                 "other": "otro motivo"
             },
             "emptyTitle": "Aún no hay solicitudes",

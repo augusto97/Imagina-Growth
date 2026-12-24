@@ -418,6 +418,7 @@
             "unofficial_marketing": "La conexión no oficial no permite marketing",
             "outside_24h_window": "Fuera de la ventana de 24 horas de WhatsApp",
             "outside_human_agent_window": "Pasaron más de 7 días desde su último mensaje",
+            "other_assistant": "Otro asistente está contestando su chat",
             "channel_no_marketing": "Meta no permite promociones por Messenger ni Instagram",
             "web_chat_service_only": "Por el chat de la web solo se responde a quien escribió",
             "push_not_subscribed": "No tiene los avisos del navegador activos",

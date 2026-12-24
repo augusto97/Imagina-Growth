@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionCaller;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
@@ -20,17 +21,20 @@ use Illuminate\Validation\ValidationException;
  * el comienzo de la respuesta), `tested_hash` y `tested_at`. Sin una prueba que pase con la llamada de ahora, la acción no
  * se activa. Queda una ejecución `is_test` en el historial. Hasta `igr-ai.actions.tests_per_hour` pruebas por hora y
  * espacio de trabajo.
+ *
+ * Una prueba que falla no cuenta para la salud de la acción; una que sale bien contra el sistema de verdad (no contra
+ * `test_url`) recupera la que estaba pausada porque falló (0.87.0, `ActionHealth`).
  */
 final class TestAgentAction
 {
     private const PREVIEW_SAVED = 300;
 
-    public function __construct(private readonly ActionCaller $caller) {}
+    public function __construct(private readonly ActionCaller $caller, private readonly ActionHealth $health) {}
 
     /**
      * @param  array<string, mixed>  $values  los valores de ejemplo de los campos
      */
-    public function handle(Workspace $workspace, AgentAction $action, array $values, bool $useTestUrl = true): ActionOutcome
+    public function handle(Workspace $workspace, AgentAction $action, array $values, bool $useTestUrl = true, ?string $userId = null): ActionOutcome
     {
         $limit = max(1, (int) config('igr-ai.actions.tests_per_hour', 20));
         $key = 'ws:'.$workspace->id.':action-tests';
@@ -56,6 +60,9 @@ final class TestAgentAction
             'test_result' => ['ok' => $outcome->ok, 'http_status' => $outcome->httpStatus, 'ms' => $outcome->ms, 'error' => $outcome->error,
                 'preview' => $outcome->preview !== null ? mb_substr($outcome->preview, 0, self::PREVIEW_SAVED) : null],
         ])->save();
+        if ($outcome->ok && (! $useTestUrl || $action->requestSpec()['test_url'] === null)) {
+            $this->health->proven($action, $userId);
+        }
 
         return $outcome;
     }

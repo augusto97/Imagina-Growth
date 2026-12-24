@@ -62,12 +62,15 @@ export function useDeleteAction(ws: string) {
     });
 }
 
-/** Probar con valores de ejemplo (las que cambian algo, si se pide, contra la URL de prueba). */
+/**
+ * Probar con valores de ejemplo (las que cambian algo, si se pide, contra la URL de prueba). Se dice siempre a cuál llama (0.87.0):
+ * sin decirlo, el hub usa la de prueba si la hay, y solo una prueba contra el sistema de verdad recupera la que estaba fallando.
+ */
 export function useTestAction(ws: string) {
     const done = useInvalidate(ws);
     return useMutation({
-        mutationFn: ({ id, values, useTestUrl }: { id: string; values: Record<string, unknown>; useTestUrl?: boolean }) =>
-            api.post<ActionTestResponse>(`${wsPath(ws)}/agent/actions/${id}/test`, { values, ...(useTestUrl ? { use_test_url: true } : {}) }),
+        mutationFn: ({ id, values, useTestUrl }: { id: string; values: Record<string, unknown>; useTestUrl: boolean }) =>
+            api.post<ActionTestResponse>(`${wsPath(ws)}/agent/actions/${id}/test`, { values, use_test_url: useTestUrl }),
         // La prueba queda en la acción (y en su historial): la lista y el historial se vuelven a pedir.
         onSuccess: done,
     });

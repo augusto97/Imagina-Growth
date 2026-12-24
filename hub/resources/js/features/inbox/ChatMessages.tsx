@@ -510,13 +510,15 @@ const MessageRow = memo(function MessageRow({
     const { t } = useTranslation();
     const out = m.direction === 'out';
     const ai = m.author?.kind === 'ai';
+    // Otro asistente conectado al mismo número (0.87.0): ni tu equipo ni tu IA.
+    const other = m.author?.kind === 'other';
     const media = m.attachments.length > 0;
     const empty = emptyBubbleLabel(m);
     // Por qué no salió, en palabras del hub (`DeliveryProblem`) o de lo que pasó en el navegador.
     const problem = m.problem ?? null;
     const reason = problem?.text ?? m.failed_reason;
     const settled = (m.status === 'denied' || m.status === 'skipped') && !problem?.retry && !problem?.fix;
-    const author = m.author === null ? null : m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : m.author.name;
+    const author = m.author === null ? null : m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : other ? t('otherAssistant.author') : m.author.name;
     const showAuthor = first && out && author !== null;
     // «Corregir» (0.38.0): abre «Entrenar» con esta respuesta para decirle cómo debió responder.
     const correctTo = ai && m.ai_turn ? `/w/${workspaceId}/bandeja/agente?seccion=entrenar&respuesta=${encodeURIComponent(m.ai_turn)}` : null;
@@ -567,7 +569,8 @@ const MessageRow = memo(function MessageRow({
                     media ? 'igr:p-1.5' : spacing.bubble,
                     !out && cn('igr:border igr:bg-card', first && 'igr:rounded-tl-md'),
                     out && first && 'igr:rounded-tr-md',
-                    out && !ai && bubbleClass,
+                    out && !ai && !other && bubbleClass,
+                    other && 'igr:border igr:bg-muted igr:text-foreground',
                     ai && 'igr:border igr:border-ai-line igr:bg-ai-soft igr:text-foreground',
                     m.status === 'failed' && 'igr:ring-1 igr:ring-destructive-line',
                     found && 'igr:ring-2 igr:ring-primary/60',
@@ -575,7 +578,7 @@ const MessageRow = memo(function MessageRow({
             >
                 {showAuthor ? (
                     <p className={cn('igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium', media && 'igr:px-2 igr:pt-1', ai ? 'igr:text-ai' : 'igr-bubble-meta')}>
-                        {ai ? <Bot className="igr:size-3.5" aria-hidden /> : null}
+                        {ai || other ? <Bot className="igr:size-3.5" aria-hidden /> : null}
                         {m.author?.kind === 'phone' ? <Smartphone className="igr:size-3.5" aria-hidden /> : null}
                         {m.author?.kind === 'auto' ? <Clock className="igr:size-3.5" aria-hidden /> : null}
                         {author}
@@ -672,7 +675,7 @@ const MessageRow = memo(function MessageRow({
     return (
         <>
             {row}
-            <FailedLine reason={reason} detail={problem?.detail} actions={failed} />
+            <FailedLine reason={reason} detail={problem?.detail} actions={failed} recover={problem?.fix === 'other_assistant'} />
         </>
     );
 });
@@ -975,6 +978,7 @@ function EventIcon({ e }: { e: ChatEvent }) {
         const talked = e.data.call_status === 'completed' || e.data.call_status === 'answered';
         return talked ? <PhoneIncoming className={cn(cls, 'igr:text-success-icon')} aria-hidden /> : <PhoneMissed className={cn(cls, 'igr:text-destructive-icon')} aria-hidden />;
     }
+    if (e.kind === 'other_assistant') return <Bot className={cls} aria-hidden />;
     return <UserRoundCheck className={cls} aria-hidden />;
 }
 

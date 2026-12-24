@@ -137,10 +137,27 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
 - `MetaCloudDriver` lee los campos `standby` y `messaging_handovers` de WhatsApp. Lo que llega en espera se guarda y se ve en el chat, sin que responda la IA ni ningún flujo; lo
   que contestó el otro asistente se ve como «Otro asistente».
 - Si Meta rechaza un envío porque otra app tiene el chat (error 131070), el mensaje dice eso, no un código.
-- **En Canales y en el chat,** «Otro asistente está contestando en este número», con los pasos para que vuelva (Meta Business Suite → Configuración → Cuentas de WhatsApp →
-  Enrutamiento de conversaciones) y un aviso, una vez, a quienes administran. Se quita solo cuando los mensajes vuelven a llegar aquí.
+- **En Inicio, en Conexiones y en el chat,** «Otro asistente está contestando en este número», con los pasos para que vuelva (Meta Business Suite → Configuración → Cuentas de
+  WhatsApp → Enrutamiento de conversaciones) y un aviso, una vez, a quienes administran. Se quita solo cuando los mensajes vuelven a llegar aquí. («Canales» ya no es una pantalla: los
+  números están en Conexiones.)
 - La guía de la plataforma y `docs/guia-apps-oauth.md` §1.7 piden marcar los dos campos nuevos. Sin ellos, solo se detecta por el error al enviar.
 - Lo que diga esta parte sale de la documentación de Meta (leída el 24 de diciembre de 2026) y se prueba con avisos simulados.
+
+**Lo que se decidió al construirlo (0.87.0):**
+
+- **Meta reparte por entrada, no por número:** los anuncios pueden ir a un asistente y lo demás a otro. Por eso cada chat dice quién lo tiene, y el número está en «todos» (nada llega
+  aquí) o en «algunos». Solo «todos» sale en Inicio y en Conexiones, en amarillo: nada se cayó, pero el agente ya no atiende.
+- **Un chat es del otro** cuando su mensaje llega en espera, cuando el otro asistente responde, cuando Meta avisa que lo tomó o cuando nos rechaza un envío con 131070. **Vuelve** cuando un
+  mensaje llega directo, cuando Meta avisa que nos lo pasaron o cuando se entrega uno nuestro; y a las 24 horas sin que el cliente escriba, porque ahí Meta lo suelta. Un aviso que llega
+  tarde no cambia lo que se supo después.
+- **Ahí no contesta nada automático:** ni el agente, ni los flujos, ni las reglas automáticas, ni la API, ni una acción del chat. Un «sí» escrito tampoco confirma algo nuestro: se lo dice al otro.
+  Sí cuentan un toque a un botón nuestro, una respuesta que cita nuestro recordatorio y una baja («no me escriban más»). Una persona sí puede escribir; si Meta no lo deja salir, el
+  mensaje lo dice con «Cómo recuperarlo».
+- **No es una falla del canal:** 131070 no pausa campañas ni marca el número como dañado. Las plantillas de aviso siguen saliendo.
+- **Quien reparte los chats a propósito** toca «No avisarme más» en la tarjeta del número: se apagan el aviso, el correo e Inicio, y el chat lo sigue diciendo. Se olvida a los 30 días sin
+  otro asistente.
+- **La app de WhatsApp Business** (coexistencia) no es otro asistente: lo que el negocio contesta desde su celular sigue igual que antes.
+- **Límite de Meta:** nadie puede cambiar ese reparto desde afuera, tampoco nosotros. Por eso son pasos y no un botón que lo arregle.
 
 ## 9. Avisar cuando algo se dañó
 
@@ -149,6 +166,30 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
   avisa que volvió. Un 404 o un 422 no cuentan: suelen ser del dato que dio el cliente. «Probar ahora» también la recupera.
 - **Agencia:** cuando `ConnectionAlerts` avisa que a un negocio se le cayó un canal (o su web), también les llega a las personas de su agencia, con el nombre del cliente y el enlace a sus
   conexiones; y cuando vuelve. Cada quien lo apaga en «Mis avisos». Sin agencia no cambia nada.
+
+**Lo que se decidió al construir la acción que falla (0.87.0, el detalle en `acciones-revisor.md` §3.5):**
+
+- **Lo que decidió una persona no se toca:** la acción sigue «Activa» por dentro y la pausa por falla va aparte. Así, la que alguien pausó a mano nunca se vuelve a prender sola.
+- **Solo cuentan los chats reales,** y varias fallas en una misma respuesta cuentan una vez: el agente que lo intenta de nuevo en el mismo turno no la pausa en segundos.
+- **También cuentan** un límite de llamadas, un pago pendiente de ese sistema, una dirección que cambió y una llamada que ya no acepta. Los códigos que hablan del dato (400, 404, 409, 422) no, y
+  además se le dice al agente que el dato no se encontró o no se aceptó, para que lo pida bien en vez de decir que el sistema falló.
+- **El agente sabe qué no puede hacer ahora:** si se lo piden, lo dice con honestidad y ofrece una persona, en vez de callarlo o inventar.
+- **No se llama al sistema del negocio por nuestra cuenta** para ver si volvió: lo dice el siguiente cliente que la necesite o quien toca «Probar ahora». Lo que un cliente ya tenía por confirmar se intenta igual.
+- **«Probar ahora» con la dirección de prueba no la recupera,** porque no dice nada del sistema de verdad; el editor lo explica. De paso se corrigió que quitar la marca «Usar la URL de prueba» no cambiaba nada.
+- **Se ve también en Inicio** («Tu agente necesita») y en el resumen del agente, para quien no lee los avisos.
+
+**Lo que se decidió al construir el aviso a la agencia (0.87.0, el detalle en `docs/avisos.md` §2):**
+
+- **Uno por cambio, y todo junto:** se espera 5 minutos antes de contarlo (muchas caídas se arreglan solas: si volvió, no se dice nada) y sale como mucho un aviso cada 15 minutos con lo de todos los
+  clientes. Si Meta falla y se caen veinte, la agencia recibe uno con los veinte.
+- **Reemplaza los correos sueltos, no los duplica:** quien crea los negocios de sus clientes queda como dueño de cada uno y ya recibía un correo por cliente. De los clientes ahora recibe solo el que los
+  junta; de su propio negocio, el de siempre. Al dueño del cliente le llega lo mismo que antes.
+- **Más que canales:** también la clave de IA, un acceso vencido, los leads de anuncios y otro asistente en el número (§8), porque dejan al cliente igual de detenido. No lo que está por vencer ni lo que no
+  detiene nada.
+- **Que volvió se comprueba en la conexión, no en los avisos:** varias se arreglan sin que nadie avise (reconectar una cuenta, que se cumpla una restricción). Quitar algo a propósito no es «volvió».
+- **Quien salió no recibe nada,** aunque la caída sea de antes: se mira al entregar. A quien se quita en «Equipo» hoy le queda la cuenta de la agencia, así que también se mira el registro de actividad.
+- **Se elige una vez para todos los clientes** («Mis avisos» → «Clientes de tu agencia»): pedirlo negocio por negocio sería apagarlo veinte veces.
+- **La lista de clientes de la agencia dice lo mismo que el aviso,** porque ahí lleva cuando son varios: antes un número sin forma de pago en Meta salía ahí como «Todo en orden».
 
 ## 10. Quién construye qué
 

@@ -102,6 +102,8 @@ final class JoinChats
             'ad_entry_at' => $latest('ad_entry_at'),
             'ad_free_until' => $latest('ad_free_until'),
             'purchase_intent_at' => $latest('purchase_intent_at'),
+            // Otro asistente lo atiende (0.87.0): vale lo del otro chat si se supo después de lo último que escribió en el que queda.
+            'other_assistant_at' => $keep->other_assistant_at ?? ((string) $drop->other_assistant_at > (string) $keep->last_inbound_at ? $drop->other_assistant_at : null),
             'resolved_at' => $status === 'closed' ? $latest('resolved_at') : null,
             'intent' => $keep->intent ?? $drop->intent,
             'first_response_seconds' => $keep->first_response_seconds ?? $drop->first_response_seconds,

@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Model;
  * `message` (un envío de la bandeja con su autor), `first_response` (`{seconds, own_seconds?}`, `ResponseClock`; con el actor `ai`,
  * la primera de la IA), `note`,
  * `sale` y `optin_asked`/`optin_answered` («Pedir permiso», 0.32.0: `TeamOptIn`). `actor` es el ID del usuario, `ai` o `system`. Sin datos personales.
+ * `other_assistant` (0.87.0, `OtherAssistant`): otra herramienta conectada al número tomó el chat, volvió a llegar aquí o nos lo pasaron; con ese
+ * mismo actor, un `message` es lo que ella contestó.
  *
  * @property int $id
  * @property string $workspace_id

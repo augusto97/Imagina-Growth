@@ -255,17 +255,24 @@ export function chatWhen(iso: string, locale: string, timeZone: string | undefin
  * - `handoff`: la IA lo pasó a una persona; `team`: tu equipo lo atiende y la IA está en pausa.
  * - `auto`: la IA responde; `assist`: te sugiere respuestas; `off`: no lo atiende; `agent_off`: el agente está apagado.
  * - `closed` (0.81.0): el chat está cerrado, nadie lo atiende hasta que el cliente vuelva a escribir.
+ * - `other` (0.87.0): lo contesta otro asistente conectado al mismo número; la IA no responde (`OtherAssistantNotice`).
  */
-export type AiChatState = 'handoff' | 'team' | 'auto' | 'assist' | 'off' | 'agent_off' | 'closed';
+export type AiChatState = 'handoff' | 'team' | 'auto' | 'assist' | 'off' | 'agent_off' | 'closed' | 'other';
 
-export function aiChatState(c: Pick<ConversationSummary, 'ai_mode' | 'ai_hold'> & { status?: ConversationStatus }, agentOn: boolean): AiChatState {
+export function aiChatState(c: Pick<ConversationSummary, 'ai_mode' | 'ai_hold' | 'other_assistant'> & { status?: ConversationStatus }, agentOn: boolean): AiChatState {
     if (c.status === 'closed') return 'closed';
+    if (c.other_assistant) return 'other';
     if (c.ai_hold === 'handoff') return 'handoff';
     if (c.ai_hold === 'team') return 'team';
     if (!agentOn) return 'agent_off';
     if (c.ai_mode === 'auto') return 'auto';
     if (c.ai_mode === 'assist') return 'assist';
     return 'off';
+}
+
+/** Otro asistente tiene este chat en Meta (0.87.0) y sigue abierto: ni la IA ni las automatizaciones lo contestan. */
+export function heldByOther(c: Pick<ConversationSummary, 'other_assistant' | 'status'>): boolean {
+    return Boolean(c.other_assistant) && c.status !== 'closed';
 }
 
 /**
@@ -355,7 +362,7 @@ export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; valu
 }
 
 const TASK_TEAM_ENDS = ['team_stopped', 'team_wrote', 'taken'];
-const TASK_ENDS = ['booked', 'held', 'answered', 'asked_person', 'upset', 'not_now', 'other_topic', 'not_understood', 'chat_closed', 'opt_out', 'merged', 'no_answer', 'too_long', 'send_failed', 'channel_down'];
+const TASK_ENDS = ['booked', 'held', 'answered', 'asked_person', 'upset', 'not_now', 'other_topic', 'not_understood', 'chat_closed', 'opt_out', 'merged', 'no_answer', 'too_long', 'send_failed', 'channel_down', 'other_assistant'];
 
 /** Las acciones dentro del chat (0.79.0): quién inició una (y cuál) y cómo terminó. */
 function chatTaskLine(e: ChatEvent): { key: string; values: Record<string, string> } {
@@ -465,6 +472,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'blocked':
         case 'unblocked':
             return { key: `inbox.timeline.${e.kind}`, values: { name: who } };
+        // Otro asistente en el número (0.87.0): se quedó con el chat, volvió a llegar aquí o nos lo pasó.
+        case 'other_assistant':
+            return e.data.state === 'taken' || e.data.state === 'returned' || e.data.state === 'passed' ? { key: `otherAssistant.timeline.${e.data.state}`, values: {} } : null;
         // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
         case 'follow_up':
             return {
@@ -919,12 +929,13 @@ export function splitName(name: string | null | undefined): { first: string; las
 const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'other'] as const;
 export type PreviewKind = 'text' | (typeof PREVIEW_KINDS)[number] | 'none';
 
-/** Quién escribió el último mensaje de la fila (0.81.0): «IA», «Tú», el nombre de la persona, «Automático» o «Celular». */
+/** Quién escribió el último mensaje de la fila (0.81.0): «IA», «Tú», el nombre de la persona, «Automático», «Celular» u «Otro asistente». */
 export function previewAuthor(preview: ConversationSummary['preview']): { key: string } | { name: string } | null {
     if (preview?.direction !== 'out') return null;
     if (preview.by === 'ai') return { key: 'inbox.list.byAi' };
     const author = preview.author;
     if (!author) return null;
+    if (author.kind === 'other') return { key: 'otherAssistant.author' };
     if (author.kind === 'user') return author.name ? { name: author.name.split(' ')[0] ?? author.name } : { key: 'inbox.list.byTeam' };
     return { key: author.kind === 'me' ? 'inbox.list.you' : author.kind === 'phone' ? 'inbox.list.byPhone' : 'inbox.list.byAuto' };
 }

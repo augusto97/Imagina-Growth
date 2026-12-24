@@ -32,6 +32,10 @@
                     "title": "Conexiones",
                     "help": "Cuando una conexión vence o se desconecta (WhatsApp, Meta, Google…)."
                 },
+                "agency": {
+                    "title": "Clientes de tu agencia",
+                    "help": "Cuando a uno se le cae un canal, la IA o la conexión con su web, y cuando vuelve. Si les pasa a varios a la vez, te llega un solo aviso. Vale para todos: no hace falta elegirlo en cada uno."
+                },
                 "daily_summary": {
                     "title": "Resumen de cada mañana",
                     "help": "Lo que pasó en tus conversaciones mientras no estabas: los chats que atendió la IA, los que resolvió sola, las ventas desde chats y quién espera a una persona. Llega a las 7 de la mañana, en la hora de tu negocio."
@@ -124,6 +128,7 @@
                 "outside_24h_window": "Fuera de la ventana de 24 h de WhatsApp: hace falta una plantilla aprobada.",
                 "driver_error": "Error inesperado al enviar.",
                 "billing_suspended": "La cuenta está suspendida por facturación.",
+                "other_assistant": "Otro asistente está contestando el chat de esa persona.",
                 "default": "No salió."
             },
             "fix": "Arreglarlo"

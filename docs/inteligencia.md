@@ -726,6 +726,11 @@ antes de que salga. Diseño completo en `docs/diseno/acciones-revisor.md`; en el
   su clave (`timeout`, `unsafe_url`, `http_4xx`, `http_5xx`, `not_json`, `too_large`, `connection`) y se dice en palabras.
   Una que el cliente confirmó y a los 5 minutos sigue sin resultado (0.81.0) queda en `no_result` y pasa al equipo, sin repetirla.
   Nunca escribe en los logs la URL con valores, el cuerpo ni la respuesta.
+- **Si el sistema falla (0.87.0, `ActionHealth`, acciones-revisor.md §3.5):** tres fallas seguidas del sistema en chats reales la pausan
+  sola 30 minutos: el agente deja de ofrecerla, sabe que ahora no puede hacer eso y lo dice con honestidad, y a dueños y
+  administradores les llega qué revisar según el error. Después se vuelve a ofrecer; si funciona, se quita solo y avisa que
+  volvió. Un 400, 404, 409 o 422 no cuenta: suele ser del dato que dio el cliente, y así se lo dice al agente. «Probar ahora»
+  contra la dirección de verdad la recupera al momento.
 - **En el chat** (`ActionTools`, habilidad `actions`): una herramienta por acción activa (en «Pruébalo», también las de
   borrador) con un esquema estricto. Un dato «lo dice el cliente» que no aparece en lo que escribió se rechaza sin llamar
   (ejecución `rejected`) y el agente se lo pide. Topes: 10 por chat y hora y `igr-ai.actions.daily_limit` (2.000) por

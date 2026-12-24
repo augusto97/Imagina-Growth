@@ -59,6 +59,7 @@ use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\ConversationWindow;
@@ -342,6 +343,8 @@ final class InboxQuery
                 'forms' => $caps->forms, 'carousel' => $caps->carousel,
                 // 0.36.0: el número tiene las llamadas de WhatsApp activadas (el botón «Llamar» del chat).
                 'calls' => CallingAccount::receives($account),
+                // 0.87.0: los chats del número le están llegando a otro asistente.
+                'other_assistant' => OtherAssistant::present($account),
             ],
             // El anuncio del que llegó (0.80.0): qué decía y qué mostraba, para responderle con el mismo producto en mente.
             'ad' => AdChatOrigin::shown($c->workspace_id, $c->id),
@@ -444,7 +447,7 @@ final class InboxQuery
         foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->whereIn('message_id', $ids)->get(['actor', 'message_id']) as $e) {
             $authors[(string) $e->getAttribute('message_id')] = $e->actor;
         }
-        $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', 'flow', BusinessAppMessages::ACTOR], true))));
+        $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', 'flow', BusinessAppMessages::ACTOR, OtherAssistant::ACTOR], true))));
         $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
         // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
         $sells = SellStatus::forMessages($messages);
@@ -479,6 +482,8 @@ final class InboxQuery
                 'status' => $m->shownStatus(),
                 'author' => match (true) {
                     $fromPhone => ['kind' => 'phone', 'name' => __('Desde :app', ['app' => self::phoneApp($m->channel)])],
+                    // Lo contestó otra herramienta conectada al número (0.87.0).
+                    $m->source_type === OtherAssistant::SOURCE => ['kind' => 'other', 'name' => __('Otro asistente')],
                     // Comentarios al chat (0.32.0, C12): el mensaje privado automático a quien comentó una palabra.
                     $author === null && $m->source_type === ReplyToComment::SOURCE => ['kind' => 'user', 'name' => __('Respuesta automática a un comentario')],
                     $author === null => null,
@@ -804,8 +809,9 @@ final class InboxQuery
         // Seguimiento automático (0.73.0): `follow_up {step, total, channel, via, elsewhere?}` y cuándo alguien (o la IA) lo detuvo.
         // Acciones del chat (0.79.0): `chat_task {kind, status, reason?, name?}` al empezar (`running`) y al terminar.
         // Bloquear (0.80.0): `blocked {scope}` y `unblocked`.
+        // Otro asistente en el número (0.87.0): `other_assistant {state, role?}`, con `taken`, `returned` o `passed`.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -873,7 +879,9 @@ final class InboxQuery
                     'seconds' => $e->kind === 'call' && is_int($data['seconds'] ?? null) ? $data['seconds'] : null,
                     'direction' => $e->kind === 'call' && ($data['direction'] ?? null) === 'out' ? 'out' : null,
                     // 0.36.0: `call_permission {state, kind?, via?, expires_at?}` (pedido, dado, negado o quitado).
-                    'state' => $e->kind === 'call_permission' && is_string($data['state'] ?? null) ? $data['state'] : null,
+                    // Y 0.87.0: `other_assistant {state, role?}` (otro lo tomó, volvió a llegar aquí o nos lo pasaron).
+                    'state' => in_array($e->kind, ['call_permission', OtherAssistant::EVENT], true) && is_string($data['state'] ?? null) ? $data['state'] : null,
+                    'role' => $e->kind === OtherAssistant::EVENT && is_string($data['role'] ?? null) ? $data['role'] : null,
                     'permission' => $e->kind === 'call_permission' && is_string($data['kind'] ?? null) ? $data['kind'] : null,
                     // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy | late (nadie respondió a tiempo, 0.81.0).
                     'via' => match (true) {
@@ -1135,6 +1143,8 @@ final class InboxQuery
             'unread_count' => (int) $c->unread_count,
             // Bloqueado (0.80.0, `ChatBlock`): desde cuándo y hasta dónde llega.
             'blocked' => $c->isBlocked() ? ['at' => self::iso($c->blocked_at), 'scope' => (string) $c->blocked_scope] : null,
+            // Lo atiende otro asistente conectado al número (0.87.0, `OtherAssistant`): desde cuándo se sabe, o null.
+            'other_assistant' => OtherAssistant::holds($c) ? self::iso($c->other_assistant_at) : null,
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'awaiting_since' => self::iso($c->getAttribute('awaiting_since')),
             // Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta.
@@ -1202,8 +1212,8 @@ final class InboxQuery
 
     /**
      * Quién escribió el último saliente de un chat, si no fue la IA (0.81.0): `me`, `user` (otra persona del equipo u otro
-     * sistema), `phone` (la app del celular) o `auto` (una campaña, una automatización o una respuesta automática: lo que
-     * escribe una persona siempre deja su evento).
+     * sistema), `phone` (la app del celular), `other` (otro asistente conectado al número, 0.87.0) o `auto` (una campaña, una
+     * automatización o una respuesta automática: lo que escribe una persona siempre deja su evento).
      *
      * @param  array<string, string>  $users
      * @return array{kind: string, name: string|null}
@@ -1215,6 +1225,7 @@ final class InboxQuery
             $author !== null && PrefixedId::isUlid($author) => ['kind' => 'user', 'name' => $users[$author] ?? (string) __('Equipo')],
             $author === 'api' => ['kind' => 'user', 'name' => (string) __('Otro sistema (API)')],
             $author === BusinessAppMessages::ACTOR, $author === null && in_array($m->source_type, BusinessAppMessages::SOURCES, true) => ['kind' => 'phone', 'name' => null],
+            $m->source_type === OtherAssistant::SOURCE => ['kind' => 'other', 'name' => null],
             default => ['kind' => 'auto', 'name' => null],
         };
     }

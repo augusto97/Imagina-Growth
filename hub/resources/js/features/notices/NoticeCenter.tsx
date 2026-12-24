@@ -1,4 +1,4 @@
-import { Bell, BotMessageSquare, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
+import { Bell, BotMessageSquare, Building2, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -20,10 +20,10 @@ import { formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
-    type NoticeGroup,
     type NoticeGroupSettings,
     type NoticeItem,
     type NoticePreferencesData,
+    type NoticeSection,
     useMarkNoticesRead,
     useNoticePreferences,
     useNotices,
@@ -32,7 +32,8 @@ import {
 import { useNoticeCenter } from './model';
 
 // «Resumen de cada mañana» (0.15.0): lo de tus conversaciones mientras no estabas, por correo o WhatsApp (solo dueños y administradores).
-const GROUPS: NoticeGroup[] = ['appointments', 'leads', 'conversations', 'connections', 'daily_summary'];
+// «Clientes de tu agencia» (0.87.0): lo que se les cae a los clientes de la agencia de la persona; quien no es de una no la recibe.
+const GROUPS: NoticeSection[] = ['appointments', 'leads', 'conversations', 'connections', 'agency', 'daily_summary'];
 
 function kindIcon(kind: string) {
     if (kind.startsWith('appointment.')) return CalendarClock;
@@ -40,6 +41,7 @@ function kindIcon(kind: string) {
     if (kind.startsWith('conversation.')) return MessagesSquare;
     if (kind.startsWith('connection.')) return PlugZap;
     if (kind.startsWith('agent.')) return BotMessageSquare;
+    if (kind.startsWith('agency.')) return Building2;
     return Bell;
 }
 
@@ -175,8 +177,8 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
     const save = useSaveNoticePreferences(workspace.id);
     const [draft, setDraft] = useState<NoticePreferencesData['settings']>(data.settings);
     const [phone, setPhone] = useState(data.phone ?? '');
-    const set = (group: NoticeGroup, patch: NoticeGroupSettings) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
-    const wantsWhatsapp = GROUPS.some((g) => draft[g].whatsapp === true);
+    const set = (group: NoticeSection, patch: NoticeGroupSettings) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
+    const wantsWhatsapp = GROUPS.some((g) => draft[g]?.whatsapp === true);
     const phoneError = isApiError(save.error) ? save.error.fieldErrors.phone : undefined;
 
     return (
@@ -190,6 +192,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
             <p className="igr:text-support igr:text-muted-foreground">{t('notices.prefs.intro')}</p>
             {GROUPS.map((group) => {
                 const channels = data.channels[group];
+                if (channels === undefined) return null;
                 const scoped = data.can_choose_scope && (group === 'appointments' || group === 'leads' || group === 'conversations');
                 if ((group === 'connections' || group === 'daily_summary') && !data.manager) return null;
                 return (
@@ -200,7 +203,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                                 <Switch
                                     key={channel}
                                     size="sm"
-                                    checked={draft[group][channel] === true}
+                                    checked={draft[group]?.[channel] === true}
                                     onCheckedChange={(checked) => set(group, { [channel]: checked })}
                                     label={t(`notices.prefs.channels.${channel}`)}
                                 />

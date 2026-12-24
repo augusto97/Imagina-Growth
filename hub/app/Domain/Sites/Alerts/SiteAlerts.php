@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Sites\Alerts;
 
+use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Sites\Addresses\MoveEvidence;
@@ -29,6 +30,8 @@ use Throwable;
  *   más de dos días callada no avisa: no es una novedad.
  * - **No nos deja crear cupones** (`coupons`): tres seguidos sin poder crearlos (`CouponTrouble`).
  * - **Se acabaron los cupones de hoy** (`coupon_cap`): un formulario llegó a su tope del día. Los demás se siguen creando.
+ *
+ * Que dejó de enviar datos y que volvió también lo sabe la agencia del negocio (0.87.0, `AgencyAlerts`).
  */
 class SiteAlerts
 {
@@ -49,7 +52,7 @@ class SiteAlerts
     /** Pasadas estas horas sin datos ya no es una novedad. */
     private const SILENT_NEWS_HOURS = 48;
 
-    public function __construct(private readonly Branding $branding) {}
+    public function __construct(private readonly Branding $branding, private readonly AgencyAlerts $agency) {}
 
     public function address(Workspace $workspace, Site $site, SiteAddress $address): void
     {
@@ -141,7 +144,9 @@ class SiteAlerts
 
         $brand = $this->branding->for($workspace);
         $url = rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/'.$path;
-        $recipients = $workspace->users()->wherePivotIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])->pluck('email')
+        // A la gente de su agencia, lo que se cae y lo que vuelve le llega junto con lo de sus otros clientes (0.87.0).
+        $grouped = $this->agency->record($workspace, $state, $site->publicId(), (string) $site->host, null, $body, $path);
+        $recipients = $workspace->users()->wherePivotIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])->whereNotIn('users.id', $grouped)->pluck('email')
             ->map(fn ($e) => (string) $e)->filter(fn (string $e) => filter_var($e, FILTER_VALIDATE_EMAIL) !== false)->unique()->take(10);
         foreach ($recipients as $to) {
             try {
@@ -150,6 +155,6 @@ class SiteAlerts
                 Log::warning('igr.sites.alert_failed', ['workspace' => $workspace->id, 'site' => $site->id, 'state' => $state, 'error' => class_basename($e)]);
             }
         }
-        Log::info('igr.sites.alert', ['workspace' => $workspace->id, 'site' => $site->id, 'state' => $state, 'recipients' => $recipients->count()]);
+        Log::info('igr.sites.alert', ['workspace' => $workspace->id, 'site' => $site->id, 'state' => $state, 'recipients' => $recipients->count(), 'agency' => count($grouped)]);
     }
 }
