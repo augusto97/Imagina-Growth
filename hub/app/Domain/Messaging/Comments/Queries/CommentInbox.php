@@ -25,8 +25,8 @@ use Illuminate\Support\Facades\DB;
  * privada con quién las escribió, si todavía se le puede escribir por privado (`can_private`) y si la red deja ocultarlo
  * (`can_hide`; LinkedIn no). `meta` da las cuentas y los pendientes.
  *
- * La IA en los comentarios (0.65.0): cada fila trae `ai` (lo que hizo o propuso: `status`, `reason`, `intent` y los
- * borradores para aprobar) y `by_ai` en la respuesta pública y la privada. El filtro `review` («Para revisar») son los
+ * La IA en los comentarios (0.65.0): cada fila trae `ai` (lo que hizo o propuso: `status`, `reason`, `intent`, el `topic` que
+ * el negocio no trata en público —0.86.0— y los borradores para aprobar) y `by_ai` en la respuesta pública y la privada. El filtro `review` («Para revisar») son los
  * pendientes donde la IA dejó algo para aprobar o se lo pasó al equipo; `meta.review` los cuenta.
  */
 final class CommentInbox
@@ -151,7 +151,7 @@ final class CommentInbox
                 'can_private' => $c->canReplyPrivately(),
                 'can_hide' => CommentApi::canHide($c->network),
                 'ai' => $c->ai_status !== null && $c->ai_status !== 'working' ? [
-                    'status' => $c->ai_status, 'reason' => $c->ai_reason, 'intent' => $c->ai_intent,
+                    'status' => $c->ai_status, 'reason' => $c->ai_reason, 'intent' => $c->ai_intent, 'topic' => $c->ai_topic,
                     'public_draft' => $c->ai_public_draft, 'private_draft' => $c->ai_private_draft,
                     'at' => $c->ai_at?->toIso8601String(),
                 ] : null,

@@ -26,22 +26,20 @@ use Throwable;
  *    `PUBLIC_PER_PERSON_HOURS`) y por privado (la regla de Meta de una vez y hasta 7 días, la de una vez por persona y
  *    publicación y las intenciones de `CommentAi::privateIntents`). Sin nada que hacer, `skipped`.
  * 3. Sin IA disponible (`AiAvailability`) o pasado el tope por hora de la cuenta, `skipped` con el motivo.
- * 4. Una llamada (`CommentAnswer`) da la intención y los textos. Lo que pasa:
- *    - spam: con `hide_spam` se oculta en la red (`hidden`); si no, `skipped`.
- *    - queja: nunca sale sola; la respuesta queda propuesta para el equipo (`team`, `complaint`).
- *    - sin textos que no inventen (`numbers`) o si la IA no quiso (`refused`): para el equipo.
- *    - lo demás: primero el privado y después el público, cada uno solo (`auto`) o propuesto (`review`). Si el privado
- *      espera aprobación, el público que dice «te escribimos» también espera; si el privado falla en Meta, los dos quedan
- *      propuestos para el equipo (`meta`).
+ * 4. `DecideComment` (la misma función de «Pruébala», 0.86.0) entiende el comentario, escribe los textos con la voz del
+ *    negocio y dice qué sale solo, qué espera y qué va al equipo. Aquí solo se cumple: primero el privado y después el
+ *    público; si Meta no deja, lo que faltaba queda propuesto para el equipo (`meta`).
  *
  * Nada de lo que escribe la IA ni el comentario va al log: solo el código de la falla de Meta.
+ *
+ * @phpstan-import-type Settings from CommentAi
  */
 final class AnswerComment
 {
     public const WORKING = 'working';
 
     public function __construct(
-        private readonly CommentAnswer $writer,
+        private readonly DecideComment $decide,
         private readonly CommentApi $api,
         private readonly ReplyToComment $replies,
         private readonly AiAvailability $availability,
@@ -90,19 +88,16 @@ final class AnswerComment
     }
 
     /**
-     * @param  array{enabled: bool, public: string, private: string, private_scope: string, private_intents: list<string>, private_keywords: list<string>, hide_spam: bool, instructions: string}  $settings
+     * @param  Settings  $settings
      * @return array{0: string, 1: string|null, 2: array<string, mixed>}
      */
     private function decide(SocialComment $comment, ChannelAccount $account, array $settings): array
     {
-        $text = trim((string) $comment->body);
-        $privateSent = $comment->private_replied_at !== null;
-        $canPrivate = ! $privateSent && $comment->canReplyPrivately()
-            && ! Cache::has(ReplyToComment::personKey($account, $comment->author_id, (string) $comment->post_id));
-        $privateIntents = $canPrivate ? CommentAi::privateIntents($settings, $text) : [];
         $publicKey = self::publicKey($account, $comment);
-        $public = $settings['public'] !== 'off' && ! Cache::has($publicKey);
-        if (! $public && $privateIntents === [] && ! $settings['hide_spam']) {
+        $case = CommentCase::of($comment, CommentStyle::of($comment->workspace_id), $settings,
+            publicOpen: ! Cache::has($publicKey),
+            privateOpen: $comment->canReplyPrivately() && ! Cache::has(ReplyToComment::personKey($account, $comment->author_id, (string) $comment->post_id)));
+        if (! $case->hasWork()) {
             return ['skipped', 'nothing', []];
         }
         if ($this->availability->blocked($comment->workspace_id)) {
@@ -112,74 +107,44 @@ final class AnswerComment
             return ['skipped', 'limit', []];
         }
 
-        $answer = $this->writer->write($comment, $public, $privateIntents, $privateSent, $settings['instructions']);
-        $intent = $answer['intent'];
-        $base = ['ai_intent' => $intent];
-        if ($answer['problem'] !== null) {
-            return ['team', $answer['problem'], $base];
-        }
-        if ($intent === 'spam') {
-            if (! $settings['hide_spam']) {
-                return ['skipped', 'spam', $base];
-            }
+        $plan = $this->decide->handle($case);
+        $changes = ['ai_intent' => $plan->intent, 'ai_topic' => $plan->topic];
+        if ($plan->status === 'hidden') {
             try {
                 $this->api->hide($account, $comment, true);
             } catch (CommentActionFailed) {
-                return ['team', 'meta', $base];
+                return ['team', 'meta', $changes];
             }
 
-            return ['hidden', 'spam', $base + ['hidden' => true]];
+            return ['hidden', $plan->reason, $changes + ['hidden' => true]];
         }
-        $publicText = $answer['public'];
-        $privateText = $answer['private'] !== null && CommentAi::wantsPrivate($settings, $intent, $text) ? $answer['private'] : null;
-        if ($intent === 'complaint') {
-            return ['team', 'complaint', $base + ['ai_public_draft' => $publicText, 'ai_private_draft' => $privateText]];
-        }
-        if ($publicText === null && $privateText === null) {
-            return ['skipped', 'nothing', $base];
-        }
+        // Lo que Meta no dejó mandar queda propuesto para el equipo.
+        $drafts = ['ai_public_draft' => $plan->public, 'ai_private_draft' => $plan->private];
+        if ($plan->sendPrivate) {
+            $result = $this->replies->ai($comment, (string) $plan->private);
+            if ($result['status'] !== 'sent') {
+                Log::info('igr.messaging.comment_ai_private_failed', ['account' => $account->id, 'status' => $result['status']]);
 
-        $drafts = ['ai_public_draft' => null, 'ai_private_draft' => null];
-        $sent = false;
-        if ($privateText !== null) {
-            if ($settings['private'] === 'auto') {
-                $result = $this->replies->ai($comment, $privateText);
-                if ($result['status'] !== 'sent') {
-                    Log::info('igr.messaging.comment_ai_private_failed', ['account' => $account->id, 'status' => $result['status']]);
-
-                    return ['team', 'meta', $base + ['ai_public_draft' => $publicText, 'ai_private_draft' => $privateText]];
-                }
-                $comment->refresh();
-                $sent = true;
-            } else {
-                $drafts['ai_private_draft'] = $privateText;
+                return ['team', 'meta', $changes + $drafts];
             }
+            $comment->refresh();
+            $drafts['ai_private_draft'] = null;
         }
-        $changes = $base;
-        if ($publicText !== null) {
-            // El público que dice «te escribimos por privado» espera si el privado espera.
-            if ($settings['public'] === 'auto' && $drafts['ai_private_draft'] === null) {
-                try {
-                    $replyId = $this->api->reply($account, $comment, $publicText);
-                    Cache::put($publicKey, 1, now()->addHours(CommentAi::PUBLIC_PER_PERSON_HOURS));
-                    $changes += ['reply_body' => $publicText, 'reply_external_id' => $replyId, 'replied_by' => null, 'replied_at' => now(), 'reply_by_ai' => true];
-                    $sent = true;
-                } catch (CommentActionFailed) {
-                    $drafts['ai_public_draft'] = $publicText;
-
-                    return ['team', 'meta', $changes + $drafts];
-                }
-            } else {
-                $drafts['ai_public_draft'] = $publicText;
+        if ($plan->sendPublic) {
+            try {
+                $replyId = $this->api->reply($account, $comment, (string) $plan->public);
+            } catch (CommentActionFailed) {
+                return ['team', 'meta', $changes + $drafts];
             }
+            Cache::put($publicKey, 1, now()->addHours(CommentAi::PUBLIC_PER_PERSON_HOURS));
+            $changes += ['reply_body' => $plan->public, 'reply_external_id' => $replyId, 'replied_by' => null, 'replied_at' => now(), 'reply_by_ai' => true];
+            $drafts['ai_public_draft'] = null;
         }
-        $changes += $drafts;
-        $waiting = $drafts['ai_public_draft'] !== null || $drafts['ai_private_draft'] !== null;
-        if ($sent && ! $waiting) {
+        if ($plan->status === 'answered') {
             $changes['status'] = SocialComment::DONE;
         }
 
-        return [$waiting ? 'review' : ($sent ? 'answered' : 'skipped'), null, $changes];
+        return [$plan->status, $plan->reason, $changes + $drafts];
     }
 
     private function withinHourlyCap(ChannelAccount $account): bool

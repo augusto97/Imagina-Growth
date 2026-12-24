@@ -118,6 +118,26 @@ final class CommentStyle
         return $style['actions'][$intent] ?? ($intent === 'spam' ? 'none' : 'team');
     }
 
+    /**
+     * La respuesta pública con la firma en su propia línea. La pone el código, no la IA, y no la repite si el texto ya la trae.
+     *
+     * @param  array{signature: string}  $style
+     */
+    public static function sign(array $style, string $text): string
+    {
+        return $style['signature'] === '' ? $text : self::unsigned($style, $text)."\n".$style['signature'];
+    }
+
+    /** @param array{signature: string} $style */
+    public static function unsigned(array $style, string $text): string
+    {
+        $text = trim($text);
+        $signature = $style['signature'];
+
+        return $signature !== '' && mb_strtolower(mb_substr($text, -mb_strlen($signature))) === mb_strtolower($signature)
+            ? trim(mb_substr($text, 0, -mb_strlen($signature))) : $text;
+    }
+
     /** Un texto en una sola línea, sin espacios de más. */
     private static function line(mixed $value): string
     {

@@ -1235,11 +1235,11 @@
                 },
                 "comment_reply": {
                     "name": "Respuestas a comentarios",
-                    "help": "En «Comentarios», propone la respuesta a un comentario de Instagram o Facebook, en público o por privado, sin precios ni enlaces que no estén en la publicación. Nada sale sin «Enviar»."
+                    "help": "En «Comentarios», propone la respuesta a un comentario de Instagram, Facebook o LinkedIn, en público o por privado, con la voz que el negocio eligió para las redes y sin precios ni enlaces que no sean suyos. Nada sale sin «Enviar»."
                 },
                 "comment_auto": {
                     "name": "La IA responde los comentarios",
-                    "help": "Si la cuenta lo tiene encendido, la IA lee cada comentario nuevo de Instagram o Facebook, dice qué busca la persona y contesta en público, le escribe por privado o deja la respuesta para aprobar. Las quejas siempre van al equipo."
+                    "help": "Si la cuenta lo tiene encendido, la IA lee cada comentario nuevo de Instagram, Facebook o LinkedIn, dice qué busca la persona y contesta en público, le escribe por privado o deja la respuesta para aprobar, con la voz que el negocio eligió para las redes. También es la de «Pruébala». Las quejas siempre van al equipo."
                 },
                 "review_reply": {
                     "name": "Respuestas a reseñas",
