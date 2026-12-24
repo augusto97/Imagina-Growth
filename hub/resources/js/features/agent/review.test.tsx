@@ -323,6 +323,7 @@ describe('el estado de lo que sabe', () => {
         render(wrap(<KnowledgeHealth onGo={() => undefined} />));
         expect(await screen.findByText('Encontró un texto que intenta darle órdenes')).toBeTruthy();
         expect(screen.getByText('Tu agente no le hace caso. Mira qué dice y de dónde salió.')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Revisarlo' })).toBeTruthy();
     });
 
     it('en orden lo dice; si cambiaste algo desde entonces, ofrece revisarlo ya', async () => {
