@@ -75,7 +75,7 @@
             "assignOther": "A otra persona disponible",
             "pickTeam": "Elige el equipo",
             "goneTeam": "Ese equipo ya no existe",
-            "chatClose": "Lo cierra",
+            "chatClose": "Sin decir cómo terminó",
             "chatCloseAs": "Lo cierra como «{{name}}»",
             "chatPendingFor": "En espera durante {{duration}}",
             "chatPendingTomorrow": "En espera hasta mañana",
@@ -105,6 +105,10 @@
             "case_due_soon": "apenas el caso se cierre o tenga más plazo",
             "order_not_shipped": "apenas el pedido salga o se cancele",
             "subscription_renews": "apenas cambie la fecha o la cancelen"
+        },
+        "does": {
+            "title": "Qué va a hacer",
+            "quiet": "No le escribe a nadie."
         },
         "library": {
             "needs": "Lo que necesita",
@@ -254,7 +258,8 @@
             "outcome": "Cómo terminó",
             "outcomeNone": "Sin decirlo",
             "outcomePick": "Elige cómo terminó",
-            "outcomeHelp": "Los resultados se cambian en los ajustes de la bandeja.",
+            "outcomeHelp": "Son los mismos de la bandeja.",
+            "outcomeGo": "Cambiarlos",
             "outcomeGone": "Ya no existe",
             "pendingMode": "Hasta cuándo",
             "pendingFor": "Durante un tiempo",

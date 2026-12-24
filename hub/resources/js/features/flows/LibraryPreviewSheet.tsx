@@ -25,6 +25,7 @@ import { useRunLibraryFlow } from './LibraryGallery';
 import { SheetSection, WhenFacts } from './reviewParts';
 import { SendList } from './SendList';
 import type { FlowOptions, GraphNode, LibraryFlow, LibraryFlowPreview, LibraryMessage, LibraryNeed } from './types';
+import { WhatHappens } from './WhatHappens';
 
 /**
  * Una automatización de la biblioteca antes de crearla (0.84.0, revisión M14): cuándo empieza, qué va a salir y cuándo, cuánto
@@ -157,14 +158,15 @@ function Needs({ needs }: { needs: LibraryNeed[] }) {
     );
 }
 
-/** Los mensajes con su momento y, al abrir uno, cómo le llega a la persona con datos de ejemplo. */
+/** Los mensajes con su momento y, al abrir uno, cómo le llega a la persona con datos de ejemplo; y lo demás que hace (0.93.0). */
 function Messages({ data }: { data: LibraryFlowPreview }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const options = useFlowOptions(workspace.id);
     if (!data.graph) return null;
     const byNode = new Map(data.messages.map((m) => [m.node_id, m]));
     return (
-        <SheetSection title={t('flows.moments.title')}>
+        <WhatHappens graph={data.graph} options={options.data}>
             <SendList
                 graph={data.graph}
                 textOf={(node) => {
@@ -176,7 +178,7 @@ function Messages({ data }: { data: LibraryFlowPreview }) {
                 detailOf={(node) => <MessagePreview node={node} message={byNode.get(node.id)} business={workspace.name} />}
             />
             <p className="igr:text-caption igr:text-muted-foreground">{t('flows.library.previewSheet.sample')}</p>
-        </SheetSection>
+        </WhatHappens>
     );
 }
 

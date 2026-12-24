@@ -35,7 +35,18 @@ export function ChatStepConfig({ node, options, readOnly, onChange }: { node: Gr
             const value = str(c.outcome);
             const gone = value !== '' && !outcomes.some((o) => o.key === value);
             return (
-                <Field label={t('flowsWaiting.chat.outcome')} htmlFor={id('outcome')} help={t('flowsWaiting.chat.outcomeHelp')}>
+                <Field
+                    label={t('flowsWaiting.chat.outcome')}
+                    htmlFor={id('outcome')}
+                    help={
+                        <>
+                            {t('flowsWaiting.chat.outcomeHelp')}{' '}
+                            <Link to={`/w/${workspace.id}/bandeja?tab=ajustes#al-cerrar`} className={SIDE_LINK}>
+                                {t('flowsWaiting.chat.outcomeGo')}
+                            </Link>
+                        </>
+                    }
+                >
                     <Select id={id('outcome')} value={value} disabled={readOnly} aria-invalid={gone || undefined} onChange={(e) => onChange({ outcome: e.target.value || null })}>
                         <option value="">{t(chat?.outcome_mode === 'required' ? 'flowsWaiting.chat.outcomePick' : 'flowsWaiting.chat.outcomeNone')}</option>
                         {gone ? <option value={value}>{t('flowsWaiting.chat.outcomeGone')}</option> : null}
