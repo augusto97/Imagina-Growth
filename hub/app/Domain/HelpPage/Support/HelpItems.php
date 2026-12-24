@@ -130,13 +130,14 @@ final class HelpItems
         return $out;
     }
 
+    /** Como una pregunta más: «Envíos» dentro del tema «Envíos» no dice nada, y en Google es la pregunta que se contesta. */
     public static function policyTitle(string $key): string
     {
         return (string) match ($key) {
-            'shipping' => __('Envíos'),
-            'returns' => __('Cambios y devoluciones'),
-            'payment_methods' => __('Medios de pago'),
-            default => __('Horarios'),
+            'shipping' => __('¿Cómo son los envíos?'),
+            'returns' => __('¿Cómo son los cambios y las devoluciones?'),
+            'payment_methods' => __('¿Cómo puedo pagar?'),
+            default => __('¿En qué horario atienden?'),
         };
     }
 

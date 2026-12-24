@@ -69,6 +69,9 @@ it('los títulos quedan debajo del de la página y uno largo trae su lista', fun
 it('el texto de una respuesta, sin marcas, para los resultados y para Google', function () {
     expect(HelpMarkdown::plain("## Envíos\n\n**Dos días** a [Medellín](https://a.co) &amp; más\n\n- Uno\n- Dos <b>x</b>"))->toBe('Envíos Dos días a Medellín & más Uno Dos <b>x</b>');
     expect(HelpMarkdown::lead(str_repeat('palabra ', 100), 60))->toBe(trim(str_repeat('palabra ', 7)).'…');
+    // El resumen cuenta lo que dice, no los títulos ni las celdas pegadas; si solo hay eso, sirve.
+    expect(HelpMarkdown::lead("Depende de **dónde** pintas.\n\n## Según el lugar\n\n| Lugar | Pintura |\n|---|---|\n| Sala | Mate |\n\nMide la pared.", 100))->toBe('Depende de dónde pintas. Mide la pared.')
+        ->and(HelpMarkdown::lead("| Ciudad | Días |\n|---|---|\n| Pasto | 5 |", 100))->toBe('Ciudad Días Pasto 5');
 });
 
 it('una respuesta larguísima no se queda pintando', function () {

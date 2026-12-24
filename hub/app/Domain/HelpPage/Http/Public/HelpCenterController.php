@@ -9,7 +9,6 @@ use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\HelpPage\Actions\RecordHelpFeedback;
 use App\Domain\HelpPage\Support\HelpCache;
 use App\Domain\HelpPage\Support\HelpLinks;
-use App\Domain\HelpPage\Support\HelpMarkdown;
 use App\Domain\HelpPage\Support\HelpPagePreview;
 use App\Domain\HelpPage\Support\HelpSearch;
 use App\Domain\HelpPage\Support\HelpSettings;
@@ -101,7 +100,7 @@ final class HelpCenterController
                 'answer' => $answer, 'more' => array_slice($more, 0, self::PER_TOPIC), 'path' => '/'.$clean,
                 'topic' => $answer['topic'] !== null ? ['key' => $answer['topic'], 'name' => $topics[$answer['topic']] ?? ''] : ['key' => HelpTopics::OTHER, 'name' => (string) __('Otras preguntas')],
                 'said' => is_string($said) && in_array($said, ['si', 'no', 'gracias'], true) ? $said : null,
-                'summary' => HelpMarkdown::cut($answer['plain'], 155),
+                'summary' => $answer['lead'],
             ], index: $page->query === '' && $said === null);
         });
     }

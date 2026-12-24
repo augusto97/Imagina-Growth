@@ -44,17 +44,17 @@ final class HelpTopics
         ];
     }
 
-    /** El tema que parece, o null. El título pesa más que lo de adentro. */
+    /** El tema que parece, o null. El título pesa más que lo de adentro, que sin una palabra en el título necesita dos: «seca en 2 horas» no es un horario. */
     public static function guess(string $title, string $body = ''): ?string
     {
-        $title = self::tokens($title);
-        $body = array_slice(self::tokens($body), 0, 80);
+        $title = array_flip(self::tokens($title));
+        $body = array_flip(array_slice(self::tokens($body), 0, 80));
         $best = null;
         $top = 0;
         foreach (self::WORDS as $key => $words) {
             $known = array_flip(explode(' ', KnowledgeText::normalize($words)));
-            $score = 4 * count(array_filter($title, fn (string $w): bool => isset($known[$w]))) + count(array_filter($body, fn (string $w): bool => isset($known[$w])));
-            if ($score > $top) {
+            $score = 4 * count(array_intersect_key($known, $title)) + count(array_intersect_key($known, $body));
+            if ($score > $top && $score > 1) {
                 [$best, $top] = [$key, $score];
             }
         }

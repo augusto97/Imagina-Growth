@@ -50,6 +50,12 @@ it('entiende cómo lo dice la gente', function (string $query, string $title) {
     ['reembolso', '¿Cómo devuelvo un producto?'],
 ]);
 
+it('dos palabras que solo empiezan igual no son la misma', function () {
+    $items = [...$this->items, item('Colores', 'Los que ves en la tienda.')];
+    expect(found($items, 'medida especial'))->not->toContain('Medios de pago')->and(found($items, 'colonia'))->toBe([])
+        ->and(found($items, 'cambiarla')[0] ?? null)->toBe('¿Puedo cambiar la talla?')->and(found($items, 'defectuosos')[0] ?? null)->toBe('Garantía');
+});
+
 it('sin nada parecido no inventa: vacío', function () {
     foreach (['parqueadero', 'xyzw', '¿?', 'de la', ''] as $q) {
         expect(found($this->items, $q))->toBe([], $q);
@@ -88,3 +94,8 @@ it('propone un tema por las palabras, y lo que no sabe va a «Otras preguntas»'
     ['¿Dónde está mi pedido?', 'pedidos'],
     ['¿La vela es de soya?', null],
 ]);
+
+it('lo de adentro propone un tema solo si habla de eso, no por una palabra suelta', function () {
+    expect(HelpTopics::guess('Cómo elegir la pintura', 'Deja secar 2 horas la primera mano, 4 horas la segunda y 8 horas antes de usar.'))->toBeNull()
+        ->and(HelpTopics::guess('Lo que debes saber', 'Los domicilios salen a diario y la entrega tarda dos días.'))->toBe('envios');
+});

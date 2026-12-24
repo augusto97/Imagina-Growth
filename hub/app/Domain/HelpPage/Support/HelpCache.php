@@ -23,7 +23,7 @@ use Throwable;
  * @phpstan-import-type Toc from HelpMarkdown
  *
  * @phpstan-type Row array{ref: string, slug: string, title: string, topic: string|null, lead: string, words: int}
- * @phpstan-type Answer array{ref: string, slug: string, kind: string, title: string, topic: string|null, html: string, toc: Toc, plain: string}
+ * @phpstan-type Answer array{ref: string, slug: string, kind: string, title: string, topic: string|null, html: string, toc: Toc, plain: string, lead: string}
  */
 final class HelpCache
 {
@@ -94,8 +94,10 @@ final class HelpCache
                 return null;
             }
 
+            [$plain, $lead] = HelpMarkdown::texts($item->body, 155);
+
             return ['ref' => $item->ref, 'slug' => (string) $item->slug, 'kind' => $item->kind, 'title' => $item->title, 'topic' => $item->topic,
-                ...HelpMarkdown::render($item->body, $item->title), 'plain' => HelpMarkdown::plain($item->body)];
+                ...HelpMarkdown::render($item->body, $item->title), 'plain' => $plain, 'lead' => $lead];
         });
     }
 

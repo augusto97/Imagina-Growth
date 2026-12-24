@@ -135,14 +135,30 @@ final class HelpMarkdown
     /** El texto sin marcas, en un solo renglón: para los resultados, la descripción y los datos para Google. */
     public static function plain(string $text): string
     {
-        $html = (string) preg_replace('~</?(?:p|div|li|ul|ol|h\d|table|thead|tbody|tr|th|td|blockquote|pre|hr|br)\b[^>]*>~', ' ', self::html($text));
-
-        return Str::squish(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        return self::flat(self::html($text));
     }
 
+    /** El resumen de una lista: lo que cuenta en prosa, sin los títulos ni las celdas de una tabla pegadas. Si solo tiene eso, todo. */
     public static function lead(string $text, int $max): string
     {
-        return self::cut(self::plain($text), $max);
+        return self::texts($text, $max)[1];
+    }
+
+    /** @return array{0: string, 1: string} el texto completo y su resumen, leyendo el Markdown una sola vez */
+    public static function texts(string $text, int $max): array
+    {
+        $html = self::html($text);
+        $plain = self::flat($html);
+        $prose = self::flat((string) preg_replace('~<(h[1-6]|table|pre)\b.*?</\1>~s', ' ', $html));
+
+        return [$plain, self::cut($prose !== '' ? $prose : $plain, $max)];
+    }
+
+    private static function flat(string $html): string
+    {
+        $html = (string) preg_replace('~</?(?:p|div|li|ul|ol|h\d|table|thead|tbody|tr|th|td|blockquote|pre|hr|br)\b[^>]*>~', ' ', $html);
+
+        return Str::squish(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     /** Un texto ya sin marcas, cortado en una palabra. */

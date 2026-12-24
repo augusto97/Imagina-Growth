@@ -41,10 +41,16 @@ final class HelpSearch
         'asesor persona telefono contacto whatsapp correo',
     ];
 
+    /** Lo que puede seguirle a una raíz sin que sea otra palabra: «cambi-o» y «cambi-ar», o «envia-r» y «envia-do». «medi-da» y «medi-o» no van juntas. */
+    private const ENDINGS = [
+        '/^(?:[aeio]s?|[aei]r|[ae]n|[ai]d[oa]s?|[aei]mos|(?:a|ie)ndo|[ai]bles?|[ai]?cion(?:es)?|ion(?:es)?|[aei]dor(?:a|es)?|er[oa]s?|it[oa]s?|ia)?$/',
+        '/^(?:[rns]|d[oa]s?|mos|ndo|bles?|cion(?:es)?|dor(?:a|es)?|miento|(?:[mts]e|nos)?(?:l[aoe]s?)?)$/',
+    ];
+
     /** @return Entry lo que hace falta para buscarla y pintarla en una lista; se guarda en la caché */
     public static function entry(HelpItem $item, ?string $topicName): array
     {
-        $plain = HelpMarkdown::plain($item->body);
+        [$plain, $lead] = HelpMarkdown::texts($item->body, self::LEAD);
         $words = [];
         $add = function (string $text, float $each, bool $count) use (&$words): void {
             foreach (array_count_values(array_filter(explode(' ', KnowledgeText::normalize($text)))) as $word => $n) {
@@ -55,7 +61,7 @@ final class HelpSearch
         $add((string) $topicName, 2.0, false);
         $add($plain, 1.0, true);
 
-        return ['ref' => $item->ref, 'slug' => (string) $item->slug, 'title' => $item->title, 'topic' => $item->topic, 'lead' => HelpMarkdown::cut($plain, self::LEAD), 'words' => $words];
+        return ['ref' => $item->ref, 'slug' => (string) $item->slug, 'title' => $item->title, 'topic' => $item->topic, 'lead' => $lead, 'words' => $words];
     }
 
     /**
@@ -181,7 +187,7 @@ final class HelpSearch
         return $out;
     }
 
-    /** «cambio» y «cambiar»: empiezan igual y solo cambia la terminación. */
+    /** «cambio», «cambiar» y «cambiarla»: la misma raíz con otra terminación. */
     private static function related(string $word, string $term): bool
     {
         $short = min(strlen($word), strlen($term));
@@ -189,6 +195,8 @@ final class HelpSearch
             return false;
         }
 
-        return strncmp($word, $term, max(4, $short - 1)) === 0;
+        for ($n = 0; $n < $short && $word[$n] === $term[$n]; $n++);
+
+        return $n >= max(4, $short - 1) && array_any(self::ENDINGS, fn (string $endings): bool => preg_match($endings, substr($word, $n)) === 1 && preg_match($endings, substr($term, $n)) === 1);
     }
 }

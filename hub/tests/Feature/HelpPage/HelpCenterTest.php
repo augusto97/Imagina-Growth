@@ -186,12 +186,12 @@ it('el horario que se ve es el único horario del negocio, con lo que aclara la 
     $this->ws->forceFill(['settings' => ['business_hours' => $hours('18:00')] + (array) $this->ws->refresh()->settings])->save();
     // Aunque el negocio nunca haya abierto la ficha del agente.
     $item = collect($this->actingAs($this->owner)->getJson("{$this->api}/items")->json('items'))->firstWhere('id', 'profile:hours');
-    expect($item)->toMatchArray(['title' => 'Horarios', 'topic' => 'horarios', 'state' => 'off'])->and($item['lead'])->toContain('Lunes a viernes de 8:00 a 18:00');
+    expect($item)->toMatchArray(['title' => '¿En qué horario atienden?', 'topic' => 'horarios', 'state' => 'off'])->and($item['lead'])->toContain('Lunes a viernes de 8:00 a 18:00');
     hlpShow($this, 'profile:hours');
     hlpVisit($this, '/horarios')->assertOk()->assertSee('Lunes a viernes de 8:00 a 18:00; sábado de 9:00 a 13:00; domingo cerrado. Los festivos, cerrado.');
 
     hlpProfile($this, ['hours' => 'En diciembre abrimos los domingos.']);
     $this->ws->forceFill(['settings' => ['business_hours' => $hours('19:00')] + (array) $this->ws->refresh()->settings])->save();
     hlpVisit($this, '/horarios')->assertOk()->assertSee('Lunes a viernes de 8:00 a 19:00')->assertSee('En diciembre abrimos los domingos.');
-    hlpVisit($this, '?q=horario')->assertOk()->assertSee('Horarios');
+    hlpVisit($this, '?q=horario')->assertOk()->assertSee('¿En qué horario atienden?');
 });

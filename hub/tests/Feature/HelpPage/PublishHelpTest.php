@@ -48,9 +48,9 @@ it('«Elegir qué mostrar» trae lo que se puede mostrar, con su tema propuesto,
 
     $items = hlpChoose($this);
     // Ni archivos, ni páginas web, ni lo demás de la ficha: solo preguntas, textos y las políticas que tienen algo escrito.
-    expect(array_keys($items))->toEqualCanonicalizing(['Envíos', 'Cambios y devoluciones', '¿Puedo cambiar la talla?', '¿Hacen envíos a todo el país?', 'Cómo cuidar tu vela', '¿Hasta cuánto puedo bajar?', '¿Quién atiende los reclamos?', '¿Le devolvieron el dinero a doña Marta?']);
+    expect(array_keys($items))->toEqualCanonicalizing(['¿Cómo son los envíos?', '¿Cómo son los cambios y las devoluciones?', '¿Puedo cambiar la talla?', '¿Hacen envíos a todo el país?', 'Cómo cuidar tu vela', '¿Hasta cuánto puedo bajar?', '¿Quién atiende los reclamos?', '¿Le devolvieron el dinero a doña Marta?']);
     expect($items['¿Puedo cambiar la talla?'])->toMatchArray(['kind' => 'faq', 'state' => 'off', 'topic' => 'cambios', 'findings' => [], 'lead' => 'Sí, tienes 30 días. Trae la prenda sin usar.', 'url' => null])
-        ->and($items['Envíos'])->toMatchArray(['id' => 'profile:shipping', 'kind' => 'profile', 'topic' => 'envios', 'findings' => []])
+        ->and($items['¿Cómo son los envíos?'])->toMatchArray(['id' => 'profile:shipping', 'kind' => 'profile', 'topic' => 'envios', 'findings' => []])
         ->and($items['Cómo cuidar tu vela'])->toMatchArray(['kind' => 'text', 'topic' => null]);
     expect(array_column($items['¿Hasta cuánto puedo bajar?']['findings'], 'kind'))->toBe(['cost'])
         ->and($items['¿Hasta cuánto puedo bajar?']['findings'][0]['why'])->toBe('Habla de tus costos, de lo que ganas o de hasta dónde puedes bajar el precio.')
@@ -131,8 +131,8 @@ it('lo que se corrige desde un chat espera a que alguien lo lea, también en la 
     // Lo que no cambió sigue ahí.
     hlpVisit($this, '/envios')->assertOk();
     $this->actingAs($this->owner);
-    expect(hlpChoose($this)['Cambios y devoluciones'])->toMatchArray(['state' => 'held'])
-        ->and(hlpChoose($this)['Cambios y devoluciones']['findings'][0])->toMatchArray(['kind' => 'chat', 'why' => 'Salió de un chat: puede tener un dato de esa persona.']);
+    expect(hlpChoose($this)['¿Cómo son los cambios y las devoluciones?'])->toMatchArray(['state' => 'held'])
+        ->and(hlpChoose($this)['¿Cómo son los cambios y las devoluciones?']['findings'][0])->toMatchArray(['kind' => 'chat', 'why' => 'Salió de un chat: puede tener un dato de esa persona.']);
     hlpShow($this, 'profile:returns');
     hlpVisit($this, '/cambios-y-devoluciones')->assertOk()->assertSee('A Marta, 45');
 });

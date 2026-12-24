@@ -65,7 +65,7 @@
         @media (min-width: 720px) { .hero { padding: 54px 0 56px; text-align: center; } .hero h1 { font-size: 34px; } .hero p { margin: 8px auto 0; font-size: 17px; } .hero.small { padding: 20px 0 22px; } }
         .search { display: flex; gap: 8px; margin-top: 18px; }
         .hero.small .search { margin: 0; }
-        @media (min-width: 720px) { .hero .search { max-width: 640px; margin-left: auto; margin-right: auto; } }
+        @media (min-width: 720px) { .hero .search { max-width: 640px; margin-left: auto; margin-right: auto; } .hero.thin .search { max-width: 720px; margin: 0 auto; } }
         .search .box { position: relative; flex: 1; min-width: 0; }
         .search svg.i { position: absolute; left: 14px; top: 50%; margin-top: -9px; color: var(--muted); pointer-events: none; }
         input[type=search], textarea { width: 100%; font: inherit; font-size: 16px; color: var(--fg); background: var(--card); border: 1px solid var(--line-strong); border-radius: 12px; }
@@ -100,6 +100,7 @@
         .crumbs svg.i { width: 14px; height: 14px; }
         .title { font-size: 25px; margin: 0 0 16px; }
         @media (min-width: 720px) { .title { font-size: 30px; } }
+        .title + p { margin-bottom: 22px; }
         .none { padding: 20px 18px; }
         .none p { margin-top: 6px; color: var(--muted); }
         section + section, .topics + section, .card + section, .pages + section { margin-top: 26px; }
@@ -140,6 +141,8 @@
         .useful form.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
         .useful h2 { font-size: 16.5px; }
         .useful form.ask h2 { margin-right: auto; }
+        .useful .two { display: flex; gap: 10px; }
+        @media (max-width: 419px) { .useful .two { width: 100%; } .useful .two .btn { flex: 1; } }
         .useful form.more { margin-top: 12px; display: grid; gap: 10px; justify-items: start; }
         .thanks { display: flex; align-items: center; gap: 8px; color: var(--ok); font-weight: 600; }
         .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

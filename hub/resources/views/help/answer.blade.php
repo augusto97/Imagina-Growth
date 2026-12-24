@@ -8,7 +8,7 @@
     @endsection
 @endif
 @section('content')
-    <div class="hero small"><div class="wrap">@include('help._search')</div></div>
+    <div class="hero small thin"><div class="wrap">@include('help._search')</div></div>
     <main id="contenido" class="wrap" tabindex="-1">
         <div class="answer">
             <nav class="crumbs" aria-label="{{ __('Dónde estás') }}">
@@ -41,7 +41,7 @@
                         <h2 role="status">{{ __('Gracias por decirnos. ¿Qué te faltó?') }}</h2>
                         <form class="more" method="post" action="{{ $page->url('/'.$answer['slug'].'/sirvio') }}">
                             <label class="sr" for="falta">{{ __('Qué te faltó') }}</label>
-                            <textarea id="falta" name="falta" maxlength="200" placeholder="{{ __('Por ejemplo: cómo cambio una talla sin la factura') }}">{{ $page->query }}</textarea>
+                            <textarea id="falta" name="falta" maxlength="200" placeholder="{{ __('Cuéntanos qué querías saber') }}">{{ $page->query }}</textarea>
                             <div class="hp" aria-hidden="true"><label>{{ __('Deja esto vacío') }}<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
                             <button class="btn plain" type="submit">{{ __('Enviar') }}</button>
                         </form>
@@ -49,8 +49,10 @@
                         <form class="ask" method="post" action="{{ $page->url('/'.$answer['slug'].'/sirvio') }}">
                             <h2>{{ __('¿Te sirvió esta respuesta?') }}</h2>
                             <div class="hp" aria-hidden="true"><label>{{ __('Deja esto vacío') }}<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-                            <button class="btn plain" type="submit" name="r" value="si">@include('help._icon', ['name' => 'up']){{ __('Sí') }}</button>
-                            <button class="btn plain" type="submit" name="r" value="no">@include('help._icon', ['name' => 'down']){{ __('No') }}</button>
+                            <div class="two">
+                                <button class="btn plain" type="submit" name="r" value="si">@include('help._icon', ['name' => 'up']){{ __('Sí') }}</button>
+                                <button class="btn plain" type="submit" name="r" value="no">@include('help._icon', ['name' => 'down']){{ __('No') }}</button>
+                            </div>
                         </form>
                     @endif
                 </div>
@@ -60,7 +62,7 @@
             @endif
             @if ($more !== [])
                 <section class="more" aria-labelledby="mas">
-                    <h2 class="sub" id="mas">{{ __('Más sobre :topic', ['topic' => $topic['name']]) }}</h2>
+                    <h2 class="sub" id="mas">{{ $topic['key'] === 'otras' ? $topic['name'] : __('Más sobre :topic', ['topic' => $topic['name']]) }}</h2>
                     <div class="card">
                         <ul class="list first">
                             @foreach ($more as $row)
