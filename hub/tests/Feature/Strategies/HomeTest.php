@@ -97,7 +97,8 @@ it('sin dinero generado muestra el potencial con datos reales y lo sugiere para 
         ->and($res['potential']['summary'])->toContain('6 carritos abandonados por $4.200.000');
     $suggest = collect($res['today']['points'])->firstWhere('key', 'activate_strategy:abandoned_cart');
     expect($suggest)->toMatchArray(['fix' => ['kind' => 'flow', 'to' => 'estrategias/abandoned_cart'], 'action' => 'Prender'])
-        ->and($suggest['why'])->toBe($res['potential']['summary']);
+        // Un estimado va redondeado y dice de dónde sale.
+        ->and($suggest['why'])->toBe('En los últimos 30 días hubo 6 carritos abandonados por $4.200.000. Con que compre el 5 %, serían unos $210.000.');
 });
 
 it('«Para hoy» trae tres puntos como mucho, uno por grupo, y los demás aparte (0.89.0)', function () {

@@ -68,18 +68,14 @@ final class FlowFix implements FixHandler
         $can = $request->can(...$about['abilities']);
         $discount = $about['discount'];
         $chosen = ($discount['editable'] ?? false) ? $percent : null;
-        // En una recomendación, lo mismo que dice su punto; en una estrategia, lo que podría traer al mes.
-        $currency = (string) ($workspace->currency ?: 'COP');
-        $money = match (true) {
-            $point->money === null || $point->money <= 0 => null,
-            isset($payload['insight']) => Money::estimate($point->money, $currency),
-            default => Money::format($point->money, $currency),
-        };
+        // La cifra que ya dijo el punto y, debajo, de dónde sale: en una recomendación, lo que encontró (su título).
+        $money = (float) $point->money > 0 ? (string) __('brief.fix.flow.about', ['amount' => Money::estimate($point->money, (string) ($workspace->currency ?: 'COP'))]) : null;
+        $basis = is_string($payload['basis'] ?? null) ? $payload['basis'] : (isset($payload['insight']) ? $point->title : null);
 
         return new FixSheet(
             title: __('brief.fix.flow.title', ['name' => $about['name']]),
             summary: $about['promise'] !== '' ? $about['promise'] : null,
-            figures: $money !== null ? [['key' => 'stake', 'label' => __('brief.fix.flow.stake'), 'value' => $money, 'hint' => $point->why]] : [],
+            figures: $money !== null ? [['key' => 'stake', 'label' => __('brief.fix.flow.stake'), 'value' => $money, 'hint' => $basis]] : [],
             preview: $about['preview'],
             steps: $about['steps'],
             discount: $discount !== null ? $discount + ['chosen' => $chosen] : null,

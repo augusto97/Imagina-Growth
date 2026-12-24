@@ -151,9 +151,10 @@ it('quien no enseña al agente no ve la pregunta ni la puede contestar', functio
 
 it('prende una estrategia con su cupón a la vista, y «Deshacer» la deja en pausa', function () {
     $this->strategyWorld(channels: ['email']);
-    $this->onlyPoints([$this->point('activate_strategy:abandoned_cart', 'strategy', kind: 'flow', money: 1_250_000.0, payload: ['strategy' => 'abandoned_cart'], to: 'estrategias/abandoned_cart', ability: 'manageMarketing')]);
+    $this->onlyPoints([$this->point('activate_strategy:abandoned_cart', 'strategy', kind: 'flow', money: 1_250_000.0, payload: ['strategy' => 'abandoned_cart', 'basis' => 'Hubo 6 carritos abandonados.'], to: 'estrategias/abandoned_cart', ability: 'manageMarketing')]);
     $sheet = pointPost($this, 'activate_strategy:abandoned_cart', 'prepare')->assertOk()->json('sheet');
-    expect($sheet['title'])->toStartWith('Prende «')->and($sheet['figures'][0])->toMatchArray(['key' => 'stake', 'value' => '$1.250.000'])->and($sheet['preview']['kind'])->toBe('messages')
+    // Un estimado nunca parece exacto, y debajo va de dónde sale, sin repetir la cifra.
+    expect($sheet['title'])->toStartWith('Prende «')->and($sheet['figures'][0])->toMatchArray(['key' => 'stake', 'value' => 'Unos $1.300.000', 'hint' => 'Hubo 6 carritos abandonados.'])->and($sheet['preview']['kind'])->toBe('messages')
         ->and($sheet['steps'])->not->toBe([])->and($sheet['discount'])->toMatchArray(['percent' => 10, 'editable' => true, 'chosen' => null])->and($sheet['approve'])->toBe(['label' => 'Prender'])
         ->and($sheet['edit'])->toBe(['label' => 'Cambiar', 'to' => 'estrategias/abandoned_cart'])->and($sheet['blocked'])->toBeNull();
 
@@ -238,7 +239,7 @@ it('prender lo que pide una recomendación la cierra, y deshacerlo la vuelve a a
     $key = 'insight:'.$insight->publicId();
     $sheet = pointPost($this, $key, 'prepare')->assertOk()->json('sheet');
     // La cifra de la hoja es la del punto.
-    expect($sheet['figures'][0]['value'])->toBe('$1.200.000')->and($sheet['edit']['to'])->toBe($strategy ? 'estrategias/'.$library : 'flujos?tab=biblioteca&biblioteca='.$library)->and($sheet['blocked'])->toBeNull();
+    expect($sheet['figures'][0])->toMatchArray(['value' => 'Unos $1.200.000', 'hint' => 'Nadie recupera estas ventas'])->and($sheet['edit']['to'])->toBe($strategy ? 'estrategias/'.$library : 'flujos?tab=biblioteca&biblioteca='.$library)->and($sheet['blocked'])->toBeNull();
     pointPost($this, $key, 'apply', ['mode' => 'approve', 'seen' => $sheet['seen']])->assertOk()->assertJsonPath('result.status', 'done');
     $flow = $this->inWs(fn () => Flow::query()->where('template_key', $library)->sole());
     expect($flow->status)->toBe(Flow::ACTIVE)->and($insight->refresh()->status)->toBe('actioned')->and($insight->recommended_action['done']['refs']['flows'])->toContain($flow->id);

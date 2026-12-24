@@ -37,14 +37,14 @@ const me = {
     require_two_factor: false,
 };
 
-function wrap(node: ReactNode, platformAdmin = false, at = '/w/ws_1/agenda') {
+function wrap(node: ReactNode, platformAdmin = false, at = '/w/ws_1/agenda', abilities: string[] = workspace.abilities) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const who = { ...me, user: { ...me.user, is_platform_admin: platformAdmin } };
     return (
         <QueryClientProvider client={client}>
             <TooltipProvider>
                 <MemoryRouter initialEntries={[at]}>
-                    <WorkspaceContext.Provider value={{ workspace, me: who }}>{node}</WorkspaceContext.Provider>
+                    <WorkspaceContext.Provider value={{ workspace: { ...workspace, abilities }, me: who }}>{node}</WorkspaceContext.Provider>
                 </MemoryRouter>
             </TooltipProvider>
         </QueryClientProvider>
@@ -173,16 +173,25 @@ describe('Avisos: pantallas', () => {
     it('«Cambiar la hora o apagarlo», en el resumen de la mañana, abre «Mis avisos» en el resumen y limpia la dirección (0.89.0)', async () => {
         vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
         const Where = () => <output data-testid="where">{useLocation().pathname + useLocation().search}</output>;
-        render(
-            wrap(
-                <>
-                    <NoticeHost />
-                    <Where />
-                </>,
-                false,
-                '/w/ws_1/?avisos=resumen&punto=a',
-            ),
-        );
+        const arrive = (abilities: string[]) =>
+            render(
+                wrap(
+                    <>
+                        <NoticeHost />
+                        <Where />
+                    </>,
+                    false,
+                    '/w/ws_1/?avisos=resumen&punto=a',
+                    abilities,
+                ),
+            );
+        // Quien ya no ve el Inicio no recibe el resumen: el Inicio lo lleva a su primera sección, sin nada en medio.
+        arrive(['viewWorkspace', 'useInbox']);
+        expect(screen.getByTestId('where')).toHaveTextContent('/w/ws_1/?avisos=resumen&punto=a');
+        expect(useNoticeCenter.getState().open).toBe(false);
+        cleanup();
+
+        arrive(['viewWorkspace', 'viewDashboards']);
         await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/w/ws_1/?punto=a'));
         expect(useNoticeCenter.getState()).toMatchObject({ open: true, tab: 'preferences', at: 'daily_summary' });
         // Al cerrar se olvida: la próxima vez se abre desde el principio.

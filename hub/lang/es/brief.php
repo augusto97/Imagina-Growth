@@ -67,6 +67,12 @@ return [
         ],
     ],
 
+    // Lo que podría traer una estrategia por prender: «Hubo 37 carritos abandonados por $4.200.000. Con que compre el 5 %, serían unos $210.000».
+    'potential' => [
+        'why' => ':stake Con que compre el :rate, serían unos :amount.',
+        'basis' => ':stake Contamos con que compre el :rate.',
+    ],
+
     // Las recomendaciones usan su propio título; aquí, el motivo y las que se dicen de otra forma en una línea.
     'insights' => [
         'why' => 'Calculamos que hay unos :amount en juego.',
@@ -133,6 +139,7 @@ return [
         'flow' => [
             'title' => 'Prende «:name»',
             'stake' => 'En juego',
+            'about' => 'Unos :amount',
             'see' => 'Ver cómo quedó',
             'done' => 'Listo: «:name» ya está funcionando.',
             'waiting' => 'Listo: «:name» empieza sola cuando Meta apruebe sus mensajes.',

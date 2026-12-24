@@ -151,6 +151,8 @@ it('las estrategias con el mismo problema son un solo punto', function () {
         ->and($points[0]->title)->toBe('2 estrategias necesitan tu atención')
         ->and($points[0]->why)->toContain('desconectado')
         ->and($points[0]->fix['payload']['strategies'])->toBe(['abandoned_cart', 'back_in_stock']);
+    // A quien solo mira no se le pide algo que no puede arreglar: lo ve en «Tus estrategias».
+    expect(implode(' ', $this->keys($this->brief($this->ws, null, WorkspaceRole::Viewer)->all())))->not->toContain('strategy_attention');
 });
 
 it('los chats que esperan salen en la lista solo si su tarjeta de arriba no está', function () {

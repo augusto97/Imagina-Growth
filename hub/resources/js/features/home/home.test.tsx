@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -8,6 +8,7 @@ import type { Workspace } from '@/api/types';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { useNoticeCenter } from '@/features/notices/model';
 import { compactMoney } from '@/lib/format';
 import { awayHasNews, conversationsMode, firstWeekOpen, funnelSteps, mobileStrip, nightHasNews, salesSplit, savedTime } from './api';
 import { HomePage } from './HomePage';
@@ -548,7 +549,7 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.queryByRole('link', { name: /Atender/ })).toBeNull();
     });
 
-    it('quien llega desde el resumen de la mañana ve su arreglo; la bienvenida espera a que lo cierre (0.89.0)', async () => {
+    it('quien llega desde el resumen de la mañana ve su arreglo, o cuándo le llega; la bienvenida espera a que lo cierre (0.89.0)', async () => {
         const first = home({ setup: { ...home().setup, welcome_seen: false } });
         server(first);
         render(wrap(<HomePage />, false, [], newClient(), '/w/ws_1?punto=insight%3Ains_1'));
@@ -556,8 +557,10 @@ describe('el Inicio (enfoque v3 §4)', () => {
         cleanup();
 
         server(first);
+        useNoticeCenter.getState().openSummary();
         render(wrap(<HomePage />));
-        await waitFor(() => expect(document.querySelector('[aria-busy]')).toBeNull());
+        expect(await screen.findByRole('heading', { name: 'Para hoy' })).toBeInTheDocument();
+        act(() => useNoticeCenter.getState().setOpen(false));
         expect(screen.queryByRole('heading', { name: 'Para hoy' })).toBeNull();
     });
 

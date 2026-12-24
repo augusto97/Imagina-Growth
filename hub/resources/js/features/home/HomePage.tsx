@@ -12,6 +12,7 @@ import { StatCardSkeleton } from '@/components/ui/stat-card';
 import { preloadAssistant } from '@/features/assistant/AssistantHost';
 import { useAssistant } from '@/features/assistant/model';
 import { useConnectionAlerts } from '@/features/connections/api';
+import { useNoticeCenter } from '@/features/notices/model';
 import { PhoneStrip } from '@/features/phone/PhoneStrip';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -163,6 +164,7 @@ function HomeContent() {
     // Los avisos de conexiones salen con los demás: arriba lo que ya se cayó, abajo lo que está por vencer.
     const alerts = useConnectionAlerts(workspace.id);
     const [params] = useSearchParams();
+    const noticesOpen = useNoticeCenter((st) => st.open);
     const base = `/w/${workspace.id}`;
 
     if (blockedByError(home)) {
@@ -173,8 +175,8 @@ function HomeContent() {
     }
     const data = home.data;
     // La primera vez de cada persona en este espacio de trabajo: la bienvenida (una sola pantalla) y después el Inicio. Quien llega desde
-    // un aviso a arreglar algo (`?punto=`, 0.89.0) lo ve primero.
-    if (!data.setup.welcome_seen && !params.has('punto')) {
+    // un aviso a arreglar algo (`?punto=`, 0.89.0) o a cambiar cuándo le llega, lo ve primero.
+    if (!data.setup.welcome_seen && !params.has('punto') && !noticesOpen) {
         return <Navigate to={`${base}/bienvenida`} replace />;
     }
 
