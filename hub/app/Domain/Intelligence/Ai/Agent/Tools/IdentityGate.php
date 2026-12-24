@@ -9,6 +9,7 @@ use App\Domain\Bookings\Chat\PackageAgentTools;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\PersonalActions;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -18,7 +19,6 @@ use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Messaging\WebChat\Verify\ChatPass;
 use App\Domain\Messaging\WebChat\Verify\CheckAddress;
 use App\Domain\Messaging\WebChat\Verify\CheckChannels;
-use App\Domain\Messaging\WebChat\Verify\CheckPerson;
 use App\Domain\Messaging\WebChat\Verify\CheckRules;
 
 /**
@@ -27,7 +27,7 @@ use App\Domain\Messaging\WebChat\Verify\CheckRules;
  *
  * - **Con «Comprobar quién es» apagado, o en otro canal** (`AgentRun::identity()` null): no toca nada.
  * - **Falta que lo compruebe** (`asks`): las que dan o cambian lo de alguien (`PERSONAL` y las acciones propias que lo hacen,
- *   `ChatIdentity::covers`) no se ejecutan. En su lugar aparece la tarjeta en el chat y la IA recibe qué decirle, nunca si esa persona
+ *   `PersonalActions`) no se ejecutan. En su lugar aparece la tarjeta en el chat y la IA recibe qué decirle, nunca si esa persona
  *   está registrada. Una herramienta que no está en ninguna de las dos listas se trata como de alguien (y lo avisa una prueba).
  * - **Lo comprobó** (`proven`): trabajan con el contacto del chat, que ya es ella.
  *
@@ -56,11 +56,11 @@ final class IdentityGate
     /** Cuántos mensajes que le enviamos se miran para saber si una cita se agendó en ese chat. */
     private const LOOK_BACK = 100;
 
-    public function __construct(private readonly ChatChecks $checks) {}
+    public function __construct(private readonly ChatChecks $checks, private readonly PersonalActions $personal) {}
 
     /**
-     * Antes de armar el turno: si falta que lo compruebe y la ficha del chat es de alguien (tiene correo, teléfono o cuenta), la IA no
-     * recibe lo que recuerda de esa persona ni lo que respondió en los formularios.
+     * Antes de armar el turno: si falta que lo compruebe y la ficha del chat es de alguien (`AgentRun::hidesProfile`), la IA no recibe lo
+     * que recuerda de esa persona ni lo que respondió en los formularios.
      */
     public static function prepare(AgentRun $run, string $mode, bool $followUp): void
     {
@@ -68,15 +68,9 @@ final class IdentityGate
             return;
         }
         $run->opensCheck = $mode === 'auto' && ! $followUp && ! $run->isTest;
-        if (self::hidden($run)) {
+        if ($run->hidesProfile()) {
             [$run->memory, $run->formAnswers] = [null, []];
         }
-    }
-
-    /** ¿Hay una ficha de alguien detrás del chat y quien escribe todavía no comprobó que es esa persona? */
-    public static function hidden(AgentRun $run): bool
-    {
-        return $run->identity() === ChatIdentity::ASKS && $run->contact !== null && CheckPerson::isSomeone($run->contact);
     }
 
     /** @return list<AiTool> */
@@ -112,7 +106,7 @@ final class IdentityGate
                 return self::withoutAnswers($run, $tool);
             }
             $action = $actions->get($tool->name);
-            if ($action !== null ? ! ChatIdentity::covers($action, $run->conversation) : in_array($tool->name, self::OPEN, true)) {
+            if ($action !== null ? ! $this->personal->waits($run, $action) : in_array($tool->name, self::OPEN, true)) {
                 return $tool;
             }
 
@@ -148,7 +142,7 @@ final class IdentityGate
     /** Las preguntas son de todos; lo que esa persona respondió antes, no. */
     private static function withoutAnswers(AgentRun $run, AiTool $tool): AiTool
     {
-        return ! self::hidden($run) ? $tool : new AiTool($tool->name, $tool->description, $tool->inputSchema, function (array $in) use ($tool): array {
+        return ! $run->hidesProfile() ? $tool : new AiTool($tool->name, $tool->description, $tool->inputSchema, function (array $in) use ($tool): array {
             $out = ($tool->handler)($in);
 
             return isset($out['questions']) ? ['questions' => array_map(fn (array $q): array => array_diff_key($q, ['answer' => 1]), (array) $out['questions'])] + $out : $out;

@@ -1,7 +1,5 @@
 <?php
 
-use App\Domain\Contacts\Models\ContactIdentity;
-use App\Domain\Identity\SiteToken;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -15,7 +13,6 @@ use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Services\Leads\Models\Lead;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
 
 require_once __DIR__.'/Support/WebChatCheckFixtures.php';
 
@@ -343,9 +340,7 @@ it('haber entrado con una cuenta de la tienda no basta: cualquiera abre una con 
     checkPost($this, 'chat/check', ['chat_token' => $hers, 'to' => 'ana@correo.co'])->assertOk();
     $hers = checkPost($this, 'chat/check/code', ['chat_token' => $hers, 'code' => checkLastCode()])->assertOk()->json('chat_token');
     checkSay($this, 'Vivo en la calle 8', $hers)->assertCreated();
-    ($this->in)(fn () => ContactIdentity::query()->insertOrIgnore(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $this->ana->id, 'type' => 'customer_ref',
-        'value' => $this->site->id.':wc:77', 'first_seen_at' => now(), 'last_seen_at' => now()]));
-    $session = SiteToken::sign($this->secret, ['ref' => 'wc:77', 'site' => $this->site->publicId(), 'exp' => now()->addHours(2)->getTimestamp()]);
+    $session = checkSession($this, $this->ana);
 
     $token = checkSay($this, '¿Dónde va mi pedido?', null, ['aid' => 'aid-otra-0001', 'user_token' => $session])->assertCreated()->json('chat_token');
     checkSay($this, 'Hola', $token, ['aid' => 'aid-otra-0001', 'user_token' => $session])->assertCreated();

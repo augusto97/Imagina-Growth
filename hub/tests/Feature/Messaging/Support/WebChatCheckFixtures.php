@@ -2,6 +2,7 @@
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Identity\SiteToken;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Messaging\Models\Conversation;
@@ -66,6 +67,15 @@ function checkPerson($test, string $name, ?string $email = null, ?string $phone 
 
         return $contact;
     });
+}
+
+/** La sesión de esa persona en la tienda, como la firma el plugin: queda con una cuenta en su perfil. */
+function checkSession($test, Contact $contact, string $ref = 'wc:77'): string
+{
+    ($test->in)(fn () => ContactIdentity::query()->insertOrIgnore(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $test->ws->id, 'contact_id' => $contact->id, 'type' => 'customer_ref',
+        'value' => $test->site->id.':'.$ref, 'first_seen_at' => now(), 'last_seen_at' => now()]));
+
+    return SiteToken::sign($test->secret, ['ref' => $ref, 'site' => $test->site->publicId(), 'exp' => now()->addHours(2)->getTimestamp()]);
 }
 
 function checkPost($test, string $path, array $body, string $ip = '181.50.2.1'): TestResponse

@@ -20,6 +20,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
+use App\Domain\Messaging\WebChat\Verify\CheckPerson;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
@@ -269,6 +270,8 @@ final class AgentRun
     /** @var string|false|null `false`: todavía no se ha mirado */
     private string|false|null $identity = false;
 
+    private ?bool $hidesProfile = null;
+
     /** El canal de la conversación; sin conversación (la prueba del panel), WhatsApp. */
     public function channel(): Channel
     {
@@ -291,6 +294,16 @@ final class AgentRun
         }
 
         return $this->identity;
+    }
+
+    /**
+     * ¿Detrás del chat hay una ficha de alguien y quien escribe todavía no comprobó que es esa persona? (0.90.0) Lo que dice esa ficha (el
+     * nombre, las compras, lo que recuerda la IA) no sale de ahí. Si dejó sus datos en este mismo chat, la ficha es de quien escribe.
+     */
+    public function hidesProfile(): bool
+    {
+        return $this->hidesProfile ??= $this->contact !== null && $this->conversation !== null && $this->identity() === ChatIdentity::ASKS
+            && CheckPerson::isSomeone($this->contact) && ! CheckPerson::metHere($this->contact, $this->conversation);
     }
 
     /** ¿Quien escribe es esa persona y no alguien que escribió sus datos? En el chat de la web, solo si lo comprobó (0.90.0). */

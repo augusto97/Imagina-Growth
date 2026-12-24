@@ -31,10 +31,13 @@ final class ActionCall
         public readonly bool $useTestUrl,
     ) {}
 
-    /** @param  array<string, mixed>  $values */
-    public static function for(AgentAction $action, array $values, ?Contact $contact, ?Conversation $conversation, ?string $runId = null): self
+    /**
+     * @param  array<string, mixed>  $values
+     * @param  bool  $profile  false: detrás del chat hay una ficha de alguien y quien escribe no comprobó que es esa persona (0.90.0): sin su teléfono, su correo ni su nombre
+     */
+    public static function for(AgentAction $action, array $values, ?Contact $contact, ?Conversation $conversation, ?string $runId = null, bool $profile = true): self
     {
-        return new self($action, $values, ActionValues::context($values, $contact, $conversation), $contact, $conversation, $runId, false, false);
+        return new self($action, $values, ActionValues::context($values, $profile ? $contact : null, $conversation), $contact, $conversation, $runId, false, false);
     }
 
     /**

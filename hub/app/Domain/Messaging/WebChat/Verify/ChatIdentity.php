@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\WebChat\Verify;
 
-use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -56,25 +55,13 @@ final class ChatIdentity
         return $live->isNotEmpty() ? $live : $widgets;
     }
 
-    /**
-     * ¿Esa acción propia da o cambia datos de una persona, así que también espera que compruebe quién es? La que consulta con el teléfono
-     * o el correo del contacto, siempre (`actionUsesContact`); las demás, las que el negocio marcó en la configuración del chat.
-     */
-    public static function covers(AgentAction $action, ?Conversation $chat): bool
+    /** ¿El negocio marcó esa acción propia para que también espere el código? (`verify_actions`; las que esperan siempre, en `PersonalActions`) */
+    public static function marked(string $actionKey, ?Conversation $chat): bool
     {
-        if (self::actionUsesContact($action)) {
-            return true;
-        }
         $site = $chat !== null ? ChannelAccount::query()->whereKey($chat->channel_account_id)->value('external_id') : null;
 
         return $chat !== null && is_string($site) && self::widgets((string) $chat->workspace_id, $site)->contains(
-            fn (OnsiteWidget $w): bool => collect(WidgetSchema::variants($w))->contains(fn (array $v): bool => in_array($action->key, (array) ($v['content']['verify_actions'] ?? []), true)));
-    }
-
-    /** Busca algo con el teléfono o el correo del contacto: lo que devuelve es de esa persona. */
-    public static function actionUsesContact(AgentAction $action): bool
-    {
-        return $action->kind === 'read' && preg_match('/contacto\.(?:telefono|correo)/', (string) json_encode($action->request)) === 1;
+            fn (OnsiteWidget $w): bool => collect(WidgetSchema::variants($w))->contains(fn (array $v): bool => in_array($actionKey, (array) ($v['content']['verify_actions'] ?? []), true)));
     }
 
     /** ¿En este chat hay que comprobar quién es? */

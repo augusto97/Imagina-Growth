@@ -7,7 +7,6 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
-use App\Domain\Intelligence\Ai\Agent\Tools\IdentityGate;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Message;
@@ -36,7 +35,7 @@ use Carbon\CarbonImmutable;
  * busca en esa etapa y sus preguntas en orden), si el dueño lo escribió, y a qué etapas puede pasarla.
  *
  * Desde la 0.90.0, en el chat de la web con «Comprobar quién es» prendido, si ya lo comprobó; antes de eso, nada de la ficha de alguien
- * (`IdentityGate::hidden`).
+ * (`AgentRun::hidesProfile`).
  *
  * Todo lo que aquí no escribió el negocio (lo que citó, el anuncio, la página que mira, el pedido del catálogo, la foto, lo que
  * recuerda, los formularios, lo que devolvió un sistema) entra por `UntrustedText` (0.87.0): es un dato, nunca una orden.
@@ -74,7 +73,7 @@ final class AgentContext
                 : 'Es una prueba desde el panel del negocio: trata a la persona como un cliente nuevo del que no sabes el nombre.';
         } else {
             // En el chat de la web, sin comprobar quién es (0.90.0): de la ficha de alguien, solo el nombre que escribió ahí mismo.
-            $hidden = IdentityGate::hidden($run);
+            $hidden = $run->hidesProfile();
             $first = $hidden && ! self::toldName($run) ? null : self::firstName($run->contact?->first_name);
             $lines[] = $first !== null ? "La persona se llama {$first}." : 'No sabes el nombre de la persona.';
             $orders = $hidden ? 0 : (int) ($run->contact?->getAttribute('orders_count') ?? 0);

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
-use App\Domain\Intelligence\Ai\Agent\Tools\IdentityGate;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -107,7 +106,7 @@ final class AgentConditions
         $channelKey = in_array($override['channel'] ?? null, self::CHANNELS, true) ? (string) $override['channel'] : $channel->value;
         if (in_array($override['customer'] ?? null, ['new', 'returning'], true)) {
             $customer = (string) $override['customer'];
-        } elseif ($run->isTest || IdentityGate::hidden($run)) {
+        } elseif ($run->isTest || $run->hidesProfile()) {
             $customer = 'new'; // sin comprobar quién es (0.90.0), lo que compró esa persona no se dice
         } elseif ($run->conversation !== null) {
             $customer = AgentAttention::isNewContact($run->contact, $run->conversation) ? 'new' : 'returning';

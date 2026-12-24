@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\WebChat\Verify;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\WebChatCheck;
 
 /**
@@ -15,6 +16,9 @@ use App\Domain\Messaging\Models\WebChatCheck;
  */
 final class CheckPerson
 {
+    /** Lo que dice que una ficha es de alguien, y no de un navegador. */
+    private const PERSONAL = ['email_hash', 'phone_hash', 'customer_ref'];
+
     /** @return array{contact: Contact|null, others: int} */
     public static function find(string $channel, string $bidx, ?string $inChat = null): array
     {
@@ -31,7 +35,21 @@ final class CheckPerson
     public static function isSomeone(Contact $contact): bool
     {
         return $contact->email_bidx !== null || $contact->phone_bidx !== null
-            || ContactIdentity::query()->where('contact_id', $contact->id)->whereIn('type', ['email_hash', 'phone_hash', 'customer_ref'])->exists();
+            || ContactIdentity::query()->where('contact_id', $contact->id)->whereIn('type', self::PERSONAL)->exists();
+    }
+
+    /**
+     * ¿Los datos de esa ficha se conocieron en este chat, hoy? Entonces los dejó quien está escribiendo: antes no era de nadie. Pasado un
+     * día (lo mismo que vale un código), en ese navegador ya puede haber otra persona.
+     */
+    public static function metHere(Contact $contact, Conversation $chat): bool
+    {
+        $since = max($chat->created_at?->getTimestamp() ?? 0, now()->subHours(CheckRules::get('valid_hours', 24))->getTimestamp());
+        $known = ContactIdentity::query()->where('contact_id', $contact->id)->whereIn('type', self::PERSONAL)->get(['type', 'value', 'first_seen_at']);
+        $has = fn (?string $bidx, string $type): bool => $bidx === null || $known->contains(fn (ContactIdentity $i): bool => $i->type === $type && $i->value === $bidx);
+
+        return $known->isNotEmpty() && $known->every(fn (ContactIdentity $i): bool => ($i->first_seen_at?->getTimestamp() ?? 0) >= $since)
+            && $has($contact->email_bidx, 'email_hash') && $has($contact->phone_bidx, 'phone_hash');
     }
 
     /** La persona de hoy: si la unieron con otra, la que quedó; null si la borraron. */
