@@ -119,13 +119,14 @@ final class RolloutTable
      * Lo que hay en la cola o por publicar, por cliente y pieza.
      *
      * @param  Collection<string, Workspace>  $workspaces
-     * @return array<string, array{running?: string, open?: Row}>
+     * @return array<string, array{running?: string, open?: Row, version?: int}>
      */
     private function rows(AgencyTemplate $template, Collection $workspaces, float $until): array
     {
         $rows = Row::query()->whereIn('rollout_id', AgencyRollout::query()->where('template_id', $template->id)->select('id'))->whereIn('workspace_id', $workspaces->keys()->all())
             ->where(fn ($q) => $q->whereNotNull('doing')->orWhereIn('status', [Row::DRAFT, Row::WAITING]))->orderBy('id')->get();
         $this->follow->settle($rows, max(0.0, min(1.0, $until - microtime(true))));
+        $versions = $rows->isEmpty() ? collect() : AgencyRollout::query()->whereKey($rows->pluck('rollout_id')->unique()->all())->pluck('version', 'id');
         $out = [];
         foreach ($rows as $row) {
             $key = $row->workspace_id.'|'.$row->unit;
@@ -133,6 +134,7 @@ final class RolloutTable
                 $out[$key]['running'] = $row->rollout_id;
             } elseif (in_array($row->status, [Row::DRAFT, Row::WAITING], true)) {
                 $out[$key]['open'] = $row;
+                $out[$key]['version'] = (int) $versions->get($row->rollout_id);
             }
         }
 
@@ -141,7 +143,7 @@ final class RolloutTable
 
     /**
      * @param  array<string, mixed>  $bundle
-     * @param  array{running?: string, open?: Row}  $rows
+     * @param  array{running?: string, open?: Row, version?: int}  $rows
      * @param  array<string, Found|null>  $found
      * @param  bool  $unread  hay una que se parece y todavía no se ha comparado
      * @return Unit
@@ -162,6 +164,10 @@ final class RolloutTable
             if ($install->version >= $current) {
                 // Lo que espera a que la publiquen ya está en su cuenta: no vuelve a salir para llevar.
                 return $open !== null ? ['state' => $open->status === Row::WAITING ? self::WAITING : self::DRAFT, 'rollout' => AgencyRollout::ID_PREFIX.'_'.$open->rollout_id] + $out : ['state' => self::CURRENT] + $out;
+            }
+            if ($open !== null && ($rows['version'] ?? 0) >= $current) {
+                // Espera de este lado porque la están usando: ya se decidió llevársela.
+                return ['state' => self::DRAFT, 'rollout' => AgencyRollout::ID_PREFIX.'_'.$open->rollout_id] + $out;
             }
             $why = $this->gates->why($workspace, $bundle, true, $campaign);
 

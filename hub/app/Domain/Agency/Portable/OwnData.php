@@ -77,6 +77,14 @@ final class OwnData
 
     private const TIME = '(?:(?:[01]?\d|2[0-3])(?::[0-5]\d)?\s?[ap]\.?\s?m\b\.?|(?:[01]?\d|2[0-3]):[0-5]\d)';
 
+    /** Una dirección escrita en un texto, aunque no sea la de la ficha: «Cra. 15 # 93-60, local 5», «Av. Insurgentes Sur 1602». */
+    private const STREET_AT = '/(?<![\p{L}\p{N}])(?:'
+        .'(?:calle|cll?|carrera|cra|kra?|cr|avenida|avda|av|diagonal|diag|dg|transversal|transv|tv|circular|autopista)\.?\s?\d{1,3}\s?(?:[a-z]{1,2}(?![\p{L}\p{N}]))?(?:\s?bis)?(?:\s(?:sur|norte|este|oeste))?,?\s*'
+        .'(?:#|no?\.|nro\.?|n[º°]|n[úu]mero)\s*\d{1,3}\s?(?:[a-z]{1,2}(?![\p{L}\p{N}]))?(?:\s?[-–]\s?\d{1,3})?'
+        .'|(?:calle|carrera|avenida)\s\d{1,3}\s(?:con|y)\s(?:calle|carrera|avenida)\s\d{1,3}'
+        .'|(?:calle|avenida|avda\.?|av\.|blvd\.?|boulevard|bulevar|calzada|calz\.|prolongaci[óo]n|prol\.)\s(?:(?:de|del|la|las|los|el|y)\s|(?-i:\p{Lu})[\p{L}.]*,?\s){1,6}(?:(?:#|no?\.|n[úu]m\.|n[úu]mero)\s?)?\d{1,5}(?![\p{L}\p{N}%])'
+        .')(?:,?\s(?:local|piso|oficina|of\.|apto\.?|apartamento|consultorio|torre|bodega|interior|int\.)\s?[\p{L}\p{N}-]{1,5}(?![\p{L}\p{N}])){0,3}/iu';
+
     /**
      * @param  array<string, string>  $exact  texto => marca, del más largo al más corto
      * @param  list<string>  $hosts
@@ -364,6 +372,10 @@ final class OwnData
             $text = (string) $text;
             // Dos palabras o más se reconocen escritas como sea; una sola, tal cual («Café» no es cualquier café).
             $s = (string) preg_replace_callback('/(?<![\p{L}\p{N}\[])'.preg_quote($text, '/').'(?![\p{L}\p{N}\]])/u'.(str_contains($text, ' ') ? 'i' : ''), fn (array $m): string => $on($mark, $m[0]), $s);
+        }
+
+        if ($prose) {
+            $s = self::outsideLiquid($s, fn (string $t): string => (string) preg_replace_callback(self::STREET_AT, fn (array $m): string => $on(self::ADDRESS, $m[0]), $t));
         }
 
         return $this->colors($s, $on);

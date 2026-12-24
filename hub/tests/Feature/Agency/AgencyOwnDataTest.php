@@ -42,6 +42,9 @@ it('deja una marca que se entiende donde había algo del negocio', function (str
     'el precio' => ['El galón vale $85.000 y el envío 12.000 pesos', 'El galón vale [precio] y el envío [precio]'],
     'el horario' => ['Atendemos de lunes a viernes de 8:00 a. m. a 6:00 p. m. y sábados de 9 a 13:00', 'Atendemos [horario] y [horario]'],
     'la dirección' => ['Estamos en la Calle 14 #20-35, Medellín', 'Estamos en la [dirección]'],
+    'otra dirección que no está en la ficha' => ['La otra sede queda en la Cra. 15 No. 93A-60, local 5, y abre igual', 'La otra sede queda en la [dirección], y abre igual'],
+    'una dirección de México' => ['Visítanos en Av. Insurgentes Sur 1602, piso 3.', 'Visítanos en [dirección].'],
+    'una esquina' => ['Estamos en la Calle 85 con Carrera 15', 'Estamos en la [dirección]'],
     'alguien del equipo' => ['Pregunta por Rosa Medina', 'Pregunta por [persona]'],
     'el color' => ['background:#c81e1e', 'background:[color]'],
 ]);
@@ -57,6 +60,8 @@ it('no toca lo que no es de nadie', function (string $text) {
     'el negro y el blanco' => ['color:#000000;background:#FFFFFF'],
     'un evento' => ['order_completed'],
     'los días sueltos' => ['Tu cita es el martes'],
+    'una calle sin número' => ['Llevamos el pedido hasta la calle principal de tu barrio en 2 horas'],
+    'un televisor' => ['El TV 50 con 2 controles llega en 3 días'],
 ]);
 
 it('la promesa de un descuento va con el de la pieza', function () {

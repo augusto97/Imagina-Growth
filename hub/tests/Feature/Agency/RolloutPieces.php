@@ -13,8 +13,10 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -52,9 +54,10 @@ final class RolloutPieces
     public static function channels(Workspace $ws): void
     {
         self::in($ws, function () use ($ws): void {
-            foreach (['whatsapp' => 'meta_cloud', 'email' => 'ses'] as $channel => $provider) {
-                ChannelAccount::query()->create(['workspace_id' => $ws->id, 'channel' => $channel, 'provider' => $provider, 'display_name' => $channel, 'status' => 'active', 'quality_rating' => 'GREEN', 'is_default' => true]);
-            }
+            $number = substr(preg_replace('/\D/', '', crc32($ws->id).'0000000000') ?? '', 0, 10);
+            ChannelAccount::query()->create(['workspace_id' => $ws->id, 'channel' => 'email', 'provider' => 'ses', 'display_name' => 'Correo', 'status' => 'active', 'is_default' => true]);
+            ChannelAccount::query()->create(['workspace_id' => $ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WhatsApp', 'status' => 'active', 'quality_rating' => 'GREEN', 'is_default' => true,
+                'external_id' => $number, 'identity' => '+57'.$number, 'config' => ['waba_id' => 'waba'.$number, 'phone_number_id' => $number, 'access_token' => 'EAAB-token-de-prueba']]);
         });
     }
 
@@ -63,6 +66,27 @@ final class RolloutPieces
     {
         return self::in($ws, fn () => Template::query()->create($attributes + ['workspace_id' => $ws->id, 'channel' => 'email', 'name' => $name, 'category' => 'marketing',
             'subject' => $subject, 'body_html' => $body, 'status' => 'ready']));
+    }
+
+    /** Un mensaje de WhatsApp escrito aquí; con `$status`, como lo tiene Meta. */
+    public static function whatsapp(Workspace $ws, string $name, string $text, ?string $status = null): Template
+    {
+        return self::in($ws, function () use ($ws, $name, $text, $status): Template {
+            $template = Template::query()->create(['workspace_id' => $ws->id, 'channel' => 'whatsapp', 'name' => $name, 'category' => 'utility', 'body_text' => $text, 'status' => 'ready']);
+            if ($status !== null) {
+                app(SubmitWhatsAppTemplate::class)->handle($ws, $template);
+                self::meta($ws, $template->refresh(), $status);
+            }
+
+            return $template->refresh();
+        });
+    }
+
+    /** Meta responde por el mensaje que está revisando. */
+    public static function meta(Workspace $ws, Template $template, string $status): void
+    {
+        self::in($ws, fn () => WaTemplate::query()->findOrFail($template->refresh()->wa_next_template_id ?? $template->wa_template_id)
+            ->forceFill(['status' => $status, 'rejected_reason' => $status === 'REJECTED' ? 'INVALID_FORMAT' : null])->save());
     }
 
     /** «Gracias por tu compra»: un correo, dos días y otro correo. */
