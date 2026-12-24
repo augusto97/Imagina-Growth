@@ -32,6 +32,13 @@ interface Sent {
 
 let sent: Sent[] = [];
 
+/** La petición número `n`, desde cero. */
+function call(n: number): Sent {
+    const found = sent[n];
+    if (!found) throw new Error('No salió la petición ' + String(n));
+    return found;
+}
+
 class FakeRequest {
     upload = {};
     onload?: () => void;
@@ -124,13 +131,13 @@ describe('el formulario público de un caso', () => {
         send();
         expect(sent).toHaveLength(1);
         expect(one('[data-send]').disabled).toBe(true);
-        sent[0].answer(0);
+        call(0).answer(0);
         expect([say(), one('[data-send]').textContent, el('what').value]).toEqual(['No hay conexión.', 'Enviar', 'Llegó roto']);
 
         send();
-        expect(sent[1].data.get('t')).toBe('sello1');
-        expect(sent[1].data.has('photos[]')).toBe(false);
-        sent[1].answer(200, { url: '#listo' });
+        expect(call(1).data.get('t')).toBe('sello1');
+        expect(call(1).data.has('photos[]')).toBe(false);
+        call(1).answer(200, { url: '#listo' });
         expect(window.location.hash).toBe('#listo');
         expect(sessionStorage.getItem('igr-pqr')).toBeNull();
     });
@@ -141,17 +148,17 @@ describe('el formulario público de un caso', () => {
         expect(sent.map((s) => s.url)).toEqual(['/p/pk/pqr/archivo']);
         send();
         expect(one('[data-send]').textContent).toBe('Terminando de subir tus archivos…');
-        sent[0].answer(200, { key: 'k1', size: '4 KB', locked: false });
-        sent[1].answer(200, { key: 'k2', size: '5 KB', locked: true });
+        call(0).answer(200, { key: 'k1', size: '4 KB', locked: false });
+        call(1).answer(200, { key: 'k2', size: '5 KB', locked: true });
         expect(rows()).toEqual(['uno.pdf · 4 KB · Listo', 'dos.pdf · Tiene clave.']);
-        expect(sent[2].url).toBe('/p/pk/pqr');
-        expect(sent[2].data.getAll('files[]')).toEqual(['k1', 'k2']);
+        expect(call(2).url).toBe('/p/pk/pqr');
+        expect(call(2).data.getAll('files[]')).toEqual(['k1', 'k2']);
     });
 
     it('si uno no subió no lo manda sin decirlo: se reintenta o se quita', () => {
         fill();
         attach(pdf('uno.pdf'));
-        sent[0].answer(0);
+        call(0).answer(0);
         expect(rows()).toEqual(['uno.pdf · No subió.']);
         send();
         expect([say(), sent.length]).toEqual(['Un archivo no subió.', 1]);
@@ -160,19 +167,19 @@ describe('el formulario público de un caso', () => {
         // Al volver la señal sigue solo.
         window.dispatchEvent(new Event('online'));
         expect(sent).toHaveLength(2);
-        sent[1].answer(422, { error: 'Ese archivo no se puede subir.' });
+        call(1).answer(422, { error: 'Ese archivo no se puede subir.' });
         expect(button('Reintentar: uno.pdf').hidden).toBe(true);
         button('Quitar: uno.pdf').click();
         expect(rows()).toEqual([]);
         send();
-        expect(sent[2].url).toBe('/p/pk/pqr');
+        expect(call(2).url).toBe('/p/pk/pqr');
     });
 
     it('con la página abierta desde hace horas pide otro sello y sigue, una sola vez', () => {
         attach(pdf('uno.pdf'));
-        sent[0].answer(409, { stamp: 'sello2' });
-        expect(sent[1].data.get('t')).toBe('sello2');
-        sent[1].answer(409, { stamp: 'sello3' });
+        call(0).answer(409, { stamp: 'sello2' });
+        expect(call(1).data.get('t')).toBe('sello2');
+        call(1).answer(409, { stamp: 'sello3' });
         expect(sent).toHaveLength(2);
         expect(rows()).toEqual(['uno.pdf · No subió.']);
     });
@@ -180,21 +187,21 @@ describe('el formulario público de un caso', () => {
     it('si se recarga la página, vuelve lo escrito y los archivos que ya habían subido', () => {
         fill();
         attach(pdf('uno.pdf'));
-        sent[0].answer(200, { key: 'k1', size: '4 KB', locked: false });
+        call(0).answer(200, { key: 'k1', size: '4 KB', locked: false });
         load();
         expect([el('what').value, el('email').value, el('kind-1').checked, rows()]).toEqual(['Llegó roto', 'luz@ejemplo.com', true, ['uno.pdf · 4 KB · Listo']]);
         send();
-        expect(sent[1].data.getAll('files[]')).toEqual(['k1']);
+        expect(call(1).data.getAll('files[]')).toEqual(['k1']);
     });
 
     it('lo que rechaza el servidor queda en su campo, y un tope dice por dónde más escribir', () => {
         fill();
         send();
-        sent[0].answer(422, { errors: { email: 'Ese correo no está bien escrito.' }, notice: null, stamp: 'sello9', files: [] });
+        call(0).answer(422, { errors: { email: 'Ese correo no está bien escrito.' }, notice: null, stamp: 'sello9', files: [] });
         expect([el('email-error').textContent, document.activeElement === el('email')]).toEqual(['Ese correo no está bien escrito.', true]);
         send();
-        expect(sent[1].data.get('t')).toBe('sello9');
-        sent[1].answer(429, { errors: {}, notice: 'Hoy no se guardó.', ways: { whatsapp: 'https://wa.me/57300' } });
+        expect(call(1).data.get('t')).toBe('sello9');
+        call(1).answer(429, { errors: {}, notice: 'Hoy no se guardó.', ways: { whatsapp: 'https://wa.me/57300' } });
         expect(say()).toContain('Hoy no se guardó.');
         expect(one('[data-say] a').getAttribute('href')).toBe('https://wa.me/57300');
     });
