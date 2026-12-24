@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
-import { eventLabel } from '@/features/flows/catalog';
+import { eventLabel } from '@/features/flows/eventLabel';
 import { phraseText } from '@/features/says/phrase';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
