@@ -159,6 +159,8 @@ export const WHY_REASONS = [
     'frequency_preference',
     // 0.47.0 (`ChatGuard`): una queja abierta o un chat en curso.
     'open_complaint',
+    // 0.91.0: tiene abierta una queja, un reclamo, una devolución o una garantía.
+    'open_case',
     'active_chat',
     'meta_marketing_limit',
     'channel_unavailable',

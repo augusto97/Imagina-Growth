@@ -77,6 +77,7 @@ const POR_RELOJ = [
     'igr:bookings:holds' => 'horas apartadas en la agenda',
     'igr:bookings:packages' => 'paquetes de sesiones',
     'igr:bookings:tick' => 'recordatorios de citas',
+    'igr:cases:marks' => 'quién tiene un reclamo abierto: la importación no crea ninguno',
     'igr:cases:tick' => 'casos de soporte abiertos',
     'igr:contacts:repair-merges' => 'personas unidas antes',
     'igr:fx:fill-missing' => 'pasa a la moneda del negocio lo que no tenía tasa',

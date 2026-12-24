@@ -117,6 +117,8 @@ export interface ContactProfile {
     pii_visible: boolean;
     /** Qué es para el negocio (lote 0.4.2); null = sin marcar. */
     relationship?: Relationship | null;
+    /** Por qué ahora no le llegan promociones aunque tenga permiso (0.91.0): `open_case`, está reclamando. */
+    promos_paused?: 'open_case' | null;
     city: string | null;
     region_code: string | null;
     country: string | null;

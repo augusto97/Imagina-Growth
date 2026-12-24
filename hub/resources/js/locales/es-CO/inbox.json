@@ -1928,6 +1928,7 @@
                 "excluded_registry": "está en el registro de números excluidos",
                 "contact_blocked": "la bloqueaste en ese canal",
                 "open_complaint": "tiene una queja abierta",
+                "open_case": "tiene un reclamo abierto",
                 "not_customer": "no está marcado como cliente",
                 "other_assistant": "otro asistente está contestando este chat",
                 "other": "ahora no se le puede escribir"

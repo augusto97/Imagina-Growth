@@ -36,6 +36,18 @@ return [
             'why' => 'En total, :amount. Un recordatorio a tiempo ayuda a que paguen.',
             'action' => '{1} Ver el cobro|[2,*] Ver los cobros',
         ],
+        // Los casos (0.91.0): lo que se venció sin resolver, y lo que se vence hoy.
+        'cases_late' => [
+            'title' => '{1} 1 caso se venció sin resolver|[2,*] :count casos se vencieron sin resolver',
+            'why' => '{1} El :number era para el :day. Respóndelo hoy o dale más tiempo: tu cliente sigue esperando.|[2,*] El más viejo era para el :day. Respóndelos hoy o dales más tiempo: tus clientes siguen esperando.',
+            'why_today' => '{1} Hoy se vence 1 más.|[2,*] Hoy se vencen :count más.',
+            'action' => '{1} Ver el caso|[2,*] Ver los casos',
+        ],
+        'cases_today' => [
+            'title' => '{1} 1 caso se vence hoy|[2,*] :count casos se vencen hoy',
+            'why' => '{1} Es el :number. Si hoy no alcanzas, dale más tiempo y cuéntale por qué.|[2,*] Si hoy no alcanzas con alguno, dale más tiempo y cuéntale por qué a tu cliente.',
+            'action' => '{1} Ver el caso|[2,*] Ver los casos',
+        ],
         'contact_leads' => [
             'title' => '{1} 1 posible cliente por atender hoy|[2,*] :count posibles clientes por atender hoy',
             'why' => 'Entre más pronto les respondes, más se deciden por ti.',
@@ -226,6 +238,7 @@ return [
             'excluded_registry' => '{1} 1 pidió al Estado no recibir promociones|[2,*] :count pidieron al Estado no recibir promociones',
             'not_customer' => '{1} 1 no es cliente (es del equipo, proveedor o familia)|[2,*] :count no son clientes (son del equipo, proveedores o familia)',
             'open_complaint' => '{1} 1 tiene una queja sin resolver|[2,*] :count tienen una queja sin resolver',
+            'open_case' => '{1} 1 tiene un reclamo abierto|[2,*] :count tienen un reclamo abierto',
             'contact_blocked' => '{1} 1 está bloqueado|[2,*] :count están bloqueados',
             'channel_unavailable' => 'el canal no está conectado',
             'quality_low' => 'Meta frenó las campañas de tu número',

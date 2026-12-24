@@ -167,7 +167,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $contact = $message->contact_id !== null ? self::person($message->contact_id) : null;
         $payload = $message->payload ?? [];
         $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $account, null, (bool) ($payload['test'] ?? false), $message->contact_id === null,
-            to: is_string($payload['to'] ?? null) ? $payload['to'] : null);
+            to: is_string($payload['to'] ?? null) ? $payload['to'] : null, flowId: $message->flow_id);
 
         // Alguien del equipo acaba de escribir en ese chat y todavía lo puede deshacer (0.88.0): lo que sale solo espera a saberlo.
         if (HeldSends::ahead($message)) {
