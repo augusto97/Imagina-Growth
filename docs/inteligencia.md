@@ -972,7 +972,8 @@ están en `docs/diseno/agente-pregunta-equipo.md` §2; aquí, cómo se cumplen.
   respuesta». Cerrar el chat también; «Deshacer» devuelve la pregunta.
 - **Aprender:** con «Que lo recuerde para otros clientes», quien administra el agente la guarda como pregunta frecuente (auditada, `agent.taught`); la de un asesor queda
   propuesta en «Pregúntame» (`origin = team`). Lo que trae un teléfono o un correo no se guarda y lo que dice el nombre del cliente queda propuesto.
-- **En una sugerencia, en «Pruébalo» y en las pruebas** no se le pregunta a nadie: se ve qué preguntaría (`TeamQuestionCards::pack`, cifrado en un chat real).
+- **En una sugerencia, en «Pruébalo» y en las pruebas** no se le pregunta a nadie: se ve qué preguntaría (`TeamQuestionCards::pack`, cifrado en un chat real). En un caso de prueba queda
+  junto a la respuesta (`transcript[].asks`) y el juez lo lee; preguntar no cuenta como pasar el chat.
 - **Cuánto sirve:** el resumen del agente dice cuántas preguntó, cuántas contestaron, en cuánto tiempo (la mediana, sin las horas cerradas) y en cuántos chats dio la respuesta sin
   pasarlos (`TeamQuestionResults`).
 

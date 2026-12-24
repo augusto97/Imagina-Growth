@@ -80,6 +80,17 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
 - En Resultados del agente: cuántas preguntó, cuántas se contestaron, en cuánto tiempo y cuántos chats no hubo que pasar.
 - `NotifyTeamFromChat` avisa también al equipo de la cola (hoy no mira `team_id`).
 
+Lo que se decidió al construir el panel (0.87.0):
+
+- **Una pregunta a la vez,** la más antigua primero, con «1 de 2». Al contestarla, el cursor pasa a la siguiente o, si no hay más, al chat en la lista.
+- **En el celular el editor del chat se esconde mientras se contesta:** con el teclado abierto no caben dos cajas donde escribir. El campo y «Responder a la IA» quedan
+  siempre a la vista; si la tarjeta no cabe, se desplaza lo que se lee.
+- **Las respuestas cortas llenan el campo,** no se envían solas: se pueden completar antes. Con el dedo no abren el teclado.
+- **Lo escrito no se pierde:** si otra persona contesta antes, la tarjeta dice quién y qué, y deja lo escrito con «Pasarlo al mensaje» o «Copiar».
+- **El aviso de la pregunta tiene su propia etiqueta** (`pregunta-{cnv_…}`): un mensaje nuevo del cliente no lo tapa en el celular, y se quita solo cuando ya la contestaron.
+- **Van primero también en el Inicio, en su detalle y en «Atender el siguiente»** (`WaitingChats::askingFirst`): se contestan en segundos, tienen hora y el cliente ya oyó «te confirmo».
+- **En una prueba con «debe pasar el chat»,** preguntarle al equipo no cuenta como pasarlo: la prueba falla y dice qué preguntaría, que es lo que explica por qué. El juez también lo lee.
+
 ## 3. «Te confirmo y vuelvo»
 
 - Solo con pedidos de la tienda (los cobros, las citas y las transferencias ya avisan solos). Herramienta **`check_later`** (`order_number`,
