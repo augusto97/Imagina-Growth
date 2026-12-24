@@ -308,7 +308,7 @@ function AiProposalBox({
     ];
 
     return (
-        <section aria-label={title} className="igr:space-y-3 igr:rounded-lg igr:border igr:border-ai-line igr:bg-ai-soft igr:p-3" data-testid="ai-proposal">
+        <div role="group" aria-label={title} className="igr:space-y-3 igr:rounded-lg igr:border igr:border-ai-line igr:bg-ai-soft igr:p-3" data-testid="ai-proposal">
             <div className="igr:flex igr:items-start igr:gap-2">
                 <Sparkles className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-ai-icon" aria-hidden />
                 <div className="igr:min-w-0 igr:flex-1">
@@ -359,6 +359,6 @@ function AiProposalBox({
                     </div>
                 );
             })}
-        </section>
+        </div>
     );
 }
