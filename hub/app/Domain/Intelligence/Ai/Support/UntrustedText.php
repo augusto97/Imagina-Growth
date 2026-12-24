@@ -202,7 +202,8 @@ final class UntrustedText
     }
 
     /**
-     * El resultado de una herramienta: cada texto, limpio y sin órdenes. Los números, los sí y no y las claves quedan igual.
+     * El resultado de una herramienta: cada texto y el nombre de cada dato (también lo escribe el otro sistema), limpios y sin órdenes. Los
+     * números y los sí y no quedan igual.
      *
      * @param  list<array{path: string, text: string}>  $orders  dónde venía cada orden («products.0.description») y qué decía
      */
@@ -220,13 +221,22 @@ final class UntrustedText
         if ($value instanceof \stdClass) {
             return (object) self::data((array) $value, $orders, $path);
         }
-        if (is_array($value)) {
-            foreach ($value as $key => $item) {
-                $value[$key] = self::data($item, $orders, $path === '' ? (string) $key : $path.'.'.$key);
+        if (! is_array($value)) {
+            return $value;
+        }
+        $clean = [];
+        foreach ($value as $key => $item) {
+            $found = [];
+            $name = is_string($key) ? self::safe($key, $found) : $key;
+            if ($found !== []) {
+                $orders[] = ['path' => $path, 'text' => $found[0]];
+
+                continue;
             }
+            $clean[$name] = self::data($item, $orders, $path === '' ? (string) $key : $path.'.'.$key);
         }
 
-        return $value;
+        return $clean;
     }
 
     /**
