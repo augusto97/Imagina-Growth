@@ -147,7 +147,7 @@ return [
         'resend' => ['api_url' => 'https://api.resend.com', 'rate_per_second' => 5],
         'sendgrid' => ['api_url' => ['us' => 'https://api.sendgrid.com', 'eu' => 'https://api.eu.sendgrid.com'], 'rate_per_second' => 10],
     ],
-    // El correo que entra (0.96.0, docs/diseno/correo-que-entra.md §6; Plataforma → Ajustes → Recibir correos).
+    // El correo que entra (0.96.0, docs/diseno/correo-que-entra.md §6; Plataforma → Ajustes → Correo que entra).
     'inbound_mail' => [
         // El dominio de las direcciones a las que los negocios reenvían el suyo, con su MX hacia quien lo recibe. Sin él nadie puede crear una.
         'domain' => env('IGR_INBOUND_MAIL_DOMAIN'),

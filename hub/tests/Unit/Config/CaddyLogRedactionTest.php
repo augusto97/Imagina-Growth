@@ -49,6 +49,8 @@ it('borra los tokens de las rutas públicas y la consulta del registro', functio
     // 0.67.0: los avisos de SMS llevan el token en el camino.
     'avisos de Infobip' => ['/webhooks/infobip/acc_01ABC/tok_secreto', '/webhooks/infobip/***'],
     'avisos de BulkGate' => ['/webhooks/bulkgate/acc_01ABC/tok_secreto?status=1', '/webhooks/bulkgate/***?***'],
+    // 0.96.0: la clave de la otra puerta del correo.
+    'correos que entran' => ['/webhooks/mail/AbC123AbC123', '/webhooks/mail/***'],
     // 0.74.0: la página para pagar una factura de la plataforma.
     'pagar una factura' => ['/pagar/inv_01ABC/firma123/mercadopago?volver=x', '/pagar/***?***'],
     'solo la consulta' => ['/api/w/ws_1/contacts?q=ana%40ejemplo.com', '/api/w/ws_1/contacts?***'],

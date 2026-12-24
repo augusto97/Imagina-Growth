@@ -6,6 +6,7 @@ use App\Domain\Messaging\Http\Public\TrackedLinkController;
 use App\Domain\Messaging\Http\Public\UnsubscribeController;
 use App\Domain\Messaging\Http\Webhooks\EmailWebhookController;
 use App\Domain\Messaging\Http\Webhooks\ImaginaWhatsWebhookController;
+use App\Domain\Messaging\Http\Webhooks\MailDoorController;
 use App\Domain\Messaging\Http\Webhooks\MetaWebhookController;
 use App\Domain\Messaging\Http\Webhooks\SesInboundController;
 use App\Domain\Messaging\Http\Webhooks\SesWebhookController;
@@ -35,6 +36,8 @@ Route::post('webhooks/meta', [MetaWebhookController::class, 'handle']);
 Route::post('webhooks/ses', SesWebhookController::class);
 // El correo que entra (0.96.0, docs/diseno/correo-que-entra.md §6): Amazon avisa que llegó uno.
 Route::post('webhooks/ses/inbound', SesInboundController::class);
+// Y la otra puerta: un servicio que no es Amazon (el Worker de Cloudflare) entrega el correo entero.
+Route::post('webhooks/mail/{key}', MailDoorController::class)->where('key', '[A-Za-z0-9]{1,80}');
 Route::post('webhooks/zender/{account}', ZenderWebhookController::class);
 Route::post('webhooks/imagina-whats/{account}', ImaginaWhatsWebhookController::class);
 Route::post('webhooks/twilio/{account}', TwilioWebhookController::class);

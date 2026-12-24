@@ -11,8 +11,8 @@ namespace App\Support\Http;
  * y responde 413 sin leer el cuerpo cuando `Content-Length` pasa el tope (sin configuración: corre antes de cargarla).
  *
  * Topes: Meta hasta 4 MB (su documentación dice que un aviso de WhatsApp puede pesar hasta 3 MB) y el correo por API
- * 4 MB (SendGrid manda los eventos en lotes); Google, LinkedIn y el borrado de datos de Meta 256 KB (sus controladores
- * piden menos); lo demás 1 MB. Un cuerpo por partes (`chunked`, sin `Content-Length`) lo corta Caddy (`request_body`).
+ * 4 MB (SendGrid manda los eventos en lotes); un correo entero por la otra puerta, 26 MB (0.96.0: Cloudflare recibe hasta 25);
+ * Google, LinkedIn y el borrado de datos de Meta 256 KB (sus controladores piden menos); lo demás 1 MB. Un cuerpo por partes (`chunked`, sin `Content-Length`) lo corta Caddy (`request_body`).
  */
 final class WebhookBodyLimit
 {
@@ -22,6 +22,7 @@ final class WebhookBodyLimit
     public const LIMITS = [
         '/webhooks/meta' => 4_194_304,
         '/webhooks/email/' => 4_194_304,
+        '/webhooks/mail/' => 27_262_976,
         '/webhooks/google/' => 262_144,
         '/webhooks/linkedin/' => 262_144,
         '/legal/meta/' => 262_144,

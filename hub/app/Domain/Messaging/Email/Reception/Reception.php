@@ -10,7 +10,7 @@ use App\Domain\Platform\Settings\PlatformSettingsRuntime;
 use App\Domain\Platform\Settings\SetupGuideValues;
 
 /**
- * **Dónde** recibe correos la plataforma (0.96.0, docs/diseno/correo-que-entra.md §6; Plataforma → Ajustes → Recibir correos):
+ * **Dónde** recibe correos la plataforma (0.96.0, docs/diseno/correo-que-entra.md §6; Plataforma → Ajustes → Correo que entra):
  *
  * - Con Amazon SES (`ReceivingSetup` lo prepara, `AmazonInbox` los trae) o con la otra puerta (`MailDoor`): cualquier servicio que entregue
  *   el correo entero, como Cloudflare.

@@ -106,7 +106,10 @@ it('lo que espera a otro sistema va al panel, y los avisos y eventos, a las rép
         'v1/s/wallet/redeem',
         // Confirman el pago con la pasarela.
         'webhooks/cobros/{provider}',
+        // El correo que entra (0.96.0): llega entero con sus archivos o se trae de Amazon.
+        'webhooks/mail/{key}',
         'webhooks/pagos/{provider}/{account}',
+        'webhooks/ses/inbound',
     ]);
 });
 

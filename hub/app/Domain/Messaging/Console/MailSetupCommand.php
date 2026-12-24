@@ -10,7 +10,7 @@ use App\Domain\Messaging\Email\Reception\Reception;
 use Illuminate\Console\Command;
 
 /**
- * «Preparar ahora» de Plataforma → Ajustes → Recibir correos, desde el servidor y cada noche (0.96.0): deja a Amazon recibiendo y, si a la
+ * «Preparar ahora» de Plataforma → Ajustes → Correo que entra, desde el servidor y cada noche (0.96.0): deja a Amazon recibiendo y, si a la
  * regla, a la suscripción o al sitio de los correos les pasó algo, lo arregla. Se puede correr las veces que sea.
  */
 final class MailSetupCommand extends Command
