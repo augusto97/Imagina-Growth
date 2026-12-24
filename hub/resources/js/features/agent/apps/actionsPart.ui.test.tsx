@@ -17,7 +17,7 @@ import { appDetail, appSummary, appTool, toolAction } from './fixtures';
 
 /* Las apps dentro de «Acciones» y de «Pruébalo» (0.90.0): lo que se prende de una app es una acción más del agente. */
 
-const own = { id: 'aga_9', key: 'rastreo', type: 'http', name: 'Consultar mi envío', kind: 'read', permission: 'alone', status: 'active', when: 'Cuando pregunte por su envío.', fields: [], uses_30d: 2, tested_at: null, test_result: null } as unknown as AgentAction;
+const own = { id: 'aga_9', key: 'rastreo', type: 'http', name: 'Consultar mi envío', kind: 'read', permission: 'alone', status: 'active', detail: {}, when: 'Cuando pregunte por su envío.', fields: [], uses_30d: 2, tested_at: null, test_result: null } as unknown as AgentAction;
 const ofApp = {
     ...own,
     id: 'aga_1',
@@ -72,7 +72,7 @@ describe('las apps en «Acciones»', () => {
     it('sin nada todavía ofrece las dos maneras; «Conectar otra app» abre su hoja', async () => {
         hub();
         const user = show();
-        expect(await screen.findByText('Conecta el agente con tus sistemas')).toBeInTheDocument();
+        expect(await screen.findByText(i18n.t('agent.actions.emptyTitle'))).toBeInTheDocument();
         expect(screen.getAllByRole('button', { name: 'Nueva acción' })).toHaveLength(1);
         await user.click(screen.getByRole('button', { name: 'Conectar otra app' }));
         expect(await screen.findByRole('dialog', { name: 'Conectar otra app' })).toBeInTheDocument();
@@ -83,7 +83,7 @@ describe('las apps en «Acciones»', () => {
         hub({ apps: [appSummary({ on: 1 })], actions: [ofApp] });
         show();
         expect(await screen.findByRole('button', { name: /Zapier.*1 prendida de 3/ })).toBeInTheDocument();
-        expect(screen.queryByText('Conecta el agente con tus sistemas')).toBeNull();
+        expect(screen.queryByText(i18n.t('agent.actions.emptyTitle'))).toBeNull();
         expect(screen.getByRole('button', { name: 'Nueva acción' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Conectar otra app' })).toBeInTheDocument();
     });

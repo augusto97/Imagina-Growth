@@ -159,6 +159,7 @@ function hub({ get = {}, post = {}, put = {}, actions = [], connected = true }: 
         ...get,
         '/agent/actions': { actions, limits: { max: 20, used: actions.length }, variables: ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id', 'conversacion.enlace', 'fecha.hoy'] },
         '/agent/action-gallery': get['/agent/action-gallery'] ?? { apps: [slack] },
+        '/agent/apps': { apps: [], limits: { apps: 10, connected: 0, tools: 15, on: 0 }, loose: false },
         '/sheet-actions/table': get['/sheet-actions/table'] ?? { table: prices },
         '/sheets/files/': { file: { id: SHEET.file_id, name: SHEET.file_name, url: 'https://docs.google.com/spreadsheets/d/hoja_1/edit', tabs: [{ id: 0, name: 'Materiales' }] } },
         '/sheets': { connected, account: connected ? 'ferreteria@gmail.com' : null, files: connected ? [{ id: SHEET.file_id, name: SHEET.file_name }] : [] },
@@ -254,7 +255,7 @@ describe('Nueva acción', () => {
         expect(await screen.findByRole('button', { name: t('common.retry') })).toBeTruthy();
     });
 
-    it('«Tu propio sistema» es el editor de siempre y «Otra app» deja la suya en la dirección', async () => {
+    it('«Tu propio sistema» es el editor de siempre y «Otra app» abre la suya, con su dirección', async () => {
         hub();
         show();
         await open(g('cards.own.name'));
@@ -265,7 +266,7 @@ describe('Nueva acción', () => {
         show();
         await open(g('cards.mcp.name'));
         await waitFor(() => expect(place()).toContain('app=nueva'));
-        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(await screen.findByRole('dialog', { name: 'Conectar otra app' })).toBeTruthy();
     });
 });
 
