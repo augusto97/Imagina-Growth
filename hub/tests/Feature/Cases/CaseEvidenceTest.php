@@ -79,6 +79,13 @@ it('si lo registró el equipo lo dice, y un caso anulado o reabierto cuenta por 
         ->toContain('El cliente dijo que no quedó resuelto y se volvió a abrir Sigue igual.')->toContain('Por qué se anuló Estaba repetido.');
 });
 
+it('lo que resumió el agente con IA no se le atribuye al equipo, hasta que alguien lo corrige', function () {
+    $case = casOpen($this, ['via' => 'agent', 'by' => null]);
+    expect(ceePaper($this, $case))->toContain('Como lo resumió el agente con IA')->not->toContain('Como lo registró el equipo');
+    casDo($this, fn (CaseDesk $d) => $d->edit($case, ['what' => 'Llegó con la tapa rota y dos vinilos manchados.'], $this->owner->id));
+    expect(ceePaper($this, $case))->toContain('manchados. Como lo registró el equipo')->not->toContain('resumió');
+});
+
 it('se baja con el número en el nombre, lo que ve a medias sale a medias y queda en el registro de actividad', function () {
     $agent = casAgent($this);
     $case = casOpen($this, ['ownerId' => $agent->id]);

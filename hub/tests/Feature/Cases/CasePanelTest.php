@@ -54,7 +54,7 @@ it('abre un caso con lo que pasó, su plazo, su historia y por dónde se le va a
     $data = cpnShow($this, $case);
 
     expect($data)->toMatchArray(['number' => 1001, 'status' => 'reviewing', 'title' => 'Tapa rota', 'subject' => 'Tapa rota', 'what' => 'El pedido llegó con la tapa rota y se regó la mitad.', 'theirs' => false, 'known' => true,
-        'sender' => null, 'days' => 15, 'due_on' => '2027-01-26', 'first_due_on' => null, 'left' => 15, 'tone' => 'ok', 'answer' => null, 'news' => true, 'checklist' => [], 'parent' => null, 'reopen_until' => null])
+        'sender' => null, 'days' => 15, 'due_on' => '2027-01-26', 'first_due_on' => null, 'left' => 15, 'tone' => 'ok', 'answer' => null, 'news' => 'added', 'checklist' => [], 'parent' => null, 'reopen_until' => null])
         ->and($data['conversation_id'])->toBe($this->chat->publicId())->and($data['link'])->toBe(CaseLink::url($this->ws->refresh(), $case))
         ->and($data['route'])->toMatchArray(['via' => 'chat', 'channel' => 'whatsapp', 'missing' => [], 'to' => null, 'away' => false])
         // Lo que cabe en un envío lo dice el hub: el panel avisa antes de subir algo que no va a entrar.
@@ -148,9 +148,9 @@ it('corrige de qué es sin mover el plazo, y lo que escribió la persona en el f
 it('ver lo que agregó el cliente quita la marca para todos', function () {
     $case = casOpen($this, ['tell' => false]);
     casDo($this, fn (CaseDesk $d) => $d->add($case, 'customer', 'Aquí va la foto.'));
-    expect(cpnShow($this, $case)['news'])->toBeTrue()->and(cpnShow($this, $case)['news_at'])->not->toBeNull();
+    expect(cpnShow($this, $case)['news'])->toBe('added')->and(cpnShow($this, $case)['news_at'])->not->toBeNull();
     cpnDo($this, $case, 'seen')->assertOk();
-    expect(cpnShow($this, $case)['news'])->toBeFalse();
+    expect(cpnShow($this, $case)['news'])->toBeNull();
 });
 
 it('baja los archivos del caso y solo muestra una foto en la página', function () {

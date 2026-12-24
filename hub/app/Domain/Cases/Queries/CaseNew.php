@@ -48,6 +48,11 @@ final class CaseNew
 
     private const FILES = 12;
 
+    /** Lo mismo llega partido en varios mensajes: hasta cuántos, y con cuántos minutos entre uno y otro, son de lo que está contando. */
+    private const RUN = 6;
+
+    private const RUN_MINUTES = 30;
+
     /** Lo que se marca solo: una foto o un PDF. Una nota de voz se puede agregar, pero casi siempre ya está contada en «Qué pasó». */
     private const CHOSEN = CaseFiles::TYPES;
 
@@ -57,7 +62,6 @@ final class CaseNew
     public function for(Workspace $ws, Contact $contact, ?Conversation $chat, string $userId, bool $seesAll): array
     {
         $said = $chat !== null ? self::said($chat) : collect();
-        $words = $said->map(fn (Message $m): string => SharedContent::words((array) $m->payload))->first(fn (string $text): bool => $text !== '');
         $last = $said->first()?->created_at;
         $saidAt = $last !== null && CaseDeadline::local($ws, $last)->lt(CaseDeadline::local($ws, now())->startOfDay()) ? CaseDeadline::local($ws, $last) : null;
         $route = $this->messenger->route($ws, self::draft($ws, $contact, $chat), $userId);
@@ -70,7 +74,7 @@ final class CaseNew
             'contact' => ['id' => $contact->publicId(), 'name' => $contact->displayName(), 'phone' => ContactAccess::phone(is_string($contact->phone) ? $contact->phone : null)],
             'conversation_id' => $chat?->publicId(), 'number' => CaseDesk::next(),
             'kinds' => $this->kinds($ws, $contact, $chat, $route, $saidAt), 'said_at' => $saidAt?->format('Y-m-d\TH:i'), 'route' => CaseDetail::route($ws, $route),
-            'text' => $words !== null ? mb_substr($words, 0, CaseDesk::MAX_TEXT) : null, 'ai' => $chat !== null && $this->writer->reads($ws, $chat),
+            'text' => self::words($said), 'ai' => $chat !== null && $this->writer->reads($ws, $chat),
             'files' => self::files($said), 'limits' => CaseFiles::limits(), 'orders' => $orders, 'appointments' => $appointments,
             'open' => $this->cases->brief($ws, array_values($others->filter(fn (SupportCase $c): bool => $c->isOpen())->all()), $userId, $seesAll),
             'solved' => $this->cases->brief($ws, array_values($others->filter(fn (SupportCase $c): bool => CaseDeadline::reopenUntil($ws, $c)?->isFuture() === true)->all()), $userId, $seesAll),
@@ -125,6 +129,30 @@ final class CaseNew
     {
         return Message::query()->where('conversation_id', $chat->id)->where('direction', 'in')->where('created_at', '>=', OutcomeFacts::since($chat))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(60)->get();
+    }
+
+    /**
+     * Lo último que escribió, con lo que escribió justo antes; sin los que son solo un saludo, si hay algo más.
+     *
+     * @param  Collection<int, Message>  $said
+     */
+    private static function words(Collection $said): ?string
+    {
+        $run = [];
+        $last = null;
+        foreach ($said as $message) {
+            $text = SharedContent::words((array) $message->payload);
+            if ($run !== [] && (count($run) === self::RUN || $last === null || $message->created_at === null || $message->created_at->diffInMinutes($last, true) > self::RUN_MINUTES)) {
+                break;
+            }
+            if ($text !== '') {
+                array_unshift($run, $text);
+            }
+            $last = $message->created_at;
+        }
+        $run = array_filter($run, fn (string $text): bool => ! SupportCase::greets($text)) ?: $run;
+
+        return $run === [] ? null : mb_substr(implode("\n", $run), 0, CaseDesk::MAX_TEXT);
     }
 
     /**

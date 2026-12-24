@@ -168,8 +168,10 @@ final class CaseList
                 'received_at' => $c->received_at->toIso8601String(), 'due_at' => $c->due_at->toIso8601String(), 'due_on' => CaseDeadline::local($ws, $c->due_at)->toDateString(),
                 'tone' => CaseDeadline::tone($ws, $c), 'left' => $c->isOpen() ? CaseDeadline::left($ws, $c->due_at) : null,
                 'resolved_at' => $c->resolved_at?->toIso8601String(), 'took' => $c->took, 'on_time' => $c->onTime(), 'rating' => $c->rating, 'reopened' => $c->reopened,
-                'news' => $c->news_at !== null,
-                'order' => $orders[$c->order_id ?? ''] ?? $c->reference,
+                // Uno que llegó por la página y nadie ha abierto, o lo que el cliente agregó después.
+                'news' => $c->news_at === null ? null : ($c->created_via === 'form' && $c->news_at->lte($c->created_at?->copy()->addSeconds(2)) ? 'new' : 'added'),
+                'order' => $orders[$c->order_id ?? ''] ?? null,
+                'reference' => isset($orders[$c->order_id ?? '']) ? null : $c->reference, // lo que escribió, si no se encontró el pedido
                 'steps' => $steps !== [] ? ['done' => count(array_filter(array_column($steps, 'done_at'))), 'total' => count($steps)] : null,
             ];
         }, $cases);
@@ -192,7 +194,7 @@ final class CaseList
         foreach ($cases as $i => $case) {
             $rows[$i]['reopen_until'] = ($until = CaseDeadline::reopenUntil($ws, $case)) !== null && $until->isFuture() ? CaseDeadline::local($ws, $until)->toDateString() : null;
             if ($sees !== null && ! isset($sees[$case->id])) {
-                $rows[$i] = array_replace($rows[$i], ['id' => null, 'title' => '', 'contact' => null, 'order' => null, 'rating' => null, 'news' => false, 'steps' => null]);
+                $rows[$i] = array_replace($rows[$i], ['id' => null, 'title' => '', 'contact' => null, 'order' => null, 'reference' => null, 'rating' => null, 'news' => null, 'steps' => null]);
             }
         }
 

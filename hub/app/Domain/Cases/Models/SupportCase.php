@@ -118,12 +118,26 @@ class SupportCase extends Model
         $query->whereIn($this->qualifyColumn('status'), self::OPEN);
     }
 
-    /** En pocas palabras, de qué es: lo que se escribió o cómo empieza qué pasó. Vacío si se borraron sus datos. */
+    /** El saludo con el que casi todos empiezan a escribir: en una lista no dice de qué es. */
+    private const GREETING = '/^(?:[\s¡!¿?]*(?:hola+|buen(?:os)? d[ií]as?|buenas (?:tardes|noches)|buenas(?=\s*[,.;:!])|(?:reciban? )?(?:un )?cordial saludo|saludos|qu[eé] tal|c[oó]mo est[aá]n?)(?![\pL\pN])[\s,.;:!?-]*)+/iu';
+
+    /** En pocas palabras, de qué es: lo que se escribió o cómo empieza qué pasó, sin el saludo. Vacío si se borraron sus datos. */
     public function title(): string
     {
-        $text = trim((string) $this->subject) ?: trim((string) preg_replace('/\s+/u', ' ', (string) $this->what));
+        $text = trim((string) $this->subject);
+        if ($text === '') {
+            $what = trim((string) preg_replace('/\s+/u', ' ', (string) $this->what));
+            $said = trim((string) preg_replace(self::GREETING, '', $what));
+            $text = $said !== '' && $said !== $what ? Str::ucfirst($said) : $what;
+        }
 
         return Str::limit($text, 90, '…', true);
+    }
+
+    /** ¿Es solo un saludo? */
+    public static function greets(string $text): bool
+    {
+        return trim((string) preg_replace(self::GREETING, '', $text)) === '';
     }
 
     public function isOpen(): bool

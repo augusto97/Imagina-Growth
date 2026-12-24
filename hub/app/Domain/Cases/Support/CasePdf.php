@@ -73,7 +73,11 @@ final class CasePdf
             'notes' => $notes,
             'facts' => array_values(array_filter(array_map(fn (array $f): array => [$f[0], self::ink((string) $f[1])], $facts), fn (array $f): bool => trim((string) $f[1]) !== '')),
             'subject' => self::ink($case['subject']), 'what' => self::ink($case['what']),
-            'whose' => $case['theirs'] ? __('Como lo escribió el cliente') : __('Como lo registró el equipo'),
+            'whose' => match (true) {
+                $case['theirs'] => __('Como lo escribió el cliente'),
+                $case['via'] === 'agent' && ! in_array('edited', array_column($case['history'], 'kind'), true) => __('Como lo resumió el agente con IA'),
+                default => __('Como lo registró el equipo'),
+            },
             'checklist' => array_map(fn (array $s): array => ['label' => self::ink($s['label']), 'done' => $s['done_at'] !== null ? CaseRecord::moment($ws, $s['done_at']) : null], $case['checklist']),
             'answer' => self::ink($case['answer']), 'cancelled' => self::ink($case['cancel_reason']),
             'history' => array_map(fn (array $e): array => [

@@ -88,7 +88,7 @@ it('la ventana trae a la persona, los tipos con su fecha, el último mensaje, su
     expect($data['contact'])->toMatchArray(['id' => $this->contact->publicId(), 'name' => 'Ana'])->and($data['conversation_id'])->toBe($chat->publicId())
         ->and($data['number'])->toBe(1001)->and(array_column($data['kinds'], 'key'))->toBe(['request', 'complaint', 'claim', 'return', 'warranty', 'suggestion'])
         ->and($data['kinds'][2])->toMatchArray(['days' => 15, 'due_on' => '2027-01-26', 'message' => 'Abrimos tu caso 1001 el 4 de enero a las 8:00 a. m. Te respondemos a más tardar el 26 de enero. Aquí ves en qué va: {enlace}'])
-        ->and($data['said_at'])->toBeNull()->and($data['text'])->toBe('La tapa está rota y se regó la mitad')->and($data['ai'])->toBeFalse()
+        ->and($data['said_at'])->toBeNull()->and($data['text'])->toBe("Hola, me llegó el pedido\nLa tapa está rota y se regó la mitad")->and($data['ai'])->toBeFalse()
         ->and(array_map(fn (array $f): array => [$f['id'], $f['chosen']], $data['files']))->toBe([[$photo->publicId(), true], [$audio->publicId(), false]])
         ->and(array_column($data['files'], 'id'))->not->toContain($ours->publicId())->and($data['limits'])->toMatchArray(['files' => 5, 'fileMb' => 10])
         ->and($data['orders'][0])->toMatchArray(['number' => '4521', 'currency' => 'COP'])->and($data['appointments'])->toBe([])->and($data['open'])->toBe([])->and($data['solved'])->toBe([])
@@ -96,6 +96,21 @@ it('la ventana trae a la persona, los tipos con su fecha, el último mensaje, su
     // El mensaje que se ve es el que sale, con su enlace.
     $case = copOpen($this, ['conversation' => $chat->publicId(), 'attachments' => [$photo->publicId()]])->assertCreated()->json('data');
     expect(casTexts($this))->toBe([str_replace('{enlace}', $case['link'], $data['kinds'][2]['message'])])->and($case['history'][0]['files'][0])->toMatchArray(['theirs' => true, 'image' => true]);
+});
+
+it('en WhatsApp lo mismo llega partido en varios mensajes: sin IA, «Qué pasó» trae los seguidos, sin el saludo solo ni lo de hace rato', function () {
+    $chat = casChat($this);
+    $at = fn (string $time): CarbonImmutable => CarbonImmutable::parse('2027-01-04 '.$time, 'America/Bogota');
+    copSaid($this, $chat, '¿Tienen la crema de 50 ml?', at: $at('06:00'));
+    copSaid($this, $chat, 'Sí, claro', 'out', $at('06:01'));
+    copSaid($this, $chat, 'Hola, buenos días', at: $at('07:40'));
+    copSaid($this, $chat, 'Hola, ¿en qué te ayudo?', 'out', $at('07:41'));
+    copSaid($this, $chat, 'La crema me llegó destapada', at: $at('07:45'));
+    copSaid($this, $chat, 'y se regó en la caja', at: $at('07:46'));
+    expect(copWindow($this, ['conversation' => $chat->publicId()])->json('data.text'))->toBe("La crema me llegó destapada\ny se regó en la caja");
+    // Después solo mandó una foto: vale lo último que escribió.
+    copSaid($this, $chat, '', at: $at('07:55'), mime: 'image/jpeg');
+    expect(copWindow($this, ['conversation' => $chat->publicId()])->json('data.text'))->toBe("La crema me llegó destapada\ny se regó en la caja");
 });
 
 it('desde el perfil o desde la lista abre el de quien llamó, y dice cuándo lo dijo', function () {

@@ -65,10 +65,34 @@ it('pone primero lo vencido, después lo que se vence antes, y dice cómo va cad
     expect(array_column($page['data'], 'number'))->toBe([1001, 1003, 1002])->and(array_column($page['data'], 'tone'))->toBe(['late', 'soon', 'ok'])
         ->and(array_column($page['data'], 'left'))->toBe([-6, 2, 15])->and($page['next_page'])->toBeNull()->and($page['any'])->toBeTrue();
     $first = $page['data'][0];
-    expect($first)->toMatchArray(['kind' => 'claim', 'status' => 'received', 'title' => 'El pedido llegó con la tapa rota y se regó la mitad.', 'due_on' => '2026-12-23', 'via' => 'team', 'news' => false, 'on_time' => null, 'took' => null, 'steps' => null, 'order' => null])
+    expect($first)->toMatchArray(['kind' => 'claim', 'status' => 'received', 'title' => 'El pedido llegó con la tapa rota y se regó la mitad.', 'due_on' => '2026-12-23', 'via' => 'team', 'news' => null, 'on_time' => null, 'took' => null, 'steps' => null, 'order' => null])
         ->and($first['id'])->toStartWith('case_')->and($first['contact'])->toMatchArray(['id' => $this->contact->publicId(), 'can_open' => true])->and($first['owner']['name'])->toBe($this->owner->name)
         ->and($first)->not->toHaveKey('what');
 });
+
+it('uno que nadie ha abierto dice «Nuevo»; si el cliente escribió después, «Agregó algo»', function () {
+    $case = casOpen($this, ['via' => 'form', 'by' => null, 'known' => false, 'sender' => ['name' => 'Ana', 'email' => null, 'phone' => null]]);
+    expect(cslPage($this)['data'][0]['news'])->toBe('new');
+    $this->travel(10)->minutes();
+    casDo($this, fn (CaseDesk $d) => $d->add($case, 'customer', 'Aquí va la foto.'));
+    expect(cslPage($this)['data'][0]['news'])->toBe('new'); // sigue sin verse desde que llegó
+    casDo($this, fn (CaseDesk $d) => $d->seen(casNow($this, $case), $this->owner->id));
+    casDo($this, fn (CaseDesk $d) => $d->add(casNow($this, $case), 'customer', 'Y esta otra.'));
+    expect(cslPage($this)['data'][0]['news'])->toBe('added');
+});
+
+it('sin asunto, el título no empieza por el saludo: en una lista no dice de qué es', function (string $what, string $title) {
+    casOpen($this, ['what' => $what]);
+    expect(cslPage($this)['data'][0]['title'])->toBe($title);
+})->with([
+    ['Hola, buenas tardes. Quiero devolver un producto.', 'Quiero devolver un producto.'],
+    ["Buenos días\nel pedido llegó roto", 'El pedido llegó roto'],
+    ['Buenas, me cobraron dos veces', 'Me cobraron dos veces'],
+    ['¡Hola! ¿Cómo están? ¿Ya salió mi pedido?', '¿Ya salió mi pedido?'],
+    ['Cordial saludo: solicito una copia de la factura.', 'Solicito una copia de la factura.'],
+    ['Buenas noticias no son: sigue roto.', 'Buenas noticias no son: sigue roto.'],
+    ['Hola', 'Hola'],
+]);
 
 it('filtra por míos, sin responsable, por vencerse, vencidos, esperando y resueltos, y cada conteo es el de su lista', function () {
     $laura = $this->addMember($this->ws, WorkspaceRole::Admin, true);
@@ -126,7 +150,9 @@ it('busca por número, nombre, teléfono o pedido, también entre los que ya se 
     }
     $page = cslPage($this, ['state' => 'open', 'q' => '7315']);
     expect($page['data'])->toBe([])->and($page['totals']['resolved'])->toBe(1)->and($page['totals']['all'])->toBe(1);
-    expect(cslPage($this, ['state' => 'all', 'q' => '7315'])['data'][0]['order'])->toBe('7315');
+    // El pedido que se encontró; lo que escribió la persona sin que se encontrara es una referencia, no un pedido.
+    expect(cslPage($this, ['state' => 'all', 'q' => '7315'])['data'][0])->toMatchArray(['order' => '7315', 'reference' => null])
+        ->and(cslPage($this, ['state' => 'all', 'q' => 'fv-88'])['data'][0])->toMatchArray(['order' => null, 'reference' => 'FV-88']);
 });
 
 it('cada quien ve los suyos: los que tiene, los que abrió, los de su equipo sin tomar y los del chat que atiende', function () {

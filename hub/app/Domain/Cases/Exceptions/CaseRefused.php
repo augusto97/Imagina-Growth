@@ -26,7 +26,7 @@ final class CaseRefused extends RuntimeException
     {
         return new self($reason, match ($reason) {
             'empty' => __('Escribe qué pasó.'),
-            'kind' => __('Tu negocio no usa ese tipo de caso. Actívalo en Ajustes → Casos.'),
+            'kind' => __('Tu negocio no usa ese tipo de caso. Actívalo en Casos → Ajustes.'),
             'received' => __('La fecha en que lo dijo no puede ser después de hoy ni de hace más de un año.'),
             'owner' => __('Esa persona o ese equipo ya no atiende en tu negocio. Elige otro responsable.'),
             'closed' => __('Este caso ya se cerró. Vuelve a abrirlo para seguir.'),
