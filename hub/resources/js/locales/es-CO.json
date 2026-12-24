@@ -360,6 +360,7 @@
         "boards": "Mis tableros",
         "lostSales": "Ventas sin cerrar",
         "charges": "Cobros",
+        "cases": "Casos",
         "comments": "Comentarios",
         "leads": "Leads",
         "agenda": "Agenda",
@@ -489,6 +490,7 @@
             "boards": "tableros kanban columnas seguimiento etapas mover personas",
             "lostSales": "ventas perdidas sin cerrar chats intención de compra recuperar carritos pedidos sin pagar",
             "charges": "cobros enlaces de pago pendientes pagados vencidos devueltos recordar pago mercado pago wompi anticipo",
+            "cases": "casos quejas reclamos pqr pqrs peticiones solicitudes devoluciones cambios garantías sugerencias radicado tickets soporte",
             "comments": "comentarios instagram facebook publicaciones responder ocultar mensaje privado",
             "phone": "instalar descargar aplicación móvil teléfono android iphone activar encender notificaciones avisos push qr pantalla de inicio"
         },
@@ -513,6 +515,7 @@
             "booking": "Nueva cita",
             "chat": "Nuevo chat",
             "charge": "Cobrar",
+            "case": "Abrir un caso",
             "campaign": "Nueva campaña"
         },
         "newKeywords": {
@@ -520,10 +523,12 @@
             "booking": "nuevo agendar reservar crear reserva turno",
             "chat": "nueva conversación escribir mensaje whatsapp crear",
             "charge": "nuevo nueva cobro crear enlace de pago link pagar anticipo",
+            "case": "nuevo crear radicar queja reclamo pqr petición solicitud devolución cambio garantía",
             "campaign": "nuevo crear envío promoción mensaje masivo difusión"
         },
         "actions": "Acciones",
         "connectSite": "Conectar un sitio",
+        "casesSettings": "Ajustes de los casos",
         "connectCharges": "Conectar cobros",
         "connectChargesKeywords": "cobrar cobro enlace de pago mercado pago wompi pasarela",
         "commentsAi": "La IA en los comentarios",

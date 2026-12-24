@@ -1,4 +1,5 @@
 import type { AdWindow } from './adWindow';
+import type { CaseBrief } from '@/features/cases/types';
 import type { Charges } from '@/features/payments/api';
 import type { BookingHold, ServiceForContact } from '@/features/agenda/types';
 import type { OtherAssistantNow } from '@/features/channels/api';
@@ -167,8 +168,8 @@ export interface ChatTask {
     expires_at: string | null;
 }
 
-/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`). */
-export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form';
+/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`, `/caso`). */
+export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form' | 'case';
 /** Por qué una acción no se puede ahora (sale en gris con su texto). */
 export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported' | 'other_assistant';
 
@@ -878,6 +879,8 @@ export interface ConversationDetail extends ConversationSummary {
     ai_questions?: AiQuestion[];
     /** Lo que uno mismo mandó y todavía puede deshacer, o no pudo salir (0.88.0). */
     held?: HeldData[];
+    /** Sus casos abiertos, el que se vence antes primero; sin ninguno, el que se acaba de responder si volvió a escribir (0.91.0). */
+    cases?: CaseBrief[];
 }
 
 /** Una página de mensajes anteriores de un chat con sus notas y eventos (`GET inbox/conversations/{id}/history`, 0.26.1). */

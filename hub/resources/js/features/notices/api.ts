@@ -15,7 +15,7 @@ export interface NoticeItem {
     created_at: string | null;
 }
 
-export type NoticeGroup = 'appointments' | 'leads' | 'conversations' | 'connections' | 'daily_summary';
+export type NoticeGroup = 'appointments' | 'leads' | 'conversations' | 'cases' | 'connections' | 'daily_summary';
 /** «Clientes de tu agencia» (0.87.0): solo llega a quien es de la agencia del negocio, y vale para todos sus clientes. */
 export type NoticeSection = NoticeGroup | 'agency';
 export type NoticeChannel = 'in_app' | 'email' | 'push' | 'whatsapp';

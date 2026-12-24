@@ -14,7 +14,8 @@
             "charge": "Cobrar",
             "package": "Vender un paquete",
             "access_link": "Enviar su enlace para agendar",
-            "form": "Formulario de WhatsApp"
+            "form": "Formulario de WhatsApp",
+            "case": "Abrir un caso"
         },
         "help": {
             "booking": "Le ofrece horarios y agenda por ti",
@@ -22,7 +23,8 @@
             "charge": "Le manda un enlace de pago",
             "package": "Elige el paquete y le llega el enlace para pagarlo",
             "access_link": "Un enlace solo para esta persona",
-            "form": "Lo llena sin salir de WhatsApp"
+            "form": "Lo llena sin salir de WhatsApp",
+            "case": "Para lo que no se resuelve ahora: un reclamo, una devolución…"
         },
         "reasons": {
             "window_closed": "Pasaron más de 24 horas desde su último mensaje. Envía una plantilla y, cuando responda, inicia la acción.",

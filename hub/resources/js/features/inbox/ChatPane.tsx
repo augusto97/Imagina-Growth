@@ -54,6 +54,7 @@ import { blockedByError, showingStale } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useAgentSettings } from '@/features/agent/api';
 import { useProcedureFromChat } from '@/features/agent/proceduresApi';
+import { CaseStrip } from '@/features/cases/CaseStrip';
 import { errorMessage } from '@/features/contacts/errors';
 import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
@@ -219,6 +220,8 @@ export const ChatPane = memo(function ChatPane({
             {showAi ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
             {task ? <TaskBar key={task.id} c={c} task={task} /> : null}
             {c.hold && !guest ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
+            {/* Sus casos (0.91.0): cuál, en qué va y hasta cuándo se responde; un toque lo abre a un lado. A quien solo nombraron no le salen. */}
+            {guest ? null : <CaseStrip key={c.id} chat={c.id} cases={c.cases ?? []} />}
             {guest ? null : <QualityInChat c={c} />}
             <ChatRecapCard conversationId={c.id} />
             {c.ad ? <ChatAdCard key={c.ad.image ?? c.ad.at} ad={c.ad} /> : null}
