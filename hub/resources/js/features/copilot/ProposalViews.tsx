@@ -238,7 +238,7 @@ export function FlowProposalView({ draft }: { draft: FlowDraft }) {
     const { t } = useTranslation();
     const p = draft.proposal;
     const [key, params] = triggerLabel(p.trigger, p.trigger_segment);
-    const triggerText = t(key, { ...params, on: params.on !== undefined ? t(`copilot.trigger.on.${params.on}`) : undefined });
+    const triggerText = p.trigger_text ?? t(key, { ...params, on: params.on !== undefined ? t(`copilot.trigger.on.${params.on}`) : undefined });
 
     return (
         <div className="igr:space-y-3">
