@@ -48,18 +48,22 @@ final class SheetAnswer
      */
     public static function read(SheetTable $table, SheetMatches $matches, array $columns, array $at, SheetSnapshot $copy): self
     {
-        $titles = $names = [];
+        $titles = $names = $called = [];
         foreach ($columns as $i => $c) {
             $titles[] = mb_substr($c['title'], 0, self::TITLE_MAX).($c['of'] > 1 ? ' ('.__('columna :letter', ['letter' => SheetTable::letter($at[$i])]).')' : '');
             if ($c['search']) {
                 $names[] = $at[$i];
+                $called[] = $c['title'];
             }
         }
+        // Una parecida se dice por su nombre; por la referencia, solo si no lo tiene.
+        $first = SheetGuess::naming($called);
+        $names = array_values(array_unique([...array_slice($names, $first, 1), ...$names]));
         $rows = $alike = [];
         foreach ($matches->items as $item) {
             if (! $matches->found()) {
-                $name = implode(' ', array_slice(array_values(array_filter(array_map(fn (int $c): string => $table->name($item, $c), $names), fn (string $n): bool => $n !== '')), 0, 1));
-                $alike[] = mb_substr($name, 0, 120);
+                $said = array_filter(array_map(fn (int $c): string => $table->name($item, $c), $names), fn (string $n): bool => $n !== '');
+                $alike[] = mb_substr((string) reset($said), 0, 120);
 
                 continue;
             }

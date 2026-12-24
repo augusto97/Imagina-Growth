@@ -156,6 +156,10 @@ it('si no está, lo dice: ni lo más parecido ni un precio', function () {
     expect($alike->found)->toBeFalse()->and($alike->values['Resultado'])->toBe('No está en la hoja')->and($alike->values['Parecidos'])->toContain('Cemento gris 50 kg')
         ->and(json_encode($alike->values))->not->toContain('32.000')->not->toContain('41000')->and($alike->note)->toContain('no son lo que pidió');
 
+    // Por su nombre, no por su referencia, aunque esa columna vaya primero: «¿es C-50?» no le dice nada a un cliente.
+    $byCode = slkAction($this, [['title' => 'Referencia', 'search' => true], ['title' => 'Producto', 'search' => true], ['title' => 'Precio']], ['key' => 'por_referencia']);
+    expect(slkFind($this, $byCode, 'cemento gris 25 kg')->values['Parecidos'])->toBe("Cemento gris 50 kg\nCemento blanco 25 kg");
+
     // En un chat, un precio dicho después de no encontrar nada no tiene respaldo.
     FakeAiGateway::install()->callTool('action_precios', ['busqueda' => 'escalera'])->reply('La escalera vale $ 32.000.')->reply('No encontré la escalera en la lista. ¿Quieres que lo confirme con una persona?');
     slkSays($this, '¿a cómo la escalera?');

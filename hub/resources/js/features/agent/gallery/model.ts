@@ -396,6 +396,15 @@ export function sampleOf(field: AskedDraft, now = new Date()): string {
     }
 }
 
+/**
+ * Por cuál de las que busca se nombra una fila: la del nombre y, si no se reconoce, la primera que no sea una referencia («V-101» no le dice nada
+ * a un cliente). Es la regla de `SheetGuess::naming`. Devuelve su lugar entre las que puede decir.
+ */
+export function namedBy(said: readonly SaidColumn[], known: readonly KnownColumn[]): number {
+    const searched = said.flatMap((c, i) => (c.search ? [{ i, say: known.find((k) => same(k, c))?.say }] : []));
+    return (searched.find((c) => c.say === 'name') ?? searched.find((c) => c.say !== 'code') ?? searched[0])?.i ?? 0;
+}
+
 /** Una fila como la cuenta el agente: por lo que se llama y, después, cada dato con su título. Lo que está vacío no se dice. */
 export function saidRow(titles: readonly string[], cells: readonly string[], by: number): { name: string; facts: { title: string; value: string }[] } {
     const at = (cells[by] ?? '') === '' ? cells.findIndex((c) => c !== '') : by;

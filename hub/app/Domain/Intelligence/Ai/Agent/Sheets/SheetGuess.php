@@ -46,6 +46,28 @@ final class SheetGuess
     }
 
     /**
+     * Por cuál se nombra una fila, entre las columnas por las que se busca: la del nombre y, si no se reconoce, la primera que no sea una
+     * referencia. «¿Es V-101?» no le dice nada a un cliente. El panel sigue la misma regla (`namedBy`).
+     *
+     * @param  list<string>  $titles
+     */
+    public static function naming(array $titles): int
+    {
+        $guesses = array_map(self::lookup(...), $titles);
+        $name = array_search('name', $guesses, true);
+        if ($name !== false) {
+            return $name;
+        }
+        foreach ($guesses as $i => $guess) {
+            if ($guess !== 'code') {
+                return $i;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
      * Qué va en esa columna al anotar: lo pone la app (`date`, `name`, `phone`, `email`, `chat`, `code`), lo pregunta el agente (`field`) o
      * nada (null).
      *

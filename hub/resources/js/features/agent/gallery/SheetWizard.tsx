@@ -9,7 +9,7 @@ import { useSheetTable } from './api';
 import type { DataWord } from './DataText';
 import { CustomerTexts, NameFields, WizardFoot } from './Finish';
 import { galleryIcon } from './icons';
-import { askedList, CODE_NAME, fixStep, knownOfTable, newSheetDraft, sampleOf, settle, sheetChanged, sheetDraftOf, sheetPayload, sheetPrint, sheetProblems } from './model';
+import { askedList, CODE_NAME, fixStep, knownOfTable, namedBy, newSheetDraft, sampleOf, settle, sheetChanged, sheetDraftOf, sheetPayload, sheetPrint, sheetProblems } from './model';
 import { forgetSheet, recallSame, rememberSheet } from './pending';
 import { ProblemNote } from './ProblemNote';
 import { ColumnsStep, SheetStep } from './SheetSteps';
@@ -85,10 +85,7 @@ export function SheetWizard({ type, action, startAt, variables, onBack, onDone, 
     const file = useSheetFile(ws, lookup || offline ? null : (draft.sheet?.file_id ?? null)).data;
     const url = file === undefined || draft.sheet === null ? null : `${file.url.split('#')[0] ?? file.url}#gid=${String(draft.sheet.tab_id)}`;
     const known = table === undefined ? [] : knownOfTable(table);
-    const by = Math.max(
-        0,
-        draft.said.findIndex((c) => c.search),
-    );
+    const by = namedBy(draft.said, known);
     const example = known.find((k) => k.title === draft.said[by]?.title && k.n === draft.said[by].n)?.example ?? '';
     const asked = askedList(draft.filled);
     const chat = useChatWords();

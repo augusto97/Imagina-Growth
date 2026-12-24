@@ -16,6 +16,12 @@ it('propone por cuál se busca y cuáles se pueden decir; lo que es del negocio,
     ['Alfa', null], ['X1', null], ['', null],
 ]);
 
+it('una fila se nombra como la llamaría un cliente: por el nombre y no por la referencia', function (array $titles, int $at) {
+    expect(SheetGuess::naming($titles))->toBe($at);
+})->with([
+    [['Ref.', 'Producto'], 1], [['Producto', 'Ref.'], 0], [['SKU', 'Alfa'], 1], [['Alfa', 'Servicio'], 1], [['Código', 'SKU'], 0], [['Alfa'], 0], [[], 0],
+]);
+
 it('al anotar, la app pone lo que ya sabe y el agente pregunta lo demás', function (string $title, ?string $source, string $type = 'string') {
     expect(SheetGuess::append($title)['source'])->toBe($source)->and(SheetGuess::append($title)['type'])->toBe($type);
 })->with([

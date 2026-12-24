@@ -22,6 +22,7 @@ import {
     knownOfApp,
     knownOfTable,
     moveColumn,
+    namedBy,
     newSheetDraft,
     otherHost,
     pickOption,
@@ -388,6 +389,15 @@ describe('la acción de una hoja, como la recibe el hub', () => {
         expect(sheetChanged({ ...draft, when: 'Otra cosa.' }, draft)).toBe(true);
         const other = { ...draft, filled: draft.filled.map((c) => (c.field ? { ...c, field: { ...c.field, options: 'S, M, L' } } : c)) };
         expect(sheetPrint(other)).not.toBe(sheetPrint(draft));
+    });
+
+    it('la fila se nombra por el nombre y no por la referencia, aunque esa columna vaya primero', () => {
+        const known = knownOfTable(table([column(0, 'Ref.', 'code'), column(1, 'Producto', 'name'), column(2, 'Precio', 'say'), column(3, 'Alfa')]));
+        const said = (...titles: string[]) => titles.map((title) => ({ title, n: 1, of: 1, search: title !== 'Precio' }));
+        expect(namedBy(said('Ref.', 'Producto', 'Precio'), known)).toBe(1);
+        expect(namedBy(said('Precio', 'Ref.', 'Alfa'), known)).toBe(2);
+        expect(namedBy(said('Precio', 'Ref.'), known)).toBe(1);
+        expect(namedBy(said('Precio'), known)).toBe(0);
     });
 
     it('una fila se cuenta por su nombre y lo que está vacío no se dice', () => {
