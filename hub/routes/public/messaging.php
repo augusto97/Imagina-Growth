@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Route;
  * o la firma del proveedor (hub/CLAUDE.md §8).
  */
 
-Route::get('c/{code}', TrackedLinkController::class)->where('code', '[A-Za-z0-9]{8,16}')->middleware('throttle:240,1');
+Route::get('c/{code}', TrackedLinkController::class)->where('code', '[A-Za-z0-9]{8,16}|[A-Za-z0-9]{64}')->middleware('throttle:240,1');
 Route::get('u/{token}', [UnsubscribeController::class, 'show'])->middleware('throttle:60,1');
 Route::post('u/{token}', [UnsubscribeController::class, 'store'])->middleware('throttle:60,1');
 Route::get('preferencias/{token}', [PreferenceCenterController::class, 'show'])->middleware('throttle:60,1');

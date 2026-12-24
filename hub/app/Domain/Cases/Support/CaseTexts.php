@@ -6,7 +6,10 @@ namespace App\Domain\Cases\Support;
 
 use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Cases\Models\SupportCaseEvent;
+use App\Domain\Onsite\Support\ReadableColor;
+use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BrandKit;
 use Carbon\CarbonInterface;
 
 /**
@@ -147,17 +150,31 @@ final class CaseTexts
         return ['numero' => (string) $case->number, 'novedad' => self::news($kind), 'fecha' => self::day($ws, $case->due_at), 'enlace' => CaseLink::url($ws, $case)];
     }
 
-    /** El correo, en texto y en HTML, con el color del negocio. */
+    /**
+     * El correo, con el logo y el color del negocio (los de la página del caso). Lo que alguien escribió va escapado.
+     *
+     * @param  string  $color  el de la plataforma o la agencia, si el negocio no tiene el suyo
+     */
     public static function mail(Workspace $ws, string $color, SupportCase $case, SupportCaseEvent $event): string
     {
         [$intro, $body, $next] = self::parts($ws, $case, $event);
-        $paragraph = fn (string $text): string => '<p style="font-size:15px;line-height:1.5;margin:0 0 16px">'.nl2br(e($text)).'</p>';
+        $paragraph = fn (string $text, string $style = ''): string => '<p style="font-size:16px;line-height:1.55;margin:0 0 16px;'.$style.'">'.nl2br(e($text)).'</p>';
+        $name = trim(BusinessProfile::for($ws)['name']) ?: $ws->name;
+        $logo = BusinessProfile::logo($ws);
+        $color = BrandKit::color($ws) ?? $color;
+        // Un color que se pierde contra el blanco lleva un borde: el botón se ve igual.
+        $edge = ReadableColor::ratio($color, '#FFFFFF') >= 3 ? $color : '#6B7280';
+        $url = CaseLink::url($ws, $case);
 
-        return '<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#111827">'
-            .'<p style="font-size:13px;color:#6B7280;margin:0 0 16px">'.e((string) ($ws->getAttribute('legal_name') ?: $ws->name)).'</p>'
-            .'<h1 style="font-size:20px;margin:0 0 16px">'.e(self::subject($case, $event)).'</h1>'
-            .$paragraph($intro).($body !== null ? $paragraph($body) : '').$paragraph(rtrim($next, ':').'.')
-            .'<p style="margin:24px 0"><a href="'.e(CaseLink::url($ws, $case)).'" style="background:'.e($color).';color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">'
-            .e(__('Ver mi caso')).'</a></p></div>';
+        return '<div style="background:#F3F4F6;padding:24px 12px;font-family:Inter,Arial,sans-serif;color:#111827">'
+            .'<div style="background:#FFFFFF;max-width:520px;margin:0 auto;padding:28px 24px;border-radius:12px">'
+            .'<div style="margin:0 0 20px">'.(preg_match('~^https://~i', $logo) === 1
+                ? '<img src="'.e($logo).'" alt="'.e($name).'" height="40" style="height:40px;width:auto;max-width:220px;border:0;display:block">'
+                : '<strong style="font-size:16px">'.e($name).'</strong>').'</div>'
+            .'<h1 style="font-size:22px;line-height:1.3;margin:0 0 16px">'.e(self::subject($case, $event)).'</h1>'
+            .$paragraph($intro).($body !== null ? $paragraph($body, 'border-left:3px solid #E5E7EB;padding-left:14px') : '').$paragraph(rtrim($next, ':').'.')
+            .'<p style="margin:24px 0"><a href="'.e($url).'" style="display:inline-block;background:'.e($color).';color:'.BrandKit::textOn($color).';border:1px solid '.e($edge)
+            .';padding:13px 22px;border-radius:8px;text-decoration:none;font-size:16px;font-weight:600">'.e(__('Ver mi caso')).'</a></p>'
+            .'<p style="font-size:13px;line-height:1.5;color:#4B5563;margin:0">'.e(__('Si quieres contestarnos, hazlo en esa página: así queda en tu caso.')).'</p></div></div>';
     }
 }
