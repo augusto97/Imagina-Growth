@@ -153,6 +153,11 @@ Route::post('inbox/conversations/{conversation}/ai-review/regenerate', [AgentApp
 // Lo que la IA le pregunta al equipo sin soltar el chat (0.87.0): contestarle. «Tomar el chat» usa `inbox/conversations/{id}/take`.
 Route::post('inbox/conversations/{conversation}/ai-question/{question}/answer', [TeamQuestionController::class, 'answer'])
     ->where(['conversation' => $cnv, 'question' => 'atq_[0-9A-Z]{26}'])->middleware('throttle:60,1');
+// Y lo que pide permiso para hacer (0.90.0): «Hacerlo» (con lo que se haya cambiado) o «No».
+Route::post('inbox/conversations/{conversation}/ai-question/{question}/allow', [TeamQuestionController::class, 'allow'])
+    ->where(['conversation' => $cnv, 'question' => 'atq_[0-9A-Z]{26}'])->middleware('throttle:60,1');
+Route::post('inbox/conversations/{conversation}/ai-question/{question}/deny', [TeamQuestionController::class, 'deny'])
+    ->where(['conversation' => $cnv, 'question' => 'atq_[0-9A-Z]{26}'])->middleware('throttle:60,1');
 
 // Varios agentes por función (0.23.0, docs/diseno/varios-agentes.md §3.7): ver con `ws.useInbox`; crear, cambiar,
 // borrar, pausar, ordenar y las reglas con `ws.manageInbox`. `order` va antes de `{agent}` (la clave `order` está reservada).

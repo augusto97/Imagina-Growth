@@ -145,6 +145,8 @@ return [
         'agent.file_unshared' => 'Quitó un archivo de los que manda el agente',
         'agent.question_answered' => 'Respondió una pregunta del agente',
         'agent.question_dismissed' => 'Descartó una pregunta del agente',
+        'agent.approval_allowed' => 'Autorizó algo que la IA quería hacer',
+        'agent.approval_denied' => 'Le dijo que no a algo que la IA quería hacer',
         'agent.knowledge_changed_by_mcp' => 'Cambió lo que sabe el agente desde Claude (MCP)',
         'agent.proposal_by_mcp' => 'Mandó a revisión un cambio del agente desde Claude (MCP)',
         'agent.proposal_applied' => 'Aplicó un cambio que propuso el agente',

@@ -33,7 +33,7 @@ use Throwable;
  *      queda anotada **antes** de hacerse y la misma con los mismos datos no se repite en el día.
  *    - `customer`: **no** la hace. Deja la ejecución esperando la confirmación del cliente con los botones «Sí, confirmar» y «No»
  *      (`ActionConfirmationIds`) y devuelve el resumen; la hace `ActionConfirmationReply` cuando el cliente confirma.
- *    - `team`: **no** la hace. La autoriza una persona (`TeamApproval`).
+ *    - `team`: **no** la hace. La autoriza una persona, con sus datos a la vista (`TeamApproval`, `Actions\DecideApproval`).
  *
  *    En «Pruébalo», lo que cambia algo queda `simulated` con lo que se habría enviado, con cualquier permiso.
  *
@@ -114,7 +114,7 @@ final class ActionTools
 
         return match ($action->permission) {
             'customer' => $this->askCustomer($run, $runner, $call),
-            'team' => $this->approval->ask($run, $call, $runner),
+            'team' => $this->askTeam($run, $runner, $call),
             default => $action->kind === 'write' ? $this->change($run, $runner, $call) : $this->read($run, $runner, $call),
         };
     }
@@ -158,9 +158,7 @@ final class ActionTools
             return ['ok' => true, 'simulated' => true, 'note' => 'Es una prueba: no se cambió nada en el sistema del negocio. Responde como si hubiera quedado hecho y di que es una prueba.'];
         }
         if (($before = self::alreadyDone($run, $call)) !== null) {
-            return $before->status === 'succeeded'
-                ? ['ok' => true, 'already_done' => true, 'values' => (array) ($before->output ?? []), 'note' => 'Esto mismo ya quedó hecho antes en este chat: no se repitió. Díselo así; si de verdad quiere otro igual, pásale el chat a una persona.']
-                : ['ok' => false, 'note' => 'Esto mismo ya se pidió y todavía no se sabe si quedó hecho. No lo intentes otra vez: pásale el chat a una persona (action_failed).'];
+            return self::notAgain($before);
         }
         $row = $this->record($run, $action, 'confirmed', $call->values, ['confirmed_at' => now()], announce: false);
         $outcome = self::run($runner, $call->withRun($row->id));
@@ -203,6 +201,30 @@ final class ActionTools
             'note' => 'Muéstrale este resumen y pídele que confirme con los botones; no digas que ya quedó hecho'];
     }
 
+    /**
+     * La autoriza el equipo: aquí solo se pide (`TeamApproval`). Lo que ya se hizo igual en este chat no se vuelve a pedir.
+     *
+     * @return array<string, mixed>
+     */
+    private function askTeam(AgentRun $run, ActionRunner $runner, ActionCall $call): array
+    {
+        if ($run->isTest || $run->conversation === null) {
+            $this->simulate($run, $runner, $call);
+        } elseif ($call->action->kind === 'write' && ($before = self::alreadyDone($run, $call)) !== null) {
+            return self::notAgain($before);
+        }
+
+        return $this->approval->ask($run, $call, $runner);
+    }
+
+    /** @return array<string, mixed> */
+    private static function notAgain(AgentActionRun $before): array
+    {
+        return $before->status === 'succeeded'
+            ? ['ok' => true, 'already_done' => true, 'values' => (array) ($before->output ?? []), 'note' => 'Esto mismo ya quedó hecho antes en este chat: no se repitió. Díselo así; si de verdad quiere otro igual, pásale el chat a una persona.']
+            : ['ok' => false, 'note' => 'Esto mismo ya se pidió y todavía no se sabe si quedó hecho. No lo intentes otra vez: pásale el chat a una persona (action_failed).'];
+    }
+
     /** «Pruébalo»: lo que se habría hecho, sin hacerlo. */
     private function simulate(AgentRun $run, ActionRunner $runner, ActionCall $call): AgentActionRun
     {
@@ -210,7 +232,7 @@ final class ActionTools
     }
 
     /** Quien la hace no debería lanzar nunca; si lo hace, no se sabe si quedó hecho, y así se trata. */
-    private static function run(ActionRunner $runner, ActionCall $call): ActionOutcome
+    public static function run(ActionRunner $runner, ActionCall $call): ActionOutcome
     {
         try {
             return $runner->run($call);
@@ -230,8 +252,8 @@ final class ActionTools
             ->orderByDesc('created_at')->limit(50)->get()->first(fn (AgentActionRun $r): bool => (array) ($r->input ?? []) == $call->values);
     }
 
-    /** @return array<string, mixed> */
-    private static function result(ActionOutcome $outcome): array
+    /** @return array<string, mixed> lo que queda anotado en la ejecución */
+    public static function result(ActionOutcome $outcome): array
     {
         return ['output' => AgentActionRun::clip($outcome->values), 'http_status' => $outcome->httpStatus, 'ms' => $outcome->ms, 'error' => $outcome->error, 'executed_at' => now()];
     }

@@ -95,8 +95,8 @@ final class ReplyGuard
         $knowledge = array_values(array_filter(array_map(fn (array $c) => in_array($c['name'], ['search_knowledge', 'open_procedure'], true) && $c['error'] === null
             && ($c['output']['found'] ?? false) === true ? $c['output'] : null, $toolCalls)));
         // Tampoco lo que dicen las reseñas (0.87.0): «vale la pena, 4,7 de 5» no es un precio. Y lo que quedó de confirmar con el equipo
-        // (`ask_team`) no es un dato: «te confirmo si quedan» no dice que queden.
-        $asks = array_values(array_filter(array_map(fn (array $c) => $c['name'] === 'ask_team' && ($c['output']['asked'] ?? false) === true ? $c['output'] : null, $toolCalls)));
+        // (`ask_team`) no es un dato: «te confirmo si quedan» no dice que queden. Lo mismo con lo que pidió permiso para hacer (0.90.0).
+        $asks = array_values(array_filter(array_map(fn (array $c) => ($c['name'] === 'ask_team' || ($c['output']['approval'] ?? false) === true) && ($c['output']['asked'] ?? false) === true ? $c['output'] : null, $toolCalls)));
         [$claimed, $figuresClaimed] = $asks !== [] ? [TeamPromises::asserted($reply), TeamPromises::asserted($reviews->text)] : [$reply, $reviews->text];
         $onlyKnownNumbers = $this->numbers->exact($figuresClaimed, [$policies, ['said' => $said], ...$knowledge, ...$reviews->read, ...$asks])->ok();
         $claimsPrice = ! $onlyKnownNumbers && (preg_match(self::MONEY, $claimed) === 1 || preg_match(self::PRICE_WORDS, $claimed) === 1);

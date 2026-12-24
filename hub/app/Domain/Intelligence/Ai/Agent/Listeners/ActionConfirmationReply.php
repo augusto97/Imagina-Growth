@@ -171,12 +171,8 @@ final class ActionConfirmationReply implements ShouldQueue
 
             return;
         }
-        $answer = $read = [];
-        foreach ($outcome->values as $label => $value) {
-            $answer['respuesta.'.$label] = $value;
-            $read[] = mb_ucfirst(str_replace('_', ' ', (string) $label)).': '.ActionTemplate::scalar($value);
-        }
-        $done = $action->done_template !== null && trim($action->done_template) !== '' ? ActionTemplate::text($action->done_template, $call->vars + $answer) : '';
+        $done = ActionTemplate::done($action->done_template, $call->vars, $outcome->values);
+        $read = ActionTemplate::listed($outcome->values);
         // Una que solo consulta (0.90.0) se confirma para saber el dato: sin un texto del negocio, el dato es la respuesta.
         $this->messages->send($conversation, $done !== '' ? $done : ($action->kind === 'read' && $read !== [] ? implode("\n", $read) : __('Listo, quedó hecho ✅')), $key);
     }

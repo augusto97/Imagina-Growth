@@ -21,6 +21,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
 use App\Domain\Intelligence\Ai\Agent\Support\UnfilledBlanks;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
@@ -72,6 +73,7 @@ use RuntimeException;
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
  *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
  *   ese contacto que espera pago (Cobranza).
+ * - Retirar lo que pidió permiso para hacer (`TeamApproval::tools`, 0.90.0): `withdraw_request`, solo mientras algo espera al equipo.
  * - Preguntarle al equipo (`TeamQuestionTools`, 0.87.0): `ask_team` con lo que no sabe; el agente sigue atendiendo y vuelve
  *   con la respuesta (`TeamQuestions`).
  * - Quedar de avisar de un pedido (`OrderCheckTools`, 0.87.0): `check_later` después de `get_order_status`; vuelve con la novedad
@@ -116,6 +118,7 @@ final class AgentToolbox
         private readonly SendFileTools $files,
         private readonly TeamQuestionTools $teamQuestions,
         private readonly OrderCheckTools $orderChecks,
+        private readonly TeamApproval $approvals,
     ) {}
 
     /**
@@ -155,6 +158,8 @@ final class AgentToolbox
             ...$this->organize->for($run),
             // Preguntarle al equipo lo que no sabe y seguir atendiendo (0.87.0), si el dueño no eligió «Te pasa el chat».
             ...$this->teamQuestions->for($run),
+            // Retirar lo que pidió permiso para hacer (0.90.0), mientras el equipo no decide.
+            ...$this->approvals->tools($run),
             // Quedar de avisarle cuando un pedido que consultó cambie (0.87.0).
             ...$this->orderChecks->for($run),
             $this->handoff($run),

@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -110,11 +111,14 @@ final class AgentActionController
         $model = self::find($action);
         $page = AgentActionRun::query()->where('action_id', $model->id)->orderByDesc('id')->cursorPaginate(25);
         $conversations = self::conversationIds(array_values(array_map(fn (AgentActionRun $r) => $r->conversation_id, $page->items())));
+        $people = self::names(array_values(array_map(fn (AgentActionRun $r) => $r->decided_by, $page->items())));
 
         return response()->json([
             'runs' => array_map(fn (AgentActionRun $r) => [
                 'id' => $r->publicId(), 'status' => $r->status, 'created_at' => $r->created_at?->toIso8601String(), 'ms' => $r->ms,
                 'http_status' => $r->http_status, 'error' => $r->error, 'conversation_id' => $conversations[$r->conversation_id ?? ''] ?? null, 'is_test' => (bool) $r->is_test,
+                // 0.90.0: quién del equipo la autorizó o dijo que no; null si la decidió el cliente o la hizo la IA sola.
+                'decided_by' => $people[$r->decided_by ?? ''] ?? null,
             ], $page->items()),
             'next_cursor' => $page->nextCursor()?->encode(),
         ]);
@@ -125,16 +129,18 @@ final class AgentActionController
     {
         Gate::authorize('ws.manageInbox');
         $model = AgentActionRun::findByPublicId($run) ?? abort(404);
-        $action = AgentAction::withTrashed()->find($model->action_id);
+        // Lo que la IA ya sabía hacer (un cobro, mover una cita) no tiene acción propia (0.90.0).
+        $action = $model->action_id !== null ? AgentAction::withTrashed()->find($model->action_id) : null;
 
         return response()->json(['run' => [
             'id' => $model->publicId(),
-            'action' => ['id' => PrefixedId::encode(AgentAction::ID_PREFIX, $model->action_id), 'key' => $model->action_key, 'name' => $model->action_name, 'deleted' => $action?->trashed() ?? true],
+            'action' => ['id' => $model->action_id !== null ? PrefixedId::encode(AgentAction::ID_PREFIX, $model->action_id) : null, 'key' => $model->action_key, 'name' => $model->action_name, 'deleted' => $action?->trashed() ?? true],
             'kind' => $model->kind, 'status' => $model->status, 'is_test' => (bool) $model->is_test,
             'created_at' => $model->created_at?->toIso8601String(), 'expires_at' => $model->expires_at?->toIso8601String(),
             'confirmed_at' => $model->confirmed_at?->toIso8601String(), 'executed_at' => $model->executed_at?->toIso8601String(),
             'ms' => $model->ms, 'http_status' => $model->http_status, 'error' => $model->error, 'error_text' => self::errorText($model->error),
             'conversation_id' => self::conversationIds([$model->conversation_id])[$model->conversation_id ?? ''] ?? null,
+            'decided_by' => self::names([$model->decided_by])[$model->decided_by ?? ''] ?? null,
             'input' => (array) ($model->input ?? []), 'output' => (array) ($model->output ?? []),
         ]]);
     }
@@ -225,6 +231,17 @@ final class AgentActionController
 
         return $ids === [] ? [] : Conversation::query()->whereIn('id', $ids)->pluck('id')
             ->mapWithKeys(fn ($id) => [(string) $id => PrefixedId::encode(Conversation::ID_PREFIX, (string) $id)])->all();
+    }
+
+    /**
+     * @param  list<string|null>  $ids
+     * @return array<string, string> quién del equipo lo decidió
+     */
+    private static function names(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+
+        return $ids === [] ? [] : array_map('strval', User::query()->whereKey($ids)->pluck('name', 'id')->all());
     }
 
     private static function find(string $publicId): AgentAction

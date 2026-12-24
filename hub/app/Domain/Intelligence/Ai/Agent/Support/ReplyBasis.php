@@ -186,7 +186,7 @@ final class ReplyBasis
         $names = fn (string $list): array => array_values(array_filter(array_map(fn (mixed $row): string => is_array($row) ? (string) ($row['name'] ?? '') : '', (array) ($out[$list] ?? []))));
         if (str_starts_with($tool, AgentAction::TOOL_PREFIX)) {
             $state = match (true) {
-                $done => 'ok', isset($out['needs_confirmation']) => 'confirm', $failed || isset($out['error']) => 'failed', default => null,
+                $done => 'ok', isset($out['needs_confirmation']) => 'confirm', ($out['approval'] ?? false) === true => 'team', $failed || isset($out['error']) => 'failed', default => null,
             };
 
             // Si le faltaba un dato no llegó a consultarla.
@@ -229,7 +229,7 @@ final class ReplyBasis
             }],
             'check_later' => [($out['scheduled'] ?? false) === true ? self::order('later', $in['order_number'] ?? null) : null],
             // Con lo que vuelve al chat sin que lo consulte: lo que contestó el equipo y la novedad de un pedido.
-            'team_answer' => [self::named('team_answer', $in['question'] ?? null)],
+            'team_answer' => [self::named(($in['approval'] ?? false) === true ? 'team_decision' : 'team_answer', $in['question'] ?? null)],
             'order_update' => [self::order('order', $in['order_number'] ?? null)],
             default => [],
         };

@@ -8,7 +8,9 @@ namespace App\Domain\Intelligence\Ai\Agent\Data;
  * Lo que pasó al llamar una acción propia (0.22.0, `ActionCaller`): si salió bien (2xx), el código HTTP, cuánto tardó,
  * los valores leídos de la respuesta ({etiqueta: valor}) y, si falló, la clave del motivo. `preview` es el comienzo de la
  * respuesta (solo para la prueba del estudio; nunca va a los logs). `note` es qué debe hacer la IA con ese resultado cuando la
- * frase de siempre no alcanza (0.90.0: «no hay ninguna igual: no digas la más parecida como si fuera esa»).
+ * frase de siempre no alcanza (0.90.0: «no hay ninguna igual: no digas la más parecida como si fuera esa»). `why` es el motivo en
+ * palabras para la persona del equipo cuando se sabe más que la clave («Ese horario ya se ocupó»). `left` es lo que dejó además de sus
+ * valores: `say` (cómo se le cuenta al cliente), `link` (el enlace que tiene que recibir) y `cart` o `charge`, a cuál corresponde.
  */
 final class ActionOutcome
 {
@@ -18,7 +20,10 @@ final class ActionOutcome
         // se configuró; pide esperar; y contestó que no con esos datos (lo único que no es una falla del sistema, `ActionHealth::faultOf`).
         'auth', 'gone', 'changed', 'busy', 'refused'];
 
-    /** @param  array<string, mixed>  $values */
+    /**
+     * @param  array<string, mixed>  $values
+     * @param  array{say?: string, link?: string, cart?: string, charge?: string}  $left
+     */
     public function __construct(
         public readonly bool $ok,
         public readonly ?int $httpStatus,
@@ -27,11 +32,13 @@ final class ActionOutcome
         public readonly ?string $error = null,
         public readonly ?string $preview = null,
         public readonly ?string $note = null,
+        public readonly ?string $why = null,
+        public readonly array $left = [],
     ) {}
 
-    public static function failed(string $error, int $ms, ?int $httpStatus = null, ?string $preview = null, ?string $note = null): self
+    public static function failed(string $error, int $ms, ?int $httpStatus = null, ?string $preview = null, ?string $note = null, ?string $why = null): self
     {
-        return new self(false, $httpStatus, $ms, [], $error, $preview, $note);
+        return new self(false, $httpStatus, $ms, [], $error, $preview, $note, $why);
     }
 
     /** El motivo en palabras para la persona del equipo (estudio e historial). */
