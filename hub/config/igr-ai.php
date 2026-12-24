@@ -366,6 +366,25 @@ $config['actions'] = [
 ];
 
 /*
+ * Otras apps por su enlace (0.90.0, docs/diseno/conexiones-abiertas.md §4): cuántas se conectan y cuántas herramientas se prenden entre todas
+ * (con más, el agente se confunde y cada respuesta cuesta más), el plazo de cada uso **con todo** (saludar, pedir y leer), los topes de lo que se
+ * lee de ellas, cuánto de su respuesta le llega a la IA, cada cuánto se revisa que sigan iguales y cuánto se espera un turno cuando ya la está
+ * usando otra respuesta (`AppSlots`: una app lenta no ocupa todos los procesos de la IA en vivo).
+ */
+$config['apps'] = [
+    'max_per_workspace' => (int) env('IGR_AGENT_APPS_MAX', 10),
+    'max_tools_on' => (int) env('IGR_AGENT_APPS_TOOLS_MAX', 15),
+    'timeout_seconds' => 15,
+    'max_call_bytes' => 512 * 1024,
+    'max_list_bytes' => 2 * 1024 * 1024,
+    'max_tools' => 500,
+    'max_answer_bytes' => 8 * 1024,
+    'check_hours' => 24,
+    'wait_seconds' => 3,
+    'checks_per_hour' => 30,
+];
+
+/*
  * Varios agentes por función (0.23.0, docs/diseno/varios-agentes.md, inteligencia.md §6.18): de qué habla el cliente
  * para las reglas de «A quién va cada chat» con tema (`agent_routing`, económica, salida estructurada, en caché 10 min) y
  * el techo de agentes además del principal (el plan manda con `ai_agents`; sin plan, este techo).
