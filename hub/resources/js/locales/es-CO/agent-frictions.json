@@ -34,13 +34,14 @@
         },
         "seeChats": "Ver los chats",
         "result": {
-            "early": "Se lo enseñaste {{when}}: todavía es pronto para saber si sirvió.",
-            "quiet": "En los {{days}} días después de contestarlo, ningún chat se quedó sin respuesta por esto.",
-            "better_zero": "En los {{days}} días después de contestarlo, ningún chat se quedó sin respuesta por esto; en los {{days}} de antes, {{before}}.",
-            "better_one": "En los {{days}} días después de contestarlo, {{count}} chat se quedó sin respuesta por esto; en los {{days}} de antes, {{before}}.",
-            "better_other": "En los {{days}} días después de contestarlo, {{count}} chats se quedaron sin respuesta por esto; en los {{days}} de antes, {{before}}.",
-            "flat_one": "En los {{days}} días después de contestarlo, {{count}} chat se quedó sin respuesta por esto; en los {{days}} de antes, {{before}}. Sigue parecido.",
-            "flat_other": "En los {{days}} días después de contestarlo, {{count}} chats se quedaron sin respuesta por esto; en los {{days}} de antes, {{before}}. Sigue parecido."
+            "title": "Le enseñaste {{about}}",
+            "early": "Fue {{when}}: todavía es pronto para saber si sirvió.",
+            "quiet": "En los {{days}} días siguientes, ningún chat se quedó sin respuesta por esto.",
+            "better_zero": "En los {{days}} días siguientes, ningún chat se quedó sin respuesta por esto; en los {{days}} de antes, {{before}}.",
+            "better_one": "En los {{days}} días siguientes, {{count}} chat se quedó sin respuesta por esto; en los {{days}} de antes, {{before}}.",
+            "better_other": "En los {{days}} días siguientes, {{count}} chats se quedaron sin respuesta por esto; en los {{days}} de antes, {{before}}.",
+            "flat_one": "En los {{days}} días siguientes, {{count}} chat se quedó sin respuesta por esto; en los {{days}} de antes, {{before}}. Sigue parecido.",
+            "flat_other": "En los {{days}} días siguientes, {{count}} chats se quedaron sin respuesta por esto; en los {{days}} de antes, {{before}}. Sigue parecido."
         },
         "more_one": "Tu agente tiene {{count}} pregunta más para ti",
         "more_other": "Tu agente tiene {{count}} preguntas más para ti",
@@ -54,7 +55,9 @@
                 "faq": "Queda en tus preguntas frecuentes y la usa desde ya.",
                 "lesson": "Queda como una regla y la sigue desde ya.",
                 "profile": "Queda en la ficha de tu negocio y la usa desde ya."
-            }
+            },
+            "gone": "Se lo habías enseñado, pero ya no está en lo que sabe.",
+            "goneHandoff": "Lo atendía tu equipo, pero esa regla ya no está."
         },
         "replies": {
             "title": "Tu equipo ha respondido distinto",
@@ -68,6 +71,12 @@
             "gone": "Esta pregunta ya no está",
             "goneHelp": "Se borró o ya no hace falta contestarla.",
             "fix": "Corregir la respuesta",
+            "fixHelp": {
+                "faq": "Cambia en tus preguntas frecuentes y la usa desde ya.",
+                "lesson": "Cambia esa regla y la sigue desde ya."
+            },
+            "fixSave": "Guardar",
+            "fixed": "Listo: quedó corregida y la usa desde ya.",
             "done": "Listo"
         },
         "check": {

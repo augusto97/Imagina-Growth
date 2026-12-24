@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Intelligence\Models\Insight;
+use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Privacy\Actions\DeleteContactData;
@@ -178,6 +179,86 @@ it('no prueba lo que no se ha contestado ni gasta dos veces por tocar dos veces'
     $ai->enabled = false;
     $this->actingAs($this->owner)->postJson($url)->assertUnprocessable()->assertJsonValidationErrors(['target' => 'La IA no está disponible']);
     expect($other)->toBeTrue()->and(($this->in)(fn () => AgentTestCase::query()->count()))->toBe(3);
+});
+
+it('al corregirla donde quedó, la hoja y la prueba usan la de ahora, y si seguía pasando se mide desde ahí', function (string $saveAs) {
+    $q = frictionAnswered($this, '');
+    $this->actingAs($this->owner)->postJson("{$this->api}/agent/questions/{$q->publicId()}/answer", ['answer' => 'De 3 a 5 días hábiles.', 'save_as' => $saveAs])->assertOk();
+    $url = "{$this->api}/agent/frictions/{$q->publicId()}/check";
+    Queue::fake();
+    $this->actingAs($this->owner)->postJson($url)->assertStatus(202);
+    $kept = $this->actingAs($this->owner)->getJson($url)->json('question.result_id');
+    $save = fn (array $input) => $saveAs === 'faq'
+        ? $this->actingAs($this->owner)->postJson("{$this->api}/agent/knowledge/sources/{$kept}", $input)->assertOk()
+        : $this->actingAs($this->owner)->patchJson("{$this->api}/agent/lessons/{$kept}", array_key_exists('body', $input) ? ['lesson' => $input['body']] : ['status' => 'active'])->assertOk();
+
+    // Tocar otra cosa de ella no cambia nada.
+    $save(['question' => '¿Cuánto se demora la entrega?']);
+    $answered = ($this->in)(fn () => $q->fresh()->answered_at);
+    expect($this->actingAs($this->owner)->getJson($url)->json())->toMatchArray(['gone' => false])->and($this->actingAs($this->owner)->getJson($url)->json('check.status'))->toBe('running');
+
+    // La corrige enseguida: nadie más preguntó, así que se sigue midiendo desde que la contestó.
+    $this->travel(10)->minutes();
+    $save(['body' => 'De 3 a 5 días hábiles; a Pasto, 8.']);
+    $now = $this->actingAs($this->owner)->getJson($url)->json();
+    expect($now['question'])->toMatchArray(['answer' => 'De 3 a 5 días hábiles; a Pasto, 8.', 'status' => 'answered'])->and($now['check'])->toBeNull()->and($now['chats'])->toBe(3)
+        ->and(($this->in)(fn () => $q->fresh()->answered_at->eq($answered)))->toBeTrue();
+    $this->actingAs($this->owner)->postJson($url)->assertStatus(202);
+    $asks = ($this->in)(fn () => AgentTestCase::query()->orderByDesc('id')->firstOrFail()->criteria[0]['text']);
+    expect($asks)->toContain('a Pasto, 8.');
+
+    // Siguió pasando: vuelve arriba. Al corregirla deja de decirlo y se mide desde hoy.
+    $this->travel(8)->days();
+    foreach (['Eva', 'Luis', 'Iván'] as $name) {
+        $this->passed($this->chatOf($name), '¿Cuánto se demora el envío?', query: 'tiempo de entrega');
+    }
+    FakeAiGateway::install()->enabled = false;
+    $this->group();
+    expect($this->frictions()['data'][0])->toMatchArray(['id' => $q->publicId(), 'kind' => 'again', 'count' => 3]);
+    $save(['body' => 'De 3 a 5 días hábiles. A Pasto y a Leticia, 8.']);
+    $list = $this->frictions();
+    expect($list['data'])->toBe([])->and($list['results'][0])->toMatchArray(['id' => $q->publicId(), 'state' => 'early', 'days' => 0])
+        ->and($this->keys($this->brief($this->ws, $this->owner)->all()))->not->toContain('agent_friction_again:'.$q->publicId());
+})->with(['una pregunta frecuente' => ['faq'], 'una regla' => ['lesson']]);
+
+it('si borraron lo que se le enseñó, la hoja lo dice y se contesta otra vez', function (string $saveAs) {
+    $q = frictionAnswered($this, '');
+    $answer = "{$this->api}/agent/questions/{$q->publicId()}/answer";
+    $this->actingAs($this->owner)->postJson($answer, ['answer' => 'De 3 a 5 días hábiles.', 'save_as' => $saveAs])->assertOk();
+    $url = "{$this->api}/agent/frictions/{$q->publicId()}/check";
+    $kept = $this->actingAs($this->owner)->getJson($url)->json('question.result_id');
+    // Mientras está, no se contesta dos veces.
+    $this->actingAs($this->owner)->postJson($answer, ['answer' => 'Otra cosa.', 'save_as' => 'faq'])->assertUnprocessable()->assertJsonValidationErrors(['answer' => 'ya tiene respuesta']);
+
+    if ($saveAs === 'faq') {
+        $this->actingAs($this->owner)->deleteJson("{$this->api}/agent/knowledge/sources/{$kept}")->assertOk();
+    } else {
+        $this->actingAs($this->owner)->patchJson("{$this->api}/agent/lessons/{$kept}", ['status' => 'dismissed'])->assertOk();
+    }
+    $ai = FakeAiGateway::install();
+    $detail = $this->actingAs($this->owner)->getJson($url)->json();
+    expect($detail)->toMatchArray(['gone' => true, 'chats' => 3])->and($detail['question']['answer'])->toBe('De 3 a 5 días hábiles.');
+    $this->actingAs($this->owner)->postJson($url)->assertUnprocessable()->assertJsonValidationErrors(['check' => 'Contesta primero la pregunta']);
+    expect($ai->requests)->toBe([]);
+
+    $this->actingAs($this->owner)->postJson($answer, ['answer' => 'De 2 a 4 días hábiles.', 'save_as' => 'faq'])->assertOk();
+    $again = $this->actingAs($this->owner)->getJson($url)->json();
+    expect($again['gone'])->toBeFalse()->and($again['question'])->toMatchArray(['status' => 'answered', 'answer' => 'De 2 a 4 días hábiles.', 'saved_as' => 'faq'])->and($again['question']['result_id'])->not->toBe($kept);
+})->with(['una pregunta frecuente' => ['faq'], 'una regla' => ['lesson']]);
+
+it('lo que se unió con otra pregunta frecuente sigue enseñado; lo borrado se puede descartar', function () {
+    $q = frictionAnswered($this);
+    $url = "{$this->api}/agent/frictions/{$q->publicId()}/check";
+    $kept = $this->actingAs($this->owner)->getJson($url)->json('question.result_id');
+    $other = ($this->in)(fn () => KnowledgeSource::query()->create(['workspace_id' => $this->ws->id, 'kind' => 'faq', 'title' => 'Entregas', 'question' => '¿Cuánto se demora el envío?', 'body' => 'De 2 a 4 días.', 'status' => 'ready']));
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/agent/knowledge/sources/{$kept}")->assertOk();
+    $now = $this->actingAs($this->owner)->getJson($url)->json();
+    expect($now['gone'])->toBeFalse()->and($now['question'])->toMatchArray(['answer' => 'De 2 a 4 días.', 'result_id' => $other->publicId()])->and($now['to'])->toBe('bandeja/agente?seccion=conocimiento&fuente='.$other->publicId());
+
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/agent/knowledge/sources/{$other->publicId()}")->assertOk();
+    expect($this->actingAs($this->owner)->getJson($url)->json('gone'))->toBeTrue();
+    $this->actingAs($this->owner)->postJson("{$this->api}/agent/questions/{$q->publicId()}/dismiss")->assertOk();
+    expect($this->actingAs($this->owner)->getJson($url)->json())->toMatchArray(['gone' => false, 'chats' => 0])->and($this->frictions())->toMatchArray(['data' => [], 'results' => []]);
 });
 
 it('desde «Para hoy» se contesta ahí mismo, con la misma cifra, y ofrece probarla', function () {

@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Actions\CheckFriction;
 use App\Domain\Intelligence\Ai\Agent\Data\FrictionRow;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentFrictions;
+use App\Domain\Intelligence\Ai\Agent\Support\TaughtAnswers;
 use App\Domain\Intelligence\Ai\Agent\Support\VisibleTurns;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -65,10 +66,12 @@ final class AgentFrictionController
     {
         Gate::authorize('ws.manageInbox');
         $q = AgentQuestion::findByPublicId($question) ?? abort(404);
+        // Con la respuesta como está hoy en lo que sabe; si la borraron, se contesta otra vez.
+        $there = TaughtAnswers::locate($q);
 
         return response()->json([
-            'question' => AgentQuestionController::present($q, $this->frictions->chatsByQuestion($q->workspace_id)[$q->id] ?? 0),
-            'to' => AgentFrictions::whereItIs($q), 'chats' => $check->chats($q), 'check' => $check->last($q),
+            'question' => AgentQuestionController::present($q, $this->frictions->chatsByQuestion($q->workspace_id)[$q->id] ?? 0), 'gone' => ! $there,
+            'to' => AgentFrictions::whereItIs($q), 'chats' => $check->chats($q), 'check' => $there ? $check->last($q) : null,
         ]);
     }
 

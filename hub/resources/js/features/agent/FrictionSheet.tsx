@@ -3,9 +3,11 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
-import { Button } from '@/components/ui/button';
+import { Button, type ButtonProps } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { CARD_ROW_LINK } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
+import { Textarea } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Progress } from '@/components/ui/progress';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -31,6 +33,7 @@ import {
     type FrictionDetail,
     openedInside,
     taughtText,
+    useCorrectAnswer,
     useFriction,
     useFrictionChats,
     useFrictionLink,
@@ -70,19 +73,25 @@ function Header({ title, children }: { title: string; children?: ReactNode }) {
     );
 }
 
+/** Con qué empieza el campo: lo que respondió el equipo o, si ya se contestó, lo que se le enseñó. */
+const startText = ({ question, gone }: FrictionDetail): string => (gone || question.status === 'answered' ? question.answer : question.proposed_answer) ?? '';
+
 /* ---- Contestar ---- */
 
-/** Lo que pregunta, con lo que respondió el equipo listo para revisar. Queda donde la IA la va a leer: una pregunta frecuente, una regla o la ficha. */
+/**
+ * Lo que pregunta, con lo que respondió el equipo listo para revisar. Queda donde la IA la va a leer: una pregunta frecuente, una regla o la ficha.
+ * Si ya se lo habían enseñado y lo borraron, trae esa respuesta.
+ */
 function Teach({ detail, answer, onAnswer, onTaught, onClose }: { detail: FrictionDetail; answer: string | null; onAnswer: (text: string) => void; onTaught: (question: AgentQuestion) => void; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { question } = detail;
+    const question = detail.gone ? { ...detail.question, proposed_answer: null } : detail.question;
     const save = useAnswerQuestion(workspace.id);
     const dismiss = useDismissQuestion(workspace.id);
     const conflicts = useConflictGuard();
     const [empty, setEmpty] = useState(false);
     const { saveAs, profileKey } = defaultSaveAs(question.target);
-    const text = answer ?? question.proposed_answer ?? '';
+    const text = answer ?? startText(detail);
     const busy = save.isPending || dismiss.isPending || conflicts.checking;
     const change = (next: string) => {
         onAnswer(next);
@@ -110,6 +119,7 @@ function Teach({ detail, answer, onAnswer, onTaught, onClose }: { detail: Fricti
         <>
             <Header title={t('agentFrictions.teach.title')} />
             <SheetBody className="igr:space-y-5">
+                {detail.gone ? <Callout tone="warning">{t(question.saved_as === 'handoff' ? 'agentFrictions.teach.goneHandoff' : 'agentFrictions.teach.gone')}</Callout> : null}
                 <FixQuestion question={{ ...question, save_as: saveAs === 'handoff' ? 'faq' : saveAs, max: saveAs === 'lesson' ? QUESTION_RULE_MAX : QUESTION_ANSWER_MAX }} value={text} onChange={change} error={answerError} />
                 <div className="igr:space-y-1.5 igr:text-support igr:text-muted-foreground">
                     <p>{t(`agentFrictions.teach.kept.${saveAs === 'handoff' ? 'faq' : saveAs}`)}</p>
@@ -156,15 +166,25 @@ function Saved({ message }: { message: string }) {
     );
 }
 
-function Taught({ id, detail, fresh, aiReady, onClose }: { id: string; detail: FrictionDetail; fresh: boolean; aiReady: boolean; onClose: () => void }) {
+function Taught({ id, detail, saved, draft, onDraft, onSaved, aiReady, onClose }: {
+    id: string;
+    detail: FrictionDetail;
+    /** Lo que se acaba de guardar, si viene de contestarla o de corregirla. */
+    saved: string | null;
+    /** La corrección que está escribiendo; null si no la está corrigiendo. */
+    draft: string | null;
+    onDraft: (text: string | null) => void;
+    onSaved: (message: string) => void;
+    aiReady: boolean;
+    onClose: () => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const start = useStartCheck(workspace.id, id);
+    const correct = useCorrectAnswer(workspace.id, id);
+    const conflicts = useConflictGuard();
+    const [empty, setEmpty] = useState(false);
     const { question, check, chats } = detail;
-    const running = check?.status === 'running';
-    const offers = aiReady && chats > 0 && !running;
-    const missed = check !== null && check.status === 'done' && check.ok < check.total;
-    const fix = `/w/${workspace.id}/${detail.to}`;
     if (question.status === 'dismissed') {
         return (
             <>
@@ -178,57 +198,110 @@ function Taught({ id, detail, fresh, aiReady, onClose }: { id: string; detail: F
             </>
         );
     }
+    const running = check?.status === 'running';
+    const offers = aiReady && chats > 0 && !running;
+    const missed = check !== null && check.status === 'done' && check.ok < check.total;
+    const place = question.saved_as === 'lesson' ? 'lesson' : question.saved_as === 'faq' ? 'faq' : null;
+    const edit = (text: string | null) => {
+        onDraft(text);
+        setEmpty(false);
+        if (correct.isError) correct.reset();
+    };
+    // La pregunta frecuente o la regla se corrige aquí, con lo que contestó mal a la vista; la ficha, con el resto de esa parte.
+    const fix = (look: ButtonProps) =>
+        place !== null && question.result_id !== null ? (
+            <Button type="button" {...look} onClick={() => edit(question.answer ?? '')}>
+                {t('agentFrictions.taught.fix')}
+            </Button>
+        ) : (
+            <Button asChild {...look}>
+                <Link to={`/w/${workspace.id}/${detail.to}`}>{t('agentFrictions.taught.fix')}</Link>
+            </Button>
+        );
+    const save = () => {
+        const answer = (draft ?? '').trim();
+        if (answer === '') return setEmpty(true);
+        if (answer === question.answer) return edit(null);
+        conflicts.guard({ text: answer, question: place === 'faq' ? (question.situation ?? question.question) : null, ref: question.result_id }, (replaces) =>
+            correct.mutate(
+                { question, answer, replaces },
+                {
+                    onSuccess: () => {
+                        edit(null);
+                        onSaved(t('agentFrictions.taught.fixed'));
+                    },
+                },
+            ),
+        );
+    };
+    const fields = isApiError(correct.error) ? correct.error.fieldErrors : {};
+    const textError = empty ? t('agentFrictions.teach.empty') : (fields.body ?? fields.lesson);
+    const failed = draft === null ? start.error : textError === undefined ? correct.error : null;
     return (
         <>
             <Header title={t('agentFrictions.taught.title')} />
             <SheetBody className="igr:space-y-5">
-                {fresh && check === null && question.saved_as !== null ? <Saved message={t(`agent.studio.questions.saved.${question.saved_as}`)} /> : null}
+                {saved !== null && check === null && draft === null ? <Saved message={saved} /> : null}
                 <section className="igr:space-y-1">
                     <h3 className="igr:text-body igr:font-semibold igr:break-words">{question.situation ?? question.question}</h3>
-                    {question.answer ? <p className="igr:text-body igr:break-words igr:whitespace-pre-line">{question.answer}</p> : null}
-                    <p className="igr:text-support igr:text-muted-foreground">
-                        {[question.saved_as ? t(`agent.studio.questions.savedAs.${question.saved_as}`) : null, question.answered_at ? formatRelative(question.answered_at, workspace.locale) : null].filter(Boolean).join(' · ')}
-                    </p>
-                    {missed ? null : (
-                        <Button asChild variant="link" size="sm" className="igr:h-auto igr:p-0">
-                            <Link to={fix}>{t('agentFrictions.taught.fix')}</Link>
-                        </Button>
+                    {draft !== null && place !== null ? (
+                        <Field label={t('agent.studio.questions.yourAnswer')} hint={t(`agentFrictions.taught.fixHelp.${place}`)} error={textError} className="igr:pt-3">
+                            {(field) => <Textarea {...field} autoFocus rows={4} maxLength={place === 'lesson' ? QUESTION_RULE_MAX : QUESTION_ANSWER_MAX} value={draft} onChange={(e) => edit(e.target.value)} />}
+                        </Field>
+                    ) : (
+                        <>
+                            {question.answer ? <p className="igr:text-body igr:break-words igr:whitespace-pre-line">{question.answer}</p> : null}
+                            <p className="igr:text-support igr:text-muted-foreground">
+                                {[question.saved_as ? t(`agent.studio.questions.savedAs.${question.saved_as}`) : null, question.answered_at ? formatRelative(question.answered_at, workspace.locale) : null].filter(Boolean).join(' · ')}
+                            </p>
+                            {missed ? null : fix({ variant: 'link', size: 'sm', className: 'igr:h-auto igr:p-0' })}
+                        </>
                     )}
                 </section>
                 {check !== null ? (
                     <CheckResult check={check} />
-                ) : offers ? (
+                ) : offers && draft === null ? (
                     <section className="igr:space-y-1 igr:border-t igr:pt-5">
                         <h3 className="igr:text-body igr:font-semibold">{t('agentFrictions.check.offer', { count: chats })}</h3>
                         <p className="igr:text-support igr:text-muted-foreground">{t('agentFrictions.check.help')}</p>
                     </section>
                 ) : null}
             </SheetBody>
-            <Actions error={start.error === null ? null : errorMessage(start.error, t)}>
-                {offers && check !== null ? (
-                    <Button type="button" variant="outline" loading={start.isPending} onClick={() => start.mutate()}>
-                        {t('agentFrictions.check.again')}
+            {draft !== null ? (
+                <Actions error={failed === null ? null : errorMessage(failed, t)}>
+                    <Button type="button" variant="outline" disabled={conflicts.checking || correct.isPending} onClick={() => edit(null)}>
+                        {t('common.cancel')}
                     </Button>
-                ) : null}
-                {missed ? (
-                    <Button asChild>
-                        <Link to={fix}>{t('agentFrictions.taught.fix')}</Link>
+                    <Button type="button" loading={conflicts.checking || correct.isPending} onClick={save}>
+                        {t('agentFrictions.taught.fixSave')}
                     </Button>
-                ) : offers && check === null ? (
-                    <>
-                        <Button type="button" variant="outline" onClick={onClose}>
-                            {t('common.close')}
+                </Actions>
+            ) : (
+                <Actions error={failed === null ? null : errorMessage(failed, t)}>
+                    {offers && check !== null ? (
+                        <Button type="button" variant="outline" loading={start.isPending} onClick={() => start.mutate()}>
+                            {t('agentFrictions.check.again')}
                         </Button>
-                        <Button type="button" loading={start.isPending} onClick={() => start.mutate()}>
-                            {t('agentFrictions.check.start')}
+                    ) : null}
+                    {missed ? (
+                        fix({})
+                    ) : offers && check === null ? (
+                        <>
+                            <Button type="button" variant="outline" onClick={onClose}>
+                                {t('common.close')}
+                            </Button>
+                            <Button type="button" loading={start.isPending} onClick={() => start.mutate()}>
+                                {t('agentFrictions.check.start')}
+                            </Button>
+                        </>
+                    ) : (
+                        <Button type="button" variant={running ? 'outline' : 'default'} onClick={onClose}>
+                            {t(running ? 'common.close' : 'agentFrictions.taught.done')}
                         </Button>
-                    </>
-                ) : (
-                    <Button type="button" variant={running ? 'outline' : 'default'} onClick={onClose}>
-                        {t(running ? 'common.close' : 'agentFrictions.taught.done')}
-                    </Button>
-                )}
-            </Actions>
+                    )}
+                </Actions>
+            )}
+            {conflicts.dialog}
         </>
     );
 }
@@ -383,11 +456,10 @@ function Friction({ id, chats, aiReady, onClose, onDirty }: { id: string; chats:
     const answers = manages && id.startsWith('aqs_');
     const detail = useFriction(workspace.id, id, answers);
     const show = useShowQuestion(workspace.id, id);
-    // Lo escrito se conserva al ir a mirar los chats y volver.
-    const [answer, setAnswer] = useState<string | null>(null);
-    const [fresh, setFresh] = useState(false);
-    const question = detail.data?.question;
-    const dirty = question?.status === 'pending' && answer !== null && answer.trim() !== '' && answer !== (question.proposed_answer ?? '');
+    // Lo escrito, al contestarla o al corregirla, se conserva al ir a mirar los chats y volver.
+    const [draft, setDraft] = useState<string | null>(null);
+    const [saved, setSaved] = useState<string | null>(null);
+    const dirty = detail.data !== undefined && draft !== null && draft.trim() !== '' && draft !== startText(detail.data);
     useUnsaved(dirty, undefined, { within: ['freno', 'seccion', 'parte'] });
     useEffect(() => {
         onDirty(dirty);
@@ -417,13 +489,14 @@ function Friction({ id, chats, aiReady, onClose, onDirty }: { id: string; chats:
         );
     }
     const taught = (next: AgentQuestion) => {
-        setFresh(true);
+        setDraft(null);
+        setSaved(t(`agent.studio.questions.saved.${next.saved_as ?? 'faq'}`));
         show(next);
     };
-    return detail.data.question.status === 'pending' ? (
-        <Teach detail={detail.data} answer={answer} onAnswer={setAnswer} onTaught={taught} onClose={onClose} />
+    return detail.data.question.status === 'pending' || detail.data.gone ? (
+        <Teach detail={detail.data} answer={draft} onAnswer={setDraft} onTaught={taught} onClose={onClose} />
     ) : (
-        <Taught id={id} detail={detail.data} fresh={fresh} aiReady={aiReady} onClose={onClose} />
+        <Taught id={id} detail={detail.data} saved={saved} draft={draft} onDraft={setDraft} onSaved={setSaved} aiReady={aiReady} onClose={onClose} />
     );
 }
 

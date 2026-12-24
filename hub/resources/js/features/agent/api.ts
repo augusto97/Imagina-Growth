@@ -188,7 +188,7 @@ export interface AnswerQuestionInput {
 }
 
 /** Se enteran todas las pantallas que la muestran (0.89.0): «Te pregunta», «Cómo va», el Inicio y «Pregúntale a la IA». */
-function questionChanged(qc: QueryClient, ws: string): void {
+export function questionChanged(qc: QueryClient, ws: string): void {
     for (const queryKey of [agentKeys.all(ws), ['ws', ws, 'home'], ['ws', ws, 'brief']]) void qc.invalidateQueries({ queryKey });
 }
 

@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\TaughtAnswers;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use App\Domain\Knowledge\Models\KnowledgeGap;
@@ -46,7 +47,8 @@ final class AnswerAgentQuestion
     public function answer(Workspace $workspace, AgentQuestion $question, string $answer, string $saveAs, ?string $situation, ?string $profileKey, string $userId): AgentQuestion
     {
         $answer = trim($answer);
-        if ($question->status === 'answered') {
+        // Si borraron lo que se le había enseñado (0.89.0), se contesta otra vez.
+        if ($question->status === 'answered' && TaughtAnswers::locate($question)) {
             throw ValidationException::withMessages(['answer' => __('Esta pregunta ya tiene respuesta.')]);
         }
         if ($answer === '' && $saveAs !== 'handoff') {
@@ -82,7 +84,7 @@ final class AnswerAgentQuestion
 
     public function dismiss(Workspace $workspace, AgentQuestion $question, string $userId): AgentQuestion
     {
-        if ($question->status !== 'pending') {
+        if ($question->status === 'dismissed' || ($question->status === 'answered' && TaughtAnswers::locate($question))) {
             return $question;
         }
         $question->forceFill(['status' => 'dismissed', 'answered_by' => $userId, 'answered_at' => Carbon::now()])->save();

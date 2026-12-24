@@ -1161,6 +1161,10 @@ no gastan dos veces.
 | Pasó el chat o le preguntaría al equipo | Que todavía no lo sabe contestar |
 | La IA no respondió | Que no se pudo probar |
 
+**Corregirla** (`TaughtAnswers`): la respuesta vive donde quedó (la pregunta frecuente o la regla) y ahí se cambia, desde la hoja o desde «Lo que sabe». Al cambiarla se
+descarta la prueba de antes, que ya no dice nada, y, si desde que se contestó hubo más chats sin respuesta, se mide de nuevo desde ese momento. Si unieron dos preguntas
+frecuentes, sigue la que quedó. Si la borraron, `gone`: se contesta o se descarta otra vez. Lo que quedó en la ficha se cambia con el resto de esa parte.
+
 **Si sirvió:** chats sin respuesta por ese asunto después de contestarlo contra los de antes, en periodos del mismo largo (como mucho 30 días). Antes de 7 días dice que es
 pronto. Se cuenta hasta 60 días después. Si a los 7 días o más siguen quedando 3 chats o más y es al menos la mitad de antes, vuelve a salir como renglón y lleva a
 corregir lo que se le enseñó.

@@ -7,8 +7,7 @@ import { Card, CARD_ROW, CARD_ROW_LINK, CARD_ROWS, CardHeading } from '@/compone
 import { IconTile } from '@/components/ui/icon-tile';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { type Friction, type FrictionKind, type FrictionResult, frictionTitle, type FrictionsResponse, frictionWhy, resultText, useFrictionLink } from './frictions';
-import { sentenceCase } from './logic';
+import { type Friction, type FrictionKind, type FrictionResult, frictionTitle, type FrictionsResponse, frictionWhy, resultText, taughtText, useFrictionLink } from './frictions';
 
 /** Renglones de la tarjeta: con frenos que atender, de lo que ya se contestó basta lo último. */
 const ROWS = 3;
@@ -99,7 +98,7 @@ function ResultRow({ result }: { result: FrictionResult }) {
                     <Icon className={cn('igr:mt-0.5 igr:size-4', tone)} />
                 </span>
                 <span className="igr:min-w-0 igr:flex-1">
-                    <span className="igr:block igr:font-medium igr:break-words igr:text-foreground">{sentenceCase(result.theme ?? result.label)}</span>
+                    <span className="igr:block igr:font-medium igr:break-words igr:text-foreground">{t('agentFrictions.result.title', { about: taughtText(result, t) })}</span>
                     <span className="igr:mt-0.5 igr:block igr:text-pretty igr:text-muted-foreground">{resultText(result, t, workspace.locale)}</span>
                 </span>
                 <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />

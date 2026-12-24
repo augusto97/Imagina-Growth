@@ -5,7 +5,7 @@ import { wsPath } from '@/api/queries';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
-import { agentKeys } from './api';
+import { agentKeys, questionChanged } from './api';
 import type { AgentQuestion } from './types';
 
 /*
@@ -90,6 +90,8 @@ export interface FrictionCheck {
 
 export interface FrictionDetail {
     question: AgentQuestion;
+    /** Se le enseñó y la borraron de lo que sabe: se contesta otra vez. */
+    gone: boolean;
     /** Dónde quedó lo que se le enseñó, para corregirlo. */
     to: string;
     /** Con cuántos chats se prueba la respuesta. */
@@ -143,7 +145,25 @@ export function useStartCheck(ws: string, id: string) {
 /** Lo que se acaba de guardar se ve de una vez, sin esperar a que vuelva del hub. */
 export function useShowQuestion(ws: string, id: string) {
     const qc = useQueryClient();
-    return (question: AgentQuestion) => qc.setQueryData<FrictionDetail>(keys.detail(ws, id), (old) => (old ? { ...old, question } : old));
+    return (question: AgentQuestion) => qc.setQueryData<FrictionDetail>(keys.detail(ws, id), (old) => (old ? { ...old, question, gone: false, check: null } : old));
+}
+
+/** Corrige la respuesta donde quedó, esa pregunta frecuente o esa regla. Lo que salió al probar la de antes ya no dice nada. */
+export function useCorrectAnswer(ws: string, id: string) {
+    const qc = useQueryClient();
+    const show = useShowQuestion(ws, id);
+    return useMutation({
+        mutationFn: ({ question, answer, replaces }: { question: AgentQuestion; answer: string; replaces: string[] }) => {
+            const more = replaces.length > 0 ? { replaces } : {};
+            return question.saved_as === 'lesson'
+                ? api.patch(`${wsPath(ws)}/agent/lessons/${question.result_id}`, { lesson: answer, ...more })
+                : api.post(`${wsPath(ws)}/agent/knowledge/sources/${question.result_id}`, { body: answer, ...more });
+        },
+        onSuccess: (_saved, { question, answer }) => {
+            show({ ...question, answer });
+            questionChanged(qc, ws);
+        },
+    });
 }
 
 /* ---- Abrir la hoja ---- */

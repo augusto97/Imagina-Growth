@@ -17,11 +17,14 @@ use App\Domain\Intelligence\Ai\Agent\Console\AgentScoreCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\OrderChecksCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\TeamQuestionsCommand;
 use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
+use App\Domain\Intelligence\Ai\Agent\Support\TaughtAnswers;
 use App\Domain\Knowledge\Console\EmbedKnowledgeCommand;
 use App\Domain\Knowledge\Console\RefreshWebPagesCommand;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
+use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Knowledge\Support\HybridRetriever;
 use App\Domain\Knowledge\Support\MlTextEmbedder;
 use Illuminate\Console\Scheduling\Schedule;
@@ -51,6 +54,9 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         // El «Sí, confirmar» / «No» de una acción que cambia algo (0.22.0), en la cola `default`, fuera del webhook.
         Event::listen(InboundMessageReceived::class, ActionConfirmationReply::class);
+        // Lo que el dueño le contestó y después corrigió en «Lo que sabe» (0.89.0): «Lo que más te frena» usa la de hoy.
+        KnowledgeSource::updated(fn (KnowledgeSource $source) => TaughtAnswers::corrected($source));
+        AgentLesson::updated(fn (AgentLesson $lesson) => TaughtAnswers::corrected($lesson));
         if ($this->app->runningInConsole()) {
             $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, AgentOrganizeCommand::class, AgentScoreCommand::class, EmbedKnowledgeCommand::class,
                 AgentReviewsCommand::class, AgentActionsExpireCommand::class, RefreshWebPagesCommand::class]);

@@ -106,7 +106,7 @@ function hub(patch: Partial<Hub> = {}, post: (path: string, body: unknown) => un
     const state: Hub = {
         data: [],
         results: [],
-        detail: { question: question(), to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null },
+        detail: { question: question(), gone: false, to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null },
         chats: { kind: 'unknown', theme: 'tus tiempos de entrega', label: '¿Cuánto se demora el envío?', name: null, total: 0, visible: 0, page: 1, more: false, data: [] },
         performance: {},
         ...patch,
@@ -233,11 +233,11 @@ describe('la tarjeta en «Cómo va»', () => {
         const box = await card();
         expect(box).toHaveTextContent('Por ahora no hay nada que la frene en varios chats');
         const rows = within(box).getAllByRole('listitem');
-        expect(rows[0]).toHaveTextContent('Tus tiempos de entrega');
-        expect(rows[0]).toHaveTextContent('Se lo enseñaste anteayer: todavía es pronto para saber si sirvió.');
-        expect(rows[1]).toHaveTextContent('En los 30 días después de contestarlo, 1 chat se quedó sin respuesta por esto; en los 30 de antes, 32.');
-        expect(rows[2]).toHaveTextContent('¿Dan garantía?');
-        expect(rows[2]).toHaveTextContent('En los 12 días después de contestarlo, 2 chats se quedaron sin respuesta por esto; en los 12 de antes, 3. Sigue parecido.');
+        expect(rows[0]).toHaveTextContent('Le enseñaste tus tiempos de entrega');
+        expect(rows[0]).toHaveTextContent('Fue anteayer: todavía es pronto para saber si sirvió.');
+        expect(rows[1]).toHaveTextContent('En los 30 días siguientes, 1 chat se quedó sin respuesta por esto; en los 30 de antes, 32.');
+        expect(rows[2]).toHaveTextContent('Le enseñaste a responder «¿Dan garantía?»');
+        expect(rows[2]).toHaveTextContent('En los 12 días siguientes, 2 chats se quedaron sin respuesta por esto; en los 12 de antes, 3. Sigue parecido.');
         expect(inside(rows, 1).getByRole('link')).toHaveAttribute('href', '/w/ws_1/bandeja/agente?freno=aqs_1');
     });
 });
@@ -289,7 +289,7 @@ describe('contestar aquí', () => {
         hub({
             detail: {
                 question: question({ proposed_answer: null, differ: true, replies: [{ text: 'De 3 a 5 días.', times: 4 }, { text: 'Unos 8 días.', times: 1 }] }),
-                to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null,
+                gone: false, to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null,
             },
         });
         const { user } = open('?freno=aqs_1');
@@ -326,9 +326,13 @@ describe('contestar aquí', () => {
 });
 
 describe('probarla con esos chats', () => {
-    it('muestra lo que contestaría ahora a cada uno, qué falló y cómo corregirlo', async () => {
-        hub({ detail: { question: taught, to: 'bandeja/agente?seccion=conocimiento&fuente=kns_1', chats: 3, check } });
-        open('?freno=aqs_1');
+    it('muestra lo que contestaría ahora a cada uno, qué falló y se corrige ahí mismo', async () => {
+        const { state, send } = hub({ detail: { question: taught, gone: false, to: 'bandeja/agente?seccion=conocimiento&fuente=kns_1', chats: 3, check } }, (_path, body) => {
+            state.detail = { ...state.detail, question: { ...taught, answer: (body as { body: string }).body }, check: null };
+            return { source: {} };
+        });
+        const { user, client } = open('?freno=aqs_1');
+        const refreshed = vi.spyOn(client, 'invalidateQueries');
         const box = await sheet();
         expect(await within(box).findByText('Respondió bien en 2 de 3 chats')).toBeInTheDocument();
         const items = within(within(box).getByRole('list', { name: 'Lo que contestaría ahora' })).getAllByRole('listitem');
@@ -337,18 +341,73 @@ describe('probarla con esos chats', () => {
         expect(items[0]).toHaveTextContent('Se demora de 3 a 5 días hábiles.');
         expect(items[0]).toHaveTextContent('La responde bien');
         expect(items[2]).toHaveTextContent('Respondió otra cosa: Dijo otra cosa.');
-        expect(within(box).getByRole('link', { name: 'Corregir la respuesta' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=conocimiento&fuente=kns_1');
         expect(within(box).getByRole('button', { name: 'Probar otra vez' })).toBeInTheDocument();
+
+        // Con lo que contestó mal a la vista. Cancelar no cambia nada.
+        await user.click(within(box).getByRole('button', { name: 'Corregir la respuesta' }));
+        const field = within(box).getByRole('textbox', { name: 'Tu respuesta' });
+        expect(field).toHaveValue('De 3 a 5 días hábiles.');
+        expect(field).toHaveFocus();
+        expect(within(box).getByText('Respondió otra cosa: Dijo otra cosa.')).toBeInTheDocument();
+        await user.click(within(box).getByRole('button', { name: 'Cancelar' }));
+        expect(within(box).queryByRole('textbox')).not.toBeInTheDocument();
+        expect(send).not.toHaveBeenCalled();
+
+        await user.click(within(box).getByRole('button', { name: 'Corregir la respuesta' }));
+        const again = within(box).getByRole('textbox', { name: 'Tu respuesta' });
+        await user.clear(again);
+        await user.click(within(box).getByRole('button', { name: 'Guardar' }));
+        expect(await within(box).findByText('Escribe la respuesta para enseñársela.')).toBeInTheDocument();
+        await user.type(again, 'De 3 a 5 días hábiles; a Pasto, 8.');
+        await user.click(within(box).getByRole('button', { name: 'Guardar' }));
+        await waitFor(() => expect(send).toHaveBeenLastCalledWith('/api/w/ws_1/agent/knowledge/sources/kns_1', { body: 'De 3 a 5 días hábiles; a Pasto, 8.' }));
+        expect(await within(box).findByText('Listo: quedó corregida y la usa desde ya.')).toBeInTheDocument();
+        expect(refreshed.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey))).toEqual(expect.arrayContaining(['["ws","ws_1","agent"]', '["ws","ws_1","home"]', '["ws","ws_1","brief"]']));
+        // Lo que salió con la de antes ya no dice nada: se prueba la de ahora.
+        expect(within(box).getByText('De 3 a 5 días hábiles; a Pasto, 8.')).toBeInTheDocument();
+        expect(within(box).queryByText('Respondió bien en 2 de 3 chats')).not.toBeInTheDocument();
+        expect(within(box).getByRole('button', { name: 'Probarla' })).toBeInTheDocument();
+    });
+
+    it('una regla se corrige en su lugar y lo que quedó en la ficha, en la ficha', async () => {
+        hub({ detail: { question: { ...taught, saved_as: 'lesson', result_id: 'agl_1' }, gone: false, to: 'bandeja/agente?seccion=conocimiento&parte=reglas', chats: 3, check: null } });
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({ data: {} });
+        const { user } = open('?freno=aqs_1');
+        await user.click(await within(await sheet()).findByRole('button', { name: 'Corregir la respuesta' }));
+        await user.type(within(await sheet()).getByRole('textbox', { name: 'Tu respuesta' }), ' A Pasto, 8.');
+        await user.click(within(await sheet()).getByRole('button', { name: 'Guardar' }));
+        await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/agent/lessons/agl_1', { lesson: 'De 3 a 5 días hábiles. A Pasto, 8.' }));
+        cleanup();
+
+        hub({ detail: { question: { ...taught, saved_as: 'profile', result_id: 'profile:shipping' }, gone: false, to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null } });
+        open('?freno=aqs_1');
+        expect(await within(await sheet()).findByRole('link', { name: 'Corregir la respuesta' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=conocimiento');
+    });
+
+    it('si ya no está en lo que sabe, lo dice y la trae para enseñársela otra vez', async () => {
+        const { state, send } = hub({ detail: { question: { ...taught, proposed_answer: 'Unos 4 días.' }, gone: true, to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null } }, () => {
+            state.detail = { ...state.detail, question: taught, gone: false };
+            return { data: taught };
+        });
+        const { user } = open('?freno=aqs_1');
+        const box = await sheet();
+        expect(await within(box).findByText('Se lo habías enseñado, pero ya no está en lo que sabe.')).toBeInTheDocument();
+        expect(within(box).getByRole('textbox', { name: 'Tu respuesta' })).toHaveValue('De 3 a 5 días hábiles.');
+        expect(within(box).queryByText(/Te propone esta respuesta/)).not.toBeInTheDocument();
+        await user.click(within(box).getByRole('button', { name: 'Enseñárselo' }));
+        await waitFor(() => expect(send).toHaveBeenCalledWith('/api/w/ws_1/agent/questions/aqs_1/answer', { answer: 'De 3 a 5 días hábiles.', save_as: 'faq', situation: null, profile_key: null }));
+        expect(await within(box).findByText('Listo: ya lo sabe. Quedó en tus preguntas frecuentes.')).toBeInTheDocument();
+        expect(within(box).queryByText(/ya no está en lo que sabe/)).not.toBeInTheDocument();
     });
 
     it('si no se puede empezar, dice por qué ahí mismo; sin IA no lo ofrece', async () => {
-        hub({ detail: { question: taught, to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null } }, () => new ApiError(422, 'validation', 'Revisa los datos.', { target: 'La IA no está disponible. Revisa tu plan.' }));
+        hub({ detail: { question: taught, gone: false, to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null } }, () => new ApiError(422, 'validation', 'Revisa los datos.', { target: 'La IA no está disponible. Revisa tu plan.' }));
         const { user } = open('?freno=aqs_1');
         await user.click(await within(await sheet()).findByRole('button', { name: 'Probarla' }));
         expect(await within(await sheet()).findByRole('alert')).toHaveTextContent('La IA no está disponible');
         cleanup();
 
-        hub({ detail: { question: taught, to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null } });
+        hub({ detail: { question: taught, gone: false, to: 'bandeja/agente?seccion=conocimiento', chats: 3, check: null } });
         open('?freno=aqs_1', { aiReady: false });
         expect(await within(await sheet()).findByText('De 3 a 5 días hábiles.')).toBeInTheDocument();
         expect(within(await sheet()).queryByRole('button', { name: 'Probarla' })).not.toBeInTheDocument();

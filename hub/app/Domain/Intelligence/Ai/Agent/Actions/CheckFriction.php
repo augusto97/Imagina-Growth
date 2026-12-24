@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Agent\Queries\AgentFrictions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentTests;
 use App\Domain\Intelligence\Ai\Agent\Support\FrictionWords;
+use App\Domain\Intelligence\Ai\Agent\Support\TaughtAnswers;
 use App\Domain\Knowledge\Actions\IndexKnowledgeSource;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Knowledge\Support\KnowledgeText;
@@ -59,7 +60,7 @@ final class CheckFriction
         try {
             return Cache::lock('igr-agent:friction-check:'.$question->id, 60)->block(15, function () use ($workspace, $question, $userId): array {
                 $question->refresh();
-                if (! self::taught($question)) {
+                if (! self::taught($question) || ! TaughtAnswers::locate($question)) {
                     throw ValidationException::withMessages(['check' => __('Contesta primero la pregunta y después la probamos.')]);
                 }
                 $going = $this->run($question);

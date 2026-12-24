@@ -283,6 +283,9 @@ El detalle de cómo se junta, se cuenta y se comprueba está en `inteligencia.md
 - **La respuesta sugerida es lo que escribió tu equipo, tal cual.** La IA no la redacta ni la resume: así ninguna cifra es de ella. Solo cuenta lo que tu equipo dijo en los últimos 30 días.
 - **«¿La probamos?» usa el agente que atiende hoy** y las pruebas de siempre (`inteligencia.md` §6.15), con lo que esas personas escribieron, sin sus nombres. Antes de empezar dice que tarda cerca de un minuto y que usa la IA del plan. No queda entre las pruebas del negocio.
 - **Si sirvió, con periodos iguales:** doce días después de contestar se comparan con los doce de antes, nunca con treinta. Antes de una semana dice que es pronto. Si a pesar de contestarlo siguen quedando chats sin respuesta, vuelve a salir arriba y lleva a corregir lo que se le enseñó.
+- **Corregirla es ahí mismo,** con lo que contestó mal a la vista, y cambia donde quedó: esa pregunta frecuente o esa regla. La hoja, la prueba y «si sirvió» miran lo que la
+  IA sabe hoy, también si la corrigieron en «Lo que sabe». Si después de contestarla siguieron quedando chats sin respuesta, se mide otra vez desde la corrección y el renglón
+  deja de pedir que la revises. Si la borraron, la hoja lo dice y la trae para enseñársela otra vez.
 - **Sin espacio en la agenda cuenta personas, no chats,** y deja de contar a quien después encontró una hora o agendó. El dinero que se dice es un hecho («Cada cita vale $50.000»), no una estimación.
 - **La acción que falla va de primera en «Cómo va»** y ya no sale además en «Para que responda mejor». En «Para hoy» conserva su punto de siempre, en rojo: no sale dos veces.
 - **Lo que descartaste o dejaste para tu equipo no vuelve,** aunque lo sigan preguntando.
