@@ -21,10 +21,10 @@ use Illuminate\Support\Carbon;
  * @property string $site_id
  * @property string $conversation_id
  * @property string|null $contact_id de quién es; vacío si ese dato no es de nadie
- * @property string $asked_by agent | team | visitor | store
+ * @property string $asked_by agent | team | visitor
  * @property string|null $asked_user_id
  * @property string|null $message_id
- * @property string|null $channel email | whatsapp | session
+ * @property string|null $channel email | whatsapp
  * @property string|null $to_bidx
  * @property string|null $to_mask
  * @property string|null $code_hash
@@ -48,9 +48,6 @@ class WebChatCheck extends Model
     public const EMAIL = 'email';
 
     public const WHATSAPP = 'whatsapp';
-
-    /** Entró con su cuenta de la tienda: la firma del sitio hace las veces del código. */
-    public const SESSION = 'session';
 
     protected $table = 'web_chat_checks';
 

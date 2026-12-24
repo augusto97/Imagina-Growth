@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Bookings\Http\Public\PublicBooking;
+use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
+use App\Domain\Intelligence\Ai\Agent\Tools\IdentityGate;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
+use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use Carbon\CarbonImmutable;
 
@@ -31,6 +34,9 @@ use Carbon\CarbonImmutable;
  * últimas 24 h (`RecentActions`) y, desde la 0.87.0, las que están pausadas porque su sistema falla (`ActionHealth`). Desde la 0.27.0, el mensaje que la persona citó al responder (`AgentRun::$quoted`).
  * Desde la 0.46.0, lo que hace en la etapa del embudo donde está la persona (`LeadStagePlace` y `StageRules::guide`: qué
  * busca en esa etapa y sus preguntas en orden), si el dueño lo escribió, y a qué etapas puede pasarla.
+ *
+ * Desde la 0.90.0, en el chat de la web con «Comprobar quién es» prendido, si ya lo comprobó; antes de eso, nada de la ficha de alguien
+ * (`IdentityGate::hidden`).
  *
  * Todo lo que aquí no escribió el negocio (lo que citó, el anuncio, la página que mira, el pedido del catálogo, la foto, lo que
  * recuerda, los formularios, lo que devolvió un sistema) entra por `UntrustedText` (0.87.0): es un dato, nunca una orden.
@@ -67,13 +73,23 @@ final class AgentContext
                 ? 'Es una prueba desde el panel del negocio: trata a la persona como un cliente que ya compró antes, del que no sabes el nombre.'
                 : 'Es una prueba desde el panel del negocio: trata a la persona como un cliente nuevo del que no sabes el nombre.';
         } else {
-            $first = self::firstName($run->contact?->first_name);
+            // En el chat de la web, sin comprobar quién es (0.90.0): de la ficha de alguien, solo el nombre que escribió ahí mismo.
+            $hidden = IdentityGate::hidden($run);
+            $first = $hidden && ! self::toldName($run) ? null : self::firstName($run->contact?->first_name);
             $lines[] = $first !== null ? "La persona se llama {$first}." : 'No sabes el nombre de la persona.';
-            $orders = (int) ($run->contact?->getAttribute('orders_count') ?? 0);
+            $orders = $hidden ? 0 : (int) ($run->contact?->getAttribute('orders_count') ?? 0);
             $last = $run->contact?->getAttribute('last_order_at');
             if ($orders > 0) {
                 $ago = $last !== null ? ', la última hace '.self::ago(CarbonImmutable::instance($last), $now ?? CarbonImmutable::now()) : '';
                 $lines[] = 'Ya es cliente: '.($orders === 1 ? '1 compra' : "{$orders} compras").$ago.'.';
+            }
+            $who = match ($run->identity()) {
+                ChatIdentity::ASKS => 'Quién es: todavía no lo ha comprobado. Lo suyo, solo con tus herramientas, que se lo piden; no des por hecho que es cliente ni que no lo es.',
+                ChatIdentity::PROVEN => 'Quién es: lo comprobó con un código que le llegó. Puedes darle y cambiarle lo suyo con tus herramientas; no le pidas comprobarlo otra vez.',
+                default => null,
+            };
+            if ($who !== null) {
+                $lines[] = $who;
             }
         }
         $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';
@@ -220,6 +236,13 @@ final class AgentContext
         }
 
         return $lines;
+    }
+
+    /** ¿Ese nombre lo escribió la persona en este chat, en una ficha que no lo tenía? (`WebChat::contactDetails`) */
+    private static function toldName(AgentRun $run): bool
+    {
+        return $run->conversation !== null && ConversationEvent::query()->where('conversation_id', $run->conversation->id)->where('kind', 'contact_details')->limit(20)->get()
+            ->contains(fn (ConversationEvent $e): bool => (((array) $e->data)['named'] ?? false) === true);
     }
 
     /** El nombre de pila, sin números ni símbolos y recortado (un apodo raro no entra al prompt). */

@@ -12,11 +12,12 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WebChatCheck;
-use App\Domain\Messaging\Support\OpenChat;
 use App\Domain\Messaging\Support\SecretText;
 use App\Domain\Messaging\WebChat\WebChatPulse;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\RedisKey;
 use Closure;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -154,26 +155,14 @@ final class ChatChecks
     }
 
     /**
-     * Entró con su cuenta de la tienda (`user_token`): el sitio ya sabe quién es y no hay nada que comprobar. Vale media hora y se
-     * renueva con cada mensaje: si sale de su cuenta, en ese computador no queda abierto su chat.
+     * Escribe con la sesión abierta en la tienda. No comprueba nada (cualquiera puede abrir una cuenta con el correo de otra persona, y
+     * los perfiles se unen por el correo): su chat sigue como el de cualquier visitante y el equipo ve, una vez, con qué cuenta entró.
      */
-    public function session(Workspace $workspace, ChannelAccount $account, Contact $person, ?ChatPass $pass): ChatPass
+    public static function account(Conversation $chat, Contact $holder): void
     {
-        $until = now()->addMinutes(CheckRules::get('session_minutes', 30));
-        $check = $pass?->check;
-        if ($pass !== null && $check !== null && $pass->chat->contact_id === $person->id && ($check->channel === WebChatCheck::SESSION || $check->isValid())) {
-            if ($check->channel === WebChatCheck::SESSION && ($check->valid_until === null || $check->valid_until->lessThan($until->copy()->subMinute()))) {
-                $check->forceFill(['valid_until' => $until])->save();
-            }
-
-            return ChatPass::of($pass->chat, $check);
+        if ($holder->id !== $chat->contact_id && Cache::add(RedisKey::for((string) $chat->workspace_id, 'chat-check:account:'.$chat->id.':'.$holder->id), 1, now()->addDays(30))) {
+            ConversationEvent::record((string) $chat->workspace_id, $chat->id, 'identity_check', 'system', ['state' => 'account', 'contact' => $holder->publicId()]);
         }
-        $chat = OpenChat::for($account, $person->id);
-
-        return ChatPass::of($chat, WebChatCheck::query()->create([
-            'workspace_id' => $workspace->id, 'site_id' => self::siteOf($chat), 'conversation_id' => $chat->id, 'contact_id' => $person->id,
-            'asked_by' => 'store', 'channel' => WebChatCheck::SESSION, 'verified_at' => now(), 'valid_until' => $until,
-        ]));
     }
 
     /** Qué se le dice cuando ya pidió o probó demasiados. */

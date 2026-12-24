@@ -41,6 +41,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Services\Leads\Listeners\ChatLeadListener;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -119,7 +120,7 @@ final class ChatBookingReply implements ShouldQueue
             }
             $conversation = $event->conversationId !== null ? Conversation::query()->find($event->conversationId) : null;
             $task = ChatTasks::booking($conversation?->id);
-            $identity = self::identity($message, $task);
+            $identity = self::identity($message, $task, $conversation);
             $start = $choice['start'] ?? CarbonImmutable::now();
             try {
                 $reply = match ($choice['action']) {
@@ -166,13 +167,14 @@ final class ChatBookingReply implements ShouldQueue
 
     /**
      * De dónde sabemos quién es (0.79.0, `BookingRules`): escribe desde su propio número o cuenta; en el chat de la web pudo
-     * escribir el correo de otra persona (`typed`); y en una acción que inició un asesor, responde el equipo.
+     * escribir el correo de otra persona (`typed`), salvo que lo haya comprobado con un código (0.90.0); y en una acción que inició
+     * un asesor, responde el equipo.
      *
      * @return 'chat'|'team'|'typed'
      */
-    private static function identity(Message $message, ?ChatTask $task): string
+    private static function identity(Message $message, ?ChatTask $task, ?Conversation $conversation): string
     {
-        return $task !== null ? 'team' : ($message->channel === Channel::Web ? 'typed' : 'chat');
+        return $task !== null ? 'team' : ($message->channel === Channel::Web && ChatIdentity::of($conversation) !== ChatIdentity::PROVEN ? 'typed' : 'chat');
     }
 
     /** @return Reply */
@@ -189,7 +191,7 @@ final class ChatBookingReply implements ShouldQueue
             return $this->already($workspace, $service, $same, __('Ya tienes esa cita agendada.'));
         }
         // Ya pagó por este servicio y se quedó sin hora (0.79.0): esa hora usa su pago, aunque toque un botón de antes.
-        $identity = self::identity($message, $task);
+        $identity = self::identity($message, $task, $conversation);
         $paid = ChatSlots::paidHold($contactId, $service->id, $identity, $conversation?->id);
         if ($paid !== null) {
             return $this->usePayment($workspace, $contactId, $paid->id, $start, $identity, $conversation);

@@ -69,7 +69,6 @@ return [
         'tries_per_network_per_hour' => (int) env('IGR_CHAT_CHECK_TRIES_PER_NETWORK_HOUR', 60),
         'card_minutes' => 60,     // la tarjeta abierta sin usar
         'valid_hours' => 24,      // lo que vale en ese navegador
-        'session_minutes' => 30,  // lo mismo, para quien entró con su cuenta de la tienda (se renueva con cada mensaje)
         'visit_gap_minutes' => 30, // una pausa más larga es otra visita: puede ser otra persona en el mismo computador
     ],
 

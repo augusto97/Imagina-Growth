@@ -1,11 +1,8 @@
 <?php
 
-use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Identity\SiteToken;
-use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
-use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -13,120 +10,21 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Models\WebChatCheck;
 use App\Domain\Messaging\Support\SecretText;
-use App\Domain\Messaging\WebChat\ChatToken;
 use App\Domain\Messaging\WebChat\Verify\ChatChecks;
 use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Services\Leads\Models\Lead;
-use App\Support\Pii\BlindIndex;
-use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
-use Illuminate\Testing\TestResponse;
+
+require_once __DIR__.'/Support/WebChatCheckFixtures.php';
 
 /*
  * Comprobar quién es en el chat de la web (0.90.0, docs/diseno/conexiones-abiertas.md §6, docs/diseno/chat-web.md §12): la tarjeta pide
  * su correo o su WhatsApp, le llega un código y el chat pasa a ser suyo en ese navegador. Al navegador siempre se le contesta lo mismo.
  */
 
-beforeEach(function () {
-    $this->useIngestInfrastructure();
-    config(['mail.default' => 'array', 'mail.from.address' => 'avisos@growth.test']);
-    app('mail.manager')->forgetMailers();
-    $this->owner = $this->userWith2fa(['name' => 'Laura Pérez']);
-    $this->ws = $this->workspaceFor($this->owner);
-    $this->ws->forceFill(['country' => 'CO', 'timezone' => 'America/Bogota', 'name' => 'Casa Lila'])->save();
-    [$this->site, $this->secret] = $this->connectedSite($this->ws);
-    $this->key = $this->site->public_key;
-    $this->api = "/api/w/{$this->ws->publicId()}";
-    $this->in = fn (callable $fn) => app(CurrentWorkspace::class)->run($this->ws->fresh(), $fn);
-    app()->instance(InboundClassifier::class, new HeuristicInboundClassifier);
-    $this->travelTo(CarbonImmutable::parse('2027-11-23 10:00:00', 'America/Bogota'));
-    $this->widget = checkWidget($this, true);
-    $this->ana = checkPerson($this, 'Ana', 'ana@correo.co');
-});
-
-/** El chat de la web prendido, con «Comprobar quién es» como se pida. */
-function checkWidget($test, bool $verify): string
-{
-    $id = $test->actingAs($test->owner)->postJson("{$test->api}/onsite/widgets", ['name' => 'Chat', 'kind' => 'web_chat'])->assertCreated()->json('id');
-    checkSwitch($test, $id, $verify);
-    $test->actingAs($test->owner)->postJson("{$test->api}/onsite/widgets/{$id}/activate")->assertOk();
-
-    return $id;
-}
-
-function checkSwitch($test, string $widget, bool $verify): void
-{
-    $variants = $test->actingAs($test->owner)->getJson("{$test->api}/onsite/widgets/{$widget}")->assertOk()->json('variants');
-    $variants[0]['content']['verify'] = $verify;
-    $test->actingAs($test->owner)->patchJson("{$test->api}/onsite/widgets/{$widget}", ['variants' => $variants])->assertOk()->assertJsonPath('variants.0.content.verify', $verify);
-}
-
-function checkPerson($test, string $name, ?string $email = null, ?string $phone = null): Contact
-{
-    return ($test->in)(function () use ($test, $name, $email, $phone) {
-        [$mail, $cel] = [$email !== null ? BlindIndex::email($test->ws->id, $email) : null, $phone !== null ? BlindIndex::phone($test->ws->id, $phone) : null];
-        $contact = Contact::query()->create(['workspace_id' => $test->ws->id, 'first_name' => $name, 'email' => $email, 'email_bidx' => $mail, 'phone' => $phone, 'phone_bidx' => $cel]);
-        foreach (array_filter(['email_hash' => $mail, 'phone_hash' => $cel]) as $type => $value) {
-            ContactIdentity::query()->insertOrIgnore(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $test->ws->id, 'contact_id' => $contact->id, 'type' => $type, 'value' => $value, 'first_seen_at' => now(), 'last_seen_at' => now()]);
-        }
-
-        return $contact;
-    });
-}
-
-function checkPost($test, string $path, array $body, string $ip = '181.50.2.1'): TestResponse
-{
-    return $test->call('POST', '/p/'.$test->key.'/'.$path, [], [], [], [
-        'CONTENT_TYPE' => 'text/plain;charset=UTF-8', 'HTTP_ORIGIN' => 'https://tienda.co', 'REMOTE_ADDR' => $ip, 'HTTP_USER_AGENT' => 'Mozilla/5.0',
-    ], json_encode($body));
-}
-
-/** Un mensaje del visitante; `v: 5` es el chat que muestra la tarjeta. */
-function checkSay($test, string $text, ?string $token = null, array $extra = []): TestResponse
-{
-    return checkPost($test, 'chat/messages', $extra + ['aid' => 'aid-visita-0001', 'widget_id' => $test->widget, 'chat_token' => $token, 'user_token' => null,
-        'client_id' => 'c-'.Str::lower((string) Str::ulid()), 'text' => $text, 'v' => 5]);
-}
-
-function checkPoll($test, ?string $token, int $version = 5): TestResponse
-{
-    return $test->call('GET', '/p/'.$test->key.'/chat/messages?'.http_build_query(['t' => $token, 'v' => $version, 'seen' => 1]), [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co', 'REMOTE_ADDR' => '181.50.2.1']);
-}
-
-function checkChat($test, string $token): Conversation
-{
-    return ($test->in)(fn () => Conversation::query()->whereKey(substr(ChatToken::verify($test->site, $token)['cnv'], 4))->firstOrFail());
-}
-
-/** Alguien pregunta por su pedido y se le pide que compruebe quién es. Devuelve su `chat_token`. */
-function checkAsked($test, string $aid = 'aid-visita-0001', string $text = '¿Dónde va mi pedido 1045?'): string
-{
-    $token = checkSay($test, $text, null, ['aid' => $aid])->assertCreated()->json('chat_token');
-    ($test->in)(fn () => app(ChatChecks::class)->ask($test->ws->fresh(), checkChat($test, $token)));
-
-    return $token;
-}
-
-/** Los códigos que salieron por correo, del primero al último, con su destino. */
-function checkMails(): array
-{
-    return collect(Mail::mailer()->getSymfonyTransport()->messages())->map(function ($sent) {
-        $mail = $sent->getOriginalMessage();
-        preg_match('/es (\d{6})\./', (string) $mail->getTextBody(), $m);
-
-        return ['to' => $mail->getTo()[0]->getAddress(), 'code' => $m[1] ?? null, 'html' => (string) $mail->getHtmlBody(), 'text' => (string) $mail->getTextBody(), 'subject' => (string) $mail->getSubject()];
-    })->values()->all();
-}
-
-function checkLastCode(): string
-{
-    $all = checkMails();
-
-    return (string) $all[count($all) - 1]['code'];
-}
+beforeEach(fn () => checkSetUp($this));
 
 it('escribe su correo, le llega un código y el chat pasa a ser suyo en ese navegador', function () {
     $token = checkAsked($this);
@@ -439,21 +337,30 @@ it('sin correo pero con WhatsApp: con la plantilla aprobada le llega ahí; sin e
     expect(checkChat($this, $mine)->contact_id)->toBe($luis->id);
 });
 
-it('con la sesión de la tienda no hace falta un código, y vale solo mientras sigue en su cuenta', function () {
+it('haber entrado con una cuenta de la tienda no basta: cualquiera abre una con el correo de otra persona', function () {
+    // Ana ya conversó aquí; después alguien abre una cuenta con su correo y la tienda la manda: queda en el perfil de Ana.
+    $hers = checkAsked($this, 'aid-ana-0001');
+    checkPost($this, 'chat/check', ['chat_token' => $hers, 'to' => 'ana@correo.co'])->assertOk();
+    $hers = checkPost($this, 'chat/check/code', ['chat_token' => $hers, 'code' => checkLastCode()])->assertOk()->json('chat_token');
+    checkSay($this, 'Vivo en la calle 8', $hers)->assertCreated();
     ($this->in)(fn () => ContactIdentity::query()->insertOrIgnore(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $this->ana->id, 'type' => 'customer_ref',
         'value' => $this->site->id.':wc:77', 'first_seen_at' => now(), 'last_seen_at' => now()]));
-    $session = fn () => SiteToken::sign($this->secret, ['ref' => 'wc:77', 'site' => $this->site->publicId(), 'exp' => now()->addHours(2)->getTimestamp()]);
-    $sent = checkSay($this, '¿Dónde va mi pedido?', null, ['user_token' => $session()])->assertCreated();
-    expect($sent->json('check.step'))->toBe('done')->and($sent->json('check.channel'))->toBe('session');
-    $mine = $sent->json('chat_token');
-    ($this->in)(fn () => expect(ChatIdentity::proof(checkChat($this, $mine))?->contact_id)->toBe($this->ana->id));
+    $session = SiteToken::sign($this->secret, ['ref' => 'wc:77', 'site' => $this->site->publicId(), 'exp' => now()->addHours(2)->getTimestamp()]);
 
-    // Salió de su cuenta: a la media hora, en ese computador no se ve su chat. Si sigue en su cuenta, se renueva solo.
-    $this->travel(31)->minutes();
-    expect(checkPoll($this, $mine)->json('messages'))->toBe([]);
-    $back = checkPost($this, 'chat/check', ['chat_token' => $mine, 'user_token' => $session()])->assertOk();
-    expect($back->json('check.step'))->toBe('done')->and(checkPoll($this, $back->json('chat_token'))->json('messages'))->toHaveCount(1);
-    checkPost($this, 'chat/check', ['chat_token' => $mine, 'user_token' => 'x.y'])->assertStatus(422)->assertJsonPath('error', 'invalid_session');
+    $token = checkSay($this, '¿Dónde va mi pedido?', null, ['aid' => 'aid-otra-0001', 'user_token' => $session])->assertCreated()->json('chat_token');
+    checkSay($this, 'Hola', $token, ['aid' => 'aid-otra-0001', 'user_token' => $session])->assertCreated();
+    $chat = checkChat($this, $token);
+    expect($chat->contact_id)->not->toBe($this->ana->id)->and(array_column(checkPoll($this, $token)->json('messages'), 'text'))->toBe(['¿Dónde va mi pedido?', 'Hola']);
+    ($this->in)(function () use ($chat): void {
+        expect(ChatIdentity::of($chat))->toBe(ChatIdentity::ASKS);
+        // El equipo ve, una sola vez, con qué cuenta entró.
+        expect(ConversationEvent::query()->where('conversation_id', $chat->id)->where('kind', 'identity_check')->get()->map->data->all())->toBe([['state' => 'account', 'contact' => $this->ana->publicId()]]);
+    });
+
+    // Con el interruptor apagado, la cuenta de la tienda sigue abriendo su chat, como antes.
+    checkSwitch($this, $this->widget, false);
+    $token = checkSay($this, 'Hola', null, ['aid' => 'aid-ana-0002', 'user_token' => $session])->assertCreated()->json('chat_token');
+    expect(checkChat($this, $token)->contact_id)->toBe($this->ana->id)->and(array_column(checkPoll($this, $token)->assertOk()->json('messages'), 'text'))->toContain('Vivo en la calle 8', 'Hola');
 });
 
 it('«Ahora no» cierra la tarjeta y la conversación sigue; sin correo conectado no se ofrece', function () {

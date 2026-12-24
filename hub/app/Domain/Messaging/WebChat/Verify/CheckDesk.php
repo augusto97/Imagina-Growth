@@ -6,7 +6,6 @@ namespace App\Domain\Messaging\WebChat\Verify;
 
 use App\Domain\Messaging\WebChat\ChatToken;
 use App\Domain\Messaging\WebChat\WebChatAccounts;
-use App\Domain\Recommendations\Support\VisitorResolver;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 
@@ -18,10 +17,10 @@ use App\Domain\Workspaces\Models\Workspace;
  */
 final class CheckDesk
 {
-    public function __construct(private readonly ChatChecks $checks, private readonly VisitorResolver $visitors) {}
+    public function __construct(private readonly ChatChecks $checks) {}
 
     /**
-     * Su correo o su WhatsApp (`to`) u otro código al mismo (`again`). Con la sesión de la tienda (`user_token`) entra sin código.
+     * Su correo o su WhatsApp (`to`) u otro código al mismo (`again`).
      *
      * @param  array<string, mixed>  $body
      * @return Answer
@@ -33,12 +32,6 @@ final class CheckDesk
         $pass = ChatPass::open($site, $account, $token);
         if ($pass === null || $account === null || $token === null) {
             return self::expired();
-        }
-        if (is_string($body['user_token'] ?? null)) {
-            $person = ChatIdentity::required($workspace->id, $site->id) ? CheckPerson::live($this->visitors->fromToken($site, $body['user_token'])) : null;
-
-            return $person === null ? [422, ['ok' => false, 'error' => 'invalid_session', 'check' => ChatChecks::state($workspace, $pass)]]
-                : $this->entered($workspace, $site, $token, $this->checks->session($workspace, $account, $person, $pass));
         }
 
         return $this->checks->request($workspace, $pass, ($body['again'] ?? null) === true ? null : (string) (is_string($body['to'] ?? null) ? $body['to'] : ''), $network);

@@ -15,7 +15,6 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Data\AiTool;
-use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Payments\Models\PaymentLink;
 use Carbon\CarbonImmutable;
 use InvalidArgumentException;
@@ -154,10 +153,10 @@ final class BalanceAgentTool
             'when' => ChatSlots::when($run->workspace, CarbonImmutable::instance($a->starts_at))];
     }
 
-    /** ¿Sabemos que la cita es de quien escribe? En el chat de la web, solo si la reservó en ese mismo chat. */
+    /** ¿Sabemos que la cita es de quien escribe? En el chat de la web, solo si la reservó en ese mismo chat o comprobó quién es (0.90.0). */
     private static function known(AgentRun $run, Appointment $a): bool
     {
-        return $run->channel() !== Channel::Web
+        return $run->knowsWho()
             || ($run->conversation !== null && $a->payment_link_id !== null && PaymentLink::query()->whereKey($a->payment_link_id)->where('conversation_id', $run->conversation->id)->exists());
     }
 }

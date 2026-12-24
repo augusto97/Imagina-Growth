@@ -24,10 +24,10 @@ return new class extends Migration
             $table->char('site_id', 26);
             $table->char('conversation_id', 26);
             $table->char('contact_id', 26)->nullable();
-            $table->string('asked_by', 8);                       // agent | team | visitor | store (entró con su cuenta de la tienda)
+            $table->string('asked_by', 8);                       // agent | team | visitor (su comprobación venció y la hace otra vez)
             $table->char('asked_user_id', 26)->nullable();       // quién del equipo la pidió
             $table->char('message_id', 26)->nullable();          // lo que había preguntado
-            $table->string('channel', 12)->nullable();           // email | whatsapp | session; vacío: todavía no escribe su dato
+            $table->string('channel', 12)->nullable();           // email | whatsapp; vacío: todavía no escribe su dato
             $table->char('to_bidx', 64)->nullable();
             $table->string('to_mask', 120)->nullable();
             $table->char('code_hash', 64)->nullable();

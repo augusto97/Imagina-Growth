@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\WebChat\Verify;
 
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\PublicLimit;
 use App\Support\Tenancy\RedisKey;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Los topes de la comprobación (0.90.0, `igr-public.chat_check`). Se miran y se cuentan antes de buscar a nadie: son los mismos si
@@ -45,6 +48,24 @@ final class CheckRules
     public static function resendIn(Workspace $workspace, Conversation $conversation): int
     {
         return PublicLimit::blocked(RedisKey::for($workspace->id, 'chat-check:again:'.$conversation->id), 1) ?? 0;
+    }
+
+    /**
+     * Desde qué red escribió (su huella, `ClientIp::key`): si la persona ya puso su correo en la pregunta, el agente pide el código por ella
+     * y ese envío también cuenta para su red. Sin saberla no lo pide: la persona lo escribe en la tarjeta.
+     */
+    public static function rememberNetwork(ChannelAccount $account, Contact $contact, ?string $network): void
+    {
+        if ($network !== null) {
+            Cache::put(RedisKey::for((string) $account->workspace_id, 'chat-check:from:'.$account->id.':'.$contact->id), $network, 3600);
+        }
+    }
+
+    public static function network(Conversation $chat): ?string
+    {
+        $network = Cache::get(RedisKey::for((string) $chat->workspace_id, 'chat-check:from:'.$chat->channel_account_id.':'.$chat->contact_id));
+
+        return is_string($network) ? $network : null;
     }
 
     /** Códigos probados desde una misma red, en cualquier chat del negocio: los segundos que faltan, o null (y lo cuenta). */

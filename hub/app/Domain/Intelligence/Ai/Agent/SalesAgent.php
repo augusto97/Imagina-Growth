@@ -70,6 +70,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestionCards;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
 use App\Domain\Intelligence\Ai\Agent\Tools\ChargeTools;
+use App\Domain\Intelligence\Ai\Agent\Tools\IdentityGate;
 use App\Domain\Intelligence\Ai\Agent\Tools\SendFileTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\TeamQuestionTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\TransferTools;
@@ -488,6 +489,8 @@ final class SalesAgent implements ConversationAgent
             'mode' => $mode, 'is_test' => $run->isTest, 'status' => 'failed', 'ai_agent_id' => $run->agent?->id,
         ]);
         $run->turnId = $turn->id;
+        // En el chat de la web, si falta comprobar quién es (0.90.0), la IA no recibe lo que se sabe de esa persona.
+        IdentityGate::prepare($run, $mode, $followUp);
         // Las reglas (baja, traspaso, alcance) miran solo el mensaje que se está atendiendo: el historial
         // une los entrantes seguidos y una «BAJA» de antes no debe bloquear la pregunta de ahora.
         $current = $inbound !== null ? SharedContent::forAi((array) $inbound->payload) : null;
@@ -1034,8 +1037,9 @@ final class SalesAgent implements ConversationAgent
     /** ¿El modelo no terminó? Si ya avisó a una persona, un «déjame confirmarlo con el equipo» sí es una respuesta. */
     private static function unfinished(AgentRun $run, AiResult $result, string $reply): bool
     {
-        // Desde la 0.87.0 también si le preguntó al equipo o espera lo que ya le preguntó, o si lo que promete es avisarle de un pedido.
-        $someoneWillReply = $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->files !== [] || TeamQuestions::someoneAnswers($run);
+        // Desde la 0.87.0 también si le preguntó al equipo o espera lo que ya le preguntó, o si lo que promete es avisarle de un pedido. Y si le
+        // pidió comprobar quién es (0.90.0): apenas lo haga, le contesta.
+        $someoneWillReply = $run->askedIdentity || $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->files !== [] || TeamQuestions::someoneAnswers($run);
         $rest = OrderChecks::rest($run, $reply);
 
         // «Te envío la lista» sin mandarla (0.87.0) también deja a la persona esperando.
@@ -1051,9 +1055,9 @@ final class SalesAgent implements ConversationAgent
      */
     private static function loosePromise(AgentRun $run, string $reply, string $current): bool
     {
-        if (($run->asksTeam !== 'live' && ! ($run->asksTeam === 'preview' && $run->isTest)) || $run->handoffReason !== null
+        if (($run->asksTeam !== 'live' && ! ($run->asksTeam === 'preview' && $run->isTest)) || $run->handoffReason !== null || $run->askedIdentity
             || $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->hasReceipt) {
-            return false; // el comprobante que mandó ya le llegó a una persona (`inbox.payment_receipt`)
+            return false; // el comprobante que mandó ya le llegó a una persona (`inbox.payment_receipt`); al comprobar quién es, le contesta sola
         }
         $reply = OrderChecks::rest($run, $reply); // avisarle de un pedido lo cumple `igr:agent:order-checks`
 

@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\Cache;
  * - Sin `chk`, en un chat que ya es de alguien: nada (el navegador empieza otro).
  * - Vencida: `locked`. No lee ni escribe, pero puede comprobarlo otra vez y seguir donde iba.
  * - Salió («No soy yo»): nada.
+ *
+ * Con el interruptor apagado otra vez, nada de esto pide volver a comprobar: el chat se abre como siempre.
  */
 final class ChatPass
 {
@@ -49,7 +51,7 @@ final class ChatPass
         if ($chk === null) {
             $chat = WebChat::conversation($account, $token['cnv']);
 
-            return $chat === null || self::taken($chat) ? null : new self($chat, null, false);
+            return $chat === null || (self::taken($chat) && ChatIdentity::required((string) $chat->workspace_id, $site->id)) ? null : new self($chat, null, false);
         }
         $check = WebChatCheck::findByPublicId($chk);
         // Por la comprobación y no por el `cnv`: si dos chats de la misma persona se juntaron, sigue en el que quedó.

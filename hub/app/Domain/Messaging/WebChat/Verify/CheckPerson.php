@@ -27,6 +27,13 @@ final class CheckPerson
         return ['contact' => $contact, 'others' => $contact === null ? 0 : $holders->where('id', '!=', $contact->id)->count()];
     }
 
+    /** ¿La ficha es de alguien (tiene correo, teléfono o cuenta en la tienda) y no solo de un navegador? */
+    public static function isSomeone(Contact $contact): bool
+    {
+        return $contact->email_bidx !== null || $contact->phone_bidx !== null
+            || ContactIdentity::query()->where('contact_id', $contact->id)->whereIn('type', ['email_hash', 'phone_hash', 'customer_ref'])->exists();
+    }
+
     /** La persona de hoy: si la unieron con otra, la que quedó; null si la borraron. */
     public static function live(?string $contactId): ?Contact
     {

@@ -21,6 +21,7 @@ use App\Domain\Messaging\WebChat\Verify\ChatChecks;
 use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Messaging\WebChat\Verify\ChatPass;
 use App\Domain\Messaging\WebChat\Verify\CheckPerson;
+use App\Domain\Messaging\WebChat\Verify\CheckRules;
 use App\Domain\Messaging\WebChat\Verify\TypedCheck;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Recommendations\Support\VisitorResolver;
@@ -132,10 +133,10 @@ final class WebChat
             return [201, $this->sent($workspace, $site, $conversation, $existing, $clientId, $aid, $pass, $card)];
         }
 
-        // Entró con su cuenta de la tienda (0.90.0): vale como comprobación, por media hora desde cada mensaje.
-        $member = is_string($body['user_token'] ?? null) && ChatIdentity::required($workspace->id, $site->id)
-            ? CheckPerson::live($this->visitors->fromToken($site, $body['user_token'])) : null;
-        $contact = $member ?? $this->contact($workspace, $site, $account, $body['user_token'] ?? null, $pass?->chat, $aid, $country);
+        // Con «Comprobar quién es» (0.90.0) la sesión de la tienda no abre el chat de nadie: solo le cuenta al equipo con qué cuenta entró.
+        $session = is_string($body['user_token'] ?? null) ? $body['user_token'] : null;
+        $holder = $session !== null && ChatIdentity::required($workspace->id, $site->id) ? CheckPerson::live($this->visitors->fromToken($site, $session)) : null;
+        $contact = $this->contact($workspace, $site, $account, $holder === null ? $session : null, $pass?->chat, $aid, $country);
         $conversation = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first();
         if ($conversation !== null && Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')
             ->where('created_at', '>=', now()->subDay())->count() >= self::DAILY_MAX) {
@@ -156,9 +157,7 @@ final class WebChat
             text: $said,
         );
         $typed = null;
-        if ($member !== null) {
-            $pass = $this->checks->session($workspace, $account, $member, $pass);
-        } elseif ($pass !== null) {
+        if ($pass !== null) {
             $typed = $this->typed->read($workspace, $pass, $text, $card, $network,
                 fn (Conversation $chat, string $shown): Message => $this->inbound->handleCheck($account, $chat, $in((string) $chat->contact_id, $shown), $aid, $page, $widget->publicId(), $card));
         }
@@ -180,6 +179,9 @@ final class WebChat
             }
             $contact = Contact::query()->findOrFail($pass->chat->contact_id); // con el código, el chat pudo pasar a ser de otra persona
         }
+        if (ChatIdentity::asked($widget)) {
+            CheckRules::rememberNetwork($account, $contact, $network); // antes de que la IA conteste (0.90.0)
+        }
         $quiet = $conversation === null && WebChatGuard::siteFlooded($site);
         $flags = array_filter(['quiet' => $quiet, 'no_ai' => $quiet || ! WebChatGuard::aiTurn($site, $account->id, $contact->id), 'card' => $card]);
         $message = $this->inbound->handleWeb($account, $contact, $in($contact, $text), $aid, $page, $widget->publicId(), $flags);
@@ -187,6 +189,9 @@ final class WebChat
         WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
         if ($aid !== null && ! WebChatPresence::sourceKnown($workspace->id, $conversation->id)) {
             ResolveWebChatSource::dispatch($workspace->id, $conversation->id, $aid);
+        }
+        if ($holder !== null) {
+            ChatChecks::account($conversation, $holder);
         }
 
         return [201, $this->sent($workspace, $site, $conversation, $message, $clientId, $aid, $pass, $card, $typed['error'] ?? null)];
@@ -356,7 +361,8 @@ final class WebChat
         }
         $contact = Contact::query()->findOrFail($conversation->contact_id);
         [$first, $last] = self::splitName($name);
-        if ($first !== null && trim((string) $contact->first_name) === '') {
+        $named = $first !== null && trim((string) $contact->first_name) === '';
+        if ($named) {
             $contact->forceFill(['first_name' => $first, 'last_name' => $last])->save();
         }
         if ($email !== null || $phone !== null) {
@@ -386,7 +392,7 @@ final class WebChat
                 return [422, ['ok' => false, 'error' => 'invalid_request', 'message' => $e->getMessage()]];
             }
         }
-        ConversationEvent::record($workspace->id, $conversation->id, 'contact_details', 'system', array_filter(['email' => $email !== null, 'phone' => $phone !== null, 'name' => $first !== null]));
+        ConversationEvent::record($workspace->id, $conversation->id, 'contact_details', 'system', array_filter(['email' => $email !== null, 'phone' => $phone !== null, 'name' => $first !== null, 'named' => $named]));
         WebChatPulse::touch($workspace->id, $conversation->id);
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'contact', $conversation->assignee_id));
 
@@ -471,8 +477,8 @@ final class WebChat
     }
 
     /**
-     * El contacto del mensaje (§3.2), en orden: la sesión del sitio (`user_token`), la conversación del `chat_token`, el
-     * navegador conocido o un visitante nuevo con la identidad de su navegador.
+     * El contacto del mensaje (§3.2), en orden: la sesión del sitio (`user_token`; con «Comprobar quién es» no cuenta), la
+     * conversación del `chat_token`, el navegador conocido o un visitante nuevo con la identidad de su navegador.
      *
      * El navegador sin `chat_token` ni `user_token` es una pista débil (0.67.0, auditoría B1): cualquiera puede mandar el
      * `aid` de otro o unir su navegador a una persona con su correo. Solo se retoma un visitante anónimo que todavía no
@@ -527,14 +533,7 @@ final class WebChat
      */
     private static function resumable(ChannelAccount $account, Contact $contact): bool
     {
-        if ($contact->email_bidx !== null || $contact->phone_bidx !== null) {
-            return false;
-        }
-        if (ContactIdentity::query()->where('contact_id', $contact->id)->whereIn('type', ['email_hash', 'phone_hash', 'customer_ref'])->exists()) {
-            return false;
-        }
-
-        return ! Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->exists();
+        return ! CheckPerson::isSomeone($contact) && ! Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->exists();
     }
 
     /**
