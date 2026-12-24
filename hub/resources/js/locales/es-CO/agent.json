@@ -843,6 +843,7 @@
                 "asked": "Preguntas",
                 "askedAnswered": "Contestadas",
                 "askedTime": "Tiempo en contestar",
+                "askedTimeHelp": "La mitad de las respuestas llegó en este tiempo o menos. Las horas en que tu negocio está cerrado no cuentan.",
                 "askedKept": "Chats que no tuvo que pasarte",
                 "proceduresTitle": "Procedimientos",
                 "proceduresHelp": "Los chats en los que el agente abrió cada procedimiento en los últimos {{days}} días, cuántos pasó a tu equipo y lo que se vendió.",

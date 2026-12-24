@@ -94,6 +94,43 @@ final class WaitingChats
     }
 
     /**
+     * Primero lo que la IA le pregunta al equipo (0.87.0): se contesta en segundos, tiene hora y el cliente ya oyó «te confirmo». Va antes
+     * del orden de cada lista (desde cuándo esperan).
+     *
+     * @template TQuery of Builder<*>|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @param  list<string>|QueryBuilder  $asking  los de `asking()`
+     * @return TQuery
+     */
+    public static function askingFirst(Builder|QueryBuilder $query, array|QueryBuilder $asking): Builder|QueryBuilder
+    {
+        if ($asking instanceof QueryBuilder) {
+            $query->orderByDesc((clone $asking)->whereColumn('ai_team_questions.conversation_id', 'conversations.id')->select(DB::raw('1'))->limit(1));
+        } elseif ($asking !== []) {
+            $query->orderByRaw('conversations.id IN ('.implode(',', array_fill(0, count($asking), '?')).') DESC', $asking);
+        }
+
+        return $query;
+    }
+
+    /**
+     * De estos chats, en cuáles pregunta algo la IA: para decirlo en cada fila.
+     *
+     * @param  list<string>|QueryBuilder  $asking  los de `asking()`
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    public static function askingAmong(array|QueryBuilder $asking, array $ids): array
+    {
+        if ($asking instanceof QueryBuilder) {
+            return $ids === [] ? [] : array_values(array_map('strval', (clone $asking)->whereIn('conversation_id', $ids)->distinct()->pluck('conversation_id')->all()));
+        }
+
+        return array_values(array_intersect($ids, $asking));
+    }
+
+    /**
      * La IA responde sola en este espacio de trabajo: el agente prendido y la IA disponible (`AiAvailability`, 0.26.1).
      * Sin ella, un chat espera a una persona desde el primer minuto.
      */

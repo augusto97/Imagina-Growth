@@ -562,7 +562,7 @@ function TeamQuestions({ q, onSetUp }: { q: NonNullable<AgentPerformance['team_q
             <FigureStrip bleed>
                 <FigureItem label={t('agent.studio.overview.asked')} value={num(q.asked)} />
                 <FigureItem label={t('agent.studio.overview.askedAnswered')} value={num(q.answered)} />
-                <FigureItem label={t('agent.studio.overview.askedTime')} value={formatDuration(q.median_minutes === null ? null : q.median_minutes * 60)} />
+                <FigureItem label={t('agent.studio.overview.askedTime')} help={t('agent.studio.overview.askedTimeHelp')} value={formatDuration(q.median_minutes === null ? null : Math.round(q.median_minutes * 60))} />
                 <FigureItem label={t('agent.studio.overview.askedKept')} value={num(q.kept)} />
             </FigureStrip>
         </Card>

@@ -265,14 +265,16 @@ final class InboxQuery
 
     /**
      * «Atender el siguiente» (C8, 0.27.0): de los chats que esperan a una persona (`WaitingChats`, los del número), el que
-     * lleva más esperando; los que no tienen hora de espera, después, por su último mensaje.
+     * lleva más esperando; los que no tienen hora de espera, después, por su último mensaje. Antes que todos, lo que la IA le
+     * pregunta al equipo (0.87.0).
      *
      * @param  Builder<Conversation>  $base
      */
     private function nextWaiting(Builder $base, string $workspaceId): ?string
     {
-        $next = WaitingChats::unattended($base->where('status', 'open'), WaitingChats::inboxCutoff($workspaceId), WaitingChats::asking([$workspaceId]))->orderByRaw('awaiting_since IS NULL')->orderBy('awaiting_since')
-            ->orderBy('last_message_at')->orderBy('id')->first(['id']);
+        $asking = WaitingChats::asking([$workspaceId]);
+        $next = WaitingChats::askingFirst(WaitingChats::unattended($base->where('status', 'open'), WaitingChats::inboxCutoff($workspaceId), $asking), $asking)
+            ->orderByRaw('awaiting_since IS NULL')->orderBy('awaiting_since')->orderBy('last_message_at')->orderBy('id')->first(['id']);
 
         return $next?->publicId();
     }
@@ -1028,7 +1030,7 @@ final class InboxQuery
         match (true) {
             $asking === [] => $open->selectRaw('0 AS asking'),
             is_array($asking) => $open->selectRaw('id IN ('.implode(',', array_fill(0, count($asking), '?')).') AS asking', $asking),
-            default => $open->selectSub($asking->whereColumn('ai_team_questions.conversation_id', 'conversations.id')->selectRaw('1')->limit(1), 'asking'),
+            default => $open->selectSub($asking->whereColumn('ai_team_questions.conversation_id', 'conversations.id')->select(DB::raw('1'))->limit(1), 'asking'),
         };
         $holds = implode(',', WaitingChats::HOLDS);
         $row = (array) DB::query()->fromSub($open, 'c')->selectRaw(

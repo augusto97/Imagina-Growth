@@ -328,8 +328,8 @@ export function moneyPartRows(parts: MoneyParts | undefined): MoneyPartRow[] {
 
 /**
  * La franja del Inicio en el celular (0.29.0, R5): lo vendido por los chats en el mes, cuántos esperan a una persona
- * (`WaitingChats`, la misma cuenta del bloque de conversaciones) y el chat que «Atender» abre: el que más espera
- * (`waiting.top[0]`, el mismo de «Atender el siguiente» de la bandeja). Sin ventas, nada de «$0»; sin permiso de la
+ * (`WaitingChats`, la misma cuenta del bloque de conversaciones) y el chat que «Atender» abre: uno en el que la IA le
+ * pregunta algo al equipo (0.87.0) o, si no hay, el que más espera (`waiting.top[0]`, el mismo de «Atender el siguiente» de la bandeja). Sin ventas, nada de «$0»; sin permiso de la
  * bandeja, sin «Atender».
  */
 export function mobileStrip(conv: Pick<HomeConversations, 'sales' | 'waiting'>, canOpen: boolean): { sold: string | null; waiting: number; next: WaitingChat | null } {

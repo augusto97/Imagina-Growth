@@ -67,7 +67,7 @@ export function TeamQuestionCard({ c }: { c: ConversationDetail }) {
                 <section
                     ref={box}
                     aria-label={t('inbox.question.regionLabel')}
-                    className="igr:peer/question igr:shrink-0 igr:space-y-2 igr:border-t igr:bg-card igr:px-3 igr:pt-3 igr:max-md:focus-within:pb-3 igr:md:px-4"
+                    className="igr:peer/question igr:max-h-[75dvh] igr:shrink-0 igr:space-y-2 igr:overflow-y-auto igr:border-t igr:bg-card igr:px-3 igr:py-3 igr:md:px-4"
                 >
                     {lost.map((answer) => (
                         <Lost key={answer.id} c={c} answer={answer} />
@@ -83,8 +83,17 @@ export function TeamQuestionCard({ c }: { c: ConversationDetail }) {
     );
 }
 
-function Frame({ children }: { children: ReactNode }) {
-    return <div className="igr:max-h-[60dvh] igr:overflow-y-auto igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft igr:p-3">{children}</div>;
+/**
+ * El recuadro. Si no cabe, se desplaza lo que se lee; lo que se toca (`foot`: el campo y sus botones) queda siempre a la vista, también en
+ * los celulares donde el teclado le quita alto a la página (390 × 508, 360 × 420).
+ */
+function Frame({ children, foot }: { children: ReactNode; foot?: ReactNode }) {
+    return (
+        <div className="igr:flex igr:max-h-[max(60dvh,min(calc(100dvh_-_9rem),22rem))] igr:flex-col igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft">
+            <div className={cn('igr:min-h-0 igr:overflow-y-auto igr:overscroll-contain igr:px-3 igr:pt-3', foot ? 'igr:pb-1' : 'igr:pb-3')}>{children}</div>
+            {foot ? <div className="igr:shrink-0 igr:px-3 igr:pt-1 igr:pb-3">{foot}</div> : null}
+        </div>
+    );
 }
 
 /** El nombre corto de quien espera la respuesta; null si no se sabe. */
@@ -157,7 +166,55 @@ function Asking({ c, q, total }: { c: ConversationDetail; q: AiQuestion; total: 
     };
 
     return (
-        <Frame>
+        <Frame
+            foot={
+                <>
+                    <Textarea
+                        ref={field}
+                        rows={1}
+                        maxLength={ANSWER_MAX}
+                        aria-label={t('inbox.question.label')}
+                        aria-describedby={`igr-question-${q.id}`}
+                        placeholder={name === null ? t('inbox.question.placeholderNoName') : t('inbox.question.placeholder', { name })}
+                        value={draft.text}
+                        readOnly={busy}
+                        className="igr:max-h-32 igr:min-h-9 igr:resize-none igr:py-1.5 igr:[field-sizing:content] igr:pointer-coarse:min-h-10"
+                        onChange={(e) => {
+                            keepAnswer(c.id, q, { text: e.target.value });
+                            signalTyping(c.id);
+                        }}
+                        onKeyDown={(e) => {
+                            if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends)) {
+                                e.preventDefault();
+                                void send();
+                            } else if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+                                // Como en el editor: el foco vuelve a su chat en la lista y sirven los atajos.
+                                e.preventDefault();
+                                e.currentTarget.blur();
+                                document.getElementById(`chat-row-${c.id}`)?.focus();
+                            }
+                        }}
+                    />
+                    <div className="igr:mt-1 igr:flex igr:items-center igr:gap-1.5">
+                        <label className="igr:flex igr:min-h-8 igr:cursor-pointer igr:items-center igr:gap-2 igr:text-support igr:text-foreground igr:pointer-coarse:min-h-10">
+                            <Checkbox checked={draft.remember} disabled={busy} onMouseDown={keepFocus} onChange={(e) => keepAnswer(c.id, q, { remember: e.target.checked })} />
+                            {t('inbox.question.remember')}
+                        </label>
+                        <HelpTip label={t('inbox.question.rememberHelpLabel')} content={t(teaches ? 'inbox.question.rememberHelp' : 'inbox.question.rememberHelpAgent')} />
+                    </div>
+                    <div className="igr:mt-1 igr:flex igr:flex-wrap igr:gap-1.5">
+                        <Button size="sm" className={ACTION} loading={answer.isPending} disabled={text === '' || busy} onMouseDown={keepFocus} onClick={() => void send()}>
+                            <Send aria-hidden />
+                            {t('inbox.question.send')}
+                        </Button>
+                        <Button size="sm" variant="ghost" className={ACTION} loading={take.isPending} disabled={busy} onMouseDown={keepFocus} onClick={() => void takeChat()}>
+                            <UserRoundCheck aria-hidden />
+                            {t('inbox.question.take')}
+                        </Button>
+                    </div>
+                </>
+            }
+        >
             <p className="igr:flex igr:items-center igr:gap-x-1.5 igr:text-caption igr:font-medium igr:text-foreground">
                 <MessageCircleQuestion className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
                 <span className="igr:shrink-0">{t('inbox.question.title')}</span>
@@ -191,49 +248,6 @@ function Asking({ c, q, total }: { c: ConversationDetail; q: AiQuestion; total: 
                     ))}
                 </div>
             ) : null}
-            <Textarea
-                ref={field}
-                rows={1}
-                maxLength={ANSWER_MAX}
-                aria-label={t('inbox.question.label')}
-                aria-describedby={`igr-question-${q.id}`}
-                placeholder={name === null ? t('inbox.question.placeholderNoName') : t('inbox.question.placeholder', { name })}
-                value={draft.text}
-                readOnly={busy}
-                className="igr:mt-2 igr:max-h-32 igr:min-h-9 igr:resize-none igr:py-1.5 igr:[field-sizing:content] igr:pointer-coarse:min-h-10"
-                onChange={(e) => {
-                    keepAnswer(c.id, q, { text: e.target.value });
-                    signalTyping(c.id);
-                }}
-                onKeyDown={(e) => {
-                    if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends)) {
-                        e.preventDefault();
-                        void send();
-                    } else if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
-                        // Como en el editor: el foco vuelve a su chat en la lista y sirven los atajos.
-                        e.preventDefault();
-                        e.currentTarget.blur();
-                        document.getElementById(`chat-row-${c.id}`)?.focus();
-                    }
-                }}
-            />
-            <div className="igr:mt-1 igr:flex igr:items-center igr:gap-1.5">
-                <label className="igr:flex igr:min-h-8 igr:cursor-pointer igr:items-center igr:gap-2 igr:text-support igr:text-foreground igr:pointer-coarse:min-h-10">
-                    <Checkbox checked={draft.remember} disabled={busy} onMouseDown={keepFocus} onChange={(e) => keepAnswer(c.id, q, { remember: e.target.checked })} />
-                    {t('inbox.question.remember')}
-                </label>
-                <HelpTip label={t('inbox.question.rememberHelpLabel')} content={t(teaches ? 'inbox.question.rememberHelp' : 'inbox.question.rememberHelpAgent')} />
-            </div>
-            <div className="igr:mt-1 igr:flex igr:flex-wrap igr:gap-1.5">
-                <Button size="sm" className={ACTION} loading={answer.isPending} disabled={text === '' || busy} onMouseDown={keepFocus} onClick={() => void send()}>
-                    <Send aria-hidden />
-                    {t('inbox.question.send')}
-                </Button>
-                <Button size="sm" variant="ghost" className={ACTION} loading={take.isPending} disabled={busy} onMouseDown={keepFocus} onClick={() => void takeChat()}>
-                    <UserRoundCheck aria-hidden />
-                    {t('inbox.question.take')}
-                </Button>
-            </div>
         </Frame>
     );
 }
