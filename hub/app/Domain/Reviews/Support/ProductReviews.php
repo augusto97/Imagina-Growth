@@ -26,7 +26,7 @@ use Illuminate\Support\Str;
  *   frases que hablen de lo que se pregunta, una por reseña, con lo que critican si alguien lo critica.
  *
  * Solo las publicadas, de ese negocio y de esa web, y nunca quién las escribió. No depende de «Resumen con IA en la ficha»
- * (`storefront.ai_summary`): eso es lo que se muestra en la tienda. Todo texto de una reseña sale por `sentences()`.
+ * (`storefront.ai_summary`): eso es lo que se muestra en la tienda. Todo texto de una reseña sale por `said()`.
  */
 final class ProductReviews
 {
@@ -132,11 +132,26 @@ final class ProductReviews
     }
 
     /**
-     * **El único lugar** por donde pasa el texto de una reseña (o de su resumen) camino a la IA: lo escribió un desconocido. Sale en texto
-     * plano, sin las frases que mandan a otra parte (un enlace, un correo, un teléfono, una cuenta) y sin el nombre con que la firmó. El
-     * limpiador común de textos ajenos (`UntrustedText`, docs/diseno/agente-pregunta-equipo.md §7) va aquí, antes de partir en frases.
+     * **El único lugar** por donde pasa el texto de una reseña camino a la IA: lo escribió un desconocido. El título y el texto llegan
+     * juntos y enteros porque el limpiador común de textos ajenos (`UntrustedText`, docs/diseno/agente-pregunta-equipo.md §7) va aquí,
+     * antes de partirlos: después solo se cuentan las frases que hablan de lo que se pregunta, y de una orden escondida podría quedar
+     * la segunda frase sin la primera, que es la que la delata.
      *
-     * @return list<string> las frases que quedan
+     * @return array{0: list<string>, 1: list<string>} las frases del título, cada una con su punto, y las del texto
+     */
+    private static function said(string $title, string $body, string $author): array
+    {
+        return [
+            array_map(fn (string $s): string => preg_match('/[.!?…]$/u', $s) === 1 ? $s : $s.'.', self::sentences($title, $author)),
+            self::sentences($body, $author),
+        ];
+    }
+
+    /**
+     * Las frases que quedan de una reseña o de su resumen: en texto plano, sin el nombre con que la firmó y sin las que mandan a otra
+     * parte (un enlace, un correo, un teléfono, una cuenta).
+     *
+     * @return list<string>
      */
     private static function sentences(string $text, string $author = ''): array
     {
@@ -228,8 +243,8 @@ final class ProductReviews
         $topic = [];
         $others = [];
         foreach ($rows as $row) {
-            $title = array_map(fn (string $s): string => preg_match('/[.!?…]$/u', $s) === 1 ? $s : $s.'.', self::sentences((string) $row->title, (string) $row->author_name));
-            $sentences = [...$title, ...self::sentences((string) $row->body, (string) $row->author_name)];
+            [$title, $body] = self::said((string) $row->title, (string) $row->body, (string) $row->author_name);
+            $sentences = [...$title, ...$body];
             if ($sentences === []) {
                 continue;
             }
