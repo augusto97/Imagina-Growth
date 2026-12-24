@@ -34,14 +34,15 @@ final class ExportEvents
 {
     private const LEAD = ['stage', 'pipeline_id', 'contact_id', 'service', 'value_ws', 'owner_id', 'source', 'origin', 'temperature', 'next_step', 'next_step_at', 'won_at', 'lost_at', 'lost_reason', 'won_order_id', 'won_by_payment'];
 
-    private const ORDER = ['number', 'status', 'is_paid', 'paid_at', 'currency', 'total', 'total_ws', 'refunded', 'coupon_codes', 'payment_method_title', 'contact_id', 'channel_last', 'channel_first'];
+    /** `snapshot_hash`: lo que compró puede cambiar sin que cambie lo demás. */
+    private const ORDER = ['number', 'status', 'is_paid', 'paid_at', 'currency', 'total', 'total_ws', 'refunded', 'coupon_codes', 'payment_method_title', 'contact_id', 'channel_last', 'channel_first', 'snapshot_hash'];
 
     private const CHARGE = ['status', 'concept', 'kind', 'amount', 'currency', 'paid_at', 'paid_amount', 'received_amount', 'refunded_amount', 'payment_method', 'provider_payment_id', 'counts_in', 'expires_at', 'contact_id', 'lead_id'];
 
-    private const APPOINTMENT = ['starts_at', 'status', 'service_id', 'staff_id', 'contact_id', 'channel', 'price', 'total', 'payment_status', 'payment_link_id'];
+    private const APPOINTMENT = ['starts_at', 'status', 'service_id', 'staff_id', 'contact_id', 'channel', 'price', 'total', 'balance_due', 'payment_status', 'payment_link_id'];
 
     /** Lo que se ve de una persona en cualquiera de las hojas. */
-    private const PERSON = ['first_name', 'last_name', 'email_bidx', 'phone_bidx', 'city'];
+    private const PERSON = ['first_name', 'last_name', 'email', 'phone', 'city'];
 
     private const CONTACT = ['lifecycle_stage', 'orders_count', 'revenue_total_ws', 'last_order_at', 'tags', 'birthday', 'custom_attributes', 'relationship', 'first_source', 'first_seen_at'];
 
@@ -81,6 +82,20 @@ final class ExportEvents
                 $link === null ?: ExportQueue::refresh($link);
             }
         }
+    }
+
+    /**
+     * Cambió cuáles pedidos cuentan o cuánto valen, muchos a la vez y por fuera del modelo: qué estados son una venta, una tienda que se quitó, una
+     * tasa que faltaba. Se vuelven a comparar los que están y se buscan los que ahora entran, desde donde empieza la hoja.
+     */
+    public static function sales(string $workspaceId): void
+    {
+        self::later($workspaceId, function () use ($workspaceId): void {
+            foreach (SheetLink::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('use', 'export')->where('subject', 'sales')->whereIn('status', ['on', 'broken'])->get() as $link) {
+                ExportQueue::refresh($link);
+                $link->forceFill(['filled_at' => null])->save();
+            }
+        });
     }
 
     /**

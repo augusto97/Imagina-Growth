@@ -10,6 +10,7 @@ use App\Domain\Commerce\Projectors\OrderProjector;
 use App\Domain\Contacts\Jobs\RecalculateContactStats;
 use App\Domain\Loyalty\Jobs\ProcessLoyaltyEvent;
 use App\Domain\Loyalty\Models\LedgerEntry;
+use App\Domain\Sheets\Exports\ExportEvents;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -48,6 +49,10 @@ final class RecomputePaidOrders
             $orders = Order::query()->where('site_id', $site->id)->where('id', '>', $last)->orderBy('id')->limit($batch)
                 ->get(['id', 'external_id', 'contact_id', 'status', 'is_paid', 'is_cod', 'is_offline_payment', 'paid_at', 'payment_method_id', 'created_at']);
             if ($orders->isEmpty()) {
+                if (array_sum($done) > 0) {
+                    ExportEvents::sales($workspace->id);
+                }
+
                 return $done;
             }
             $last = (string) $orders->last()->id;

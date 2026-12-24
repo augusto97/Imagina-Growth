@@ -18,7 +18,8 @@ use Illuminate\Support\Carbon;
  *
  * En `export`, `layout`, `next_at`, `tries`, `swept_at` y `filled_at` son del proceso que guarda (`Exports\SheetWriter`) y `columns` y
  * `options`, de la persona, más unas marcas: `account` (con qué cuenta de Google se hizo), `paused_by` (la detuvo desconectarla), `dropped` (las
- * columnas que se quitaron), `restyle` (cambió la moneda), `closed` (se llenó) y `after` (las llenas a las que sigue).
+ * columnas que se quitaron), `asked` (las preguntas del formulario que ya se conocían), `restyle` (cambió la moneda), `closed` (se llenó) y
+ * `after` (las llenas a las que sigue).
  *
  * @property string $id
  * @property string $workspace_id

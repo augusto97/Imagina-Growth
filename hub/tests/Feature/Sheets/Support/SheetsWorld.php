@@ -6,6 +6,7 @@ namespace Tests\Feature\Sheets\Support;
 
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
@@ -91,10 +92,13 @@ trait SheetsWorld
         return array_map(fn (array $row): array => array_combine($titles, array_slice(array_pad($row, count($titles), ''), 0, count($titles))), $rows);
     }
 
-    /** El registro cambió. Los eventos de la app lo dejan en la cola. */
-    public function changed(Lead|Appointment|PaymentLink|Contact $record, array $with): void
+    /** El registro cambió, como en otra petición: el que se acaba de crear en la prueba contaría como nuevo. Los eventos de la app lo dejan en la cola. */
+    public function changed(Lead|Appointment|PaymentLink|Contact|Order $record, array $with): void
     {
-        $this->in(fn () => $record->forceFill($with)->save());
+        $this->in(function () use ($record, $with): void {
+            $record->newQuery()->findOrFail($record->getKey())->forceFill($with)->save();
+            $record->refresh();
+        });
     }
 
     public function person(string $name = 'Ana María Gómez', ?string $phone = '+573001112233', ?string $email = 'ana@example.com', array $more = [], ?Workspace $ws = null): Contact

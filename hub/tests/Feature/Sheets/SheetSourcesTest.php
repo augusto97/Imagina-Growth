@@ -6,7 +6,9 @@ use App\Domain\Capture\Models\LandingSubmission;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Capture\Models\SiteForm;
+use App\Domain\Commerce\Actions\RecomputePaidOrders;
 use App\Domain\Commerce\Models\Order;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Models\Quiz;
 use App\Domain\Onsite\Models\WidgetCapture;
@@ -18,6 +20,8 @@ use App\Domain\Sheets\Exports\Jobs\WriteSheet;
 use App\Domain\Sheets\Exports\SheetWriter;
 use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Sheets\Models\SheetRow;
+use App\Domain\Sites\Sales\RecountSiteSales;
+use App\Domain\Sites\Sales\SiteSales;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -53,6 +57,37 @@ it('sin ninguna hoja no toca la base ni la cola: la app sigue igual que antes', 
     Queue::assertNotPushed(WriteSheet::class);
 });
 
+it('cada dato que dice una hoja la despierta al cambiar, y lo que no dice ninguna no', function () {
+    [$lead, $visit, $charge] = [$this->lead(), $this->visit($this->person('Luis', null, 'luis@example.com')), $this->charge($this->person('Zoe', null, 'zoe@example.com'))];
+    $order = sheetOrder($this, 180000);
+    array_map(fn (string $subject) => $this->write($this->keep($subject, days: 30)), ['leads', 'appointments', 'charges', 'contacts', 'sales']);
+    $ana = Contact::withoutWorkspaceScope()->findOrFail($lead->contact_id);
+    $asleep = [];
+    foreach ([
+        'lead' => [$lead, ['service' => 'Fachada', 'stage' => 'quoted', 'value_ws' => 300000, 'owner_id' => $this->owner->id, 'origin' => 'form', 'temperature' => 'hot', 'source' => ['channel' => 'direct'], 'next_step' => 'Llamar',
+            'next_step_at' => now(), 'lost_at' => now(), 'lost_reason' => 'Precio', 'won_at' => now()]],
+        'appointment' => [$visit, ['starts_at' => now()->addDays(3), 'status' => 'confirmed', 'channel' => 'page', 'price' => 95000, 'total' => 96000, 'balance_due' => 40000, 'payment_status' => 'paid']],
+        'charge' => [$charge, ['concept' => 'Saldo', 'kind' => 'deposit', 'amount' => 130000, 'received_amount' => 5000, 'expires_at' => now()->addDay(), 'paid_amount' => 130000, 'paid_at' => now(), 'payment_method' => 'pse', 'provider_payment_id' => '99',
+            'status' => 'paid', 'refunded_amount' => 1000]],
+        'contact' => [$ana, ['first_name' => 'Anita', 'last_name' => 'Ruiz', 'phone' => '+573009998877', 'email' => 'otra@example.com', 'city' => 'Cali', 'lifecycle_stage' => 'customer', 'orders_count' => 2, 'revenue_total_ws' => 90000, 'last_order_at' => now(),
+            'tags' => ['vip'], 'birthday' => '1990-05-01', 'custom_attributes' => ['talla' => 'M'], 'first_source' => ['channel' => 'direct']]],
+        'order' => [$order, ['number' => '1025', 'status' => 'completed', 'paid_at' => now()->subHour(), 'currency' => 'USD', 'total' => 181000, 'total_ws' => 182000, 'refunded' => 1000, 'coupon_codes' => ['HOLA'], 'payment_method_title' => 'PSE', 'channel_last' => 'direct',
+            'snapshot_hash' => 'otra']],
+    ] as $record => [$model, $changes]) {
+        foreach ($changes as $field => $value) {
+            DB::table('sheet_rows')->update(['pending' => 0]);
+            $this->changed($model, [$field => $value]);
+            DB::table('sheet_rows')->where('record', $record)->where('record_id', $model->getKey())->where('pending', 1)->exists() ?: $asleep[] = $record.'.'.$field;
+        }
+    }
+    expect($asleep)->toBe([]);
+
+    DB::table('sheet_rows')->update(['pending' => 0]);
+    $this->changed($lead, ['score' => 80]);
+    $this->changed($order, ['shipping_city' => 'Cali']);
+    expect(DB::table('sheet_rows')->where('pending', 1)->count())->toBe(0);
+});
+
 it('una cita movida tres veces en un minuto es una sola corrección, con su hora en la zona del negocio', function () {
     $link = $this->keep('appointments');
     $visit = $this->visit(more: ['price' => 90000]);
@@ -86,18 +121,59 @@ it('un pedido entra cuando se paga y, si se devuelve, su fila queda en cero y di
     $this->write($link);
     expect($this->lines($link))->toBe([]);
 
-    $this->in(fn () => $order->forceFill(['is_paid' => true, 'paid_at' => now(), 'status' => 'processing'])->save());
+    $this->changed($order, ['is_paid' => true, 'paid_at' => now(), 'status' => 'processing']);
     $this->write($link);
     expect($this->lines($link)[0])->toMatchArray(['Código' => 'ord_'.$order->id, 'Fecha' => '10/02/2027 10:00', 'Cliente' => 'Ana María Gómez', 'Valor' => '180000', 'Estado' => 'Procesando']);
 
     // Devolvieron una parte: la venta sigue contando como en Resultados.
-    $this->in(fn () => $order->forceFill(['refunded' => 50000])->save());
+    $this->changed($order, ['refunded' => 50000]);
     $this->write($link);
     expect($this->lines($link)[0]['Valor'])->toBe('180000');
 
-    $this->in(fn () => $order->forceFill(['is_paid' => false, 'refunded' => 180000, 'status' => 'refunded'])->save());
+    $this->changed($order, ['is_paid' => false, 'refunded' => 180000, 'status' => 'refunded']);
     $this->write($link);
     expect($this->lines($link))->toHaveCount(1)->and($this->lines($link)[0])->toMatchArray(['Valor' => '0', 'Estado' => 'Reembolsado', 'Fecha' => '10/02/2027 10:00']);
+});
+
+it('si editan el pedido en la tienda cambia lo que compró aunque valga lo mismo, y si lo borran queda en cero y lo dice', function () {
+    $order = sheetOrder($this, 180000);
+    $item = ['workspace_id' => $this->ws->id, 'order_id' => $order->id, 'external_product_id' => '7', 'qty' => 2, 'unit_price' => 90000, 'line_total' => 180000];
+    DB::table('order_items')->insert(['id' => (string) Str::ulid(), 'name' => 'Vinilo blanco'] + $item);
+    $link = $this->write($this->keep('sales', days: 30));
+    expect($this->lines($link)[0]['Qué compró'])->toBe('2 × Vinilo blanco');
+
+    $this->in(fn () => DB::transaction(function () use ($order, $item): void {
+        Order::query()->findOrFail($order->id)->forceFill(['snapshot_hash' => md5('otra foto')])->save();
+        DB::table('order_items')->where('order_id', $order->id)->delete();
+        DB::table('order_items')->insert(['id' => (string) Str::ulid(), 'name' => 'Vinilo hueso'] + $item);
+    }));
+    $this->write($link);
+    expect($this->lines($link)[0]['Qué compró'])->toBe('2 × Vinilo hueso');
+
+    $this->changed($order, ['status' => 'trash', 'is_paid' => false]);
+    $this->write($link);
+    expect($this->lines($link)[0])->toMatchArray(['Valor' => '0', 'Estado' => 'Borrado en la tienda']);
+});
+
+it('si cambia qué pedidos cuentan como venta, la hoja lo sigue sin esperar a la noche', function () {
+    [$site] = $this->connectedSite($this->ws);
+    $paid = sheetOrder($this, 180000, ['site_id' => $site->id]);
+    $waiting = sheetOrder($this, 90000, ['site_id' => $site->id, 'status' => 'empacado', 'is_paid' => false, 'paid_at' => null, 'created_at' => now()->subDays(20)]);
+    $link = $this->write($this->keep('sales', days: 90));
+    expect(array_column($this->lines($link), 'Código'))->toBe(['ord_'.$paid->id]);
+
+    // El negocio dice que «empacado» ya es una venta: entra también la de hace veinte días.
+    $before = $site->effectiveSettings();
+    $site->forceFill(['settings' => ['paid_statuses' => ['processing', 'empacado']]])->save();
+    $this->in(fn () => app(RecomputePaidOrders::class)->handle($this->ws, $site, $before));
+    $this->write($link);
+    expect(collect($this->lines($link))->pluck('Valor', 'Código')->all())->toBe(['ord_'.$paid->id => '180000', 'ord_'.$waiting->id => '90000']);
+
+    // Quitó esa tienda y dijo que sus ventas no cuentan.
+    $site->forceFill(['sales_excluded' => SiteSales::ALL])->save();
+    $this->in(fn () => (new RecountSiteSales($this->ws->id, $site->id))->handle());
+    $this->write($link);
+    expect(array_column($this->lines($link), 'Valor'))->toBe(['0', '0'])->and(array_unique(array_column($this->lines($link), 'Estado')))->toBe(['No cuenta en tus ventas']);
 });
 
 it('en Ventas, cada peso cuenta una vez: el pedido, el cliente que ganó el equipo y el cobro por enlace', function () {

@@ -78,7 +78,8 @@ final class SalesSource extends ExportSource
                 'value' => $counted ? $worth : 0,
                 'charged' => $total,
                 'currency' => strtoupper((string) $order->getAttribute('currency')),
-                'status' => self::word('imagina_base.order_status', $order->status),
+                // `trash`: la tienda lo borró, o es de una tienda que el negocio quitó de sus ventas (`RecountSiteSales`).
+                'status' => $order->status === 'trash' ? (string) __($order->getAttribute('excluded_status') === null ? 'sheets.sale.deleted' : 'sheets.sale.excluded') : self::word('imagina_base.order_status', $order->status),
                 'refunded' => (float) $refunded > 0 ? self::money((string) round($refunded * $rate, 2)) : null,
                 'method' => $order->getAttribute('payment_method_title'),
                 'coupon' => implode(', ', (array) $order->coupon_codes) ?: null,
