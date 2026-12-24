@@ -9,6 +9,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Sites\Support\SiteLine;
 use App\Domain\Sites\Support\SiteLineBusy;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -148,8 +149,9 @@ it('si la tienda tarda días en volver, la persona tiene los días completos par
     $this->travel(2)->days();
     $this->store = fn () => Http::response(['ok' => true, 'data' => ['coupon_id' => '99']]);
     app(CurrentWorkspace::class)->run($this->ws, fn () => app()->call([$first, 'handle']));
-    expect($late->fresh())->status->toBe('active')->and($late->fresh()->expires_at->isSameDay(now()->addDays(7)))->toBeTrue()
-        ->and(collect($this->asked)->last()['expires_at'])->toBe(now()->addDays(7)->setTimezone('America/Bogota')->toDateString());
+    $until = now('America/Bogota')->addDays(7)->toDateString();
+    expect($late->fresh())->status->toBe('active')->and($late->fresh()->expires_at->setTimezone('America/Bogota')->toDateTimeString())->toBe("{$until} 23:59:59")
+        ->and(collect($this->asked)->last()['expires_at'])->toBe($until);
 
     $this->travel(2)->days();
     $asked = count($this->asked);
@@ -158,6 +160,19 @@ it('si la tienda tarda días en volver, la persona tiene los días completos par
     // Lo que tocaba hacer si no se podía crear (por ejemplo, devolver los puntos).
     Queue::assertPushed(FinishCoupon::class, fn ($job) => $job->couponId === 'otro');
 });
+
+it('vence al final del día con la hora de la tienda, también si se crea de noche (0.85.0)', function (string $now, string $timezone, string $date, string $ends) {
+    $this->site->forceFill(['timezone' => $timezone])->save();
+    $this->travelTo(CarbonImmutable::parse($now));
+    $coupon = ($this->issue)(['expiresInDays' => 7]);
+
+    // El hub y la tienda lo dan por vencido en el mismo momento.
+    expect($this->asked[0]['expires_at'])->toBe($date)->and($coupon->fresh()->expires_at->utc()->toDateTimeString())->toBe($ends);
+})->with([
+    'de día en Bogotá' => ['2026-12-23T15:00:00Z', 'America/Bogota', '2026-12-30', '2026-12-31 04:59:59'],
+    'de noche en Bogotá: en UTC ya es el 24' => ['2026-12-24T02:08:00Z', 'America/Bogota', '2026-12-30', '2026-12-31 04:59:59'],
+    'una tienda con la hora en UTC' => ['2026-12-24T02:08:00Z', 'UTC', '2026-12-31', '2026-12-31 23:59:59'],
+]);
 
 it('un intento nuevo poco después de uno fallido usa el mismo código: la tienda no queda con dos', function () {
     $this->store = fn () => throw new ConnectionException('cURL error 28: Operation timed out');

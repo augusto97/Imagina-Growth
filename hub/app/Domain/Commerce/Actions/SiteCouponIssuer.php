@@ -14,6 +14,7 @@ use App\Domain\Sites\Alerts\CouponTrouble;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Domain\Sites\Support\SiteLine;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -69,7 +70,7 @@ final class SiteCouponIssuer implements CouponIssuer
                 'description' => mb_substr($spec->description ?? __('Cupón de Imagina Growth'), 0, 200),
                 'any_email' => $spec->restrictToContact ? null : true,
             ], fn ($v) => $v !== null && $v !== []),
-            'expires_at' => now()->addDays(max(1, $spec->expiresInDays))->endOfDay(),
+            'expires_at' => self::expiry($site, $spec->expiresInDays),
             'status' => 'pending',
         ]);
         if ($spec->maxSeconds <= 0) {
@@ -91,7 +92,7 @@ final class SiteCouponIssuer implements CouponIssuer
         }
         $created = $coupon->getAttribute('created_at');
         $renewed = $created !== null && $coupon->expires_at !== null && $created->diffInHours(now()) >= self::RENEW_HOURS
-            ? now()->addDays(max(1, (int) floor($created->diffInDays($coupon->expires_at))))->endOfDay() : null;
+            ? self::expiry($site, (int) floor($created->diffInDays($coupon->expires_at))) : null;
 
         return $this->request($coupon, $site, 10, self::QUEUE_WAIT, 'pending', $renewed);
     }
@@ -149,10 +150,19 @@ final class SiteCouponIssuer implements CouponIssuer
         $coupon = CouponIssued::query()->where('source_type', $spec->sourceType)->where('source_id', $spec->sourceId)->where('contact_id', $spec->contactId)
             ->where('site_id', $site->id)->where('status', 'failed')->where('kind', $spec->kind)->where('amount', $spec->amount)
             ->where('created_at', '>=', now()->subMinutes(self::RETRY_MINUTES))->orderByDesc('id')->first();
-        $days = max(1, $spec->expiresInDays);
 
         return $coupon !== null && ($coupon->rules['minimum_amount'] ?? null) === $spec->minimumAmount && ($coupon->rules['product_ids'] ?? []) === $spec->productIds
-            && (bool) ($coupon->rules['first_purchase_only'] ?? false) === $spec->firstPurchaseOnly && $coupon->expires_at?->isSameDay(now()->addDays($days)) ? $coupon : null;
+            && (bool) ($coupon->rules['first_purchase_only'] ?? false) === $spec->firstPurchaseOnly && $coupon->expires_at?->equalTo(self::expiry($site, $spec->expiresInDays)) ? $coupon : null;
+    }
+
+    /**
+     * Hasta cuándo sirve: el final del día, `$days` días después, con la hora de la tienda. Es el mismo instante en que ella deja de
+     * recibirlo (`Commands\Handlers\CouponCreate`). Con el día en UTC (hasta la 0.84.0), uno creado de noche en Colombia duraba un día
+     * más y el hub daba por vencido el saldo a favor cinco horas antes que la tienda.
+     */
+    private static function expiry(Site $site, int $days): CarbonImmutable
+    {
+        return CarbonImmutable::now($site->timezone ?: 'America/Bogota')->addDays(max(1, $days))->endOfDay()->startOfSecond()->utc();
     }
 
     public static function code(string $prefix): string

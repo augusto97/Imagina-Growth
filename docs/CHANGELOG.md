@@ -77,6 +77,11 @@ cueste dinero se enciende solo.**
 - **La hoja de tu sitio también lo dice:** si un firewall no nos deja crear un cupón, consultar el stock o volver a pedir los datos, ves qué
   IP permitir y cómo hacerlo. El aviso se va solo cuando nos deja entrar.
 
+**Los cupones vencen con la hora de tu tienda**
+- Un cupón creado de noche duraba un día más de lo que habías elegido. Ahora vence al final del día que dice, con la hora de tu tienda.
+- El cupón con el que alguien usa su saldo a favor se daba por vencido cinco horas antes que en la tienda, y en ese rato el saldo ya se
+  había devuelto. Ahora vence en los dos lados al mismo tiempo.
+
 **Las notificaciones de una persona son solo de ella**
 - Cuando quien administra la plataforma entraba como otra persona, podía activar ahí las notificaciones de ella y le quedaban llegando a su
   propio celular. Ya no se puede, y las que hubieran quedado se quitan la próxima vez que entre a esa cuenta desde ahí.
