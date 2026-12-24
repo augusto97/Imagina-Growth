@@ -106,6 +106,7 @@ final class TrainAgent
             $context += array_filter([
                 'turn' => $turn->publicId(),
                 'customer' => self::scrub(self::asked($turn), 500, $names),
+                'alone' => $turn->conversation_id !== null && $turn->inbound_message_id === null,
                 'reply' => self::scrub(AgentReviewController::replyText($turn), 1500, $names),
                 'used' => self::used($workspace, $turn),
             ]);
@@ -648,8 +649,8 @@ final class TrainAgent
     }
 
     /**
-     * Lo que escribió el cliente antes de esa respuesta: todo lo que mandó seguido (0.87.0), no solo lo último («¿Hacen envíos a Cali?» y
-     * después «¿?»).
+     * Lo que mandó el cliente antes de esa respuesta: todo lo que escribió seguido (0.87.0), no solo lo último («¿Hacen envíos a Cali?» y
+     * después «¿?»), y lo que se entendió de sus fotos, audios y archivos.
      */
     private static function asked(AgentTurn $turn): ?string
     {
@@ -659,7 +660,7 @@ final class TrainAgent
         $chat = fn () => Message::query()->where('workspace_id', $turn->workspace_id)->where('conversation_id', $turn->conversation_id);
         $before = (string) $chat()->where('direction', 'out')->where('id', '<', $turn->inbound_message_id)->max('id');
         $said = $chat()->where('direction', 'in')->where('id', '>', $before)->where('id', '<=', $turn->inbound_message_id)->orderByDesc('id')->limit(5)->get()
-            ->reverse()->map(fn (Message $m): string => SharedContent::words((array) $m->payload))->filter()->implode("\n");
+            ->reverse()->map(fn (Message $m): string => SharedContent::forAi((array) $m->payload))->filter()->implode("\n");
 
         return $said !== '' ? $said : null;
     }
@@ -755,7 +756,9 @@ final class TrainAgent
         $empty = array_map(fn (string $k) => $k.' ('.(PromptBuilder::PROFILE_LABELS[$k] ?? $k).')', array_values(array_diff(AgentSettings::PROFILE_KEYS, array_keys($filled))));
         $context = (array) ($training->context ?? []);
         $from = match ($training->kind()) {
-            'turn' => "Estás corrigiendo una respuesta tuya en un chat.\nEl cliente escribió: «".($context['customer'] ?? '(no se sabe)')."»\nTú respondiste: «".($context['reply'] ?? '(no se sabe)').'»'
+            'turn' => 'Estás corrigiendo una respuesta tuya en un chat.'
+                .(($context['alone'] ?? false) ? "\nEl cliente no había escrito nada nuevo: le escribiste tú, para retomar la conversación o contarle algo.\nTú escribiste: «" : "\nEl cliente escribió: «".($context['customer'] ?? '(no se sabe)')."»\nTú respondiste: «")
+                .($context['reply'] ?? '(no se sabe)').'»'
                 .(($context['used'] ?? []) !== [] ? "\nPara responder usaste: ".implode('; ', $context['used'])
                     .'. Si el error salió de un documento, una página o un procedimiento, corrígelo con una pregunta frecuente o una regla y di cuál hay que cambiar para que no se contradigan.' : '')
                 .($training->inChat() ? "\nLa persona está atendiendo ese chat y tiene poco tiempo: propón el cambio de una vez y pregunta solo si sin ese dato quedaría mal." : ''),

@@ -24,7 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string $workspace_id
  * @property string $user_id
  * @property string $status open | closed | chat
- * @property array{kind?: string, turn?: string, question?: string, customer?: string, reply?: string, used?: list<string>}|null $context
+ * @property array{kind?: string, turn?: string, question?: string, customer?: string, alone?: bool, reply?: string, used?: list<string>}|null $context
  * @property string|null $conversation_id
  * @property Carbon|null $last_message_at
  * @property Carbon|null $created_at

@@ -219,15 +219,18 @@ final class ReplyBasis
             'calculate_quote' => [$done ? self::named('quote', $out['calculator'] ?? null) : null],
             'send_charge' => [$done ? self::named('charge', $out['concept'] ?? null) : null],
             'get_qualification', 'save_qualification_answer' => [self::item('qualification')],
-            // Las de la misma versión: qué opinan los compradores, el archivo que mandó y lo que le preguntó al equipo.
-            'read_reviews' => [self::maybeNamed('reviews', $out['product'] ?? $out['name'] ?? null, $down)],
+            // Las de la misma versión: qué opinan los compradores, el archivo que mandó, lo que le preguntó al equipo y de qué quedó de avisar.
+            'read_reviews' => [self::maybeNamed('reviews', $out['product'] ?? null, $down + (($out['found'] ?? true) === false ? ['state' => 'missing'] : []))],
             'send_file' => [$done ? self::named('file', $out['file'] ?? null) : null],
             'ask_team' => [match (true) {
                 ($out['asked'] ?? false) === true => self::named('asked_team', $in['question'] ?? null),
                 ($out['answered'] ?? false) === true => self::named('team_answer', $in['question'] ?? null),
                 default => null,
             }],
-            'check_later' => [$out !== null && ! $failed ? self::item('later') : null],
+            'check_later' => [($out['scheduled'] ?? false) === true ? self::order('later', $in['order_number'] ?? null) : null],
+            // Con lo que vuelve al chat sin que lo consulte: lo que contestó el equipo y la novedad de un pedido.
+            'team_answer' => [self::named('team_answer', $in['question'] ?? null)],
+            'order_update' => [self::order('order', $in['order_number'] ?? null)],
             default => [],
         };
     }

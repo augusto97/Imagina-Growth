@@ -178,7 +178,8 @@ final class CorrectReply
             $this->cases->update($case, ['criteria' => array_slice([$criterion, ...$others], 0, AgentTestCase::CRITERIA_MAX), 'status' => 'active'], $userId);
         } else {
             $criteria = null;
-            $draft = $this->draft->fromChat($chat, $turn->inbound_message_id);
+            // Lo que mandó sin que el cliente escribiera (retomó el chat o volvió con una respuesta) llega hasta ese mensaje.
+            $draft = $this->draft->fromChat($chat, $turn->inbound_message_id ?? $turn->reply_message_id);
             $agent = AgentConfig::published($workspace->id)->agents === [] ? [] : ['agent' => AgentProfile::query()->where('workspace_id', $workspace->id)->whereKey($turn->ai_agent_id)->value('key') ?? AgentProfile::MAIN];
             $case = $this->cases->create($workspace, ['name' => mb_strimwidth((string) end($draft['messages']), 0, 80, '…'), 'messages' => $draft['messages'], 'situation' => $draft['situation'] + $agent, 'criteria' => [$criterion]], 'chat', $userId, $chat->id);
         }

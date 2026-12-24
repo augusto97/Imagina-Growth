@@ -435,6 +435,27 @@ it('con varios agentes, la prueba corre con el que atendió ese chat', function 
         ->and($ai->requests[0]['request']->system)->toContain('Valentina');
 });
 
+it('corrige un mensaje que la IA mandó sin que el cliente escribiera: la prueba llega hasta ahí y no más allá', function () {
+    $nudge = ($this->message)('out', '¿Pudiste pensarlo? Hoy tienes 10% de descuento.');
+    $turn = ($this->in)(fn () => AgentTurn::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $this->chat->id, 'reply_message_id' => $nudge->id, 'mode' => 'auto', 'is_test' => false, 'status' => 'replied']));
+    ($this->message)('in', 'Esto lo escribió después');
+    $url = "{$this->api}/agent/turns/{$turn->publicId()}/correction";
+
+    $ai = FakeAiGateway::install()->replyJson(correctionPlan(['destino' => 'regla', 'texto' => 'No ofrezcas descuentos al retomar un chat.']));
+    $id = $this->actingAs($this->owner)->postJson($url, ['text' => 'No ofrezcas descuentos al retomar un chat.'])->assertCreated()->json('message.id');
+    expect($ai->requests[0]['request']->messages[0]['content'])->toContain('El cliente no había escrito nada nuevo')->not->toContain('(no se sabe)')->not->toContain('Esto lo escribió después');
+    $this->actingAs($this->owner)->postJson("{$url}/{$id}/apply", ['save_test' => true])->assertOk()->assertJsonPath('problems', []);
+    expect(($this->in)(fn () => AgentTestCase::query()->sole()->messages))->toBe(['Soy [cliente] [cliente]. ¿Hacen envíos a Cali?', 'Es para el sábado']);
+});
+
+it('si el cliente mandó una foto, quien corrige con la IA sabe qué foto era', function () {
+    ($this->in)(fn () => $this->inbound->forceFill(['payload' => ['type' => 'image', 'vision' => ['status' => 'done', 'kind' => 'product_photo', 'description' => 'Un tarro de pintura azul']]])->save());
+    ($this->in)(fn () => Message::query()->where('direction', 'in')->whereKeyNot($this->inbound->id)->delete());
+    $ai = FakeAiGateway::install()->replyJson(correctionPlan(['destino' => 'regla', 'texto' => 'Si mandan una foto de un tarro, di la referencia.']));
+    ($this->say)('Debiste decirle la referencia.')->assertCreated();
+    expect($ai->requests[0]['request']->messages[0]['content'])->toContain('Un tarro de pintura azul')->not->toContain('(no se sabe)');
+});
+
 it('los datos del cliente no quedan en la prueba, los del negocio sí, y se van con la persona', function () {
     FakeAiGateway::install()->replyJson(correctionPlan(['destino' => 'regla', 'texto' => 'Da el teléfono de la bodega.']));
     $id = ($this->say)('A Laura debiste darle el 601 555 0101 de la bodega.')->assertCreated()->json('message.id');

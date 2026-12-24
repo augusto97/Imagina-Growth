@@ -147,6 +147,11 @@ describe('la lógica', () => {
         expect(say({ kind: 'procedure', name: 'Cambios' })).toBe('Siguió el procedimiento Cambios');
         expect(say({ kind: 'photos', name: 'Tenis Urban', count: 1 })).toBe('Mandó la foto de Tenis Urban');
         expect(say({ kind: 'system', name: 'Inventario', state: 'confirm' })).toBe('Iba a usar «Inventario» en tu sistema y pidió confirmación');
+        expect(say({ kind: 'reviews', name: 'Tenis Urban' })).toBe('Leyó las reseñas de Tenis Urban');
+        expect(say({ kind: 'reviews' })).toBe('Leyó las reseñas de tu negocio');
+        expect(say({ kind: 'reviews', state: 'missing' })).toBe('Buscó reseñas publicadas y no había');
+        expect(say({ kind: 'later', name: '10683' })).toBe('Quedó de avisarle cuando haya novedad del pedido 10683');
+        expect(say({ kind: 'team_answer', name: '¿Hay tallas grandes?' })).toBe('Tuvo en cuenta lo que tu equipo contestó a: ¿Hay tallas grandes?');
     });
 
     it('lo que este panel todavía no conoce, o llega sin nombre, no se muestra', () => {

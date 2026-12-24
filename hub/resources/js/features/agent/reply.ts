@@ -59,7 +59,7 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
         case 'system':
             return named ? (state === 'confirm' ? 'systemConfirm' : state === 'failed' ? 'systemFailed' : 'system') : null;
         case 'reviews':
-            return state === 'failed' ? 'reviewsFailed' : named ? 'reviews' : 'reviewsAll';
+            return state === 'failed' ? 'reviewsFailed' : state === 'missing' ? 'reviewsMissing' : named ? 'reviews' : 'reviewsAll';
         case 'balance':
             return named ? 'balance' : 'balanceAny';
         case 'photos':
@@ -75,6 +75,7 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
         case 'file':
         case 'asked_team':
         case 'team_answer':
+        case 'later':
         case 'procedure':
         case 'team':
             return named ? kind : null;
@@ -85,7 +86,6 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
         case 'packages':
         case 'packages_for_sale':
         case 'qualification':
-        case 'later':
         case 'forms':
         case 'catalog_order':
         case 'media':

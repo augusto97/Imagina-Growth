@@ -234,6 +234,14 @@ it('corregir una respuesta: sin datos del cliente, la marca como equivocada y la
     expect($training->conversation_id)->toBeNull()->and($training->context)->toBeNull();
 });
 
+it('corregir una respuesta de «Pruébalo», que no tiene chat, no dice que el agente escribió primero (0.87.0)', function () {
+    $turn = ($this->in)(fn () => AgentTurn::query()->create(['workspace_id' => $this->ws->id, 'mode' => 'auto', 'is_test' => true, 'status' => 'replied', 'suggestion' => 'No hacemos envíos a Cali.']));
+    $ai = FakeAiGateway::install()->replyJson(['respuesta' => 'Listo.', 'cambios' => [], 'siguiente_pregunta' => '']);
+    $id = $this->actingAs($this->owner)->postJson("{$this->api}/agent/training", ['kind' => 'turn', 'turn' => $turn->publicId()])->assertCreated()->json('data.id');
+    $this->actingAs($this->owner)->postJson("{$this->api}/agent/training/{$id}/messages", ['text' => 'Sí enviamos a Cali.'])->assertCreated();
+    expect($ai->requests[0]['request']->messages[0]['content'])->toContain('Tú respondiste: «No hacemos envíos a Cali.»')->not->toContain('no había escrito nada nuevo');
+});
+
 it('una pregunta de «Te pregunta» se responde en el chat y queda respondida', function () {
     FakeAiGateway::install()->enabled = false;
     $q = trainingQuestion($this, '¿Venden impermeabilizante para techos?', '¿Venden impermeabilizante?');
