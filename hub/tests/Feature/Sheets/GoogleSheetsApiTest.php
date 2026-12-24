@@ -10,6 +10,7 @@ use App\Domain\Sheets\Data\SheetDate;
 use App\Domain\Sheets\Google\GoogleSheetsApi;
 use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Sheets\Support\SheetsError;
+use App\Domain\Sheets\Support\SheetsSetup;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
@@ -70,7 +71,7 @@ it('crea una hoja con su pestaña, los títulos en negrita, la fila fija y el fo
         ->and($this->sent)->toHaveCount(2)->and($this->sent[0]->token)->toBe('Bearer ya29.uno');
     $body = $this->sent[0]->body;
     expect($body['properties'])->toBe(['title' => 'Tienda · Interesados', 'locale' => 'es_CO', 'timeZone' => 'America/Bogota'])
-        ->and($body['sheets'][0]['properties'])->toBe(['title' => 'Interesados', 'gridProperties' => ['frozenRowCount' => 1]])
+        ->and($body['sheets'][0]['properties'])->toBe(['title' => 'Interesados', 'gridProperties' => ['rowCount' => 1000, 'columnCount' => 26, 'frozenRowCount' => 1]])
         ->and($body['sheets'][0]['data'][0]['rowData'][0]['values'][1])->toBe(['userEnteredValue' => ['stringValue' => 'Nombre'], 'userEnteredFormat' => ['textFormat' => ['bold' => true]]]);
     $formats = array_map(fn (array $r): array => [$r['repeatCell']['range']['startColumnIndex'], $r['repeatCell']['range']['startRowIndex'], $r['repeatCell']['cell']['userEnteredFormat']['numberFormat']], $this->sent[1]->body['requests']);
     expect($formats)->toBe([[0, 1, ['type' => 'DATE_TIME', 'pattern' => 'dd/mm/yyyy hh:mm']], [2, 1, ['type' => 'NUMBER', 'pattern' => '#,##0']], [3, 1, ['type' => 'DATE', 'pattern' => 'dd/mm/yyyy']]]);
@@ -79,6 +80,12 @@ it('crea una hoja con su pestaña, los títulos en negrita, la fila fija y el fo
 it('si Google no tiene el español de ese país, la crea sin él', function () {
     $this->answers = ['POST ' => fn (Request $r) => isset(json_decode($r->body(), true)['properties']['locale']) ? ($this->google)(400, 'INVALID_ARGUMENT') : ($this->book)()];
     expect($this->api->create($this->ws->id, 'Mis clientes', 'Clientes', [new SheetColumn('Nombre')])->name)->toBe('Mis clientes')->and($this->sent)->toHaveCount(2);
+});
+
+it('si Google no deja crear la hoja no habla de una que no existe', function () {
+    $this->answers = ['POST ' => fn () => ($this->google)(403, 'PERMISSION_DENIED')];
+    $error = ($this->fails)(fn () => $this->api->create($this->ws->id, 'Mis clientes', 'Clientes', [new SheetColumn('Nombre')]));
+    expect($error->reason)->toBe('forbidden')->and($error->forPerson())->toContain('crear la hoja')->not->toContain('esa hoja');
 });
 
 it('una hoja que ya quedó creada no se pierde porque falle el formato', function () {
@@ -91,17 +98,41 @@ it('abre una: dice cómo se llama ahora y sus pestañas con celdas que se ven', 
     $file = $this->api->open($this->ws->id, SHEET);
     expect(array_map(fn ($t) => [$t->id, $t->name, $t->rows, $t->columns], $file->tabs))->toBe([[0, 'Lista', 40, 6], [99, 'Precios', 12, 4]])
         ->and($file->tab(99)?->name)->toBe('Precios')->and($file->tab(77))->toBeNull()
+        // La que está oculta no se ofrece para elegir, pero sigue ahí: lo que ya se guardaba en ella no se da por perdido.
+        ->and($file->tab(88)?->name)->toBe('Vieja')
         ->and($this->sent[0]->url)->toContain('fields=');
 });
 
 it('agrega una pestaña con otro nombre si ya hay una igual, en una sola llamada', function () {
-    $this->answers = ['GET /'.SHEET => fn () => ($this->book)([[0, 'interesados', 40, 6], [9, 'Interesados 2', 40, 6]]), 'POST /'.SHEET.':batchUpdate' => fn () => Http::response(['spreadsheetId' => SHEET])];
+    // También cuenta la que está oculta: para Google el nombre ya está usado.
+    $this->answers = ['GET /'.SHEET => fn () => ($this->book)([[0, 'interesados', 40, 6], [9, 'Interesados 2', 40, 6, 'GRID', true]]), 'POST /'.SHEET.':batchUpdate' => fn () => Http::response(['spreadsheetId' => SHEET])];
     $tab = $this->api->addTab($this->ws->id, SHEET, 'Interesados', [new SheetColumn('Código'), new SheetColumn('Valor', 'money', 2)]);
     $requests = $this->sent[1]->body['requests'];
     expect($tab->name)->toBe('Interesados 3')->and($requests)->toHaveCount(3)
         ->and($requests[0]['addSheet']['properties']['sheetId'])->toBe($tab->id)->and($requests[0]['addSheet']['properties']['gridProperties']['frozenRowCount'])->toBe(1)
         ->and($requests[1]['updateCells']['start'])->toBe(['sheetId' => $tab->id, 'rowIndex' => 0, 'columnIndex' => 0])
         ->and($requests[2]['repeatCell']['cell']['userEnteredFormat']['numberFormat']['pattern'])->toBe('#,##0.00');
+});
+
+it('una pestaña con muchas columnas nace con sitio de sobra, y una que ya se usa recibe las nuevas con su título y su formato', function () {
+    $this->answers = ['GET /'.SHEET => fn () => ($this->book)(), 'POST /'.SHEET.':batchUpdate' => fn () => Http::response(['spreadsheetId' => SHEET])];
+    $many = array_map(fn (int $n) => new SheetColumn('Pregunta '.$n), range(1, 30));
+    $this->api->addTab($this->ws->id, SHEET, 'Respuestas', $many);
+    expect($this->sent[1]->body['requests'][0]['addSheet']['properties']['gridProperties']['columnCount'])->toBe(40);
+
+    $this->sent = [];
+    $this->api->addColumns($this->ws->id, SHEET, 0, 2, 7, [new SheetColumn('Ciudad'), new SheetColumn('Ganado el', 'date')]);
+    expect($this->sent)->toHaveCount(1);
+    [$titles, $format] = $this->sent[0]->body['requests'];
+    expect($titles['updateCells']['start'])->toBe(['sheetId' => 0, 'rowIndex' => 2, 'columnIndex' => 7])
+        ->and(array_column(array_column($titles['updateCells']['rows'][0]['values'], 'userEnteredValue'), 'stringValue'))->toBe(['Ciudad', 'Ganado el'])
+        ->and($format['repeatCell']['range'])->toBe(['sheetId' => 0, 'startRowIndex' => 3, 'startColumnIndex' => 8, 'endColumnIndex' => 9]);
+    $this->api->addColumns($this->ws->id, SHEET, 0, 0, 7, []);
+    expect($this->sent)->toHaveCount(1);
+
+    // La pestaña ya no está: se dice eso y no «Google no aceptó los datos».
+    $this->answers['POST /'.SHEET.':batchUpdate'] = fn () => ($this->google)(400, 'INVALID_ARGUMENT');
+    expect(($this->fails)(fn () => $this->api->addColumns($this->ws->id, SHEET, 77, 0, 7, [new SheetColumn('Ciudad')]))->reason)->toBe('tab');
 });
 
 it('lee las filas como se ven, todas del mismo ancho, sin pedir más de lo que tiene la pestaña', function () {
@@ -124,6 +155,42 @@ it('lee columnas sueltas aunque Google las devuelva en otro orden y con el cero 
     // La 40 no existe en la hoja: vuelve vacía, del mismo largo que las demás.
     expect($this->api->columns($this->ws->id, SHEET, 0, [0, 7, 40], 50_000))->toBe([0 => ['Fecha', '24/12/2026', '', ''], 7 => ['Código', 'ig_1', '', 'ig_3'], 40 => ['', '', '', '']])
         ->and($this->sent[1]->body['dataFilters'])->toHaveCount(2)->and($this->sent[1]->body['majorDimension'])->toBe('COLUMNS');
+});
+
+it('ve los títulos y la columna del código en una sola lectura, venga como venga cada rango', function () {
+    $this->answers = ['POST /'.SHEET.'/values:batchGetByDataFilter' => fn () => Http::response(['valueRanges' => [
+        ['valueRange' => ['majorDimension' => 'ROWS', 'values' => [['ld_10'], [], ['ld_12']]], 'dataFilters' => [['gridRange' => ['sheetId' => 7, 'startRowIndex' => 3, 'startColumnIndex' => 1, 'endColumnIndex' => 2]]]],
+        ['valueRange' => ['majorDimension' => 'ROWS', 'values' => [['Mis clientes'], ['Nota', 'Código', 'Nombre'], ['llamar', 'ld_1', 'Ana']]], 'dataFilters' => [['gridRange' => ['sheetId' => 7, 'endRowIndex' => 3]]]],
+    ]])];
+    $seen = $this->api->glance($this->ws->id, SHEET, 7, 3, 1);
+    expect($seen->head)->toBe([['Mis clientes'], ['Nota', 'Código', 'Nombre'], ['llamar', 'ld_1', 'Ana']])
+        ->and($seen->column)->toBe([1 => 'Código', 2 => 'ld_1', 3 => 'ld_10', 5 => 'ld_12'])
+        ->and($this->sent)->toHaveCount(1)
+        ->and($this->sent[0]->body['dataFilters'])->toBe([['gridRange' => ['sheetId' => 7, 'startRowIndex' => 0, 'endRowIndex' => 3]], ['gridRange' => ['sheetId' => 7, 'startRowIndex' => 3, 'startColumnIndex' => 1, 'endColumnIndex' => 2]]]);
+    // Para agregar filas basta con los títulos.
+    $this->api->glance($this->ws->id, SHEET, 7, 10);
+    expect($this->sent[1]->body['dataFilters'])->toHaveCount(1);
+});
+
+it('una pestaña más corta que lo que se pidió se vuelve a pedir recortada, y una que ya no está lo dice', function () {
+    $this->answers = [
+        'POST /'.SHEET.'/values:batchGetByDataFilter' => fn (Request $r) => (json_decode($r->body(), true)['dataFilters'][0]['gridRange']['endRowIndex'] ?? 0) > 4 ? ($this->google)(400, 'INVALID_ARGUMENT')
+            : Http::response(['valueRanges' => [['valueRange' => ['values' => [['Código'], ['ld_1']]], 'dataFilters' => [['gridRange' => ['endRowIndex' => 4]]]]]]),
+        'GET /'.SHEET => fn () => ($this->book)([[0, 'Lista', 4, 3]]),
+    ];
+    expect($this->api->glance($this->ws->id, SHEET, 0, 10, 0)->column)->toBe([0 => 'Código', 1 => 'ld_1']);
+    expect(($this->fails)(fn () => $this->api->glance($this->ws->id, SHEET, 55, 10, 0))->reason)->toBe('tab');
+});
+
+it('con el formato de cada columna, hasta la celda que hoy queda vacía sabe cómo se va a ver', function () {
+    $this->answers = ['POST /'.SHEET.':batchUpdate' => fn () => Http::response(['spreadsheetId' => SHEET])];
+    $this->api->change($this->ws->id, SHEET, 0, new SheetChanges([], [['ld_1', 45.5, null, null]], true, [0 => new SheetColumn('Código'), 1 => new SheetColumn('Valor', 'money', 2), 3 => new SheetColumn('Ganado el', 'date')]));
+    expect($this->sent[0]->body['requests'][0]['appendCells'])->toBe(['sheetId' => 0, 'rows' => [['values' => [
+        ['userEnteredValue' => ['stringValue' => 'ld_1']],
+        ['userEnteredValue' => ['numberValue' => 45.5], 'userEnteredFormat' => ['numberFormat' => ['type' => 'NUMBER', 'pattern' => '#,##0.00']]],
+        [],
+        ['userEnteredFormat' => ['numberFormat' => ['type' => 'DATE', 'pattern' => 'dd/mm/yyyy']]],
+    ]]], 'fields' => 'userEnteredValue,userEnteredFormat.numberFormat']);
 });
 
 it('corrige celdas y agrega filas en una sola llamada, sin volver fórmula un texto', function () {
@@ -169,6 +236,19 @@ it('dice por qué no se pudo y si hace falta que alguien haga algo', function (i
     'no le gustó' => [400, 'INVALID_ARGUMENT', '', 'rejected', false],
     'se cayó' => [503, 'UNAVAILABLE', '', 'connection', false],
 ]);
+
+it('recuerda que falta activar la API para decírselo a la plataforma, y lo olvida con la primera llamada que sale bien', function () {
+    $this->answers = ['GET /'.SHEET => fn () => ($this->google)(403, 'PERMISSION_DENIED', 'SERVICE_DISABLED')];
+    ($this->fails)(fn () => $this->api->open($this->ws->id, SHEET));
+    expect(SheetsSetup::isMissing())->toBeTrue();
+    // Otra falla no dice nada de la API.
+    $this->answers = ['GET /'.SHEET => fn () => ($this->google)(404, 'NOT_FOUND')];
+    ($this->fails)(fn () => $this->api->open($this->ws->id, SHEET));
+    expect(SheetsSetup::isMissing())->toBeTrue();
+    $this->answers = ['GET /'.SHEET => fn () => ($this->book)()];
+    $this->api->open($this->ws->id, SHEET);
+    expect(SheetsSetup::isMissing())->toBeFalse();
+});
 
 it('cada motivo tiene su texto', function () {
     $texts = array_map(SheetsError::text(...), SheetsError::REASONS);

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardHeading, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,6 +12,7 @@ import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { TrendChart } from '@/features/analytics/components/charts';
 import { useFormatters } from '@/features/analytics/format';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
@@ -127,13 +128,14 @@ function Submissions({ page }: { page: LandingPageDetail }) {
     const list = useLandingSubmissions(workspace.id, page.id);
     const canSeeContacts = useCan('viewAssignedContacts');
     const canSeeLeads = useCan('useLeads');
+    // «Guardar en una hoja» (0.90.0): cada respuesta de esta página.
+    const sheet = useSaveToSheet({ subject: 'form', form: 'landing', form_id: page.id });
+    const offered = page.status === 'published' || (list.data?.data.length ?? 0) > 0;
 
     return (
         <Card className="igr:overflow-hidden">
-            <CardHeader>
-                <CardTitle>{t('capture.submissions.title')}</CardTitle>
-                <CardDescription>{t('capture.submissions.help')}</CardDescription>
-            </CardHeader>
+            <CardHeading title={t('capture.submissions.title')} description={t('capture.submissions.help')} action={offered ? sheet.button : undefined} />
+            {sheet.dialog}
             <StaleLine query={list} className="igr:m-3" />
             {blockedByError(list) ? (
                 <CardContent>

@@ -89,7 +89,7 @@ final class AuditActions
         'affiliates' => 'capture', 'review' => 'capture', 'reviews' => 'capture', 'survey' => 'capture',
         'surveys' => 'capture', 'push' => 'capture', 'site_forms' => 'capture',
         'site' => 'connections', 'channel' => 'connections', 'connection' => 'connections',
-        'measurement' => 'connections', 'api_token' => 'connections', 'webhook' => 'connections',
+        'measurement' => 'connections', 'api_token' => 'connections', 'webhook' => 'connections', 'sheets' => 'connections',
         'integration' => 'connections', 'imagina_base' => 'connections', 'imagina_proposals' => 'connections', 'mcp' => 'connections',
         'shipping' => 'connections',
         'agency' => 'agency',

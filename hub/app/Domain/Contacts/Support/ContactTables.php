@@ -35,6 +35,8 @@ final class ContactTables
         'flow_runs', 'whatsapp_link_hits', 'widget_wa_claims', 'shopper_push_subscriptions', 'data_requests',
         // Los avisos enviados a otros sistemas (0.80.0): si la persona pide borrar sus datos, se borran también los del perfil absorbido.
         'webhook_deliveries',
+        // Sus filas en las hojas de Google del negocio (0.90.0); la de «Clientes nuevos» del absorbido la vacía `ExportQueue::merged`.
+        'sheet_rows',
     ];
 
     /**

@@ -16,7 +16,7 @@ final class PlatformAlertMail extends Mailable
 {
     use Queueable;
 
-    public function __construct(public string $key, public bool $solved, public string $title, public string $detail, public string $tab = 'doctor') {}
+    public function __construct(public string $key, public bool $solved, public string $title, public string $detail, public string $tab = 'doctor', public string $section = '') {}
 
     public function envelope(): Envelope
     {
@@ -27,7 +27,7 @@ final class PlatformAlertMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'billing.mail.platform-alert', with: ['heading' => $this->solved ? $this->solvedTitle() : $this->title, 'url' => PlatformPanel::url($this->tab)]);
+        return new Content(markdown: 'billing.mail.platform-alert', with: ['heading' => $this->solved ? $this->solvedTitle() : $this->title, 'url' => PlatformPanel::url($this->tab, $this->section)]);
     }
 
     private function solvedTitle(): string
@@ -40,6 +40,7 @@ final class PlatformAlertMail extends Mailable
             'clickhouse' => __('La base de los eventos responde otra vez'),
             'ingest' => __('Los datos de los sitios entran al día'),
             'tasks' => __('Las tareas que fallaban ya salen bien'),
+            'sheets' => __('Google Sheets ya está activo'),
             default => __('Las colas están al día'),
         };
     }

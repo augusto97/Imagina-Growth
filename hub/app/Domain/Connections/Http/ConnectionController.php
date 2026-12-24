@@ -28,6 +28,7 @@ use App\Domain\Messaging\Channels\Drivers\MetaInstagramDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaMessengerDriver;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Http\Api\ChannelAccountPresenter;
+use App\Domain\Sheets\Support\SheetsConnection;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,7 +48,8 @@ final class ConnectionController
     public function index(): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
-        $connections = OAuthConnection::query()->where('status', '!=', OAuthConnection::REVOKED)->orderBy('created_at')->get();
+        // La cuenta de Google Sheets (0.90.0) tiene su propia tarjeta (`GET sheets`): aquí se confundiría con la de anuncios.
+        $connections = OAuthConnection::query()->where('status', '!=', OAuthConnection::REVOKED)->where('subject', '!=', SheetsConnection::SUBJECT)->orderBy('created_at')->get();
         $out = [];
         foreach (ConnectionProvider::cases() as $provider) {
             // Microsoft solo sirve para el calendario de la agenda: se conecta desde Agenda → Personas.
@@ -245,7 +247,7 @@ final class ConnectionController
     private function find(string $publicId): OAuthConnection
     {
         $model = OAuthConnection::findByPublicId($publicId);
-        abort_if($model === null || $model->status === OAuthConnection::REVOKED, 404);
+        abort_if($model === null || $model->status === OAuthConnection::REVOKED || $model->subject === SheetsConnection::SUBJECT, 404);
 
         return $model;
     }

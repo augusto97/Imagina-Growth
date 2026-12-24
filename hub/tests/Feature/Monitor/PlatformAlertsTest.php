@@ -3,6 +3,7 @@
 use App\Analytics\Ch;
 use App\Domain\Billing\Mail\PlatformAlertMail;
 use App\Domain\Billing\Platform\InstallationDoctor;
+use App\Domain\Sheets\Support\SheetsSetup;
 use App\Ingest\IngestStream;
 use App\Support\Monitor\SystemProbe;
 use Carbon\CarbonImmutable;
@@ -248,6 +249,21 @@ it('la base de los eventos caída y la entrada de datos atrasada o casi llena ta
     $this->probe->memory = 95;
     ($this->minutes)(17);
     expect(($this->alerts)()[0])->toMatchArray(['key' => 'ingest', 'reason' => 'full'])->and(($this->mails)(false))->toBe(3);
+});
+
+it('si falta activar la API de Google Sheets le avisa a la plataforma, con el enlace a los pasos, y se cierra solo (0.90.0)', function () {
+    SheetsSetup::missing();
+    ($this->minutes)(8);
+    expect(($this->mails)(false))->toBe(1)->and(($this->alerts)()[0])->toMatchArray(['key' => 'sheets', 'reason' => 'off']);
+    Mail::assertSent(PlatformAlertMail::class, fn (PlatformAlertMail $m) => $m->hasTo($this->admin->email) && str_contains($m->render(), 'Google Sheets API') && str_contains($m->render(), 'pestana=ajustes&amp;seccion=google'));
+    // «Lo que está fallando», en Instalación, lleva a donde se arregla.
+    expect(collect($this->actingAs($this->admin)->getJson('/api/platform/doctor')->assertOk()->json('issues'))->firstWhere('key', 'server:sheets')['link'])->toBe('pestana=ajustes&seccion=google');
+
+    // La activaron: la primera hoja que se escribe lo confirma.
+    SheetsSetup::works();
+    ($this->minutes)(3);
+    expect(($this->mails)(true))->toBe(1)->and(($this->alerts)())->toBe([]);
+    Mail::assertNotSent(PlatformAlertMail::class, fn (PlatformAlertMail $m) => $m->hasTo($this->owner->email));
 });
 
 it('sin la base de datos el aviso sale igual, con lo que se recordaba, y dice cuándo vuelve', function () {

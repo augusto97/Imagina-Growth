@@ -19,6 +19,7 @@ import { ServicesTab } from './ServicesTab';
 import { StaffHours } from './StaffHours';
 import { PackagesTab } from '@/features/packages/PackagesTab';
 import { LazyPurchasePanel } from '@/features/packages/LazyPackages';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { ConnectFailure, type Failure } from '@/features/connections/ConnectFailure';
 import { blockedByError } from '@/lib/staleQuery';
@@ -43,6 +44,8 @@ export function AgendaPage() {
     const raw = params.get('pestana');
     const purchase = params.get('paquete');
     const tab: Tab = (TABS as readonly string[]).includes(raw ?? '') ? (raw as Tab) : purchase !== null ? 'paquetes' : 'calendario';
+    // «Guardar en una hoja» (0.90.0): las citas, mientras se ve el calendario.
+    const sheet = useSaveToSheet({ subject: 'appointments' });
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);
         if (next === 'calendario') p.delete('pestana');
@@ -83,20 +86,24 @@ export function AgendaPage() {
                 title={t('agenda.title')}
                 className="igr:mb-3"
                 actions={
-                    bookings.data && pageOpens(bookings.data.services) ? (
-                        <Button variant="outline" size="sm" asChild>
-                            <a href={bookings.data.page_url} target="_blank" rel="noreferrer">
-                                <ExternalLink />
-                                {/* En el celular, corto: así va al lado del título y el calendario empieza antes. */}
-                                <span aria-hidden className="igr:sm:hidden">
-                                    {t('agenda.openPageShort')}
-                                </span>
-                                <span className="igr:max-sm:sr-only">{t('agenda.openPage')}</span>
-                            </a>
-                        </Button>
-                    ) : null
+                    <>
+                        {bookings.data && pageOpens(bookings.data.services) ? (
+                            <Button variant="outline" size="sm" asChild>
+                                <a href={bookings.data.page_url} target="_blank" rel="noreferrer">
+                                    <ExternalLink />
+                                    {/* En el celular, corto: así va al lado del título y el calendario empieza antes. */}
+                                    <span aria-hidden className="igr:sm:hidden">
+                                        {t('agenda.openPageShort')}
+                                    </span>
+                                    <span className="igr:max-sm:sr-only">{t('agenda.openPage')}</span>
+                                </a>
+                            </Button>
+                        ) : null}
+                        {tab === 'calendario' && (bookings.data?.services.length ?? 0) > 0 ? sheet.button : null}
+                    </>
                 }
             />
+            {sheet.dialog}
             <StrategyPendingSteps screen="agenda" />
             {adminConsent !== null && bookings.data?.microsoft_admin_consent_url ? (
                 <Callout

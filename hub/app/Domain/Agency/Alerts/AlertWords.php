@@ -6,6 +6,7 @@ namespace App\Domain\Agency\Alerts;
 
 use App\Domain\Agency\Models\AgencyAlert;
 use App\Domain\Connections\Support\ConnectionAlerts;
+use App\Domain\Sheets\Support\SheetsConnection;
 use Illuminate\Support\Str;
 
 /**
@@ -71,7 +72,9 @@ final class AlertWords
     {
         $why = trim((string) $alert->detail);
         $meanwhile = match ($alert->state) {
-            ConnectionAlerts::EXPIRED => (string) __('Mientras no se vuelva a conectar no salen las ventas hacia sus anuncios, los mensajes de ese canal ni lo que dependa de esa conexión.'),
+            ConnectionAlerts::EXPIRED => str_starts_with($alert->label, SheetsConnection::LABEL)
+                ? (string) __('Mientras no se vuelva a conectar, sus hojas de Google no se actualizan. Lo que falta por guardar no se pierde.')
+                : (string) __('Mientras no se vuelva a conectar no salen las ventas hacia sus anuncios, los mensajes de ese canal ni lo que dependa de esa conexión.'),
             ConnectionAlerts::RECONNECTING => (string) __('Hay que abrir WhatsApp Business en el celular del negocio y dejarlo un momento con internet. Si no vuelve, conéctalo otra vez en Conexiones: no se pierde ningún chat.'),
             ConnectionAlerts::DISCONNECTED => (string) __('Mientras no se vuelva a conectar no salen mensajes por ahí, y lo que escriban sus clientes no llega a la bandeja.'),
             default => null,

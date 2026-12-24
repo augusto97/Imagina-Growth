@@ -25,6 +25,7 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Jobs\EraseActivity;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
+use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -122,6 +123,8 @@ final class DeleteContactData
                 }
             }
             $counts['orders_unlinked'] = Order::query()->whereIn('contact_id', $ids)->update(['contact_id' => null, 'projected_at' => now()]);
+            // Sus filas en las hojas de Google del negocio (0.90.0): se vacían; un pedido o un cobro se quedan allá con sus cifras y sin la persona.
+            $counts['sheet_rows'] = ExportQueue::forgetPerson($workspace->id, $ids);
             $counts['identities'] = ContactIdentity::query()->whereIn('contact_id', $ids)->delete();
             $counts['consents'] = DB::table('contact_consents')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->delete();
             $counts['consent_evidence'] = DB::table('consent_events')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('action', '!=', 'revoked')->delete();

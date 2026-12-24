@@ -363,6 +363,7 @@ la última; 409 si ya hay un pedido o una actualización en curso).
   | MariaDB (0.84.0) | 5 minutos sin responder. Con la base caída, el estado y los correos de quienes administran salen de la caché de Redis (cifrados) |
   | ClickHouse (0.84.0) | 5 minutos sin responder: los resultados no cargan |
   | Datos de los sitios (0.84.0) | 15 minutos tarde, o la memoria de las colas casi llena |
+  | Google Sheets (0.90.0) | 5 minutos con la API sin activar en el proyecto de Google: ningún negocio puede guardar en sus hojas. Se quita solo cuando vuelve a responder |
   | Una tarea que falla en cada vuelta (0.84.0) | tres seguidas en diez minutos o más, o dos si corre pocas veces al día. Dice cuál, en qué negocio y desde cuándo (`platform_task_failures`); si aparece otra, vuelve a avisar como mucho cada 6 horas |
 
   Los minutos se cambian en `config/igr-monitor.php` (`alert_after_minutes`).
@@ -773,7 +774,7 @@ el actualizador (`GROWTH_*`) y los proxies de confianza. Tampoco se editan en el
 | Correo de la plataforma | cómo se envía (SMTP, Amazon SES o solo registro), servidor, puerto, cifrado, usuario, contraseña, EHLO, remitente y nombre; botón «Enviar correo de prueba» | `MAIL_*` |
 | Amazon SES | llave y secreto de AWS, región, tema de SNS, configuration set, correos por segundo; botón «Preparar ahora» | `AWS_*`, `IGR_SES_*` |
 | Meta | identificador y clave secreta de la app, token de verificación del webhook («Generar»), configuraciones de Embedded Signup y de Login for Business, llamadas de WhatsApp y «Ofrecer WhatsApp no oficial» (Zender e Imagina Whats; apagado, solo la API oficial); las direcciones para registrar en la app | `IGR_META_*`, `IGR_WHATSAPP_CALLS`, `IGR_UNOFFICIAL_WHATSAPP` |
-| Google / TikTok | cliente y secreto (y el developer token de Ads, ya opcional) / app y secreto | `IGR_GOOGLE_*`, `IGR_TIKTOK_*` |
+| Google / TikTok | cliente y secreto (el developer token de Ads, ya opcional, y desde la 0.90.0 la clave de API para elegir una hoja y el número del proyecto, los dos opcionales) / app y secreto | `IGR_GOOGLE_*`, `IGR_TIKTOK_*` |
 | IA | encendida, clave de Anthropic, tope mensual por cliente, búsqueda por significado de la biblioteca del agente (0.7.0) | `IGR_AI_ENABLED`, `IGR_ANTHROPIC_API_KEY`, `IGR_AI_MONTHLY_BUDGET_USD`, `IGR_AI_SEMANTIC_SEARCH` |
 | Registro y seguridad | registro abierto, 2FA obligatoria, plan de una cuenta nueva, token de `/health` («Generar»), aceptar la firma v1 del plugin (con los sitios que faltan), negocios gratis que una persona crea sola (2) e invitaciones por día en cada negocio (50) (0.67.0) | `IGR_OPEN_REGISTRATION`, `IGR_REQUIRE_2FA`, `IGR_DEFAULT_PLAN`, `IGR_HEALTH_TOKEN`, `IGR_SIGNATURE_ACCEPT_V1`, `IGR_SELF_SERVICE_ACCOUNTS`, `IGR_INVITATIONS_PER_DAY` |
 | Avisos en el celular | llaves VAPID («Generar llaves»; la privada nunca se muestra) y contacto | `IGR_PUSH_VAPID_*` |
