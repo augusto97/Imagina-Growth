@@ -25,7 +25,7 @@ use Carbon\CarbonImmutable;
  *
  * Desde la 0.16.0, si mandó un comprobante (nunca se confirma) o la foto de un producto (se busca en el catálogo), y la
  * instrucción del equipo para este chat (`chatInstructions`). Desde la 0.22.0, las acciones propias del chat en las
- * últimas 24 h (`RecentActions`). Desde la 0.27.0, el mensaje que la persona citó al responder (`AgentRun::$quoted`).
+ * últimas 24 h (`RecentActions`) y, desde la 0.87.0, las que están pausadas porque su sistema falla (`ActionHealth`). Desde la 0.27.0, el mensaje que la persona citó al responder (`AgentRun::$quoted`).
  * Desde la 0.46.0, lo que hace en la etapa del embudo donde está la persona (`LeadStagePlace` y `StageRules::guide`: qué
  * busca en esa etapa y sus preguntas en orden), si el dueño lo escribió, y a qué etapas puede pasarla.
  */
@@ -74,6 +74,8 @@ final class AgentContext
         array_push($lines, ...self::guides($run, $channel, $now));
         // Las acciones propias de este chat en las últimas 24 h (0.22.0): que no repita ni diga lo contrario.
         array_push($lines, ...RecentActions::lines($run));
+        // Lo que ahora no puede hacer porque el sistema del negocio está fallando (0.87.0).
+        array_push($lines, ...ActionHealth::lines($run));
         // «Responder a este mensaje» (0.27.0): lo que citó, como dato y entre comillas, para que entienda «ese» o «eso».
         if ($run->quoted !== null) {
             $lines[] = ($run->quoted['from'] === 'business'

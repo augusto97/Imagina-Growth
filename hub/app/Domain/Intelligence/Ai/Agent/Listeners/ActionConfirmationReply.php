@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionCaller;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
@@ -33,6 +34,9 @@ use Illuminate\Support\Facades\Cache;
  * - «Sí» → `confirmed`, llama con `Idempotency-Key` (el id de la ejecución) y queda `succeeded` con `done_template`, o
  *   `failed` con «No pude completarlo ahora; te comunico con una persona» y el traspaso `action_failed`.
  *
+ * Lo que pasó se anota en la salud de la acción (0.87.0, `ActionHealth`): si está pausada porque falló, lo que el cliente ya
+ * iba a confirmar se intenta igual.
+ *
  * Dos toques no llaman dos veces (la ejecución ya no espera). Las respuestas salen como mensajes de servicio con el actor
  * `ai`; el agente no responde encima (`handles`). Corre en la cola `default`, fuera del webhook.
  */
@@ -49,6 +53,7 @@ final class ActionConfirmationReply implements ShouldQueue
         private readonly ActionCaller $caller,
         private readonly AiServiceMessage $messages,
         private readonly UpdateConversation $update,
+        private readonly ActionHealth $health,
     ) {}
 
     /**
@@ -158,6 +163,7 @@ final class ActionConfirmationReply implements ShouldQueue
             'ms' => $outcome->ms, 'error' => $outcome->error, 'executed_at' => now(),
         ])->save();
         $this->event($conversation, $run);
+        $this->health->record($action, $outcome);
         if (! $outcome->ok) {
             $this->messages->send($conversation, __('No pude completarlo ahora; te comunico con una persona.'), $key);
             $this->update->handoff($conversation, 'action_failed', 'ai');

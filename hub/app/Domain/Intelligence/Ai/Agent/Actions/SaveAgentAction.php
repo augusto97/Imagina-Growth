@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Actions;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -94,6 +95,8 @@ final class SaveAgentAction
                 if ($model->status === 'active') {
                     $model->status = 'draft';
                 }
+                // Y las fallas que llevaba eran de la llamada anterior (0.87.0).
+                $model->forceFill(ActionHealth::CLEAN);
             }
             DB::transaction(function () use ($model): void {
                 $model->save();

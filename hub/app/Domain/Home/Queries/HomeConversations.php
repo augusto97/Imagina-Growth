@@ -19,6 +19,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Knowledge\Models\KnowledgeGap;
@@ -310,13 +311,15 @@ final class HomeConversations
 
     /**
      * «Tu agente necesita»: lo que espera en «Por revisar» (preguntas al dueño, propuestas para ordenar lo que sabe,
-     * reglas nuevas por aprobar y preguntas sin responder de los clientes).
+     * reglas nuevas por aprobar y preguntas sin responder de los clientes) y, desde la 0.87.0, las acciones que fallan
+     * porque el sistema del negocio no contesta bien (`ActionHealth`).
      *
-     * @return array{questions: int, proposals: int, lessons: int, gaps: int, total: int}
+     * @return array{actions: int, questions: int, proposals: int, lessons: int, gaps: int, total: int}
      */
     public function agentNeeds(): array
     {
         $out = [
+            'actions' => ActionHealth::failing(),
             'questions' => AgentQuestion::query()->where('status', 'pending')->count(),
             'proposals' => AgentProposal::query()->where('status', 'pending')->count(),
             'lessons' => AgentLesson::query()->where('status', 'pending')->count(),

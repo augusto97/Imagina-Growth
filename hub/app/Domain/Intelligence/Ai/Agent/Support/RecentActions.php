@@ -61,7 +61,12 @@ final class RecentActions
     {
         return match ($r->status) {
             'succeeded' => trim('correcto'.(($v = self::values($r, self::VALUES)) !== '' ? ', '.$v : '')),
-            'failed' => $r->error === 'no_result' ? 'no se sabe si quedó hecho, lo revisa una persona' : 'el sistema no respondió',
+            'failed' => match (true) {
+                $r->error === 'no_result' => 'no se sabe si quedó hecho, lo revisa una persona',
+                // Contestó, pero no con ese dato (0.87.0): no es una falla del sistema.
+                ActionHealth::faultOf($r->error, $r->http_status) === null => 'el sistema no encontró ese dato o no lo aceptó',
+                default => 'el sistema no respondió',
+            },
             'awaiting_confirmation' => 'esperando que el cliente confirme',
             'confirmed' => 'confirmada, en proceso',
             'declined' => 'el cliente dijo que no',

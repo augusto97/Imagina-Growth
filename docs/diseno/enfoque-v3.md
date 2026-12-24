@@ -236,7 +236,8 @@ hoy» primero y después lo del agente. Lo que hace cada bloque no cambió:
    conversación, la invitación a conectar WhatsApp (a quien no puede conectar, pedírselo al dueño). Los nombres salen solo
    para quien puede ver los contactos (`viewAllContacts`); los demás ven cuántos esperan y desde cuándo (0.84.0).
 4. **Tu agente necesita** (`agent_needs`): cada parte de «Por revisar» (preguntas, propuestas para ordenar, reglas
-   nuevas y preguntas sin respuesta) con su número y el botón al estudio.
+   nuevas y preguntas sin respuesta) con su número y el botón al estudio. Desde la 0.87.0, primero las acciones propias que
+   fallan porque el sistema del negocio no contesta bien.
 5. **La primera semana de tu agente** (`first_week`): en un canal, la ficha que cubre los temas clave y 10 respuestas
    revisadas («Así está bien» o corregida). Desaparece al completarse.
 6. **Ventas desde conversaciones** (`ConversationSales`): el total del mes junto a las ventas del negocio (con el

@@ -1072,3 +1072,10 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 - `channel_accounts.other_assistant` (JSON, null = nunca pasó): `since` (desde cuándo), `seen` (el último chat que se llevó otro), `direct` (el último chat libre que llegó aquí), `visible` (esos chats
   se ven en la bandeja), `quiet` («No avisarme más»), `told` y `back` (cuándo se avisó que empezó y que volvió). Se borra al desconectar el número o conectarlo con otra cuenta.
 - `conversation_events.kind` suma `other_assistant` con `{state, role?, at?}`: `taken` (otro lo tomó), `returned` (volvió a llegar aquí) o `passed` (nos lo pasaron).
+
+### Una acción propia que falla (0.87.0)
+
+`docs/diseno/acciones-revisor.md` §3.5. Lo escribe `Agent\Support\ActionHealth`, sin tocar `updated_at` ni `status` (que es lo que decidió una persona).
+
+- `2027_11_18_870402`: en `ai_agent_actions`, `fail_streak` (fallas seguidas del sistema del negocio, de fábrica 0), `fail_error` (`timeout`, `connection`, `unsafe_url`, `http_5xx`, `not_json`, `too_large`,
+  `auth`, `unpaid`, `busy` o `changed`), `fail_status` (el código HTTP, si lo hubo), `failed_at`, `down_since` (desde cuándo está pausada porque falló; null = no lo está) y `down_until` (hasta cuándo no se ofrece).

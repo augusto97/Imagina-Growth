@@ -161,6 +161,17 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
 - **Agencia:** cuando `ConnectionAlerts` avisa que a un negocio se le cayó un canal (o su web), también les llega a las personas de su agencia, con el nombre del cliente y el enlace a sus
   conexiones; y cuando vuelve. Cada quien lo apaga en «Mis avisos». Sin agencia no cambia nada.
 
+**Lo que se decidió al construir la acción que falla (0.87.0, el detalle en `acciones-revisor.md` §3.5):**
+
+- **Lo que decidió una persona no se toca:** la acción sigue «Activa» por dentro y la pausa por falla va aparte. Así, la que alguien pausó a mano nunca se vuelve a prender sola.
+- **Solo cuentan los chats reales,** y varias fallas en una misma respuesta cuentan una vez: el agente que lo intenta de nuevo en el mismo turno no la pausa en segundos.
+- **También cuentan** un límite de llamadas, un pago pendiente de ese sistema, una dirección que cambió y una llamada que ya no acepta. Los códigos que hablan del dato (400, 404, 409, 422) no, y
+  además se le dice al agente que el dato no se encontró o no se aceptó, para que lo pida bien en vez de decir que el sistema falló.
+- **El agente sabe qué no puede hacer ahora:** si se lo piden, lo dice con honestidad y ofrece una persona, en vez de callarlo o inventar.
+- **No se llama al sistema del negocio por nuestra cuenta** para ver si volvió: lo dice el siguiente cliente que la necesite o quien toca «Probar ahora». Lo que un cliente ya tenía por confirmar se intenta igual.
+- **«Probar ahora» con la dirección de prueba no la recupera,** porque no dice nada del sistema de verdad; el editor lo explica. De paso se corrigió que quitar la marca «Usar la URL de prueba» no cambiaba nada.
+- **Se ve también en Inicio** («Tu agente necesita») y en el resumen del agente, para quien no lee los avisos.
+
 ## 10. Quién construye qué
 
 | Parte | Puntos | Migraciones |

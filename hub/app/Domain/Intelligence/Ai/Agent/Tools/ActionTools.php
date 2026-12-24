@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionCaller;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
@@ -27,10 +28,13 @@ use Illuminate\Support\Facades\Cache;
  * 4. `write`: **no** llama. Deja la ejecución esperando la confirmación del cliente con los botones «Sí, confirmar» y
  *    «No» (`ActionConfirmationIds`) y devuelve el resumen; la llamada la hace `ActionConfirmationReply` cuando el cliente
  *    confirma. En la prueba queda `simulated` con lo que se habría enviado.
+ *
+ * Una acción pausada porque su sistema falla (0.87.0, `ActionHealth`) no se ofrece, tampoco en «Pruébalo»: el turno sabe
+ * cuáles son (`AgentRun::$restingActions`). Lo que pasa en cada uso real se anota ahí; la prueba no cuenta.
  */
 final class ActionTools
 {
-    public function __construct(private readonly ActionCaller $caller) {}
+    public function __construct(private readonly ActionCaller $caller, private readonly ActionHealth $health) {}
 
     /** @return list<AiTool> */
     public function for(AgentRun $run): array
@@ -38,7 +42,15 @@ final class ActionTools
         $actions = AgentAction::query()->where('workspace_id', $run->workspace->id)
             ->whereIn('status', $run->isTest ? ['active', 'draft'] : ['active'])->orderBy('created_at')->limit(50)->get();
         $tools = [];
+        $run->restingActions = [];
         foreach ($actions as $action) {
+            if (ActionHealth::resting($action)) {
+                if ($run->settings->allowsTool($action->toolName()) && in_array($action->key, $run->agent->actions ?? [$action->key], true)) {
+                    $run->restingActions[] = $action->name;
+                }
+
+                continue;
+            }
             $tools[] = $this->tool($run, $action);
         }
 
@@ -96,7 +108,17 @@ final class ActionTools
         $this->record($run, $action, $outcome->ok ? 'succeeded' : 'failed', $values, [
             'output' => AgentActionRun::clip($outcome->values), 'http_status' => $outcome->httpStatus, 'ms' => $outcome->ms, 'error' => $outcome->error, 'executed_at' => now(),
         ]);
+        // Varias fallas en la misma respuesta son una sola para la salud de la acción; las pruebas no cuentan (0.87.0).
+        if (! $run->isTest && ! isset($run->failedActions[$action->id])) {
+            $this->health->record($action, $outcome);
+        }
         if (! $outcome->ok) {
+            if (ActionHealth::fault($outcome) === null) {
+                return ['ok' => false, 'error' => $outcome->error,
+                    'note' => 'El sistema del negocio contestó, pero no encontró ese dato o no lo aceptó. Pídele al cliente que lo revise; si está bien, ofrécele pasarle con una persona. No inventes el resultado.'];
+            }
+            $run->failedActions[$action->id] = true;
+
             return ['ok' => false, 'error' => $outcome->error,
                 'note' => 'El sistema del negocio no respondió ahora. Díselo al cliente con honestidad, sin inventar el dato, y ofrécele intentarlo más tarde o pasarle con una persona.'];
         }

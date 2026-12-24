@@ -806,6 +806,8 @@
                 "reasonsHelp_other": "{{count}} chats en el periodo.",
                 "improveTitle": "Para que responda mejor",
                 "improveHelp": "Lo que le falta saber y lo que conviene revisar.",
+                "actionsFailing_one": "{{count}} acción con fallas en tu sistema",
+                "actionsFailing_other": "{{count}} acciones con fallas en tus sistemas",
                 "gaps_one": "{{count}} pregunta que no supo responder",
                 "gaps_other": "{{count}} preguntas que no supo responder",
                 "flagged_one": "{{count}} respuesta marcada para revisar",
@@ -2026,6 +2028,16 @@
                 "draft": "Borrador",
                 "active": "Activa",
                 "paused": "Pausada"
+            },
+            "down": {
+                "badge": "Pausada porque falló",
+                "badgeAgain": "Volviendo a probar",
+                "title": "Pausada {{when}}: falló varias veces seguidas",
+                "titleAgain": "Falló varias veces seguidas {{when}}",
+                "waiting": "Tu agente dejó de ofrecerla y la vuelve a intentar {{when}}.",
+                "again": "Tu agente ya la ofrece otra vez: si con el próximo cliente funciona, este aviso se quita solo.",
+                "testUrl": "Para saber si tu sistema volvió, quita esta marca: la prueba lo llama de verdad y hace el cambio.",
+                "back": "«{{name}}» volvió a funcionar: tu agente ya la ofrece otra vez."
             },
             "whenShort": "Cuándo:",
             "lastTest": "Última prueba",

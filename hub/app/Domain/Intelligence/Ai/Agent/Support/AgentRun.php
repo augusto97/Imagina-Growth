@@ -176,6 +176,12 @@ final class AgentRun
      */
     public array $productPhotos = [];
 
+    /** @var list<string> Las acciones que no se ofrecen porque su sistema está fallando (0.87.0, `ActionHealth`), por su nombre. */
+    public array $restingActions = [];
+
+    /** @var array<string, true> Las acciones que ya fallaron en este turno (0.87.0): varias fallas en la misma respuesta cuentan una vez. */
+    public array $failedActions = [];
+
     /** La clave del agente del turno (`main` para el principal). */
     public function agentKey(): string
     {
