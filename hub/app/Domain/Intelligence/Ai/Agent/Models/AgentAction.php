@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property string $workspace_id
  * @property string $key
  * @property string $type http | sheet_lookup | sheet_append | mcp (0.90.0)
+ * @property string|null $agent_app_id la app de una `mcp` (0.90.0, `AgentApps\Models\AgentApp`)
  * @property string $name
  * @property string $kind read | write
  * @property string $permission alone | customer | team (0.90.0). Apagada no es un permiso: es `status` (`mode()`)
@@ -101,7 +102,7 @@ class AgentAction extends Model
     protected $table = 'ai_agent_actions';
 
     protected $fillable = ['workspace_id', 'key', 'type', 'name', 'kind', 'permission', 'when', 'fields', 'request', 'auth_type', 'auth_header', 'auth_secret', 'response_fields',
-        'confirm_template', 'done_template', 'status', 'version_hash', 'tested_hash', 'tested_at', 'test_result', 'uses_count', 'last_used_at', 'created_by', 'updated_by'];
+        'confirm_template', 'done_template', 'status', 'version_hash', 'tested_hash', 'tested_at', 'test_result', 'uses_count', 'last_used_at', 'created_by', 'updated_by', 'agent_app_id'];
 
     protected $hidden = ['auth_secret'];
 

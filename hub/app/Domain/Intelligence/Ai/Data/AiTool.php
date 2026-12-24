@@ -18,12 +18,15 @@ final class AiTool
     /**
      * @param  array<string, mixed>  $inputSchema
      * @param  Closure(array<string, mixed>): array<string, mixed>  $handler
+     * @param  bool  $strict  false: lo que pide no lo escribimos nosotros (la herramienta de otra app, 0.90.0). Va sin modo estricto, y si el
+     *                        proveedor no acepta el pedido, se repite sin ella (`Support\LooseTools`)
      */
     public function __construct(
         public readonly string $name,
         public readonly string $description,
         public readonly array $inputSchema,
         public readonly Closure $handler,
+        public readonly bool $strict = true,
     ) {}
 
     /**
@@ -34,6 +37,6 @@ final class AiTool
      */
     public function definition(bool $strict = true): array
     {
-        return ['name' => $this->name, 'description' => $this->description, 'inputSchema' => $this->inputSchema, 'strict' => $strict];
+        return ['name' => $this->name, 'description' => $this->description, 'inputSchema' => $this->inputSchema, 'strict' => $strict && $this->strict];
     }
 }

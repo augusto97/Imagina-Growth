@@ -1173,6 +1173,13 @@ crecía sin fin. Ahora el mensaje es **de la campaña** y Plantillas guarda solo
     falló»: el agente deja de ofrecerla y la vuelve a intentar cada media hora; a dueños y administradores les llega un
     aviso con qué revisar según el error y otro cuando vuelve. La tarjeta lo dice, con «Probar ahora» para recuperarla al
     momento, y también el Inicio (en «Para hoy») y el resumen del estudio. Un dato del cliente que no existe no cuenta.
+  - **Conectar otra app (0.90.0, `docs/diseno/conexiones-abiertas.md` §4):** con el enlace que le dan Zapier, Make, n8n, Notion u otra app, su clave o
+    entrando con la cuenta. La pantalla dice de dónde se saca en cada una. Lo que esa app sabe hacer llega **apagado** y se prende de a una: «Cuándo la usa»,
+    si consulta o cambia algo, el permiso (la usa sola, le pide confirmación al cliente, le pregunta al equipo) y quién pone cada dato (el agente, la
+    ficha del cliente o siempre lo mismo). Hasta 10 apps y 15 cosas prendidas entre todas. En «Pruébalo» consulta de verdad y, de lo que cambia algo,
+    dice qué se habría mandado. Si la app cambia una o deja de contestar, el agente deja de usarla y llega un aviso con el antes y el después o con el
+    botón que lo arregla; cuando vuelve, sigue sola. Desconectarla quita lo que hacía y borra sus claves. Ver cuáles hay, quien atiende la bandeja; lo
+    demás, dueño y administradores.
   - **En el chat:** una consulta responde con lo que devolvió el sistema (y, si no respondió, lo dice sin inventar); una
     que cambia algo **nunca** se ejecuta sin que el cliente toque «Sí, confirmar» (o escriba «sí» si hay una sola
     esperando); se ejecuta una vez y, si falla, pasa el chat a una persona. Cada ejecución es un evento en la historia

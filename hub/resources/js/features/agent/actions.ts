@@ -49,7 +49,7 @@ export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const AUTH_TYPES = ['none', 'bearer', 'header', 'basic'] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
 /** Los motivos de una que falló (`ActionOutcome::ERRORS` del hub); cada uno tiene su texto en `agent.actions.errors`. */
-export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'auth', 'gone', 'changed', 'busy', 'refused', 'no_result'] as const;
+export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'auth', 'gone', 'changed', 'busy', 'refused', 'no_result', 'no_turn'] as const;
 export const RUN_STATUSES = ['succeeded', 'failed', 'awaiting_confirmation', 'confirmed', 'declined', 'expired', 'simulated', 'rejected'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 /** Las variables del chat que puede usar el dueño (el hub manda las vigentes en `variables`). */
@@ -706,11 +706,11 @@ export function actionName(tool: string, actions: readonly Pick<AgentAction, 'ke
     return actions.find((a) => a.key === key)?.name ?? key;
 }
 
-/** Lo que hizo una acción en una respuesta de «Pruébalo»: consultó (bien o mal) o pediría confirmar (sin ejecutarse). */
+/** Lo que hizo una acción en una respuesta de «Pruébalo»: consultó (bien o mal), pediría confirmar o se habría hecho sola (sin ejecutarse). */
 export interface SandboxActionCall {
     tool: string;
     name: string;
-    kind: 'read' | 'confirm' | 'rejected';
+    kind: 'read' | 'confirm' | 'simulated' | 'rejected';
     ok: boolean;
     summary: string | null;
     error: string | null;
@@ -734,10 +734,14 @@ export function sandboxActionCalls(calls: readonly ToolCall[], actions: readonly
         .map((c) => {
             const out = parseOutput(c.output);
             const name = actionName(c.name, actions) ?? c.name;
-            const summary = typeof out?.summary === 'string' ? out.summary : null;
+            // Un resumen de varias líneas (el nombre y un dato por línea) se cuenta en una.
+            const lines = typeof out?.summary === 'string' ? out.summary.split('\n').map((l) => l.trim()).filter((l) => l !== '') : null;
+            const summary = lines === null ? null : lines.join(' · ');
             const error = typeof out?.error === 'string' ? out.error : c.error;
             const note = typeof out?.note === 'string' ? out.note : null;
             if (out?.needs_confirmation === true) return { tool: c.name, name, kind: 'confirm', ok: true, summary, error: null, note: null };
+            // «La usa sola» en la prueba (0.90.0): lo que se habría mandado, sin repetir el nombre.
+            if (out?.ok === true && out.simulated === true) return { tool: c.name, name, kind: 'simulated', ok: true, summary: (lines ?? []).filter((l, i) => i > 0 || l !== name).join(' · '), error: null, note: null };
             const ok = c.error === null && out?.ok !== false;
             // Sin llamar al sistema: faltaba que el cliente dijera un dato o se pasó del tope.
             if (!ok && error === null && note !== null) return { tool: c.name, name, kind: 'rejected', ok: false, summary: null, error: null, note };

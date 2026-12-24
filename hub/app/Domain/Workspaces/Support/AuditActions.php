@@ -55,6 +55,10 @@ final class AuditActions
         'agent.quality_settings_changed' => 'agent',
         'agent.settings_updated' => 'agent',
         'agent.settings_drafted' => 'agent',
+        // Otra app conectada con su enlace (0.90.0): conectarla es de Conexiones; prender lo que hace, del agente.
+        'agent.app_connected' => 'connections',
+        'agent.app_updated' => 'connections',
+        'agent.app_disconnected' => 'connections',
         'consent.mode_changed' => 'contacts',
         'consent.early_capture_changed' => 'contacts',
         'platform.feature_override' => 'platform',

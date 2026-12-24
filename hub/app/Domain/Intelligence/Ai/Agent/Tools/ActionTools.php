@@ -11,6 +11,8 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
+use App\Domain\Intelligence\Ai\Agent\Runners\LooseSchema;
+use App\Domain\Intelligence\Ai\Agent\Runners\SaysWhyRefused;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
@@ -84,7 +86,7 @@ final class ActionTools
         };
 
         return new AiTool($action->toolName(), mb_substr(trim($action->name.'. '.$action->when).$permission, 0, 1000), $runner->schema($action),
-            fn (array $in): array => $this->handle($run, $action, $runner, $in));
+            fn (array $in): array => $this->handle($run, $action, $runner, $in), strict: ! $runner instanceof LooseSchema);
     }
 
     /**
@@ -109,7 +111,7 @@ final class ActionTools
         if (($refused = $runner->refuses($call)) !== null) {
             $this->record($run, $action, 'rejected', $values, ['error' => $refused]);
 
-            return ['ok' => false, 'note' => 'Un dato no tiene un valor válido. Pídele el dato correcto al cliente.'];
+            return ['ok' => false, 'note' => ($runner instanceof SaysWhyRefused ? $runner->whyRefused($call) : null) ?? 'Un dato no tiene un valor válido. Pídele el dato correcto al cliente.'];
         }
 
         return match ($action->permission) {
@@ -155,7 +157,7 @@ final class ActionTools
         if ($run->isTest || $run->conversation === null) {
             $this->simulate($run, $runner, $call);
 
-            return ['ok' => true, 'simulated' => true, 'note' => 'Es una prueba: no se cambió nada en el sistema del negocio. Responde como si hubiera quedado hecho y di que es una prueba.'];
+            return ['ok' => true, 'simulated' => true, 'summary' => $runner->summary($call), 'note' => 'Es una prueba: no se cambió nada en el sistema del negocio. Responde como si hubiera quedado hecho y di que es una prueba.'];
         }
         if (($before = self::alreadyDone($run, $call)) !== null) {
             return $before->status === 'succeeded'
@@ -221,12 +223,13 @@ final class ActionTools
         }
     }
 
-    /** La misma acción con los mismos datos que ya se hizo (o está a medias) en este chat, o null. */
+    /** La misma acción con los mismos datos que ya se hizo, está a medias o no se supo si quedó hecha en este chat, o null. */
     private static function alreadyDone(AgentRun $run, ActionCall $call): ?AgentActionRun
     {
         // Los datos van cifrados: se comparan aquí. Un chat no hace más de `per_conversation_hour` por hora.
         return AgentActionRun::query()->where('workspace_id', $run->workspace->id)->where('conversation_id', $run->conversation?->id)->where('action_id', $call->action->id)
-            ->whereIn('status', ['succeeded', 'confirmed'])->where('is_test', false)->where('created_at', '>=', now()->subHours(self::ONCE_HOURS))
+            ->where(fn ($q) => $q->whereIn('status', ['succeeded', 'confirmed'])->orWhere(fn ($q) => $q->where('status', 'failed')->whereIn('error', ActionOutcome::UNSURE)))
+            ->where('is_test', false)->where('created_at', '>=', now()->subHours(self::ONCE_HOURS))
             ->orderByDesc('created_at')->limit(50)->get()->first(fn (AgentActionRun $r): bool => (array) ($r->input ?? []) == $call->values);
     }
 

@@ -80,12 +80,58 @@ pide, un ejemplo de respuesta y **qué revisar si falla**, según lo que contest
 
 *Un enlace MCP es la puerta que una app le abre a los asistentes de IA. Zapier, Make, n8n, Notion y muchas otras dan uno.*
 
-- **Agente → Acciones → Nueva → «Otra app (enlace MCP)».** Se pega el enlace. Si la app pide iniciar sesión, se abre su pantalla; si pide una clave, hay un campo para pegarla. Con eso aparecen **sus herramientas, todas apagadas**.
-- **Se prende cada una por separado**, diciendo qué hace con palabras propias («Cuándo la usa»). Hasta **15 prendidas** entre todas las apps: con más, el agente se confunde y cada respuesta cuesta más; la pantalla lo explica.
-- **Lo que dice la app de sí misma no se cree:** si una herramienta dice «solo lee», la app propone «La usa sola»; si no lo dice, propone «Le pregunta a tu equipo». Decide la persona.
-- **Si la app cambia una herramienta** (su nombre, su descripción o lo que pide), queda en pausa y llega un aviso: «“Crear factura” cambió en Zapier: revísala para volver a usarla», con el antes y el después. Se revisa cada día y al usarla.
+- **Agente → Acciones → «Conectar otra app»** (o «Otra app (enlace MCP)» en la lista de acciones listas). Primero se elige cuál: Zapier, Make, n8n, Notion u «Otra app», y cada una dice de dónde se saca su enlace o su clave con los
+  nombres de sus botones. Si la app pide una clave, sale el campo; si pide entrar con la cuenta, se abre su pantalla y vuelve a la nuestra. Con eso aparece **lo que sabe hacer, todo apagado**, con nombres en español. Hasta 10 apps por negocio.
+- **Se prende cada una por separado**, diciendo con palabras propias «Cuándo la usa» (viene una propuesta), si solo consulta o cambia algo, y el permiso (§5). Hasta **15 prendidas** entre todas las apps: con más, el agente se confunde y cada
+  respuesta cuesta más; la pantalla lo explica. Cuentan también para el tope de 20 acciones; las apagadas no.
+- **Lo que dice la app de sí misma no se cree:** si una dice que solo consulta, la app propone «La usa sola»; si no lo dice, propone «Le pregunta a tu equipo». Decide la persona, y a la IA solo le llega lo que la persona escribió, nunca la
+  descripción de la app.
+- **Quién pone cada dato** se ve antes de prenderla: el agente, con lo que se hable en el chat; **la ficha del cliente** (su teléfono, su correo o su nombre: el agente ni lo escribe ni lo cambia, y así nadie consulta con el correo de otro); o
+  siempre lo mismo (la lista de Trello, el tablero). Viene propuesto por cómo se llama el dato. Si la ficha no lo tiene, el agente se lo pide a la persona.
+- **Si la app cambia una** (lo que hace, lo que pide o su nombre), queda en pausa y llega un aviso: «“Crear factura” cambió en Zapier: revísala para volver a usarla», con el antes y el después (§4.1). Se revisa cada día y cuando algo falla.
 - **Lo que contesta** entra como un dato: limpio, hasta 8 KB, y sin imágenes ni archivos. Si no contesta en 15 segundos, el agente hace lo mismo que con cualquier acción que falla (0.87.0).
+- **En «Pruébalo»**, las que consultan lo hacen de verdad; de las que cambian algo se ve qué se habría mandado, y en la app no pasa nada.
+- **Desconectar** una app quita lo que hacía el agente con ella y borra su enlace y sus claves; si se entró con la cuenta, además se le dice a esa app que ese permiso ya no se usa. En la app no se borra nada.
 - Se usa el cliente que ya trae `laravel/mcp` (habla la versión vigente del protocolo y las anteriores), **siempre por `SafeHttp`**: solo https, sin direcciones internas y sin seguir redirecciones.
+
+### 4.1 Si cambió o se cayó
+
+Lo anota un solo lugar, `AgentApps\Support\AppState`. Se compara siempre con **lo que aprobó la persona**, no con la última lista: así, muchos cambios chicos no pasan de a uno. `ToolChange` tiene la regla completa.
+
+| Queda en pausa, con aviso | Sigue igual |
+|---|---|
+| Ya no está, o le cambiaron el nombre (si es la única nueva que dice y pide lo mismo, se reconoce y se ofrece seguir con ella) | Comas, tildes, mayúsculas, espacios y orden |
+| Pide un dato obligatorio nuevo, o uno opcional pasó a obligatorio | Un dato opcional nuevo, u obligatorio que pasó a opcional |
+| Ya no recibe un dato que se usaba, o ese dato cambió de tipo o perdió una opción | Una opción nueva |
+| Decía que solo consulta y ya no lo dice, o ahora dice que cambia algo una que la persona tiene como que solo consulta | Su título |
+| Dice otra cosa de sí misma o de un dato: en una que **cambia algo**, cualquier palabra distinta; en una que **consulta**, cuando quedan menos de la mitad de las palabras | Reescribir la ayuda de una consulta |
+
+- **Volver a usarla:** de un toque cuando no hay nada que elegir. Si ahora pide un dato nuevo, dejó de decir que solo consulta o un dato fijo ya no sirve, hay que abrirla: alguien elige quién pone ese dato y con qué permiso queda. Si la app la
+  deja como estaba, vuelve sola y se avisa; con el tope lleno, espera.
+- **La que apagó una persona no se toca ni avisa.** Si la prende de nuevo, la ve como es ese día. Mientras un cliente confirma, si la app cambió la herramienta, no se hace con lo de antes: el chat pasa a una persona.
+- **Una falla suelta no apaga la app.** La app se revisa en la cola; solo si tampoco contesta ahí, sus acciones descansan y llega **un** aviso por toda la app, no uno por acción. Se vuelve a intentar sola cada vez más espaciado (de 10 minutos a
+  una hora si no contesta; hasta una vez al día si no nos deja entrar) y, cuando contesta, vuelve y se avisa. Sin nada prendido, no se molesta a nadie.
+- **Un «no» de la app por los datos** no cuenta como falla: el agente le pide el dato al cliente. Si por eso mismo parece que la herramienta cambió, se mira su lista en el momento.
+- **Una app lenta no frena los chats de los demás:** cada app usa la mitad de los procesos que contestan, y entre todas las que vienen lentas siempre queda uno libre. Quien no alcanza turno no llama a la app, y no cuenta como falla.
+
+### 4.2 El enlace, la clave y la cuenta
+
+- **El enlace también es una clave** (muchos la traen adentro): va cifrado con lo demás y lo único que se ve es de qué sitio es. Ninguno vuelve en una respuesta, en la auditoría, en un registro ni en un trabajo de la cola, y si la app repite
+  su propio enlace o su clave al contestar, se quita antes de guardarlo o de dárselo a la IA. Para cambiar la clave no hay que volver a conectar: lo prendido sigue.
+- **Lo que se pega se entiende:** el enlace, el enlace con la clave adentro, o solo la clave en Zapier (su enlace es siempre el mismo). El de prueba de n8n y los de antes (`/sse`) dicen cuál es el que sirve, y la misma app no se conecta dos veces.
+- **Entrar con la cuenta** (OAuth 2.1 con PKCE): dónde se entra lo dice la app y se comprueba que hable de sí misma; lo que hace falta para terminar va cifrado en un `state` de un solo uso, ligado a la persona y al negocio, y vence. A medias no queda
+  nada guardado. El permiso se renueva solo, una vez aunque lo pidan varios chats juntos, y nunca pisa uno más nuevo: si alguien vuelve a entrar mientras tanto,
+  manda lo último, y lo que se leyó o falló con las claves de antes ya no cuenta. Volver a entrar es la misma app, con lo que tenía prendido.
+
+### 4.3 Lo que se decidió al construirlo (0.90.0)
+
+1. **«La ficha del cliente» y «siempre lo mismo»** no estaban en el diseño. Sin eso, el agente le preguntaba al cliente en qué lista de Trello guardarlo, y cualquiera podía consultar con el correo de otro.
+2. **Una que solo consulta no ofrece «Le pide confirmación al cliente»** en una app: al confirmar se le mandaría tal cual todo lo que contestó la app, sin que el agente lo lea.
+3. **La descripción de los datos sí le llega a la IA**, limpia, corta (140 letras) y como dicha por la app: sin ella no sabe qué escribir. La de la herramienta, no.
+4. **No se exige probarla antes de prenderla**, como en una llamada propia: conectar ya comprueba que la app contesta, y probar una que cambia algo la haría de verdad.
+5. **La app que está abierta va en la dirección** (`?app=…`): el aviso, el enlace a una acción y la vuelta de entrar con la cuenta abren la misma hoja.
+6. **Si el proveedor de IA no entiende lo que pide una**, el agente contesta igual, sin lo de las apps (`LooseTools`), y «Apps conectadas» lo dice y pide revisar la última que se prendió. Un esquema raro no puede dejar a nadie sin respuesta.
+7. **La que la app dice que «puede borrar»** se propone como que cambia algo, aunque no diga nada más, y la hoja lo avisa.
 
 ## 5. Un permiso por cada cosa que hace
 
@@ -102,6 +148,7 @@ En **Agente → Acciones** cada fila tiene el mismo selector, y vale igual para 
   palabras. Sin respuesta a tiempo, el chat pasa a una persona, como en la 0.87.0.
 - **También para lo que ya hacía y compromete al negocio:** dar un cupón, mandar un cobro, cancelar o mover una cita. Al actualizar quedan **como estaban**; la pantalla dice qué hace cada una hoy.
 - Una acción que cambia algo nunca queda en «La usa sola» sin que la persona lo elija, con un aviso de lo que significa.
+- En una app, la que solo consulta tiene dos: «La usa sola» o «Le pregunta a tu equipo» (§4.3).
 
 ## 6. Comprobar quién es en el chat de la web
 
@@ -129,7 +176,7 @@ Se suman ocho herramientas: `list_leads`, `get_lead`, `create_lead`, `update_lea
 - **Excel de Microsoft.** Se decide si lo piden: casi todo se resuelve por Zapier o Make.
 - **Un conector propio por cada programa** (contabilidad, inventario). Solo si varios clientes piden el mismo.
 - **Un paso de hoja en las automatizaciones.** «Guardar en una hoja» cubre lo que más piden; las automatizaciones ya pueden llamar a otra app.
-- **Archivos, imágenes y textos de ayuda de las apps MCP.** Solo herramientas.
+- **Archivos, imágenes y textos de ayuda de las apps MCP**, ni lo que una app pregunta a mitad de camino. Solo herramientas. La que pide un archivo o más de lo que cabe en un chat se ve, pero no se puede prender, y dice por qué.
 
 ## 9. Datos
 
@@ -137,7 +184,7 @@ Se suman ocho herramientas: `list_leads`, `get_lead`, `create_lead`, `update_lea
 |---|---|
 | `sheet_links` (`shl_`) | Una hoja en uso: para qué (`export`, `lookup`, `append`) y de qué, el archivo y la pestaña (por su número, no por su nombre), columnas con su título, filtros, estado (`on`, `off`, `broken`) y qué le pasó, última vez que se usó |
 | `sheet_rows` | Una fila por registro guardado: a quién pertenece, si está pendiente, cuándo se escribió, si la persona la borró. Es la cola: lo pendiente se sabe aunque el proceso se caiga |
-| `agent_apps` (`apg_`) | Una app conectada por enlace: nombre, dirección, cómo entra (nada, clave u OAuth), secretos cifrados, versión del protocolo, estado y última revisión |
+| `agent_apps` (`apg_`) | Una app conectada por enlace: nombre, de qué sitio es, cómo entra (nada, clave o cuenta), el enlace y las claves cifrados, versión del protocolo, la lista de lo que sabe hacer, estado (`on`, `login`, `down`), qué le pasa y cuándo se revisó. Solo lo que se prende tiene fila en `ai_agent_actions`, que apunta aquí con `agent_app_id` |
 | `ai_agent_actions` (cambia) | `type` (`http`, `sheet_lookup`, `sheet_append`, `mcp`) y `permission` (`alone`, `customer`, `team`). «Apagada» no se guarda ahí: es la acción en pausa (`status`), que así recuerda qué permiso tenía. La hoja o la app de cada una vive en su tabla, con la acción apuntando a ella |
 | `web_chat_checks` (`wcc_`) | Un código enviado: chat, contacto (o nadie), canal, el código en huella, intentos, vencimiento y cuándo se comprobó |
 
@@ -169,6 +216,17 @@ El contrato común queda en la rama base antes de repartir, con sus pruebas (`te
 - `sheet_links` (migración `900002`, `Models\SheetLink`): `broke()` dice si es la primera vez (solo entonces se avisa) y `works()` la arregla sola, salvo que la haya apagado una persona.
 - `GET sheets`, `GET sheets/files/{id}`, `GET sheets/files/{id}/tabs/{n}` y `POST sheets/files`, con `ws.manageWorkspace`; en el panel, `features/sheets/SheetChooser` (hoja y pestaña) y `useSheetPreview` (títulos y primeras filas).
 - Las pruebas usan `Testing\FakeSheets::install()`: hojas en memoria que se comportan como las de verdad (la persona las ordena, les cambia el nombre, las borra) y fallas a pedido.
+
+**Otras apps** (módulo `AgentApps`, parte C)
+- `Mcp\AppClient` habla con la app (`tools`, `call`) por `SafeHttp` y dentro de un solo `Deadline`; una falla es `AppError` con su motivo y si hace falta volver a entrar. `Support\AppConnection::use` lo usa con el permiso al día.
+- Una acción `mcp` lleva en `request` lo que aprobó la persona: `{app: {name, service, auth}, tool, seen, labels, fill, change}`, y `fields` vacío. `Support\AppTool::of($action)` la lee; `McpRunner` la usa una vez; `Actions\SetAppTool` la prende y la apaga.
+- `Support\AppLimits` cuida los topes desde donde se prenda (`AgentAction::saving`): también desde el selector de permisos o la lista de acciones.
+- Lo que se sumó al contrato común: `Runners\LooseSchema` (sus herramientas van sin esquema estricto) y `Ai\Support\LooseTools`; `Runners\SaysWhyRefused` (decirle a la IA qué dato falta); el motivo `no_turn`; `ActionOutcome::UNSURE` (no se supo si
+  quedó hecho); `ActionHealth::rest` y `wake` (descansan todas las de una app); y `summary` en la respuesta simulada de una que cambia algo.
+- `GET agent/apps` (`ws.useInbox`); lo demás, `ws.manageWorkspace`: `GET agent/apps/{apg}`, `POST agent/apps`, `POST agent/apps/login`, `PUT|DELETE agent/apps/{apg}`, `POST agent/apps/{apg}/login|check` y `PUT agent/apps/{apg}/tools`. La vuelta de la cuenta es
+  `/oauth/apps/callback`, y `/oauth/apps/client.json` dice quiénes somos.
+- En el panel, `features/agent/apps`: `ConnectAppButton` y `useAppAddress().connect()` abren «Conectar otra app» desde cualquier parte (`?app=nueva`).
+- Las pruebas usan `Testing\FakeMcpServer` (de las dos épocas del protocolo, por partes, lenta, que gotea o que cambia) y `Testing\FakeLogin`.
 
 | Parte | Qué | Migraciones | Textos |
 |---|---|---|---|
