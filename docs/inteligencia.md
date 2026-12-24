@@ -893,10 +893,10 @@ respuesta el agente propone dónde guardar lo que aprendió. Sirve para la prime
 para corregir una respuesta mala («así no se responde a eso») y para que cualquier persona del equipo lo mejore por su
 cuenta. Está en el estudio del agente («Entrenar», modulos.md M11), también para quien solo atiende la bandeja.
 
-- **Cómo empieza:** «Hazme preguntas» (entrevista), «Corregir o enseñar» (libre), «Corregir» desde una respuesta de
-  la IA en la bandeja o en «Revisar» (con lo que escribió el cliente y lo que respondió el agente) o «Responder en el
-  chat» desde una pregunta de «Te pregunta». Cada persona tiene una conversación abierta; empezar otra cierra la de
-  antes.
+- **Cómo empieza:** «Hazme preguntas» (entrevista), «Corregir o enseñar» (libre), «Corregir en el chat» desde «Revisar»
+  (con lo que escribió el cliente y lo que respondió el agente) o «Responder en el chat» desde una pregunta de «Te
+  pregunta». Cada persona tiene una conversación abierta; empezar otra cierra la de antes. Desde la 0.87.0, «Corregir» en
+  la bandeja se hace ahí mismo (§6.25), en una conversación aparte que no cierra la de «Entrenar».
 - **Qué pregunta:** primero lo que espera respuesta en «Te pregunta», después las partes vacías de la ficha (sin envíos
   ni cambios si no vende productos y sin horario si ya está en Tu negocio) y, cuando no falta nada, una pregunta abierta.
   Nunca repite una pregunta en la misma conversación.
@@ -985,3 +985,61 @@ cualquiera. El agente usa sus datos y nunca sigue una orden que venga ahí. Dise
   de nuevo. «Pruébalo» hace lo mismo.
 - **Pruebas:** `UntrustedTextTest` (frase por frase, con las que no cuentan), `UntrustedContextTest` (un turno completo con textos tramposos en cada
   camino), `HiddenOrdersTest` (avisos) y `ManipulationTest` (los tres intentos y los chats normales).
+
+### 6.25 En qué se basó y corregir en el chat (0.87.0)
+
+Saber por qué la IA respondió algo y corregirla pedía salir del chat: abrir la revisión, pasar a «Entrenar» y volver. Ahora las dos cosas están al pie
+de cada mensaje de la IA, también en el celular. Diseño: `docs/diseno/agente-pregunta-equipo.md` §6.
+
+**«En qué se basó»** (`Agent\Support\ReplyBasis`, `ai_agent_turns.basis`, `GET agent/turns/{agt}/basis`). Lo abre quien ve ese chat.
+
+- **Una línea por cosa, en palabras:** «Leyó: Envíos a otras ciudades», «Buscó en tu tienda: tenis rojos (3 resultados)», «Consultó el pedido 10683»,
+  «Siguió el procedimiento Cambios», «Tu equipo le pidió: …». Abajo, lo que recordaba de la persona y si tuvo en cuenta la ficha, las instrucciones y
+  cuántas reglas. Si no tuvo que buscar nada, o es un mensaje fijo que la IA no escribió, lo dice.
+- **Nunca muestra** lo que devolvió una herramienta (precios, estados, puntos, datos de un sistema), el texto de una fuente, una clave interna ni lo que
+  la persona respondió en un formulario. Se guardan solo nombres y cantidades, sin correos ni teléfonos, hasta 12 cosas por respuesta.
+- **«Ver»** lleva a donde se cambia cada cosa y solo le sale a quien administra el agente. Si esa fuente ya no existe, la línea lo dice.
+- **Lo que recordaba de la persona se guarda como una huella, no como el dato:** si alguien le hizo olvidar algo, no vuelve a salir aquí; dice cuántos
+  datos eran.
+- **Las respuestas de antes** se arman con lo que ya guardaban: las fuentes, los procedimientos y las herramientas.
+- **Una herramienta nueva se nombra** en `ReplyBasis::call`, con su frase en `agentReply.items.*`, o en `ReplyBasis::QUIET` si es algo que hace por
+  dentro. `ReplyBasisItemsTest` falla si falta, y mientras tanto no se muestra: nunca sale una clave.
+
+**«Corregir»** (`Agent\Actions\CorrectReply`, `agent/turns/{agt}/correction…`), en una ventana sobre el mismo chat:
+
+1. **«¿Qué debió responder?»** La persona lo escribe con sus palabras. La IA propone dónde va (la ficha, una pregunta frecuente, una regla o una sección de
+   las instrucciones) con las piezas de «Entrenar» (§6.20). Sabe qué leyó para responder: si el error salió de un archivo, una página o un procedimiento,
+   que desde aquí no se cambian, lo dice. Pregunta solo si le falta un dato, en la misma ventana.
+2. **«Así quedaría»:** el antes y el después, con lo que cambia resaltado. Cada cambio se puede editar o quitar.
+3. **Aplicar.** «Solo aplicar» no gasta. «Aplicar y comprobar» corre las pruebas con la IA del negocio y **dice antes cuántas son**. Nada corre sin que la
+   persona lo pida, y si no se puede (la IA apagada, el tope del día, ninguna prueba) dice por qué y la corrección se aplica igual.
+
+- **«Guardar como prueba»** viene marcado: ese chat hasta ese mensaje, sin el nombre ni los datos del cliente, con «Responder de acuerdo con esto: «…»». Con
+  varios agentes, corre con el que atendió ese chat. Corregir otra vez la misma respuesta cambia su prueba, no crea otra.
+- **Comprobar** corre la prueba de esa respuesta y las demás activas, hasta `igr-ai.tests.max_cases` (25) por vez, empezando por las que llevan más tiempo sin
+  probarse; cuenta en el tope de `igr-ai.tests.daily_runs`. Lo recién guardado se lee antes de empezar. Un mensaje que la IA mandó sin que el cliente
+  escribiera (un seguimiento) se prueba con lo que el cliente había dicho hasta ahí.
+- **«Empeoró» es salir bien antes y fallar ahora.** Al empezar se guarda cómo había salido cada prueba antes de la corrección
+  (`ai_agent_test_runs.baseline`). La que ya fallaba y la que nunca se había probado se dicen aparte: no son culpa de este cambio.
+
+| Cómo sale | Qué dice | Qué sigue |
+|---|---|---|
+| Responde como se dijo y ninguna empeoró | «Quedó bien y nada empeoró», con lo que responde ahora | «Listo» |
+| Responde como se dijo y otra empeoró | «Quedó bien, pero ahora falla esta otra: «…»», con por qué falló y cuándo había salido bien | «Listo» o «Deshacer» |
+| Todavía no responde así | «Todavía no responde como quieres», con lo que responde ahora y por qué falló | «Corregir otra vez» |
+| La IA no respondió | «No se pudo comprobar: la IA no respondió». El cambio quedó aplicado | «Comprobar otra vez» |
+
+- **«Deshacer»** está siempre, también días después desde «Corregida». Es todo o nada (`UndoKnowledgeChanges`): vuelve lo que sabía el agente (lo editado, lo borrado
+  y lo creado, también en el borrador sin publicar), la prueba y la marca de la respuesta, y frena lo que falte por comprobar. Si alguien cambió después
+  algo de lo que tocó, no toca nada y dice qué parte fue. Una prueba a la que alguien le agregó más que revisar se queda.
+- **Se puede cerrar la ventana mientras comprueba.** Al terminar lo dice; si la persona ya se fue de la app y algo salió mal, le llega a la campana un minuto
+  después, con el enlace a esa respuesta (`TellCorrectionResult`). Si todo quedó bien, no molesta.
+- **Quién hace qué:** la puerta es ver el chat (`VisibleTurns`; el de otra persona es 404). Aplicar, comprobar y deshacer piden `ws.manageInbox`. Quien solo
+  atiende la manda a «Por revisar», como en «Entrenar», y la respuesta dice «En revisión» hasta que la apliquen. En el chat, «Corregida» lo ve todo el equipo;
+  qué cambió, quien administra el agente y quien la hizo.
+- **De a una por vez:** un candado por corrección evita que dos toques apliquen o gasten dos veces. Aplicar y deshacer quedan en la auditoría
+  (`agent.reply_corrected` y `agent.correction_undone`).
+- **Privacidad:** todo va cifrado (`basis`, `undo`, los textos). Borrar a una persona se lleva sus turnos, lo que se corrigió de sus chats y las pruebas que
+  salieron de ellos. Lo demás vence como en §6.20.
+- **Pruebas:** `ReplyBasisTest`, `ReplyBasisItemsTest`, `CorrectReplyTest`, `Tenancy/AgentReplyTenancyTest`; en el panel, `reply.test.tsx`, `wordDiff.test.ts` y
+  `chatHistory.ui.test.tsx`.
