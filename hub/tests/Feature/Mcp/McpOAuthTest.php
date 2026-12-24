@@ -9,8 +9,8 @@ require_once __DIR__.'/../Api/ApiHelpers.php';
 require_once __DIR__.'/McpOAuthHelpers.php';
 
 /*
- * El servidor MCP con OAuth (0.34.0, A14; docs/api-publica.md §11): Claude se agrega como conector personalizado con
- * la URL, la persona entra, elige el negocio y aprueba; el token queda atado a esa persona y a ese negocio, con lo que
+ * El servidor MCP con OAuth (0.34.0, A14; docs/api-publica.md §11): Claude o ChatGPT (0.90.0) se agrega como conector personalizado
+ * con la URL, la persona entra, elige el negocio y aprueba; el token queda atado a esa persona y a ese negocio, con lo que
  * su rol permite. El token `igr_…` del espacio de trabajo sigue funcionando.
  */
 beforeEach(function () {
@@ -59,7 +59,7 @@ it('conecta Claude de punta a punta y el token sirve solo en el MCP', function (
     expect($client->workspace_id)->toBe($this->ws->id)
         ->and($client->user_id)->toBe($this->owner->id)
         ->and($client->kind)->toBe('mcp')
-        ->and($client->scopes)->toEqualCanonicalizing(['mcp', 'analytics:read', 'segments:read', 'contacts:read', 'contacts:pii', 'campaigns:write', 'agent:read', 'agent:write'])
+        ->and($client->scopes)->toEqualCanonicalizing(['mcp', 'analytics:read', 'segments:read', 'contacts:read', 'contacts:pii', 'campaigns:write', 'agent:read', 'agent:write', 'leads:read', 'leads:write'])
         ->and($client->last_used_at)->not->toBeNull()
         ->and(DB::table('audit_logs')->where('action', 'mcp.oauth_connected')->exists())->toBeTrue();
 
@@ -85,10 +85,49 @@ it('quien no ha entrado va a ingresar y vuelve a la autorización', function () 
     $this->getJson('/api/mcp/oauth/request', mcpSpa())->assertOk()->assertJsonPath('client.name', 'Claude');
 });
 
-it('el registro dinámico solo acepta Claude y los clientes locales', function () {
+it('un permiso que no existía cuando se conectó no llega solo: se aprueba al volver a conectar', function () {
+    $clientId = mcpRegister($this);
+    $this->actingAs($this->owner);
+    $access = (string) mcpExchange($this, $clientId, mcpCode(mcpApprove($this, $clientId, $this->ws->publicId())))->assertOk()->json('access_token');
+    // Así quedó una conexión hecha antes de la 0.90.0.
+    $client = ApiClient::withoutWorkspaceScope()->firstOrFail();
+    $client->forceFill(['scopes' => array_values(array_diff($client->scopes, ['leads:read', 'leads:write']))])->save();
+    $this->postJson('/api/mcp', mcpCall('list_leads'), apiHeaders($access))->assertOk()->assertJsonPath('result.isError', true);
+    $this->postJson('/api/mcp', mcpCall('list_segments'), apiHeaders($access))->assertOk()->assertJsonPath('result.isError', false);
+
+    // Volver a conectarla muestra la pantalla otra vez; al aprobar queda la misma conexión, con los leads.
+    $again = (string) mcpExchange($this, $clientId, mcpCode(mcpApprove($this, $clientId, $this->ws->publicId())))->assertOk()->json('access_token');
+    expect(ApiClient::withoutWorkspaceScope()->sole()->id)->toBe($client->id)
+        ->and($client->refresh()->scopes)->toContain('leads:read', 'leads:write')
+        ->and(DB::table('audit_logs')->where('action', 'mcp.oauth_connected')->count())->toBe(2);
+    $this->postJson('/api/mcp', mcpCall('list_leads'), apiHeaders($again))->assertOk()->assertJsonPath('result.isError', false);
+    // Con todo al día no se pregunta de nuevo.
+    expect((string) $this->get(mcpAuthorizeUrl($clientId))->assertRedirect()->headers->get('Location'))->toStartWith(MCP_REDIRECT.'?code=');
+});
+
+it('a quien ya no es del negocio le vuelve a salir la pantalla para elegir otro', function () {
+    $marketing = $this->addMember($this->ws, WorkspaceRole::Marketing);
+    $clientId = mcpRegister($this);
+    $this->actingAs($marketing);
+    mcpExchange($this, $clientId, mcpCode(mcpApprove($this, $clientId, $this->ws->publicId())))->assertOk();
+    $this->ws->users()->detach($marketing->id);
+
+    $this->get(mcpAuthorizeUrl($clientId))->assertRedirect('/conectar-mcp');
+});
+
+it('el registro dinámico solo acepta Claude, ChatGPT y los clientes locales', function () {
     $this->postJson('/oauth/register', ['client_name' => 'Otro', 'redirect_uris' => ['https://malo.test/cb']])->assertStatus(400)->assertJsonPath('error', 'invalid_redirect_uri');
     $this->postJson('/oauth/register', ['client_name' => 'Claude Code', 'redirect_uris' => ['http://localhost:33418/callback']])->assertSuccessful();
     $this->postJson('/oauth/register', ['client_name' => 'Claude', 'redirect_uris' => ['https://claude.com/api/mcp/auth_callback']])->assertSuccessful();
+    $this->postJson('/oauth/register', ['client_name' => 'ChatGPT', 'redirect_uris' => ['https://chatgpt.com/volver']])->assertSuccessful();
+    $this->postJson('/oauth/register', ['client_name' => 'ChatGPT', 'redirect_uris' => ['https://chatgpt.com.malo.test/volver']])->assertStatus(400);
+});
+
+it('el texto con el que ChatGPT comprueba el dominio sale solo si está configurado', function () {
+    $this->get('/.well-known/openai-apps-challenge')->assertNotFound();
+    config(['mcp.openai_challenge' => ' abc-123 ']);
+    $res = $this->get('/.well-known/openai-apps-challenge')->assertOk();
+    expect($res->getContent())->toBe('abc-123')->and((string) $res->headers->get('Content-Type'))->toStartWith('text/plain');
 });
 
 it('cancelar vuelve a Claude con access_denied y sin conexión', function () {
@@ -123,7 +162,7 @@ it('no aprueba con otro auth_token, sin el plan con MCP ni la solicitud de otra 
     expect(ApiClient::withoutWorkspaceScope()->count())->toBe(0);
 });
 
-it('Claude puede lo que el rol de la persona permite y deja de servir si sale del equipo', function () {
+it('puede lo que el rol de la persona permite y deja de servir si sale del equipo', function () {
     $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
     $clientId = mcpRegister($this);
     $this->actingAs($viewer);
@@ -131,17 +170,32 @@ it('Claude puede lo que el rol de la persona permite y deja de servir si sale de
 
     expect(ApiClient::withoutWorkspaceScope()->where('user_id', $viewer->id)->value('scopes'))->toEqualCanonicalizing(['mcp', 'analytics:read']);
     $this->postJson('/api/mcp', mcpCall('list_segments'), apiHeaders($access))->assertOk()->assertJsonPath('result.isError', true);
+    $this->postJson('/api/mcp', mcpCall('list_leads'), apiHeaders($access))->assertOk()->assertJsonPath('result.isError', true);
 
     $this->ws->users()->detach($viewer->id);
     $this->postJson('/api/mcp', mcpInit(), apiHeaders($access))->assertUnauthorized()->assertJsonPath('error.code', 'token_revoked');
 });
 
-it('un rol que no ve los tableros no puede conectarlo', function () {
+it('un asesor lo conecta con lo suyo: sus leads, sus tareas y el agente, sin las cifras del negocio', function () {
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
     $clientId = mcpRegister($this);
-    $this->actingAs($agent)->get(mcpAuthorizeUrl($clientId))->assertRedirect('/conectar-mcp');
+    $this->actingAs($agent);
+    $access = (string) mcpExchange($this, $clientId, mcpCode(mcpApprove($this, $clientId, $this->ws->publicId())))->assertOk()->json('access_token');
+
+    expect(ApiClient::withoutWorkspaceScope()->where('user_id', $agent->id)->value('scopes'))->toEqualCanonicalizing(['mcp', 'leads:read', 'leads:write', 'agent:read', 'agent:write']);
+    $this->postJson('/api/mcp', mcpCall('list_leads'), apiHeaders($access))->assertOk()->assertJsonPath('result.isError', false);
+    foreach (['get_kpis', 'get_setup_status', 'list_delivery_issues'] as $tool) {
+        $res = $this->postJson('/api/mcp', mcpCall($tool), apiHeaders($access))->assertOk()->assertJsonPath('result.isError', true);
+        expect((string) $res->json('result.content.0.text'))->toContain('Tu rol');
+    }
+});
+
+it('quien no es del equipo no puede conectarlo a ese negocio', function () {
+    $clientId = mcpRegister($this);
+    $this->actingAs($this->userWith2fa())->get(mcpAuthorizeUrl($clientId))->assertRedirect('/conectar-mcp');
     $authToken = (string) $this->getJson('/api/mcp/oauth/request', mcpSpa())->json('auth_token');
-    $this->postJson("/api/w/{$this->ws->publicId()}/mcp/oauth/approve", ['auth_token' => $authToken], mcpSpa())->assertForbidden();
+    expect($this->postJson("/api/w/{$this->ws->publicId()}/mcp/oauth/approve", ['auth_token' => $authToken], mcpSpa())->status())->toBeIn([403, 404])
+        ->and(ApiClient::withoutWorkspaceScope()->count())->toBe(0);
 });
 
 it('revocar la conexión deja sin servir el token y la renovación', function () {

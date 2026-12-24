@@ -6,6 +6,7 @@ import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
 import { recall, remember } from '@/lib/tabMemory';
 import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
+import { approvalEventLine } from './approval';
 import { chatFormLine } from './chatForms';
 import type {
     ConversationAccount,
@@ -530,12 +531,18 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return (e.data.reason ?? '').trim() !== ''
                 ? { key: 'inbox.timeline.leadStageAi', values: { stage: e.data.stage, reason: (e.data.reason ?? '').trim() } }
                 : { key: 'inbox.timeline.leadStageAiNoReason', values: { stage: e.data.stage } };
-        // La IA le pregunta al equipo (0.87.0). Sin el texto (se borró por antiguo) la historia sigue diciendo qué pasó.
+        // La IA le pregunta al equipo (0.87.0) o le pide permiso para hacer algo (0.90.0, approval.ts). Sin el texto (se borró por
+        // antiguo) la historia sigue diciendo qué pasó.
         case 'team_question':
+            if (e.data.kind === 'approval') return approvalEventLine(e, who);
             return e.data.question ? { key: 'inbox.timeline.asked', values: { question: e.data.question } } : { key: 'inbox.timeline.askedPlain', values: {} };
         case 'team_answered':
+            if (e.data.kind === 'approval') return approvalEventLine(e, who);
             return { key: `inbox.timeline.askedAnswer${who === '' ? 'Team' : ''}${e.data.reply ? '' : 'Plain'}`, values: { name: who, reply: e.data.reply ?? '' } };
+        case 'team_question_withdrawn':
+            return approvalEventLine(e, who);
         case 'team_question_expired':
+            if (e.data.kind === 'approval') return approvalEventLine(e, who);
             return e.data.question ? { key: 'inbox.timeline.askedExpired', values: { question: e.data.question } } : { key: 'inbox.timeline.askedExpiredPlain', values: {} };
         // «Te confirmo y vuelvo» (0.87.0): de qué pedido quedó de avisarle y qué espera.
         case 'order_check': {

@@ -44,16 +44,32 @@ final class AgentNews
     public static function teamAnswers(array $questions, bool $wroteSince = false): self
     {
         $many = count($questions) > 1;
-        $notes = [self::HEAD.'Tu equipo contestó lo que le preguntaste para esta persona.'
+        $approvals = array_filter($questions, fn (TeamQuestion $q): bool => $q->isApproval());
+        $notes = [self::HEAD.($approvals === [] ? 'Tu equipo contestó lo que le preguntaste para esta persona.' : 'Tu equipo respondió lo que le pediste para esta persona.')
             .' Escríbele un mensaje corto con '.($many ? 'esas respuestas' : 'esa respuesta').', con tus palabras: es lo que quedaste de confirmarle.'
             .' Di solo lo que la respuesta dice: no le agregues datos, condiciones ni disculpas, no prometas confirmarlo otra vez y no digas quién contestó.'
             .' No vuelvas a saludar. Si con eso ya puede avanzar (comprar, agendar o elegir), proponle el siguiente paso en una frase.'
             .($wroteSince ? ' Si en tus últimos mensajes ya se lo dijiste, responde solo: '.FollowUpNudge::SKIP : '')];
         foreach ($questions as $q) {
-            $notes[] = 'Le preguntaste: «'.self::line($q->question).'» El equipo contestó: «'.self::line((string) $q->answer).'»';
+            $notes[] = $q->isApproval() ? self::decided($q) : 'Le preguntaste: «'.self::line($q->question).'» El equipo contestó: «'.self::line((string) $q->answer).'»';
         }
 
         return new self($notes, array_values(array_map(TeamQuestions::fact(...), $questions)), $wroteSince, $questions);
+    }
+
+    /** Lo que pidió permiso para hacer (0.90.0): si se hizo y cómo quedó, o que no y por qué. */
+    private static function decided(TeamQuestion $q): string
+    {
+        $what = 'Pediste permiso para hacer esto: «'.self::line($q->subject()).'».';
+        if ($q->decision() === 'denied') {
+            return trim((string) ($q->proposal['why'] ?? '')) !== '' ? $what.' El equipo dijo que no y no se hizo: «'.self::line((string) $q->answer).'». Díselo con tacto, con ese motivo.'
+                : $what.' El equipo dijo que no y no se hizo. No dio un motivo: díselo con tacto, sin inventar uno, y no digas que el equipo no explicó por qué.';
+        }
+        $changed = ProposedAction::changes((array) $q->proposal);
+
+        return $what.' El equipo lo autorizó y ya se hizo. Cómo quedó: «'.self::line((string) $q->answer).'».'
+            .($changed !== '' ? " Antes de hacerlo cambiaron algo de lo que la persona había pedido: {$changed}. Díselo claro." : '')
+            .($q->link() !== null ? ' Comparte ese enlace tal cual.' : '');
     }
 
     /**

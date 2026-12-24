@@ -1,0 +1,45 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { wsPath } from '@/api/queries';
+import { api } from '@/lib/api';
+import type { ActionMode, ActionsResponse, AgentAction } from '../actions';
+import { actionKeys } from '../actionsApi';
+import { agentKeys } from '../api';
+import type { PermissionsResponse } from './permissions';
+
+/* El permiso de lo que hace el agente (0.90.0): `agent/permissions` (docs/diseno/conexiones-abiertas.md §5). */
+
+export const permissionKeys = {
+    list: (ws: string) => [...agentKeys.all(ws), 'permissions'] as const,
+};
+
+export function usePermissions(ws: string, enabled = true) {
+    return useQuery({
+        queryKey: permissionKeys.list(ws),
+        enabled,
+        queryFn: ({ signal }) => api.get<PermissionsResponse>(`${wsPath(ws)}/agent/permissions`, signal),
+    });
+}
+
+/**
+ * Cambia uno en el momento: una acción (`aga_…`) o algo que el agente ya sabía hacer. `understood`: ya leyó qué significa «La usa sola».
+ * El cupón y los cobros son el mismo ajuste que se ve en Habilidades y en Cobros, así que esas pantallas también se ponen al día.
+ */
+export function useSetPermission(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ what, mode, understood }: { what: string; mode: ActionMode; understood?: boolean }) =>
+            api.put<PermissionsResponse & { action?: AgentAction }>(`${wsPath(ws)}/agent/permissions/${what}`, { mode, ...(understood ? { understood: true } : {}) }),
+        onSuccess: ({ action, ...list }) => {
+            qc.setQueryData<PermissionsResponse>(permissionKeys.list(ws), list);
+            if (action) {
+                qc.setQueryData<ActionsResponse>(actionKeys.list(ws), (prev) => (prev ? { ...prev, actions: prev.actions.map((a) => (a.id === action.id ? action : a)) } : prev));
+                void qc.invalidateQueries({ queryKey: actionKeys.list(ws) });
+            } else {
+                void qc.invalidateQueries({ queryKey: agentKeys.settings(ws) });
+                void qc.invalidateQueries({ queryKey: [...agentKeys.all(ws), 'agents'] });
+            }
+            void qc.invalidateQueries({ queryKey: [...agentKeys.all(ws), 'config'] });
+            void qc.invalidateQueries({ queryKey: [...agentKeys.all(ws), 'procedures'] });
+        },
+    });
+}

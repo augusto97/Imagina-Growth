@@ -96,6 +96,38 @@ final class ActionTemplate
         return trim((string) preg_replace_callback(self::PATTERN, fn (array $m) => self::scalar($vars[$m[1]] ?? ''), $template));
     }
 
+    /**
+     * Lo que el negocio escribió para cuando queda hecho, con lo que contestó el sistema (`{{respuesta.etiqueta}}`); '' si no escribió nada.
+     *
+     * @param  array<string, mixed>  $vars
+     * @param  array<string, mixed>  $values
+     */
+    public static function done(?string $template, array $vars, array $values): string
+    {
+        $answer = [];
+        foreach ($values as $label => $value) {
+            $answer['respuesta.'.$label] = $value;
+        }
+
+        return $template === null || trim($template) === '' ? '' : self::text($template, $vars + $answer);
+    }
+
+    /**
+     * Lo que contestó el sistema, un dato por línea: «Reserva: R-15».
+     *
+     * @param  array<string, mixed>  $values
+     * @return list<string>
+     */
+    public static function listed(array $values): array
+    {
+        $out = [];
+        foreach ($values as $label => $value) {
+            $out[] = mb_ucfirst(str_replace('_', ' ', (string) $label)).': '.self::scalar($value);
+        }
+
+        return $out;
+    }
+
     /** ¿El host de la URL lleva variables? (no se permite: la llamada siempre va al mismo servidor) */
     public static function hostHasPlaceholder(string $url): bool
     {

@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, ShieldQuestion, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { type CSSProperties, Fragment, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
@@ -969,6 +969,10 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'label') return <Tag className={cls} aria-hidden />;
     if (e.kind === 'contact_field') return <UserPen className={cls} aria-hidden />;
     if (e.kind === 'team_notified' || e.kind === 'order_check') return <BellRing className={cls} aria-hidden />;
+    if (e.kind === 'team_question_withdrawn') return <ShieldQuestion className={cls} aria-hidden />;
+    if (e.data.kind === 'approval' && (e.kind === 'team_question' || e.kind === 'team_answered' || e.kind === 'team_question_expired')) {
+        return <ShieldQuestion className={cn(cls, e.kind === 'team_question_expired' || e.data.decision === 'unsure' ? 'igr:text-warning-icon' : 'igr:text-ai-icon')} aria-hidden />;
+    }
     if (e.kind === 'team_question' || e.kind === 'team_answered') return <MessageCircleQuestion className={cn(cls, 'igr:text-ai-icon')} aria-hidden />;
     if (e.kind === 'team_question_expired') return <MessageCircleQuestion className={cn(cls, 'igr:text-warning-icon')} aria-hidden />;
     if (e.kind === 'follow_up' || e.kind === 'follow_up_on') return <Repeat className={cls} aria-hidden />;

@@ -16,6 +16,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { ActionStatusBadge, DownCallout } from './ActionDown';
 import { type AgentAction, actionName, type EditorStep, errorKey, isActionTool, lastTest, sandboxActionCalls, toolOptions } from './actions';
 import { useAgentActions } from './actionsApi';
+import { ActionPermission } from './permissions/ActionPermission';
 import { StudioCard } from './Studio';
 import type { AgentSettings, SandboxResult } from './types';
 
@@ -105,7 +106,7 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
                 <ul className="igr:grid igr:gap-3 igr:xl:grid-cols-2">
                     {actions.map((a) => (
                         <li key={a.id}>
-                            <ActionCard a={a} canManage={canManage} onOpen={(step) => setEditing({ action: a, step })} onHistory={() => setHistory(a)} />
+                            <ActionCard a={a} on={on} canManage={canManage} onOpen={(step) => setEditing({ action: a, step })} onHistory={() => setHistory(a)} />
                         </li>
                     ))}
                 </ul>
@@ -148,7 +149,7 @@ export function LastTestLine({ a, className }: { a: Pick<AgentAction, 'tested_at
     );
 }
 
-function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canManage: boolean; onOpen: (step?: EditorStep) => void; onHistory: () => void }) {
+function ActionCard({ a, on, canManage, onOpen, onHistory }: { a: AgentAction; on: boolean; canManage: boolean; onOpen: (step?: EditorStep) => void; onHistory: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     return (
@@ -164,6 +165,7 @@ function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canMa
                 </span>
             </button>
             {a.down ? <DownCallout down={a.down} /> : null}
+            <ActionPermission a={a} canManage={canManage} note={on ? undefined : t('actionPermission.skillOff')} onNeedsTest={() => onOpen('test')} />
             <dl className="igr:mt-auto igr:grid igr:grid-cols-1 igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:p-2.5 igr:text-caption igr:sm:grid-cols-2">
                 <div className="igr:min-w-0">
                     <dt className="igr:text-muted-foreground">{t('agent.actions.lastTest')}</dt>

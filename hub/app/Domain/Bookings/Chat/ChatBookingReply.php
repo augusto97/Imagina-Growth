@@ -17,7 +17,6 @@ use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
-use App\Domain\Bookings\Packages\PackageReturn;
 use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
@@ -33,7 +32,11 @@ use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Inbox\Tasks\BookingTask;
 use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Inbox\Tasks\EndChatTask;
+use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
+use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -70,6 +73,9 @@ use Throwable;
  * que toque lo usa y no se cobra otra vez. A quien no puede se le responde sin decirle la regla y sigue una persona. Si el
  * toque responde a una acción que inició un asesor (`ChatTask`), el equipo responde por quién es y la acción termina.
  *
+ * Si mover o cancelar lo autoriza el equipo (0.90.0), el toque lo pide y no lo hace (`permission`). El enlace de su cita, en la página,
+ * sigue siendo del cliente: ahí la cambia él mismo.
+ *
  * @phpstan-type Reply array{text?: string, interactive?: array<string, mixed>, booked?: string, ended?: 'booked'|'held', booking?: string, handoff?: true, why?: string}
  */
 final class ChatBookingReply implements ShouldQueue
@@ -93,6 +99,7 @@ final class ChatBookingReply implements ShouldQueue
         private readonly UpdateConversation $update,
         private readonly EndChatTask $endTask,
         private readonly BookingTask $booking,
+        private readonly ActionRunners $runners,
     ) {}
 
     /** Solo el toque de un horario (o su respuesta numerada) le sirve (0.42.0): con un texto no se encola. */
@@ -126,9 +133,9 @@ final class ChatBookingReply implements ShouldQueue
                     'book' => $this->bookSlot($workspace, $event->contactId, $choice['id'], $start, $message, $conversation, $task),
                     'use_payment' => $this->usePayment($workspace, $event->contactId, $choice['id'], $start, $identity, $conversation),
                     'service', 'more' => $this->offerSlots($workspace, $event->contactId, $choice['id'], $choice['start'], $identity, $conversation, $task),
-                    'reschedule' => $this->move($workspace, $event->contactId, $choice['id'], $start),
-                    'cancel' => $this->cancel($workspace, $event->contactId, $choice['id']),
-                    'keep' => $this->keep($workspace, $event->contactId, $choice['id']),
+                    'reschedule' => $this->move($workspace, $event->contactId, $choice['id'], $start, $conversation),
+                    'cancel' => $this->cancel($workspace, $event->contactId, $choice['id'], $conversation),
+                    'keep' => $this->keep($workspace, $event->contactId, $choice['id'], $conversation),
                 };
             } catch (Throwable $e) {
                 report($e);
@@ -284,7 +291,7 @@ final class ChatBookingReply implements ShouldQueue
     }
 
     /** @return Reply */
-    private function move(Workspace $workspace, string $contactId, string $appointmentId, CarbonImmutable $start): array
+    private function move(Workspace $workspace, string $contactId, string $appointmentId, CarbonImmutable $start, ?Conversation $conversation): array
     {
         $appointment = $this->own($contactId, $appointmentId);
         if ($appointment === null) {
@@ -293,6 +300,12 @@ final class ChatBookingReply implements ShouldQueue
         $service = BookingService::query()->findOrFail($appointment->service_id);
         if (CarbonImmutable::instance($appointment->starts_at)->equalTo($start)) {
             return ['text' => $this->confirmation($workspace, $service, $appointment, __('Tu cita ya está a esa hora.'))];
+        }
+        $about = ['service' => $service->name, 'when' => ChatSlots::when($workspace, $start), 'was' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at))];
+        $asked = $this->permission($workspace, $contactId, $conversation, OwnThings::MOVE, MoveAppointmentRunner::data($appointment, $service, $start),
+            __('Le pedí al equipo mover tu cita de :service para el :when.', $about), __('Quiere mover su cita de :service del :was para el :when.', $about));
+        if ($asked !== null) {
+            return $asked;
         }
         try {
             $this->change->reschedule($workspace, $appointment, $start, 'contact', confirmedInChat: true);
@@ -306,11 +319,11 @@ final class ChatBookingReply implements ShouldQueue
             return ['text' => __('Esa cita ya no se puede cambiar. Si quieres, agendamos una nueva.')];
         }
 
-        return ['text' => $this->confirmation($workspace, $service, $appointment->fresh() ?? $appointment, __('¡Listo! Movimos tu cita.'))];
+        return ['text' => AppointmentTexts::moved($workspace, $appointment->fresh() ?? $appointment, $service)];
     }
 
     /** @return Reply */
-    private function cancel(Workspace $workspace, string $contactId, string $appointmentId): array
+    private function cancel(Workspace $workspace, string $contactId, string $appointmentId, ?Conversation $conversation): array
     {
         $appointment = Appointment::query()->where('contact_id', $contactId)->find($appointmentId);
         if ($appointment === null) {
@@ -321,31 +334,60 @@ final class ChatBookingReply implements ShouldQueue
             // Volvió a tocar el botón: en qué quedó su pago (0.85.0).
             return ['text' => trim(__('Esa cita ya estaba cancelada.').' '.RefundPolicy::told($appointment, $service))];
         }
+        $about = ['service' => $service !== null ? $service->name : __('tu servicio'), 'when' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at))];
+        $asked = ! $appointment->isActive() ? null : $this->permission($workspace, $contactId, $conversation, OwnThings::CANCEL, CancelAppointmentRunner::data($appointment, $service),
+            __('Le pedí al equipo cancelar tu cita de :service del :when.', $about), __('Quiere cancelar su cita de :service del :when.', $about));
+        if ($asked !== null) {
+            return $asked;
+        }
         try {
             $this->change->cancel($workspace, $appointment, 'contact', confirmedInChat: true);
         } catch (InvalidArgumentException) {
             return ['text' => __('Esa cita ya no se puede cancelar.')];
         }
 
-        $appointment = $appointment->fresh() ?? $appointment;
+        return ['text' => AppointmentTexts::cancelled($workspace, $appointment->fresh() ?? $appointment, $service)];
+    }
 
-        return ['text' => __('Listo, cancelamos tu cita de :service del :when.', [
-            'service' => $service !== null ? $service->name : __('tu servicio'),
-            'when' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at)),
-        ]).' '.match (true) {
-            $appointment->payment_status === 'package' => (string) PackageReturn::after($appointment), // si recuperó la sesión y cuántas le quedan (0.83.0)
-            // Lo que se devuelve lo decidió la agenda al cancelar (0.79.0); aquí solo se dice, con las palabras de la página y del correo.
-            default => RefundPolicy::told($appointment, $service) ?? __('Si quieres agendar otra, escríbenos por aquí.'),
-        }];
+    /**
+     * El negocio pidió que lo autorice el equipo, o que la IA no lo haga (0.90.0, `OwnThings`): se pide aquí mismo, sin un turno de la IA, y
+     * ella vuelve a contarle cómo quedó. Null si se hace ya, como siempre.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  string  $told  qué se le dice cuando queda pedido
+     * @param  string  $why  lo que quería, para la persona que sigue si no hay a quién pedírselo
+     * @return Reply|null
+     */
+    private function permission(Workspace $workspace, string $contactId, ?Conversation $conversation, string $key, array $values, string $told, string $why): ?array
+    {
+        $mode = $conversation !== null ? OwnThings::mode(OwnThings::settingsOf($workspace->id, $conversation), $key) : 'customer';
+        if ($conversation === null || in_array($mode, ['customer', 'alone'], true)) {
+            return null;
+        }
+        $action = OwnThings::action($key, $mode);
+        $runner = $this->runners->for($action);
+        $asked = $mode === 'team' && $runner !== null
+            ? TeamApproval::fromTap($workspace, $conversation, ActionCall::for($action, $values, Contact::withTrashed()->find($contactId), $conversation), $runner) : null;
+
+        return match ($asked) {
+            'asked' => ['text' => $told.' '.TeamApproval::wait($workspace)],
+            'already' => ['text' => __('Ya se lo pedí al equipo.').' '.TeamApproval::wait($workspace)],
+            'doing' => ['text' => __('El equipo ya lo autorizó y se está haciendo. En un momento te cuento cómo quedó.')],
+            default => ['text' => __('Una persona del equipo te ayuda con tu cita en breve.'), 'handoff' => true, 'why' => $why],
+        };
     }
 
     /** @return Reply */
-    private function keep(Workspace $workspace, string $contactId, string $appointmentId): array
+    private function keep(Workspace $workspace, string $contactId, string $appointmentId, ?Conversation $conversation): array
     {
         $appointment = $this->own($contactId, $appointmentId);
         $service = $appointment !== null ? BookingService::query()->find($appointment->service_id) : null;
         if ($appointment === null || $service === null) {
             return ['text' => __('No encontré esa cita.')];
+        }
+        if ($conversation !== null) {
+            // Si ya se lo había pedido al equipo (0.90.0), nadie la cancela después de esto.
+            TeamApproval::calledOff($conversation, OwnThings::CANCEL, ['appointment' => $appointment->id]);
         }
 
         return ['text' => $this->confirmation($workspace, $service, $appointment, __('Perfecto, tu cita sigue en pie.'))];

@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace App\Domain\Bookings\Chat;
 
 use App\Domain\Billing\Contracts\Entitlements;
-use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
-use App\Domain\Bookings\Packages\PackageReturn;
 use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
+use App\Domain\Intelligence\Ai\Agent\Tools\ActionTools;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
@@ -43,6 +43,10 @@ use InvalidArgumentException;
  * Desde la 0.79.0 cada herramienta trae solo lo que **esa** persona puede agendar y si se paga antes (`BookingRules`). El
  * modelo nunca ve un servicio que no le corresponde ni por qué, no aparta horas y no crea enlaces de pago: eso pasa al
  * tocar una opción. `my_appointments` trae también sus horas apartadas, así «¿ya entró mi pago?» se responde con un hecho.
+ *
+ * Mover y cancelar tienen su permiso (0.90.0, `OwnThings`). Como siempre, lo confirma el cliente con un toque; si el negocio lo cambia,
+ * la IA lo hace en el momento o se lo pide al equipo (`ActionTools::own`), y apagada no tiene la herramienta. La cita y la hora las sigue
+ * poniendo la agenda: el modelo solo dice cuál.
  */
 final class BookingAgentTools
 {
@@ -53,6 +57,7 @@ final class BookingAgentTools
         private readonly DriverRegistry $drivers,
         private readonly BalanceAgentTool $balance,
         private readonly PackageAgentTools $packages,
+        private readonly ActionTools $actions,
     ) {}
 
     /** @return list<AiTool> */
@@ -66,7 +71,10 @@ final class BookingAgentTools
         // Lo que falta de una cita (0.82.0), solo si el negocio pide anticipos: si no, el agente ve lo mismo de siempre.
         $deposits = BalanceAgentTool::used();
 
-        return [$this->services($run), $this->offer($run), $this->mine($run, $deposits), $this->reschedule($run), $this->cancel($run), ...($deposits ? $this->balance->for($run) : []),
+        [$move, $cancel] = [OwnThings::mode($run->settings, OwnThings::MOVE), OwnThings::mode($run->settings, OwnThings::CANCEL)];
+
+        return [$this->services($run), $this->offer($run), $this->mine($run, $deposits), ...($move !== OwnThings::OFF ? [$this->reschedule($run, $move)] : []),
+            ...($cancel !== OwnThings::OFF ? [$this->cancel($run, $cancel)] : []), ...($deposits ? $this->balance->for($run) : []),
             // Los paquetes de sesiones (0.83.0), solo si el negocio los usa.
             ...$this->packages->for($run)];
     }
@@ -247,18 +255,29 @@ final class BookingAgentTools
             : [];
     }
 
-    private function reschedule(AgentRun $run): AiTool
+    /** @param  string  $mode  `customer`, como siempre: se mueve cuando toca un horario; `alone` y `team` (0.90.0), también si dijo día y hora */
+    private function reschedule(AgentRun $run, string $mode): AiTool
     {
-        return new AiTool('reschedule_appointment',
-            'Ofrece horarios nuevos para mover una cita de la persona; se mueve cuando toque uno. date y part_of_day si pidió un día o momento.',
+        $asks = $mode === 'customer';
+
+        return new AiTool('reschedule_appointment', match ($mode) {
+            'alone' => 'Mueve una cita de la persona. Con date y time, si esa hora está libre, la mueve en el momento: úsala así solo si la persona dijo el día y la hora. Si no, ofrece horarios y se mueve cuando toque uno.',
+            'team' => 'Mover una cita de la persona: lo autoriza una persona del equipo antes de hacerse. Con date y time, si esa hora está libre, se lo pide al equipo; si no, ofrece horarios y se pide cuando toque uno.',
+            default => 'Ofrece horarios nuevos para mover una cita de la persona; se mueve cuando toque uno. date y part_of_day si pidió un día o momento.',
+        },
             self::schema([
                 'appointment_id' => ['type' => 'string', 'description' => 'ID de la cita (de my_appointments)'],
                 'date' => ['type' => ['string', 'null'], 'description' => 'Día pedido, AAAA-MM-DD'],
                 'part_of_day' => ['type' => ['string', 'null'], 'enum' => [...ChatSlots::PARTS, null]],
-            ]),
-            function (array $in) use ($run): array {
+            ] + ($asks ? [] : ['time' => ['type' => ['string', 'null'], 'description' => 'Hora pedida, HH:MM en 24 h']])),
+            function (array $in) use ($run, $mode, $asks): array {
                 $appointment = $this->appointment($run, $in['appointment_id'] ?? null);
                 $service = BookingService::query()->findOrFail($appointment->service_id);
+                $exact = $asks ? null : $this->exact($run, $service, $appointment, self::str($in['date'] ?? null), self::str($in['time'] ?? null));
+                if ($exact !== null) {
+                    return $exact->equalTo(CarbonImmutable::instance($appointment->starts_at)) ? ['ok' => true, 'note' => 'Su cita ya está a esa hora: díselo, no hay nada que mover.']
+                        : $this->actions->own($run, OwnThings::action(OwnThings::MOVE, $mode), MoveAppointmentRunner::data($appointment, $service, $exact));
+                }
                 $starts = $this->slots->find($run->workspace, $service, self::str($in['date'] ?? null), self::part($in['part_of_day'] ?? null), moving: $appointment);
                 $url = BookingSettings::manageUrl($run->workspace, (string) $appointment->manage_token).'?reprogramar=1';
                 if ($starts === []) {
@@ -268,12 +287,57 @@ final class BookingAgentTools
                 $interactive = ChatSlots::interactive($run->workspace, $service, $starts, fn (CarbonImmutable $s) => ChatBookingIds::reschedule($appointment->id, $s), __('Elige el horario que prefieras:'));
 
                 return $this->options($run, $interactive, $starts,
-                    ['service' => $service->name, 'current' => ChatSlots::when($run->workspace, CarbonImmutable::instance($appointment->starts_at)), 'manage_url' => $url]);
+                    ['service' => $service->name, 'current' => ChatSlots::when($run->workspace, CarbonImmutable::instance($appointment->starts_at)), 'manage_url' => $url],
+                    settles: $mode !== 'team');
             });
     }
 
-    private function cancel(AgentRun $run): AiTool
+    /** La hora exacta que pidió, si está libre para esa cita. */
+    private function exact(AgentRun $run, BookingService $service, Appointment $appointment, ?string $date, ?string $time): ?CarbonImmutable
     {
+        if ($date === null || $time === null) {
+            return null;
+        }
+        $wanted = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m-d H:i', $date.' '.$time, ChatSlots::timezone($run->workspace)), null, false);
+        if (! $wanted instanceof CarbonImmutable) {
+            return null;
+        }
+        if ($wanted->equalTo(CarbonImmutable::instance($appointment->starts_at))) {
+            return $wanted; // ya está a esa hora
+        }
+
+        return collect($this->slots->find($run->workspace, $service, $date, 'any', $time, moving: $appointment))->first(fn (CarbonImmutable $s): bool => $s->equalTo($wanted));
+    }
+
+    /**
+     * Sin preguntar (0.90.0): la cancela la IA, o se lo pide al equipo. Si pagó, la persona sabe antes qué pasa con eso.
+     *
+     * @return array<string, mixed>
+     */
+    private function cancelNow(AgentRun $run, Appointment $appointment, bool $knows, string $mode): array
+    {
+        $service = BookingService::query()->find($appointment->service_id);
+        $refund = AppointmentTexts::ifCancels($appointment, $service);
+        if ($refund !== null && ! $knows) {
+            return ['ok' => false, 'needs_ok' => true, 'service' => $service?->name, 'when' => ChatSlots::when($run->workspace, CarbonImmutable::instance($appointment->starts_at)), 'refund' => $refund,
+                'note' => 'Todavía no se ha cancelado. Dile lo de refund tal cual y pregúntale si aun así la cancela; si dice que sí, usa otra vez esta herramienta con customer_knows en true.'];
+        }
+
+        return $this->actions->own($run, OwnThings::action(OwnThings::CANCEL, $mode), CancelAppointmentRunner::data($appointment, $service));
+    }
+
+    /** @param  string  $permission  `customer`, como siempre: lo confirma con un botón; `alone` y `team` (0.90.0), `cancelNow` */
+    private function cancel(AgentRun $run, string $permission): AiTool
+    {
+        if ($permission !== 'customer') {
+            return new AiTool('cancel_appointment', $permission === 'alone'
+                ? 'Cancela una cita de la persona en el momento. Úsala solo si dijo claramente que la quiere cancelar.'
+                : 'Cancelar una cita de la persona: lo autoriza una persona del equipo antes de hacerse. Úsala solo si dijo claramente que la quiere cancelar.',
+                self::schema(['appointment_id' => ['type' => 'string', 'description' => 'ID de la cita (de my_appointments)'],
+                    'customer_knows' => ['type' => 'boolean', 'description' => 'true solo si ya le dijiste qué pasa con su pago o con la sesión de su paquete (refund) y respondió que sí la cancela']]),
+                fn (array $in): array => $this->cancelNow($run, $this->appointment($run, $in['appointment_id'] ?? null), ($in['customer_knows'] ?? null) === true, $permission));
+        }
+
         return new AiTool('cancel_appointment',
             'La persona quiere cancelar una cita: le pide que lo confirme con un botón. Se cancela solo cuando toque «Sí, cancelar».',
             self::schema(['appointment_id' => ['type' => 'string', 'description' => 'ID de la cita (de my_appointments)']]),
@@ -283,7 +347,7 @@ final class BookingAgentTools
                 $booked = BookingService::query()->find($appointment->service_id);
                 $service = (string) $booked?->name;
                 // Una cita pagada (0.79.0): antes de confirmar sabe si se le devuelve.
-                $refund = self::refund($appointment, $booked);
+                $refund = AppointmentTexts::ifCancels($appointment, $booked);
                 $mode = $this->optionsMode($run);
                 if ($mode === null) {
                     return ['service' => $service, 'when' => $when, 'manage_url' => BookingSettings::manageUrl($run->workspace, (string) $appointment->manage_token),
@@ -301,28 +365,15 @@ final class BookingAgentTools
             });
     }
 
-    /** Qué pasa con el pago, o con la sesión de su paquete (0.83.0), si cancela ahora; null si la cita no está pagada. */
-    private static function refund(Appointment $appointment, ?BookingService $service): ?string
-    {
-        if (! RefundPolicy::paid($appointment)) {
-            return PackageReturn::before($appointment);
-        }
-
-        return match (true) {
-            RefundPolicy::onCancel($appointment, $service) => __('Te devolvemos :amount.', ['amount' => ChatSlots::money(RefundPolicy::pending($appointment), $appointment->currency)]),
-            $service?->refund_hours === null => __('El pago no se devuelve.'),
-            default => __('Faltan menos de :hours horas: el pago no se devuelve.', ['hours' => $service->refund_hours]),
-        };
-    }
-
     /**
      * @param  array<string, mixed>  $interactive  las opciones ya armadas (`ChatSlots`)
      * @param  list<CarbonImmutable>  $starts
      * @param  array<string, mixed>  $extra
      * @param  string  $also  lo que además debe decir (el pago)
+     * @param  bool  $settles  si con elegir ya queda; no, si lo autoriza el equipo (0.90.0)
      * @return array<string, mixed>
      */
-    private function options(AgentRun $run, array $interactive, array $starts, array $extra, string $also = ''): array
+    private function options(AgentRun $run, array $interactive, array $starts, array $extra, string $also = '', bool $settles = true): array
     {
         $labels = ChatSlots::labels($run->workspace, $starts);
         $mode = $this->optionsMode($run);
@@ -336,11 +387,11 @@ final class BookingAgentTools
         unset($extra['booking_url'], $extra['manage_url']);
         if ($mode === 'numbered') {
             return ['available' => true, 'options' => $labels, 'delivery' => 'numbered'] + $extra
-                + ['note' => 'Los horarios van numerados con tu respuesta (este chat no muestra botones): escribe una frase corta invitándola a responder con el número de su horario, sin repetir la lista ni inventar otros. La cita queda cuando responda.'.$also];
+                + ['note' => 'Los horarios van numerados con tu respuesta (este chat no muestra botones): escribe una frase corta invitándola a responder con el número de su horario, sin repetir la lista ni inventar otros. '.($settles ? 'La cita queda cuando responda.' : 'Elegir no la mueve todavía: lo autoriza una persona del equipo.').$also];
         }
 
         return ['available' => true, 'options' => $labels, 'delivery' => ($interactive['type'] ?? '') === 'list' ? 'list' : 'buttons'] + $extra
-            + ['note' => 'Las opciones van con tu respuesta para que la persona toque una: escribe una frase corta invitándola a elegir, sin repetir la lista ni inventar otros horarios. La cita queda cuando toque su opción.'.$also];
+            + ['note' => 'Las opciones van con tu respuesta para que la persona toque una: escribe una frase corta invitándola a elegir, sin repetir la lista ni inventar otros horarios. '.($settles ? 'La cita queda cuando toque su opción.' : 'Elegir no la mueve todavía: lo autoriza una persona del equipo.').$also];
     }
 
     /**

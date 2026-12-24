@@ -384,12 +384,13 @@ describe('casos de prueba', () => {
         expect(await screen.findByText(/Se probaron 2 de 3 casos/)).toBeInTheDocument();
     });
 
-    it('el resultado de un caso dice qué le preguntaría al equipo (0.87.0)', async () => {
-        const transcript = [{ role: 'user', content: '¿Reciben mascotas?' }, { role: 'assistant', content: 'Déjame confirmarlo con el equipo.', status: 'suggested', asks: ['¿Reciben mascotas en el hotel?'] }];
+    it('el resultado de un caso dice qué le preguntaría al equipo (0.87.0) y qué le pediría permiso para hacer (0.90.0)', async () => {
+        const transcript = [{ role: 'user', content: '¿Reciben mascotas?' }, { role: 'assistant', content: 'Déjame confirmarlo con el equipo.', status: 'suggested', asks: ['¿Reciben mascotas en el hotel?'], wants: ['Reservar: Ana, el viernes'] }];
         const result = { target: 'draft', status: 'fail', error: null, transcript, verdicts: [], checks: [], summary: {} };
         vi.spyOn(api, 'get').mockResolvedValue({ run: run({ status: 'done', failed: 1 }), cases: [{ case: { id: 'atc_1', name: 'Mascotas' }, regression: false, results: { draft: result } }] });
         render(wrap(<RunDialog runId="atr_1" onOpenChange={() => undefined} />));
         expect(await screen.findByText('Aquí le preguntaría a tu equipo: ¿Reciben mascotas en el hotel?')).toBeInTheDocument();
+        expect(screen.getByText('Aquí le pediría permiso a tu equipo: Reservar: Ana, el viernes')).toBeInTheDocument();
     });
 
     it('con «Probar siempre antes de publicar», publicar corre los casos y avisa lo que dejó de funcionar', async () => {

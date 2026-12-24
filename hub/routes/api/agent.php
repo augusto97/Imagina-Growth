@@ -4,6 +4,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentActionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentApprovalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentPermissionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProcedureController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProfileController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProposalController;
@@ -145,6 +146,9 @@ Route::post('agent/actions/{action}/test', [AgentActionController::class, 'test'
 Route::post('agent/actions/{action}/activate', [AgentActionController::class, 'activate'])->where('action', $aga);
 Route::post('agent/actions/{action}/pause', [AgentActionController::class, 'pause'])->where('action', $aga);
 Route::get('agent/actions/{action}/runs', [AgentActionController::class, 'runs'])->where('action', $aga);
+// Un permiso por cada cosa que hace el agente (0.90.0, docs/diseno/conexiones-abiertas.md §5): sus acciones y lo que ya sabía hacer.
+Route::get('agent/permissions', [AgentPermissionController::class, 'index']);
+Route::put('agent/permissions/{what}', [AgentPermissionController::class, 'update'])->where('what', 'aga_[0-9A-Z]{26}|coupon|charge|cancel_appointment|reschedule_appointment')->middleware('throttle:60,1');
 // El revisor en el chat: aprobar, descartar o preparar otra respuesta (permisos del chat, InboxAccess).
 $cnv = 'cnv_[0-9A-Z]{26}';
 Route::post('inbox/conversations/{conversation}/ai-review/approve', [AgentApprovalController::class, 'approve'])->where('conversation', $cnv)->middleware('throttle:60,1');
@@ -152,6 +156,11 @@ Route::post('inbox/conversations/{conversation}/ai-review/discard', [AgentApprov
 Route::post('inbox/conversations/{conversation}/ai-review/regenerate', [AgentApprovalController::class, 'regenerate'])->where('conversation', $cnv)->middleware('throttle:10,1');
 // Lo que la IA le pregunta al equipo sin soltar el chat (0.87.0): contestarle. «Tomar el chat» usa `inbox/conversations/{id}/take`.
 Route::post('inbox/conversations/{conversation}/ai-question/{question}/answer', [TeamQuestionController::class, 'answer'])
+    ->where(['conversation' => $cnv, 'question' => 'atq_[0-9A-Z]{26}'])->middleware('throttle:60,1');
+// Y lo que pide permiso para hacer (0.90.0): «Hacerlo» (con lo que se haya cambiado) o «No».
+Route::post('inbox/conversations/{conversation}/ai-question/{question}/allow', [TeamQuestionController::class, 'allow'])
+    ->where(['conversation' => $cnv, 'question' => 'atq_[0-9A-Z]{26}'])->middleware('throttle:60,1');
+Route::post('inbox/conversations/{conversation}/ai-question/{question}/deny', [TeamQuestionController::class, 'deny'])
     ->where(['conversation' => $cnv, 'question' => 'atq_[0-9A-Z]{26}'])->middleware('throttle:60,1');
 
 // Varios agentes por función (0.23.0, docs/diseno/varios-agentes.md §3.7): ver con `ws.useInbox`; crear, cambiar,

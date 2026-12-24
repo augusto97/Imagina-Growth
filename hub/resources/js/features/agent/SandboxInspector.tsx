@@ -1,4 +1,4 @@
-import { BellRing, BookOpen, Coins, ListChecks, type LucideIcon, MessageCircleQuestion, Scale, Search, ShieldAlert, ShieldCheck, Timer, UsersRound } from 'lucide-react';
+import { BellRing, BookOpen, Coins, ListChecks, type LucideIcon, MessageCircleQuestion, Scale, Search, ShieldAlert, ShieldCheck, ShieldQuestion, Timer, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -32,8 +32,10 @@ export function SandboxInspector({ last, handoffReason, className }: { last: San
     const tools = useActionTools([]);
     const verdict = last ? sandboxVerdict(last) : null;
     const seconds = last ? secondsLabel(last.latency_ms, workspace.locale) : null;
-    // Lo que no sabe y en un chat real le preguntaría al equipo (0.87.0).
-    const asks = last?.validation?.ask_team ?? [];
+    // Lo que no sabe y en un chat real le preguntaría al equipo (0.87.0), y lo que le pediría permiso para hacer (0.90.0).
+    const team = last?.validation?.ask_team ?? [];
+    const asks = team.filter((a) => a.kind !== 'approval');
+    const wants = team.filter((a) => a.kind === 'approval');
 
     return (
         <aside aria-labelledby="sandbox-inspector-title" data-testid="sandbox-inspector" className={cn('igr:flex igr:min-w-0 igr:flex-col igr:gap-4', className)}>
@@ -109,6 +111,11 @@ export function SandboxInspector({ last, handoffReason, className }: { last: San
                     {asks.length > 0 ? (
                         <Callout tone="brand" icon={MessageCircleQuestion} title={t('inbox.question.wouldAsk', { questions: asks.map((a) => a.question).join(' ') })}>
                             {t('agent.sandbox.wouldAskBody')}
+                        </Callout>
+                    ) : null}
+                    {wants.length > 0 ? (
+                        <Callout tone="brand" icon={ShieldQuestion} title={t('inbox.approval.wouldAsk', { what: wants.map((a) => a.question).join(' ') })}>
+                            {t('agent.sandbox.wouldWantBody')}
                         </Callout>
                     ) : null}
                     {last.team_notified ? (

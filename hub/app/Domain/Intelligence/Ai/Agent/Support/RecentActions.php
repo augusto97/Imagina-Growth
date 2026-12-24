@@ -70,7 +70,7 @@ final class RecentActions
             },
             'awaiting_confirmation' => 'esperando que el cliente confirme',
             'confirmed' => 'confirmada, en proceso',
-            'declined' => 'el cliente dijo que no',
+            'declined' => $r->decided_by !== null ? 'el equipo dijo que no' : 'el cliente dijo que no',
             default => 'la confirmación venció sin respuesta',
         };
     }

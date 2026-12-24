@@ -22,6 +22,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Notices\Models\Notice;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
@@ -38,6 +39,10 @@ use Illuminate\Support\Str;
  * Tres reglas que no se pueden romper: el cliente no recibe un dato que nadie confirmó, no recibe dos veces la misma respuesta
  * (`claim` antes de enviar, `told` después y `settle` si el proceso se cayó en medio) y no se queda sin respuesta (lo que la IA no
  * pudo decir pasa a una persona, con la respuesta lista).
+ *
+ * Pedir permiso para hacer algo (0.90.0, `TeamQuestion::isApproval`) es otra forma de preguntar: espera, vence y se cuenta igual. Lo
+ * único distinto es que alguien decide en vez de contestar (`Actions\DecideApproval`) y que, mientras se hace (`outcome = doing`), nada
+ * de aquí la toca.
  */
 final class TeamQuestions
 {
@@ -56,6 +61,9 @@ final class TeamQuestions
     /** Una persona contesta «quedan 2» y el agente escribe «quedan dos». Sin «uno» ni «una», que casi nunca cuentan algo. */
     private const WORDS = ['dos' => 2, 'tres' => 3, 'cuatro' => 4, 'cinco' => 5, 'seis' => 6, 'siete' => 7, 'ocho' => 8, 'nueve' => 9, 'diez' => 10, 'once' => 11,
         'doce' => 12, 'quince' => 15, 'veinte' => 20, 'veinticinco' => 25, 'treinta' => 30, 'cuarenta' => 40, 'cincuenta' => 50, 'sesenta' => 60, 'ochenta' => 80, 'cien' => 100];
+
+    /** Dice que no se puede, sin repetir de qué habla. */
+    private const CANNOT = '/\bno (?:se puede|es posible|(?:lo |la )?(?:podemos|puedo|pudimos|podremos|autorizaron|aprobaron|aceptaron))\b|\bpor ahora no\b/';
 
     /** Promete contestar ya: fuera del horario no es cierto (`withWhen`). */
     private const SOON = '/\b(?:en un (?:momento|momentico|momentito|rato|ratico|ratito|instante|minuto)|en unos (?:minutos|momentos)|en breve|enseguida|en seguida|hoy mismo)\b[ ,]*/iu';
@@ -82,6 +90,11 @@ final class TeamQuestions
             $run->isTest || $mode === 'assist' => 'preview',
             default => $run->conversation !== null ? 'live' : null,
         };
+        $run->asksPermission = match (true) {
+            $followUp => null,
+            $run->isTest || $mode === 'assist' => 'preview',
+            default => $run->conversation !== null ? 'live' : null,
+        };
         if ($run->conversation !== null) {
             $run->teamQuestions = array_values(self::inChat($run->conversation->id)
                 ->where(fn (Builder $q) => $q->where('status', 'pending')
@@ -92,7 +105,7 @@ final class TeamQuestions
     }
 
     /** Cuándo contesta el equipo, también con el horario que eligió una prueba del panel. */
-    private static function back(AgentRun $run): ?string
+    public static function back(AgentRun $run): ?string
     {
         $hours = $run->isTest ? ($run->situation['hours'] ?? null) : null;
         if ($hours === 'open') {
@@ -103,18 +116,29 @@ final class TeamQuestions
         return self::backWords($run->workspace) ?? ($hours === 'closed' ? self::backWords($run->workspace, $night) : null);
     }
 
-    /** Por qué no se le puede preguntar a nadie en este turno (`pending`, `daily` o `nobody`), o null si se puede. */
-    public static function blocked(AgentRun $run): ?string
+    /**
+     * Por qué no se le puede preguntar a nadie en este turno (`pending`, `daily` o `nobody`), o null si se puede.
+     *
+     * @param  string|null  $replaces  la que se va a reemplazar: no ocupa lugar
+     */
+    public static function blocked(AgentRun $run, ?string $replaces = null): ?string
     {
-        if ($run->conversation === null) {
-            return null;
-        }
-        $now = count($run->teamAsks);
+        return $run->conversation === null ? null
+            : self::full($run->workspace, $run->conversation, array_filter($run->teamQuestions, fn (TeamQuestion $q) => $q->status === 'pending'), $replaces, count($run->teamAsks));
+    }
 
+    /**
+     * Lo mismo para un chat, también sin un turno de la IA (0.90.0, `TeamApproval::fromTap`).
+     *
+     * @param  array<array-key, TeamQuestion>  $pending  las que esperan que alguien conteste
+     * @param  int  $now  las que se van a preguntar además de esta
+     */
+    public static function full(Workspace $workspace, Conversation $c, array $pending, ?string $replaces = null, int $now = 0): ?string
+    {
         return match (true) {
-            $now + count(array_filter($run->teamQuestions, fn (TeamQuestion $q) => $q->status === 'pending')) >= self::MAX_PENDING => 'pending',
-            $now + self::inChat($run->conversation->id)->where('created_at', '>=', now()->subDay())->count() >= self::MAX_DAILY => 'daily',
-            InboxAlerts::targets($run->workspace, $run->conversation->assignee_id, $run->conversation->team_id) === [] => 'nobody',
+            $now + count(array_filter($pending, fn (TeamQuestion $q) => $q->id !== $replaces)) >= self::MAX_PENDING => 'pending',
+            $now + self::inChat($c->id)->where('created_at', '>=', now()->subDay())->when($replaces !== null, fn (Builder $q) => $q->whereKeyNot($replaces))->count() >= self::MAX_DAILY => 'daily',
+            InboxAlerts::targets($workspace, $c->assignee_id, $c->team_id) === [] => 'nobody',
             default => null,
         };
     }
@@ -144,14 +168,26 @@ final class TeamQuestions
     }
 
     /**
-     * Sin contestar, o contestada sin que el cliente lo sepa. Sirve para una consulta de Eloquent y para una de la base (los chats que
-     * el seguimiento y el cierre dejan quietos).
+     * Sin contestar, haciéndose (0.90.0) o contestada sin que el cliente lo sepa. Sirve para una consulta de Eloquent y para una de la
+     * base (los chats que el seguimiento y el cierre dejan quietos).
      *
      * @param  Builder<TeamQuestion>|\Illuminate\Database\Query\Builder  $query
      */
     public static function open(Builder|\Illuminate\Database\Query\Builder $query): void
     {
-        $query->where('status', 'pending')->orWhere(fn ($q) => $q->where('status', 'answered')->where(fn ($w) => $w->whereNull('outcome')->orWhere('outcome', 'team')));
+        $query->where('status', 'pending')->orWhere(fn ($q) => $q->where('status', 'answered')->where(fn ($w) => $w->whereNull('outcome')->orWhereIn('outcome', ['team', 'doing'])));
+    }
+
+    /**
+     * Lo que alguien autorizó y se está haciendo en este momento (0.90.0) no lo cierra ni lo cambia nadie más: lo termina
+     * `Actions\DecideApproval` o, si el proceso se cayó, `igr:agent:actions-expire`.
+     *
+     * @param  Builder<TeamQuestion>  $query
+     * @return Builder<TeamQuestion>
+     */
+    private static function settled(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->whereNull('outcome')->orWhere('outcome', '!=', 'doing'));
     }
 
     /** ¿Lo que contestaron sigue valiendo si el cliente lo vuelve a preguntar? */
@@ -172,7 +208,9 @@ final class TeamQuestions
         $back = $run->teamBack;
         foreach ($run->teamQuestions as $q) {
             $question = self::quote($q->question);
-            if ($q->status === 'pending') {
+            if ($q->isApproval()) {
+                array_push($out, ...self::approvalLines($run, $q, in_array($q->id, $telling, true)));
+            } elseif ($q->status === 'pending') {
                 $out[] = "Ya le preguntaste al equipo: {$question}. Todavía no contestan".($back !== null ? " porque el negocio está cerrado: contestan {$back}" : '').'. '
                     .'No des ese dato, no lo supongas ni lo vuelvas a preguntar. Si la persona insiste, dile con naturalidad que sigues esperando la respuesta'
                     .($back !== null ? " y que se lo confirmas {$back}" : '').'. Contéstale lo demás.'
@@ -191,6 +229,32 @@ final class TeamQuestions
         return $out;
     }
 
+    /**
+     * Lo mismo de lo que pidió permiso para hacer (0.90.0).
+     *
+     * @param  bool  $telling  vuelve al chat justo para contarlo: va en la nota
+     * @return list<string>
+     */
+    private static function approvalLines(AgentRun $run, TeamQuestion $q, bool $telling): array
+    {
+        $what = self::quote($q->subject());
+        $back = $run->teamBack ?? ($q->status === 'pending' ? self::back($run) : null);
+        $changed = ProposedAction::changes((array) $q->proposal);
+        $answer = self::quote((string) $q->answer).($changed !== '' ? " (cambiaron: {$changed})" : '');
+
+        return match (true) {
+            $telling => [],
+            $q->status === 'pending' => ["Le pediste permiso al equipo para hacer esto: {$what}. Todavía no responden".($back !== null ? " porque el negocio está cerrado: responden {$back}" : '').' y no se ha hecho. '
+                .'No digas que ya quedó ni que ya se puede. Si la persona insiste, dile con naturalidad que sigues esperando la confirmación del equipo'.($back !== null ? " y que se lo cuentas {$back}" : '')
+                .'. Si cambia algún dato, usa otra vez la misma herramienta con los datos nuevos: reemplaza lo que habías pedido. Si ya no lo quiere, retíralo con withdraw_request. Contéstale lo demás.'],
+            $q->outcome === 'doing' => ["El equipo ya autorizó esto y se está haciendo en este momento: {$what}. No digas todavía que quedó hecho ni lo pidas otra vez."],
+            self::owed($q) => [($q->decision() === 'denied' ? "El equipo dijo que no a lo que pediste para esta persona: {$what}. Respondió: {$answer}. " : "El equipo autorizó lo que pediste para esta persona y ya se hizo: {$what}. Cómo quedó: {$answer}. ")
+                .'La persona todavía no lo sabe: díselo en este mensaje con tus palabras, sin agregarle nada, además de contestar lo que acaba de escribir. No digas que lo vas a confirmar.'],
+            $q->outcome === 'told' => ["Ya le contaste a la persona lo que decidió el equipo sobre {$what}: {$answer}. No se lo repitas si no lo vuelve a preguntar."],
+            default => [],
+        };
+    }
+
     /** ¿Ya contestaron y el cliente todavía no lo sabe? */
     private static function owed(TeamQuestion $q): bool
     {
@@ -207,10 +271,11 @@ final class TeamQuestions
         $out = $run->news->facts ?? [];
         $told = array_map(fn (TeamQuestion $q) => $q->id, $run->news->questions ?? []);
         foreach ($run->teamQuestions as $q) {
-            if ($q->status === 'answered' && ! in_array($q->id, $told, true)) {
+            if ($q->status === 'answered' && $q->outcome !== 'doing' && ! in_array($q->id, $told, true)) {
                 $out[] = self::fact($q);
-            } elseif ($q->status === 'pending') {
-                $out[] = ['name' => 'ask_team', 'input' => [], 'output' => ['asked' => true, 'when' => $run->teamBack], 'error' => null];
+            } elseif ($q->status === 'pending' || $q->outcome === 'doing') {
+                // Lo que pidió permiso para hacer (0.90.0) lo puede repetir: son los datos con los que lo pidió.
+                $out[] = ['name' => 'ask_team', 'input' => [], 'output' => ['asked' => true, 'when' => $run->teamBack] + ($q->isApproval() ? ['summary' => $q->question] : []), 'error' => null];
             }
         }
 
@@ -219,11 +284,18 @@ final class TeamQuestions
 
     /**
      * Las cifras de lo que contestó una persona son ciertas. Las de la pregunta las escribió el agente: solo valen si le dijeron que sí.
+     * De lo que autorizó (0.90.0), lo que se hizo, con lo que haya cambiado, y lo que contestó el sistema.
      *
      * @return array{name: string, input: array<string, mixed>, output: array<string, mixed>, error: null}
      */
     public static function fact(TeamQuestion $q): array
     {
+        if ($q->isApproval()) {
+            $allowed = $q->decision() === 'allowed';
+
+            return ['name' => 'team_answer', 'input' => ['question' => $q->subject(), 'approval' => true], 'output' => ['answer' => (string) $q->answer, 'decision' => $q->decision()]
+                + ($allowed ? array_filter(['confirmed' => $q->subject(), 'values' => $q->proposal['result']['values'] ?? null, 'link' => $q->link()], fn ($v) => $v !== null) : []), 'error' => null];
+        }
         $yes = preg_match('/^\W*(?:si|asi es|correcto|exacto|claro|confirmado|afirmativo|de acuerdo|listo|ok)\b/', Str::lower(Str::ascii((string) $q->answer))) === 1;
 
         return ['name' => 'team_answer', 'input' => ['question' => $q->question], 'output' => ['answer' => (string) $q->answer] + ($yes ? ['confirmed' => $q->question] : []), 'error' => null];
@@ -264,7 +336,8 @@ final class TeamQuestions
     {
         $owed = $run->news->questions ?? array_filter($run->teamQuestions, fn (TeamQuestion $q) => self::owed($q));
 
-        return array_values(array_filter($owed, fn (TeamQuestion $q) => ! self::says($reply, $q)));
+        // El enlace lo pone el código (`withLinks`): por él no se le pide escribir el mensaje otra vez.
+        return array_values(array_filter($owed, fn (TeamQuestion $q) => ! self::says($q->isApproval() ? trim($reply."\n".$q->link()) : $reply, $q)));
     }
 
     /** Volvió para darle lo que contestó el equipo y lo que escribió no habla de nada de eso. */
@@ -294,8 +367,10 @@ final class TeamQuestions
     public static function promised(AgentRun $run, string $reply): string
     {
         if ($run->teamAsks !== [] && ! TeamPromises::later($reply) && preg_match('/\bequipo\b[^?]*(?:[.!\n]|$)/iu', $reply) !== 1) {
+            // Lo que pide permiso para hacer (0.90.0) no es «lo demás»: es de lo que habla el mensaje.
+            $onlyApprovals = array_filter($run->teamAsks, fn (array $a): bool => ! isset($a['proposal'])) === [];
             $reply = trim($reply) === '' ? (string) __('Déjame confirmarlo con el equipo y te cuento por aquí.')
-                : rtrim($reply).' '.__('Lo demás lo confirmo con el equipo y te cuento por aquí.');
+                : rtrim($reply).' '.($onlyApprovals ? __('Lo confirmo con el equipo y te cuento por aquí.') : __('Lo demás lo confirmo con el equipo y te cuento por aquí.'));
         }
 
         return $run->teamAsks !== [] || (self::someoneAnswers($run) && TeamPromises::later($reply)) ? self::withWhen($reply, $run->teamBack) : $reply;
@@ -304,14 +379,44 @@ final class TeamQuestions
     /** Lo que el agente quería preguntar cuando el chat pasa a una persona: ella lo contesta. */
     public static function forTheTeam(AgentRun $run, ?string $summary): ?string
     {
-        $asks = array_map(fn (array $a) => self::quote($a['question']), $run->teamAsks);
-        $waiting = array_map(fn (TeamQuestion $q) => self::quote($q->question), array_filter($run->teamQuestions, fn (TeamQuestion $q) => $q->status === 'pending'));
+        $asks = array_map(fn (array $a) => self::quote($a['question']), array_filter($run->teamAsks, fn (array $a): bool => ! isset($a['proposal'])));
+        $pending = array_filter($run->teamQuestions, fn (TeamQuestion $q) => $q->status === 'pending');
+        $waiting = array_map(fn (TeamQuestion $q) => self::quote($q->question), array_filter($pending, fn (TeamQuestion $q) => ! $q->isApproval()));
         $all = array_values(array_unique([...$asks, ...$waiting]));
-        if ($all === []) {
-            return $summary;
+        // Lo que quería hacer y nadie autorizó todavía (0.90.0): lo decide quien sigue con el chat. Lo que reemplazó ya no cuenta.
+        $wants = array_filter($run->teamAsks, fn (array $a): bool => isset($a['proposal']));
+        $replaced = array_column($wants, 'replaces');
+        $undecided = array_values(array_unique([...array_map(fn (array $a) => self::quote($a['question']), $wants),
+            ...array_map(fn (TeamQuestion $q) => self::quote($q->question), array_filter($pending, fn (TeamQuestion $q) => $q->isApproval() && ! in_array($q->id, $replaced, true)))]));
+
+        $lines = [(string) $summary, $all !== [] ? (string) __('Falta contestarle: :questions', ['questions' => implode(', ', $all)]) : '',
+            $undecided !== [] ? (string) __('No se hizo y falta decidirlo: :actions', ['actions' => implode(', ', $undecided)]) : ''];
+
+        return $all === [] && $undecided === [] ? $summary : implode("\n", array_filter($lines, fn (string $l) => $l !== ''));
+    }
+
+    /**
+     * El enlace de lo que se autorizó (un cobro, un pedido con descuento) va siempre en el mensaje que lo cuenta (0.90.0), aunque el
+     * modelo no lo escriba, y ese mensaje queda marcado como los demás enlaces de cobro y de compra.
+     */
+    public static function withLinks(AgentRun $run, string $reply): string
+    {
+        if (trim($reply) === '') {
+            return $reply;
+        }
+        $telling = array_map(fn (TeamQuestion $q) => $q->id, $run->news->questions ?? []);
+        foreach ([...($run->news->questions ?? []), ...$run->teamQuestions] as $q) {
+            $link = self::owed($q) ? $q->link() : null;
+            if ($link === null || ! (str_contains($reply, $link) || in_array($q->id, $telling, true) || self::touched($q, $reply))) {
+                continue;
+            }
+            $reply = str_contains($reply, $link) ? $reply : rtrim($reply)."\n".$link;
+            [$cart, $charge] = [$q->proposal['result']['cart'] ?? null, $q->proposal['result']['charge'] ?? null];
+            $run->cartId ??= is_string($cart) ? $cart : null;
+            $run->charge ??= is_string($charge) ? PaymentLink::query()->where('workspace_id', $q->workspace_id)->find($charge) : null;
         }
 
-        return trim($summary."\n".__('Falta contestarle: :questions', ['questions' => implode(', ', $all)]));
+        return $reply;
     }
 
     /**
@@ -322,7 +427,8 @@ final class TeamQuestions
     {
         foreach ($run->teamQuestions as $q) {
             $answer = Str::lower(Str::ascii((string) $q->answer));
-            if ($q->status === 'answered' && preg_match('/\b(?:pago|pagos|transferencia|consignacion|abono|deposito|plata|dinero)\b/', Str::lower(Str::ascii($q->question)).' '.$answer) === 1
+            // Autorizar un cobro (0.90.0) habla de un pago que todavía no llega.
+            if (! $q->isApproval() && $q->status === 'answered' && preg_match('/\b(?:pago|pagos|transferencia|consignacion|abono|deposito|plata|dinero)\b/', Str::lower(Str::ascii($q->question)).' '.$answer) === 1
                 && preg_match('/^\W*(?:no|nada|negativo|aun|todavia)\b|\b(?:no|todavia|aun) (?:ha|se|me|nos|lo|la|le|entro|llego|aparece|hay|veo|esta)\b|\b(?:pendiente|rechazad|en proceso|sin confirmar)/', $answer) !== 1) {
                 return true;
             }
@@ -367,21 +473,48 @@ final class TeamQuestions
         if ($said === '') {
             return false;
         }
-        $new = array_diff(self::figures((string) $q->answer), self::figures($q->question));
+        // Lo que se autorizó dejó un enlace (0.90.0): decirlo es dárselo.
+        if ($q->link() !== null) {
+            return str_contains($said, $q->link());
+        }
+        $new = array_diff(self::figures((string) $q->answer), self::figures($q->subject()));
+        $about = self::about($q);
+        // Lo que se decidió (0.90.0) se dice de muchas formas: basta con que hable de eso o, si dijeron que no, con que diga que no se
+        // puede. «Listo» solo no alcanza: lo escribe la plataforma en lo que quedó hecho y puede ser de otra cosa.
+        if ($q->isApproval()) {
+            $about = array_diff($about, self::stems(self::done()));
+
+            return $about === [] || array_intersect($new, self::figures($said)) !== [] || array_intersect($about, self::stems($said)) !== []
+                || ($q->decision() === 'denied' && preg_match(self::CANNOT, Str::lower(Str::ascii($said))) === 1);
+        }
         if ($new !== []) {
             return array_intersect($new, self::figures($said)) !== [];
         }
-        $about = array_values(array_unique([...self::stems($q->question), ...self::stems((string) $q->answer)]));
 
         return $about === [] || count(array_intersect($about, self::stems($said))) >= min(2, count($about));
+    }
+
+    /** Cómo quedó algo que se autorizó cuando la acción no trae su propio texto (0.90.0). */
+    public static function done(): string
+    {
+        return (string) __('Listo, quedó hecho.');
+    }
+
+    /**
+     * Las palabras de lo que se preguntó y de lo que contestaron, sin el enlace.
+     *
+     * @return list<string>
+     */
+    private static function about(TeamQuestion $q): array
+    {
+        return array_values(array_unique([...self::stems($q->subject()), ...self::stems(str_replace((string) $q->link(), '', (string) $q->answer))]));
     }
 
     /** ¿Alguno de estos mensajes nuestros habla de lo que contestó el equipo? Con eso basta para dejar que el modelo diga que ya lo dio. */
     public static function touched(TeamQuestion $q, string $texts): bool
     {
-        $about = [...self::stems($q->question), ...self::stems((string) $q->answer)];
-
-        return array_intersect($about, self::stems(str_replace(TeamPromises::said($texts), '', $texts))) !== [];
+        return ($q->isApproval() && $q->status === 'answered' && self::says($texts, $q))
+            || array_intersect(self::about($q), self::stems(str_replace(TeamPromises::said($texts), '', $texts))) !== [];
     }
 
     /**
@@ -589,7 +722,7 @@ final class TeamQuestions
      */
     public static function personWrote(Conversation $c, bool $aiStays = false, ?CarbonInterface $before = null): void
     {
-        $rows = self::inChat($c->id)->where(self::open(...))->when($before !== null, fn (Builder $q) => $q->where('created_at', '<=', $before))->get();
+        $rows = self::settled(self::inChat($c->id)->where(self::open(...)))->when($before !== null, fn (Builder $q) => $q->where('created_at', '<=', $before))->get();
         if ($rows->isEmpty()) {
             return;
         }
@@ -598,6 +731,8 @@ final class TeamQuestions
         foreach ($rows as $q) {
             $about = self::touched($q, $text);
             $set = match (true) {
+                // Con «Que siga la IA», hablar del tema no autoriza ni niega nada (0.90.0): la petición sigue esperando a que alguien decida.
+                $aiStays && $q->isApproval() && $q->status === 'pending' => null,
                 $aiStays && ! $about, $q->outcome === null && $q->reply_turn_id !== null => null,
                 $q->status === 'pending' => ['status' => 'taken'],
                 $q->outcome === 'team', self::says($text, $q) => ['outcome' => 'closed'],
@@ -616,7 +751,7 @@ final class TeamQuestions
      */
     public static function chatClosed(Conversation $c): array
     {
-        $ids = array_values(array_map('strval', self::inChat($c->id)->where(self::open(...))->pluck('id')->all()));
+        $ids = array_values(array_map('strval', self::settled(self::inChat($c->id)->where(self::open(...)))->pluck('id')->all()));
         if ($ids !== []) {
             TeamQuestion::query()->whereKey($ids)->where('status', 'pending')->update(['status' => 'canceled']);
             TeamQuestion::query()->whereKey($ids)->where('status', 'answered')->update(['outcome' => 'closed']);
@@ -719,6 +854,12 @@ final class TeamQuestions
             Notice::query()->whereIn('user_id', $people)->whereNull('read_at')->where('created_at', '>=', now()->subHours(self::REMEMBER_HOURS * 2))
                 ->where('kind', 'agent.question')->where('subject_type', 'conversation')->where('subject_id', $c->id)->update(['read_at' => now()]);
         }
+    }
+
+    /** El agente retira lo que había pedido o lo cambia por otro (0.90.0). Devuelve si todavía esperaba. */
+    public static function cancel(TeamQuestion $q): bool
+    {
+        return self::inChat($q->conversation_id)->whereKey($q->id)->where('status', 'pending')->update(['status' => 'canceled']) === 1;
     }
 
     /** Un evento de la historia del chat: lleva la pregunta por su id, nunca su texto. */

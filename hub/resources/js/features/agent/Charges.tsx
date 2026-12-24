@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { usePayments } from '@/features/payments/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { blankCharge, CHARGE_LIMITS, chargeProblems, normalizeCharges } from './charges';
+import { OwnPermissionLine } from './permissions/OwnPermissionLine';
 import { StudioCard } from './Studio';
 import type { AgentSettings, ChargeItem, ChargeSettings } from './types';
 
@@ -74,6 +75,7 @@ export function ChargesPart({
                     onCheckedChange={(enabled) => update({ enabled, ...(enabled ? { currency: c.currency ?? currency, items: c.items.length === 0 && packages.length === 0 ? [blankCharge()] : c.items } : {}) })}
                     label={t('agent.charges.enabled')}
                 />
+                {c.enabled ? <OwnPermissionLine what="charge" /> : null}
                 <p className="igr:text-caption igr:text-muted-foreground">{t('agent.charges.safe')}</p>
             </StudioCard>
 

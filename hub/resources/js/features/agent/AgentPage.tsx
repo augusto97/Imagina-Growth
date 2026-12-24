@@ -86,6 +86,8 @@ import {
 } from './logic';
 import { ActionsPart } from './Actions';
 import { ChargesPart } from './Charges';
+import { OwnPermissionLine } from './permissions/OwnPermissionLine';
+import { OwnThings } from './permissions/OwnThings';
 import { OrganizePart } from './Organize';
 import { SaveBar } from './SaveBar';
 import { SandboxInspector } from './SandboxInspector';
@@ -581,6 +583,7 @@ function SettingsStudio({
                                     {store ? (
                         <StudioCard title={t('agent.settings.discountTitle')} description={t('agent.settings.discountDescription')}>
                             <Switch checked={discount.enabled} onCheckedChange={(v) => setDiscount({ enabled: v })} label={t('agent.settings.discountEnabled')} />
+                            {discount.enabled ? <OwnPermissionLine what="coupon" /> : null}
                             {discount.enabled ? (
                                 <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
                                     <div>
@@ -610,7 +613,12 @@ function SettingsStudio({
                         </BoxFold>
                                 </div>
                             ) : null}
-                            {attendPart === 'acciones' && !forAgent ? <ActionsPart s={s} set={set} /> : null}
+                            {attendPart === 'acciones' && !forAgent ? (
+                                <div className="igr:space-y-5">
+                                    <OwnThings assist={s.default_mode === 'assist'} />
+                                    <ActionsPart s={s} set={set} />
+                                </div>
+                            ) : null}
                             {attendPart === 'cobros' ? <ChargesPart s={s} set={set} errors={errors} packages={data.services?.booking.packages} /> : null}
                             {attendPart === 'ordenar' ? <OrganizePart s={s} set={set} errors={errors} /> : null}
                             {attendPart === 'seguimiento' && !forAgent ? <FollowUpSection s={s} set={set} /> : null}

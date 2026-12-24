@@ -1,0 +1,107 @@
+import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { errorMessage } from '@/features/contacts/errors';
+import { useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
+import { toast } from '@/stores/toast';
+import type { ActionMode, AgentAction } from '../actions';
+import { type PermissionAbout, PermissionSelect } from './PermissionSelect';
+import { modesFor } from './permissions';
+import { useSetPermission } from './permissionsApi';
+
+/**
+ * El selector del permiso, puesto a trabajar: guarda al elegir, explica «La usa sola» la primera vez (lo dice el hub, que sabe quién ya
+ * lo leyó) y, si la acción todavía no se ha probado, lleva a probarla. `what`: una acción (`aga_…`) o algo que ya sabía hacer (`coupon`…).
+ */
+export function PermissionControl({
+    what,
+    name,
+    labelledBy,
+    about,
+    mode,
+    note,
+    disabled,
+    onNeedsTest,
+    onChanged,
+}: {
+    what: string;
+    name: string;
+    labelledBy: string;
+    about: PermissionAbout;
+    mode: ActionMode;
+    note?: string;
+    disabled?: boolean;
+    /** Se eligió usarla y no hay una prueba correcta de como está ahora. */
+    onNeedsTest?: () => void;
+    onChanged?: (action: AgentAction) => void;
+}) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const id = useId();
+    const set = useSetPermission(workspace.id);
+    const [asking, setAsking] = useState(false);
+
+    const apply = (to: ActionMode, understood = false) =>
+        set.mutate(
+            { what, mode: to, understood },
+            {
+                onSuccess: ({ action }) => {
+                    setAsking(false);
+                    toast.success(t('actionPermission.saved', { name, mode: t(`actionPermission.modes.${to}.name`) }));
+                    if (action) onChanged?.(action);
+                },
+                onError: (e) => {
+                    const code = isApiError(e) ? e.code : null;
+                    setAsking(code === 'alone_needs_ok');
+                    if (code === 'alone_needs_ok') return;
+                    if (code === 'untested' && onNeedsTest) {
+                        toast.info(t('actionPermission.testFirst'));
+                        onNeedsTest();
+                    } else {
+                        toast.error(errorMessage(e, t));
+                    }
+                },
+            },
+        );
+
+    return (
+        <>
+            <PermissionSelect
+                id={id}
+                labelledBy={labelledBy}
+                about={about}
+                // Mientras se guarda ya se ve lo elegido.
+                value={set.isPending ? set.variables.mode : mode}
+                modes={modesFor(about === 'read' ? 'read' : 'write', mode)}
+                note={note}
+                disabled={disabled}
+                loading={set.isPending}
+                onPick={(to) => apply(to)}
+            />
+            <AloneDialog open={asking} name={name} loading={set.isPending} onClose={() => setAsking(false)} onConfirm={() => apply('alone', true)} />
+        </>
+    );
+}
+
+/** Qué significa que haga algo sin preguntar. Sale la primera vez en cada negocio y nunca más. */
+export function AloneDialog({ open, name, loading = false, onClose, onConfirm }: { open: boolean; name: string; loading?: boolean; onClose: () => void; onConfirm: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <ConfirmDialog
+            open={open}
+            onOpenChange={(o) => (!o ? onClose() : undefined)}
+            title={t('actionPermission.alone.title')}
+            description={t('actionPermission.alone.body', { name })}
+            confirmLabel={t('actionPermission.alone.confirm')}
+            loading={loading}
+            onConfirm={onConfirm}
+        >
+            <ul className="igr:list-disc igr:space-y-1.5 igr:pl-5 igr:text-support igr:text-muted-foreground">
+                <li>{t('actionPermission.alone.when')}</li>
+                <li>{t('actionPermission.alone.undo')}</li>
+                <li>{t('actionPermission.alone.change')}</li>
+            </ul>
+        </ConfirmDialog>
+    );
+}

@@ -13,9 +13,17 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[Title('Proponer un segmento')]
 #[Description('Propone un segmento nuevo como BORRADOR: nombre, descripción y la definición (grupos de condiciones del constructor de segmentos de Imagina Growth). Se valida pero no se crea: alguien del equipo lo aprueba en el panel en el enlace que devuelve.')]
+#[IsReadOnly(false)]
+#[IsDestructive]
+#[IsOpenWorld(false)]
 final class DraftSegmentTool extends Tool
 {
     protected string $name = 'draft_segment';

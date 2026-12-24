@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowRight, FlaskConical, KeyRound, Pause, Play, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
-import { type ReactNode, useId, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, FlaskConical, KeyRound, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -55,7 +55,8 @@ import {
     uniqueKey,
     valueText,
 } from './actions';
-import { useActionStatus, useDeleteAction, useSaveAction, useTestAction } from './actionsApi';
+import { useDeleteAction, useSaveAction, useTestAction } from './actionsApi';
+import { ActionPermission } from './permissions/ActionPermission';
 
 /*
  * El editor de una acción (0.22.0, docs/diseno/acciones-revisor.md §2): una hoja lateral con cinco pasos cortos — qué
@@ -82,7 +83,6 @@ export function ActionEditor({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveAction(workspace.id);
-    const status = useActionStatus(workspace.id);
     const remove = useDeleteAction(workspace.id);
     const [current, setCurrent] = useState<AgentAction | null>(action);
     const [draft, setDraft] = useState<ActionDraft>(() => draftOf(action));
@@ -91,7 +91,6 @@ export function ActionEditor({
     const [showAll, setShowAll] = useState(false);
     const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
     const [confirmDelete, setConfirmDelete] = useState(false);
-    const reasonId = useId();
     const vars: readonly string[] = variables.length > 0 ? variables : CHAT_VARIABLES;
     const problems = useMemo(() => actionProblems(draft, vars), [draft, vars]);
     const baseline = useMemo(() => JSON.stringify(actionPayload(draftOf(current))), [current]);
@@ -141,21 +140,7 @@ export function ActionEditor({
         );
     };
 
-    const changeStatus = (to: 'activate' | 'pause') => {
-        if (!current) return;
-        status.mutate(
-            { id: current.id, to },
-            {
-                onSuccess: (a) => {
-                    setCurrent(a);
-                    toast.success(t(to === 'activate' ? 'agent.actions.activated' : 'agent.actions.paused'));
-                },
-                onError: (e) => toast.error(isApiError(e) && e.code === 'untested' ? t('agent.actions.block.untested') : errorMessage(e, t)),
-            },
-        );
-    };
-
-    /** La prueba queda en la acción: con una correcta de esta versión ya se puede activar y, si estaba fallando, vuelve (0.87.0). */
+    /** La prueba queda en la acción: con una correcta de esta versión ya se puede elegir cómo la usa y, si estaba fallando, vuelve (0.87.0). */
     const onTested = (r: ActionTestResponse) => {
         const down = r.action ? (r.action.down ?? null) : (current?.down ?? null);
         if (current?.down && down === null) toast.success(t('agent.actions.down.back', { name: current.name }));
@@ -242,30 +227,26 @@ export function ActionEditor({
                 {canManage ? (
                     <SheetFooter className="igr:items-center">
                         {current ? (
+                            <div className="igr:w-full">
+                                <ActionPermission
+                                    a={current}
+                                    canManage
+                                    blocked={block !== null && current.mode === 'off'}
+                                    note={block !== null && current.mode === 'off' ? t(`agent.actions.block.${block}`) : undefined}
+                                    onNeedsTest={() => setStep('test')}
+                                    onChanged={setCurrent}
+                                />
+                            </div>
+                        ) : null}
+                        {current ? (
                             <Button type="button" variant="ghost" className="igr:mr-auto igr:text-destructive" onClick={() => setConfirmDelete(true)}>
                                 <Trash2 aria-hidden />
                                 {t('agent.actions.delete')}
                             </Button>
                         ) : null}
-                        {current?.status === 'active' ? (
-                            <Button type="button" variant="outline" loading={status.isPending} onClick={() => changeStatus('pause')}>
-                                <Pause aria-hidden />
-                                {t('agent.actions.pause')}
-                            </Button>
-                        ) : current ? (
-                            <Button type="button" variant="outline" disabled={block !== null} loading={status.isPending} aria-describedby={block ? reasonId : undefined} onClick={() => changeStatus('activate')}>
-                                <Play aria-hidden />
-                                {t('agent.actions.activate')}
-                            </Button>
-                        ) : null}
                         <Button type="button" loading={save.isPending} disabled={!dirty} onClick={() => submit()}>
                             {t(current ? 'agent.actions.save' : 'agent.actions.create')}
                         </Button>
-                        {block !== null && current?.status !== 'active' ? (
-                            <p id={reasonId} className="igr:w-full igr:text-right igr:text-caption igr:text-muted-foreground">
-                                {t(`agent.actions.block.${block}`)}
-                            </p>
-                        ) : null}
                     </SheetFooter>
                 ) : null}
             </SheetContent>
@@ -900,6 +881,7 @@ function TestStep({
                     {missing.length > 0 && saved !== null && !dirty ? <span className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.test.missing', { list: missing.join(', ') })}</span> : null}
                 </div>
                 {result ? <TestResult result={result} /> : null}
+                {result?.ok && !dirty && saved?.mode === 'off' ? <p className="igr:text-support igr:font-medium">{t('actionPermission.tested')}</p> : null}
                 <ConnectionGuide card="actions" failing={result !== null && !result.ok} focus={guide.focus} />
             </div>
         </GuideHelpContext.Provider>
