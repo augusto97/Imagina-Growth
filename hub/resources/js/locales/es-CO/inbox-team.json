@@ -36,6 +36,7 @@
             "by": "Los cerró {{name}}",
             "by_ai": "Los cerró la IA",
             "by_system": "Se cerraron por inactividad",
+            "by_flow": "Los cerró una automatización",
             "bySomeone": "Los cerró una persona",
             "day": "Cerrados el {{day}}",
             "days": "Cerrados del {{from}} al {{to}}"
@@ -91,6 +92,7 @@
             },
             "ai": "La IA",
             "system": "Por inactividad",
+            "flow": "Una automatización",
             "gone": "Alguien que ya no está",
             "chats_one": "{{formatted}} chat",
             "chats_other": "{{formatted}} chats",

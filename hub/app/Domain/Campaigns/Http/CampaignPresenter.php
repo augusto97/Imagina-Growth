@@ -31,6 +31,8 @@ final class CampaignPresenter
             'send_at' => $c->send_at?->toIso8601String(),
             'send_until' => $c->send_until?->toIso8601String(),
             'daily_cap' => $c->daily_cap,
+            // Por tandas, al ritmo del equipo (0.93.0): el elegido; en qué va lo dice `GET campaigns/{id}/pace`.
+            'pace' => $c->pace,
             'started_at' => $c->started_at?->toIso8601String(),
             'finished_at' => $c->finished_at?->toIso8601String(),
             'holdout_pct' => $c->holdout_pct,
@@ -60,7 +62,7 @@ final class CampaignPresenter
                 // Detenida por el canal, la plantilla o el plan (0.77.0): `{reason, message, at, auto, ready}`.
                 'hold' => $c->status === Campaign::PAUSED ? HoldCampaign::present($c) : null,
                 'cost_estimate' => $c->cost_estimate,
-                'compliance_check' => $c->compliance_check,
+                'compliance_check' => $c->compliance_check === null ? null : self::compliance($c->compliance_check),
                 'editable' => $c->isEditable(),
                 // El mensaje de cada variante (0.62.0): `owned` = es de la campaña; false = una plantilla de Plantillas de antes.
                 'messages' => CampaignMessages::present($c),
@@ -68,6 +70,17 @@ final class CampaignPresenter
         }
 
         return $data;
+    }
+
+    /**
+     * La revisión sin lo que solo usa la cuenta de cuándo termina (`Pace\PaceAudience`).
+     *
+     * @param  array<string, mixed>  $check
+     * @return array<string, mixed>
+     */
+    public static function compliance(array $check): array
+    {
+        return array_diff_key($check, ['waves' => true, 'paced_out' => true]);
     }
 
     public static function template(?string $id): ?string

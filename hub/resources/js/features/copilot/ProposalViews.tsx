@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { phraseText } from '@/features/says/phrase';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { AiBadge } from './AiBadge';
@@ -229,6 +230,9 @@ export function triggerLabel(trigger: Record<string, unknown>, segmentName?: str
             return ['copilot.trigger.segment', { segment: segmentName ?? str(trigger.segment_id) ?? str(trigger.system_key), on: str(trigger.on) ?? 'entered' }];
         case 'date':
             return ['copilot.trigger.date', { attribute: str(trigger.attribute) }];
+        // «Si el cliente dice…» (0.93.0).
+        case 'says':
+            return phraseText('copilot.trigger.says', str(trigger.phrase) ?? '');
         default:
             return ['copilot.trigger.other', { type: str(trigger.type) }];
     }
@@ -238,7 +242,7 @@ export function FlowProposalView({ draft }: { draft: FlowDraft }) {
     const { t } = useTranslation();
     const p = draft.proposal;
     const [key, params] = triggerLabel(p.trigger, p.trigger_segment);
-    const triggerText = t(key, { ...params, on: params.on !== undefined ? t(`copilot.trigger.on.${params.on}`) : undefined });
+    const triggerText = p.trigger_text ?? t(key, { ...params, on: params.on !== undefined ? t(`copilot.trigger.on.${params.on}`) : undefined });
 
     return (
         <div className="igr:space-y-3">

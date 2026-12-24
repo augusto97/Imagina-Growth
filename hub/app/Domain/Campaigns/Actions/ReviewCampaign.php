@@ -6,14 +6,16 @@ namespace App\Domain\Campaigns\Actions;
 
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Pace\PaceAudience;
+use App\Domain\Campaigns\Pace\PaceForecast;
 use App\Domain\Campaigns\Support\CampaignCoupon;
+use App\Domain\Campaigns\Support\DailyRoom;
 use App\Domain\Campaigns\Support\SendSchedule;
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Messaging\Calls\Support\CallingRequirements;
 use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -63,6 +65,12 @@ final class ReviewCampaign
         $total = $this->audience->count($workspace, $campaign->audience ?? []);
 
         ['compliance' => $compliance, 'countries' => $countries] = $this->compliance($workspace, $campaign, $total, $now);
+        if ($campaign->pace !== null && $campaign->send_until !== null) {
+            // Por tandas y con hora límite (0.93.0): quienes no alcanzan no la reciben, y las cifras y el costo lo dicen.
+            $audience = PaceAudience::reviewed($workspace, $campaign, $compliance, $now);
+            $compliance = self::leaveOut($compliance, app(PaceForecast::class)->handle($workspace, $campaign, null, $now, $audience)['left_out'] ?? 0);
+            $countries = self::scale($countries, $compliance['will_receive']);
+        }
         $receives = $compliance['will_receive'];
         $cost = $this->cost($workspace, $campaign, $receives, $countries, $now);
         $compliance['audience'] = $total;
@@ -70,7 +78,7 @@ final class ReviewCampaign
         $compliance['coupon_issues'] = self::couponIssues($campaign);
         $compliance['message_issues'] = self::messageIssues($workspace, $campaign);
         // Dominio de correo nuevo (0.75.0): cuántos días tomará con el tope de cada día.
-        $account = self::account($campaign);
+        $account = DailyRoom::account($campaign);
         $compliance['warmup'] = $account === null ? null : SendCaps::warmupPlan($account, $receives,
             CarbonImmutable::instance($campaign->send_at ?? $now), (string) ($workspace->country ?: 'CO'), $workspace->timezone);
         $compliance['meta_limit'] = self::metaLimit($campaign, $account, $receives);
@@ -109,7 +117,7 @@ final class ReviewCampaign
     /** Lo que mira la revisión: a quién, qué, por dónde y cuándo. */
     private static function reviewed(Campaign $campaign): string
     {
-        return (string) json_encode($campaign->only(['channel', 'channel_account_id', 'audience', 'template_id', 'variants', 'holdout_pct', 'coupon', 'send_at', 'send_mode', 'send_until', 'daily_cap']));
+        return (string) json_encode($campaign->only(['channel', 'channel_account_id', 'audience', 'template_id', 'variants', 'holdout_pct', 'coupon', 'send_at', 'send_mode', 'send_until', 'daily_cap', 'pace']));
     }
 
     /**
@@ -121,11 +129,11 @@ final class ReviewCampaign
      */
     private static function metaLimit(Campaign $campaign, ?ChannelAccount $account, int $recipients): ?array
     {
-        $limit = $account?->provider === 'meta_cloud' ? CallingRequirements::limitOf($account->messaging_limit_tier) : null;
-        if ($limit === null || $limit <= 0 || ($recipients <= $limit && $campaign->daily_cap === null)) {
+        $limit = DailyRoom::ofNumber($account);
+        if ($limit === null || ($recipients <= $limit && $campaign->daily_cap === null)) {
             return null;
         }
-        $perDay = $campaign->daily_cap ?? max(1, (int) floor($limit * 0.9));
+        $perDay = $campaign->daily_cap ?? DailyRoom::share($limit);
 
         return ['limit' => $limit, 'recipients' => $recipients, 'per_day' => $perDay, 'days' => max(1, (int) ceil($recipients / $perDay)), 'spread' => $campaign->daily_cap !== null];
     }
@@ -171,14 +179,6 @@ final class ReviewCampaign
         };
     }
 
-    /** La cuenta que envía: el número elegido en la campaña o la de siempre del canal. */
-    private static function account(Campaign $campaign): ?ChannelAccount
-    {
-        return $campaign->channel_account_id !== null
-            ? ChannelAccount::query()->find($campaign->channel_account_id)
-            : ChannelAccount::defaultFor(Channel::from($campaign->channel));
-    }
-
     /**
      * Qué pasa con cada persona elegida (0.84.0, las cifras suman): la recibe a la hora planeada (`will_send`) o más tarde
      * (`deferred`), queda fuera (`excluded`) o está en el grupo de control (`holdout`, el mismo sorteo que al enviar).
@@ -188,7 +188,7 @@ final class ReviewCampaign
     private function compliance(Workspace $workspace, Campaign $campaign, int $total, CarbonImmutable $now): array
     {
         $channel = Channel::from($campaign->channel);
-        $account = self::account($campaign);
+        $account = DailyRoom::account($campaign);
         // En automático, cada persona se revisa con el número que de verdad le va a escribir (0.77.0): su calidad manda.
         $template = $channel === Channel::WhatsApp && $campaign->channel_account_id === null ? $campaign->variantList()[0]['template_id'] : null;
         $sender = $template !== null ? new WhatsAppSender($workspace->id) : null;
@@ -200,6 +200,7 @@ final class ReviewCampaign
 
         $tally = ['send:' => 0, 'holdout:' => 0]; // «out:motivo» y «later:motivo», los demás
         $countries = [];
+        $waves = []; // de dónde son y desde cuándo les puede llegar, para la cuenta de cuándo termina (0.93.0, `Pace\PaceForecast`)
         $firstSend = null;
         $lastSend = null;
         foreach (array_chunk(array_values(array_map(strval(...), $ids)), 500) as $chunk) {
@@ -226,6 +227,8 @@ final class ReviewCampaign
                 }
                 $country = strtoupper((string) ($contact->getAttribute('country') ?: ($workspace->country ?: 'CO')));
                 $countries[$country] = ($countries[$country] ?? 0) + 1;
+                $wave = $country.'|'.$contact->getAttribute('timezone').'|'.PaceAudience::moment($decision->deferred() ? ($decision->until ?? $at) : $at, $now);
+                $waves[$wave] = ($waves[$wave] ?? 0) + 1;
                 if ($key === 'send:') {
                     $firstSend = $firstSend === null || $at->lessThan($firstSend) ? $at : $firstSend;
                     $lastSend = $lastSend === null || $at->greaterThan($lastSend) ? $at : $lastSend;
@@ -258,8 +261,43 @@ final class ReviewCampaign
                 'holdout' => $people['holdout:'],
                 'first_send_at' => $firstSend?->toIso8601String(),
                 'last_send_at' => $lastSend?->toIso8601String(),
+                'waves' => self::scale($waves, $people['send:'] + $later),
             ],
         ];
+    }
+
+    /**
+     * Los que no alcanzan a recibirla antes de la hora límite por ir en tandas (0.93.0): salen de los que la reciben —primero los que
+     * ya iban más tarde— y quedan fuera con ese motivo, así las cifras siguen sumando. `paced_out` recuerda cuántos son: al cambiar el
+     * ritmo de una que ya sale (`CampaignPace::change`) vuelven a contar antes de sacar a los que no alcanzan con el nuevo.
+     *
+     * @param  array<string, mixed>  $compliance
+     * @return array<string, mixed>
+     */
+    public static function leaveOut(array $compliance, int $people): array
+    {
+        $excluded = array_column((array) ($compliance['excluded'] ?? []), null, 'reason');
+        $late = PolicyDecision::TOO_LATE;
+        $before = (int) ($compliance['paced_out'] ?? 0);
+        $compliance['will_send'] += $before;
+        $compliance['will_receive'] += $before;
+        $people = min($people, (int) $compliance['will_receive']);
+        $compliance['paced_out'] = $people;
+        $left = $people;
+        foreach ($compliance['deferred'] as $i => $row) {
+            $n = min($left, (int) $row['count']);
+            $compliance['deferred'][$i]['count'] = (int) $row['count'] - $n;
+            $left -= $n;
+        }
+        $compliance['deferred'] = array_values(array_filter($compliance['deferred'], fn (array $row): bool => $row['count'] > 0));
+        $compliance['deferred_total'] = (int) array_sum(array_column($compliance['deferred'], 'count'));
+        $compliance['will_send'] -= $left;
+        $compliance['will_receive'] -= $people;
+        $excluded[$late] = ['reason' => $late, 'label' => PolicyDecision::label($late), 'count' => $people - $before + (int) ($excluded[$late]['count'] ?? 0)];
+        $compliance['excluded'] = collect(array_values($excluded))->filter(fn (array $row): bool => (int) $row['count'] > 0)->sortByDesc('count')->values()->all();
+        $compliance['excluded_total'] = (int) array_sum(array_column($compliance['excluded'], 'count'));
+
+        return $compliance;
     }
 
     /**

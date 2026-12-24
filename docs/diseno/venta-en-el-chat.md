@@ -36,6 +36,21 @@ de motivos se prenden.
 - Lleva **un número** seguido por negocio, para hablar de ella.
 - **Cambiarla después de mandarla** hace otra versión: el enlace es el mismo y muestra la última. Una que ya se aceptó no se cambia: se hace otra. Si el cliente tenía abierta la anterior y la acepta, la página le muestra lo que cambió antes de seguir.
 
+**Cómo quedaron hacerla y mandarla, y por qué:**
+
+- **El editor abre de una vez** y lo que pidió llega después. Mientras nadie escriba, los renglones entran solos; si ya se escribió algo, se ofrecen aparte con un botón. Sin IA, o si tarda, queda un renglón en blanco y nadie espera. Si había una a medias de esa persona, primero se pregunta si se sigue con ella.
+- **La IA solo dice qué buscar y cuánto.** El precio lo pone el hub con el catálogo o la agenda. Lo que no está, lo que tiene varias opciones y lo que solo se parece queda señalado en su renglón, con el arreglo al lado.
+- **En el computador se llena como una hoja de cálculo:** Tab y Enter pasan de campo y de renglón, las flechas van por la columna, Alt y las flechas lo mueven, y se pueden pegar varias filas («$ 1.250.000», «2,5», «1/2») y deshacerlas de una vez. Lo que empieza como lo escrito llega resaltado y Enter lo elige.
+- **En el celular no es una tabla:** cada renglón es una tarjeta que se abre abajo, con los botones siempre a la vista sobre el teclado. Al querer mandarla se completan los precios que faltan uno tras otro, con «Siguiente».
+- **«Vale 15 días · sin anticipo» va plegado en una línea.** Se recuerda de la última; las condiciones que el negocio escribió en sus ajustes mandan sobre las de la última.
+- **Hay dos formas de guardar.** Un borrador se guarda solo. Una que el cliente ya tiene, nunca: pide «Guardar cambios», muestra **qué va a ver distinto** y ofrece avisarle. Si se recarga la página, vence la sesión o se cae la red, lo escrito sigue en esa pestaña.
+- **Si otra persona la cambió mientras tanto**, se ve qué cambiaría y se elige con cuál quedarse. Nadie pisa a nadie sin saberlo.
+- **La moneda es la del negocio.** No hay un campo para elegirla: casi nadie cotiza en dos y equivocarse sale caro. Si el negocio cambia de moneda, las que ya hizo conservan la suya; en otra moneda no hay enlace para pagar y se anota lo que pagó.
+- **Las plantillas guardan el precio de ese día.** Al usarlas, el renglón que cambió dice «Hoy cuesta…» con un botón para ponerlo, y el producto que ya no está también lo dice. No se cambian solos: a veces el precio se pactó.
+- **Sale por el camino que se eligió o no sale.** Si el chat se cerró mientras se escribía, lo dice y muestra los que quedan; nunca cambia de camino por su cuenta. Tocar «Enviar» dos veces manda una. Sin chat, sin teléfono y sin correo, dice qué falta y deja copiar el enlace; copiarlo la primera vez la da por enviada.
+- **Al mandarla, la persona entra al embudo** si no estaba, o se une al lead que tenía. No le cambia la etapa ni el valor: eso lo hace que la acepte.
+- **El PDF** es el mismo documento en carta: el encabezado de la tabla se repite en cada página, se lee en blanco y negro, y lleva un código para abrirla en el celular mientras se pueda aceptar. Un borrador lo dice y lo que falta por definir también.
+
 ### 2.3 Lo que ve el cliente
 
 - **Una página sin cuenta**, con el logo y el color del negocio: los renglones, el total, el anticipo, hasta cuándo vale y las condiciones. Se lee bien en un celular viejo, funciona sin JavaScript para leerla y se descarga en PDF.
@@ -70,6 +85,15 @@ de motivos se prenden.
 - **Embudo → Cotizaciones:** todas, por estado (borrador, enviada, abierta, aceptada, vencida, no aceptada), con cuánto hay esperando respuesta y cuánto se aceptó en el mes.
 - **Al aceptarla:** el lead toma su valor. Si pagó, el pago lo gana, con la regla de siempre (`LeadMoney`: suma lo que ya pagó). Si no, le avisa a quien la hizo y él lo marca como ganado con un toque, o se elige en los ajustes que pase solo.
 - **La automatización «Cotización sin respuesta»** (la 22) arranca también con estas, una sola vez por cotización, y se detiene al aceptarla, al rechazarla o si la persona escribe.
+
+**Cómo quedaron la franja y la lista, y por qué:**
+
+- **La franja es de la persona, no del chat:** sale en cualquiera de sus conversaciones, muestra la que más importa y «y 2 más» abre las demás. Viaja con el detalle del chat, sin otra petición, y no sale si nunca le han cotizado.
+- **Un solo botón, lo que sigue** (`quickActions`, el mismo en la franja, el lead, el perfil y la lista): seguir el borrador, recordársela, cobrar, renovar la fecha. «Recordársela» se propone desde una hora después de lo último que pasó con ella; antes, sigue en la cotización abierta.
+- **La cotización abierta** dice en qué va, qué sigue, cada pago con qué y cuándo (el que se anotó por error se deshace ahí), quién la aceptó y si confirmó un código, y todo lo que ha pasado. Verla desde aquí no cuenta como abrirla.
+- **La lista cuadra con sus cifras:** tocar una cifra deja esas mismas filas. Las cifras van por moneda y nunca se suman dos. El filtro de fecha no esconde lo que está por hacer.
+- **Se ve según a quién puede ver cada persona**, también las cifras. Cotizar lo puede hacer quien atiende el embudo; los ajustes y pedir la plantilla de WhatsApp, quien administra los servicios. Sin el embudo en el plan no se crean nuevas, y las que hay se siguen viendo, mandando y cobrando.
+- **Si alguien del equipo manda el borrador que dejó el agente** desde el editor, por correo o copiando el enlace, la petición del chat queda atendida: a nadie más se le pide aprobarla.
 
 **Cómo quedaron los avisos y lo que sigue, y por qué:**
 

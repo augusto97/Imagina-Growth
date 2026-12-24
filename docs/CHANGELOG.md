@@ -1,5 +1,93 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-24 — Versión 0.92.0: la venta se cierra en el chat
+
+Cotizar ya no es mandar un PDF y esperar. La armas en el chat con los precios de tu catálogo, tu cliente la abre en su celular, marca lo que
+quiere, la acepta y paga el anticipo ahí mismo, y tú ves cuándo la abrió. El embudo deja de llenarse a mano: cada tarjeta dice en qué quedó,
+y al moverla sale lo que falta ya escrito. Y si vienes de otro programa, traes tu embudo en unos minutos. Se instala con el botón de
+actualizar y no hace falta tocar el plugin de tu tienda. **Nada le escribe a tus clientes ni cobra solo.**
+
+**Lo que vas a notar al actualizar**
+- **Cada tarjeta del embudo dice en qué quedó,** sin abrirla: «Pidió hablar el lunes», «Le escribiste hace 3 días y no ha contestado». Sale
+  de lo que ya se habló.
+- **«¿Cómo te fue?»** sale al terminar una llamada o al marcar una tarea: con dos toques queda dicho y con lo que sigue. Es una ventana
+  pequeña que no estorba, y se puede apagar.
+- **«Sin próximo paso»** marca las ventas abiertas que nadie tiene pendientes, solo si tu equipo usa tareas o próximos pasos.
+- Lo demás se prende cuando lo quieras: los datos que pide cada etapa, los motivos para perder y que tu agente cotice.
+
+**Cotiza en un minuto, sin salir del chat**
+- **«Cotizar» está en las acciones del chat, en la venta y en el perfil de la persona.** Los renglones llegan con lo que pidió y el precio
+  de hoy de tu catálogo o de tu agenda. Lo que no está queda en blanco y señalado para que lo escribas tú: la IA nunca pone un precio.
+- **Se llena como una hoja de cálculo:** con el teclado, o pegando las filas que ya tienes en Excel o en Google Sheets. Cantidades,
+  descuentos, opcionales, impuestos, anticipo, condiciones y hasta cuándo vale. En el celular, cada renglón se abre con los botones a la
+  mano.
+- **Lo que cotizas siempre igual queda como plantilla,** y te avisa si un producto cambió de precio. Se guarda sola: si se cae la conexión,
+  no se pierde lo que ibas escribiendo.
+- **La ves como la verá tu cliente y sabes por dónde le llega antes de mandarla.** Sale por el chat con el botón «Ver la cotización»; si
+  pasaron más de 24 horas, con un mensaje de WhatsApp aprobado que se pide con un botón; si no, por correo. O copias el enlace. También la
+  descargas en PDF.
+- **Si la cambias, el enlace es el mismo:** antes de guardar te dice qué va a ver distinto tu cliente. Si otra persona de tu equipo la
+  cambió mientras escribías, ves qué cambió en lugar de borrar lo suyo.
+- **En el chat y en la venta, una franja dice en qué va:** cuánto es, cuándo la abrió, cuánto ha pagado y cuánto falta, con el botón de lo
+  que sigue: recordársela con el mensaje ya escrito, cobrar el anticipo o cambiarle la fecha. Lo que te pagan por fuera se anota ahí y se
+  puede deshacer.
+- **Clientes → Leads → Cotizaciones** las tiene todas: cuánto dinero espera respuesta, cuáles se vencen entre hoy y mañana y cuánto te
+  aceptaron en el mes. A quien le mandas una cotización entra a tu embudo, si no estaba.
+
+**Tu cliente recibe una página, no un PDF**
+- **Abre el enlace en su celular y entiende en diez segundos** qué le cotizas, cuánto es, con cuánto empieza y hasta cuándo vale. Sin cuenta
+  ni contraseña, con los colores y el logo de tu negocio.
+- **Marca un opcional y ve cambiar el total y el anticipo.** Lo que lleva descuento dice cuánto se ahorra.
+- **Acepta con su nombre y su firma,** con el dedo o escribiendo, y **paga el anticipo ahí mismo** con tu Mercado Pago o tu Wompi. Si no
+  tienes pasarela, ve cómo pagarte. Le queda su copia, y la puede imprimir.
+- **O pregunta, o dice que no por ahora** y, si quiere, por qué. Si ya venció, pide que la actualices con un toque.
+- **Si la cambias mientras la está leyendo, ve qué cambió antes de aceptar.** Queda guardado exactamente lo que aceptó, con la fecha y la
+  hora. Si quieres estar seguro de que es esa persona, puedes pedirle un código por WhatsApp o por correo.
+- **Volver del banco no es haber pagado:** la página lo confirma con la pasarela. Tocar dos veces «Pagar» no cobra dos veces.
+
+**Te enteras de todo, y de verdad**
+- **«Ana abrió tu cotización»** cuando la abre una persona. No cuentan la vista previa de WhatsApp, los robots de los correos ni alguien de
+  tu equipo. También cuando la acepta, cuando dice que no, cuando pide que la actualices, el día antes de vencerse y si algo se atora al
+  pagar.
+- **Al aceptarla, la venta toma su valor en el embudo.** Si paga, se gana con el pago; si prefieres que se gane al aceptar, se elige en los
+  ajustes.
+- **«Cotización sin respuesta»** (la automatización 22) también le hace seguimiento a estas: una vez por cotización, y se detiene si
+  contesta, la acepta o dice que no.
+
+**Tu agente las prepara**
+- **Cuando alguien pide precio de varias cosas,** el agente la arma con los precios de tu catálogo y tu agenda, y a tu equipo le llega «Ana
+  pide 3 cosas: $2.400.000» para mandarla, cambiarle algo o decir que no, sin salir del chat.
+- **O la manda sola** hasta el valor máximo que pongas, si todo tiene precio de catálogo. **Nunca pone un precio ni un descuento:** si le
+  piden «hazme el 50 %», te lo pasa a ti. Viene apagado; se prende en Agente con IA → Cómo atiende → Acciones → «Cotizar».
+
+**El embudo se llena solo**
+- **Al mover una tarjeta sale solo lo que falta, ya escrito con lo que tu cliente dijo** y su frase debajo: se confirma con un toque. Tú
+  eliges qué hace falta para llegar a cada etapa (el valor, el servicio, la ciudad, para cuándo…), obligatorio o «si lo sabe».
+- **Nada se traba:** «Moverla sin esto» siempre está, y la tarjeta dice qué le falta. Los pagos, los pedidos, las automatizaciones y tu
+  agente mueven igual que antes.
+- **Por qué se pierden las ventas y cuánto cuesta cada motivo,** en Indicadores, con una lista corta que se cambia. Si alguien dijo por qué
+  en el chat, el motivo ya sale marcado. Los que estaban escritos a mano se agrupan con un toque y se puede deshacer.
+- **Los archivos de la venta quedan en la venta:** «Guardar en el negocio» en una foto o un documento del chat, o súbelos desde la ficha. No
+  se borran cuando se vencen los del chat.
+
+**Trae tu embudo de otro programa**
+- **De Kommo, HubSpot, Pipedrive, Zoho, Bitrix24, Clientify o una hoja de Excel.** Está en Clientes → Leads → «Más acciones» → «Traer mi
+  embudo», y te explica cómo bajar el archivo de cada uno.
+- **Casi todo ya viene reconocido:** qué es cada columna, a dónde va cada etapa, quién la atiende aquí y por qué se perdió cada venta.
+  Confirmas, y ves cómo queda antes de traer nada.
+- **Entra en silencio:** nadie recibe un mensaje, no se dispara ninguna automatización y nadie queda con permiso para recibir promociones.
+  Lo que ganaste allá queda en la historia de cada persona y no se suma a lo que vendiste con la app.
+- **No pisa nada y se deshace durante siete días:** a quien ya estaba solo se le pone lo que le falta, y lo que no entró se descarga con su
+  motivo para corregirlo.
+
+**Arreglos**
+- **Los PDF de tus informes mensuales, los de tus clientes si eres agencia y las fotos de un caso** volvieron a abrir en otra pestaña: daban
+  un error de permiso.
+- Los avisos que salen abajo ya no tapan los botones de una ventana que se abre a un lado.
+
+La firma de la página deja constancia de quién aceptó, qué y cuándo; no es una firma electrónica certificada (`docs/cumplimiento.md`). La
+lista completa: `docs/modulos.md` M18. Diseño: `docs/diseno/venta-en-el-chat.md`. Contrato de eventos: versión 26.
+
 ## 2026-12-24 — Versión 0.91.0: casos, reclamos y página de ayuda
 
 Lo que no se resuelve en el momento ya no se pierde en un chat: cada queja, devolución o garantía queda con un número, alguien que la

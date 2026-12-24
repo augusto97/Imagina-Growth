@@ -197,8 +197,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
-        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01).
-        $window = $policy->windowAllows($request);
+        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01, ni recordar un pago: 0.93.0).
+        $window = $policy->windowAllows(($payload['reminder'] ?? false) === true ? $request->as(MessageKind::Marketing) : $request);
         if (! $window->allowed()) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $window->until, 'policy_reason' => $window->reason])->save();
             if (! $request->isTest) {
@@ -439,7 +439,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 return PolicyDecision::EXPIRED;
             }
         }
-        $blocked = $policy->recheck($request);
+        $blocked = $policy->recheck($request) ?? ((($message->payload ?? [])['reminder'] ?? false) === true ? $policy->recheckReminder($request) : null);
         if ($blocked !== null) {
             return $blocked;
         }

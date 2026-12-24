@@ -10,6 +10,7 @@ use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Suggestions\DraftedSuggestion;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
@@ -56,6 +57,9 @@ final class PublishFlow
             throw new InvalidFlow($out);
         }
         $settings = $this->settings($flow);
+        if ($flow->isActive()) {
+            FlowPhrases::mustFit($flow, (array) ($settings['trigger'] ?? []), $graph->toArray()); // las diez ideas del negocio (0.93.0)
+        }
         DB::transaction(function () use ($draft, $flow, $graph, $settings, $userId, $onlyNew): void {
             $draft->forceFill(['graph' => $this->pinTemplates($graph, $flow->workspace_id), 'settings' => $settings, 'published_at' => now(), 'published_by' => $userId])->save();
             $flow->forceFill(['current_version_id' => $draft->id] + $settings)->save();
@@ -88,6 +92,9 @@ final class PublishFlow
         $changed = array_intersect_key((array) ($flow->draftVersion()->settings ?? []), array_flip(['trigger', 'goal', 'reentry_policy']));
         $settings = $this->rules->normalize($changed, $flow) + $settings;
         $settings['exclusions'] = Flow::query()->whereKey((array) ($settings['exclusions'] ?? []))->orderBy('id')->pluck('id')->all();
+        if (is_array($settings['trigger'] ?? null)) {
+            unset($settings['trigger']['dropped']); // que la copia quedó mirando todo ya se dijo antes de publicarla (0.93.0, `WatchCopy`)
+        }
 
         return $settings;
     }

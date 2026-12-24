@@ -8,6 +8,7 @@ use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Support\MoneyReminder;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\QuickReplyContent;
@@ -87,11 +88,12 @@ final class ChatReplyHandler implements NodeHandler
             }
             $context = ['text' => WhatsAppInteractive::asText($form['interactive']), 'interactive' => $form['interactive']];
         }
-        $result = $this->dispatcher->dispatch(new OutboundMessage(
+        $key = $state->idempotencyKey($node['id']);
+        $result = MoneyReminder::send($state, $key, fn (bool $reminder): DispatchResult => $this->dispatcher->dispatch(new OutboundMessage(
             $state->workspace->id, $state->run->contact_id, $account->channel, MessageKind::Service, 'flow',
-            sourceId: $state->flow->id, context: $context, idempotencyKey: $state->idempotencyKey($node['id']),
-            channelAccountId: $account->id, flowId: $state->flow->id, conversationId: $conversation->id,
-        ));
+            sourceId: $state->flow->id, context: $context, idempotencyKey: $key,
+            channelAccountId: $account->id, flowId: $state->flow->id, conversationId: $conversation->id, reminder: $reminder,
+        )));
         if ($result->status === DispatchResult::QUEUED && $result->messageId !== null) {
             Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
             $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now()])->save();

@@ -147,7 +147,7 @@ final class RetryInboxMessage
         $waited = Undelivered::waited($conversation->awaiting_since);
         $now = now();
         $reopened = ResponseClock::reopen($conversation, $now);
-        $conversation->forceFill(['last_outbound_at' => $now, 'last_message_at' => $now, 'unread_count' => 0, 'awaiting_since' => null])->save();
+        $conversation->forceFill(['last_outbound_at' => $now, 'last_message_at' => $now, 'answered_at' => $now, 'unread_count' => 0, 'awaiting_since' => null])->save();
         if ($reopened) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'opened', 'system');
         }

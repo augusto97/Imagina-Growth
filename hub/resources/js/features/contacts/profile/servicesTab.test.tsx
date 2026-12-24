@@ -36,5 +36,7 @@ describe('lo que falta por cobrar de una cita (0.82.0)', () => {
         expect(due.getAttribute('href')).toBe('/w/ws_1/agenda?cita=ap_1');
         expect(within(due.closest('li') as HTMLElement).getByText('Clase por horas')).toBeTruthy();
         expect(screen.getAllByText(/Falta por cobrar/)).toHaveLength(1);
+        // El cotizador de la página solo sale si lo usó: sus cotizaciones están en su tarjeta (0.92.0).
+        expect(screen.queryByRole('heading', { name: 'Del cotizador de tu página' })).toBeNull();
     });
 });

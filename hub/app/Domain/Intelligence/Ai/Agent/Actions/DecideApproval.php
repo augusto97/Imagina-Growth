@@ -305,12 +305,12 @@ final class DecideApproval
     }
 
     /**
-     * Lo que se guarda del resultado: sus valores y, si dejó un enlace, cuál y a qué cobro o carrito corresponde.
+     * Lo que se guarda del resultado: sus valores y, si dejó un enlace, cuál y a qué cobro o carrito corresponde; o el caso que quedó abierto (0.93.0).
      *
      * @return array<string, mixed>
      */
     private static function kept(ActionOutcome $outcome): array
     {
-        return ['values' => AgentActionRun::clip($outcome->values)] + array_intersect_key($outcome->left, ['link' => true, 'cart' => true, 'charge' => true]);
+        return ['values' => AgentActionRun::clip($outcome->values)] + array_intersect_key($outcome->left, ['link' => true, 'cart' => true, 'charge' => true, 'case' => true]);
     }
 }

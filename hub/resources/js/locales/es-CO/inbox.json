@@ -1067,6 +1067,10 @@
             "closedAi": "La IA cerró el chat: cumplió su objetivo",
             "closedAiWhy": "La IA cerró el chat: {{why}}",
             "aiLabels": "La IA puso las etiquetas: {{list}}",
+            "flowAssigned": "{{name}} le pasó el chat a {{user}}",
+            "flowLabeled": "{{name}} puso las etiquetas: {{added}}",
+            "flowUnlabeled": "{{name}} quitó las etiquetas: {{removed}}",
+            "flowRelabeled": "{{name}} puso las etiquetas: {{added}}; y quitó: {{removed}}",
             "aiFields": "La IA guardó en la ficha: {{list}}",
             "visitorRating": "Calificó la atención: {{face}} {{score}} de 5",
             "paymentConfirmed": "{{name}} confirmó el pago del pedido #{{number}}",
@@ -1408,13 +1412,21 @@
                 "cart": "Carrito listo",
                 "payment": "Enlace de pago",
                 "pending_payment": "Pago del pedido",
-                "charge": "Cobro"
+                "charge": "Cobro",
+                "quote": "Cotización"
             },
             "status": {
                 "sent": "Enviado",
                 "opened": "Lo abrió",
                 "paid": "Pagado"
             },
+            "quoteStatus": {
+                "sent": "Enviada",
+                "opened": "La abrió",
+                "accepted": "Aceptada",
+                "paid": "Pagada"
+            },
+            "open": "Ver la cotización",
             "progress": "Estado del enlace: {{status}}"
         },
         "noReply": {
@@ -2335,14 +2347,6 @@
             "send": "Mandar formulario",
             "sent": "Formulario enviado",
             "deferred": "El formulario sale cuando el horario lo permita"
-        },
-        "labels": {
-            "field": "Buscar o crear una etiqueta",
-            "placeholder": "Buscar o crear…",
-            "create": "Crear «{{label}}»",
-            "loading": "Cargando las etiquetas…",
-            "empty": "Escribe la primera etiqueta y toca «Crear».",
-            "full": "Ya tiene {{count}} etiquetas: quita una para poner otra."
         },
         "availableHelp": "Con «Disponible» encendido te pueden llegar chats nuevos en cualquier pantalla de la app. Apágalo cuando no estés atendiendo."
     }

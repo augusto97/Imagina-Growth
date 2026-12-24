@@ -17,9 +17,12 @@ export function endedOnly(f: ListFilters): boolean {
     return Boolean(f.outcome) || Boolean(f.closed_by) || Boolean(f.closed_from);
 }
 
-/** ¿Se está mirando algo que también está en chats cerrados? Cómo terminaron y «Te nombraron»: el chat pudo cerrarse antes de que lo viera. */
+/**
+ * ¿Se está mirando algo que también está en chats cerrados? Cómo terminaron, «Te nombraron» (el chat pudo cerrarse antes de que lo viera) y los
+ * que escriben por lo mismo (0.93.0): a unos ya los atendieron.
+ */
 export function showsClosed(f: ListFilters): boolean {
-    return endedOnly(f) || f.view === 'mentioned';
+    return endedOnly(f) || f.view === 'mentioned' || Boolean(f.incident);
 }
 
 /** Lo que solo puede poner una cifra de Métricas: quién los cerró y cuándo. */
@@ -79,7 +82,7 @@ export function closedChips(f: ListFilters, t: TFunction, locale: string): Filte
         chips.push({ key: 'outcome', label, clear: { outcome: undefined } });
     }
     if (f.closed_by) {
-        const label = f.closed_by === 'ai' || f.closed_by === 'system' ? t(`closeChat.filter.by_${f.closed_by}`) : f.closedByName ? t('closeChat.filter.by', { name: f.closedByName }) : t('closeChat.filter.bySomeone');
+        const label = ['ai', 'system', 'flow'].includes(f.closed_by) ? t(`closeChat.filter.by_${f.closed_by}`) : f.closedByName ? t('closeChat.filter.by', { name: f.closedByName }) : t('closeChat.filter.bySomeone');
         chips.push({ key: 'closed_by', label, clear: { closed_by: undefined, closedByName: undefined } });
     }
     if (f.closed_from) {

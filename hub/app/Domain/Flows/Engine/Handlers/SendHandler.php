@@ -9,6 +9,7 @@ use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Support\MoneyReminder;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\RunOver;
 use App\Domain\Flows\Support\TemplateContext;
@@ -42,6 +43,8 @@ use Carbon\CarbonImmutable;
  *
  * Un mensaje que muestra un cupón no sale con el código en blanco (0.84.0): si la tienda no lo creó, o el recorrido no tiene el paso
  * que lo crea, este paso falla con `no_coupon` y el recorrido sigue.
+ *
+ * Lo que recuerda un pago (0.93.0) sale una vez al día por lo que se cobra, en horario legal y nunca a quien se dio de baja (`MoneyReminder`).
  */
 final class SendHandler implements NodeHandler
 {
@@ -89,7 +92,8 @@ final class SendHandler implements NodeHandler
         }
 
         try {
-            $result = app(MessageDispatcher::class)->dispatch(new OutboundMessage(
+            $key = $state->idempotencyKey($node['id']);
+            $result = MoneyReminder::send($state, $key, fn (bool $reminder): DispatchResult => app(MessageDispatcher::class)->dispatch(new OutboundMessage(
                 workspaceId: $state->workspace->id,
                 contactId: $state->run->contact_id,
                 channel: $channel,
@@ -98,12 +102,13 @@ final class SendHandler implements NodeHandler
                 sourceId: $state->flow->id,
                 templateId: $templateId,
                 context: $context,
-                idempotencyKey: $state->idempotencyKey($node['id']),
+                idempotencyKey: $key,
                 flowId: $state->flow->id,
                 to: $to,
                 isTest: $state->isTest(),
                 channelAccountId: self::number($channel, $config['channel_account_id'] ?? null),
-            ));
+                reminder: $reminder,
+            )));
         } catch (TemplateRenderException $e) {
             // La plantilla no sirve: no se arregla reintentando. Cualquier otro error
             // sube y el job se reintenta con la misma clave (sin reenviar).

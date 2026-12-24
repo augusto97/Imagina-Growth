@@ -48,7 +48,7 @@ final class InterruptedTurns
         if ($reply !== null) {
             self::shown($conversation, $reply);
             $turn->forceFill(['status' => 'replied', 'reply_message_id' => $reply->id, 'latency_ms' => 0])->save();
-            $conversation->forceFill(['awaiting_since' => null])->save();
+            $conversation->forceFill(['awaiting_since' => null, 'answered_at' => $reply->created_at])->save();
             app(SendTurnFiles::class)->handle($turn, $conversation); // los archivos que no alcanzaron a salir (0.87.0)
 
             return true;

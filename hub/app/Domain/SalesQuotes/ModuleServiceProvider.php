@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\SalesQuotes;
 
+use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Payments\Events\PaymentLinkSettled;
@@ -16,6 +17,11 @@ use App\Domain\SalesQuotes\Jobs\FinishAcceptedQuote;
 use App\Domain\SalesQuotes\Jobs\StopQuoteFlows;
 use App\Domain\SalesQuotes\Jobs\TellQuoteTeam;
 use App\Domain\SalesQuotes\Jobs\TidyQuoteCharges;
+use App\Domain\SalesQuotes\Models\SalesQuote;
+use App\Domain\SalesQuotes\Support\QuoteChatRefresh;
+use App\Domain\SalesQuotes\Watches\QuoteUnanswered;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -30,6 +36,7 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         // Lo que manda el agente cuando la aprueba el equipo o la confirma el cliente (0.92.0).
         $this->app->tag([QuoteRunner::class], ActionRunner::TAG);
+        $this->app->tag([QuoteUnanswered::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
     }
 
     public function boot(): void
@@ -43,6 +50,21 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(QuoteMoved::class, function (QuoteMoved $event): void {
             if (in_array($event->kind, ['changed', 'accepted', 'declined', 'expired', 'cancelled'], true)) {
                 TidyQuoteCharges::dispatch($event->workspaceId, $event->quoteId);
+            }
+        });
+        // La franja de su chat se mueve sola y, si salió, nadie tiene que aprobarla otra vez.
+        Event::listen(QuoteMoved::class, function (QuoteMoved $event): void {
+            $ws = Workspace::query()->find($event->workspaceId);
+            if ($ws !== null) {
+                app(CurrentWorkspace::class)->run($ws, function () use ($event): void {
+                    $quote = SalesQuote::query()->find($event->quoteId);
+                    if ($quote !== null && $event->kind === 'sent') {
+                        rescue(fn () => QuoteRunner::handled($quote));
+                    }
+                    if ($quote !== null) {
+                        rescue(fn () => QuoteChatRefresh::now($quote));
+                    }
+                });
             }
         });
         // Lo que ve el cliente y lo que se le cuenta al equipo (0.92.0).

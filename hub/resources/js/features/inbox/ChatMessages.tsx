@@ -2,6 +2,7 @@ import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckChec
 import { type CSSProperties, Fragment, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -1178,10 +1179,28 @@ function EventLine({ e, time, agents }: { e: ChatEvent; time: string; agents: In
             <p className={cn(SYSTEM_PILL, 'igr:flex igr:max-w-[90%] igr:items-start igr:gap-1.5 igr:rounded-2xl igr:text-pretty', e.kind === 'handoff' && 'igr:text-foreground')}>
                 <EventIcon e={e} />
                 <span>
-                    {t(line.key, values)} <span className="igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">· {time}</span>
+                    <FlowNamed e={e} text={t(line.key, values)} /> <span className="igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">· {time}</span>
                 </span>
             </p>
         </div>
+    );
+}
+
+/** Si lo hizo una automatización (0.93.0), su nombre la abre: así se entiende por qué pasó y se puede cambiar. */
+function FlowNamed({ e, text }: { e: ChatEvent; text: string }) {
+    const { workspace } = useWorkspace();
+    const sees = useCan('viewDashboards');
+    const { flow, name } = e.actor;
+    const at = flow && name && sees ? text.indexOf(name) : -1;
+    if (at < 0 || !name) return text;
+    return (
+        <>
+            {text.slice(0, at)}
+            <Link to={`/w/${workspace.id}/flujos/${flow}`} className="igr:underline igr:underline-offset-2 igr:hover:text-foreground">
+                {name}
+            </Link>
+            {text.slice(at + name.length)}
+        </>
     );
 }
 

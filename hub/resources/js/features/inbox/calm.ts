@@ -26,6 +26,8 @@ export function narrowed(f: ListFilters): boolean {
         Boolean(f.assignee) ||
         Boolean(f.waited) ||
         f.ai_alone === true ||
+        // Los que escriben por lo mismo (0.93.0).
+        Boolean(f.incident) ||
         endedOnly(f)
     );
 }
@@ -41,6 +43,8 @@ export function chosen(f: ListFilters, patch: Partial<ListFilters>): ListFilters
         delete next.ai_alone;
         dropClosedFigure(next);
     }
+    // «Ver los chats» de un problema (0.93.0) también es casi una vista: con otra se quita; con otro estado, no.
+    if (patch.view !== undefined) delete next.incident;
     if (patch.view === 'mine' || patch.view === 'unassigned') {
         delete next.assignee;
         delete next.assigneeName;
@@ -59,6 +63,7 @@ export function withoutFigure(f: ListFilters): ListFilters {
     delete next.assigneeName;
     delete next.waited;
     delete next.ai_alone;
+    delete next.incident;
     // Uno que espera no ha terminado (0.88.0).
     dropClosedFigure(next);
     delete next.outcome;

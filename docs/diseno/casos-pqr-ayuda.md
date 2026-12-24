@@ -69,7 +69,7 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
 
 - **Se niega, no se aplaza.** Una promoción que esperara a que se resuelva el caso saldría semanas después, fuera de contexto. Lo que ya estaba en la fila por el horario o por el cupo se mira otra vez justo antes de salir: si el caso sigue abierto, se cierra con ese motivo y
   devuelve el cupo; si ya se resolvió, sale normal. Una automatización que ya estaba esperando no manda ese mensaje, sigue su recorrido y el siguiente se decide solo.
-- **Sigue saliendo:** lo de su pedido y su cita, la novedad del caso, lo que se le contesta en el chat y el recordatorio de un cobro, que no es una promoción. También la automatización que empieza porque **se abrió o cambió un caso**: le habla de ese caso, y con la regla nunca
+- **Sigue saliendo:** lo de su pedido y su cita, la novedad del caso, lo que se le contesta en el chat y el recordatorio de un cobro, que no es una promoción. También la automatización que empieza porque **se abrió o cambió un caso**, o porque a su caso **le falta poco para vencerse** (0.93.0): le habla de ese caso, y con la regla nunca
   saldría. La que empieza porque se resolvió uno (pedir una reseña, por ejemplo) sí espera si todavía reclama por otro.
 - **Una reseña no se pide mientras reclama**, tampoco si el negocio la marcó como un aviso del pedido. El cupón de cumpleaños es una promoción: no sale.
 - **No cuesta una consulta por persona.** La ficha lleva anotado si tiene un caso abierto (`contacts.case_open`: 0 no, 1 una solicitud o una sugerencia, 2 un reclamo). Solo lo escribe `CaseMark`, contando otra vez sus casos en una sola sentencia cuando uno se abre, cambia de
@@ -79,7 +79,7 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
 ### 2.7 Como quedó hecho en el panel (0.91.0)
 
 **Dónde está**
-- «Casos» entra al menú con el primero, o antes si se prende en sus ajustes. Mientras tanto, «Casos» y «Ajustes de los casos» se encuentran con el buscador (⌘K, también escribiendo «reclamo», «queja» o «garantía») y hay una tarjeta en Bandeja → Ajustes.
+- «Casos» entra al menú con el primero, o antes si se prende en sus ajustes, si el formulario está abierto o si el agente los abre (0.93.0). Mientras tanto, «Casos» y «Ajustes de los casos» se encuentran con el buscador (⌘K, también escribiendo «reclamo», «queja» o «garantía») y hay una tarjeta en Bandeja → Ajustes.
 - «Abrir un caso» es la última de «Acciones» del chat (y `/caso`, que ninguna respuesta rápida puede usar), y está en el «…» de la ficha de la persona y en la lista. En el buscador sale solo si el negocio ya los usa.
 - En el chat y en la ficha, el apartado «Casos» solo sale si esa persona tiene alguno. Si ya se le respondió y volvió a escribir, la franja pregunta si es por lo mismo.
 - El caso abierto va en la dirección (`casos?caso=…` o `bandeja/{chat}?caso=…`): se le puede mandar a alguien del equipo, y «Atrás» lo cierra.
@@ -126,7 +126,7 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
 
 ## 3. El agente y los casos
 
-**Se publica en la 0.92.0** (así la 0.91.0, que ya sirve completa sin esto, no lo espera).
+**Se publica en la 0.93.0** (la 0.91.0 y la 0.92.0, que ya sirven completas sin esto, no lo esperan).
 
 - **«Abrir casos» es una habilidad más**, apagada al actualizar. Al prenderla se escribe cuándo («Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado, un servicio mal hecho») y a quién le llega.
 - **Primero intenta ayudar.** Si toca abrirlo, pregunta lo que falte (qué pasó, qué pedido, una foto), dice el resumen y pide un sí. **Nunca dice que lo abrió si no quedó abierto**, y no promete reembolsos, cambios ni compensaciones: dice que el equipo lo revisa y para cuándo.
@@ -134,6 +134,42 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
 - **Agrega** lo que la persona mande (una foto, un número de guía) al caso abierto, y **lo reabre** si dice que no quedó resuelto dentro de los siete días.
 - **Automatizaciones:** «Se abrió un caso» y «Se resolvió un caso», con su tipo, para arrancar un flujo. Y para los grupos de clientes: «tiene un caso abierto», «abrió un caso en los últimos N días».
 - **Webhooks y API:** abierto, cambió y resuelto; leer y crear casos. El contrato de eventos sube a la versión 25.
+
+### 3.1 Como quedó el agente (0.93.0)
+
+Los disparadores de las automatizaciones y los eventos salieron en la 0.91.0. En la 0.93.0 sale lo del agente. Los grupos de clientes, los casos en la API y la cifra «terminó en un caso» del informe del agente van en otra entrega.
+
+**Prenderlo**
+- Está en **Agente → Cómo atiende → Acciones**, en «Lo que ya sabe hacer», como **«Abrir un caso»**, con el permiso de la 0.90.0: lo abre solo, le pide el sí al cliente, le pregunta al equipo o está apagado. **Viene apagado**, y el dueño elige
+  cuál de los otros tres. En Habilidades hay una línea que dice cómo está y lleva ahí: no es otro interruptor.
+- Al prenderlo, una sola ventana pregunta **cuándo** (con las palabras del negocio; vacío, las de siempre) y **a quién le llegan**. Lo segundo es el mismo ajuste de Casos → Ajustes, así que vale también para los que llegan por la página. Si las quejas pasan hoy derecho a una
+  persona, lo dice ahí: en esos chats el agente no alcanza a abrir nada.
+- Con el agente abriendo casos, «Casos» sale en el menú antes del primero. Al copiar un agente a otro negocio, no viaja prendido: promete una respuesta con fecha que ese negocio no ha ofrecido.
+
+**Lo que hace en el chat**
+- **Lo que se confirma es lo que se registra.** Con «Le pide confirmación al cliente», debajo de la respuesta va siempre el resumen (de qué es, qué pasó, el pedido o la cita, cuántas fotos y para cuándo) con «Sí» y «No», aunque la IA no lo escriba. Se abre eso, y no lo que la
+  IA redacte después. Tocarlo dos veces es un solo caso; si cambia de idea, no se abre nada.
+- **«Qué pasó» va en primera persona**, porque la persona lo lee antes de decir que sí y queda en su página («Nos contaste»). Si lo autorizó el equipo o se abrió solo, la persona no lo leyó: su página dice «Abrimos tu caso» y no muestra ese texto. El panel dice cuál de las
+  dos (`reads`).
+- **Su respuesta es el aviso del caso:** lleva el número, la fecha y el enlace aunque la IA no los escriba. Si esa respuesta no sale (la persona escribió otra vez, se cortó la red), lo cuenta en la siguiente y, si no hay siguiente, lo manda el reloj de los casos.
+- **Lo mismo no se abre dos veces.** Si los dos dicen de qué pedido, cita o factura son, es el mismo caso cuando ese dato es el mismo, sea del tipo que sea: abrió un reclamo y ahora pide la devolución. Si a uno le falta ese dato, cuando es del mismo tipo en ese chat o en el
+  mismo día. Si la persona dice que es otra cosa, se abre. Hasta tres al día por persona; después sigue alguien del equipo.
+- **Un pedido solo se enlaza si es de esa persona.** El de otra queda escrito como lo dijo, sin comprobar, y la IA no le dice de quién es ni si existe.
+- **Una cifra que nadie dijo no entra al caso:** ni un valor ni un número de pedido. La IA la quita o la pregunta.
+- **Sumar una foto, un dato o reabrirlo no pide permiso:** el caso ya existe y es de esa persona. Reabrir sirve los mismos siete días de su página.
+- **«¿En qué va?»** dice lo que la persona ve en su página: el estado, los pasos hechos, lo que el equipo le escribió y la fecha. Las notas del equipo, quién lo lleva y para cuándo lo van a mirar no llegan a la IA, así que no hay forma de sacárselas. Uno que alguien abrió en la
+  página pública con ese teléfono, sin comprobarlo, solo dice en qué va.
+- **En el chat de la web**, sin comprobar quién es, ve solo los que nacieron en ese chat. Para otro pide el número y el correo o el WhatsApp con que se abrió, contesta lo mismo exista o no, y el enlace llega allá. Al comprobar quién es, el caso que abrió ahí pasa a su nombre.
+- **«Pruébalo» y los casos de prueba** muestran el resumen y lo que haría, sin crear nada.
+
+**Lo que nunca dice** (`Chat\CaseClaims`, cada frase con su prueba)
+- Que abrió, registró o radicó un caso que no quedó abierto, o un número que no es de un caso suyo.
+- Que le van a devolver la plata, cambiar el producto, repetir el servicio o darle algo por las molestias, si nadie del equipo lo dijo. Contar la política del negocio cuando preguntan por ella sí se puede.
+- Otra fecha que la del caso («mañana te contestan») o que tiene derecho a una devolución o a un cambio. Quién tiene la razón y qué dice la ley tampoco los dice: eso va en sus instrucciones.
+- Si lo escribe, se le pide que lo corrija una vez; si insiste, sale en su lugar algo cierto («Tu caso 1042 sigue abierto y el equipo lo está viendo») y el chat sigue con el agente.
+
+**Con el permiso prendido, un reclamo ya no pasa solo a una persona:** «está molesta» y «un cobro doble» eran motivos para pasar el chat y ahora quedan en un caso, salvo que la persona ya no quiera seguir con el agente o lo pida. Con el permiso apagado, las instrucciones, las
+herramientas y las respuestas son las mismas de antes, y un negocio sin casos no hace ni una consulta más por mensaje.
 
 ## 4. Lo que ve el cliente
 
@@ -313,7 +349,7 @@ el responsable y el equipo son suyos. **El reloj** (`igr:cases:tick`, cada 15 mi
 - **B:** lo que llega por el formulario va con `known: false`. «Recibirlo por WhatsApp» lleva una clave que solo muestra la página del caso: con ella, `join($case, $chat, true)`; sin ella, solo si el chat es del mismo contacto. Las rutas nuevas van en la lista
   de `tests/Unit/Config/EdgeRoutingTest.php`. En la plantilla de WhatsApp ningún dato puede ir vacío ni con saltos de línea (`CaseTexts::vars` ya lo cumple). «Perdí mi enlace» contesta lo mismo exista o no, y tarda lo mismo.
 - **C:** quien reclama es `SupportCase::UPSET` con el caso abierto; una solicitud o una sugerencia no apagan las promociones. La IA dice el número solo si `open` lo devolvió, y lo que muestra de un caso es lo que tiene `visible`. Los disparadores, sus filtros y
-  las variables ya salen en el editor de automatizaciones: falta lo del agente, los grupos, la API y «Para hoy».
+  las variables ya salen en el editor de automatizaciones: falta lo del agente, los grupos, la API y «Para hoy». («Para hoy» y «sin promociones mientras reclama» salieron en la 0.91.0; el agente, en la 0.93.0, §3.1; lo demás, después.)
 - **D:** las tablas y columnas de la página de ayuda son suyas (`9104xx`). Nada de lo que hay hoy en el agente queda publicado al actualizar. El botón del plugin manda el número de pedido con la cuenta de la tienda ya abierta: el hub comprueba que el pedido es
   de ese cliente. **Cómo se une con B:** el formulario recibe `?tipo=claim&pedido={número}&firma={token}` y llama a `OrderProof::read($site, $firma)`; con respuesta, el pedido, su número y su contacto salen de ahí y el caso va con `known: true`; con null, `pedido` es un dato
   escrito a mano. `HelpLinks::caseForm` es el único sitio donde la página de ayuda y la tienda preguntan si el formulario está abierto y cómo se llama.

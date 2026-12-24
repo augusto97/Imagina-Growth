@@ -29,6 +29,9 @@ class QuickReply extends Model
 
     public const ID_PREFIX = 'qr';
 
+    /** «Responderles a todos» (0.93.0): el mensaje se escribió para los que escriben por este problema (`chat_incidents.id`). No se guarda aquí. */
+    public ?string $incident = null;
+
     protected $fillable = ['workspace_id', 'shortcut', 'title', 'body', 'attachment', 'location', 'steps', 'created_by'];
 
     protected function casts(): array

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Bookings\Http\Public\PublicBooking;
+use App\Domain\Cases\Support\CaseMark;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Messaging\Enums\Channel;
@@ -62,6 +64,8 @@ final class AgentContext
                 default => 'WhatsApp',
             }.'.',
         ];
+        // Los avisos del momento (0.93.0): «Hoy cerramos a las 3» manda sobre el horario de siempre.
+        array_push($lines, ...AgentMoments::lines($run->moments));
         if ($channel === Channel::Web && ! $run->isTest && $run->conversation !== null) {
             $page = self::webPage($run->workspace->id, $run->conversation->id);
             if ($page !== null) {
@@ -90,6 +94,12 @@ final class AgentContext
             };
             if ($who !== null) {
                 $lines[] = $who;
+            }
+            // Un caso abierto (0.93.0), solo si el agente los atiende: en su ficha, sin una consulta más.
+            if ($run->openedCase !== null) {
+                $lines[] = 'Ya quedó abierto su caso y todavía no lo sabe: cuéntaselo en esta respuesta. Es el '.$run->openedCase->number.' y el equipo le responde a más tardar el '.$run->openedCase->day.'.';
+            } elseif (! $hidden && $run->contact !== null && OwnThings::mode($run->settings, OwnThings::OPEN_CASE) !== OwnThings::OFF && CaseMark::of($run->contact) !== CaseMark::NONE) {
+                $lines[] = 'Tiene un caso abierto con el equipo. Si habla de eso, míralo con my_cases antes de contestar.';
             }
         }
         $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';

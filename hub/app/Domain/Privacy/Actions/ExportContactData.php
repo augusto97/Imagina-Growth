@@ -163,6 +163,9 @@ final class ExportContactData
             'shipments' => DB::table('order_shipments')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
                 ->get(['order_number', 'carrier', 'tracking_number', 'status', 'source', 'shipped_at', 'delivered_at', 'created_at', 'updated_at'])
                 ->map(fn ($r) => (array) $r)->all(),
+            // Suscripciones de la tienda (0.93.0): cómo están y cuándo se renuevan.
+            'subscriptions' => DB::table('store_subscriptions')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
+                ->get(['external_id', 'status', 'next_payment_at', 'total', 'currency', 'billing_period'])->map(fn ($r) => (array) $r)->all(),
             // Ventas que se quedaron en los chats (0.50.0): los mensajes para recuperarlas, con la causa y lo que valían.
             'chat_recoveries' => DB::table('chat_recoveries')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('sent_at')
                 ->get(['cause', 'value_ws', 'channel', 'sent_at'])->map(fn ($r) => (array) $r)->all(),

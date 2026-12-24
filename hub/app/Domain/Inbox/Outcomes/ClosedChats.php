@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Outcomes;
 
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -21,8 +22,8 @@ final class ClosedChats
     /** Se cerró sin decir cómo terminó. */
     public const NONE = 'none';
 
-    /** Quien cierra sin ser una persona: la IA y la inactividad. */
-    public const NOT_PEOPLE = ['ai', 'system'];
+    /** Quien cierra sin ser una persona: la IA, la inactividad y las automatizaciones (0.93.0). */
+    public const NOT_PEOPLE = ['ai', 'system', ChatActor::FLOW];
 
     /** Los filtros de la lista. */
     public const FILTERS = ['outcome', 'closed_by', 'closed_from', 'closed_to'];
@@ -32,7 +33,7 @@ final class ClosedChats
     {
         return [
             'outcome' => ['nullable', 'string', 'regex:/^[a-z0-9_]{2,24}$/'],
-            'closed_by' => ['nullable', 'string', 'regex:/^(ai|system|usr_[0-9A-Z]{26})$/'],
+            'closed_by' => ['nullable', 'string', 'regex:/^(ai|system|flow|usr_[0-9A-Z]{26})$/'],
             'closed_from' => ['nullable', 'date_format:Y-m-d'],
             'closed_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:closed_from'],
         ];

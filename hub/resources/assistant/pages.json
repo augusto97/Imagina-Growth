@@ -26,6 +26,8 @@
     "today": "hoy",
     "today_store": "hoy/tienda",
     "leads": "leads",
+    "sales_quotes": "leads?tab=cotizaciones",
+    "leads_import": "leads/importar",
     "agenda": "agenda",
     "inbox": "bandeja",
     "boards": "tableros",

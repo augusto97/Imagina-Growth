@@ -8,8 +8,12 @@ use App\Domain\Flows\Console\DateTriggersCommand;
 use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Graph\Filters;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Says\FlowPhrases;
+use App\Domain\Flows\Watches\WatchCopy;
 use App\Domain\Flows\Watches\WatchedMoments;
 use App\Domain\Flows\Watches\WatchRule;
+use App\Domain\Inbox\Says\Phrase;
+use App\Domain\Inbox\Says\PhraseList;
 use App\Domain\Segments\Models\Segment;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -22,7 +26,12 @@ final class FlowRules
 {
     public const DATE_ATTRIBUTES = ['birthday', 'first_order_anniversary', 'expected_next_order_at', 'second_purchase_due', 'points_expiring_at', 'renewal_at'];
 
-    public function __construct(private readonly SchemaRegistry $schemas, private readonly WatchedMoments $moments, private readonly CurrentWorkspace $current) {}
+    public function __construct(
+        private readonly SchemaRegistry $schemas,
+        private readonly WatchedMoments $moments,
+        private readonly CurrentWorkspace $current,
+        private readonly PhraseList $phrases,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -136,6 +145,8 @@ final class FlowRules
                 return ['type' => 'threshold', 'metric' => $metric, 'operator' => $t['operator'] ?? 'gte', 'value' => is_numeric($t['value'] ?? null) ? (float) $t['value'] : null];
             case WatchRule::TYPE:
                 return $this->watch($t, $errors);
+            case FlowPhrases::TYPE:
+                return $this->says($t, $errors);
             case 'manual':
             case 'webhook':
                 return ['type' => $type];
@@ -177,7 +188,28 @@ final class FlowRules
             $errors['trigger.settings.'.$field] = $message;
         }
 
+        $dropped = WatchCopy::dropped($t['dropped'] ?? null, $settings);
+
         return ['type' => WatchRule::TYPE, 'moment' => $moment->key(), 'for' => $for,
-            'business_hours' => $moment->businessHours() && $for['unit'] !== 'days' && ($t['business_hours'] ?? false) === true, 'settings' => $settings];
+            'business_hours' => $moment->businessHours() && $for['unit'] !== 'days' && ($t['business_hours'] ?? false) === true, 'settings' => $settings]
+            + ($dropped !== [] ? ['dropped' => $dropped] : []);
+    }
+
+    /**
+     * «Si el cliente dice…» (0.93.0): la idea, escrita como la diría el negocio.
+     *
+     * @param  array<string, mixed>  $t
+     * @param  array<string, mixed>  $errors
+     * @return array<string, mixed>
+     */
+    private function says(array $t, array &$errors): array
+    {
+        $phrase = Phrase::clean($t['phrase'] ?? null);
+        $problem = $this->phrases->problem($this->current->id(), $phrase);
+        if ($problem !== null) {
+            $errors['trigger.phrase'] = $problem;
+        }
+
+        return ['type' => FlowPhrases::TYPE, 'phrase' => $phrase];
     }
 }

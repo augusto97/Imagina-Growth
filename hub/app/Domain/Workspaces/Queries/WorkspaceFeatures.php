@@ -9,6 +9,7 @@ use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanEntitlements;
 use App\Domain\Billing\Plans\PlanResolver;
+use App\Domain\Cases\Support\CaseMenu;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -42,7 +43,7 @@ use Throwable;
  * - `connections.payments`: hay una pasarela activa (0.51.0); `connections.charges`: el negocio usa cobros, porque conectó
  *   una pasarela o ya tiene enlaces de pago (0.81.0); `connections.sheets`: la plataforma ya puede conectar cuentas de
  *   Google, así que las listas ofrecen «Guardar en una hoja» (0.90.0); `connections.cases`: ya se abrió un caso, el formulario
- *   público está prendido o el negocio pidió ver «Casos» en el menú (0.91.0).
+ *   público está prendido o el negocio pidió ver «Casos» en el menú (0.91.0), o el agente los abre (0.93.0, `CaseMenu`).
  * - `upgrade_plans`: para cada módulo fuera del plan, el nombre del plan público más barato que lo incluye (del
  *   mismo tipo, tienda o servicios, cuando lo hay), para decir «disponible en el plan X».
  * - `business_type`: `store`, `services` o `both` para que el menú oculte lo que no aplica (rediseño v2 §11.1): lo
@@ -122,8 +123,7 @@ final class WorkspaceFeatures
             }
         }
         $sheets = $this->providers->configured(ConnectionProvider::Google);
-        // Casos (0.91.0): desde el primero, también si se anuló, porque alguien lo va a buscar ahí.
-        $cases = array_flip(array_map('strval', DB::table('support_cases')->whereIn('workspace_id', $ids)->distinct()->pluck('workspace_id')->all()));
+        $cases = CaseMenu::used($ids);
         $catalog = null;
         $declared = $this->declaredBusinessTypes($ids);
         $inUse = NavTools::inUse($workspaces);

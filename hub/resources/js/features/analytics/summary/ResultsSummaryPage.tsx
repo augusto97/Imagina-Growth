@@ -534,6 +534,7 @@ function ServicesSummary({
     const top = stages[0]?.leads ?? 0;
     const appts = results.appointments;
     const quotes = results.quotes;
+    const canQuote = useCan('useLeads');
     const sourceName = (row: ServicesResults['leads']['by_source'][number]) =>
         leadSourceName(row, (c) => t(`analytics.summary.services.source.${c}`, { defaultValue: t(`analytics.channel.${c}`, { defaultValue: c }) }));
     type Source = ServicesResults['leads']['by_source'][number];
@@ -634,8 +635,13 @@ function ServicesSummary({
                             </CardTitle>
                         </CardHeader>
                         {quotes.sent === 0 ? (
-                            <CardContent>
-                                <Button asChild size="sm" variant="outline">
+                            <CardContent className="igr:flex igr:flex-wrap igr:gap-2">
+                                {canQuote ? (
+                                    <Button asChild size="sm" variant="outline">
+                                        <Link to={`${base}/leads?tab=cotizaciones&cotizar=nueva`}>{t('analytics.summary.services.makeQuote')}</Link>
+                                    </Button>
+                                ) : null}
+                                <Button asChild size="sm" variant={canQuote ? 'ghost' : 'outline'}>
                                     <Link to={`${base}/en-el-sitio/cotizador`}>{t('analytics.summary.services.setupQuotes')}</Link>
                                 </Button>
                             </CardContent>
@@ -644,12 +650,14 @@ function ServicesSummary({
                                 {(
                                     [
                                         ['sent', fmt.number(quotes.sent)],
-                                        ['from_calculator', fmt.number(quotes.from_calculator)],
+                                        // Las que se hicieron en el panel, el chat o el agente (0.92.0) y las del cotizador: la que no se usa no sale.
+                                        ...(quotes.made > 0 ? ([['made', fmt.number(quotes.made)]] as const) : []),
+                                        ...(quotes.from_calculator > 0 || quotes.made === 0 ? ([['from_calculator', fmt.number(quotes.from_calculator)]] as const) : []),
                                         ['accepted', fmt.number(quotes.accepted)],
                                         ['acceptance_rate', fmt.percent(quotes.acceptance_rate, 0)],
                                     ] as const
                                 ).map(([key, value]) => (
-                                    <FigureItem key={key} label={t(`analytics.summary.services.quote.${key}`)} value={value} />
+                                    <FigureItem key={key} label={t(`analytics.summary.services.quote.${key}`)} value={value} to={key === 'made' && canQuote ? `${base}/leads?tab=cotizaciones&estado=all` : undefined} />
                                 ))}
                             </FigureStrip>
                         )}

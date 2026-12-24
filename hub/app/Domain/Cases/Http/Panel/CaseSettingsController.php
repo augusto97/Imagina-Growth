@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Cases\Http\Panel;
 
-use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Cases\Support\CaseDeadline;
+use App\Domain\Cases\Support\CaseMenu;
 use App\Domain\Cases\Support\CaseSettings;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\InboxTeam;
@@ -86,8 +86,8 @@ final class CaseSettingsController
             ]),
             'country' => $country, 'legal' => CaseDeadline::LEGAL[$country] ?? null,
             'limits' => ['days' => CaseSettings::MAX_DAYS, 'steps' => CaseSettings::MAX_STEPS, 'step' => CaseSettings::MAX_STEP],
-            // Con el primer caso o con la página prendida, «Casos» sale en el menú sin pedirlo (`WorkspaceFeatures`): entonces `menu` no cambia nada.
-            'alone' => $workspace->setting('cases.form.on') === true || SupportCase::query()->exists(),
+            // Con el primer caso, con la página prendida o si el agente los abre, «Casos» sale en el menú sin pedirlo (`WorkspaceFeatures`): entonces `menu` no cambia nada.
+            'alone' => $workspace->setting('cases.form.on') === true || CaseMenu::used([$workspace->id]) !== [],
         ];
     }
 }
