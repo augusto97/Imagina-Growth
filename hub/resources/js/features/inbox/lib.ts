@@ -954,7 +954,7 @@ export function splitName(name: string | null | undefined): { first: string; las
 }
 
 /** Lo que la lista nombra cuando el último mensaje no trae texto (0.71.1: también lo compartido en Instagram y Messenger). */
-const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'other'] as const;
+const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'erased', 'other'] as const;
 export type PreviewKind = 'text' | (typeof PREVIEW_KINDS)[number] | 'none';
 
 /** Quién escribió el último mensaje de la fila (0.81.0): «IA», «Tú», el nombre de la persona, «Automático», «Celular» u «Otro asistente». */
@@ -996,7 +996,7 @@ export function waMeUrl(phone: string): string | null {
  */
 export function emptyBubbleLabel(m: Pick<ChatMessage, 'type' | 'text' | 'attachments' | 'template' | 'media_url' | 'location' | 'contacts' | 'order'>): 'location' | 'contacts' | 'reaction' | 'unsupported' | null {
     if ((m.text ?? '') !== '' || m.attachments.length > 0 || m.template || m.media_url || m.location || (m.contacts ?? []).length > 0 || m.order) return null;
-    if (['revoked', 'media_placeholder', ...NOTED_TYPES].includes(m.type)) return null;
+    if (['revoked', 'erased', 'media_placeholder', ...NOTED_TYPES].includes(m.type)) return null;
     if (m.type === 'location' || m.type === 'contacts' || m.type === 'reaction') return m.type;
     return 'unsupported';
 }

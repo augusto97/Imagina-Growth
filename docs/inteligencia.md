@@ -546,6 +546,12 @@ Hasta la 0.15.0 el agente solo leía texto y esos mensajes quedaban sin respuest
   `done`, `failed`; motivos `download`, `too_long`, `too_large`, `limit`, `unavailable`, `provider`, `empty`,
   `unsupported`, `off`; `too_long`, `too_large` y `unsupported` son definitivos). Un fallo pasajero se reintenta a los
   15 y 45 s; desde el chat, «Transcribir» o «Volver a mirar» (`POST inbox/attachments/{id}/understand`).
+- **Si alguien borra ese archivo (0.88.0, `docs/diseno/equipo-en-orden.md` §8.2):** se va lo leído y también lo que la IA copió de ahí a otra
+  parte (`Erase\FileTraces`): memoria del cliente, campos y ficha que llenó sola, turnos (`tool_calls`, `basis`, `validation`), preguntas al equipo,
+  acciones, lecciones, «Entrenar», casos de prueba, resumen, notas y avisos automáticos. `FileWords` saca del archivo las palabras y los números
+  que lo identifican, quita los que el cliente escribió aparte o el negocio ya había dicho, y tacha el resto con `•••`. No usa IA. Una respuesta
+  por aprobar que lo cite se descarta. En su lugar, la IA lee «[Envió una foto y el equipo lo borró del chat por privacidad: documento de identidad]»: así no se la vuelve a pedir. **Una tabla nueva
+  donde la IA guarde lo que dijo el cliente se agrega a `FileTraces`.**
 - **Lo leen todos como texto:** `SharedContent::describe()` convierte la nota de voz en «[Nota de voz] …» y la foto en
   «[Envió una foto de un producto: …]» (un comprobante, marcado «sin verificar») para el agente, el clasificador de intención y la memoria del contacto.
 - **El agente espera:** mientras algo del último mensaje está `pending`, el turno espera hasta `igr-ai.media.wait_seconds`

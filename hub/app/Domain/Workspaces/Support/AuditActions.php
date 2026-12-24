@@ -25,6 +25,7 @@ final class AuditActions
         'support.platform_entered' => 'agency_support',
         'support.platform_left' => 'agency_support',
         'contact.ai_memory_forgotten' => 'exports_deletions',
+        'inbox.file_erased' => 'exports_deletions',
         'data_request.created' => 'exports_deletions',
         'data_request.downloaded' => 'exports_deletions',
         'audit.exported' => 'exports_deletions',

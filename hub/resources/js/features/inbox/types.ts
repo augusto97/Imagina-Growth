@@ -86,6 +86,8 @@ export interface ConversationSummary {
         type?: string;
         /** Cómo se llama el archivo (0.87.0). */
         file?: string | null;
+        /** Con `type` `erased` (0.88.0): qué era el archivo que alguien borró. */
+        erased?: ErasedKind | null;
         /** `ai` (0.23.2) cuando el último mensaje lo escribió la IA: la lista dice «IA:» en vez de «Tú:». */
         by?: 'ai' | null;
         /** Si no fue la IA, quién lo escribió (0.81.0): `me` es quien mira la lista; `auto`, una campaña o una automatización. */
@@ -381,11 +383,29 @@ export interface ChatMessage {
     ai_turn?: string | null;
     /** Ya la corrigieron (0.87.0): está aplicada o espera revisión. */
     ai_fix?: 'applied' | 'sent' | null;
+    /** El archivo que alguien del equipo borró (0.88.0, `EraseFile.tsx`): `type` es `erased` y `text`, lo que el cliente escribió junto a él. */
+    erased?: ErasedFile | null;
     /** Solo en pantalla (0.88.0, `held.ts`): la última burbuja de un envío que se puede deshacer o que no salió. */
     held?: HeldMark;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
+}
+
+/** Qué era el archivo que se borró; `file`, lo que se compartió de otra app. */
+export type ErasedKind = 'image' | 'audio' | 'video' | 'document' | 'sticker' | 'file';
+
+/** La constancia de un archivo borrado (`ErasedFile` del hub): quién, cuándo y por qué, sin el contenido. */
+export interface ErasedFile {
+    what: ErasedKind;
+    /** Uno de `ERASE_REASONS`. */
+    reason: string;
+    /** Con «Otro motivo», lo que escribió quien lo borró. */
+    note?: string;
+    by: string | null;
+    at: string;
+    /** También se borró lo que el cliente escribió junto al archivo. */
+    text?: boolean;
 }
 
 /** Por qué no se entendió un audio, una foto o un PDF (`MediaUnderstanding::REASONS` del hub). */
@@ -662,7 +682,9 @@ export interface ChatEvent {
         // Quedó de avisarle de un pedido (0.87.0): `number` y qué espera (`waiting_for` shipment|payment|status).
         | 'order_check'
         // Otro asistente (0.87.0): se quedó con el chat (`state` taken), volvió a llegar aquí (returned) o nos lo pasó (passed).
-        | 'other_assistant';
+        | 'other_assistant'
+        // Un archivo del cliente que se borró (0.88.0): no es una línea, lo usa `withoutErased` con `message`, `what` y `reason`.
+        | 'file_erased';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -686,6 +708,7 @@ export interface ChatEvent {
         to?: string;
         user?: string;
         what?: string;
+        message?: string;
         /** 0.24.1 (`handoff` de la IA): la pasó por una falla suya y sigue respondiendo mientras nadie del equipo lo toma. */
         ai_keeps?: number;
         run?: string;

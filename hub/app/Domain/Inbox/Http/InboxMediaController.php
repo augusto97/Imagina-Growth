@@ -29,6 +29,8 @@ use Symfony\Component\HttpFoundation\Response;
  * - `GET inbox/attachments/{id}`: el archivo de un mensaje (lo que mandó el cliente o el equipo), para verlo en el chat.
  *   Un audio o un video del disco local (los archivos de la bandeja no van cifrados) sale como `BinaryFileResponse`, que
  *   responde a `Range` (206): el navegador adelanta la nota de voz o el video sin bajarlo entero; lo demás, como antes.
+ *   Lo que mandó el cliente se puede borrar (0.88.0, `EraseClientFile`): el navegador pregunta cada vez si sigue ahí y quien
+ *   puede verlo (`ETag`, 304 sin volver a bajarlo), en lugar de mostrar un día lo que ya se borró.
  */
 final class InboxMediaController
 {
@@ -52,7 +54,8 @@ final class InboxMediaController
         Gate::authorize('ws.useInbox');
         $id = PrefixedId::decode(MessageAttachment::ID_PREFIX, $attachment);
         $row = $id !== null ? MessageAttachment::query()->find($id) : null;
-        $conversationId = $row !== null ? Message::query()->whereKey($row->message_id)->value('conversation_id') : null;
+        $message = $row !== null ? Message::query()->whereKey($row->message_id)->first(['id', 'conversation_id', 'direction']) : null;
+        $conversationId = $message?->conversation_id;
         $visible = $conversationId !== null && $this->query->visible(Conversation::query(), $this->userId($request), Gate::allows('ws.viewAllContacts'))
             ->whereKey($conversationId)->exists();
         $path = $row?->getAttribute('disk_path');
@@ -66,6 +69,12 @@ final class InboxMediaController
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'",
         ];
+        if ($message->direction === 'in') {
+            $headers = ['Cache-Control' => 'private, no-cache', 'ETag' => '"'.$row->publicId().'"'] + $headers;
+            if (in_array($headers['ETag'], $request->getETags(), true)) {
+                return response('', 304, $headers);
+            }
+        }
         if (self::rangeable($type)) {
             // Sin `public` (el cuarto argumento): la respuesta sigue siendo `private`, como la de antes.
             $file = new BinaryFileResponse(Storage::disk(InboxMedia::DISK)->path($path), 200, $headers, false);

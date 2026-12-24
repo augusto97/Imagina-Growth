@@ -73,7 +73,7 @@ export function QuotedBlock({ quoted, onOpen }: { quoted: ChatQuoted; onOpen: (i
         ? t(who === 'customer' ? 'inbox.bubble.quotedGoneCustomer' : 'inbox.bubble.quotedGone')
         : quoted.type === 'revoked'
           ? t('inbox.chat.revoked')
-          : (known ?? t('inbox.bubble.quotedEmpty'));
+          : (known ?? t(quoted.type === 'erased' ? 'inboxFile.done.file' : 'inbox.bubble.quotedEmpty'));
     const body = (
         <>
             <span className="igr:min-w-0 igr:flex-1">

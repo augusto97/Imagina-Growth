@@ -1,10 +1,11 @@
-import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, Trash2, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { type CSSProperties, Fragment, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { FoldedRow } from '@/components/ui/folded-row';
+import { TOUCH_TALL } from '@/components/ui/touch';
 import { errorMessage } from '@/features/contacts/errors';
 import { nextAnswer } from '@/features/reviews/qa';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -19,6 +20,8 @@ import { attachmentUrl, useChatHistory, useConversationActions } from './api';
 import { toComposerQuote, visibleCards } from './bubble';
 import { sendQuoteToComposer } from './chatBus';
 import { type FailedAction, FailedLine } from './FailedMessage';
+import { erasable, withoutErased } from './erase';
+import { ErasedLine, useEraseFile } from './EraseFile';
 import { MESSAGE_ATTR, useMessageGestures } from './gestures';
 import { HeldLine } from './HeldLine';
 import { type HeldAction, useHeldSends } from './heldSends';
@@ -73,7 +76,8 @@ function authorKey(m: ChatMessage): string {
     return m.author ? `${m.author.kind}:${m.author.name}` : 'out';
 }
 
-type Zoom = { src: string; download: string };
+/** La foto ampliada; `message`, el del cliente que la trae, para poder borrarla desde ahí (0.88.0). */
+type Zoom = { src: string; download: string; message?: ChatMessage };
 
 /** Cuántas páginas de mensajes anteriores se cargan, como mucho, para llegar al mensaje de una cita. */
 const SEEK_PAGES = 15;
@@ -91,7 +95,8 @@ const FAR_FROM_END_PX = 320;
  * le siguió en el chat). Desde la 0.84.0, leer lo de arriba no se interrumpe: si llega algo, un botón dice cuántos
  * mensajes nuevos hay y lleva al final; y las opciones de cada mensaje están en `MessageActions` (con el dedo, mantener
  * presionado o deslizar para responder). Lo que se escribió y no salió queda al final con su motivo y qué hacer (`unsent.ts`); desde la
- * 0.88.0, lo que todavía se puede deshacer dice «Enviando… Deshacer» (`HeldLine`).
+ * 0.88.0, lo que todavía se puede deshacer dice «Enviando… Deshacer» (`HeldLine`) y una foto o un archivo del cliente se puede borrar
+ * (`EraseFile`).
  *
  * Rendimiento (0.42.0): la historia, el orden, los días y los pliegues se calculan una vez por cambio del chat y cada
  * burbuja es un `MessageRow` memorizado; un mensaje nuevo o un cambio de estado vuelve a pintar solo esa burbuja.
@@ -124,7 +129,10 @@ export function ChatMessages({
     const [zoom, setZoom] = useState<Zoom | null>(null);
     // «Ver mensajes anteriores» (0.26.1): lo cargado se junta con el chat sin repetir.
     const older = useChatHistory(workspace.id, c);
-    const shown = useMemo(() => withHistory(c, older.history), [c, older.history]);
+    const shown = useMemo(() => {
+        const all = withHistory(c, older.history);
+        return { ...all, messages: withoutErased(all.messages, all.events) };
+    }, [c, older.history]);
     // Lo que está saliendo y lo que no salió van con los demás, a su hora (0.84.0).
     const messages = useOwnMessages(c, shown.messages);
     const { onUnsent, resend, resending, editText } = useUnsentActions(workspace.id, c, c.contact?.name ?? t('inbox.unknownContact'));
@@ -292,6 +300,8 @@ export function ChatMessages({
 
     // «En qué se basó» y «Corregir» una respuesta de la IA, sin salir del chat (0.87.0).
     const aiReply = useAiReply(shown.messages, customer);
+    // «Borrar este archivo» (0.88.0): una cédula o una tarjeta que el negocio no debe guardar.
+    const { ask: askErase, dialog: eraseDialog } = useEraseFile(c);
 
     return (
         <>
@@ -362,7 +372,7 @@ export function ChatMessages({
                     }
                     const m = item.message;
                     const prev = items[i - 1];
-                    const suggestable = Boolean(onSuggest) && m.direction === 'in';
+                    const suggestable = Boolean(onSuggest) && m.direction === 'in' && (m.type !== 'erased' || Boolean(m.text));
                     return (
                         <Fragment key={m.id}>
                             {dayLine}
@@ -394,6 +404,7 @@ export function ChatMessages({
                                 connectTo={m.problem?.fix === 'connection' ? connectTo : undefined}
                                 aiFix={aiReply.fixOf(m)}
                                 onAiReply={aiReply.show}
+                                onErase={canInbox && erasable(m) ? askErase : undefined}
                             />
                         </Fragment>
                     );
@@ -412,15 +423,32 @@ export function ChatMessages({
                 />
             ) : null}
             <Dialog open={zoom !== null} onOpenChange={(o) => (o ? null : setZoom(null))}>
-                <DialogContent className="igr:w-auto igr:max-w-[95vw] igr:bg-black/95 igr:p-2 igr:sm:max-w-[95vw]">
+                {/* En el celular ocupa todo el ancho: con `w-auto`, la foto ampliada quedaba más pequeña que en el chat. */}
+                <DialogContent className="igr:w-[95vw] igr:max-w-[95vw] igr:bg-black/95 igr:p-2 igr:sm:w-auto igr:sm:max-w-[95vw]">
                     <DialogTitle className="igr:sr-only">{t('inbox.attachment.image')}</DialogTitle>
                     {zoom ? (
                         <div className="igr:flex igr:flex-col igr:items-center igr:gap-2">
                             <img src={zoom.src} alt={t('inbox.attachment.image')} className="igr:max-h-[80dvh] igr:max-w-full igr:rounded-lg igr:object-contain" />
-                            <a href={zoom.download} className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-white/90 igr:hover:text-white">
-                                <Download className="igr:size-3.5" aria-hidden />
-                                {t('inbox.attachment.download')}
-                            </a>
+                            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-center igr:gap-x-5">
+                                <a href={zoom.download} className={ZOOM_ACTION}>
+                                    <Download className="igr:size-3.5" aria-hidden />
+                                    {t('inbox.attachment.download')}
+                                </a>
+                                {canInbox && zoom.message ? (
+                                    <button
+                                        type="button"
+                                        className={ZOOM_ACTION}
+                                        onClick={() => {
+                                            const m = zoom.message;
+                                            setZoom(null);
+                                            if (m) askErase(m);
+                                        }}
+                                    >
+                                        <Trash2 className="igr:size-3.5" aria-hidden />
+                                        {t('inboxFile.title.image')}
+                                    </button>
+                                ) : null}
+                            </div>
                         </div>
                     ) : null}
                 </DialogContent>
@@ -442,9 +470,16 @@ export function ChatMessages({
             </button>
         ) : null}
         {aiReply.dialog}
+        {eraseDialog}
         </>
     );
 }
+
+/** Lo que se puede hacer con la foto ampliada, sobre el fondo oscuro. */
+const ZOOM_ACTION = cn(
+    'igr:inline-flex igr:items-center igr:gap-1.5 igr:rounded-md igr:text-caption igr:font-medium igr:text-white/90 igr:outline-none igr:hover:text-white igr:focus-visible:ring-2 igr:focus-visible:ring-white/70',
+    TOUCH_TALL,
+);
 
 /** Lo que dice el sistema en la historia (el día, un cambio, una regla): una línea tranquila, sin borde ni sombra. */
 const SYSTEM_PILL = 'igr:rounded-full igr:bg-card/80 igr:px-2.5 igr:py-0.5 igr:text-caption igr:text-muted-foreground';
@@ -482,6 +517,7 @@ const MessageRow = memo(function MessageRow({
     connectTo,
     aiFix,
     onAiReply,
+    onErase,
 }: {
     m: ChatMessage;
     conversationId: string;
@@ -524,6 +560,8 @@ const MessageRow = memo(function MessageRow({
     aiFix: AiFix;
     /** Ver en qué se basó esa respuesta o corregirla. */
     onAiReply: (turn: string, start: AiReplyStart) => void;
+    /** Solo en una foto o un archivo del cliente (0.88.0): borrarlo. */
+    onErase?: ((m: ChatMessage) => void) | undefined;
 }) {
     const { t } = useTranslation();
     const out = m.direction === 'out';
@@ -562,6 +600,7 @@ const MessageRow = memo(function MessageRow({
             onSaveQuestion={onSaveQuestion ? () => onSaveQuestion(m.id) : undefined}
             onAiReply={showReply}
             aiFix={aiFix}
+            onErase={onErase ? () => onErase(m) : undefined}
         />
     );
     const row = (
@@ -607,7 +646,7 @@ const MessageRow = memo(function MessageRow({
                 )}
                 {m.quoted ? <QuotedBlock quoted={m.quoted} onOpen={onOpenQuoted} /> : null}
                 {m.attachments.map((a, k) => (
-                    <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={onZoom} conversationId={conversationId} />
+                    <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={onErase ? (z) => onZoom({ ...z, message: m }) : onZoom} conversationId={conversationId} />
                 ))}
                 {m.location ? <LocationCard loc={m.location} /> : null}
                 {m.order ? <OrderCard order={m.order} /> : null}
@@ -616,6 +655,7 @@ const MessageRow = memo(function MessageRow({
                 ))}
                 <div className={cn(media && 'igr:px-2 igr:pt-1 igr:pb-0.5')}>
                     {m.type === 'revoked' ? <Aside>{t('inbox.chat.revoked')}</Aside> : null}
+                    {m.type === 'erased' ? <ErasedLine m={m} /> : null}
                     {m.type === 'media_placeholder' ? <Aside>{t('inbox.chat.historyMedia')}</Aside> : null}
                     {empty ? <Aside>{t(`inbox.shared.empty.${empty}`)}</Aside> : null}
                     {m.template ? <p className="igr-bubble-meta igr:text-caption">{t('inbox.chat.template', { name: m.template })}</p> : null}

@@ -448,6 +448,17 @@ El estado de cada persona que atiende (Disponible, En pausa, Almuerzo, En reuni�
 - **Si alguien se lo cambia a otra persona**, a ella se le avisa quién fue y eso sí queda en la actividad del negocio, porque es una decisión sobre otra persona.
 - Se borra cuando la persona sale del equipo.
 
+### 10.11 Borrar un archivo que mandó el cliente (0.88.0)
+
+La gente manda por el chat lo que no se le pidió: su cédula, una tarjeta, una foto privada. No pedimos números de documento (CLAUDE.md §3.9) y guardar esa foto no le sirve al negocio, así que quien atiende la puede borrar en el momento, sin esperar a que la persona lo pida ni a que pase la retención.
+
+- **Se borra** el archivo del disco (es la única copia: no hay miniaturas), su transcripción, lo que «La IA ve» y lo leído de un comprobante, y lo que la IA copió de ahí: la memoria del cliente, los campos y la ficha de posible cliente que llenó sola, sus turnos, correcciones y pruebas, el resumen, las notas y los avisos automáticos. Donde el resto del texto sirve, solo se tacha con `•••` lo que venía del archivo.
+- **No se borra**, porque ya no es una copia del archivo: lo que ya se le mandó al cliente, las notas que escribió una persona del equipo y lo que el negocio guardó a propósito (un pedido, una cita, un formulario).
+- **Hasta dónde llega:** en el celular del cliente y en WhatsApp, Messenger o Instagram sigue; la ventana lo dice. En las copias de seguridad queda hasta que esas copias se borran, en los días que diga la plataforma. Lo que ya se le entregó a otro sistema del negocio con un webhook no llevaba el archivo ni lo leído.
+- **La constancia:** en el chat, qué era, por qué y quién lo borró; en Actividad, lo mismo con la fecha. Nunca el contenido, y la nota de «Otro motivo» (cifrada) solo se ve en el chat.
+- **Un pago por revisar:** su comprobante no se borra hasta confirmar o cancelar ese pago, para no quedarse sin la prueba.
+- **No reemplaza una solicitud del titular:** si la persona pide borrar todos sus datos, va por §9.
+
 ## 11. Documentos legales a preparar (con abogado)
 
 1. Términos y condiciones de Imagina Growth.

@@ -98,6 +98,8 @@
   - `conversation.queue_waiting` («Avísame» de la pestaña «Ahora», apagado de fábrica): «5 clientes llevan más de 15 minutos esperando», con
     cuánto lleva el que más y si nadie está disponible. A quien lo pidió, en el horario de atención y como mucho uno por hora
     (`igr:inbox:queue-watch`); lleva a «Ahora».
+  - `conversation.held_failed`: lo que alguien mandó y todavía podía deshacer no pudo salir, y ya no estaba viendo el chat para notarlo. Solo a esa persona.
+  - `conversation.file_erased`: «Laura borró una foto de Ana Gómez», con el motivo y sin el contenido. A quienes administran la bandeja, si quien la borró no administra.
 
 - No se pudo cambiar un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»): el cliente confirmó en el chat cancelar,
   cambiar la dirección o pagar ya y la tienda dijo que no (se despachó mientras tanto, ya estaba pagado, el sitio no

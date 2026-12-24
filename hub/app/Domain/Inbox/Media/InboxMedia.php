@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Media;
 
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Knowledge\Support\SendableFile;
 use App\Domain\Messaging\Models\Conversation;
@@ -106,7 +107,8 @@ final class InboxMedia
         $saved = DB::transaction(function () use ($message, $problem): bool {
             $row = Message::query()->whereKey($message->id)->lockForUpdate()->first() ?? $message;
             $payload = (array) $row->payload;
-            if ($problem === null && ! array_key_exists('media_problem', $payload)) {
+            // Del que ya borraron no hay nada que decir (0.88.0).
+            if (ErasedFile::gone($payload) || ($problem === null && ! array_key_exists('media_problem', $payload))) {
                 return false;
             }
             if ($problem === null) {

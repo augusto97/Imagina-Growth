@@ -901,6 +901,8 @@ Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled,
 | `locked_until` | timestamp(3), null | El proceso que lo está mandando lo tiene hasta esa hora; si se cae, otro termina |
 | `problem` | text, cifrado, null | Por qué no pudo salir |
 
+**Un archivo del cliente que se borró** (`Erase\EraseClientFile`, sin migración): su fila de `message_attachments` desaparece y `messages.payload` queda con `type`, lo que el cliente escribió si se conservó (`text`), la cita y `erased` (`what`: `image`, `document`, `audio`, `video`, `sticker` o `file`; `reason`: `id_document`, `card`, `private_photo`, `mistake` u `other`; `note`, hasta 80 letras con «Otro motivo»; `text`, si también se borró lo que escribió; `by` y `at`), todo cifrado. `conversation_events` suma `file_erased` (`{message, what, reason}`, sin la nota), que sirve para quitarlo también de los mensajes viejos que alguien ya tenía cargados. Un mensaje con `erased` no vuelve a bajar su archivo, ni a transcribirse, ni a mirarse.
+
 ### Imagina Base de ida y vuelta (0.64.0)
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.

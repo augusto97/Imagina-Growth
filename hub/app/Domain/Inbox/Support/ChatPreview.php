@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Support;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Push\PushMessage;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -76,6 +77,10 @@ final class ChatPreview
     {
         $text = self::text($payload['text'] ?? null);
         $type = self::text($payload['type'] ?? null);
+        // El archivo que el equipo borró (0.88.0): lo que escribió o, si no hay nada, que ya no está.
+        if (($erased = ErasedFile::of($payload)) !== null) {
+            return PushMessage::clip($text !== '' ? $text : __('Mandó :what que el equipo borró', ['what' => ErasedFile::what($erased['what'])]), PushMessage::QUOTE_MAX);
+        }
         [$what, $detail] = match ($type) {
             'image' => [__('Foto'), $text],
             'video' => [__('Video'), $text],

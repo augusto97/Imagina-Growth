@@ -156,7 +156,7 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   llamadas. `Ctrl/⌘ Z` lo deshace con el editor vacío. Cómo quedó, en §8.1.
 - **Borrar una foto o un archivo del cliente** (cédula, tarjeta): «Borrar este archivo» pide el motivo, lo quita del disco y de donde la IA lo leyó, y deja en el chat «Laura borró una foto: documento de identidad» y en Actividad
   quién y cuándo. No se recupera, y dice que en el celular del cliente y en WhatsApp sigue. Un comprobante de un pago por revisar no se borra hasta resolver el pago. Puede hacerlo quien ve
-  el chat; si no administra, a quienes administran les llega un aviso.
+  el chat; si no administra, a quienes administran les llega un aviso. Cómo quedó, en §8.2.
 
 ### 8.1 Deshacer un envío: cómo quedó
 
@@ -173,6 +173,22 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   personas o la ficha sale de una vez, como antes: no hay un chat a la vista donde deshacerlo.
 - **Datos y código:** tabla `inbox_held_sends`, `Actions\HeldSends` (guardar, soltar, deshacer), `Jobs\ReleaseHeldSend` y `igr:inbox:held` cada minuto por si se perdió la cola. Soltar y deshacer toman la fila con un `UPDATE` condicionado: gana uno. En el panel, `held.ts`,
   `heldSends.ts` y `composerBack.ts`.
+
+### 8.2 Borrar un archivo del cliente: cómo quedó
+
+- **Dónde está:** «Borrar este archivo» en el menú del mensaje y «Borrar esta foto» en la foto ampliada. Sirve para fotos, notas de voz, videos, documentos, stickers y lo que se comparte por Instagram o Messenger; también para uno que nunca se pudo bajar. Solo lo que mandó
+  el cliente: lo del negocio no se borra por aquí.
+- **La ventana pregunta por qué** (documento de identidad, tarjeta o datos del banco, foto privada, llegó por error, otro motivo) y dice lo que no hace: no se recupera, y en el celular del cliente y en su WhatsApp sigue. Lo que escribió junto a la foto se queda, salvo que se marque
+  «Borrar también lo que escribió»; viene marcado si ahí hay un número largo, que casi siempre es el mismo del documento.
+- **Se va de todas partes o no cambia nada:** el archivo del disco (no hay miniaturas ni otra copia; si otro mensaje usa el mismo, ese se queda), la transcripción, lo que «La IA ve» y lo que la IA copió de ahí a la memoria del cliente, los campos y la ficha que llenó sola, sus turnos,
+  las correcciones y pruebas hechas con ese chat, el resumen, las notas y los avisos automáticos. Si el disco falla, se deshace y lo dice.
+- **Se tacha, no se arrasa:** donde el resto del texto sirve, solo se cambia por `•••` lo que venía del archivo. Lo que el cliente escribió aparte o el negocio había dicho antes no se toca. Lo que ya se le mandó al cliente y las notas de una persona se quedan: no son una copia del archivo.
+- **Una respuesta de la IA por aprobar que lo cita se descarta** y el chat queda con quien borró el archivo, para que responda.
+- **Un comprobante:** si coincide con un pago por revisar (un pedido, un enlace de pago, una cita o un paquete), no se borra hasta resolverlo, y la ventana dice cuál es. Si el monto no coincide con nada de lo que debe, pide marcar «Ya revisé este pago»: bloquearlo para siempre dejaría ahí un documento
+  que alguien quiere quitar.
+- **Nadie lo baja después:** el enlace responde que ya no existe, y las fotos del cliente ya no se guardan un día en el navegador (se pregunta cada vez, sin volver a bajarlas si no cambiaron). Quien tenía el chat abierto deja de verlo, también si el mensaje es viejo.
+- **La constancia** queda en el mismo mensaje («Laura borró una foto: documento de identidad»), en la lista, al citarlo y en la API (`type: erased`). La nota de «Otro motivo» solo se ve en el chat: ni en Actividad ni en el aviso, por si alguien escribe ahí el dato.
+- **Datos y código:** sin tabla nueva: `messages.payload.erased`. `Inbox\Erase\EraseClientFile` (la acción), `FileTraces` (dónde buscar), `FileWords` (qué tachar), `ReceiptInReview` (los pagos). En el panel, `EraseFile.tsx` y `erase.ts`.
 
 ## 9. Lo que no entra
 

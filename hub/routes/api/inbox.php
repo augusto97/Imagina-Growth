@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Inbox\Http\EraseFileController;
 use App\Domain\Inbox\Http\HeldSendController;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Http\InboxMediaController;
@@ -107,3 +108,8 @@ $held = ['conversation' => $cnv, 'client' => '[0-9a-fA-F-]{36}'];
 Route::post('inbox/conversations/{conversation}/held', [HeldSendController::class, 'store'])->where('conversation', $cnv)->middleware('throttle:120,1,held');
 Route::post('inbox/conversations/{conversation}/held/{client}/release', [HeldSendController::class, 'release'])->where($held)->middleware('throttle:240,1,held-out');
 Route::post('inbox/conversations/{conversation}/held/{client}/undo', [HeldSendController::class, 'undo'])->where($held)->middleware('throttle:240,1,held-out');
+
+// «Borrar este archivo» (0.88.0, §8.2): una foto o un documento del cliente, con el motivo (`EraseClientFile`).
+$file = ['conversation' => $cnv, 'message' => 'msg_[0-9A-Z]{26}'];
+Route::get('inbox/conversations/{conversation}/messages/{message}/erase', [EraseFileController::class, 'show'])->where($file)->middleware('throttle:60,1,erase');
+Route::post('inbox/conversations/{conversation}/messages/{message}/erase', [EraseFileController::class, 'store'])->where($file)->middleware('throttle:30,1,erase-do');

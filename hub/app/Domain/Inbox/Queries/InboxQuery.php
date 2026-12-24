@@ -19,6 +19,8 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Erase\EraseClientFile;
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -494,7 +496,9 @@ final class InboxQuery
         foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->whereIn('message_id', $ids)->get(['actor', 'message_id']) as $e) {
             $authors[(string) $e->getAttribute('message_id')] = $e->actor;
         }
-        $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', 'flow', BusinessAppMessages::ACTOR, OtherAssistant::ACTOR], true))));
+        // Y quién borró un archivo del cliente (0.88.0, `ErasedFile`).
+        $erased = array_filter($messages->mapWithKeys(fn (Message $m): array => [$m->id => ErasedFile::of((array) $m->payload)])->all());
+        $names = $this->userNames(array_values(array_filter(array_unique([...array_values($authors), ...array_column($erased, 'by')]), fn ($a) => ! in_array($a, ['ai', 'system', 'flow', BusinessAppMessages::ACTOR, OtherAssistant::ACTOR], true))));
         $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
         // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
         $sells = SellStatus::forMessages($messages);
@@ -508,7 +512,7 @@ final class InboxQuery
             ? ChannelAccount::query()->find($c->channel_account_id) : null;
         $window = $account !== null ? ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, null, $account->isUnofficial()) : null;
 
-        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $window): array {
+        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $window, $erased): array {
             $payload = (array) $m->payload;
             $author = $authors[$m->publicId()] ?? null;
             // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
@@ -522,8 +526,10 @@ final class InboxQuery
                 'direction' => $m->direction,
                 'kind' => $m->kind->value,
                 'source' => $m->source_type,
-                'type' => ! empty($payload['revoked']) ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text')),
+                'type' => isset($erased[$m->id]) ? 'erased' : (! empty($payload['revoked']) ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text'))),
                 'text' => isset($payload['text']) && is_string($payload['text']) ? $payload['text'] : null,
+                // Qué era, por qué y quién lo borró (0.88.0): «Laura borró una foto: documento de identidad».
+                'erased' => isset($erased[$m->id]) ? ['by' => $names[$erased[$m->id]['by']] ?? null] + $erased[$m->id] : null,
                 'edited' => ! empty($payload['edited']),
                 'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
                 'status' => $m->shownStatus(),
@@ -582,6 +588,16 @@ final class InboxQuery
                 'read_at' => $m->getAttribute('read_at')?->toIso8601String(),
             ];
         })->all());
+    }
+
+    /**
+     * Un mensaje de ese chat como sale en `messages` (0.88.0): lo que devuelve quien acaba de cambiarlo.
+     *
+     * @return array<string, mixed>
+     */
+    public function message(Conversation $c, Message $message): array
+    {
+        return $this->messageRows($c, (new Message)->newCollection([$message]))[0];
     }
 
     /**
@@ -669,8 +685,9 @@ final class InboxQuery
                 continue;
             }
             $qp = (array) $q->payload;
-            if (! empty($qp['revoked'])) {
-                $out[$messageId] = ['id' => $q->publicId(), 'direction' => $q->direction, 'type' => 'revoked', 'text' => null, 'image' => null];
+            if (ErasedFile::gone($qp)) {
+                $kept = ErasedFile::of($qp) !== null && is_string($qp['text'] ?? null) && trim($qp['text']) !== '' ? mb_substr(trim($qp['text']), 0, 280) : null;
+                $out[$messageId] = ['id' => $q->publicId(), 'direction' => $q->direction, 'type' => ErasedFile::of($qp) !== null ? 'erased' : 'revoked', 'text' => $kept, 'image' => null];
 
                 continue;
             }
@@ -877,8 +894,10 @@ final class InboxQuery
         // Lo que la IA le preguntó al equipo (0.87.0): `team_question`, `team_answered` y `team_question_expired`, con el id de la
         // pregunta; el texto se lee de `ai_team_questions`, donde va cifrado. `order_check {number, waiting_for}`: quedó de avisar de un pedido.
         // Otro asistente en el número (0.87.0): `other_assistant {state, role?}`, con `taken`, `returned` o `passed`.
+        // Un archivo que se borró (0.88.0): `file_erased {message, what, reason}`. No es una línea: quita el archivo de los mensajes
+        // de más arriba que ya estaban en la pantalla.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'order_check', OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'order_check', EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -926,6 +945,7 @@ final class InboxQuery
                     'topic' => isset($data['topic']) ? (string) $data['topic'] : null,
                     'scope' => isset($data['scope']) ? (string) $data['scope'] : null,
                     'what' => isset($data['what']) ? (string) $data['what'] : null,
+                    'message' => $e->kind === EraseClientFile::EVENT && is_string($data['message'] ?? null) ? $data['message'] : null,
                     'send_at' => $e->kind === 'scheduled' && isset($data['at']) ? (string) $data['at'] : null,
                     // 0.24.1: la IA pasó el chat por una falla suya y sigue respondiendo mientras nadie lo toma.
                     'ai_keeps' => $e->kind === 'handoff' && ($data['ai_keeps'] ?? false) === true ? 1 : null,
@@ -1254,7 +1274,7 @@ final class InboxQuery
 
     /**
      * @param  array<string, string>  $users
-     * @return array{direction: string, text: string|null, type: string, file: string|null, by: string|null, author: array{kind: string, name: string|null}|null, at: string|null, undelivered: string|null}
+     * @return array{direction: string, text: string|null, type: string, erased: string|null, file: string|null, by: string|null, author: array{kind: string, name: string|null}|null, at: string|null, undelivered: string|null}
      */
     private static function preview(Message $m, ?string $author, array $users, string $userId): array
     {
@@ -1266,7 +1286,11 @@ final class InboxQuery
         // `by` (0.23.2): `ai` cuando el último mensaje lo escribió la IA, para que la lista diga «IA:» y no «Tú:».
         // `author` (0.81.0): si no fue la IA, quién lo escribió. «Tú» es solo de quien mira la lista.
         // `undelivered` (0.84.0): por qué no salió, en palabras; la fila dice «No salió tu mensaje».
-        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => (string) ($payload['type'] ?? $payload['media']['type'] ?? 'text'),
+        // `erased` (0.88.0): qué era el archivo que el equipo borró, para decir «Foto borrada».
+        $erased = ErasedFile::of($payload);
+
+        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => $erased !== null ? 'erased' : (string) ($payload['type'] ?? $payload['media']['type'] ?? 'text'),
+            'erased' => $erased['what'] ?? null,
             'file' => self::fileName($payload), 'by' => $m->direction === 'out' && $author === 'ai' ? 'ai' : null, 'author' => $m->direction === 'out' && $author !== 'ai' ? self::previewAuthor($m, $author, $users, $userId) : null,
             'at' => $m->created_at?->toIso8601String(),
             'undelivered' => self::undelivered($m, $author)];

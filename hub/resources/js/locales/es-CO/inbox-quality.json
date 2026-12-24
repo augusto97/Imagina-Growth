@@ -22,5 +22,66 @@
             "help": "Ese rato el mensaje dice «Enviando… Deshacer» y tu cliente todavía no lo recibe. Las plantillas, los cobros y los cupones salen de una vez.",
             "helpOff": "Tus mensajes salen apenas los envías y no se pueden deshacer."
         }
+    },
+    "inboxFile": {
+        "menu": "Borrar este archivo",
+        "title": {
+            "image": "Borrar esta foto",
+            "audio": "Borrar esta nota de voz",
+            "video": "Borrar este video",
+            "document": "Borrar este documento",
+            "sticker": "Borrar este sticker",
+            "file": "Borrar este archivo"
+        },
+        "help": "Se quita del chat y de todo lo que la IA leyó o anotó. No se puede recuperar.",
+        "why": "¿Por qué?",
+        "reasons": {
+            "id_document": "Documento de identidad",
+            "card": "Tarjeta o datos del banco",
+            "private_photo": "Foto privada",
+            "mistake": "Llegó por error",
+            "other": "Otro motivo"
+        },
+        "note": "Cuál",
+        "noteHelp": "Se ve en el chat: no escribas aquí el dato que vas a borrar.",
+        "text": "Borrar también lo que escribió",
+        "reviewed": "Ya revisé este pago",
+        "reviewFirst": "Revisa el pago y marca la casilla para poder borrarlo.",
+        "holdTitle": "Primero resuelve el pago",
+        "stays": "En el celular de {{name}} y en {{where}} sigue: tú no lo puedes borrar de allá.",
+        "tells": "A quienes administran la bandeja les llega un aviso.",
+        "pick": "Elige por qué lo borras.",
+        "submit": {
+            "image": "Borrar la foto",
+            "audio": "Borrar la nota de voz",
+            "video": "Borrar el video",
+            "document": "Borrar el documento",
+            "sticker": "Borrar el sticker",
+            "file": "Borrar el archivo"
+        },
+        "done": {
+            "image": "Foto borrada",
+            "audio": "Nota de voz borrada",
+            "video": "Video borrado",
+            "document": "Documento borrado",
+            "sticker": "Sticker borrado",
+            "file": "Archivo borrado"
+        },
+        "someone": "Alguien del equipo",
+        "line": {
+            "image": "{{name}} borró una foto",
+            "audio": "{{name}} borró una nota de voz",
+            "video": "{{name}} borró un video",
+            "document": "{{name}} borró un documento",
+            "sticker": "{{name}} borró un sticker",
+            "file": "{{name}} borró un archivo"
+        },
+        "inLine": {
+            "id_document": "documento de identidad",
+            "card": "tarjeta o datos del banco",
+            "private_photo": "foto privada",
+            "mistake": "llegó por error",
+            "other": "otro motivo"
+        }
     }
 }
