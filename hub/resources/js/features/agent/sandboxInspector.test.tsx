@@ -100,6 +100,14 @@ describe('SandboxInspector', () => {
         expect(screen.getByText(/En la prueba no se le pregunta a nadie\./)).toBeTruthy();
     });
 
+    it('lo que pediría permiso para hacer va aparte de lo que preguntaría, y dice que no se hace nada (0.90.0)', () => {
+        const team = [{ question: '¿Reciben mascotas?' }, { question: 'Reservar mesa: Ana, 4 personas', kind: 'approval' as const }];
+        render(wrap(<SandboxInspector last={result({ validation: { ok: true, ask_team: team } })} handoffReason="" />));
+        expect(screen.getByText('Aquí le preguntaría a tu equipo: ¿Reciben mascotas?')).toBeTruthy();
+        expect(screen.getByText('Aquí le pediría permiso a tu equipo: Reservar mesa: Ana, 4 personas')).toBeTruthy();
+        expect(screen.getByText(/En la prueba no se hace nada\./)).toBeTruthy();
+    });
+
     it('después de responder dice el estado, si las cifras tienen respaldo, qué consultó y cuánto tardó', () => {
         render(
             wrap(
@@ -121,6 +129,19 @@ describe('SandboxInspector', () => {
         expect(within(panel).getByText('Respondió en 2,4 s')).toBeTruthy();
         expect(within(panel).getByText('Costo de esta respuesta: US$0,0021 (75 % leído de la caché)')).toBeTruthy();
         expect(within(panel).queryByText('Antes de cada respuesta')).toBeNull();
+    });
+
+    it('una acción no sale como consulta: lo que hizo lo dice su propia línea (0.90.0)', async () => {
+        const action = (key: string, output: Record<string, unknown>) => ({ name: `action_${key}`, input: {}, output: JSON.stringify(output), error: null });
+        vi.spyOn(api, 'get').mockResolvedValue({ actions: [{ id: 'aga_1', key: 'crear_factura', name: 'Crear factura' }], limits: { max: 20, used: 1 }, variables: [] });
+        const simulated = action('crear_factura', { ok: true, simulated: true, summary: 'Crear factura\nValor: 120000' });
+        const { rerender } = render(wrap(<SandboxInspector last={result({ tool_calls: [{ name: 'search_knowledge', input: {}, output: '[]', error: null }, simulated] })} handoffReason="" />));
+        expect(await screen.findByText(/Habría usado «Crear factura»/)).toBeTruthy();
+        expect(screen.getByText(/^Consultó: /).textContent).not.toMatch(/factura/i);
+        // Si no hubo más, tampoco dice «Consultó: » ni que no consultó nada.
+        rerender(wrap(<SandboxInspector last={result({ tool_calls: [simulated] })} handoffReason="" />));
+        expect(screen.queryByText(/^Consultó: /)).toBeNull();
+        expect(screen.queryByText(/No consultó nada más/)).toBeNull();
     });
 
     it('sin consultas lo dice, y si pasaría el chat muestra el motivo y el resumen para el equipo', () => {

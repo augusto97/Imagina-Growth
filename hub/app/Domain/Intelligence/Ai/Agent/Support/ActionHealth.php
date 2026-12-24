@@ -6,9 +6,12 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -21,6 +24,8 @@ use Throwable;
  *   sistema la acción se pausa sola: el agente deja de ofrecerla `REST_MINUTES` minutos y a quien administra le llega qué
  *   revisar, una vez. Después se vuelve a ofrecer: si falla, otra espera sin otro aviso; si funciona, se quita solo y se
  *   avisa que volvió.
+ * - Una que no se arregla esperando (`ActionOutcome::$sure`, 0.90.0: la columna ya no está, la clave se venció) la pausa a la primera: otras
+ *   dos no dirían nada nuevo y cada una es un cliente sin respuesta.
  * - Solo cuenta lo que es del sistema (`faultOf`). Un 404 o un 422 suele ser del dato que dio el cliente: rompe la cuenta
  *   (el sistema contestó), pero no da por arreglada una que estaba pausada.
  * - `proven`: una persona la probó contra el sistema de verdad y salió bien. Las pruebas que fallan, «Pruébalo» y las
@@ -40,7 +45,7 @@ final class ActionHealth
     public const STREAK_DAYS = 7;
 
     /** Sin fallas anotadas. */
-    public const CLEAN = ['fail_streak' => 0, 'fail_error' => null, 'fail_status' => null, 'failed_at' => null, 'down_since' => null, 'down_until' => null];
+    public const CLEAN = ['fail_streak' => 0, 'fail_error' => null, 'fail_status' => null, 'fail_hint' => null, 'failed_at' => null, 'down_since' => null, 'down_until' => null];
 
     /**
      * El motivo cuando la falla es del sistema del negocio; null si salió bien o si es del dato que dio el cliente (400, 404,
@@ -49,7 +54,7 @@ final class ActionHealth
     public static function faultOf(?string $error, ?int $status): ?string
     {
         return match (true) {
-            in_array($error, ['timeout', 'connection', 'unsafe_url', 'http_5xx', 'not_json', 'too_large'], true) => $error,
+            in_array($error, ['timeout', 'connection', 'unsafe_url', 'http_5xx', 'not_json', 'too_large', 'auth', 'gone', 'changed', 'busy', 'no_result'], true) => $error,
             $error !== 'http_4xx' || $status === null => null,
             in_array($status, [401, 403, 407], true) => 'auth',
             $status === 402 => 'unpaid',
@@ -85,7 +90,7 @@ final class ActionHealth
             [$change, $row] = $this->note($action, $outcome);
             if ($change !== null && $row !== null) {
                 Log::info('igr.agent.action_'.$change, ['action' => $row->id, 'fault' => $row->fail_error, 'http_status' => $row->fail_status]);
-                $this->tell($row, $change);
+                $this->tell($row, $change, sure: $outcome->sure);
             }
         } catch (Throwable $e) {
             report($e);
@@ -97,6 +102,34 @@ final class ActionHealth
     {
         if ($this->clean($action)) {
             $this->tell($action, 'back', $userId);
+        }
+    }
+
+    /**
+     * Varias a la vez, porque lo que falla es la app que usan y no cada una (0.90.0): dejan de ofrecerse hasta `$until`. Avisa quien llama, una
+     * sola vez por la app.
+     *
+     * @param  Collection<int, AgentAction>  $actions
+     */
+    public static function rest(Collection $actions, string $error, ?int $status, CarbonInterface $until): void
+    {
+        foreach ($actions->where('status', 'active') as $row) {
+            self::write($row, ['fail_streak' => max(self::STREAK, (int) $row->fail_streak), 'fail_error' => $error, 'fail_status' => $status, 'failed_at' => now(),
+                'down_since' => $row->down_since ?? now(), 'down_until' => $until]);
+        }
+    }
+
+    /**
+     * La app que usan volvió: se ofrecen otra vez.
+     *
+     * @param  Collection<int, AgentAction>  $actions
+     */
+    public static function wake(Collection $actions): void
+    {
+        foreach ($actions as $row) {
+            if ($row->down_since !== null || $row->fail_streak > 0) {
+                self::write($row, self::CLEAN);
+            }
         }
     }
 
@@ -123,11 +156,14 @@ final class ActionHealth
             }
             $recent = $row->failed_at !== null && $row->failed_at->greaterThan(now()->subDays(self::STREAK_DAYS));
             $streak = min(($recent ? $row->fail_streak : 0) + 1, 1000);
-            $down = $row->down_since !== null || $streak >= self::STREAK;
+            $down = $row->down_since !== null || $outcome->sure || $streak >= self::STREAK;
             $first = $down && $row->down_since === null;
+            // La que ya espera algo más largo (0.90.0: que alguien vuelva a entrar a la app) sigue esperando eso.
+            $until = now()->addMinutes(self::REST_MINUTES);
+            $until = $row->down_until !== null && $row->down_until->greaterThan($until) ? $row->down_until : $until;
             self::write($row, [
-                'fail_streak' => $streak, 'fail_error' => $fault, 'fail_status' => $outcome->httpStatus, 'failed_at' => now(),
-                'down_since' => $down ? $row->down_since ?? now() : null, 'down_until' => $down ? now()->addMinutes(self::REST_MINUTES) : null,
+                'fail_streak' => $streak, 'fail_error' => $fault, 'fail_status' => $outcome->httpStatus, 'fail_hint' => $outcome->hint, 'failed_at' => now(),
+                'down_since' => $down ? $row->down_since ?? now() : null, 'down_until' => $down ? $until : null,
             ]);
 
             return [$first ? 'down' : null, $row];
@@ -147,31 +183,10 @@ final class ActionHealth
         ];
     }
 
-    /** Qué revisar, en palabras de quien no maneja sistemas: qué pasó, con cuál y a quién le toca. */
+    /** Qué revisar, en palabras de quien no maneja sistemas: qué pasó, con cuál y a quién le toca. Lo sabe quien la hace. */
     public static function check(AgentAction $action): string
     {
-        $host = parse_url($action->requestSpec()['url'], PHP_URL_HOST);
-        $data = ['system' => is_string($host) && $host !== '' ? $host : __('Tu sistema'), 'code' => (string) $action->fail_status];
-        $seconds = max(1, (int) config('igr-ai.actions.timeout_seconds', 8));
-
-        return match ($action->fail_error) {
-            'timeout' => __(':system tardó más de :seconds segundos en contestar. Revisa si está lento o avísale a quien lo maneja.', $data + ['seconds' => $seconds]),
-            'connection' => __('No pudimos conectarnos con :system. Revisa que esté encendido y que la dirección sea la correcta.', $data),
-            'unsafe_url' => __('No encontramos :system en internet. Revisa si cambió la dirección o si se venció el dominio.', $data),
-            'http_5xx' => __(':system responde con un error interno (:code). Avísale a quien lo maneja: la falla está allá.', $data),
-            'auth' => $action->fail_status === 403
-                ? __(':system no nos dejó entrar (:code). Revisa que la clave tenga permiso para esto o pídele a quien lo maneja que nos deje pasar.', $data)
-                : __(':system rechazó la clave (:code). Revisa si se venció o la cambiaron y pon la nueva.', $data),
-            'unpaid' => __(':system dice que hay un pago pendiente (:code). Revisa si la suscripción de ese sistema está al día.', $data),
-            'busy' => __(':system recibe más llamadas de las que acepta (:code). Pídele a quien lo maneja que suba ese límite.', $data),
-            'changed' => (int) $action->fail_status < 400
-                ? __(':system nos manda a otra dirección (:code). Revisa si cambió y pon la nueva.', $data)
-                : __(':system ya no acepta la llamada como está (:code). Pregúntale a quien lo maneja qué cambió y ajusta la acción.', $data),
-            'not_json' => __(':system contestó algo que no se entiende, por ejemplo una página de mantenimiento. Avísale a quien lo maneja.', $data),
-            'too_large' => __(':system contestó con demasiados datos (más de :kb KB). Pídele a quien lo maneja una respuesta más corta.',
-                $data + ['kb' => (int) round(max(1024, (int) config('igr-ai.actions.max_response_bytes', 256 * 1024)) / 1024)]),
-            default => __(':system no está contestando bien. Avísale a quien lo maneja.', $data),
-        };
+        return app(ActionRunners::class)->for($action)?->check($action) ?? __('Esta acción no está funcionando. Ábrela y pruébala.');
     }
 
     /**
@@ -210,7 +225,7 @@ final class ActionHealth
     }
 
     /** Un aviso al pausarse y uno al volver, a dueños y administradores («Mis avisos» → Conexiones). */
-    private function tell(AgentAction $action, string $change, ?string $excludeUserId = null): void
+    private function tell(AgentAction $action, string $change, ?string $excludeUserId = null, bool $sure = false): void
     {
         $workspace = Workspace::query()->find($action->workspace_id);
         if ($workspace === null) {
@@ -219,7 +234,11 @@ final class ActionHealth
         $back = $change === 'back';
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'agent.action_'.$change, group: 'connections',
-            title: $back ? __('«:name» volvió a funcionar', ['name' => $action->name]) : __('Pausamos «:name»: su sistema está fallando', ['name' => $action->name]),
+            title: match (true) {
+                $back => __('«:name» volvió a funcionar', ['name' => $action->name]),
+                $sure => __('Pausamos «:name»: hay que revisarla', ['name' => $action->name]),
+                default => __('Pausamos «:name»: su sistema está fallando', ['name' => $action->name]),
+            },
             body: $back ? __('Tu agente ya la ofrece otra vez en los chats.') : self::check($action).' '.__('Tu agente dejó de ofrecerla y la vuelve a intentar cada media hora.'),
             path: 'bandeja/agente?seccion=atiende&parte=acciones&accion='.$action->publicId(),
             dedupe: 'agent.action_'.$change.':'.$action->id.':'.now()->format('U.u'),
