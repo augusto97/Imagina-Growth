@@ -44,7 +44,9 @@ it('publica la política de privacidad con la empresa, la ley del país y el uso
 
     expect($html)->toContain('Imagina La Web S.A.S.', 'privacidad@imagina.test', 'Cra 23 #65-10, Manizales', 'Ley 1581',
         'Superintendencia de Industria y Comercio', 'api-services-user-data-policy', 'Uso Limitado', 'Anthropic', '15 de enero de 2027')
-        ->and($html)->toContain('href="https://growth.test/legal/terminos"', 'href="https://growth.test/legal/borrado-de-datos"');
+        ->and($html)->toContain('href="https://growth.test/legal/terminos"', 'href="https://growth.test/legal/borrado-de-datos"')
+        // Cada servicio de Google que se usa, con para qué (0.90.0): Google lo compara con los permisos que pide la app.
+        ->toContain('Google Sheets (las hojas que creas o eliges aquí, y ninguna otra)', 'llenar las hojas de Google que elijas');
 });
 
 it('nombra al proveedor de los servidores de la configuración, dice dónde están y cuándo se actualizó la política', function () {
@@ -57,7 +59,7 @@ it('nombra al proveedor de los servidores de la configuración, dice dónde est�
         'Nuestros servidores y las copias de seguridad están en la Unión Europea (Alemania).',
         'Algunos de nuestros proveedores están en los Estados Unidos',
         'Vigente desde el 15 de enero de 2027.',
-        'Última actualización: 22 de diciembre de 2026.',
+        'Última actualización: 24 de diciembre de 2026.',
     )->and(LegalPages::hosting())->toBe(['provider' => 'netcup', 'country' => 'Alemania', 'where' => 'la Unión Europea (Alemania)']);
     foreach (['/legal/privacidad', '/legal/terminos', '/legal/borrado-de-datos'] as $page) {
         expect($this->get($page)->assertOk()->getContent())->not->toContain('Hetzner');
