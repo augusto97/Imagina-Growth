@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Contacts\Actions;
 
 use App\Domain\Campaigns\Models\CampaignRecipient;
+use App\Domain\Cases\Support\CaseMark;
 use App\Domain\Contacts\Support\ContactTables;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Support\LiveRunHint;
@@ -78,6 +79,9 @@ final class MoveContactData
             $this->ledger->refresh($winnerId);
             $this->ledger->refresh($loserId);
         }
+        if (isset($moved['support_cases'])) {
+            CaseMark::refresh($workspaceId, [$winnerId, $loserId]); // si alguna reclama, la que queda no recibe promociones (0.91.0)
+        }
 
         return ['moved' => $moved, 'dropped' => $dropped, 'friend_of' => $friendOf, 'segments' => $this->segments($workspaceId, $winnerId, $loserId), 'chats' => $chats];
     }
@@ -123,6 +127,9 @@ final class MoveContactData
         if (isset($snapshot['moved']['loyalty_ledger'])) {
             $this->ledger->refresh($winnerId);
             $this->ledger->refresh($loserId);
+        }
+        if (isset($snapshot['moved']['support_cases'])) {
+            CaseMark::refresh($workspaceId, [$winnerId, $loserId]);
         }
     }
 

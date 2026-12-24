@@ -961,6 +961,7 @@
             "noShows_one": "No asistió a {{count}} cita",
             "noShows_other": "No asistió a {{count}} citas",
             "canReceive": "Puede recibir",
+            "promosPaused": "Por ahora sin promociones: tiene un reclamo abierto",
             "actions": "Acciones con {{name}}"
         },
         "appointmentStatus": {
@@ -997,7 +998,8 @@
                 "landing": "Página de captura",
                 "meta_lead_ads": "Formulario de Facebook o Instagram",
                 "google_lead_form": "Formulario de Google Ads",
-                "linkedin_lead_form": "Formulario de LinkedIn"
+                "linkedin_lead_form": "Formulario de LinkedIn",
+                "import": "Traído de otro programa"
             },
             "kpi": {
                 "won": "Valor ganado",

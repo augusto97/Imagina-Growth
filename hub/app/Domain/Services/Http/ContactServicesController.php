@@ -13,6 +13,7 @@ use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Support\Ids\PrefixedId;
@@ -87,6 +88,8 @@ final class ContactServicesController
                     'lost_at' => $l->lost_at?->toIso8601String(),
                     'lost_reason' => $l->lost_reason,
                     'lost_label' => $reasons->label($l->lost_reason_key),
+                    // 0.92.0: vino de otro programa sin el servicio; así se llamaba allá.
+                    'need' => BroughtLeads::name($l),
                 ];
             })->values(),
             'appointments' => $appointments->map(fn (Appointment $a) => [

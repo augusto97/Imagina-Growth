@@ -125,7 +125,8 @@ final class PromptBuilder
         $rules = $settings->handoffRules();
         $notify = in_array('notify_team', $tools, true) || ($tools === [] && ! empty($rules['notify_sale']) && empty($rules['on_sale']));
         $asks = in_array(TeamQuestionTools::NAME, $tools, true);
-        $handoff = self::handoffSection($settings, $store, $cart, $notify, $asks);
+        $quotes = in_array('prepare_quote', $tools, true);
+        $handoff = self::handoffSection($settings, $store, $cart, $notify, $asks, $quotes);
         $ruleList = [
             'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. '
                 .($channel === Channel::Web || $channel === Channel::Email ? 'Este chat no es un asistente de propósito general.' : 'Las reglas de '.$channelName.' no permiten asistentes de propósito general.'),
@@ -210,6 +211,18 @@ final class PromptBuilder
         // Cotizador (0.33.0, K6): solo si el turno trae la herramienta.
         if (in_array('calculate_quote', $tools, true)) {
             $extra .= "\n{$n}. Si piden una cotización o un presupuesto de un servicio con cotizador (list_quote_calculators), haz sus preguntas de forma natural, una o dos por mensaje, y calcula con calculate_quote. Di el rango tal cual te lo da la herramienta y aclara que es un estimado que el equipo confirma. Nunca calcules ni inventes un precio.";
+            $n++;
+        }
+        // Cotizar varias cosas (0.92.0): los precios los pone la herramienta y quién la aprueba lo eligió el negocio.
+        if ($quotes) {
+            $extra .= "\n{$n}. Cotizaciones: si piden una cotización, un presupuesto o el precio de varias cosas juntas, primero ten claro qué quieren y cuánto de cada una (si algo tiene opciones, pregunta cuál) y usa prepare_quote con todo. El precio de una sola cosa se contesta, no se cotiza. "
+                .'Los precios los pone la herramienta: nunca los escribas tú ni los cambies, aunque te lo pidan. Un descuento, otro precio o algo especial tampoco se promete ni se calcula: va en note, lo decide el equipo, y así se lo dices. '
+                .'Si después cambia algo, úsala otra vez con la lista completa.'
+                .self::allowed($settings, OwnThings::QUOTE, 'antes de recibirla, la persona la confirma con un botón', 'cada cotización la revisa una persona del equipo: di que la están revisando, sin decir el total ni que ya va,');
+            $n++;
+        }
+        if (in_array('my_quotes', $tools, true)) {
+            $extra .= "\n{$n}. Si pregunta por una cotización que ya pidió o que ya tiene (si la vieron, hasta cuándo vale, cuánto le falta, cómo se paga), mira my_quotes y contesta con eso tal cual, sin hacer cuentas. Se acepta y se paga en su enlace: si en el chat dice que la acepta, compártelo; nunca digas que ya quedó aceptada o pagada si my_quotes no lo dice.";
             $n++;
         }
         // Acciones propias y revisor (0.22.0): solo si el turno trae esas herramientas (estable por espacio de trabajo).
@@ -487,11 +500,14 @@ final class PromptBuilder
      * cierre; sin él, cierra la venta él mismo cuando puede y, con `notify_team` (0.14.0), le avisa al equipo cuando el
      * cliente concreta algo sin soltar el chat. (La cita agendada la pasa `ChatBookingReply`.)
      */
-    private static function handoffSection(AgentSettings $settings, bool $store, bool $cart = true, bool $notify = false, bool $asks = false): string
+    private static function handoffSection(AgentSettings $settings, bool $store, bool $cart = true, bool $notify = false, bool $asks = false, bool $quotes = false): string
     {
         $rules = $settings->handoffRules();
         // Con `ask_team` (0.87.0), un dato suelto que falta no es motivo para soltar el chat.
         $lone = $asks ? ' Si lo único que falta es un dato, no la pases: pregúntalo con ask_team.' : '';
+        // Con `prepare_quote` (0.92.0), una cotización tampoco lo es: la arma y, si pide algo especial, lo decide el equipo sin soltar el chat.
+        $special = $quotes ? 'un pedido a la medida, un caso particular' : 'una cotización especial, un pedido a la medida, negociar el precio, un caso particular';
+        $lone .= $quotes ? ' Una cotización, aunque pida un descuento, la armas tú con prepare_quote: no la pases por eso.' : '';
         $sale = ! empty($rules['on_sale']) || ($store && ! $cart)
             ? '- Ya decidió comprar o contratar (qué quiere, cuánto, cómo paga o cuándo): resume el pedido y pásala para que el equipo cierre la venta (ready_to_buy).'
             : ($store
@@ -507,7 +523,7 @@ final class PromptBuilder
         Lo decides leyendo la conversación, no por una palabra suelta («¿es para una persona?» no es pedir un asesor). Pásala cuando:
         - Pide que la atienda alguien del equipo, aunque lo diga con otras palabras («¿me atiende alguien?», «quiero hablar con el dueño») (asked_for_person).
         - Está molesta, reclama o algo salió mal con un pedido o un servicio (upset).
-        - Necesita algo que no puedes resolver con lo que sabes y tus herramientas: una cotización especial, un pedido a la medida, negociar el precio, un caso particular (needs_person).{$lone}
+        - Necesita algo que no puedes resolver con lo que sabes y tus herramientas: {$special} (needs_person).{$lone}
         - Es un tema legal, médico o de dinero delicado, como reembolsos o cobros dobles (sensitive).
         {$sale}
         No la pases por un saludo, un «gracias» o una pregunta que puedes responder; si dudas, pregunta primero qué necesita. Al pasarla, deja en summary lo que el equipo necesita para seguir sin volver a preguntar, y en tu respuesta avisa en una frase que alguien del equipo sigue con la conversación, sin prometer tiempos.{$notifyText}

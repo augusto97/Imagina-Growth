@@ -8,6 +8,7 @@ use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Cache\RequestMemo;
 use App\Support\Ids\PrefixedId;
@@ -616,8 +617,8 @@ final class MoneyGenerated
      */
     public static function wonLeads(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to): Builder
     {
-        return DB::table('leads')->where('workspace_id', $workspaceId)->whereNull('won_order_id')->where('won_by_payment', false)
-            ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc());
+        return BroughtLeads::wonHere(DB::table('leads')->where('workspace_id', $workspaceId)->whereNull('won_order_id')->where('won_by_payment', false)
+            ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc()));
     }
 
     /**
@@ -631,7 +632,8 @@ final class MoneyGenerated
         return DB::table('payment_links as '.$alias)->where($alias.'.workspace_id', $workspaceId)->where($alias.'.status', 'paid')
             ->whereNotNull($alias.'.counts_in')
             ->where(fn (Builder $q) => $q->where($alias.'.counts_in', 'charge')->orWhereNotExists(fn (Builder $won) => $won->from('leads as cl')->whereColumn('cl.id', $alias.'.lead_id')
-                ->whereColumn('cl.workspace_id', $alias.'.workspace_id')->whereNotNull('cl.won_at')->whereNull('cl.won_order_id')->where('cl.won_by_payment', false)))
+                ->whereColumn('cl.workspace_id', $alias.'.workspace_id')->whereNotNull('cl.won_at')->whereNull('cl.won_order_id')->where('cl.won_by_payment', false)
+                ->tap(fn (Builder $here) => BroughtLeads::wonHere($here, 'cl'))))
             ->where($alias.'.paid_at', '>=', $from->utc())->where($alias.'.paid_at', '<', $to->utc());
     }
 

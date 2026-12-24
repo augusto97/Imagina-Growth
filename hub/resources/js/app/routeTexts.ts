@@ -41,7 +41,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     integrations: ['assistants', 'contacts', 'guides', 'imagina-base', 'integrations'],
     intelligence: ['agent', 'analytics', 'insights', 'intelligence'],
     kits: ['agent', 'business', 'kits', 'onboarding'],
-    leads: ['agenda', 'agenda-payment', 'analytics', 'business', 'contacts', 'leads', 'leads-close', 'notices', 'packages', 'payments', 'qualification', 'segments', 'sheets', 'strategy-steps', 'today'],
+    leads: ['agenda', 'agenda-payment', 'analytics', 'business', 'contacts', 'leads', 'leads-close', 'leads-import', 'notices', 'packages', 'payments', 'qualification', 'segments', 'sheets', 'strategy-steps', 'today'],
     'lostSales': ['contacts', 'lost-sales', 'qualification', 'segments', 'today'],
     loyalty: ['analytics', 'campaigns', 'contacts', 'loyalty', 'onsite-commerce', 'strategy-steps'],
     measurement: ['analytics', 'audiences', 'connections', 'guides', 'measurement', 'strategy-steps'],

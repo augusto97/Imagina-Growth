@@ -1,14 +1,17 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import type { ActionMode, AgentAction } from '../actions';
 import { type PermissionAbout, PermissionSelect } from './PermissionSelect';
 import { modesFor } from './permissions';
 import { useSetPermission } from './permissionsApi';
+import { type LimitedMode, type QuoteLimit, QuoteLimitDialog } from './QuoteLimit';
 
 /**
  * El selector del permiso, puesto a trabajar: guarda al elegir, explica «La usa sola» la primera vez (lo dice el hub, que sabe quién ya
@@ -21,6 +24,7 @@ export function PermissionControl({
     about,
     mode,
     note,
+    limit,
     disabled,
     onNeedsTest,
     onChanged,
@@ -31,6 +35,8 @@ export function PermissionControl({
     about: PermissionAbout;
     mode: ActionMode;
     note?: string;
+    /** Hasta cuánto puede hacerla sin que el equipo la vea: solo cotizar (0.92.0). */
+    limit?: QuoteLimit;
     disabled?: boolean;
     /** Se eligió usarla y no hay una prueba correcta de como está ahora. */
     onNeedsTest?: () => void;
@@ -41,13 +47,15 @@ export function PermissionControl({
     const id = useId();
     const set = useSetPermission(workspace.id);
     const [asking, setAsking] = useState(false);
+    const [limiting, setLimiting] = useState<LimitedMode | null>(null);
 
-    const apply = (to: ActionMode, understood = false) =>
+    const apply = (to: ActionMode, understood = false, upTo?: string) =>
         set.mutate(
-            { what, mode: to, understood },
+            { what, mode: to, understood, limit: upTo },
             {
                 onSuccess: ({ action }) => {
                     setAsking(false);
+                    setLimiting(null);
                     toast.success(t('actionPermission.saved', { name, mode: t(`actionPermission.modes.${to}.name`) }));
                     if (action) onChanged?.(action);
                 },
@@ -65,6 +73,12 @@ export function PermissionControl({
             },
         );
 
+    const pick = (to: ActionMode) => {
+        const missing = limit !== undefined && (to === 'customer' || to === 'alone') && (limit.value === null || (to === 'alone' && !limit.understood));
+        if (missing) setLimiting(to);
+        else apply(to);
+    };
+
     return (
         <>
             <PermissionSelect
@@ -77,8 +91,19 @@ export function PermissionControl({
                 note={note}
                 disabled={disabled}
                 loading={set.isPending}
-                onPick={(to) => apply(to)}
+                onPick={pick}
             />
+            {limit !== undefined && (mode === 'customer' || mode === 'alone') ? (
+                <p className="igr:mt-1 igr:text-caption">
+                    {limit.value !== null ? `${t('actionPermission.own.quote.upTo', { amount: formatMoney(limit.value, limit.currency, workspace.locale) })} ` : null}
+                    {disabled ? null : (
+                        <Button variant="link" className="igr:h-auto igr:p-0 igr:text-caption" onClick={() => setLimiting(mode)}>
+                            {t(limit.value !== null ? 'actionPermission.own.quote.change' : 'actionPermission.own.quote.set')}
+                        </Button>
+                    )}
+                </p>
+            ) : null}
+            {limit !== undefined ? <QuoteLimitDialog mode={limiting} limit={limit} loading={set.isPending} onClose={() => setLimiting(null)} onSave={(to, upTo) => apply(to, to === 'alone', upTo)} /> : null}
             <AloneDialog open={asking} name={name} loading={set.isPending} onClose={() => setAsking(false)} onConfirm={() => apply('alone', true)} />
         </>
     );

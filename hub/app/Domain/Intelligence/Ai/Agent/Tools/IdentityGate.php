@@ -21,6 +21,7 @@ use App\Domain\Messaging\WebChat\Verify\ChatPass;
 use App\Domain\Messaging\WebChat\Verify\CheckAddress;
 use App\Domain\Messaging\WebChat\Verify\CheckChannels;
 use App\Domain\Messaging\WebChat\Verify\CheckRules;
+use App\Domain\SalesQuotes\Chat\SalesQuoteTools;
 use Closure;
 
 /**
@@ -33,7 +34,7 @@ use Closure;
  *   está registrada. Una herramienta que no está en ninguna de las dos listas se trata como de alguien (y lo avisa una prueba).
  * - **Lo comprobó** (`proven`): trabajan con el contacto del chat, que ya es ella.
  *
- * Lo que nació en ese mismo chat (la cita que agendó ahí, el paquete que compró ahí) sigue abierto sin pedir nada: ese navegador ya
+ * Lo que nació en ese mismo chat (la cita que agendó ahí, el paquete que compró ahí, la cotización que le mandaron ahí) sigue abierto sin pedir nada: ese navegador ya
  * tiene el enlace para verlo y cambiarlo.
  */
 final class IdentityGate
@@ -43,11 +44,11 @@ final class IdentityGate
 
     /** Dicen o cambian algo de una persona. */
     public const PERSONAL = ['get_order_status', 'request_order_change', 'get_loyalty_balance', 'my_appointments', 'reschedule_appointment', 'cancel_appointment',
-        BalanceAgentTool::NAME, PackageAgentTools::MINE];
+        BalanceAgentTool::NAME, PackageAgentTools::MINE, SalesQuoteTools::MINE];
 
     /** Lo de todos (catálogo, horarios, precios), lo que guarda lo que ella escribe y lo que pasa por dentro. */
     public const OPEN = ['search_products', 'get_product', 'read_reviews', 'send_product_photos', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'book_appointment',
-        'list_packages', 'send_package_link', 'get_qualification', 'save_qualification_answer', 'list_quote_calculators', 'calculate_quote', 'send_charge', 'search_knowledge', 'send_file',
+        'list_packages', 'send_package_link', 'get_qualification', 'save_qualification_answer', 'list_quote_calculators', 'calculate_quote', SalesQuoteTools::PREPARE, 'send_charge', 'search_knowledge', 'send_file',
         'notify_team', 'request_review', 'transfer_to_agent', 'add_label', 'save_contact_field', 'add_note', 'close_conversation', 'move_lead_stage', 'ask_team', 'check_later',
         'handoff_to_human', 'open_procedure', TeamApproval::WITHDRAW, self::TOOL];
 
@@ -129,6 +130,11 @@ final class IdentityGate
             $out = ($tool->handler)($in);
 
             return ($out['packages'] ?? []) === [] ? null : $out + $only;
+        }
+        if ($tool->name === SalesQuoteTools::MINE) {
+            $out = ($tool->handler)($in);
+
+            return ($out['quotes'] ?? []) === [] && ! isset($out['being_reviewed']) ? null : $out + $only;
         }
         if ($tool->name === 'my_appointments') {
             $out = ($tool->handler)($in);

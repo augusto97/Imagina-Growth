@@ -35,6 +35,8 @@ final class ContactTables
         'support_cases',
         // Los archivos que se guardaron en sus leads (0.92.0).
         'lead_files',
+        // Qué fila de un embudo traído de otro programa era suya (0.92.0): sigue sirviendo para deshacerlo y para no contarla como persona nueva.
+        'lead_import_rows',
         // La agenda con reglas y pago (0.79.0): las horas apartadas y los enlaces personales.
         'booking_holds', 'booking_access_links', 'package_purchases',
         // Los correos que mandó (0.96.0): los de sus chats van con ellos y los que quedaron en «Otros correos», también.

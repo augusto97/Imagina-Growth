@@ -35,7 +35,8 @@
             "landing": "Página de captura",
             "meta_lead_ads": "Formulario de Facebook o Instagram",
             "google_lead_form": "Formulario de Google Ads",
-            "linkedin_lead_form": "Formulario de LinkedIn"
+            "linkedin_lead_form": "Formulario de LinkedIn",
+            "import": "Otro programa"
         },
         "stages": {
             "new": "Nuevo",
@@ -65,6 +66,7 @@
             "referral": "Otros sitios",
             "direct": "Directo",
             "manual": "Manual",
+            "import": "Otro programa",
             "affiliates": "Afiliados",
             "ai_assistants": "Asistentes de IA",
             "unknown": "Sin fuente",
@@ -623,7 +625,8 @@
             "api": "Integración",
             "meta_lead_ads": "Facebook o Instagram",
             "google_lead_form": "Google Ads",
-            "linkedin_lead_form": "LinkedIn"
+            "linkedin_lead_form": "LinkedIn",
+            "import": "Otro programa"
         },
         "card": {
             "score": "Puntaje {{score}} de 100",

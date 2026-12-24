@@ -43,6 +43,7 @@ const CHARGE: OwnThing = {
 };
 const CANCEL: OwnThing = { key: 'cancel_appointment', name: 'Cancelar una cita', permission: 'customer', mode: 'customer', next: null, needs: null, given_by: [], detail: {} };
 const MOVE: OwnThing = { ...CANCEL, key: 'reschedule_appointment', name: 'Mover una cita' };
+const QUOTE: OwnThing = { key: 'quote', name: 'Cotizar', permission: 'team', mode: 'off', next: null, needs: null, given_by: [], detail: { limit: null, currency: 'COP' } };
 
 const list = (items: OwnThing[], extra: Partial<PermissionsResponse> = {}): PermissionsResponse => ({ items, alone_understood: false, can_manage: true, ...extra });
 
@@ -219,7 +220,83 @@ describe('«Lo que ya sabe hacer»', () => {
     });
 });
 
+describe('cotizar (0.92.0): para que salga sin que el equipo la vea hay que decir hasta cuánto', () => {
+    const PUT = '/api/w/ws_1/agent/permissions/quote';
+    const pick = async (user: ReturnType<typeof userEvent.setup>, n: number) => {
+        await user.click(within(await rowOf('Cotizar')).getByRole('button', { name: /^Cotizar/ }));
+        await user.click((await screen.findAllByRole('menuitemradio'))[n] as HTMLElement);
+    };
+
+    it('con el equipo no pregunta nada; sola pide el valor y explica lo que significa en la misma ventana', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(list([QUOTE]));
+        const put = vi
+            .spyOn(api, 'put')
+            .mockResolvedValueOnce(list([{ ...QUOTE, permission: 'team', mode: 'team' }]))
+            .mockResolvedValueOnce(list([{ ...QUOTE, permission: 'alone', mode: 'alone', detail: { limit: '500000.00', currency: 'COP' } }], { alone_understood: true }));
+        const user = userEvent.setup();
+        render(wrap(<OwnThings />));
+        expect(within(await rowOf('Cotizar')).getByText(/arma la cotización con los precios de tu catálogo y de tu agenda/)).toBeTruthy();
+        await pick(user, 2);
+        await waitFor(() => expect(put).toHaveBeenCalledWith(PUT, { mode: 'team' }));
+        await pick(user, 0);
+        const dialog = await screen.findByRole('dialog', { name: '¿Hasta cuánto puede cotizar tu agente?' });
+        expect(within(dialog).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+            'Nadie la revisa antes: ni tu equipo ni el cliente.',
+            'Los precios son los de tu catálogo y tu agenda. No da descuentos.',
+            'Queda en el historial y puedes cambiarlo cuando quieras.',
+        ]);
+        await user.click(within(dialog).getByRole('button', { name: 'Sí, que la mande sola' }));
+        expect(within(dialog).getByText('Escribe un valor mayor que cero.')).toBeTruthy();
+        expect(put).toHaveBeenCalledTimes(1);
+        await user.type(within(dialog).getByRole('textbox', { name: 'Hasta' }), '500.000{Enter}');
+        await waitFor(() => expect(put).toHaveBeenLastCalledWith(PUT, { mode: 'alone', understood: true, limit: '500000' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        const row = await rowOf('Cotizar');
+        expect(row.textContent.replace(/\s/g, ' ')).toContain('Hasta $500.000. Cambiar el valor');
+    });
+
+    it('con un valor ya puesto cambia sin preguntar, y el valor se cambia ahí mismo', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(list([{ ...QUOTE, permission: 'alone', mode: 'alone', detail: { limit: '500000.00', currency: 'COP' } }], { alone_understood: true }));
+        const put = vi.spyOn(api, 'put').mockResolvedValue(list([{ ...QUOTE, permission: 'customer', mode: 'customer', detail: { limit: '500000.00', currency: 'COP' } }], { alone_understood: true }));
+        const user = userEvent.setup();
+        render(wrap(<OwnThings />));
+        await pick(user, 1);
+        await waitFor(() => expect(put).toHaveBeenCalledWith(PUT, { mode: 'customer' }));
+        await user.click(await within(await rowOf('Cotizar')).findByRole('button', { name: 'Cambiar el valor' }));
+        const dialog = await screen.findByRole('dialog', { name: '¿Hasta cuánto puede cotizar tu agente?' });
+        expect(within(dialog).queryByRole('list')).toBeNull();
+        const field = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Hasta' });
+        await user.clear(field);
+        await user.type(field, '800000');
+        await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+        await waitFor(() => expect(put).toHaveBeenLastCalledWith(PUT, { mode: 'customer', limit: '800000' }));
+    });
+
+    it('si el valor ya no sirve o el agente no cotiza, lo dice', async () => {
+        const get = vi.spyOn(api, 'get').mockResolvedValue(list([{ ...QUOTE, permission: 'alone', mode: 'alone', needs: 'limit' }]));
+        const view = render(wrap(<OwnThings />));
+        const row = await rowOf('Cotizar');
+        expect(within(row).getByText('Falta decir hasta cuánto. Mientras tanto, todas las revisa tu equipo.')).toBeTruthy();
+        expect(within(row).getByRole('button', { name: 'Decir hasta cuánto' })).toBeTruthy();
+        view.unmount();
+        get.mockResolvedValue(list([{ ...QUOTE, needs: 'skill' }]));
+        render(wrap(<OwnThings />));
+        expect(within(await rowOf('Cotizar')).getByText('Tu agente no cotiza.')).toBeTruthy();
+        expect(within(await rowOf('Cotizar')).getByRole('link', { name: 'Ir a Habilidades' })).toBeTruthy();
+    });
+});
+
 describe('en Cobros y en Habilidades', () => {
+    it('en Habilidades dice si cotiza o si está apagado', async () => {
+        const get = vi.spyOn(api, 'get').mockResolvedValue(list([QUOTE]));
+        const view = render(wrap(<OwnPermissionLine what="quote" />));
+        expect((await screen.findByRole('link', { name: 'Prenderlo en Acciones' })).closest('p')?.textContent).toBe('Mandar cotizaciones por el chat está apagado. Prenderlo en Acciones');
+        view.unmount();
+        get.mockResolvedValue(list([{ ...QUOTE, permission: 'team', mode: 'team' }]));
+        render(wrap(<OwnPermissionLine what="quote" />));
+        expect((await screen.findByRole('link', { name: 'Cambiar en Acciones' })).closest('p')?.textContent).toBe('Cuando le piden una cotización: Le pregunta a tu equipo. Cambiar en Acciones');
+    });
+
     it('dice si antes le pregunta a alguien y dónde se cambia', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(list([{ ...CHARGE, permission: 'team', mode: 'off', needs: null }]));
         render(wrap(<OwnPermissionLine what="charge" />));

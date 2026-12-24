@@ -19,6 +19,7 @@ use App\Domain\Services\Leads\Close\StageFill;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\LeadTeam;
 use App\Domain\Services\Leads\Support\LeadViewer;
@@ -250,7 +251,8 @@ final class LeadController
 
     /**
      * Los ganados y perdidos de un periodo; los abiertos siguen saliendo todos. Los días son los de los indicadores (0.92.0: hoy y los que faltan
-     * para completar, desde la medianoche del negocio), así abrir un motivo del informe muestra los mismos leads que se contaron.
+     * para completar, desde la medianoche del negocio), así abrir un motivo del informe muestra los mismos leads que se contaron. Los que se
+     * cerraron en otro programa antes de llegar no son de este periodo: se ven con «todos» y el tablero dice cuántos quedaron por fuera.
      *
      * @param  Builder<Lead>  $query
      * @return Builder<Lead>
@@ -262,7 +264,8 @@ final class LeadController
         }
         $since = CarbonImmutable::now((string) (app(CurrentWorkspace::class)->get()->timezone ?? 'America/Bogota'))->addDay()->startOfDay()->subDays((int) $period)->utc();
 
-        return $query->where(fn (Builder $q) => $q->where(fn (Builder $o) => $o->whereNull('won_at')->whereNull('lost_at'))->orWhere('won_at', '>=', $since)->orWhere('lost_at', '>=', $since));
+        return $query->where(fn (Builder $q) => $q->where(fn (Builder $o) => $o->whereNull('won_at')->whereNull('lost_at'))
+            ->orWhere(fn (Builder $w) => BroughtLeads::wonHere($w->where('won_at', '>=', $since)))->orWhere(fn (Builder $l) => BroughtLeads::lostHere($l->where('lost_at', '>=', $since))));
     }
 
     /**

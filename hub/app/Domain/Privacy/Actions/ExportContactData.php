@@ -266,7 +266,7 @@ final class ExportContactData
     private static function leads(Workspace $workspace, array $ids): array
     {
         $leads = DB::table('leads')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
-            ->get(['id', 'stage', 'service', 'value_ws', 'origin', 'source', 'score', 'temperature', 'brief', 'qualification', 'created_at', 'first_response_at', 'won_at', 'lost_at', 'lost_reason', 'lost_reason_key', 'status_line', 'proposals']);
+            ->get(['id', 'stage', 'service', 'value_ws', 'origin', 'source', 'score', 'temperature', 'brief', 'qualification', 'created_at', 'first_response_at', 'won_at', 'lost_at', 'lost_reason', 'lost_reason_key', 'status_line', 'proposals', 'imported_at']);
         $reasons = LostReasons::for($workspace->id);
         // Los archivos que se guardaron en cada venta (0.92.0): qué hay y desde cuándo. El archivo se pide al negocio, como los del chat.
         $files = LeadFile::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')->get()->groupBy('lead_id');
@@ -279,12 +279,14 @@ final class ExportContactData
             return [
                 'stage' => $l->stage, 'service' => $l->service, 'value' => $l->value_ws, 'origin' => $l->origin,
                 'source' => array_intersect_key($source, array_flip(['channel', 'utm_source', 'utm_medium', 'utm_campaign', 'page', 'form_name', 'referrer_host'])),
+                // Si vino en un archivo de otro programa (0.92.0): de cuál y cuándo llegó.
+                'brought' => $l->imported_at === null ? null : ['from' => $source['from'] ?? null, 'at' => $l->imported_at],
                 'score' => (int) $l->score, 'temperature' => $l->temperature,
                 // La ficha que se llenó con lo que la persona escribió en el chat (solo los valores).
                 'brief' => self::brief($l->brief),
                 // Sus respuestas a las preguntas de calificación del chat (pregunta → respuesta).
                 'qualification' => self::qualification($l->qualification),
-                'created_at' => $l->created_at, 'first_response_at' => $l->first_response_at, 'won_at' => $l->won_at, 'lost_at' => $l->lost_at, 'lost_reason' => $reasons->text($l->lost_reason_key, $l->lost_reason),
+                'created_at' => $l->created_at, 'first_response_at' => $l->imported_at === null ? $l->first_response_at : null, 'won_at' => $l->won_at, 'lost_at' => $l->lost_at, 'lost_reason' => $reasons->text($l->lost_reason_key, $l->lost_reason),
                 // Lo que la IA leyó de lo que escribió: en qué quedó y lo que propuso, con su frase (0.92.0).
                 'read_from_chat' => LeadProposals::export(self::decrypted($l->status_line), self::decrypted($l->proposals), $reasons),
                 'files' => ($files->get($l->id) ?? collect())->map(fn (LeadFile $f) => ['name' => $f->name, 'mime' => $f->mime, 'size' => $f->size, 'saved_at' => $f->created_at?->toIso8601String()])->values()->all(),

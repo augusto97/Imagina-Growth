@@ -36,7 +36,8 @@ use stdClass;
  * 2. `first_contact`: lead caliente (por puntaje o por lo que dijo en el chat) sin contactar.
  * 3. `task`: tarea o llamada de hoy o vencida (la crea una persona o el flujo).
  * 4. `next_step`: el próximo paso del lead tenía fecha de hoy o antes.
- * 5. `stale`: lleva X días quieto en su etapa (Ajustes de leads, 7 por defecto).
+ * 5. `stale`: lleva X días quieto en su etapa (Ajustes de leads, 7 por defecto). Uno que vino en un archivo de otro programa
+ *    (0.92.0), desde que alguien lo atiende aquí: si no, a la semana de traer el embudo salían todos a la vez.
  *
  * En cada tipo, lo más viejo primero, menos los de `NEWEST` (0.84.0): un caliente que acaba de llegar y un lead que se quietó hace
  * poco son los que más vale la pena escribir, y quedaban detrás de los de hace meses.
@@ -172,7 +173,8 @@ final class TodayList
             ->selectRaw("CASE WHEN w.since IS NOT NULL THEN 'reply'
                 WHEN l.first_response_at IS NULL AND (l.temperature = 'hot' OR l.brief_temperature = 'hot') THEN 'first_contact'
                 WHEN l.next_step_at <= ? THEN 'next_step'
-                WHEN {$quiet} <= ? AND (l.last_activity_at IS NULL OR l.last_activity_at <= ?) THEN 'stale' END AS kind", [$endOfDay, $staleBefore, $staleBefore])
+                WHEN {$quiet} <= ? AND (l.last_activity_at IS NULL OR l.last_activity_at <= ?)
+                    AND (l.imported_at IS NULL OR l.last_activity_at >= l.imported_at OR l.stage_changed_at > l.imported_at) THEN 'stale' END AS kind", [$endOfDay, $staleBefore, $staleBefore])
             ->selectRaw("w.since, UNIX_TIMESTAMP(l.created_at) AS created, UNIX_TIMESTAMP(l.next_step_at) AS due, UNIX_TIMESTAMP({$quiet}) AS quiet_since");
         $situations = DB::query()->fromSub($open, 'o')->whereNotNull('o.kind')
             ->select('o.id', 'o.kind')

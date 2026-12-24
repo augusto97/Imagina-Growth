@@ -13,6 +13,7 @@ use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Email\Mailbox\ForgetMail;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Messaging\WebChat\Verify\CheckRecords;
+use App\Domain\Services\Leads\Import\ImportPrivacy;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -57,6 +58,7 @@ use Throwable;
  * | `inbox_transfers` (qué chats se pasaron de una persona a otra desde «Ahora», 0.88.0; se deshacen en los primeros minutos y la historia de cada chat queda) | 30 |
  * | `inbox_bulk_sends` (las respuestas rápidas enviadas a varios chats, 0.88.0: qué pasó con cada uno; los mensajes quedan en su chat) | 30 |
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
+ * | el embudo de otro programa (`lead_imports`, 0.92.0): los archivos, lo que se leyó y lo que se guardó para deshacerlo; las cuentas y qué ventas ya se trajeron quedan | 7 (`LeadImport::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
  * | `agency_alerts` (lo que se le cayó a los clientes de una agencia, 0.87.0), desde que terminó | 90 (`AgencyAlerts::KEEP_DAYS`) |
@@ -169,6 +171,8 @@ final class RetentionPurgeCommand extends Command
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
             // La página de ayuda (0.91.0): la lista mira dos meses y el orden de las respuestas, tres.
             'help_feedback' => $this->purge(DB::table('help_feedback')->where('day', '<', $now->copy()->subDays($days('help_feedback', 180))->toDateString())),
+            // «Traer mi embudo» (0.92.0): ya no se puede deshacer, así que sobra todo lo que decía de las personas.
+            'lead_imports' => rescue(fn (): int => ImportPrivacy::expire((bool) $this->option('dry-run'))),
             // Los correos que no fueron un chat (0.96.0), con el correo entero.
             'inbound_emails' => rescue(fn (): int => ForgetMail::expired($now->toImmutable(), ArchiveOldMessages::retentionDays(), (bool) $this->option('dry-run'))),
             // Casos (0.91.0): la fila se queda, o su número se podría repetir.

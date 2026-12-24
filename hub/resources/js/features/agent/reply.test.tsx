@@ -170,7 +170,7 @@ describe('la lógica', () => {
 
     it('cada tipo que manda el hub tiene su frase, en singular y en plural', () => {
         const kinds = ['follow_up', 'source', 'not_found', 'search', 'product', 'photos', 'order', 'order_change', 'cart', 'points', 'system', 'own', 'team_decision', 'services', 'slots', 'appointments', 'appointment_cancelled', 'balance',
-            'packages', 'packages_for_sale', 'package_link', 'quote', 'charge', 'qualification', 'reviews', 'file', 'asked_team', 'team_answer', 'later', 'identity', 'procedure', 'team', 'forms', 'catalog_order', 'media', 'ad'];
+            'packages', 'packages_for_sale', 'package_link', 'quote', 'sales_quote', 'sales_quotes', 'charge', 'qualification', 'reviews', 'file', 'asked_team', 'team_answer', 'later', 'identity', 'procedure', 'team', 'forms', 'catalog_order', 'media', 'ad'];
         for (const kind of kinds) {
             for (const state of [undefined, 'ok', 'failed', 'missing', 'confirm', 'team'] as const) {
                 for (const count of [undefined, 0, 1, 2]) {

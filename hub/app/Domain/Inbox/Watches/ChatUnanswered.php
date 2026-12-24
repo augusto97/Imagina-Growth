@@ -7,7 +7,6 @@ namespace App\Domain\Inbox\Watches;
 use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Support\WaitingChats;
-use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
@@ -139,11 +138,5 @@ final class ChatUnanswered implements WatchedMoment
     public function words(string $time): string
     {
         return __('nadie de tu equipo conteste un chat en :time', ['time' => $time]);
-    }
-
-    /** @return list<string> los canales que tienen chats */
-    private static function channels(): array
-    {
-        return array_values(array_map(fn (Channel $c): string => $c->value, array_filter(Channel::cases(), fn (Channel $c): bool => $c->isConversational())));
     }
 }

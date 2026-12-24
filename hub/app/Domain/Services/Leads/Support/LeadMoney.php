@@ -44,7 +44,8 @@ final class LeadMoney
     {
         [$since, $until] = [$from->toImmutable()->utc(), $to->toImmutable()->utc()];
         $only ??= fn (Builder $q): Builder => $q;
-        $team = DB::table('leads')->where('leads.workspace_id', $workspaceId)->where('leads.won_by_payment', false)
+        // Lo que ganó en otro programa antes de llegar aquí no es una venta de aquí (0.92.0, `BroughtLeads`).
+        $team = BroughtLeads::wonHere(DB::table('leads')->where('leads.workspace_id', $workspaceId)->where('leads.won_by_payment', false))
             ->where('leads.won_at', '>=', $since)->where('leads.won_at', '<', $until)
             ->tap(fn (Builder $q) => $only($q))
             ->selectRaw('leads.id AS lead_id, leads.won_at AS at, COALESCE(leads.value_ws, 0) AS amount');

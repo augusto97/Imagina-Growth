@@ -64,6 +64,18 @@ tiempo y días que tardan. En el celular, tarjetas. Quién ve qué es igual que 
 Quien tiene abierta una queja, un reclamo, una devolución o una garantía **no recibe campañas ni automatizaciones de venta** hasta que se resuelva; los avisos de su pedido y de su cita siguen. Viene prendido y se apaga en los ajustes. La revisión de
 una campaña dice cuántas personas quedan por fuera por esto.
 
+**Cómo quedó.** La regla vive en un solo lugar, `SendPolicy` (paso 4c, motivo `open_case`: «Tiene un reclamo abierto: no recibe promociones hasta que se resuelva»), y por eso vale igual para una campaña, una automatización, «Escribirles uno a uno», los avisos del navegador
+de promoción, una llamada para vender y el seguimiento de venta del agente. El motivo se lee en la revisión y en el informe de la campaña, en el mensaje, en el chat, en las reseñas y en la ficha de la persona, junto a los canales por los que se le puede escribir.
+
+- **Se niega, no se aplaza.** Una promoción que esperara a que se resuelva el caso saldría semanas después, fuera de contexto. Lo que ya estaba en la fila por el horario o por el cupo se mira otra vez justo antes de salir: si el caso sigue abierto, se cierra con ese motivo y
+  devuelve el cupo; si ya se resolvió, sale normal. Una automatización que ya estaba esperando no manda ese mensaje, sigue su recorrido y el siguiente se decide solo.
+- **Sigue saliendo:** lo de su pedido y su cita, la novedad del caso, lo que se le contesta en el chat y el recordatorio de un cobro, que no es una promoción. También la automatización que empieza porque **se abrió o cambió un caso**: le habla de ese caso, y con la regla nunca
+  saldría. La que empieza porque se resolvió uno (pedir una reseña, por ejemplo) sí espera si todavía reclama por otro.
+- **Una reseña no se pide mientras reclama**, tampoco si el negocio la marcó como un aviso del pedido. El cupón de cumpleaños es una promoción: no sale.
+- **No cuesta una consulta por persona.** La ficha lleva anotado si tiene un caso abierto (`contacts.case_open`: 0 no, 1 una solicitud o una sugerencia, 2 un reclamo). Solo lo escribe `CaseMark`, contando otra vez sus casos en una sola sentencia cuando uno se abre, cambia de
+  estado o de tipo o pasa a otra persona, al unir o separar fichas y al borrar sus datos; cada noche `igr:cases:marks` corrige lo que haya quedado mal. Una campaña de 50.000 personas no pregunta por los casos, y un negocio sin casos no gasta nada.
+- **Una automatización que no le escribió a quien reclama no está fallando:** su salud no lo cuenta (`FlowDelivery`).
+
 ### 2.7 Como quedó hecho en el panel (0.91.0)
 
 **Dónde está**
@@ -105,7 +117,16 @@ una campaña dice cuántas personas quedan por fuera por esto.
 - El registro en hoja lleva todos los que entraron en el periodo, también los anulados, y ningún texto se lee como fórmula. Bajar cualquiera de los dos queda en el registro de actividad.
 - El teléfono y el correo salen completos solo para quien puede exportar contactos, igual que en el resto de la app.
 
+### 2.8 En «Para hoy» (0.91.0)
+
+- **Un solo punto por los casos** (`Cases\Brief\CaseBriefSource`), entre lo que hace perder un cliente: después de los pagos por revisar y antes de una automatización detenida. «3 casos se vencieron sin resolver», con la fecha del más viejo. Si además hay de hoy, lo dice ahí mismo
+  («Hoy se vencen 2 más»); si no hay ninguno vencido, el punto es el de hoy («2 casos se vencen hoy»).
+- **La cifra es la de la lista que abre** (`casos?estado=late` o `soon`), con los que ve cada quien. Si es uno solo, lo abre de una vez.
+- No se puede quitar de la lista: se va al responder o al dar más tiempo. Sale también en el resumen de la mañana, con las reglas de siempre (una vez, y otra si empeora o si pasa una semana). Los avisos de cada caso a quien lo tiene (`docs/avisos.md`) no cambian.
+
 ## 3. El agente y los casos
+
+**Se publica en la 0.92.0** (así la 0.91.0, que ya sirve completa sin esto, no lo espera).
 
 - **«Abrir casos» es una habilidad más**, apagada al actualizar. Al prenderla se escribe cuándo («Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado, un servicio mal hecho») y a quién le llega.
 - **Primero intenta ayudar.** Si toca abrirlo, pregunta lo que falte (qué pasó, qué pedido, una foto), dice el resumen y pide un sí. **Nunca dice que lo abrió si no quedó abierto**, y no promete reembolsos, cambios ni compensaciones: dice que el equipo lo revisa y para cuándo.
