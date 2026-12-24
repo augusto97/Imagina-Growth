@@ -6,6 +6,7 @@ namespace App\Domain\Platform\Http;
 
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -71,7 +72,7 @@ final class PlatformWaRatesController
     public function seed(): JsonResponse
     {
         $rows = WaRateCard::seed();
-        $this->audit->handle('platform.wa_rates_seeded', null, ['rows' => $rows, 'effective_from' => WaRateCard::EFFECTIVE_FROM]);
+        $this->audit->handle('platform.wa_rates_seeded', null, ['rows' => $rows, 'effective_from' => WaRateCard::bundledFrom()]);
 
         return response()->json($this->payload());
     }
@@ -82,27 +83,26 @@ final class PlatformWaRatesController
         return array_keys(WaRateCard::current());
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * `effective_from` y `rates`: lo que rige hoy. `upcoming`: las tablas ya cargadas que empiezan después (Meta publica
+     * las del trimestre siguiente semanas antes), para que nadie las pise guardando las de hoy con esa fecha.
+     *
+     * @return array<string, mixed>
+     */
     private function payload(): array
     {
-        $latest = WaRateCard::latestEffectiveFrom();
-        $rates = [];
-        foreach (self::markets() as $market) {
-            foreach (self::CATEGORIES as $category) {
-                $rate = DB::table('wa_rates')->where('country', $market)->where('category', $category)->orderByDesc('effective_from')->value('rate_usd');
-                $rates[$market][$category] = $rate === null ? null : (float) $rate;
-            }
-        }
+        $now = CarbonImmutable::now();
 
         return [
-            'effective_from' => $latest?->toDateString(),
-            'stale' => WaRateCard::isStale(),
+            'effective_from' => WaRateCard::latestEffectiveFrom($now)?->toDateString(),
+            'stale' => WaRateCard::isStale($now),
             'stale_after_days' => WaRateCard::STALE_AFTER_DAYS,
-            'bundled_from' => WaRateCard::EFFECTIVE_FROM,
+            'bundled_from' => WaRateCard::bundledFrom(),
             'source_url' => WaRateCard::SOURCE_URL,
             'markets' => self::markets(),
             'categories' => self::CATEGORIES,
-            'rates' => $rates,
+            'rates' => WaRateCard::table($now),
+            'upcoming' => array_map(fn (string $date): array => ['effective_from' => $date, 'rates' => WaRateCard::table(CarbonImmutable::parse($date))], WaRateCard::upcomingDates($now)),
             'dates' => array_values(array_map('strval', DB::table('wa_rates')->distinct()->orderByDesc('effective_from')->limit(12)->pluck('effective_from')->map(fn ($d) => substr((string) $d, 0, 10))->all())),
         ];
     }

@@ -197,7 +197,10 @@ export function useResetHoliday() {
 
 export type WaCategory = 'marketing' | 'utility' | 'authentication' | 'service';
 
+export type WaRateTable = Record<string, Record<WaCategory, number | null>>;
+
 export interface WaRatesData {
+    /** Desde cuándo rige la de hoy (`rates`). */
     effective_from: string | null;
     stale: boolean;
     stale_after_days: number;
@@ -205,7 +208,9 @@ export interface WaRatesData {
     source_url: string;
     markets: string[];
     categories: WaCategory[];
-    rates: Record<string, Record<WaCategory, number | null>>;
+    rates: WaRateTable;
+    /** Las ya cargadas que empiezan a regir después, de la más cercana a la más lejana. */
+    upcoming: { effective_from: string; rates: WaRateTable }[];
     dates: string[];
 }
 

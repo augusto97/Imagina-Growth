@@ -143,6 +143,7 @@ it('A/B: valida variantes del canal, guarda la configuración y la presenta con 
 });
 
 it('opciones del asistente y calendario comercial con las campañas del año', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-23 12:00:00', 'America/Bogota'));
     $this->segmentOf('VIP', [$this->contact('Ana')]);
     $this->template('email', 'Boletín');
     $options = $this->actingAs($this->owner)->getJson($this->api('/options'))->assertOk();

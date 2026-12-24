@@ -464,7 +464,8 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
   La tasa manual del superadmin (Plataforma → Tasas de cambio); manda desde su fecha hasta que se quita.
 - `wa_rates` con la tabla de Meta vigente desde el 1 de octubre de 2026 (`2026_11_26_200200`, solo las filas que
   falten): mercados `CO`, `MX`, `AR`, `BR`, `CL`, `PE`, `NA` (Norteamérica), `LA` (resto de América Latina, con
-  Venezuela) y `ZZ` (otros), y el servicio cobrado.
+  Venezuela) y `ZZ` (otros), y el servicio cobrado. La que rige desde el 1 de enero de 2027 se carga antes, con su
+  fecha (`2027_11_17_860201`, tampoco pisa lo puesto a mano): cada mensaje usa la vigente el día en que sale.
 - `message_archive_daily` (`2026_11_26_200300`, R14): id, workspace_id, date (UTC), channel, direction, kind,
   source_type, flow_id (`''` sin flujo), campaign_id (`''` sin campaña), total, sent, delivered, read_count, opened,
   clicked, replied, bounced, failed, cost_usd, timestamps; único por (workspace_id, date, channel, direction, kind,

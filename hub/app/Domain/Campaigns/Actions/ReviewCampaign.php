@@ -374,7 +374,7 @@ final class ReviewCampaign
         $currency = $workspace->currency ?: 'USD';
         // Tasa del día (ExchangeRates: la manual del superadmin, la automática o la última conocida).
         $fx = $this->fx->perUsd($currency, $now);
-        $latest = WaRateCard::latestEffectiveFrom();
+        $latest = WaRateCard::latestEffectiveFrom($now);
 
         return [
             'channel' => $campaign->channel,

@@ -974,6 +974,11 @@
         },
         "waRates": {
             "effective": "Vigentes desde el {{date}}.",
+            "upcoming": "Desde el {{date}} rigen otras, que ya están cargadas.",
+            "view": "Tarifas que quieres ver",
+            "today": "Las de hoy",
+            "since": "Desde el {{date}}",
+            "now": "Hoy: {{rate}}",
             "stale": "Tienen más de {{days}} días: revisa la tabla de Meta y actualízalas.",
             "staleBadge": "Desactualizadas",
             "source": "Tabla oficial de Meta",
