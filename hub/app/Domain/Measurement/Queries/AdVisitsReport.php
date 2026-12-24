@@ -23,6 +23,7 @@ use App\Support\Money\Decimal;
 use App\Support\Money\ExchangeRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Del anuncio a la persona que llegó (0.94.0, docs/inteligencia.md §1.9): por campaña y por anuncio de Meta, Google, TikTok y LinkedIn, el
@@ -65,6 +66,30 @@ final class AdVisitsReport
     {
         return BookingService::query()->where('workspace_id', $workspace->id)->where('active', true)->exists()
             || Appointment::query()->where('workspace_id', $workspace->id)->where('created_at', '>=', now()->subYear())->exists();
+    }
+
+    /**
+     * Los días de una pregunta, en la zona del negocio (sin fechas, los últimos 30). El segundo ya es el día siguiente al último pedido.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     *
+     * @throws InvalidArgumentException no son fechas, van al revés o pasan de un año
+     */
+    public static function days(Workspace $workspace, ?string $from, ?string $to): array
+    {
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        foreach ([$from, $to] as $day) {
+            if ($day !== null && (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $day, $m) !== 1 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1]))) {
+                throw new InvalidArgumentException(__('Escribe las fechas como AAAA-MM-DD.'));
+            }
+        }
+        $last = $to !== null ? CarbonImmutable::parse($to, $tz)->startOfDay() : CarbonImmutable::now($tz)->startOfDay();
+        $first = $from !== null ? CarbonImmutable::parse($from, $tz)->startOfDay() : $last->subDays(29);
+        if ($first->greaterThan($last) || $first->diffInDays($last) > 366) {
+            throw new InvalidArgumentException(__('Elige un periodo de un año o menos, del primer día al último.'));
+        }
+
+        return [$first, $last->addDay()];
     }
 
     /** @return Report */
@@ -124,8 +149,9 @@ final class AdVisitsReport
                 $list[] = $this->campaign($platform, $campaign, $some, $byCampaign[$platform][$campaign] ?? new VisitCounts, $byAd[$platform][$campaign] ?? [], $names, $why[$platform], $chatsOf[$campaign] ?? null);
             }
         }
-        $order = fn (array $a, array $b): int => [$b['arrived'], $b['visits'], (float) ($b['sales']['revenue'] ?? 0), $b['chats'] ?? 0, (float) $b['spend'], (string) $a['name']]
-            <=> [$a['arrived'], $a['visits'], (float) ($a['sales']['revenue'] ?? 0), $a['chats'] ?? 0, (float) $a['spend'], (string) $b['name']];
+        // Primero las que más personas trajeron. Entre dos iguales, la que costó menos; entre dos que no trajeron a nadie, la que más gastó.
+        $rank = fn (array $r): array => [$r['arrived'], $r['visits'], (float) ($r['sales']['revenue'] ?? 0), $r['chats'] ?? 0, $r['visits'] > 0 ? -(float) $r['spend'] : (float) $r['spend']];
+        $order = fn (array $a, array $b): int => $rank($b) <=> $rank($a) ?: strcmp((string) $a['name'], (string) $b['name']);
         foreach ($list as &$row) {
             usort($row['ads'], $order);
         }

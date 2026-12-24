@@ -10,6 +10,7 @@ use App\Domain\Mcp\Tools\CreateLeadTool;
 use App\Domain\Mcp\Tools\CreateTaskTool;
 use App\Domain\Mcp\Tools\DraftCampaignTool;
 use App\Domain\Mcp\Tools\DraftSegmentTool;
+use App\Domain\Mcp\Tools\GetAdVisitsTool;
 use App\Domain\Mcp\Tools\GetAgentKnowledgeTool;
 use App\Domain\Mcp\Tools\GetContactSummaryTool;
 use App\Domain\Mcp\Tools\GetKpisTool;
@@ -42,7 +43,7 @@ use Laravel\Mcp\Server\Attributes\Version;
 #[Instructions(<<<'TXT'
 Datos de ventas y marketing de un negocio en Imagina Growth (tienda WooCommerce o sitio de servicios en LATAM), y sus leads y tareas. Montos en la moneda del negocio; fechas en su zona horaria.
 
-Ver cifras: get_kpis para el resumen del periodo, run_metric_query para preguntas de métricas (mismas definiciones del tablero), list_segments, list_insights (hallazgos con impacto estimado) y get_contact_summary. Las cifras salen de los datos: no las inventes ni las redondees de más.
+Ver cifras: get_kpis para el resumen del periodo, run_metric_query para preguntas de métricas (mismas definiciones del tablero), get_ad_visits para saber qué anuncio trae citas y cuánto cuesta cada persona que llega, list_segments, list_insights (hallazgos con impacto estimado) y get_contact_summary. Las cifras salen de los datos: no las inventes ni las redondees de más.
 
 Leads y tareas: list_leads y get_lead para ver; create_lead, update_lead, add_lead_note, create_task y complete_task cambian de verdad, igual que en el panel. Busca primero a la persona con list_leads y usa su id; si hay dos con el mismo nombre, pregunta cuál. Antes de ganar o perder un lead, o de cambiar varios, confirma. Al terminar, cuenta qué quedó y para cuándo, y pregunta lo que venga en «ask».
 
@@ -62,6 +63,7 @@ final class GrowthServer extends Server
     protected array $tools = [
         GetKpisTool::class,
         RunMetricQueryTool::class,
+        GetAdVisitsTool::class,
         ListSegmentsTool::class,
         ListInsightsTool::class,
         GetContactSummaryTool::class,

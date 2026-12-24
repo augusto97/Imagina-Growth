@@ -53,9 +53,7 @@ final class AdVisitsConclusion
         return ['level' => $level, 'best' => $best, 'worst' => $worst, 'text' => self::text($best, $worst, $currency)];
     }
 
-    /**
-     * @param  Side  $side
-     */
+    /** @param  array{id: string|null, name: string|null, ...}  $side */
     public static function name(array $side): string
     {
         return $side['name'] ?? ($side['id'] !== null ? __('la campaña :id', ['id' => $side['id']]) : __('otro anuncio'));

@@ -471,7 +471,7 @@ it('cada herramienta dice qué hace, si lee o cambia algo, y todas caben en una 
     ($this->connect)($this->owner);
     $res = ($this->raw)('tools/list');
     $tools = collect((array) $res->json('result.tools'))->keyBy('name');
-    $reads = ['get_kpis', 'run_metric_query', 'list_segments', 'list_insights', 'get_contact_summary', 'get_setup_status', 'list_delivery_issues', 'get_agent_knowledge', 'list_leads', 'get_lead', 'list_tasks'];
+    $reads = ['get_kpis', 'run_metric_query', 'get_ad_visits', 'list_segments', 'list_insights', 'get_contact_summary', 'get_setup_status', 'list_delivery_issues', 'get_agent_knowledge', 'list_leads', 'get_lead', 'list_tasks'];
     $writes = ['draft_campaign', 'draft_segment', 'update_agent_knowledge', 'create_lead', 'update_lead', 'add_lead_note', 'create_task', 'complete_task'];
 
     expect($res->json('result.nextCursor'))->toBeNull()->and($tools->keys()->all())->toEqualCanonicalizing([...$reads, ...$writes]);
