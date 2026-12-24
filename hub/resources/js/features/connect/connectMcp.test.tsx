@@ -145,6 +145,8 @@ describe('ConnectMcpPage', () => {
         expect(screen.getByText('Ver los leads, sus notas y sus tareas')).toBeInTheDocument();
         expect(screen.queryByText('Consultar métricas e indicadores')).toBeNull();
         expect(screen.queryByText('Nuevo')).toBeNull();
+        // No abre API e integraciones: se le dice dónde sí lo puede quitar.
+        expect(screen.getByText(/Puedes quitarlo cuando quieras en ChatGPT/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Aprobar y volver/ })).toBeEnabled();
     });
 

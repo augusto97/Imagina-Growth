@@ -46,6 +46,7 @@
             "again": "Ya lo tenías conectado: aprueba lo nuevo para que también lo pueda hacer.",
             "byRole": "Es lo que permite tu rol en este negocio. Si te lo cambian, cambia también aquí.",
             "revoke": "Puedes desconectarlo cuando quieras en API e integraciones, y deja de servir si sales del equipo.",
+            "revokeOwn": "Puedes quitarlo cuando quieras en {{name}}, y deja de servir si sales del equipo.",
             "cancel": "Cancelar",
             "submit": "Aprobar y volver"
         },

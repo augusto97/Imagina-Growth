@@ -162,7 +162,8 @@ export function ConnectMcpPage() {
                             ) : null}
                             <p className="igr:flex igr:gap-2 igr:text-caption igr:text-muted-foreground">
                                 <ShieldCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
-                                {t('connect.mcp.revoke')}
+                                {/* API e integraciones solo la abre quien administra la API: a los demás se les dice dónde sí pueden. */}
+                                {!selected || selected.abilities.includes('manageApi') ? t('connect.mcp.revoke') : t('connect.mcp.revokeOwn', { name: info.name })}
                             </p>
                             {error ? (
                                 <p role="alert" className="igr:rounded-md igr:bg-destructive-soft igr:px-3 igr:py-2 igr:text-support igr:text-destructive">

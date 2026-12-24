@@ -792,7 +792,7 @@
                 },
                 "conectar": {
                     "title": "Claude y ChatGPT",
-                    "description": "Maneja tu negocio desde el asistente que ya usas. Cada persona conecta el suyo y puede lo mismo que en el panel."
+                    "description": "Maneja tu negocio desde el asistente que ya usas. Cada persona conecta el suyo."
                 }
             },
             "parts": {
