@@ -21,6 +21,7 @@
 | Una app conectada al agente cambió algo que él usaba, dejó de contestar, ya no nos deja entrar, o ya volvió (0.90.0) | `AgentApps\AppNotices` (lo anota `AppState`) | «Mis avisos» → Conexiones (`agent.app_changed`, `agent.app_down`, `agent.app_login`, `agent.app_back`), a dueños y administradores, uno por la app y no por cada cosa que hace | — | Nuevo: dice qué cambió o qué pasó y abre esa app con el botón que lo arregla. Sin nada prendido en ella no avisa. Quien la arregló desde la pantalla no recibe el de que volvió | — |
 | Hay que borrar a mano lo que el agente anotó de una persona en una hoja (0.90.0) | `ForgetSheetRows` (al borrar sus datos o al vencer el plazo) | «Mis avisos» → Conexiones (`privacy.sheet_rows`), a dueños y administradores, una vez por hoja y solicitud | — | Nuevo: solo si la hoja ya no se puede abrir. Trae el nombre de la hoja y los códigos de las filas, nunca un dato de la persona | — |
 | A un cliente de una agencia se le cayó un canal, la IA o su web, o ya volvió (0.87.0) | `AgencyAlerts` (lo anota cuando avisan `ConnectionAlerts` y `SiteAlerts`), `AlertWatch` y `DeliverAgencyAlerts` | campana, correo de la plataforma y celular, a la gente de la agencia, según «Mis avisos» → «Clientes de tu agencia» (`agency.client_down`, `agency.client_back`) | correo de la plataforma configurado | Nuevo: lleva el nombre del cliente y a dónde ir, una vez al caerse y otra al volver, y todo junto si son varios. Antes la agencia solo lo sabía si alguien suyo era también dueño en ese negocio, con un correo por cada cliente | — |
+| **Los casos (0.91.0)**: entra uno, te lo pasan, el cliente agrega algo o dice que no quedó resuelto, y se va a vencer o se venció | `CaseDesk` y su reloj (`igr:cases:tick`) → `CaseMoved` → `Cases\Support\CaseTeamNotices` | campana, correo de la plataforma, celular y WhatsApp, según «Mis avisos» → Casos (`case.*`) | correo de la plataforma configurado | Nuevo: a quien lo tiene, a su equipo o, si ya nadie lo tiene, a quien administra (§2) | — |
 | Terminó una acción del chat (0.79.0) | `EndChatTask` | «Mis avisos» → Conversaciones (`conversation.task_ended`), a quien la inició y, si sigue una persona, a quien atiende el chat | — | Nuevo: dice cómo terminó. Si agendó, sale el de la cita y no este | — |
 | Comprobó quién es en el chat de la web (0.90.0) | `AfterCheck::tellTeam` | «Mis avisos» → Conversaciones (`conversation.identity_verified`), a quien atiende el chat y a quien se lo pidió | — | Nuevo: solo si le contesta una persona; si atiende la IA, ella sigue y no se avisa | — |
 | Pagó y le falta hora (0.79.0) | `ConfirmPaidHold` | «Mis avisos» → Citas (`appointment.unplaced`), a dueños, administradores y quien atiende | — | Nuevo: el pago llegó tarde y la hora ya estaba ocupada | — |
@@ -43,8 +44,8 @@
 - Tiempo real con Reverb por `workspace.{ws_…}.notices.{usr_…}` (`NoticeCreated`, solo el ID); sin Reverb, consulta cada minuto.
 - «Mis avisos» por persona (`notice_preferences`): citas (en la app, correo, navegador, WhatsApp; de todo el negocio o solo las mías),
   leads (en la app, navegador; todo o solo los míos), conversaciones (en la app, navegador, correo y WhatsApp; de todo el negocio o solo
-  las mías, 0.9.0; y «Mostrar el mensaje en el aviso», 0.77.0), conexiones (en la app, solo dueños y administradores) y, para la gente
-  de una agencia, «Clientes de tu agencia» (en la app, correo y navegador, 0.87.0, más abajo).
+  las mías, 0.9.0; y «Mostrar el mensaje en el aviso», 0.77.0), casos (los cuatro canales; de todo el negocio o solo los míos, 0.91.0),
+  conexiones (en la app, solo dueños y administradores) y, para la gente de una agencia, «Clientes de tu agencia» (en la app, correo y navegador, 0.87.0, más abajo).
   De fábrica: dueños y administradores reciben todo; los demás, solo lo suyo. WhatsApp al equipo necesita un WhatsApp oficial y la
   plantilla `team_alert` aprobada; el número es el de «Mis avisos» o el de la ficha de vendedor.
 - Una persona recibe cada aviso una sola vez (`dedupe` en la caché) y nunca el que provocó ella misma desde el panel.
@@ -131,6 +132,17 @@
   - `conversation.quality_recheck`: alguien pide que revisen la nota de un chat. A quienes administran la bandeja; lleva a Métricas → Calidad.
     `conversation.quality_rechecked`: a quien lo pidió, si se quedó como estaba o ya no cuenta. Ninguno dice la nota ni lo que se escribió.
 
+- **Los casos (0.91.0, `docs/diseno/casos-pqr-ayuda.md` §2.2):** grupo `cases` de «Mis avisos», que se ve cuando el negocio usa casos. De fábrica, en la app, el
+  celular y el correo: un plazo se vence aunque nadie haya entrado. Lo decide `CaseTeamNotices` y lleva a la hoja del caso (`casos?caso=case_…`).
+  - **A quien lo tiene** (la persona o, si es de un equipo, las que atienden): se lo pasaron o lo abrieron a su nombre (`case.assigned`), el cliente agregó algo
+    (`case.added`, uno solo hasta que alguien lo mira), otra persona le dejó una nota (`case.note`), se vence en tres días hábiles o el siguiente (`case.soon`,
+    `case.tomorrow`, diciendo «hoy», «mañana» o «el lunes 18 de enero»), se venció (`case.late`) y el día en que había que volver a mirarlo (`case.check`).
+  - **Si ya nadie lo tiene** —la persona salió del equipo, o en el equipo no queda quien atienda— le llega a quienes administran y eligieron «De todo el
+    negocio»; si nadie lo eligió, a todos los que administran.
+  - **«De todo el negocio» no son todos los avisos de todos los casos:** son los que entran (`case.opened`), los que se vencen, los que el cliente dice que no
+    quedaron resueltos (`case.reopened`) y los que califica con 1 o 2 (`case.rated`). Lo demás es de quien lo tiene.
+  - Nunca a quien lo hizo, y una vez cada cosa. Los del plazo salen en un día hábil desde las 9 a. m. (`CaseDeadline::stage`) y vuelven a salir si se cambia la
+    fecha. Al abrir el caso, los suyos quedan leídos. Al borrar los datos de una persona se van.
 - No se pudo cambiar un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»): el cliente confirmó en el chat cancelar,
   cambiar la dirección o pagar ya y la tienda dijo que no (se despachó mientras tanto, ya estaba pagado, el sitio no
   respondió…). Avisa (aviso `order.action_failed`, «No se pudo cambiar el pedido #… de Ana Gómez», con qué pidió el cliente y por qué
@@ -185,6 +197,10 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
 | Pago repetido (0.79.0) | Mario pagó dos veces «Soporte por horas» | $80.000. Devuélvele uno en Mercado Pago: pago 123456790. |
 | Comentarios por revisar (0.78.0) | Una queja en los comentarios de Facebook | Luz: Me estafaron, no llegó mi pedido |
 | Mensaje programado que no salió | No salió tu mensaje programado para Ana Gómez | El motivo |
+| Caso nuevo (0.91.0) | Caso nuevo 1042: reclamo de Ana Gómez | La silla llegó rota. Hay que responder a más tardar el 19 de enero. |
+| Caso por vencerse (0.91.0) | El caso 1042 de Ana Gómez se vence mañana | La silla llegó rota. |
+| Caso vencido (0.91.0) | Se venció el caso 1042 de Ana Gómez | La silla llegó rota. Había que responder el 19 de enero. |
+| El cliente agregó algo a su caso (0.91.0) | Ana Gómez agregó algo al caso 1042 | Aquí va la foto de la caja. |
 | Cita | Nueva cita: Valoración inicial | Ana Gómez agendó para el viernes 27… |
 | Lead | Lead nuevo: Ana Gómez | Bogotá, le interesa Asesoría laboral. Vino de Google Ads. Puntaje 72. |
 
@@ -192,7 +208,7 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
   como en la lista). El canal, o el nombre del número, solo si el negocio atiende por más de uno. Lo arma `Inbox\Support\ChatPreview`,
   que solo mira los mensajes **del cliente**: una nota interna o una respuesta del equipo nunca sale en un aviso.
 - **Uno por chat:** cada mensaje actualiza el aviso de ese chat (`tag` `chat-cnv_…`) con lo último y cuántos van. **Suena como mucho una
-  vez cada 2 minutos** por chat y persona (`ring`); entre tanto se actualiza en silencio. Citas y leads tienen su propia etiqueta; un pago,
+  vez cada 2 minutos** por chat y persona (`ring`); entre tanto se actualiza en silencio. Citas, leads y casos tienen su propia etiqueta; un pago,
   un comprobante o una calificación queda aparte, para que un mensaje nuevo no lo tape.
 - **Varios negocios en el mismo navegador (0.78.0):** se activan en cada uno, y si los recibe de más de uno el título termina con el
   nombre del negocio («Ana Gómez · Pinturas del Valle»). Con la app abierta en segundo plano suena una sola vez: calla el aviso de la

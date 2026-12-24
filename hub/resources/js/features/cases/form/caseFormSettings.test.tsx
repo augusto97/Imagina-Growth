@@ -9,7 +9,7 @@ import '@/lib/i18n';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import { useToasts } from '@/stores/toast';
-import { CaseFormPage } from './CaseFormPage';
+import { CaseSettingsPage } from '../CaseSettingsPage';
 import type { CaseFormInfo, CaseFormValues, CaseNews } from './types';
 
 /*
@@ -37,7 +37,7 @@ function show() {
             <MemoryRouter initialEntries={['/w/ws_1/casos/formulario']}>
                 <TooltipProvider>
                     <WorkspaceContext.Provider value={{ workspace, me: { user: { id: 'usr_1' }, workspaces: [workspace] } } as never}>
-                        <CaseFormPage />
+                        <CaseSettingsPage />
                     </WorkspaceContext.Provider>
                 </TooltipProvider>
             </MemoryRouter>

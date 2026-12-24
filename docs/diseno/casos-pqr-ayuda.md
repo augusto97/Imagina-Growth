@@ -76,6 +76,47 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
   estado o de tipo o pasa a otra persona, al unir o separar fichas y al borrar sus datos; cada noche `igr:cases:marks` corrige lo que haya quedado mal. Una campaña de 50.000 personas no pregunta por los casos, y un negocio sin casos no gasta nada.
 - **Una automatización que no le escribió a quien reclama no está fallando:** su salud no lo cuenta (`FlowDelivery`).
 
+### 2.7 Como quedó hecho en el panel (0.91.0)
+
+**Dónde está**
+- «Casos» entra al menú con el primero, o antes si se prende en sus ajustes. Mientras tanto, «Casos» y «Ajustes de los casos» se encuentran con el buscador (⌘K, también escribiendo «reclamo», «queja» o «garantía») y hay una tarjeta en Bandeja → Ajustes.
+- «Abrir un caso» es la última de «Acciones» del chat (y `/caso`, que ninguna respuesta rápida puede usar), y está en el «…» de la ficha de la persona y en la lista. En el buscador sale solo si el negocio ya los usa.
+- En el chat y en la ficha, el apartado «Casos» solo sale si esa persona tiene alguno. Si ya se le respondió y volvió a escribir, la franja pregunta si es por lo mismo.
+- El caso abierto va en la dirección (`casos?caso=…` o `bandeja/{chat}?caso=…`): se le puede mandar a alguien del equipo, y «Atrás» lo cierra.
+
+**Abrirlo**
+- Lo que se llena va a un lado y **el mensaje que le va a llegar, al otro, siempre a la vista** con su fecha y por dónde le llega (en el celular, al final). Si la fecha depende de qué es, lo dice hasta que se elija.
+- **«Qué pasó» es para el equipo:** no sale en la página del cliente, salvo que lo haya escrito la persona o se lo haya confirmado al agente (§4). Los archivos sí los ve. La ventana dice las dos cosas.
+- **Sin IA** no trae solo el último mensaje: trae los seguidos, sin el saludo, y el pedido que nombró ya viene elegido.
+- Si ya tiene uno abierto, o uno que se respondió hace poco, lo dice arriba antes de abrir otro.
+- Se puede escribir cuándo lo dijo de verdad (llamó ayer): el plazo cuenta desde ahí.
+
+**Atenderlo**
+- **Dos puertas para escribir,** «Escribirle a Ana» y «Nota para el equipo», y nunca las dos abiertas: cada una con su color, su borrador, su botón («Enviarle a Ana», «Guardar la nota») y lo que le va a pasar a lo escrito.
+- **Si el cliente agrega algo mientras se escribe, no se manda:** se muestra lo nuevo y lo escrito queda. Lo mismo al resolver, dar más tiempo o pasarlo.
+- **Resolver no deja mandar la sola frase de arranque.** Los pasos sin marcar se dicen, y se puede responder de todas formas.
+- **Uno sin nadie a cargo se toma de un toque.** Si quien lo tenía ya no atiende, se dice al lado de su nombre y en la lista.
+- **Volver a abrirlo** empieza un plazo nuevo con los mismos días. Lo que escribe el equipo ahí le llega al cliente.
+- **La hoja y la lista se ponen al día solas** (`case.updated`) cuando otra persona, el cliente o el agente lo mueven.
+
+**La lista y las cifras**
+- El título sale de lo que se escribió o, si no, de «Qué pasó» sin el saludo («Hola, buenos días»). «Nuevo» es el que llegó solo (por la página, por el agente o desde otro sistema) y nadie ha abierto; «Agregó algo», el que tiene algo sin leer, lo haya escrito en su página o se lo haya dicho al agente: al abrir el caso sale de primero.
+- Un número que escribió la persona y no se encontró se llama «ref.», no «pedido».
+- Los días que tardan son hábiles y se guardan al resolver (`took`): si después cambia el país o un festivo, la cifra no se mueve. Si todos se resolvieron el día en que llegaron, dice «El mismo día».
+
+**Los avisos** (`docs/avisos.md`): a quien lo tiene; si no, a su equipo; si no, a quien administra. Cada persona elige en «Mis avisos → Casos» por dónde y si quiere los de todo el negocio o solo los suyos. El grupo sale cuando el negocio usa casos.
+
+**Los ajustes** son dos pestañas con su propia dirección y su propio «Guardar»: «Cómo los atiendes» (`casos/ajustes`) y «Tu página para recibirlos» (`casos/formulario`, §5).
+- Los casos nuevos le quedan **a una persona o a un equipo**, no a los dos; sin elegir, a quien abre cada uno, y los que llegan solos esperan a que alguien los tome. «Devolución» viene apagada si no hay una tienda conectada.
+- Un paso vacío no se guarda. Los casos que ya están abiertos conservan sus pasos y su fecha.
+- En Colombia, más de 15 días avisa lo que dice la ley y deja guardar: la última palabra es del negocio.
+- Si no hay por dónde avisarle a un cliente que no escribió hace poco, lo dice y lleva a arreglarlo.
+
+**La evidencia**
+- El PDF sale de dos formas: **«Para entregar»**, sin las notas ni los nombres del equipo, y **«Completo»**, que dice arriba que es de uso interno. Los dos dicen si «Qué pasó» lo escribió el cliente, el agente con IA o el equipo.
+- El registro en hoja lleva todos los que entraron en el periodo, también los anulados, y ningún texto se lee como fórmula. Bajar cualquiera de los dos queda en el registro de actividad.
+- El teléfono y el correo salen completos solo para quien puede exportar contactos, igual que en el resto de la app.
+
 ## 3. El agente y los casos
 
 - **«Abrir casos» es una habilidad más**, apagada al actualizar. Al prenderla se escribe cuándo («Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado, un servicio mal hecho») y a quién le llega.

@@ -7,7 +7,9 @@ namespace App\Domain\Cases;
 use App\Domain\Cases\Console\CaseMarksCommand;
 use App\Domain\Cases\Console\CasesCommand;
 use App\Domain\Cases\Console\CaseUploadsCommand;
+use App\Domain\Cases\Events\CaseMoved;
 use App\Domain\Cases\Listeners\CaseClaimInbound;
+use App\Domain\Cases\Listeners\CaseToTeam;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -28,7 +30,14 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:cases:tick')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
         });
         $this->publicPages();
+        $this->team();
         $this->restOfTheApp();
+    }
+
+    /** Lo que ve el equipo: los avisos y la app abierta al día. */
+    private function team(): void
+    {
+        Event::listen(CaseMoved::class, CaseToTeam::class);
     }
 
     /** Lo que ve el cliente: el formulario, la página del caso y «recibirlo por WhatsApp». */

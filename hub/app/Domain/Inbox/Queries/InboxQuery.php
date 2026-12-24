@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Queries;
 
 use App\Analytics\Ch;
 use App\Domain\Capture\Support\TeamOptIn;
+use App\Domain\Cases\Queries\CaseList;
 use App\Domain\Commerce\Http\OrderActionController;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Models\Order;
@@ -460,6 +461,8 @@ final class InboxQuery
             'hold' => ChatHold::for($c, $contact),
             // En qué va «Comprobar quién es» (0.90.0): «Comprobó su correo a las 10:42», o que falta que termine.
             'identity' => $account?->channel === Channel::Web ? CheckForTeam::of($c) : null,
+            // Los casos de esta persona que siguen abiertos (0.91.0), o el que se acaba de responder si volvió a escribir. A quien solo nombraron, nada.
+            'cases' => $guest || $contact === null ? [] : app(CaseList::class)->ofChat($this->workspaceOf($c), $c, $me, Gate::allows('ws.viewAllContacts')),
             // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció; desde la 0.88.0, si la puede ver
             // (`ScoreSight`), y el comentario que le dejaron a quien lo abre. A quien solo nombraron, ninguna de las dos.
             'quality' => $guest ? null : ScoreCards::ofChat($c, ScoreSight::current()),

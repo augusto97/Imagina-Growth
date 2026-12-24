@@ -1,4 +1,4 @@
-import { BellRing, Check } from 'lucide-react';
+import { BellRing, Check, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
@@ -22,7 +22,7 @@ import { usePush } from './usePush';
 /**
  * Ajustes de la bandeja: el reparto con reglas y equipos (0.39.0), bienvenida y ausencia sin IA, la atención medible
  * (0.47.0), los pedidos desde el chat (0.48.0), respuestas rápidas, las preguntas para pedir datos (0.79.0),
- * «Visto» y las personas bloqueadas (0.80.0), cómo terminan los chats al cerrarlos (0.88.0) y notificaciones push.
+ * «Visto» y las personas bloqueadas (0.80.0), cómo terminan los chats al cerrarlos (0.88.0), los casos (0.91.0) y notificaciones push.
  */
 export function SettingsTab() {
     const { workspace } = useWorkspace();
@@ -40,6 +40,7 @@ export function SettingsTab() {
                     <AutoReplyCard />
                     <ServiceLevelCard />
                     <OutcomesCard />
+                    <CasesCard />
                     <PushCard />
                 </div>
                 <div className="igr:min-w-0 igr:space-y-4">
@@ -50,6 +51,29 @@ export function SettingsTab() {
                 </div>
             </div>
         </div>
+    );
+}
+
+/** Los casos tienen su propia pantalla de ajustes: aquí se encuentra antes de que «Casos» salga en el menú, que es con el primero (0.91.0). */
+function CasesCard() {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <Card className="igr:overflow-hidden">
+            <CardHeading
+                as="h3"
+                title={t('inbox.settings.cases')}
+                description={t('inbox.settings.casesHelp')}
+                action={
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`/w/${workspace.id}/casos/ajustes`}>
+                            {t('inbox.settings.casesOpen')}
+                            <ChevronRight aria-hidden />
+                        </Link>
+                    </Button>
+                }
+            />
+        </Card>
     );
 }
 
