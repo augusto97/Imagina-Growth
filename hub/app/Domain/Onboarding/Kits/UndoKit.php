@@ -57,7 +57,7 @@ final class UndoKit
             }
             StrategyCache::bump($workspace->id);
             $removed = max(0, $total - count($run->ledger->all()) - count($kept));
-            $this->audit->handle('kit.undone', $row, ['kit' => $kit->key, 'removed' => $removed, 'kept' => count($kept), 'failed' => array_column($failed, 'part')], $workspace->id, null, $userId);
+            $this->audit->handle('kit.undone', $row, ['kit' => $kit->key, 'trade' => $kit->name, 'things_removed' => $removed, 'things_kept' => count($kept) ?: null, 'failed' => array_column($failed, 'part')], $workspace->id, null, $userId);
 
             return ['removed' => $removed, 'kept' => array_values(array_unique($kept)), 'failed' => $failed];
         }));

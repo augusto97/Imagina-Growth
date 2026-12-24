@@ -96,6 +96,12 @@ it('se aplica y se deshace desde el panel, y queda en el registro de actividad s
     expect($undone['kept'])->toBe([])->and($undone['preview']['applied'])->toBeNull();
     $this->actingAs($this->owner)->postJson("{$this->api}/clinica_dental/undo")->assertUnprocessable()->assertJsonPath('message', 'Este oficio no está aplicado, así que no hay nada que deshacer.');
     expect(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'kit.undone')->count())->toBe(1);
+
+    // En el registro se lee qué oficio fue y cuánto agregó o quitó: nada de «Personas quitadas».
+    $lines = collect($this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/audit-logs")->assertOk()->json('data'))
+        ->whereIn('action', ['kit.applied', 'kit.undone'])->mapWithKeys(fn (array $row): array => [$row['action'] => array_column($row['details'], 'value', 'label')]);
+    expect($lines['kit.applied'])->toBe(['Oficio' => 'Clínica dental', 'Cosas agregadas' => '15'])
+        ->and($lines['kit.undone'])->toBe(['Oficio' => 'Clínica dental', 'Cosas quitadas' => (string) $undone['removed']]);
 });
 
 it('rechaza lo que no es de ese oficio', function () {

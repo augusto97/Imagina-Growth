@@ -49,7 +49,8 @@ final class ApplyKit
                 }
             }
             StrategyCache::bump($workspace->id);
-            $this->audit->handle('kit.applied', $row, ['kit' => $kit->key, 'added' => array_filter(array_map(fn (array $d): int => $d['added'], $done)), 'failed' => array_column($failed, 'part')], $workspace->id, null, $userId);
+            $added = array_filter(array_map(fn (array $d): int => $d['added'], $done));
+            $this->audit->handle('kit.applied', $row, ['kit' => $kit->key, 'trade' => $kit->name, 'things_added' => array_sum($added), 'added' => $added, 'failed' => array_column($failed, 'part')], $workspace->id, null, $userId);
 
             return ['done' => $done, 'failed' => $failed];
         }));

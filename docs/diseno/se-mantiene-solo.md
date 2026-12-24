@@ -119,33 +119,49 @@ Guarda: `flow_suggestions` (`fsg_`: regla, cifras, versión base, cambio, estado
 
 ### 5.1 Qué se ve
 
-- **Al empezar,** después del tipo de negocio: «¿Cuál se parece más al tuyo?», con los oficios de ese tipo y «Ninguno de estos».
-- **«Esto queda listo para que lo revises»:** una lista con casillas y lo que trae cada cosa a un toque: cómo habla el agente y qué hace; las situaciones que sabe manejar; las preguntas que hacen tus clientes; las etapas del embudo; las automatizaciones; las
-  plantillas; las etiquetas y los datos que guarda de cada persona; los servicios de la agenda; las respuestas rápidas y las pruebas.
-- **«Completa estos 7 datos»:** solo lo que nadie más sabe (precio desde, dirección, horario, medios de pago, tiempo de entrega…). Se escribe una vez y llena los espacios de todos los textos. Lo que se deje vacío queda como pregunta pendiente del agente.
-- **Todo queda en borrador o apagado.** El último botón es «Probar al agente», no «Prender todo».
-- **Para quien ya usa la app:** Configuración → Tu negocio → «Dejar todo listo para mi oficio». Solo agrega lo que falta («Ya tienes 4 de estas 6 etiquetas; se agregan 2») y **nunca cambia lo que ya escribiste**. «Deshacer» quita lo que se
+- **Al empezar,** debajo del tipo de negocio y **en el mismo paso** (no suma uno a la primera vez): «¿Cuál se parece más al tuyo?», con los oficios de ese tipo y «Ninguno de estos», que sigue como siempre. Si el nombre, la web o la ficha dicen de qué es, el que más se parece va marcado «Sugerido».
+- **«Esto queda listo para que lo revises»:** arriba, un chat de ejemplo de ese oficio con la respuesta de verdad; debajo, una lista con casillas y lo que trae cada cosa a un toque: cómo habla el agente y qué hace; las situaciones que sabe manejar; las preguntas que
+  hacen tus clientes; las etapas del embudo; las automatizaciones; las plantillas; las etiquetas y los datos que guarda de cada persona; los servicios de la agenda; las respuestas rápidas y las pruebas. Los pasos se leen sin nombres de herramientas.
+- **«Completa estos 7 datos»:** solo lo que nadie más sabe (precio desde, dirección, horario, medios de pago, tiempo de entrega…). Se escribe una vez y llena los espacios de todos los textos; donde alcanza con tocar, trae respuestas de un toque (`chips`: «efectivo», «transferencia»), y debajo se ve cómo
+  queda la respuesta del agente. Lo que se deje vacío queda como pregunta pendiente del agente. Lo que ya se sabe (la ficha, «Por revisar», el horario y la dirección de Tu negocio) viene puesto, y si no falta ninguno esta pantalla no sale.
+- **Todo queda en borrador o apagado.** La última pantalla es un chat para «Probar al agente» con las preguntas de ese oficio, no «Prender todo». Debajo, lo que quedó, con el enlace a cada cosa. Sin un canal conectado, lo del agente dice que se abre al conectar uno (nunca lleva a una pantalla cerrada) y el botón es «Conectar un canal».
+- **Para quien ya usa la app:** Configuración → Tu negocio → «Dejar todo listo para mi oficio». Solo agrega lo que falta («Ya tienes 4 de 6; se agregan 2») y **nunca cambia lo que ya escribiste**. «Deshacer» quita lo que se
   agregó y no se ha tocado, durante 7 días.
 
 ### 5.2 Los oficios
 
 Quince para empezar: **clínica dental, estética y spa, consultorio médico, gimnasio, veterinaria; ropa y calzado, belleza y cuidado, hogar y ferretería; restaurante, hotel u hospedaje; academia o cursos; inmobiliaria; taller; abogados y
-contadores; servicios del hogar.** Cada uno es un archivo `resources/kits/<clave>.json` con el mismo molde:
+contadores; servicios del hogar.** Cada uno es un archivo `resources/kits/<clave>.json` con el mismo molde (la guía para escribirlo, con los largos y las trampas, es `resources/kits/LEEME.md`):
 
-`name`, `icon`, `vertical`, `match` (palabras para sugerirlo), `blanks` (los datos que se piden: clave, pregunta, ejemplo, a qué parte de la ficha va), `agent` (tono, instrucciones por secciones), `procedures`, `faqs` (pregunta y respuesta con espacios), `pipeline` (solo si mejora
-el de su tipo), `labels`, `fields`, `flows` (claves de la biblioteca), `templates` (claves de la galería), `services` (nombre y duración, sin precio), `quick_replies` y `tests`.
+`name`, `icon`, `vertical`, `position` (su lugar en la lista), `match` (palabras para sugerirlo), `summary`, `blanks` (los datos que se piden: clave, cómo se llama, pregunta, ejemplo, a qué parte de la ficha va y, si sirve, `chips`), `agent` (tono, temas e instrucciones por secciones), `procedures`,
+`faqs` (pregunta y respuesta con espacios; hasta dos sin respuesta, que solo puede dar el dueño), `pipeline` (solo si mejora el de su tipo), `labels`, `fields`, `flows` (claves de la biblioteca), `templates` (claves de la galería), `services` (nombre y duración, sin precio), `quick_replies` y `tests`.
 
 **Cómo se escribe:** español neutro, frases cortas, como hablaría esa persona con su cliente. Sin precios, horarios, marcas ni ciudades: van como espacio por llenar. Sin prometer resultados de salud, legales ni de dinero. Urgencias, quejas y casos delicados pasan a una
-persona. Lo que cambia por país va en `mx` y `ve`.
+persona. Lo que cambia por país va en `mx` y `ve`. Los espacios van en las preguntas, las respuestas rápidas y las pruebas; en las instrucciones y las situaciones se dice «la ficha», así siguen valiendo aunque el dato falte o cambie.
 
 ### 5.3 Cómo se aplica
 
-`Onboarding\Kits\{KitCatalog, KitPreview, ApplyKit, UndoKit}`. Cada parte usa la acción que ya existe (`SaveAgentProcedure`, `SaveQuickReply`, `SaveContactField`, `CreateFlowFromLibrary` sin activar, `ApplyVerticalDefaults` para el embudo…), en una transacción por parte: si una falla, las
-demás quedan y se dice cuál faltó. Respeta los topes del plan y lo avisa antes («Tu plan permite 5 automatizaciones; quedan 3 en borrador»). Lo que ya existe se reconoce por su nombre, sin tildes ni mayúsculas.
+`Onboarding\Kits\{KitCatalog, KitPreview, ApplyKit, UndoKit}` y una clase por parte (`Kits\Parts\*`). Cada parte usa la acción que ya existe (`SaveAgentProcedure`, `SaveQuickReply`, `SaveContactField`, `CreateFlowFromLibrary::draft` sin activar, `ApplyVerticalDefaults::setPipeline` para el embudo…), en una transacción por parte: si una falla, las
+demás quedan, se dice cuál faltó y «Reintentar» manda esa sola. **La vista previa y aplicar salen de la misma lista** (`KitPart::items`), así que no pueden decir cosas distintas. Lo que ya existe se reconoce por su nombre, sin tildes ni mayúsculas.
 
-Guarda: `business_kits` (`bkt_`: oficio, qué creó cada parte, los datos que se escribieron —cifrados—, quién, cuándo y si se deshizo).
+**Topes:** se respetan los que hay (situaciones, fuentes de lo que sabe el agente, etiquetas, datos por persona, pruebas, largo de las instrucciones y los módulos del plan) y se avisa antes, en cada cosa («No cabe: tu plan permite 200 fuentes en lo que sabe el agente», «Tu plan no incluye…»). La app **no tiene** tope de número de
+automatizaciones, así que el ejemplo de la propuesta («Tu plan permite 5 automatizaciones») no aplica: todas quedan en borrador.
 
-**Prueba automática de cada archivo:** el molde completo, los largos que acepta cada cosa, que las claves de automatizaciones, plantillas y herramientas existan, que todo `[espacio]` esté declarado, y que no haya cifras de precio, horas ni marcas.
+Guarda: `business_kits` (`bkt_`: oficio, qué creó cada parte con su huella, los datos que se escribieron —cifrados—, quién, cuándo y si se deshizo).
+
+**Prueba automática de cada archivo** (`tests/Feature/Kits/KitFilesTest.php`): el molde completo, los largos que acepta cada cosa, que las claves de automatizaciones, plantillas y herramientas existan y sirvan en ese tipo de negocio, que todo `[espacio]` esté declarado y en su lugar, y que no haya cifras de precio, horas ni marcas, en los tres países.
+Otra (`KitRoundTripTest.php`) aplica cada oficio completo en un negocio nuevo, revisa que nada quede prendido ni con corchetes, y lo deshace.
+
+### 5.4 Lo que se decidió al construirlo (0.89.0)
+
+- **Ni un corchete a un cliente.** Hasta ahora el agente podía repetir «Atendemos en [dirección]» si alguien dejaba un espacio sin llenar. Ahora sabe que ese dato falta y no lo inventa (`UnfilledBlanks`), y una respuesta con corchetes no sale: se corrige y, si insiste, el chat pasa a una persona (`ReplyGuard`; en los comentarios queda para el equipo). Las preguntas y las respuestas rápidas del oficio que esperan un dato ni siquiera se crean (inteligencia.md §6.7).
+- **Con el agente ya atendiendo,** las preguntas y respuestas no entran directo, porque lo que sabe no tiene borrador: esperan en «Por revisar» con la respuesta lista, y el final lo dice («10 en «Por revisar»») y lleva ahí. Lo demás espera en el borrador del estudio.
+- **Un embudo con personas no viene elegido.** Es la única parte que se nota de una vez. Se cambia solo si la persona marca la casilla, que dice que cambian los nombres de las etapas y cada persona sigue en la suya. Uno con etapas propias no se cambia nunca.
+- **Un dato vacío** queda como pregunta, salvo que esa parte de la ficha ya diga algo del negocio. Borrar un dato que venía de la ficha no la borra, y lo que la persona reescribe solo reemplaza lo que vio completo en la pantalla (`shown`).
+- **Lo que alguien quitó no vuelve:** si se vuelve a aplicar, lo borrado a mano se dice («Se quitó antes») y no se agrega otra vez.
+- **Deshacer algo que ya se publicó** lo quita del borrador del agente: los chats siguen igual hasta que alguien publique.
+- **Al empezar, «Dejarlo atendiendo» publica** lo del oficio, diciéndolo ahí mismo: si no, el agente quedaría respondiendo sin lo que la persona acaba de revisar.
+- **La mesa, el pedido y el cambio de talla los confirma una persona:** la agenda atiende una reserva a la vez por persona del equipo (no tiene cupos) y la app no hace cambios de producto.
 
 ## 6. «Lo que más te frena»
 

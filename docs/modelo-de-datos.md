@@ -1062,3 +1062,10 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 
 - `2027_11_17_860101`: `comment_ai_styles` (prefijo `cas`, única por `workspace_id`): cómo responde la IA en los comentarios de las redes. `settings` (JSON **cifrado**: los ejemplos los escribe la gente) y `updated_by`. La forma, los topes y los valores de fábrica los dice `Messaging\Comments\CommentStyle`: `{tone, linkedin_formal, address, length, emojis, signature, actions: {price, buy, info, availability, praise, other}, topics, topic_action, banned, examples: [{id, comment, reply}], use_knowledge}`. Lo que comentan en un ejemplo se guarda sin correos ni teléfonos.
 - `2027_11_17_860102`: `social_comments.ai_topic` (**cifrado**, null): el tema que el negocio no trata en público y que tocaba ese comentario, con el nombre que él le puso. `ai_reason` suma `topic`, `chosen`, `words` y `long`.
+
+### Negocio listo por oficio (0.89.0)
+
+`docs/diseno/se-mantiene-solo.md` §5.3. Actualizar no aplica ningún oficio.
+
+- `2027_11_20_890301`: `business_kits` (prefijo `bkt`): un oficio aplicado en un negocio. Una fila vigente por negocio y oficio (`undone_at` null); al deshacerla, la siguiente vez es otra. `kit` es la clave de `hub/resources/kits/<clave>.json` y `country`, con qué textos se aplicó. `created` (JSON): `[{part, item, type, id, hash}]`, lo que creó cada parte y la huella de cómo quedó: solo lo que conserva su huella se pone al día o se deshace. `answers` (**cifrado**): `values`, los datos que la persona escribió, y `before`, lo que decían la ficha y el tono antes del cambio. `applied_by`, `applied_at`, `undone_by`. No guarda datos de contactos.
+- `ai_agent_questions.origin = setup` reúne lo de la primera vez y lo que deja preguntado un oficio; no cuenta para el tope de preguntas pendientes con el que el agente deja de proponer.
