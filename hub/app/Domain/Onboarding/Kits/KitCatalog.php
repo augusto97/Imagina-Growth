@@ -64,8 +64,7 @@ final class KitCatalog
     }
 
     /**
-     * Cuánto se parece cada uno a este negocio: las palabras del oficio que salen en su nombre, su web y lo que ya dice su ficha.
-     * El que más tenga es el sugerido; si todos están en cero, ninguno.
+     * Cuánto se parece cada uno a este negocio, por su nombre, su web y lo que ya dice su ficha.
      *
      * @param  list<Kit>  $kits
      * @return array<string, int> por la clave del oficio
@@ -74,10 +73,25 @@ final class KitCatalog
     {
         $draft = AgentConfig::draft($workspace->id)->settings->profileTexts();
         $hosts = DB::table('sites')->where('workspace_id', $workspace->id)->where('status', '!=', 'disconnected')->pluck('host')->all();
-        $text = ' '.implode(' ', array_map(self::plainText(...), [$workspace->name, ...array_map(strval(...), $hosts), $draft['about'] ?? '', $draft['offer'] ?? ''])).' ';
+
+        return self::resemblance(implode(' ', [$workspace->name, ...array_map(strval(...), $hosts), $draft['about'] ?? '', $draft['offer'] ?? '']), $kits);
+    }
+
+    /**
+     * Cuántas palabras de cada oficio salen en un texto. Una larga vale como empiece («odonto» → «odontología»); una de tres letras o
+     * menos, entera («spa» no es «Spartan»). El que más tenga es el sugerido; si hay empate o todos están en cero, ninguno
+     * (`suggestedKit` en el panel).
+     *
+     * @param  list<Kit>  $kits
+     * @return array<string, int> por la clave del oficio
+     */
+    public static function resemblance(string $text, array $kits): array
+    {
+        $text = ' '.self::plainText($text).' ';
         $out = [];
         foreach ($kits as $kit) {
-            $out[$kit->key] = count(array_filter($kit->match, fn (string $word): bool => str_contains($text, ' '.self::plainText($word))));
+            $out[$kit->key] = count(array_filter(array_map(self::plainText(...), $kit->match),
+                fn (string $word): bool => str_contains($text, ' '.$word.(strlen($word) <= 3 ? ' ' : ''))));
         }
 
         return $out;

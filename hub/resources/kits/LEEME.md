@@ -18,7 +18,7 @@ Un oficio deja listo un negocio en un toque: quien empieza elige «Clínica dent
 | `icon` | Uno de `resources/js/features/kits/icons.ts` | | |
 | `vertical` | Su tipo de negocio (`config/igr-verticals.php`) | | |
 | `position` | Su lugar en la lista. En orden de §5.2, de diez en diez: clínica dental 10, estética y spa 20… servicios del hogar 150 | | |
-| `match` | Palabras que delatan ese oficio en el nombre, la web o la ficha del negocio, para sugerirlo | 2–12 | |
+| `match` | Palabras que delatan ese oficio en el nombre, la web o la ficha del negocio, para sugerirlo (ver «Que se sugiera el que es») | 2–12 | |
 | `blanks` | «Completa estos datos»: lo que solo sabe el dueño | 5–8 | pregunta 10–120, ejemplo 10–160 |
 | `agent` | Personalidad, de qué temas habla (`scope` completa «Atiendes solo temas de…») e instrucciones por secciones; `limites` y `casos` son obligatorias | 3–6 secciones | suman hasta 5.000 |
 | `procedures` | Las situaciones: cuándo, qué hace (pasos), cuidado con, cuándo pasa a una persona, un mensaje de ejemplo | 6–10 | pasos 80–1.800 |
@@ -33,6 +33,14 @@ Un oficio deja listo un negocio en un toque: quien empieza elige «Clínica dent
 - **Lo que se ve primero:** la primera pregunta de `faqs` que no lleva espacios es el chat de ejemplo de la revisión, y el primer mensaje de las primeras cuatro `tests` son las preguntas para practicar. Que sean las más típicas.
 - **Preguntas que solo responde el dueño** («¿Atienden niños?»): `"answer": null` y un `hint` que diga qué responder. Hasta dos.
 - **Un dato sensible** (salud, creencias): `"sensitive": true` y sin `ai_fill`. Los demás llevan `ai_fill` y `ai_hint`, o nadie los llena.
+
+## Que se sugiera el que es
+
+Se cuentan las palabras de `match` que salen en el nombre, la web y la ficha del negocio, y se sugiere el oficio que más tenga. Si dos empatan, no se sugiere ninguno.
+
+- Sin tildes y desde el principio de la palabra: «odonto» vale para «odontología» y «odontólogo». Las de tres letras o menos cuentan enteras: «spa» no es «Spartan».
+- Una palabra que también dicen otros («clínica», «taller», «centro») no va sola. Una frase que lo aclara, sí, y suma: «Estética canina» es de la veterinaria porque tiene «canin» y «estetica canina».
+- Agrega en `tests/Feature/Kits/KitMatchTest.php` un negocio inventado que podría existir y los nombres que se le parecen y no son.
 
 ## Los espacios
 

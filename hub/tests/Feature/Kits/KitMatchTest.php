@@ -1,0 +1,61 @@
+<?php
+
+use App\Domain\Onboarding\Kits\KitCatalog;
+
+/*
+ * A qué oficio se parece un negocio (0.89.0, docs/diseno/se-mantiene-solo.md §5.2): con el nombre basta para sugerirle el suyo sin
+ * empatar con otro, un nombre que engaña cae donde debe y lo que no es de ninguno no sugiere nada. Al escribir un oficio, agrega aquí
+ * un negocio inventado (uno que podría existir) y los nombres que se le parecen y no son.
+ */
+
+/** @return array<string, string> un negocio inventado por oficio */
+function kitBusinesses(): array
+{
+    return [
+        'clinica_dental' => 'Centro Odontológico Las Acacias',
+        'estetica_spa' => 'Lavanda Estética y Bienestar',
+        'consultorio_medico' => 'Dr. Tomás Arbeláez · Medicina Interna',
+        'gimnasio' => 'Titán Gym',
+        'ropa_calzado' => 'Boutique Amapola',
+        'restaurante' => 'Parrilla Don Eusebio',
+        'academia' => 'Instituto de Idiomas Horizonte',
+        'inmobiliaria' => 'Puerta Roja Inmobiliaria',
+    ];
+}
+
+/** El que marca el panel: el que más se parece, si es uno solo (`suggestedKit`, resources/js/features/kits/logic.ts). */
+function suggestedFor(string $text): ?string
+{
+    $scores = KitCatalog::resemblance($text, KitCatalog::all());
+    arsort($scores);
+    $points = [...array_values($scores), 0, 0];
+
+    return $points[0] > $points[1] ? array_key_first($scores) : null;
+}
+
+it('cada oficio tiene su negocio inventado', function () {
+    expect(array_keys(kitBusinesses()))->toBe(KitCatalog::keys());
+});
+
+it('con el nombre basta para sugerirle el suyo', function (string $key, string $name) {
+    expect(suggestedFor($name))->toBe($key);
+})->with(fn () => array_map(fn (string $key, string $name): array => [$key, $name], array_keys(kitBusinesses()), kitBusinesses()));
+
+it('un nombre que engaña cae donde debe', function (string $name, string $key) {
+    expect(suggestedFor($name))->toBe($key);
+})->with([
+    'estética dental no es un spa' => ['Estética Dental Doctora Peña', 'clinica_dental'],
+    'medicina estética es estética' => ['Medicina Estética Doctora Paola', 'estetica_spa'],
+    'un salón de belleza no es una tienda' => ['Salón de Belleza Karina', 'estetica_spa'],
+    'Spartan no es un spa' => ['Spartan Gym', 'gimnasio'],
+]);
+
+it('lo que no es de ninguno no sugiere nada', function (string $name) {
+    expect(suggestedFor($name))->toBeNull();
+})->with([
+    'una clínica que no es de salud' => 'Clínica del Celular',
+    'un nombre bonito' => 'Casa Bella',
+    'salud, pero de otra cosa' => 'Óptica Vida y Salud',
+    'un taller que no es de carros' => 'Taller de Costura Doña Inés',
+    'empieza como «spa»' => 'Spazio Interiores',
+]);

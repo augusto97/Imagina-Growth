@@ -3,16 +3,19 @@ import type { KitApplyInput, KitBlank, KitOption, KitPart, KitPartKey } from './
 
 /* Lógica pura de «Negocio listo por oficio» (0.89.0), probada con Vitest. */
 
+/** El que más se parece primero; si dos se parecen igual, antes el de lo que hace que el de lo que además vende. */
+const closest = (a: KitOption, b: KitOption) => b.score - a.score || Number(a.vertical === 'store') - Number(b.vertical === 'store');
+
 /** Los oficios de ese tipo de negocio, el que más se le parece primero. El tipo se elige en la misma pantalla: no se vuelve a preguntar. */
 export function kitsFor(kits: readonly KitOption[], type: BusinessType, vertical: Vertical | null): KitOption[] {
     const fits = (kit: KitOption) => (type === 'store' ? kit.vertical === 'store' : kit.vertical === vertical || (type === 'both' && kit.vertical === 'store'));
-    return kits.filter(fits).sort((a, b) => b.score - a.score);
+    return kits.filter(fits).sort(closest);
 }
 
-/** El que más se parece, si alguno se parece en algo. */
+/** El que más se parece, si se parece en algo y es uno solo: entre dos iguales escoge la persona. */
 export function suggestedKit(kits: readonly KitOption[]): string | null {
-    const best = [...kits].sort((a, b) => b.score - a.score)[0];
-    return best !== undefined && best.score > 0 ? best.key : null;
+    const [best, next] = [...kits].sort(closest);
+    return best !== undefined && best.score > 0 && (next === undefined || closest(best, next) < 0) ? best.key : null;
 }
 
 export interface PartCount {

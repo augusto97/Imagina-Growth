@@ -3,7 +3,7 @@
     "icon": "toothbrush",
     "vertical": "health",
     "position": 10,
-    "match": ["odonto", "dental", "dentista", "ortodoncia", "brackets", "sonrisa"],
+    "match": ["odonto", "dental", "dentista", "ortodoncia", "brackets", "sonrisa", "estetica dental"],
     "summary": "Orienta sin diagnosticar, agenda la primera cita y pasa las urgencias a tu equipo.",
     "blanks": [
         {

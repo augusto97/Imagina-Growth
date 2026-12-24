@@ -19,8 +19,8 @@ describe('elegir el oficio', () => {
         expect(kitsFor(kits, 'services', null)).toEqual([]);
     });
 
-    it('quien vende productos y además presta servicios ve los dos', () => {
-        expect(kitsFor(kits, 'both', 'hospitality').map((k) => k.key)).toEqual(['ropa', 'restaurante']);
+    it('quien vende productos y además presta servicios ve los dos, primero los de lo que hace', () => {
+        expect(kitsFor(kits, 'both', 'hospitality').map((k) => k.key)).toEqual(['restaurante', 'ropa']);
         expect(kitsFor(kits, 'both', null).map((k) => k.key)).toEqual(['ropa']);
     });
 
@@ -28,6 +28,13 @@ describe('elegir el oficio', () => {
         expect(suggestedKit(kitsFor(kits, 'services', 'health'))).toBe('spa');
         expect(suggestedKit([option('dental', 'health')])).toBeNull();
         expect(suggestedKit([])).toBeNull();
+    });
+
+    it('si dos se parecen igual, no marca uno al azar; entre un servicio y una tienda, el servicio', () => {
+        expect(suggestedKit([option('spa', 'health', 1), option('veterinaria', 'health', 1)])).toBeNull();
+        expect(suggestedKit([option('belleza', 'store', 1), option('spa', 'health', 1)])).toBe('spa');
+        expect(suggestedKit([option('belleza', 'store', 2), option('spa', 'health', 1)])).toBe('belleza');
+        expect(kitsFor([option('belleza', 'store', 1), option('spa', 'health', 1)], 'both', 'health').map((k) => k.key)).toEqual(['spa', 'belleza']);
     });
 });
 
