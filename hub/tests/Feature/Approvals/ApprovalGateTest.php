@@ -180,3 +180,33 @@ it('al cambiar las condiciones de un grupo, las cifras de la revisión se vuelve
 
     expect($campaign->refresh()->status)->toBe(Campaign::DRAFT)->and($campaign->compliance_check)->toBeNull()->and($campaign->cost_estimate)->toBeNull();
 });
+
+it('la revisión sabe qué le toca a cada quien: pedirla, aprobarla al programarla o nada', function () {
+    $marta = $this->apqMember('Marta Vélez', WorkspaceRole::Marketing);
+    $campaign = $this->apqCampaign();
+    $need = fn ($user, $of = null): ?string => $this->actingAs($user)->getJson($this->api('/'.($of ?? $campaign)->publicId()))->assertOk()->json('approval_need');
+    expect($need($marta))->toBeNull()->and($need($this->owner))->toBeNull();
+
+    // Se la pidió a Laura: a los dos les falta, hasta que responda.
+    $request = $this->apqAsk([$campaign]);
+    expect($need($this->owner))->toBe('ask');
+    apqApprove($this, $request);
+    expect($need($marta))->toBeNull();
+
+    // Con la regla, quien aprueba la programa y queda aprobada; quien no, la pide.
+    $other = $this->apqCampaign('Otra');
+    $this->apqRule();
+    expect($need($marta, $other))->toBe('ask')
+        ->and($need($this->owner, $other))->toBe('sign');
+});
+
+it('la lista que usa el calendario también dice cómo va cada aprobación', function () {
+    $campaign = $this->apqCampaign();
+    $this->apqAsk([$campaign]);
+    $this->apqCampaign('Sin pedir');
+
+    $rows = collect($this->actingAs($this->owner)->getJson($this->api('?basic=1&per_page=500'))->assertOk()->json('data'))->keyBy('name');
+    expect($rows['Rebajas']['approval']['status'])->toBe('waiting')
+        ->and($rows['Rebajas']['approval']['who'])->toBe('Laura')
+        ->and($rows['Sin pedir']['approval'])->toBeNull();
+});

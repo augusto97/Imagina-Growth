@@ -66,8 +66,8 @@ final class CampaignPresenter
                 'editable' => $c->isEditable(),
                 // El mensaje de cada variante (0.62.0): `owned` = es de la campaña; false = una plantilla de Plantillas de antes.
                 'messages' => CampaignMessages::present($c),
-                // Cómo va la aprobación del cliente (0.94.0); null si no se ha pedido. En la lista y el calendario va en lote.
-                'approval' => ApprovalPresenter::of(app(CurrentWorkspace::class)->get(), $c),
+                // Cómo va la aprobación del cliente y qué le toca a quien mira (0.94.0). En la lista y el calendario, el estado va en lote.
+                ...ApprovalPresenter::detail(app(CurrentWorkspace::class)->get(), $c, auth()->id() === null ? null : (string) auth()->id()),
             ];
         }
 

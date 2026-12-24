@@ -76,16 +76,16 @@ final class CampaignController
         $page = $list->page($data);
         $campaigns = collect($page->items());
         $meta = ['total' => $page->total(), 'page' => $page->currentPage(), 'per_page' => $page->perPage()];
-        if ($basic) {
-            return response()->json(['data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c))->values(), 'meta' => $meta]);
-        }
         $ws = $this->current->get();
+        $approvals = ApprovalPresenter::states($ws, array_values($campaigns->all())); // «Esperando que Laura la apruebe» (0.94.0)
+        if ($basic) {
+            return response()->json(['data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + ['approval' => $approvals[(string) $c->id] ?? null])->values(), 'meta' => $meta]);
+        }
         // Destinatarios, envío, dinero, respuestas y ventas en el chat de las que ya empezaron (M6), en lote.
         $figures = $results->figures($ws, $campaigns);
         // A quién va y el mensaje (0.61.0), para la miniatura.
         $described = $details->describe($ws, $campaigns);
         $progress = app(CampaignProgress::class)->handle($ws, $campaigns);
-        $approvals = ApprovalPresenter::states($ws, array_values($campaigns->all())); // «Esperando que Laura la apruebe» (0.94.0)
 
         return response()->json([
             'data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c)

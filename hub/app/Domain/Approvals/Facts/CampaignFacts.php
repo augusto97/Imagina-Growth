@@ -35,6 +35,9 @@ final class CampaignFacts
 
     public const COUPON = 'coupon';
 
+    /** La versión sin cupón (0.93.0, el cupón solo para quien lo necesita): se ve y se aprueba como las demás. */
+    public const PLAIN = 'plain';
+
     /** Hasta dónde se siguen los grupos que nombran a otros grupos. */
     private const MAX_SEGMENTS = 200;
 
@@ -48,9 +51,10 @@ final class CampaignFacts
     public static function of(Campaign $campaign): self
     {
         $variants = $campaign->variantList();
-        $templates = Template::query()->whereIn('id', array_values(array_filter(array_column($variants, 'template_id'))))->get()->keyBy('id');
+        $shown = self::versions($campaign);
+        $templates = Template::query()->whereIn('id', array_values(array_filter(array_column($shown, 'template_id'))))->get()->keyBy('id');
         $messages = [];
-        foreach ($variants as $variant) {
+        foreach ($shown as $variant) {
             $messages[$variant['key']] = MessageFacts::of($campaign, $templates->get((string) $variant['template_id']));
         }
         $account = self::account($campaign);
@@ -62,10 +66,48 @@ final class CampaignFacts
             self::AUDIENCE => self::audience($campaign),
             self::WHEN => ['mode' => $campaign->send_mode, 'at' => $campaign->send_mode === 'now' ? null : $campaign->send_at?->copy()->utc()->format('Y-m-d H:i:s'),
                 'until' => $campaign->send_until?->copy()->utc()->format('Y-m-d H:i:s'), 'daily_cap' => $campaign->daily_cap, 'pace' => self::pace($campaign)],
-            self::COUPON => $campaign->coupon ?: null,
+            self::COUPON => self::coupon($campaign),
         ];
 
         return new self(array_map(fn (mixed $value): string => hash('sha256', self::canonical($value)), $values), $messages, $account === null ? null : ['name' => (string) $account->display_name] + self::address($account));
+    }
+
+    /**
+     * Los mensajes que alguien puede recibir: las versiones de la campaña y, si el cupón es solo para quien lo necesita, el de los demás.
+     *
+     * @return list<array{key: string, template_id: string|null, weight: int}>
+     */
+    public static function versions(Campaign $campaign): array
+    {
+        $need = self::need($campaign);
+        $template = $need['template_id'] ?? null;
+
+        return $need === null ? $campaign->variantList() : [...$campaign->variantList(), ['key' => self::PLAIN, 'template_id' => is_string($template) && $template !== '' ? $template : null, 'weight' => 0]];
+    }
+
+    /**
+     * El cupón con su regla de a quién se le da; null sin cupón.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function coupon(Campaign $campaign): ?array
+    {
+        $need = self::need($campaign);
+
+        return ! $campaign->coupon ? null : $campaign->coupon + ($need === null ? [] : ['need' => array_intersect_key($need, ['share' => true, 'min_orders' => true, 'days' => true])]);
+    }
+
+    /**
+     * El ritmo por tandas que ve quien aprueba: cuántas personas, cada cuánto y en qué horario. Con cuántos chats esperando se detiene lo
+     * decide el equipo cada día y no cambia lo que se aprobó.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function pace(Campaign $campaign): ?array
+    {
+        $pace = self::raw($campaign, 'pace');
+
+        return isset($pace['size'], $pace['every']) ? ['size' => (int) $pace['size'], 'every' => (int) $pace['every'], 'hours' => $pace['hours'] ?? 'legal'] : null;
     }
 
     public function fingerprint(): string
@@ -135,17 +177,23 @@ final class CampaignFacts
             : ['address' => $account->identity !== null && preg_match('/^\+?[\d\s()-]+$/', $account->identity) === 1 ? '+'.preg_replace('/\D+/', '', $account->identity) : $account->identity];
     }
 
+    /** @return array<mixed>|null a quién se le da el cupón, si no es a todas las personas */
+    private static function need(Campaign $campaign): ?array
+    {
+        return $campaign->coupon ? self::raw($campaign, 'coupon_need') : null;
+    }
+
     /**
-     * El ritmo por tandas (0.93.0), si esta versión lo trae.
+     * Una columna que trae la 0.93.0, si esta base ya la tiene.
      *
      * @return array<mixed>|null
      */
-    private static function pace(Campaign $campaign): ?array
+    private static function raw(Campaign $campaign, string $column): ?array
     {
-        $pace = $campaign->getAttributes()['pace'] ?? null;
-        $pace = is_string($pace) ? json_decode($pace, true) : $pace;
+        $value = $campaign->getAttributes()[$column] ?? null;
+        $value = is_string($value) ? json_decode($value, true) : $value;
 
-        return is_array($pace) && $pace !== [] ? $pace : null;
+        return is_array($value) && $value !== [] ? $value : null;
     }
 
     /** Lo mismo escrito siempre igual, sin importar en qué orden lo guardó la base. */

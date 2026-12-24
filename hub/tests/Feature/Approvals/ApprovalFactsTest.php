@@ -1,0 +1,79 @@
+<?php
+
+use App\Domain\Approvals\Facts\CampaignFacts;
+use App\Domain\Approvals\Facts\SeenCopy;
+use App\Domain\Approvals\Facts\SeenWords;
+use App\Domain\Campaigns\Models\Campaign;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Approvals\ApprovalFixtures;
+
+/*
+ * Lo que cuenta para aprobar una campaña (0.94.0) incluye lo que trae la 0.93.0: el ritmo por tandas y el cupón solo para quien lo necesita.
+ * Quien aprueba ve las dos cosas, y cambiarlas pide otra aprobación.
+ */
+
+uses(ApprovalFixtures::class);
+
+beforeEach(function () {
+    $this->approvalWorld();
+});
+
+/** La campaña como la deja la 0.93.0, con las dos columnas que esa versión agrega. */
+function apqWith(Campaign $campaign, array $extra): Campaign
+{
+    return $campaign->newFromBuilder(array_map(fn ($v) => is_array($v) ? json_encode($v) : $v, $extra) + $campaign->refresh()->getAttributes());
+}
+
+it('el ritmo por tandas se ve y cuenta; con cuántos chats se detiene es cosa del equipo', function () {
+    $campaign = $this->apqCampaign();
+    $this->inWs(function () use ($campaign) {
+        $pace = ['size' => 50, 'every' => 10, 'hours' => ['from' => '09:00', 'to' => '17:30'], 'pause_at' => 30, 'resume_at' => 20];
+        $paced = apqWith($campaign, ['pace' => $pace]);
+        $facts = CampaignFacts::of($paced);
+        $notes = function (array $change) use ($campaign, $pace): array {
+            $c = apqWith($campaign, ['pace' => $change + $pace]);
+
+            return str_replace("\u{00A0}", ' ', collect(SeenWords::facts(app(SeenCopy::class)->handle($this->ws, $c, CampaignFacts::of($c))))->firstWhere('key', 'when')['notes']);
+        };
+
+        expect($facts->changedFrom(CampaignFacts::of($campaign)->parts))->toBe(['when'])
+            ->and(CampaignFacts::of(apqWith($campaign, ['pace' => ['pause_at' => 45, 'resume_at' => 30] + $pace]))->parts)->toBe($facts->parts)
+            ->and(CampaignFacts::of(apqWith($campaign, ['pace' => ['every' => 60] + $pace]))->changedFrom($facts->parts))->toBe(['when'])
+            ->and($notes([]))->toBe(['Sale por tandas: 50 personas cada 10 minutos, entre las 9:00 a. m. y las 5:30 p. m.'])
+            ->and($notes(['every' => 60, 'hours' => 'legal']))->toBe(['Sale por tandas: 50 personas cada hora.'])
+            ->and($notes(['every' => 240, 'hours' => 'legal']))->toBe(['Sale por tandas: 50 personas cada 4 horas.'])
+            ->and($notes(['every' => 1440, 'hours' => 'team']))->toBe(['Sale por tandas: 50 personas cada día, en el horario de atención del equipo.']);
+    });
+});
+
+it('con el cupón solo para quien lo necesita, quien aprueba ve también el mensaje sin cupón', function () {
+    $campaign = $this->apqCampaign(patch: ['coupon' => ['kind' => 'percent', 'amount' => '15', 'expires_in_days' => 7]]);
+    $plain = substr($this->template('email', 'Sin cupón'), 4);
+    DB::table('templates')->where('id', $plain)->update(['campaign_id' => $campaign->id, 'subject' => 'Llegaron las novedades', 'body_html' => '<p>Míralas en la tienda</p>']);
+    $this->inWs(function () use ($campaign, $plain) {
+        $need = ['share' => 50, 'min_orders' => 2, 'days' => 180, 'template_id' => $plain];
+        $split = apqWith($campaign, ['coupon_need' => $need]);
+        $facts = CampaignFacts::of($split);
+        $seen = app(SeenCopy::class)->handle($this->ws, $split, $facts);
+
+        expect($facts->changedFrom(CampaignFacts::of($campaign)->parts))->toBe(['message', 'subject', 'coupon'])
+            ->and(array_column($seen['versions'], 'key'))->toBe(['A', 'plain'])
+            ->and($seen['versions'][1]['message']['subject'])->toBe('Llegaron las novedades')
+            ->and($seen['test'])->toBeNull()
+            ->and(SeenWords::version($seen, 'A'))->toBe('Con cupón')
+            ->and(SeenWords::version($seen, 'plain'))->toBe('Sin cupón')
+            ->and(collect(SeenWords::facts($seen))->firstWhere('key', 'coupon')['notes'])->toContain('Quienes suelen comprar sin descuento reciben el mensaje sin cupón.')
+            // Que esperen a Meta o salgan ya no cambia lo que dice el mensaje.
+            ->and(CampaignFacts::of(apqWith($campaign, ['coupon_need' => $need + ['later' => true, 'wait' => ['since' => 'x']]]))->parts)->toBe($facts->parts);
+
+        DB::table('templates')->where('id', $plain)->update(['body_html' => '<p>Otra cosa</p>']);
+        expect(CampaignFacts::of($split)->changedFrom($facts->parts))->toBe(['message']);
+    });
+});
+
+it('una prueba con dos versiones las nombra por su letra, y una sola no lleva nombre', function () {
+    $seen = fn (array $keys): array => ['versions' => array_map(fn (string $k): array => ['key' => $k, 'weight' => 1, 'message' => []], $keys)];
+    expect(SeenWords::version($seen(['A']), 'A'))->toBeNull()
+        ->and(SeenWords::version($seen(['A', 'B']), 'B'))->toBe('Versión B')
+        ->and(SeenWords::version($seen(['A', 'B', 'plain']), 'A'))->toBe('Versión A, con cupón');
+});

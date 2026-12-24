@@ -34,10 +34,21 @@ final class ApprovalPresenter
         return array_map(fn (ApprovalItem $item): array => self::state($workspace, $item), CurrentApproval::many(array_map(fn (Campaign $c): string => (string) $c->id, $campaigns)));
     }
 
-    /** @return array<string, mixed>|null */
-    public static function of(Workspace $workspace, Campaign $campaign): ?array
+    /**
+     * Para la ficha y el asistente: cómo va, y qué le toca a quien la mira antes de programarla. `ask`: hay que pedirla. `sign`: al programarla
+     * queda aprobada por esa persona. null: nada. Es lo mismo que diría `ApprovalGate::check`.
+     *
+     * @return array{approval: array<string, mixed>|null, approval_need: string|null}
+     */
+    public static function detail(Workspace $workspace, Campaign $campaign, ?string $userId): array
     {
-        return self::states($workspace, [$campaign])[(string) $campaign->id] ?? null;
+        $item = CurrentApproval::many([(string) $campaign->id])[(string) $campaign->id] ?? null;
+        $free = $campaign->status !== Campaign::DRAFT || ($item === null ? ! ApprovalRule::required($workspace) : $item->status === ApprovalItem::APPROVED);
+
+        return [
+            'approval' => $item === null ? null : self::state($workspace, $item),
+            'approval_need' => $free ? null : ($userId !== null && ApprovalRule::answers($workspace, $item?->request, $userId) ? 'sign' : 'ask'),
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -130,7 +141,7 @@ final class ApprovalPresenter
             'title' => $seen['title'],
             'channel' => $seen['channel'],
             'facts' => SeenWords::facts($seen, $open ? CarbonImmutable::now() : null),
-            'versions' => $seen['versions'],
+            'versions' => SeenWords::messages($seen),
             'changes' => $previous === null ? [] : SeenWords::changes($previous->seen, $seen),
             'fingerprint' => $open ? $item->fingerprint : null,
         ] + self::answer($item);

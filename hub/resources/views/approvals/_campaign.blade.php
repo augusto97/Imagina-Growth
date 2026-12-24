@@ -3,7 +3,7 @@
     @if ($version['message'])
         <figure class="seen">
             <figcaption class="small muted">
-                @if (count($row['versions']) > 1)<b class="ver">{{ __('Versión :key', ['key' => $version['key']]) }}</b>@endif
+                @if ($version['name'] !== null)<b class="ver">{{ $version['name'] }}</b>@endif
                 {{ __('Así llega :by, con los datos de una persona de ejemplo', ['by' => $row['by']]) }}
             </figcaption>
             @include('approvals._message', ['message' => $version['message'], 'src' => $self.'/correo/'.$row['id'].'/'.$version['key']])

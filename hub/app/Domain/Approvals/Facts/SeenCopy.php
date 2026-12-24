@@ -31,7 +31,7 @@ final class SeenCopy
     {
         $sample = MessagePreview::sample($workspace, $campaign);
         $versions = [];
-        foreach ($campaign->variantList() as $variant) {
+        foreach (CampaignFacts::versions($campaign) as $variant) {
             $message = $facts->messages[$variant['key']] ?? null;
             $versions[] = ['key' => $variant['key'], 'weight' => $variant['weight'], 'message' => $message === null ? null : $this->preview->handle($workspace, $message, $sample)];
         }
@@ -42,13 +42,13 @@ final class SeenCopy
             'channel' => $campaign->channel,
             'title' => self::title($versions[0]['message'] ?? null),
             'versions' => $versions,
-            'test' => count($versions) > 1 ? ['sample_pct' => (int) ($campaign->ab_config['sample_pct'] ?? 20), 'metric' => (string) ($campaign->ab_config['metric'] ?? 'clicks'), 'wait_hours' => (int) ($campaign->ab_config['wait_hours'] ?? 4)] : null,
+            'test' => count($campaign->variantList()) > 1 ? ['sample_pct' => (int) ($campaign->ab_config['sample_pct'] ?? 20), 'metric' => (string) ($campaign->ab_config['metric'] ?? 'clicks'), 'wait_hours' => (int) ($campaign->ab_config['wait_hours'] ?? 4)] : null,
             'sender' => $facts->sender,
             'audience' => self::audience($campaign),
             'people' => isset($check['will_receive']) ? (int) $check['will_receive'] : null,
             'control' => (int) ($check['holdout'] ?? 0),
             'cost' => self::cost((array) $campaign->cost_estimate),
-            'coupon' => $campaign->coupon ?: null,
+            'coupon' => CampaignFacts::coupon($campaign),
             'currency' => $workspace->currency ?: 'COP',
             'when' => self::when($workspace, $campaign, $check, $now ?? CarbonImmutable::now()),
         ];
@@ -124,6 +124,7 @@ final class SeenCopy
             'last_at' => $explained['per_contact'] ? ($check['last_send_at'] ?? null) : null,
             'until' => $campaign->send_until?->copy()->utc()->toIso8601ZuluString(),
             'daily_cap' => $campaign->daily_cap,
+            'pace' => CampaignFacts::pace($campaign),
             'days' => is_array($spread) && isset($spread['days']) ? (int) $spread['days'] : null,
             'country' => $explained['country'],
             'timezone' => $explained['timezone'],

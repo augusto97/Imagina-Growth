@@ -79,6 +79,36 @@ final class SeenWords
     }
 
     /**
+     * Cómo se llama cada mensaje cuando hay varios: «Versión A», «Sin cupón»; null si es el único.
+     *
+     * @param  array<string, mixed>  $seen
+     */
+    public static function version(array $seen, string $key): ?string
+    {
+        $keys = array_column((array) $seen['versions'], 'key');
+        $plain = in_array(CampaignFacts::PLAIN, $keys, true);
+
+        return match (true) {
+            count($keys) < 2 => null,
+            $key === CampaignFacts::PLAIN => __('Sin cupón'),
+            $plain && count($keys) === 2 => __('Con cupón'),
+            $plain => __('Versión :key, con cupón', ['key' => $key]),
+            default => __('Versión :key', ['key' => $key]),
+        };
+    }
+
+    /**
+     * Los mensajes que se ven, cada uno con su nombre.
+     *
+     * @param  array<string, mixed>  $seen
+     * @return list<array{key: string, weight: int, message: array<string, mixed>|null, name: string|null}>
+     */
+    public static function messages(array $seen): array
+    {
+        return array_values(array_map(fn (array $v): array => ['key' => $v['key'], 'weight' => $v['weight'], 'message' => $v['message'], 'name' => self::version($seen, (string) $v['key'])], (array) $seen['versions']));
+    }
+
+    /**
      * Qué cambió entre lo que vio antes y lo que ve ahora.
      *
      * @param  array<string, mixed>  $before
@@ -300,6 +330,7 @@ final class SeenWords
         $when = (array) $seen['when'];
         $zone = (string) $when['timezone'];
         $spread = [
+            is_array($when['pace'] ?? null) ? self::pace($when['pace']) : null,
             $when['daily_cap'] !== null ? __('Sale repartida: a :count personas por día como máximo.', ['count' => Money::number((int) $when['daily_cap'])]) : null,
             $when['days'] !== null ? trans_choice('Termina de salir en un día.|Termina de salir en unos :count días.', (int) $when['days'], ['count' => $when['days']]) : null,
             $when['until'] !== null ? __('No le llega a nadie después del :moment.', ['moment' => self::moment((string) $when['until'], $zone)]) : null,
@@ -322,6 +353,32 @@ final class SeenWords
                 default => null,
             },
             $times, ...$spread]);
+    }
+
+    /**
+     * «Sale por tandas: 50 personas cada 10 minutos, en el horario de atención del equipo.»
+     *
+     * @param  array<string, mixed>  $pace  `CampaignFacts::pace`
+     */
+    private static function pace(array $pace): string
+    {
+        $every = (int) $pace['every'];
+        $hours = $pace['hours'];
+        $time = fn (mixed $at): string => Moment::time(CarbonImmutable::parse((string) $at));
+
+        return __('Sale por tandas: :size personas :every:hours.', [
+            'size' => Money::number((int) $pace['size']),
+            'every' => match (true) {
+                $every >= 1440 => __('cada día'),
+                $every >= 60 => trans_choice('cada hora|cada :count horas', intdiv($every, 60), ['count' => intdiv($every, 60)]),
+                default => __('cada :count minutos', ['count' => $every]),
+            },
+            'hours' => match (true) {
+                is_array($hours) => ', '.__('entre las :from y las :to', ['from' => $time($hours['from'] ?? '8:00'), 'to' => $time($hours['to'] ?? '18:00')]),
+                $hours === 'team' => ', '.__('en el horario de atención del equipo'),
+                default => '',
+            },
+        ]);
     }
 
     private static function why(string $reason, ?string $holiday): string
@@ -360,6 +417,7 @@ final class SeenWords
         return self::fact('coupon', __('Cupón'), Str::ucfirst(self::discount($seen)), ...[
             trans_choice('Cada persona recibe su propio código y lo puede usar durante un día.|Cada persona recibe su propio código y lo puede usar durante :count días.', $days, ['count' => $days]),
             ($rules['minimum_amount'] ?? null) !== null ? __('En compras desde :amount.', ['amount' => Money::format((string) $rules['minimum_amount'], (string) $seen['currency'])]) : null,
+            isset($rules['need']) ? __('Quienes suelen comprar sin descuento reciben el mensaje sin cupón.') : null,
         ]);
     }
 
@@ -452,14 +510,14 @@ final class SeenWords
     private static function messageChanges(array $before, array $after): array
     {
         $was = array_column((array) $before['versions'], 'message', 'key');
-        $many = count((array) $after['versions']) > 1;
         $out = [];
         foreach ((array) $after['versions'] as $version) {
             $new = (array) ($version['message'] ?? []);
             $old = (array) ($was[$version['key']] ?? []);
-            $of = $many ? ' '.__('de la versión :key', ['key' => $version['key']]) : '';
+            $name = self::version($after, (string) $version['key']);
+            $of = $name === null ? '' : ' ('.Str::lcfirst($name).')';
             if ($old === []) {
-                $out[] = ['label' => __('Una versión nueva').($many ? ': '.$version['key'] : ''), 'before' => null, 'after' => null];
+                $out[] = ['label' => __('Un mensaje nuevo').$of, 'before' => null, 'after' => null];
 
                 continue;
             }

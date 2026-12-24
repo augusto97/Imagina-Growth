@@ -111,7 +111,7 @@ final class ApprovalPage
             'shows' => self::shows($item),
             'channel' => SeenWords::channel((string) $seen['channel']),
             'by' => SeenWords::by((string) $seen['channel']),
-            'versions' => array_values((array) $seen['versions']),
+            'versions' => SeenWords::messages($seen),
             'facts' => SeenWords::facts($seen, $state === self::OPEN ? $now : null),
             'changes' => $state === self::OPEN && $previous !== null ? SeenWords::changes($previous->seen, $seen) : [],
             'fingerprint' => $item->fingerprint,
