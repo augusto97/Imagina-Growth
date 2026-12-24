@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Http;
 
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentAction;
 use App\Domain\Intelligence\Ai\Agent\Actions\TestAgentAction;
+use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
+use App\Domain\Intelligence\Ai\Agent\Runners\ShowsCall;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
+use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
@@ -129,20 +133,32 @@ final class AgentActionController
     {
         Gate::authorize('ws.manageInbox');
         $model = AgentActionRun::findByPublicId($run) ?? abort(404);
-        // Lo que la IA ya sabía hacer (un cobro, mover una cita) no tiene acción propia (0.90.0).
         $action = $model->action_id !== null ? AgentAction::withTrashed()->find($model->action_id) : null;
+        // Lo que la IA ya sabía hacer (un cobro, mover una cita) no tiene fila propia (0.90.0): no está borrado, y sus datos van como se leían.
+        $own = $model->action_id === null ? OwnThings::keyOf($model->action_key) : null;
 
         return response()->json(['run' => [
             'id' => $model->publicId(),
-            'action' => ['id' => $model->action_id !== null ? PrefixedId::encode(AgentAction::ID_PREFIX, $model->action_id) : null, 'key' => $model->action_key, 'name' => $model->action_name, 'deleted' => $action?->trashed() ?? true],
+            'action' => ['id' => $model->action_id !== null ? PrefixedId::encode(AgentAction::ID_PREFIX, $model->action_id) : null, 'key' => $model->action_key, 'name' => $model->action_name,
+                'deleted' => $own === null && ($action?->trashed() ?? true)],
             'kind' => $model->kind, 'status' => $model->status, 'is_test' => (bool) $model->is_test,
             'created_at' => $model->created_at?->toIso8601String(), 'expires_at' => $model->expires_at?->toIso8601String(),
             'confirmed_at' => $model->confirmed_at?->toIso8601String(), 'executed_at' => $model->executed_at?->toIso8601String(),
             'ms' => $model->ms, 'http_status' => $model->http_status, 'error' => $model->error, 'error_text' => self::errorText($model->error),
             'conversation_id' => self::conversationIds([$model->conversation_id])[$model->conversation_id ?? ''] ?? null,
             'decided_by' => self::names([$model->decided_by])[$model->decided_by ?? ''] ?? null,
-            'input' => (array) ($model->input ?? []), 'output' => (array) ($model->output ?? []),
+            'input' => $own === null ? (array) ($model->input ?? []) : self::ownInput($own, $model), 'output' => (array) ($model->output ?? []),
         ]]);
+    }
+
+    /** @return array<string, string> «Qué se cobra» => «Consulta inicial»: los mismos datos que vio quien la autorizó */
+    private static function ownInput(string $key, AgentActionRun $run): array
+    {
+        $action = OwnThings::action($key, $run->decided_by !== null ? 'team' : 'customer');
+        $runner = app(ActionRunners::class)->for($action);
+        $call = ActionCall::for($action, (array) ($run->input ?? []), Contact::withTrashed()->find($run->contact_id), Conversation::query()->find($run->conversation_id));
+
+        return $runner instanceof ShowsCall ? array_column($runner->fields($call), 'text', 'label') : [];
     }
 
     /**

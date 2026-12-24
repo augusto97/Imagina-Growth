@@ -95,6 +95,16 @@ it('«Cambiar algo» manda el cobro con el valor nuevo, y deja el antes y el des
     expect($log->changes['what'])->toBe('Mandar un cobro')->and($log->changes['changed'])->toBe(['Valor']);
 });
 
+it('lo que se hizo se puede abrir como cualquier acción, con los datos que se leían y quién lo autorizó', function () {
+    ($this->permit)('team');
+    ($this->asks)();
+    FakeAiGateway::install()->reply('¡Listo! La consulta inicial son $80.000.');
+    $this->allow($this->question())->assertOk();
+    $run = $this->actingAs($this->owner)->getJson($this->api.'/agent/actions/runs/'.$this->runs()[0]->publicId())->assertOk()->json('run');
+    expect($run['action'])->toMatchArray(['id' => null, 'name' => 'Mandar un cobro', 'deleted' => false])->and($run['decided_by'])->toBe($this->owner->name)
+        ->and($run['input'])->toBe(['Qué se cobra' => 'Consulta inicial', 'Valor' => '$80.000']);
+});
+
 it('un cambio que no vale se dice en su campo y no cobra nada', function (array $changes, string $field, string $message) {
     ($this->permit)('team');
     ($this->asks)();

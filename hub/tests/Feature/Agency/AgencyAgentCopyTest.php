@@ -141,3 +141,25 @@ it('nadie de fuera de la agencia copia el agente, ni hacia un cliente de otra ag
     $this->actingAs($w->member)->getJson($w->api($w->a, 'agency/clients/'.$w->c->publicId().'/items?kind=agent'))->assertNotFound();
     expect(AgentSettings::query()->withoutGlobalScopes()->where('workspace_id', $w->c->id)->exists())->toBeFalse();
 });
+
+it('los permisos de lo que hace el agente viajan, pero nunca aflojan los del otro cliente ni cambian uno que ya atiende', function () {
+    $w = $this->w;
+    $permissions = fn (Workspace $ws): ?array => agkIn($ws, fn () => AgentSettings::query()->where('workspace_id', $ws->id)->value('permissions'));
+    $copy = fn (): string => implode(' ', $this->actingAs($w->member)->postJson($w->api($w->a, 'agency/copy'), ['source_workspace' => $w->a->publicId(), 'kind' => 'agent', 'id' => 'agent', 'workspaces' => [$w->b->publicId()]])
+        ->assertOk()->json('results.0.warnings'));
+    $clear = fn () => agkIn($w->b, fn () => app(AgentConfig::class)->discard($w->b, null));
+    // Sin elegir nada, no hay nada que copiar.
+    expect($copy())->not->toContain('permiso')->and($permissions($w->b))->toBeNull();
+    $clear();
+
+    agkIn($w->a, fn () => AgentSettings::query()->sole()->forceFill(['permissions' => ['coupon' => 'team', 'charge' => 'customer', 'cancel_appointment' => 'alone', 'reschedule_appointment' => 'off', 'coupon_from' => ['ventas']]])->save());
+    // El otro cliente ya pide permiso para cobrar: sigue así. Y que la IA cancele sola lo decide alguien de ese negocio.
+    agkIn($w->b, fn () => AgentSettings::query()->updateOrCreate(['workspace_id' => $w->b->id], ['enabled' => false, 'default_mode' => 'auto', 'max_steps' => 6, 'policies' => [], 'permissions' => ['charge' => 'team']]));
+    expect($copy())->toContain('Mandar un cobro, Cancelar una cita quedaron con el permiso que ya tenía este cliente, que es más estricto: cámbialos en Agente → Acciones.')
+        ->and($permissions($w->b))->toEqual(['charge' => 'team', 'coupon' => 'team', 'reschedule_appointment' => 'off']);
+    $clear();
+
+    // Si ya atiende, no cambia nada sin que alguien lo mire.
+    agkIn($w->b, fn () => AgentSettings::query()->sole()->forceFill(['enabled' => true, 'permissions' => null])->save());
+    expect($copy())->toContain('Los permisos de lo que hace el agente no se copiaron porque el de este cliente ya atiende: revísalos en Agente → Acciones.')->and($permissions($w->b))->toBeNull();
+});

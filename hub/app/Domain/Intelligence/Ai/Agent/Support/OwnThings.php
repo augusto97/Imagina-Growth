@@ -44,6 +44,9 @@ final class OwnThings
 
     public const OFF = 'off';
 
+    /** De la más suelta a la más estricta: copiar un agente a otro negocio nunca afloja lo que ese negocio tenía. */
+    private const STRICT = ['alone' => 0, 'customer' => 1, 'team' => 2, self::OFF => 3];
+
     /** En `action_key` de sus ejecuciones: la clave de una acción del negocio nunca lleva dos puntos. */
     private const PREFIX = 'own:';
 
@@ -66,6 +69,31 @@ final class OwnThings
         };
 
         return $off ? self::OFF : self::permission($settings, $key);
+    }
+
+    /**
+     * Lo que alguien eligió, sin lo demás que se guarda ahí: vacío si nadie ha tocado nada.
+     *
+     * @param  array<array-key, mixed>|null  $permissions  `ai_agent_settings.permissions`
+     * @return array<string, string>
+     */
+    public static function chosen(?array $permissions): array
+    {
+        $out = [];
+        foreach (self::BORN as $key => $born) {
+            $mode = $permissions[$key] ?? null;
+            // El cupón y el cobro no se apagan aquí: tienen su interruptor.
+            if (is_string($mode) && isset(self::STRICT[$mode]) && ($mode !== self::OFF || in_array($key, [self::CANCEL, self::MOVE], true))) {
+                $out[$key] = $mode;
+            }
+        }
+
+        return $out;
+    }
+
+    public static function stricter(string $mode, string $than): bool
+    {
+        return self::STRICT[$mode] > self::STRICT[$than];
     }
 
     /** ¿Tiene la habilidad que la trae? */

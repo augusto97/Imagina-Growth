@@ -57,6 +57,10 @@ it('cada herramienta se dice con un nombre que se entiende', function (string $t
     'vuelve con la novedad de un pedido' => ['order_update', ['order_number' => '10683'], ['news' => 'Pedido 10683: ya salió', 'status' => 'completed'], [['kind' => 'order', 'name' => '10683']]],
     'quedó de avisar de un pedido' => ['check_later', ['order_number' => '#10683', 'waiting_for' => 'shipment'], ['scheduled' => true, 'next' => 'x'], [['kind' => 'later', 'name' => '10683']]],
     'no quedó de avisar porque no había nada que esperar' => ['check_later', ['order_number' => '10683'], ['scheduled' => false, 'note' => 'x'], []],
+    'le pidió permiso al equipo para cobrar' => ['send_charge', ['charge' => 'consulta'], ['asked' => true, 'approval' => true, 'note' => 'x'], [['kind' => 'own', 'name' => 'Mandar un cobro', 'state' => 'team']]],
+    'le preguntó al cliente antes de mover su cita' => ['reschedule_appointment', [], ['needs_confirmation' => true, 'summary' => 'x'], [['kind' => 'own', 'name' => 'Mover una cita', 'state' => 'confirm']]],
+    'canceló la cita sin preguntar' => ['cancel_appointment', [], ['ok' => true, 'values' => ['service' => 'Valoración']], [['kind' => 'own', 'name' => 'Cancelar una cita', 'state' => 'ok']]],
+    'vuelve con lo que decidió el equipo' => ['team_answer', ['question' => 'Mandar un cobro', 'approval' => true], ['answer' => 'Lo autorizó'], [['kind' => 'team_decision', 'name' => 'Mandar un cobro']]],
     'ordenar el chat no se dice' => ['add_label', ['label' => 'VIP'], ['ok' => true], []],
     'una herramienta desconocida no se muestra' => ['clave_interna', ['x' => 1], ['ok' => true], []],
 ]);
