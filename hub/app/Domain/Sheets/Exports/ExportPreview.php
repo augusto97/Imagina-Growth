@@ -23,7 +23,7 @@ final class ExportPreview
         $source = ExportSubjects::source($scope->subject);
         $columns = $source->columns($scope);
         $all = $scope->from(CarbonImmutable::createFromTimestamp(0));
-        $found = $source->find($all, self::ROWS);
+        $found = array_reverse($source->find($all, self::ROWS));   // como en la hoja: lo más nuevo, abajo
         $ids = [];
         foreach ($found as $one) {
             $ids[$one['record']][] = $one['id'];
