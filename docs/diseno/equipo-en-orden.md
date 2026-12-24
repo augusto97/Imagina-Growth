@@ -62,7 +62,7 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   texto, dice a cuántos. Solo a quien **está esperando** (escribió de último, o la IA lo pasó a una persona o le preguntó algo al equipo y nadie le ha contestado) y escribió en las últimas 24 horas, también en un WhatsApp no oficial (el chat de la web no tiene ese límite). Hasta 50, a un mensaje por segundo por número, con el avance al pie de la lista y «Parar»; se puede seguir en otra
   cosa o cerrar la app. Al terminar, «Ver» dice a quién no le llegó y por qué. Una persona tiene un envío a la vez. Dice que para promociones está Campañas.
 - **Si el servidor se cae a la mitad**, sigue donde iba; si pasaron 15 minutos, lo que falta ya no sale (el mensaje no vendría al caso) y a quien lo mandó le llega un aviso. Nunca queda «enviando».
-- **Si un paso ya no se puede** (la persona salió del equipo, se borró la etiqueta), se hace lo demás y se dice; en la lista de respuestas sale «Revisa esta respuesta: Laura ya no está».
+- **Si un paso ya no se puede** (la persona salió del equipo, se borró el equipo o la etapa), se hace lo demás y se dice; en la lista de respuestas sale «Revisa esta respuesta: Laura ya no está». Una etiqueta que ya nadie usa se pone otra vez: no hay una lista de la que se borren.
 - Las crea quien administra la bandeja; las usa todo el equipo, aunque la respuesta pase el chat a otra persona (para eso la hizo quien administra). Si con eso el chat deja de verlo quien la usó, vuelve a la lista y se
   dice.
 - En un chat es como hacerlo a mano (al cerrar sale la encuesta); en varios, como la barra (sin encuesta y con un solo aviso).

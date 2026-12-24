@@ -111,7 +111,7 @@ final class SendToChats
             }
             $count = count(array_filter($items, fn (array $i): bool => $i['state'] === BulkSend::WAITING));
             if ($count === 0) {
-                throw new BulkSendRefused('nobody', __('A ninguno de esos chats se le puede escribir ahora: solo a quien escribió de último en las últimas 24 horas.'));
+                throw new BulkSendRefused('nobody', __('A ninguno de esos chats se le puede escribir ahora: solo a quien está esperando y escribió en las últimas 24 horas.'));
             }
             $send = BulkSend::query()->create(['workspace_id' => $workspace->id, 'user_id' => $userId, 'quick_reply_id' => $reply->id, 'request_key' => $key,
                 'reply' => ['title' => $reply->title, 'body' => $reply->body, 'attachment' => $reply->attachment, 'location' => $reply->location, 'steps' => $reply->steps],
