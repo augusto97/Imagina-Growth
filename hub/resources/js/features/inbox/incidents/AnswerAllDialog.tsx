@@ -1,6 +1,6 @@
 import { UserRound } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -62,7 +62,7 @@ function Write({ text, onText, onNext, onClose }: { text: string; onText: (text:
     };
     return (
         <form
-            onSubmit={(e: FormEvent) => {
+            onSubmit={(e) => {
                 e.preventDefault();
                 if (text.trim() !== '') onNext();
             }}

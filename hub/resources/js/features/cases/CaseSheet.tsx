@@ -468,7 +468,9 @@ function What({ c, onGo }: { c: CaseDetail; onGo: (id: string) => void }) {
     const clock = useCaseClock();
     const title = useId();
     const opened = c.history.find((e) => e.kind === 'opened');
-    const by = t(`cases.sheet.by.${c.via === 'agent' && c.reads ? 'confirmed' : c.via}`, { name: c.by ?? t('cases.someone') });
+    // Lo que resumió el agente (0.93.0): si la persona lo confirmó o si el equipo lo cambió después, que ya no es lo que confirmó.
+    const corrected = c.history.some((e) => e.kind === 'edited' && e.fields.includes('what'));
+    const by = t(`cases.sheet.by.${c.via !== 'agent' ? c.via : corrected ? 'corrected' : c.reads ? 'confirmed' : 'agent'}`, { name: c.by ?? t('cases.someone') });
     return (
         <SideSection title={t('cases.new.what')} titleId={title}>
             <LongText text={c.what} className="igr:text-body" />

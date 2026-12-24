@@ -149,8 +149,8 @@ Los disparadores de las automatizaciones y los eventos salieron en la 0.91.0. En
 **Lo que hace en el chat**
 - **Lo que se confirma es lo que se registra.** Con «Le pide confirmación al cliente», debajo de la respuesta va siempre el resumen (de qué es, qué pasó, el pedido o la cita, cuántas fotos y para cuándo) con «Sí» y «No», aunque la IA no lo escriba. Se abre eso, y no lo que la
   IA redacte después. Tocarlo dos veces es un solo caso; si cambia de idea, no se abre nada.
-- **«Qué pasó» va en primera persona**, porque la persona lo lee antes de decir que sí y queda en su página («Nos contaste»). Si lo autorizó el equipo o se abrió solo, la persona no lo leyó: su página dice «Abrimos tu caso» y no muestra ese texto. El panel dice cuál de las
-  dos (`reads`).
+- **«Qué pasó» va en primera persona**, porque la persona lo lee antes de decir que sí y queda en su página («Nos contaste»). Si lo autorizó el equipo o se abrió solo, la persona no lo leyó: su página dice «Abrimos tu caso» y no muestra ese texto. El caso en el panel y el
+  PDF dicen si lo confirmó (`reads`). Si el equipo corrige el texto, la página muestra el corregido y el caso deja de decir que lo confirmó.
 - **Su respuesta es el aviso del caso:** lleva el número, la fecha y el enlace aunque la IA no los escriba. Si esa respuesta no sale (la persona escribió otra vez, se cortó la red), lo cuenta en la siguiente y, si no hay siguiente, lo manda el reloj de los casos.
 - **Lo mismo no se abre dos veces.** Si los dos dicen de qué pedido, cita o factura son, es el mismo caso cuando ese dato es el mismo, sea del tipo que sea: abrió un reclamo y ahora pide la devolución. Si a uno le falta ese dato, cuando es del mismo tipo en ese chat o en el
   mismo día. Si la persona dice que es otra cosa, se abre. Hasta tres al día por persona; después sigue alguien del equipo.
@@ -165,7 +165,7 @@ Los disparadores de las automatizaciones y los eventos salieron en la 0.91.0. En
 **Lo que nunca dice** (`Chat\CaseClaims`, cada frase con su prueba)
 - Que abrió, registró o radicó un caso que no quedó abierto, o un número que no es de un caso suyo.
 - Que le van a devolver la plata, cambiar el producto, repetir el servicio o darle algo por las molestias, si nadie del equipo lo dijo. Contar la política del negocio cuando preguntan por ella sí se puede.
-- Otra fecha que la del caso («mañana te contestan») o que tiene derecho a una devolución o a un cambio. Quién tiene la razón y qué dice la ley tampoco los dice: eso va en sus instrucciones.
+- Otra fecha que la del caso o la que dio el equipo en ese chat («mañana te contestan») o que tiene derecho a una devolución o a un cambio. Quién tiene la razón y qué dice la ley tampoco los dice: eso va en sus instrucciones.
 - Si lo escribe, se le pide que lo corrija una vez; si insiste, sale en su lugar algo cierto («Tu caso 1042 sigue abierto y el equipo lo está viendo») y el chat sigue con el agente.
 
 **Con el permiso prendido, un reclamo ya no pasa solo a una persona:** «está molesta» y «un cobro doble» eran motivos para pasar el chat y ahora quedan en un caso, salvo que la persona ya no quiera seguir con el agente o lo pida. Con el permiso apagado, las instrucciones, las

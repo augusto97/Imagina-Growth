@@ -21,6 +21,21 @@ describe('copiloto', () => {
         cleanup();
     });
 
+    it('lo que pasa, las fechas y la meta salen con su nombre, nunca con la clave', async () => {
+        await i18n.changeLanguage('es-CO');
+        const show = (trigger: FlowProposal['trigger']) => {
+            render(<FlowProposalView draft={{ proposal: { ...proposal, trigger, trigger_text: null, goal: { event: 'order.paid' } } } as FlowDraft} />);
+            const text = document.body.textContent;
+            cleanup();
+            return text;
+        };
+        const paid = show({ type: 'event', event: 'cart.abandoned' });
+        expect(paid).toContain(`Cuando ocurre «${i18n.t('flows.events.cart_abandoned')}»`);
+        expect(paid).toContain(`Meta: ${i18n.t('flows.events.order_paid')}`);
+        expect(paid).not.toMatch(/cart[._]abandoned|order[._]paid/);
+        expect(show({ type: 'date', attribute: 'birthday' })).toContain('Por fecha: Cumpleaños');
+    });
+
     it('describe el disparador propuesto con claves que existen en español', () => {
         expect(triggerLabel({ type: 'segment', system_key: 'rfm_at_risk' })).toEqual(['copilot.trigger.segment', { segment: 'rfm_at_risk', on: 'entered' }]);
         expect(triggerLabel({ type: 'event', event: 'order.paid' })).toEqual(['copilot.trigger.event', { event: 'order.paid' }]);

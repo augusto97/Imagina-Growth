@@ -31,7 +31,7 @@ function show(graph: Graph) {
         </MemoryRouter>,
     );
 }
-const rows = () => within(screen.getByRole('heading', { name: 'Qué va a hacer' }).closest('section')!).getAllByRole('listitem').map((li) => li.textContent);
+const rows = () => within(screen.getByRole('heading', { name: 'Qué va a hacer' }).closest('section') as HTMLElement).getAllByRole('listitem').map((li) => li.textContent);
 
 beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
@@ -75,7 +75,7 @@ describe('qué va a hacer', () => {
             nodes: [node('trigger', 'trigger'), node('open', 'condition'), node('end', 'exit'), node('vip', 'condition'), node('tag', 'tag', { add: ['VIP'] }), node('note', 'chat_note', { text: 'Revisar' }), node('wa', 'send_whatsapp'), node('call', 'crm_task', { title: 'Llamarlo' })],
             edges: [edge('trigger', 'open'), edge('open', 'vip', 'yes'), edge('open', 'end', 'no'), edge('vip', 'tag', 'yes'), edge('vip', 'note', 'no'), edge('tag', 'note'), edge('note', 'wa'), edge('wa', 'call', 'failed')],
         });
-        expect(rows().map((r) => r!.includes('según el caso'))).toEqual([true, false, true]);
+        expect(rows().map((r) => r.includes('según el caso'))).toEqual([true, false, true]);
         expect(rows()[1]).toContain('Dejar una nota');
     });
 
