@@ -443,6 +443,8 @@ export interface ContactServiceLead {
     /** El motivo de la lista (0.92.0) y, aparte, lo que se escribió. */
     lost_label?: string | null;
     lost_reason: string | null;
+    /** Vino de otro programa sin el servicio (0.92.0): cómo se llamaba allá. */
+    need?: string | null;
 }
 
 export type ContactAppointmentStatus = 'booked' | 'confirmed' | 'rescheduled' | 'cancelled' | 'completed' | 'no_show';

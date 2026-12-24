@@ -48,6 +48,7 @@ final class HandWonLead
     /** @return Builder<Lead> */
     private static function recent(CarbonInterface $paidAt): Builder
     {
-        return Lead::query()->whereNull('won_order_id')->whereNull('lost_at')->where('won_at', '>=', $paidAt->toImmutable()->subDays(self::DAYS));
+        // Una venta que ya venía ganada de otro programa (0.92.0) no se lleva un pago nuevo: el pago es otra venta.
+        return BroughtLeads::wonHere(Lead::query()->whereNull('won_order_id')->whereNull('lost_at')->where('won_at', '>=', $paidAt->toImmutable()->subDays(self::DAYS)));
     }
 }

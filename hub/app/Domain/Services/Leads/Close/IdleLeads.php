@@ -8,13 +8,15 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadTask;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
  * Los leads abiertos de los que nadie quedó de hacer nada (0.92.0, docs/diseno/venta-en-el-chat.md §5): sin próximo paso, sin tarea, sin cita, sin un
  * mensaje por contestar y quietos desde hace un día. Es una sola definición para la señal de la tarjeta y para el filtro. Solo se dice en los
- * negocios que trabajan con tareas o próximos pasos: en los demás, todas las tarjetas la tendrían.
+ * negocios que trabajan con tareas o próximos pasos: en los demás, todas las tarjetas la tendrían. Por lo mismo, uno que vino en un archivo de
+ * otro programa cuenta desde que alguien lo atiende aquí (`BroughtLeads::attendedHere`).
  */
 final class IdleLeads
 {
@@ -42,7 +44,7 @@ final class IdleLeads
     {
         $quiet = now()->subHours(self::QUIET_HOURS);
 
-        return $query->whereNull('leads.won_at')->whereNull('leads.lost_at')->where(fn (Builder $q) => $q->whereNull('leads.next_step')->orWhere('leads.next_step', ''))
+        return BroughtLeads::attendedHere($query)->whereNull('leads.won_at')->whereNull('leads.lost_at')->where(fn (Builder $q) => $q->whereNull('leads.next_step')->orWhere('leads.next_step', ''))
             ->where('leads.created_at', '<', $quiet)
             ->where(fn (Builder $q) => $q->whereNull('leads.last_activity_at')->orWhere('leads.last_activity_at', '<', $quiet))
             ->where(fn (Builder $q) => $q->whereNull('leads.stage_changed_at')->orWhere('leads.stage_changed_at', '<', $quiet))

@@ -140,14 +140,57 @@ de motivos se prenden.
 
 ## 8. Traer el embudo de otro CRM
 
-- **Embudo → Más acciones → «Traer mi embudo»:** se sube el archivo que baja Kommo, HubSpot, Pipedrive, Clientify, Bitrix24 o una hoja propia. En la pantalla, los pasos para bajarlo de cada uno, tal como están en su documentación.
+Lo usa quien administra los leads (`manageServices`). Pantalla: `/w/:ws/leads/importar`.
+
+- **Embudo → Más acciones → «Traer mi embudo»** (también en el tablero vacío): se elige de dónde viene —Kommo, HubSpot, Pipedrive, Zoho, Bitrix24, Clientify, una hoja propia u otro—, la pantalla dice cómo bajarlo tal como está en su documentación, y se sube. CSV, Excel (.xlsx) o el ZIP como llegó, hasta 20 MB y 100.000 filas: los topes de la importación de personas.
 - **Uno o dos archivos.** Varios programas bajan los negocios sin el teléfono de la persona: se puede subir también el archivo de contactos, y se unen por lo que traigan en común (el identificador del contacto, el correo o el nombre). Si dos personas se llaman igual y no hay otra seña, no se adivina: queda en la lista de revisar. HubSpot manda los grandes en un ZIP con varios archivos: también se abre.
-- **Las columnas se reconocen por su nombre** en español, inglés y portugués, y se confirman. Los programas las cambian según el idioma y lo que cada quien eligió, así que nada se da por hecho.
-- **Las etapas se emparejan una por una:** cada etapa del archivo con una de aquí, o «crear esta etapa». Igual con los responsables y los motivos de pérdida.
-- **Antes de traer nada**, una muestra de cómo quedan las primeras filas y un resumen: cuántas personas nuevas, cuántas ya estaban, cuántas ventas abiertas, ganadas y perdidas, y qué filas tienen problemas.
+- **Las columnas se reconocen** por su título en español, inglés y portugués y por lo que traen, y se confirman. Los programas las cambian según el idioma y lo que cada quien eligió, así que nada se da por hecho: lo que no se reconoce va a la nota de cada venta, no se pierde.
+- **Las etapas se emparejan una por una:** cada etapa del archivo con una de aquí, o «crear esta etapa». Igual con los embudos, los responsables y los motivos de pérdida. Casi todo viene propuesto.
+- **Antes de traer nada**, cómo queda: el embudo con sus etapas, cuántas y cuánto valen; una muestra de ventas ya armadas; y fila por fila lo que queda distinto o por fuera, con el motivo y para descargarlo. Esas filas se corrigen y se suben: lo que ya entró no se repite.
 - **Entra en silencio:** sin avisos, sin bienvenidas, sin automatizaciones, sin webhooks y sin mandarles conversiones a los anuncios. Las ventas ganadas antes quedan en la historia de cada persona con su fecha, y **no se suman** a lo que generó la app.
 - **Nadie queda con permiso** para recibir promociones por venir en el archivo.
 - **Deshacer** durante 7 días: quita lo que trajo y nadie tocó.
+
+### 8.1 Qué pasa con cada venta
+
+- **Quién es:** se busca por el teléfono, por el identificador del otro programa y por el correo, en ese orden. El mismo teléfono con y sin indicativo es la misma persona; la línea de una oficina o un `info@` que comparten dos nombres distintos, no. Una fila sin teléfono ni correo no entra: se dice cuál es.
+- **Quien ya estaba aquí se completa, no se pisa.** Solo se llena lo vacío; el nombre que alguien se puso en WhatsApp sí se cambia por el de verdad. Su permiso no cambia.
+- **Una sola venta abierta por persona**, como en toda la app. Si el archivo trae varias, sigue la más reciente y las demás quedan escritas en ella. Si la persona ya tenía una aquí, se elige una vez para todas: completarla (de entrada) o no tocarla. Las ganadas y las perdidas entran todas.
+- **El estado manda sobre la etapa.** Una ganada o perdida sin fecha de cierre queda con la última que se sepa de ella, y se avisa. Una fecha posterior a la llegada queda en la llegada.
+- **El valor** se pasa a la moneda del negocio con la tasa de la fecha de la venta (la de hoy, si sigue abierta). Manda la moneda escrita junto al valor («US$ 300», «Bs. 38.453»), después la de su columna y, si nada la dice, la que se elige en la pantalla. Sin tasa para ese día, el valor queda escrito en la nota y la venta entra sin valor: no se inventa.
+- **El próximo paso** solo se pone si es de hoy en adelante. Los vencidos quedan en la nota.
+- **El responsable** es alguien del equipo o «Sin responsable», con su nombre en la nota. No se invita a nadie por venir en un archivo.
+- **El nombre que la venta tenía allá** («Remodelación cocina») se ve donde va lo que la persona necesita, en el tablero, la lista y su perfil. La historia cuenta cuándo se creó, se ganó o se perdió allá, solo con las fechas que el archivo dice.
+
+### 8.2 Las etapas que se crean
+
+- Solo se proponen las que tienen ventas abiertas: una ganada va a Ganado y una perdida a Perdido, sin llenar el tablero de columnas viejas. Las de fábrica de cada programa quedan en el orden en que se venden.
+- Con varios embudos, el que se llama como uno de aquí entra en él y los demás se crean.
+- Hasta 12 etapas por embudo. Si no caben, lo dice y se juntan. Si la columna trae más de 60 valores distintos, no parece la etapa y también se dice.
+- Una etapa que nadie emparejó entra en la primera, y queda escrito.
+
+### 8.3 Entra en silencio y no suma
+
+- **La regla de las cifras está en un solo lugar** (`Services\Leads\Support\BroughtLeads`): lo que pasó antes de que la venta llegara (`leads.imported_at`) no cuenta; lo que pase aquí después, sí. Una venta traída abierta que se gana aquí es una venta como cualquiera. Vale para el Inicio, Resultados, los indicadores del embudo, el equipo, los informes, la agencia, la API y lo que lee la IA.
+- **Los grupos de clientes** se calculan con quienes llegaron sin disparar «entró al grupo». Desde ahí cuentan como cualquiera.
+- **«Hoy» no se llena:** entran sin puntaje y sin tareas vencidas, y no salen como «quietos» ni como «Sin próximo paso» hasta que alguien las atienda aquí (`BroughtLeads::attendedHere`).
+- **Los contactos del mes del plan** no suben: se cuentan cuando la persona aparece, no por venir en un archivo.
+- **La excepción:** si el negocio conectó Imagina Base o guarda a sus clientes interesados en una hoja de Google, sus personas y leads se copian allá como siempre, cada uno con la fecha en que llegó. Es el espejo de sus datos, no un aviso; al deshacer, lo que ya se copió a Imagina Base se queda. La hoja de ventas nunca suma lo que se vendió antes de llegar.
+
+### 8.4 Se corta, se repite y se deshace
+
+- Entra por tandas en la cola y guarda por dónde va en la misma operación que las filas: si se cae, sigue sin repetir ni saltar ninguna. Una a la vez por negocio; si el trabajo se perdió con el servidor, a los 45 minutos se suelta y se puede seguir (`Stalled`).
+- El mismo archivo avisa que ya se trajo, y la misma venta (por su identificador en el otro programa o por sus datos) no entra dos veces, aunque haya cambiado de etapa.
+- **Deshacer** quita las ventas y las personas que nadie tocó, y devuelve a quien ya estaba lo que tenía. Se queda la venta que alguien movió, escribió, agendó, cotizó o cobró, a la que le guardaron un archivo o le cambiaron el motivo, y la persona que ya escribió, compró o agendó. La pantalla dice cuál se quedó, de quién es y por qué. Las etapas y los embudos creados se van si quedaron vacíos.
+- El archivo se guarda cifrado y se borra a los 7 días, con lo que servía para deshacer. Quedan las cuentas y qué ventas ya entraron, sin nombres.
+
+### 8.5 Lo que cambió al construirlo
+
+- **Zoho y «otro programa» no tienen pasos exactos:** no está leída su documentación. La pantalla dice qué buscar y qué debe traer el archivo, sin inventar el nombre de un botón.
+- **Bitrix24 solo en CSV:** su otro formato es un Excel de los de antes (.xls) y no hay cómo leerlo sin una librería nueva. La pantalla lo advierte.
+- **Las personas del archivo de contactos que no tienen ninguna venta no entran:** esto trae un embudo, no una lista. Se dice cuántas son y se lleva a Clientes → Importar, donde se declara el permiso.
+- **El motivo de la pérdida** se empareja con la lista del negocio (§4) si la tiene prendida: se proponen por lo que quieren decir («Muy caro» → «Es caro»), queda el de la lista y, de detalle, lo que decía allá («Es caro · Muy caro para el tamaño»). Sin la
+  lista queda como texto, o cambiado por uno que ya se use aquí. «Por qué se pierden» cuenta solo lo que se perdió aquí; agrupar después los textos viejos sí los alcanza, y no impide deshacer.
 
 **Cómo baja su embudo cada programa** (leído de sus páginas el 24 de diciembre de 2026; los nombres van como los da cada una):
 
@@ -159,7 +202,7 @@ de motivos se prenden.
 | [Bitrix24](https://helpdesk.bitrix24.com/open/19804796/) | «Deals» en vista de lista → «Settings» → el formato → «Export all deal fields» y «Export all contact and company fields» → «Run» | Cada embudo se baja aparte. Su ayuda está en inglés |
 | [Clientify](https://ayuda.clientify.com/es/articles/11138173-new-como-exportar-oportunidades) | «Ventas» → «Procesos de venta» → el proceso → la casilla de arriba (todas las páginas) → «Exportar» | Con más de 100 llega por correo |
 
-Ninguno dice los nombres exactos de sus columnas ni cómo escribe las fechas y los valores: por eso se reconocen por parecido, y las fechas se deducen de toda la columna o se preguntan.
+Ninguno dice los nombres exactos de sus columnas ni cómo escribe las fechas y los valores: por eso se reconocen por parecido y por lo que traen, y si una fecha se puede leer de dos formas en toda la columna, se pregunta con un ejemplo («¿Qué día es «03/04/2026»?»).
 
 ## 9. Lo que no entra
 
@@ -176,9 +219,10 @@ Ninguno dice los nombres exactos de sus columnas ni cómo escribe las fechas y l
 | `sales_quote_items` | Sus renglones, con el producto o servicio del que salió, el precio de ese día, si es opcional y si el cliente lo eligió |
 | `sales_quote_events` | Qué pasó y cuándo: enviada, cambiada, abierta, aceptada, no aceptada, vencida, renovada, retirada. Solo se agrega. Lleva la copia de cada versión que vio el cliente |
 | `lead_files` (`lfi_`) | Archivos de la venta, privados |
-| `lead_imports` (`lim_`) | Una importación: columnas, etapas emparejadas, por dónde va y lo que trajo, para deshacerla |
+| `lead_imports` (`lim_`) | Una importación: lo que se leyó, lo que se decidió, cómo queda, por dónde va y cómo terminó. Lo que traiga nombres va cifrado y se borra a los 7 días |
+| `lead_import_rows` | Qué hizo cada fila (creó, completó o quedó anotada en otra), con la huella de esa venta en el otro programa, para no traerla dos veces y poder deshacerla |
 
-- `leads` suma `lost_reason_key` (el texto que ya existe queda como detalle) y `status_line`; `lead_tasks`, `outcome`; `lead_pipelines.stage_rules`, los datos que pide cada etapa; `payment_links`, `sales_quote_id` y `sales_quote_version` (qué versión paga).
+- `leads` suma `lost_reason_key` (el texto que ya existe queda como detalle) y `status_line`, y `imported_at` con `import_id` en las que vinieron de otro programa; `lead_tasks`, `outcome`; `lead_pipelines.stage_rules`, los datos que pide cada etapa; `payment_links`, `sales_quote_id` y `sales_quote_version` (qué versión paga).
 - Todo entra en la exportación, el borrado y la unión de contactos. Al borrar a una persona, la cotización queda con su número y su total, sin nombre, firma ni textos.
 - Eventos nuevos del contrato: `quote.viewed`, `quote.accepted` y `quote.declined`; `quote.sent` suma `source: document`.
 
@@ -221,3 +265,4 @@ Ninguno dice los nombres exactos de sus columnas ni cómo escribe las fechas y l
 
 - **A:** cada quien ve las cotizaciones de las personas que puede ver. La vista previa del equipo no cuenta como abrirla. `Services/Queries/ServicesResults::quotes()` suma estas sin contar dos veces el lead que pasó por una etapa de cotización. En «Anotar un pago» del lead, si tiene una cotización aceptada que todavía debe, sale elegida y el pago va por `QuoteCharge::record`.
 - **B:** las rutas de la página van en la lista de `tests/Unit/Config/EdgeRoutingTest.php`. La automatización 22 corre una vez por cotización, también sin lead, y se detiene al aceptarla, al decir que no o si la persona escribe. Las variables `cotizacion.*` de los mensajes sirven para estas (enlace, número, hasta cuándo vale). «Cobros» y su CSV dicen de qué cotización es cada pago. El aviso de una que no salió de un chat abre la cotización.
+- **D:** una cifra nueva que lea leads por fecha pasa por `BroughtLeads` (`tests/Feature/Leads/Import/PastSalesInventoryTest.php` falla hasta que se anote qué hace con los traídos); algo nuevo que escuche a una persona o a un lead, o que corra por reloj, se anota en `SilenceInventoryTest.php`; y una tabla nueva con `lead_id` dice en `UndoLeads` si es parte de la venta (`WITH_LEAD`) o señal de que alguien la trabajó (`WORKED`).

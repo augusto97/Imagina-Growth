@@ -618,7 +618,8 @@
                 "quote": "Cotizador",
                 "booking": "Agenda",
                 "manual": "Manual",
-                "api": "API"
+                "api": "API",
+                "import": "Traído de otro programa"
             },
             "appointment_status": {
                 "booked": "Agendada",
