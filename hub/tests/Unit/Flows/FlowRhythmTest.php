@@ -104,6 +104,19 @@ it('los días cerrados del negocio no cuentan', function () {
     expect($r->broke(after($r, 7.5), $closed))->toBeFalse()->and($r->broke(after($r, 7.5)))->toBeTrue()->and($r->broke(after($r, 8.5), $closed))->toBeTrue();
 });
 
+it('si se volvió a encender hace poco, el silencio cuenta desde ese día', function () {
+    $r = rhythm(every(1, 45, perDay: 3));
+    $open = after($r, 6);
+    expect($r->broke(after($r, 8), open: $open))->toBeFalse()
+        ->and($r->broke(after($r, 9.1), open: $open))->toBeTrue();
+});
+
+it('lo que hace el equipo o llega de otro sistema espera al menos una semana', function () {
+    $r = rhythm(every(1, 45, perDay: 3));
+    expect($r->broke(after($r, 6.9), minHours: 168))->toBeFalse()
+        ->and($r->broke(after($r, 7.1), minHours: 168))->toBeTrue();
+});
+
 it('un grupo nunca se da por parejo: que nadie entre también es normal', function () {
     $r = rhythm(every(7, 9, perDay: 2));
     $group = rhythm(every(7, 9, perDay: 2), regular: false);

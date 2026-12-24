@@ -137,20 +137,30 @@ export interface FlowSummary {
     strategy?: string | null;
     /** Solo en la lista (0.61.0): los canales de sus envíos y cuántos pasos tiene (sin el disparador). */
     channels?: ('whatsapp' | 'email' | 'sms' | 'push')[];
-    /** Los canales que le faltan por conectar: en la lista, los de una activa (0.78.0: esos mensajes no salen); en el detalle, los de una sin activar (0.84.0). */
+    /** Los canales que le faltan por conectar a una sin activar (0.84.0), en el detalle. */
     missing_channels?: ('whatsapp' | 'email' | 'sms' | 'messenger' | 'instagram')[];
-    /** Activa, pero algo no está saliendo (0.84.0): qué pasa y dónde se arregla. */
-    attention?: FlowAttention | null;
+    /** Cómo está la activa (0.89.0): funcionando, por revisar, sin enviar o esperando, con la causa y dónde se arregla; null si no está activa. */
+    health?: FlowHealth | null;
     steps?: number;
 }
 
-export interface FlowAttention {
-    kind: 'template' | 'channel' | 'webhook';
-    /** Solo falta que Meta termine de revisar: nadie tiene que hacer nada. */
-    waiting: boolean;
+export type FlowHealthState = 'working' | 'review' | 'stopped' | 'waiting';
+
+/** El estado de una activa (`FlowHealth`, docs/diseno/se-mantiene-solo.md §3.1). Los textos llegan escritos: dicen lo que se comprobó. */
+export interface FlowHealth {
+    state: FlowHealthState;
+    /** Qué pasa; null si todo va bien. */
+    cause: string | null;
     message: string;
-    /** Dentro del negocio, sin `/w/ws_…/`. */
-    path: string;
+    /** Qué revisar. */
+    hint: string | null;
+    /** El botón que lleva a donde se arregla; el camino es dentro del negocio, sin `/w/ws_…/`. */
+    action: { label: string; path: string } | null;
+    since: string | null;
+    /** Las condiciones del comienzo que nadie cumplió, por su lugar en la lista. */
+    failing: number[];
+    /** Dejó de correr por algo que puede ser normal: se ofrece «Es normal». */
+    can_accept: boolean;
 }
 
 export interface FlowVersionRef {

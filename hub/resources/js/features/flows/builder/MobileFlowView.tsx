@@ -1,5 +1,5 @@
 import { ArrowLeft, CircleAlert, CircleCheck, CircleDashed, CornerDownRight, FlaskConical, Info, Pause, Play } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
@@ -18,12 +18,19 @@ import { ActivateSheet, readyToActivate } from '../ActivateSheet';
 import { useFlowAnalytics, useFlowStatus, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
 import { useActivateFlow } from '../EntryDialog';
-import { QUICK_HOLDOUT_PCT, StatusBadge } from '../FlowsPage';
+import { failingTexts } from '../filterText';
+import { QUICK_HOLDOUT_PCT } from '../FlowsPage';
+import { calmText, HealthBadge, HealthStrip } from '../Health';
 import type { FlowAnalytics, FlowDetail, FlowOptions, Goal, Graph, GraphNode, Trigger } from '../types';
 import { WaitingForMetaBadge } from '../WaitingForMeta';
 import { branchText, describeNode } from './describe';
 import { CATEGORY_TONE } from './categoryTone';
 import { outline, type OutlineItem } from './outline';
+import { RunsDialog } from './RunsDialog';
+import { TestDialog } from './TestDialog';
+
+/** Lo que puede pedir la dirección en el celular; `?activar=` lo mira `MobileStatus`. */
+const ARRIVALS = ['paso', 'probar', 'personas', 'resultados'] as const;
 
 /** Periodos de los resultados en el celular (los mismos del constructor); 0 = desde el inicio. */
 export const MOBILE_PERIODS = [7, 30, 90, 0] as const;
@@ -45,8 +52,37 @@ interface ListProps {
 export function MobileFlowView({ flow, options }: { flow: FlowDetail; options: FlowOptions }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
+    const [params, setParams] = useSearchParams();
+    const [dialog, setDialog] = useState<'test' | 'runs' | null>(null);
+    const view = useRef<HTMLDivElement>(null);
+
+    // Un aviso o la franja piden abrir algo (0.89.0): la prueba, las personas, los resultados o un paso. Después se quita de la dirección.
+    const arrived = ARRIVALS.some((key) => params.has(key));
+    const [answered, setAnswered] = useState<URLSearchParams | null>(null);
+    if (arrived && answered !== params) {
+        setAnswered(params);
+        setDialog(params.has('probar') && canManage ? 'test' : params.has('personas') ? 'runs' : null);
+    }
+    useEffect(() => {
+        if (!arrived) {
+            return;
+        }
+        const place = params.has('resultados') ? '[data-results]' : params.has('paso') ? `[data-step="${CSS.escape(params.get('paso') ?? '')}"]` : null;
+        if (place !== null) {
+            view.current?.querySelector(place)?.scrollIntoView({ block: 'center' });
+        }
+        setParams(
+            (p) => {
+                ARRIVALS.forEach((key) => p.delete(key));
+                return p;
+            },
+            { replace: true },
+        );
+    }, [arrived, params, setParams]);
+
     return (
-        <div className="igr:space-y-5 igr:px-4 igr:py-4">
+        <div ref={view} className="igr:space-y-5 igr:px-4 igr:py-4">
             <div className="igr:flex igr:items-start igr:gap-2">
                 <Button asChild variant="ghost" size="icon" className="igr:-ml-2 igr:shrink-0">
                     <Link to={`/w/${workspace.id}/flujos`} aria-label={t('flows.builder.back')}>
@@ -56,12 +92,14 @@ export function MobileFlowView({ flow, options }: { flow: FlowDetail; options: F
                 <div className="igr:min-w-0 igr:flex-1">
                     <h1 className="igr:text-section igr:font-semibold">{flow.name}</h1>
                     <div className="igr:mt-1 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground">
-                        <StatusBadge status={flow.status} />
+                        <HealthBadge flow={flow} />
                         <WaitingForMetaBadge waiting={flow.waiting} />
+                        {calmText(flow) !== null ? <span>{calmText(flow)}</span> : null}
                         {flow.current_version ? <span>{t('flows.builder.version', { version: flow.current_version.version })}</span> : null}
                     </div>
                 </div>
             </div>
+            <HealthStrip flow={flow} card />
             <MobileStatus flow={flow} options={options} />
             {flow.current_version !== null ? <MobileResults flow={flow} /> : null}
             <section className="igr:space-y-3">
@@ -69,10 +107,27 @@ export function MobileFlowView({ flow, options }: { flow: FlowDetail; options: F
                     <h2 className="igr:text-body igr:font-semibold">{t('flows.mobile.stepsTitle')}</h2>
                     <p className="igr:text-support igr:text-muted-foreground">{t('flows.mobile.editElsewhere')}</p>
                 </div>
-                <FlowOutlineList graph={flow.graph} options={options} trigger={flow.trigger} goal={flow.goal} issues={flow.waits_for_meta ? {} : flow.issues} />
+                <FlowOutlineList
+                    graph={flow.graph}
+                    options={options}
+                    trigger={flow.trigger}
+                    goal={flow.goal}
+                    issues={flow.waits_for_meta ? {} : flow.issues}
+                    renderExtra={(node) => (node.type === 'trigger' ? <TriggerConditions trigger={flow.trigger} options={options} /> : null)}
+                />
             </section>
+            {canManage ? <TestDialog flowId={flow.id} open={dialog === 'test'} onOpenChange={(o) => setDialog(o ? 'test' : null)} nodes={flow.graph.nodes} /> : null}
+            <RunsDialog flowId={flow.id} open={dialog === 'runs'} onOpenChange={(o) => setDialog(o ? 'runs' : null)} nodes={flow.graph.nodes} options={options} />
         </div>
     );
+}
+
+/** Las condiciones para entrar, en palabras: en el celular no hay ajustes donde leerlas (0.89.0). */
+function TriggerConditions({ trigger, options }: { trigger: Trigger; options: FlowOptions }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const all = failingTexts(t, trigger, [...Array(10).keys()], { options, currency: workspace.currency, locale: workspace.locale });
+    return all.length > 0 ? <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t('flowsHealth.only', { list: all.join(' · ') })}</p> : null;
 }
 
 /** Cómo está y lo que se puede hacer: activarla, pausarla o qué le falta. Solo para quien administra el marketing y nunca en una archivada. */
@@ -160,7 +215,7 @@ function MobileResults({ flow }: { flow: FlowDetail }) {
     const titleId = `mobile-results-${flow.id}`;
 
     return (
-        <section aria-labelledby={titleId} className="igr:space-y-3" aria-busy={analytics.isFetching}>
+        <section aria-labelledby={titleId} data-results="" className="igr:space-y-3" aria-busy={analytics.isFetching}>
             <StaleLine query={analytics} />
             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                 <h2 id={titleId} className="igr:text-body igr:font-semibold">
@@ -310,7 +365,7 @@ function Items({ items, props }: { items: OutlineItem[]; props: ListProps }) {
                 const info = describeNode(t, step.node, { options: props.options, trigger: props.trigger, goal: props.goal });
                 const problems = props.issues[step.id] ?? [];
                 return (
-                    <li key={step.id}>
+                    <li key={step.id} data-step={step.id}>
                         <div className={cn('igr:flex igr:gap-3 igr:rounded-lg igr:border igr:bg-card igr:p-3', problems.length > 0 && 'igr:border-destructive')}>
                             <span className={cn('igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-lg', CATEGORY_TONE[meta.category])}>
                                 <Icon className="igr:size-4" aria-hidden />

@@ -122,7 +122,7 @@ final class FlowHealthText
         }
 
         return array_key_exists('next', $this->facts) && $next === null ? match ($attribute) {
-            'birthday' => __('Ningún cliente tiene guardado su cumpleaños.'),
+            'birthday' => __('Ningún cliente tiene guardado su cumpleaños: se guarda en su ficha o al importar tu lista.'),
             'points_expiring_at' => __('Nadie tiene puntos por vencer.'),
             'renewal_at' => __('Ningún cliente tiene una renovación por venir.'),
             'expected_next_order_at' => __('Todavía no hay una próxima compra calculada para nadie.'),

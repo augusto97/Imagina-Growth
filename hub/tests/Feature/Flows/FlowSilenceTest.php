@@ -210,7 +210,7 @@ it('dice cuándo es la próxima fecha de las que empiezan en un día de cada per
 })->with([
     'cumpleaños de este año' => ['birthday', ['birthday' => '1990-12-03'], 'El próximo cumpleaños es el 3 de diciembre.'],
     'cumpleaños del año que viene' => ['birthday', ['birthday' => '1992-02-29'], 'El próximo cumpleaños es el 28 de febrero.'],
-    'nadie lo tiene guardado' => ['birthday', [], 'Ningún cliente tiene guardado su cumpleaños.'],
+    'nadie lo tiene guardado' => ['birthday', [], 'Ningún cliente tiene guardado su cumpleaños: se guarda en su ficha o al importar tu lista.'],
     'aniversario de la primera compra' => ['first_order_anniversary', ['first_order_at' => '2025-01-10 02:00:00'], 'La próxima fecha es el 9 de enero.'],
     'renovación, una semana antes' => ['renewal_at', ['renewal_at' => '2026-12-20'], 'La próxima fecha es el 13 de diciembre.'],
     'segunda compra' => ['second_purchase_due', ['orders_count' => 1, 'first_order_at' => '2026-11-01 15:00:00'], 'La próxima fecha es el 16 de diciembre.'],

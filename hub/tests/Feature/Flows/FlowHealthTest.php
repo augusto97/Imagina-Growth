@@ -239,11 +239,19 @@ it('si hay varias causas a la vez, un solo aviso las cuenta', function () {
 });
 
 it('si no se pudieron leer los eventos no dice nada, y lo que ya se sabía queda igual', function () {
-    $flow = $this->liveFlow();
-    $this->entered($flow, $this->daily($this->bogota('2026-11-20 11:00')));
+    $known = $this->liveFlow();
+    $this->entered($known, $this->daily($this->bogota('2026-11-16 11:00')));
+    $this->review();
+    $before = $this->check($known)->only(['state', 'cause', 'facts', 'alarm']);
+    expect($before['state'])->toBe('stopped')->and($this->stopNotices())->toHaveCount(1);
+
+    $new = $this->liveFlow('order.paid', 'Pedidos');
+    $this->entered($new, $this->daily($this->bogota('2026-11-16 11:00')));
     app()->bind(Ch::class, fn () => new Ch('http://127.0.0.1:1', 'nada', 'nadie', '', 1));
     $this->in(fn () => app(ReviewFlowHealth::class)->handle($this->ws));
-    expect($this->check($flow))->toBeNull()->and($this->stopNotices())->toHaveCount(0);
+    expect($this->check($new))->toBeNull()
+        ->and($this->check($known)->only(['state', 'cause', 'facts', 'alarm']))->toBe($before)
+        ->and($this->stopNotices())->toHaveCount(1);
 });
 
 it('el comando encola una revisión por negocio con automatizaciones encendidas', function () {

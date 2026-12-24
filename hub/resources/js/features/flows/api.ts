@@ -2,7 +2,7 @@ import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient }
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { isStale } from './entryRules';
-import type { FlowAnalytics, FlowDetail, FlowEntry, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, TestResult, Trigger } from './types';
+import type { FlowAnalytics, FlowDetail, FlowEntry, FlowHealth, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, TestResult, Trigger } from './types';
 
 export const flowKeys = {
     all: (ws: string) => ['ws', ws, 'flows'] as const,
@@ -164,6 +164,19 @@ export function useFlowCheck(ws: string, id: string, draft: { trigger: Trigger; 
 /** 0.67.0: «Regenerar la URL» del webhook de entrada; la de antes deja de servir. */
 export function useRotateFlowWebhook(ws: string, id: string) {
     return useFlowMutation(ws, () => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/webhook-token`));
+}
+
+/** «Es normal» (0.89.0): no se vuelve a avisar de esta pausa, tampoco en las que esperan lo mismo, hasta que entre alguien. */
+export function useAcceptHealth(ws: string, id: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: () => api.post<{ accepted: number; health: FlowHealth | null }>(`${base(ws)}/${encodeURIComponent(id)}/health/accept`),
+        onSuccess: ({ health }) => {
+            qc.setQueryData<FlowDetail>(flowKeys.one(ws, id), (flow) => flow && { ...flow, health });
+            qc.setQueryData<{ data: FlowSummary[]; archived_count: number }>(flowKeys.all(ws), (list) => list && { ...list, data: list.data.map((f) => (f.id === id ? { ...f, health } : f)) });
+            void qc.invalidateQueries({ queryKey: flowKeys.all(ws), exact: true });
+        },
+    });
 }
 
 export function useRestoreVersion(ws: string, id: string) {

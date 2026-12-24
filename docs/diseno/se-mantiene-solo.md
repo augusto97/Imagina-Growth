@@ -76,7 +76,9 @@ Guarda: `home_brief_states` (`hbs_`: clave, persona, cuándo se vio, cuándo y c
 | **No está enviando** | Falla el canal, la plantilla o el otro sistema y **nada** sale, o **dejó de correr** | La causa, qué revisar y el botón que lleva al lugar exacto |
 | **Esperando** | Nadie ha cumplido todavía lo que la inicia, y es normal | «El próximo cumpleaños es el 3 de enero», «Espera el primer carrito abandonado» |
 
-Color y dibujo distintos para cada uno, y siempre con la palabra. Arriba de la lista, cuántas hay de cada uno, y se filtra tocándolo: primero lo que necesita atención. La misma franja sale dentro de la automatización.
+Color y dibujo distintos para cada uno, y siempre con la palabra. Arriba de la lista, cuántas hay de cada uno, y se filtra tocándolo (`?estado=`): primero lo que necesita atención, también en el orden de la lista. Pausadas y borradores van en gris: las dejó así
+alguien. Dentro de la automatización sale la misma franja, con la causa y su botón; con todo bien basta la palabra en la barra, para no quitarle espacio al recorrido. Si lo que no se cumple es una condición, se dice cuál («No se cumple: total del carrito desde
+$500.000»).
 
 - Las cifras son de días corridos (7 o 30), no de «esta semana»: un lunes, «esta semana» diría casi siempre cero.
 - «Por revisar» no avisa: se ve en la lista. A quien ya había comprado o cuyo pedido se cerró no había que escribirle, así que no cuenta como que no recibió.

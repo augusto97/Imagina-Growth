@@ -1,0 +1,53 @@
+{
+    "flowsHealth": {
+        "title": "Cómo está",
+        "state": {
+            "stopped": "No está enviando",
+            "review": "Por revisar",
+            "working": "Funcionando",
+            "waiting": "Esperando"
+        },
+        "chip": {
+            "stopped_one": "No está enviando",
+            "stopped_other": "No están enviando",
+            "review_one": "Por revisar",
+            "review_other": "Por revisar",
+            "working_one": "Funcionando",
+            "working_other": "Funcionando",
+            "waiting_one": "Esperando",
+            "waiting_other": "Esperando"
+        },
+        "none": {
+            "stopped": "Ninguna está sin enviar. Todo lo que está activo sigue funcionando.",
+            "review": "Ninguna está por revisar.",
+            "seeAll": "Ver todas"
+        },
+        "only": "Solo si: {{list}}",
+        "fails_one": "No se cumple: {{list}}",
+        "fails_other": "No se cumplen: {{list}}",
+        "accept": {
+            "action": "Es normal",
+            "help": "No te avisamos de esta pausa hasta que vuelva a entrar alguien.",
+            "done": "No te avisaremos de esta pausa",
+            "one": "Cuando vuelva a entrar alguien, la vigilamos otra vez.",
+            "many": "Vale para las {{count}} que esperan lo mismo. Cuando vuelva a entrar alguien, las vigilamos otra vez.",
+            "failed": "No se pudo guardar"
+        },
+        "filter": {
+            "eq": "{{label}}: {{value}}",
+            "neq": "{{label}}: que no sea {{value}}",
+            "gt": "{{label}} de más de {{value}}",
+            "gte": "{{label}} desde {{value}}",
+            "lt": "{{label}} de menos de {{value}}",
+            "lte": "{{label}} hasta {{value}}",
+            "in": "{{label}}: {{value}}",
+            "not_in": "{{label}}: que no sea {{value}}",
+            "contains": "{{label}} que contenga «{{value}}»",
+            "starts_with": "{{label}} que empiece por «{{value}}»",
+            "exists": "{{label}}: con dato",
+            "not_exists": "{{label}}: sin dato",
+            "yes": "{{label}}: sí",
+            "no": "{{label}}: no"
+        }
+    }
+}
