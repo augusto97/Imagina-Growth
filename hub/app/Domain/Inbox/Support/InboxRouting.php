@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Support;
 
+use App\Domain\Inbox\Says\Phrase;
+use App\Domain\Inbox\Says\SaysReads;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -23,6 +25,8 @@ use Illuminate\Support\Facades\DB;
  *  - `label`: una etiqueta del chat
  *  - `from_ad`: el chat llegó de un anuncio en este ciclo (`ad_chat_arrivals`)
  *  - `hours`: in | out, dentro o fuera del horario de Tu negocio
+ *  - `says` (0.93.0): una idea que dice el cliente («pregunta por ventas al por mayor»), leída con IA en lo que ha escrito desde que se
+ *    abrió el chat (`Says\SaysReads::inChat`); si todavía se está leyendo, el chat espera unos segundos (`Says\SaysRouting`)
  * y va (`to`) a una persona (`user`, `usr_…`, aunque tenga la app cerrada: lo pidió el dueño; si está en pausa, en el almuerzo,
  * en reunión o «No disponible», la regla no aplica y sigue la siguiente, 0.88.0, `TeamStatus`) o a un equipo (`team`, `itm_…`,
  * que reparte entre sus miembros disponibles; si no hay nadie, el chat queda en la cola del equipo). Las reglas de antes
@@ -120,6 +124,10 @@ final class InboxRouting
         if (in_array($when['hours'] ?? null, self::HOURS, true)) {
             $clean['hours'] = (string) $when['hours'];
         }
+        $says = Phrase::clean($when['says'] ?? null);
+        if ($says !== '') {
+            $clean['says'] = mb_substr($says, 0, Phrase::MAX);
+        }
         $target = match (true) {
             is_string($to['team'] ?? null) && $to['team'] !== '' => ['team' => (string) $to['team']],
             is_string($to['user'] ?? null) && $to['user'] !== '' => ['user' => (string) $to['user']],
@@ -136,7 +144,7 @@ final class InboxRouting
      * ¿El chat cumple todas las condiciones? `$facts` se piden solo si hacen falta (llegó de un anuncio, fuera de horario).
      *
      * @param  array<string, string|bool>  $when
-     * @param  array{from_ad?: bool, out_of_hours?: bool}  $memo  lo ya calculado para este chat (se completa aquí)
+     * @param  array{from_ad?: bool, out_of_hours?: bool, said?: list<string>}  $memo  lo ya calculado para este chat (se completa aquí)
      */
     public static function matches(array $when, Conversation $conversation, Workspace $workspace, array &$memo): bool
     {
@@ -148,6 +156,7 @@ final class InboxRouting
                 'label' => in_array($value, (array) $conversation->labels, true),
                 'from_ad' => $memo['from_ad'] ??= self::fromAd($conversation),
                 'hours' => ($memo['out_of_hours'] ??= AgentAttention::outOfHours($workspace, AgentSettings::current($workspace->id))) === ($value === 'out'),
+                'says' => in_array(Phrase::key((string) $value), $memo['said'] ??= app(SaysReads::class)->inChat($conversation), true),
                 default => false,
             };
             if (! $ok) {

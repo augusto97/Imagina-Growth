@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Support;
 use App\Domain\Inbox\Actions\BulkChats;
 use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Http\InboxController;
+use App\Domain\Inbox\Incidents\IncidentChats;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\QuickReply;
 use App\Domain\Inbox\Queries\InboxQuery;
@@ -54,6 +55,8 @@ final class BulkRecipients
         $gone = array_values(array_filter($ids, fn (?string $id): bool => $id !== null && ! isset($chats[$id])));
         $taken = $gone === [] || $seesAll ? [] : Conversation::query()->whereIn('id', $gone)->whereIn('team_id', InboxTeam::idsOf($userId))->whereNotNull('assignee_id')->pluck('id')->all();
         $asks = WaitingChats::askingAmong(WaitingChats::asking([$reply->workspace_id]), array_map(strval(...), array_keys($chats)));
+        // Los que escriben por un problema (0.93.0) esperan la solución, aunque la IA ya les haya dicho algo.
+        $asks = $reply->incident !== null ? [...$asks, ...IncidentChats::waiting($reply->incident, array_values(array_map(strval(...), array_keys($chats))))] : $asks;
         $writing = HeldSends::pendingAmong(array_map(strval(...), array_keys($chats)));
         $why = [];
         foreach ($ids as $publicId => $id) {
@@ -68,7 +71,7 @@ final class BulkRecipients
      * Por qué no se le escribe a este chat, o null si se le puede escribir.
      *
      * @param  array<string, string|null>  $seen
-     * @param  bool  $asks  la IA le preguntó algo al equipo sobre este chat y nadie ha contestado
+     * @param  bool  $asks  la IA le preguntó algo al equipo sobre este chat, o escribió por un problema de muchos, y nadie ha contestado
      * @param  bool  $writing  alguien del equipo le acaba de escribir y sale en unos segundos
      */
     private function why(Conversation $c, ?ChannelAccount $account, QuickReply $reply, array $seen, string $userId, bool $asks, bool $writing): ?string

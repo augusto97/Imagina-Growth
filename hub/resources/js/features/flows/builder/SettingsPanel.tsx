@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
+import { SaysField } from '@/features/says/SaysField';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { businessGroups, businessKind } from '../business';
 import type { Filter, FlowOptions, Goal, ReentryPolicy, Trigger } from '../types';
@@ -37,7 +38,7 @@ interface Props {
     onChange: (next: FlowSettings) => void;
 }
 
-const TRIGGER_TYPES = ['event', 'watch', 'segment', 'date', 'threshold', 'manual', 'webhook'] as const;
+const TRIGGER_TYPES = ['event', 'says', 'watch', 'segment', 'date', 'threshold', 'manual', 'webhook'] as const;
 
 /** Las métricas que son dinero: su campo muestra el monto con formato (0.75.0). */
 const MONEY_METRICS = ['revenue_total_ws', 'aov_ws', 'predicted_clv_12m_ws'];
@@ -46,6 +47,8 @@ function defaultTrigger(type: (typeof TRIGGER_TYPES)[number], options: FlowOptio
     switch (type) {
         case 'watch':
             return defaultWatch(options.watches);
+        case 'says':
+            return { type: 'says', phrase: '' };
         case 'event':
             return { type: 'event', event: null, filters: [] };
         case 'segment':
@@ -68,8 +71,9 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
     const trigger = value.trigger;
     // «Cuando algo no pasa» vale cada vez (0.93.0): el mismo cliente puede quedar esperando otro día. Al volver a otro comienzo, una sola vez.
     const pickType = (type: (typeof TRIGGER_TYPES)[number]) => {
-        const reentry = type === 'watch' ? 'always' : trigger.type === 'watch' ? 'once' : null;
-        set({ trigger: defaultTrigger(type, options), ...(reentry ? { reentry_policy: { mode: reentry } } : {}) });
+        // «Si el cliente dice…», una vez al día por persona: quien lo repite en tres mensajes seguidos entra una sola vez.
+        const reentry: ReentryPolicy | null = type === 'watch' ? { mode: 'always' } : type === 'says' ? { mode: 'every_days', days: 1 } : ['watch', 'says'].includes(trigger.type ?? '') ? { mode: 'once' } : null;
+        set({ trigger: defaultTrigger(type, options), ...(reentry ? { reentry_policy: reentry } : {}) });
     };
     const setTrigger = (patch: Partial<Trigger>) => set({ trigger: { ...trigger, ...patch } as Trigger });
     const err = (...keys: string[]) => keys.map((k) => errors[k]).find((m) => m !== undefined);
@@ -109,6 +113,7 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
                     </>
                 ) : null}
                 {trigger.type === 'watch' ? <WatchFields trigger={trigger} options={options} readOnly={readOnly} errors={errors} onChange={(next) => set({ trigger: next })} /> : null}
+                {trigger.type === 'says' ? <SaysField id="flow-set-says" value={trigger.phrase} path={`flujos/${flowId}`} readOnly={readOnly} error={err('trigger.phrase')} hint={`${t('says.hint')} ${t('flows.settings.saysHelp')}`} onChange={(phrase) => set({ trigger: { type: 'says', phrase } })} /> : null}
                 {trigger.type === 'segment' ? (
                     <div className="igr:grid igr:grid-cols-[1fr_auto] igr:gap-2">
                         <Field label={t('flows.settings.segment')} htmlFor="flow-set-segment">

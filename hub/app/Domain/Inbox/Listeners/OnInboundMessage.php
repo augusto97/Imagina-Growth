@@ -140,7 +140,7 @@ final class OnInboundMessage
                 event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
             }
             // Un chat que vuelve (estaba cerrado) puede repartirse otra vez si su persona no está (0.39.0, `reopen_offline`).
-            $assignee = $relation['alerts'] ? $this->assign->auto($conversation, [], ! $wasOpen) : null;
+            $assignee = $relation['alerts'] ? $this->assign->auto($conversation, [], ! $wasOpen, mayWait: true) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
             if ($relation['alerts'] && ! $quiet && ! $busy) {
                 PushInboundMessage::dispatch($workspace->id, $conversation->id)->afterCommit();
