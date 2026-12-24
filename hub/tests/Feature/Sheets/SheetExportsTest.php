@@ -79,6 +79,7 @@ it('muestra las últimas cinco filas de verdad, como se van a ver, y cuántas tr
         ->and($titles)->toMatchArray(['stage' => 'Etapa', 'value' => 'Valor'])->and($titles)->not->toHaveKey('code')
         ->and($res->json('counts'))->toBe(['0' => 0, '30' => 3, '90' => 4, '365' => 5])
         ->and($res->json('file'))->toBe('Pinturas La 14 · Clientes interesados')
+        ->and($res->json('codes'))->toHaveCount(5)->and($res->json('codes.0'))->toBe($lead->publicId())
         ->and($this->sheets->calls)->toBe([]);   // sin llamar a Google
 
     // Las elegidas de fábrica alcanzan para usarla sin tocar nada.
@@ -86,7 +87,7 @@ it('muestra las últimas cinco filas de verdad, como se van a ver, y cuántas tr
 });
 
 it('sin datos todavía, la vista previa trae las columnas y ninguna fila', function (string $subject) {
-    $res = $this->getJson("{$this->url}/preview?subject={$subject}")->assertOk()->assertJsonPath('rows', []);
+    $res = $this->getJson("{$this->url}/preview?subject={$subject}")->assertOk()->assertJsonPath('rows', [])->assertJsonPath('codes', []);
     expect($res->json('columns'))->not->toBe([])->and(array_sum($res->json('counts')))->toBe(0);
 })->with(['leads', 'sales', 'appointments', 'charges', 'contacts']);
 

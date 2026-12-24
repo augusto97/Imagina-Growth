@@ -38,7 +38,11 @@ it('dice si hay cuenta y las hojas que ya se usan aquí, sin llamar a Google', f
 
     $res = $this->actingAs($this->owner)->getJson($this->api)->assertOk()->assertJsonPath('connected', true)->assertJsonPath('account', 'tienda@gmail.com');
     expect(collect($res->json('files'))->pluck('name')->all())->toBe(['Precios', 'Mis clientes'])->and($res->getContent())->not->toContain('secreto-de-google')
+        ->and($res->json('uses'))->toBe(['exports' => 2, 'broken' => 0, 'actions' => 1])
         ->and($this->sheets->calls)->toBe([]);
+    ($this->in)(fn () => SheetLink::query()->where('subject', 'sales')->update(['status' => 'broken', 'problem' => 'gone']));
+    ($this->in)(fn () => SheetLink::query()->where('use', 'lookup')->update(['status' => 'off']));
+    expect($this->getJson($this->api)->json('uses'))->toBe(['exports' => 2, 'broken' => 1, 'actions' => 0]);
 
     $this->sheets->disconnect($this->ws->id);
     $this->getJson($this->api)->assertOk()->assertJsonPath('connected', false);

@@ -60,12 +60,6 @@ final class SheetLayout
         return $this->missing === [] && $this->twice === null;
     }
 
-    /** ¿Están las columnas donde mismo? */
-    public function same(self $other): bool
-    {
-        return $this->row === $other->row && $this->at == $other->at;
-    }
-
     /** Un título igual a otro para quien lo lee: sin mayúsculas ni espacios de más. */
     public static function plain(string $title): string
     {

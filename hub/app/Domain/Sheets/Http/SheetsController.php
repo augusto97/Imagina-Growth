@@ -42,7 +42,7 @@ final class SheetsController
         Gate::authorize('ws.manageWorkspace');
         $workspace = $this->current->get();
         $connection = SheetsConnection::of($workspace->id);
-        $uses = SheetLink::query()->whereIn('status', ['on', 'broken'])->selectRaw('`use`, COUNT(*) AS n')->groupBy('use')->pluck('n', 'use')->map(fn (mixed $n): int => (int) $n);
+        $uses = SheetLink::query()->whereIn('status', ['on', 'broken'])->selectRaw("`use`, COUNT(*) AS n, SUM(status = 'broken') AS broken")->groupBy('use')->toBase()->get()->keyBy('use');
         $files = SheetLink::query()->orderByDesc('updated_at')->orderByDesc('id')->get(['file_id', 'file_name'])->unique('file_id')->take(50);
 
         return response()->json([
@@ -56,7 +56,7 @@ final class SheetsController
             'picker' => SheetsPicker::offered($request),
             'account' => $connection?->account_name,
             // Lo que deja de funcionar al desconectar: las hojas que se están llenando y las acciones del agente que usan una.
-            'uses' => ['exports' => $uses['export'] ?? 0, 'actions' => ($uses['lookup'] ?? 0) + ($uses['append'] ?? 0)],
+            'uses' => ['exports' => (int) ($uses['export']->n ?? 0), 'broken' => (int) ($uses['export']->broken ?? 0), 'actions' => (int) ($uses['lookup']->n ?? 0) + (int) ($uses['append']->n ?? 0)],
             'files' => $files->map(fn (SheetLink $l): array => ['id' => $l->file_id, 'name' => $l->file_name])->values(),
         ]);
     }

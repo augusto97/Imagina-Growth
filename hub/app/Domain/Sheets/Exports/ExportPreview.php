@@ -17,7 +17,7 @@ final class ExportPreview
     /** Lo que se ve de una celda larga. */
     private const CELL = 120;
 
-    /** @return array{what: string, file: string, columns: list<array{key: string, title: string, kind: string, chosen: bool}>, rows: list<list<string>>, counts: array<int, int>} */
+    /** @return array{what: string, file: string, columns: list<array{key: string, title: string, kind: string, chosen: bool}>, codes: list<string>, rows: list<list<string>>, counts: array<int, int>} */
     public function of(ExportScope $scope): array
     {
         $source = ExportSubjects::source($scope->subject);
@@ -29,10 +29,11 @@ final class ExportPreview
             $ids[$one['record']][] = $one['id'];
         }
         $says = $ids === [] ? [] : $source->values($all, $ids);
-        $rows = [];
+        [$codes, $rows] = [[], []];
         foreach ($found as $one) {
             $record = $says[$one['id']] ?? null;
             if ($record !== null) {
+                $codes[] = ExportCodes::of($one['record'], $one['id']);
                 $rows[] = array_map(fn (ExportColumn $c): string => mb_substr(SheetText::show($record->values[$c->key] ?? null, $c->kind, $c->decimals, $scope->workspace), 0, self::CELL), $columns);
             }
         }
@@ -41,6 +42,8 @@ final class ExportPreview
             'what' => ExportNames::of($scope),
             'file' => ExportNames::file($scope),
             'columns' => array_map(fn (ExportColumn $c): array => ['key' => $c->key, 'title' => $c->title, 'kind' => $c->kind, 'chosen' => $c->chosen], $columns),
+            // La primera columna de la hoja: con él se encuentra cada fila.
+            'codes' => $codes,
             'rows' => $rows,
             // Cuántas filas entran con cada plazo.
             'counts' => array_combine(self::DAYS, array_map(fn (int $days): int => $source->count($scope->from(now()->toImmutable()->subDays($days))), self::DAYS)),
