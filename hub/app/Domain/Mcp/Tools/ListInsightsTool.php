@@ -13,11 +13,17 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[Title('Ver los hallazgos')]
 #[Description('Hallazgos abiertos del negocio (problemas y oportunidades detectados automáticamente) con su gravedad, el impacto estimado en dinero, los hechos que lo sustentan y la acción sugerida. Ordenados por gravedad e impacto.')]
 #[IsReadOnly]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 final class ListInsightsTool extends Tool
 {
     protected string $name = 'list_insights';

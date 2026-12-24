@@ -68,6 +68,8 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
   `asked: true` y hasta cuándo espera, o por qué no se pudo (y entonces pasa el chat).
 - **Volver con la novedad:** `SalesAgent::comeBack(Conversation, AgentNews)`. Es un turno normal (mismas herramientas, mismo `ReplyGuard`, mismo candado del chat)
   cuyo contexto trae la novedad; lo que contestó la persona vale como hecho. La usan las respuestas del equipo y «te confirmo y vuelvo».
+- **Pedir permiso (0.90.0)** es otra pregunta al equipo, en la misma tabla y con estas mismas reglas: `kind = approval` y lo que quiere hacer en `proposal`. Se contesta con «Hacerlo»,
+  «Cambiar algo» o «No» en vez de escribir (`docs/diseno/conexiones-abiertas.md` §5, `docs/inteligencia.md` §6.23). No cuenta en los resultados de las preguntas: ahí se mide lo que la IA no sabía.
 - `POST inbox/conversations/{c}/ai-question/{q}/answer {answer, remember}`; «Tomar el chat» es el `…/take` que ya tenía la bandeja. La reclama con `lockForUpdate`: si dos contestan, gana la primera y a la
   segunda se le dice quién ya contestó y qué.
 - `igr:agent:team-questions` cada minuto: vence las que pasaron su plazo → `UpdateConversation::handoff` con el motivo `no_team_answer`. También le deja a una

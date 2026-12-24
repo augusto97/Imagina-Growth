@@ -1,11 +1,13 @@
 <?php
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 /*
  * «El agente le pregunta a tu equipo» (0.87.0, docs/diseno/agente-pregunta-equipo.md §2, hub/CLAUDE.md §4): lo que la IA le preguntó al
@@ -37,6 +39,22 @@ it('no se contesta la pregunta de otro negocio, ni por su chat ni por el propio'
     }
     $q = app(CurrentWorkspace::class)->run($b['ws'], fn () => $b['question']->fresh());
     expect($q->status)->toBe('pending')->and($q->answer)->toBeNull()->and(DB::table('knowledge_sources')->count())->toBe(0);
+});
+
+it('lo que la IA de un negocio pide permiso para hacer no se autoriza ni se niega desde otro', function () {
+    [$a, $b] = [$this->a, $this->b];
+    Http::fake();
+    $action = app(CurrentWorkspace::class)->run($b['ws'], fn () => AgentAction::query()->create(['workspace_id' => $b['ws']->id, 'key' => 'reservar', 'name' => 'Reservar', 'kind' => 'write', 'permission' => 'team', 'when' => 'Cuando pida un cupo.',
+        'fields' => [], 'request' => ['method' => 'POST', 'url' => 'https://erp.test/reservas', 'headers' => [], 'body' => '{}'], 'response_fields' => [], 'status' => 'active', 'version_hash' => 'v1', 'uses_count' => 0]));
+    app(CurrentWorkspace::class)->run($b['ws'], fn () => $b['question']->forceFill(['kind' => 'approval', 'proposal' => ['action' => $action->id, 'key' => 'reservar', 'name' => 'Reservar', 'type' => 'http', 'kind' => 'write',
+        'version' => 'v1', 'system' => 'erp.test', 'values' => [], 'fields' => []]])->save());
+    [$cnvA, $cnvB, $atqB] = [$a['conversation']->publicId(), $b['conversation']->publicId(), $b['question']->publicId()];
+    foreach (["/api/w/{$a['ws']->publicId()}/inbox/conversations/{$cnvB}", "/api/w/{$a['ws']->publicId()}/inbox/conversations/{$cnvA}", "/api/w/{$b['ws']->publicId()}/inbox/conversations/{$cnvB}"] as $chat) {
+        $this->actingAs($a['owner'])->postJson("{$chat}/ai-question/{$atqB}/allow")->assertNotFound();
+        $this->actingAs($a['owner'])->postJson("{$chat}/ai-question/{$atqB}/deny", ['why' => 'No'])->assertNotFound();
+    }
+    Http::assertNothingSent();
+    expect(app(CurrentWorkspace::class)->run($b['ws'], fn () => $b['question']->fresh()->status))->toBe('pending')->and(DB::table('ai_agent_action_runs')->count())->toBe(0);
 });
 
 it('la lista, los números, el chat, el Inicio y los resultados solo cuentan las propias', function () {

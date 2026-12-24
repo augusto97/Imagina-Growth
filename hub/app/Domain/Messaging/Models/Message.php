@@ -11,6 +11,7 @@ use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -123,5 +124,16 @@ class Message extends Model
             'template_id' => $this->template_id,
             'provider' => $this->provider,
         ], fn ($v) => $v !== null && $v !== '');
+    }
+
+    /**
+     * Lo que escribió la persona para que le contesten. El correo o el código con que comprueba quién es en el chat de la web (0.90.0,
+     * `InboundHandler::handleCheck`) no es una pregunta: la IA no lo lee y no deja el chat sin responder.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAsked(Builder $query): void
+    {
+        $query->where('direction', 'in')->where('kind', '!=', MessageKind::Authentication->value);
     }
 }

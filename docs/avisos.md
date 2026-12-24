@@ -22,6 +22,7 @@
 | Hay que borrar a mano lo que el agente anotó de una persona en una hoja (0.90.0) | `ForgetSheetRows` (al borrar sus datos o al vencer el plazo) | «Mis avisos» → Conexiones (`privacy.sheet_rows`), a dueños y administradores, una vez por hoja y solicitud | — | Nuevo: solo si la hoja ya no se puede abrir. Trae el nombre de la hoja y los códigos de las filas, nunca un dato de la persona | — |
 | A un cliente de una agencia se le cayó un canal, la IA o su web, o ya volvió (0.87.0) | `AgencyAlerts` (lo anota cuando avisan `ConnectionAlerts` y `SiteAlerts`), `AlertWatch` y `DeliverAgencyAlerts` | campana, correo de la plataforma y celular, a la gente de la agencia, según «Mis avisos» → «Clientes de tu agencia» (`agency.client_down`, `agency.client_back`) | correo de la plataforma configurado | Nuevo: lleva el nombre del cliente y a dónde ir, una vez al caerse y otra al volver, y todo junto si son varios. Antes la agencia solo lo sabía si alguien suyo era también dueño en ese negocio, con un correo por cada cliente | — |
 | Terminó una acción del chat (0.79.0) | `EndChatTask` | «Mis avisos» → Conversaciones (`conversation.task_ended`), a quien la inició y, si sigue una persona, a quien atiende el chat | — | Nuevo: dice cómo terminó. Si agendó, sale el de la cita y no este | — |
+| Comprobó quién es en el chat de la web (0.90.0) | `AfterCheck::tellTeam` | «Mis avisos» → Conversaciones (`conversation.identity_verified`), a quien atiende el chat y a quien se lo pidió | — | Nuevo: solo si le contesta una persona; si atiende la IA, ella sigue y no se avisa | — |
 | Pagó y le falta hora (0.79.0) | `ConfirmPaidHold` | «Mis avisos» → Citas (`appointment.unplaced`), a dueños, administradores y quien atiende | — | Nuevo: el pago llegó tarde y la hora ya estaba ocupada | — |
 | Pago repetido (0.79.0) | `ApplyGatewayPayment` | «Mis avisos» → Conversaciones (`payment.duplicate`), a quienes reciben `payment.received` | — | Nuevo: un enlace pagado dos veces, para devolver uno | — |
 | Quedaron enlaces de cobro abiertos al desconectar la pasarela (0.84.0) | `CloseAccountLinks` | «Mis avisos» → Conexiones (`payment.links_open`), a dueños y administradores, una vez por cuenta | — | Nuevo: solo si la pasarela no respondió en unas horas; antes un pago por uno de esos enlaces no lo veía nadie | — |
@@ -56,6 +57,9 @@
   quienes administran la bandeja (dueños y administradores) por los canales de Conversaciones que eligió cada uno (aviso
   `agent.questions`, «Tu agente con IA tiene N preguntas para ti», con la primera pregunta, sin datos de clientes); lleva a
   Conversaciones → Agente con IA → «Por revisar» → «Te pregunta». Como mucho uno por hora y por espacio de trabajo.
+- La IA necesita algo de tu equipo **en un chat** (`agent.question`, 0.87.0): lo que no sabe («Ana pregunta algo que la IA no sabe», con «Responder») o, desde la 0.90.0, el permiso para hacer algo
+  («La IA pide permiso en el chat de Ana», con «Revisar»). Le llega a quien tiene ese chat o, si no es de nadie, a su equipo o a quienes ven todos los chats, por los canales de Conversaciones; abre el chat
+  en la tarjeta. Uno por petición; en la pantalla bloqueada no sale lo que pide.
 - El agente ordena lo que sabe (0.14.0, inteligencia.md §6.11): cuando la revisión diaria deja propuestas nuevas (algo que choca, se
   repite, está en otro lugar o no se entiende), avisa a quienes administran la bandeja por los canales de Conversaciones (aviso
   `agent.knowledge`, «Tu agente con IA ordenó lo que sabe: N cambios para revisar», con el título de la primera); lleva a «Por

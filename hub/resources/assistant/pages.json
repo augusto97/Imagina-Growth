@@ -40,6 +40,8 @@
     "agent_tests": "bandeja/agente?seccion=probar&parte=casos",
     "agent_history": "bandeja/agente?seccion=probar&parte=versiones",
     "agent_organize": "bandeja/agente?seccion=atiende&parte=ordenar",
+    "agent_help_page": "bandeja/agente?seccion=conocimiento&parte=ayuda",
+    "agent_connect": "bandeja/agente?seccion=conectar",
     "flows": "flujos",
     "flow_library": "flujos?tab=biblioteca",
     "campaigns": "campanas",

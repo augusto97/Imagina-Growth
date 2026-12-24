@@ -217,6 +217,7 @@ describe('Pregúntale a la IA: lógica', () => {
         expect(suggestionKey('other', 'best', true)).toBe('assistant.suggestions.other.best');
         expect(suggestionKey('other', 'best', false)).toBe('assistant.suggestionsServices.other.best');
         for (const page of Object.keys(ASSISTANT_PAGES)) expect(a.pages[page]).toBeTypeOf('string');
+        expect(pagePath('agent_help_page')).toBe('bandeja/agente?seccion=conocimiento&parte=ayuda');
     });
 });
 

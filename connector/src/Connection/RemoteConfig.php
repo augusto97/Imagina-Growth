@@ -117,6 +117,7 @@ final class RemoteConfig {
 		$data['fetched_at'] = time();
 		$data['address']    = array_merge( is_array( $data['address'] ?? null ) ? $data['address'] : array(), array( 'here' => Connection::address() ) );
 		Connection::remember_hub_signature( $data['signature'] ?? null );
+		$before = get_option( self::OPTION, array() );
 		update_option( self::OPTION, $data, false );
 		self::$settings = null;
 		// La respuesta del dueño sobre esta dirección (0.1.30). Un hub que no la conoce no dice nada: se sigue como siempre.
@@ -126,6 +127,10 @@ final class RemoteConfig {
 			Connection::clear_copy();
 		}
 		\ImaginaGrowth\Connector\Tracking\TrackerConfig::rebuild();
+		// La ayuda y el formulario se pintan en el HTML (0.1.32): si cambiaron, las páginas donde están salen de la caché.
+		if ( ( is_array( $before ) ? ( $before['help'] ?? null ) : null ) !== ( $data['help'] ?? null ) ) {
+			\ImaginaGrowth\Connector\Onsite\HelpSlots::purge_pages();
+		}
 		return true;
 	}
 

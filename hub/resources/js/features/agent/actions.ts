@@ -172,6 +172,8 @@ export interface ActionRun {
     error: string | null;
     conversation_id: string | null;
     is_test: boolean;
+    /** Quién del equipo la autorizó o dijo que no (0.90.0); null si la decidió el cliente o la hizo la IA sola. */
+    decided_by?: string | null;
 }
 
 export interface ActionRunsResponse {

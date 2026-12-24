@@ -3,6 +3,7 @@ import {
     BotMessageSquare,
     BookOpen,
     Bot,
+    Cable,
     Calculator,
     CalendarCheck,
     ChevronRight,
@@ -21,6 +22,7 @@ import {
     Hand,
     HandCoins,
     Inbox,
+    LifeBuoy,
     ListChecks,
     MessageCircleQuestion,
     MessagesSquare,
@@ -83,6 +85,7 @@ const SECTION_ICON: Record<StudioSection, LucideIcon> = {
     agentes: UsersRound,
     aprendizaje: GraduationCap,
     probar: FlaskConical,
+    conectar: Cable,
 };
 
 /** Los íconos de las partes de cada sección (0.14.0). */
@@ -95,6 +98,7 @@ export const PART_ICON: Record<string, LucideIcon> = {
     biblioteca: BookOpen,
     instrucciones: PenLine,
     procedimientos: ListChecks,
+    ayuda: LifeBuoy,
     personalidad: Palette,
     comentarios: MessageSquareHeart,
     horario: Clock,

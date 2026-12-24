@@ -15,9 +15,17 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[Title('Preparar una campaña')]
 #[Description('Crea un BORRADOR de campaña (correo, WhatsApp o SMS) para uno o más segmentos. Con `text` (y `subject` en un correo) deja también el mensaje escrito. No envía nada: alguien del equipo revisa el contenido, el cumplimiento y el horario, y la envía desde el panel en el enlace que devuelve.')]
+#[IsReadOnly(false)]
+#[IsDestructive]
+#[IsOpenWorld(false)]
 final class DraftCampaignTool extends Tool
 {
     protected string $name = 'draft_campaign';
@@ -68,7 +76,7 @@ final class DraftCampaignTool extends Tool
             'name' => $schema->string()->max(160)->description('Nombre interno de la campaña.')->required(),
             'channel' => $schema->string()->enum(Campaign::CHANNELS)->description('Canal.')->required(),
             'segment_ids' => $schema->array()->items($schema->string())->max(10)->description('Segmentos de la audiencia (sg_…), de list_segments.'),
-            'text' => $schema->string()->description('El mensaje completo. Correo: texto sin HTML, con una línea en blanco entre párrafos. SMS: corto, que quepa en un mensaje. Se puede usar {{ contacto.nombre }}. No inventes precios, cupones ni fechas.'),
+            'text' => $schema->string()->description('El mensaje completo. Correo: texto sin HTML, con una línea en blanco entre párrafos. SMS: corto, que quepa en un mensaje. Se puede usar {{ contacto.nombre }}. Los precios, los cupones y las fechas son los que dio la persona.'),
             'subject' => $schema->string()->max(150)->description('Solo en un correo: el asunto. Sin él se usa el nombre de la campaña.'),
         ];
     }

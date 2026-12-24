@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Jobs\WarnHiddenOrder;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
@@ -17,6 +18,7 @@ use App\Domain\Messaging\Models\Conversation;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
 use Tests\Feature\AgentApps\Support\AppFixtures;
 
 /*
@@ -135,11 +137,54 @@ it('la app cambia la herramienta mientras el cliente confirma: no se hace con lo
     expect($this->zapier->calls)->toHaveCount($calls)->and($this->lastSent())->toContain('Esa confirmación venció');
 });
 
-it('«Le pregunta a tu equipo»: el agente no la hace', function () {
+/** Lo que decide una persona del equipo en la tarjeta del chat. */
+function appDecides($test, array $body = []): TestResponse
+{
+    [$chat, $q] = $test->inWs(fn () => [Conversation::query()->sole()->publicId(), TeamQuestion::query()->sole()->publicId()]);
+
+    return $test->actingAs($test->owner)->postJson("{$test->api}/inbox/conversations/{$chat}/ai-question/{$q}/allow", $body);
+}
+
+it('«Le pregunta a tu equipo»: el agente no la hace; quien autoriza ve cada dato con su nombre y se hace una vez, como la dejó', function () {
+    $this->turnOn($this->app1, 'create_invoice', ['name' => 'Crear factura', 'kind' => 'write', 'permission' => 'team',
+        'data' => ['customer_email' => ['label' => 'Correo', 'from' => 'email'], 'amount' => ['label' => 'Valor'], 'series' => ['from' => 'fixed', 'value' => 'POS']]]);
+    FakeAiGateway::install()->callTool('action_crear_factura', ['customer_email' => 'otra@persona.com', 'amount' => 90000])->reply('Lo consulto y te confirmo.');
+    $this->customerSays('Hazme la factura por 90.000 a otra@persona.com');
+    expect($this->zapier->calls)->toBe([])->and($this->aiWasTold())->toContain('todavía no se ha hecho');
+
+    // Lo que va a llegar a la app, no lo que escribió la IA: el correo es el de la ficha, y allá se corrige. Lo que siempre es igual no se repite.
+    $q = $this->inWs(fn () => TeamQuestion::query()->sole());
+    $seen = array_map(fn (array $f): array => array_intersect_key($f, array_flip(['key', 'label', 'type', 'text', 'editable'])), $q->proposal['fields']);
+    expect($q->question)->toBe('Crear factura. Correo: ana@ejemplo.com, Valor: 90000')->and($seen)->toBe([
+        ['key' => 'customer_email', 'label' => 'Correo', 'type' => 'string', 'text' => 'ana@ejemplo.com', 'editable' => false],
+        ['key' => 'amount', 'label' => 'Valor', 'type' => 'number', 'text' => '90000', 'editable' => true],
+    ]);
+    appDecides($this, ['changes' => ['customer_email' => 'otra@persona.com']])->assertStatus(422);
+    expect($this->zapier->calls)->toBe([]);
+
+    FakeAiGateway::install()->reply('Lista tu factura F-901 por 95.000.');
+    appDecides($this, ['changes' => ['amount' => 95000]])->assertOk();
+    expect($this->zapier->calls)->toBe([['name' => 'create_invoice', 'arguments' => ['customer_email' => 'ana@ejemplo.com', 'amount' => 95000, 'series' => 'POS']]])
+        ->and($this->lastRun()->only(['status', 'decided_by']))->toBe(['status' => 'succeeded', 'decided_by' => $this->owner->id]);
+});
+
+it('si al autorizarla la app está ocupada con otros chats, no se hizo nada: sigue esperando y se puede intentar otra vez', function () {
+    config(['igr-ai.apps.wait_seconds' => 0]);
     $this->turnOn($this->app1, 'create_invoice', ['name' => 'Crear factura', 'kind' => 'write', 'permission' => 'team']);
     FakeAiGateway::install()->callTool('action_crear_factura', ['customer_email' => 'ana@ejemplo.com', 'amount' => 90000])->reply('Lo consulto y te confirmo.');
     $this->customerSays('Hazme la factura por 90.000 a ana@ejemplo.com');
-    expect($this->zapier->calls)->toBe([])->and($this->aiWasTold())->toContain('todavía no se ha hecho');
+
+    $busy = Cache::lock('igr-apps:turn:'.$this->app1->id.':0', 20);
+    $busy->get();
+    appDecides($this)->assertStatus(409);
+    $q = $this->inWs(fn () => TeamQuestion::query()->sole());
+    expect($this->zapier->calls)->toBe([])->and($q->status)->toBe('pending')->and($q->proposal['problem'])->toContain('no alcanzó el turno: no se hizo nada')
+        ->and($this->inWs(fn () => Conversation::query()->sole())->ai_mode)->toBe('auto');
+
+    $busy->release();
+    FakeAiGateway::install()->reply('Lista tu factura F-901.');
+    appDecides($this)->assertOk();
+    expect($this->zapier->calls)->toHaveCount(1);
 });
 
 it('un error con texto le dice a la IA qué dato falta, y no es una falla de la app', function () {

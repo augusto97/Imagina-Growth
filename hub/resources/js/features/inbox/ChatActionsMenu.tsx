@@ -1,4 +1,4 @@
-import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, Link2, ListChecks, type LucideIcon, Ticket } from 'lucide-react';
+import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, Link2, ListChecks, type LucideIcon, ShieldCheck, Ticket } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -15,7 +15,7 @@ import { LazyChatFormDialog } from './LazyChatFormDialog';
 import { lazyDialog } from './lazyDialog';
 import { matchQuickReplies, quickReplyQuery } from './lib';
 import { ReplyExtras } from './QuickReplies';
-import type { ChatActionKey, ConversationDetail, QuickReply } from './types';
+import type { ChatActionBlock, ChatActionKey, ConversationDetail, QuickReply } from './types';
 
 /*
  * Las acciones del chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §4.1): el botón «Acciones» y `/` al principio del
@@ -25,8 +25,9 @@ import type { ChatActionKey, ConversationDetail, QuickReply } from './types';
 const LazyBookingDialog = lazyDialog(() => import('./StartBookingDialog').then((m) => m.StartBookingDialog));
 const LazyQuestionsDialog = lazyDialog(() => import('./StartQuestionsDialog').then((m) => m.StartQuestionsDialog));
 const LazyAccessLinkDialog = lazyDialog(() => import('./AccessLinkDialog').then((m) => m.AccessLinkDialog));
+const LazyIdentityDialog = lazyDialog(() => import('./IdentityDialog').then((m) => m.IdentityDialog));
 
-export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, package: Ticket, access_link: Link2, form: ClipboardList };
+export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, package: Ticket, access_link: Link2, form: ClipboardList, identity: ShieldCheck };
 
 /** Qué diálogo está abierto y, en «Pedir datos», con qué juego (por su propio atajo). */
 export interface OpenAction {
@@ -39,10 +40,19 @@ export function useActionItems(c: ConversationDetail, enabled: boolean) {
     const { workspace } = useWorkspace();
     const query = useChatActions(workspace.id, c.id, enabled);
     const canConnect = useCan('manageWorkspace');
-    const items = actionItems(query.data, { charges: workspace.connections?.payments === true, forms: c.account?.forms === true, task: c.task }).map((item) => ({
-        ...item,
-        fix: item.reason === 'no_payments' && canConnect ? `/w/${workspace.id}/conexiones?tarjeta=cobros` : null,
-    }));
+    const canSetChat = useCan('manageMarketing');
+    // «Comprobar quién es» (0.90.0) se prende en el chat de la web, y ahí dice qué falta para mandar el código.
+    const widget = query.data?.identity?.widget;
+    const identityFix = canSetChat && widget ? `/w/${workspace.id}/en-el-sitio/${widget}?parte=quien` : null;
+    const fixes: Partial<Record<ChatActionBlock, string | null>> = {
+        no_payments: canConnect ? `/w/${workspace.id}/conexiones?tarjeta=cobros` : null,
+        identity_off: identityFix,
+        identity_no_channel: identityFix,
+    };
+    const items = actionItems(query.data, { charges: workspace.connections?.payments === true, forms: c.account?.forms === true, task: c.task })
+        .map((item) => ({ ...item, fix: item.reason === null ? null : (fixes[item.reason] ?? null) }))
+        // Apagado, solo la ve quien lo puede prender.
+        .filter((item) => item.reason !== 'identity_off' || item.fix !== null);
     return {
         items,
         sets: setItems(query.data?.question_sets ?? [], items),
@@ -65,7 +75,7 @@ function ActionText({ item }: { item: ActionItem }) {
                     <span className="igr:max-w-[45%] igr:shrink-0 igr:truncate igr:text-caption igr:text-muted-foreground">/{item.command}</span>
                 </span>
                 <span className="igr:block igr:text-caption igr:text-pretty igr:text-muted-foreground">{item.available ? t(`chatActions.help.${item.key}`) : t(blockKey(item), { name: item.by ?? '' })}</span>
-                {item.fix ? <span className="igr:block igr:text-caption igr:font-medium igr:text-primary">{t('command.connectCharges')}</span> : null}
+                {item.fix ? <span className="igr:block igr:text-caption igr:font-medium igr:text-primary">{t(item.key === 'identity' ? `chatActions.fix.${item.reason}` : 'command.connectCharges')}</span> : null}
             </span>
         </span>
     );
@@ -230,6 +240,7 @@ export function ChatActionDialogs({ c, action, onChange }: { c: ConversationDeta
             <LazyBookingDialog c={c} onSendLink={() => onChange({ key: 'access_link' })} {...props('booking')} />
             <LazyQuestionsDialog c={c} initialSet={action?.set ?? null} {...props('questions')} />
             <LazyAccessLinkDialog c={c} {...props('access_link')} />
+            {c.channel === 'web' ? <LazyIdentityDialog c={c} {...props('identity')} /> : null}
             {c.contact ? <LazySellDialogs mode="sell" chat={c.id} packageId={null} contact={{ id: c.contact.id, name: c.contact.name, email: null, phone: null }} {...props('package')} /> : null}
             {c.account?.forms ? <LazyChatFormDialog conversationId={c.id} {...props('form')} /> : null}
             {workspace.connections?.payments === true ? <LazyChargeDialog source={{ kind: 'chat', id: c.id }} provider={null} currency={null} hasChat {...props('charge')} /> : null}

@@ -89,7 +89,7 @@ describe('ayudas del editor', () => {
     });
 
     it('cada parte del editor muestra su momento en la vista previa', () => {
-        expect(CHAT_SECTIONS.map((s) => SECTION_STATE[s])).toEqual(['chat_home', 'chat_closed', 'chat_conversation', 'chat_home', 'chat_closed']);
+        expect(CHAT_SECTIONS.map((s) => SECTION_STATE[s])).toEqual(['chat_home', 'chat_closed', 'chat_conversation', 'chat_home', 'chat_closed', 'chat_check']);
     });
 
     it('los dispositivos: los dos, solo computador (con tableta) o solo celular', () => {

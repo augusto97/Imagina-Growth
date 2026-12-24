@@ -359,7 +359,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 
 **Base de conocimiento del agente (0.5.0, migración `2026_12_03_100100`, inteligencia.md §6.8)**
 - `ai_agent_settings.profile` (JSON): la ficha del negocio por partes (`about`, `offer`, `shipping`, `hours`, `contact`, `payment_methods`, `returns`, `faq`, `other`). La migración copia ahí las `policies` que tenían texto; `policies` queda solo para volver atrás.
-- `knowledge_sources` (ID `kns_…`): una fuente por fila con `workspace_id`, `kind` (`faq`, `text`, `file`, `web`), `title`, `status` (`processing`, `ready`, `failed`), `error` (la clave del motivo), `url`, `file_path` (disco privado `knowledge/{espacio}/…`), `file_name`, `mime`, `bytes`, `question` y `body` (pregunta y respuesta, texto o, en una foto, «Qué trae»), `content_hash`, `chunks_count`, `words`, `synced_at` y `created_by`. **Archivos que manda el agente (0.87.0):** `sendable` (apagada de fábrica: un archivo es solo del negocio hasta que lo marca), `send_when` (cuándo mandarlo, en sus palabras, hasta 200 letras) y `send_name` (con qué nombre le llega al cliente, hasta 80; vacío, con el título); solo cuentan en un PDF o una foto. Índices por espacio de trabajo y estado, por tipo y por `sendable`.
+- `knowledge_sources` (ID `kns_…`): una fuente por fila con `workspace_id`, `kind` (`faq`, `text`, `file`, `web`), `title`, `status` (`processing`, `ready`, `failed`), `error` (la clave del motivo), `url`, `file_path` (disco privado `knowledge/{espacio}/…`), `file_name`, `mime`, `bytes`, `question` y `body` (pregunta y respuesta, texto o, en una foto, «Qué trae»), `content_hash`, `chunks_count`, `words`, `synced_at` y `created_by`. **Archivos que manda el agente (0.87.0):** `sendable` (apagada de fábrica: un archivo es solo del negocio hasta que lo marca), `send_when` (cuándo mandarlo, en sus palabras, hasta 200 letras) y `send_name` (con qué nombre le llega al cliente, hasta 80; vacío, con el título); solo cuentan en un PDF o una foto. Índices por espacio de trabajo y estado, por tipo y por `sendable`. Lo que se muestra en la página de ayuda (`public_*` y `from_chat`), en «La página de ayuda (0.91.0)».
 - `knowledge_chunks`: los trozos de cada fuente (`workspace_id`, `source_id`, `position`, `heading`, `text`, `search_text` normalizado con índice **FULLTEXT** y `tokens` estimados). Se reemplazan completos al volver a leer la fuente.
 - `knowledge_gaps` (ID `kng_…`): preguntas sin responder con `question` cifrada (sin correos ni teléfonos), `question_hash` (sha1 del texto normalizado, único por espacio de trabajo), `times`, `last_asked_at`, `status` (`open`, `answered`, `dismissed`) y `source_id` (la pregunta y respuesta que la resolvió).
 
@@ -1246,6 +1246,13 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 
 - `2027_11_21_900001`: en `ai_agent_actions`, `type` (`http` de fábrica, `sheet_lookup`, `sheet_append`, `mcp`: quién la hace) y `permission` (`alone`, `customer` de fábrica, `team`: qué hace antes de usarla). Las que consultan y ya existían quedan
   `alone`; las que cambian algo, `customer`: como funcionaban. «Apagada» es `status = paused`.
+- `2027_11_21_900401`: pedir permiso es otra forma de preguntarle al equipo. En `ai_team_questions`, `kind` (`question` de fábrica: un dato que no sabe; `approval`: algo que quiere hacer), `proposal` (**cifrado**: qué quiere hacer, con sus datos tal como se
+  ven en la tarjeta; «Hacerlo» usa esto y no lo que la IA vuelva a escribir) y `run_id` (la ejecución, desde que alguien la autoriza). En una petición, `outcome` suma `doing` (se está haciendo) y `answer` guarda el motivo del «No». En `ai_agent_action_runs`,
+  `decided_by` (quién del equipo la autorizó o dijo que no) y `action_id` puede ir vacío: lo que el agente ya sabía hacer no es una acción del negocio y se reconoce por `action_key` (`own:coupon`, `own:charge`,
+  `own:package`, `own:cancel_appointment`, `own:reschedule_appointment`). Evento nuevo del chat: `team_question_withdrawn`. Entra en la exportación, la unión y el borrado de una persona como las preguntas al equipo.
+- `2027_11_21_900402`: `ai_agent_settings.permissions` (JSON: `{coupon, charge, cancel_appointment, reschedule_appointment}` con `alone`, `customer`, `team` y, solo en las citas, `off`; y `coupon_from`, los agentes que daban el cupón cuando se apagó; null: como funcionaban). Se cambia al instante, fuera del borrador. El cupón y los
+  cobros se apagan con el interruptor que ya tenían (`discount_rules.enabled`, `charges.enabled`), y ese cambio deja una versión con `source = switch` en `ai_agent_versions`, que no se puede deshacer. `onboarding_user_states.alone_understood_at`: cuándo leyó esa
+  persona qué significa «La usa sola» en algo que cambia algo; se explica una vez.
 - `2027_11_21_900002`: `sheet_links` (prefijo `shl`): una hoja de Google en uso. `use` (`export`: guardar en ella; `lookup`: el agente busca; `append`: el agente anota), `subject` y `subject_id` (qué se guarda), `file_id` y `file_name`, `tab_id` (el número de la
   pestaña: no cambia si le cambian el nombre) y `tab_name`, `columns` (JSON: el título de cada columna y qué va en ella), `options` (JSON: filtros), `status` (`on`, `off`: la apagó una persona, `broken`: espera a que alguien la arregle), `problem`
   (`auth`, `gone`, `tab`, `forbidden`, `setup` o `column_missing`; en las de guardar, también `column_twice`, `rejected` y `full`, y `busy` o `connection` mientras espera a Google sin dejar de estar prendida) con `problem_detail` y `problem_at`, `used_at` y
@@ -1265,6 +1272,10 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
   que volver a entrar, `down`: no contesta), `problem` y `problem_at`, `failures` (revisiones seguidas que fallaron), `expires_at`, `checked_at` y `next_check_at`, y `created_by`. No guarda datos de contactos.
 - La misma migración agrega `agent_app_id` a `ai_agent_actions`: de qué app es una acción `mcp`. Solo tienen fila las que alguien prendió alguna vez; `request` lleva lo que aprobó (`{app, tool, seen, labels, fill, change}`), `fields` va vacío y «apagada» es
   `paused`. Una apagada no cuenta para el tope de 20 acciones ni para el de 15 prendidas entre todas las apps.
+- `2027_11_21_900500`: `web_chat_checks` (prefijo `wcc`): comprobar quién es en el chat de la web (`docs/diseno/chat-web.md` §10). Una fila por cada vez que se le pide, que pasa a ser el primer código, y otra por cada código que pida después. `site_id`, `conversation_id`, `contact_id` (la persona a la que se le mandó, o null si ese dato no
+  es de nadie: solo lo sabe el hub), `asked_by` (`agent`, `team`, `visitor`: su comprobación venció y la hace otra vez) con `asked_user_id`, `message_id` (lo que había preguntado), `channel` (`email`, `whatsapp` o null: todavía no escribe su dato), `to_bidx` (índice ciego) y `to_mask`
+  (`a•••@correo.co`), `code_hash` (HMAC: el código no se guarda), `attempts`, `send_error` (por qué no salió), `sent_at`, `expires_at`, `verified_at`, `valid_until` (24 horas), `from_message_id` (desde qué mensaje ve el chat ese navegador) y `ended_at` (la cerró, entró con otro código
+  o salió). Las escriben solo `ChatChecks` y `SendCheckCode`. Las que nadie terminó se borran a los 31 días; las comprobadas duran lo que los mensajes, porque dicen de quién es ese chat (`igr:retention:purge`). Entran en la unión, la exportación (`identity_checks`) y el borrado de una persona.
 
 ### Casos y reclamos (0.91.0)
 
@@ -1278,6 +1289,17 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 - Lo que alguien sube antes de enviar el formulario no toca la base: queda en `cases-tmp/` del disco privado y se borra a las 6 horas (`igr:cases:sweep-uploads`, cada hora).
 
 La exportación de una persona incluye los suyos sin las notas del equipo. Al borrarla quedan el número, el tipo y las fechas; el que seguía abierto se anula. Fusionar contactos los pasa al que queda.
+
+### La página de ayuda (0.91.0)
+
+`docs/diseno/casos-pqr-ayuda.md` §6. Actualizar no publica nada: todo nace sin mostrarse y la página, apagada.
+
+- `2027_11_22_910401`: en `knowledge_sources`, `public_at` (desde cuándo se muestra; null, no se muestra), `public_topic` (la clave del tema; null u `otras`, «Otras preguntas»), `public_slug` (el final de su dirección, único por negocio: se pone la primera vez que se muestra y no cambia
+  más, tampoco al quitarla), `public_checked` (JSON: las huellas de lo que parecía interno y una persona ya leyó) y `from_chat` (salió de un chat con un cliente; la migración marca lo que ya se le había enseñado desde uno). En `ai_agent_settings`, `public_profile` (JSON: lo mismo para
+  las políticas de la ficha, `{"shipping": {"at", "topic", "checked"}}`). **Que esté a la vista no es una columna:** es `public_at` y que no traiga nada sin leer (`HelpItem::visible`).
+- `2027_11_22_910402`: `help_feedback`: lo que buscaron sin encontrar y si cada respuesta sirvió, **sumado por día y sin nada de la persona**. `kind` (`search`, `yes` o `no`), `ref` (`kns_…` o `profile:…`; vacío en una búsqueda), `query` **cifrada** y sin correos ni teléfonos, `query_hash` (la huella de
+  sus palabras: «cambio de talla» y «cambios de tallas» son la misma), `times`, `last_at` y `done_at` (la respondieron o la descartaron). Única por negocio, día, tipo, respuesta y huella. Se borra a los 180 días.
+- Los ajustes van en `workspaces.settings.help_page` (`HelpPage\Support\HelpSettings`): `on`, `title`, `intro`, `index` (en Google) y `topics` (`[{key, name}]`, en su orden; sin guardar, los de fábrica según el negocio).
 
 ### La cotización (0.92.0)
 

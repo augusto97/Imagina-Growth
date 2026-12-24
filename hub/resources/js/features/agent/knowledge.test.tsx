@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { UnsavedHost } from '@/components/layout/UnsavedHost';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { page as helpPage } from '@/features/help-page/fixtures';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -105,6 +106,7 @@ function mockGet(data: KnowledgeResponse) {
         if (path.includes('/agent/knowledge/gaps')) {
             return Promise.resolve({ data: [{ id: 'kng_1', question: '¿Aceptan mascotas?', times: 3, last_asked_at: '2026-11-29T15:00:00Z', status: 'open', source_id: null }] });
         }
+        if (path.endsWith('/agent/help-page')) return Promise.resolve(helpPage({}, { on: false }));
         return Promise.resolve(data);
     });
 }
