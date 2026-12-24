@@ -223,7 +223,8 @@ it('Airtable: enseña la tabla, busca por una columna y lo que no se marcó no s
     parse_str((string) parse_url($this->calls[1]->url(), PHP_URL_QUERY), $query);
     // Una comilla del cliente no corta la búsqueda.
     expect($query)->toBe(['maxRecords' => '3', 'filterByFormula' => 'SEARCH(LOWER("cemento \\"gris\\" 1/2\\" "), LOWER({Producto}))']);
-    $made = $this->postJson("{$this->api}/app-actions", galAirtable(['activate' => true]))->assertCreated()->assertJsonPath('action.permission', 'alone')->assertJsonPath('action.detail.setup.columns', [['title' => 'Producto', 'search' => true], ['title' => 'Precio de venta', 'search' => false]]);
+    $made = $this->postJson("{$this->api}/app-actions", galAirtable(['activate' => true]))->assertCreated()->assertJsonPath('action.permission', 'alone')->assertJsonPath('action.detail.setup.columns', [['title' => 'Producto', 'search' => true], ['title' => 'Precio de venta', 'search' => false]])
+        ->assertJsonPath('action.detail.address_kept', false);
     foreach ([$tried->getContent(), $made->getContent(), $this->getJson("{$this->api}/actions")->getContent(), json_encode(DB::table('ai_agent_actions')->first())] as $said) {
         expect($said)->not->toContain('27350')->not->toContain('Costo')->not->toContain('secreto1234');
     }
@@ -334,7 +335,8 @@ it('se puede cambiar toda con el editor de siempre, sin perder la dirección que
     $put(['name' => 'Otro nombre'])->assertOk()->assertJsonPath('action.status', 'active')->assertJsonPath('action.detail.setup.texts.mensaje', "{{contacto.nombre}} ({{contacto.telefono}}): {{motivo}}\nAbrir el chat: {{conversacion.enlace}}");
     expect(galSaved($this)->callUrl())->toBe(GAL_SLACK);
     // Le cambia lo que manda: vuelve a borrador y se abre en este editor, y todavía dice qué revisar si falla.
-    $put(['request' => ['body' => '{"text": "Hola {{motivo}}", "blocks": []}']])->assertOk()->assertJsonPath('action.status', 'draft')->assertJsonPath('action.detail.setup', null)->assertJsonPath('action.detail.app', 'Slack')->assertJsonPath('action.request.url', 'https://hooks.slack.com/');
+    $put(['request' => ['body' => '{"text": "Hola {{motivo}}", "blocks": []}']])->assertOk()->assertJsonPath('action.status', 'draft')->assertJsonPath('action.detail.setup', null)->assertJsonPath('action.detail.app', 'Slack')->assertJsonPath('action.request.url', 'https://hooks.slack.com/')
+        ->assertJsonPath('action.detail.address_kept', true);
     expect(galSaved($this)->callUrl())->toBe(GAL_SLACK);
     $this->answers = fn () => Http::response('no_service', 404);
     $this->postJson("{$this->api}/actions/{$made['id']}/test", ['values' => ['motivo' => 'x y']])->assertOk()->assertJsonPath('ok', false);

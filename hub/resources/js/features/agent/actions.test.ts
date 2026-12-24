@@ -175,6 +175,20 @@ describe('acciones: lo que impide guardar', () => {
         expect(actionProblems(draft({ auth_type: 'none', secret: { mode: 'remove', value: '', user: '', password: '' } }))).toEqual({});
     });
 
+    it('la ruta de un dato puede llevar el nombre de una columna, con espacios y signos (0.90.0)', () => {
+        const path = (value: string) => actionProblems(draft({ response_fields: [{ path: value, label: 'precio' }] }))['response_fields.0.path']?.key;
+        expect(path('records.0.fields.Precio de venta ($)')).toBeUndefined();
+        expect(path('data.estado')).toBeUndefined();
+        expect(path('.estado')).toBe('pathFormat');
+        expect(path('data.{estado}')).toBe('pathFormat');
+    });
+
+    it('la fecha de hoy y el enlace del chat son datos del chat, y se dice que salen (0.90.0)', () => {
+        const d = draft({ url: 'https://api.mitienda.co/pedidos?dia={{fecha.hoy}}&chat={{conversacion.enlace}}', fields: [], headers: [] });
+        expect(actionProblems(d)).toEqual({});
+        expect(outgoingData(d).variables).toEqual(['fecha.hoy', 'conversacion.enlace']);
+    });
+
     it('dice en qué pasos hay algo por arreglar', () => {
         const p = actionProblems(draft({ name: '', url: 'http://x.co', response_fields: [{ path: '', label: 'estado' }] }));
         expect(stepsWithProblems(p)).toEqual(['what', 'call', 'response']);
@@ -256,6 +270,8 @@ describe('acciones: probar y activar', () => {
         expect(lastTest(action)).toEqual({ state: 'ok', at: '2026-12-06T10:00:00Z', ms: 320, error: 'other', current: true });
         expect(lastTest({ ...action, test_result: null }).state).toBe('never');
         expect(lastTest({ ...action, test_result: { ok: false, http_status: null, ms: 8000, error: 'timeout' } }).error).toBe('timeout');
+        // Las que se frenaron antes de llamar también dicen por qué en el historial (0.90.0).
+        expect([errorKey('not_from_customer'), errorKey('already_done')]).toEqual(['not_from_customer', 'already_done']);
         expect(errorKey('inventado')).toBe('other');
         expect(errorKey(null)).toBe('other');
     });

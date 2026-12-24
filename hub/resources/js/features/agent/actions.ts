@@ -48,12 +48,15 @@ export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH'] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const AUTH_TYPES = ['none', 'bearer', 'header', 'basic'] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
-/** Los motivos de una que falló (`ActionOutcome::ERRORS` del hub); cada uno tiene su texto en `agent.actions.errors`. */
-export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'auth', 'gone', 'changed', 'busy', 'refused', 'no_result'] as const;
+/**
+ * Los motivos de una que falló (`ActionOutcome::ERRORS` del hub) y de una que se frenó antes de hacerla: el cliente no había dicho ese dato o esto
+ * mismo ya estaba hecho. Cada uno tiene su texto en `agent.actions.errors`.
+ */
+export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'auth', 'gone', 'changed', 'busy', 'refused', 'no_result', 'not_from_customer', 'already_done'] as const;
 export const RUN_STATUSES = ['succeeded', 'failed', 'awaiting_confirmation', 'confirmed', 'declined', 'expired', 'simulated', 'rejected'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 /** Las variables del chat que puede usar el dueño (el hub manda las vigentes en `variables`). */
-export const CHAT_VARIABLES = ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id'] as const;
+export const CHAT_VARIABLES = ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id', 'conversacion.enlace', 'fecha.hoy'] as const;
 export const RESPONSE_PREFIX = 'respuesta.';
 
 export interface ActionField {
@@ -584,7 +587,7 @@ export function actionProblems(draft: ActionDraft, variables: readonly string[] 
         const label = r.label.trim().toLowerCase();
         if (label !== '' && labels.has(label)) add(`response_fields.${String(i)}.label`, 'labelRepeated');
         labels.add(label);
-        if (r.path.trim() !== '' && !/^[^\s.][^\s]*$/.test(r.path.trim())) add(`response_fields.${String(i)}.path`, 'pathFormat');
+        if (r.path.trim() !== '' && !/^[^{}.\s][^{}]*$/.test(r.path.trim())) add(`response_fields.${String(i)}.path`, 'pathFormat');
     });
     return out;
 }
@@ -678,7 +681,7 @@ export function outgoingData(draft: ActionDraft): { host: string; customer: stri
         if (!used.has(f.key)) continue;
         (f.from_customer && f.type !== 'boolean' ? customer : fields).push(f.label.trim() || f.key);
     }
-    const variables = [...used].filter((n) => n.startsWith('contacto.') || n.startsWith('conversacion.'));
+    const variables = [...used].filter((n) => /^(contacto|conversacion|fecha)\./.test(n));
     return { host: urlAuthority(draft.url), customer, fields, variables };
 }
 

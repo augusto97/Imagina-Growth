@@ -113,7 +113,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-/** Pausada sola: su sistema falló varias veces seguidas (0.87.0). */
+/** Pausada sola: su sistema está fallando (0.87.0). */
 const failing = (patch: Partial<NonNullable<AgentAction['down']>> = {}): NonNullable<AgentAction['down']> => ({
     since: new Date(Date.now() - 10 * 60_000).toISOString(),
     until: new Date(Date.now() + 20 * 60_000).toISOString(),
@@ -228,9 +228,9 @@ describe('«Acciones» en «Cómo atiende»', () => {
         const onSet = vi.fn();
         const user = userEvent.setup();
         render(wrap(<Part onSet={onSet} />));
-        expect(await screen.findByText('Conecta el agente con tus sistemas')).toBeTruthy();
-        expect(screen.getByText(/«Consultar mi envío»: el cliente da su número de guía/)).toBeTruthy();
-        expect(screen.getByText(/«Crear garantía»: el agente arma la solicitud/)).toBeTruthy();
+        expect(await screen.findByText('Tu agente puede hacer más que conversar')).toBeTruthy();
+        expect(screen.getByText(/«¿Cuánto vale\?»: busca en tu hoja de Google/)).toBeTruthy();
+        expect(screen.getByText(/«Quiero pedir»: el cliente confirma los datos/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Nueva acción' })).toBeTruthy();
         await user.click(screen.getByRole('switch', { name: 'Usar acciones en el chat' }));
         expect(onSet).toHaveBeenCalledWith({ skills: expect.objectContaining({ actions: false, products: true }) as unknown });
@@ -268,8 +268,10 @@ describe('«Acciones» en «Cómo atiende»', () => {
         const user = userEvent.setup();
         render(wrap(<Part />));
         await user.click(await screen.findByRole('button', { name: 'Nueva acción' }));
-        const sheet = await screen.findByRole('dialog');
-        const steps = within(sheet).getByRole('navigation', { name: 'Pasos de la acción' });
+        // Primero la lista (0.90.0); la acción en blanco es «Tu propio sistema».
+        await user.click(await screen.findByRole('button', { name: 'Tu propio sistema' }));
+        const steps = await screen.findByRole('navigation', { name: 'Pasos de la acción' });
+        const sheet = screen.getByRole('dialog');
 
         // 1. Qué hace y cuándo usarla: el nombre interno sale del nombre.
         await user.type(within(sheet).getByLabelText('Nombre'), 'Consultar mi envío');

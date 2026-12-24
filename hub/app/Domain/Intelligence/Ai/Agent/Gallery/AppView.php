@@ -15,7 +15,9 @@ final class AppView
     /** @return array<string, mixed> */
     public static function of(GalleryApp $app, AgentAction $action): array
     {
-        return ['app' => $app->app, 'template' => $app->key, 'icon' => $app->icon, 'setup' => self::setup($action), 'saved' => (object) self::saved($app, $action), 'problem' => AppProblem::view($app, $action)];
+        return ['app' => $app->app, 'template' => $app->key, 'icon' => $app->icon, 'setup' => self::setup($action), 'saved' => (object) self::saved($app, $action),
+            // La dirección completa está guardada y no se muestra: el editor de siempre lo dice donde se ve el dominio.
+            'address_kept' => (string) ($action->hidden_url ?? '') !== '', 'problem' => AppProblem::view($app, $action)];
     }
 
     /** @return array<string, mixed>|null null si la cambiaron toda con el editor de siempre */
