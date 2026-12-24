@@ -1198,3 +1198,15 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 
 - `2027_11_20_890301`: `business_kits` (prefijo `bkt`): un oficio aplicado en un negocio. Una fila vigente por negocio y oficio (`undone_at` null); al deshacerla, la siguiente vez es otra. `kit` es la clave de `hub/resources/kits/<clave>.json` y `country`, con qué textos se aplicó. `created` (JSON): `[{part, item, type, id, hash}]`, lo que creó cada parte y la huella de cómo quedó: solo lo que conserva su huella se pone al día o se deshace. `answers` (**cifrado**): `values`, los datos que la persona escribió, y `before`, lo que decían la ficha y el tono antes del cambio. `applied_by`, `applied_at`, `undone_by`. No guarda datos de contactos.
 - `ai_agent_questions.origin = setup` reúne lo de la primera vez y lo que deja preguntado un oficio; no cuenta para el tope de preguntas pendientes con el que el agente deja de proponer.
+
+### Lo que más frena al agente (0.89.0)
+
+`docs/diseno/se-mantiene-solo.md` §6, inteligencia.md §6.26. Sin tablas nuevas: es la misma lista de preguntas del agente.
+
+- `2027_11_20_890401`:
+  - `ai_agent_turns.friction_id` (char 26, nula) con el índice (`workspace_id`, `friction_id`, `created_at`, `conversation_id`): por qué la IA se quedó sin respuesta en ese turno. Es el ID de `ai_agent_questions` (lo que no sabe) o de `booking_services` (no había espacio), o una de dos
+    marcas: `FrictionSignals::NOTHING` (no era de no saber) y `WAITING` (nadie más lo ha preguntado). Null: nadie lo ha mirado. Los chats se cuentan con esta columna; no se guarda el número en ningún lado.
+  - `ai_agent_questions.theme` (**cifrado**): el nombre corto del asunto, «tus tiempos de entrega»; se pone una vez. `check_run_id`: la última prueba de la respuesta con lo que preguntaron esos chats (`ai_agent_test_runs`).
+- `ai_agent_questions`: `origin` suma `friction` (la hizo la revisión de la noche). `context` suma `samples` (cómo lo preguntaron) y `replies` (lo que respondió el equipo), hasta 8 de cada uno como `{turn, text}`: con el turno del que salió, para borrar lo de una persona. `refs` suma `looked` (los turnos ya
+  leídos sin una respuesta que sirva).
+- `ai_agent_test_cases.status` suma `trial` (un caso suelto de esa prueba, con su chat en `source_conversation_id`) y `ai_agent_test_runs.purpose`, `friction`. No salen entre las pruebas del negocio y se purgan con los turnos (`ai_agent_turns` más un día).

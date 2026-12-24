@@ -62,7 +62,7 @@ final class SaveAgentTestCase
     public function create(Workspace $workspace, array $data, string $origin, ?string $userId, ?string $conversationId = null, string $status = 'active'): AgentTestCase
     {
         $max = (int) config('igr-ai.tests.max_saved', 100);
-        if (AgentTestCase::query()->where('workspace_id', $workspace->id)->count() >= $max) {
+        if (AgentTestCase::kept()->where('workspace_id', $workspace->id)->count() >= $max) {
             throw ValidationException::withMessages(['name' => __('Ya tienes :max casos de prueba. Borra los que ya no uses para agregar otro.', ['max' => $max])]);
         }
         $case = new AgentTestCase(['workspace_id' => $workspace->id, 'origin' => in_array($origin, AgentTestCase::ORIGINS, true) ? $origin : 'own',

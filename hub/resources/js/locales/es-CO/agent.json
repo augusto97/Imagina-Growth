@@ -1233,7 +1233,7 @@
                 "answeredTab_other": "Respondidas ({{count}})",
                 "askTitle": "Preguntas para mejorar",
                 "ask": "Que me pregunte lo que no sabe",
-                "askHelp": "Una vez al día, en horario de oficina, revisa sus chats y te pregunta lo que no supo responder. Te avisa según «Mis avisos». Como mucho tiene 8 preguntas esperando: no insiste con más.",
+                "askHelp": "Una vez al día, en horario de oficina, revisa sus chats y te pregunta lo que no supo responder. Te avisa según «Mis avisos». Con 8 preguntas esperando no insiste con más, salvo lo que esté dejando varios chats sin respuesta.",
                 "howTitle": "Así funciona",
                 "how": {
                     "review": "Mira lo que los clientes preguntaron y no encontró, los chats que tuvo que pasar a tu equipo y las respuestas que marcaste como error.",

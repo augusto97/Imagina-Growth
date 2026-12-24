@@ -9,6 +9,7 @@ use App\Domain\Home\Brief\BriefPoint;
 use App\Domain\Home\Brief\BriefSource;
 use App\Domain\Home\Brief\FindsBriefPoint;
 use App\Domain\Home\Brief\MorningBrief;
+use App\Domain\Intelligence\Ai\Agent\Data\FrictionRow;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Queries\OpenInsights;
 use App\Domain\Intelligence\Insights\Support\InsightActions;
@@ -31,7 +32,7 @@ final class InsightsSource implements BriefSource, FindsBriefPoint
 
     private const URGENCY = ['critical' => BriefPoint::LOSING, 'warning' => BriefPoint::GAIN, 'opportunity' => BriefPoint::GAIN];
 
-    public function __construct(private readonly OpenInsights $insights) {}
+    public function __construct(private readonly OpenInsights $insights, private readonly AgentSource $agent) {}
 
     public function group(): string
     {
@@ -42,7 +43,9 @@ final class InsightsSource implements BriefSource, FindsBriefPoint
     {
         $currency = (string) ($workspace->currency ?: 'COP');
         $out = [];
-        foreach ($this->insights->get($workspace, $context->strategies) as $insight) {
+        // Los temas que la IA pasa al equipo se dicen como lo que la frena, que se contesta ahí mismo (`AgentSource`): no salen dos veces.
+        $told = AgentSource::sees($context) && array_filter($this->agent->frictions($workspace, $context), fn (FrictionRow $row): bool => $row->question !== null) !== [] ? ['ai_handoff_topics'] : [];
+        foreach ($this->insights->get($workspace, $context->strategies)->whereNotIn('detector_key', $told) as $insight) {
             $point = $this->point($insight, $currency);
             // La que esa persona quitó, o la que su rol no puede atender, le deja el lugar a la que sigue.
             if (isset(MorningBrief::dismissed($workspace, $context)[$point->key]) || ($point->ability !== null && ! $context->role->can($point->ability))) {

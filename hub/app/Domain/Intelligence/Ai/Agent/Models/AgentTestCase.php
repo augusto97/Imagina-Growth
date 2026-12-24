@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Models;
 
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -22,7 +23,7 @@ use Illuminate\Support\Carbon;
  * @property list<array{kind: string, text: string}> $criteria
  * @property array<string, string>|null $situation
  * @property array{handoff?: bool|null, procedure?: string|null, tools?: list<string>}|null $expect
- * @property string $status active | off | suggested
+ * @property string $status active | off | suggested | trial
  * @property string $origin own | chat | sandbox | ai
  * @property string|null $source_conversation_id
  * @property string|null $last_result pass | fail | error
@@ -39,6 +40,9 @@ class AgentTestCase extends Model
     public const ID_PREFIX = 'atc';
 
     public const STATUSES = ['active', 'off', 'suggested'];
+
+    /** Un caso suelto (0.89.0, `CheckFriction`): prueba una respuesta con lo que preguntó un chat. No es una prueba del negocio y se purga con su corrida. */
+    public const TRIAL = 'trial';
 
     public const ORIGINS = ['own', 'chat', 'sandbox', 'ai'];
 
@@ -61,6 +65,16 @@ class AgentTestCase extends Model
     protected function casts(): array
     {
         return ['messages' => 'encrypted:array', 'criteria' => 'encrypted:array', 'situation' => 'array', 'expect' => 'array', 'last_run_at' => 'datetime'];
+    }
+
+    /**
+     * Las pruebas del negocio, sin los casos sueltos.
+     *
+     * @return Builder<self>
+     */
+    public static function kept(): Builder
+    {
+        return self::query()->where('status', '!=', self::TRIAL);
     }
 
     /**
