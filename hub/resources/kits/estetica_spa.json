@@ -4,6 +4,7 @@
     "vertical": "health",
     "position": 20,
     "match": ["estetica", "spa", "belleza", "facial", "depilacion", "masaje", "barber", "peluquer", "estilista", "hair", "manicur", "nails", "cejas", "pestanas", "salon de belleza", "medicina estetica"],
+    "search": ["estetic", "clinica estetica", "cabello", "peinado", "corte de cabello", "barba", "unas acrilicas", "pedicur", "maquillador", "lashista", "cosmetolog", "micropigmentacion", "laser", "masajist", "relajacion"],
     "examples": "Peluquerías, barberías, uñas y masajes",
     "summary": "Da precios, pregunta lo que hay que cuidar antes y llena tu agenda sin prometer resultados.",
     "blanks": [

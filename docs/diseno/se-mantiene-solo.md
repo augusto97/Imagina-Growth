@@ -119,13 +119,15 @@ Guarda: `flow_suggestions` (`fsg_`: regla, cifras, versión base, cambio, estado
 
 ### 5.1 Qué se ve
 
-- **Al empezar,** debajo del tipo de negocio y **en el mismo paso** (no suma uno a la primera vez): «¿Cuál se parece más al tuyo?», con los oficios de ese tipo y «Ninguno de estos», que sigue como siempre. Si el nombre, la web o la ficha dicen de qué es, el que más se parece va marcado «Sugerido».
+- **Al empezar,** debajo del tipo de negocio y **en el mismo paso** (no suma uno a la primera vez): «¿Cuál se parece más al tuyo?», con los oficios de ese tipo y «Ninguno de estos», que sigue como siempre. Cada uno dice para quién es («Peluquerías, barberías, uñas y masajes») y, al tocarlo, qué hará su agente. El que más se parece por
+  el nombre, la web o la ficha va marcado «Sugerido»; si dos se parecen igual, escoge la persona.
+- **Un buscador encuentra el suyo entre los quince** por el oficio, por quien lo hace o por lo que vende («odontólogo», «barbería», «zapatos»), sin importar tildes. Si es de otro tipo de negocio, también lo cambia arriba y lo dice. Si no hay uno, lo dice y la lista sigue ahí.
 - **«Esto queda listo para que lo revises»:** arriba, un chat de ejemplo de ese oficio con la respuesta de verdad; debajo, una lista con casillas y lo que trae cada cosa a un toque: cómo habla el agente y qué hace; las situaciones que sabe manejar; las preguntas que
   hacen tus clientes; las etapas del embudo; las automatizaciones; las plantillas; las etiquetas y los datos que guarda de cada persona; los servicios de la agenda; las respuestas rápidas y las pruebas. Los pasos se leen sin nombres de herramientas.
 - **«Completa estos 7 datos»:** solo lo que nadie más sabe (precio desde, dirección, horario, medios de pago, tiempo de entrega…). Se escribe una vez y llena los espacios de todos los textos; donde alcanza con tocar, trae respuestas de un toque (`chips`: «efectivo», «transferencia»), y debajo se ve cómo
   queda la respuesta del agente. Lo que se deje vacío queda como pregunta pendiente del agente. Lo que ya se sabe (la ficha, «Por revisar», el horario y la dirección de Tu negocio) viene puesto, y si no falta ninguno esta pantalla no sale.
 - **Todo queda en borrador o apagado.** La última pantalla es un chat para «Probar al agente» con las preguntas de ese oficio, no «Prender todo». Debajo, lo que quedó, con el enlace a cada cosa. Sin un canal conectado, lo del agente dice que se abre al conectar uno (nunca lleva a una pantalla cerrada) y el botón es «Conectar un canal».
-- **Para quien ya usa la app:** Configuración → Tu negocio → «Dejar todo listo para mi oficio». Solo agrega lo que falta («Ya tienes 4 de 6; se agregan 2») y **nunca cambia lo que ya escribiste**. «Deshacer» quita lo que se
+- **Para quien ya usa la app:** Configuración → Tu negocio → «Dejar todo listo para mi oficio», con el buscador, los de su tipo de negocio y, debajo, los demás. Solo agrega lo que falta («Ya tienes 4 de 6; se agregan 2») y **nunca cambia lo que ya escribiste**. «Deshacer» quita lo que se
   agregó y no se ha tocado, durante 7 días.
 
 ### 5.2 Los oficios
@@ -133,11 +135,11 @@ Guarda: `flow_suggestions` (`fsg_`: regla, cifras, versión base, cambio, estado
 Quince para empezar: **clínica dental, estética y spa, consultorio médico, gimnasio, veterinaria; ropa y calzado, belleza y cuidado, hogar y ferretería; restaurante, hotel u hospedaje; academia o cursos; inmobiliaria; taller; abogados y
 contadores; servicios del hogar.** Cada uno es un archivo `resources/kits/<clave>.json` con el mismo molde (la guía para escribirlo, con los largos y las trampas, es `resources/kits/LEEME.md`):
 
-`name`, `icon`, `vertical`, `position` (su lugar en la lista), `match` (palabras para sugerirlo), `summary`, `blanks` (los datos que se piden: clave, cómo se llama, pregunta, ejemplo, a qué parte de la ficha va y, si sirve, `chips`), `agent` (tono, temas e instrucciones por secciones), `procedures`,
+`name`, `icon`, `vertical`, `position` (su lugar en la lista), `match` (palabras para sugerirlo y encontrarlo), `search` (las que solo lo encuentran: «doctor», «bar»), `examples` (para quién es), `summary` (qué hará su agente), `blanks` (los datos que se piden: clave, cómo se llama, pregunta, ejemplo, a qué parte de la ficha va y, si sirve, `chips`), `agent` (tono, temas e instrucciones por secciones), `procedures`,
 `faqs` (pregunta y respuesta con espacios; hasta dos sin respuesta, que solo puede dar el dueño), `pipeline` (solo si mejora el de su tipo), `labels`, `fields`, `flows` (claves de la biblioteca), `templates` (claves de la galería), `services` (nombre y duración, sin precio), `quick_replies` y `tests`.
 
 **Cómo se escribe:** español neutro, frases cortas, como hablaría esa persona con su cliente. Sin precios, horarios, marcas ni ciudades: van como espacio por llenar. Sin prometer resultados de salud, legales ni de dinero. Urgencias, quejas y casos delicados pasan a una
-persona. Lo que cambia por país va en `mx` y `ve`. Los espacios van en las preguntas, las respuestas rápidas y las pruebas; en las instrucciones y las situaciones se dice «la ficha», así siguen valiendo aunque el dato falte o cambie.
+persona. Lo que cambia por país va en `co`, `mx` y `ve`; el texto común lo leen los demás países y no nombra lo que existe en uno solo («EPS», «IMSS», «SENIAT»). Los espacios van en las preguntas, las respuestas rápidas y las pruebas; en las instrucciones y las situaciones se dice «la ficha», así siguen valiendo aunque el dato falte o cambie.
 
 ### 5.3 Cómo se aplica
 
@@ -150,8 +152,8 @@ automatizaciones, así que el ejemplo de la propuesta («Tu plan permite 5 autom
 
 Guarda: `business_kits` (`bkt_`: oficio, qué creó cada parte con su huella, los datos que se escribieron —cifrados—, quién, cuándo y si se deshizo).
 
-**Prueba automática de cada archivo** (`tests/Feature/Kits/KitFilesTest.php`): el molde completo, los largos que acepta cada cosa, que las claves de automatizaciones, plantillas y herramientas existan y sirvan en ese tipo de negocio, que todo `[espacio]` esté declarado y en su lugar, y que no haya cifras de precio, horas ni marcas, en los tres países.
-Otra (`KitRoundTripTest.php`) aplica cada oficio completo en un negocio nuevo, revisa que nada quede prendido ni con corchetes, y lo deshace.
+**Prueba automática de cada archivo** (`tests/Feature/Kits/KitFilesTest.php`): el molde completo, los largos que acepta cada cosa, que las claves de automatizaciones, plantillas y herramientas existan y sirvan en ese tipo de negocio, que todo `[espacio]` esté declarado y en su lugar, y que no haya cifras de precio, horas, marcas ni entidades de otro país, en los tres países.
+Otra (`KitRoundTripTest.php`) aplica cada oficio completo en un negocio nuevo, revisa que nada quede prendido ni con corchetes, y lo deshace. Y `KitMatchTest.php` pone nombres de negocio inventados: se sugiere el que es, y ninguno si el nombre no alcanza.
 
 ### 5.4 Lo que se decidió al construirlo (0.89.0)
 
@@ -162,7 +164,12 @@ Otra (`KitRoundTripTest.php`) aplica cada oficio completo en un negocio nuevo, r
 - **Lo que alguien quitó no vuelve:** si se vuelve a aplicar, lo borrado a mano se dice («Se quitó antes») y no se agrega otra vez.
 - **Deshacer algo que ya se publicó** lo quita del borrador del agente: los chats siguen igual hasta que alguien publique. Si antes de publicar se vuelve a aplicar, regresa lo mismo, sin repetirse.
 - **Al empezar, «Dejarlo atendiendo» publica** lo del oficio, diciéndolo ahí mismo: si no, el agente quedaría respondiendo sin lo que la persona acaba de revisar.
-- **La mesa, el pedido y el cambio de talla los confirma una persona:** la agenda atiende una reserva a la vez por persona del equipo (no tiene cupos) y la app no hace cambios de producto.
+- **La mesa, la habitación, el pedido y el cambio de talla los confirma una persona:** la agenda atiende una reserva a la vez por persona del equipo (no tiene cupos) y la app no hace cambios de producto.
+- **Lo que cada oficio deja siempre a una persona.** Salud y estética: no opina de síntomas, resultados ni medicamentos, y una señal de urgencia va a urgencias antes que nada. Gimnasio: lesiones y corazón, y congelar o cancelar el plan. Veterinaria: nunca una dosis; una urgencia pasa de una vez. Tiendas: alergias, medidas, y lo que lleva gas,
+  electricidad o estructura. Hotel: la reserva, y nunca pide la tarjeta por el chat ni dice si alguien está hospedado. Taller: no adivina la falla; con frenos o humo, que no lo mueva. Abogados y contadores: ni consejo ni pronóstico; una captura o un plazo que se vence pasa ya, y no confirma quién es cliente. Servicios del hogar: con gas o un corto, primero
+  ponerse a salvo; el precio, después de ver.
+- **Con empate no se sugiere ninguno,** salvo un servicio que además vende: una veterinaria con tienda es veterinaria.
+- **«Estética y spa» también es de peluquerías, barberías y uñas:** se agenda y se cuida igual, y no hay un oficio aparte que los reciba. Por eso caben ocho servicios en la agenda.
 
 ## 6. «Lo que más te frena»
 
@@ -187,5 +194,5 @@ Antes de empezar, en la rama base quedan `Home\Brief\{BriefSource, BriefPoint, B
 |---|---|---|---|
 | **A** | §2: el resumen, la hoja del arreglo, los avisos y el asistente | `2027_11_20_8901xx` | `home-brief.json` |
 | **B** | §3 y §4: estados, «dejó de correr» y la mejora de la semana | `2027_11_20_8902xx` | `flows-health.json` |
-| **C** | §5: el motor, las pantallas y cinco oficios (dental, ropa, restaurante, inmobiliaria, academia) | `2027_11_20_8903xx` | `kits.json` |
-| **D** | §6, y los otros diez oficios con el mismo molde | `2027_11_20_8904xx` | `agent-frictions.json` |
+| **C** | §5: el motor, las pantallas y los quince oficios | `2027_11_20_8903xx` | `kits.json` |
+| **D** | §6 | `2027_11_20_8904xx` | `agent-frictions.json` |

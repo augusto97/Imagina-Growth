@@ -188,6 +188,7 @@ final class KitCatalog
             vertical: (string) ($raw['vertical'] ?? Verticals::OTHER),
             position: (int) ($raw['position'] ?? 999),
             match: self::strings($raw['match'] ?? []),
+            search: self::strings($raw['search'] ?? []),
             examples: (string) ($raw['examples'] ?? ''),
             summary: (string) ($raw['summary'] ?? ''),
             blanks: array_map(fn (array $b): array => ['key' => (string) $b['key'], 'label' => (string) $b['label'], 'question' => (string) $b['question'],

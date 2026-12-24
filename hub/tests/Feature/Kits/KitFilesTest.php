@@ -40,6 +40,12 @@ it('encuentra lo que está mal y dice dónde', function (Closure $break, string 
     'una parte que falta' => [function (array &$k) {
         unset($k['tests']);
     }, 'falta «tests»'],
+    'una palabra para buscarlo que ya lo sugiere' => [function (array &$k) {
+        $k['search'][] = 'odonto';
+    }, '«odonto» está dos veces'],
+    'una palabra para buscarlo con tilde' => [function (array &$k) {
+        $k['search'][] = 'niños';
+    }, '«niños» va en minúscula y sin tildes'],
     'un precio' => [function (array &$k) {
         $k['faqs'][2]['answer'] .= ' Desde $90.000.';
     }, 'faqs[2].answer: trae «$»'],

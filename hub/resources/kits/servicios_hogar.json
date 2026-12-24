@@ -4,6 +4,7 @@
     "vertical": "other",
     "position": 150,
     "match": ["plomer", "fontaner", "electricista", "cerrajer", "remodelacion", "reparaciones", "fumigacion", "impermeabiliz", "jardineria", "servicios para el hogar", "servicio de limpieza", "servicios de limpieza", "aires acondicionados", "aire acondicionado", "pintores"],
+    "search": ["limpieza", "aseo", "pintor", "pintura de casas", "carpinter", "albanil", "maestro de obra", "construccion", "remodel", "gas", "destap", "tuber", "gotera", "calentador", "nevera", "refrigerador", "lavadora", "reparacion de electrodomesticos", "camaras de seguridad", "piscina", "alberca", "jardiner", "lavado de muebles", "tapicer", "vidrier", "plaga", "mantenimiento", "todero"],
     "examples": "Plomería, electricidad y limpieza",
     "summary": "Pide fotos, agenda la visita, avisa quién va y sabe qué decir si hay una fuga, un corto o gas.",
     "blanks": [

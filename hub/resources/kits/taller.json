@@ -4,6 +4,7 @@
     "vertical": "automotive",
     "position": 130,
     "match": ["mecanic", "automotriz", "taller automotriz", "taller mecanico", "taller de carros", "taller de autos", "frenos", "llanta", "caucher", "lubricentro", "latoneria", "hojalateria", "alineacion", "servicio automotriz"],
+    "search": ["carro", "autos", "automovil", "vehiculo", "camion", "moto", "aceite", "bateria", "repuesto", "refaccion", "suspension", "diesel", "grua", "vulcaniz", "lavadero", "autolavado", "lavado de autos"],
     "examples": "Mecánica, frenos, llantas y latonería",
     "summary": "Pregunta qué carro es y qué le pasa, dice cuándo no moverlo y responde por los que están en el taller.",
     "blanks": [

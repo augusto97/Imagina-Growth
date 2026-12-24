@@ -399,13 +399,13 @@ estrategias recomendadas, el embudo de leads por defecto, las métricas del Inic
 |---|---|---|---|
 | `store` Tienda online | moda, belleza, hogar, ferretería | — (pedidos) | carritos, recompra, reseñas |
 | `professional` Servicios profesionales | abogados, contadores, consultores, agencias | Nuevo → Contactado → Reunión → Propuesta → Ganado/Perdido | responder rápido, cotizar, seguimiento |
-| `health` Salud y bienestar | clínicas, odontología, estética, spa, gimnasios | Nuevo → Contactado → Cita agendada → Asistió → Paciente | citas, inasistencias, controles periódicos, reseñas |
+| `health` Salud y bienestar | clínicas, odontología, estética, spa, gimnasios, veterinarias | Nuevo → Contactado → Cita agendada → Asistió → Paciente | citas, inasistencias, controles periódicos, reseñas |
 | `education` Educación | academias, cursos, colegios, idiomas | Interesado → Info enviada → Visita/clase de prueba → Inscrito | inscripciones, fechas límite, recordatorios |
 | `real_estate` Inmobiliaria | venta y arriendo | Nuevo → Contactado → Visita agendada → Oferta → Cerrado | interés por propiedad, visitas, seguimiento largo |
 | `hospitality` Turismo, hoteles y restaurantes | hoteles, tours, restaurantes | Consulta → Cotizado → Reservado | reservas, reseñas de Google, temporadas |
 | `automotive` Automotriz | talleres, concesionarios | Nuevo → Cotizado → Cita de taller/prueba → Cerrado | mantenimientos periódicos, cotizaciones |
 | `b2b` Empresas B2B / industrial | distribuidores, manufactura, software | Nuevo → Calificado → Reunión → Propuesta → Negociación → Ganado | ciclos largos, cotizaciones, nutrición por correo |
-| `other` Otro | — | Nuevo → Contactado → Ganado/Perdido | leads y seguimiento |
+| `other` Otro | plomería, limpieza y otros servicios en la casa | Nuevo → Contactado → Ganado/Perdido | leads y seguimiento |
 
 Un espacio de trabajo puede ser «tienda + servicios» (p. ej. una ferretería que también instala).
 

@@ -39,7 +39,7 @@ const workspace = {
 } as unknown as Workspace;
 const me = { user: { id: 'usr_1', is_platform_admin: false }, workspaces: [workspace] } as unknown as Me;
 
-const option = (key: string, name: string, vertical: KitOption['vertical'], score = 0, fits = true): KitOption => ({ key, name, icon: 'toothbrush', examples: `Quien hace ${name}, y más`, summary: `Hace lo de ${name}.`, vertical, fits, score, words: [key] });
+const option = (key: string, name: string, vertical: KitOption['vertical'], score = 0, fits = true): KitOption => ({ key, name, icon: 'toothbrush', examples: `Quien hace ${name}, y más`, summary: `Hace lo de ${name}.`, vertical, fits, score, words: [key], type: '' });
 const dental = option('clinica_dental', 'Clínica dental', 'health');
 const spa = option('estetica_spa', 'Estética y spa', 'health');
 const ropa = option('ropa_calzado', 'Ropa y calzado', 'store', 0, false);

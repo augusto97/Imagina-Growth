@@ -4,6 +4,7 @@
     "vertical": "hospitality",
     "position": 100,
     "match": ["hotel", "hotel boutique", "hostal", "hostel", "hosteria", "hosped", "posada", "cabana", "glamping", "alojamiento", "apartahotel", "ecolodge", "resort"],
+    "search": ["motel", "airbnb", "camping", "habitacion", "turismo", "turistic", "ecohotel", "hacienda", "casa de campo", "finca turistica", "casa de huespedes", "renta corta"],
     "examples": "Hoteles, hostales, cabañas y posadas",
     "summary": "Pregunta fechas y personas, cuenta qué incluye la noche y deja que tu equipo confirme cada reserva.",
     "blanks": [

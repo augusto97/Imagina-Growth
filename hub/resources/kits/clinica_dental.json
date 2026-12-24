@@ -4,6 +4,7 @@
     "vertical": "health",
     "position": 10,
     "match": ["odonto", "dental", "dentista", "ortodoncia", "brackets", "sonrisa", "estetica dental"],
+    "search": ["diente", "muela", "caries", "endodonci", "periodonc", "implantes dentales", "blanqueamiento", "consultorio dental", "consultorio odontologico"],
     "examples": "Odontología general, ortodoncia y niños",
     "summary": "Orienta sin diagnosticar, agenda la primera cita y pasa las urgencias a tu equipo.",
     "blanks": [

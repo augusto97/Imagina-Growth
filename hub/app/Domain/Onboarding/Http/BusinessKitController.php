@@ -23,8 +23,8 @@ use Illuminate\Validation\Rule;
 /**
  * «Negocio listo por oficio» (0.89.0, docs/diseno/se-mantiene-solo.md §5). Para quien administra el negocio (`manageWorkspace`).
  *
- * - `GET onboarding/kits`: los oficios, cuáles son de su tipo de negocio (`fits`), cuánto se le parecen (`score`), con qué palabras se
- *   buscan (`words`) y el que ya aplicó, con los datos que le faltan (`missing`). En la primera vez el tipo se elige en la misma pantalla y filtra el panel.
+ * - `GET onboarding/kits`: los oficios, cuáles son de su tipo de negocio (`fits`), cuánto se le parecen (`score`), con qué
+ *   palabras se buscan (`words` y `type`, su tipo de negocio) y el que ya aplicó, con los datos que le faltan (`missing`). En la primera vez el tipo se elige en la misma pantalla y filtra el panel.
  * - `GET onboarding/kits/{kit}`: lo que trae frente a lo que ya tiene, y los datos por completar. No cambia nada.
  * - `POST onboarding/kits/{kit}/apply {parts?, answers?, shown?}`: agrega lo que falta, todo en borrador o apagado.
  * - `POST onboarding/kits/{kit}/undo`: quita lo que agregó y nadie tocó.
@@ -50,7 +50,8 @@ final class BusinessKitController
             'kits' => array_map(fn (Kit $kit): array => KitPreview::head($kit) + [
                 'fits' => KitCatalog::serves($kit, $context->vertical(), $context->businessType()),
                 'score' => $scores[$kit->key],
-                'words' => [...$kit->match, (string) __("onboarding.verticals.{$kit->vertical}.name")],
+                'words' => [...$kit->match, ...$kit->search],
+                'type' => (string) __("onboarding.verticals.{$kit->vertical}.name"),
             ], $kits),
             'applied' => $applied,
         ]);

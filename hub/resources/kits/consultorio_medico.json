@@ -4,6 +4,7 @@
     "vertical": "health",
     "position": 30,
     "match": ["medico", "medica", "medicina", "medicina general", "medicina interna", "consultorio medico", "pediatr", "ginecolog", "dermatolog", "cardiolog", "ortoped", "urolog"],
+    "search": ["doctor", "clinica", "centro medico", "especialista", "cirujan", "cirugia", "paciente", "neurolog", "gastroenterolog", "endocrinolog", "oftalmolog", "otorrino", "internista", "psiquiatr", "reumatolog"],
     "examples": "Médicos generales y especialistas",
     "summary": "Agenda consultas, recibe a quien trae exámenes o pide un papel, y manda a urgencias lo que no espera.",
     "blanks": [

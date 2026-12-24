@@ -20,28 +20,46 @@ export function suggestedKit(kits: readonly KitOption[]): string | null {
 }
 
 /** Lo que se escribe sin decir a qué se dedica el negocio. */
-const FILLER = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'en', 'para', 'con', 'mi', 'mis', 'un', 'una', 'soy', 'tengo', 'negocio', 'empresa']);
+const FILLER = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'en', 'para', 'con', 'mi', 'mis', 'un', 'una', 'soy', 'tengo', 'negocio', 'empresa', 'otro', 'otra']);
+
+/** Lo que dicen muchos: cuenta si no se escribió nada más («tienda de mascotas» busca «mascotas»; «tienda», las tiendas). */
+const COMMON = new Set(['tienda', 'tiendas', 'servicio', 'servicios', 'centro', 'venta', 'ventas', 'vendo']);
 
 const wordsOf = (text: string) =>
     fold(text)
         .split(/[^a-z0-9]+/)
         .filter((w) => w.length > 1 && !FILLER.has(w));
 
-/** Cuántas de las palabras escritas encuentra en un oficio, y una más por cada frase suya completa («salón de belleza»). */
-function hits(kit: KitOption, query: string): number {
-    const stems = kit.words.map(fold);
-    const own = wordsOf([kit.name, kit.examples, ...kit.words].join(' '));
-    // Lo escrito puede ser el comienzo de una palabra suya («plo») o tener el suyo («odontólogo» por «odonto»); los cortos, enteros: «pet» no es «petróleo».
-    const found = (word: string) => own.some((w) => w.startsWith(word)) || stems.some((s) => (s.length > 3 ? word.startsWith(s) : word === s));
-    const phrase = fold(query);
-    return wordsOf(query).filter(found).length + stems.filter((s) => s.includes(' ') && phrase.includes(s)).length;
+/** Qué tan suya es cada palabra escrita: 3 si lo delata o es su nombre, 2 si sale en sus ejemplos o en una frase suya, 1 si es de su tipo de negocio, y medio punto más si es tal cual. */
+function weigh(kit: KitOption, asked: readonly string[]): number[] {
+    const words = kit.words.map(fold);
+    const stems = words.filter((w) => !w.includes(' '));
+    const tiers = [[...stems, ...wordsOf(kit.name)], wordsOf([kit.examples, ...words.filter((w) => w.includes(' '))].join(' ')), wordsOf(kit.type)];
+    return asked.map((word) => {
+        // Lo escrito puede ser el comienzo de una palabra suya («plo») o tener el suyo («odontólogo» por «odonto»); los cortos, enteros: «pet» no es «petróleo».
+        const at = stems.some((s) => s.length > 3 && word.startsWith(s)) ? 0 : tiers.findIndex((own) => own.some((w) => w.startsWith(word)));
+        return at < 0 ? 0 : 3 - at + (tiers[at]?.includes(word) ? 0.5 : 0);
+    });
 }
 
-/** Los oficios que tienen algo de lo escrito, primero el que más tiene. Null: todavía no hay nada por buscar. */
+/** Las frases suyas que se escribieron completas: «clínica estética» es más de una estética que de una clínica dental. */
+const phrases = (kit: KitOption, query: string) => kit.words.map(fold).filter((w) => w.includes(' ') && fold(query).includes(w)).length;
+
+/**
+ * Los oficios que tienen lo escrito, primero el que lo tiene más suyo. Si alguno tiene todo, los que solo tienen un pedazo no salen: «salón de
+ * belleza» no es una tienda de belleza. Null: todavía no hay nada por buscar.
+ */
 export function searchKits(kits: readonly KitOption[], query: string): KitOption[] | null {
-    if (wordsOf(query).length === 0) return null;
-    const found = kits.map((kit) => ({ kit, hits: hits(kit, query) })).filter((f) => f.hits > 0);
-    return found.sort((a, b) => b.hits - a.hits || closest(a.kit, b.kit)).map((f) => f.kit);
+    const all = wordsOf(query);
+    if (all.length === 0) return null;
+    const says = all.filter((w) => !COMMON.has(w));
+    const asked = says.length > 0 ? says : all;
+    const found = kits
+        .map((kit) => ({ kit, points: weigh(kit, asked) }))
+        .map((f) => ({ ...f, whole: f.points.every((p) => p > 0), sum: f.points.reduce((a, b) => a + b, phrases(f.kit, query)) }))
+        .filter((f) => f.sum > 0);
+    const whole = found.filter((f) => f.whole);
+    return (whole.length > 0 ? whole : found).sort((a, b) => b.sum - a.sum || closest(a.kit, b.kit)).map((f) => f.kit);
 }
 
 /**

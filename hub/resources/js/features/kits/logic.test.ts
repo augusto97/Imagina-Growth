@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { answersInput, businessFor, chipsOn, countPart, currentValues, fillText, freeText, inList, kitsFor, missingBlanks, partMode, replyWith, searchKits, segments, suggestedKit, tapChip } from './logic';
 import type { KitBlank, KitItem, KitItemState, KitOption, KitPart, KitPartKey } from './types';
 
-const option = (key: string, vertical: KitOption['vertical'], score = 0): KitOption => ({ key, name: key, icon: 'store', examples: '', summary: '', vertical, fits: false, score, words: [] });
+const option = (key: string, vertical: KitOption['vertical'], score = 0): KitOption => ({ key, name: key, icon: 'store', examples: '', summary: '', vertical, fits: false, score, words: [], type: '' });
 
 const blank = (key: string, value = '', source: KitBlank['source'] = null): KitBlank => ({ key, label: `Dato ${key}`, question: `¿${key}?`, example: 'x', profile: 'offer', chips: [], value, source, note: null });
 
@@ -39,14 +39,14 @@ describe('elegir el oficio', () => {
 });
 
 describe('buscar el oficio', () => {
-    const kit = (key: string, vertical: KitOption['vertical'], name: string, examples: string, words: string[]): KitOption => ({ ...option(key, vertical), name, examples, words });
+    const kit = (key: string, vertical: KitOption['vertical'], name: string, examples: string, words: string[], type: string): KitOption => ({ ...option(key, vertical), name, examples, words, type });
     const kits = [
-        kit('dental', 'health', 'Clínica dental', 'Odontología general, ortodoncia y niños', ['odonto', 'dental', 'Salud y bienestar']),
-        kit('spa', 'health', 'Estética y spa', 'Peluquerías, barberías, uñas y spa', ['estetica', 'spa', 'belleza', 'barber', 'peluquer', 'salon de belleza', 'Salud y bienestar']),
-        kit('veterinaria', 'health', 'Veterinaria', 'Clínicas, baño y peluquería de mascotas', ['veterinari', 'mascota', 'canin', 'peluqueria canina', 'pet', 'Salud y bienestar']),
-        kit('belleza', 'store', 'Belleza y cuidado personal', 'Maquillaje, piel, cabello y perfumes', ['maquillaje', 'belleza', 'Tienda online']),
-        kit('ropa', 'store', 'Tienda de ropa y calzado', 'Ropa, zapatos, bolsos y accesorios', ['ropa', 'zapat', 'Tienda online']),
-        kit('hogar', 'other', 'Servicios para el hogar', 'Plomería, electricidad y limpieza', ['plomer', 'electricista', 'aire acondicionado', 'Otro']),
+        kit('dental', 'health', 'Clínica dental', 'Odontología general, ortodoncia y niños', ['odonto', 'dental'], 'Salud y bienestar'),
+        kit('spa', 'health', 'Estética y spa', 'Peluquerías, barberías, uñas y spa', ['estetica', 'spa', 'belleza', 'barber', 'peluquer', 'salon de belleza'], 'Salud y bienestar'),
+        kit('veterinaria', 'health', 'Veterinaria', 'Clínicas, baño y peluquería de mascotas', ['veterinari', 'mascota', 'canin', 'peluqueria canina', 'pet'], 'Salud y bienestar'),
+        kit('belleza', 'store', 'Belleza y cuidado personal', 'Maquillaje, piel, cabello y perfumes', ['maquillaje', 'belleza'], 'Tienda online'),
+        kit('ropa', 'store', 'Tienda de ropa y calzado', 'Ropa, zapatos, bolsos y accesorios', ['ropa', 'zapat'], 'Tienda online'),
+        kit('hogar', 'other', 'Servicios para el hogar', 'Plomería, electricidad y limpieza', ['plomer', 'electricista', 'aire acondicionado'], 'Otro'),
     ];
     const found = (query: string) => searchKits(kits, query)?.map((k) => k.key);
 
@@ -56,7 +56,7 @@ describe('buscar el oficio', () => {
         expect(found('uñas')).toEqual(['spa']);
         expect(found('soy plomero')).toEqual(['hogar']);
         expect(found('zapatería')).toEqual(['ropa']);
-        expect(found('tienda')).toEqual(['belleza', 'ropa']);
+        expect(found('tienda')).toEqual(['ropa', 'belleza']);
     });
 
     it('va buscando mientras se escribe', () => {
@@ -66,16 +66,28 @@ describe('buscar el oficio', () => {
         expect(found('   ')).toBeUndefined();
     });
 
-    it('con varias palabras, primero el que más tiene', () => {
-        expect(found('salón de belleza')).toEqual(['spa', 'belleza']);
-        expect(found('peluquería canina')).toEqual(['veterinaria', 'spa']);
-        expect(found('una tienda de ropa')).toEqual(['ropa', 'belleza']);
+    it('con varias palabras, los que las tienen todas; si ninguno, los que tienen algo', () => {
+        expect(found('salón de belleza')).toEqual(['spa']);
+        expect(found('peluquería canina')).toEqual(['veterinaria']);
+        expect(found('ropa y maquillaje')).toEqual(['belleza', 'ropa']);
+    });
+
+    it('primero el que la tiene como suya; después, el que la nombra de paso', () => {
+        expect(found('spa')).toEqual(['spa']);
+        expect(found('peluquería')).toEqual(['spa', 'veterinaria']);
+        expect(found('bienes')).toEqual(['dental', 'spa', 'veterinaria']);
+    });
+
+    it('«tienda» o «servicio» no dicen de qué: cuentan si no se escribió nada más', () => {
+        expect(found('una tienda de ropa')).toEqual(['ropa']);
+        expect(found('tienda de mascotas')).toEqual(['veterinaria']);
     });
 
     it('si no está, no inventa uno; y una palabra corta no se confunde con el comienzo de otra', () => {
         expect(found('astronauta')).toEqual([]);
         expect(found('petróleo')).toEqual([]);
         expect(found('de la')).toBeUndefined();
+        expect(found('otro')).toBeUndefined();
     });
 });
 

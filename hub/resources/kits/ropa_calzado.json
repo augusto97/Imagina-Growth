@@ -4,6 +4,7 @@
     "vertical": "store",
     "position": 60,
     "match": ["ropa", "moda", "boutique", "calzado", "zapat", "jean", "vestido", "lenceria", "closet", "outfit", "sandalia"],
+    "search": ["camis", "pantalon", "blusa", "tenis", "sneaker", "uniforme", "traje", "bolso", "cartera", "gorra", "marroquiner", "joyer", "bisuter", "reloj", "ropa deportiva", "ropa interior"],
     "examples": "Ropa, zapatos, bolsos y accesorios",
     "summary": "Ayuda a escoger la talla, muestra lo que sí hay y deja la compra lista para pagar.",
     "blanks": [

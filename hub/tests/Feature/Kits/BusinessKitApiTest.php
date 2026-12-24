@@ -47,9 +47,9 @@ it('ofrece los oficios de su tipo de negocio y sugiere el que más se parece', f
         ->and(collect($list['kits'])->firstWhere('key', 'clinica_dental'))->toMatchArray(['name' => 'Clínica dental', 'icon' => 'toothbrush', 'vertical' => 'health', 'fits' => true])
         ->and(collect($list['kits'])->where('fits', true)->pluck('vertical')->unique()->all())->toBe(['health']);
 
-    // Dice para quién es y trae las palabras para buscarlo: las suyas y las de su tipo de negocio.
+    // Dice para quién es y trae las palabras para buscarlo: las que lo sugieren, las que solo lo encuentran y las de su tipo de negocio.
     $dental = collect($list['kits'])->firstWhere('key', 'clinica_dental');
-    expect($dental['examples'])->toContain('Odontología')->and($dental['words'])->toContain('odonto', 'dentista', 'Salud y bienestar');
+    expect($dental['examples'])->toContain('Odontología')->and($dental['words'])->toContain('odonto', 'dentista', 'muela')->and($dental['type'])->toBe('Salud y bienestar');
 
     // Con un nombre que no dice nada, no se sugiere ninguno.
     $this->ws->forceFill(['name' => 'Los Andes'])->save();

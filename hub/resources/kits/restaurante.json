@@ -4,6 +4,7 @@
     "vertical": "hospitality",
     "position": 90,
     "match": ["restaurante", "pizz", "burger", "hamburgues", "cafeteria", "cocina", "comida", "parrilla", "asado", "sushi", "taqueria", "panader", "pasteler"],
+    "search": ["cafe", "bar", "helad", "postre", "reposter", "almuerzo", "desayuno", "pollo", "marisco", "cevich", "tacos", "arepa", "empanad", "cerve", "coctel", "food truck", "domicilio", "delivery", "menu", "chef", "banquete", "catering"],
     "examples": "Cafeterías, pizzerías y comida rápida",
     "summary": "Toma los pedidos y las reservas con todos los datos, y pasa las quejas a tu equipo de inmediato.",
     "blanks": [

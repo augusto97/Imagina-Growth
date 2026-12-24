@@ -6,7 +6,7 @@ Un oficio deja listo un negocio en un toque: quien empieza elige «Clínica dent
 
 1. Copia el que más se parezca y ponle su clave: `estetica_spa.json` (minúsculas, sin tildes, con guion bajo).
 2. Antes de escribir, imagina **sus chats de una semana**: qué preguntan primero, qué los frena, qué dato pide siempre quien atiende, qué pasa cuando alguien se queja. Eso es el oficio; el resto es molde.
-3. Corre la prueba: `php artisan test tests/Feature/Kits/KitFilesTest.php`. Dice todo lo que hay que corregir y en qué parte del archivo.
+3. Corre la prueba: `php artisan test tests/Feature/Kits/KitFilesTest.php`. Dice todo lo que hay que corregir y en qué parte del archivo. Y la del buscador: `npx vitest run resources/js/features/kits`.
 4. Corre `tests/Feature/Kits/KitRoundTripTest.php`: lo aplica completo en un negocio nuevo, lo deshace y revisa que no quede nada ni salga un corchete.
 5. **Léelo en la app como si fueras su dueño**, en el celular: Configuración → Tu negocio → «Lo de tu oficio», con cada parte abierta. Repite con el negocio en México y en Venezuela.
 
@@ -18,7 +18,8 @@ Un oficio deja listo un negocio en un toque: quien empieza elige «Clínica dent
 | `icon` | Uno de `resources/js/features/kits/icons.ts` | | |
 | `vertical` | Su tipo de negocio (`config/igr-verticals.php`) | | |
 | `position` | Su lugar en la lista. En orden de §5.2, de diez en diez: clínica dental 10, estética y spa 20… servicios del hogar 150 | | |
-| `match` | Palabras que delatan ese oficio en el nombre, la web o la ficha del negocio, para sugerirlo (ver «Que se sugiera el que es»). También con ellas se busca en la lista | 2–16 | |
+| `match` | Palabras que delatan ese oficio en el nombre, la web o la ficha del negocio, para sugerirlo (ver «Que se sugiera y se encuentre el que es»). También con ellas se busca en la lista | 2–16 | |
+| `search` | Las que además escribiría su dueño en el buscador y que no alcanzan para sugerirlo: «doctor», «perro», «bar» | 4–30 | |
 | `examples` | Para quién es, como se lee en la lista: «Peluquerías, barberías, uñas y masajes». Lo que su nombre no dice, para que cada quien reconozca el suyo. Solo lo que el oficio de verdad trae: si dice «uñas», hay una situación, una pregunta y un servicio de uñas | | 15–42 |
 | `blanks` | «Completa estos datos»: lo que solo sabe el dueño | 5–8 | pregunta 10–120, ejemplo 10–160 |
 | `agent` | Personalidad, de qué temas habla (`scope` completa «Atiendes solo temas de…») e instrucciones por secciones; `limites` y `casos` son obligatorias | 3–6 secciones | suman hasta 5.000 |
@@ -35,13 +36,15 @@ Un oficio deja listo un negocio en un toque: quien empieza elige «Clínica dent
 - **Preguntas que solo responde el dueño** («¿Atienden niños?»): `"answer": null` y un `hint` que diga qué responder. Hasta dos.
 - **Un dato sensible** (salud, creencias): `"sensitive": true` y sin `ai_fill`. Los demás llevan `ai_fill` y `ai_hint`, o nadie los llena.
 
-## Que se sugiera el que es
+## Que se sugiera y se encuentre el que es
 
-Se cuentan las palabras de `match` que salen en el nombre, la web y la ficha del negocio, y se sugiere el oficio que más tenga. Si dos empatan, no se sugiere ninguno.
+Se cuentan las palabras de `match` que salen en el nombre, la web y la ficha del negocio, y se sugiere el oficio que más tenga. Si dos empatan, no se sugiere ninguno, salvo un servicio que empata con una tienda: una veterinaria que además vende es veterinaria.
 
 - Sin tildes y desde el principio de la palabra: «odonto» vale para «odontología» y «odontólogo». Las de tres letras o menos cuentan enteras: «spa» no es «Spartan».
 - Una palabra que también dicen otros («clínica», «taller», «centro») no va sola. Una frase que lo aclara, sí, y suma: «Estética canina» es de la veterinaria porque tiene «canin» y «estetica canina».
 - Agrega en `tests/Feature/Kits/KitMatchTest.php` un negocio inventado que podría existir y los nombres que se le parecen y no son.
+- El buscador usa `match`, `search`, su nombre, `examples` y su tipo de negocio, con la misma regla del comienzo de la palabra. Ojo con los comienzos cortos: «taco» también es «tacones», y «auto», «autoescuela» (pon «tacos» y «autos»). Agrega en `resources/js/features/kits/search.test.ts` lo que escribiría su dueño.
+- Solo palabras de quien de verdad saldría bien servido. Un psicólogo no es un consultorio médico: es mejor que la app diga «Todavía no tenemos «psicólogo»».
 
 ## Los espacios
 

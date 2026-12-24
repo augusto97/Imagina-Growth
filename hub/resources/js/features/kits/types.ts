@@ -18,8 +18,10 @@ export interface KitHead {
 export interface KitOption extends KitHead {
     fits: boolean;
     score: number;
-    /** Con qué más se busca: el comienzo de sus palabras («odonto») y su tipo de negocio. */
+    /** Con qué más se busca: el comienzo de sus palabras («odonto») y sus frases («salon de belleza»). */
     words: string[];
+    /** Su tipo de negocio: «Salud y bienestar». */
+    type: string;
 }
 
 /** El oficio que ya se aplicó. */

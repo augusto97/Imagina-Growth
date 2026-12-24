@@ -13,6 +13,7 @@ final readonly class Kit
 {
     /**
      * @param  list<string>  $match  palabras para sugerirlo por el nombre del negocio
+     * @param  list<string>  $search  las que además lo encuentran en el buscador, y que no alcanzan para sugerirlo («doctor», «bar»)
      * @param  string  $examples  para quién es, como en la lista: «Peluquerías, barberías, uñas y spa»
      * @param  list<array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}>  $blanks  `chips`: respuestas que se ponen con un toque
      * @param  array{personality: array<string, string>, scope: string|null, sections: list<array{key: string, title: string, body: string}>}  $agent
@@ -34,6 +35,7 @@ final readonly class Kit
         public string $vertical,
         public int $position,
         public array $match,
+        public array $search,
         public string $examples,
         public string $summary,
         public array $blanks,

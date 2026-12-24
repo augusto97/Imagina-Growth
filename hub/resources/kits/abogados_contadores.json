@@ -4,6 +4,7 @@
     "vertical": "professional",
     "position": 140,
     "match": ["abogad", "juridic", "legal", "bufete", "contador", "contable", "contabilidad", "tributari", "fiscal", "impuestos", "auditor", "derecho de familia", "derecho laboral"],
+    "search": ["ley", "divorcio", "demanda", "herencia", "sucesion", "penalista", "tramite", "nomina", "declaracion de renta", "declaracion de impuestos"],
     "examples": "Bufetes, despachos y firmas contables",
     "summary": "Encuentra la fecha límite, agenda la primera consulta y no da consejos por el chat.",
     "blanks": [

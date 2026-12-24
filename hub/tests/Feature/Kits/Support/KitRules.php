@@ -35,7 +35,7 @@ final class KitRules
 {
     /** Lo que puede llevar cada cosa, además de `co`, `mx` y `ve`: una clave mal escrita se perdería sin avisar. */
     private const SHAPE = [
-        '' => ['name', 'icon', 'vertical', 'position', 'match', 'examples', 'summary', 'blanks', 'agent', 'procedures', 'faqs', 'pipeline', 'labels', 'fields', 'flows', 'templates',
+        '' => ['name', 'icon', 'vertical', 'position', 'match', 'search', 'examples', 'summary', 'blanks', 'agent', 'procedures', 'faqs', 'pipeline', 'labels', 'fields', 'flows', 'templates',
             'services', 'quick_replies', 'tests'],
         'blanks' => ['key', 'label', 'question', 'example', 'profile', 'chips'],
         'agent' => ['personality', 'scope', 'sections'],
@@ -55,7 +55,7 @@ final class KitRules
 
     /** Lo que trae cada oficio: ni tan poco que no sirva ni tanto que nadie lo revise. */
     private const COUNTS = ['blanks' => [5, 8], 'sections' => [3, 6], 'procedures' => [6, 10], 'faqs' => [10, 10], 'labels' => [4, 8], 'fields' => [2, 6], 'flows' => [3, 8],
-        'templates' => [1, 6], 'services' => [0, 8], 'quick_replies' => [4, 10], 'tests' => [4, 8], 'match' => [2, 16]];
+        'templates' => [1, 6], 'services' => [0, 8], 'quick_replies' => [4, 10], 'tests' => [4, 8], 'match' => [2, 16], 'search' => [4, 30]];
 
     /** Donde se llenan los espacios. En las instrucciones y las situaciones se dice «la ficha»: así valen aunque el dato falte o cambie. */
     private const FILLS = '/^(faqs\[\d+\]\.answer|quick_replies\[\d+\]\.body|tests\[\d+\]\.(messages|criteria)\[\d+\])$/';
@@ -158,7 +158,7 @@ final class KitRules
         $out = [];
         $n = ['blanks' => count($kit->blanks), 'sections' => count($kit->agent['sections']), 'procedures' => count($kit->procedures), 'faqs' => count($kit->faqs), 'labels' => count($kit->labels),
             'fields' => count($kit->fields), 'flows' => count($kit->flows), 'templates' => count($kit->templates), 'services' => count($kit->services), 'quick_replies' => count($kit->quickReplies),
-            'tests' => count($kit->tests), 'match' => count($kit->match)];
+            'tests' => count($kit->tests), 'match' => count($kit->match), 'search' => count($kit->search)];
         foreach (self::COUNTS as $part => [$min, $max]) {
             if ($n[$part] < $min || $n[$part] > $max) {
                 $out[] = "{$part}: trae {$n[$part]} y van ".($min === $max ? (string) $min : "de {$min} a {$max}");
@@ -174,6 +174,15 @@ final class KitRules
         $out = [...self::length('name', $kit->name, 3, 40), ...self::length('examples', $kit->examples, 15, 42), ...self::length('summary', $kit->summary, 30, 110)];
         if (preg_match('/, | y /u', $kit->examples) !== 1 || str_ends_with($kit->examples, '.')) {
             $out[] = 'examples: nombra dos o más negocios de ese oficio, sin punto final';
+        }
+        $words = [...$kit->match, ...$kit->search];
+        foreach ($words as $word) {
+            if (KitCatalog::plainText($word) !== $word) {
+                $out[] = "match y search: «{$word}» va en minúscula y sin tildes";
+            }
+        }
+        foreach (array_keys(array_filter(array_count_values($words), fn (int $n): bool => $n > 1)) as $word) {
+            $out[] = "match y search: «{$word}» está dos veces (las de match también sirven para buscarlo)";
         }
         if (! Verticals::valid($kit->vertical)) {
             $out[] = "vertical: «{$kit->vertical}» no existe en config/igr-verticals.php";
