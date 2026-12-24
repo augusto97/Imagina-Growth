@@ -12,6 +12,7 @@ import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
 import { ChatActionDialogs, ChatActionsMenu, type OpenAction } from './ChatActionsMenu';
 import { ChatIdentityLine } from './ChatIdentityLine';
+import { ChatMessages } from './ChatMessages';
 import { identityLine } from './chatIdentity';
 import { eventLine } from './lib';
 import type { ChatActionBlock, ChatActions, ChatEvent, ChatIdentity, ConversationDetail } from './types';
@@ -99,6 +100,16 @@ describe('la cabecera del chat', () => {
         expect(says({ ...asked, channel: 'whatsapp', to: '•••567', problem: 'failed' })).toEqual(['No le llegó el código', expect.stringContaining('revisa tu número en Conexiones')]);
     });
 
+    it('en el celular cabe en dos palabras (lo demás está en la conversación); el lector de pantalla oye la frase completa', () => {
+        wrap(<ChatIdentityLine identity={{ ...proven, at: new Date().toISOString(), until: new Date(Date.now() + 86_400_000).toISOString() }} />);
+        expect(screen.getByText('Ya comprobó')).toHaveAttribute('aria-hidden', 'true');
+        expect(screen.getByText(/^Comprobó su correo a las/)).not.toHaveAttribute('aria-hidden');
+        cleanup();
+        // Lo que ya es corto va una vez.
+        wrap(<ChatIdentityLine identity={asked} />);
+        expect(screen.getAllByText('Está comprobando quién es')).toHaveLength(1);
+    });
+
     it('la ayuda se puede leer sin puntero', () => {
         wrap(<ChatIdentityLine identity={{ ...proven, at: new Date().toISOString(), until: new Date(Date.now() + 86_400_000).toISOString() }} />);
         expect(screen.getByTestId('chat-identity')).toHaveTextContent('Comprobó su correo a las');
@@ -118,6 +129,23 @@ describe('la conversación', () => {
         expect(event({ state: 'account', name: 'Ana Ruiz' }, { kind: 'system', name: null })).toContain('Entró en la tienda con la cuenta de Ana Ruiz');
         expect(event({ state: 'declined' })).toBe('Prefirió no comprobar quién es por ahora');
         expect(event({ state: 'algo_nuevo' })).toBeNull();
+    });
+
+    it('que ya comprobó quién es no se queda escondido entre los eventos plegados', () => {
+        Element.prototype.scrollIntoView = vi.fn();
+        const line = (id: number, kind: ChatEvent['kind'], data: ChatEvent['data'] = {}): ChatEvent => ({ id, kind, at: `2027-11-23T15:4${id}:00Z`, actor: { kind: 'user', name: 'Laura Pérez' }, data });
+        const chat = (events: ChatEvent[]) => <ChatMessages c={{ ...detail, messages: [], notes: [], has_more: false, events }} aiAgents={[]} />;
+        const checked = line(4, 'identity_check', { state: 'verified', channel: 'email', to: 'a•••@correo.co', name: 'Ana Ruiz' });
+        vi.spyOn(api, 'get').mockResolvedValue({ data: [] });
+        const steps = [line(1, 'ai_mode', { mode: 'auto' }), line(2, 'ai_mode', { mode: 'paused', reason: 'team' }), line(3, 'identity_check', { state: 'asked' })];
+        wrap(chat([...steps, checked]));
+        expect(screen.getByRole('button', { name: /3 eventos del sistema/ })).toBeInTheDocument();
+        expect(screen.getByText('Comprobó su correo (a•••@correo.co): es Ana Ruiz')).toBeInTheDocument();
+        cleanup();
+        // Con dos antes no llega a plegarse nada.
+        wrap(chat([...steps.slice(1), checked]));
+        expect(screen.queryByRole('button', { name: /eventos del sistema/ })).toBeNull();
+        expect(screen.getByText('Laura Pérez le pidió comprobar quién es')).toBeInTheDocument();
     });
 });
 

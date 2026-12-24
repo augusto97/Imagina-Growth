@@ -10,6 +10,8 @@ import type { ChatEvent, ChatIdentity } from './types';
 export interface IdentityLine {
     tone: 'proven' | 'asked' | 'problem';
     key: string;
+    /** Lo mismo en dos palabras, para la cabecera del celular. */
+    short?: string;
     help: string;
     values: Record<string, string>;
     /** Con otra hora: hasta cuándo vale. */
@@ -28,6 +30,7 @@ export function identityLine(identity: ChatIdentity, locale: string, timeZone: s
         return {
             tone: 'proven',
             key: `chatVerify.line.${whatsapp ? 'whatsapp' : 'email'}${today(identity.at) ? '' : 'Yesterday'}`,
+            short: 'chatVerify.line.short',
             values: { time: time(identity.at) },
             help: `chatVerify.line.provenHelp${today(until) ? 'Today' : 'Tomorrow'}`,
             helpValues: { to, time: time(until) },
@@ -38,6 +41,9 @@ export function identityLine(identity: ChatIdentity, locale: string, timeZone: s
     if (identity.problem === 'failed') return line('problem', 'failed', whatsapp ? 'failedHelpWhatsapp' : 'failedHelpEmail');
     return line('asked', 'asked', identity.channel === null ? 'askedHelp' : 'sentHelp');
 }
+
+/** Ya se sabe quién es: esta línea no se pliega con los demás eventos del sistema, porque dice que se le pueden dar sus datos. */
+export const identityKnown = (e: ChatEvent): boolean => e.kind === 'identity_check' && (e.data.state === 'verified' || e.data.state === 'moved');
 
 /** La línea de cada paso en la conversación; null: nada que decir (un estado que esta versión no conoce). */
 export function identityEventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {

@@ -59,7 +59,7 @@ import { AiReviewCard } from './AiReview';
 import { BlockedBar, useBlockDialog } from './Blocking';
 import { CallButton } from './calls/CallButton';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
-import { chatIsGone, inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
+import { chatIsGone, inboxKeys, useConversation, useConversationActions, useFollowPerson, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { ChatIdentityLine } from './ChatIdentityLine';
 import { ChatAdCard } from './ChatAd';
@@ -107,6 +107,7 @@ export const ChatPane = memo(function ChatPane({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const query = useConversation(workspace.id, id);
+    useFollowPerson(workspace.id, query.data);
     const actions = useConversationActions(workspace.id, id);
     const agent = useAgentSettings(workspace.id).data?.settings;
     const agentOn = Boolean(agent?.enabled && agent.default_mode !== 'off');
@@ -310,7 +311,10 @@ export function ChatHeader({
                         {t('inbox.chat.statusValue.pending')}
                     </span>
                 ) : null}
-                <WindowLine c={c} />
+                {/* Sin ancho para los dos, primero si ya comprobó quién es (0.90.0): el sitio está en el perfil. */}
+                <div className={cn('igr:contents', c.identity && !accountBlock(c.account) && 'igr:@max-2xl:hidden')}>
+                    <WindowLine c={c} />
+                </div>
                 {c.identity ? <ChatIdentityLine identity={c.identity} /> : null}
                 {sellsOnline(workspace) ? (
                     <span className="igr:min-w-0">

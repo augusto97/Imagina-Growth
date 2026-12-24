@@ -257,6 +257,26 @@ describe('comprobar quién es: el recorrido', () => {
         expect(card(root)?.getAttribute('aria-label')).toBe('Escribe el código');
     });
 
+    it('lo que crece la tarjeta (el error, la cuenta atrás) no la deja detrás de la caja de texto', async () => {
+        const root = await open({ check: TO, on: { code: () => [422, { ok: false, error: 'wrong_code', message: 'Ese código no es. Te quedan 4 intentos.', check: { ...CODE, left: 4 } }] } });
+        const list = $(root, '.ls');
+        // Un renglón más con el error y otro con la cuenta atrás de «Mandar otro».
+        const height = (): number => 500 + ($(root, '.vk .e')?.textContent ? 20 : 0) + (/ en \d+ s/.test(card(root)?.textContent ?? '') ? 40 : 0);
+        Object.defineProperty(list, 'scrollHeight', { configurable: true, get: height });
+        await toCode(root);
+        expect(list.scrollTop).toBe(540);
+        write(field(root), '111111');
+        await flush();
+        expect(list.scrollTop).toBe(560);
+
+        // Con mensajes debajo de la tarjeta, no se va para abajo: taparía lo que la persona está escribiendo.
+        list.append(document.createElement('p'));
+        list.scrollTop = 300;
+        write(field(root), '222222');
+        await flush();
+        expect(list.scrollTop).toBe(300);
+    });
+
     it('con el tiempo vencido ofrece otro sin esperar al hub', async () => {
         const root = await open({ check: { ...CODE, expires_in: 60 } });
         expect(card(root)?.textContent).toContain('Vence en 1 minuto.');

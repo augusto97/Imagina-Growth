@@ -371,6 +371,22 @@ export function useContactPanel(ws: string, id: string | undefined) {
 }
 
 /**
+ * El chat pasó a otra persona (comprobó quién es en el chat de la web o se unieron dos perfiles, 0.90.0): el perfil de al lado, sus
+ * destacados y sus tableros todavía son de quien estaba antes y se piden otra vez. Se nota en el chat mismo: también sin avisos en vivo.
+ */
+export function useFollowPerson(ws: string, chat: ConversationDetail | undefined): void {
+    const qc = useQueryClient();
+    const id = chat?.id;
+    const who = chat?.contact?.id;
+    useEffect(() => {
+        if (id === undefined || who === undefined) return;
+        const beside = qc.getQueryData<Partial<ContactPanelData>>(inboxKeys.panel(ws, id))?.contact;
+        if (!beside || beside.id === who) return;
+        void qc.invalidateQueries({ predicate: ({ queryKey: k }) => k[1] === ws && k.includes(id) && k[3] !== 'conversation' });
+    }, [qc, ws, id, who]);
+}
+
+/**
  * Lo que cambia con un evento de la bandeja en tiempo real (solo trae IDs): las listas y ese chat. Un cambio de estado de
  * un mensaje (`delivery`, 0.10.3) solo pide de nuevo ese chat. Desde la 0.42.0 un evento con conversación pide de nuevo
  * solo ese chat (antes, todos los chats guardados); sin conversación, todos.

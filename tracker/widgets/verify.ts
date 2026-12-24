@@ -13,7 +13,7 @@ import type { ChatCheck, ChatUi } from './lib/types';
 const CSS =
     // 16 px: con menos, el iPhone agranda la página al tocar el campo.
     '.kc.vk input{font-size:16px}.kc.vk .vc{font-size:22px;letter-spacing:.25em;text-align:center}.vk .bt{min-height:42px}' +
-    '.vk p{overflow-wrap:anywhere}.vk .vo{margin-top:6px;font-size:13px}.vr{display:flex;flex-wrap:wrap;justify-content:center;gap:0 6px;margin-top:4px}' +
+    '.vk p{overflow-wrap:anywhere}.vk p.vo{margin-top:6px;font-size:13px}.vr{display:flex;flex-wrap:wrap;justify-content:center;gap:0 6px;margin-top:4px}' +
     '.vk .ln{margin:0;padding:11px 6px}.vk .ln:disabled{opacity:.75;text-decoration:none;cursor:default}';
 
 let ui: ChatUi;
@@ -88,7 +88,6 @@ function show(acted?: boolean, msg = '', ok?: boolean): void {
         card?.remove();
         card = draw(s, k, via);
         ui.list.append(card);
-        ui.down();
     } else if (card.nextSibling && !here) ui.list.append(card); // sigue al final de la conversación
     const inp = card.querySelector('input');
     const note = card.querySelector('[role=alert]');
@@ -100,6 +99,8 @@ function show(acted?: boolean, msg = '', ok?: boolean): void {
     if (acted || (here && drawn)) (inp ?? card.querySelector('button'))?.focus();
     if (acted) inp?.select();
     if (s === 'code') beat();
+    // Con el error y la cuenta atrás ya puestos: sin esto, sus últimos botones quedaban detrás de la caja de texto.
+    if ((drawn || acted || msg) && !card.nextSibling) ui.down();
 }
 
 /** La cuenta atrás de «Mandar otro» y del código. */

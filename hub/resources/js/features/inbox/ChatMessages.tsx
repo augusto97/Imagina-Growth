@@ -16,6 +16,7 @@ import type { AiFix } from '@/features/agent/reply';
 import { agentNames, inboxAgentOptions } from './aiAgents';
 import { AiReplyLinks, type AiReplyStart, useAiReply } from './AiReply';
 import { attachmentUrl, useChatHistory, useConversationActions } from './api';
+import { identityKnown } from './chatIdentity';
 import { toComposerQuote, visibleCards } from './bubble';
 import { sendQuoteToComposer } from './chatBus';
 import { type FailedAction, FailedLine } from './FailedMessage';
@@ -138,7 +139,7 @@ export function ChatMessages({
     const folds = useMemo(() => {
         const dayOf = new Map<TimelineItem, string>(items.map((item, i) => [item, days[i] ?? '']));
         return foldMarks(items, {
-            isSystem: (item) => item.type === 'event',
+            isSystem: (item) => item.type === 'event' && !identityKnown(item.event),
             id: (item) => (item.type === 'event' ? `e${item.event.id}` : item.type === 'note' ? `n${item.note.id}` : item.message.id),
             split: (a, b) => dayOf.get(a) !== dayOf.get(b),
             open: openFolds,
@@ -986,7 +987,7 @@ function EventIcon({ e }: { e: ChatEvent }) {
     }
     if (e.kind === 'other_assistant') return <Bot className={cls} aria-hidden />;
     if (e.kind === 'identity_check') {
-        if (e.data.state === 'verified' || e.data.state === 'moved') return <ShieldCheck className={cn(cls, 'igr:text-success-icon')} aria-hidden />;
+        if (identityKnown(e)) return <ShieldCheck className={cn(cls, 'igr:text-success-icon')} aria-hidden />;
         return e.data.state === 'unsent' || e.data.state === 'shared' ? <ShieldAlert className={cn(cls, 'igr:text-warning-icon')} aria-hidden /> : <ShieldQuestionMark className={cls} aria-hidden />;
     }
     return <UserRoundCheck className={cls} aria-hidden />;

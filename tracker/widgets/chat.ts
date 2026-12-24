@@ -139,7 +139,7 @@ const CSS =
     '.cd.kt{display:grid;grid-template-columns:auto 1fr;align-items:center;width:270px;padding-top:12px}.kt b{margin:0 12px 0 10px}.kt .pr{margin:0 12px 0 10px;font-size:13px;color:var(--mt)}.kt .go{grid-column:1/-1;margin-top:12px}' +
     '.ki{grid-row:span 2;display:flex;align-items:center;justify-content:center;width:42px;height:42px;margin-left:12px;border-radius:12px;background:var(--in);font-size:22px}' +
     // Tarjetas de contacto, WhatsApp y calificación.
-    '.kc{margin:8px 0;padding:14px;border:1px solid var(--bd);border-radius:16px;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.06)}.kc>b{display:block;font-size:15px}.kc>p{margin:2px 0 6px;font-size:13.5px;color:var(--mt)}' +
+    '.kc{margin:8px 0;padding:14px;border:1px solid var(--bd);border-radius:16px;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.06)}.kc>b{display:block;font-size:15px}.kc>p:not(.e){margin:2px 0 6px;font-size:13.5px;color:var(--mt)}' +
     '.kc input:not([type=checkbox]){display:block;width:100%;margin-top:8px;padding:9px 12px;border:1px solid var(--ib);border-radius:10px;background:var(--bg);color:var(--tx)}' +
     '.ck{display:flex;gap:8px;margin:8px 0 2px;font-size:12.5px}.ck input{flex:none;margin:2px 0 0;accent-color:var(--c)}' +
     '.bt{display:block;width:100%;margin-top:10px;padding:10px;border-radius:10px;background:var(--c);color:var(--f);font-weight:600;text-align:center;text-decoration:none}.bt:disabled{opacity:.6}.wg{background:#075e54;color:#fff}' +
