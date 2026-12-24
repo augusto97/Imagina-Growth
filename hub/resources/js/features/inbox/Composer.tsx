@@ -47,6 +47,7 @@ import { QuickReplyMenu } from './QuickReplyMenu';
 import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazySellDialogs';
 import { pickMax, sendsPhotos } from './sellPhotos';
 import { SendsIn, SendsInStatus } from './SendsIn';
+import { WouldAsk } from './TeamQuestionCard';
 import { sendPlan } from './textParts';
 import type { AiSuggestion, ConversationDetail, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
@@ -372,7 +373,12 @@ export function Composer({
     };
     const suggest = () =>
         actions.suggest.mutate(undefined, {
-            onSuccess: (r) => (r.suggestion ? placeSuggestion(r.suggestion) : toast.info(t('inbox.composer.noSuggestion'))),
+            onSuccess: (r) => {
+                if (r.suggestion) placeSuggestion(r.suggestion);
+                else toast.info(t('inbox.composer.noSuggestion'));
+                // Lo que no sabe (0.87.0): la sugerencia dice que lo confirma y aquí se ve qué falta.
+                if (r.asks && r.asks.length > 0) toast.info(t('inbox.question.wouldAsk', { questions: r.asks.join(' ') }));
+            },
             onError: (e) => toast.error(errorMessage(e, t)),
         });
     // R, N y ⌘J (también desde ⌘K y los avisos del celular), 0.19.0.
@@ -388,6 +394,10 @@ export function Composer({
         },
         suggest: () => {
             if (open && !actions.suggest.isPending) suggest();
+        },
+        // Una respuesta que ya está lista y no se pudo dar en 24 horas (0.87.0).
+        template: () => {
+            if (c.channel === 'whatsapp' && block !== 'paused' && block !== 'off') pickTemplate(null);
         },
     });
     const review = useComposerReview(c, { setText, focus: focusEditor });
@@ -583,6 +593,7 @@ export function Composer({
                     {/* Una larga se desliza adentro: en el celular dejaba los botones y la caja fuera de la pantalla. */}
                     <p className="igr:max-h-40 igr:overflow-y-auto igr:text-support igr:break-words igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
                     <SuggestionSources sources={suggestion.sources} />
+                    <WouldAsk asks={suggestion.asks} />
                     <SendsIn plan={suggestionPlan} className="igr:mt-1.5 igr:block" />
                     <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                         {suggestion.flagged ? null : (

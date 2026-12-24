@@ -68,6 +68,8 @@ export interface ListFilters {
     topicName?: string;
     /** Solo las que tienen una respuesta de la IA esperando aprobación (0.22.0). */
     ai_review?: boolean;
+    /** «Te preguntan» (0.87.0): solo los chats donde la IA espera que el equipo le conteste algo. */
+    ai_question?: boolean;
     /** Solo las que atiende un agente de IA (0.23.0; `main` = el principal). */
     ai_agent?: string;
     /** El orden (C8, 0.27.0): sin él, lo más reciente primero; `waiting`, quién lleva más esperando. */
@@ -160,6 +162,7 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.quality === 'low') p.set('quality', 'low');
     if (f.topic) p.set('topic', f.topic);
     if (f.ai_review) p.set('ai_review', '1');
+    if (f.ai_question) p.set('ai_question', '1');
     if (f.ai_agent) p.set('ai_agent', f.ai_agent);
     if (f.team) p.set('team', f.team);
     if (f.unread) p.set('unread', '1');
@@ -661,7 +664,7 @@ export function useConversationActions(ws: string, id: string) {
         /** Sugerencia de la IA para el último mensaje o, con su id, para uno del cliente (0.16.0), con lo que leyó. */
         suggest: useMutation({
             mutationFn: (messageId?: string) =>
-                api.post<{ suggestion: string | null; sources?: SuggestionSource[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
+                api.post<{ suggestion: string | null; sources?: SuggestionSource[]; asks?: string[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
         }),
         /**
          * «Cambiar de agente» (0.23.0, `main` = el principal). Si la respuesta es el chat, queda en la caché; si no, se

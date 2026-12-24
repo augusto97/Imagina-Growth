@@ -189,7 +189,10 @@
                 "qualified_owner": "el cliente ya está calificado",
                 "qualified_seller": "el cliente ya está calificado",
                 "review_timeout": "nadie aprobó a tiempo una respuesta en un tema delicado",
-                "action_failed": "una acción hacia tu sistema falló"
+                "action_failed": "una acción hacia tu sistema falló",
+                "no_team_answer": "nadie contestó a tiempo lo que le preguntó a tu equipo",
+                "answer_not_sent": "la respuesta de tu equipo está lista y falta enviársela",
+                "promise_pending": "quedó de avisarle algo de su pedido"
             }
         },
         "chat": {
@@ -996,6 +999,19 @@
             "notified_order_details": "La IA te avisó: el cliente dejó los datos de su pedido",
             "notified_callback": "La IA te avisó: el cliente pide que lo contacten",
             "notified_other": "La IA le avisó a tu equipo de este chat",
+            "asked": "La IA le preguntó a tu equipo: «{{question}}»",
+            "askedPlain": "La IA le preguntó algo a tu equipo",
+            "askedAnswer": "{{name}} le contestó a la IA: «{{reply}}»",
+            "askedAnswerPlain": "{{name}} le contestó a la IA",
+            "askedAnswerTeam": "Tu equipo le contestó a la IA: «{{reply}}»",
+            "askedAnswerTeamPlain": "Tu equipo le contestó a la IA",
+            "askedExpired": "Nadie contestó a tiempo lo que preguntó la IA: «{{question}}»",
+            "askedExpiredPlain": "Nadie contestó a tiempo lo que preguntó la IA",
+            "orderCheck": {
+                "shipment": "La IA quedó de avisarle cuando salga el pedido {{number}}",
+                "payment": "La IA quedó de avisarle cuando entre el pago del pedido {{number}}",
+                "status": "La IA quedó de avisarle si cambia algo del pedido {{number}}"
+            },
             "action_succeeded": "La IA usó «{{name}}»: correcto",
             "action_succeeded_read": "La IA consultó «{{name}}»: correcto",
             "action_succeeded_write": "La IA hizo «{{name}}»: quedó listo",
@@ -1209,6 +1225,9 @@
             "handoffTitle": "La IA te pasó el chat de {{name}}",
             "handoffAny": "La IA te pasó un chat",
             "handoffAnyBody": "Está esperando a una persona",
+            "questionTitle": "La IA te pregunta · {{name}}",
+            "questionAny": "La IA te pregunta algo",
+            "questionAnyBody": "Un cliente espera tu respuesta",
             "openInbox": "Tienes mensajes nuevos en la bandeja",
             "region": "Mensajes nuevos (tecla {{key}})",
             "more_one": "y {{count}} chat más",
@@ -1575,6 +1594,71 @@
             "editingCancel": "Es otro mensaje",
             "rowMarker": "Una respuesta de la IA espera tu aprobación",
             "filter": "Esperan tu aprobación"
+        },
+        "question": {
+            "regionLabel": "Lo que la IA le pregunta a tu equipo",
+            "title": "La IA te pregunta",
+            "position": "{{n}} de {{total}}",
+            "wait": {
+                "minutes_one": "espera un minuto más",
+                "minutes_other": "espera {{count}} min más",
+                "today": "espera hasta las {{time}}",
+                "todayOne": "espera hasta la {{time}}",
+                "until": "espera hasta {{when}}",
+                "over": "ya se le acabó el tiempo"
+            },
+            "options": "Respuestas cortas",
+            "label": "Tu respuesta a la IA",
+            "placeholder": "Tu respuesta. La IA se la dice a {{name}}.",
+            "placeholderNoName": "Tu respuesta. La IA se la dice al cliente.",
+            "remember": "Que lo recuerde para otros clientes",
+            "rememberHelp": "Queda como pregunta frecuente: si otro cliente pregunta lo mismo, la IA ya sabe qué decir.",
+            "rememberHelpLabel": "Que lo recuerde para otros clientes: ayuda",
+            "rememberHelpAgent": "Queda por aprobar. Cuando lo apruebe quien administra la IA, ella ya sabrá qué decirles a otros clientes.",
+            "send": "Responder a la IA",
+            "take": "Tomar el chat",
+            "sent": "La IA se lo dice a {{name}}",
+            "sentNoName": "La IA se lo dice al cliente",
+            "sentSaved": "También lo recordará para otros clientes.",
+            "sentProposed": "Quedó por aprobar para otros clientes.",
+            "sentPersonal": "No lo guardamos para otros clientes porque trae un teléfono o un correo.",
+            "sentNotSaved": "No quedó guardado para otros clientes. Puedes agregarlo en lo que sabe la IA.",
+            "telling": "La IA le está dando tu respuesta a {{name}}",
+            "tellingNoName": "La IA le está dando tu respuesta al cliente",
+            "ready": {
+                "title": "Falta enviarle esta respuesta a {{name}}",
+                "titleNoName": "Falta enviarle esta respuesta al cliente",
+                "by": "La contestó {{name}}",
+                "why": {
+                    "window": "Pasaron más de 24 horas desde su último mensaje: WhatsApp solo deja enviarle una plantilla.",
+                    "windowOther": "Pasaron más de 24 horas desde su último mensaje y la IA ya no puede escribirle.",
+                    "ai": "La IA no pudo enviarla.",
+                    "channel": "El mensaje de la IA no salió.",
+                    "taken": "La IA dejó de atender el chat antes de enviarla."
+                },
+                "template": "Enviar una plantilla",
+                "toMessage": "Pasarla al mensaje",
+                "copy": "Copiar la respuesta",
+                "kept": "Guardamos tu respuesta",
+                "keptHelp": "La IA no puede enviarla ahora: te decimos cómo hacerlo."
+            },
+            "lost": {
+                "by": "{{name}} ya contestó: «{{said}}»",
+                "team": "Ya la contestaron: «{{said}}»",
+                "gone": "La IA ya no espera esta respuesta",
+                "yours": "Lo que escribiste: «{{text}}»",
+                "toMessage": "Pasarlo al mensaje",
+                "copy": "Copiar",
+                "drop": "Quitar"
+            },
+            "noticeGone": "Esa pregunta ya no espera respuesta",
+            "noticeAnswered": "{{name}} ya contestó esa pregunta",
+            "row": "Pregunta",
+            "rowHelp": "La IA le pregunta algo a tu equipo",
+            "rowReady": "Respuesta por enviar",
+            "rowReadyHelp": "Ya hay respuesta y falta enviársela al cliente",
+            "filter": "Te preguntan",
+            "wouldAsk": "Aquí le preguntaría a tu equipo: {{questions}}"
         },
         "agents": {
             "main": "Principal",

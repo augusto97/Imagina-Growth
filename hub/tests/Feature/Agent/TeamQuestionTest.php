@@ -52,7 +52,7 @@ it('pregunta lo que no sabe, se lo dice al cliente, avisa al equipo y sigue aten
         ->and($notice->url)->toEndWith('/bandeja/'.$c->publicId().'?accion=contestar')->and($notice->subject_id)->toBe($c->id);
     $push = collect($this->push->sent)->first(fn (array $p) => str_contains((string) $p['title'], 'pregunta algo'));
     expect($push['body'])->toBe('¿Hay talla 38 en la sede norte?')->and(collect($push['actions'])->pluck('action')->all())->toBe(['answer'])
-        ->and($push['tag'])->not->toStartWith('chat-');
+        ->and($push['tag'])->toBe('pregunta-'.$c->publicId()); // un mensaje nuevo del cliente no la tapa
 
     // La historia lleva la pregunta por su id, nunca el texto.
     expect(($this->in)(fn () => ConversationEvent::query()->where('kind', 'team_question')->sole()->data))->toBe(['question' => $q->publicId()]);

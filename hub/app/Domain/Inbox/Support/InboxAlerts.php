@@ -81,6 +81,12 @@ final class InboxAlerts
         return 'chat-'.PrefixedId::encode(Conversation::ID_PREFIX, $conversationId);
     }
 
+    /** La de lo que la IA le pregunta al equipo en ese chat (0.87.0): un mensaje nuevo del cliente no la tapa. */
+    public static function questionTag(string $conversationId): string
+    {
+        return 'pregunta-'.PrefixedId::encode(Conversation::ID_PREFIX, $conversationId);
+    }
+
     public static function path(Workspace $workspace, Conversation $conversation): string
     {
         return '/w/'.$workspace->publicId().'/bandeja/'.$conversation->publicId();

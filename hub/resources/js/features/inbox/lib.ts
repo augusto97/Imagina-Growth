@@ -301,6 +301,10 @@ const HANDOFF_REASONS = [
     // 0.22.0: venció la revisión de una persona o falló una acción propia.
     'review_timeout',
     'action_failed',
+    // 0.87.0: nadie contestó lo que preguntó la IA, contestaron y ella no pudo dárselo al cliente, o quedó de avisarle algo y le toca a una persona.
+    'no_team_answer',
+    'answer_not_sent',
+    'promise_pending',
 ] as const;
 
 /** La clave del motivo de un traspaso (`intent:complaint` → `complaint`; uno desconocido → `other`). */
@@ -512,6 +516,18 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return (e.data.reason ?? '').trim() !== ''
                 ? { key: 'inbox.timeline.leadStageAi', values: { stage: e.data.stage, reason: (e.data.reason ?? '').trim() } }
                 : { key: 'inbox.timeline.leadStageAiNoReason', values: { stage: e.data.stage } };
+        // La IA le pregunta al equipo (0.87.0). Sin el texto (se borró por antiguo) la historia sigue diciendo qué pasó.
+        case 'team_question':
+            return e.data.question ? { key: 'inbox.timeline.asked', values: { question: e.data.question } } : { key: 'inbox.timeline.askedPlain', values: {} };
+        case 'team_answered':
+            return { key: `inbox.timeline.askedAnswer${who === '' ? 'Team' : ''}${e.data.reply ? '' : 'Plain'}`, values: { name: who, reply: e.data.reply ?? '' } };
+        case 'team_question_expired':
+            return e.data.question ? { key: 'inbox.timeline.askedExpired', values: { question: e.data.question } } : { key: 'inbox.timeline.askedExpiredPlain', values: {} };
+        // «Te confirmo y vuelvo» (0.87.0): de qué pedido quedó de avisarle y qué espera.
+        case 'order_check': {
+            const what = e.data.waiting_for === 'shipment' || e.data.waiting_for === 'payment' ? e.data.waiting_for : 'status';
+            return e.data.number ? { key: `inbox.timeline.orderCheck.${what}`, values: { number: e.data.number } } : null;
+        }
         // Tableros (0.43.0): quién movió a la persona de columna desde el chat, o la quitó del tablero.
         case 'board':
             if (!e.data.board) return null;
@@ -880,16 +896,21 @@ export interface InboxRealtimeEvent {
     team?: string;
 }
 
+/** Lo que avisa con la app abierta: un mensaje, un chat que la IA pasó a una persona o algo que la IA le pregunta al equipo (0.87.0). */
+export type AlertKind = 'message' | 'handoff' | 'question';
+
+const ALERTS: Record<string, AlertKind> = { inbound: 'message', handoff: 'handoff', question: 'question' };
+
 /**
- * ¿Hay que avisarle a esta persona? Un mensaje nuevo (`inbound`) o un chat que la IA pasó a una persona (`handoff`), si
- * es suyo o, sin dueño, si ve todos los chats o está en el equipo donde espera (`teams`, 0.78.0). Nada si lo está mirando (la pestaña al frente con ese chat abierto).
+ * ¿Hay que avisarle a esta persona? Un mensaje nuevo (`inbound`), un chat que la IA pasó a una persona (`handoff`) o una pregunta de
+ * la IA (`question`, 0.87.0), si es suyo o, sin dueño, si ve todos los chats o está en el equipo donde espera (`teams`, 0.78.0). Nada si lo está mirando (la pestaña al frente con ese chat abierto).
  */
-export function alertFor(e: InboxRealtimeEvent, me: string, seesAll: boolean, viewing: string | null, teams: readonly string[] = []): 'message' | 'handoff' | null {
-    if (!e.conversation || (e.reason !== 'inbound' && e.reason !== 'handoff')) return null;
+export function alertFor(e: InboxRealtimeEvent, me: string, seesAll: boolean, viewing: string | null, teams: readonly string[] = []): AlertKind | null {
+    const kind = ALERTS[e.reason ?? ''];
+    if (!e.conversation || kind === undefined) return null;
     const mine = e.assignee === me || ((e.assignee === null || e.assignee === undefined) && (seesAll || (e.team !== undefined && teams.includes(e.team))));
     if (!mine) return null;
-    if (viewing === e.conversation) return null;
-    return e.reason === 'handoff' ? 'handoff' : 'message';
+    return viewing === e.conversation ? null : kind;
 }
 
 /** El título de la pestaña con los chats sin leer adelante: «(3) Imagina Growth». */

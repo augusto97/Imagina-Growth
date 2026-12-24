@@ -7,7 +7,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { usePrivateChannel, useRealtimeBack, useRealtimeConnected } from '@/lib/realtime';
 import { type AlertCard, AlertCards, alertText } from './AlertCards';
 import { createEventBatcher, fetchPeek, inboxKeys, refreshLive, useInboxBadge } from './api';
-import { alertFor, conversationInPath, type InboxRealtimeEvent, titleWithCount } from './lib';
+import { alertFor, type AlertKind, conversationInPath, type InboxRealtimeEvent, titleWithCount } from './lib';
 import { useChatPrefs } from './prefs';
 import { clearChatNotices, showChatNotice } from './pwa';
 import { chimeOnce, unlockSound } from './sound';
@@ -19,7 +19,7 @@ const MAX_CARDS = 20;
 
 /**
  * Los avisos de la bandeja con la app abierta, en cualquier pantalla (0.9.0): cuando llega un mensaje a un chat tuyo (o
- * sin dueño, si ves todos) o la IA te pasa un chat, suena (si lo dejaste encendido), aparece una tarjeta con el nombre y
+ * sin dueño, si ves todos), la IA te pasa un chat o te pregunta algo (0.87.0), suena (si lo dejaste encendido), aparece una tarjeta con el nombre y
  * el comienzo del mensaje para abrirlo y, con la pestaña en segundo plano, el aviso del sistema. La pestaña lleva el
  * número de chats sin leer. Con la app cerrada avisa el push (`InboxAlerts` en el hub), con la misma etiqueta por chat.
  *
@@ -74,17 +74,17 @@ export function InboxAlertsHost() {
 
     const dismiss = useCallback((key: number) => setCards((list) => list.filter((c) => c.key !== key)), []);
     const open = useCallback(
-        (id: string) => {
+        (id: string, kind: AlertKind) => {
             window.focus();
-            void navigate(`/w/${workspace.id}/bandeja/${id}`);
+            void navigate(`/w/${workspace.id}/bandeja/${id}${kind === 'question' ? '?accion=contestar' : ''}`);
         },
         [navigate, workspace.id],
     );
 
     const notify = useCallback(
-        async (kind: 'message' | 'handoff', conversation: string | null) => {
+        async (kind: AlertKind, conversation: string | null) => {
             const p = prefsRef.current;
-            if (p.sound) void chimeOnce(kind, workspace.id, conversation === null);
+            if (p.sound) void chimeOnce(kind === 'message' ? 'message' : 'handoff', workspace.id, conversation === null);
             const peek = conversation ? await fetchPeek(workspace.id, conversation).catch(() => null) : null;
             const { title, body } = alertText(t, kind, peek);
             const background = document.visibilityState !== 'visible' || !document.hasFocus();
@@ -94,16 +94,17 @@ export function InboxAlertsHost() {
                     .query({ queryKey: noticeKeys.preferences(workspace.id), queryFn: () => fetchNoticePreferences(workspace.id), staleTime: 300_000 })
                     .catch(() => null);
                 const shows = mine !== null && mine.settings.conversations.preview !== false;
-                const text = shows ? body : t('inbox.alerts.newMessage');
-                const url = `/w/${workspace.id}/bandeja${conversation ? `/${conversation}` : ''}`;
+                const text = shows ? body : t(kind === 'question' ? 'inbox.alerts.questionAnyBody' : 'inbox.alerts.newMessage');
+                const question = kind === 'question';
+                const url = `/w/${workspace.id}/bandeja${conversation ? `/${conversation}${question ? '?accion=contestar' : ''}` : ''}`;
                 // Si no se sabe, suena: es peor quedarse sin aviso que oírlo dos veces.
                 const silent = await queryClient.query({ ...pushStateQuery(workspace.id), staleTime: 300_000 }).catch(() => false);
-                if (await showChatNotice({ title, body: text, chat: conversation, url, silent })) return;
+                if (await showChatNotice({ title, body: text, chat: conversation, url, silent, question })) return;
                 // Sin service worker (nunca abrió la bandeja en este navegador). En Android falla: queda la tarjeta de la app.
                 try {
                     const n = new Notification(title, { body: text, tag: conversation ?? 'igr-inbox', icon: '/favicon.ico' });
                     n.onclick = () => {
-                        if (conversation) open(conversation);
+                        if (conversation) open(conversation, kind);
                         n.close();
                     };
                     return;
@@ -157,6 +158,7 @@ export function InboxAlertsHost() {
         (before: InboxBadge | null, now: InboxBadge | null) => {
             if (now === null || before === null) return;
             if (now.needs_person > before.needs_person) void notify('handoff', null);
+            else if ((now.questions ?? 0) > (before.questions ?? 0)) void notify('question', null);
             else if (now.unread > before.unread && viewingRef.current === null) void notify('message', null);
         },
         [notify],
@@ -182,7 +184,7 @@ export function InboxAlertsHost() {
             chatOpen={viewing !== null}
             onOpen={(card) => {
                 dismiss(card.key);
-                if (card.peek) open(card.peek.id);
+                if (card.peek) open(card.peek.id, card.kind);
                 else void navigate(`/w/${workspace.id}/bandeja`);
             }}
             onDismiss={dismiss}

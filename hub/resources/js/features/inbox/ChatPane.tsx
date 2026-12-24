@@ -78,6 +78,7 @@ import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routin
 import { useUndoableActions } from './undo';
 import { RenameContact } from './RenameContact';
 import { TaskBar } from './TaskBar';
+import { TeamQuestionCard } from './TeamQuestionCard';
 import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus, InboxAiAgent } from './types';
 
 /**
@@ -117,7 +118,7 @@ export const ChatPane = memo(function ChatPane({
             suggest(messageId, {
                 onSuccess: (r) =>
                     r.suggestion
-                        ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], message_id: messageId })
+                        ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], message_id: messageId, asks: r.asks })
                         : toast.info(t('inbox.composer.noSuggestion')),
                 onError: (e) => toast.error(errorMessage(e, t)),
             }),
@@ -205,10 +206,18 @@ export const ChatPane = memo(function ChatPane({
                 />
             </div>
             <AiReviewCard c={c} />
+            <TeamQuestionCard c={c} />
             <LaterBar c={c} />
             <FollowUpBar c={c} />
             {/* Bloqueada (0.80.0), no se le puede escribir: en lugar del editor, hasta dónde llega el bloqueo y «Desbloquear». */}
-            {c.blocked ? <BlockedBar c={c} blocked={c.blocked} /> : <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />}
+            {c.blocked ? (
+                <BlockedBar c={c} blocked={c.blocked} />
+            ) : (
+                // En el celular se esconde mientras se le contesta a la IA (0.87.0): cabe la tarjeta con el teclado abierto y no hay dos cajas.
+                <div className="igr:max-md:peer-focus-within/question:hidden">
+                    <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
+                </div>
+            )}
             <ChatPremiumBridge c={c} agentOn={agentOn} canSuggest={canSuggest} />
             <LazyPrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />
         </div>
