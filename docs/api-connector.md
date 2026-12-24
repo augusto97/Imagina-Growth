@@ -152,7 +152,7 @@ no aceptada), `403 {"error":"site_disconnected"}`, `429` (límite), `5xx` (reint
 
 ### 3.2 Manual (alternativa)
 
-En el hub, **Sitios → Conectar manualmente** genera un código ligado al espacio de trabajo, sin URL ni nonce (con otras tiendas en el negocio, primero pregunta si es una de ellas: `same_as`, §3.1). La persona lo pega en el plugin, que lo canjea igual (§3.3) sin `nonce`.
+En el hub, **Conexiones → Tu web → «Conectar una web»** (0.95.0: si la dirección es de un WordPress) genera un código ligado al espacio de trabajo, sin URL ni nonce (con otras tiendas en el negocio, primero pregunta si es una de ellas: `same_as`, §3.1). La persona lo pega en el plugin, que lo canjea igual (§3.3) sin `nonce`.
 
 ### 3.3 Canje del código
 
@@ -206,6 +206,27 @@ plugin al hub (`Support\Http`), el enlace de descarga del aviso de versión y el
 Errores: `422 {"error":"invalid_code"}` (no existe, vencido o ya usado; mismo mensaje para no filtrar cuál), `422 {"error":"nonce_mismatch"}`, `422 {"error":"site_mismatch"}` (la URL no coincide con la del código). El código vence a los **10 minutos** y se borra al usarse. Se guarda con hash, nunca en claro.
 
 Si la URL ya pertenece a un sitio del mismo espacio de trabajo, el canje **reconecta** ese sitio (nuevo secreto) en lugar de crear otro. Lo mismo si el código se creó con `same_as` (0.84.0): el sitio conserva su `site_id`, sus pedidos y sus clientes, y toma la dirección nueva. Así una tienda que cambió de dominio no se importa dos veces ni duplica sus ventas.
+
+Si esa web estaba con la línea de código (§3.4), el canje también la reconoce: pasa a `install = plugin`, recibe su secreto y conserva lo suyo.
+
+### 3.4 Una web sin el plugin (0.95.0)
+
+No hay canje ni secreto: se pega una línea con la clave pública (`docs/diseno/en-cualquier-web.md` §2). Lo de esta parte es del panel, no del plugin; las rutas van bajo
+`/api/w/{workspace}` y piden `manageSites`.
+
+| Ruta | Qué hace |
+|---|---|
+| `POST sites/web/look {address}` | Mira la dirección y no conecta nada: `{web: {url, address, problem, where, suggestion, redirected_from, platform, reading, firewall, needs_domain, known, abilities}}`. `platform` va en `null` si no se reconoce; `reading` dice por qué no se pudo leer (`not_found`, `unreachable`, `timeout`, `blocked`, `password`, `too_large`, `http_error`); `known` es la que ya tiene este negocio, y nunca dice si la tiene otro |
+| `POST sites/web {address, platform, via?}` | La crea o lleva a la que ya estaba: `{site, what}`, con `what` = `added` (201), `known`, `restored` (se había quitado o desconectado) o `switched` (tenía el plugin y ya no llega). `via` = `code` o `tag_manager` |
+| `PUT sites/{site}/web {platform?, via?}` | Con qué está hecha o cómo se pone el código |
+| `POST sites/{site}/web/check` | «Ya lo pegué»: `{check: {result, …, says: {tone, title, text, copy}}, site}`. Doce veces en diez minutos por web |
+| `POST` y `DELETE sites/{site}/web/link` | Crea el enlace para quien maneja la web (30 días) o lo anula |
+| `POST sites/{site}/web/addresses {address, main?}` | Suma otra dirección |
+| `PUT` y `DELETE sites/{site}/web/addresses/{id}` | Contesta «¿Es tuya?» (`{answer: yes, no o main}`) o quita una |
+
+`GET sites/{site}` trae en `web` el código (`code`), los pasos (`guides`), cómo está (`line.state`: `pending`, `ok`, `blocked`, `gone` u `off`), sus direcciones, el enlace y qué
+funciona ahí. **`GET` y `POST /p/{public_key}/instalar/{firma}`** es la página de ese enlace: HTML sin sesión, cookies ni JavaScript obligatorio; el `POST` comprueba, con 10 intentos por red y
+20 por web en diez minutos. Vencido contesta 410; anulado, cambiado o de una web quitada, 404.
 
 ## 4. Ingesta de eventos
 

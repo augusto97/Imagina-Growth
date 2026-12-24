@@ -114,8 +114,34 @@ El texto que queda en el canal, la conexión o la entrega (`ChannelFault::messag
 sigue la misma regla: nombra el permiso como lo llama la empresa (`whatsapp_business_messaging`, «Mail Send», `sms:message:send`…),
 dice dónde se cambia y qué sigue. Prueba: `tests/Feature/Connections/ErrorsSayHowToFixTest.php`.
 
+### 2.4 Dónde se pega el código en cada plataforma (0.95.0)
+
+Conexiones → Tu web → «Conectar una web» mira la dirección, dice con qué está hecha y da los pasos (`docs/diseno/en-cualquier-web.md` §2). Los textos
+viven en `lang/es/web_guides.php` y son los mismos en la app, en la página para quien maneja la web y en el aviso de que el código desapareció. Los nombres
+del menú van como los muestra cada plataforma.
+
+| Plataforma | Antes de empezar | Dónde se pega | Para que se vea | Qué conviene saber |
+|---|---|---|---|---|
+| **Shopify** | Duplicar el tema, para poder volver atrás | Tienda online → tres puntos del tema → Editar código → Layout → `theme.liquid`, antes de `</body>` | Guardar | Al cambiar o actualizar el tema puede quedarse en el anterior. En el pago no aparece nada |
+| **Tiendanube** | Puede depender de la tienda: si no está la opción, se usa Google Tag Manager | Configuraciones → Códigos externos → «Para la tienda» | Guardar | «Para el checkout» no se usa: pide aprobación |
+| **Wix** | Sitio publicado y con dominio propio | Settings → Development & integrations → Custom Code → All pages, Body - end, categoría **Essential** | Apply | Con otra categoría, el chat espera a que acepten las cookies. Si cambia el dominio, Wix borra el código |
+| **Webflow** | Un plan de sitio activo o un Workspace de pago | Site settings → Custom code → Footer code | Guardar y **publicar** el sitio | — |
+| **Squarespace** | Planes Core, Plus, Advanced y algunos anteriores | Code injection → Footer | Guardar | Si el plan baja, el código puede dejar de salir |
+| **WordPress** | Si se pueden instalar plugins, es mejor el nuestro | `footer.php` del tema, antes de `</body>` | Guardar y vaciar la caché | Al cambiar de tema se queda en el anterior |
+| **A la medida** | Entrar a la plantilla de la web | La plantilla de todas las páginas, antes de `</body>` | Publicar y vaciar la caché | Pedirlo otra vez si rehacen la web |
+| **Google Tag Manager** (en cualquiera) | Que la web ya lo use | Etiqueta «HTML personalizado», activador All Pages | Publicar el contenedor | Quien bloquee Tag Manager no ve el chat |
+
+- **Una dirección prestada** (`minegocio.wixsite.com`) no deja pegar código: se dice en el primer paso, no después de buscarlo.
+- **El aviso de cookies.** Se lee solo en Shopify, Wix, Webflow y con los avisos más usados. En Squarespace y Tiendanube no: la página de la web lo dice, y ahí
+  se sigue lo que el negocio eligió en la app.
+- **Cuando algo no funciona** se empieza por «Ya lo pegué» (Conexiones → Tu web → esa web), que dice en palabras si falta publicar, si es el código de otra
+  web o qué regla de seguridad lo detiene, con lo que hay que copiar.
+
 ## 3. Dónde vive
 
+- **Una web sin el plugin (0.95.0):** los textos en `lang/es/web_guides.php`, los enlaces a la ayuda de cada plataforma en `App\Domain\Sites\Web\WebGuide`, la pantalla en
+  `resources/js/features/any-web/` y la página para quien maneja la web en `Sites\Http\InstallPageController` y `resources/views/sites/install.blade.php`. Si una
+  plataforma cambia su menú, se corrige en un solo archivo. Pruebas: `tests/Feature/Sites/{ConnectWeb,InstallPage}Test.php`.
 - **Hub:** `app/Domain/Platform/Settings/SetupGuideValues.php` (y `PlatformSettingsPresenter`, que lo agrega a `info.guide`).
   Pruebas: `tests/Feature/Platform/PlatformSettingsGuideTest.php`.
 - **SPA:** `resources/js/features/guides/` — `model.ts` (las guías, los enlaces, el avance y los valores, lógica pura),
@@ -192,8 +218,20 @@ Revisado el 24 de diciembre de 2026 para Google Sheets (0.90.0):
 - **Topes:** 300 lecturas y 300 escrituras por minuto en toda la plataforma, 60 por cuenta
   ([límites](https://developers.google.com/workspace/sheets/api/limits)).
 
+Revisado el 24 de diciembre de 2026 para conectar una web sin el plugin (0.95.0):
+
+- **Wix:** Custom Code, el sitio publicado con dominio, y que cambiar el dominio borra los códigos
+  ([ayuda](https://support.wix.com/en/article/wix-editor-embedding-custom-code-on-your-site)).
+- **Shopify:** Editar código, `theme.liquid`, duplicar el tema antes, y que una actualización puede quitar los cambios
+  ([ayuda](https://help.shopify.com/en/manual/online-store/themes/theme-structure/extend/edit-theme-code)).
+- **Squarespace:** los planes que dejan agregar código
+  ([ayuda](https://support.squarespace.com/hc/en-us/articles/205815928-Adding-custom-code-to-your-site)).
+
 **[verificar]** (no se pudo confirmar con una fuente oficial que cargara):
 
+- (0.95.0) **Webflow** (Site settings → Custom code → Footer code, y el plan que pide) y **Tiendanube** (Configuraciones → Códigos externos): los pasos salen de
+  resultados de búsqueda de sus páginas de ayuda, que no se pudieron abrir. **Squarespace:** la ruta exacta hasta Code injection. **Wix:** si Custom Code pide
+  un plan de pago (su ayuda no lo dice). **Google Tag Manager:** los nombres en español. Por eso los pasos son cortos y llevan el enlace a la ayuda de cada una.
 - (0.90.0) Los nombres en español de los pasos de la clave en Google Cloud («APIs y servicios» → «Credenciales» → «Crear credenciales» →
   «Clave de API», «Restricciones de aplicaciones» → «Sitios web», «Restricciones de API» → «Restringir clave», «IAM y administración» →
   «Configuración» → «Número del proyecto») y los enlaces directos a la Google Sheets API y a Credenciales. Y que la ventana de Google abra con
