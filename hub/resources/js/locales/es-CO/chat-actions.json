@@ -31,6 +31,7 @@
             "no_services": "Crea un servicio en la Agenda para usar esta acción.",
             "no_payments": "Conecta Mercado Pago o Wompi en Conexiones → Cobros.",
             "channel_down": "Este número no está enviando mensajes ahora.",
+            "other_assistant": "Otro asistente tiene este chat: recupéralo primero.",
             "running": "Ya hay una acción en curso en este chat.",
             "runningBy": "Ya hay una acción en curso en este chat. La inició {{name}}.",
             "unsupported": "Este chat no permite esta acción."

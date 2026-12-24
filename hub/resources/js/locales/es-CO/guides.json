@@ -394,6 +394,10 @@
                         "fix": "Faltan los campos smb_message_echoes, history o smb_app_state_sync en el webhook de WhatsApp."
                     },
                     {
+                        "problem": "Otro asistente contesta un número y sus chats no se ven en la bandeja",
+                        "fix": "Faltan los campos standby o messaging_handovers en el webhook de WhatsApp. Si ya están, el negocio tiene que permitir en Meta Business Suite que las demás herramientas vean esos chats (enrutamiento de conversaciones de su número)."
+                    },
+                    {
                         "problem": "Meta rechaza la revisión",
                         "fix": "Casi siempre es el video: debe mostrar el permiso en uso dentro de la plataforma, de principio a fin, y haber una llamada exitosa en los últimos 30 días."
                     },

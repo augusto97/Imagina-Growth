@@ -29,6 +29,14 @@ describe('los avisos del Inicio (0.84.0)', () => {
         expect([...names(noticesFor('urgent', home([]), [key])), ...names(noticesFor('soon', home([]), [key]))]).toEqual(['ai_key']);
     });
 
+    it('otro asistente contestando tu número va arriba (0.87.0): tu agente ya no atiende esos chats, aunque nada se cayó', () => {
+        const other = connection({ id: 'ch_wa', state: 'other_assistant' });
+        expect(names(noticesFor('urgent', home([]), [connection({ state: 'expires_7d', id: 'con_g' }), other]))).toEqual(['ch_wa']);
+        expect(names(noticesFor('soon', home([]), [other]))).toEqual([]);
+        // No es una caída: no calla el aviso del número caído.
+        expect(names(noticesFor('urgent', home([{ key: 'whatsapp_down', to: 'canales' }]), [other]))).toEqual(['whatsapp_down', 'ch_wa']);
+    });
+
     it('con muchos se ven los primeros; nunca se esconde uno solo', () => {
         const many = (n: number) => Array.from({ length: n }, (_, i): HomeNotice => ({ kind: 'site', notice: site(`s${i}`, 'no_data') }));
         expect(visibleNotices(many(NOTICES_SHOWN + 1), false)).toHaveLength(NOTICES_SHOWN + 1);

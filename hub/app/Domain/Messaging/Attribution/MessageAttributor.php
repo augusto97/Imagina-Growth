@@ -6,8 +6,8 @@ namespace App\Domain\Messaging\Attribution;
 
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -32,9 +32,9 @@ final class MessageAttributor
         $settings = (array) $workspace->setting('attribution', []);
         $at = CarbonImmutable::instance($order->created_at ?? now());
         $ids = ExportContactData::contactIds($contact);
-        // Lo que el negocio escribió desde la app del celular (coexistencia) no salió por la plataforma: no se atribuye.
+        // Lo que el negocio escribió desde la app del celular (coexistencia) o contestó otro asistente no salió por la plataforma: no se atribuye.
         $base = fn () => Message::query()->whereIn('contact_id', $ids)->where('direction', 'out')->whereNotIn('status', ['failed', 'bounced'])
-            ->whereNotIn('source_type', BusinessAppMessages::SOURCES);
+            ->whereNotIn('source_type', OtherAssistant::ELSEWHERE);
 
         $message = $base()->whereNotNull('clicked_at')
             ->whereBetween('clicked_at', [$at->subDays(max(1, (int) ($settings['click_days'] ?? 5))), $at])

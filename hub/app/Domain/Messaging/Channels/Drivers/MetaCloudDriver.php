@@ -28,6 +28,8 @@ use App\Domain\Messaging\Jobs\RefreshWaTemplateJob;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\OtherAssistant\ChatHandover;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantReply;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\ChatBlock;
 use App\Domain\Messaging\Support\MetaHeaderSample;
@@ -312,6 +314,10 @@ final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, S
                     }
                 } elseif ($field === 'user_preferences') {
                     $this->parsePreferences($batch, $value, $phoneId);
+                } elseif ($field === 'standby') {
+                    $this->parseStandby($batch, $value, $phoneId);
+                } elseif ($field === 'messaging_handovers') {
+                    $this->parseHandover($batch, $value);
                 } elseif ($field === 'message_template_status_update') {
                     $event = strtoupper(is_scalar($value['event'] ?? null) ? (string) $value['event'] : '');
                     if ($event !== '') {
@@ -416,12 +422,99 @@ final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, S
         }
     }
 
-    /** @param array<string, mixed> $value */
-    private function parseMessages(WebhookBatch $batch, array $value, ?string $phoneId): void
+    /**
+     * Lo que llega «en espera» (0.87.0, `Messaging\OtherAssistant`): el chat lo tiene otra herramienta conectada al número, por
+     * ejemplo el agente de IA de Meta. Trae lo que escribió la persona, lo que contestó la otra herramienta (`message_echoes`) o
+     * los estados de un mensaje. Solo llega si el negocio nos deja ver esos chats en Meta (Conversation Routing).
+     *
+     * @param  array<string, mixed>  $value
+     */
+    private function parseStandby(WebhookBatch $batch, array $value, ?string $phoneId): void
+    {
+        $standby = is_array($value['standby'] ?? null) ? $value['standby'] : [];
+        $list = fn (mixed $items): array => array_values(array_filter((array) $items, 'is_array'));
+        $messages = array_values(array_filter($list($standby['messages'] ?? []), fn (array $m): bool => is_scalar($m['id'] ?? null) && (string) $m['id'] !== ''
+            && (self::digits($m['from'] ?? null) !== null || WhatsAppUserId::valid($m['from_user_id'] ?? null))));
+        $this->parseMessages($batch, ['metadata' => $value['metadata'] ?? [], 'contacts' => $list($standby['contacts'] ?? $value['contacts'] ?? []),
+            'messages' => $messages, 'statuses' => $list($standby['statuses'] ?? [])], $phoneId, standby: true);
+        foreach ($list($standby['message_echoes'] ?? []) as $echo) {
+            $reply = self::otherReply($echo);
+            if ($reply !== null) {
+                $batch->otherReplies[] = ['account' => $phoneId, 'reply' => $reply];
+            }
+        }
+    }
+
+    /**
+     * Lo que mandó la otra herramienta: `message` es el cuerpo que le envió a Meta. Una reacción no es un mensaje.
+     *
+     * @param  array<string, mixed>  $echo
+     */
+    private static function otherReply(array $echo): ?OtherAssistantReply
+    {
+        $id = is_scalar($echo['id'] ?? null) ? (string) $echo['id'] : '';
+        $m = is_array($echo['message'] ?? null) ? $echo['message'] : [];
+        $phone = self::digits($m['to'] ?? null);
+        $userId = WhatsAppUserId::valid($m['recipient'] ?? null) ? (string) $m['recipient'] : null;
+        $type = is_string($m['type'] ?? null) ? $m['type'] : 'text';
+        if ($id === '' || strlen($id) > 180 || ($phone === null && $userId === null) || $type === 'reaction') {
+            return null;
+        }
+        $content = is_array($m[$type] ?? null) ? $m[$type] : [];
+        $template = is_array($m['template'] ?? null) ? $m['template'] : (is_array($echo['template'] ?? null) ? $echo['template'] : null);
+        $isTemplate = $type === 'template' || ($template !== null && $content === []);
+        $text = match ($type) {
+            'text' => $content['body'] ?? null,
+            'interactive' => $content['body']['text'] ?? null,
+            default => $content['caption'] ?? null,
+        };
+
+        return new OtherAssistantReply($id, is_numeric($echo['timestamp'] ?? null) ? CarbonImmutable::createFromTimestamp((int) $echo['timestamp']) : CarbonImmutable::now(),
+            $phone, $userId,
+            match (true) {
+                $isTemplate => 'template',
+                in_array($type, ['text', 'interactive'], true) => 'text',
+                in_array($type, ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts'], true) => $type,
+                default => 'other',
+            },
+            ! $isTemplate && is_string($text) && trim($text) !== '' ? mb_substr($text, 0, 4096) : null,
+            $isTemplate && is_scalar($template['name'] ?? null) ? mb_substr((string) $template['name'], 0, 120) : null,
+            $type === 'location' ? SharedContent::location($content) : null,
+            $type === 'contacts' ? SharedContent::contacts($m['contacts'] ?? null) : null,
+        );
+    }
+
+    /**
+     * Un chat que cambió de manos en Meta (0.87.0): `control_passed` le llega a quien lo recibe y `control_taken`, a quien lo tenía.
+     * El número nuestro va en `recipient`, no en `metadata`. Sin la persona o con un tipo que no conocemos, no se hace nada.
+     *
+     * @param  array<string, mixed>  $value
+     */
+    private function parseHandover(WebhookBatch $batch, array $value): void
+    {
+        $type = is_string($value['type'] ?? null) ? $value['type'] : '';
+        $state = ['control_passed' => ChatHandover::PASSED, 'control_taken' => ChatHandover::TAKEN][$type] ?? null;
+        $phone = self::digits(is_array($value['sender'] ?? null) ? ($value['sender']['phone_number'] ?? null) : null);
+        $account = is_array($value['recipient'] ?? null) && is_scalar($value['recipient']['phone_number_id'] ?? null) ? (string) $value['recipient']['phone_number_id'] : null;
+        if ($state === null || $phone === null || $account === null) {
+            return;
+        }
+        $detail = is_array($value[$type] ?? null) ? $value[$type] : [];
+        $role = $detail[$state === ChatHandover::PASSED ? 'previous_owner_role' : 'new_owner_role'] ?? null;
+        $batch->handovers[] = ['account' => $account, 'handover' => new ChatHandover($state,
+            is_numeric($value['timestamp'] ?? null) ? CarbonImmutable::createFromTimestamp((int) $value['timestamp']) : CarbonImmutable::now(),
+            $phone, in_array($role, ChatHandover::ROLES, true) ? $role : null)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $value
+     * @param  bool  $standby  el chat lo tiene otra herramienta (`parseStandby`)
+     */
+    private function parseMessages(WebhookBatch $batch, array $value, ?string $phoneId, bool $standby = false): void
     {
         foreach ((array) ($value['statuses'] ?? []) as $status) {
             $error = $status['errors'][0] ?? null;
-            $batch->statuses[] = ['account' => $phoneId, 'update' => new StatusUpdate(
+            $batch->statuses[] = ['account' => $phoneId] + ($standby ? ['standby' => true] : []) + ['update' => new StatusUpdate(
                 (string) ($status['id'] ?? ''),
                 (string) ($status['status'] ?? ''),
                 CarbonImmutable::createFromTimestamp((int) ($status['timestamp'] ?? time())),
@@ -517,6 +610,7 @@ final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, S
                 ad: SharedContent::ad(['title' => $referral['headline'] ?? null, 'body' => $referral['body'] ?? null, 'url' => $referral['source_url'] ?? null,
                     'image' => $referral['image_url'] ?? $referral['thumbnail_url'] ?? null, 'video' => ($referral['media_type'] ?? null) === 'video']),
                 contextFrom: $type === 'reaction' ? null : $quotedFrom,
+                standby: $standby,
             )];
         }
     }

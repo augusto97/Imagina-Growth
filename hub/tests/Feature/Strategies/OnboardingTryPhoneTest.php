@@ -99,6 +99,14 @@ it('el chat de prueba llega en vivo con la respuesta del agente, solo lo que lle
     $this->actingAs($this->owner)->getJson("{$this->api}/agent/live?since=no-es-fecha")->assertUnprocessable();
 });
 
+it('si ese chat lo contesta otro asistente en Meta, lo dice: el agente nunca va a responder ahí (0.87.0)', function () {
+    $id = tryChat($this, $this->ws, 'Hola, ¿me das información?');
+    $live = fn () => $this->actingAs($this->owner)->getJson("{$this->api}/agent/live?since=".urlencode(CarbonImmutable::now()->subMinute()->toIso8601String()))->json('chat');
+    expect($live()['other_assistant'])->toBeFalse();
+    DB::table('conversations')->where('id', substr($id, 4))->update(['other_assistant_at' => CarbonImmutable::now(), 'last_inbound_at' => CarbonImmutable::now()]);
+    expect($live()['other_assistant'])->toBeTrue()->and($live()['waiting_reply'])->toBeTrue();
+});
+
 it('no muestra chats de otro negocio ni a quien no administra la bandeja', function () {
     $other = $this->userWith2fa();
     $otherWs = $this->workspaceFor($other, 'Otro');

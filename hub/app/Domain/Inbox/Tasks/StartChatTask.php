@@ -18,11 +18,13 @@ use App\Domain\Inbox\Support\DeliveryProblem;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
@@ -71,7 +73,8 @@ final class StartChatTask
 
     /**
      * Si ahora se le puede escribir sin plantilla: el número envía y el cliente escribió en las últimas 24 horas. También en
-     * los canales sin ventana (Imagina Whats, la web): a quien dejó de escribir hace días no se le retoma solo.
+     * los canales sin ventana (Imagina Whats, la web): a quien dejó de escribir hace días no se le retoma solo. Y que el chat no lo
+     * tenga otro asistente en Meta (0.87.0).
      */
     public static function channelBlock(Conversation $conversation, ?ChannelAccount $account): ?string
     {
@@ -83,7 +86,11 @@ final class StartChatTask
             return 'human_agent';
         }
 
-        return $state !== ConversationWindow::OPEN || $conversation->last_inbound_at === null || $conversation->last_inbound_at->lessThan(now()->subDay()) ? 'window_closed' : null;
+        if ($state !== ConversationWindow::OPEN || $conversation->last_inbound_at === null || $conversation->last_inbound_at->lessThan(now()->subDay())) {
+            return 'window_closed';
+        }
+
+        return OtherAssistant::holds($conversation) ? 'other_assistant' : null;
     }
 
     /**
@@ -201,6 +208,8 @@ final class StartChatTask
                 ->update(['approval_status' => 'discarded', 'approved_by' => $user->id, 'approved_at' => now()]);
             $conversation->forceFill(['ai_review_turn_id' => null])->save();
         }
+        // Lo mismo con lo que la IA le había preguntado al equipo (0.87.0); lo que ya contestaron le queda a quien inició la acción.
+        TeamQuestions::stop($conversation, 'taken', waits: false);
         if ($conversation->status === 'closed') {
             $this->update->status($conversation, 'open', $user->id);
         }

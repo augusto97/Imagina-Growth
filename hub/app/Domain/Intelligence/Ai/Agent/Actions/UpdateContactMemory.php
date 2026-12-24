@@ -16,6 +16,7 @@ use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use Throwable;
@@ -61,15 +62,23 @@ final class UpdateContactMemory
         $customer = [];
         $all = [];
         foreach ($rows as $m) {
-            $text = trim(SharedContent::describe((array) $m->payload));
+            $text = trim(SharedContent::forAi((array) $m->payload));
             if ($text === '') {
                 continue;
             }
-            $all[] = $text;
+            // Lo que contestó otro asistente (0.87.0) se lee, pero no respalda una cifra de lo pendiente: no lo prometió el negocio.
+            $other = OtherAssistantWords::wrote($m);
+            if (! $other) {
+                $all[] = $text;
+            }
             if ($m->direction === 'in') {
                 $customer[] = $text;
             }
-            $lines[] = ($m->direction === 'in' ? 'Cliente: ' : 'Negocio: ').PiiScrubber::scrub(mb_substr($text, 0, 800));
+            $who = $other ? OtherAssistantWords::SPEAKER : ($m->direction === 'in' ? 'Cliente' : 'Negocio');
+            $lines[] = $who.': '.PiiScrubber::scrub(mb_substr($text, 0, 800));
+        }
+        if ($rows->contains(OtherAssistantWords::wrote(...))) {
+            $lines[] = OtherAssistantWords::NOTE;
         }
         if ($customer === []) {
             return $memory;

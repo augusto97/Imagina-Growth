@@ -18,8 +18,8 @@ export function reconnectAction(alert: ConnectionAlert): ReconnectAction {
     if (alert.kind === 'ai') {
         return { kind: 'link', path: AI_SETTINGS_PATH };
     }
-    // Con problemas o restringido (0.77.0) y con poco saldo de SMS (0.80.0): a la tarjeta del canal.
-    if (isChannelTrouble(alert) || alert.state === 'low_balance') {
+    // Con problemas o restringido (0.77.0), con poco saldo de SMS (0.80.0) o con otro asistente (0.87.0): a la tarjeta del canal.
+    if (isChannelTrouble(alert) || alert.state === 'low_balance' || alert.state === 'other_assistant') {
         return { kind: 'link', path: `conexiones?tarjeta=${alert.subject}` };
     }
     if (alert.kind === 'leads') {
@@ -40,12 +40,12 @@ export function isChannelTrouble(alert: ConnectionAlert): boolean {
 
 /** Lo urgente (vencido o desconectado) va en rojo; lo que está por vencer, en amarillo. */
 export function isUrgent(alert: ConnectionAlert): boolean {
-    return alert.state !== 'low_balance' && (alert.state === 'expired' || alert.state === 'disconnected' || alert.state === 'ai_key' || needsReview(alert));
+    return alert.state !== 'low_balance' && alert.state !== 'other_assistant' && (alert.state === 'expired' || alert.state === 'disconnected' || alert.state === 'ai_key' || needsReview(alert));
 }
 
 /** No se arregla volviendo a conectar: el botón dice «Revisar» y lleva a donde se arregla. */
 export function needsReview(alert: ConnectionAlert): boolean {
-    return isChannelTrouble(alert) || alert.kind === 'leads' || alert.state === 'low_balance';
+    return isChannelTrouble(alert) || alert.kind === 'leads' || alert.state === 'low_balance' || alert.state === 'other_assistant';
 }
 
 function providerName(t: TFunction, alert: ConnectionAlert): string {
@@ -82,6 +82,8 @@ export function alertTitle(t: TFunction, alert: ConnectionAlert, locale?: string
             return t('connections.alerts.title.ai_key', { provider });
         case 'low_balance':
             return t('connections.alerts.title.low_balance', { provider });
+        case 'other_assistant':
+            return t('connections.alerts.title.other_assistant', { provider, name: alert.name ?? '' });
         default:
             return t('connections.alerts.title.expired', { provider });
     }
