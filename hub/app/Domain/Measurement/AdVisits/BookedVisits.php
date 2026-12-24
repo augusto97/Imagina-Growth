@@ -20,13 +20,13 @@ final class BookedVisits
     public function between(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $now = CarbonImmutable::now()->getTimestamp();
-        $said = VisitOutcome::saidMissed($workspace->id);
         // La que se apartó y se pagó después nació con el mismo `id` que su apartado (0.79.0): la pidió cuando la apartó, no al entrar el pago.
         $rows = DB::table('appointments as a')->leftJoin('booking_holds as h', fn ($j) => $j->on('h.id', '=', 'a.id')->whereNotNull('a.payment_link_id'))
             ->where('a.workspace_id', $workspace->id)->where('a.created_at', '>=', $from->utc())->where('a.created_at', '<', $to->utc())
             ->orderBy('a.created_at')->orderBy('a.id')
             ->get(['a.id', 'a.contact_id', 'a.status', 'a.package_purchase_id', 'h.source',
                 DB::raw('UNIX_TIMESTAMP(COALESCE(h.created_at, a.created_at)) AS asked_at'), DB::raw('UNIX_TIMESTAMP(a.ends_at) AS ends_at')]);
+        $said = VisitOutcome::saidMissed($workspace->id, array_values($rows->where('status', 'no_show')->pluck('id')->map(fn ($id): string => (string) $id)->all()));
         $out = [];
         foreach ($rows as $r) {
             $id = (string) $r->id;

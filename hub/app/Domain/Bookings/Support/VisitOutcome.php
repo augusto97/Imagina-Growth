@@ -46,19 +46,22 @@ final class VisitOutcome
     }
 
     /**
-     * Las no asistidas que dijo una persona.
+     * De esas no asistidas, las que dijo una persona.
      *
+     * @param  list<string>  $ids
      * @return array<string, true>
      */
-    public static function saidMissed(string $workspaceId): array
+    public static function saidMissed(string $workspaceId, array $ids): array
     {
         $out = [];
-        // Lo último que se dijo de cada una manda: marcada, deshecha, vuelta a marcar.
-        foreach (DB::table('audit_logs')->where('workspace_id', $workspaceId)->whereIn('action', [self::SAID, self::UNDONE])->orderBy('id')->get(['subject_id', 'action']) as $row) {
-            if ($row->action === self::SAID) {
-                $out[(string) $row->subject_id] = true;
-            } else {
-                unset($out[(string) $row->subject_id]);
+        foreach (array_chunk($ids, 1000) as $some) {
+            // Lo último que se dijo de cada una manda: marcada, deshecha, vuelta a marcar.
+            foreach (DB::table('audit_logs')->whereIn('subject_id', $some)->whereIn('action', [self::SAID, self::UNDONE])->where('workspace_id', $workspaceId)->orderBy('id')->get(['subject_id', 'action']) as $row) {
+                if ($row->action === self::SAID) {
+                    $out[(string) $row->subject_id] = true;
+                } else {
+                    unset($out[(string) $row->subject_id]);
+                }
             }
         }
 
