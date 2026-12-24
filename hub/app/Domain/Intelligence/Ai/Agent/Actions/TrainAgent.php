@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentProposalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProposal;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
@@ -15,12 +16,16 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\KnowledgeChanges;
 use App\Domain\Intelligence\Ai\Agent\Support\KnowledgeInventory;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
+use App\Domain\Intelligence\Ai\Agent\Support\ReplyBasis;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Knowledge\Support\KnowledgeText;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -51,6 +56,8 @@ use Throwable;
  *   respuesta a una pregunta de «Te pregunta» va como pregunta frecuente y una corrección corta, como regla.
  * - **Sin datos de clientes:** al corregir una respuesta, lo que escribió el cliente y lo que respondió el agente van sin
  *   correos ni teléfonos (PiiScrubber) y sin el nombre del contacto.
+ * - **Desde el chat** (0.87.0, `CorrectReply`): la misma conversación, sin salir del mensaje que se corrige. Va aparte de la que la persona
+ *   tenga abierta en «Entrenar», propone el cambio de una vez y guarda cómo estaba todo, para «Deshacer».
  */
 final class TrainAgent
 {
@@ -84,8 +91,10 @@ final class TrainAgent
 
     /**
      * Empieza una conversación (cierra la que la persona tenía abierta) con la primera pregunta del agente.
+     *
+     * @param  bool  $inChat  se corrige desde el chat (0.87.0): va aparte y no cierra la de «Entrenar»
      */
-    public function start(Workspace $workspace, string $userId, string $kind, ?AgentTurn $turn = null, ?AgentQuestion $question = null): AgentTraining
+    public function start(Workspace $workspace, string $userId, string $kind, ?AgentTurn $turn = null, ?AgentQuestion $question = null, bool $inChat = false): AgentTraining
     {
         $kind = in_array($kind, AgentTraining::KINDS, true) ? $kind : 'free';
         $context = ['kind' => $kind];
@@ -96,8 +105,9 @@ final class TrainAgent
             $names = self::contactNames($workspace, $turn);
             $context += array_filter([
                 'turn' => $turn->publicId(),
-                'customer' => self::scrub(AgentReviewController::customerText($turn), 500, $names),
+                'customer' => self::scrub(self::asked($turn), 500, $names),
                 'reply' => self::scrub(AgentReviewController::replyText($turn), 1500, $names),
+                'used' => self::used($workspace, $turn),
             ]);
         }
         if ($kind === 'question') {
@@ -107,11 +117,13 @@ final class TrainAgent
             $context['question'] = $question->publicId();
         }
 
-        return DB::transaction(function () use ($workspace, $userId, $kind, $context, $turn, $question) {
-            AgentTraining::query()->where('workspace_id', $workspace->id)->where('user_id', $userId)->where('status', 'open')
-                ->update(['status' => 'closed', 'updated_at' => Carbon::now()]);
+        return DB::transaction(function () use ($workspace, $userId, $kind, $context, $turn, $question, $inChat) {
+            if (! $inChat) {
+                AgentTraining::query()->where('workspace_id', $workspace->id)->where('user_id', $userId)->where('status', 'open')
+                    ->update(['status' => 'closed', 'updated_at' => Carbon::now()]);
+            }
             $training = AgentTraining::query()->create([
-                'workspace_id' => $workspace->id, 'user_id' => $userId, 'status' => 'open', 'context' => $context,
+                'workspace_id' => $workspace->id, 'user_id' => $userId, 'status' => $inChat ? AgentTraining::IN_CHAT : 'open', 'context' => $context,
                 'conversation_id' => $kind === 'turn' ? $turn?->conversation_id : null, 'last_message_at' => Carbon::now(),
             ]);
             [$text, $ask] = match ($kind) {
@@ -142,7 +154,7 @@ final class TrainAgent
         if ($text === '') {
             throw ValidationException::withMessages(['text' => __('Escribe lo que quieres enseñarle.')]);
         }
-        if ($training->status !== 'open') {
+        if ($training->status === 'closed') {
             throw ValidationException::withMessages(['text' => __('Esta conversación ya terminó. Empieza una nueva.')]);
         }
         $history = AgentTrainingMessage::query()->where('workspace_id', $workspace->id)->where('training_id', $training->id)->orderBy('id')->get();
@@ -152,7 +164,7 @@ final class TrainAgent
         ]);
         $history->push($owner);
         $asked = array_values($history->where('role', 'agent')->map(fn (AgentTrainingMessage $m) => self::askKey((array) ($m->ask ?? [])))->filter()->all());
-        $next = $training->kind() === 'interview' || in_array($lastAsk['kind'] ?? '', ['profile', 'question'], true) ? self::nextAsk($workspace, $asked) : null;
+        $next = ! $training->inChat() && ($training->kind() === 'interview' || in_array($lastAsk['kind'] ?? '', ['profile', 'question'], true)) ? self::nextAsk($workspace, $asked) : null;
 
         $draft = $this->ask($workspace, $training, array_values($history->all()), $next) ?? $this->byRules($workspace, $training, $lastAsk, $text, $next);
         if (($lastAsk['kind'] ?? '') === 'question' && ($lastAsk['question'] ?? '') !== '') {
@@ -197,16 +209,16 @@ final class TrainAgent
         }
         $turn = self::turnOf($workspace, $training);
         $context = (array) ($training->context ?? []);
+        // Desde el chat (0.87.0): cómo estaba todo, para «Deshacer», y el antes y el después para volver a verlo.
+        $rows = $training->inChat() ? AgentProposalController::changeRows($workspace, $changes) : null;
+        $watch = $rows !== null ? UndoKnowledgeChanges::watch($workspace, $changes) : null;
         $created = $this->changes->handle($workspace, $changes, $userId, 'training', [
             'turn' => $turn?->id, 'conversation' => $turn?->conversation_id,
             'example' => array_filter(['customer' => $context['customer'] ?? null, 'ai' => $context['reply'] ?? null]) ?: null,
         ], 'changes');
-        $message->forceFill(['changes' => $changes, 'change_status' => 'applied', 'resolved_by' => $userId, 'resolved_at' => Carbon::now()])->save();
-        if ($turn !== null) {
-            $validation = (array) ($turn->validation ?? []);
-            $validation['taught_training'] = $message->publicId();
-            $turn->forceFill(['review_status' => 'wrong', 'flagged' => true, 'reviewed_by' => $userId, 'validation' => $validation])->save();
-        }
+        $message->forceFill(['changes' => $changes, 'change_status' => 'applied', 'resolved_by' => $userId, 'resolved_at' => Carbon::now()]
+            + ($watch !== null ? ['undo' => $watch($created) + ['rows' => $rows, 'turn' => $turn !== null ? self::marks($turn) : null]] : []))->save();
+        self::markTaught($turn, $message, $userId);
         $question = self::questionOf($workspace, (string) (($training->context ?? [])['question'] ?? ''))
             ?? self::questionOf($workspace, (string) (((array) ($message->ask ?? []))['answering'] ?? ''));
         if ($question !== null && $question->status === 'pending') {
@@ -214,12 +226,35 @@ final class TrainAgent
                 ->where('role', 'owner')->where('id', '<', $message->id)->orderByDesc('id')->first()->text ?? '');
             $this->answers->markAnswered($workspace, $question, mb_substr($answer, 0, 2000), self::savedAs($changes), null, $userId);
         }
-        $this->audit->handle('agent.trained', null, [
+        $this->audit->handle($training->inChat() ? 'agent.reply_corrected' : 'agent.trained', null, [
             'training' => $training->publicId(), 'message' => $message->publicId(), 'kind' => $training->kind(),
             'changes' => count($changes), 'created' => $created,
         ], $workspace->id, null, $userId);
 
         return $message;
+    }
+
+    /**
+     * Lo que decía el turno antes de corregirlo, para «Deshacer».
+     *
+     * @return array{review_status: string|null, flagged: bool, reviewed_by: string|null, taught_training: string|null}
+     */
+    private static function marks(AgentTurn $turn): array
+    {
+        $taught = ((array) ($turn->validation ?? []))['taught_training'] ?? null;
+
+        return ['review_status' => $turn->review_status, 'flagged' => (bool) $turn->flagged, 'reviewed_by' => $turn->reviewed_by, 'taught_training' => is_string($taught) ? $taught : null];
+    }
+
+    /** La respuesta corregida queda marcada: aplicada o mandada a revisión (0.87.0), el chat lo dice en el mensaje. */
+    private static function markTaught(?AgentTurn $turn, AgentTrainingMessage $message, string $userId): void
+    {
+        if ($turn === null) {
+            return;
+        }
+        $validation = (array) ($turn->validation ?? []);
+        $validation['taught_training'] = $message->publicId();
+        $turn->forceFill(['review_status' => 'wrong', 'flagged' => true, 'reviewed_by' => $userId, 'validation' => $validation])->save();
     }
 
     public function dismiss(Workspace $workspace, AgentTrainingMessage $message, string $userId): AgentTrainingMessage
@@ -357,7 +392,8 @@ final class TrainAgent
             $reply = $changes !== [] ? __('Esto es lo que cambiaría. Revísalo y, si está bien, aplícalo.') : __('Entendido.');
         }
         $question = self::clean((string) ($json['siguiente_pregunta'] ?? ''), self::NEXT_MAX);
-        if ($question !== '' && ! $this->numbers->exact($question, $known)->ok()) {
+        // Desde el chat (0.87.0) se corrige una respuesta y ya: con el cambio listo no sigue preguntando.
+        if ($question !== '' && (($training->inChat() && $changes !== []) || ! $this->numbers->exact($question, $known)->ok())) {
             $question = '';
         }
         $ask = ['kind' => 'ai'];
@@ -467,11 +503,12 @@ final class TrainAgent
         $name = trim((string) DB::table('users')->where('id', $userId)->value('name')) ?: __('Alguien del equipo');
         $proposal = AgentProposal::query()->create([
             'workspace_id' => $workspace->id, 'kind' => 'taught', 'impact' => 'medium', 'title' => self::title($workspace, $changes),
-            'summary' => __(':name lo enseñó en «Entrenar».', ['name' => $name]), 'question' => null,
+            'summary' => $training->inChat() ? __(':name corrigió una respuesta desde el chat.', ['name' => $name]) : __(':name lo enseñó en «Entrenar».', ['name' => $name]), 'question' => null,
             'options' => [['label' => __('Aplicar'), 'changes' => $changes]], 'refs' => KnowledgeChanges::refs($changes), 'versions' => $versions,
             'status' => 'pending', 'origin' => 'training', 'fingerprint' => AgentProposal::fingerprintOf('taught', $versions + ['@message' => $message->id]),
         ]);
         $message->forceFill(['changes' => $changes, 'change_status' => 'sent', 'proposal_id' => $proposal->id])->save();
+        self::markTaught(self::turnOf($workspace, $training), $message, $userId);
         $admins = DB::table('workspace_user')->where('workspace_id', $workspace->id)->get(['user_id', 'role'])
             ->filter(fn ($r) => WorkspaceRole::tryFrom((string) $r->role)?->can('manageInbox') === true)
             ->pluck('user_id')->map(fn ($v) => (string) $v)->all();
@@ -611,18 +648,42 @@ final class TrainAgent
     }
 
     /**
+     * Lo que escribió el cliente antes de esa respuesta: todo lo que mandó seguido (0.87.0), no solo lo último («¿Hacen envíos a Cali?» y
+     * después «¿?»).
+     */
+    private static function asked(AgentTurn $turn): ?string
+    {
+        if ($turn->conversation_id === null || $turn->inbound_message_id === null) {
+            return AgentReviewController::customerText($turn);
+        }
+        $chat = fn () => Message::query()->where('workspace_id', $turn->workspace_id)->where('conversation_id', $turn->conversation_id);
+        $before = (string) $chat()->where('direction', 'out')->where('id', '<', $turn->inbound_message_id)->max('id');
+        $said = $chat()->where('direction', 'in')->where('id', '>', $before)->where('id', '<=', $turn->inbound_message_id)->orderByDesc('id')->limit(5)->get()
+            ->reverse()->map(fn (Message $m): string => SharedContent::words((array) $m->payload))->filter()->implode("\n");
+
+        return $said !== '' ? $said : null;
+    }
+
+    /**
      * Sin correos ni teléfonos y sin el nombre del contacto (cada palabra de su nombre, completa y sin importar mayúsculas).
      *
      * @param  list<string>  $names
      */
     private static function scrub(?string $text, int $max, array $names = []): ?string
     {
-        $text = trim((string) PiiScrubber::scrub((string) $text));
+        $text = self::withoutNames(trim((string) PiiScrubber::scrub((string) $text)), $names);
+
+        return $text !== '' ? mb_substr($text, 0, $max) : null;
+    }
+
+    /** @param list<string> $names */
+    public static function withoutNames(string $text, array $names): string
+    {
         foreach ($names as $name) {
             $text = (string) preg_replace('/(?<![\p{L}\p{N}])'.preg_quote($name, '/').'(?![\p{L}\p{N}])/iu', '[nombre]', $text);
         }
 
-        return $text !== '' ? mb_substr($text, 0, $max) : null;
+        return $text;
     }
 
     /**
@@ -630,7 +691,7 @@ final class TrainAgent
      *
      * @return list<string>
      */
-    private static function contactNames(Workspace $workspace, AgentTurn $turn): array
+    public static function contactNames(Workspace $workspace, AgentTurn $turn): array
     {
         $contactId = DB::table('conversations')->where('workspace_id', $workspace->id)->where('id', $turn->conversation_id)->value('contact_id');
         $contact = $contactId !== null ? Contact::query()->where('workspace_id', $workspace->id)->whereKey($contactId)->first() : null;
@@ -640,6 +701,23 @@ final class TrainAgent
         $words = preg_split('/[\s,.]+/u', trim(((string) $contact->first_name).' '.((string) $contact->last_name))) ?: [];
 
         return array_values(array_unique(array_filter($words, fn (string $w) => mb_strlen($w) >= 3)));
+    }
+
+    /**
+     * Lo que leyó el agente para esa respuesta (0.87.0, `ReplyBasis`), en palabras: así sabe si el error salió de algo que no se puede
+     * cambiar desde aquí.
+     *
+     * @return list<string>
+     */
+    private static function used(Workspace $workspace, AgentTurn $turn): array
+    {
+        $items = array_values(array_filter(ReplyBasis::saved($turn)['items'], fn (array $i): bool => in_array($i['kind'], ['source', 'procedure'], true)));
+        $ids = array_filter(array_map(fn (array $i): ?string => PrefixedId::decode(KnowledgeSource::ID_PREFIX, (string) ($i['id'] ?? '')), $items));
+        $kinds = $ids === [] ? collect() : KnowledgeSource::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->pluck('kind', 'id');
+
+        return array_map(fn (array $i): string => ($i['kind'] === 'procedure' ? 'el procedimiento' : match ($kinds[(string) PrefixedId::decode(KnowledgeSource::ID_PREFIX, (string) ($i['id'] ?? ''))] ?? '') {
+            'web' => 'la página', 'file' => 'el documento', 'faq' => 'la pregunta frecuente', default => 'el texto',
+        }).' «'.$i['name'].'»', $items);
     }
 
     private static function clean(string $text, int $max): string
@@ -677,7 +755,10 @@ final class TrainAgent
         $empty = array_map(fn (string $k) => $k.' ('.(PromptBuilder::PROFILE_LABELS[$k] ?? $k).')', array_values(array_diff(AgentSettings::PROFILE_KEYS, array_keys($filled))));
         $context = (array) ($training->context ?? []);
         $from = match ($training->kind()) {
-            'turn' => "Estás corrigiendo una respuesta tuya en un chat.\nEl cliente escribió: «".($context['customer'] ?? '(no se sabe)')."»\nTú respondiste: «".($context['reply'] ?? '(no se sabe)').'»',
+            'turn' => "Estás corrigiendo una respuesta tuya en un chat.\nEl cliente escribió: «".($context['customer'] ?? '(no se sabe)')."»\nTú respondiste: «".($context['reply'] ?? '(no se sabe)').'»'
+                .(($context['used'] ?? []) !== [] ? "\nPara responder usaste: ".implode('; ', $context['used'])
+                    .'. Si el error salió de un documento, una página o un procedimiento, corrígelo con una pregunta frecuente o una regla y di cuál hay que cambiar para que no se contradigan.' : '')
+                .($training->inChat() ? "\nLa persona está atendiendo ese chat y tiene poco tiempo: propón el cambio de una vez y pregunta solo si sin ese dato quedaría mal." : ''),
             'question' => 'Empezaste preguntándole al equipo algo que no sabías responder.',
             'interview' => 'Le estás haciendo preguntas al equipo para conocer mejor el negocio.',
             default => 'La persona del equipo te va a enseñar o corregir lo que quiera.',

@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class AgentMemory
 {
-    /** @return array{facts: list<string>, pending: string|null}|null */
+    /** @return array{facts: list<string>, pending: string|null, keys: list<string>}|null `keys`: la huella de cada dato (`ContactMemory::keyed`) */
     public static function for(?Contact $contact, AgentSettings $settings): ?array
     {
         if ($contact === null || ! $settings->learningRules()['memory']) {
@@ -30,7 +30,7 @@ final class AgentMemory
         $facts = $memory->texts();
         $pending = trim((string) ($memory->pending ?? '')) ?: null;
 
-        return $facts === [] && $pending === null ? null : ['facts' => $facts, 'pending' => $pending];
+        return $facts === [] && $pending === null ? null : ['facts' => $facts, 'pending' => $pending, 'keys' => array_keys($memory->keyed())];
     }
 
     /**

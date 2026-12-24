@@ -20,6 +20,12 @@ final class AgentTests
     /** Minutos sin terminar después de los cuales una corrida se da por perdida (un trabajo que murió). */
     public const STALE_MINUTES = 30;
 
+    /** Cuántos casos caben en una corrida. */
+    public static function perRun(): int
+    {
+        return max(1, (int) config('igr-ai.tests.max_cases', 25));
+    }
+
     /** Lo que cuentan las cifras de la corrida: el borrador en `compare`, si no el único que se probó. */
     public static function primaryTarget(AgentTestRun $run): string
     {
@@ -54,6 +60,30 @@ final class AgentTests
                 'status' => $done ? 'done' : 'running', 'started_at' => $run->started_at ?? Carbon::now(), 'finished_at' => $done ? Carbon::now() : null,
             ])->save();
         });
+    }
+
+    /**
+     * Cómo salió cada caso la última vez con lo que atiende de verdad (0.87.0), antes de un momento: con eso se sabe si un cambio
+     * empeoró algo o si ya fallaba. Una corrida del borrador cuenta si no había nada sin publicar. Un error de la IA no cuenta.
+     *
+     * @param  list<string>  $caseIds
+     * @return array<string, array{status: string, at: string|null}> por ID de caso
+     */
+    public static function lastResults(string $workspaceId, array $caseIds, Carbon $before): array
+    {
+        if ($caseIds === []) {
+            return [];
+        }
+        $last = DB::table('ai_agent_test_results as r')->join('ai_agent_test_runs as u', 'u.id', '=', 'r.run_id')
+            ->where('r.workspace_id', $workspaceId)->whereIn('r.case_id', $caseIds)->whereIn('r.status', ['pass', 'fail'])->where('u.created_at', '<', $before)
+            ->where(fn ($q) => $q->where('r.target', 'published')->orWhere('u.draft_changes', 0))
+            ->groupBy('r.case_id')->selectRaw('max(r.id) as id')->pluck('id')->all();
+        $out = [];
+        foreach (AgentTestResult::query()->where('workspace_id', $workspaceId)->whereIn('id', $last)->get(['case_id', 'status', 'created_at']) as $r) {
+            $out[$r->case_id] = ['status' => $r->status, 'at' => $r->created_at?->toIso8601String()];
+        }
+
+        return $out;
     }
 
     /** Una corrida que no terminó en `STALE_MINUTES` queda `failed` (lo que alcanzó a correr se conserva). */

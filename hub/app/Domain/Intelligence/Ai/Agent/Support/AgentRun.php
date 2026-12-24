@@ -59,7 +59,7 @@ final class AgentRun
     /** @var array<string, string> fuentes de la biblioteca que leyó el turno (id público → título) */
     public array $knowledgeSources = [];
 
-    /** @var array{facts: list<string>, pending: string|null}|null lo que recuerda de la persona (0.12.0, `AgentMemory`) */
+    /** @var array{facts: list<string>, pending: string|null, keys?: list<string>}|null lo que recuerda de la persona (0.12.0, `AgentMemory`) */
     public ?array $memory = null;
 
     /** @var list<string> lo que respondió en los formularios del sitio y de los anuncios (0.75.0, `FormAnswers::forAi`) */

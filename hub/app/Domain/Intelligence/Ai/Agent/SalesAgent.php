@@ -54,6 +54,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\PaymentClaims;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
 use App\Domain\Intelligence\Ai\Agent\Support\RecentActions;
 use App\Domain\Intelligence\Ai\Agent\Support\RepeatedQuestions;
+use App\Domain\Intelligence\Ai\Agent\Support\ReplyBasis;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
@@ -586,7 +587,9 @@ final class SalesAgent implements ConversationAgent
                 + ($run->teamNotified !== null ? ['team_notified' => $run->teamNotified] : [])
                 // Los procedimientos que abrió (0.17.0): «Pruébalo» los muestra y la 0.18.0 los califica.
                 + ($run->openedProcedures !== [] ? ['procedures' => array_values($run->openedProcedures)] : []);
-            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'model' => $model,
+            // «En qué se basó» (0.87.0): qué leyó, consultó y recordaba, con nombres y sin resultados; se ve en cada mensaje de la IA.
+            $basis = ReplyBasis::of($run, array_values([...$prior, ...$calls]), count($lessons));
+            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'basis' => $basis, 'model' => $model,
                 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId]);
             // Buscó en la biblioteca y no encontró: el dueño lo ve en «Preguntas sin responder» para completarla.
             if (! $run->isTest && ! $followUp && $run->knowledgeSearches > 0 && ! $run->knowledgeFound && $last !== '') {
