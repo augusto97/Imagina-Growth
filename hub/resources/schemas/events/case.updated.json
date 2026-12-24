@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/case.updated.json",
+  "title": "case.updated",
+  "description": "Generado en el hub (v25): algo cambió en el caso para la persona. No salen las notas del equipo, quién lo tiene ni lo que se le escribió.",
+  "type": "object",
+  "required": [
+    "case_id",
+    "number",
+    "kind",
+    "change",
+    "status",
+    "due_at"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "`case_…`"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "El número con el que lo nombran el negocio y el cliente."
+    },
+    "kind": {
+      "enum": [
+        "request",
+        "complaint",
+        "claim",
+        "return",
+        "warranty",
+        "suggestion"
+      ],
+      "description": "Solicitud, queja, reclamo, devolución, garantía o sugerencia."
+    },
+    "change": {
+      "enum": [
+        "edited",
+        "reviewing",
+        "waiting",
+        "added",
+        "step",
+        "extended",
+        "reopened",
+        "cancelled",
+        "rated"
+      ],
+      "description": "Cambió de tipo, alguien empezó a mirarlo, quedó esperando, la persona agregó algo, avanzó un paso, tiene más tiempo, se volvió a abrir, se anuló o la persona lo calificó."
+    },
+    "status": {
+      "enum": [
+        "received",
+        "reviewing",
+        "waiting",
+        "resolved",
+        "cancelled"
+      ]
+    },
+    "due_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Hasta cuándo se le puede responder: el final del último día hábil, en la hora del negocio."
+    },
+    "rating": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 5,
+      "description": "Cómo le pareció, solo cuando lo calificó."
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "change": "waiting",
+      "status": "waiting",
+      "due_at": "2027-01-20T04:59:59Z",
+      "rating": null
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "change": "rated",
+      "status": "resolved",
+      "due_at": "2027-01-20T04:59:59Z",
+      "rating": 5
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "status": "waiting",
+      "due_at": "2027-01-20T04:59:59Z",
+      "rating": null
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "change": "note",
+      "status": "waiting",
+      "due_at": "2027-01-20T04:59:59Z",
+      "rating": null
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "change": "waiting",
+      "status": "waiting",
+      "due_at": "2027-01-20T04:59:59Z",
+      "rating": 6
+    },
+    {
+      "case_id": "case_01JE",
+      "number": 1042,
+      "kind": "claim",
+      "change": "waiting",
+      "status": "waiting",
+      "due_at": "2027-01-20T04:59:59Z",
+      "rating": null,
+      "reason": "No contesta"
+    }
+  ]
+}

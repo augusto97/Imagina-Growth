@@ -17,6 +17,7 @@ export const TIMELINE_GROUPS = [
     'consentimiento',
     'segmentos',
     'servicios',
+    'casos',
 ] as const;
 export type TimelineGroup = (typeof TIMELINE_GROUPS)[number];
 
@@ -53,6 +54,7 @@ const GROUP_BY_PREFIX: [string, TimelineGroup][] = [
     ['quote.', 'servicios'],
     ['payment_link.', 'servicios'],
     ['package.', 'servicios'],
+    ['case.', 'casos'],
 ];
 
 /** Los filtros de la actividad que tienen sentido para el negocio: sin carrito ni pedidos donde no hay tienda. */

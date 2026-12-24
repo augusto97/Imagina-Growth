@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Contacts\Support\ImportIssues;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Push\ShopperPush;
@@ -45,6 +46,7 @@ use Throwable;
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
+ * | lo que dicen los casos cerrados (`support_cases`, 0.91.0: textos, historia, archivos y de quién era; el número, el tipo y las fechas quedan), igual que los mensajes y nunca menos de un año | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -116,6 +118,8 @@ final class RetentionPurgeCommand extends Command
                 ->where('ended_at', '<', $now->copy()->subDays($days('chat_task_data', 90))), ['data' => null]),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
+            // Casos (0.91.0): la fila se queda, o su número se podría repetir.
+            'support_cases' => rescue(fn (): int => CasePrivacy::expire($now->copy()->subDays($days('messages', 730)), (bool) $this->option('dry-run'))),
         ];
         try {
             $results += $messages->handle((bool) $this->option('dry-run'));

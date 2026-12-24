@@ -326,12 +326,15 @@ Eventos: los de eventos.md §4 que llegan a la ingesta o genera el hub (pedidos,
 | `package.used` (0.83.0) | Se gastó una sesión en una cita | `purchase_id`, `package_id`, `package_name`, `appointment_id`, `sessions_left` |
 | `package.expiring` (0.83.0) | Al paquete le faltan 30, 15, 7, 3 o 1 días y todavía tiene sesiones | los tres de arriba, `days_left`, `sessions_left`, `expires_at` |
 | `package.finished`, `package.expired` (0.83.0) | Ya usó todas, una vez por compra; o venció con sesiones sin usar | los tres de arriba y `sessions`, o `sessions_lost` |
+| `case.opened` (0.91.0) | Se abrió un caso: una solicitud, una queja, un reclamo, una devolución, una garantía o una sugerencia | `case_id` (`case_…`), `number`, `kind`, `via` (`chat`, `form`, `agent`, `team` o `api`), `order_id` (el número interno del pedido en la tienda), `appointment_id`, `due_at` |
+| `case.updated` (0.91.0) | Cambió algo que el cliente también ve: de qué es, en qué va, un paso, la fecha, o agregó información. Una nota del equipo o un cambio de responsable no salen | `case_id`, `number`, `kind`, `change`, `status`, `due_at`, `rating` (solo al calificar) |
+| `case.resolved` (0.91.0) | Se le contestó, una vez por respuesta: si se vuelve a abrir y se contesta otra vez, sale otra | `case_id`, `number`, `kind`, `on_time`, `business_days`, `reopened` |
 | `quote.sent` (0.92.0: `source: document`) | Le mandaron una cotización con renglones, una vez por cotización | `source`, `quote_id` (`sqt_…`), `lead_id`, `service` (su título), `value`, `currency` |
 | `quote.viewed`, `quote.accepted`, `quote.declined` (0.92.0) | La abrió (uno al día como mucho), la aceptó o dijo que no (una vez por versión) | `quote_id`, `lead_id`, `number`, `version`, `value`, `currency`; `first`; `deposit` y `by` (`contact`, `staff` o `payment`); `reason` y `by` |
 | `payment_link.paid`, `payment_link.expired`, `payment_link.refunded` (0.80.0) | Pagaron un enlace, venció sin pagar (hasta una hora y 10 minutos después), o se devolvió ese pago completo (si se devolvió una parte, el enlace sigue `paid` y `GET payment-links` lo dice en `refunded_amount`, 0.84.0) | `payment_link_id`, `kind`, `amount`, `paid_amount`, `currency`, `provider`, `payment_method`, `paid_at`, `conversation_id`, `lead_id`, `appointment_id`, `quote_id` (0.92.0); `concept` solo con datos personales. Lo que faltaba de una cita llega con `kind: balance`, y lo que se pagó en el negocio, con `provider: manual` (0.82.0) |
 | `webhook.ping` | Prueba | — |
 
-`by` es `team`, `ai`, `contact`, `api` o `system`. Los chats marcados como personales no salen por ningún webhook de chat. El dinero de un paquete también llega en `payment_link.paid`: si recibes los dos, súmalo una sola vez. Una cotización aceptada (`quote.accepted`) todavía no es dinero: lo que pagaron llega en `payment_link.paid`.
+`by` es `team`, `ai`, `contact`, `api` o `system`. Los chats marcados como personales no salen por ningún webhook de chat. El dinero de un paquete también llega en `payment_link.paid`: si recibes los dos, súmalo una sola vez. Una cotización aceptada (`quote.accepted`) todavía no es dinero: lo que pagaron llega en `payment_link.paid`. Los de los casos nunca llevan lo que contó la persona ni lo que se le contestó.
 
 ### 9.2 Cuerpo
 

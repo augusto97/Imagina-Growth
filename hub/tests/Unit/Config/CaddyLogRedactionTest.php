@@ -37,6 +37,8 @@ it('borra los tokens de las rutas públicas y la consulta del registro', functio
     'enlace personal de la agenda' => ['/p/pk_live_abc/reservar/mi/AbCd1234AbCd1234AbCd1234AbCd1234AbCd1234/valoracion?dia=2026-12-01', '/p/pk_live_abc/reservar/mi/***?***'],
     'página de reservas' => ['/p/pk_live_abc/reservar/mi-valoracion', '/p/pk_live_abc/reservar/mi-valoracion'],
     'confirmar el correo' => ['/p/pk_live_abc/confirmar/abc.0123456789abcdef0123456789abcdef', '/p/pk_live_abc/confirmar/***'],
+    'caso' => ['/p/pk_live_abc/caso/01MB0000000000000000000000abcdef0123456789abcdef0123456789abcdef01', '/p/pk_live_abc/caso/***'],
+    'archivo de un caso' => ['/p/pk_live_abc/caso/01MB0000000000000000000000abcdef0123456789abcdef0123456789abcdef01/archivo/cfi_01MB?ver=1', '/p/pk_live_abc/caso/***?***'],
     'resultado de la cotización' => ['/p/pk_live_abc/cotizar/qc_01ABC/r/qt_01XYZ/firma123', '/p/pk_live_abc/cotizar/qc_01ABC/r/***'],
     // 0.92.0: la cotización con renglones; con su dirección se ve y se acepta.
     'cotización del cliente' => ['/p/pk_live_abc/cotizacion/01MB0000000000000000000000abcdef0123/pdf?v=2', '/p/pk_live_abc/cotizacion/***?***'],

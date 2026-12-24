@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Privacy\Support;
 
+use App\Domain\Cases\Support\CaseTexts;
 use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Surveys\Support\HdyhauAnswers;
@@ -101,6 +102,10 @@ final class ContactDataPdf
                 $day($q['created_at'] ?? null), self::plain($q['calculator'] ?? ''), self::answers($q['answers'] ?? []),
                 implode(' – ', array_filter([$money($q['estimate_min'] ?? null, $q['currency'] ?? null), $money($q['estimate_max'] ?? null, $q['currency'] ?? null)])),
             ], $list('quotes'))),
+            self::section(__('Tus casos y reclamos'), [__('Fecha'), __('Número'), __('Qué pasó'), __('Lo que te respondieron')], array_map(fn (array $c) => [
+                $day($c['received_at'] ?? null), self::plain($c['number'] ?? '').' · '.CaseTexts::kind((string) ($c['kind'] ?? '')),
+                trim(self::plain($c['subject'] ?? '')."\n".self::plain($c['what'] ?? '')), self::plain($c['answer'] ?? $c['cancel_reason'] ?? ''),
+            ], $list('support_cases'))),
             self::section(__('Cotizaciones que recibiste'), [__('Fecha'), __('Número'), __('Qué incluye'), __('Total'), __('Lo que respondiste')], array_map(fn (array $q) => [
                 $day($q['sent_at'] ?? null), self::plain($q['number'] ?? ''),
                 implode("\n", array_map(fn (array $i) => (float) ($i['quantity'] ?? 0).' × '.self::plain($i['name'] ?? ''), self::rows($q['items'] ?? []))), $money($q['total'] ?? null, $q['currency'] ?? null),

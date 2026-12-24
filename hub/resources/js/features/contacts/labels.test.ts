@@ -19,6 +19,7 @@ describe('etiquetas del perfil 360', () => {
         expect(eventGroup('flow.entered')).toBe('mensajes');
         expect(eventGroup('review.collected')).toBe('resenas');
         expect(eventGroup('nps.answered')).toBe('encuestas');
+        expect(eventGroup('case.updated')).toBe('casos');
     });
 
     it('convierte el nombre del evento en una clave plana de i18n', () => {

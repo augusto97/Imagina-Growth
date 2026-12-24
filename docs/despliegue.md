@@ -595,8 +595,9 @@ conservan en el bloque principal. Lo que trae la plantilla:
   para que `growth-system` reconozca y reemplace los Caddyfile que nadie editó; la regla la prueba
   `hub/tests/Unit/Config/CaddyLogRedactionTest.php`. Desde la 0.67.0 no se guarda ninguna cabecera de la petición
   (`request>headers delete`) y también se tapan `/webhooks/infobip/` y `/webhooks/bulkgate/`; desde la
-  0.74.0, `/pagar/` (la página para pagar una factura de la plataforma); y desde la 0.92.0, `/cotizacion/` (la página de una
-  cotización, que muestra cuánto vale y deja aceptarla).
+  0.74.0, `/pagar/` (la página para pagar una factura de la plataforma); desde la 0.91.0, `/caso/` (la página de un caso, donde
+  el cliente ve en qué va lo que reclamó); y desde la 0.92.0, `/cotizacion/` (la página de una cotización, que muestra cuánto vale
+  y deja aceptarla).
 - **Borde endurecido (0.67.0):** `strict_sni_host on` (el `Host` tiene que ser el nombre del TLS); `timeouts`
   (`read_header 10s`, `read_body 5m`, `idle 2m`: una conexión que manda la petición byte a byte se corta; los WebSocket
   no, porque al pasar a WebSocket la conexión deja de contar) y `max_header_size 32KB`; cuerpos de hasta 25 MB en el

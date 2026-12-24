@@ -69,7 +69,7 @@
 			fields {
 				request>remote_ip ip_mask 16 32
 				request>client_ip ip_mask 16 32
-				request>uri regexp "(/(?:u|preferencias|r/nps|r|invitacion|invitations|restablecer|c|cita|confirmar|m|creadores|webhooks/flows|webhooks/google/lead-forms|webhooks/infobip|webhooks/bulkgate|pagar|reservar/mi|cotizacion)/)[^?]*|(\?).*" "$1$2***"
+				request>uri regexp "(/(?:u|preferencias|r/nps|r|invitacion|invitations|restablecer|c|cita|confirmar|m|creadores|webhooks/flows|webhooks/google/lead-forms|webhooks/infobip|webhooks/bulkgate|pagar|reservar/mi|caso|cotizacion)/)[^?]*|(\?).*" "$1$2***"
 				request>headers delete
 				resp_headers>Set-Cookie delete
 				resp_headers>Location delete
@@ -173,7 +173,7 @@
 	import reverb
 	@ingest {
 		path /v1/* /p/* /webhooks/*
-		not path_regexp ^/p/(?:[a-z0-9][a-z0-9-]{1,78}[a-z0-9](?:/gracias|/i/[^/]+)?|[^/]+/(?:reservar|cita|cotizar|cotizacion|confirmar)(?:/.*)?|_google/.*)$
+		not path_regexp ^/p/(?:[a-z0-9][a-z0-9-]{1,78}[a-z0-9](?:/gracias|/i/[^/]+)?|[^/]+/(?:reservar|cita|cotizar|cotizacion|confirmar|caso|pqr|ayuda)(?:/.*)?|_google/.*)$
 		not path /p/*/widgets/*/submit /p/*/me/redeem /p/*/affiliate/code /v1/s/wallet/redeem /webhooks/pagos/* /webhooks/cobros/*
 	}
 	handle @ingest {

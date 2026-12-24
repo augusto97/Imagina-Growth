@@ -66,7 +66,7 @@ final class AuditActions
         'support' => 'agency_support',
         'workspace' => 'settings', 'onboarding' => 'settings', 'billing' => 'settings',
         'agent' => 'agent', 'ai' => 'agent', 'ai_report' => 'agent', 'conversation' => 'agent', 'inbox' => 'agent',
-        'chat_task' => 'agent', 'question_set' => 'agent', 'comments' => 'agent',
+        'chat_task' => 'agent', 'question_set' => 'agent', 'comments' => 'agent', 'support_case' => 'agent',
         'campaign' => 'marketing', 'flow' => 'marketing', 'template' => 'marketing', 'wa_template' => 'marketing',
         'segment' => 'marketing', 'strategy' => 'marketing', 'insight' => 'marketing', 'predictions' => 'marketing',
         'ask_data' => 'marketing',
