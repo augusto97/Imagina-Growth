@@ -23,6 +23,7 @@ import { type HighlightKey, shownHighlightKeys } from '@/features/contacts/highl
 import { useHighlights } from '@/features/contacts/highlightsApi';
 import { ChargesCard } from '@/features/payments/ChargesCard';
 import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
+import { QuotesHistory } from '@/features/sales-quotes/QuotesSection';
 import { OptInAsk } from '@/features/contacts/OptInAsk';
 import { cn } from '@/lib/cn';
 import { useContactPanel, useConversationActions, useConversationSnapshot, useForgetAiMemory } from './api';
@@ -156,6 +157,8 @@ function FullPanel({ id, d }: { id: string; d: ContactPanelData }) {
             {d.lead ? <LeadSection lead={d.lead} conversationId={id} /> : null}
             {/* Cobros (0.51.0): los enlaces de Mercado Pago o Wompi de la persona y «Cobrar». */}
             {d.charges ? <ChargesCard source={{ kind: 'chat', id }} charges={d.charges} hasChat /> : null}
+            {/* Sus cotizaciones (0.92.0): lo que sigue con cada una está en la franja, encima de los mensajes. */}
+            <QuotesHistory quotes={d.sales_quotes} target={{ chat: id }} />
             {/* Sus paquetes de sesiones (0.83.0): no sale si el negocio no los usa. */}
             <ContactPackagesCard key={c.id} contact={c} />
             {/* 0.32.0, K12: pedir permiso de promociones con dos botones mientras la ventana de 24 h está abierta. Va después de lo que

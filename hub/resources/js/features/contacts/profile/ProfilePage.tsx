@@ -1,4 +1,4 @@
-import { CalendarPlus, FileDown, GitMerge, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserX, UsersRound, Workflow } from 'lucide-react';
+import { CalendarPlus, FileDown, FileText, GitMerge, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserX, UsersRound, Workflow } from 'lucide-react';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -23,6 +23,8 @@ import { ContactLeadCard } from '@/features/leads/ContactLeadCard';
 import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
 import { FormAnswers } from '@/features/leads/FormAnswers';
 import { ContactLoyaltyTab } from '@/features/loyalty/ContactLoyaltyTab';
+import { useQuoteSheet } from '@/features/sales-quotes/open';
+import { QuotesSection } from '@/features/sales-quotes/QuotesSection';
 import { useQuery } from '@tanstack/react-query';
 import { segmentsQuery } from '@/features/segments/api';
 import { useContactAbilities } from '../abilities';
@@ -98,6 +100,7 @@ export function ProfilePage() {
     const profile = useContactProfile(workspace.id, contactId);
     // El embudo es de todos (0.41.0): la tienda también ve el lead de la persona; citas y cotizaciones, solo servicios.
     const leadsOn = business.leads && canLeads;
+    const quotes = useQuoteSheet();
     const services = useContactServices(workspace.id, contactId, leadsOn || (business.services && canLeads));
     const segments = useQuery({ ...segmentsQuery(workspace.id), enabled: canMarket && canSeeAll });
     const [dialog, setDialog] = useState<'merge' | 'export' | 'delete' | 'group' | 'enroll' | 'optin' | null>(null);
@@ -143,9 +146,10 @@ export function ProfilePage() {
     const hasOpenLead = lead !== null && lead.stage_kind === 'open';
     const bookings = business.services && canLeads && (modules === null || modules.includes('bookings'));
     const canGroup = canMarket && canSeeAll;
-    // Dos a la vista: escribirle y agendar o, sin agenda, agregar a un grupo. Lo demás va en «…» (0.84.0). «Crear lead» está en «Su proceso».
-    const groupInMenu = bookings;
-    const menu = can.merge || can.export || can.remove || (canGroup && groupInMenu) || canMarket || canInbox;
+    // A la vista: escribirle, agendar y cotizar (0.92.0) o, si no hay nada de eso, agregar a un grupo; en el celular, dos. Lo demás va en «…» (0.84.0).
+    // «Crear lead» está en «Su proceso».
+    const groupInMenu = bookings || leadsOn;
+    const menu = (leadsOn && phone) || can.merge || can.export || can.remove || (canGroup && groupInMenu) || canMarket || canInbox;
     const staticGroups = (segments.data ?? []).filter((s) => s.kind === 'static' && !s.is_system).map((s) => ({ id: s.id, name: s.name }));
 
     // C1 (0.27.0): el chat empieza en la bandeja (queda en el historial y se atribuye), no en wa.me.
@@ -176,6 +180,12 @@ export function ProfilePage() {
                     </Link>
                 </Button>
             ) : null}
+            {leadsOn && !phone ? (
+                <Button variant="outline" onClick={() => quotes.start({ contact: p.id })}>
+                    <FileText />
+                    {t('quoteStrip.quote')}
+                </Button>
+            ) : null}
             {canGroup && !groupInMenu ? (
                 <Button variant="outline" onClick={() => setDialog('group')}>
                     <UsersRound />
@@ -190,6 +200,12 @@ export function ProfilePage() {
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                        {leadsOn && phone ? (
+                            <DropdownMenuItem onSelect={() => quotes.start({ contact: p.id })}>
+                                <FileText />
+                                {t('quoteStrip.quote')}
+                            </DropdownMenuItem>
+                        ) : null}
                         {canGroup && groupInMenu ? (
                             <DropdownMenuItem onSelect={() => setDialog('group')}>
                                 <UsersRound />
@@ -239,6 +255,8 @@ export function ProfilePage() {
     const leadCard = leadsOn ? <ContactLeadCard contactId={p.id} services={services.data} loading={services.isPending} /> : null;
     // Sus paquetes de sesiones (0.83.0): la tarjeta no sale si el negocio no los usa.
     const packagesCard = <ContactPackagesCard key={p.id} contact={p} framed />;
+    // Sus cotizaciones (0.92.0): la tarjeta no sale si nunca se le ha cotizado.
+    const quotesCard = <QuotesSection contact={p.id} target={{ contact: p.id }} framed />;
     const formAnswers =
         (p.form_answers ?? []).length > 0 ? (
             <Card>
@@ -285,6 +303,7 @@ export function ProfilePage() {
                     <TabsContent value="resumen" className="igr:space-y-4">
                         {!desktop ? <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? [...LEAD_CARD_KEYS, ...ORIGIN_CARD_KEYS] : ORIGIN_CARD_KEYS} /> : null}
                         {!desktop ? leadCard : null}
+                        {!desktop ? quotesCard : null}
                         {!desktop ? packagesCard : null}
                         {!desktop ? formAnswers : null}
                         <SummaryTab
@@ -345,6 +364,7 @@ export function ProfilePage() {
                         {/* Destacados (0.19.0): los mismos seis datos y el resumen de 3 líneas que en el chat; sin tienda, los de servicios. */}
                         <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? [...LEAD_CARD_KEYS, ...ORIGIN_CARD_KEYS] : ORIGIN_CARD_KEYS} />
                         {leadCard}
+                        {quotesCard}
                         {packagesCard}
                         {formAnswers}
                         <NotesPanel contactId={p.id} />

@@ -51,6 +51,17 @@ describe('el menú de acciones', () => {
         expect(matchActions(actionItems(data, local), [], 'paq', label).map((i) => i.key)).toEqual(['package']);
     });
 
+    it('«Cotizar» sale enseguida si se sabe con quién se habla (0.92.0) y, sin el plan, dice qué falta sin hablar de la agenda', () => {
+        expect(actionItems(undefined, { ...local, quotes: true }).map((i) => `${i.key}:${i.command}`)).toEqual(['booking:agendar', 'questions:pedir-datos', 'charge:cobrar', 'quote:cotizar', 'access_link:enlace-agenda']);
+        const data = (reason: string | null) => ({ actions: [{ key: 'quote', available: reason === null, reason }] }) as unknown as ChatActions;
+        expect(actionItems(data(null), { ...local, quotes: true }).map((i) => i.available)).toEqual([true]);
+        // Quien no usa el embudo no la ve, aunque el hub la mande.
+        expect(actionItems(data(null), local)).toEqual([]);
+        const [item] = actionItems(data('plan'), { ...local, quotes: true });
+        expect(blockKey(item as NonNullable<typeof item>)).toBe('chatActions.reasons.planQuotes');
+        expect(blockKey({ key: 'access_link', reason: 'plan', by: null })).toBe('chatActions.reasons.plan');
+    });
+
     it('con una acción en curso, agendar y pedir datos salen en gris con quién la inició, aunque la respuesta sea de antes', () => {
         const items = actionItems(undefined, { ...local, task: { status: 'running', started_by: 'Laura' } as ChatTask });
         expect(items.map((i) => [i.key, i.available])).toEqual([

@@ -57,6 +57,7 @@ import { useProcedureFromChat } from '@/features/agent/proceduresApi';
 import { errorMessage } from '@/features/contacts/errors';
 import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
+import { QuoteStrip } from '@/features/sales-quotes/QuoteStrip';
 import { ActiveInstructions, HeaderCart, NoReplyNotice } from './AiChatExtras';
 import { AiReviewCard } from './AiReview';
 import { BlockedBar, useBlockDialog } from './Blocking';
@@ -219,6 +220,8 @@ export const ChatPane = memo(function ChatPane({
             {showAi ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
             {task ? <TaskBar key={task.id} c={c} task={task} /> : null}
             {c.hold && !guest ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
+            {/* En qué va su cotización y qué sigue (0.92.0): a quien solo nombraron no le toca. */}
+            {guest ? null : <QuoteStrip quotes={c.quotes} />}
             {guest ? null : <QualityInChat c={c} />}
             <ChatRecapCard conversationId={c.id} />
             {c.ad ? <ChatAdCard key={c.ad.image ?? c.ad.at} ad={c.ad} /> : null}

@@ -8,7 +8,7 @@ import { itemLock, type NavContext, visibleSections } from '@/components/layout/
  */
 
 export type QuickDialog = 'contact' | 'chat' | 'charge';
-export type CreateKey = QuickDialog | 'booking' | 'campaign';
+export type CreateKey = QuickDialog | 'booking' | 'quote' | 'campaign';
 
 interface QuickState {
     what: QuickDialog | null;
@@ -35,6 +35,8 @@ export function createOptions(ctx: NavContext): CreateKey[] {
         booking: ready('agenda'),
         chat: ready('inbox'),
         charge: ready('inbox') && ctx.connections?.payments === true,
+        // Cotizar (0.92.0): su hoja pregunta para quién y se abre encima de donde estás.
+        quote: ready('leads') && can('useLeads'),
         campaign: ready('campaigns') && can('manageMarketing'),
     };
     return (Object.keys(options) as CreateKey[]).filter((key) => options[key]);

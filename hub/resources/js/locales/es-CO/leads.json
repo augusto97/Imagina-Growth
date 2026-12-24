@@ -5,6 +5,7 @@
         "tabs": {
             "tablero": "Tablero",
             "lista": "Lista",
+            "cotizaciones": "Cotizaciones",
             "indicadores": "Indicadores",
             "equipo": "Equipo",
             "calificacion": "Calificación",
@@ -230,6 +231,9 @@
             "exporting": "Tu archivo se está descargando."
         },
         "payment": {
+            "of": "¿De qué es el pago?",
+            "ofQuote": "Cotización «{{name}}»: faltan {{left}}",
+            "ofOther": "Otra cosa",
             "opens": "Queda en «{{stage}}» y en tus ventas cuenta lo que va pagando. A la persona no se le manda nada.",
             "counts": "En tus ventas cuenta lo que va pagando.",
             "due": "Faltan {{due}}.",

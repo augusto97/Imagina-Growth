@@ -9,6 +9,7 @@ import type { ChatScore, Resolution, Sentiment } from '@/features/agent/quality'
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
+import type { QuoteRow } from '@/features/sales-quotes/types';
 import type { CallStats } from './calls/stats';
 import type { LaterPresetKey } from './later';
 import type { ChatMention, NoteMention } from './mentions/types';
@@ -167,8 +168,8 @@ export interface ChatTask {
     expires_at: string | null;
 }
 
-/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`). */
-export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form';
+/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/cotizar`, `/enlace-agenda`, `/formulario`). */
+export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'quote' | 'package' | 'access_link' | 'form';
 /** Por qué una acción no se puede ahora (sale en gris con su texto). */
 export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported' | 'other_assistant';
 
@@ -485,9 +486,11 @@ export interface ChatQuoted {
 }
 
 export interface SellInfo {
-    /** `charge` (0.51.0): un enlace de Mercado Pago o Wompi de «Cobrar». */
-    kind: 'cart' | 'payment' | 'pending_payment' | 'charge';
-    status: 'sent' | 'opened' | 'paid';
+    /** `charge` (0.51.0): un enlace de Mercado Pago o Wompi de «Cobrar». `quote` (0.92.0): una cotización, que además se acepta. */
+    kind: 'cart' | 'payment' | 'pending_payment' | 'charge' | 'quote';
+    status: 'sent' | 'opened' | 'accepted' | 'paid';
+    /** La cotización, para abrirla. */
+    quote?: string;
 }
 
 export interface SharedLocation {
@@ -874,6 +877,8 @@ export interface ConversationDetail extends ConversationSummary {
     /** La acción que corre en el chat y la hora apartada que espera el pago o que ya se pagó y le falta hora (0.79.0). */
     task?: ChatTask | null;
     hold?: BookingHold | null;
+    /** Las cotizaciones de la persona que todavía piden algo, la que más importa primero (0.92.0). */
+    quotes?: QuoteRow[];
     /** Lo que la IA le preguntó al equipo y todavía pide algo, lo más antiguo primero (0.87.0). */
     ai_questions?: AiQuestion[];
     /** Lo que uno mismo mandó y todavía puede deshacer, o no pudo salir (0.88.0). */
@@ -1005,6 +1010,8 @@ export interface ContactPanelData {
     form_answers?: FormAnswer[];
     /** Los cobros por enlace del contacto (0.51.0); null sin permiso de la bandeja para cobrar. */
     charges?: Charges | null;
+    /** Todas sus cotizaciones (0.92.0), también las que ya no se mueven; vacío sin permiso del embudo. */
+    sales_quotes?: QuoteRow[];
     /** «Sumar compra en el local» (0.56.0): con el programa de puntos activo y la opción encendida; null si no. */
     in_store?: InStoreInfo | null;
 }

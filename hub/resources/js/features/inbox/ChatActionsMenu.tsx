@@ -1,4 +1,4 @@
-import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, Link2, ListChecks, type LucideIcon, Ticket } from 'lucide-react';
+import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, FileText, Link2, ListChecks, type LucideIcon, Ticket } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -8,6 +8,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { LazySellDialogs } from '@/features/packages/LazyPackages';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
+import { useQuoteSheet } from '@/features/sales-quotes/open';
 import { blockedByError } from '@/lib/staleQuery';
 import { useChatActions } from './api';
 import { type ActionItem, actionItems, actionQuery, blockKey, entryId, firstPick, matchActions, nextPick, setItems, slashEntries } from './chatActions';
@@ -26,7 +27,7 @@ const LazyBookingDialog = lazyDialog(() => import('./StartBookingDialog').then((
 const LazyQuestionsDialog = lazyDialog(() => import('./StartQuestionsDialog').then((m) => m.StartQuestionsDialog));
 const LazyAccessLinkDialog = lazyDialog(() => import('./AccessLinkDialog').then((m) => m.AccessLinkDialog));
 
-export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, package: Ticket, access_link: Link2, form: ClipboardList };
+export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, quote: FileText, package: Ticket, access_link: Link2, form: ClipboardList };
 
 /** Qué diálogo está abierto y, en «Pedir datos», con qué juego (por su propio atajo). */
 export interface OpenAction {
@@ -34,12 +35,20 @@ export interface OpenAction {
     set?: string | null;
 }
 
+/** Qué acción está abierta en este chat. «Cotizar» (0.92.0) no es un diálogo de aquí: abre su hoja, que cuida lo que se escribe. */
+export function useOpenAction(c: ConversationDetail): [OpenAction | null, (action: OpenAction | null) => void] {
+    const [action, setAction] = useState<OpenAction | null>(null);
+    const { start } = useQuoteSheet();
+    return [action, (next) => (next?.key === 'quote' ? start({ chat: c.id }) : setAction(next))];
+}
+
 /** Las acciones de este chat para el menú, `/` y ⌘K; solo se piden con `enabled`. */
 export function useActionItems(c: ConversationDetail, enabled: boolean) {
     const { workspace } = useWorkspace();
     const query = useChatActions(workspace.id, c.id, enabled);
     const canConnect = useCan('manageWorkspace');
-    const items = actionItems(query.data, { charges: workspace.connections?.payments === true, forms: c.account?.forms === true, task: c.task }).map((item) => ({
+    const quotes = useCan('useLeads') && c.contact !== null;
+    const items = actionItems(query.data, { charges: workspace.connections?.payments === true, forms: c.account?.forms === true, quotes, task: c.task }).map((item) => ({
         ...item,
         fix: item.reason === 'no_payments' && canConnect ? `/w/${workspace.id}/conexiones?tarjeta=cobros` : null,
     }));

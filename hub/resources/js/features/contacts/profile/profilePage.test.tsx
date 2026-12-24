@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -43,6 +43,11 @@ let profile = person();
 let services: Partial<ContactServices> = {};
 let events: unknown[] = [];
 let desktop = true;
+let where = '';
+function Where() {
+    where = useLocation().search;
+    return null;
+}
 
 const mount = (workspace = clinic, url = '/w/ws_1/contactos/ct_1') => {
     render(
@@ -53,6 +58,7 @@ const mount = (workspace = clinic, url = '/w/ws_1/contactos/ct_1') => {
                         <Routes>
                             <Route path="/w/:ws/contactos/:contactId" element={<ProfilePage />} />
                         </Routes>
+                        <Where />
                     </WorkspaceContext.Provider>
                 </TooltipProvider>
             </QueryClientProvider>
@@ -89,10 +95,10 @@ afterEach(() => {
 });
 
 describe('El perfil de la persona', () => {
-    it('deja dos acciones a la vista y lo demás en «Más acciones»; «Crear lead» se ofrece una sola vez', async () => {
+    it('deja a la vista escribir, agendar y cotizar, y lo demás en «Más acciones»; «Crear lead» se ofrece una sola vez', async () => {
         const user = mount();
         await screen.findByRole('heading', { level: 1, name: 'Ana Gómez' });
-        expect(names()).toEqual(['Escribir por WhatsApp', 'Agendar cita', 'Más acciones']);
+        expect(names()).toEqual(['Escribir por WhatsApp', 'Agendar cita', 'Cotizar', 'Más acciones']);
         await waitFor(() => expect(screen.getAllByRole('button', { name: 'Crear lead' })).toHaveLength(1));
         // Qué es para el negocio se dice y se cambia junto al nombre.
         expect(screen.getByRole('button', { name: '¿Quién es?' })).toBeInTheDocument();
@@ -107,8 +113,26 @@ describe('El perfil de la persona', () => {
         expect(actions().getByRole('link', { name: 'Escribir por WhatsApp' })).toHaveTextContent(/^Escribir$/);
     });
 
-    it('en una tienda la segunda es «Agregar a un grupo»', async () => {
-        mount(shop);
+    it('en el celular quedan dos a la vista, y «Cotizar» en «Más acciones» abre su hoja (0.92.0)', async () => {
+        desktop = false;
+        const user = mount();
+        await screen.findByRole('heading', { level: 1, name: 'Ana Gómez' });
+        expect(names()).toEqual(['Escribir por WhatsApp', 'Agendar cita', 'Más acciones']);
+        await user.click(actions().getByRole('button', { name: 'Más acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Cotizar' }));
+        expect(where).toBe('?cotizar=ct_1');
+    });
+
+    it('en una tienda también se cotiza (0.92.0), y «Agregar a un grupo» va en «Más acciones»', async () => {
+        const user = mount(shop);
+        await screen.findByRole('heading', { level: 1, name: 'Ana Gómez' });
+        expect(names()).toEqual(['Escribir por WhatsApp', 'Cotizar', 'Más acciones']);
+        await user.click(actions().getByRole('button', { name: 'Más acciones' }));
+        expect(await screen.findByRole('menuitem', { name: 'Agregar a un grupo' })).toBeInTheDocument();
+    });
+
+    it('quien no usa el embudo no cotiza: la segunda sigue siendo «Agregar a un grupo»', async () => {
+        mount({ ...shop, abilities: shop.abilities.filter((a) => a !== 'useLeads') });
         await screen.findByRole('heading', { level: 1, name: 'Ana Gómez' });
         expect(names()).toEqual(['Escribir por WhatsApp', 'Agregar a un grupo', 'Más acciones']);
     });

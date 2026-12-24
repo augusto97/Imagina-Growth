@@ -1,7 +1,8 @@
 import { AlertCircle, AudioLines, CheckCircle2, ChevronDown, Eye, Link2, Loader2, ReceiptText, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { QuoteLink } from '@/features/sales-quotes/QuoteLine';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
@@ -9,7 +10,7 @@ import { useConversationActions } from './api';
 import { ReceiptConfirmButton } from './ConfirmPaymentDialog';
 import { Marked, useHasMark } from './search/Marked';
 import type { ChatMessage, SellInfo } from './types';
-import { type UnderstandingView, durationLabel, mediaLost, receiptChip, retryTarget, sellStep, transcriptPreview, transcriptView, visionView } from './understanding';
+import { type UnderstandingView, durationLabel, mediaLost, receiptChip, retryTarget, sellStep, sellSteps, transcriptPreview, transcriptView, visionView } from './understanding';
 
 /*
  * Escucha y ve dentro de la burbuja (0.16.0): la transcripción plegable de una nota de voz, «La IA ve: …» de una foto o
@@ -168,18 +169,27 @@ export function SellBadge({ sell }: { sell: SellInfo }) {
     const { t } = useTranslation();
     const step = sellStep(sell);
     const paid = sell.status === 'paid';
+    // Una cotización (0.92.0) habla en femenino, tiene un paso más y se abre desde aquí.
+    const words = sell.kind === 'quote' ? 'inbox.sell.quoteStatus' : 'inbox.sell.status';
+    const canOpen = useCan('useLeads') && sell.quote !== undefined;
     return (
         <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:rounded-lg igr:bg-black/5 igr:px-2 igr:py-1 igr:text-caption igr:dark:bg-white/10">
             <span className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium">
                 {paid ? <CheckCircle2 className="igr:size-3.5 igr:text-success-icon" aria-hidden /> : <Link2 className="igr:size-3.5" aria-hidden />}
-                {t(`inbox.sell.kind.${sell.kind}`)}
+                {canOpen ? (
+                    <QuoteLink quote={{ id: sell.quote ?? '' }} label={t('inbox.sell.open')} className="igr:underline igr:underline-offset-2">
+                        {t(`inbox.sell.kind.${sell.kind}`)}
+                    </QuoteLink>
+                ) : (
+                    t(`inbox.sell.kind.${sell.kind}`)
+                )}
             </span>
-            <ol className="igr:flex igr:items-center igr:gap-1" aria-label={t('inbox.sell.progress', { status: t(`inbox.sell.status.${sell.status}`) })}>
-                {(['sent', 'opened', 'paid'] as const).map((s, i) => (
+            <ol className="igr:flex igr:flex-wrap igr:items-center igr:gap-1" aria-label={t('inbox.sell.progress', { status: t(`${words}.${sell.status}`) })}>
+                {sellSteps(sell).map((s, i) => (
                     <li key={s} className={cn('igr:inline-flex igr:items-center igr:gap-1', i > step && 'igr:opacity-45')} aria-current={i === step ? 'step' : undefined}>
                         {i > 0 ? <span className="igr:h-px igr:w-2.5 igr:bg-current igr:opacity-40" aria-hidden /> : null}
                         <span className={cn('igr:size-1.5 igr:rounded-full igr:bg-current', i === step && paid && 'igr:bg-success-icon')} aria-hidden />
-                        <span className={cn(i === step && 'igr:font-medium')}>{t(`inbox.sell.status.${s}`)}</span>
+                        <span className={cn(i === step && 'igr:font-medium')}>{t(`${words}.${s}`)}</span>
                     </li>
                 ))}
             </ol>
