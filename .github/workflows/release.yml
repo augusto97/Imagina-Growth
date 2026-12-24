@@ -18,15 +18,22 @@ on:
     paths: [VERSION]
   release:
     types: [published]
-  # Volver a intentar la publicación de VERSION (p. ej., después de arreglar la CI) sin cambiar de versión.
+  # Volver a intentar la publicación de VERSION (p. ej., después de arreglar la CI) sin cambiar de versión. Con «solo_revisar»
+  # corre la CI completa del commit y no arma, no firma ni publica nada.
   workflow_dispatch:
+    inputs:
+      solo_revisar:
+        description: Solo revisar (corre la CI completa y no publica nada)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# Una revisión va en su propia fila: no espera a una publicación ni la hace esperar, y una nueva reemplaza a la anterior.
 concurrency:
-  group: release-${{ github.event.release.tag_name || github.ref_name }}
-  cancel-in-progress: false
+  group: release-${{ inputs.solo_revisar && 'revisar-' || '' }}${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: ${{ inputs.solo_revisar || false }}
 
 jobs:
   prepare:
@@ -48,7 +55,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
+          SOLO_REVISAR: ${{ inputs.solo_revisar }}
         run: |
+          if [ "$SOLO_REVISAR" = true ]; then
+            echo "::notice::Solo se revisa: no se arma ni se publica nada."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           VERSION=$(tr -d '[:space:]' < VERSION)
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION «$VERSION» no tiene la forma X.Y.Z"; exit 1; }
           if [ "$EVENT" = release ]; then
@@ -73,7 +86,7 @@ jobs:
   ci:
     name: CI antes de publicar
     needs: prepare
-    if: needs.prepare.outputs.skip != '1'
+    if: needs.prepare.outputs.skip != '1' || inputs.solo_revisar
     uses: ./.github/workflows/ci.yml
 
   # La llave pública sale de la privada en un job que no baja código de nadie (ni checkout).

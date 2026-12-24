@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { lostLine } from '@/features/leads/close/lost';
 import { TemperatureTag } from '@/features/leads/TemperatureTag';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -75,7 +76,7 @@ export function ServicesTab({ data, error, onRetry }: { data: ContactServices | 
                                         {[
                                             t(`contacts.services.origin.${lead.origin}`, { defaultValue: lead.origin }),
                                             lead.created_at ? t('contacts.services.since', { date: formatDate(lead.created_at, workspace.locale, workspace.timezone) }) : null,
-                                            lead.lost_reason ? t('contacts.services.lostReason', { reason: lead.lost_reason }) : null,
+                                            lostLine(lead) ? t('contacts.services.lostReason', { reason: lostLine(lead) }) : null,
                                         ]
                                             .filter(Boolean)
                                             .join(' · ')}

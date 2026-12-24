@@ -88,6 +88,8 @@ final class AgentSettingsController
                     // Los paquetes que el agente puede vender si cobra (0.83.0); sin ninguno no se manda.
                 ] + (($packages = self::packages($ws)) !== [] ? ['packages' => $packages] : []),
             ],
+            // «Claude y ChatGPT» (0.90.0): la dirección del conector y si el plan lo incluye.
+            'mcp' => ['url' => rtrim((string) config('app.url'), '/').'/api/mcp', 'in_plan' => $entitlements->allows($ws, 'mcp')],
         ]);
     }
 

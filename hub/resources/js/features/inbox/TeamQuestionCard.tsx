@@ -1,5 +1,5 @@
-import { FileText, Loader2, MessageCircleQuestion, MessageSquareText, Send, UserRoundCheck, X } from 'lucide-react';
-import { type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
+import { FileText, Loader2, MessageCircleQuestion, MessageSquareText, Send, ShieldQuestion, UserRoundCheck, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
@@ -7,20 +7,20 @@ import { CopyButton } from '@/components/ui/copy-field';
 import { HelpTip } from '@/components/ui/help-tip';
 import { Checkbox, Textarea } from '@/components/ui/input';
 import { useMedia } from '@/hooks/useMedia';
-import { useNow } from '@/hooks/useNow';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useConversationActions } from './api';
-import { shortName } from './chatActions';
 import { sendToComposer } from './chatBus';
 import { signalTyping } from './chatPresence';
 import { sendsOnKey } from './lib';
 import { isGuest } from './mentions/guest';
 import { useChatPrefs } from './prefs';
-import { ANSWER_MAX, answerDraft, dropAnswer, keepAnswer, looksPersonal, type LostAnswer, lostAnswers, questionsOf, useQuestionDrafts, useWantedAnswer, waitText, wantAnswer, waysToWrite } from './teamQuestion';
+import { ApprovalCard, DoingLine } from './ApprovalCard';
+import { ACTION, keepFocus, nameOf, nextToAnswer, QuestionFrame, QuestionHead } from './QuestionFrame';
+import { ANSWER_MAX, answerDraft, dropAnswer, keepAnswer, looksPersonal, type LostAnswer, lostAnswers, questionsOf, useQuestionDrafts, useWantedAnswer, wantAnswer, waysToWrite } from './teamQuestion';
 import { useAnswerQuestion } from './teamQuestionApi';
 import type { AiQuestion, ConversationDetail, ConversationSummary } from './types';
 import { putInComposer } from './unsent';
@@ -30,21 +30,16 @@ import { putInComposer } from './unsent';
  * la lista. La lógica está en `teamQuestion.ts`.
  */
 
-/** Tocar un botón de la tarjeta no le quita el cursor a la respuesta: en el celular se cerraría el teclado y los botones se moverían. */
-const keepFocus = (e: MouseEvent) => e.preventDefault();
-
-const ACTION = 'igr:pointer-coarse:h-10';
-
 /**
- * Lo que pide el chat: contestarle a la IA (una pregunta a la vez, la más antigua primero), enviar una respuesta que ella no pudo dar
- * o recuperar lo que se estaba escribiendo cuando otra persona contestó.
+ * Lo que pide el chat: contestarle a la IA o autorizar lo que quiere hacer (de a una, la más antigua primero), enviar una respuesta que
+ * ella no pudo dar o recuperar lo que se estaba escribiendo cuando otra persona contestó.
  *
  * En el celular, mientras se escribe aquí el editor del chat se esconde (`igr:peer/question` en `ChatPane`): con el teclado abierto cabe la
  * tarjeta entera y no hay dos cajas donde escribir.
  */
 export function TeamQuestionCard({ c }: { c: ConversationDetail }) {
     const { t } = useTranslation();
-    const { asks, telling, ready } = questionsOf(c);
+    const { asks, doing, telling, ready } = questionsOf(c);
     const lost = lostAnswers(useQuestionDrafts((s) => s.drafts), c);
     const box = useRef<HTMLElement>(null);
     // Al abrirse el teclado del celular, la tarjeta completa queda a la vista: la pregunta arriba y sus botones abajo.
@@ -62,9 +57,9 @@ export function TeamQuestionCard({ c }: { c: ConversationDetail }) {
         <>
             {/* Siempre está, aunque no haya preguntas: así el lector de pantalla dice la que llega con el chat abierto. */}
             <span role="status" className="igr:sr-only">
-                {first === undefined ? '' : `${t('inbox.question.title')}: ${first.question}`}
+                {first === undefined ? '' : `${t(first.approval ? 'inbox.approval.title' : 'inbox.question.title')}: ${first.question}`}
             </span>
-            {first === undefined && ready.length === 0 && telling.length === 0 && lost.length === 0 ? null : (
+            {first === undefined && doing.length === 0 && ready.length === 0 && telling.length === 0 && lost.length === 0 ? null : (
                 <section
                     ref={box}
                     aria-label={t('inbox.question.regionLabel')}
@@ -73,32 +68,21 @@ export function TeamQuestionCard({ c }: { c: ConversationDetail }) {
                     {lost.map((answer) => (
                         <Lost key={answer.id} c={c} answer={answer} />
                     ))}
-                    {first !== undefined ? <Asking key={first.id} c={c} q={first} total={asks.length} /> : null}
+                    {doing.map((q) => (q.approval ? <DoingLine key={q.id} approval={q.approval} /> : null))}
+                    {first === undefined ? null : first.approval ? (
+                        <ApprovalCard key={first.id} c={c} q={first} approval={first.approval} total={asks.length} />
+                    ) : (
+                        <Asking key={first.id} c={c} q={first} total={asks.length} />
+                    )}
                     {ready.map((q) => (
                         <Ready key={q.id} c={c} q={q} />
                     ))}
-                    {first === undefined && ready.length === 0 && telling.length > 0 ? <Telling c={c} /> : null}
+                    {first === undefined && doing.length === 0 && ready.length === 0 && telling[0] !== undefined ? <Telling c={c} approval={telling[0].approval !== undefined} /> : null}
                 </section>
             )}
         </>
     );
 }
-
-/**
- * El recuadro. Si no cabe, se desplaza lo que se lee; lo que se toca (`foot`: el campo y sus botones) queda siempre a la vista, también en
- * los celulares donde el teclado le quita alto a la página (390 × 508, 360 × 420).
- */
-function Frame({ children, foot }: { children: ReactNode; foot?: ReactNode }) {
-    return (
-        <div className="igr:flex igr:max-h-[max(60dvh,min(calc(100dvh_-_9rem),22rem))] igr:flex-col igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft">
-            <div className={cn('igr:min-h-0 igr:overflow-y-auto igr:overscroll-contain igr:px-3 igr:pt-3', foot ? 'igr:pb-1' : 'igr:pb-3')}>{children}</div>
-            {foot ? <div className="igr:shrink-0 igr:px-3 igr:pt-1 igr:pb-3">{foot}</div> : null}
-        </div>
-    );
-}
-
-/** El nombre corto de quien espera la respuesta; null si no se sabe. */
-const nameOf = (c: ConversationDetail) => shortName(c.contact?.name);
 
 function Asking({ c, q, total }: { c: ConversationDetail; q: AiQuestion; total: number }) {
     const { t } = useTranslation();
@@ -112,7 +96,6 @@ function Asking({ c, q, total }: { c: ConversationDetail; q: AiQuestion; total: 
     const field = useRef<HTMLTextAreaElement>(null);
     const touch = useMedia('(pointer: coarse)');
     const name = nameOf(c);
-    const until = waitText(q.due_at, workspace.locale, workspace.timezone, useNow(), t);
     const text = draft.text.trim();
     const busy = draft.sending;
 
@@ -127,18 +110,13 @@ function Asking({ c, q, total }: { c: ConversationDetail; q: AiQuestion; total: 
     // Con promesas y no con los avisos de la consulta: la tarjeta se va apenas el chat dice que ya la contestaron.
     const send = async () => {
         if (text === '' || busy) return;
-        const card = field.current?.closest('section') ?? null;
-        const inside = card?.contains(document.activeElement) ?? false;
+        const next = nextToAnswer(field.current, c.id, q.id);
         keepAnswer(c.id, q, { sending: true });
         try {
             const chat = await answer.mutateAsync({ question: q.id, answer: text, remember: draft.remember });
             const now = chat.ai_questions?.find((x) => x.id === q.id);
             dropAnswer(q.id);
-            // Si espera otra, el cursor pasa a ella; si no, a su chat en la lista, como con Escape. Quien ya se fue a otra parte sigue ahí.
-            if (inside && (document.activeElement === document.body || card?.contains(document.activeElement))) {
-                if (questionsOf(chat).asks.length > 0) wantAnswer(c.id, q.id);
-                else document.getElementById(`chat-row-${c.id}`)?.focus({ preventScroll: true });
-            }
+            next(chat);
             if (now?.state === 'ready') toast.info(t('inbox.question.ready.kept'), t('inbox.question.ready.keptHelp'));
             else toast.success(name === null ? t('inbox.question.sentNoName') : t('inbox.question.sent', { name }), draft.remember && now ? t(learnedKey(now, text)) : undefined);
         } catch (e) {
@@ -167,7 +145,7 @@ function Asking({ c, q, total }: { c: ConversationDetail; q: AiQuestion; total: 
     };
 
     return (
-        <Frame
+        <QuestionFrame
             foot={
                 <>
                     <Textarea
@@ -218,17 +196,7 @@ function Asking({ c, q, total }: { c: ConversationDetail; q: AiQuestion; total: 
                 </>
             }
         >
-            <p className="igr:flex igr:items-center igr:gap-x-1.5 igr:text-caption igr:font-medium igr:text-foreground">
-                <MessageCircleQuestion className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
-                <span className="igr:shrink-0">{t('inbox.question.title')}</span>
-                {until !== '' ? (
-                    <>
-                        <span aria-hidden>·</span>
-                        <span className="igr:min-w-0 igr:tabular-nums">{until}</span>
-                    </>
-                ) : null}
-                {total > 1 ? <span className="igr:ml-auto igr:shrink-0 igr:text-muted-foreground igr:tabular-nums">{t('inbox.question.position', { n: 1, total })}</span> : null}
-            </p>
+            <QuestionHead q={q} total={total} icon={MessageCircleQuestion} title={t('inbox.question.title')} />
             <p id={`igr-question-${q.id}`} className="igr:mt-1 igr:text-body igr:font-semibold igr:break-words igr:text-foreground">
                 {q.question}
             </p>
@@ -251,7 +219,7 @@ function Asking({ c, q, total }: { c: ConversationDetail; q: AiQuestion; total: 
                     ))}
                 </div>
             ) : null}
-        </Frame>
+        </QuestionFrame>
     );
 }
 
@@ -267,8 +235,13 @@ function Ready({ c, q }: { c: ConversationDetail; q: AiQuestion }) {
     const { t } = useTranslation();
     const name = nameOf(c);
     const way = waysToWrite(c);
-    const answer = q.answer ?? '';
+    // De lo que se autorizó o se negó (0.90.0) se le cuenta cómo quedó o el motivo, si lo hubo.
+    const { approval } = q;
+    const answer = approval?.decision === 'denied' ? (approval.why ?? '') : (q.answer ?? '');
+    const title = approval ? `inbox.approval.ready.${approval.decision === 'denied' ? 'denied' : 'allowed'}` : 'inbox.question.ready.title';
+    const by = approval ? 'inbox.approval.ready.by' : 'inbox.question.ready.by';
     const why = q.reason === 'window' ? (c.channel === 'whatsapp' ? 'window' : 'windowOther') : q.reason;
+    const whyKey = approval && (why === 'ai' || why === 'taken') ? `inbox.approval.ready.why.${why}` : `inbox.question.ready.why.${why}`;
     const wanted = useWantedAnswer((s) => s.chat === c.id);
     const box = useRef<HTMLDivElement>(null);
     // El aviso decía que preguntaba algo y ya lo contestaron: se ve en qué quedó.
@@ -279,16 +252,16 @@ function Ready({ c, q }: { c: ConversationDetail; q: AiQuestion }) {
         box.current?.scrollIntoView({ block: 'nearest' });
     }, [wanted]);
     return (
-        <Frame>
+        <QuestionFrame>
             <div ref={box} tabIndex={-1} className="igr:outline-none">
                 <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-foreground">
                     <MessageCircleQuestion className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
-                    {name === null ? t('inbox.question.ready.titleNoName') : t('inbox.question.ready.title', { name })}
+                    {name === null ? t(`${title}NoName`) : t(title, { name })}
                 </p>
                 <p className="igr:mt-1 igr:text-support igr:break-words igr:text-muted-foreground">{q.question}</p>
-                <p className="igr:mt-0.5 igr:max-h-32 igr:overflow-y-auto igr:text-body igr:font-semibold igr:break-words igr:whitespace-pre-wrap igr:text-foreground">{answer}</p>
+                {answer !== '' ? <p className="igr:mt-0.5 igr:max-h-32 igr:overflow-y-auto igr:text-body igr:font-semibold igr:break-words igr:whitespace-pre-wrap igr:text-foreground">{answer}</p> : null}
                 <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
-                    {[q.answered_by ? `${t('inbox.question.ready.by', { name: q.answered_by })}.` : null, why ? t(`inbox.question.ready.why.${why}`) : null].filter(Boolean).join(' ')}
+                    {[q.answered_by ? `${t(by, { name: q.answered_by })}.` : null, why ? t(whyKey) : null].filter(Boolean).join(' ')}
                 </p>
                 <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                     {way === 'template' ? (
@@ -296,30 +269,36 @@ function Ready({ c, q }: { c: ConversationDetail; q: AiQuestion }) {
                             <FileText aria-hidden />
                             {t('inbox.question.ready.template')}
                         </Button>
+                    ) : way === 'message' && answer === '' ? (
+                        <Button size="sm" className={ACTION} onClick={() => void sendToComposer(c.id, 'reply')}>
+                            <MessageSquareText aria-hidden />
+                            {t('inbox.approval.ready.write')}
+                        </Button>
                     ) : way === 'message' ? (
                         <Button size="sm" className={ACTION} onClick={() => putInComposer(c.id, answer) || toast.info(t('inbox.unsent.noteFirst'))}>
                             <MessageSquareText aria-hidden />
                             {t('inbox.question.ready.toMessage')}
                         </Button>
                     ) : null}
-                    {way === 'message' ? null : (
+                    {way === 'message' || answer === '' ? null : (
                         <CopyButton size="sm" className={ACTION} value={answer}>
                             {t('inbox.question.ready.copy')}
                         </CopyButton>
                     )}
                 </div>
             </div>
-        </Frame>
+        </QuestionFrame>
     );
 }
 
-function Telling({ c }: { c: ConversationDetail }) {
+function Telling({ c, approval }: { c: ConversationDetail; approval: boolean }) {
     const { t } = useTranslation();
     const name = nameOf(c);
+    const key = approval ? 'inbox.approval.telling' : 'inbox.question.telling';
     return (
         <p role="status" className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:text-muted-foreground">
             <Loader2 className="igr:size-3.5 igr:shrink-0 igr:animate-spin igr:motion-reduce:animate-none" aria-hidden />
-            {name === null ? t('inbox.question.tellingNoName') : t('inbox.question.telling', { name })}
+            {name === null ? t(`${key}NoName`) : t(key, { name })}
         </p>
     );
 }
@@ -357,15 +336,16 @@ function Lost({ c, answer }: { c: ConversationDetail; answer: LostAnswer }) {
     );
 }
 
-/** La marca de la lista: la IA pregunta algo o ya hay respuesta y falta enviarla. Sin recuadro, como «Necesita a una persona». */
+/** La marca de la lista: la IA pregunta algo, pide permiso para hacerlo (0.90.0) o ya hay respuesta y falta enviarla. Sin recuadro, como «Necesita a una persona». */
 export function QuestionRowMark({ c }: { c: Pick<ConversationSummary, 'ai_question'> }) {
     const { t } = useTranslation();
     if (!c.ai_question) return null;
-    const key = c.ai_question.state === 'ready' ? 'rowReady' : 'row';
+    const key = c.ai_question.state === 'ready' ? 'inbox.question.rowReady' : c.ai_question.kind === 'approval' ? 'inbox.approval.row' : 'inbox.question.row';
+    const Icon = key === 'inbox.approval.row' ? ShieldQuestion : MessageCircleQuestion;
     return (
-        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-warning" title={t(`inbox.question.${key}Help`)}>
-            <MessageCircleQuestion className="igr:size-3.5 igr:text-warning-icon" aria-hidden />
-            {t(`inbox.question.${key}`)}
+        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-warning" title={t(`${key}Help`)}>
+            <Icon className="igr:size-3.5 igr:text-warning-icon" aria-hidden />
+            {t(key)}
         </span>
     );
 }

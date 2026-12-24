@@ -179,7 +179,17 @@ it('el estado del pedido solo se consulta con el número del chat', function () 
     $turn = agentRun($this, '¿Cómo va mi pedido 10683? mi número es 3109998877');
 
     $call = collect($this->commands)->firstWhere('command', 'order.status');
-    expect($turn->status)->toBe('replied')->and($call['args']['phone'])->toBe('+573001234567')->and($call['args']['number'])->toBe('10683');
+    expect($turn->status)->toBe('replied')->and($call['args']['phone'])->toBe('+573001234567')->and($call['args']['number'])->toBe('10683')
+        // El total que acaba de consultar es un dato del negocio: no se le pide mirar el catálogo (0.90.0).
+        ->and($turn->validation['attempts'])->toHaveCount(1)->and($turn->validation['attempts'][0]['needs_lookup'])->toBeFalse();
+});
+
+it('haber mirado un pedido no respalda lo que queda de un producto (0.90.0)', function () {
+    FakeAiGateway::install()->callTool('get_order_status', ['order_number' => '10683'])->reply('Tu pedido 10683 va en camino y todavía hay stock de la pintura azul.')
+        ->reply('Tu pedido 10683 va en camino. Lo de la pintura azul te lo confirma alguien del equipo.');
+    $turn = agentRun($this, '¿Cómo va mi pedido 10683? ¿y todavía tienen la pintura azul?');
+
+    expect($turn->validation['attempts'][0]['needs_lookup'])->toBeTrue();
 });
 
 it('el estado del pedido trae el envío con el enlace para seguirlo (0.49.0)', function () {

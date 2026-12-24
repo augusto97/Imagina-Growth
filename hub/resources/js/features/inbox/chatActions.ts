@@ -9,7 +9,7 @@ import type { ChatAction, ChatActionBlock, ChatActionKey, ChatActions, ChatQuest
  * la hora apartada y de los juegos de preguntas. Si se puede o no, y qué paga cada persona, lo decide el hub.
  */
 
-export const CHAT_ACTIONS: readonly ChatActionKey[] = ['booking', 'questions', 'charge', 'package', 'access_link', 'form'];
+export const CHAT_ACTIONS: readonly ChatActionKey[] = ['booking', 'questions', 'charge', 'package', 'access_link', 'form', 'identity', 'case'];
 
 /** El comando de cada acción (sin `/`). */
 export const ACTION_COMMAND: Record<ChatActionKey, string> = {
@@ -19,6 +19,8 @@ export const ACTION_COMMAND: Record<ChatActionKey, string> = {
     package: 'paquete',
     access_link: 'enlace-agenda',
     form: 'formulario',
+    identity: 'comprobar',
+    case: 'caso',
 };
 
 /** Una fila del menú: la acción o, con `set`, un juego de preguntas por su propio atajo. */
@@ -41,8 +43,8 @@ export interface ActionItem {
 export function actionItems(data: ChatActions | undefined, local: { charges: boolean; forms: boolean; task: ChatTask | null | undefined }): ActionItem[] {
     const known: ChatAction[] =
         data?.actions ??
-        // Si vende paquetes (0.83.0) solo lo sabe el hub: esa sale cuando responde.
-        CHAT_ACTIONS.filter((key) => (key === 'charge' ? local.charges : key === 'form' ? local.forms : key !== 'package')).map((key) => ({ key, available: true, reason: null }));
+        // Si vende paquetes (0.83.0) o si le puede pedir que compruebe quién es (0.90.0) solo lo sabe el hub: esas salen cuando responde.
+        CHAT_ACTIONS.filter((key) => (key === 'charge' ? local.charges : key === 'form' ? local.forms : key !== 'package' && key !== 'identity')).map((key) => ({ key, available: true, reason: null }));
     const running = local.task?.status === 'running' ? local.task : null;
     return CHAT_ACTIONS.flatMap((key) => {
         const action = known.find((a) => a.key === key);

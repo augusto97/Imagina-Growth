@@ -73,6 +73,9 @@ describe('estudio del agente', () => {
         expect(ATTEND_PARTS.slice(0, 2)).toEqual(['personalidad', 'comentarios']);
         expect(part('seccion=instrucciones', KNOW_PARTS)).toBe('instrucciones');
         expect(part('tab=sabe', KNOW_PARTS)).toBe('biblioteca');
+        // «Página de ayuda» (0.91.0): lo que se muestra de lo que sabe, al final.
+        expect(part('seccion=conocimiento&parte=ayuda', KNOW_PARTS)).toBe('ayuda');
+        expect(studioParams('conocimiento', 'ayuda').toString()).toBe('seccion=conocimiento&parte=ayuda');
         // La URL de una sección: el resumen va sin nada y las demás con su parte si la hay.
         expect(studioParams('resumen', 'todo').toString()).toBe('');
         expect(studioParams('revisar').toString()).toBe('seccion=revisar');
@@ -81,9 +84,9 @@ describe('estudio del agente', () => {
         expect(studioParams('resumen', 'desempeno').toString()).toBe('seccion=resumen&parte=desempeno');
     });
 
-    it('ocho secciones (siete desde la 0.32.0, C5, más «Entrenar» en la 0.38.0) y las direcciones de antes siguen sirviendo', () => {
-        expect(STUDIO_SECTIONS).toEqual(['resumen', 'revisar', 'entrenar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar']);
-        expect(VIEWER_SECTIONS).toEqual(['resumen', 'revisar', 'entrenar']);
+    it('nueve secciones (siete desde la 0.32.0, C5, más «Entrenar» en la 0.38.0 y «Claude y ChatGPT» en la 0.90.0) y las direcciones de antes siguen sirviendo', () => {
+        expect(STUDIO_SECTIONS).toEqual(['resumen', 'revisar', 'entrenar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar', 'conectar']);
+        expect(VIEWER_SECTIONS).toEqual(['resumen', 'revisar', 'entrenar', 'conectar']);
         const go = (q: string, allowed: readonly StudioSection[] = STUDIO_SECTIONS) => {
             const params = new URLSearchParams(q);
             const section = studioSection(params, allowed);

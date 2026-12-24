@@ -12,6 +12,7 @@ import { StatTile, TileGrid } from '@/features/analytics/components/StatTile';
 import { useFormatters } from '@/features/analytics/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { useLeadKpis } from './api';
+import { LostReportCard } from './close/LostReportCard';
 import { FunnelWeek } from './FunnelWeek';
 import { duration } from './logic';
 
@@ -124,6 +125,7 @@ export function KpisTab({ pipeline }: { pipeline: string }) {
                     </TBody>
                 </Table>
             </Card>
+            <LostReportCard days={days} pipeline={pipeline} />
             <FunnelWeek pipeline={pipeline} />
         </>
     );

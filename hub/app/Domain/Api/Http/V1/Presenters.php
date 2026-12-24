@@ -25,6 +25,7 @@ use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Support\Ids\PrefixedId;
@@ -148,11 +149,13 @@ final class Presenters
     {
         $paid = LeadMoney::paid($workspaceId, array_map(fn (Lead $l): string => $l->id, $leads));
 
-        return array_map(fn (Lead $l): array => self::lead($l, $paid[$l->id] ?? null), $leads);
+        $reasons = LostReasons::for($workspaceId);
+
+        return array_map(fn (Lead $l): array => self::lead($l, $reasons, $paid[$l->id] ?? null), $leads);
     }
 
     /** @return array<string, mixed> */
-    public static function lead(Lead $l, ?string $paid = null): array
+    public static function lead(Lead $l, LostReasons $reasons, ?string $paid = null): array
     {
         return [
             'id' => $l->publicId(),
@@ -173,7 +176,11 @@ final class Presenters
             'next_step_at' => self::date($l->next_step_at),
             'won_at' => self::date($l->won_at),
             'lost_at' => self::date($l->lost_at),
-            'lost_reason' => $l->lost_reason,
+            // El motivo como se lee, con lo que se escribió. Desde la 0.92.0 también su clave en la lista del negocio, su nombre y lo escrito, aparte.
+            'lost_reason' => $reasons->text($l->lost_reason_key, $l->lost_reason),
+            'lost_reason_key' => $l->lost_reason_key,
+            'lost_reason_label' => $reasons->label($l->lost_reason_key),
+            'lost_reason_detail' => $l->lost_reason,
             'external_crm_id' => $l->external_crm_id,
             'last_activity_at' => self::date($l->last_activity_at),
             'created_at' => self::date($l->created_at),

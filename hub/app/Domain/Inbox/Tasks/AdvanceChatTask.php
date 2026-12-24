@@ -143,7 +143,7 @@ final class AdvanceChatTask implements ShouldQueue, WorkspaceAware
      */
     private function replies(ChatTask $task, Conversation $conversation): array
     {
-        return array_values(Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')
+        return array_values(Message::query()->where('conversation_id', $conversation->id)->asked()
             ->when($task->last_inbound_id !== null, fn ($q) => $q->where('id', '>', $task->last_inbound_id))
             ->orderBy('id')->limit(20)->get()->filter(fn (Message $m) => ChatTaskInbound::mine($conversation, $m))->all());
     }

@@ -53,17 +53,17 @@ final class McpOAuthTokens
         $workspace = $client !== null ? Workspace::query()->find($client->workspace_id) : null;
         $user = $userId !== '' ? User::query()->find($userId) : null;
         if ($client === null || $workspace === null || $user === null) {
-            return ['error' => [401, 'token_revoked', __('Esta conexión fue desconectada. Vuelve a conectar Claude.')]];
+            return ['error' => [401, 'token_revoked', __('Esta conexión fue desconectada. Vuelve a conectarla desde Claude o ChatGPT.')]];
         }
         // La conexión es de una persona: si ya no es parte del negocio, deja de servir. Tampoco sirve por una entrada de
         // soporte de la plataforma (0.67.0, D6): esa entrada vence y una conexión no debe durar más que ella.
         [$role, , $via] = ResolveWorkspace::membership($user, $workspace);
         if ($role === null || $via === 'platform') {
-            return ['error' => [401, 'token_revoked', __('Ya no eres parte de este negocio. Vuelve a conectar Claude.')]];
+            return ['error' => [401, 'token_revoked', __('Ya no eres parte de este negocio. Vuelve a conectar y elige otro.')]];
         }
         // 0.67.0 (D7.4): la misma regla de la 2FA que en el panel; si el negocio la exige y la persona no la tiene, no entra.
         if (TwoFactorRequirement::missing($user, $role)) {
-            return ['error' => [403, 'two_factor_required', __('Activa la verificación en dos pasos en tu cuenta para usar Claude con este negocio.')]];
+            return ['error' => [403, 'two_factor_required', __('Activa la verificación en dos pasos en tu cuenta para usar esta conexión con el negocio.')]];
         }
         $allowed = McpOAuthScopes::forRole($role);
         if ($allowed === []) {

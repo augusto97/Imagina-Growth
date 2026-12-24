@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Listeners;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
+use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
@@ -16,9 +18,11 @@ use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
+use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistant;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -138,9 +142,16 @@ final class ActionConfirmationReply implements ShouldQueue
 
             return;
         }
-        $action = AgentAction::query()->where('workspace_id', $workspace->id)->find($run->action_id);
+        // Lo que el agente ya sabía hacer (0.90.0, `OwnThings`) no tiene fila: se mira cómo está ahora para el agente de este chat.
+        $own = $run->action_id === null ? OwnThings::keyOf($run->action_key) : null;
+        $action = match (true) {
+            $own !== null => OwnThings::now($own, $workspace->id, $conversation),
+            $run->action_id !== null => AgentAction::query()->where('workspace_id', $workspace->id)->find($run->action_id),
+            default => null,
+        };
         $runner = $action !== null ? $this->runners->for($action) : null;
-        if (($run->expires_at !== null && $run->expires_at->isPast()) || $action === null || $runner === null || $action->status !== 'active') {
+        // Si ahora la autoriza el equipo, el «Sí» del cliente ya no alcanza: el agente la pide otra vez y la decide una persona.
+        if (($run->expires_at !== null && $run->expires_at->isPast()) || $action === null || $runner === null || $action->status !== 'active' || $action->permission === 'team') {
             $run->forceFill(['status' => 'expired', 'confirmation_message_id' => $message->id])->save();
             $this->event($conversation, $run);
             $this->messages->send($conversation, __('Esa confirmación venció; si quieres, lo intentamos de nuevo.'), $key);
@@ -164,21 +175,39 @@ final class ActionConfirmationReply implements ShouldQueue
             'ms' => $outcome->ms, 'error' => $outcome->error, 'executed_at' => now(),
         ])->save();
         $this->event($conversation, $run);
-        $this->health->record($action, $outcome);
+        if ($action->exists) {
+            $this->health->record($action, $outcome);
+        }
         if (! $outcome->ok) {
             $this->messages->send($conversation, __('No pude completarlo ahora; te comunico con una persona.'), $key);
-            $this->update->handoff($conversation, 'action_failed', 'ai');
+            $this->update->handoff($conversation, 'action_failed', 'ai', $outcome->why !== null ? (string) __('El cliente confirmó «:action» y no se pudo: :why', ['action' => $action->name, 'why' => $outcome->why]) : null);
 
             return;
         }
-        $answer = $read = [];
-        foreach ($outcome->values as $label => $value) {
-            $answer['respuesta.'.$label] = $value;
-            $read[] = mb_ucfirst(str_replace('_', ' ', (string) $label)).': '.ActionTemplate::scalar($value);
+        if (($said = $outcome->said()) !== null) {
+            $this->left($outcome, $this->messages->send($conversation, $said, $key));
+
+            return;
         }
-        $done = $action->done_template !== null && trim($action->done_template) !== '' ? ActionTemplate::text($action->done_template, $call->vars + $answer) : '';
+        $done = ActionTemplate::done($action->done_template, $call->vars, $outcome->values);
+        $read = ActionTemplate::listed($outcome->values);
         // Una que solo consulta (0.90.0) se confirma para saber el dato: sin un texto del negocio, el dato es la respuesta.
         $this->messages->send($conversation, $done !== '' ? $done : ($action->kind === 'read' && $read !== [] ? implode("\n", $read) : __('Listo, quedó hecho ✅')), $key);
+    }
+
+    /** El mensaje lleva un enlace para comprar o pagar (0.90.0): la burbuja lo dice, igual que cuando lo manda el agente en su respuesta. */
+    private function left(ActionOutcome $outcome, ?string $messageId): void
+    {
+        if ($messageId === null) {
+            return;
+        }
+        if (isset($outcome->left['cart'])) {
+            SendInboxMessage::markSell($messageId, ['kind' => 'cart']);
+        }
+        if (isset($outcome->left['charge'])) {
+            SendInboxMessage::markSell($messageId, ['kind' => 'charge', 'link' => $outcome->left['charge']]);
+            PaymentLink::query()->whereKey($outcome->left['charge'])->update(['message_id' => $messageId]);
+        }
     }
 
     private function event(Conversation $conversation, AgentActionRun $run): void

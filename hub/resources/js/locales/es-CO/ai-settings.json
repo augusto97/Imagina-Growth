@@ -142,12 +142,12 @@
             "effortOf": "Esfuerzo: {{effort}}"
         },
         "mcp": {
-            "title": "Ajusta tu cuenta desde Claude u otro asistente",
-            "description": "Pregunta por tus ventas, enséñale a tu agente o pide campañas en borrador desde Claude, ChatGPT u otro asistente.",
+            "title": "Maneja tu negocio desde Claude o ChatGPT",
+            "description": "Pídele tus leads y tus tareas, pregúntale por tus ventas o enséñale a tu agente, con tus palabras.",
             "notInPlan": "Tu plan no lo incluye.",
             "billing": "Usa tu cuenta del asistente: no gasta tu cupo de IA.",
             "howTo": "Ver cómo conectarlo",
-            "askAdmin": "Pídele a quien administra el negocio que lo conecte en API e integraciones."
+            "askAdmin": "Pídele a quien administra el negocio la dirección para conectarlo."
         },
         "ownBudget": {
             "label": "Tope del mes",

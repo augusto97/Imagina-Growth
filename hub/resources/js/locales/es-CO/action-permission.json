@@ -1,0 +1,94 @@
+{
+    "actionPermission": {
+        "label": "Cómo la usa",
+        "labelOf": "Cómo usa «{{name}}»:",
+        "modes": {
+            "alone": {
+                "name": "La usa sola",
+                "read": "Consulta en el momento, sin preguntarle a nadie.",
+                "write": "La hace en el momento, sin preguntarle a nadie.",
+                "own": "Lo hace en el momento, sin preguntarle a nadie."
+            },
+            "customer": {
+                "name": "Le pide confirmación al cliente",
+                "read": "Le dice al cliente qué va a consultar y espera su «Sí».",
+                "write": "Le muestra al cliente lo que va a hacer, con un botón para confirmar, y la hace cuando dice que sí.",
+                "own": "Le muestra al cliente lo que va a hacer, con un botón para confirmar, y lo hace cuando dice que sí."
+            },
+            "team": {
+                "name": "Le pregunta a tu equipo",
+                "read": "Te avisa qué quiere consultar y alguien de tu equipo decide.",
+                "write": "Te avisa con lo que quiere hacer y alguien de tu equipo decide. Mientras tanto, el cliente lee que lo están confirmando.",
+                "own": "Te avisa con lo que quiere hacer y alguien de tu equipo decide. Mientras tanto, el cliente lee que lo están confirmando."
+            },
+            "off": {
+                "name": "Apagada",
+                "read": "No la tiene: no la ofrece ni la usa.",
+                "write": "No la tiene: no la ofrece ni la hace.",
+                "own": "No lo ofrece ni lo hace."
+            }
+        },
+        "saved": "«{{name}}»: {{mode}}",
+        "skillOff": "Hoy no la usa: las acciones están apagadas arriba.",
+        "testFirst": "Pruébala primero. Si sale bien, eliges cómo la usa.",
+        "tested": "Salió bien. Elige abajo cómo la usa tu agente: ahora está apagada.",
+        "alone": {
+            "title": "¿Que la use sola?",
+            "body": "«{{name}}»: tu agente lo hará en el momento en que haga falta, sin preguntarle a nadie.",
+            "when": "Nadie lo revisa antes: ni el cliente ni tu equipo.",
+            "undo": "Lo que haga no siempre se puede deshacer.",
+            "change": "Queda en el historial y puedes cambiarlo cuando quieras.",
+            "confirm": "Sí, que la use sola"
+        },
+        "own": {
+            "title": "Lo que ya sabe hacer",
+            "help": "Elige si lo hace en el momento, si antes le pregunta al cliente o a tu equipo, o si no lo hace. Cambia al elegirlo, sin publicar.",
+            "assist": "Ahora tu agente sugiere respuestas y no hace nada de esto por su cuenta. Ponlo a responder para que valga lo que elijas aquí.",
+            "givenBy": "Agentes que lo hacen: {{list}}.",
+            "next": "Hoy: {{mode}}. Cambia cuando publiques.",
+            "sentence": "{{words}}.",
+            "coupon": {
+                "one": "Da el cupón {{coupon}} ({{offer}})",
+                "bare": "Da el cupón {{coupon}}",
+                "from": "{{words}} en compras desde {{min}}.",
+                "many": "Da estos cupones: {{list}}.",
+                "none": "Da un cupón de tu tienda a quien está por comprar."
+            },
+            "charge": {
+                "items": "Manda un enlace para pagar {{list}}.",
+                "more_one": "{{count}} más",
+                "more_other": "{{count}} más",
+                "packages_one": "Manda el enlace para pagar el paquete {{list}}.",
+                "packages_other": "Manda el enlace para pagar los paquetes {{list}}.",
+                "packagesToo_one": "También el paquete {{list}}.",
+                "packagesToo_other": "También los paquetes {{list}}.",
+                "none": "Manda un enlace de pago con los valores que tú escribas."
+            },
+            "cancel_appointment": {
+                "what": "Cancela la cita del cliente que lo pide, con las reglas de tu agenda."
+            },
+            "reschedule_appointment": {
+                "what": "Pasa la cita a otro horario libre, con las reglas de tu agenda."
+            }
+        },
+        "needs": {
+            "skillCart": "Tu agente no arma carritos, así que no da cupones.",
+            "skillAgenda": "Tu agente no maneja la agenda.",
+            "setupCoupon": "Falta escribir el cupón y cómo lo ofrece.",
+            "setupCharge": "Falta decir qué puede cobrar y cuánto.",
+            "publish": "Todavía no lo hace: empieza cuando publiques los cambios.",
+            "account": "Falta conectar la cuenta donde recibes los pagos.",
+            "currency": "Los valores están en una moneda distinta a la de tu cuenta de pagos.",
+            "toSkills": "Ir a Habilidades",
+            "toCoupon": "Escribir el cupón",
+            "toCharges": "Decir qué puede cobrar",
+            "toAccount": "Conectar mi cuenta",
+            "toCurrency": "Revisar los cobros"
+        },
+        "elsewhere": {
+            "coupon": "Cuando da el cupón:",
+            "charge": "Cuando manda un cobro:",
+            "change": "Cambiar en Acciones"
+        }
+    }
+}

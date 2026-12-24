@@ -9,7 +9,7 @@ import '@/lib/i18n';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import { useToasts } from '@/stores/toast';
-import { CaseFormPage } from './CaseFormPage';
+import { CaseSettingsPage } from '../CaseSettingsPage';
 import type { CaseFormInfo, CaseFormValues, CaseNews } from './types';
 
 /*
@@ -25,7 +25,7 @@ const off: CaseFormValues = { on: false, title: null, intro: null, index: false,
 const page = (over: Partial<CaseFormInfo> = {}): CaseFormInfo => ({
     settings: off, default_title: 'Peticiones, quejas y reclamos', limits: { title: 80, intro: 500 }, kinds: [{ value: 'claim', label: 'Reclamo', help: '' }], url: 'https://go.test/p/pk_1/pqr',
     lost_url: 'https://go.test/p/pk_1/pqr/mi-caso', qr: 'data:image/svg+xml;base64,AA==', authority: { name: 'Superintendencia de Industria y Comercio', url: 'https://www.sic.gov.co/' },
-    chat: { live: true, plugin: '0.1.31', old_sites: [] }, news: news(), ...over,
+    chat: { live: true, plugin: '0.1.32', old_sites: [] }, site: null, news: news(), ...over,
 });
 
 let info: CaseFormInfo;
@@ -37,7 +37,7 @@ function show() {
             <MemoryRouter initialEntries={['/w/ws_1/casos/formulario']}>
                 <TooltipProvider>
                     <WorkspaceContext.Provider value={{ workspace, me: { user: { id: 'usr_1' }, workspaces: [workspace] } } as never}>
-                        <CaseFormPage />
+                        <CaseSettingsPage />
                     </WorkspaceContext.Provider>
                 </TooltipProvider>
             </MemoryRouter>
@@ -144,13 +144,13 @@ describe('La página para recibir casos', () => {
     });
 
     it('dice qué falta para que el enlace salga en el chat de la web, y recuerda el de la autoridad solo donde aplica', async () => {
-        info = page({ settings: { ...off, on: true, chat: true }, chat: { live: true, plugin: '0.1.31', old_sites: ['Mi tienda'] } });
+        info = page({ settings: { ...off, on: true, chat: true }, chat: { live: true, plugin: '0.1.32', old_sites: ['Mi tienda'] } });
         show();
-        expect(await screen.findByText('Para que salga, actualiza el plugin a la 0.1.31 en Mi tienda.')).toBeTruthy();
+        expect(await screen.findByText('Para que salga, actualiza el plugin a la 0.1.32 en Mi tienda.')).toBeTruthy();
         expect(screen.getByText(/enlace a la Superintendencia de Industria y Comercio/)).toBeTruthy();
         cleanup();
 
-        info = page({ settings: { ...off, chat: true }, chat: { live: false, plugin: '0.1.31', old_sites: [] }, authority: null });
+        info = page({ settings: { ...off, chat: true }, chat: { live: false, plugin: '0.1.32', old_sites: [] }, authority: null });
         show();
         expect((await screen.findByRole('link', { name: 'Prender el chat' })).getAttribute('href')).toBe('/w/ws_1/en-el-sitio');
         expect(screen.queryByText(/Superintendencia/)).toBeNull();
@@ -159,5 +159,26 @@ describe('La página para recibir casos', () => {
         info = page({ kinds: [] });
         show();
         expect(await screen.findByText(/^No tienes prendido ningún tipo de caso\./)).toBeTruthy();
+    });
+
+    it('explica cómo ponerlo en la web: el código si el plugin ya lo trae, la versión que falta si no, y nada sin una web', async () => {
+        const site = { url: 'https://tienda.test', plugin: '0.1.32', ready: true, needs: '0.1.32' };
+        info = page({ settings: { ...off, on: true }, site });
+        show();
+        expect(await screen.findByRole('textbox', { name: 'Código para pegar en tu web' })).toHaveProperty('value', '[igr_pqr]');
+        expect(screen.getByText('Si no aparece, vacía la caché de tu web.')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Abrir el plugin' }).getAttribute('href')).toContain('https://tienda.test/wp-admin/');
+        cleanup();
+
+        info = page({ site: { ...site, plugin: '0.1.31', ready: false } });
+        show();
+        expect(await screen.findByText('Actualiza el plugin de tu web a la 0.1.32 para poner ahí el formulario. Tienes la 0.1.31.')).toBeTruthy();
+        expect(screen.queryByRole('textbox', { name: 'Código para pegar en tu web' })).toBeNull();
+        cleanup();
+
+        info = page();
+        show();
+        expect(await screen.findByText('Que salga en Google')).toBeTruthy();
+        expect(screen.queryByText('En tu web')).toBeNull();
     });
 });

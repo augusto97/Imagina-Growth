@@ -2,6 +2,7 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tansta
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { postMultipart } from '@/features/contacts/api';
+import { helpChanged } from '@/features/help-page/keys';
 import { agentKeys } from './api';
 import type { DraftPatch } from './draftForm';
 import { hasProcessing, type KnowledgeGap, type KnowledgeProfile, type KnowledgeResponse, type KnowledgeSource, type SourceDetail, type SourceInput, type WebPagesResponse } from './knowledge';
@@ -53,11 +54,19 @@ function sourceForm(input: SourceInput): FormData {
     if (input.sendable !== undefined) form.append('sendable', input.sendable ? '1' : '0');
     if (input.file) form.append('file', input.file);
     for (const ref of input.replaces ?? []) form.append('replaces[]', ref);
+    if (input.help) {
+        form.append('help[show]', input.help.show ? '1' : '0');
+        if (input.help.topic !== undefined) form.append('help[topic]', input.help.topic);
+        for (const mark of input.help.reviewed ?? []) form.append('help[reviewed][]', mark);
+    }
     return form;
 }
 
-/** Los archivos que ofrece «@» en la bandeja (0.87.0) salen de aquí: al cambiar la biblioteca se vuelven a pedir. */
-const libraryChanged = (qc: QueryClient, ws: string) => void qc.invalidateQueries({ queryKey: ['ws', ws, 'inbox', 'library-files'] });
+/** Los archivos que ofrece «@» en la bandeja (0.87.0) y la página de ayuda (0.91.0) salen de aquí: al cambiar la biblioteca se vuelven a pedir. */
+const libraryChanged = (qc: QueryClient, ws: string) => {
+    void qc.invalidateQueries({ queryKey: ['ws', ws, 'inbox', 'library-files'] });
+    helpChanged(qc, ws);
+};
 
 /** Crea (sin `id`) o cambia una fuente; va en multipart por el archivo. */
 export function useSaveSource(ws: string) {

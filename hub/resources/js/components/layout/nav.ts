@@ -15,6 +15,7 @@ import {
     HandCoins,
     Home,
     Inbox,
+    LifeBuoy,
     Lightbulb,
     Link2,
     ListChecks,
@@ -137,8 +138,11 @@ export interface NavItem {
     children?: { key: string; to: string }[];
     /** Tecla después de «g». */
     shortcut?: string;
-    /** Solo sale si el negocio la usa (0.81.0): «Cobros», cuando hay una pasarela o algún enlace de pago. */
-    onlyIf?: 'charges';
+    /**
+     * Solo sale si el negocio la usa: «Cobros» (0.81.0), cuando hay una pasarela o algún enlace de pago; «Casos» (0.91.0), desde el primero, con
+     * la página para recibirlos o si lo pidieron en sus ajustes.
+     */
+    onlyIf?: 'charges' | 'cases';
     /** Herramienta de Estrategias: el grupo de la subnavegación. Sale en el menú solo si se usa (`itemInUse`). */
     group?: NavGroup;
 }
@@ -230,6 +234,16 @@ export const SECTIONS: NavSection[] = [
                 tone: 'emerald',
                 ability: 'useInbox',
                 onlyIf: 'charges',
+            },
+            {
+                // Quejas, devoluciones, garantías y solicitudes con número, fecha y responsable (0.91.0). No pide un canal: también llegan por su página.
+                key: 'cases',
+                to: 'casos',
+                icon: LifeBuoy,
+                tone: 'orange',
+                ability: 'useInbox',
+                module: 'inbox',
+                onlyIf: 'cases',
             },
             {
                 // Comentarios de Instagram y Facebook (0.53.0): verlos, contestarlos en público u ocultarlos y escribir por privado.

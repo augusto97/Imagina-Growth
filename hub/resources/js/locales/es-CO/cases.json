@@ -1,0 +1,550 @@
+{
+    "cases": {
+        "title": "Casos",
+        "description": "Quejas, devoluciones, garantías y solicitudes que no se resuelven en el momento.",
+        "more": "Más opciones",
+        "customer": "el cliente",
+        "toName": "a {{name}}",
+        "toCustomer": "al cliente",
+        "someone": "Alguien del equipo",
+        "unassigned": "Sin responsable",
+        "ownerGone": "Ya no atiende",
+        "ownerIs": "Lo tiene {{name}}",
+        "erased": "Pidió borrar sus datos",
+        "order": "pedido {{number}}",
+        "reference": "ref. {{number}}",
+        "news": {
+            "new": "Nuevo",
+            "added": "Agregó algo"
+        },
+        "stepsOf": "{{done}} de {{total}} pasos",
+        "resolvedOn": "El {{day}}",
+        "showMore": "Ver más",
+        "search": "Buscar por número, nombre, teléfono o pedido",
+        "searchShort": "Número, nombre o pedido",
+        "searchPhone": "Número o nombre",
+        "noResults": "Ningún caso coincide con «{{q}}»",
+        "forbiddenTitle": "Los casos son del equipo que atiende",
+        "forbidden": "Pídele a quien administra el negocio que te dé permiso para atender conversaciones.",
+        "number": "Caso {{number}}",
+        "kinds": {
+            "request": "Solicitud",
+            "complaint": "Queja",
+            "claim": "Reclamo",
+            "return": "Devolución",
+            "warranty": "Garantía",
+            "suggestion": "Sugerencia"
+        },
+        "kindHelp": {
+            "request": "Pide un documento, un dato o una gestión.",
+            "complaint": "No le gustó cómo fue la atención.",
+            "claim": "Algo salió mal con lo que compró o contrató.",
+            "return": "Quiere devolver o cambiar algo.",
+            "warranty": "Algo se dañó y pide que respondas.",
+            "suggestion": "Propone una idea o una mejora."
+        },
+        "status": {
+            "received": "Recibido",
+            "reviewing": "En revisión",
+            "waiting_customer": "Esperando al cliente",
+            "waiting_other": "Esperando a otra empresa",
+            "resolved": "Resuelto",
+            "cancelled": "Anulado"
+        },
+        "states": {
+            "label": "Qué casos ver",
+            "open": "Abiertos",
+            "mine": "Míos",
+            "unassigned": "Sin responsable",
+            "soon": "Por vencerse",
+            "late": "Vencidos",
+            "waiting": "Esperando",
+            "resolved": "Resueltos",
+            "all": "Todos"
+        },
+        "periods": {
+            "label": "De qué fechas",
+            "30": "Últimos 30 días",
+            "90": "Últimos 90 días",
+            "365": "Último año",
+            "0": "Desde siempre",
+            "short": {
+                "30": "30 días",
+                "90": "90 días",
+                "365": "1 año",
+                "0": "Siempre"
+            }
+        },
+        "cols": {
+            "case": "Caso",
+            "customer": "Cliente",
+            "status": "Estado",
+            "owner": "Responsable",
+            "due": "Plazo"
+        },
+        "figures": {
+            "label": "Los casos en cifras",
+            "open": "Abiertos",
+            "late_one": "{{count}} vencido",
+            "late_other": "{{count}} vencidos",
+            "noneLate": "Ninguno vencido",
+            "resolved": "Resueltos",
+            "period": {
+                "30": "en los últimos 30 días",
+                "90": "en los últimos 90 días",
+                "365": "en el último año",
+                "0": "desde siempre"
+            },
+            "onTime": "A tiempo",
+            "onTimeHelp": "Los que se respondieron antes de vencerse. Si se dio más tiempo, cuenta la fecha nueva.",
+            "onTimeOf_one": "{{count}} de {{total}}",
+            "onTimeOf_other": "{{count}} de {{total}}",
+            "took": "Lo que tardan",
+            "sameDay": "El mismo día",
+            "days_one": "día hábil",
+            "days_other": "días hábiles",
+            "noneYet": "Todavía ninguno resuelto"
+        },
+        "empty": {
+            "open": "No hay casos abiertos",
+            "mine": "No tienes casos a tu nombre",
+            "unassigned": "Todos tienen quien los atienda",
+            "soon": "Ninguno se vence pronto",
+            "late": "Ninguno está vencido",
+            "waiting": "Ninguno está esperando",
+            "resolved": "Ninguno se resolvió en estas fechas",
+            "all": "No hubo casos en estas fechas"
+        },
+        "never": {
+            "title": "Todavía no hay casos",
+            "description": "Abre uno cuando algo no se resuelva en el momento: un reclamo, una devolución, una garantía. Queda con su número, su fecha para responder y alguien a cargo, y tu cliente ve en qué va.",
+            "page": "Tu página para recibirlos"
+        },
+        "record": {
+            "download": "Descargar el registro",
+            "going": "Descargando el registro"
+        },
+        "deadline": {
+            "left_one": "Queda {{count}} día hábil",
+            "left_other": "Quedan {{count}} días hábiles",
+            "today": "Se vence hoy",
+            "late_one": "Se venció hace {{count}} día hábil",
+            "late_other": "Se venció hace {{count}} días hábiles",
+            "lateOn": "Se venció el {{day}}",
+            "sameDay": "el mismo día",
+            "took_one": "en un día hábil",
+            "took_other": "en {{count}} días hábiles",
+            "doneOnTime": "A tiempo, {{took}}",
+            "doneLate": "Después de la fecha, {{took}}",
+            "wasOnTime": "A tiempo",
+            "wasLate": "Después de la fecha",
+            "cancelled": "No cuenta en las cifras"
+        },
+        "history": {
+            "title": "Historia",
+            "all_one": "Ver {{count}} más",
+            "all_other": "Ver {{count}} más",
+            "opened": {
+                "chat": "Se abrió el caso",
+                "form": "El cliente lo escribió en tu página",
+                "agent": "El agente con IA lo abrió en el chat",
+                "api": "Llegó desde otro sistema"
+            },
+            "reviewing": "Quedó en revisión",
+            "note": "Nota del equipo",
+            "told": "Se le escribió al cliente",
+            "added": "El cliente agregó algo",
+            "took": "Quedó a cargo de {{name}}",
+            "passed": "Pasó de {{from}} a {{to}}",
+            "released": "Quedó sin responsable",
+            "kind": "Pasó de {{from}} a {{to}}",
+            "edited": "Se corrigieron sus datos",
+            "waitCustomer": "Quedó esperando al cliente",
+            "waitOther": "Quedó esperando a otra empresa",
+            "waitOtherUntil": "Quedó esperando a otra empresa, para volver a mirarlo el {{day}}",
+            "extended": "Se dio más tiempo: del {{from}} al {{until}}",
+            "extendedUntil": "Se dio más tiempo: hasta el {{until}}",
+            "stepDone": "Paso hecho",
+            "stepUndone": "Paso que se volvió a dejar pendiente",
+            "resolved": "Se respondió",
+            "resolvedOnTime": "Se respondió a tiempo, {{took}}",
+            "resolvedLate": "Se respondió después de la fecha, {{took}}",
+            "reopened": "Se volvió a abrir",
+            "notSolved": "El cliente dijo que no quedó resuelto",
+            "rated": "El cliente calificó la respuesta con {{rating}} de 5",
+            "cancelled": "Se anuló",
+            "who": {
+                "me": "Tú",
+                "customer": "El cliente",
+                "agent": "Agente con IA",
+                "app": "Automático"
+            },
+            "fresh": "Nuevo"
+        },
+        "sent": {
+            "waiting": "En camino",
+            "page": "Quedó en la página de su caso",
+            "sent": {
+                "chat": "Enviado por el chat",
+                "whatsapp": "Enviado por WhatsApp",
+                "email": "Enviado por correo"
+            },
+            "delivered": {
+                "chat": "Entregado en el chat",
+                "whatsapp": "Entregado por WhatsApp",
+                "email": "Entregado por correo"
+            },
+            "read": {
+                "chat": "Leído en el chat",
+                "whatsapp": "Leído en WhatsApp",
+                "email": "Leído en su correo"
+            },
+            "failed": "No le llegó.",
+            "failedWhy": "No le llegó: {{problem}}",
+            "stillThere": "Lo ve en la página de su caso."
+        },
+        "seeAll": "Ver todo",
+        "seeLess": "Ver menos",
+        "tellNow": "Avisarle ahora {{who}}",
+        "tellLater": "No le mandamos nada: lo ve cuando abra la página de su caso.",
+        "check": {
+            "today": "Hoy toca volver a mirarlo",
+            "past": "Había que volver a mirarlo el {{day}}",
+            "next": "Volver a mirarlo el {{day}}"
+        },
+        "about": {
+            "none": "Ninguno",
+            "orderNumber": "Pedido {{number}}",
+            "appointment": "Cita",
+            "orders": "Pedidos",
+            "appointments": "Citas",
+            "which": {
+                "order": "De qué pedido habla",
+                "appointment": "De qué cita habla",
+                "both": "De qué pedido o cita habla"
+            }
+        },
+        "policy": {
+            "title": "Lo que dice tu política de cambios y devoluciones"
+        },
+        "sheet": {
+            "loading": "Caso",
+            "goneTitle": "Este caso ya no está a tu cargo",
+            "gone": "Lo tiene otra persona del equipo, o ya no existe.",
+            "status": "En qué va",
+            "until": "Responder hasta el {{day}}",
+            "was": "Era para el {{day}}",
+            "answeredOn": "Respondido el {{day}}",
+            "before": "La primera fecha para responder era el {{day}}.",
+            "fresh": "{{name}} agregó algo",
+            "by": {
+                "chat": "Lo escribió {{name}}",
+                "team": "Lo escribió {{name}}",
+                "form": "Lo escribió el cliente en tu página",
+                "agent": "Lo escribió el agente con IA",
+                "api": "Llegó desde otro sistema"
+            },
+            "from": "Viene del caso {{number}}",
+            "next": "Por lo mismo se abrió después el caso {{number}}",
+            "chat": "Ver el chat",
+            "about": "Sobre",
+            "unknown": "Datos sin comprobar",
+            "unknownHelp": "Los escribió en tu página. Antes de entregar algo o devolver dinero, confirma que es esa persona.",
+            "answer": "La respuesta",
+            "why": "Por qué se anuló",
+            "rated": "La calificó con {{rating}} de 5",
+            "reopenUntil": "Se puede volver a abrir hasta el {{day}}.",
+            "erased": "Esta persona pidió borrar sus datos: el caso queda como registro y ya no se le puede escribir."
+        },
+        "owner": {
+            "you": "Tú",
+            "taken": "Ahora lo tienes tú",
+            "passed": "Ahora lo tiene {{name}}",
+            "left": "Quedó sin responsable",
+            "gone": "Ya no te sale: lo atiende otra persona.",
+            "notHere": "{{name}} ya no atiende en este negocio. Pásaselo a alguien.",
+            "take": "Tomarlo yo",
+            "leave": "Dejarlo sin responsable",
+            "teams": "Equipos",
+            "people": "Personas",
+            "online_one": "{{count}} en línea",
+            "online_other": "{{count}} en línea"
+        },
+        "steps": {
+            "title": "Pasos",
+            "of": "{{done}} de {{total}}",
+            "help": "El cliente ve en qué paso va."
+        },
+        "files": {
+            "photos": "Fotos",
+            "see": "Ver {{name}}",
+            "attach": "Adjuntar fotos o un PDF",
+            "more": "Agregar fotos o un PDF",
+            "chosen": "Archivos para enviar",
+            "remove": "Quitar {{name}}",
+            "preparing": "Preparando los archivos",
+            "fromChat": "De lo que mandó en el chat",
+            "of": {
+                "image": "Foto del {{when}}",
+                "audio": "Nota de voz del {{when}}",
+                "video": "Video del {{when}}",
+                "file": "{{name}}, del {{when}}"
+            },
+            "skipped": {
+                "type_one": "Ese archivo no se puede adjuntar: solo fotos y PDF",
+                "type_other": "Esos archivos no se pueden adjuntar: solo fotos y PDF",
+                "size_one": "Ese archivo pesa más de {{mb}} MB",
+                "size_other": "Esos archivos pesan más de {{mb}} MB",
+                "many_one": "Caben {{max}} archivos por envío",
+                "many_other": "Caben {{max}} archivos por envío",
+                "total_one": "Entre todos pesan más de {{mb}} MB",
+                "total_other": "Entre todos pesan más de {{mb}} MB"
+            }
+        },
+        "write": {
+            "close": "Cerrar sin borrar lo escrito",
+            "shortcut": "Ctrl+Enter (⌘+Enter en Mac)",
+            "draft": "Borrador",
+            "changed": "Este caso cambió mientras escribías. Revísalo antes de seguir.",
+            "stopped": "Antes de seguir, mira lo que pasó mientras escribías",
+            "meanwhile": "Mientras escribías",
+            "note": {
+                "open": "Nota para el equipo",
+                "only": "Solo lo ve tu equipo",
+                "placeholder": "Qué averiguaste, qué falta, con quién hablaste…",
+                "save": "Guardar la nota",
+                "saved": "Nota guardada"
+            },
+            "tell": {
+                "open": "Escribirle {{who}}",
+                "placeholder": "Cuéntale en qué va o pídele lo que falta",
+                "wait": "Queda esperando su respuesta",
+                "send": "Enviarle {{who}}",
+                "anyway": "Enviar de todas formas",
+                "leave": "Dejarlo en su página",
+                "sent": "Le escribiste {{who}}",
+                "left": "Quedó en la página de su caso"
+            }
+        },
+        "route": {
+            "chat": "Le llega al chat de {{channel}}.",
+            "away": "Le llega al chat de tu web cuando lo vuelva a abrir.",
+            "whatsapp": "Le llega a su WhatsApp.",
+            "template": "Su chat de WhatsApp está cerrado: le llega el aviso «Novedad de tu caso» con un botón, y lee esto en la página de su caso.",
+            "email": "Le llega a su correo.",
+            "emailTo": "Le llega al correo {{email}}.",
+            "blocked": "Está bloqueado, o su número o su correo ya no recibe.",
+            "template_missing": "Su chat de WhatsApp está cerrado y Meta todavía no aprueba el aviso «Novedad de tu caso».",
+            "known": "Escribió ese teléfono en tu página, pero todavía no nos ha escrito desde él: puede ser de otra persona.",
+            "email_account": "Dejó su correo, pero tu negocio no tiene uno conectado para escribirle.",
+            "address": "No dejó un teléfono ni un correo.",
+            "erased": "Pidió borrar sus datos.",
+            "stays": "Lo que escribas queda en la página de su caso.",
+            "copy": "Copiar el enlace para dárselo",
+            "copyFor": "Copiar el enlace del cliente",
+            "copied": "Enlace copiado",
+            "channels": {
+                "whatsapp": "WhatsApp",
+                "messenger": "Messenger",
+                "instagram": "Instagram",
+                "web": "tu web",
+                "linkedin": "LinkedIn"
+            },
+            "fix": {
+                "template": "Pedir la aprobación",
+                "email": "Conectar un correo",
+                "address": "Agregar su teléfono o su correo"
+            }
+        },
+        "wait": {
+            "pick": "Esperando a otra empresa…",
+            "change": "Esperando a otra empresa: cambiar el día…",
+            "clock": "Esperar no detiene el plazo para responder.",
+            "title": "Queda esperando a otra empresa",
+            "help": "Al proveedor, a la transportadora, al banco. El plazo para responderle a tu cliente sigue corriendo.",
+            "day": "Volver a mirarlo el",
+            "dayHint": "Ese día se lo recordamos a quien lo tenga.",
+            "past": "Elige un día desde mañana.",
+            "confirm": "Dejarlo esperando"
+        },
+        "extend": {
+            "open": "Dar más tiempo",
+            "title": "Dar más tiempo",
+            "help": "Le cuentas por qué y para cuándo. Queda en la historia del caso.",
+            "until": "Nueva fecha para responder",
+            "range": "Elige una fecha posterior a la que tiene, hasta dentro de seis meses.",
+            "reason": "Por qué",
+            "reasonHint": "Lo lee tu cliente.",
+            "placeholder": "Ej.: Pedimos la revisión al fabricante y contesta en una semana.",
+            "confirm": "Cambiar la fecha y contárselo",
+            "confirmQuiet": "Cambiar la fecha",
+            "done": "Cambió la fecha para responder"
+        },
+        "resolve": {
+            "open": "Resolver",
+            "title": "Responder y resolver el caso {{number}}",
+            "help": "Qué se decidió, por qué y qué sigue. Es lo que lee tu cliente.",
+            "answer": "Tu respuesta",
+            "hint": "Promete solo lo que vas a cumplir: queda por escrito.",
+            "unfinished": "Complétala: todavía no dice qué se decidió ni qué sigue.",
+            "placeholder": "Ej.: Revisamos tu caso y te devolvemos el dinero hoy mismo, al mismo medio con el que pagaste.",
+            "writing": "La IA está redactando una propuesta",
+            "proposed": "Propuesta de la IA: revísala antes de enviarla",
+            "use": "Usar la propuesta de la IA",
+            "ask": "Proponer una respuesta con IA",
+            "none": "La IA no pudo proponer una respuesta esta vez. Escríbela tú.",
+            "replaced": "Cambiaste lo que habías escrito por la propuesta",
+            "steps_one": "Queda un paso sin marcar",
+            "steps_other": "Quedan {{count}} pasos sin marcar",
+            "confirm": "Responder y resolver",
+            "anyway": "Responder de todas formas",
+            "done": "Resolviste el caso {{number}}",
+            "doneTold": "Le mandamos tu respuesta {{who}}."
+        },
+        "reopen": {
+            "open": "Volver a abrirlo",
+            "title": "Volver a abrir el caso {{number}}",
+            "help_one": "Conserva su número y empieza un plazo nuevo de {{count}} día hábil.",
+            "help_other": "Conserva su número y empieza un plazo nuevo de {{count}} días hábiles.",
+            "why": "Qué falta",
+            "whyHint": "Lo lee tu cliente.",
+            "placeholder": "Ej.: Lo que te enviamos no era lo correcto. Lo estamos revisando otra vez.",
+            "confirm": "Volver a abrirlo",
+            "done": "El caso {{number}} está abierto otra vez"
+        },
+        "cancel": {
+            "open": "Anular el caso",
+            "title": "Anular el caso {{number}}",
+            "help": "Para uno que se abrió por error. Queda en el registro y no cuenta en las cifras.",
+            "reason": "Por qué",
+            "reasonHint": "Tu cliente lo ve en la página de su caso.",
+            "placeholder": "Ej.: Se abrió dos veces por lo mismo.",
+            "confirm": "Anular el caso",
+            "done": "Anulaste el caso {{number}}"
+        },
+        "edit": {
+            "title": "Corregir los datos",
+            "help": "El número y las fechas no cambian.",
+            "kindHint": "El plazo para responder sigue siendo el mismo.",
+            "theirs": "Lo escribió tu cliente en tu página: se queda como llegó.",
+            "whatHint": "Tu cliente lo lee en la página de su caso.",
+            "done": "Datos corregidos"
+        },
+        "pdf": {
+            "title": "Descargar en PDF",
+            "share": "Para entregar",
+            "shareHelp": "Sin las notas ni los nombres del equipo",
+            "full": "Completo",
+            "fullHelp": "Con las notas del equipo",
+            "going": "Descargando el PDF"
+        },
+        "new": {
+            "open": "Abrir un caso",
+            "help": "Queda con su número, su fecha para responder y alguien a cargo.",
+            "follows": "Por lo mismo del caso {{number}}",
+            "again": "Abrir otro caso",
+            "who": "¿De quién es?",
+            "kind": "De qué es",
+            "kindHint": "Elige uno para ver hasta cuándo se responde.",
+            "kindMissing": "Elige de qué es",
+            "due": "Se responde a más tardar el {{day}}.",
+            "since": "Cuenta desde el {{day}}.",
+            "what": "Qué pasó",
+            "whatHint": "Es para tu equipo: no sale en la página que ve tu cliente.",
+            "filesSeen": "Tu cliente ve estos archivos en la página de su caso.",
+            "whatPlaceholder": "Ej.: Le cobraron dos veces y pide que le devuelvan uno de los pagos.",
+            "whatMissing": "Cuenta qué pasó",
+            "reading": "La IA está leyendo el chat para proponértelo",
+            "proposed": "Propuesta de la IA con lo que hablaron: revísala",
+            "subject": "Título",
+            "subjectHint": "Para reconocerlo en la lista. Vacío, sale de lo que pasó.",
+            "reference": "Factura o referencia",
+            "referenceHint": "El número que te dio, si tiene uno.",
+            "received": "Cuándo te lo dijo",
+            "receivedHint": "Si fue otro día, el plazo cuenta desde ahí.",
+            "more": "Más opciones",
+            "tell": "Avisarle {{who}}",
+            "messageLater": "Elige de qué es para ver el mensaje con su fecha.",
+            "untold": "No le mandamos nada. Puedes darle el enlace de su caso cuando quieras.",
+            "link": "enlace de su caso",
+            "save": "Abrir el caso",
+            "saveTell": "Abrir y avisarle {{who}}",
+            "done": "Abriste el caso {{number}}",
+            "doneTold": "Le avisamos {{who}}.",
+            "already_one": "Ya tiene un caso abierto",
+            "already_other": "Ya tiene {{count}} casos abiertos",
+            "recent": "Hace poco se le respondió uno",
+            "see": "Verlo",
+            "seeReopen": "Verlo o volver a abrirlo"
+        },
+        "settings": {
+            "open": "Ajustes",
+            "title": "Ajustes de los casos",
+            "description": "De qué pueden tratarse, cuánto tardas en responder y por dónde te escriben.",
+            "saved": "Ajustes guardados",
+            "failed": "No pudimos guardar los ajustes. Inténtalo otra vez.",
+            "forbiddenTitle": "Los ajustes de los casos los cambia quien administra",
+            "forbidden": "Pídele a quien administra el negocio que los revise.",
+            "goKinds": "Elegir los tipos y los días",
+            "tabs": {
+                "rules": "Cómo los atiendes",
+                "page": "Tu página para recibirlos"
+            },
+            "kinds": {
+                "title": "De qué puede tratarse",
+                "help": "Prende los que uses y elige en cuántos días hábiles respondes cada uno. Tu cliente ve la fecha.",
+                "days": "Días hábiles para responder: {{kind}}",
+                "unit_one": "día hábil",
+                "unit_other": "días hábiles",
+                "bad": "Escribe un número de 1 a {{max}}.",
+                "none": "Deja al menos uno prendido: sin ninguno no se puede abrir un caso.",
+                "over": "Dejaste más de los {{count}} días hábiles que da la ley para responder: {{kinds}}.",
+                "law": "En Colombia la ley da {{count}} días hábiles para responder un reclamo, desde el día en que lo recibes (Ley 1480 de 2011, artículo 58).",
+                "keeps": "Los casos que ya están abiertos conservan su fecha."
+            },
+            "who": {
+                "title": "Quién los atiende",
+                "help": "A quién le queda cada caso nuevo. Después se lo puede pasar a otra persona.",
+                "label": "Le quedan",
+                "opener": "A quien abre cada caso",
+                "hint": {
+                    "opener": "Los que llegan por tu página o por el agente con IA esperan a que alguien los tome, y le avisamos a quien administra.",
+                    "person": "También los que llegan por tu página o por el agente con IA.",
+                    "team": "Le avisamos a todo el equipo y lo toma cualquiera, también los que llegan por tu página o por el agente con IA."
+                },
+                "gone": "{{name}} ya no atiende en este negocio. Elige a alguien más para que no queden sin responsable."
+            },
+            "silent": {
+                "title": "A algunos clientes no les va a llegar",
+                "help": "Sin un correo conectado ni un WhatsApp listo para avisar, solo le llega a quien te escribió hace poco por el chat. Los demás lo ven si abren su enlace.",
+                "go": "Ver qué falta"
+            },
+            "steps": {
+                "title": "Pasos de una devolución o una garantía",
+                "help": "Quien atiende los va marcando y tu cliente ve en cuál va. Los casos ya abiertos siguen con los suyos.",
+                "none": "Sin pasos",
+                "name": "Paso {{n}}",
+                "placeholder": "Ej.: Revisamos el producto",
+                "up": "Subir el paso {{n}}",
+                "down": "Bajar el paso {{n}}",
+                "remove": "Quitar el paso {{n}}",
+                "add": "Agregar un paso",
+                "full": "Caben {{max}} pasos."
+            },
+            "quiet": {
+                "label": "Sin promociones mientras reclama",
+                "help": "Quien tiene abierta una queja, un reclamo, una devolución o una garantía no recibe campañas ni mensajes de venta hasta que se resuelva. Lo de sus pedidos, sus citas y su caso sí le llega."
+            },
+            "menu": {
+                "label": "Mostrar «Casos» en el menú",
+                "help": "Aparece solo con el primer caso. Préndelo si lo quieres desde ya."
+            }
+        },
+        "strip": {
+            "label": "Casos de esta persona",
+            "until": "hasta el {{day}}",
+            "solved": "El caso {{number}} se respondió el {{day}}",
+            "solvedAsk": "El caso {{number}} se respondió el {{day}}. ¿Escribe por lo mismo?"
+        }
+    }
+}

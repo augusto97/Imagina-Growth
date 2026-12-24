@@ -46,6 +46,7 @@ use App\Domain\Messaging\Push\PushPayload;
 use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Segments\Library\SegmentLibrary;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Verticals\VerticalCatalog;
@@ -519,6 +520,8 @@ final class FlowController
             'lead_stages' => self::leadStages(),
             // Para los filtros en palabras (0.81.0): los embudos, las formas de pago y los estados de pedido de sus tiendas.
             'lead_pipelines' => LeadPipeline::query()->orderByDesc('is_default')->orderBy('created_at')->get()->map(fn (LeadPipeline $p) => ['id' => $p->publicId(), 'name' => $p->name])->values(),
+            // Por qué se pierde una venta (0.92.0): para «Mover etapa del lead» y para filtrar cuando se pierde.
+            'lost_reasons' => array_map(fn (array $r) => ['id' => $r['key'], 'name' => $r['label'], 'off' => $r['off']], LostReasons::for($workspaceId)->all()),
             ...OrderFilterOptions::cached($workspaceId),
             // El WhatsApp por el que salen los pasos de WhatsApp y lo que puede (ChannelCapabilities): el constructor avisa
             // si un paso usa algo que ese número no manda (marketing, botones, plantillas, imagen del encabezado).

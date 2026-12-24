@@ -526,6 +526,8 @@ export function Composer({
                 r.files?.forEach((file) => void library.add(file));
                 // Lo que no sabe (0.87.0): la sugerencia dice que lo confirma y aquí se ve qué falta.
                 if (r.asks && r.asks.length > 0) toast.info(t('inbox.question.wouldAsk', { questions: r.asks.join(' ') }));
+                // Lo que pediría permiso para hacer (0.90.0): desde aquí no se hace, le toca a la persona.
+                if (r.wants && r.wants.length > 0) toast.info(t('inbox.approval.wouldAsk', { what: r.wants.join(' ') }));
             },
             onError: (e) => toast.error(errorMessage(e, t)),
         });
@@ -790,7 +792,7 @@ export function Composer({
                     <p className="igr:max-h-40 igr:overflow-y-auto igr:text-support igr:break-words igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
                     <WithFiles files={suggestion.files} className="igr:mt-2" />
                     <SuggestionSources sources={suggestion.sources} />
-                    <WouldAsk asks={suggestion.asks} />
+                    <WouldAsk asks={suggestion.asks} wants={suggestion.wants} />
                     <SendsIn plan={suggestionPlan} className="igr:mt-1.5 igr:block" />
                     <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                         {suggestion.flagged ? null : (

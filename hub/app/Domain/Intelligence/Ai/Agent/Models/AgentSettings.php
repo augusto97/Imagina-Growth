@@ -48,7 +48,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property list<array<string, mixed>>|null $routing a quién va cada chat (0.23.0, `AgentRouting::normalize`): entra en el borrador que se publica
  * @property array<string, mixed>|null $organize lo que ordena en el chat (0.24.0, `organizeRules()`): etiquetas, campos, notas, cerrar y la etapa del lead (0.46.0); entra en el borrador
  * @property array<string, mixed>|null $charges lo que puede cobrar (0.80.0, `chargeRules()`): una lista del negocio, apagada de fábrica; entra en el borrador
+ * @property array<string, mixed>|null $permissions qué hace falta para dar un cupón, mandar un cobro, cancelar una cita o moverla (0.90.0, `OwnThings`); null: como siempre. Al instante, fuera del borrador
  * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
+ * @property array<string, array<string, mixed>>|null $public_profile qué políticas de la ficha se muestran en la página de ayuda (0.91.0, `HelpPage\Support\HelpItems`)
  * @property int $max_steps
  * @property string|null $updated_by
  */
@@ -147,7 +149,7 @@ class AgentSettings extends Model
     protected $keyType = 'string';
 
     protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'instruction_sections', 'skills', 'policies', 'profile',
-        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'routing', 'organize', 'charges', 'updated_by'];
+        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'routing', 'organize', 'charges', 'permissions', 'updated_by'];
 
     protected function casts(): array
     {
@@ -167,8 +169,10 @@ class AgentSettings extends Model
             'routing' => 'array',
             'organize' => 'array',
             'charges' => 'array',
+            'permissions' => 'array',
             'draft' => 'array',
             'discount_rules' => 'array',
+            'public_profile' => 'array',
             'max_steps' => 'integer',
         ];
     }

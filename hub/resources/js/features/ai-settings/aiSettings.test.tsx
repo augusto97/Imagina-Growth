@@ -287,7 +287,7 @@ describe('pantalla Ajustes → IA', () => {
         expect(screen.queryByRole('link', { name: /Claves de API/ })).toBeNull();
         // Sin clave conectada no se elige modelo.
         expect(screen.queryByText('Qué modelo usa cada cosa')).toBeNull();
-        expect(screen.getByText('Ajusta tu cuenta desde Claude u otro asistente')).toBeTruthy();
+        expect(screen.getByText('Maneja tu negocio desde Claude o ChatGPT')).toBeTruthy();
     });
 
     it('con solo la plataforma no ofrece claves propias', async () => {

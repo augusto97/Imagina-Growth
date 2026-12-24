@@ -41,6 +41,26 @@ it('una rechazada dice en palabras por qué y qué cambiar, y su idioma se lee',
     expect(screen.queryByRole('button', { name: 'Usar' })).toBeNull();
 });
 
+it('la del código para comprobar quién es no se usa ni se edita: su texto es de Meta', async () => {
+    const user = userEvent.setup();
+    const code = { ...template, name: 'codigo_de_comprobacion', category: 'AUTHENTICATION', components: [{ type: 'BODY', text: '{{1}} es tu código de verificación.' }] };
+    vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/wa-templates') ? { data: [code] } : { data: [number] }));
+    render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <MemoryRouter>
+                <WorkspaceContext.Provider value={{ me, workspace }}>
+                    <MetaTemplatesSection />
+                </WorkspaceContext.Provider>
+            </MemoryRouter>
+        </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Autenticación · Español (Colombia) · Su texto lo pone Meta')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Usar' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Más acciones de «Codigo de comprobacion»' }));
+    expect(await screen.findByRole('menuitem', { name: 'Eliminar' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Editar' })).toBeNull();
+});
+
 it('muestra por qué Meta no borró la plantilla y no la quita de la lista', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/wa-templates') ? { data: [template] } : { data: [number] }));

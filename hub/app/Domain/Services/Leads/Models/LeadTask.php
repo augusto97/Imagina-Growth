@@ -23,11 +23,12 @@ use Illuminate\Support\Carbon;
  * @property string|null $note
  * @property Carbon $due_at
  * @property string $status open | done
- * @property string $source user | flow
+ * @property string $source user | flow | call (0.92.0: la llamada de WhatsApp que se hizo desde la app)
  * @property string|null $source_ref
  * @property string|null $created_by
  * @property Carbon|null $done_at
  * @property string|null $done_by
+ * @property string|null $outcome cómo le fue (0.92.0): answered | no_answer | will_tell | other
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -39,7 +40,10 @@ class LeadTask extends Model
 
     public const KINDS = ['task', 'call'];
 
-    protected $fillable = ['workspace_id', 'lead_id', 'contact_id', 'owner_id', 'kind', 'title', 'note', 'due_at', 'status', 'source', 'source_ref', 'created_by', 'done_at', 'done_by'];
+    /** «¿Cómo te fue?» (0.92.0): contestó, no contestó, quedó de avisar u otra cosa. */
+    public const OUTCOMES = ['answered', 'no_answer', 'will_tell', 'other'];
+
+    protected $fillable = ['workspace_id', 'lead_id', 'contact_id', 'owner_id', 'kind', 'title', 'note', 'due_at', 'status', 'source', 'source_ref', 'created_by', 'done_at', 'done_by', 'outcome'];
 
     protected $hidden = ['note'];
 

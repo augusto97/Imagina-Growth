@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, Trash2, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, ShieldCheck, ShieldQuestionMark, Smartphone, Sparkles, Star, StickyNote, Tag, Trash2, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { type CSSProperties, Fragment, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +18,7 @@ import type { AiFix } from '@/features/agent/reply';
 import { agentNames, inboxAgentOptions } from './aiAgents';
 import { AiReplyLinks, type AiReplyStart, useAiReply } from './AiReply';
 import { attachmentUrl, useConversationActions } from './api';
+import { identityKnown } from './chatIdentity';
 import { toComposerQuote, visibleCards } from './bubble';
 import { sendQuoteToComposer, useMessageRequests } from './chatBus';
 import { type Reached, useChatHistory } from './chatHistory';
@@ -164,7 +165,7 @@ export function ChatMessages({
     const folds = useMemo(() => {
         const dayOf = new Map<TimelineItem, string>(items.map((item, i) => [item, days[i] ?? '']));
         return foldMarks(items, {
-            isSystem: (item) => item.type === 'event',
+            isSystem: (item) => item.type === 'event' && !identityKnown(item.event),
             id: (item) => (item.type === 'event' ? `e${item.event.id}` : item.type === 'note' ? `n${item.note.id}` : item.message.id),
             split: (a, b) => dayOf.get(a) !== dayOf.get(b),
             open: openFolds,
@@ -1192,6 +1193,10 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'label') return <Tag className={cls} aria-hidden />;
     if (e.kind === 'contact_field') return <UserPen className={cls} aria-hidden />;
     if (e.kind === 'team_notified' || e.kind === 'order_check') return <BellRing className={cls} aria-hidden />;
+    if (e.kind === 'team_question_withdrawn') return <ShieldQuestionMark className={cls} aria-hidden />;
+    if (e.data.kind === 'approval' && (e.kind === 'team_question' || e.kind === 'team_answered' || e.kind === 'team_question_expired')) {
+        return <ShieldQuestionMark className={cn(cls, e.kind === 'team_question_expired' || e.data.decision === 'unsure' ? 'igr:text-warning-icon' : 'igr:text-ai-icon')} aria-hidden />;
+    }
     if (e.kind === 'team_question' || e.kind === 'team_answered') return <MessageCircleQuestion className={cn(cls, 'igr:text-ai-icon')} aria-hidden />;
     if (e.kind === 'team_question_expired') return <MessageCircleQuestion className={cn(cls, 'igr:text-warning-icon')} aria-hidden />;
     if (e.kind === 'follow_up' || e.kind === 'follow_up_on') return <Repeat className={cls} aria-hidden />;
@@ -1208,6 +1213,10 @@ function EventIcon({ e }: { e: ChatEvent }) {
         return talked ? <PhoneIncoming className={cn(cls, 'igr:text-success-icon')} aria-hidden /> : <PhoneMissed className={cn(cls, 'igr:text-destructive-icon')} aria-hidden />;
     }
     if (e.kind === 'other_assistant') return <Bot className={cls} aria-hidden />;
+    if (e.kind === 'identity_check') {
+        if (identityKnown(e)) return <ShieldCheck className={cn(cls, 'igr:text-success-icon')} aria-hidden />;
+        return e.data.state === 'unsent' || e.data.state === 'shared' ? <ShieldAlert className={cn(cls, 'igr:text-warning-icon')} aria-hidden /> : <ShieldQuestionMark className={cls} aria-hidden />;
+    }
     return <UserRoundCheck className={cls} aria-hidden />;
 }
 

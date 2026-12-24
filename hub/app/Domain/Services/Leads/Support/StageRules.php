@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Support;
 
+use App\Domain\Services\Leads\Close\StageAsks;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use Carbon\CarbonInterface;
@@ -17,8 +18,12 @@ use Carbon\CarbonInterface;
  *
  * Ganado y perdido no llevan reglas: ahí la IA no trabaja la venta y nunca mueve a esas etapas.
  *
+ * `asks` (0.92.0) son los datos que pide cada etapa a quien mueve el lead: su forma y sus reglas son de `Close\StageAsks`; aquí se conservan.
+ *
+ * @phpstan-import-type Ask from StageAsks
+ *
  * @phpstan-type Rule array{goal: string|null, questions: list<string>, advance_when: string|null, stale_days: int|null}
- * @phpstan-type Stored array{stages: array<string, Rule>, qualified?: string}
+ * @phpstan-type Stored array{stages: array<string, Rule>, qualified?: string, asks?: array<string, list<Ask>>}
  */
 final class StageRules
 {
@@ -67,6 +72,10 @@ final class StageRules
         $q = $o['qualified'] ?? null;
         if ($q === self::NONE || (is_string($q) && in_array($q, $open, true))) {
             $result['qualified'] = $q;
+        }
+        $asks = StageAsks::normalize($o['asks'] ?? null, $stages);
+        if ($asks !== []) {
+            $result['asks'] = $asks;
         }
 
         return $result;
@@ -147,7 +156,7 @@ final class StageRules
     {
         $stored = self::normalize($pipeline->getAttribute('stage_rules'), $stages);
 
-        return $stored['stages'] === [] && ! array_key_exists('qualified', $stored) ? null : $stored;
+        return $stored['stages'] === [] && ! isset($stored['qualified']) && ! isset($stored['asks']) ? null : $stored;
     }
 
     /** ¿El lead lleva en su etapa más días de los que aguanta? Solo leads abiertos y etapas con `stale_days`. */

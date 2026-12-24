@@ -46,6 +46,9 @@ final class Settings {
 		// 0.1.20 (hub 0.57.0): avisos del navegador (tarjeta en el carrito y «Avísame en este navegador»). También
 		// depende del hub (`onsite.push`).
 		'push'            => true,
+		// 0.1.32 (hub 0.91.0): «Tengo un problema con este pedido» en Mi cuenta → Pedidos. Apagado hasta que el comerciante lo elija; también
+		// necesita el formulario encendido en el hub (`help.form`).
+		'order_help'      => false,
 	);
 
 	/**
@@ -111,6 +114,7 @@ final class Settings {
 			'affiliate_codes' => (bool) $s['affiliate_codes'],
 			'product_qa'      => (bool) $s['product_qa'],
 			'push'            => (bool) $s['push'],
+			'order_help'      => (bool) $s['order_help'],
 		);
 	}
 }

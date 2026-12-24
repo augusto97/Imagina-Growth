@@ -22,6 +22,8 @@ use ImaginaGrowth\Connector\Onsite\BrowserPush;
 use ImaginaGrowth\Connector\Onsite\CartRestore;
 use ImaginaGrowth\Connector\Onsite\Elementor\Registrar as ElementorWidgets;
 use ImaginaGrowth\Connector\Onsite\FirstPurchaseCoupon;
+use ImaginaGrowth\Connector\Onsite\HelpSlots;
+use ImaginaGrowth\Connector\Onsite\OrderHelp;
 use ImaginaGrowth\Connector\Onsite\PendingCoupon;
 use ImaginaGrowth\Connector\Onsite\PointsCoupon;
 use ImaginaGrowth\Connector\Onsite\PrepayOffer;
@@ -113,6 +115,7 @@ final class Plugin {
 		Shortcodes::register();
 		Blocks::register();
 		ServiceSlots::register();
+		HelpSlots::register();
 		add_action( 'init', array( Account::class, 'sync_rewrite' ), 99 );
 
 		if ( self::collects() ) {
@@ -179,6 +182,8 @@ final class Plugin {
 			ProductQa::register();
 			// 0.1.20 (hub 0.57.0): avisos del navegador a compradores.
 			BrowserPush::register();
+			// 0.1.32 (hub 0.91.0): «Tengo un problema con este pedido» en Mi cuenta → Pedidos.
+			OrderHelp::register();
 			SubscriptionCollector::register();
 			ShipmentCollector::register();
 			// 0.1.25 (hub 0.75.0): «pago pendiente» con cualquier pasarela, desde una tarea.

@@ -55,6 +55,10 @@ it('lo que espera a otro sistema va al panel, y los avisos y eventos, a las rép
         // Puede crear un cupón en la tienda del cliente.
         'p/{publicKey}/affiliate/code',
         // Páginas públicas.
+        'p/{publicKey}/ayuda',
+        'p/{publicKey}/ayuda/tema/{topic}',
+        'p/{publicKey}/ayuda/{slug}',
+        'p/{publicKey}/ayuda/{slug}/sirvio',
         'p/{publicKey}/caso/{token}',
         'p/{publicKey}/caso/{token}/archivo',
         'p/{publicKey}/caso/{token}/archivo/{file}',

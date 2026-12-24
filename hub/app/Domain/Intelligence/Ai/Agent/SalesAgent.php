@@ -15,6 +15,7 @@ use App\Domain\Cases\Listeners\CaseClaimInbound;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\HelpPage\Support\AnswerLinks;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\SendTextParts;
 use App\Domain\Inbox\Actions\UpdateConversation;
@@ -71,6 +72,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestionCards;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
 use App\Domain\Intelligence\Ai\Agent\Tools\ChargeTools;
+use App\Domain\Intelligence\Ai\Agent\Tools\IdentityGate;
 use App\Domain\Intelligence\Ai\Agent\Tools\SendFileTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\TeamQuestionTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\TransferTools;
@@ -243,7 +245,7 @@ final class SalesAgent implements ConversationAgent
         // Sugerir sobre un mensaje en particular del cliente (0.16.0): la conversación hasta ese mensaje.
         $last = $message !== null && $message->conversation_id === $conversation->id && $message->direction === 'in'
             ? $message
-            : Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+            : Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first();
         if ($last === null) {
             return null;
         }
@@ -337,7 +339,7 @@ final class SalesAgent implements ConversationAgent
     public function draftForReview(Conversation $conversation): ?AgentTurn
     {
         $settings = AgentSettings::current($conversation->workspace_id);
-        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first();
         if (! $settings->enabled || $last === null) {
             return null;
         }
@@ -493,6 +495,8 @@ final class SalesAgent implements ConversationAgent
             'mode' => $mode, 'is_test' => $run->isTest, 'status' => 'failed', 'ai_agent_id' => $run->agent?->id,
         ]);
         $run->turnId = $turn->id;
+        // En el chat de la web, si falta comprobar quién es (0.90.0), la IA no recibe lo que se sabe de esa persona.
+        IdentityGate::prepare($run, $mode, $followUp);
         // Las reglas (baja, traspaso, alcance) miran solo el mensaje que se está atendiendo: el historial
         // une los entrantes seguidos y una «BAJA» de antes no debe bloquear la pregunta de ahora.
         $current = $inbound !== null ? SharedContent::forAi((array) $inbound->payload) : null;
@@ -611,6 +615,8 @@ final class SalesAgent implements ConversationAgent
                 'charges' => ChargeTools::facts($run),
                 // Cómo se llaman los archivos que puede mandar (0.87.0).
                 'files' => SendFileTools::facts($run),
+                // Los enlaces de la página de ayuda que lee en la ficha (0.91.0): las cifras de una dirección no son un dato inventado.
+                'help_links' => implode("\n", AnswerLinks::all($run->workspace)),
                 // El único horario de Tu negocio (0.34.0, A11), que va en la ficha del system.
                 'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
             // Los dominios del negocio: un enlace solo sale si es de ahí o si lo dio una herramienta (0.67.0, E3).
@@ -682,6 +688,10 @@ final class SalesAgent implements ConversationAgent
             if (! $result->refused() && $run->handoffReason === null) {
                 $reply = TeamQuestions::promised($run, $reply);
             }
+            // Lo que autorizó el equipo y dejó un enlace (0.90.0): el mensaje que lo cuenta lo lleva siempre.
+            if (! $result->refused()) {
+                $reply = TeamQuestions::withLinks($run, $reply);
+            }
             if ($run->handoffReason !== null) {
                 $run->handoffSummary = TeamQuestions::forTheTeam($run, $run->handoffSummary);
             }
@@ -700,7 +710,8 @@ final class SalesAgent implements ConversationAgent
                 // Los archivos que eligió mandar (0.87.0): los que van, los que salieron y los que ya no se pudieron.
                 + ($run->files !== [] ? ['files' => array_values($run->files)] : [])
                 // En una sugerencia y en «Pruébalo» no se le pregunta a nadie: se ve qué preguntaría (0.87.0).
-                + ($run->asksTeam === 'preview' && $run->teamAsks !== [] ? ['ask_team' => TeamQuestionCards::pack($run)] : []);
+                // Tampoco se le pide permiso (0.90.0): se ve qué quería hacer.
+                + (($run->asksTeam === 'preview' || $run->asksPermission === 'preview') && $run->teamAsks !== [] ? ['ask_team' => TeamQuestionCards::pack($run)] : []);
             // «En qué se basó» (0.87.0): qué leyó, consultó y recordaba, con nombres y sin resultados; se ve en cada mensaje de la IA.
             $basis = ReplyBasis::of($run, array_values([...$prior, ...$calls]), count($lessons));
             $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'basis' => $basis, 'model' => $model,
@@ -979,7 +990,7 @@ final class SalesAgent implements ConversationAgent
     private static function readMedia(AgentRun $run, Conversation $conversation, Message $inbound): void
     {
         $lastOut = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')->where('id', '<', $inbound->id)->max('id');
-        $recent = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '<=', $inbound->id)
+        $recent = Message::query()->where('conversation_id', $conversation->id)->asked()->where('id', '<=', $inbound->id)
             ->where('created_at', '>=', now()->subDays(7))->orderByDesc('id')->limit(20)->get();
         foreach ($recent as $m) {
             // Un pedido del catálogo (0.80.0): sus precios y su total vienen de Meta, no de lo que escribió la persona.
@@ -1039,8 +1050,9 @@ final class SalesAgent implements ConversationAgent
     /** ¿El modelo no terminó? Si ya avisó a una persona, un «déjame confirmarlo con el equipo» sí es una respuesta. */
     private static function unfinished(AgentRun $run, AiResult $result, string $reply): bool
     {
-        // Desde la 0.87.0 también si le preguntó al equipo o espera lo que ya le preguntó, o si lo que promete es avisarle de un pedido.
-        $someoneWillReply = $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->files !== [] || TeamQuestions::someoneAnswers($run);
+        // Desde la 0.87.0 también si le preguntó al equipo o espera lo que ya le preguntó, o si lo que promete es avisarle de un pedido. Y si le
+        // pidió comprobar quién es (0.90.0): apenas lo haga, le contesta.
+        $someoneWillReply = $run->askedIdentity || $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->files !== [] || TeamQuestions::someoneAnswers($run);
         $rest = OrderChecks::rest($run, $reply);
 
         // «Te envío la lista» sin mandarla (0.87.0) también deja a la persona esperando.
@@ -1056,9 +1068,9 @@ final class SalesAgent implements ConversationAgent
      */
     private static function loosePromise(AgentRun $run, string $reply, string $current): bool
     {
-        if (($run->asksTeam !== 'live' && ! ($run->asksTeam === 'preview' && $run->isTest)) || $run->handoffReason !== null
+        if (($run->asksTeam !== 'live' && ! ($run->asksTeam === 'preview' && $run->isTest)) || $run->handoffReason !== null || $run->askedIdentity
             || $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->hasReceipt) {
-            return false; // el comprobante que mandó ya le llegó a una persona (`inbox.payment_receipt`)
+            return false; // el comprobante que mandó ya le llegó a una persona (`inbox.payment_receipt`); al comprobar quién es, le contesta sola
         }
         $reply = OrderChecks::rest($run, $reply); // avisarle de un pedido lo cumple `igr:agent:order-checks`
 
@@ -1570,7 +1582,7 @@ final class SalesAgent implements ConversationAgent
     /** ¿La persona escribió después del último mensaje que leyó el turno? (por el ULID, que ordena con milisegundos) */
     private static function newerInbound(Conversation $conversation, string $seenUntil): bool
     {
-        return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '>', $seenUntil)->exists();
+        return Message::query()->where('conversation_id', $conversation->id)->asked()->where('id', '>', $seenUntil)->exists();
     }
 
     /**

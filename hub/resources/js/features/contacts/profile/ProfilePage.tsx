@@ -1,4 +1,4 @@
-import { CalendarPlus, FileDown, GitMerge, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserX, UsersRound, Workflow } from 'lucide-react';
+import { CalendarPlus, FileDown, GitMerge, LifeBuoy, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserX, UsersRound, Workflow } from 'lucide-react';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -20,6 +20,9 @@ import { ExportDialog } from '@/features/privacy/ExportDialog';
 import { erasedMessage } from '@/features/privacy/RequestStatus';
 import { useRunDataRequest } from '@/features/privacy/api';
 import { ContactLeadCard } from '@/features/leads/ContactLeadCard';
+import { ContactCases } from '@/features/cases/ContactCases';
+import { CaseHost, useCaseDoor } from '@/features/cases/door';
+import { LazyNewCaseDialog } from '@/features/cases/lazy';
 import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
 import { FormAnswers } from '@/features/leads/FormAnswers';
 import { ContactLoyaltyTab } from '@/features/loyalty/ContactLoyaltyTab';
@@ -100,7 +103,8 @@ export function ProfilePage() {
     const leadsOn = business.leads && canLeads;
     const services = useContactServices(workspace.id, contactId, leadsOn || (business.services && canLeads));
     const segments = useQuery({ ...segmentsQuery(workspace.id), enabled: canMarket && canSeeAll });
-    const [dialog, setDialog] = useState<'merge' | 'export' | 'delete' | 'group' | 'enroll' | 'optin' | null>(null);
+    const [dialog, setDialog] = useState<'merge' | 'export' | 'delete' | 'group' | 'enroll' | 'optin' | 'case' | null>(null);
+    const [, lookCase] = useCaseDoor();
     const remove = useRunDataRequest(workspace.id, contactId);
     const modules = workspace.modules ?? null;
     const tabs = profileTabs({ store: business.store, services: business.services && canLeads, loyalty: modules === null || modules.includes('loyalty'), aside: desktop });
@@ -203,6 +207,12 @@ export function ProfilePage() {
                             </DropdownMenuItem>
                         ) : null}
                         {canInbox ? (
+                            <DropdownMenuItem onSelect={() => setDialog('case')}>
+                                <LifeBuoy />
+                                {t('cases.new.open')}
+                            </DropdownMenuItem>
+                        ) : null}
+                        {canInbox ? (
                             <DropdownMenuItem onSelect={() => setDialog('optin')}>
                                 <ShieldCheck />
                                 {t('contacts.optin.open')}
@@ -239,6 +249,8 @@ export function ProfilePage() {
     const leadCard = leadsOn ? <ContactLeadCard contactId={p.id} services={services.data} loading={services.isPending} /> : null;
     // Sus paquetes de sesiones (0.83.0): la tarjeta no sale si el negocio no los usa.
     const packagesCard = <ContactPackagesCard key={p.id} contact={p} framed />;
+    // Sus casos (0.91.0): la tarjeta no sale si no ha tenido ninguno; el primero se abre desde «…».
+    const casesCard = <ContactCases key={`cases:${p.id}`} contact={p.id} framed onNew={() => setDialog('case')} />;
     const formAnswers =
         (p.form_answers ?? []).length > 0 ? (
             <Card>
@@ -285,6 +297,7 @@ export function ProfilePage() {
                     <TabsContent value="resumen" className="igr:space-y-4">
                         {!desktop ? <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? [...LEAD_CARD_KEYS, ...ORIGIN_CARD_KEYS] : ORIGIN_CARD_KEYS} /> : null}
                         {!desktop ? leadCard : null}
+                        {!desktop ? casesCard : null}
                         {!desktop ? packagesCard : null}
                         {!desktop ? formAnswers : null}
                         <SummaryTab
@@ -345,6 +358,7 @@ export function ProfilePage() {
                         {/* Destacados (0.19.0): los mismos seis datos y el resumen de 3 líneas que en el chat; sin tienda, los de servicios. */}
                         <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? [...LEAD_CARD_KEYS, ...ORIGIN_CARD_KEYS] : ORIGIN_CARD_KEYS} />
                         {leadCard}
+                        {casesCard}
                         {packagesCard}
                         {formAnswers}
                         <NotesPanel contactId={p.id} />
@@ -354,6 +368,12 @@ export function ProfilePage() {
                 ) : null}
             </div>
 
+            {canInbox ? (
+                <>
+                    <LazyNewCaseDialog open={dialog === 'case'} onOpenChange={(open) => setDialog(open ? 'case' : null)} from={{ contact: p.id }} onOpened={(made) => lookCase(made.id)} onSee={lookCase} />
+                    <CaseHost />
+                </>
+            ) : null}
             {can.merge ? <MergeDialog profile={p} open={dialog === 'merge'} onOpenChange={(open) => setDialog(open ? 'merge' : null)} /> : null}
             {can.export ? <ExportDialog contactId={p.id} open={dialog === 'export'} onOpenChange={(open) => setDialog(open ? 'export' : null)} /> : null}
             {dialog === 'group' ? (
