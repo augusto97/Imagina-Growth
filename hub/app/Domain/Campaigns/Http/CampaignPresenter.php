@@ -8,6 +8,8 @@ use App\Domain\Approvals\Http\ApprovalPresenter;
 use App\Domain\Campaigns\Actions\HoldCampaign;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CampaignMessages;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
+use App\Domain\Campaigns\WithoutCoupon\PlainGroup;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -61,6 +63,8 @@ final class CampaignPresenter
                 // Cupón único por persona (0.34.0): las reglas y, si la tienda falló, `{failures, paused_until, paused_at}`.
                 'coupon' => $c->coupon,
                 'coupon_state' => $c->stats['coupon'] ?? null,
+                // El cupón solo para quien lo necesita (0.94.0): la regla, si salen ya los del cupón y quiénes esperan su mensaje.
+                'coupon_need' => CouponNeed::enabled($c) ? CouponNeed::rule($c)->toArray() + ['later' => CouponNeed::later($c), 'waiting' => PlainGroup::present($c)] : null,
                 // Detenida por el canal, la plantilla o el plan (0.77.0): `{reason, message, at, auto, ready}`.
                 'hold' => $c->status === Campaign::PAUSED ? HoldCampaign::present($c) : null,
                 'cost_estimate' => $c->cost_estimate,
@@ -77,14 +81,27 @@ final class CampaignPresenter
     }
 
     /**
-     * La revisión sin lo que solo usa la cuenta de cuándo termina (`Pace\PaceAudience`).
+     * La revisión sin lo que solo usan la cuenta de cuándo termina (`Pace\PaceAudience`) y la de quién compra sin descuento (`CouponSplit`).
      *
      * @param  array<string, mixed>  $check
      * @return array<string, mixed>
      */
     public static function compliance(array $check): array
     {
+        if (is_array($check['coupon_split'] ?? null)) {
+            $check['coupon_split'] = self::couponSplit($check['coupon_split']);
+        }
+
         return array_diff_key($check, ['waves' => true, 'paced_out' => true]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $split
+     * @return array<string, mixed>
+     */
+    public static function couponSplit(array $split): array
+    {
+        return array_diff_key($split, ['cells' => true, 'as_of' => true]);
     }
 
     public static function template(?string $id): ?string

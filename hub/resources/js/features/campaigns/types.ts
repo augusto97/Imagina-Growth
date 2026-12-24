@@ -2,6 +2,7 @@ import type { FxMeta } from '@/components/ui/fx-note';
 import type { CostFields, CostMeta } from '@/features/analytics/cost';
 import type { ApprovalNeed, CampaignApproval } from '@/features/approvals/types';
 import type { WaNumber } from '@/features/templates/wa/api';
+import type { CouponNeed, CouponSplit, NeedReport } from './coupon-need/need';
 import type { StatusGroup } from './list';
 import type { CampaignMoney, MonthMoney, ReplySalesResult } from './money';
 import type { Pace } from './pace/pace';
@@ -27,6 +28,8 @@ export interface MetaWait {
 export type SendMode = 'now' | 'scheduled' | 'contact_timezone' | 'best_time';
 export type RuleType = 'purchased_within_days' | 'messaged_within_days' | 'has_consent' | 'never_purchased';
 export type VariantKey = 'A' | 'B' | 'C' | 'D';
+/** De qué mensaje se habla: el de una versión o el que va sin cupón (0.94.0), que no entra en la prueba A/B. */
+export type MessageKey = VariantKey | 'plain';
 
 export interface AudienceRule {
     type: RuleType;
@@ -148,6 +151,8 @@ export interface ComplianceCheck {
     /** Ausente en las revisiones guardadas antes de la 0.78.0, igual que `meta_limit`. */
     message_issues?: MessageIssue[];
     meta_limit?: MetaLimit | null;
+    /** Con cupón (0.94.0): cuántas de esas personas compran sin descuento y cuánto se deja de regalar. */
+    coupon_split?: CouponSplit | null;
     /** Dominio de correo nuevo (0.75.0): los días que tomará con el tope de cada día; null si sale el mismo día. */
     warmup?: { days: number; first_day: number; finish_on: string } | null;
 }
@@ -286,7 +291,7 @@ export interface BasicCampaigns {
  * de antes puede apuntar a una plantilla de Plantillas (`owned = false`): para cambiarla se edita una copia.
  */
 export interface CampaignMessage {
-    variant: VariantKey;
+    variant: MessageKey;
     /** `tpl_…`: se edita con la API de plantillas. */
     id: string;
     owned: boolean;
@@ -316,6 +321,8 @@ export interface CampaignDetail extends CampaignSummary {
     /** Cupón único por persona (0.34.0); null o ausente: sin cupón. */
     coupon?: CampaignCouponRules | null;
     coupon_state?: CouponState | null;
+    /** El cupón, solo para quien lo necesita (0.94.0): la regla y quiénes esperan su mensaje; null o ausente: el cupón va para todos. */
+    coupon_need?: CouponNeed | null;
     /** 0.77.0: en pausa porque el canal, la plantilla o el plan no la dejan salir; null si la pausó una persona. */
     hold?: CampaignHold | null;
     /** Lo que falta para programarla (0.94.0), y por qué si nadie la ha pedido. */
@@ -426,6 +433,8 @@ export interface CampaignReport {
     uplift: Uplift | null;
     /** Con cupón: cuántos se crearon y cuántos se usaron (0.34.0); null sin cupón. */
     coupons?: { issued: number; redeemed: number } | null;
+    /** Con el cupón solo para quien lo necesita (0.94.0): lo que compró cada grupo y si convino. */
+    coupon_need?: NeedReport | null;
 }
 
 export interface ReviewResponse {

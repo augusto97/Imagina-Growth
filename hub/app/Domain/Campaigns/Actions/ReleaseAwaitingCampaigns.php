@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Actions;
 
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Notices\Data\TeamNotice;
@@ -95,7 +96,7 @@ final class ReleaseAwaitingCampaigns
     /** El código de rechazo de Meta de la plantilla de esa variante (para el consejo), si lo hay. */
     private function rejectedReason(Campaign $campaign, string $variant): ?string
     {
-        $templateId = $campaign->templateFor($variant !== '' ? $variant : null);
+        $templateId = $variant === CouponNeed::PLAIN ? CouponNeed::templateId($campaign) : $campaign->templateFor($variant !== '' ? $variant : null);
         if ($templateId === null) {
             return null;
         }

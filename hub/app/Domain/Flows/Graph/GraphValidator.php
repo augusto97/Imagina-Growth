@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Graph;
 
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Commerce\Coupons\NeedRule;
 use App\Domain\Flows\Engine\Handlers\ChatReplyHandler;
 use App\Domain\Flows\Engine\Handlers\SendPushHandler;
 use App\Domain\Flows\Says\FlowPhrases;
@@ -96,6 +97,10 @@ final class GraphValidator
         $this->edges($graph);
         $this->reachability($graph);
         $this->cycles($graph);
+        foreach (NoCouponPath::blocked($graph, $workspaceId, $this->templates) as $node) {
+            $this->add($node, __('«:name» muestra el cupón y a quien compra sin descuento no se le da. Conecta la salida «Si compra sin descuento» del paso «Cupón» con otro mensaje de WhatsApp, sin cupón.',
+                ['name' => (string) DB::table('templates')->where('workspace_id', $workspaceId)->where('id', $this->templates[$node])->value('name')]));
+        }
         if ($trigger !== null) {
             if (($trigger['type'] ?? null) === null) {
                 $this->add((string) ($triggers[0]['id'] ?? ''), __('Elige cuándo empieza.'));
@@ -643,6 +648,10 @@ final class GraphValidator
         }
         if ($days < 1 || $days > 90) {
             $this->add($id, __('El cupón debe vencer entre 1 y 90 días después.'));
+        }
+        // «Solo para quien lo necesita» (0.94.0).
+        if (isset($c['need']) && ! NeedRule::valid($c['need'])) {
+            $this->add($id, __('Elige otra vez quién compra sin descuento.'));
         }
     }
 

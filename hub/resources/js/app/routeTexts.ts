@@ -33,7 +33,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     contacts: ['agenda', 'agenda-payment', 'agent', 'business', 'cases', 'channels', 'chat-verify', 'contacts', 'flows-says', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'leads', 'loyalty', 'other-assistant', 'packages', 'privacy', 'qualification', 'regions', 'sales-quotes-strip', 'sheets', 'web-push'],
     copilot: ['copilot', 'flows'],
     discount: ['discount'],
-    flows: ['analytics', 'business', 'campaigns', 'channels', 'contacts', 'copilot', 'discount', 'flows', 'flows-health', 'flows-says', 'flows-waiting', 'inbox-bulk', 'inbox-labels', 'loyalty', 'reactivation', 'segments', 'strategies', 'strategy-steps', 'templates', 'web-push'],
+    flows: ['analytics', 'business', 'campaigns', 'campaigns-pace', 'channels', 'contacts', 'copilot', 'discount', 'flows', 'flows-health', 'flows-says', 'flows-waiting', 'inbox-bulk', 'inbox-labels', 'loyalty', 'reactivation', 'segments', 'strategies', 'strategy-steps', 'templates', 'web-push'],
     gallery: ['templates'],
     guides: ['guides'],
     'help-page': ['agenda-payment', 'agent', 'allow-visits', 'business', 'chat-verify', 'contacts', 'flows-says', 'help-page', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'qualification'],

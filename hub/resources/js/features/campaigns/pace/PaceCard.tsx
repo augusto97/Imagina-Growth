@@ -54,22 +54,26 @@ export function PaceCard({ campaign, progress }: { campaign: CampaignDetail; pro
     const chats = status.chats ?? 0;
     const resume = n(pace.resume_at ?? 0);
     /** Lo que la tiene quieta (o que está saliendo), en una frase. */
-    const why =
-        status.state === 'chats'
-            ? t('campaignPace.page.chatsHelp', { resume })
-            : status.state === 'sending'
-              ? started
-                  ? t('campaignPace.page.sending')
-                  : null
-              : status.state === 'paused'
-                ? status.waiting !== null && !status.ignoring
+    const reason = (): string | null => {
+        switch (status.state) {
+            case 'chats':
+                return t('campaignPace.page.chatsHelp', { resume });
+            case 'plain':
+                return t('campaigns.progress.nextPlain');
+            case 'sending':
+                return started ? t('campaignPace.page.sending') : null;
+            case 'paused':
+                return status.waiting !== null && !status.ignoring
                     ? t('campaignPace.page.alsoChats', { count: chats, n: n(chats), resume })
-                    : t(campaign.hold?.auto ? 'campaigns.progress.held' : 'campaigns.progress.paused')
-                : status.state === 'not_started' || status.next_at === null
-                  ? null
-                  : started
-                    ? t(`campaignPace.page.${status.state}`, { when: when(status.next_at) })
-                    : null;
+                    : t(campaign.hold?.auto ? 'campaigns.progress.held' : 'campaigns.progress.paused');
+            case 'not_started':
+            case 'done':
+                return null;
+            default:
+                return started && status.next_at !== null ? t(`campaignPace.page.${status.state}`, { when: when(status.next_at) }) : null;
+        }
+    };
+    const why = reason();
     const title =
         status.state === 'chats'
             ? t('campaignPace.page.chats', { count: chats, n: n(chats) })
@@ -126,7 +130,7 @@ export function PaceCard({ campaign, progress }: { campaign: CampaignDetail; pro
                     <Button size="sm" variant="outline" loading={actions.chats.isPending} onClick={() => toggleChats(false)}>
                         {t('campaignPace.page.watch')}
                     </Button>
-                ) : canManage && status.waiting !== null && status.state !== 'paused' ? (
+                ) : canManage && status.waiting !== null && status.state !== 'paused' && status.state !== 'plain' ? (
                     <Button size="sm" variant="outline" loading={actions.chats.isPending} onClick={() => toggleChats(true)}>
                         <FastForward />
                         {t('campaignPace.page.goNow')}
