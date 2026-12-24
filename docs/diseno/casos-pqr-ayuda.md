@@ -163,7 +163,7 @@ Los disparadores de las automatizaciones y los eventos salieron en la 0.91.0. En
 **Lo que nunca dice** (`Chat\CaseClaims`, cada frase con su prueba)
 - Que abrió, registró o radicó un caso que no quedó abierto, o un número que no es de un caso suyo.
 - Que le van a devolver la plata, cambiar el producto, repetir el servicio o darle algo por las molestias, si nadie del equipo lo dijo. Contar la política del negocio cuando preguntan por ella sí se puede.
-- Otra fecha que la del caso («mañana te contestan») o que tiene derecho a una devolución o a un cambio. Quién tiene la razón y qué dice la ley tampoco los dice: eso va en sus instrucciones.
+- Otra fecha que la del caso o la que dio el equipo en ese chat («mañana te contestan») o que tiene derecho a una devolución o a un cambio. Quién tiene la razón y qué dice la ley tampoco los dice: eso va en sus instrucciones.
 - Si lo escribe, se le pide que lo corrija una vez; si insiste, sale en su lugar algo cierto («Tu caso 1042 sigue abierto y el equipo lo está viendo») y el chat sigue con el agente.
 
 **Con el permiso prendido, un reclamo ya no pasa solo a una persona:** «está molesta» y «un cobro doble» eran motivos para pasar el chat y ahora quedan en un caso, salvo que la persona ya no quiera seguir con el agente o lo pida. Con el permiso apagado, las instrucciones, las
