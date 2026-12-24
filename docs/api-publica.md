@@ -32,6 +32,8 @@
 | `appointments:write` | Agendar, mover y cancelar citas (0.80.0) |
 | `payments:read` | Ver los enlaces de pago (0.80.0) |
 | `payments:write` | Crear enlaces de pago; para mandarlos por el chat hace falta además `conversations:write` (0.80.0) |
+| `cases:read` | Ver los casos (solicitudes, quejas, reclamos, devoluciones, garantías y sugerencias), sin las notas del equipo (0.94.0) |
+| `cases:write` | Abrir casos (0.94.0) |
 | `webhooks:manage` | Suscribir y borrar webhooks (REST hooks de Zapier, Make y n8n) |
 | `analytics:read` | Consultar métricas e indicadores |
 | `agent:read` | Leer lo que sabe el agente de ventas (solo MCP, 0.70.0) |
@@ -50,7 +52,7 @@ Sin el alcance, la respuesta es `403 missing_scope`. Los alcances nuevos no se a
 ## 4. Formato
 
 - JSON en UTF-8, fechas ISO 8601, montos como texto decimal (`"282000.00"`) en la moneda del negocio salvo que el campo diga otra.
-- IDs con prefijo: `ws_`, `st_`, `ct_`, `ord_`, `sg_`, `cmp_`, `ld_`, `whk_`, `cnv_` (conversación), `msg_` (mensaje), `tpl_` (plantilla), `ap_` (cita), `bs_` (servicio), `sf_` (persona que atiende), `pyl_` (enlace de pago) y `usr_` (persona del equipo).
+- IDs con prefijo: `ws_`, `st_`, `ct_`, `ord_`, `sg_`, `cmp_`, `ld_`, `whk_`, `cnv_` (conversación), `msg_` (mensaje), `tpl_` (plantilla), `ap_` (cita), `bs_` (servicio), `sf_` (persona que atiende), `pyl_` (enlace de pago), `case_` (caso), `cev_` (algo que pasó en un caso) y `usr_` (persona del equipo).
 - **Paginación por cursor:** `?limit=` (1 a 100, 25 por defecto) y `?cursor=` con el `next_cursor` de la respuesta anterior. Lo más nuevo primero. `next_cursor: null` = última página.
 
 ```json
@@ -74,19 +76,19 @@ Siempre con la misma forma; `code` es estable (para programas) y `message` va en
 | 404 | `not_found` |
 | 409 | `idempotency_conflict`, `idempotency_in_progress`, `leads_disabled`; al responder un chat, `outside_hours` y `try_later` (con `Retry-After`); en citas, `slot_taken`, `payment_required`, `paid_appointment` y `conflict` |
 | 422 | `validation_failed`, `no_site`, `invalid_query`, `events_rejected`; al responder un chat, los motivos de la tabla «Conversaciones» (§7); en citas, `not_allowed`; en enlaces de pago, `no_payment_account` |
-| 429 | `rate_limited` |
+| 429 | `rate_limited`; al abrir un caso, `too_many_cases` (los dos con `Retry-After`) |
 | 501 | `vitals_not_enabled` |
 | 503 | `unavailable` (con `Retry-After`: otra persona está agendando en ese momento) |
 
 ## 6. Idempotencia
 
-Las escrituras (`POST contacts`, `events`, `campaigns`, `leads`, `webhooks`, `conversations/{id}/messages`, `appointments` con sus `reschedule` y `cancel`, `payment-links`, y `PATCH leads/{id}`) aceptan `Idempotency-Key: <tu-clave>` (hasta 255 caracteres). Durante 24 h:
+Las escrituras (`POST contacts`, `events`, `campaigns`, `leads`, `webhooks`, `conversations/{id}/messages`, `appointments` con sus `reschedule` y `cancel`, `payment-links`, `cases`, y `PATCH leads/{id}`) aceptan `Idempotency-Key: <tu-clave>` (hasta 255 caracteres). Durante 24 h:
 
 - la misma clave con el mismo cuerpo devuelve la respuesta guardada con `Idempotent-Replayed: true`;
 - la misma clave con otro cuerpo responde `409 idempotency_conflict`.
 - los rechazos (4xx) también se guardan: para volver a intentar lo que se rechazó (por ejemplo, después de `outside_hours`), usa una clave nueva.
 
-Al responder un chat, manda siempre la clave: la misma nunca envía dos mensajes, aunque hayan pasado las 24 h.
+Al responder un chat o abrir un caso, manda siempre la clave: la misma nunca envía dos mensajes ni abre dos casos, aunque hayan pasado las 24 h.
 
 Los eventos además son idempotentes por `event_id`.
 
@@ -122,6 +124,8 @@ Los eventos además son idempotentes por `event_id`.
 | `GET package-purchases` · `GET package-purchases/{pku_…}` | `appointments:read` | Paquetes que compró la gente, con sus sesiones y su vencimiento (0.83.0); filtros `contact_id`, `package_id`, `status` (`active`, `used`, `expired`, `refunded`, `pending`), `updated_since` |
 | `GET payment-links` · `GET payment-links/{pyl_…}` | `payments:read` | Enlaces de pago; filtros `contact_id`, `status`, `updated_since`. `paid_amount` es lo que queda cobrado y `refunded_amount`, la parte que se devolvió (0.84.0) |
 | `POST payment-links` | `payments:write` | Crea un enlace (`contact_id` o `conversation_id`, `concept`, `amount`, `kind`, `hours`) y, con `send: true`, lo manda por ese chat |
+| `GET cases` · `GET cases/{case_…}` | `cases:read` | Casos; filtros `status` (`received`, `reviewing`, `waiting`, `resolved`, `cancelled` u `open`, los tres primeros), `kind`, `contact_id`, `number` y `updated_since`. El detalle trae `history` (0.94.0) |
+| `POST cases` | `cases:write` | Abre un caso (`contact_id`, `email`/`phone` o `conversation_id`; `kind`, `what`, `subject`, `order_id`, `appointment_id`, `reference`, `received_at`, `notify`) (0.94.0) |
 | `GET/POST webhooks` · `DELETE webhooks/{whk_…}` | `webhooks:manage` | Suscripciones REST hooks (§10) |
 
 **Comparación (0.76.0):** `compare` es `month` (los mismos días del mes pasado), `previous` (el periodo anterior), `year` o `none`. Sin mandarlo, un mes del calendario se compara con los mismos días del mes pasado y cualquier otro rango con el periodo anterior, como en el panel; la respuesta trae el modo que se usó. Si el rango llega hasta hoy, el tramo con el que se compara se corta en la misma hora (0.84.0). Si el negocio casi no existía en ese tramo (su primera venta es posterior), la comparación llega en `null` (0.84.0). `revenue` son todas las ventas del negocio por su fecha de pago (`orders_revenue` + `links_revenue` + `won_revenue`, inteligencia.md §1).
@@ -199,6 +203,25 @@ Idempotency-Key: pedido-1234-listo
 - Usan la cuenta de Mercado Pago o Wompi del negocio (`422 no_payment_account` si no hay). Crear un enlace no cobra nada: cobra cuando la persona lo paga. `kind` es `payment` o `deposit` (anticipo) y `hours` cuánto dura.
 - Con `conversation_id` y `"send": true`, sale por ese chat con las reglas de arriba: la respuesta trae `message_id` o, si no pudo salir, `not_sent: {code, message}` (el enlace ya existe: compártelo por otro medio).
 - Para saber cuándo pagó, suscribe un webhook a `payment_link.paid` (§9).
+
+### Casos (0.94.0)
+
+```json
+POST /api/v1/cases
+Idempotency-Key: ticket-4821
+{ "email": "ana@ejemplo.com", "kind": "claim", "what": "El pedido llegó con una pieza rota.", "reference": "5012", "received_at": "2027-01-04T15:20:00-05:00" }
+→ 201 { "data": { "id": "case_01JD…", "number": 1042, "status": "received", "due_at": "2027-01-27T04:59:59+00:00", … }, "created": true, "notified_by": null }
+```
+
+- **De qué es** (`kind`): `request` (solicitud), `complaint` (queja), `claim` (reclamo), `return` (devolución), `warranty` (garantía) o `suggestion` (sugerencia). Si el negocio no usa ese tipo, responde 422 en `kind`. El plazo sale de los ajustes del negocio, en días hábiles, y se cuenta desde `received_at` (cuándo lo dijo) o desde ahora.
+- **De quién es:** un contacto (`contact_id`), un correo o un teléfono (se crea la persona o se une a la que ya está) o quien escribe en un chat (`conversation_id`). Se toma como alguien a quien ya atendiste: por ese correo o ese teléfono va a salir la respuesta, así que manda solo datos que hayas comprobado.
+- **De qué habla:** `order_id` y `appointment_id` tienen que ser de esa persona. Con `reference`, el número que ella te dio, queda unido a su pedido si tiene uno así; si no, queda escrito.
+- **A la persona no se le escribe** salvo con `"notify": true`. Entonces recibe el número y el enlace de su caso por donde se pueda y `notified_by` dice por dónde: `chat`, `whatsapp`, `template` (una plantilla de WhatsApp), `email` o `null` si no hubo cómo. Lo demás (responderle, darle más tiempo, cerrarlo) se hace en la app.
+- **Repetir no abre otro.** Con la misma `Idempotency-Key` es siempre el mismo caso. Sin ella, si esa persona ya tiene abierto uno del último día con el mismo tipo y las mismas palabras (y el mismo pedido, si los dos lo dicen), responde 200 con ese y `created: false`, sin importar por dónde llegó.
+- **Dos sistemas que se copian los casos no paran solos.** Si el tuyo abre un caso aquí cuando recibe `case.opened`, por un webhook o por el paso «Avisar a otro sistema» de una automatización, que ignore los avisos con `via: "api"`: los abrió él. Por si acaso hay un tope al día por la API, de 20 casos por persona y 1.000 por negocio (`IGR_CASES_API_PER_PERSON_DAY` y `IGR_CASES_API_PER_WORKSPACE_DAY`): al pasarlo, 429 `too_many_cases`. Los repetidos no cuentan.
+- **Lo que se lee** es lo mismo que ve el cliente en la página de su caso: las notas del equipo y los cambios de responsable no salen. En `history`, `by` dice quién: `team`, `customer`, `agent` (el agente con IA) o `app` (la app u otro sistema). `on_time` y `business_days` dicen si se le contestó a tiempo y en cuántos días hábiles.
+- Sin `contacts:pii`, los correos y teléfonos que haya dentro de un texto salen tapados y `url` viene en `null`: con ese enlace se ve el caso sin una cuenta, así que compártelo solo con esa persona.
+- `updated_since` trae los que cambiaron de tipo, de estado, de fecha o de responsable y aquellos en los que la persona agregó algo. Lo que el equipo le escribe no cambia esa hora: para saber que se le contestó, suscribe un webhook a `case.resolved` (§9).
 
 ## 8. Productos de Imagina
 
@@ -336,7 +359,7 @@ Eventos: los de eventos.md §4 que llegan a la ingesta o genera el hub (pedidos,
 | `payment_link.paid`, `payment_link.expired`, `payment_link.refunded` (0.80.0) | Pagaron un enlace, venció sin pagar (hasta una hora y 10 minutos después), o se devolvió ese pago completo (si se devolvió una parte, el enlace sigue `paid` y `GET payment-links` lo dice en `refunded_amount`, 0.84.0) | `payment_link_id`, `kind`, `amount`, `paid_amount`, `currency`, `provider`, `payment_method`, `paid_at`, `conversation_id`, `lead_id`, `appointment_id`, `quote_id` (0.92.0); `concept` solo con datos personales. Lo que faltaba de una cita llega con `kind: balance`, y lo que se pagó en el negocio, con `provider: manual` (0.82.0) |
 | `webhook.ping` | Prueba | — |
 
-`by` es `team`, `ai`, `contact`, `api` o `system`. Los chats marcados como personales no salen por ningún webhook de chat. El dinero de un paquete también llega en `payment_link.paid`: si recibes los dos, súmalo una sola vez. Una cotización aceptada (`quote.accepted`) todavía no es dinero: lo que pagaron llega en `payment_link.paid`. Los de los casos nunca llevan lo que contó la persona ni lo que se le contestó.
+`by` es `team`, `ai`, `contact`, `api` o `system`. Los chats marcados como personales no salen por ningún webhook de chat. El dinero de un paquete también llega en `payment_link.paid`: si recibes los dos, súmalo una sola vez. Una cotización aceptada (`quote.accepted`) todavía no es dinero: lo que pagaron llega en `payment_link.paid`. Los de los casos nunca llevan lo que contó la persona, lo que se le contestó ni una nota del equipo, tampoco con datos personales (con ellos llegan su correo, su teléfono y su nombre): para leerlos, `GET cases/{case_…}` (0.94.0, §7).
 
 ### 9.2 Cuerpo
 
