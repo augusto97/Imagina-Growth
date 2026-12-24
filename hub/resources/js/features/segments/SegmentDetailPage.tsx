@@ -28,6 +28,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CarryItem, CarryNotice } from '@/features/agency-rollout/Carry';
 import { useBusiness } from '@/features/contacts/business';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -218,6 +219,7 @@ function Detail({ segment, now }: { segment: SegmentDetail; now: number }) {
                                             <Camera />
                                             {t('segments.detail.snapshot')}
                                         </DropdownMenuItem>
+                                        {segment.is_system ? null : <CarryItem kind="segment" id={segment.id} />}
                                     </>
                                 ) : null}
                                 {canManage && !segment.is_system ? (
@@ -248,6 +250,8 @@ function Detail({ segment, now }: { segment: SegmentDetail; now: number }) {
                     </>
                 }
             />
+
+            {dynamic && !segment.is_system ? <CarryNotice kind="segment" id={segment.id} saved={[segment.name, segment.description, segment.folder, segment.definition]} /> : null}
 
             {computing ? (
                 <Callout tone="info" title={t('segments.detail.computingTitle')}>

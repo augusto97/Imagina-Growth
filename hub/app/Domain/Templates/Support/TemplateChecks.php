@@ -9,6 +9,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Queries\EmailCatalog;
 use App\Domain\Templates\Rendering\WhatsAppComponents;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Text\PendingMarks;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -53,12 +54,21 @@ final class TemplateChecks
     /** @return list<array{level: string, code: string, message: string}> */
     public static function run(Template $template, Workspace $workspace): array
     {
-        return match ($template->channel) {
+        $out = match ($template->channel) {
             'email' => self::email($template, $workspace),
             'sms' => self::sms($template, $workspace),
             'whatsapp' => self::whatsapp($template, $workspace),
             default => [],
         };
+        $missing = self::missing($template);
+
+        return $missing === null ? $out : [self::item('error', 'marks_pending', $missing), ...$out];
+    }
+
+    /** Lo que le falta a un mensaje que llegó de otro negocio: con «[teléfono]» o «[enlace]» sin cambiar no le sale a nadie (0.94.0). */
+    public static function missing(Template $template): ?string
+    {
+        return PendingMarks::message([$template->subject, $template->preheader, $template->channel === 'email' ? ($template->body_html ?: $template->body_mjml) : $template->body_text, $template->wa_compose]);
     }
 
     /** @return list<array{level: string, code: string, message: string}> */

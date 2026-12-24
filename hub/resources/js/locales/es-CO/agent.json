@@ -888,6 +888,8 @@
                 "configure": "Configurar",
                 "lessonsPending_one": "{{count}} lección de tu equipo por aprobar",
                 "lessonsPending_other": "{{count}} lecciones de tu equipo por aprobar",
+                "endedInCase_one": "{{count}} chat terminó en un caso: no cuenta como resuelto ni en contra de tu agente",
+                "endedInCase_other": "{{count}} chats terminaron en un caso: no cuentan como resueltos ni en contra de tu agente",
                 "lessonsLearned_one": "Aprendió {{count}} lección de tu equipo en el periodo",
                 "lessonsLearned_other": "Aprendió {{count}} lecciones de tu equipo en el periodo",
                 "approve": "Revisar",

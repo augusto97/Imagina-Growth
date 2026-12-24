@@ -12,6 +12,7 @@ use App\Domain\Templates\Exceptions\TemplateRenderException;
 use App\Domain\Templates\Liquid\LiquidSandbox;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\WhatsAppApproval;
+use App\Domain\Templates\Support\WithoutCoupon;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\DB;
 
@@ -43,6 +44,8 @@ final class LiquidTemplateRenderer implements TemplateRenderer
 
     public function renderTemplate(Template $template, RenderContext $context): RenderedMessage
     {
+        $template = $context->withoutCoupon !== null ? WithoutCoupon::of($template, $context->withoutCoupon === 'free_shipping') : $template;
+
         return match ($template->channel) {
             'email' => $this->email($template, $context),
             'sms' => new RenderedMessage(text: $this->plain((string) $template->body_text, $context, __('el SMS'))),

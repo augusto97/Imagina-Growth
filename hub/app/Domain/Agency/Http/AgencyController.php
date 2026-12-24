@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Http;
 
+use App\Domain\Agency\Earnings\EarningsDoor;
 use App\Domain\Agency\Http\Concerns\ResolvesAgency;
 use App\Domain\Agency\Portable\AgencyKits;
 use App\Domain\Agency\Portable\PortableExporter;
 use App\Domain\Agency\Queries\AgencyOverview;
+use App\Domain\Agency\Rollout\TemplateShelf;
 use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Agency\Support\SupportSessions;
 use App\Domain\Campaigns\Models\Campaign;
@@ -41,6 +43,8 @@ final class AgencyController
         $data = $overview->handle($ids, $request->boolean('partial'));
         foreach ($data['accounts'] as $i => $account) {
             $data['accounts'][$i]['can_manage'] = AgencyAccess::isOwner($user, substr((string) $account['id'], 4));
+            // ¿Ve lo que gana con ellos? (0.94.0) Solo el sí o el no: las cifras van aparte, en `agency/earnings`.
+            $data['accounts'][$i]['earnings'] = EarningsDoor::opens($user, substr((string) $account['id'], 4));
         }
 
         return response()->json($data);
@@ -52,7 +56,7 @@ final class AgencyController
      * al dueño o administrador del cliente. Con `kit_id` (0.31.0, A3) le aplica un kit de la agencia: el agente y las
      * estrategias en borrador, sin prender nada (`kit` en la respuesta: lo que llegó y lo que hay que revisar).
      */
-    public function createClient(Request $request, CreateWorkspace $create, InviteToWorkspace $invite, AgencyKits $kits): JsonResponse
+    public function createClient(Request $request, CreateWorkspace $create, InviteToWorkspace $invite, AgencyKits $kits, TemplateShelf $shelf): JsonResponse
     {
         $user = $this->agencyUser($request);
         $data = $request->validate([
@@ -88,6 +92,10 @@ final class AgencyController
         }
 
         $applied = $kit !== null ? $kits->apply($workspace, $kit, $user) : null;
+        if ($kit !== null && $applied !== null) {
+            $shelf->kitGiven($kit, $workspace, $applied['pieces']); // así también le llegan después las mejoras del kit (0.94.0)
+            unset($applied['pieces']);
+        }
 
         return response()->json(['workspace_id' => $workspace->publicId(), 'name' => $workspace->name, 'invite_url' => $url, 'kit' => $applied], 201);
     }

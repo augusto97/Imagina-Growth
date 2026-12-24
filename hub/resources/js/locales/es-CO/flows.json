@@ -518,7 +518,8 @@
             "failed": "Si no se envía",
             "event": "Lo hizo",
             "timeout": "No lo hizo a tiempo",
-            "variant": "Variante {{key}}"
+            "variant": "Variante {{key}}",
+            "not_needed": "Si compra sin descuento"
         },
         "channels": {
             "whatsapp": "WhatsApp",
@@ -1185,6 +1186,7 @@
                 "already_customer": "Ya es cliente: el cupón es solo para la primera compra",
                 "coupon_failed": "Tu tienda no pudo crear el cupón",
                 "no_coupon": "No había un cupón para mostrar: el mensaje habría salido con el código en blanco",
+                "buys_full_price": "Compra sin descuento: el cupón es solo para quien lo necesita",
                 "connection": "El otro sistema no contestó",
                 "http": "El otro sistema respondió con un error",
                 "unsupported_node": "Este paso ya no existe: quítalo o cámbialo",
@@ -1224,7 +1226,8 @@
                 "clicked": "clics",
                 "converted": "convirtieron",
                 "notSent": "no enviados",
-                "noCoupon": "sin cupón (la tienda no lo creó)"
+                "noCoupon": "sin cupón (la tienda no lo creó)",
+                "spared": "sin cupón (compran sin descuento)"
             },
             "show": "Ver resultados en el lienzo",
             "hide": "Ocultar resultados",

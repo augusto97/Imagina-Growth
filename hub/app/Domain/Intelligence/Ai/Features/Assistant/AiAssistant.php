@@ -30,7 +30,8 @@ use Illuminate\Support\Facades\Gate;
  * «Pregúntale a la IA» desde cualquier pantalla (inteligencia.md §6.3). Sabe del producto (`AssistantKnowledge`: la
  * base de conocimiento, las estrategias y las pantallas, en el `system`), de la cuenta (`AssistantWorkspaceState` sobre
  * `SetupStatus`: qué está conectado, qué falta, qué estrategias convienen) y de la pantalla donde está la persona
- * (`AssistantContext`), y consulta cifras con `run_metric_query` solo cuando la pregunta las pide.
+ * (`AssistantContext`), y consulta cifras con `run_metric_query` (y, en un negocio con agenda, las citas por anuncio con
+ * `get_ad_visits`, 0.94.0) solo cuando la pregunta las pide.
  *
  * La respuesta es JSON (salida estructurada): `answer` (texto), hasta 3 `steps` con la pantalla de cada uno y un
  * `action` opcional (borrador con el copiloto). Antes la propuesta era una herramienta (`suggest_next_step`) y el texto
@@ -119,13 +120,15 @@ final class AiAssistant
             // conversación y lo que devuelva la herramienta.
             $facts = [self::numbersOf($question), $context['facts'] ?? [], $state, self::numbersOf($day), AssistantKnowledge::numbers(),
                 array_map(fn ($h) => self::numbersOf($h['answer'].' '.$h['question']), $history)];
+            // Las citas por anuncio (0.94.0), si el negocio tiene agenda.
+            $tools = array_values(array_filter([$tool->tool(), AdVisitsTool::for($workspace)]));
             $attempts = [];
             $reason = 'empty';
             $result = null;
             try {
                 for ($try = 1; $try <= 2; $try++) {
                     try {
-                        $result = $this->ai->withTools($request, [$tool->tool()], 4);
+                        $result = $this->ai->withTools($request, $tools, 4);
                     } catch (AiUnavailable $e) {
                         // Respuesta que no es el JSON (p. ej. cortada): se pide otra vez igual.
                         if ($e->reason !== 'invalid') {

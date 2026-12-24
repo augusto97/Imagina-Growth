@@ -90,7 +90,11 @@ it('copia una estrategia a varios clientes en borrador y al prenderla usa lo cop
         [$widgets, $flows] = agkStIn($target, fn () => [OnsiteWidget::query()->where('kind', 'popup')->get(), Flow::query()->where('template_key', 'welcome')->get()]);
         expect($widgets)->toHaveCount(1)->and($widgets[0]->status)->toBe('draft')->and($widgets[0]->site_id)->toBeNull()
             ->and($flows)->toHaveCount(1)->and($flows[0]->status)->toBe('draft')
-            ->and(agkStAudits($target, 'agency.strategy_received')[0])->toMatchArray(['strategy' => 'welcome_popup', 'from' => 'Pinturas La 14']);
+            // Su registro dice qué recibió, nunca de qué cliente salió (0.94.0).
+            ->and(agkStAudits($target, 'agency.strategy_received')[0])->toBe(['strategy' => 'welcome_popup', 'pieces' => 2])
+            // El descuento es de cada negocio: llega sin valor y se pide al prenderla (0.94.0).
+            ->and($widgets[0]->coupon_config['amount'])->toBeNull()
+            ->and($this->actingAs($target->is($w->b) ? $w->clientOwnerB : $w->owner)->getJson('/api/w/'.$target->publicId().'/strategies/welcome_popup')->json('discount'))->toMatchArray(['percent' => 10, 'editable' => true]);
     }
     expect(agkStAudits($w->a, 'agency.strategy_copied')[0])->toMatchArray(['strategy' => 'welcome_popup', 'to' => [$w->b->publicId(), $this->d->publicId()]]);
 
@@ -105,6 +109,7 @@ it('copia una estrategia a varios clientes en borrador y al prenderla usa lo cop
     expect(agkStActivate($this, $w->clientOwnerB, $w->b, 'welcome_popup')['status'])->toBe('active');
     [$widgets, $flows] = agkStIn($w->b, fn () => [OnsiteWidget::query()->get(), Flow::query()->where('template_key', 'welcome')->get()]);
     expect($widgets)->toHaveCount(1)->and($widgets[0]->status)->toBe('active')->and($widgets[0]->site_id)->toBe($this->siteB->id)
+        ->and($widgets[0]->coupon_config['amount'])->toBe('10')
         ->and($flows)->toHaveCount(1)->and($flows[0]->status)->toBe('active');
 
     // Prendida en el destino, otra copia se rechaza.
@@ -149,7 +154,8 @@ it('cliente nuevo con un kit: el agente y las estrategias llegan en borrador, si
             ->and(OnsiteWidget::query()->where('kind', 'popup')->value('status'))->toBe('draft')
             ->and(WorkspaceOnboarding::query()->value('business_type'))->toBe('store');
     });
-    expect(agkStAudits($new, 'agency.kit_applied')[0])->toMatchArray(['kit' => 'Tienda de barrio', 'items' => 3]);
+    // El nombre del kit lo pone la agencia y puede nombrar a otro cliente: no queda en el registro de este (0.94.0).
+    expect(agkStAudits($new, 'agency.kit_applied')[0])->toBe(['items' => 3]);
 
     // Quien no lo creó ni es dueño no lo borra; el dueño de la agencia sí.
     $other = $this->userWith2fa();

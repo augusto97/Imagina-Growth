@@ -8,6 +8,8 @@ use App\Domain\Agency\Http\Concerns\ResolvesAgency;
 use App\Domain\Agency\Models\AgencyTemplate;
 use App\Domain\Agency\Portable\PortableExporter;
 use App\Domain\Agency\Portable\PortableImporter;
+use App\Domain\Agency\Rollout\RolloutView;
+use App\Domain\Agency\Rollout\TemplateShelf;
 use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
@@ -28,20 +30,23 @@ final class AgencyTemplateController
     use ResolvesAgency;
 
     /** GET agency/templates?kind= */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, RolloutView $view): JsonResponse
     {
         $user = $this->agencyUser($request);
         $kind = $request->query('kind');
-        $templates = AgencyTemplate::query()->whereIn('account_id', $this->agencyAccountIds($user))->whereIn('kind', PortableExporter::KINDS)
+        $accounts = $this->agencyAccountIds($user);
+        $templates = AgencyTemplate::query()->whereIn('account_id', $accounts)->whereIn('kind', PortableExporter::KINDS)
             ->when(is_string($kind) && in_array($kind, PortableExporter::KINDS, true), fn ($q) => $q->where('kind', $kind))
             ->orderByDesc('updated_at')->limit(500)->get();
         $names = Workspace::query()->whereIn('id', $templates->pluck('source_workspace_id')->filter()->unique())->pluck('name', 'id');
 
-        return response()->json(['templates' => $templates->map(fn (AgencyTemplate $t) => self::present($t, $names->get((string) $t->source_workspace_id)))->values()]);
+        $standing = $templates->isEmpty() ? [] : $view->standing($accounts);
+
+        return response()->json(['templates' => $templates->map(fn (AgencyTemplate $t) => self::present($t, $names->get((string) $t->source_workspace_id)) + ($standing[$t->id] ?? ['clients' => 0, 'behind' => 0]))->values()]);
     }
 
     /** POST agency/templates {source_workspace, kind, id, name?, description?} — guarda en la biblioteca. */
-    public function store(Request $request, PortableExporter $exporter, RecordAuditLog $audit): JsonResponse
+    public function store(Request $request, TemplateShelf $shelf): JsonResponse
     {
         $user = $this->agencyUser($request);
         $data = $request->validate([
@@ -52,18 +57,7 @@ final class AgencyTemplateController
             'description' => ['nullable', 'string', 'max:1000'],
         ]);
         $source = $this->clientWorkspace($user, $data['source_workspace']);
-        $bundle = $exporter->export($source, $data['kind'], $data['id']);
-        $name = trim((string) ($data['name'] ?? '')) !== '' ? trim((string) $data['name']) : $bundle['name'];
-        $template = AgencyTemplate::query()->create([
-            'account_id' => $source->account_id,
-            'kind' => $data['kind'],
-            'name' => mb_substr($name, 0, 160),
-            'description' => $data['description'] ?? $bundle['description'],
-            'payload' => $bundle,
-            'source_workspace_id' => $source->id,
-            'created_by' => $user->id,
-        ]);
-        $audit->handle('agency.template_saved', $template, ['kind' => $template->kind, 'name' => $template->name], $source->id, (string) $source->account_id, $user->id);
+        $template = $shelf->save($source, $data['kind'], $data['id'], $user, $data['name'] ?? null, $data['description'] ?? null);
 
         return response()->json(['template' => self::present($template, $source->name)], 201);
     }
@@ -104,7 +98,7 @@ final class AgencyTemplateController
     }
 
     /** POST agency/templates/{template}/apply {workspaces: [ws_…], name?} */
-    public function apply(Request $request, string $template, PortableImporter $importer): JsonResponse
+    public function apply(Request $request, string $template, PortableImporter $importer, TemplateShelf $shelf): JsonResponse
     {
         $user = $this->agencyUser($request);
         $model = $this->find($user, $template);
@@ -116,11 +110,11 @@ final class AgencyTemplateController
             }
         }
 
-        return response()->json(['results' => $this->importInto($importer, $targets, (array) $model->payload, $data['name'] ?? null, $user)]);
+        return response()->json(['results' => $this->importInto($importer, $shelf, $targets, $model, $data['name'] ?? null, $user)]);
     }
 
     /** POST agency/copy {source_workspace, kind, id, workspaces: [ws_…], name?} — copia directa entre clientes. */
-    public function copy(Request $request, PortableExporter $exporter, PortableImporter $importer): JsonResponse
+    public function copy(Request $request, PortableImporter $importer, TemplateShelf $shelf): JsonResponse
     {
         $user = $this->agencyUser($request);
         $data = $request->validate([
@@ -138,22 +132,25 @@ final class AgencyTemplateController
                 throw ValidationException::withMessages(['workspaces' => __('Solo se copia entre clientes de la misma agencia.')]);
             }
         }
-        $bundle = $exporter->export($source, $data['kind'], $data['id']);
+        // Queda también en la biblioteca: así, si después la mejoras, se la puedes llevar a estos mismos clientes (0.94.0).
+        $kept = $shelf->keep($source, $data['kind'], $data['id'], $user);
 
-        return response()->json(['results' => $this->importInto($importer, $targets, $bundle, $data['name'] ?? null, $user)]);
+        return response()->json(['results' => $this->importInto($importer, $shelf, $targets, $kept['template'], $data['name'] ?? null, $user),
+            'template' => ['id' => $kept['template']->publicId(), 'name' => $kept['template']->name, 'created' => $kept['created']]]);
     }
 
     /**
      * @param  list<Workspace>  $targets
-     * @param  array<string, mixed>  $bundle
      * @return list<array<string, mixed>>
      */
-    private function importInto(PortableImporter $importer, array $targets, array $bundle, ?string $name, User $user): array
+    private function importInto(PortableImporter $importer, TemplateShelf $shelf, array $targets, AgencyTemplate $template, ?string $name, User $user): array
     {
         $results = [];
         foreach ($targets as $target) {
             try {
-                $results[] = ['workspace_id' => $target->publicId(), 'workspace' => $target->name, 'ok' => true] + $importer->import($target, $bundle, $user, $name);
+                $result = $importer->import($target, (array) $template->payload, $user, $name);
+                $shelf->given($template, $target, $result['id']);
+                $results[] = ['workspace_id' => $target->publicId(), 'workspace' => $target->name, 'ok' => true] + $result;
             } catch (ValidationException $e) {
                 $results[] = ['workspace_id' => $target->publicId(), 'workspace' => $target->name, 'ok' => false, 'error' => collect($e->errors())->flatten()->first()];
             }
@@ -186,6 +183,7 @@ final class AgencyTemplateController
             'source_workspace' => $sourceName,
             'includes' => ['templates' => count((array) ($payload['templates'] ?? [])), 'segments' => count((array) ($payload['segments'] ?? []))],
             'warnings' => array_values((array) ($payload['warnings'] ?? [])),
+            'version' => $t->version,
             'created_at' => $t->created_at?->toIso8601String(),
             'updated_at' => $t->updated_at?->toIso8601String(),
         ];

@@ -77,6 +77,7 @@ export function StepResults({
                                 t('flows.analytics.steps.reached', { count: step.reached, n: n(step.reached) }),
                                 step.sent ? `${n(step.sent)} ${t('flows.analytics.node.sent')}` : null,
                                 step.notSent ? `${n(step.notSent)} ${t(step.type === 'coupon' ? 'flows.analytics.node.noCoupon' : 'flows.analytics.node.notSent')}` : null,
+                                step.spared ? `${n(step.spared)} ${t('flows.analytics.node.spared')}` : null,
                                 step.clicked ? `${n(step.clicked)} ${t('flows.analytics.node.clicked')}` : null,
                                 step.converted ? `${n(step.converted)} ${t('flows.analytics.node.converted')}` : null,
                             ].filter((p): p is string => p !== null);

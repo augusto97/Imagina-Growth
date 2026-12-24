@@ -51,7 +51,8 @@ export interface PaceBasis {
     chats_per_hour: number | null;
 }
 
-export type PaceState = 'not_started' | 'sending' | 'between' | 'chats' | 'paused' | 'done' | PaceWait;
+/** `plain`: solo faltan los que esperan a que Meta apruebe el mensaje sin cupón. */
+export type PaceState = 'not_started' | 'sending' | 'between' | 'chats' | 'plain' | 'paused' | 'done' | PaceWait;
 
 export interface PaceStatus {
     state: PaceState;

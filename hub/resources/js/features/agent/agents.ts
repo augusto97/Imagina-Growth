@@ -52,6 +52,8 @@ export interface AgentTransfer {
 export interface AgentStats {
     chats: number;
     resolved: number;
+    /** 0.94.0: los que terminaron en un caso. */
+    cases: number;
     handoffs: number;
     transfers_out: number;
     transfers_in: number;
@@ -187,6 +189,7 @@ function statsOf(stats: Record<string, unknown>): AgentStats {
     return {
         chats: num(stats.chats),
         resolved: num(stats.resolved),
+        cases: num(stats.cases),
         handoffs: num(stats.handoffs),
         transfers_out: num(stats.transfers_out),
         transfers_in: num(stats.transfers_in),
@@ -701,6 +704,8 @@ export interface AgentPerformanceRow {
     avatar: string | null;
     chats: number;
     resolved: number;
+    /** 0.94.0: los que terminaron en un caso. */
+    cases: number;
     handoffs: number;
     transfers_out: number;
     transfers_in: number;
@@ -720,6 +725,7 @@ export function byAgentRows(v: unknown): AgentPerformanceRow[] {
             avatar: str(r.avatar),
             chats: num(r.chats),
             resolved: num(r.resolved),
+            cases: num(r.cases),
             handoffs: num(r.handoffs),
             transfers_out: num(r.transfers_out),
             transfers_in: num(r.transfers_in),
@@ -730,9 +736,10 @@ export function byAgentRows(v: unknown): AgentPerformanceRow[] {
         .sort((a, b) => (a.key === MAIN_AGENT ? -1 : b.key === MAIN_AGENT ? 1 : b.chats - a.chats));
 }
 
-/** La parte de los chats que resolvió sin una persona (null sin chats). */
-export function resolvedShare(row: Pick<AgentPerformanceRow, 'chats' | 'resolved'>): number | null {
-    return row.chats > 0 ? row.resolved / row.chats : null;
+/** La parte de los chats que resolvió sin una persona, sin contar los que terminaron en un caso (null si no queda ninguno). */
+export function resolvedShare(row: Pick<AgentPerformanceRow, 'chats' | 'resolved'> & { cases?: number }): number | null {
+    const rest = row.chats - (row.cases ?? 0);
+    return rest > 0 ? row.resolved / rest : null;
 }
 
 /* ---- «Antes / Después» de la barra de publicar ---- */
