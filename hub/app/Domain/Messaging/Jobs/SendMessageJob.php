@@ -14,7 +14,6 @@ use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\RunOver;
-use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Inbox\Support\ChatOrder;
@@ -23,6 +22,7 @@ use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\UsesOwnMessageId;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantSignals;
@@ -188,8 +188,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
-        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01).
-        $window = $policy->windowAllows($request);
+        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01, ni recordar un pago: 0.93.0).
+        $window = $policy->windowAllows(($payload['reminder'] ?? false) === true ? $request->as(MessageKind::Marketing) : $request);
         if (! $window->allowed()) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $window->until, 'policy_reason' => $window->reason])->save();
             if (! $request->isTest) {
@@ -424,7 +424,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 return PolicyDecision::EXPIRED;
             }
         }
-        $blocked = $policy->recheck($request);
+        $blocked = $policy->recheck($request) ?? ((($message->payload ?? [])['reminder'] ?? false) === true ? $policy->recheckReminder($request) : null);
         if ($blocked !== null) {
             return $blocked;
         }

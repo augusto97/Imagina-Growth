@@ -154,6 +154,9 @@ final class SendPolicy
      * mensaje del chat (ventana, número y bloqueos) y, además, un recordatorio de pago nunca va a quien se dio de baja ni
      * fuera del horario legal, aunque acabe de escribir. Si hace más de 24 horas que no escribe (`$answering` falso) ya no es
      * parte de la conversación y cumple todas las reglas del marketing, como un seguimiento.
+     *
+     * También lo que manda una automatización que cobra (0.93.0, `Flows\Support\MoneyReminder`): va con una plantilla de aviso o por el
+     * chat abierto, así que siempre con `$answering`.
      */
     public function reminder(PolicyRequest $request, bool $answering, bool $reserve = false): PolicyDecision
     {
@@ -164,13 +167,20 @@ final class SendPolicy
         if (! $answering) {
             return $this->followUp($request, $reserve);
         }
-        $commercial = $request->as(MessageKind::Marketing);
-        $blocked = $this->recheck($commercial);
-        if (in_array($blocked, [PolicyDecision::UNSUBSCRIBED, PolicyDecision::SUPPRESSED, PolicyDecision::EXCLUDED_REGISTRY], true)) {
+        $blocked = $this->recheckReminder($request);
+        if ($blocked !== null) {
             return PolicyDecision::deny($blocked);
         }
 
-        return $this->windowAllows($commercial);
+        return $this->windowAllows($request->as(MessageKind::Marketing));
+    }
+
+    /** ¿Se dio de baja? Un recordatorio de pago no le llega, aunque salga como un aviso y no pida permiso. Devuelve el motivo, o null. */
+    public function recheckReminder(PolicyRequest $request): ?string
+    {
+        $blocked = $this->recheck($request->as(MessageKind::Marketing));
+
+        return in_array($blocked, [PolicyDecision::UNSUBSCRIBED, PolicyDecision::SUPPRESSED, PolicyDecision::EXCLUDED_REGISTRY], true) ? $blocked : null;
     }
 
     /**
