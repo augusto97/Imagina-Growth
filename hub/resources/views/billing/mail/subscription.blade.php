@@ -3,7 +3,7 @@
     $day = fn ($date) => $date?->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
     $plan = $subscription->lines[0]['concept'] ?? $subscription->plan_id;
 @endphp
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 @if ($kind === 'failed')
 # {{ __('No pudimos cobrar tu plan') }}
 

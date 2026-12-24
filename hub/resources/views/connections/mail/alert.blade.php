@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 @if ($state === 'expires_7d' || $state === 'expires_1d')
 # {{ $state === 'expires_1d' ? __('Tu conexión con :provider vence mañana', ['provider' => $provider]) : __('Tu conexión con :provider vence pronto', ['provider' => $provider]) }}
 
