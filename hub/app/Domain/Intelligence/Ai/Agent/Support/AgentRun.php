@@ -104,9 +104,12 @@ final class AgentRun
      * El mensaje que la persona citó al escribir (0.27.0, «Responder a este mensaje» en WhatsApp): quién lo escribió y su
      * texto, para que entienda «ese» o «eso». Va en `AgentContext`, nunca en el system.
      *
-     * @var array{from: 'business'|'customer', text: string}|null
+     * @var array{from: 'business'|'customer'|'other', text: string}|null
      */
     public ?array $quoted = null;
+
+    /** En lo que lee del chat también respondió otro asistente conectado al número (0.87.0, `OtherAssistantWords`): no lo dijo el negocio. */
+    public bool $otherAssistant = false;
 
     /** Respondió algo dudoso a una promoción (0.75.0, `OptOutWords`): se le pregunta si quiere dejar de recibirlas. */
     public bool $optOutDoubt = false;

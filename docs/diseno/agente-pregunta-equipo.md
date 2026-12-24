@@ -216,6 +216,8 @@ Lo que se decidió al construirlo (0.87.0):
 - **No es una falla del canal:** 131070 no pausa campañas ni marca el número como dañado. Las plantillas de aviso siguen saliendo.
 - **Quien reparte los chats a propósito** toca «No avisarme más» en la tarjeta del número: se apagan el aviso, el correo e Inicio, y el chat lo sigue diciendo. Se olvida a los 30 días sin
   otro asistente.
+- **Cuando el chat vuelve,** nuestro agente lee lo que contestó el otro para seguir el hilo, pero no lo cuenta como dicho por el negocio: no repite sus precios, sus promesas ni sus enlaces
+  sin comprobarlos y, si no coinciden, le dice al cliente lo correcto. Tampoco cuentan como del negocio en lo que la IA recuerda del cliente, en el resumen del chat ni en un mensaje de reactivación.
 - **La app de WhatsApp Business** (coexistencia) no es otro asistente: lo que el negocio contesta desde su celular sigue igual que antes.
 - **Límite de Meta:** nadie puede cambiar ese reparto desde afuera, tampoco nosotros. Por eso son pasos y no un botón que lo arregle.
 

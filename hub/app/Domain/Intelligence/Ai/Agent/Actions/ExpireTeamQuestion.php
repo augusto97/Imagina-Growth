@@ -15,6 +15,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -55,7 +56,7 @@ final class ExpireTeamQuestion
     {
         $c = Conversation::query()->find($question->conversation_id);
         $gone = $c === null || $c->status === 'closed' || $c->isBlocked();
-        $silent = $gone || $c->ai_mode !== 'auto' || PersonalTalk::inChat($c) || ! ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id));
+        $silent = $gone || $c->ai_mode !== 'auto' || PersonalTalk::inChat($c) || OtherAssistant::holds($c) || ! ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id));
         /** @var Collection<int, TeamQuestion> $rows todas las del chat que ya vencieron: el cliente recibe un solo mensaje */
         $rows = DB::transaction(function () use ($question, $gone, $silent): Collection {
             $due = TeamQuestion::query()->where('conversation_id', $question->conversation_id)->where('status', 'pending')

@@ -21,6 +21,7 @@ use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
@@ -228,7 +229,7 @@ final class TellTeamAnswer implements ShouldQueue, WorkspaceAware
         $account = ChannelAccount::query()->find($c->channel_account_id);
 
         return match (true) {
-            $c->ai_mode !== 'auto' || ! AgentSettings::current($c->workspace_id)->enabled || PersonalTalk::inChat($c)
+            $c->ai_mode !== 'auto' || ! AgentSettings::current($c->workspace_id)->enabled || PersonalTalk::inChat($c) || OtherAssistant::holds($c)
                 || ! ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id)) => 'taken',
             $account !== null && ! $account->isActive() && ! $account->acceptsSends() => 'channel',
             ! SalesAgent::windowOpen($c) => 'window',

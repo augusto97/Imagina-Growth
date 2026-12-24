@@ -4,20 +4,27 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Contacts\Actions\MergeContacts;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Models\FlowRun;
+use App\Domain\Inbox\Premium\ChatRecap;
 use App\Domain\Intelligence\Ai\Agent\Actions\ScoreConversation;
+use App\Domain\Intelligence\Ai\Agent\Actions\UpdateContactMemory;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRoute;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRules;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
+use App\Domain\Intelligence\Ai\Features\Reactivation\ReactivationWriter;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistant;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Models\Lead;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
@@ -28,8 +35,8 @@ require_once __DIR__.'/../Api/ApiHelpers.php';
 
 /*
  * 0.87.0, punto 8: lo que pasa alrededor de un chat que tiene otro asistente. Un «sí» que la persona le escribe a él no confirma
- * nada nuestro, un toque en un botón nuestro sí; las acciones del chat, el seguimiento y la calificación lo dejan quieto; y la
- * API pública lo dice.
+ * nada nuestro, un toque en un botón nuestro sí; las acciones del chat, el seguimiento y la calificación lo dejan quieto; la API
+ * pública lo dice; y al volver, lo que dijo el otro asistente no cuenta como dicho por el negocio.
  */
 
 uses(MessagingFixtures::class);
@@ -138,4 +145,67 @@ it('no se califica una conversación en la que solo contestó otro asistente', f
     $ai = FakeAiGateway::install();
     ($this->in)(fn () => app(ScoreConversation::class)->handle($this->ws, oaChat($this)));
     expect($ai->requests)->toBe([]);
+});
+
+it('cuando el chat vuelve, lo que dijo otro asistente no cuenta como dicho por el negocio: la IA lo lee aparte y no repite sus precios ni sus enlaces', function () {
+    oaAgent($this);
+    oaWaiting($this, '¿Cuánto vale la limpieza?');
+    oaAnswered($this, ['type' => 'text', 'text' => ['body' => 'Vale $80.000 «con todo». Paga aquí: https://pagos-raros.test/abc']]);
+    $this->travel(2)->hours();
+    $ai = FakeAiGateway::install()->reply('Sí, vale $80.000. Paga en https://pagos-raros.test/abc')->reply('Te confirmo el valor con el equipo. ¿Para qué día la quieres?');
+    oaDirect($this, 'Dale, la quiero', 'wamid.VUELVE');
+
+    $messages = $ai->requests[0]['request']->messages;
+    $last = $messages[count($messages) - 1]['content'];
+    expect(array_column($messages, 'role'))->toBe(['user'])
+        ->and($last[1]['text'])->toBe("¿Cuánto vale la limpieza?\n[Otro asistente le respondió: «Vale $80.000 “con todo”. Paga aquí: https://pagos-raros.test/abc»]\nDale, la quiero")
+        ->and($last[0]['text'])->toContain('también respondió otro asistente que no es del negocio')->toContain('Ya venían conversando')
+        // Ni el precio ni el enlace salen: se le pide corregirlos.
+        ->and($ai->requests)->toHaveCount(2)
+        ->and((string) json_encode($ai->requests[1]['request']->messages, JSON_UNESCAPED_SLASHES))->toContain('Estos enlaces no salen de tus herramientas ni del sitio del negocio: https://pagos-raros.test/abc')
+        ->and((string) json_encode($this->sends, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))->toContain('Te confirmo el valor con el equipo')->not->toContain('80.000')->not->toContain('pagos-raros');
+
+    // Al retomar el chat, igual.
+    $this->travel(3)->hours();
+    $ai->reply('Hola, Ana. ¿Seguimos con la limpieza de $80.000?')->reply('Hola, Ana. ¿Seguimos con la limpieza?');
+    ($this->in)(function () {
+        $chat = oaChat($this);
+        $rules = [...FollowUpRules::starter(), 'enabled' => true, 'best_hour' => false];
+        app(SalesAgent::class)->followUp($chat, FollowUpPlan::for($this->ws, $chat, $rules), FollowUpRoute::pick($this->ws, $chat, $this->contact, $rules, CarbonImmutable::now()));
+    });
+    expect($ai->requests)->toHaveCount(4)->and($ai->requests[2]['request']->messages[0]['content'])->toContain('[Otro asistente le respondió: «Vale $80.000')
+        ->and((string) json_encode($this->sends, JSON_UNESCAPED_UNICODE))->toContain('¿Seguimos con la limpieza?')->not->toContain('80.000');
+});
+
+it('si la persona cita lo que le dijo otro asistente, la IA sabe que no lo dijo el negocio', function () {
+    oaAgent($this);
+    oaWaiting($this, 'Hola');
+    oaAnswered($this, ['type' => 'text', 'text' => ['body' => 'La limpieza vale $80.000']]);
+    $this->travel(2)->hours();
+    $ai = FakeAiGateway::install()->reply('Sí, vale $80.000.')->reply('Déjame confirmarte el valor. ¿Para qué día la quieres?');
+    oaWebhook($this, 'messages', ['metadata' => ['display_phone_number' => '573000000000', 'phone_number_id' => '1111'], 'contacts' => [['wa_id' => '573001234567', 'profile' => ['name' => 'Ana']]],
+        'messages' => [['context' => ['from' => '573000000000', 'id' => 'wamid.OA1']] + oaText('¿Esto sigue en pie?', 'wamid.CITA')]]);
+
+    $messages = $ai->requests[0]['request']->messages;
+    expect($messages[count($messages) - 1]['content'][0]['text'])->toContain('citando este mensaje que le envió otro asistente, que no es del negocio: «La limpieza vale $80.000»')
+        ->and($ai->requests)->toHaveCount(2)->and((string) json_encode($this->sends, JSON_UNESCAPED_UNICODE))->not->toContain('80.000');
+});
+
+it('la memoria, el resumen del chat y la reactivación tampoco lo dan por dicho del negocio', function () {
+    oaAgent($this);
+    oaWaiting($this, 'Quiero una cotización para 4 personas');
+    oaAnswered($this, ['type' => 'text', 'text' => ['body' => 'Te respetamos el 45 % de descuento']]);
+    ($this->in)(function () {
+        $chat = oaChat($this);
+        $ai = FakeAiGateway::install()->replyJson(['datos' => [['dato' => 'Quiere una cotización para 4 personas', 'frase' => 'una cotización para 4 personas']], 'pendiente' => 'Respetarle el 45 % de descuento']);
+        $memory = app(UpdateContactMemory::class)->fromConversation($chat);
+        expect($ai->requests[0]['request']->messages[0]['content'])->toContain('Otro asistente: Te respetamos el 45 % de descuento')->not->toContain('Negocio: ')->toContain('no lo cuentes como dicho por el negocio')
+            // La cifra de lo que quedó pendiente la dijo él: no queda como un compromiso del negocio.
+            ->and($memory?->pending)->toBeNull()->and(array_column((array) $memory?->facts, 'text'))->toBe(['Quiere una cotización para 4 personas']);
+
+        expect(ChatRecap::transcript($chat))->toBe(['Cliente: Quiero una cotización para 4 personas', 'Otro asistente: Te respetamos el 45 % de descuento', OtherAssistantWords::NOTE]);
+        $facts = ReactivationWriter::facts($this->ws, $this->contact, 'text', null, 365);
+        expect(array_column($facts['ultima_conversacion']['mensajes'], 'de'))->toBe(['cliente', 'otro asistente (no es del negocio)'])
+            ->and(ReactivationWriter::moneyFacts($facts)['ultima_conversacion']['negocio'])->toBe([]);
+    });
 });
