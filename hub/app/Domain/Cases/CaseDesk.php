@@ -36,6 +36,7 @@ use Throwable;
  * - **Lo que ve el cliente** es lo que tiene `visible`. Una nota va siempre en su propio paso: nunca comparte uno con algo que él ve.
  * - **«Esperando» no detiene el plazo.** Solo lo cambian darle más tiempo, contándoselo al cliente, y volver a abrirlo.
  * - **Repetir un paso** (dos toques, una red que falla) con el mismo `clientId` no hace nada la segunda vez.
+ * - **Dos personas en el mismo caso** no se pisan: con `since`, el paso solo se da si nadie más lo cambió desde lo que leyó quien lo pide.
  *
  * Corre con el espacio de trabajo activo y devuelve el caso como quedó. Lo que no se puede, `CaseRefused`.
  */
@@ -58,7 +59,28 @@ final class CaseDesk
     /** Quién hizo algo según por dónde entró el caso. */
     private const ACTORS = ['chat' => 'team', 'team' => 'team', 'form' => 'customer', 'agent' => 'agent', 'api' => 'app'];
 
+    /** Lo que hay que leer antes de escribirle al cliente: lo que se le dijo, lo que agregó y lo que el equipo cambió o anotó. */
+    private const MATTERS = ['edited', 'assigned', 'waiting', 'note', 'told', 'added', 'step', 'extended', 'resolved', 'reopened', 'cancelled'];
+
+    /** El último paso de la historia que leyó quien lo cambia, y quién es (`since`). */
+    private ?string $read = null;
+
+    private ?string $reader = null;
+
     public function __construct(private readonly CurrentWorkspace $current, private readonly RecordAuditLog $audit, private readonly CaseMessenger $messenger) {}
+
+    /**
+     * Para el panel, donde dos personas pueden tener abierto el mismo caso: el paso que sigue solo se da si nadie más lo cambió desde ese
+     * (`support_case_events.id`, el último que se vio). Si alguien lo cambió, `CaseRefused` con `changed`: primero se lee lo nuevo. Una nota
+     * siempre se puede dejar, y repetir un paso que ya quedó no es un choque.
+     */
+    public function since(?string $eventId, ?string $userId): self
+    {
+        $desk = clone $this;
+        [$desk->read, $desk->reader] = [$eventId, $userId];
+
+        return $desk;
+    }
 
     /**
      * Uno nuevo. Con `$clientId`, repetirlo devuelve el mismo.
@@ -125,6 +147,7 @@ final class CaseDesk
         $ws = $this->current->get();
 
         return $this->locked($case, function (SupportCase $c) use ($ws, $values, $userId, $actor): void {
+            $this->mustBeRead($c, ['edited']);
             $this->mustBeOpen($c);
             $new = array_intersect_key($values, array_flip(['kind', 'subject', 'what', 'order_id', 'appointment_id', 'reference']));
             foreach (['subject' => self::MAX_SUBJECT, 'what' => self::MAX_TEXT, 'reference' => 60] as $field => $max) {
@@ -173,6 +196,7 @@ final class CaseDesk
             if ($c->owner_id === $ownerId && $c->team_id === $teamId) {
                 return;
             }
+            $this->mustBeRead($c, ['assigned']);
             $data = ['owner' => $ownerId, 'team' => $teamId, 'from_owner' => $c->owner_id, 'from_team' => $c->team_id];
             $c->forceFill(['owner_id' => $ownerId, 'team_id' => $teamId])->save();
             $this->log($c, 'assigned', 'team', $userId, data: $data);
@@ -210,6 +234,8 @@ final class CaseDesk
             if ($c->status === 'waiting' && $c->waiting_on === $on && $c->check_on?->toDateString() === $checkOn) {
                 return;
             }
+            // Esperarlo cuando acaba de mandar lo que faltaba sería dejarlo quieto.
+            $this->mustBeRead($c, ['waiting', 'added']);
             $c->forceFill(['status' => 'waiting', 'waiting_on' => $on, 'check_on' => $checkOn])->save();
             CaseEvents::updated($ws, $c, $this->log($c, 'waiting', 'team', $userId, visible: true, data: ['on' => $on, 'check_on' => $checkOn]));
         });
@@ -247,6 +273,7 @@ final class CaseDesk
         }
 
         return $this->locked($case, function (SupportCase $c, array $taken) use ($text, $userId, $clientId): void {
+            $this->mustBeRead($c);
             if ($c->status === 'cancelled') {
                 throw CaseRefused::because('cancelled');
             }
@@ -319,6 +346,7 @@ final class CaseDesk
         $why = self::text($reason) ?? throw CaseRefused::because('reason');
 
         return $this->locked($case, function (SupportCase $c) use ($ws, $until, $why, $userId, $clientId): void {
+            $this->mustBeRead($c);
             $this->mustBeOpen($c);
             $due = CaseDeadline::endOf($ws, $until);
             if ($due === null || $due->lte($c->due_at) || $due->isPast() || $due->gt(now()->addMonths(self::MAX_MONTHS))) {
@@ -344,9 +372,11 @@ final class CaseDesk
         $text = self::text($answer) ?? throw CaseRefused::because('answer');
 
         return $this->locked($case, function (SupportCase $c, array $taken) use ($ws, $text, $tell, $userId, $clientId): void {
+            $this->mustBeRead($c);
             $this->mustBeOpen($c);
-            $c->forceFill(['status' => 'resolved', 'waiting_on' => null, 'check_on' => null, 'answer' => $text, 'resolved_at' => now()->startOfSecond(), 'resolved_by' => $userId, 'news_at' => null])->save();
-            $event = $this->log($c, 'resolved', 'team', $userId, visible: true, body: $text, data: ['on_time' => $c->onTime(), 'days' => CaseDeadline::took($ws, $c)] + (self::count($taken) ?? []), clientId: $clientId, tell: $tell);
+            $c->forceFill(['status' => 'resolved', 'waiting_on' => null, 'check_on' => null, 'answer' => $text, 'resolved_at' => now()->startOfSecond(), 'resolved_by' => $userId, 'news_at' => null]);
+            $c->forceFill(['took' => CaseDeadline::took($ws, $c)])->save();
+            $event = $this->log($c, 'resolved', 'team', $userId, visible: true, body: $text, data: ['on_time' => $c->onTime(), 'days' => $c->took] + (self::count($taken) ?? []), clientId: $clientId, tell: $tell);
             CaseFiles::keep($c, $event, $taken, 'team', $userId, visible: true);
             CaseEvents::resolved($ws, $c, $event);
         }, $clientId, $files);
@@ -371,7 +401,7 @@ final class CaseDesk
             if (CaseDeadline::reopenUntil($ws, $c)?->isPast() !== false) {
                 throw CaseRefused::because('late');
             }
-            $c->forceFill(['status' => 'reviewing', 'answer' => null, 'resolved_at' => null, 'resolved_by' => null, 'rating' => null, 'rated_at' => null, 'reopened_at' => now(), 'reopened' => $c->reopened + 1,
+            $c->forceFill(['status' => 'reviewing', 'answer' => null, 'resolved_at' => null, 'resolved_by' => null, 'took' => null, 'rating' => null, 'rated_at' => null, 'reopened_at' => now(), 'reopened' => $c->reopened + 1,
                 'due_at' => CaseDeadline::due($ws, now(), $c->days), 'first_due_at' => null, 'warned' => null, 'news_at' => $actor === 'team' ? null : now()])->save();
             $event = $this->log($c, 'reopened', $actor, $userId, visible: true, body: $text, data: self::count($taken), clientId: $clientId, tell: $tell);
             CaseFiles::keep($c, $event, $taken, $actor, $userId, visible: true);
@@ -389,6 +419,7 @@ final class CaseDesk
             if ($c->status === 'cancelled') {
                 return;
             }
+            $this->mustBeRead($c);
             $this->mustBeOpen($c);
             $c->forceFill(['status' => 'cancelled', 'waiting_on' => null, 'check_on' => null, 'cancelled_at' => now(), 'cancel_reason' => $why, 'news_at' => null])->save();
             CaseEvents::updated($ws, $c, $this->log($c, 'cancelled', 'team', $userId, visible: true, body: $why, tell: $tell));
@@ -476,6 +507,19 @@ final class CaseDesk
     {
         if (! $c->isOpen()) {
             throw CaseRefused::because($c->status === 'cancelled' ? 'cancelled' : 'closed');
+        }
+    }
+
+    /**
+     * Nadie más hizo eso desde que lo leyó quien pide el paso (`since`), o no se dijo desde cuándo.
+     *
+     * @param  list<string>  $kinds
+     */
+    private function mustBeRead(SupportCase $c, array $kinds = self::MATTERS): void
+    {
+        if ($this->read !== null && SupportCaseEvent::query()->where('case_id', $c->id)->where('id', '>', $this->read)->whereIn('kind', $kinds)
+            ->where(fn ($q) => $q->whereNull('user_id')->orWhere('user_id', '!=', (string) $this->reader))->exists()) {
+            throw CaseRefused::because('changed');
         }
     }
 

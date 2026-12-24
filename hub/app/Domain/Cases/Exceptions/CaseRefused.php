@@ -11,7 +11,7 @@ use RuntimeException;
 /**
  * No se puede hacer eso con el caso (0.91.0). El mensaje es para el equipo; la página del cliente y el agente ponen el suyo según `reason`.
  *
- * @phpstan-type Reason 'empty'|'kind'|'received'|'owner'|'closed'|'open'|'late'|'date'|'check'|'reason'|'answer'|'cancelled'|'erased'|'theirs'|'files'|'full'|'file_type'|'file_size'|'rating'|'step'|'chat'
+ * @phpstan-type Reason 'empty'|'kind'|'received'|'owner'|'closed'|'open'|'late'|'date'|'check'|'reason'|'answer'|'cancelled'|'erased'|'theirs'|'files'|'full'|'file_type'|'file_size'|'rating'|'step'|'chat'|'changed'
  */
 final class CaseRefused extends RuntimeException
 {
@@ -46,6 +46,7 @@ final class CaseRefused extends RuntimeException
             'rating' => __('Elige de 1 a 5.'),
             'step' => __('Ese paso ya no está en la lista.'),
             'chat' => __('Ese chat es de otra persona.'),
+            'changed' => __('Alguien más cambió este caso mientras escribías. Mira lo nuevo y, si todavía aplica, mándalo otra vez.'),
         });
     }
 }

@@ -47,6 +47,7 @@ use Illuminate\Support\Str;
  * @property string|null $answer cifrada: qué se decidió y por qué
  * @property CarbonInterface|null $resolved_at
  * @property string|null $resolved_by
+ * @property int|null $took los días hábiles que tardó la respuesta
  * @property CarbonInterface|null $reopened_at
  * @property int $reopened cuántas veces
  * @property CarbonInterface|null $cancelled_at
@@ -91,7 +92,7 @@ class SupportCase extends Model
     protected function casts(): array
     {
         return ['number' => 'integer', 'check_on' => 'date', 'subject' => 'encrypted', 'what' => 'encrypted', 'known' => 'boolean', 'sender' => 'encrypted:array', 'received_at' => 'datetime', 'days' => 'integer',
-            'due_at' => 'datetime', 'first_due_at' => 'datetime', 'steps' => 'array', 'answer' => 'encrypted', 'resolved_at' => 'datetime', 'reopened_at' => 'datetime',
+            'due_at' => 'datetime', 'first_due_at' => 'datetime', 'steps' => 'array', 'answer' => 'encrypted', 'resolved_at' => 'datetime', 'took' => 'integer', 'reopened_at' => 'datetime',
             'reopened' => 'integer', 'cancelled_at' => 'datetime', 'cancel_reason' => 'encrypted', 'rating' => 'integer', 'rated_at' => 'datetime', 'news_at' => 'datetime'];
     }
 
