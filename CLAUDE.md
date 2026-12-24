@@ -48,7 +48,7 @@ imagina-growth/
 │   ├── revision-modulos-2026-12.md ← revisión de todos los módulos: errores y mejoras priorizadas (lista de trabajo)
 │   ├── competencia-funciones-2026-12.md ← funciones de la competencia que faltan (ManyChat, Omnisend, Kommo, Leadsales…) con el orden propuesto de la 0.45.0 a la 0.57.0
 │   ├── auditoria-2026-12.md ← auditoría de cada módulo e integración sobre la 0.74.1: errores, funciones a medias y permisos sin aprovechar, con el orden de la 0.75.0 a la 0.81.0 (cerrada en la 0.81.0)
-│   ├── auditoria-2026-12b.md ← segunda auditoría, sobre la 0.83.0: fallas, estabilidad, accesibilidad, facilidad de uso y acabado de todas las pantallas, con el estado de cada punto (se cierra en la 0.84.0)
+│   ├── auditoria-2026-12b.md ← segunda auditoría, sobre la 0.83.0: fallas, estabilidad, accesibilidad, facilidad de uso y acabado de todas las pantallas, con el estado de cada punto (se cierra en la 0.84.0; lo que decidió el dueño, en la 0.85.0)
 │   └── CHANGELOG.md          ← historial de la especificación y cierre de fases
 ├── hub/                      ← app central: Laravel 13 + React (growth.imagina.cloud)
 │   └── CLAUDE.md
@@ -176,6 +176,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.82.0 Anticipos:** reservar pagando una parte (un porcentaje o un valor fijo), con lo que falta a la vista del cliente y del equipo, y cobrarlo con un enlace, por el chat o anotando lo que pagó en el negocio (`docs/diseno/anticipos-citas.md`).
 - **0.83.0 Paquetes de sesiones:** vender varias sesiones juntas (en la página, por enlace, en el chat o registrando lo que se pagó en el negocio), que cada cita gaste una y vuelva si se cancela a tiempo, con lo que queda a la vista del cliente, del equipo y del agente (`docs/diseno/paquetes-sesiones.md`).
 - **0.84.0 Más clara, más firme y con otro acabado:** segunda auditoría de toda la app con lo encontrado corregido: mensajes que no se repiten ni se pierden, datos que se borran de verdad, copias de seguridad que se pueden abrir, cifras que dicen lo mismo en todas las pantallas y tiendas que cambian de dirección sin perder ventas; un sistema visual nuevo en todas las pantallas, un solo nombre para cada cosa y todo se puede usar con el teclado y con el dedo (`docs/auditoria-2026-12b.md`, `docs/diseno/rediseno-v5.md`).
+- **0.85.0 Las decisiones que faltaban:** lo que la segunda auditoría dejó para el dueño. Las ventas de los leads suman lo que ya pagaron, con «Anotar un pago» para lo que entra por fuera; se devuelve solo una parte de una cita cancelada; el chat de quien no está sigue a su nombre; un texto largo sale en varios mensajes, diciéndolo antes; cada fecha comercial tiene su WhatsApp; y «Traer páginas de mi web» encuentra el mapa del sitio o dice qué firewall la bloqueó y cómo permitirla. Y «App en el celular», un enlace directo (`/celular`) para instalar la app y activar las notificaciones (`docs/auditoria-2026-12b.md` §5).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

@@ -1,5 +1,93 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-24 — Versión 0.85.0: las decisiones que faltaban
+
+La auditoría de la 0.84.0 dejó siete decisiones para el dueño. Aquí están todas, como se recomendaron, y una pantalla para instalar la app
+en el celular y activar las notificaciones. Se instala con el botón de actualizar y no hay plugin nuevo para tus sitios. **Nada que te
+cueste dinero se enciende solo.**
+
+**Lo que vas a notar al actualizar**
+- **Algunas cifras de ventas pueden bajar, también las de meses que ya pasaron.** Si alguien te pagó solo un anticipo, antes podía sumar
+  la venta completa. Ahora suma lo que pagó, el día en que pagó. Los informes mensuales que ya se armaron no cambian.
+- **Si alguien te terminó de pagar por fuera de la plataforma,** anótalo en su ficha con «Anotar un pago»: esa parte entra en tus ventas
+  el día en que la anotas.
+
+**La app en tu celular, con un enlace directo**
+- **«App en el celular»** está en el menú del celular, en el de tu cuenta y en Configuración. Tiene un botón para instalar la app y otro para
+  activar las notificaciones. En el iPhone, Safari no permite instalarla con un botón: ahí ves qué tocar, en orden.
+- **Tiene una dirección corta: la de tu panel y `/celular`.** En el computador sale como código QR para abrirla en el teléfono, y la puedes
+  mandar por WhatsApp a tu equipo: cada persona entra con su cuenta.
+- **«Enviar una de prueba»** hace llegar una notificación a ese dispositivo, sin esperar a que alguien te escriba.
+- **Si están bloqueadas, te dice dónde permitirlas** en ese celular o computador.
+- Mientras te falte algo, una línea arriba del Inicio y de la bandeja te lleva ahí. Con la X no vuelve a salir.
+
+**Las ventas cuentan lo que ya entró**
+- **Un anticipo de $150.000 de un trabajo de $500.000 suma $150.000.** Los $350.000 suman el día en que los paguen, así un mes que ya
+  cerró no cambia.
+- **«Anotar un pago»** en la ficha de cada lead: lo que te pagaron en efectivo, por transferencia o con datáfono. Al marcarlo como
+  ganado también puedes decir «Solo pagó una parte». Si te equivocas, se deshace.
+- **Ves cuánto falta:** «Pagó $150.000 de $500.000» en el tablero, la lista, la ficha, el chat y el perfil.
+- **Lo que tu equipo gana a mano, sin anotar pagos, cuenta con su valor,** como siempre.
+- Es la misma cifra en el Inicio, Resultados, Estrategias, los informes y la API.
+
+**Devuelves solo una parte si así lo decides**
+- **Al cancelar una cita pagada, eliges cuánto le devuelves:** «Sí, todo», «Sí, una parte» o «No». Es para cuando alguien avisa tarde y te
+  quedas con una penalidad: escribes cuánto le devuelves y ves con cuánto te quedas. Antes solo podías decir sí o no.
+- **Desde ahí todos dicen lo mismo.** Tu cliente lee «Te devolvemos $60.000 de $80.000» en el mensaje, en la página de su cita y si le
+  pregunta al agente con IA. En la cita y en «Cobros» ves lo que acordaste, y cuánto sale de cada pago si hubo anticipo y saldo.
+- **Lo que te quedas sigue en tus ventas.** Hasta ahora «Ya la devolví» anotaba siempre la devolución completa, y ese dinero desaparecía.
+  Ahora dices cuánto devolviste.
+- **Se cierra sola** cuando Mercado Pago avisa que salió lo acordado. Como siempre, el dinero lo devuelves tú: aquí solo queda anotado.
+- Cuando alguien te paga de menos por un enlace, la línea del chat dice cuánto era.
+
+**Los chats de quien no está y los mensajes largos**
+- **El chat de un asesor que no está sigue a su nombre si nadie más lo puede tomar.** Con «Repartir otra vez si su asesor no está», un
+  cliente que volvía a escribir podía quedarse sin nadie asignado. Ahora pasa directo a otra persona disponible o sigue con la de siempre,
+  sin movimientos de más en la historia ni avisos repetidos.
+- **Si no repartes los chats solos, los ajustes lo dejan claro:** «Repartir otra vez si su asesor no está» y «Al mismo asesor de antes» se
+  ven apagados y dicen por qué. Lo que habías elegido se conserva.
+- **Ya no tienes que cortar a mano un mensaje largo.** Si no cabe en uno solo, sale en varios seguidos y te lo dice antes de enviarlo:
+  «Saldrá en 2 mensajes». Se corta en un párrafo, un renglón o una frase, nunca en la mitad de un enlace.
+  - Salen 5 seguidos como mucho. Si te pasas, te dice cuántas letras recortar.
+  - Funciona igual con un archivo, al programar un mensaje y al enviar o aprobar una respuesta de la IA.
+  - Si alcanza a salir solo una parte, el chat te muestra lo que faltó y envías solo eso.
+- **Lo que envías se ve una sola vez y en orden mientras sale,** aunque sean varios mensajes o escribas otro enseguida.
+- En el celular, una sugerencia larga de la IA ya no deja los botones fuera de la pantalla.
+
+**Un WhatsApp propio para cada fecha grande**
+- **Navidad, Día de la Madre, Black Friday, Amor y Amistad, El Buen Fin…** Hasta ahora la campaña que te dejaba lista el calendario
+  nombraba la fecha en el correo, pero por WhatsApp salía con un mensaje general («Promoción»). Ahora hay uno para cada una de las 15
+  fechas, con un texto para tiendas y otro para negocios de servicios.
+- **Los mandas a revisión de Meta cuando quieras, una sola vez:** en Calendario comercial, «Preparar el de Navidad» o «Preparar los que
+  faltan». Antes ves el mensaje, y lo puedes cambiar o quitar alguna fecha. No dicen el año, precios ni descuentos, así que te sirven
+  todos los años. **Nunca se mandan solos.**
+- **Cada fecha dice en qué va su WhatsApp:** sin preparar, en revisión, listo o rechazado, con el motivo y dónde corregirlo. Si creas la
+  campaña antes de que Meta lo apruebe, sale con el mensaje general, como siempre.
+- La recomendación de cada fecha te recuerda prepararlo con tiempo.
+- Si Meta no recibe una plantilla, te decimos el motivo que Meta escribe para ti. Antes podía salir solo «Invalid parameter».
+
+**«Traer páginas de mi web» encuentra tus páginas o te dice por qué no pudo**
+- **Te dice la causa de verdad.** Antes siempre salía «No encontramos el mapa del sitio», también cuando el firewall de tu web nos había
+  bloqueado. Ahora dice si fue Cloudflare o Wordfence, qué IP permitir y los pasos para hacerlo; o que tu web pide contraseña, tardó, no
+  abre o tiene el mapa en otro dominio. También ves cada dirección que probamos.
+- **Encuentra más mapas:** el que nombra tu `robots.txt` aunque se llame distinto, el de Rank Math, Yoast o WordPress, y los que llegan
+  comprimidos o con líneas en blanco al comienzo. Si tu web no tiene mapa, usa la lista de páginas de WordPress.
+- **Puedes buscar en otra dirección,** aunque no hayas conectado ninguna web, y con muchas páginas hay un buscador.
+- Si un firewall no deja leer una página que ya está en la biblioteca, su fila te dice cómo permitirla.
+- **La hoja de tu sitio también lo dice:** si un firewall no nos deja crear un cupón, consultar el stock o volver a pedir los datos, ves qué
+  IP permitir y cómo hacerlo. El aviso se va solo cuando nos deja entrar.
+
+**Las notificaciones de una persona son solo de ella**
+- Cuando quien administra la plataforma entraba como otra persona, podía activar ahí las notificaciones de ella y le quedaban llegando a su
+  propio celular. Ya no se puede, y las que hubieran quedado se quitan la próxima vez que entre a esa cuenta desde ahí.
+
+**Lo que ya estaba resuelto**
+- **Estrategias en un negocio de servicios** ya mostraba las ventas de tus chats desde la 0.84.0, aunque «Responde al instante» esté
+  apagada. Lo revisamos otra vez en pantalla.
+- **El horario de las citas** se queda como en la 0.84.0: sin un horario propio, tu página de reservas ofrece las horas de Tu negocio.
+
+La lista completa: `docs/auditoria-2026-12b.md` §5. Diseño: `docs/diseno/anticipos-citas.md`. Contrato de eventos: versión 24.
+
 ## 2026-12-23 — Versión 0.84.0: más clara, más firme y con otro acabado
 
 Auditamos la app completa, pantalla por pantalla: 229 hallazgos, siete de ellos graves. Aquí están corregidos, junto con un acabado

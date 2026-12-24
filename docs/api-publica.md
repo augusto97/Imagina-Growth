@@ -103,9 +103,9 @@ Los eventos además son idempotentes por `event_id`.
 | `GET orders` · `GET orders/{ord_…}` | `orders:read` | Pedidos; filtros `contact_id`, `status`, `paid`, `created_since`, `updated_since` (por la hora en que llegó aquí, ver abajo); el detalle trae las líneas |
 | `GET segments` · `GET segments/{sg_…}` | `segments:read` | Segmentos con `member_count` |
 | `POST campaigns` | `campaigns:write` | Borrador de campaña (`name`, `channel`, `segment_ids`) con `panel_url` para revisarla |
-| `GET leads` · `GET leads/{ld_…}` | `leads:read` | Leads; filtros `stage`, `contact_id`, `temperature`, `updated_since` |
+| `GET leads` · `GET leads/{ld_…}` | `leads:read` | Leads; filtros `stage`, `contact_id`, `temperature`, `updated_since`. `paid` es lo que ha pagado: si lo ganó un pago (`won_by_payment`), en las ventas cuenta eso y no `value` (0.85.0) |
 | `POST leads` | `leads:write` | Crea el lead (`contact_id` o `email`/`phone`, `service`, `value`, `message`, `external_id`, `source`) |
-| `PATCH leads/{ld_…}` | `leads:write` | `stage` (+ `lost_reason`), `value`, `next_step`, `next_step_at`, `external_crm_id` |
+| `PATCH leads/{ld_…}` | `leads:write` | `stage` (+ `lost_reason`), `value` (nunca menos de lo que ya pagó: 422), `next_step`, `next_step_at`, `external_crm_id` |
 | `GET analytics/catalog` | `analytics:read` | Métricas y dimensiones con su definición |
 | `POST analytics/query` | `analytics:read` | `metrics` (1–4), `dimensions` (0–2), `from`, `to`, `compare`, `granularity`, `channel`, `device`, `city`, `limit` |
 | `GET analytics/kpis` | `analytics:read` | KPI del tablero, los chats, sus ventas, los leads y las citas por `month=AAAA-MM` o `from`/`to`, con comparación (`compare_period` dice con qué fechas); con `daily=1`, también `daily`, una fila por día (0.80.0) |
@@ -179,7 +179,7 @@ Idempotency-Key: pedido-1234-listo
 - Pide los horarios (`GET booking-services/{id}/slots?date=2027-01-15&days=7`) y agenda con uno de sus `start`. Son los mismos que ve un cliente en la página de reservas, con su anticipación mínima y su cupo por día. A la persona le llega el mismo aviso que si agendara ella y la cita aparece en la agenda del equipo.
 - `409 slot_taken`: alguien tomó el horario; pide los horarios otra vez. `422 not_allowed`: la regla del servicio no lo permite para esa persona (`message` lo explica y `fields.service_id` trae el motivo).
 - **Un servicio que se paga antes** (`pay_before: true`) todavía no se agenda por la API: `409 payment_required`, y no se aparta la hora ni se manda ningún cobro. Comparte la página de reservas o agéndalo desde la agenda.
-- **Cuánto pagó y cuánto falta (0.82.0):** cada cita trae `total` (lo que vale), `paid` (lo que entró: el anticipo y lo que se haya pagado después, en línea o en el negocio), `balance_due` (lo que falta) y `currency`. Si la cita no se cobró por la agenda, `paid` y `balance_due` son `null`. No los calcules restando: lo que falta puede ser 0 porque el negocio decidió no cobrarlo.
+- **Cuánto pagó y cuánto falta (0.82.0):** cada cita trae `total` (lo que vale), `paid` (lo que entró: el anticipo y lo que se haya pagado después, en línea o en el negocio, sin lo que se le devolvió; en una cita cancelada con penalidad es lo que se quedó el negocio, 0.85.0), `balance_due` (lo que falta) y `currency`. Si la cita no se cobró por la agenda, `paid` y `balance_due` son `null`. No los calcules restando: lo que falta puede ser 0 porque el negocio decidió no cobrarlo.
 - Una cita ya pagada no se cancela por la API (`409 paid_appointment`): en la agenda se decide si se devuelve el dinero.
 
 ### Paquetes de sesiones (0.83.0)

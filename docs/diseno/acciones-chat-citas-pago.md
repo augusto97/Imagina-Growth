@@ -514,7 +514,11 @@ camino. La columna `payment_mode` ya deja el espacio (`none`, `before` y, despu�
 ### 7.2 El pago de la cita (`appointments.payment_status`)
 
 - `null`: no se cobraba. `waived`: se cobraba y alguien la agendó sin cobro, o la persona está en «No lo pagan».
-- `paid` → `refund_due` (se canceló y corresponde devolver) → `refunded` (la pasarela avisó o el equipo lo marcó).
+- `paid` → `refund_due` (se canceló y corresponde devolver) → `refunded` (la pasarela avisó o el equipo lo marcó). Con `refund_agreed` se
+  devuelve solo esa parte: la acordó el equipo al cancelar (0.85.0).
+- `refund_due` → `paid` con `refunded_amount`, si se devolvió solo una parte y el negocio se queda con el resto (0.85.0,
+  `docs/diseno/anticipos-citas.md` §5.4): lo anota el equipo o, si era lo acordado, lo avisa la pasarela. Es el mismo dato que deja una
+  devolución a medias de la pasarela (0.84.0). Si después se devuelve lo que quedaba, pasa a `refunded`.
 - `paid` → `refunded` directo, si devuelven el dinero sin cancelar antes. Si la cita es futura, se cancela sola
   (`by = system`), se libera la hora y se avisa al equipo.
 
@@ -632,10 +636,16 @@ se perdió el aviso. Si la pasarela no responde, el apartado vence igual: el pas
 - **Cancela el cliente** con la anticipación configurada: `refund_due`. Texto: «Cancelamos tu cita de :servicio. Te
   devolvemos :valor; el equipo te confirma cuando salga.» Con menos tiempo: «Cancelamos tu cita de :servicio. Como faltaban
   menos de :horas horas, el pago no se devuelve.» El botón de cancelar lo advierte **antes**.
-- **Cancela el negocio:** pregunta «¿Le devuelves el pago?», con «Sí» de fábrica.
+- **Cancela el negocio:** pregunta «¿Le devuelves el pago?»: «Sí, todo» (de fábrica), «Sí, una parte» o «No». La parte (0.85.0) es para cuando
+  el negocio se queda con una penalidad: el cliente lee «Te devolvemos $60.000 de $80.000» y no la promesa de todo. Solo la decide el equipo:
+  el cliente y el agente con IA siguen con la regla del servicio.
 - **No asistió:** el pago se queda. Si el negocio quiere, le da otra hora con «Agendar sin cobrar».
 - **La devolución la hace una persona** en Mercado Pago o Wompi. La cita muestra el número del pago para buscarlo. Cuando
   la pasarela avisa, el hub la marca sola; si no, está «Ya la devolví» (dueño y administradores).
+- **«Ya la devolví» pregunta cuánto** (0.85.0): todo, ya elegido, o una parte. Si se acordó una al cancelar, viene elegida esa. Lo que se
+  queda el negocio sigue en sus ventas; antes se descontaba todo y esa parte desaparecía. El cliente lee «Te devolvimos $60.000 de $80.000» en su cita y en el chat.
+  Si vuelve a tocar «Sí, cancelar» en una cita ya cancelada, también se le dice en qué quedó su pago. El hub solo lo anota: nunca le
+  pide el dinero a la pasarela. Las reglas completas, en `docs/diseno/anticipos-citas.md` §5.4.
 - **Pago repetido:** si un enlace ya pagado recibe otro pago aprobado que supera el valor, queda en la auditoría
   (`payments.duplicate`) y avisa: «Mario pagó dos veces «Soporte por horas» ($80.000). Devuélvele uno en Mercado Pago: pago
   123456790.» Aplica a todos los enlaces, no solo a las citas. Además, al confirmar la cita se cierra el enlace. Si pagó dos
@@ -734,7 +744,9 @@ precio, `price` va igual que hoy.
 - `offer_appointment_slots` vuelve a revisar la regla. Si no puede: `{"available": false, "reason": "max_reached"}`; en los
   demás casos, `"reason": "not_available"`, para que el agente no le cuente la regla al cliente.
 - `my_appointments` suma las horas apartadas: servicio, hora, valor, hasta cuándo, enlace y estado (`waiting`,
-  `processing` o `paid_choose_time`). Así responde «¿ya entró mi pago?» con un hecho.
+  `processing` o `paid_choose_time`). Así responde «¿ya entró mi pago?» con un hecho. También trae las que canceló hace poco y había pagado
+  (`cancelled`, 0.85.0: hasta 3, de los últimos 60 días), con la frase de en qué quedó ese pago (`refund`, la misma de la página): así
+  «¿y mi devolución?» se responde con un hecho. En el chat de la web, solo las que se reservaron en ese chat.
 - Un toque del cliente en un horario de pago lo resuelve `ChatBookingReply`: aparta y manda el enlace. El agente no crea
   enlaces ni apartados.
 - Regla nueva en `PromptBuilder`: «Ofrece solo los servicios de list_booking_services: ya están filtrados para esta
@@ -873,7 +885,9 @@ Dentro de `/api/w/{workspace}`. Todo con `BelongsToWorkspace`; lo ajeno es 404.
 | `GET bookings/appointments` | `useLeads` | Suma `holds` del rango y los conteos de los tres filtros |
 | `POST bookings/holds/{hold}/resend`, `/release` | `useLeads` | Reenviar el enlace o soltar la hora |
 | `POST bookings/holds/{hold}/place` | `useLeads` | Poner hora a un pago que no la tiene |
-| `POST bookings/appointments/{ap}/refunded`, `bookings/holds/{hold}/refunded` | `manageServices` | «Ya la devolví» |
+| `POST bookings/appointments/{ap}/cancel` | `useLeads` | Ya existe: `{reason?, refund?}` suma `refund_amount` (solo una parte) y `expected` (0.85.0) |
+| `POST bookings/appointments/{ap}/refunded` | `manageServices` | «Ya la devolví»: `{amount?, expected?, keep?}` (0.85.0). Sin `amount`, lo acordado al cancelar o todo lo que queda |
+| `POST bookings/holds/{hold}/refunded` | `manageServices` | «Ya la devolví» de un pago sin hora: siempre completo |
 | `POST bookings/access-links`, `DELETE bookings/access-links/{bal}` | `useLeads` | Crear (`{contact, via?: chat\|email, conversation?}`; `sent_via` null: hay que copiarlo) o anular |
 | `GET inbox/conversations/{cnv}/actions` | quien atiende el chat | Las acciones, si se pueden y por qué no; servicios y juegos de preguntas para esa persona |
 | `POST inbox/conversations/{cnv}/tasks` | quien atiende el chat | `{kind, service?, date?, part?, question_set?, skip?, after}`. 20 por minuto |
@@ -953,8 +967,8 @@ lead.
 - **IA:** `chat_task_reader` recibe la pregunta, las opciones y la respuesta, sin nombre ni teléfono (`PiiScrubber`).
 
 **Auditoría** (Registro de actividad, en palabras): `booking_hold.created`, `.paid`, `.expired`, `.released`, `.placed`,
-`appointment.payment_waived` (con quién y por qué), `appointment.rule_skipped`, `appointment.refund_due`,
-`appointment.refunded`, `booking_access_link.created`, `.revoked`, `chat_task.started`, `.ended`, `question_set.created`,
+`appointment.payment_waived` (con quién y por qué), `appointment.rule_skipped`, `appointment.refund_due` y
+`appointment.refunded` (con cuánto se devuelve y cuánto se queda el negocio, 0.85.0), `booking_access_link.created`, `.revoked`, `chat_task.started`, `.ended`, `question_set.created`,
 `.updated`, `.deleted` y `payments.duplicate`.
 
 ---
