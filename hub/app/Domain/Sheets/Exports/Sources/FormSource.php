@@ -34,6 +34,9 @@ final class FormSource extends ExportSource
     /** Preguntas que vienen elegidas: más allá, la hoja no se lee. */
     private const CHOSEN = 15;
 
+    /** Hasta cuántas preguntas se agregan solas. */
+    public const GROWS_TO = 30;
+
     public function columns(ExportScope $scope): array
     {
         $questions = [];
@@ -53,6 +56,11 @@ final class FormSource extends ExportSource
             },
             self::column('url'),
         ];
+    }
+
+    public function asked(ExportScope $scope): array
+    {
+        return array_map(fn (int|string $key): string => self::QUESTION.$key, array_keys($this->questions($scope)));
     }
 
     public function values(ExportScope $scope, array $ids): array

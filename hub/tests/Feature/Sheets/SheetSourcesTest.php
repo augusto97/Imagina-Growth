@@ -10,9 +10,12 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Models\Quiz;
 use App\Domain\Onsite\Models\WidgetCapture;
+use App\Domain\Sheets\Actions\ChangeExport;
 use App\Domain\Sheets\Exports\ExportScope;
 use App\Domain\Sheets\Exports\ExportSubjects;
+use App\Domain\Sheets\Exports\ExportSweep;
 use App\Domain\Sheets\Exports\Jobs\WriteSheet;
+use App\Domain\Sheets\Exports\SheetWriter;
 use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Sheets\Models\SheetRow;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
@@ -174,6 +177,41 @@ it('las respuestas de un formulario del sitio van con cada pregunta en su column
         '¿Para cuándo?' => '']])->and($link->refresh()->file_name)->toBe('Pinturas La 14 · Cotiza tu proyecto');
 });
 
+it('una pregunta que nadie había respondido agrega su columna al final, y la que la persona dejó por fuera no vuelve sola', function () {
+    // De un formulario del sitio solo se conocen las preguntas que ya respondió alguien.
+    $q = fn (string ...$keys): array => array_map(fn (string $k): array => ['key' => $k, 'label' => ['metros' => '¿Cuántos metros son?', 'cuando' => '¿Para cuándo?', 'notas' => 'Notas'][$k]], $keys);
+    $form = $this->in(fn () => SiteForm::query()->create(['workspace_id' => $this->ws->id, 'site_id' => strtoupper((string) Str::ulid()), 'form_plugin' => 'wpforms', 'form_id' => '12', 'name' => 'Cotiza', 'questions' => $q('metros', 'cuando')]));
+    $link = $this->keep('form', ['name', 'q:metros'], options: ['form' => 'site', 'form_id' => $form->id]);
+    $answer = fn (string $name, array $said) => $this->in(fn () => FormSubmission::query()->create(['workspace_id' => $this->ws->id, 'site_id' => $form->site_id, 'contact_id' => $this->person($name, null, Str::slug($name).'@example.com')->id,
+        'event_id' => (string) Str::uuid(), 'form_plugin' => 'wpforms', 'form_id' => '12', 'form_name' => 'Cotiza', 'page_path' => '/cotiza', 'created_at' => now(),
+        'data' => array_map(fn (string $k, string $v): array => ['key' => $k, 'question' => $k, 'answer' => $v], array_keys($said), $said)]));
+    $answer('Ana', ['metros' => '120', 'cuando' => 'Enero']);
+    $this->write($link);
+    // La persona agregó una columna suya que se llama igual que la pregunta que falta por conocer.
+    $this->sheets->edit($link->file_id, $link->tab_id, fn (array $rows): array => array_map(fn (array $r, int $i): array => [...$r, $i === 0 ? 'Notas' : 'llamar'], $rows, array_keys($rows)));
+
+    $this->in(fn () => $form->update(['questions' => $q('metros', 'cuando', 'notas')]));
+    $answer('Luis', ['metros' => '80', 'notas' => 'Tiene humedad']);
+    $this->write($link);
+    expect(array_map(fn (array $r): array => array_slice(array_pad($r, 5, ''), 1), $this->sheet($link)))->toBe([
+        ['Nombre', '¿Cuántos metros son?', 'Notas', 'Notas 2'], ['Ana', '120', 'llamar', ''], ['Luis', '80', '', 'Tiene humedad'],
+    ]);
+
+    // A las de antes no les falta nada: el repaso de la noche no las vuelve a escribir por la columna nueva.
+    $this->in(fn () => (new WriteSheet($link->id, $this->ws->id, true))->handle(app(SheetWriter::class), app(ExportSweep::class)));
+    expect(SheetRow::withoutWorkspaceScope()->where('pending', true)->count())->toBe(0)->and($this->sheets->written)->toHaveCount(2);
+
+    // Ya la conoce: la siguiente no vuelve a mirar la hoja entera, y la que se quita tampoco vuelve.
+    $this->sheets->calls = [];
+    $answer('Zoe', ['notas' => 'Urgente', 'cuando' => 'Hoy']);
+    $this->write($link);
+    expect(array_column($this->sheets->calls, 0))->toBe(['glance', 'change', 'glance']);
+    $this->in(fn () => app(ChangeExport::class)->columns($link->refresh(), ['name', 'q:metros']));
+    $answer('Eva', ['metros' => '60', 'notas' => 'No contesta']);
+    $this->write($link);
+    expect($this->sheet($link)[4])->toBe([$this->sheet($link)[4][0], 'Eva', '60']);
+});
+
 it('también las de una página de captura, una ventana y un formulario de anuncios', function () {
     $ana = $this->person();
     [$page, $widget, $source] = $this->in(function (): array {
@@ -251,6 +289,11 @@ it('una vez al día se sabe si la hoja cambió de nombre o ya no está, aunque n
     $this->sheets->renameTab($link->file_id, 'Clientes interesados', 'Febrero');
     $sweep();
     expect($link->refresh())->toMatchArray(['file_name' => 'Clientes de 2027', 'tab_name' => 'Febrero', 'status' => 'on']);
+
+    // Ocultó la pestaña con los datos porque arma su resumen en otra: sigue ahí y se sigue llenando.
+    $this->sheets->hideTab($link->file_id, 'Febrero');
+    $sweep();
+    expect($link->refresh())->toMatchArray(['tab_name' => 'Febrero', 'status' => 'on', 'problem' => null]);
 
     // Google no contesta: no es un problema de la hoja, mañana se vuelve a mirar.
     $this->sheets->fail('busy');

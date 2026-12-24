@@ -40,13 +40,14 @@ final class SheetLine
     }
 
     /**
-     * La huella de lo que se escribe: si no cambió, no se llama a Google. Lleva la clave de la app para que nadie la pueda adivinar.
+     * La huella de lo que se escribe: si no cambió, no se llama a Google. Lleva la clave de la app para que nadie la pueda adivinar. Una celda
+     * vacía no cuenta: agregar una columna no vuelve a escribir las filas que no tienen qué poner ahí.
      *
      * @param  array<string, string|int|float|bool|SheetDate|null>  $values
      */
     private static function hash(string $linkId, array $values): string
     {
-        $plain = array_map(fn (string|int|float|bool|SheetDate|null $v): string|int|float|bool|null => $v instanceof SheetDate ? $v->text() : $v, $values);
+        $plain = array_map(fn (string|int|float|bool|SheetDate $v): string|int|float|bool => $v instanceof SheetDate ? $v->text() : $v, array_filter($values, fn ($v): bool => $v !== null));
 
         return substr(hash_hmac('sha256', (string) json_encode($plain, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $linkId.config('app.key')), 0, 32);
     }

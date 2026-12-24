@@ -46,7 +46,7 @@
                 "appointments": "Fecha, servicio, con quién y si asistió.",
                 "charges": "A quién, cuánto y si ya pagó.",
                 "contacts": "Cada persona nueva, con su teléfono y su correo.",
-                "form": "Cada respuesta, con sus preguntas.",
+                "form": "Cada respuesta con sus preguntas, también las que agregues después.",
                 "taken": "Ya se guarda",
                 "pipeline": "Embudo",
                 "allPipelines": "Todos los embudos",

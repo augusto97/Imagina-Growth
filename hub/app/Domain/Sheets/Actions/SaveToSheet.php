@@ -55,7 +55,8 @@ final class SaveToSheet
             'workspace_id' => $scope->workspace->id, 'use' => 'export', 'subject' => $scope->subject, 'subject_id' => $scope->formId,
             'file_id' => $file->id, 'file_name' => mb_substr($file->name, 0, 200), 'tab_id' => $tab->id, 'tab_name' => mb_substr($tab->name, 0, 100),
             'columns' => array_map(fn (ExportColumn $c): array => $c->toArray(), $columns),
-            'options' => array_filter(['pipeline_id' => $scope->pipelineId, 'form' => $scope->form, 'form_key' => $scope->formKey, 'account' => ExportAccounts::name($scope->workspace->id)]),
+            'options' => array_filter(['pipeline_id' => $scope->pipelineId, 'form' => $scope->form, 'form_key' => $scope->formKey, 'account' => ExportAccounts::name($scope->workspace->id),
+                'asked' => ExportSubjects::source($scope->subject)->asked($scope)]),
             'since' => $scope->since, 'swept_at' => now(), 'created_by' => $by?->id,
         ]);
         $link->startsWith();

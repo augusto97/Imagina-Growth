@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Sheets\Exports;
 
+use App\Domain\Sheets\Actions\SaveToSheet;
 use App\Domain\Sheets\Contracts\SheetsApi;
 use App\Domain\Sheets\Data\SheetCell;
 use App\Domain\Sheets\Data\SheetChanges;
+use App\Domain\Sheets\Exports\Sources\FormSource;
 use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Sheets\Models\SheetRow;
 use App\Domain\Sheets\Support\SheetsError;
@@ -118,8 +120,12 @@ final class SheetWriter
         if ($todo === [] && $this->link->problem === null) {
             return;
         }
-        $this->page->look(array_filter($todo, fn (SheetLine $l): bool => $l->state() !== 'new') !== []);
+        $this->page->look(self::seen($todo));
         $this->restyle();
+        if ($this->grow()) {
+            $todo = $this->pending();
+            $this->page->look(self::seen($todo));
+        }
         for ($round = 1; ($todo !== [] || $this->blank !== []) && $round <= self::ROUNDS && microtime(true) < $this->until; $round++) {
             try {
                 $todo = $this->round($todo);
@@ -162,6 +168,32 @@ final class SheetWriter
             }
         }
         $this->link->forceFill(['options' => array_diff_key((array) $this->link->options, ['restyle' => true])])->save();
+    }
+
+    /**
+     * Una pregunta que no se conocía al empezar: cambiaron el formulario, o nadie la había respondido (las de uno del sitio o de un anuncio se
+     * saben por las respuestas). Su columna queda al final, como hace Google con sus formularios, para que esa respuesta no se pierda. La que la
+     * persona dejó por fuera ya se conocía (`asked`) y no vuelve sola.
+     */
+    private function grow(): bool
+    {
+        $asked = $this->link->status === 'off' || $this->link->closed() ? [] : ExportSubjects::source($this->scope->subject)->asked($this->scope);
+        $known = (array) ($this->link->options['asked'] ?? []);
+        $new = array_values(array_diff($asked, $known));
+        if ($new === []) {
+            return false;
+        }
+        $columns = (array) $this->link->columns;
+        $room = FormSource::GROWS_TO - count(array_intersect(array_column($columns, 'key'), $known));
+        $add = $room <= 0 ? [] : array_slice(SaveToSheet::columns($this->scope, array_slice($new, 0, $room), [...$this->page->heads, ...array_column($columns, 'title')]), 1);
+        $free = $add === [] ? null : $this->page->free(count($add));
+        if ($free !== null) {
+            $this->sheets->addColumns($this->link->workspace_id, $this->link->file_id, $this->link->tab_id, $this->page->row, $free, array_map(fn (ExportColumn $c) => ExportColumn::sheet($c->toArray()), $add));
+            $columns = [...$columns, ...array_map(fn (ExportColumn $c): array => $c->toArray(), $add)];
+        }
+        $this->link->forceFill(['columns' => $columns, 'options' => ['asked' => [...$known, ...$new]] + (array) $this->link->options])->save();
+
+        return $free !== null;
     }
 
     /**
@@ -510,6 +542,12 @@ final class SheetWriter
     private function written(): int
     {
         return SheetRow::query()->where('link_id', $this->link->id)->where('state', '<>', 'new')->count();
+    }
+
+    /** @param list<SheetLine> $lines ¿alguna puede estar ya en la hoja? Si todas son nuevas no hace falta leer los códigos */
+    private static function seen(array $lines): bool
+    {
+        return array_filter($lines, fn (SheetLine $l): bool => $l->state() !== 'new') !== [];
     }
 
     /** ¿Ya pasó el tiempo en que Google todavía podía estar terminando de escribirla? */

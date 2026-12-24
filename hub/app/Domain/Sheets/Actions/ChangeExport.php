@@ -12,6 +12,7 @@ use App\Domain\Sheets\Exports\ExportLock;
 use App\Domain\Sheets\Exports\ExportNames;
 use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sheets\Exports\ExportScope;
+use App\Domain\Sheets\Exports\ExportSubjects;
 use App\Domain\Sheets\Exports\Jobs\WriteSheet;
 use App\Domain\Sheets\Exports\SheetLayout;
 use App\Domain\Sheets\Exports\SheetPage;
@@ -70,7 +71,9 @@ final class ChangeExport
         // La que se quita se recuerda con el título que lleva en la hoja.
         $titles = SheetPage::titles($link);
         $gone = array_map(fn (array $c): array => ['title' => $titles[$c['key']]] + $c, array_diff_key($now, array_column($kept, null, 'key')));
-        $link->forceFill(['columns' => array_values($kept), 'options' => array_filter(['dropped' => array_diff_key($gone + $dropped, array_column($kept, null, 'key'))]) + array_diff_key((array) $link->options, ['dropped' => true])])->save();
+        $link->forceFill(['columns' => array_values($kept), 'options' => array_filter(['dropped' => array_diff_key($gone + $dropped, array_column($kept, null, 'key')),
+            // Las vio todas al elegir: la pregunta que dejó por fuera no se agrega sola.
+            'asked' => array_values(array_unique([...(array) ($link->options['asked'] ?? []), ...ExportSubjects::source($scope->subject)->asked($scope)]))]) + array_diff_key((array) $link->options, ['dropped' => true])])->save();
         if ($new !== []) {
             ExportQueue::refresh($link);
         }

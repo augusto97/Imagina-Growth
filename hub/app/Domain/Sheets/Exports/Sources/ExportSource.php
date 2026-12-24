@@ -37,6 +37,16 @@ abstract class ExportSource
     abstract public function values(ExportScope $scope, array $ids): array;
 
     /**
+     * Las columnas que pueden aparecer después de empezar y entran solas al final (`SheetWriter::grow`): las preguntas de un formulario.
+     *
+     * @return list<string> sus claves
+     */
+    public function asked(ExportScope $scope): array
+    {
+        return [];
+    }
+
+    /**
      * Las tablas de donde salen los registros que entran, sin la fecha: la columna que la dice va en `at`.
      *
      * @return list<Part>

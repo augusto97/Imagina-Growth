@@ -40,7 +40,8 @@
   los leads de anuncios, con lo de esa lista ya elegido. Solo lo ve quien administra el negocio: la hoja lleva a todos los clientes.
 - **Tres pasos cortos:** qué guardar, en qué hoja (este sale solo si hay otra que elegir) y cómo queda. Se ve cómo queda antes de conectar Google, y al volver de Google sigue donde iba.
 - **Se elige qué columnas** van y en qué orden, con las últimas cinco filas de verdad a la vista antes de guardar. «Traer también lo anterior»: nada, 30 días, 90 días o un año; se trae por detrás y la tarjeta dice cuánto lleva.
-  Después, una columna nueva queda al final y la que se quita se queda allá como está; el orden lo cambia la persona en su hoja.
+  Después, una columna nueva queda al final y la que se quita se queda allá como está; el orden lo cambia la persona en su hoja. **Si a un formulario le agregan una pregunta, su columna aparece sola** con la primera respuesta (hasta 30);
+  la que se dejó por fuera no vuelve sola.
 - **Una fila por cada uno, y se corrige sola:** si la cita se mueve o el cliente interesado pasa a «Ganado», cambia la misma fila. La primera columna es el código de cada uno; por él se encuentra la fila aunque la persona ordene, filtre o agregue
   filas y columnas suyas. **Lo que la persona escribe en sus columnas nunca se toca.** Una fila que borró no vuelve.
 - **Las cifras son las de la app.** Si hay ventas en otra moneda, el valor va en la del negocio («Valor en COP») y al lado lo que se cobró en la suya. Una venta devuelta queda en cero, con lo devuelto en su columna.
