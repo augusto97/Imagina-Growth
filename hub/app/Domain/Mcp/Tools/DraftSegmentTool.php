@@ -19,8 +19,8 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Title('Proponer un segmento')]
-#[Description('Propone un segmento nuevo como BORRADOR: nombre, descripción y la definición (grupos de condiciones del constructor de segmentos de Imagina Growth). Se valida pero no se crea: alguien del equipo lo aprueba en el panel en el enlace que devuelve.')]
+#[Title('Proponer un grupo de clientes')]
+#[Description('Propone un grupo de clientes nuevo (segmento) como BORRADOR: nombre, descripción y la definición (grupos de condiciones del constructor de Imagina Growth). Se valida pero no se crea: alguien del equipo lo aprueba en el panel en el enlace que devuelve.')]
 #[IsReadOnly(false)]
 #[IsDestructive]
 #[IsOpenWorld(false)]

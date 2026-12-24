@@ -68,7 +68,7 @@ final class NotifyTeam
             $prefs = NoticePreferences::for($user->id, $role, $saved->get($user->id))[$notice->group];
             $label = (string) $user->name;
             $reached = false;
-            if (($prefs['in_app'] ?? false) === true) {
+            if (($prefs['in_app'] ?? false) === true || $notice->always) {
                 $this->inApp($workspace, $notice, $user->id, $label);
                 $reached = true;
             }

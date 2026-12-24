@@ -33,7 +33,7 @@ Cada guía muestra, en un panel arriba de los campos:
 | Sección | Valores |
 |---|---|
 | Meta | URL del sitio, dominio, URI de redireccionamiento (`ConnectionProvider::Meta->callbackUrl()`), URL del webhook, campos del webhook de WhatsApp, del objeto Page (Messenger y `leadgen`) y del objeto Instagram, y los permisos de las dos configuraciones de Login for Business |
-| Google | URL del sitio, URI de redireccionamiento, dominio autorizado (el dominio principal del panel: Google no acepta subdominios ahí), los alcances que pide el hub (`igr-connections.google.scopes`) si existe, la URI del cliente anterior de la agenda, y `google_project` (0.81.0): el número del proyecto, sacado del ID de cliente. No se muestra; sirve para abrir la consola en ese proyecto (`guideHref`) |
+| Google | URL del sitio, URI de redireccionamiento, dominio autorizado (el dominio principal del panel: Google no acepta subdominios ahí), los alcances que pide el hub (`igr-connections.google.scopes`) si existe, la URI del cliente anterior de la agenda, `google_project` (0.81.0): el número del proyecto, sacado del ID de cliente (no se muestra; sirve para abrir la consola en ese proyecto, `guideHref`), y `picker_sites` (0.90.0): las dos direcciones que lleva la clave para elegir una hoja, la del panel y `https://docs.google.com/*`, donde Google abre su ventana |
 | TikTok | «Advertiser redirect URL» |
 | LinkedIn (0.66.0) | «Authorized redirect URLs» (`/oauth/linkedin/callback`), los cuatro productos que se piden (`LinkedInProvider::PRODUCTS`), los permisos y la URL del webhook de los leads (`/webhooks/linkedin/leads`) |
 | Cobros en línea (0.74.0) | URL de los avisos de Mercado Pago y de PayPal (`/webhooks/cobros/{pasarela}`) y los eventos que se marcan en Mercado Pago («Pagos», «Planes y suscripciones» y, desde la 0.74.1, «Contracargos»). El webhook de PayPal lo crea el botón «Activar los avisos» |
@@ -59,7 +59,7 @@ sección, aunque ya esté lista, en el problema que corresponde y lo resalta.
 
 ## 2. Configuración → Conexiones
 
-Cada tarjeta (tu web, WhatsApp, Messenger, Instagram, correo, SMS, cobros, Meta, Google, TikTok, LinkedIn y Google Calendar) tiene arriba
+Cada tarjeta (tu web, WhatsApp, Messenger, Instagram, correo, SMS, cobros, Meta, Google, TikTok, LinkedIn, Google Calendar y Google Sheets) tiene arriba
 de su hoja un bloque **«Antes de conectar»**: lo que la persona necesita tener listo, el paso a paso corto, los botones al panel, lo
 que conviene saber (WhatsApp no oficial) y **lo que suele fallar** con su arreglo: no ser administrador del Business
 Manager o de la página, la cuenta publicitaria sin pago, el número todavía en la app normal de WhatsApp, el PIN de dos
@@ -81,6 +81,7 @@ pasos y lo que suele fallar) y la lista de productos con «Activo» o «Falta».
 | Sin conectar o a medias (falta elegir cuentas, verificar el dominio…) | Abierto en los pasos |
 | Con problemas, o con un intento de conexión que falló | Abierto como «Cómo arreglarlo», con lo que suele fallar primero |
 | Conectada | Plegado |
+| Google Sheets (0.90.0) | Plegado siempre, salvo que falle un intento de conexión: se conecta con un botón, y lo que le pasa a cada hoja lo dice esa hoja con el botón que lo arregla |
 
 **El intento que falla se queda en pantalla.** Al volver de Meta, Google, TikTok, LinkedIn o Microsoft con un error, la hoja muestra un
 aviso (`ConnectFailure`) que no se va solo, con el permiso o el dato que faltó, **quién lo arregla** y el botón que sigue:
@@ -101,7 +102,7 @@ llaves de cobro que no sirven. En Medición, Audiencias y Leads de anuncios es u
 ### 2.2 Fuera de Conexiones (0.81.0)
 
 Usan el mismo formato y los mismos botones: **los webhooks** (`webhooks`: la prueba que falla deja en su tarjeta el código que respondió el
-otro sistema), **el conector de Claude** (`mcp`) y **las acciones del agente** (`actions`, en el paso «Probar»).
+otro sistema), **el conector de Claude y ChatGPT** (`mcp`; desde la 0.90.0 se conecta en Agente con IA → Claude y ChatGPT) y **las acciones del agente** (`actions`, en el paso «Probar»).
 
 **La clave de IA propia** (Ajustes → IA; `aiKey`) no lleva la guía de los cuatro proveedores a la vista (0.84.0): cada proveedor es una fila y,
 al conectarlo, el formulario trae solo lo suyo (dónde se crea la clave, que la suscripción de Claude o ChatGPT no sirve y sus dos enlaces). «Lo
@@ -128,6 +129,8 @@ dice dónde se cambia y qué sigue. Prueba: `tests/Feature/Connections/ErrorsSay
   `detalle` de la vuelta de OAuth, el motivo de la IA…) y `links` son claves de `GUIDE_LINKS`, que salen como botones.
 - **Agregar una tarjeta de Conexiones:** su clave en `CONNECTION_GUIDES`, los enlaces de los pasos en `CONNECTION_LINKS`, sus textos en
   `guides.json` y `<GuideHelpButton problem="…" />` al lado de cada error, dentro de `GuideHelpContext`.
+- **Google Sheets (0.90.0):** la tarjeta es `features/sheets/SheetsPanel.tsx`; el paso de la clave en la guía de Google, `sheets_picker`; qué
+  falta, en `sections[google].info` (`App\Domain\Sheets\Support\SheetsPicker`).
 - **Agregar una guía:** la sección en `GUIDE_SECTIONS` y `PLATFORM_GUIDES` (pasos con `links`, `values`, `fields` y
   `check`), sus textos en `guides.json` y, si necesita valores calculados, su caso en `SetupGuideValues::for()`. La prueba
   del hub falla si una sección con un secreto nuevo no tiene guía.
@@ -179,8 +182,22 @@ Revisado el 22 de diciembre de 2026 para lo que suele fallar (0.81.0):
   ([docs](https://docs.sendgrid.com/ui/account-and-settings/api-keys)), alcances de una clave de Infobip
   ([docs](https://www.infobip.com/docs)) y Auth Token de Twilio ([ayuda](https://help.twilio.com/articles/223136027)).
 
+Revisado el 24 de diciembre de 2026 para Google Sheets (0.90.0):
+
+- **El permiso `drive.file`** no es sensible: solo pide la verificación básica de la app
+  ([Sheets](https://developers.google.com/workspace/sheets/api/scopes),
+  [Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)).
+- **La ventana para elegir una hoja** (Google Picker) pide una clave de API restringida por sitio, con `https://docs.google.com/*` entre los
+  permitidos, y el número del proyecto ([guía](https://developers.google.com/workspace/drive/picker/guides/web-picker)).
+- **Topes:** 300 lecturas y 300 escrituras por minuto en toda la plataforma, 60 por cuenta
+  ([límites](https://developers.google.com/workspace/sheets/api/limits)).
+
 **[verificar]** (no se pudo confirmar con una fuente oficial que cargara):
 
+- (0.90.0) Los nombres en español de los pasos de la clave en Google Cloud («APIs y servicios» → «Credenciales» → «Crear credenciales» →
+  «Clave de API», «Restricciones de aplicaciones» → «Sitios web», «Restricciones de API» → «Restringir clave», «IAM y administración» →
+  «Configuración» → «Número del proyecto») y los enlaces directos a la Google Sheets API y a Credenciales. Y que la ventana de Google abra con
+  una clave de verdad: se probó con una de mentira.
 - (0.81.0) Las direcciones directas de los botones de facturación de OpenAI, saldo de OpenRouter, claves de Brevo, Mailgun, Postmark,
   SendGrid, Resend y Gemini, ayuda y Administrador de eventos de Meta, y permisos de las apps de Microsoft: son las de cada panel y piden
   entrar con una cuenta. Si una cambia, el paso escrito en la guía sigue sirviendo.
@@ -215,12 +232,14 @@ datos**, en un dominio verificado. **La plataforma las trae** con su marca, sin 
   remitente de la plataforma; sin ninguno, la sección avisa), dirección, país (`CO`, `MX`, `VE` u otro: cambia la ley
   citada, los plazos y la autoridad, `LegalPages::law`), fecha de vigencia y, opcionales, la dirección de una política o
   unos términos propios (solo https); con ellas, las guías muestran esas en lugar de las de la plataforma
-  (`LegalPages::urls`). La sección muestra las cuatro direcciones para copiar y los enlaces para verlas.
+  (`LegalPages::urls`). Desde la 0.90.0 también guarda el texto con el que OpenAI comprueba el dominio (`legal.openai_challenge`), que
+  sale en `/.well-known/openai-apps-challenge`. La sección muestra las cuatro direcciones para copiar y los enlaces para verlas.
 - **Guías:** `SetupGuideValues` da `privacy_url`, `terms_url`, `deletion_url` y `deletion_callback_url` a la guía de Meta
   (pasos «Revisa las páginas legales» y «Crea la app») y `privacy_url` y `terms_url` a la de Google (paso «Marca»).
 - **La política** cubre los dos papeles (la plataforma como responsable de los datos de sus usuarios y como encargada de
   los datos de los clientes de cada negocio, cumplimiento.md §1), los datos de Meta y los de Google con la frase de **Uso
-  Limitado** de la Política de Datos del Usuario de los Servicios de API de Google, la IA (Anthropic), los encargados, la
+  Limitado** de la Política de Datos del Usuario de los Servicios de API de Google, la IA (Anthropic), lo que recibe Claude o
+  ChatGPT cuando una persona lo conecta con su negocio (0.90.0; sus directorios lo exigen, `docs/guia-directorios.md`), los encargados, la
   transferencia internacional, la retención (los mensajes, `igr.retention.messages`), la seguridad, los derechos según el
   país, menores, cookies y cambios. **Los términos** cubren el servicio, la cuenta, los datos de los clientes, el uso
   permitido, los terceros (cada negocio paga a Meta sus mensajes), la IA, los planes, la disponibilidad, el límite de

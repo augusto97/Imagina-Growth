@@ -15,6 +15,7 @@ use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Agent\Tools\ActionTools;
+use App\Domain\Intelligence\Ai\Agent\Tools\IdentityGate;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
@@ -126,7 +127,7 @@ final class BookingAgentTools
 
     /**
      * En el chat de la web no se sabe quién escribe: si dice que tiene un plan, pide su enlace personal, que le llega a los
-     * datos que ya tiene el negocio.
+     * datos que ya tiene el negocio. Con «Comprobar quién es» prendido (0.90.0), lo comprueba ahí mismo con un código.
      *
      * @return array<string, string>
      */
@@ -135,6 +136,10 @@ final class BookingAgentTools
         if (self::identity($run) !== 'typed' || ! (BookingService::query()->where('active', true)
             ->where(fn (Builder $q) => $q->where('access', '!=', 'public')->orWhereNotNull('free_rule'))->exists() || $this->rules->packagesInUse())) {
             return [];
+        }
+        if ($run->identity() !== null) {
+            return ['identity_note' => 'Todavía no sabemos quién escribe y hay servicios que dependen de eso. Si dice que ya es cliente o que tiene un plan, una membresía o un paquete, no se lo confirmes: usa '
+                .IdentityGate::TOOL.' y, apenas lo compruebe, mira otra vez los servicios.'];
         }
 
         return ['personal_link_url' => BookingSettings::pageUrl($run->workspace, 'mi-enlace'),
@@ -396,13 +401,13 @@ final class BookingAgentTools
 
     /**
      * De dónde sabemos quién es (`BookingRules`): escribe desde su propio número o cuenta, salvo en el chat de la web, donde
-     * pudo dejar los datos de otra persona.
+     * pudo dejar los datos de otra persona. Ahí, solo si lo comprobó con un código (0.90.0).
      *
      * @return 'chat'|'typed'
      */
     private static function identity(AgentRun $run): string
     {
-        return $run->channel() === Channel::Web ? 'typed' : 'chat';
+        return $run->knowsWho() ? 'chat' : 'typed';
     }
 
     /**

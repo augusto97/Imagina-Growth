@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Support;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Push\PushMessage;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -55,7 +56,7 @@ final class ChatPreview
     /** El último mensaje del cliente en el chat. */
     public static function last(Conversation $chat): ?Message
     {
-        return Message::query()->where('conversation_id', $chat->id)->where('direction', 'in')->orderByDesc('id')->first();
+        return Message::query()->where('conversation_id', $chat->id)->asked()->orderByDesc('id')->first();
     }
 
     /** El comienzo de lo último que escribió el cliente; null si el chat no tiene mensajes suyos. */
@@ -72,10 +73,14 @@ final class ChatPreview
      *
      * @param  array<string, mixed>  $payload
      */
-    public static function line(array $payload): string
+    public static function line(array $payload, int $max = PushMessage::QUOTE_MAX): string
     {
         $text = self::text($payload['text'] ?? null);
         $type = self::text($payload['type'] ?? null);
+        // El archivo que el equipo borró (0.88.0): lo que escribió o, si no hay nada, que ya no está.
+        if (($erased = ErasedFile::of($payload)) !== null) {
+            return PushMessage::clip($text !== '' ? $text : __('Mandó :what que el equipo borró', ['what' => ErasedFile::what($erased['what'])]), $max);
+        }
         [$what, $detail] = match ($type) {
             'image' => [__('Foto'), $text],
             'video' => [__('Video'), $text],
@@ -92,7 +97,7 @@ final class ChatPreview
             default => [$text !== '' ? $text : __('Mensaje que solo se ve en la app'), ''],
         };
 
-        return PushMessage::clip($detail !== '' ? $what.': '.$detail : $what, PushMessage::QUOTE_MAX);
+        return PushMessage::clip($detail !== '' ? $what.': '.$detail : $what, $max);
     }
 
     /** @param array<string, mixed> $payload */

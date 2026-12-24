@@ -86,9 +86,11 @@
             "manipulation": "intentó varias veces darle órdenes a la IA",
             "no_team_answer": "nadie contestó a tiempo lo que le preguntó a tu equipo",
             "answer_not_sent": "no pudo dar la respuesta de tu equipo",
+            "identity_answer": "no pudo contestarle después de comprobar quién es",
             "promise_pending": "quedó de avisar algo de un pedido"
         },
         "tools": {
+            "check_identity": "Pedirle que compruebe quién es",
             "search_products": "Buscar productos",
             "get_product": "Precio y stock en vivo",
             "send_product_photos": "Enviar productos con foto",
@@ -791,6 +793,10 @@
                     "title": "Pruébalo",
                     "description": "Escríbele como si fueras un cliente. No se envía nada a nadie.",
                     "more": "Al lado ves qué consultó y cuándo le pasaría el chat a tu equipo. En «Casos de prueba» repites las mismas preguntas después de cada cambio y en «Historial» vuelves a una versión anterior."
+                },
+                "conectar": {
+                    "title": "Claude y ChatGPT",
+                    "description": "Maneja tu negocio desde el asistente que ya usas. Cada persona conecta el suyo."
                 }
             },
             "parts": {
@@ -1236,7 +1242,7 @@
                 "answeredTab_other": "Respondidas ({{count}})",
                 "askTitle": "Preguntas para mejorar",
                 "ask": "Que me pregunte lo que no sabe",
-                "askHelp": "Una vez al día, en horario de oficina, revisa sus chats y te pregunta lo que no supo responder. Te avisa según «Mis avisos». Como mucho tiene 8 preguntas esperando: no insiste con más.",
+                "askHelp": "Una vez al día, en horario de oficina, revisa sus chats y te pregunta lo que no supo responder. Te avisa según «Mis avisos». Con 8 preguntas esperando no insiste con más, salvo lo que esté dejando varios chats sin respuesta.",
                 "howTitle": "Así funciona",
                 "how": {
                     "review": "Mira lo que los clientes preguntaron y no encontró, los chats que tuvo que pasar a tu equipo y las respuestas que marcaste como error.",
@@ -2110,7 +2116,7 @@
                 "done": "Lo que el agente le dice al cliente cuando quedó hecho. Puedes usar lo que leyó de la respuesta, como {{example}}.",
                 "testUrl": "Si tu sistema tiene un ambiente de pruebas, ponlo aquí: las pruebas lo usan en lugar del real."
             },
-            "intro": "Conecta el agente con tus sistemas: tu transportadora, tu software de reservas, tu sistema de garantías. Consulta datos y hace cambios, con el permiso que elijas en cada una.",
+            "intro": "Lo que tu agente hace mientras atiende: consulta tu hoja de precios, anota un pedido o le avisa a tu equipo en las apps que ya usas.",
             "skill": "Usar acciones en el chat",
             "skillOn": "El agente usa tus acciones cuando hace falta, cada una con su permiso.",
             "skillOff": "Apagado: el agente no usa ninguna de tus acciones.",
@@ -2119,10 +2125,10 @@
             "onlyAdmins": "Solo quien administra el espacio de trabajo crea o cambia acciones, porque conectan tus sistemas con sus claves.",
             "new": "Nueva acción",
             "newTitle": "Nueva acción",
-            "emptyTitle": "Conecta el agente con tus sistemas",
-            "emptyBody": "Tu agente puede consultar y hacer cosas en tus propios sistemas mientras atiende: sin código y sin que el cliente espere a tu equipo.",
-            "emptyExampleRead": "«Consultar mi envío»: el cliente da su número de guía y el agente le dice en qué va, con el dato de tu transportadora.",
-            "emptyExampleWrite": "«Crear garantía»: el agente arma la solicitud, el cliente la confirma con un botón y queda creada en tu sistema.",
+            "emptyTitle": "Tu agente puede hacer más que conversar",
+            "emptyBody": "Mientras atiende, consulta tus datos y deja las cosas hechas, sin que el cliente espere a tu equipo.",
+            "emptyExampleRead": "«¿Cuánto vale?»: busca en tu hoja de Google y contesta con el precio que dice ahí.",
+            "emptyExampleWrite": "«Quiero pedir»: el cliente confirma los datos, y el pedido queda anotado en tu hoja o le llega a tu equipo.",
             "emptySafe": "Tú eliges si hace cada cambio en el momento o si antes le pregunta al cliente o a tu equipo. Ninguna empieza sin una prueba correcta.",
             "kinds": {
                 "read": "Consultar",
@@ -2136,8 +2142,8 @@
             "down": {
                 "badge": "Pausada porque falló",
                 "badgeAgain": "Volviendo a probar",
-                "title": "Pausada {{when}}: falló varias veces seguidas",
-                "titleAgain": "Falló varias veces seguidas {{when}}",
+                "title": "Pausada {{when}} porque falló",
+                "titleAgain": "Falló {{when}}",
                 "waiting": "Tu agente dejó de ofrecerla y la vuelve a intentar {{when}}.",
                 "again": "Tu agente ya la ofrece otra vez: si con el próximo cliente funciona, este aviso se quita solo.",
                 "testUrl": "Para saber si tu sistema volvió, quita esta marca: la prueba lo llama de verdad y hace el cambio.",
@@ -2220,7 +2226,8 @@
                 "key": "Clave",
                 "user": "Usuario",
                 "password": "Contraseña",
-                "help": "Se guarda cifrado. Después solo verás los últimos 4 caracteres."
+                "help": "Se guarda cifrado. Después solo verás los últimos 4 caracteres.",
+                "moved": "Cambiaste la dirección a {{host}}: la clave guardada es del sitio de antes y no se envía a este."
             },
             "count": "{{count}} de {{max}}",
             "fieldN": "Dato {{n}}",
@@ -2244,7 +2251,9 @@
                 "contacto_nombre": "el nombre del contacto",
                 "contacto_telefono": "el teléfono del contacto",
                 "contacto_correo": "el correo del contacto",
-                "conversacion_id": "el número de la conversación"
+                "conversacion_id": "el número de la conversación",
+                "conversacion_enlace": "el enlace del chat en la app",
+                "fecha_hoy": "la fecha de hoy"
             },
             "outgoing": {
                 "title": "Lo que sale hacia {{host}}",
@@ -2291,11 +2300,12 @@
                 "bodyJson": "El cuerpo no es un JSON válido. Pon los datos entre comillas.",
                 "bodyTooLarge": "El cuerpo pasa de {{max}} KB.",
                 "secretRequired": "Escribe el secreto.",
+                "secretMoved": "La clave guardada es de otro sitio. Escribe la de {{host}}.",
                 "secretRemoved": "Para quitar el secreto, elige «Ninguna» en la autenticación o pon uno nuevo.",
                 "basicUser": "El usuario no puede llevar dos puntos (:).",
                 "unknownPlaceholder": "No existe: {{list}}. Usa los datos de la acción o las variables del chat.",
                 "labelRepeated": "Ya hay otra parte con este nombre.",
-                "pathFormat": "Escribe la ruta con puntos, sin espacios (data.estado)."
+                "pathFormat": "Escribe la ruta con puntos, sin llaves y sin empezar por un punto (data.estado)."
             },
             "test": {
                 "help": "Prueba la acción con valores de ejemplo: así ves lo que respondería tu sistema y lo que leería el agente.",
@@ -2339,6 +2349,9 @@
                 "busy": "El sistema está recibiendo más de lo que acepta por ahora.",
                 "refused": "El sistema contestó que no con esos datos.",
                 "no_result": "No supimos si quedó hecho. Revísalo en tu sistema antes de repetirlo.",
+                "no_turn": "Muchos chats la estaban usando a la vez y no alcanzó el turno: no se hizo nada.",
+                "not_from_customer": "El dato no lo escribió el cliente: no se llamó al sistema.",
+                "already_done": "Eso mismo ya había quedado hecho para esa persona: no se repitió.",
                 "other": "No se pudo completar la llamada."
             },
             "runStatus": {
@@ -2373,7 +2386,8 @@
                 "read": "Consultó «{{name}}»",
                 "failed": "«{{name}}» falló: {{reason}}",
                 "rejected": "No usó «{{name}}»: {{note}}",
-                "confirm": "Pediría confirmar: {{summary}} (en la prueba no se ejecuta)"
+                "confirm": "Pediría confirmar: {{summary}} (en la prueba no se ejecuta)",
+                "simulated": "Habría usado «{{name}}» sin preguntar: {{summary}} (en la prueba no se ejecuta)"
             }
         },
         "reviewer": {
@@ -2843,6 +2857,8 @@
                 "noteNoText": "Dejó una nota para el equipo",
                 "close": "Cerraría el chat: {{reason}}",
                 "closeNoReason": "Cerraría el chat",
+                "closeAs": "Cerraría el chat como «{{result}}»: {{reason}}",
+                "closeAsNoReason": "Cerraría el chat como «{{result}}»",
                 "closeSkipped": "No cerraría el chat: {{why}}",
                 "skipped": {
                     "not_replied": "la respuesta no salió o pasó el chat a tu equipo",

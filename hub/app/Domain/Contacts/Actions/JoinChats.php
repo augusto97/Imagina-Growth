@@ -58,7 +58,7 @@ final class JoinChats
     /**
      * La acción que corría en el chat que desaparece (0.79.0) termina antes de unirlos: la persona sigue en el otro.
      */
-    private static function endTask(string $workspaceId, stdClass $drop): stdClass
+    public static function endTask(string $workspaceId, stdClass $drop): stdClass
     {
         if (! DB::table('chat_tasks')->where('active_conversation_id', $drop->id)->exists()) {
             return $drop;
@@ -80,11 +80,12 @@ final class JoinChats
 
     /**
      * El chat que queda, con lo que no se puede perder del otro: quién lo atiende, etiquetas, sin leer, la ventana de 24
-     * horas, la espera y si una persona había tomado el chat (la IA no vuelve a responder sola por haberlos unido).
+     * horas, la espera y si una persona había tomado el chat (la IA no vuelve a responder sola por haberlos unido). También cuando
+     * solo pasa una visita de un chat a otro (0.90.0, `WebChat\Verify\HandOver`).
      *
      * @return array<string, mixed>
      */
-    private static function joined(stdClass $keep, stdClass $drop): array
+    public static function joined(stdClass $keep, stdClass $drop): array
     {
         $latest = fn (string $field): ?string => max($keep->{$field}, $drop->{$field});
         $labels = array_values(array_unique([...(array) json_decode((string) ($keep->labels ?? '[]'), true), ...(array) json_decode((string) ($drop->labels ?? '[]'), true)]));
@@ -110,6 +111,10 @@ final class JoinChats
             'lead_suggested_at' => $keep->lead_suggested_at ?? $drop->lead_suggested_at,
             'ai_agent_id' => $keep->ai_agent_id ?? $drop->ai_agent_id,
         ];
+        // Cómo terminó (0.88.0): el resultado del que se cerró de último, con su fecha y quién lo cerró.
+        if ($drop->outcome_at !== null && ($keep->outcome_at === null || $drop->outcome_at > $keep->outcome_at)) {
+            $set += ['outcome' => $drop->outcome, 'outcome_at' => $drop->outcome_at, 'outcome_by' => $drop->outcome_by];
+        }
         if ($keep->assignee_id === null && $drop->assignee_id !== null) {
             $set += ['assignee_id' => $drop->assignee_id, 'team_id' => $drop->team_id ?? $keep->team_id];
         } else {

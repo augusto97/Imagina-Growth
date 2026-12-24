@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { errorMessage } from '@/features/contacts/errors';
 import { GuideHelpLink } from '@/features/guides/GuideHelpLink';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatNumber, formatRelative } from '@/lib/format';
@@ -575,6 +576,8 @@ function RecentLeads() {
     const leads = useAdLeads(workspace.id, platform === 'all' ? '' : platform, status);
     const filtered = platform !== 'all' || status !== '';
     const rows = leads.data?.data ?? [];
+    // «Guardar en una hoja» (0.90.0): la lista junta varios formularios; si hay más de uno, el asistente pregunta cuál.
+    const sheet = useSaveToSheet({ subject: 'form', form: 'ad' });
 
     // Sin leads todavía no hay nada que filtrar: una línea que dice cuándo aparecen, no una tabla.
     if (leads.isSuccess && rows.length === 0 && !filtered) {
@@ -586,7 +589,8 @@ function RecentLeads() {
     }
     return (
         <Card className="igr:mt-4 igr:overflow-hidden">
-            <CardHeading id="ultimos-leads" title={t('capture.ads.leads.title')} description={t('capture.ads.leads.help')} />
+            <CardHeading id="ultimos-leads" title={t('capture.ads.leads.title')} description={t('capture.ads.leads.help')} action={sheet.button} />
+            {sheet.dialog}
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:px-4 igr:pb-4 igr:sm:px-5">
                 <SegmentedControl
                     size="sm"

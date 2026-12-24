@@ -37,6 +37,7 @@ use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\CatalogOrder;
 use App\Domain\Messaging\Support\ChatBlock;
 use App\Domain\Messaging\Support\MessageEvents;
+use App\Domain\Messaging\Support\MessagePayload;
 use App\Domain\Messaging\Support\NumberedOptions;
 use App\Domain\Messaging\Support\OpenChat;
 use App\Domain\Messaging\Support\OptOutWords;
@@ -495,7 +496,7 @@ final class InboundHandler
      * respondido un mensaje de otro canal. Despierta a la bandeja y al agente como cualquier entrante.
      *
      * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
-     * @param  array{no_ai?: bool, quiet?: bool}  $flags
+     * @param  array{no_ai?: bool, quiet?: bool, card?: bool}  $flags
      */
     public function handleWeb(ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId = null, array $flags = []): Message
     {
@@ -514,7 +515,7 @@ final class InboundHandler
 
     /**
      * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
-     * @param  array{no_ai?: bool, quiet?: bool}  $flags
+     * @param  array{no_ai?: bool, quiet?: bool, card?: bool}  $flags
      */
     private function storeWeb(Workspace $workspace, ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId, array $flags): Message
     {
@@ -543,12 +544,37 @@ final class InboundHandler
                     'option_reply' => $chosen !== null ? true : null, 'aid' => $anonymousId, 'widget' => $widgetId,
                     'page' => $page !== null ? array_filter($page, fn ($v) => $v !== null) : null,
                     // 0.67.0 (B2, `WebChatGuard`): sin IA (`no_ai`) y sin avisos push al equipo (`quiet`).
-                    'no_ai' => ($flags['no_ai'] ?? false) === true ? true : null, 'quiet' => ($flags['quiet'] ?? false) === true ? true : null], fn ($v) => $v !== null),
+                    'no_ai' => ($flags['no_ai'] ?? false) === true ? true : null, 'quiet' => ($flags['quiet'] ?? false) === true ? true : null,
+                    // 0.90.0: su chat sabe mostrar la tarjeta para comprobar quién es.
+                    'card' => ($flags['card'] ?? false) === true ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ]);
 
             return $this->finish($workspace, $account, $contact, $message, $in);
         });
+    }
+
+    /**
+     * Lo que escribió para comprobar quién es en el chat de la web (0.90.0, `WebChat\Verify\TypedCheck`): su código, que llega aquí ya
+     * tapado, o su correo. Queda en el chat donde sigue y nada más: ya se atendió, así que no despierta a la IA ni a las
+     * automatizaciones, no suma no leídos ni avisa a nadie. Con `kind = authentication` el agente tampoco lo ve en la conversación.
+     *
+     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
+     */
+    public function handleCheck(ChannelAccount $account, Conversation $chat, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId = null, bool $card = false): Message
+    {
+        return DB::transaction(function () use ($account, $chat, $in, $anonymousId, $page, $widgetId, $card): Message {
+            $message = Message::query()->create([
+                'workspace_id' => $account->workspace_id, 'contact_id' => $chat->contact_id, 'conversation_id' => $chat->id, 'channel_account_id' => $account->id,
+                'channel' => Channel::Web, 'provider' => $account->provider, 'provider_message_id' => $in->providerMessageId,
+                'direction' => 'in', 'kind' => MessageKind::Authentication, 'source_type' => 'inbox', 'status' => 'received', 'queued_at' => $in->at,
+                'payload' => array_filter(['type' => 'text', 'text' => $in->text, 'aid' => $anonymousId, 'widget' => $widgetId,
+                    'page' => $page !== null ? array_filter($page, fn ($v) => $v !== null) : null, 'no_ai' => true, 'quiet' => true, 'card' => $card ? true : null], fn ($v) => $v !== null),
+            ]);
+            $chat->fill(['last_inbound_at' => $in->at, 'last_message_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
+
+            return $message;
+        }, 3);
     }
 
     /**
@@ -568,14 +594,9 @@ final class InboundHandler
         if ($target === null) {
             return;
         }
-        $payload = (array) $target->payload;
         $emoji = mb_substr(trim((string) $in->text), 0, 16);
-        if ($emoji === '') {
-            unset($payload['reaction']);
-        } else {
-            $payload['reaction'] = ['emoji' => $emoji, 'at' => $in->at->toIso8601String()];
-        }
-        $target->forceFill(['payload' => $payload])->save();
+        MessagePayload::edit($target, fn (array $payload): array => $emoji === '' ? array_diff_key($payload, ['reaction' => 1])
+            : [...$payload, 'reaction' => ['emoji' => $emoji, 'at' => $in->at->toIso8601String()]]);
         $conversation = $target->conversation_id !== null ? Conversation::query()->find($target->conversation_id) : null;
         if ($conversation !== null) {
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'reaction', $conversation->assignee_id));

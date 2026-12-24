@@ -10,8 +10,11 @@ use App\Support\Csv;
 /** «Descargar» en las métricas de la bandeja (0.81.0): el resumen del periodo y, abajo, una fila por persona. Los tiempos van en minutos. */
 final class MetricsCsv
 {
-    /** @param array<string, mixed> $m lo que da `InboxMetrics::handle` */
-    public static function write(Workspace $workspace, array $m, string $from, string $to): void
+    /**
+     * @param  array<string, mixed>  $m  lo que da `InboxMetrics::handle`
+     * @param  list<list<string|int|float>>  $more  los bloques que van después (0.88.0: cómo terminaron los chats)
+     */
+    public static function write(Workspace $workspace, array $m, string $from, string $to, array $more = []): void
     {
         $out = fopen('php://output', 'wb');
         if ($out === false) {
@@ -40,6 +43,9 @@ final class MetricsCsv
         foreach ($m['agents'] as $a) {
             $put([$a['name'], $a['gone'] ? __('No') : __('Sí'), $a['conversations'], $a['messages'], self::minutes($a['first_response']['median']), $a['resolved'],
                 round($a['connected_seconds'] / 3600, 1), $a['rating']['avg'] ?? '', $a['rating']['count'], $a['late'], $a['orders'], $a['revenue']]);
+        }
+        foreach ($more as $row) {
+            $put($row);
         }
         fclose($out);
     }

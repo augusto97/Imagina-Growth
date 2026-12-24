@@ -16,6 +16,7 @@ use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Forms\Support\TemplateForms;
 use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -31,6 +32,7 @@ use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\LinkRewriter;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\NumberedOptions;
+use App\Domain\Messaging\Support\SecretText;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\SmsText;
 use App\Domain\Messaging\Support\SocialIdentity;
@@ -54,6 +56,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Symfony\Component\Uid\Ulid;
 use Throwable;
 
 /**
@@ -150,7 +153,8 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             return DispatchResult::denied((string) $decision->reason);
         }
 
-        $id = strtoupper((string) Str::ulid());
+        // Con la hora del clic si esperó unos segundos por si lo deshacían (0.88.0): su lugar en el chat es antes de lo que llegó después.
+        $id = strtoupper($message->writtenAt !== null ? Ulid::generate($message->writtenAt) : (string) Str::ulid());
         $publicId = Message::ID_PREFIX.'_'.$id;
         try {
             [$rendered, $composed] = $this->render($workspace, $message, $contact, $account, $publicId);
@@ -186,7 +190,8 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     ] : [],
                     'test' => $message->isTest,
                     'attempts' => 0,
-                ];
+                ] + ($message->writtenAt !== null ? ['clicked_at' => $message->writtenAt->toIso8601String()] : [])
+                    + ($message->secret !== null ? ['secret' => true] : []);
                 // El aviso del navegador (0.57.0): título, texto, el enlace rastreado como cualquier otro, la imagen del producto,
                 // cuánto vale (`ttl`) y su tema. El driver arma lo que va cifrado (`PushPayload`).
                 $push = $message->channel === Channel::Push ? self::pushContent($message->context['push'] ?? null) : null;
@@ -310,8 +315,8 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     'cost_estimated' => $cost,
                     'cost_currency' => $cost !== null ? 'USD' : null,
                     'payload' => $payload,
-                    'queued_at' => $now,
-                ])->save();
+                    'queued_at' => $message->writtenAt ?? $now,
+                ] + ($message->writtenAt !== null ? ['created_at' => $message->writtenAt, 'quota_at' => $now] : []))->save();
 
                 return $model;
             });
@@ -331,7 +336,10 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             throw $e;
         }
 
-        SendMessageJob::dispatch($workspace->id, $model->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->sourceType))->afterCommit();
+        if ($message->secret !== null) {
+            SecretText::seal($workspace->id, $model->id, $message->secret, $message->secretSeconds); // en `messages` queda tapado (0.90.0)
+        }
+        SendMessageJob::dispatch($workspace->id, $model->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->sourceType, $message->kind))->afterCommit();
         $this->events->emit($workspace, $model, 'message.queued');
 
         return DispatchResult::queued($model->id);
@@ -437,8 +445,15 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             // Avisos del sistema y respuestas libres: el contenido llega en el contexto.
             $text = isset($message->context['text']) ? (string) $message->context['text'] : null;
             $html = isset($message->context['html']) ? (string) $message->context['html'] : ($text !== null && $message->channel === Channel::Email ? nl2br(e($text)) : null);
+            // La plantilla de autenticación del número (0.90.0, `CheckTemplate`): Meta pone el texto y aquí solo va el código, así que
+            // no tiene una plantilla de la app detrás.
+            $wa = $message->kind === MessageKind::Authentication && $message->channel === Channel::WhatsApp && is_array($message->context['wa_template'] ?? null) ? $message->context['wa_template'] : null;
 
-            return [new RenderedMessage(subject: isset($message->context['subject']) ? (string) $message->context['subject'] : null, html: $html, text: $text), null];
+            return [new RenderedMessage(
+                subject: isset($message->context['subject']) ? (string) $message->context['subject'] : null, html: $html, text: $text,
+                waTemplateName: $wa !== null ? (string) ($wa['name'] ?? '') : null, waLanguage: $wa !== null ? (string) ($wa['language'] ?? 'es') : null,
+                waComponents: $wa !== null ? array_values((array) ($wa['components'] ?? [])) : [],
+            ), null];
         }
         $vars = $message->context;
         $vars['enlaces'] = array_merge((array) ($vars['enlaces'] ?? []), $links);

@@ -49,7 +49,7 @@ final class DraftAgentTestCase
     {
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         $names = array_values(array_filter(array_map(fn ($n) => trim((string) $n), [$contact?->first_name, $contact?->last_name]), fn (string $n) => mb_strlen($n) >= 3));
-        $query = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in');
+        $query = Message::query()->where('conversation_id', $conversation->id)->asked();
         if ($untilMessageId !== null) {
             $query->where('id', '<=', $untilMessageId);
         }
@@ -98,7 +98,7 @@ final class DraftAgentTestCase
         $procedures = array_map(fn ($p) => $p->key.' · '.$p->name.': '.$p->trigger.($p->handoff ? ' (Pasa a una persona si: '.$p->handoff.')' : ''), $view->procedures);
         $topics = ConversationTopic::query()->where('workspace_id', $workspace->id)->whereNull('merged_into_id')->where('last_seen_at', '>=', now()->subDays(30))
             ->orderByDesc('last_seen_at')->limit(15)->pluck('name')->all();
-        $existing = AgentTestCase::query()->where('workspace_id', $workspace->id)->orderByDesc('created_at')->limit(60)->pluck('name')->all();
+        $existing = AgentTestCase::kept()->where('workspace_id', $workspace->id)->orderByDesc('created_at')->limit(60)->pluck('name')->all();
         if ($profile === [] && $procedures === [] && $topics === []) {
             return 0;
         }

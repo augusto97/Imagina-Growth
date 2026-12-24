@@ -195,6 +195,14 @@ describe('lo que la IA quiere hacer', () => {
         expect(within(card()).queryByRole('button', { name: 'Hacerlo' })).toBeNull();
     });
 
+    it('quien solo entra porque la nombraron ve qué quiere hacer, sin los botones de quien lleva el chat', () => {
+        openChat(detail({ mention: { guest: true } as ConversationDetail['mention'] }));
+        expect(within(card()).getByText('La IA pide permiso')).toBeTruthy();
+        expect(within(card()).getAllByRole('definition').map((x) => x.textContent)).toContain('Ana Gómez');
+        expect(within(card()).getByText('Lo decide quien lleva el chat.')).toBeTruthy();
+        expect(within(card()).queryAllByRole('button')).toEqual([]);
+    });
+
     it('«Cambiar algo» deja cambiar cada dato y manda lo que cambió', async () => {
         const post = vi.spyOn(api, 'post').mockResolvedValue(detail({ ai_questions: [] }));
         const user = userEvent.setup();

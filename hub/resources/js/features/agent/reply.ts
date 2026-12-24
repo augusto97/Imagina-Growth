@@ -58,7 +58,9 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
         case 'slots':
             return named ? (state === 'missing' ? 'slotsMissing' : 'slots') : null;
         case 'system':
-            return named ? (state === 'team' ? 'systemTeam' : state === 'confirm' ? 'systemConfirm' : state === 'failed' ? 'systemFailed' : 'system') : null;
+            return named ? (state === 'team' ? 'systemTeam' : state === 'confirm' ? 'systemConfirm' : other) : null;
+        case 'identity':
+            return state === 'missing' ? 'identityMissing' : 'identity';
         // Lo que ya sabía hacer, con su permiso (0.90.0): un cupón, un cobro, cancelar o mover una cita.
         case 'own':
             return named ? (state === 'team' ? 'ownTeam' : state === 'confirm' ? 'ownConfirm' : 'own') : null;

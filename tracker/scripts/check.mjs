@@ -40,8 +40,12 @@ const limits = {
     // Chat de la web (0.26.0): solo carga en sitios con el chat y después de la página (tracker/CLAUDE.md §8). 0.72.0: +256
     // por la conexión abierta, que quita casi todas las consultas del navegador mientras el chat está a la vista. 0.84.0:
     // +128 por los mensajes de a uno (dos seguidos abrían dos conversaciones), la confirmación de que es una persona y el
-    // cursor dentro del chat a pantalla completa.
-    'igr-w-chat.js': 12672,
+    // cursor dentro del chat a pantalla completa. 0.90.0: +512 por lo que cambia en la conversación al comprobar quién es (el
+    // código nuevo del chat sin perder un mensaje, las otras pestañas y el chat bloqueado cuando vence); la tarjeta va aparte.
+    'igr-w-chat.js': 13184,
+    // Comprobar quién es (0.90.0, plugin 0.1.31): la tarjeta del correo o el WhatsApp y del código. Solo baja si el negocio lo
+    // encendió, hay algo que comprobar y el chat está abierto.
+    'igr-w-verify.js': 2816,
     // Conversión en la tienda (0.55.0, plugin 0.1.18): la barra de envío gratis, «sale hoy» y cuenta regresiva (con la
     // barra de arriba que empuja la página, lib/pin.ts, compartida con la de captación), el botón de compra fijo, los
     // sugeridos con «Agregar» por la Store API y la popularidad. ≤ 6,25 KB porque son cuatro widgets en un paquete; solo

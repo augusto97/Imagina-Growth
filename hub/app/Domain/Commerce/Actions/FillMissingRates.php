@@ -6,6 +6,7 @@ namespace App\Domain\Commerce\Actions;
 
 use App\Domain\Commerce\Projectors\FxConverter;
 use App\Domain\Contacts\Jobs\RecalculateContactStats;
+use App\Domain\Sheets\Exports\ExportEvents;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
@@ -89,6 +90,9 @@ final class FillMissingRates
             }
         }
         $done['carts'] = $this->carts($workspace, $currency, $batch, $all);
+        if (! $all && $done['orders'] > 0) {
+            ExportEvents::sales($workspace->id);
+        }
 
         return $done;
     }

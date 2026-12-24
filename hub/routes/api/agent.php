@@ -3,6 +3,7 @@
 use App\Domain\Intelligence\Ai\Agent\Http\AgentActionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentApprovalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentFrictionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentPermissionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProcedureController;
@@ -15,7 +16,9 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTestController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTrainingController;
+use App\Domain\Intelligence\Ai\Agent\Http\AppActionController;
 use App\Domain\Intelligence\Ai\Agent\Http\FollowUpController;
+use App\Domain\Intelligence\Ai\Agent\Http\SheetActionController;
 use App\Domain\Intelligence\Ai\Agent\Http\TeamQuestionController;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use Illuminate\Support\Facades\Route;
@@ -55,6 +58,11 @@ Route::get('agent/questions', [AgentQuestionController::class, 'index']);
 Route::post('agent/questions/review', [AgentQuestionController::class, 'review'])->middleware('throttle:10,1');
 Route::post('agent/questions/{question}/answer', [AgentQuestionController::class, 'answer'])->where('question', 'aqs_[0-9A-Z]{26}')->middleware('throttle:60,1');
 Route::post('agent/questions/{question}/dismiss', [AgentQuestionController::class, 'dismiss'])->where('question', 'aqs_[0-9A-Z]{26}');
+// «Lo que más te frena» (0.89.0, docs/diseno/se-mantiene-solo.md §6): se contesta arriba, en `agent/questions/{question}/answer`.
+Route::get('agent/frictions', [AgentFrictionController::class, 'index']);
+Route::get('agent/frictions/{friction}/chats', [AgentFrictionController::class, 'chats'])->where('friction', '(aqs|bs)_[0-9A-Z]{26}');
+Route::get('agent/frictions/{question}/check', [AgentFrictionController::class, 'checked'])->where('question', 'aqs_[0-9A-Z]{26}');
+Route::post('agent/frictions/{question}/check', [AgentFrictionController::class, 'check'])->where('question', 'aqs_[0-9A-Z]{26}')->middleware('throttle:10,1');
 
 // Ordena lo que sabe (0.14.0, inteligencia.md §6.11).
 Route::get('agent/proposals', [AgentProposalController::class, 'index']);
@@ -146,6 +154,23 @@ Route::post('agent/actions/{action}/test', [AgentActionController::class, 'test'
 Route::post('agent/actions/{action}/activate', [AgentActionController::class, 'activate'])->where('action', $aga);
 Route::post('agent/actions/{action}/pause', [AgentActionController::class, 'pause'])->where('action', $aga);
 Route::get('agent/actions/{action}/runs', [AgentActionController::class, 'runs'])->where('action', $aga);
+
+// Las que usan una hoja del negocio (0.90.0, docs/diseno/conexiones-abiertas.md §2.3 y §2.4): `ws.manageWorkspace`.
+Route::get('agent/sheet-actions/table', [SheetActionController::class, 'table'])->middleware('throttle:60,1');
+Route::post('agent/sheet-actions/search', [SheetActionController::class, 'search'])->middleware('throttle:60,1');
+Route::post('agent/sheet-actions/note', [SheetActionController::class, 'note'])->middleware('throttle:60,1');
+Route::post('agent/sheet-actions/unnote', [SheetActionController::class, 'unnote'])->middleware('throttle:30,1');
+Route::post('agent/sheet-actions', [SheetActionController::class, 'store'])->middleware('throttle:60,1');
+Route::put('agent/sheet-actions/{action}', [SheetActionController::class, 'update'])->where('action', $aga);
+Route::post('agent/actions/{action}/refresh', [SheetActionController::class, 'refresh'])->where('action', $aga)->middleware('throttle:20,1');
+
+// Las listas para elegir de otras apps (0.90.0, docs/diseno/conexiones-abiertas.md §3): `ws.manageWorkspace`.
+Route::get('agent/action-gallery', [AppActionController::class, 'index']);
+Route::post('agent/app-actions/options', [AppActionController::class, 'options'])->middleware('throttle:60,1');
+Route::post('agent/app-actions/test', [AppActionController::class, 'test'])->middleware('throttle:30,1');
+Route::post('agent/app-actions', [AppActionController::class, 'store'])->middleware('throttle:60,1');
+Route::put('agent/app-actions/{action}', [AppActionController::class, 'update'])->where('action', $aga);
+
 // Un permiso por cada cosa que hace el agente (0.90.0, docs/diseno/conexiones-abiertas.md §5): sus acciones y lo que ya sabía hacer.
 Route::get('agent/permissions', [AgentPermissionController::class, 'index']);
 Route::put('agent/permissions/{what}', [AgentPermissionController::class, 'update'])->where('what', 'aga_[0-9A-Z]{26}|coupon|charge|quote|cancel_appointment|reschedule_appointment')->middleware('throttle:60,1');

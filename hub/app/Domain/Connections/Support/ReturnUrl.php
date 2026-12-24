@@ -9,7 +9,8 @@ namespace App\Domain\Connections\Support;
  * `igr-connections.return_paths`. Solo lleva el resultado (`estado`, `motivo`, el ID público de la conexión),
  * nunca códigos de autorización ni tokens. La agenda conserva su parámetro de siempre (`google=ok|cancelado|error`,
  * desde la 0.60.0 también `microsoft=…` con el calendario de Microsoft) y, desde la 0.52.1, también lleva `motivo` y
- * `detalle` (el código de error del proveedor) para decir qué revisar.
+ * `detalle` (el código de error del proveedor) para decir qué revisar. Google Sheets (0.90.0) vuelve como `conexion=sheets`: es otra
+ * cuenta de Google y su tarjeta no elige cuentas de anuncios.
  */
 final class ReturnUrl
 {
@@ -30,7 +31,7 @@ final class ReturnUrl
         $path = (string) ($paths[$return] ?? $paths['conexiones'] ?? 'conexiones');
         $query = $return === 'agenda'
             ? [($provider === 'microsoft' ? 'microsoft' : 'google') => $status] + array_intersect_key($extra, ['motivo' => true, 'detalle' => true])
-            : ['conexion' => $provider, 'estado' => $status] + $extra;
+            : ['conexion' => $return === 'sheets' ? 'sheets' : $provider, 'estado' => $status] + $extra;
 
         return self::home().'w/'.$workspacePublicId.'/'.$path.(str_contains($path, '?') ? '&' : '?').http_build_query($query);
     }

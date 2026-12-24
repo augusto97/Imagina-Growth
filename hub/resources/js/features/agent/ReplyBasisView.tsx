@@ -110,6 +110,7 @@ const ICONS: Record<string, LucideIcon> = {
     team_answer: UsersRound,
     team_decision: UsersRound,
     team: UsersRound,
+    identity: ShieldCheck,
     procedure: ListChecks,
     forms: ClipboardList,
     catalog_order: ShoppingBag,

@@ -35,6 +35,8 @@ export function useSetPermission(ws: string) {
             if (action) {
                 qc.setQueryData<ActionsResponse>(actionKeys.list(ws), (prev) => (prev ? { ...prev, actions: prev.actions.map((a) => (a.id === action.id ? action : a)) } : prev));
                 void qc.invalidateQueries({ queryKey: actionKeys.list(ws) });
+                // La herramienta de otra app se ve en la suya (`apps/appsApi.ts`).
+                void qc.invalidateQueries({ queryKey: [...agentKeys.all(ws), 'apps'] });
             } else {
                 void qc.invalidateQueries({ queryKey: agentKeys.settings(ws) });
                 void qc.invalidateQueries({ queryKey: [...agentKeys.all(ws), 'agents'] });

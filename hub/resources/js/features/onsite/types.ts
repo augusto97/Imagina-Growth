@@ -170,6 +170,9 @@ export interface WidgetContent {
     contact_body?: string;
     rating_title?: string;
     rating_body?: string;
+    /** Chat de la web (0.90.0): pedir un código antes de dar los datos de alguien, y las acciones propias que también lo esperan. */
+    verify?: boolean;
+    verify_actions?: string[];
     /** 0.30.0 (W4): el enlace para no aceptar («No, gracias»; vacío, sin enlace) y «Recíbelo por WhatsApp» (W3). */
     decline?: string;
     whatsapp_claim?: WhatsAppClaim;
@@ -190,6 +193,27 @@ export interface WidgetContent {
     limit?: number;
     metric?: PopularityMetric;
     min?: number;
+}
+
+/** «Comprobar quién es» en el chat de la web (0.90.0, `CheckSetup` del hub): por dónde puede salir el código hoy y qué falta para lo demás. */
+export interface CheckSetup {
+    email: { ready: boolean; from: string | null };
+    whatsapp: {
+        /** `none`: sin un número oficial · `missing`: falta crear el mensaje en Meta · los demás, como lo tiene Meta. */
+        state: 'none' | 'missing' | 'pending' | 'rejected' | 'paused' | 'ready';
+        account: string | null;
+        number: string | null;
+        reason: string | null;
+        /** Lo que cobra Meta por cada código a un número del país del negocio; `local`, en su moneda si hay tasa de cambio. */
+        cost: { usd: number; local: number | null; currency: string; country: string } | null;
+    };
+    /** Las acciones propias; `always`: esperan el código sin marcarlas. */
+    actions: { key: string; name: string; kind: string; always: boolean }[];
+    minutes: number;
+    hours: number;
+    /** El plugin que muestra la tarjeta y las webs con uno anterior. */
+    plugin: string;
+    old_sites: { id: string; name: string; plugin_version: string | null }[];
 }
 
 /** «Recíbelo por WhatsApp» del popup, el teaser y la ruleta: el botón y el mensaje que se escribe solo. */
@@ -402,6 +426,7 @@ export interface OnsiteOptions {
         icons?: string[];
         icon_paths?: Record<string, string>;
         fonts?: Record<string, string | null>;
+        check?: CheckSetup;
     };
     /** 0.26.1: el plugin con los widgets de la tienda nuevos (clic en un elemento, barra, colores de la marca) y los sitios con uno anterior. */
     store_widgets?: {

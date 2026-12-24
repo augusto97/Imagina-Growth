@@ -416,6 +416,14 @@ it('pasa un lead a otro embudo por su nombre', function () {
         ->and(($this->fails)('list_leads', ['funnel' => 'Otro']))->toContain('Ventas')->toContain('Renovaciones');
 });
 
+it('la configuración dice qué funciones tiene el negocio, sin nombrar su plan', function () {
+    // El directorio de ChatGPT no acepta que un conector muestre planes de pago (docs/guia-directorios.md).
+    ($this->connect)($this->owner);
+    $status = ($this->tool)('get_setup_status');
+    expect($status['plan'])->toHaveKey('modules')->not->toHaveKey('key')
+        ->and($status)->toHaveKeys(['workspace', 'channels', 'missing', 'panel_url']);
+});
+
 it('cada herramienta dice qué hace, si lee o cambia algo, y todas caben en una página', function () {
     ($this->connect)($this->owner);
     $res = ($this->raw)('tools/list');
@@ -432,7 +440,9 @@ it('cada herramienta dice qué hace, si lee o cambia algo, y todas caben en una 
             ->and(mb_strlen((string) $tool['description']))->toBeGreaterThan(40, $name)
             ->and($marks['readOnlyHint'])->toBe(in_array($name, $reads, true), $name)
             ->and($marks['destructiveHint'])->toBe(in_array($name, $writes, true), $name)
-            ->and($marks['openWorldHint'])->toBeBool();
+            ->and($marks['openWorldHint'])->toBeBool()
+            // El directorio de Claude no acepta descripciones que le den órdenes al asistente: cómo trabajar va en las instrucciones del servidor.
+            ->and(preg_match('/(^|[.:;] |, )(lee|usa (solo|siempre)|muestra a|pide (su|la|al)|pregunta(le)?|confirma|llama|búscalo|no inventes|dile|avísale)\b/iu', (string) $tool['description']))->toBe(0, $name);
     }
     // Mover o crear un lead puede escribirle al cliente (automatizaciones) o avisarle a los anuncios: sale del negocio.
     expect($tools['update_lead']['annotations']['openWorldHint'])->toBeTrue()->and($tools['create_lead']['annotations']['openWorldHint'])->toBeTrue()->and($tools['add_lead_note']['annotations']['openWorldHint'])->toBeFalse();

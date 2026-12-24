@@ -9,6 +9,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import i18n from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { AgendaHoursNote } from './AgendaHoursNote';
+import { StaffHours } from './StaffHours';
 import { StaffTab } from './StaffTab';
 import type { AvailabilityRow, BookingOverview } from './types';
 
@@ -60,6 +61,32 @@ beforeEach(async () => {
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+});
+
+describe('abrir más espacio para un servicio (0.89.0, «Lo que más te frena»)', () => {
+    const person = (id: string, name: string, active = true) => ({ id, name, active, email: null, timezone: 'America/Bogota', color: null, calendar_status: 'none', upcoming: 0 });
+    const service = (patch: object) => ({ id: 'bs_1', name: 'Limpieza facial', active: true, staff_ids: ['sf_2'], color: null, questions: [], ...patch });
+    const data = (patch: object = {}) => overview({ staff: [person('sf_1', 'Ana'), person('sf_2', 'Beto'), person('sf_3', 'Carla', false)], services: [service(patch)] } as unknown as Partial<BookingOverview>);
+
+    it('abre la semana de quien lo atiende y dice qué hacer', () => {
+        show(<StaffHours data={data()} service="bs_1" />);
+        const note = screen.getByText('Abre más espacio para «Limpieza facial»').closest('[role="status"]') as HTMLElement;
+        expect(note).toHaveTextContent('Atiende Beto: agrega horas en su semana o suma a otra persona al servicio.');
+        expect(within(note).getByRole('button', { name: 'Editar el servicio' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Beto/ })).toHaveAttribute('aria-current', 'true');
+    });
+
+    it('si lo atiende cualquiera, el del negocio; si no queda nadie activo, lo dice; y sin servicio no sale nada', () => {
+        show(<StaffHours data={data({ staff_ids: [] })} service="bs_1" />);
+        expect(screen.getByText(/Atiende cualquiera de tu equipo/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Negocio/ })).toHaveAttribute('aria-current', 'true');
+        cleanup();
+        show(<StaffHours data={data({ staff_ids: ['sf_3'] })} service="bs_1" />);
+        expect(screen.getByText('Nadie de tu equipo atiende este servicio ahora: suma a una persona.')).toBeInTheDocument();
+        cleanup();
+        show(<StaffHours data={data()} service="bs_9" />);
+        expect(screen.queryByText(/Abre más espacio/)).not.toBeInTheDocument();
+    });
 });
 
 describe('el horario del negocio en la agenda', () => {

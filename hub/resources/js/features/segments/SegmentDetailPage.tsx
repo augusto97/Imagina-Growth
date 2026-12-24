@@ -398,7 +398,7 @@ function Definition({ segment, editable }: { segment: SegmentDetail; editable: b
     for (const s of options.data?.rfm_segments ?? []) {
         names[s.key] = s.name;
     }
-    for (const s of [...(options.data?.flows ?? []), ...(options.data?.campaigns ?? []), ...(options.data?.loyalty_tiers ?? []), ...(options.data?.chat_topics ?? [])]) {
+    for (const s of [...(options.data?.flows ?? []), ...(options.data?.campaigns ?? []), ...(options.data?.loyalty_tiers ?? []), ...(options.data?.chat_topics ?? []), ...(options.data?.chat_outcomes ?? [])]) {
         names[s.id] = s.name;
     }
     for (const r of options.data?.relationships ?? []) {

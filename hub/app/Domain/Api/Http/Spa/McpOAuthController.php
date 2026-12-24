@@ -7,9 +7,11 @@ namespace App\Domain\Api\Http\Spa;
 use App\Domain\Api\Actions\ConnectMcpOAuth;
 use App\Domain\Api\Http\McpAuthorizationController;
 use App\Domain\Api\Support\McpOAuthScopes;
+use App\Domain\Api\Support\McpOAuthTokens;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Http\JsonResponse;
@@ -47,7 +49,21 @@ final class McpOAuthController
             'client' => ['name' => $authRequest->getClient()->getName()],
             'redirect_host' => (string) parse_url(is_array($redirect) ? (string) ($redirect[0] ?? '') : $redirect, PHP_URL_HOST),
             'auth_token' => $token,
+            'connected' => self::connected($authRequest->getClient()->getIdentifier(), $request->user()),
         ]);
+    }
+
+    /**
+     * La conexión que esa persona ya tenía con ese asistente (0.90.0): al volver a aprobar, el negocio ya está elegido y se marca lo nuevo.
+     *
+     * @return array{workspace: string, scopes: list<string>}|null
+     */
+    private static function connected(string $oauthClientId, ?User $user): ?array
+    {
+        $binding = $user !== null ? McpOAuthTokens::binding($oauthClientId, $user->id) : null;
+        $workspace = $binding !== null ? Workspace::query()->find($binding->workspace_id) : null;
+
+        return $binding !== null && $workspace !== null ? ['workspace' => $workspace->publicId(), 'scopes' => array_values((array) $binding->scopes)] : null;
     }
 
     /** POST /api/w/{ws}/mcp/oauth/approve — conecta en este negocio y devuelve la URL de vuelta con el código. */

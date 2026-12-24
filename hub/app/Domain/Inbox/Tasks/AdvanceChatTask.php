@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Tasks;
 
 use App\Domain\Bookings\Chat\ChatBookingReply;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\PushInboundMessage;
@@ -46,6 +47,9 @@ final class AdvanceChatTask implements ShouldQueue, WorkspaceAware
 
     public int $backoff = 5;
 
+    /** Vueltas esperando a saber si sale lo que alguien del equipo escribió y todavía puede deshacer (0.88.0, `HeldSends`). */
+    public int $held = 0;
+
     /** @param int $waited vueltas esperando a que se transcriba una nota de voz */
     public function __construct(public string $workspaceIdValue, public string $conversationId, public string $messageId, public int $waited = 0)
     {
@@ -65,6 +69,14 @@ final class AdvanceChatTask implements ShouldQueue, WorkspaceAware
 
     public function handle(BookingTask $booking, QuestionsTask $questions, StartChatTask $start, EndChatTask $end, AiServiceMessage $messages, UpdateConversation $update): void
     {
+        // Si lo que escribió la persona del equipo sale, la acción termina; si lo deshace, sigue.
+        if ($this->held < HeldSends::LOOKS && HeldSends::pending($this->conversationId)) {
+            $again = new self($this->workspaceIdValue, $this->conversationId, $this->messageId, $this->waited);
+            $again->held = $this->held + 1;
+            dispatch($again)->delay(HeldSends::LOOK_SECONDS);
+
+            return;
+        }
         try {
             Cache::lock('igr-chat-task:'.$this->conversationId, 100)->block(20, function () use ($booking, $questions, $start, $end, $messages, $update): void {
                 $conversation = Conversation::query()->find($this->conversationId);
@@ -131,7 +143,7 @@ final class AdvanceChatTask implements ShouldQueue, WorkspaceAware
      */
     private function replies(ChatTask $task, Conversation $conversation): array
     {
-        return array_values(Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')
+        return array_values(Message::query()->where('conversation_id', $conversation->id)->asked()
             ->when($task->last_inbound_id !== null, fn ($q) => $q->where('id', '>', $task->last_inbound_id))
             ->orderBy('id')->limit(20)->get()->filter(fn (Message $m) => ChatTaskInbound::mine($conversation, $m))->all());
     }

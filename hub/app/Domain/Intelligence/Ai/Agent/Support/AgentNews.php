@@ -8,10 +8,14 @@ use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpNudge;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderNews;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Models\WebChatCheck;
+use App\Domain\Messaging\Support\SharedContent;
 
 /**
  * Lo que hay de nuevo cuando el agente vuelve a escribir sin que el cliente haya escrito (0.87.0, `SalesAgent::comeBack`): la
- * respuesta del equipo a lo que preguntó o una novedad de un pedido que prometió revisar.
+ * respuesta del equipo a lo que preguntó, una novedad de un pedido que prometió revisar o que la persona del chat de la web acaba de
+ * comprobar quién es (0.90.0).
  *
  * `notes` va como última nota de la conversación (nunca en el system) y `facts` con la forma de una llamada a una herramienta: sus
  * cifras valen para `ReplyGuard`, porque las dijo una persona del negocio o la tienda.
@@ -90,6 +94,30 @@ final class AgentNews
         }
 
         return new self($notes, array_map(OrderChecks::fact(...), $news), $maySkip, [], $news);
+    }
+
+    /**
+     * Acaba de comprobar quién es en el chat de la web (0.90.0, `WebChat\Verify`): contestarle lo que había preguntado. Aquí no llega el
+     * código ni el correo al que se le mandó.
+     */
+    public static function verified(WebChatCheck $check): self
+    {
+        $question = self::question($check);
+
+        return new self([self::HEAD.'La persona acaba de comprobar quién es. Ya puedes consultar y cambiar lo suyo (sus pedidos, sus citas, sus sesiones, sus puntos y sus pagos) con tus herramientas.'
+            .($question !== null
+                ? ' Contéstale ahora lo que había preguntado y todo lo que le quedó sin respuesta, sin pedirle que lo repita: consulta primero la herramienta que haga falta. Había escrito: «'.$question.'»'
+                : ' Pregúntale en una frase en qué le ayudas.')
+            .' No vuelvas a saludar, no le pidas otra vez su correo ni su número y no hables del código.'], []);
+    }
+
+    /** Lo que había preguntado cuando se le pidió comprobar quién es, en una línea. */
+    public static function question(WebChatCheck $check): ?string
+    {
+        $message = $check->message_id !== null ? Message::query()->whereKey($check->message_id)->where('conversation_id', $check->conversation_id)->first() : null;
+        $text = $message !== null ? self::line(mb_substr(SharedContent::forAi((array) $message->payload), 0, 600)) : '';
+
+        return $text !== '' ? $text : null;
     }
 
     /** En una línea y sin comillas que confundan dónde termina. */

@@ -445,6 +445,7 @@
                 "empty": "Tu número todavía no tiene plantillas en Meta.",
                 "use": "Usar",
                 "asksCallPermission": "Pide permiso para llamar: úsala para pedirlo con la ventana cerrada.",
+                "byMeta": "Su texto lo pone Meta",
                 "more": "Más acciones de «{{name}}»"
             },
             "newRoute": {

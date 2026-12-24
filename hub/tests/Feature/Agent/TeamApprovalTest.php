@@ -292,6 +292,40 @@ it('un asesor decide en los chats que ve; en los demás, no existe', function ()
     expect($this->runs()[0]->decided_by)->toBe($pedro->id);
 });
 
+it('a quien solo nombraron con «@» le deja contestar un dato, no autorizar', function () {
+    $this->teamAction();
+    $q = $this->wants();
+    $pedro = $this->teammate();
+    ($this->in)(fn () => Conversation::query()->whereKey($this->chat()->id)->update(['assignee_id' => $this->owner->id]));
+    $pedro->forceFill(['name' => 'Pedro Ruiz'])->save();
+    $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$this->chat()->publicId()}/notes", ['body' => '@Pedro Ruiz ¿tenemos cupo?'])->assertCreated();
+    $this->allow($q, [], $pedro)->assertForbidden();
+    $this->deny($q, null, $pedro)->assertForbidden();
+    expect($this->erp)->toBe([])->and($this->fresh($q)->status)->toBe('pending');
+
+    $asked = ($this->in)(fn () => TeamQuestion::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $q->conversation_id, 'contact_id' => $q->contact_id, 'question' => '¿Hay parqueadero?',
+        'reusable' => false, 'status' => 'pending', 'due_at' => now()->addMinutes(20)]));
+    FakeAiGateway::install()->reply('Sí, hay parqueadero.');
+    $this->answer($asked, 'Sí, para 10 carros', as: $pedro)->assertOk();
+    expect($this->fresh($asked)->answered_by)->toBe($pedro->id);
+});
+
+it('en el tope de una hora también cuenta lo que el agente ya sabía hacer', function () {
+    config(['igr-ai.actions.per_conversation_hour' => 2]);
+    $this->teamAction(['permission' => 'alone']);
+    FakeAiGateway::install()->reply('¡Hola! ¿En qué te ayudo?');
+    $this->says('Hola');
+    ($this->in)(function () {
+        foreach (['own:coupon', 'own:charge'] as $key) {
+            AgentActionRun::query()->create(['workspace_id' => $this->ws->id, 'action_id' => null, 'action_key' => $key, 'action_name' => 'x', 'kind' => 'write', 'conversation_id' => $this->chat()->id,
+                'contact_id' => $this->contact->id, 'status' => 'succeeded', 'input' => [], 'is_test' => false]);
+        }
+    });
+    FakeAiGateway::install()->callTool('action_reservar', ['dia' => 'viernes', 'personas' => 2])->reply('Te paso con una persona.');
+    $this->says('Quiero un cupo para el viernes');
+    expect($this->erp)->toBe([])->and($this->told())->toContain('Ya usaste muchas acciones en esta conversación');
+});
+
 it('cuenta una sola vez en «Por atender», con su marca', function () {
     $this->teamAction();
     $this->wants();

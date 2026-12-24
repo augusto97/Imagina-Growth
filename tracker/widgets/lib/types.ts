@@ -218,6 +218,47 @@ export interface ChatCfg {
     hours?: WaHours | null;
 }
 
+/** Comprobar quién es en el chat (0.90.0, api-connector.md §8.4): lo que la tarjeta tiene que mostrar ahora. */
+export interface ChatCheck {
+    /** `to`: su correo o su WhatsApp; `code`: el código; `locked`: venció y hay que hacerlo otra vez; `done`: ya lo comprobó. */
+    step: 'to' | 'code' | 'locked' | 'done';
+    /** Por dónde le puede llegar: `email`, `whatsapp`. */
+    via?: string[];
+    channel?: string | null;
+    /** El correo o el WhatsApp, tapado. */
+    to?: string | null;
+    /** Los intentos que le quedan, y los segundos para que venza y para pedir otro. */
+    left?: number;
+    expires_in?: number;
+    resend_in?: number;
+    locked?: boolean;
+    /** Lo que hay que decirle del código o del correo que escribió en el mensaje. */
+    error?: string;
+}
+
+/** Lo que contestan `chat/check`, `chat/check/code` y `chat/check/end`. */
+export interface CheckAnswer {
+    message?: string;
+    error?: string;
+    check?: ChatCheck | null;
+}
+
+/** Lo que `igr-w-chat.js` le presta a la tarjeta (`igr-w-verify.js`), con lo que hay que mostrar en `k`. */
+export interface ChatUi {
+    k: ChatCheck | null;
+    list: HTMLElement;
+    /** El menú del chat: ahí va «Salir de este chat». */
+    mu: HTMLElement;
+    ta: HTMLElement;
+    /** Una petición de la tarjeta (`chat/check…`): el chat pone su código, sigue con el nuevo si lo trae y se encarga del `401`. */
+    ask(path: string, body: Record<string, unknown>): Promise<Res<CheckAnswer>>;
+    /** Olvida este chat y empieza otro. */
+    restart(): void;
+    paint(): void;
+    down(): void;
+    uuid(): string;
+}
+
 /** Widget ya resuelto: variante elegida y contenido combinado. */
 export interface Live {
     id: string;
@@ -307,6 +348,8 @@ export interface Ctx {
     mark(w: Live, what: 'view' | 'close' | 'submit' | 'claim' | 'again'): void;
     get<T>(path: string, q?: Record<string, unknown>): Promise<Res<T>>;
     post<T>(path: string, body: Record<string, unknown>): Promise<Res<T>>;
+    /** Otro paquete, cuando hace falta (0.90.0: el chat pide el de comprobar quién es). `undefined` si no se pudo bajar. */
+    need(kind: string): Promise<Renderer | undefined>;
     /**
      * Botón flotante (0.84.0): los que caen en la misma esquina quedan uno encima del otro. `n` es su puesto (0 chat, 1
      * WhatsApp, 2 recompensas, 3 quiz, 4 recordatorio) y `top`, lo más alto de su grupo. Sus estilos suman `--igs`.

@@ -16,6 +16,7 @@ import { useConversationActions } from './api';
 import { sendToComposer } from './chatBus';
 import { signalTyping } from './chatPresence';
 import { sendsOnKey } from './lib';
+import { isGuest } from './mentions/guest';
 import { useChatPrefs } from './prefs';
 import { approvalWords } from './approval';
 import { ApprovalCard, DoingLine } from './ApprovalCard';
@@ -186,10 +187,12 @@ function Asking({ c, q, total }: { c: ConversationDetail; q: AiQuestion; total: 
                             <Send aria-hidden />
                             {t('inbox.question.send')}
                         </Button>
-                        <Button size="sm" variant="ghost" className={ACTION} loading={take.isPending} disabled={busy} onMouseDown={keepFocus} onClick={() => void takeChat()}>
-                            <UserRoundCheck aria-hidden />
-                            {t('inbox.question.take')}
-                        </Button>
+                        {isGuest(c) ? null : (
+                            <Button size="sm" variant="ghost" className={ACTION} loading={take.isPending} disabled={busy} onMouseDown={keepFocus} onClick={() => void takeChat()}>
+                                <UserRoundCheck aria-hidden />
+                                {t('inbox.question.take')}
+                            </Button>
+                        )}
                     </div>
                 </>
             }

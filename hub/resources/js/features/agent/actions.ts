@@ -48,12 +48,15 @@ export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH'] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const AUTH_TYPES = ['none', 'bearer', 'header', 'basic'] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
-/** Los motivos de una que falló (`ActionOutcome::ERRORS` del hub); cada uno tiene su texto en `agent.actions.errors`. */
-export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'auth', 'gone', 'changed', 'busy', 'refused', 'no_result'] as const;
+/**
+ * Los motivos de una que falló (`ActionOutcome::ERRORS` del hub) y de una que se frenó antes de hacerla: el cliente no había dicho ese dato o esto
+ * mismo ya estaba hecho. Cada uno tiene su texto en `agent.actions.errors`.
+ */
+export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'auth', 'gone', 'changed', 'busy', 'refused', 'no_result', 'no_turn', 'not_from_customer', 'already_done'] as const;
 export const RUN_STATUSES = ['succeeded', 'failed', 'awaiting_confirmation', 'confirmed', 'declined', 'expired', 'simulated', 'rejected'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 /** Las variables del chat que puede usar el dueño (el hub manda las vigentes en `variables`). */
-export const CHAT_VARIABLES = ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id'] as const;
+export const CHAT_VARIABLES = ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id', 'conversacion.enlace', 'fecha.hoy'] as const;
 export const RESPONSE_PREFIX = 'respuesta.';
 
 export interface ActionField {
@@ -425,6 +428,19 @@ export function hasBody(method: HttpMethod): boolean {
     return method !== 'GET';
 }
 
+/** Lo de una acción guardada que dice a qué sitios se escribió su clave. */
+export type SecretHome = Pick<AgentAction, 'auth_configured' | 'request'>;
+
+/** El sitio nuevo al que iría la clave guardada, o null: una clave solo viaja al sitio para el que se escribió (el hub también lo revisa). */
+export function secretMovesTo(draft: Pick<ActionDraft, 'kind' | 'url' | 'test_url' | 'auth_type'>, saved: SecretHome | null | undefined): string | null {
+    if (!saved?.auth_configured || draft.auth_type === 'none') return null;
+    const place = (url: string) => urlAuthority(url).toLowerCase();
+    const known = [saved.request.url, saved.request.test_url ?? ''].map(place);
+    // Mientras se escribe la dirección todavía no se sabe a qué sitio va.
+    const now = [draft.url, draft.kind === 'write' ? draft.test_url : ''].filter((url) => urlProblem(url) === null).map(place);
+    return now.find((host) => !known.includes(host)) ?? null;
+}
+
 /** El secreto que se manda: nada si no cambia, null si se quita y «usuario:contraseña» con `basic`. */
 export function secretPayload(draft: Pick<ActionDraft, 'auth_type' | 'secret'>): { auth_secret?: string | null } {
     // Sin autenticación solo se manda algo si había un secreto guardado y se quita.
@@ -502,9 +518,9 @@ const draftSchema = z.object({
 
 /**
  * Lo que impide guardar el borrador, por ruta (`name`, `fields.0.key`, `request.url`…), con la clave del texto. Vacío:
- * se puede guardar. `variables`: las del chat que manda el hub.
+ * se puede guardar. `variables`: las del chat que manda el hub. `saved`: la acción como está guardada, si ya existe.
  */
-export function actionProblems(draft: ActionDraft, variables: readonly string[] = CHAT_VARIABLES): Record<string, ActionProblem> {
+export function actionProblems(draft: ActionDraft, variables: readonly string[] = CHAT_VARIABLES, saved: SecretHome | null = null): Record<string, ActionProblem> {
     const out: Record<string, ActionProblem> = {};
     const add = (path: string, key: string, values?: Record<string, string | number>) => {
         if (!(path in out)) out[path] = values ? { key, values } : { key };
@@ -558,6 +574,8 @@ export function actionProblems(draft: ActionDraft, variables: readonly string[] 
         if (name === '') add('auth_header', 'required');
         else if (!HEADER_NAME_RE.test(name) || name.toLowerCase() === 'cookie') add('auth_header', 'headerName');
     }
+    const moved = draft.secret.mode === 'keep' ? secretMovesTo(draft, saved) : null;
+    if (moved !== null) add('auth_secret', 'secretMoved', { host: moved });
     if (draft.auth_type !== 'none' && draft.secret.mode !== 'keep') {
         if (draft.secret.mode === 'remove') add('auth_secret', 'secretRemoved');
         else if (draft.auth_type === 'basic' ? draft.secret.user.trim() === '' || draft.secret.password === '' : draft.secret.value.trim() === '') add('auth_secret', 'secretRequired');
@@ -586,7 +604,7 @@ export function actionProblems(draft: ActionDraft, variables: readonly string[] 
         const label = r.label.trim().toLowerCase();
         if (label !== '' && labels.has(label)) add(`response_fields.${String(i)}.label`, 'labelRepeated');
         labels.add(label);
-        if (r.path.trim() !== '' && !/^[^\s.][^\s]*$/.test(r.path.trim())) add(`response_fields.${String(i)}.path`, 'pathFormat');
+        if (r.path.trim() !== '' && !/^[^{}.\s][^{}]*$/.test(r.path.trim())) add(`response_fields.${String(i)}.path`, 'pathFormat');
     });
     return out;
 }
@@ -680,7 +698,7 @@ export function outgoingData(draft: ActionDraft): { host: string; customer: stri
         if (!used.has(f.key)) continue;
         (f.from_customer && f.type !== 'boolean' ? customer : fields).push(f.label.trim() || f.key);
     }
-    const variables = [...used].filter((n) => n.startsWith('contacto.') || n.startsWith('conversacion.'));
+    const variables = [...used].filter((n) => /^(contacto|conversacion|fecha)\./.test(n));
     return { host: urlAuthority(draft.url), customer, fields, variables };
 }
 
@@ -708,11 +726,11 @@ export function actionName(tool: string, actions: readonly Pick<AgentAction, 'ke
     return actions.find((a) => a.key === key)?.name ?? key;
 }
 
-/** Lo que hizo una acción en una respuesta de «Pruébalo»: consultó (bien o mal) o pediría confirmar (sin ejecutarse). */
+/** Lo que hizo una acción en una respuesta de «Pruébalo»: consultó (bien o mal), pediría confirmar o se habría hecho sola (sin ejecutarse). */
 export interface SandboxActionCall {
     tool: string;
     name: string;
-    kind: 'read' | 'confirm' | 'rejected';
+    kind: 'read' | 'confirm' | 'simulated' | 'rejected';
     ok: boolean;
     summary: string | null;
     error: string | null;
@@ -736,10 +754,14 @@ export function sandboxActionCalls(calls: readonly ToolCall[], actions: readonly
         .map((c) => {
             const out = parseOutput(c.output);
             const name = actionName(c.name, actions) ?? c.name;
-            const summary = typeof out?.summary === 'string' ? out.summary : null;
+            // Un resumen de varias líneas (el nombre y un dato por línea) se cuenta en una.
+            const lines = typeof out?.summary === 'string' ? out.summary.split('\n').map((l) => l.trim()).filter((l) => l !== '') : null;
+            const summary = lines === null ? null : lines.join(' · ');
             const error = typeof out?.error === 'string' ? out.error : c.error;
             const note = typeof out?.note === 'string' ? out.note : null;
             if (out?.needs_confirmation === true) return { tool: c.name, name, kind: 'confirm', ok: true, summary, error: null, note: null };
+            // «La usa sola» en la prueba (0.90.0): lo que se habría mandado, sin repetir el nombre.
+            if (out?.ok === true && out.simulated === true) return { tool: c.name, name, kind: 'simulated', ok: true, summary: (lines ?? []).filter((l, i) => i > 0 || l !== name).join(' · '), error: null, note: null };
             const ok = c.error === null && out?.ok !== false;
             // Sin llamar al sistema: faltaba que el cliente dijera un dato o se pasó del tope.
             if (!ok && error === null && note !== null) return { tool: c.name, name, kind: 'rejected', ok: false, summary: null, error: null, note };

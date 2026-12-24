@@ -76,10 +76,14 @@ final class TeamQuestionController
         return response()->json($this->query->detail($c->refresh()));
     }
 
-    /** @return array{0: Conversation, 1: TeamQuestion} */
+    /**
+     * Un dato lo puede contestar también a quien solo nombraron con «@» en ese chat; autorizar algo, solo quien lo lleva.
+     *
+     * @return array{0: Conversation, 1: TeamQuestion}
+     */
     private function find(Request $request, string $conversation, string $question, string $kind): array
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $kind === 'question' ? $this->access->open($request, $conversation) : $this->access->find($request, $conversation);
 
         return [$c, TeamQuestion::query()->where('conversation_id', $c->id)->where('kind', $kind)->whereKey((string) TeamQuestions::decode($question))->first() ?? abort(404)];
     }

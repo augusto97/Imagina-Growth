@@ -73,7 +73,7 @@ final class LeadMessageWriter
         $contact = Contact::query()->find($lead->contact_id);
         $pipeline = Pipelines::for($lead);
         $since = $lead->stage_changed_at ?? $lead->created_at;
-        $last = Message::query()->where('contact_id', $lead->contact_id)->where('direction', 'in')->latest('created_at')->first();
+        $last = Message::query()->where('contact_id', $lead->contact_id)->asked()->latest('created_at')->first();
         $lastText = $last !== null ? trim((string) (((array) $last->payload)['text'] ?? '')) : '';
         $brief = LeadBrief::facts($lead->brief);
         unset($brief['temperature']);

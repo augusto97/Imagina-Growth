@@ -61,6 +61,7 @@ final class RetryInboxMessage
         if (! DeliveryProblem::byHand($message) || $message->policy_reason === PolicyDecision::TEAM_FIRST) {
             throw new InvalidArgumentException(__('Ese mensaje no se puede volver a enviar. Escríbelo de nuevo.'));
         }
+        HeldSends::flush($conversation, $actor); // baja al final del chat: lo que esa persona escribió antes va primero (0.88.0)
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
         $account = ChannelAccount::query()->find($message->channel_account_id);
         $contact = Contact::query()->find($conversation->contact_id);
@@ -76,14 +77,14 @@ final class RetryInboxMessage
         }
 
         $fresh = (clone $message)->forceFill(['status' => 'queued', 'payload' => $payload, 'policy_reason' => null, 'deferred_until' => null, 'failed_reason' => null, 'error_code' => null,
-            'provider_message_id' => null, 'sent_at' => null, 'delivered_at' => null, 'read_at' => null, 'conversation_id' => $conversation->id, 'queued_at' => $now, 'created_at' => $now]);
+            'provider_message_id' => null, 'sent_at' => null, 'delivered_at' => null, 'read_at' => null, 'conversation_id' => $conversation->id, 'queued_at' => $now, 'created_at' => $now, 'quota_at' => null]);
         if (Message::query()->whereKey($message->id)->whereIn('status', Undelivered::STATUSES)->update($fresh->getDirty() + ['updated_at' => $now]) !== 1) {
             $this->policy->release($request, $now); // otra persona lo tocó al mismo tiempo
 
             return $result(DispatchResult::DUPLICATE);
         }
         $this->record($conversation, $message, $actor);
-        SendMessageJob::dispatch($workspace->id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type))->afterCommit();
+        SendMessageJob::dispatch($workspace->id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type, $message->kind))->afterCommit();
         Undelivered::check($message->id);
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
 
@@ -98,7 +99,7 @@ final class RetryInboxMessage
     private function payload(Conversation $conversation, Message $message, ?Contact $contact, Workspace $workspace, ?ChannelAccount $account, string $actor, CarbonImmutable $now): array
     {
         $payload = (array) $message->payload;
-        unset($payload['messaging_tag']);
+        unset($payload['messaging_tag'], $payload['clicked_at']);
         $payload = ['attempts' => 0, 'retried_by' => $actor, 'retries' => (int) ($payload['retries'] ?? 0) + 1] + $payload;
         if (! in_array($message->error_code, self::UNSURE, true)) {
             $payload['round'] = (int) ($payload['round'] ?? 0) + 1; // con la misma clave, contestaría el mismo rechazo

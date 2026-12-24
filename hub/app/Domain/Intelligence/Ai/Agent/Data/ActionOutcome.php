@@ -11,14 +11,22 @@ namespace App\Domain\Intelligence\Ai\Agent\Data;
  * frase de siempre no alcanza (0.90.0: «no hay ninguna igual: no digas la más parecida como si fuera esa»). `why` es el motivo en
  * palabras para la persona del equipo cuando se sabe más que la clave («Ese horario ya se ocupó»). `left` es lo que dejó además de sus
  * valores: `say` (cómo se le cuenta al cliente), `link` (el enlace que tiene que recibir) y `cart` o `charge`, a cuál corresponde.
+ *
+ * También desde la 0.90.0, lo que solo sabe quien la hizo: `found`, si una búsqueda que contestó encontró algo; `sure`, que esa falla no se
+ * arregla esperando (la columna ya no está, la clave se venció) y no hacen falta tres para pausarla; `hint`, qué fue lo que pasó, para decir
+ * qué revisar (`ActionRunner::check`); y `link`, dónde quedó lo que se creó, para abrirlo desde la prueba (nunca le llega a la IA).
  */
 final class ActionOutcome
 {
     /** Las claves de los motivos de una falla. */
     public const ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection',
         // Las que no son una llamada (0.90.0): hay que volver a conectar la cuenta; la hoja o la herramienta ya no está; cambió desde que
-        // se configuró; pide esperar; y contestó que no con esos datos (lo único que no es una falla del sistema, `ActionHealth::faultOf`).
-        'auth', 'gone', 'changed', 'busy', 'refused'];
+        // se configuró; pide esperar; contestó que no con esos datos; y había muchos chats usándolo y no se alcanzó a llamar. Las dos últimas no son
+        // una falla del sistema (`ActionHealth::faultOf`).
+        'auth', 'gone', 'changed', 'busy', 'refused', 'no_turn'];
+
+    /** Con estas no se sabe si quedó hecho: una que cambia algo no se intenta otra vez (0.90.0). */
+    public const UNSURE = ['timeout', 'connection', 'http_5xx', 'not_json', 'too_large', 'no_result'];
 
     /**
      * @param  array<string, mixed>  $values
@@ -34,11 +42,15 @@ final class ActionOutcome
         public readonly ?string $note = null,
         public readonly ?string $why = null,
         public readonly array $left = [],
+        public readonly ?bool $found = null,
+        public readonly bool $sure = false,
+        public readonly ?string $hint = null,
+        public readonly ?string $link = null,
     ) {}
 
-    public static function failed(string $error, int $ms, ?int $httpStatus = null, ?string $preview = null, ?string $note = null, ?string $why = null): self
+    public static function failed(string $error, int $ms, ?int $httpStatus = null, ?string $preview = null, ?string $note = null, ?string $why = null, bool $sure = false, ?string $hint = null): self
     {
-        return new self(false, $httpStatus, $ms, [], $error, $preview, $note, $why);
+        return new self(false, $httpStatus, $ms, [], $error, $preview, $note, why: $why, sure: $sure, hint: $hint);
     }
 
     /** Cómo se le cuenta al cliente lo que dejó, con su enlace; null si la acción no lo dice y vale el texto de siempre. */
@@ -70,6 +82,7 @@ final class ActionOutcome
             'changed' => __('Lo que usa esta acción cambió desde que la configuraste: revísala.'),
             'busy' => __('El sistema está recibiendo más de lo que acepta por ahora.'),
             'refused' => __('El sistema contestó que no con esos datos.'),
+            'no_turn' => __('Muchos chats la estaban usando a la vez y no alcanzó el turno: no se hizo nada.'),
             // La pone la limpieza (0.81.0), no la llamada: el cliente confirmó y nunca se supo qué contestó el sistema.
             'no_result' => __('No se supo si quedó hecho: revísalo en tu sistema antes de repetirlo.'),
             default => __('No se pudo completar la llamada.'),

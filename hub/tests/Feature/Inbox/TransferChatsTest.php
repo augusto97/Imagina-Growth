@@ -139,7 +139,9 @@ it('solo los que esperan, o entre quienes están disponibles y tienen cupo', fun
     expect($data)->toMatchArray(['total' => 3, 'moved' => 1, 'unplaced' => 2, 'to' => null])
         // Primero el que más lleva esperando.
         ->and(passOwners($this, ...$more))->toBe([$this->laura->id, $this->laura->id, $this->mateo->id])
-        ->and(($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $more[2]->id)->sole())->data)->toBe(['user' => $this->mateo->publicId(), 'via' => 'shared']);
+        ->and(($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $more[2]->id)->sole())->data)->toBe(['user' => $this->mateo->publicId(), 'via' => 'shared'])
+        // Y la historia del chat dice que fue al repartirlos.
+        ->and($this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$more[2]->publicId()}")->assertOk()->json('events.0.data'))->toBe(['user' => 'Mateo', 'via' => 'shared']);
 });
 
 it('dice en palabras por qué no se puede: nadie más está, todos llegaron al tope, esa persona no atiende o no hay chats', function () {

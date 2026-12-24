@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Support;
 
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Inbox\Jobs\WatchResponseTime;
+use App\Domain\Inbox\Models\BulkSend;
 use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\ChatPulse;
@@ -13,6 +14,7 @@ use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
+use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -67,14 +69,16 @@ final class Undelivered
     }
 
     /**
-     * Solo lo que la persona pudo leer: lo que no salió no cuenta como dicho (lo que leen la IA y sus resúmenes).
+     * Solo lo que la persona pudo leer: lo que no salió no cuenta como dicho (lo que leen la IA y sus resúmenes). Tampoco el código con
+     * que comprobó quién es en el chat de la web (0.90.0, `Message::asked`).
      *
      * @param  Builder<Message>  $query
      * @return Builder<Message>
      */
     public static function said(Builder $query): Builder
     {
-        return $query->where(fn (Builder $q) => $q->where('direction', 'in')->orWhereNotIn('status', self::STATUSES));
+        return $query->where('kind', '!=', MessageKind::Authentication->value)
+            ->where(fn (Builder $q) => $q->where('direction', 'in')->orWhereNotIn('status', self::STATUSES));
     }
 
     /** Quien anotó el mensaje en el chat pregunta si ya falló mientras tanto. */
@@ -178,6 +182,17 @@ final class Undelivered
         }
         $users = $person ? [$author] : InboxAlerts::targets($workspace, $chat->assignee_id, $chat->team_id);
         if ($users === []) {
+            return;
+        }
+        // Lo mandó a varios chats a la vez (0.88.0): un solo aviso, y ahí se ve a quién no le llegó.
+        $send = $person ? BulkSend::ofMessage($message) : null;
+        if ($send !== null) {
+            DeliverTeamNotice::for($workspace, new TeamNotice(
+                kind: 'conversation.undelivered', group: 'conversations', title: __('No salió «:title» en todos los chats', ['title' => $send->reply['title']]),
+                body: DeliveryProblem::of($message, ChannelAccount::query()->find($message->channel_account_id))['text'],
+                path: 'bandeja?envio='.$send->publicId(), dedupe: 'inbox-bulk:'.$send->id.':undelivered', userIds: $users,
+            ));
+
             return;
         }
         $name = ChatPreview::name($chat);

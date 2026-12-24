@@ -16,6 +16,7 @@ import { ACTION, keepFocus, nameOf, nextToAnswer, QuestionFrame, QuestionHead } 
 import { QuoteChange, QuoteLook, QuoteWhy } from './QuoteApproval';
 import { useWantedAnswer, wantAnswer } from './teamQuestion';
 import { useDecideApproval } from './teamQuestionApi';
+import { isGuest } from './mentions/guest';
 import type { AiApproval, AiQuestion, ApprovalField, ConversationDetail } from './types';
 
 /**
@@ -142,7 +143,10 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
         <div onKeyDown={onKeyDown}>
             <QuestionFrame
                 foot={
-                    step === 'deny' ? (
+                    isGuest(c) ? (
+                        // La nombraron en una nota (0.88.0): puede leerlo y contestar un dato, pero decidir es de quien lleva el chat.
+                        <p className="igr:text-support igr:text-muted-foreground">{t('inbox.approval.guest')}</p>
+                    ) : step === 'deny' ? (
                         <form onSubmit={sayNo} className="igr:space-y-2">
                             <Field label={t('inbox.approval.why')} optional hint={name === null ? t('inbox.approval.whyHelpNoName') : t('inbox.approval.whyHelp', { name })}>
                                 {(field) => (
@@ -206,7 +210,7 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
                     <QuestionHead q={q} total={total} icon={ShieldQuestion} title={t(w('title'))} />
                     <p className="igr:mt-1 igr:text-body igr:font-semibold igr:break-words igr:text-foreground">{quote !== null ? q.question : approval.name}</p>
                     {quote !== null ? <QuoteWhy card={quote} /> : approval.system !== '' ? <p className="igr:text-caption igr:break-words igr:text-muted-foreground">{t('inbox.approval.where', { system: approval.system })}</p> : null}
-                    {step === 'change' ? (
+                    {step === 'change' && !isGuest(c) ? (
                         <form ref={form} id={formId} onSubmit={doChanged} className="igr:mt-2 igr:space-y-2.5 igr:pb-1">
                             {quote !== null ? (
                                 <QuoteChange card={quote} typed={draft.typed} wrong={wrong} busy={busy} onType={type}>

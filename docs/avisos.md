@@ -18,8 +18,11 @@
 | Meta pausó, rechazó o desactivó la plantilla de una automatización activa (0.84.0) | `WarnTemplateDownJob` | «Mis avisos» → Conexiones (`flow.template_down`), a dueños y administradores, una vez por plantilla y estado al día | — | Nuevo: antes esos mensajes se perdían y la automatización seguía «Activa», sin una marca | — |
 | Otro sistema no recibe los avisos de una automatización (0.84.0) | `WebhookDown` (paso «Avisar a otro sistema») | «Mis avisos» → Conexiones (`flow.webhook_down`), a dueños y administradores, una vez hasta que vuelva a responder | — | Nuevo: antes se intentaba una sola vez y el aviso se perdía sin decirlo | — |
 | Una acción propia del agente se pausó porque el sistema del negocio está fallando, o ya funciona (0.87.0) | `ActionHealth` | «Mis avisos» → Conexiones (`agent.action_down`, `agent.action_back`), a dueños y administradores, una vez al pausarse y otra al volver | — | Nuevo: dice qué revisar según el error y abre esa acción en la prueba. Antes el agente seguía llamando a un sistema caído y nadie se enteraba | — |
+| Una app conectada al agente cambió algo que él usaba, dejó de contestar, ya no nos deja entrar, o ya volvió (0.90.0) | `AgentApps\AppNotices` (lo anota `AppState`) | «Mis avisos» → Conexiones (`agent.app_changed`, `agent.app_down`, `agent.app_login`, `agent.app_back`), a dueños y administradores, uno por la app y no por cada cosa que hace | — | Nuevo: dice qué cambió o qué pasó y abre esa app con el botón que lo arregla. Sin nada prendido en ella no avisa. Quien la arregló desde la pantalla no recibe el de que volvió | — |
+| Hay que borrar a mano lo que el agente anotó de una persona en una hoja (0.90.0) | `ForgetSheetRows` (al borrar sus datos o al vencer el plazo) | «Mis avisos» → Conexiones (`privacy.sheet_rows`), a dueños y administradores, una vez por hoja y solicitud | — | Nuevo: solo si la hoja ya no se puede abrir. Trae el nombre de la hoja y los códigos de las filas, nunca un dato de la persona | — |
 | A un cliente de una agencia se le cayó un canal, la IA o su web, o ya volvió (0.87.0) | `AgencyAlerts` (lo anota cuando avisan `ConnectionAlerts` y `SiteAlerts`), `AlertWatch` y `DeliverAgencyAlerts` | campana, correo de la plataforma y celular, a la gente de la agencia, según «Mis avisos» → «Clientes de tu agencia» (`agency.client_down`, `agency.client_back`) | correo de la plataforma configurado | Nuevo: lleva el nombre del cliente y a dónde ir, una vez al caerse y otra al volver, y todo junto si son varios. Antes la agencia solo lo sabía si alguien suyo era también dueño en ese negocio, con un correo por cada cliente | — |
 | Terminó una acción del chat (0.79.0) | `EndChatTask` | «Mis avisos» → Conversaciones (`conversation.task_ended`), a quien la inició y, si sigue una persona, a quien atiende el chat | — | Nuevo: dice cómo terminó. Si agendó, sale el de la cita y no este | — |
+| Comprobó quién es en el chat de la web (0.90.0) | `AfterCheck::tellTeam` | «Mis avisos» → Conversaciones (`conversation.identity_verified`), a quien atiende el chat y a quien se lo pidió | — | Nuevo: solo si le contesta una persona; si atiende la IA, ella sigue y no se avisa | — |
 | Pagó y le falta hora (0.79.0) | `ConfirmPaidHold` | «Mis avisos» → Citas (`appointment.unplaced`), a dueños, administradores y quien atiende | — | Nuevo: el pago llegó tarde y la hora ya estaba ocupada | — |
 | Pago repetido (0.79.0) | `ApplyGatewayPayment` | «Mis avisos» → Conversaciones (`payment.duplicate`), a quienes reciben `payment.received` | — | Nuevo: un enlace pagado dos veces, para devolver uno | — |
 | Quedaron enlaces de cobro abiertos al desconectar la pasarela (0.84.0) | `CloseAccountLinks` | «Mis avisos» → Conexiones (`payment.links_open`), a dueños y administradores, una vez por cuenta | — | Nuevo: solo si la pasarela no respondió en unas horas; antes un pago por uno de esos enlaces no lo veía nadie | — |
@@ -54,6 +57,9 @@
   quienes administran la bandeja (dueños y administradores) por los canales de Conversaciones que eligió cada uno (aviso
   `agent.questions`, «Tu agente con IA tiene N preguntas para ti», con la primera pregunta, sin datos de clientes); lleva a
   Conversaciones → Agente con IA → «Por revisar» → «Te pregunta». Como mucho uno por hora y por espacio de trabajo.
+- La IA necesita algo de tu equipo **en un chat** (`agent.question`, 0.87.0): lo que no sabe («Ana pregunta algo que la IA no sabe», con «Responder») o, desde la 0.90.0, el permiso para hacer algo
+  («La IA pide permiso en el chat de Ana», con «Revisar»). Le llega a quien tiene ese chat o, si no es de nadie, a su equipo o a quienes ven todos los chats, por los canales de Conversaciones; abre el chat
+  en la tarjeta. Uno por petición; en la pantalla bloqueada no sale lo que pide.
 - El agente ordena lo que sabe (0.14.0, inteligencia.md §6.11): cuando la revisión diaria deja propuestas nuevas (algo que choca, se
   repite, está en otro lugar o no se entiende), avisa a quienes administran la bandeja por los canales de Conversaciones (aviso
   `agent.knowledge`, «Tu agente con IA ordenó lo que sabe: N cambios para revisar», con el título de la primera); lleva a «Por
@@ -97,16 +103,33 @@
   enviar. Una vez por espera, y otra si la vuelven a enviar y tampoco sale. Si el problema es de la conexión (sin saldo, el
   permiso venció…), lo de la IA no avisa por chat: lo dice el aviso de la conexión.
 
-- El equipo en orden (0.88.0, modulos.md M11, `docs/diseno/equipo-en-orden.md` §5 y §6), por los canales de Conversaciones:
+- El equipo en orden (0.88.0, modulos.md M11, `docs/diseno/equipo-en-orden.md` §2, §5 y §6), por los canales de Conversaciones:
   - **«¿Ya volviste?»** a la hora en que la persona dijo que volvía, solo a su celular, con «Sí, disponible» y «15 minutos más» en el mismo
     aviso (`Jobs\AskIfBack`, sin guardar nada en la campana: es una pregunta, no una noticia).
   - `conversation.status_changed`: alguien que administra le cambió el estado. `conversation.marked_absent`: quedó «Ausente» porque sus chats
     pasaron el tiempo máximo, a ella y a quienes administran la bandeja.
   - `conversation.assigned_many`: «Te pasaron 12 chats de Laura», con cuántos esperan respuesta; uno solo por vez, no uno por chat, y lleva a
     sus chats. `conversation.passed_on`: a quien los tenía, «Marta le pasó 12 de tus chats a Mateo», y lo mismo si se deshace.
+  - **Varios chats a la vez (`Support\ManyChats`):** quien recibe varios tiene un solo aviso, «Te asignaron 20 chats» (`conversation.assigned_many`), y con uno, el de siempre. Si van a un equipo
+    donde nadie puede recibirlos, uno a cada miembro: «20 chats esperan en Ventas» (`conversation.team_queue`). Si se deshace, a quien los había recibido: «Marta deshizo el cambio: 20 chats ya no están
+    contigo» (`conversation.passed_on`).
+  - **Los chats pospuestos que vuelven** (`conversation.reminder`): «Vuelve al chat de Ana Gómez» o, si vuelven varios a la vez, uno solo: «Volvieron 12 chats que estaban pospuestos». A quien los tiene o, sin
+    dueño, a quien los pospuso.
+  - `conversation.bulk_interrupted`: una respuesta rápida a varios chats no pudo terminar en 15 minutos; dice a cuántos salió y lleva a la lista de los que faltan. Solo a quien la mandó. Si a algunos no les
+    llegó porque WhatsApp los rechazó, un solo `conversation.undelivered` por envío.
   - `conversation.queue_waiting` («Avísame» de la pestaña «Ahora», apagado de fábrica): «5 clientes llevan más de 15 minutos esperando», con
     cuánto lleva el que más y si nadie está disponible. A quien lo pidió, en el horario de atención y como mucho uno por hora
     (`igr:inbox:queue-watch`); lleva a «Ahora».
+  - `conversation.mentioned`: «Ana te nombró en el chat de Carlos», con el comienzo de la nota, o «Ana nombró a Ventas en el chat de Carlos» a cada miembro del
+    equipo. Uno por nota y persona aunque la nombren dos veces, nunca a quien la escribe; abre el chat en esa nota. El texto de la nota no sale en el celular de quien apagó
+    «Mostrar el mensaje en el aviso».
+  - `conversation.held_failed`: lo que alguien mandó y todavía podía deshacer no pudo salir, y ya no estaba viendo el chat para notarlo. Solo a esa persona.
+  - `conversation.file_erased`: «Laura borró una foto de Ana Gómez», con el motivo y sin el contenido. A quienes administran la bandeja, si quien la borró no administra.
+  - `conversation.quality_comment`: «Paola te dejó un comentario» sobre un chat que atendió. Queda en su campana aunque haya apagado los avisos de
+    Conversaciones (`TeamNotice::$always`): se lo escribieron a ella. Abre el chat en ese comentario o, si ya no puede abrirlo, Métricas → Calidad.
+    `conversation.quality_reply`: a quien lo escribió, cuando se lo contestan.
+  - `conversation.quality_recheck`: alguien pide que revisen la nota de un chat. A quienes administran la bandeja; lleva a Métricas → Calidad.
+    `conversation.quality_rechecked`: a quien lo pidió, si se quedó como estaba o ya no cuenta. Ninguno dice la nota ni lo que se escribió.
 
 - No se pudo cambiar un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»): el cliente confirmó en el chat cancelar,
   cambiar la dirección o pagar ya y la tienda dijo que no (se despachó mientras tanto, ya estaba pagado, el sitio no

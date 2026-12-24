@@ -16,6 +16,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentPermissions;
 use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Agent\Support\PermissionProblem;
+use App\Domain\Intelligence\Ai\Support\LooseTools;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -88,6 +89,9 @@ final class SetAgentPermission
             if (in_array($mode, ['team', OwnThings::OFF], true)) {
                 SaveAgentAction::expirePending($row);
             }
+            if ($row->type === 'mcp' && $row->wasChanged('status')) {
+                LooseTools::forget($row->workspace_id);
+            }
             $this->audit->handle('agent.permission_changed', $row, ['before' => ['permission' => $before], 'after' => ['permission' => $row->mode()]], $row->workspace_id, null, $userId);
 
             return $row;
@@ -123,9 +127,9 @@ final class SetAgentPermission
             if ($mode !== OwnThings::OFF) {
                 if ($row['needs'] === 'skill') {
                     throw new PermissionProblem('skill', match ($key) {
-                        OwnThings::COUPON => __('Tu agente no arma carritos. Prende «Vender en el chat» en Agente → Cómo atiende → Habilidades.'),
+                        OwnThings::COUPON => __('Tu agente no arma carritos. Prende «Armar carritos y enlaces de pago» en Agente → Cómo atiende → Habilidades.'),
                         OwnThings::QUOTE => __('Tu agente no cotiza. Prende «Cotizar» en Agente → Cómo atiende → Habilidades.'),
-                        default => __('Tu agente no maneja la agenda. Préndela en Agente → Cómo atiende → Habilidades.'),
+                        default => __('Tu agente no maneja la agenda. Prende «Agendar, mover y cancelar citas» en Agente → Cómo atiende → Habilidades.'),
                     });
                 }
                 if ($row['needs'] === 'setup') {

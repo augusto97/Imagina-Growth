@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Platform;
 use App\Domain\Backups\Support\BackupHealth;
 use App\Domain\Billing\Mail\PlatformAlertMail;
 use App\Domain\Billing\Usage\BillingRecipients;
+use App\Domain\Sheets\Support\SheetsSetup;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Monitor\SystemProbe;
@@ -47,6 +48,9 @@ final class PlatformAlerts
     /** Una o más tareas fallan vuelta tras vuelta (`TaskFailures`). */
     public const TASKS = 'tasks';
 
+    /** Falta activar la API de Google Sheets en el proyecto de Google de la plataforma (0.90.0): ningún negocio puede guardar en sus hojas. */
+    public const SHEETS = 'sheets';
+
     /** MariaDB: no hay dónde guardar la alerta, así que va en la caché. */
     public const DATABASE = 'database';
 
@@ -66,7 +70,7 @@ final class PlatformAlerts
     /**
      * Los problemas de este momento, con su texto.
      *
-     * @return list<array{key: string, reason: string, title: string, detail: string, tab: string}>
+     * @return list<array{key: string, reason: string, title: string, detail: string, tab: string, section?: string}>
      */
     public function current(): array
     {
@@ -182,6 +186,7 @@ final class PlatformAlerts
             self::CLICKHOUSE => $this->probe->dependencies()['clickhouse'] ? null : 'down',
             self::INGEST => $this->probe->ingest(),
             self::TASKS => $this->tasks->repeated()->isEmpty() ? null : 'failing',
+            self::SHEETS => SheetsSetup::isMissing() ? 'off' : null,
         ];
     }
 
@@ -228,7 +233,7 @@ final class PlatformAlerts
     }
 
     /**
-     * @param  array{title: string, detail: string, tab: string}  $text
+     * @param  array{title: string, detail: string, tab: string, section?: string}  $text
      * @param  list<string>  $recipients
      */
     private function mail(string $key, bool $solved, array $text, array $recipients): bool
@@ -236,7 +241,7 @@ final class PlatformAlerts
         $sent = false;
         foreach ($recipients as $to) {
             try {
-                Mail::to($to)->send(new PlatformAlertMail($key, $solved, $text['title'], $text['detail'], $text['tab']));
+                Mail::to($to)->send(new PlatformAlertMail($key, $solved, $text['title'], $text['detail'], $text['tab'], $text['section'] ?? ''));
                 $sent = true;
             } catch (Throwable $e) {
                 Log::error('igr.platform.alert_mail_failed', ['alert' => $key, 'error' => $e::class]);
@@ -258,7 +263,7 @@ final class PlatformAlerts
         return max(1, (int) config('igr-monitor.max_queue_backlog', 10000));
     }
 
-    /** @return array{title: string, detail: string, tab: string} qué pasó, qué hacer y la pestaña de Plataforma que lo muestra */
+    /** @return array{title: string, detail: string, tab: string, section?: string} qué pasó, qué hacer y la pestaña de Plataforma que lo muestra (y su sección, si va en Ajustes) */
     private function text(string $key, string $reason): array
     {
         return match ($key) {
@@ -277,6 +282,8 @@ final class PlatformAlerts
                 : ['tab' => 'doctor', 'title' => __('Los datos de los sitios llegan tarde'),
                     'detail' => __('Lo que pasa en las tiendas y los sitios tarda en verse, y las automatizaciones salen tarde. En el servidor corre: sudo systemctl restart "growth-ingest@*".')],
             self::TASKS => ['tab' => 'doctor', 'title' => __('Una tarea está fallando en cada vuelta'), 'detail' => $this->failing()],
+            self::SHEETS => ['tab' => 'ajustes', 'section' => 'google', 'title' => __('Falta activar Google Sheets en Google Cloud'),
+                'detail' => __('Los negocios no pueden guardar en sus hojas de Google. Entra a Google Cloud con el proyecto de la plataforma y activa «Google Sheets API». Los pasos están en Plataforma → Ajustes → Google. Lo que falta por guardar no se pierde: sale solo cuando la actives.')],
             default => ['tab' => 'doctor', 'title' => __('Las colas van atrasadas'),
                 'detail' => __('Hay demasiados trabajos en espera y los mensajes salen tarde. Mira en Horizon qué cola crece y si un proveedor está fallando.')],
         };

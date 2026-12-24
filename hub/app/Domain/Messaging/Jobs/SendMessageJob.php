@@ -15,6 +15,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Flows\Support\TriggerQuote;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Inbox\Support\ChatOrder;
 use App\Domain\Inbox\Support\TeamStepsIn;
@@ -22,6 +23,7 @@ use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\UsesOwnMessageId;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantSignals;
@@ -35,6 +37,7 @@ use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\NumberedOptions;
+use App\Domain\Messaging\Support\SecretText;
 use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\TwilioOptOut;
@@ -62,7 +65,8 @@ use Throwable;
  * 1. Revisa otra vez la ventana legal justo antes del proveedor: si la cola se
  *    demoró y ya cerró, el mensaje queda `deferred` hasta la siguiente apertura
  *    (lo vuelve a encolar `igr:messages:requeue`, cada minuto).
- * 2. Lo de un chat sale en orden (0.84.0, `ChatOrder`): si el de antes sigue en la fila, lo espera. Después, los topes de la
+ * 2. Lo de un chat sale en orden (0.84.0, `ChatOrder`): si el de antes sigue en la fila, lo espera. Lo que sale solo también espera lo
+ *    que una persona mandó y todavía puede deshacer (0.88.0, `HeldSends::ahead`, antes de todo lo demás). Después, los topes de la
  *    cuenta: calentamiento del dominio y topes fijos del WhatsApp no oficial.
  * 3. Límite de velocidad por cuenta (Redis).
  * 4. Pasa a `sending` de forma atómica (un reintento nunca envía dos veces) y
@@ -104,12 +108,12 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
      * que los procesos atienden antes que todo lo demás, para que una respuesta no espere detrás de una campaña, de
      * las proyecciones de la ingesta o de una llamada a la IA. Las campañas van por `messages:campaign` (0.75.0), detrás
      * de lo demás: una confirmación de cita o un aviso de pedido no hace fila detrás de 5.000 correos. El resto, por
-     * `messages:{canal}`.
+     * `messages:{canal}`. Un código que alguien está esperando con el chat abierto (0.90.0) también va por `messages:live`.
      */
-    public static function queueFor(string $channel, ?string $sourceType): string
+    public static function queueFor(string $channel, ?string $sourceType, ?MessageKind $kind = null): string
     {
         return match (true) {
-            in_array($sourceType, ChatPulse::LIVE_SOURCES, true) => 'messages:live',
+            in_array($sourceType, ChatPulse::LIVE_SOURCES, true), $kind === MessageKind::Authentication => 'messages:live',
             $sourceType === 'campaign' => 'messages:campaign',
             default => 'messages:'.$channel,
         };
@@ -165,6 +169,13 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $account, null, (bool) ($payload['test'] ?? false), $message->contact_id === null,
             to: is_string($payload['to'] ?? null) ? $payload['to'] : null);
 
+        // Alguien del equipo acaba de escribir en ese chat y todavía lo puede deshacer (0.88.0): lo que sale solo espera a saberlo.
+        if (HeldSends::ahead($message)) {
+            $this->release(1);
+
+            return;
+        }
+
         // 0. ¿Todavía debe salir? Primero, así quien se dio de baja no queda aplazado otra noche.
         $reason = $this->stopReason($message, $request, $policy);
         if ($reason === PolicyDecision::CAMPAIGN_PAUSED) {
@@ -175,6 +186,14 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         }
         if ($reason !== null) {
             $stop->handle($workspace, $message, $reason);
+
+            return;
+        }
+
+        // Lo que no se guarda en `messages` (0.90.0, `SecretText`): si el código ya venció, no sale (llegaría uno que no sirve).
+        $secret = ($payload['secret'] ?? false) === true ? SecretText::open($workspace->id, $message->id) : null;
+        if ($secret === null && ($payload['secret'] ?? false) === true) {
+            $stop->handle($workspace, $message, PolicyDecision::EXPIRED);
 
             return;
         }
@@ -266,18 +285,20 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
 
             return;
         }
+        $body = ['html' => $payload['html'] ?? null, 'text' => $payload['text'] ?? null, 'wa' => (array) ($payload['wa']['components'] ?? [])];
+        $body = $secret === null ? $body : SecretText::reveal($body, $secret);
         try {
             $result = $driver->send($account, new OutgoingMessage(
                 $message->publicId(),
                 (string) ($payload['to'] ?? ''),
                 $message->kind->isCommercial() && ! ($payload['test'] ?? false),
                 isset($payload['subject']) ? (string) $payload['subject'] : null,
-                isset($payload['html']) ? (string) $payload['html'] : null,
-                isset($payload['text']) ? (string) $payload['text'] : null,
+                isset($body['html']) ? (string) $body['html'] : null,
+                isset($body['text']) ? (string) $body['text'] : null,
                 (array) ($payload['headers'] ?? []),
                 isset($payload['wa']['name']) ? (string) $payload['wa']['name'] : null,
                 isset($payload['wa']['language']) ? (string) $payload['wa']['language'] : null,
-                array_values((array) ($payload['wa']['components'] ?? [])),
+                array_values((array) $body['wa']),
                 isset($payload['messaging_tag']) ? (string) $payload['messaging_tag'] : null,
                 WhatsAppInteractive::valid($payload['interactive'] ?? null) ? (array) $payload['interactive'] : null,
                 self::media($payload['media'] ?? null),
@@ -310,6 +331,9 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         }
         if ($result->ok) {
             $message->forceFill(['status' => 'sent', 'provider_message_id' => $result->providerMessageId, 'sent_at' => now(), 'failed_reason' => null, 'error_code' => null])->save();
+            if ($secret !== null) {
+                SecretText::forget($workspace->id, $message->id);
+            }
             $health->worked($account, $message);
             // La primera respuesta a quien llegó de un anuncio abre la ventana gratis de Meta (0.45.0).
             AdFreeWindow::replied($message);

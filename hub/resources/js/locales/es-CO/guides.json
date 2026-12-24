@@ -45,6 +45,7 @@
             "googleAudience": "Público (Google Auth Platform)",
             "googleDataAccess": "Acceso a los datos (Google Auth Platform)",
             "googleClients": "Clientes (Google Auth Platform)",
+            "googleCredentials": "Credenciales (Google Cloud)",
             "googleSearchConsole": "Search Console",
             "googleAdsAccess": "Niveles de acceso de la Google Ads API",
             "googleVerification": "Verificación de alcances sensibles",
@@ -67,6 +68,7 @@
             "googleAnalyticsApi": "Google Analytics Admin API",
             "googleCalendarApi": "Google Calendar API",
             "googleDriveApi": "Google Drive API",
+            "googleSheetsApi": "Google Sheets API",
             "googleStorage": "Espacio de tu cuenta de Google",
             "googleAdmin": "Consola de administración de Google",
             "awsS3": "Buckets de Amazon S3",
@@ -122,6 +124,7 @@
             "whatsapp_permissions": "Permisos de «WhatsApp con un clic»",
             "login_permissions": "Permisos de «Anuncios y mensajes»",
             "authorized_domain": "Dominio autorizado",
+            "picker_sites": "Sitios web de la clave de API",
             "scopes": "Alcances",
             "legacy_callback_url": "URI del cliente anterior de la agenda",
             "configuration_set": "Configuration set",
@@ -413,7 +416,7 @@
                 "check": "En Configuración → Conexiones, las tarjetas de WhatsApp y Meta dicen «Sin conectar» (listas para usar) en lugar de «No disponible». Conecta tu número: un mensaje que te escriban debe aparecer en la bandeja."
             },
             "google": {
-                "intro": "Un solo cliente OAuth de Google sirve para que los clientes conecten Google Ads (conversiones y audiencias), Analytics y su Google Calendar con un clic.",
+                "intro": "Un solo cliente OAuth de Google sirve para que los clientes conecten Google Ads (conversiones y audiencias), Analytics, su Google Calendar y sus hojas de Google con un clic.",
                 "before": [
                     "Una cuenta de Google con permiso para crear proyectos en Google Cloud.",
                     "El dominio principal verificado en Search Console. La política de privacidad y los términos ya los trae la plataforma en ese dominio (Ajustes → Páginas legales).",
@@ -425,7 +428,7 @@
                         "title": "Crea el proyecto y habilita las API",
                         "body": [
                             "En Google Cloud crea un proyecto, por ejemplo «Imagina Growth».",
-                            "Después habilita estas API, una por una: cada botón de abajo abre la suya y ahí pulsas «Habilitar» («Enable»). Google Ads API y Data Manager API son para los anuncios; Google Analytics Admin API, para Analytics; Google Calendar API, para la agenda; y Google Drive API, solo si las copias de seguridad van a Google Drive.",
+                            "Después habilita estas API, una por una: cada botón de abajo abre la suya y ahí pulsas «Habilitar» («Enable»). Google Ads API y Data Manager API son para los anuncios; Google Analytics Admin API, para Analytics; Google Calendar API, para la agenda; Google Sheets API, para que los negocios guarden en sus hojas; y Google Drive API, para elegir una hoja que ya tienen y para las copias de seguridad en Google Drive.",
                             "Antes de habilitar, mira arriba en la consola que esté elegido tu proyecto. Un cambio aquí tarda unos minutos en notarse."
                         ]
                     },
@@ -455,6 +458,16 @@
                             "Copia el «ID de cliente» y el «Secreto del cliente» y pégalos abajo en los campos del mismo nombre. Pulsa «Guardar»."
                         ]
                     },
+                    "sheets": {
+                        "title": "Google Sheets: que también puedan elegir una hoja que ya tienen (opcional)",
+                        "body": [
+                            "Con «Google Sheets API» activada, los negocios ya guardan en hojas nuevas. Este paso les deja elegir también una que ya tienen en su Google.",
+                            "En la biblioteca de API busca «Google Picker API» y pulsa «Habilitar».",
+                            "En APIs y servicios → Credenciales pulsa «Crear credenciales» → «Clave de API». Cópiala y pégala abajo en «Clave de API para elegir una hoja».",
+                            "Abre esa clave y protégela. En «Restricciones de aplicaciones» elige «Sitios web» y agrega las dos direcciones de abajo: sin la de docs.google.com, la ventana de Google no abre. En «Restricciones de API» elige «Restringir clave», marca «Google Picker API» y guarda.",
+                            "El número del proyecto ya sale de tu ID de cliente. Si abajo no aparece, cópialo de IAM y administración → Configuración."
+                        ]
+                    },
                     "ads": {
                         "title": "Pide el acceso a la Google Ads API",
                         "body": [
@@ -478,6 +491,22 @@
                     {
                         "problem": "«… has not been used in project… or it is disabled» o «la API no está activada»",
                         "fix": "Falta habilitar esa API: ábrela con su botón del primer paso, pulsa «Habilitar» y espera unos 5 minutos. No es un permiso de la cuenta."
+                    },
+                    {
+                        "id": "sheets_off",
+                        "problem": "Ningún negocio puede guardar en sus hojas de Google",
+                        "fix": "Falta activar «Google Sheets API». Ábrela con este botón, mira arriba que esté elegido tu proyecto y pulsa «Habilitar». Lo que quedó pendiente se escribe solo en unos minutos.",
+                        "links": [
+                            "googleSheetsApi"
+                        ]
+                    },
+                    {
+                        "id": "picker_key",
+                        "problem": "La ventana para elegir una hoja no abre o dice que la clave no es válida",
+                        "fix": "La clave está limitada a otras direcciones o a otra API. En Credenciales abre la clave y revisa que tenga las dos direcciones del paso de Google Sheets y «Google Picker API». El cambio tarda unos minutos.",
+                        "links": [
+                            "googleCredentials"
+                        ]
                     },
                     {
                         "problem": "Las conexiones de Google se caen cada semana",
@@ -1481,6 +1510,55 @@
                     }
                 ]
             },
+            "sheets": {
+                "need": [
+                    "La cuenta de Google donde quieres tener las hojas. Puede ser la tuya o la de tu negocio."
+                ],
+                "steps": [
+                    "Pulsa «Conectar con Google» y elige esa cuenta.",
+                    "Acepta el permiso para crear hojas y escribir en ellas. Si Google muestra una casilla, márcala.",
+                    "Elige qué guardar y en qué hoja. Lo nuevo empieza a llegar en un minuto."
+                ],
+                "notes": [
+                    "Puedes ordenar, filtrar, colorear, renombrar y mover la hoja, y agregar tus propias columnas: la seguimos."
+                ],
+                "problems": [
+                    {
+                        "id": "sheets_scopes",
+                        "problem": "Dice que faltó aceptar un permiso",
+                        "fix": "La casilla puede llegar sin marcar. Vuelve a conectar y márcala. Si no la ves, quita la app en «Apps vinculadas» → «Ver detalles» → «Quitar acceso» y conecta otra vez.",
+                        "links": [
+                            "googleLinkedApps"
+                        ]
+                    },
+                    {
+                        "id": "no_refresh_token",
+                        "problem": "Google no entregó el acceso permanente",
+                        "fix": "Quita la app en «Apps vinculadas» → «Ver detalles» → «Quitar acceso» y vuelve a conectar.",
+                        "links": [
+                            "googleLinkedApps"
+                        ]
+                    },
+                    {
+                        "id": "admin_policy_enforced",
+                        "problem": "Tu empresa no deja conectar esta app",
+                        "fix": "Lo cambia quien administra el Google Workspace de tu empresa: Consola de administración → «Seguridad» → «Control de acceso y datos» → «Controles de API» → «Administrar el acceso a las apps», busca la app y márcala «De confianza». Después vuelve a conectar.",
+                        "links": [
+                            "googleAdmin"
+                        ]
+                    },
+                    {
+                        "id": "sheets_stopped",
+                        "problem": "Una hoja dejó de llenarse",
+                        "fix": "En «Lo que guardas», esa hoja dice qué pasó y tiene el botón que lo arregla. Lo nuevo espera mientras tanto: no se pierde ni llega dos veces."
+                    },
+                    {
+                        "id": "sheets_missing",
+                        "problem": "Una hoja que ya tengo no aparece para elegirla",
+                        "fix": "Solo vemos las hojas que tú elijas. Una que hiciste en Google la buscas al elegir en qué hoja guardar, si esa opción aparece. Si no aparece, usa una hoja nueva."
+                    }
+                ]
+            },
             "linkedin": {
                 "need": [
                     "Para los leads: un rol en la cuenta publicitaria (cualquiera) y en la página vinculada a ella: Administrador, Gestor de formularios de leads, Curador, Administrador de contenido o Analista.",
@@ -1707,20 +1785,28 @@
                     {
                         "id": "owner",
                         "problem": "No sale «Add custom connector»",
-                        "fix": "Tu cuenta es de una organización y solo el dueño puede agregarlo. Pídeselo con la dirección de aquí."
+                        "fix": "Tu cuenta es de una organización y solo el dueño puede agregarlo. Pídeselo con la dirección de aquí.",
+                        "only": [
+                            "claude"
+                        ]
                     },
                     {
                         "id": "connect",
-                        "problem": "Claude dice que no pudo conectar",
-                        "fix": "Quita el conector, agrégalo otra vez con la dirección exacta y aprueba aquí con un rol que pueda ver los datos.",
+                        "problem": "Dice que no pudo conectar",
+                        "fix": "Quita el conector, agrégalo otra vez con la dirección exacta y aprueba aquí.",
                         "links": [
                             "claudeConnectors"
                         ]
                     },
                     {
+                        "id": "leads",
+                        "problem": "No ve los leads ni las tareas",
+                        "fix": "Lo conectaste antes de que existiera ese permiso. Desconéctalo en Claude o ChatGPT y vuelve a conectarlo: aquí apruebas el permiso nuevo."
+                    },
+                    {
                         "id": "role",
-                        "problem": "Claude no ve un dato o no puede hacer algo",
-                        "fix": "Usa lo que permite tu rol. Pide a quien administra el espacio de trabajo el permiso que falta y vuelve a pulsar «Connect»."
+                        "problem": "No ve un dato o no puede hacer algo",
+                        "fix": "Puede lo mismo que tu rol en el negocio. Si te falta un permiso, pídeselo a quien lo administra."
                     },
                     {
                         "id": "plan",

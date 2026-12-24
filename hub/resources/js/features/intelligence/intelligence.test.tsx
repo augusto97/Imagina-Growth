@@ -38,6 +38,7 @@ const FEATURES = [
     'agent_memory',
     'agent_learning',
     'agent_questions',
+    'agent_frictions',
     'agent_knowledge_review',
     'agent_trainer',
     'agent_knowledge_check',
@@ -55,6 +56,7 @@ const FEATURES = [
     'review_reply',
     'qa_polish',
     'chat_task_reader',
+    'close_outcome',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

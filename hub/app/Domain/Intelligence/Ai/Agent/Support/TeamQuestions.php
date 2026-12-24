@@ -779,7 +779,7 @@ final class TeamQuestions
         $rows = self::inChat($c->id)->where('status', 'answered')->where('outcome', 'team')->where('answered_at', '>=', now()->subHours(self::REMEMBER_HOURS))
             ->update(['outcome' => null, 'outcome_reason' => null, 'reply_turn_id' => null]);
         if ($rows > 0) {
-            TellTeamAnswer::dispatch($c->workspace_id, self::unsaid($c->id)[0]->id);
+            TellTeamAnswer::dispatch($c->workspace_id, self::unsaid($c->id)[0]->id)->afterCommit(); // varios chats a la vez van en una transacción (0.88.0)
             self::changed($c, $rows);
         }
     }

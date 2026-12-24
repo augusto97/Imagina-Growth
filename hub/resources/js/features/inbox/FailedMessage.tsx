@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { RecoverSteps } from '@/features/channels/OtherAssistant';
 
-const ACTION =
+/** Un botón de texto debajo de una burbuja, con una zona de toque más grande de lo que se ve. */
+export const LINE_ACTION =
     'igr:relative igr:rounded-sm igr:font-medium igr:text-foreground igr:underline-offset-2 igr:outline-none igr:after:absolute igr:after:-inset-x-1.5 igr:after:-inset-y-3 igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:text-muted-foreground igr:disabled:no-underline';
 
 /** Qué se puede hacer con lo que no salió: un botón o, con `to`, un enlace. */
@@ -38,11 +39,11 @@ export function FailedLine({ reason, detail, actions: given = [], recover = fals
                     <span className="igr:flex igr:gap-4">
                         {actions.map((a) =>
                             a.to !== undefined ? (
-                                <Link key={a.key} to={a.to} className={ACTION}>
+                                <Link key={a.key} to={a.to} className={LINE_ACTION}>
                                     {a.label}
                                 </Link>
                             ) : (
-                                <button key={a.key} type="button" className={ACTION} disabled={a.busy} aria-busy={a.busy || undefined} onClick={a.onClick}>
+                                <button key={a.key} type="button" className={LINE_ACTION} disabled={a.busy} aria-busy={a.busy || undefined} onClick={a.onClick}>
                                     {a.label}
                                 </button>
                             ),

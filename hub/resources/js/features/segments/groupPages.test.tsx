@@ -22,7 +22,7 @@ const group = (over: Partial<SegmentDetail> = {}): SegmentDetail => ({
     id: 'sg_1', name: 'De mi ciudad', description: null, folder: null, kind: 'dynamic', is_system: false, system_key: null, audience: null, member_count: 0, revenue_ws: '0', channel_counts: {},
     last_computed_at: '2026-12-10T12:00:00Z', updated_at: null, definition: { op: 'and', conditions: [{ type: 'attribute', field: 'city', operator: 'equals', value: 'Manizales' }] }, ...over,
 });
-const options = { segments: [], rfm_segments: [], relationships: [], events: [], fields: [], tags: [], channels: [], flows: [], campaigns: [], loyalty_tiers: [], chat_topics: [], stages: [], services: [], products: [], categories: [] };
+const options = { segments: [], rfm_segments: [], relationships: [], events: [], fields: [], tags: [], channels: [], flows: [], campaigns: [], loyalty_tiers: [], chat_topics: [], chat_outcomes: [], stages: [], services: [], products: [], categories: [] };
 
 const mount = (url: string, segment = group()) => {
     vi.spyOn(api, 'get').mockImplementation((path: string) => {

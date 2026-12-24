@@ -6,7 +6,7 @@ import { FormAnswers } from './FormAnswers';
 import { SiteFormsCard } from './SiteFormsCard';
 import type { FormAnswer } from './types';
 
-vi.mock('@/hooks/useWorkspace', () => ({ useWorkspace: () => ({ workspace: { id: 'ws_1', locale: 'es-CO', timezone: 'America/Bogota' } }) }));
+vi.mock('@/hooks/useWorkspace', () => ({ useWorkspace: () => ({ workspace: { id: 'ws_1', locale: 'es-CO', timezone: 'America/Bogota' } }), useCan: () => false }));
 
 const forms: FormAnswer[] = [
     { source: 'site', form: 'Cotización', at: '2026-12-20T15:00:00Z', answers: [{ question: '¿Qué tipo de inmueble es?', answer: 'Casa campestre' }] },

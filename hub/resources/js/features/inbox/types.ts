@@ -5,20 +5,26 @@ import type { OtherAssistantNow } from '@/features/channels/api';
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
-import type { ChatScore } from '@/features/agent/quality';
+import type { ChatScore, Resolution, Sentiment } from '@/features/agent/quality';
 import type { QuoteLineInput, QuoteTermsInput } from '@/features/sales-quotes/totals';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
+import type { LaterPresetKey } from './later';
+import type { ChatMention, NoteMention } from './mentions/types';
+import type { CloseSettings, Outcome } from './outcomes/types';
 import type { OrderActionsOfOrder } from './orderActions';
 import type { ShipmentFacts } from './shipment';
 import type { PersonStatus } from './teamStatus';
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 export type AiMode = 'off' | 'assist' | 'auto';
-/** `personal`: los chats de familia, amigos, equipo y proveedores, que no están en las demás vistas (lote 0.4.2). */
-export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 'personal';
+/**
+ * `personal`: los chats de familia, amigos, equipo y proveedores, que no están en las demás vistas (lote 0.4.2). `mentioned` (0.88.0): «Te
+ * nombraron», aquellos donde a quien mira lo nombraron con «@» en una nota.
+ */
+export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 'personal' | 'mentioned';
 /**
  * Por qué la IA no sigue los ajustes del agente en un chat (0.8.0): `person` alguien eligió el modo de este chat,
  * `team` el equipo está escribiendo (vuelve en `ai_resume_at` o al cerrar), `handoff` la IA lo pasó a una persona,
@@ -69,6 +75,8 @@ export interface ConversationSummary {
     awaiting_since: string | null;
     /** Desde cuándo espera a una persona; null si no espera a ninguna (0.88.0, `WaitingChats::since`). */
     waiting_since?: string | null;
+    /** Pospuesto (0.88.0): cuándo vuelve a «Abiertas». Cuenta mientras está en espera. */
+    snoozed_until?: string | null;
     /** Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta. */
     late?: boolean;
     window_expires_at: string | null;
@@ -87,6 +95,8 @@ export interface ConversationSummary {
         type?: string;
         /** Cómo se llama el archivo (0.87.0). */
         file?: string | null;
+        /** Con `type` `erased` (0.88.0): qué era el archivo que alguien borró. */
+        erased?: ErasedKind | null;
         /** `ai` (0.23.2) cuando el último mensaje lo escribió la IA: la lista dice «IA:» en vez de «Tú:». */
         by?: 'ai' | null;
         /** Si no fue la IA, quién lo escribió (0.81.0): `me` es quien mira la lista; `auto`, una campaña o una automatización. */
@@ -106,6 +116,11 @@ export interface ConversationSummary {
     task_kind?: ChatTaskKind | null;
     /** Desde cuándo se sabe que otro asistente tiene este chat en Meta (0.87.0): la IA y los flujos no lo contestan. */
     other_assistant?: string | null;
+    /** Cómo terminó y desde cuándo se sabe (0.88.0); null si se cerró sin decirlo. Al reabrir queda el de la última vez. */
+    outcome?: Outcome | null;
+    outcome_at?: string | null;
+    /** A quien mira lo nombraron en una nota de este chat (0.88.0); `guest`: solo lo puede abrir por eso. */
+    mention?: ChatMention | null;
 }
 
 /** Las acciones que corren dentro del chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §4 y §11). */
@@ -153,10 +168,25 @@ export interface ChatTask {
     expires_at: string | null;
 }
 
-/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`). */
-export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form';
+/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`, `/comprobar`). */
+export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form' | 'identity';
 /** Por qué una acción no se puede ahora (sale en gris con su texto). */
-export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported' | 'other_assistant';
+export type ChatActionBlock =
+    | 'window_closed'
+    | 'human_agent'
+    | 'plan'
+    | 'no_services'
+    | 'no_payments'
+    | 'channel_down'
+    | 'running'
+    | 'unsupported'
+    | 'other_assistant'
+    // «Comprobar quién es» (0.90.0): apagado, sin por dónde mandar el código, ya comprobado, ya no está o pidió demasiados.
+    | 'identity_off'
+    | 'identity_no_channel'
+    | 'identity_done'
+    | 'identity_gone'
+    | 'identity_spent';
 
 export interface ChatAction {
     key: ChatActionKey;
@@ -202,6 +232,21 @@ export interface ChatActions {
     pick_preview: string | null;
     /** `known`: lo que ya se sabe de la persona, por el `id` de la pregunta. */
     question_sets: (ChatQuestionSet & { known: Record<string, string>; preview: string | null })[];
+    /** «Comprobar quién es» (0.90.0), solo en el chat de la web: el mensaje que le va a llegar y el chat (`wg_…`) donde se prende. */
+    identity?: { preview: string; widget: string | null } | null;
+}
+
+/**
+ * En qué va «Comprobar quién es» en un chat de la web (0.90.0, `CheckForTeam` del hub): se lo pidieron o ya lo comprobó. `to`, tapado
+ * («a•••@correo.co»). `problem`: ese dato no es de nadie, o el código no le llegó (a la persona no se le dice).
+ */
+export interface ChatIdentity {
+    state: 'asked' | 'proven';
+    channel: 'email' | 'whatsapp' | null;
+    to: string | null;
+    at: string;
+    until: string | null;
+    problem: 'nobody' | 'failed' | null;
 }
 
 /** `POST inbox/conversations/{id}/tasks`. Sin `service`, lo elige el cliente; `skip`: los `id` de las preguntas apagadas. */
@@ -362,6 +407,8 @@ export interface ConversationList {
         ai_question?: number;
         /** Los que esperan sin dueño porque nadie está «Disponible» (0.84.0); 0 si alguien lo está o no hay qué repartir. */
         nobody?: number;
+        /** «Te nombraron» (0.88.0): los que le falta ver. */
+        mentioned?: number;
     };
     /** El chat que lleva más esperando a una persona (C8, 0.27.0): «Atender el siguiente». */
     next_waiting?: string | null;
@@ -382,6 +429,10 @@ export interface FilterAvailability {
     quality: boolean;
     ai: boolean;
     personal: boolean;
+    /** Cómo terminó ya algún chat (0.88.0), con `none` si alguno se cerró sin decirlo. */
+    outcomes?: string[];
+    /** Lo nombraron en algún chat que todavía puede abrir (0.88.0). */
+    mentioned?: boolean;
 }
 
 /** Por qué no salió un mensaje (0.84.0, `DeliveryProblem` del hub). */
@@ -447,9 +498,29 @@ export interface ChatMessage {
     ai_turn?: string | null;
     /** Ya la corrigieron (0.87.0): está aplicada o espera revisión. */
     ai_fix?: 'applied' | 'sent' | null;
+    /** El archivo que alguien del equipo borró (0.88.0, `EraseFile.tsx`): `type` es `erased` y `text`, lo que el cliente escribió junto a él. */
+    erased?: ErasedFile | null;
+    /** Solo en pantalla (0.88.0, `held.ts`): la última burbuja de un envío que se puede deshacer o que no salió. */
+    held?: HeldMark;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
+}
+
+/** Qué era el archivo que se borró; `file`, lo que se compartió de otra app. */
+export type ErasedKind = 'image' | 'audio' | 'video' | 'document' | 'sticker' | 'file';
+
+/** La constancia de un archivo borrado (`ErasedFile` del hub): quién, cuándo y por qué, sin el contenido. */
+export interface ErasedFile {
+    what: ErasedKind;
+    /** Uno de `ERASE_REASONS`. */
+    reason: string;
+    /** Con «Otro motivo», lo que escribió quien lo borró. */
+    note?: string;
+    by: string | null;
+    at: string;
+    /** También se borró lo que el cliente escribió junto al archivo. */
+    text?: boolean;
 }
 
 /** Por qué no se entendió un audio, una foto o un PDF (`MediaUnderstanding::REASONS` del hub). */
@@ -572,6 +643,8 @@ export interface ChatAttachment {
     ready?: boolean;
     /** Por qué no se pudo bajar (0.23.4, `InboxMedia::PROBLEMS`): la burbuja lo dice y deja volver a intentar. */
     problem?: MediaProblem | null;
+    /** Todavía no sale (0.88.0, `held.ts`): cómo se ve desde este aparato. */
+    local?: { preview: string | null; voice: boolean };
 }
 
 /** Por qué no se guardó un archivo que mandó el cliente: el código, el HTTP y el servidor que respondió. */
@@ -628,6 +701,8 @@ export interface ConversationNote {
     for_ai?: boolean;
     active?: boolean;
     at: string | null;
+    /** A quiénes nombra (0.88.0): cómo quedó escrito en la nota y si es a quien la lee. */
+    mentions?: NoteMention[];
 }
 
 /** Una instrucción para la IA que rige en el chat (0.16.0): la sigue antes que las generales, sin romper sus reglas. */
@@ -670,6 +745,8 @@ export interface ChatEvent {
         | 'assigned'
         | 'unassigned'
         | 'status'
+        // Cómo terminó (0.88.0): alguien cambió el resultado de un chat cerrado; `status` también lo trae al cerrarlo (`result`).
+        | 'outcome'
         | 'team_notified'
         | 'action'
         | 'review_requested'
@@ -727,7 +804,11 @@ export interface ChatEvent {
         // Quedó de avisarle de un pedido (0.87.0): `number` y qué espera (`waiting_for` shipment|payment|status).
         | 'order_check'
         // Otro asistente (0.87.0): se quedó con el chat (`state` taken), volvió a llegar aquí (returned) o nos lo pasó (passed).
-        | 'other_assistant';
+        | 'other_assistant'
+        // Un archivo del cliente que se borró (0.88.0): no es una línea, lo usa `withoutErased` con `message`, `what` y `reason`.
+        | 'file_erased'
+        // Comprobar quién es en el chat de la web (0.90.0): `state` asked, verified, moved, shared, unsent, declined, left o account.
+        | 'identity_check';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -743,6 +824,8 @@ export interface ChatEvent {
         stage?: string | null;
         /** 0.52.0 (`chat_form`): en qué quedó la respuesta (booking, quoted, qualified, invalid, no_slot, source, no_lead, error). */
         outcome?: string;
+        /** 0.88.0 (`status` al cerrar y `outcome`): el resultado, con su nombre; sin él, se cerró sin decirlo o se lo quitaron. */
+        result?: string | null;
         /** 0.43.0 (`board`): el tablero y la columna con los nombres de cuando se movió; `removed` = 1 si la quitó. */
         board?: string;
         column?: string;
@@ -751,6 +834,7 @@ export interface ChatEvent {
         to?: string;
         user?: string;
         what?: string;
+        message?: string;
         /** 0.24.1 (`handoff` de la IA): la pasó por una falla suya y sigue respondiendo mientras nadie del equipo lo toma. */
         ai_keeps?: number;
         run?: string;
@@ -800,6 +884,7 @@ export interface ChatEvent {
         state?: string | null;
         permission?: string | null;
         via?: string | null;
+        /** También 0.88.0 (`status` a `pending`): hasta cuándo lo pospusieron. */
         until?: string | null;
         /** 0.73.0 (`follow_up`): cuál de cuántos y, si salió por otro canal, por cuál. */
         step?: number;
@@ -856,9 +941,25 @@ export interface ConversationAccount {
     carousel?: boolean;
 }
 
+/**
+ * La nota del último tramo del chat (0.18.0). Desde la 0.88.0, de quién es, si cuenta en los promedios y si quien lo abre puede ver su detalle
+ * (`opens`). Si no puede ver la nota llega sin ella: solo de qué fue el chat.
+ */
+export type ChatQualityNote = Omit<ChatScore, 'score' | 'resolution' | 'sentiment'> & {
+    score: number | null;
+    resolution: Resolution | null;
+    sentiment: Sentiment | null;
+    person?: { name: string | null; me: boolean } | null;
+    counted?: boolean;
+    excluded_by?: string | null;
+    opens?: boolean;
+};
+
 export interface ConversationDetail extends ConversationSummary {
     /** La nota del último tramo del chat con su motivo y su tema (0.18.0). */
-    quality?: ChatScore | null;
+    quality?: ChatQualityNote | null;
+    /** El comentario que le dejaron a quien lo abre y todavía no contesta (0.88.0). */
+    quality_comment?: { id: string; text: string; by: string | null; at: string | null } | null;
     account?: ConversationAccount | null;
     /** El anuncio desde el que escribió (0.80.0). */
     ad?: ChatAd | null;
@@ -878,8 +979,12 @@ export interface ConversationDetail extends ConversationSummary {
     /** La acción que corre en el chat y la hora apartada que espera el pago o que ya se pagó y le falta hora (0.79.0). */
     task?: ChatTask | null;
     hold?: BookingHold | null;
+    /** En el chat de la web, si ya comprobó quién es o está en eso (0.90.0). */
+    identity?: ChatIdentity | null;
     /** Lo que la IA le preguntó al equipo y todavía pide algo, lo más antiguo primero (0.87.0). */
     ai_questions?: AiQuestion[];
+    /** Lo que uno mismo mandó y todavía puede deshacer, o no pudo salir (0.88.0). */
+    held?: HeldData[];
 }
 
 /** Una página de mensajes anteriores de un chat con sus notas y eventos (`GET inbox/conversations/{id}/history`, 0.26.1). */
@@ -889,6 +994,23 @@ export interface ChatHistoryPage {
     events: ChatEvent[];
     has_more: boolean;
     next_before: string | null;
+}
+
+/** Un tramo viejo al que se llegó de un salto (0.88.0, `GET …/stretch`). */
+export interface ChatStretchPage extends ChatHistoryPage {
+    /** Llega hasta lo que ya se veía. */
+    joined: boolean;
+    /** Si no, desde dónde seguir hacia lo más nuevo. */
+    next_after: string | null;
+}
+
+/** Lo que se encontró en un chat (0.88.0, `POST …/search`). */
+export interface ChatSearchPage {
+    /** `msg_…` o `cnn_…`, de lo más nuevo a lo más viejo. */
+    hits: string[];
+    /** Si quedó algo más viejo sin leer: hasta qué fecha se buscó y desde dónde seguir. */
+    until: string | null;
+    next: string | null;
 }
 
 export interface AiSuggestion {
@@ -1093,6 +1215,8 @@ export interface SendBody {
     reply_to?: string;
     /** `location` (0.32.0): la ubicación del local de una respuesta rápida. */
     location?: QuickReplyPlace;
+    /** La respuesta rápida que se usó (0.88.0): si el mensaje sale, el hub hace lo que dice su «Y además». */
+    quick_reply_id?: string;
 }
 
 export interface SendResult {
@@ -1108,6 +1232,8 @@ export interface SendResult {
     /** El texto que faltó (0.85.0): el primer mensaje salió y otro no. Lo que llegó no se vuelve a enviar. */
     rest?: string;
     message?: string;
+    /** Lo que hizo la respuesta rápida con el chat (0.88.0), si iba en el envío. */
+    steps?: StepsResult;
 }
 
 /** La ubicación del local de una respuesta rápida (0.32.0, C6). */
@@ -1126,6 +1252,38 @@ export interface QuickReply {
     body: string;
     attachment?: { name: string; kind: InboxUpload['kind']; size: number } | null;
     location?: QuickReplyPlace | null;
+    /** «Y además» (0.88.0): lo que hace con el chat después de enviarla. Sin mensaje, de una vez. */
+    steps?: ReplyStep[];
+    /** Lo mismo en palabras, en el mismo orden, con lo que ya no se puede. */
+    does?: ReplyDoes[];
+}
+
+/** Un paso de una respuesta rápida (0.88.0, `QuickReplySteps` del hub): uno de cada tipo, en el orden en que corren. */
+export type ReplyStep =
+    | { type: 'labels'; add: string[]; remove: string[] }
+    | { type: 'stage'; pipeline: string; stage: string }
+    | { type: 'assign'; user: string }
+    | { type: 'assign'; team: string }
+    | { type: 'snooze'; preset: LaterPresetKey }
+    /** `outcome`: cómo termina; sin él, se cierra sin decirlo. */
+    | { type: 'close'; outcome?: string };
+
+/** Un paso en palabras («pasa a Laura») y, si ya no se puede, por qué («Laura ya no está en el equipo»). */
+export interface ReplyDoes {
+    type: ReplyStep['type'];
+    text: string;
+    problem: string | null;
+}
+
+/** Lo que hicieron los pasos en un chat. */
+export interface StepsResult {
+    done: string[];
+    /** Lo que no se pudo, con su motivo. */
+    missing: string[];
+    /** Con qué se deshace, si algo cambió. */
+    undo: string | null;
+    /** El chat ya no le aparece a quien la usó: pasó a otra persona. */
+    gone: boolean;
 }
 
 /** Lo que devuelve «usar» una respuesta rápida en un chat (0.32.0): el texto con los datos de esa persona. */
@@ -1136,6 +1294,7 @@ export interface QuickReplyUse {
     attachment_blocked: 'channel' | 'missing' | null;
     /** Solo si el canal manda ubicaciones; si no, ya va como texto con el enlace de mapas. */
     location: QuickReplyPlace | null;
+    does?: ReplyDoes[];
 }
 
 export interface QuickRepliesMeta {
@@ -1193,6 +1352,8 @@ export interface InboxSettings {
     service?: ServiceLevelData;
     /** Si el cliente ve que leyeron su mensaje (0.80.0). */
     read_receipts?: boolean;
+    /** Si al cerrar un chat se pregunta cómo terminó, y con qué lista (0.88.0). */
+    close?: CloseSettings;
 }
 
 export type AutoReplyKind = 'welcome' | 'away';
@@ -1286,4 +1447,45 @@ export interface ServiceSettings {
 export interface ServiceLevelData extends ServiceSettings {
     default_idle_text: string;
     limits: { minutes: [number, number]; remind_hours: [number, number]; close_hours: [number, number]; text: number };
+}
+
+/* ---- Deshacer un envío (0.88.0, `HeldSends` en el hub y `held.ts` aquí) ---- */
+
+/** Una parte de lo que se mandó con un clic: el texto, un archivo (con su texto) o la ubicación de una respuesta rápida. */
+export interface HeldItem {
+    type: 'text' | 'media' | 'location';
+    client_id: string;
+    text: string | null;
+    reply_to: string | null;
+    location: QuickReplyPlace | null;
+    upload: (InboxUpload & { library?: string }) | null;
+}
+
+/** Cómo va un envío en el hub. `items`: lo que falta por salir (vacío si ya salió). */
+export interface HeldData {
+    client_id: string;
+    status: 'held' | 'releasing' | 'sent' | 'undone' | 'failed';
+    at: string;
+    keep_ai: boolean;
+    /** Los milisegundos que quedan para deshacerlo. */
+    release_in: number;
+    /** La respuesta rápida que se usó: lo que hace con el chat corre cuando salga todo. */
+    quick_reply_id?: string | null;
+    /** Lo que hizo, si ya salió. */
+    steps?: StepsResult;
+    items: HeldItem[];
+    problem: { status: string; reason: string | null; until: string | null; message?: string | null; partly?: boolean } | null;
+}
+
+/**
+ * En qué va en la pantalla: `waiting` todavía se puede deshacer, `undoing` se pidió, `going` ya va saliendo, `sent` salió (falta que el
+ * chat lo traiga) y `failed` no salió.
+ */
+export type HeldState = 'waiting' | 'undoing' | 'going' | 'sent' | 'failed';
+
+export interface HeldMark {
+    /** El `client_id` del envío. */
+    send: string;
+    state: HeldState;
+    reason: string | null;
 }

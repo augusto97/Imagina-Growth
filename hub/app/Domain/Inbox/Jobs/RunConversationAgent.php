@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Jobs;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Support\PersonalTalk;
@@ -65,6 +66,9 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     /** Espera la hora de cierre (0.78.0, `atClosing`). Con valor aquí y no en el constructor: los trabajos ya encolados no lo traen. */
     public bool $atClosing = false;
 
+    /** Cuántas veces ha vuelto a mirar porque alguien del equipo escribió y todavía lo puede deshacer (0.88.0, `HeldSends`). */
+    public int $held = 0;
+
     /** Lo que puede esperar a la IA: menos que `timeout`, para alcanzar a pasar el chat. */
     private const AI_SECONDS = 130;
 
@@ -114,9 +118,7 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
             // Otra respuesta de este chat está en curso: se vuelve a mirar en unos segundos, con un trabajo nuevo para que
             // esperar no gaste los intentos (una respuesta puede tardar más que los tres juntos). El proceso no se queda
             // esperando (0.84.0): con uno o dos, un cliente que escribe seguido dejaba a los demás sin respuesta.
-            $again = new self($this->workspaceIdValue, $this->conversationId, $this->messageId, $this->waited);
-            $again->atClosing = $this->atClosing;
-            dispatch($again)->delay(self::BUSY_SECONDS);
+            dispatch($this->again())->delay(self::BUSY_SECONDS);
 
             return;
         }
@@ -172,6 +174,13 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         if ($latest === null || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || self::attended($latest)) {
             return null;
         }
+        // Alguien del equipo ya escribió y todavía lo puede deshacer (0.88.0): si sale, contestó él; si lo deshace, le toca a la IA.
+        if (HeldSends::pending($conversation->id)) {
+            $again = $this->again();
+            $again->held++;
+
+            return $this->held < HeldSends::LOOKS ? $again->delay(HeldSends::LOOK_SECONDS) : null;
+        }
         if ($this->atClosing && ! $this->closed($conversation, $latest)) {
             return null;
         }
@@ -204,6 +213,16 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         return null;
     }
 
+    /** Este mismo trabajo, otra vez. */
+    private function again(): self
+    {
+        $job = new self($this->workspaceIdValue, $this->conversationId, $this->messageId, $this->waited);
+        $job->atClosing = $this->atClosing;
+        $job->held = $this->held;
+
+        return $job;
+    }
+
     /** El mismo chat dentro de unos segundos, con una vuelta más en la cuenta. */
     private function lookAgain(Conversation $conversation, Message $latest, int $seconds): self
     {
@@ -233,14 +252,14 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     /** El último mensaje del cliente si todavía espera un turno: nadie lo respondió ni lo atendió (0.87.0, `TellTeamAnswer`). */
     public static function waiting(Conversation $conversation): ?Message
     {
-        $latest = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $latest = Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first();
 
         return $latest === null || self::answered($conversation, $latest) || self::attended($latest) ? null : $latest;
     }
 
     private function latest(Conversation $conversation): ?Message
     {
-        return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first()
+        return Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first()
             ?? Message::query()->find($this->messageId);
     }
 

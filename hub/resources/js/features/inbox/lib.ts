@@ -8,6 +8,7 @@ import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
 import { approvalEventLine } from './approval';
 import { chatFormLine } from './chatForms';
+import { identityEventLine } from './chatIdentity';
 import type {
     ConversationAccount,
     ChatEvent,
@@ -315,6 +316,8 @@ const HANDOFF_REASONS = [
     'no_team_answer',
     'answer_not_sent',
     'promise_pending',
+    // 0.90.0: en el chat de la web comprobó quién es y la IA no pudo contestarle lo que había preguntado.
+    'identity_answer',
 ] as const;
 
 /** La clave del motivo de un traspaso (`intent:complaint` → `complaint`; uno desconocido → `other`). */
@@ -421,6 +424,12 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'team_notified':
             return { key: `inbox.timeline.notified_${e.data.what === 'sale' || e.data.what === 'order_details' || e.data.what === 'callback' ? e.data.what : 'other'}`, values: {} };
         case 'status':
+            // 0.88.0: con cómo terminó, si se dijo.
+            if (e.data.to === 'closed' && e.data.result) {
+                const why = (e.data.reason ?? '').trim();
+                if (e.actor.kind === 'ai') return { key: why !== '' ? 'closeChat.history.aiWhy' : 'closeChat.history.ai', values: { result: e.data.result, why } };
+                return { key: why === 'idle' ? 'closeChat.history.idle' : 'closeChat.history.closed', values: { name: who, result: e.data.result } };
+            }
             if (e.data.to === 'closed' && e.actor.kind === 'ai') {
                 // 0.24.0: la IA cierra el chat cuando cumplió su objetivo, con el motivo en sus palabras.
                 const why = (e.data.reason ?? '').trim();
@@ -431,6 +440,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             // 0.80.0: bloquear también cierra el chat; la línea de «bloqueó» ya lo dice.
             if (e.data.to === 'closed' && e.data.reason === 'blocked') return null;
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
+            // Pospuesto (0.88.0): con la hora a la que vuelve.
+            if (e.data.to === 'pending' && e.data.until) return { key: 'inboxBulk.event.snoozed', values: { name: who, when: e.data.until } };
             if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };
             // 0.81.0: el recordatorio de alguien del equipo lo devolvió a «Abiertas».
             if (e.data.to === 'open' && e.data.reason === 'reminder') return { key: 'inbox.timeline.reopenedReminder', values: {} };
@@ -439,6 +450,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
                 return { key: e.data.from === 'closed' ? 'inbox.timeline.reopened' : 'inbox.timeline.backToOpen', values: { name: who } };
             }
             return null;
+        // 0.88.0: alguien cambió cómo terminó un chat cerrado, o le quitó el resultado.
+        case 'outcome':
+            return e.data.result ? { key: 'closeChat.history.changed', values: { name: who, result: e.data.result } } : { key: 'closeChat.history.cleared', values: { name: who } };
         // Ordenar el chat (0.24.0): solo llegan las de la IA.
         case 'label':
             return e.data.labels ? { key: 'inbox.timeline.aiLabels', values: { list: e.data.labels } } : null;
@@ -484,6 +498,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Otro asistente en el número (0.87.0): se quedó con el chat, volvió a llegar aquí o nos lo pasó.
         case 'other_assistant':
             return e.data.state === 'taken' || e.data.state === 'returned' || e.data.state === 'passed' ? { key: `otherAssistant.timeline.${e.data.state}`, values: {} } : null;
+        // Comprobar quién es en el chat de la web (0.90.0).
+        case 'identity_check':
+            return identityEventLine(e);
         // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
         case 'follow_up':
             return {
@@ -806,6 +823,8 @@ export interface ChatPrefs {
     spacing: (typeof MESSAGE_SPACINGS)[number];
     /** Enter envía (Shift+Enter, nueva línea); si no, Ctrl/⌘+Enter envía. */
     enterSends: boolean;
+    /** Cuántos segundos se puede deshacer un envío (0.88.0); 0: sale de una vez. */
+    undoSeconds: (typeof UNDO_SECONDS)[number];
     /** Sonido al llegar un mensaje o un chat que la IA pasa a una persona. */
     sound: boolean;
     /** Aviso del sistema (escritorio o celular) con la pestaña en segundo plano. */
@@ -814,6 +833,9 @@ export interface ChatPrefs {
     titleCount: boolean;
 }
 
+/** Lo que puede esperar un envío (`HeldSends::SECONDS` del hub). */
+export const UNDO_SECONDS = [0, 5, 10] as const;
+
 export const DEFAULT_CHAT_PREFS: ChatPrefs = {
     wallpaper: 'dots',
     bubble: 'brand',
@@ -821,6 +843,7 @@ export const DEFAULT_CHAT_PREFS: ChatPrefs = {
     lineHeight: 'normal',
     spacing: 'normal',
     enterSends: true,
+    undoSeconds: 5,
     sound: true,
     desktop: true,
     titleCount: true,
@@ -856,6 +879,7 @@ export function parseChatPrefs(raw: string | null): ChatPrefs {
         lineHeight: pick(data.lineHeight, LINE_HEIGHTS, d.lineHeight),
         spacing: pick(data.spacing, MESSAGE_SPACINGS, legacySpacing ?? d.spacing),
         enterSends: bool(data.enterSends, d.enterSends),
+        undoSeconds: UNDO_SECONDS.find((s) => s === data.undoSeconds) ?? d.undoSeconds,
         sound: bool(data.sound, d.sound),
         desktop: bool(data.desktop, d.desktop),
         titleCount: bool(data.titleCount, d.titleCount),
@@ -954,7 +978,7 @@ export function splitName(name: string | null | undefined): { first: string; las
 }
 
 /** Lo que la lista nombra cuando el último mensaje no trae texto (0.71.1: también lo compartido en Instagram y Messenger). */
-const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'other'] as const;
+const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'erased', 'other'] as const;
 export type PreviewKind = 'text' | (typeof PREVIEW_KINDS)[number] | 'none';
 
 /** Quién escribió el último mensaje de la fila (0.81.0): «IA», «Tú», el nombre de la persona, «Automático», «Celular» u «Otro asistente». */
@@ -996,7 +1020,7 @@ export function waMeUrl(phone: string): string | null {
  */
 export function emptyBubbleLabel(m: Pick<ChatMessage, 'type' | 'text' | 'attachments' | 'template' | 'media_url' | 'location' | 'contacts' | 'order'>): 'location' | 'contacts' | 'reaction' | 'unsupported' | null {
     if ((m.text ?? '') !== '' || m.attachments.length > 0 || m.template || m.media_url || m.location || (m.contacts ?? []).length > 0 || m.order) return null;
-    if (['revoked', 'media_placeholder', ...NOTED_TYPES].includes(m.type)) return null;
+    if (['revoked', 'erased', 'media_placeholder', ...NOTED_TYPES].includes(m.type)) return null;
     if (m.type === 'location' || m.type === 'contacts' || m.type === 'reaction') return m.type;
     return 'unsupported';
 }
@@ -1123,11 +1147,19 @@ export function addHistoryPage(prev: ChatHistory | null, chat: ChatWindow, page:
     };
 }
 
+/** Lo que sigue de un tramo hacia lo más nuevo (0.88.0): se suma al final, sin repetir. */
+export function joinPages(older: ChatHistory, newer: Pick<ChatHistoryPage, 'messages' | 'notes' | 'events'>): ChatHistory {
+    return { ...older, messages: unionById(older.messages, newer.messages), notes: unionById(older.notes, newer.notes), events: unionById(older.events, newer.events) };
+}
+
+/** Los mensajes, las notas y lo que pasó que se ven en el chat, y si hay más de antes. */
+export type ChatView = Pick<ChatHistory, 'messages' | 'notes' | 'events' | 'hasMore'>;
+
 /**
  * El chat con lo anterior ya cargado: cada mensaje, nota y evento una vez (lo del chat manda: es lo más nuevo, con sus
  * estados al día) y si queda más por cargar.
  */
-export function withHistory(chat: ChatWindow, history: ChatHistory | null): { messages: ChatMessage[]; notes: ConversationNote[]; events: ChatEvent[]; hasMore: boolean } {
+export function withHistory(chat: ChatWindow, history: ChatHistory | null): ChatView {
     if (history === null) return { messages: chat.messages, notes: chat.notes, events: chat.events ?? [], hasMore: chat.has_more };
     const ids = new Set(chat.messages.map((m) => m.id));
     return {

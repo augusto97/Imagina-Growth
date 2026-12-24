@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Jobs;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Support\PersonalTalk;
@@ -37,6 +38,9 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
     public int $tries = 2;
 
     public int $timeout = 30;
+
+    /** Cuántas veces ha vuelto a mirar porque alguien ya escribió y todavía lo puede deshacer (0.88.0, `HeldSends`). */
+    public int $held = 0;
 
     public function __construct(public string $workspaceIdValue, public string $conversationId, public string $messageId)
     {
@@ -74,7 +78,7 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
         if ($conversation === null || $workspace === null) {
             return;
         }
-        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->value('id');
+        $last = Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->value('id');
         if ($last !== $this->messageId) {
             return;
         }
@@ -86,6 +90,14 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         // Con la familia, el equipo o una charla leída como personal (0.84.0) nadie espera a la IA.
         if (($contact !== null && ! ContactRelationship::alerts($contact->relationship)) || PersonalTalk::inChat($conversation)) {
+            return;
+        }
+        // Alguien del equipo ya le está contestando (0.88.0): si lo deshace, sigue sin respuesta y se avisa.
+        if ($this->held < HeldSends::LOOKS && HeldSends::pending($conversation->id)) {
+            $again = new self($this->workspaceIdValue, $this->conversationId, $this->messageId);
+            $again->held = $this->held + 1;
+            dispatch($again)->delay(HeldSends::LOOK_SECONDS);
+
             return;
         }
         $targets = InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->team_id);

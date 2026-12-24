@@ -81,9 +81,9 @@ describe('estudio del agente', () => {
         expect(studioParams('resumen', 'desempeno').toString()).toBe('seccion=resumen&parte=desempeno');
     });
 
-    it('ocho secciones (siete desde la 0.32.0, C5, más «Entrenar» en la 0.38.0) y las direcciones de antes siguen sirviendo', () => {
-        expect(STUDIO_SECTIONS).toEqual(['resumen', 'revisar', 'entrenar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar']);
-        expect(VIEWER_SECTIONS).toEqual(['resumen', 'revisar', 'entrenar']);
+    it('nueve secciones (siete desde la 0.32.0, C5, más «Entrenar» en la 0.38.0 y «Claude y ChatGPT» en la 0.90.0) y las direcciones de antes siguen sirviendo', () => {
+        expect(STUDIO_SECTIONS).toEqual(['resumen', 'revisar', 'entrenar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar', 'conectar']);
+        expect(VIEWER_SECTIONS).toEqual(['resumen', 'revisar', 'entrenar', 'conectar']);
         const go = (q: string, allowed: readonly StudioSection[] = STUDIO_SECTIONS) => {
             const params = new URLSearchParams(q);
             const section = studioSection(params, allowed);

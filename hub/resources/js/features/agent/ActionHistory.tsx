@@ -20,7 +20,7 @@ import { useActionRun, useActionRuns } from './actionsApi';
  * del cliente en la lista. El detalle (lo que entró y lo que salió) es solo para quien gestiona la bandeja.
  */
 
-export function ActionHistory({ action, onClose }: { action: AgentAction; onClose: () => void }) {
+export function ActionHistory({ action, onClose }: { action: Pick<AgentAction, 'id' | 'name'>; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canSeeDetail = useCan('manageInbox');

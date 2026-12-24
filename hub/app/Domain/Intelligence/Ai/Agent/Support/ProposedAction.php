@@ -63,20 +63,25 @@ final class ProposedAction
      */
     public static function fields(ActionCall $call, ActionRunner $runner): array
     {
-        if ($runner instanceof ShowsCall) {
-            return $runner->fields($call);
-        }
-        $known = [];
-        foreach ($call->action->fieldList() as $f) {
-            $known[$f['key']] = $f;
-        }
-        $schema = $runner->schema($call->action);
+        return $runner instanceof ShowsCall ? $runner->fields($call) : self::asked($call->action, $runner->schema($call->action), $call->values);
+    }
+
+    /**
+     * Los datos sueltos de una acción, con lo que se sabe de cada uno: lo que dijo quien la armó y, si no, su esquema.
+     *
+     * @param  array<string, mixed>  $schema
+     * @param  array<string, mixed>  $values
+     * @return list<Field>
+     */
+    public static function asked(AgentAction $action, array $schema, array $values): array
+    {
+        $known = array_column($action->fieldList(), null, 'key');
         $properties = (array) ($schema['properties'] ?? []);
         $required = array_map('strval', (array) ($schema['required'] ?? []));
         $out = [];
-        foreach (array_unique([...array_map('strval', array_keys($properties)), ...array_map('strval', array_keys($call->values))]) as $key) {
+        foreach (array_unique([...array_map('strval', array_keys($properties)), ...array_map('strval', array_keys($values))]) as $key) {
             $property = (array) ($properties[$key] ?? []);
-            $value = $call->values[$key] ?? null;
+            $value = $values[$key] ?? null;
             $f = $known[$key] ?? null;
             $type = $f['type'] ?? self::type($property, $value);
             $title = $property['title'] ?? null;

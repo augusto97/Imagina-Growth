@@ -205,14 +205,14 @@ it('en «Pruébalo» una que usa sola tampoco cambia nada', function () {
 });
 
 it('un tipo que esta versión no conoce no se ofrece ni se enciende', function () {
-    acrAction($this, ['type' => 'mcp', 'permission' => 'alone']);
+    acrAction($this, ['type' => 'futuro', 'permission' => 'alone']);
     $ai = FakeAiGateway::install()->reply('Hola, ¿en qué te ayudo?');
     acrSays($this, 'Hola');
     expect($ai->requests[0]['tools'])->not->toContain('action_reservar');
 
     $id = ($this->in)(fn () => AgentAction::query()->sole()->publicId());
     $this->actingAs($this->owner)->postJson("{$this->api}/agent/actions/{$id}/activate")->assertStatus(422);
-    $this->getJson("{$this->api}/agent/actions")->assertOk()->assertJsonPath('actions.0.system', null)->assertJsonPath('actions.0.type', 'mcp');
+    $this->getJson("{$this->api}/agent/actions")->assertOk()->assertJsonPath('actions.0.system', null)->assertJsonPath('actions.0.type', 'futuro');
 });
 
 it('otro tipo de acción usa lo mismo: su permiso, su historial, su salud y su prueba', function () {

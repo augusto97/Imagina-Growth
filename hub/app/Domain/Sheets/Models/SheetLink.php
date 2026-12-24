@@ -16,6 +16,11 @@ use Illuminate\Support\Carbon;
  * `status`: `on` la usa, `off` la apagó una persona, `broken` dejó de servir y espera a que alguien la arregle (`problem`). Un límite
  * de Google o una caída no la rompen: solo lo que no se arregla solo (`SheetsError::NEEDS_SOMEONE`).
  *
+ * En `export`, `layout`, `next_at`, `tries`, `swept_at` y `filled_at` son del proceso que guarda (`Exports\SheetWriter`) y `columns` y
+ * `options`, de la persona, más unas marcas: `account` (con qué cuenta de Google se hizo), `paused_by` (la detuvo desconectarla), `dropped` (las
+ * columnas que se quitaron), `asked` (las preguntas del formulario que ya se conocían), `restyle` (cambió la moneda), `closed` (se llenó) y
+ * `after` (las llenas a las que sigue).
+ *
  * @property string $id
  * @property string $workspace_id
  * @property string $use
@@ -27,6 +32,12 @@ use Illuminate\Support\Carbon;
  * @property string $tab_name
  * @property array<array-key, mixed> $columns
  * @property array<string, mixed>|null $options
+ * @property array{row?: int, at?: array<string, int>, renamed?: array<string, string>, marks?: array<string, array<string, string>>}|null $layout la fila de los títulos, en qué columna estaba cada cosa, cómo le puso la persona y la huella de unas filas
+ * @property Carbon|null $since desde qué fecha entra un registro
+ * @property Carbon|null $filled_at null: falta poner en la cola lo que ya existía
+ * @property Carbon|null $next_at no intentar antes
+ * @property int $tries
+ * @property Carbon|null $swept_at
  * @property string $status
  * @property string|null $problem
  * @property string|null $problem_detail
@@ -36,7 +47,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-final class SheetLink extends Model
+class SheetLink extends Model
 {
     use BelongsToWorkspace, HasPrefixedUlid;
 
@@ -47,18 +58,43 @@ final class SheetLink extends Model
     protected $table = 'sheet_links';
 
     protected $fillable = ['workspace_id', 'use', 'subject', 'subject_id', 'file_id', 'file_name', 'tab_id', 'tab_name', 'columns', 'options',
-        'status', 'problem', 'problem_detail', 'problem_at', 'used_at', 'created_by'];
+        'status', 'problem', 'problem_detail', 'problem_at', 'used_at', 'created_by', 'since', 'filled_at', 'swept_at'];
 
-    protected $attributes = ['status' => 'on'];
+    protected $attributes = ['status' => 'on', 'tries' => 0];
 
     protected function casts(): array
     {
-        return ['tab_id' => 'integer', 'columns' => 'array', 'options' => 'array', 'problem_at' => 'datetime', 'used_at' => 'datetime'];
+        return ['tab_id' => 'integer', 'columns' => 'array', 'options' => 'array', 'layout' => 'array', 'problem_at' => 'datetime', 'used_at' => 'datetime',
+            'since' => 'datetime', 'filled_at' => 'datetime', 'next_at' => 'datetime', 'tries' => 'integer', 'swept_at' => 'datetime'];
+    }
+
+    /** La pestaña acaba de nacer con estos títulos: dónde quedó cada uno. */
+    public function startsWith(): void
+    {
+        $this->forceFill(['layout' => ['row' => 0, 'at' => array_flip(array_column((array) $this->columns, 'key'))]]);
     }
 
     public function isOn(): bool
     {
         return $this->status === 'on';
+    }
+
+    /** Llegó al tope de filas y lo nuevo va a otra hoja: esta solo corrige lo que ya tiene. */
+    public function closed(): bool
+    {
+        return ($this->options['closed'] ?? false) === true;
+    }
+
+    /** La dirección que abre la pestaña. */
+    public function url(): string
+    {
+        return 'https://docs.google.com/spreadsheets/d/'.$this->file_id.'/edit#gid='.$this->tab_id;
+    }
+
+    /** Otra vez en marcha, sin esperar. Si algo sigue mal, la próxima vuelta lo dice. */
+    public function resume(): void
+    {
+        $this->forceFill(['status' => 'on', 'problem' => null, 'problem_detail' => null, 'problem_at' => null, 'next_at' => null, 'tries' => 0])->save();
     }
 
     /** Dejó de servir. Devuelve si es la primera vez: solo entonces se avisa. */
@@ -74,6 +110,14 @@ final class SheetLink extends Model
     /** Volvió a servir. Una que apagó la persona sigue apagada. */
     public function works(): void
     {
-        $this->forceFill(['status' => $this->status === 'broken' ? 'on' : $this->status, 'problem' => null, 'problem_detail' => null, 'problem_at' => null, 'used_at' => now()])->save();
+        $this->forceFill(['status' => $this->status === 'broken' ? 'on' : $this->status, 'problem' => null, 'problem_detail' => null, 'problem_at' => null, 'used_at' => now(),
+            'next_at' => null, 'tries' => 0])->save();
+    }
+
+    /** Algo pasajero no dejó: se intenta otra vez a esa hora. Sigue prendida y nadie tiene que hacer nada. */
+    public function waits(SheetsError $problem, int $seconds): void
+    {
+        $this->forceFill(['problem' => $problem->reason, 'problem_detail' => null, 'problem_at' => $this->problem === $problem->reason ? $this->problem_at : now(),
+            'next_at' => now()->addSeconds($seconds), 'tries' => min(250, $this->tries + 1)])->save();
     }
 }

@@ -18,6 +18,7 @@ import {
     runTone,
     sampleValues,
     sandboxActionCalls,
+    secretMovesTo,
     slugKey,
     stepsWithProblems,
     toolOptions,
@@ -175,6 +176,20 @@ describe('acciones: lo que impide guardar', () => {
         expect(actionProblems(draft({ auth_type: 'none', secret: { mode: 'remove', value: '', user: '', password: '' } }))).toEqual({});
     });
 
+    it('la ruta de un dato puede llevar el nombre de una columna, con espacios y signos (0.90.0)', () => {
+        const path = (value: string) => actionProblems(draft({ response_fields: [{ path: value, label: 'precio' }] }))['response_fields.0.path']?.key;
+        expect(path('records.0.fields.Precio de venta ($)')).toBeUndefined();
+        expect(path('data.estado')).toBeUndefined();
+        expect(path('.estado')).toBe('pathFormat');
+        expect(path('data.{estado}')).toBe('pathFormat');
+    });
+
+    it('la fecha de hoy y el enlace del chat son datos del chat, y se dice que salen (0.90.0)', () => {
+        const d = draft({ url: 'https://api.mitienda.co/pedidos?dia={{fecha.hoy}}&chat={{conversacion.enlace}}', fields: [], headers: [] });
+        expect(actionProblems(d)).toEqual({});
+        expect(outgoingData(d).variables).toEqual(['fecha.hoy', 'conversacion.enlace']);
+    });
+
     it('dice en qué pasos hay algo por arreglar', () => {
         const p = actionProblems(draft({ name: '', url: 'http://x.co', response_fields: [{ path: '', label: 'estado' }] }));
         expect(stepsWithProblems(p)).toEqual(['what', 'call', 'response']);
@@ -256,6 +271,8 @@ describe('acciones: probar y activar', () => {
         expect(lastTest(action)).toEqual({ state: 'ok', at: '2026-12-06T10:00:00Z', ms: 320, error: 'other', current: true });
         expect(lastTest({ ...action, test_result: null }).state).toBe('never');
         expect(lastTest({ ...action, test_result: { ok: false, http_status: null, ms: 8000, error: 'timeout' } }).error).toBe('timeout');
+        // Las que se frenaron antes de llamar también dicen por qué en el historial (0.90.0).
+        expect([errorKey('not_from_customer'), errorKey('already_done')]).toEqual(['not_from_customer', 'already_done']);
         expect(errorKey('inventado')).toBe('other');
         expect(errorKey(null)).toBe('other');
     });
@@ -308,5 +325,32 @@ describe('acciones en el resto del estudio', () => {
         ]);
         expect(calls[1]?.summary).toBe('¿Cambio la dirección a Calle 1?');
         expect(calls[2]?.error).toBe('timeout');
+    });
+});
+
+describe('la clave guardada es de un sitio (0.90.0)', () => {
+    const saved = { ...action, request: { ...action.request, test_url: 'https://pruebas.mitienda.co/envios' } };
+    const moved = (patch: Partial<ActionDraft>) => secretMovesTo({ ...draftOf(saved), ...patch }, saved);
+
+    it('no va a otro sitio, a otro puerto ni a un subdominio; dentro del mismo, sí', () => {
+        expect(moved({})).toBeNull();
+        expect(moved({ url: 'https://API.mitienda.co/v2/envios?x=1' })).toBeNull();
+        expect(moved({ url: 'https://pruebas.mitienda.co/v2' })).toBeNull();
+        expect(moved({ url: 'https://otra.co/envios/{{guia}}' })).toBe('otra.co');
+        expect(moved({ url: 'https://api.mitienda.co:8443/envios' })).toBe('api.mitienda.co:8443');
+        expect(moved({ url: 'https://robo.api.mitienda.co/envios' })).toBe('robo.api.mitienda.co');
+        // La de prueba solo cuenta en las que cambian algo; sin clave o a medio escribir, no hay nada que decir.
+        expect(moved({ kind: 'write', test_url: 'https://otra.co/prueba' })).toBe('otra.co');
+        expect(moved({ kind: 'read', test_url: 'https://otra.co/prueba' })).toBeNull();
+        expect(moved({ auth_type: 'none', url: 'https://otra.co/envios' })).toBeNull();
+        expect(moved({ url: 'https://ot' })).toBeNull();
+        expect(secretMovesTo(draftOf(saved), null)).toBeNull();
+        expect(secretMovesTo({ ...draftOf(saved), url: 'https://otra.co/envios' }, { ...saved, auth_configured: false })).toBeNull();
+    });
+
+    it('no deja guardar hasta escribir la del sitio nuevo', () => {
+        const other = { ...draftOf(saved), url: 'https://otra.co/envios/{{guia}}' };
+        expect(actionProblems(other, undefined, saved).auth_secret).toEqual({ key: 'secretMoved', values: { host: 'otra.co' } });
+        expect(actionProblems({ ...other, secret: { mode: 'set', value: 'la-de-otra', user: '', password: '' } }, undefined, saved)).toEqual({});
     });
 });

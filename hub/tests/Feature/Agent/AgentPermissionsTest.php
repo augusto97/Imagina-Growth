@@ -202,6 +202,16 @@ it('las citas tienen aquí su único interruptor', function () {
     ($this->change)('cancel_appointment', 'customer')->assertStatus(422)->assertJsonPath('error', 'skill');
 });
 
+it('si falta una habilidad, el aviso la nombra como sale en la pantalla', function () {
+    $this->connectedSite($this->ws);
+    bookingService($this->ws);
+    ($this->is)(['discount_rules' => PERM_COUPON, 'skills' => ['cart' => false, 'booking' => false]]);
+    $shown = json_decode((string) file_get_contents(resource_path('js/locales/es-CO/agent.json')), true)['agent']['studio']['skills']['items'];
+    foreach (['coupon' => 'cart', 'cancel_appointment' => 'booking', 'reschedule_appointment' => 'booking'] as $what => $skill) {
+        expect(($this->change)($what, 'team')->assertStatus(422)->assertJsonPath('error', 'skill')->json('message'))->toContain("«{$shown[$skill]['title']}»");
+    }
+});
+
 it('«La usa sola» en algo que cambia algo se confirma la primera vez, y nunca más', function () {
     bookingService($this->ws);
     ($this->change)('cancel_appointment', 'alone')->assertStatus(422)->assertJsonPath('error', 'alone_needs_ok');

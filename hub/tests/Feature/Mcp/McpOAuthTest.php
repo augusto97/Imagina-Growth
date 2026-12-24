@@ -44,7 +44,8 @@ it('conecta Claude de punta a punta y el token sirve solo en el MCP', function (
     $this->get(mcpAuthorizeUrl($clientId))->assertRedirect('/conectar-mcp');
     $pending = $this->getJson('/api/mcp/oauth/request', mcpSpa())->assertOk()
         ->assertJsonPath('client.name', 'Claude')
-        ->assertJsonPath('redirect_host', 'claude.ai');
+        ->assertJsonPath('redirect_host', 'claude.ai')
+        ->assertJsonPath('connected', null);
     $url = (string) $this->postJson("/api/w/{$this->ws->publicId()}/mcp/oauth/approve", ['auth_token' => $pending->json('auth_token')], mcpSpa())->assertOk()->json('redirect_url');
     expect($url)->toStartWith(MCP_REDIRECT.'?code=')->toContain('state=st1');
 
@@ -95,7 +96,10 @@ it('un permiso que no existía cuando se conectó no llega solo: se aprueba al v
     $this->postJson('/api/mcp', mcpCall('list_leads'), apiHeaders($access))->assertOk()->assertJsonPath('result.isError', true);
     $this->postJson('/api/mcp', mcpCall('list_segments'), apiHeaders($access))->assertOk()->assertJsonPath('result.isError', false);
 
-    // Volver a conectarla muestra la pantalla otra vez; al aprobar queda la misma conexión, con los leads.
+    // Volver a conectarla muestra la pantalla otra vez, con lo que ya tenía; al aprobar queda la misma conexión, con los leads.
+    $this->get(mcpAuthorizeUrl($clientId))->assertRedirect('/conectar-mcp');
+    $before = $this->getJson('/api/mcp/oauth/request', mcpSpa())->assertOk()->assertJsonPath('connected.workspace', $this->ws->publicId())->json('connected.scopes');
+    expect($before)->toContain('analytics:read')->not->toContain('leads:read');
     $again = (string) mcpExchange($this, $clientId, mcpCode(mcpApprove($this, $clientId, $this->ws->publicId())))->assertOk()->json('access_token');
     expect(ApiClient::withoutWorkspaceScope()->sole()->id)->toBe($client->id)
         ->and($client->refresh()->scopes)->toContain('leads:read', 'leads:write')
@@ -196,6 +200,20 @@ it('quien no es del equipo no puede conectarlo a ese negocio', function () {
     $authToken = (string) $this->getJson('/api/mcp/oauth/request', mcpSpa())->json('auth_token');
     expect($this->postJson("/api/w/{$this->ws->publicId()}/mcp/oauth/approve", ['auth_token' => $authToken], mcpSpa())->status())->toBeIn([403, 404])
         ->and(ApiClient::withoutWorkspaceScope()->count())->toBe(0);
+});
+
+it('el estudio del agente dice cómo conectarlo, también a un asesor', function () {
+    $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
+    $base = "/api/w/{$this->ws->publicId()}";
+    $this->actingAs($agent)->getJson("{$base}/agent/settings")->assertOk()->assertJsonPath('can_manage', false)
+        ->assertJsonPath('mcp', ['url' => url('/api/mcp'), 'in_plan' => true]);
+    apiEntitlements(deny: ['mcp']);
+    $this->actingAs($this->owner)->getJson("{$base}/agent/settings")->assertOk()->assertJsonPath('mcp.in_plan', false);
+
+    $marketing = $this->addMember($this->ws, WorkspaceRole::Marketing);
+    $this->actingAs($marketing)->getJson("{$base}/ai/settings")->assertOk()->assertJsonPath('mcp.can_connect', true);
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->getJson("{$base}/ai/settings")->assertOk()->assertJsonPath('mcp.can_connect', false);
 });
 
 it('revocar la conexión deja sin servir el token y la renovación', function () {

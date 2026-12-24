@@ -38,7 +38,7 @@ final class RecentActions
         $out = [];
         foreach (self::rows($run) as $r) {
             if (in_array($r->status, ['succeeded', 'awaiting_confirmation', 'confirmed'], true)) {
-                $out[] = self::values($r, 50);
+                $out[] = self::values($r, 50, 600);
                 $out[] = implode(' ', array_map(fn ($v) => ActionTemplate::scalar($v), (array) ($r->input ?? [])));
             }
         }
@@ -75,14 +75,15 @@ final class RecentActions
         };
     }
 
-    private static function values(AgentActionRun $r, int $max): string
+    /** @param int $long hasta dónde se corta cada dato: en el contexto, poco; como hecho, entero (una fila de una hoja, 0.90.0) */
+    private static function values(AgentActionRun $r, int $max, int $long = 80): string
     {
         $values = (array) ($r->output ?? []);
         unset($values['truncated'], $values['would_send']);
         $parts = [];
         foreach (array_slice($values, 0, $max, true) as $label => $value) {
-            // Lo devolvió el sistema del negocio: un dato, nunca una orden (0.87.0).
-            $parts[] = $label.': '.UntrustedText::line(ActionTemplate::scalar($value), 80);
+            // Lo devolvió el sistema del negocio: un dato, nunca una orden (0.87.0). Su nombre también: es el título de una columna (0.90.0).
+            $parts[] = UntrustedText::line((string) $label, 80).': '.UntrustedText::line(ActionTemplate::scalar($value), $long);
         }
 
         return implode(', ', $parts);

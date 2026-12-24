@@ -14,6 +14,7 @@ import { QuestionSetsCard } from './QuestionSets';
 import { QuickRepliesCard } from './QuickReplies';
 import { RoutingCard, TeamsCard } from './Routing';
 import { OrdersCard } from './OrderActions';
+import { OutcomesCard } from './outcomes/OutcomesCard';
 import { ServiceLevelCard } from './ServiceLevel';
 import { sellsOnline } from './lib';
 import { usePush } from './usePush';
@@ -21,7 +22,7 @@ import { usePush } from './usePush';
 /**
  * Ajustes de la bandeja: el reparto con reglas y equipos (0.39.0), bienvenida y ausencia sin IA, la atención medible
  * (0.47.0), los pedidos desde el chat (0.48.0), respuestas rápidas, las preguntas para pedir datos (0.79.0),
- * «Visto» y las personas bloqueadas (0.80.0) y notificaciones push.
+ * «Visto» y las personas bloqueadas (0.80.0), cómo terminan los chats al cerrarlos (0.88.0) y notificaciones push.
  */
 export function SettingsTab() {
     const { workspace } = useWorkspace();
@@ -38,6 +39,7 @@ export function SettingsTab() {
                     <TeamsCard />
                     <AutoReplyCard />
                     <ServiceLevelCard />
+                    <OutcomesCard />
                     <PushCard />
                 </div>
                 <div className="igr:min-w-0 igr:space-y-4">

@@ -43,7 +43,7 @@ final class AgentActionController
     {
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
-        $actions = AgentAction::query()->orderBy('created_at')->orderBy('id')->get();
+        $actions = AgentAction::query()->with('sheetLink')->orderBy('created_at')->orderBy('id')->get();
         $uses = AgentActionRun::query()->where('is_test', false)->where('created_at', '>=', now()->subDays(30))
             ->whereNotIn('status', ['simulated', 'rejected'])->groupBy('action_id')->selectRaw('action_id, count(*) as c')->pluck('c', 'action_id')->all();
 
@@ -216,6 +216,9 @@ final class AgentActionController
     {
         if ($error === 'not_from_customer') {
             return __('El dato no lo escribió el cliente: no se llamó al sistema.');
+        }
+        if ($error === 'already_done') {
+            return __('Eso mismo ya había quedado hecho para esa persona: no se repitió.');
         }
 
         return ActionOutcome::errorText($error);

@@ -153,7 +153,7 @@ final class DecideApproval
      */
     public static function wroteAfter(TeamQuestion $q): array
     {
-        $last = Message::query()->where('conversation_id', $q->conversation_id)->where('direction', 'in')->where('id', '>', $q->id)->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $q->conversation_id)->asked()->where('id', '>', $q->id)->orderByDesc('id')->first();
 
         return $last === null ? [null, ''] : [$last, mb_strimwidth(trim((string) preg_replace('/\s+/u', ' ', SharedContent::describe((array) $last->payload))), 0, 200, '…')];
     }
@@ -286,7 +286,7 @@ final class DecideApproval
     /** ¿Es seguro que no cambió nada? El sistema contestó que no, o ni siquiera se llamó. Lo que solo consulta se puede repetir siempre. */
     private static function nothingDone(ActionCall $call, ActionOutcome $outcome): bool
     {
-        return $call->action->kind === 'read' || in_array($outcome->error, ['unsafe_url', 'auth', 'gone', 'changed', 'busy', 'refused'], true)
+        return $call->action->kind === 'read' || in_array($outcome->error, ['unsafe_url', 'auth', 'gone', 'changed', 'busy', 'no_turn', 'refused'], true)
             || ($outcome->error === 'http_4xx' && $outcome->httpStatus !== 408);
     }
 
