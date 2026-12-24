@@ -263,11 +263,14 @@ it('una consulta fijada sigue al calendario: «este mes» es el mes de hoy y se 
         ->and($dates('2026-12-01', '2026-12-15', '¿Cuánto vendí en diciembre?', '2026-12-15', '2027-01-09'))->toBe('2026-12-01 2026-12-15')
         ->and($dates('2026-10-05', '2026-10-20', '¿Cómo nos fue en la feria?', '2026-12-15', '2027-01-09'))->toBe('2026-10-05 2026-10-20');
 
-    $this->travelTo($day('2026-12-15 10:00'));
+    // Enero del año que viene: los pedidos de ejemplo llegan hasta hoy y no pueden caer ahí, se corra cuando se corra.
+    $year = (int) now()->format('Y');
+    $next = $year + 1;
+    $this->travelTo($day("{$year}-12-15 10:00"));
     $id = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_by_channel'])->assertCreated()->json('id');
-    $this->travelTo($day('2027-01-09 10:00'));
+    $this->travelTo($day("{$next}-01-09 10:00"));
     $this->actingAs($this->owner)->getJson("{$this->api}/ai/ask/{$id}/run")->assertOk()
-        ->assertJsonPath('result.period', ['from' => '2027-01-01', 'to' => '2027-01-09', 'label' => 'Del 1 al 9 de enero de 2027'])
+        ->assertJsonPath('result.period', ['from' => "{$next}-01-01", 'to' => "{$next}-01-09", 'label' => "Del 1 al 9 de enero de {$next}"])
         ->assertJsonPath('result.totals.orders', 0);
 });
 
