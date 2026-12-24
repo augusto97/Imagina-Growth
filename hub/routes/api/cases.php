@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Cases\Http\Panel\CaseController;
+use App\Domain\Cases\Http\Panel\CaseEvidenceController;
 use App\Domain\Cases\Http\Panel\CaseNewController;
 use App\Domain\Cases\Http\Panel\CaseStepController;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +18,12 @@ Route::middleware('throttle:240,1,cases')->group(function (): void {
 Route::middleware('throttle:30,1,cases-new')->group(function (): void {
     Route::post('cases', [CaseNewController::class, 'store']);
     Route::post('cases/new/ai', [CaseNewController::class, 'ai']);
+});
+
+// La evidencia: armarla cuesta más que verla.
+Route::middleware('throttle:20,1,cases-get')->group(function (): void {
+    Route::get('cases/export', [CaseEvidenceController::class, 'sheet']);
+    Route::get('cases/{case}/pdf', [CaseEvidenceController::class, 'pdf'])->where('case', 'case_[0-9A-Z]{26}');
 });
 
 Route::prefix('cases/{case}')->where(['case' => 'case_[0-9A-Z]{26}', 'file' => 'cfi_[0-9A-Z]{26}'])->group(function (): void {

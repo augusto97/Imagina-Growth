@@ -122,7 +122,7 @@ final class CaseTeamNotices
             'rated' => [self::sentence($case->title())],
             default => [self::sentence($case->title()), __('Hay que responder a más tardar el :day.', $day)],
         };
-        $body = trim(implode(' ', array_filter(array_map(strval(...), $parts))));
+        $body = trim(implode(' ', array_filter(array_map(fn (mixed $p): string => is_string($p) ? $p : '', $parts))));
 
         return $body !== '' ? $body : null;
     }
