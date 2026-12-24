@@ -187,6 +187,7 @@ En **Agente → Acciones** cada fila tiene el mismo selector, y vale igual para 
 - **«Hacerlo» ejecuta exactamente lo que se vio**: los datos quedan guardados y la IA no los vuelve a escribir. Después el agente le cuenta al cliente cómo quedó (`SalesAgent::comeBack`, 0.87.0). «No» acepta un motivo corto y el agente lo dice con sus
   palabras. Sin respuesta a tiempo, el chat pasa a una persona, como en la 0.87.0.
 - **También para lo que ya hacía y compromete al negocio:** dar un cupón, mandar un cobro, cancelar o mover una cita. Al actualizar quedan **como estaban**; la pantalla dice qué hace cada una hoy.
+  Desde la 0.92.0 está ahí también **«Cotizar»**, que nace apagada: «La usa sola» pide además hasta cuánto (`docs/diseno/venta-en-el-chat.md` §2.5).
 - **Dónde está (así quedó):** en Agente con IA → Cómo atiende → Acciones, arriba «Lo que ya sabe hacer» (esas cuatro) y abajo las acciones del negocio. El permiso se cambia en el momento, sin publicar, y es **el mismo para todos los agentes**. Prender o apagar el
   cupón y los cobros usa el interruptor que ya existía, en lo publicado y en el borrador, y queda en el historial de versiones. En Descuentos y en Cobros se ve el mismo permiso, con el enlace para cambiarlo.
 - **La tarjeta del chat.** Muestra cada dato con su nombre y, si la acción lleva dinero, su moneda. «Cambiar algo» abre los mismos campos y los revisa como si los hubiera escrito la IA. El motivo del «No» es opcional: con él, la IA se lo dice al cliente; sin él, la

@@ -119,8 +119,14 @@ saber dónde quedó cada cosa.
   que pidió algo, su etapa y quién la atiende. Un lead ganado con un anticipo suma lo que ya pagó, y «Anotar un pago» suma lo
   que entró por fuera. En una tienda termina en «Compró» o «No compró» y pasa solo a «Compró»
   cuando la persona paga un pedido. En «Configurar etapa» se escribe qué hace el agente en cada etapa, y la pestaña
-  «Equipo» compara a los asesores. En una tienda, «Hoy en tu tienda» [today_store] dice a quién le tocaba volver a
-  comprar.
+  «Equipo» compara a los asesores. Cada tarjeta dice en qué quedó («Pidió hablar el lunes», «Le escribiste hace 3 días y no ha
+  contestado») y qué sigue. En sus ajustes se elige qué datos pide cada etapa (al mover la tarjeta sale lo que falta, ya escrito
+  con lo que dijo el cliente) y la lista de motivos por los que se pierde una venta; «Por qué se pierden» está en «Indicadores».
+  Al terminar una llamada o una tarea, «¿Cómo te fue?» deja dicho cómo quedó y qué sigue con dos toques. Una venta guarda sus
+  archivos. Cotizaciones [sales_quotes] tiene las que mandaste, en qué va cada una y las plantillas: se arman en el chat
+  (Acciones → «Cotizar»), el cliente las abre en su celular, las acepta con su firma y paga ahí mismo. Con «Traer mi embudo»
+  [leads_import] se trae lo que había en Kommo, HubSpot, Pipedrive, Zoho, Bitrix24, Clientify o una hoja de Excel.
+  En una tienda, «Hoy en tu tienda» [today_store] dice a quién le tocaba volver a comprar.
 - Conversaciones (la primera del menú): bandeja [inbox] para WhatsApp, Messenger, Instagram y el chat de tu web con tu
   equipo, y el agente con IA [agent] que responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene ocho
   secciones: Resumen (con «General» y «Desempeño»), Por revisar (con «Sus respuestas» para corregir y enseñarle),
@@ -463,6 +469,58 @@ saber dónde quedó cada cosa.
   no se ve, el plugin de esa web es anterior al 0.1.31: funciona escribiendo el correo y el código en el mensaje.
 - «Claude no ve mis leads»: esa conexión es de antes; se desconecta en API e integraciones [integrations] y se vuelve a conectar en
   «Claude y ChatGPT» [agent_connect]. Claude no puede borrar leads: los crea, los edita y los mueve.
+- «¿Cómo hago una cotización?»: en el chat, Acciones → «Cotizar». Sale con lo que la persona pidió y el precio de hoy; se
+  corrigen cantidades, se mira cómo la va a ver y se manda por ese chat, por WhatsApp o por correo. También en Cotizaciones
+  [sales_quotes] → «Nueva cotización». Un producto que no está en el catálogo se escribe con su precio.
+- «Sale un precio en blanco» o «Falta el precio»: eso no está en tu catálogo ni en tu agenda, o tiene varias opciones. Se escribe
+  o se elige cuál; con un precio en blanco no se puede mandar.
+- «No salió lo que me pidió»: si el chat no lo dice claro o la IA está apagada, el editor abre vacío. Se escribe, se busca en el
+  catálogo o se pegan las filas (nombre, cantidad, precio) desde Excel o Google Sheets, hasta 100.
+- «¿Dónde pongo los impuestos, las condiciones y los días que vale?»: Leads [leads] → Ajustes → Cotizaciones. Ahí se elige también
+  pedir un código para aceptarla y si aceptarla marca la venta como ganada.
+- «El chat está cerrado, ¿cómo la mando?»: pasadas 24 horas sin que la persona escriba, WhatsApp pide un mensaje aprobado. Se pide
+  en Leads → Ajustes → Cotizaciones → «Mensaje de WhatsApp». Mientras tanto, sale por correo o se copia el enlace.
+- «¿Puedo cambiar una que ya mandé?»: sí, «Cambiarla»; el enlace es el mismo y antes de guardar se ve qué cambia para el cliente.
+  Una que ya aceptaron no se cambia: se duplica.
+- «Me pagó en efectivo» o «me dijo que sí por teléfono»: en la cotización, «Más opciones» → «Anotar un pago» o «Anotar que dijo
+  que sí». Anotar no le escribe al cliente, y un pago mal anotado se deshace.
+- «No veo una cotización»: cada persona ve las de los clientes que puede ver y las que hizo.
+- «¿Qué ve mi cliente?»: una página con lo que incluye, el total, el anticipo y hasta cuándo vale, sin crear una cuenta. La
+  acepta con su nombre y su firma, paga, pregunta o dice que no. «Ver como tu cliente» no cuenta como que la abrió.
+- «Dice que la abrió, ¿de verdad la vio?»: sí, se avisa cuando una persona la tiene en la pantalla, no por la vista previa de
+  WhatsApp. Si la abre varias veces, avisa como mucho una vez al día.
+- «¿Eso es un contrato firmado?»: es una aceptación electrónica sencilla: queda qué aceptó, cuándo, su nombre y su firma. No es
+  una firma certificada; si hace falta un contrato, lo dice un abogado. Para saber que fue esa persona, se le puede pedir un
+  código que le llega a su WhatsApp o a su correo («Pedir un código para aceptarla»). Sin WhatsApp ni correo guardados no puede
+  aceptar sola: se anota con «Anotar que dijo que sí».
+- «Aceptó y no puede pagar»: el botón de pagar sale si hay Mercado Pago o Wompi conectado [connections] en la moneda de la
+  cotización. Si no, ve cómo pagarte según tus ajustes. Lo que pague por fuera se anota en la cotización.
+- «Pagó una que ya había cambiado»: el pago quedó, pero la nueva no queda aceptada sola. Hay que escribirle para acordar.
+- «Se venció»: el cliente la puede leer y pedir que la actualices. Al cambiarle la fecha sirve el mismo enlace.
+- «¿Mi agente puede cotizar?»: sí, con «Cotizar», en Agente con IA → Cómo atiende → Acciones [agent]. Se elige si le pregunta a tu
+  equipo (lo recomendado), si le pide confirmación al cliente o si la manda solo hasta un valor máximo. Usa los precios de tu
+  catálogo y tu agenda; si algo no tiene precio o le piden un descuento, te la pasa. Viene apagado.
+- «No me deja mover una venta de etapa»: esa etapa pide datos. Se confirman o se escriben, y «Moverla sin esto» siempre está. Se
+  cambia en los ajustes de Leads → «Datos que pide cada etapa». Los pagos, las automatizaciones y el agente mueven igual.
+- «¿Por qué pierdo ventas?»: Leads [leads] → Indicadores → «Por qué se pierden», cuando la lista de motivos está prendida (Leads →
+  Ajustes → «Motivos por los que se pierde una venta»). Los que se escribieron a mano se agrupan ahí y se puede deshacer.
+- «No quiero que me pregunte cómo me fue»: «No preguntarme más» la apaga para esa persona en ese navegador. Para todos: Leads →
+  Ajustes → «Al terminar una llamada o una tarea».
+- «¿Qué es Sin próximo paso?»: una venta abierta en la que nadie quedó de hacer nada. Se quita con un próximo paso, una tarea o una
+  cita.
+- «¿Dónde guardo el plano (o la foto) de esa venta?»: en el menú de ese mensaje del chat, «Guardar en el negocio», o en la ficha de
+  la venta, «Archivos» → «Subir». Hasta 30 por venta y 10 MB cada uno.
+- «¿Cómo traigo mi embudo de Kommo, HubSpot, Pipedrive…?»: Leads [leads] → «Más acciones» (los tres puntos) → «Traer mi embudo».
+  Se elige el programa, se baja el archivo con los pasos que muestra y se sube. Se confirman las columnas, las etapas y los
+  responsables, se ve cómo queda y se trae. Lo hacen el dueño y quien administra. Trae lo que venga en el archivo: no se conecta
+  con el otro programa ni trae los chats, los archivos o las tareas hechas.
+- «¿Qué archivo sirve?»: CSV, Excel (.xlsx) o el ZIP como llegó, hasta 20 MB y 100.000 filas. El Excel viejo (.xls) se guarda antes
+  como .xlsx. Si no trae los teléfonos, pide también el archivo de los contactos y los une. Una venta sin teléfono ni correo no
+  entra; «Descargar esas filas» las da para corregirlas.
+- «¿Les llega algo a mis clientes al traerlo?»: no. Nadie recibe mensajes, no se dispara ninguna automatización y nadie queda con
+  permiso para promociones. Durante siete días se puede deshacer; lo que tu equipo ya trabajó se queda.
+- «¿Por qué mis ventas viejas no suben los resultados?»: quedan en la historia de cada persona con su fecha. En los resultados
+  cuenta lo que se gana desde que llegaron aquí.
 - «No me sale Casos en el menú»: aparece con el primero que se abra. Para verlo antes: ajustes de los casos [cases_settings] →
   «Mostrar «Casos» en el menú».
 - «¿Cómo registro un reclamo?»: en el chat, Acciones → «Abrir un caso». Si llamó o fue al local, en su ficha [contacts], en el

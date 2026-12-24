@@ -154,7 +154,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 | Tipo | Ejemplos | ¿Aplica la ventana? |
 |---|---|---|
-| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0), el código para comprobar quién es en el chat de la web (0.90.0) | No (art. 8) **[validar el caso de la cita]** |
+| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0), el código para comprobar quién es en el chat de la web (0.90.0), la copia de la cotización que aceptó y el código para aceptarla (0.92.0) | No (art. 8) **[validar el caso de la cita]** |
 | `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, la copia del cupón que la persona ya vio en un formulario del sitio (0.78.0) | **Sí** |
 | Ambiguo → **marketing por defecto** | recordatorio de pago pendiente, aviso de stock solicitado por la persona | Sí por defecto; el cliente puede reclasificarlo con una justificación (auditoría) **[validar]** |
 
@@ -334,6 +334,17 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   archivos, sin las notas del equipo. Al borrarla, de cada caso quedan el número, el tipo y las fechas, que es lo que el negocio necesita para
   mostrar que contestó; se van a quién era, los textos, los archivos y con qué chat, pedido o cita iba. El que seguía abierto se anula y su enlace
   deja de abrir.
+- **Cotizaciones (0.92.0):** la exportación y su PDF incluyen las que se le mandaron (renglones, valores, condiciones, cuándo las abrió, qué contestó y si la firmó, sin la
+  imagen de la firma). Al borrarla, de cada una quedan el número, las fechas y los totales, para que las cuentas del negocio no cambien; se van a quién era, los textos, el nombre
+  con el que aceptó, su firma, su huella y la copia de lo que vio. La que seguía abierta se retira y su enlace de pago se cierra. Lo que hubiera firmado sin escribir el código
+  se borra solo en una hora y ya no sirve.
+- **Aceptar una cotización (0.92.0)** es una aceptación electrónica sencilla: queda qué aceptó, con su huella, la fecha, la hora, su nombre, su firma y, si el negocio lo pide, por dónde
+  comprobó un código. Ningún texto la llama «certificada» ni promete validez legal (Decreto 2364 de 2012). El código llega al dato que el negocio ya tenía, nunca a uno que se escriba en la página.
+- **Lo que se guarda de una venta (0.92.0):** la exportación incluye en cada solicitud lo que la IA leyó de lo que escribió, con su frase (en qué quedó, por qué no compró), cómo
+  salió cada llamada y el nombre de los archivos que se guardaron en ella, sin las notas del equipo. La supresión borra los archivos del disco y todo lo demás con el lead.
+- **Un embudo traído de otro programa (0.92.0):** las personas llegan **sin permiso** para promociones en ningún canal, aunque el archivo diga que lo dieron: sin la evidencia no
+  sirve (§3.1), y se les puede escribir solo lo que ya permite la política. La exportación dice de qué programa vino cada venta y cuándo llegó. Al borrar a una persona se va su fila de la
+  importación y su línea del archivo por corregir; queda la huella de la venta, que no dice de quién era, para que volver a subir el mismo archivo no la traiga otra vez.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Datos de la cita en el calendario (0.80.0):** el evento en Google Calendar u Outlook lleva el nombre, el teléfono y el correo del cliente, para que quien atiende sepa con quién se reúne, y lo invita (solo si dejó su correo al agendar). El calendario es la cuenta que el negocio conectó; los invitados no se ven entre sí. El negocio elige en Agenda → Personas y horarios: con el cliente invitado, con sus datos sin invitarlo o solo el servicio. Al borrar a la persona se quitan los eventos de todas sus citas, también las pasadas; la copia que quedó en el calendario del propio cliente es suya.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
@@ -355,6 +366,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Vistas de página crudas | 25 meses |
 | Mensajes | 24 meses (después, archivo agregado: `message_archive_daily`, sin datos personales; `igr:retention:purge`, `IGR_RETENTION_MESSAGES_DAYS`) |
 | Filas para corregir de una importación (0.78.0, cifradas) | 7 días |
+| El archivo de un embudo traído de otro programa, lo que se leyó de él y lo que sirve para deshacerlo (0.92.0, cifrado) | 7 días desde que termina, se deshace o se deja sin terminar; quedan las cuentas y la huella de cada venta |
 | Enlaces personales para agendar (0.79.0: solo su huella) | 90 días después de vencer |
 | Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
 | Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
@@ -364,12 +376,13 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Comprobar quién es en el chat de la web (0.90.0: el código en huella y el correo o el número tapado) | 31 días las que nadie terminó; las comprobadas, 24 meses, como los mensajes de ese chat |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Las respuestas rápidas que se mandaron a varios chats (0.88.0: qué chats, si salió y por qué no; sin nada escrito por los clientes) | 30 días |
+| Los archivos que alguien guardó en una venta (0.92.0: la foto del sitio, el plano, el comprobante) | No se vencen con los mensajes: alguien decidió guardarlos. Se van con la persona, con la venta que se saca del embudo o cuando alguien los borra |
 | Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
 | Lo que buscaron en la página de ayuda y si cada respuesta sirvió (0.91.0: sumado por día y sin nada de la persona; el texto, cifrado y sin correos ni teléfonos) | 180 días |
 | Pasos de flujos | 6 meses |
 | Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
-| Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
+| Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, ventas, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
 
 - **Incidentes:** procedimiento documentado de notificación al cliente (Responsable) para que notifique a la autoridad en los plazos de ley **[validar los plazos]**.
 

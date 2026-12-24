@@ -379,7 +379,7 @@ Asuntos, textos de WhatsApp (respetando las reglas de plantillas), variantes A/B
 - **Respuestas a las acciones del chat (0.79.0, `docs/diseno/acciones-chat-citas-pago.md` §8.6):** cuando el equipo inicia «Agendar una cita» o «Pedir datos», primero se entiende por reglas (`SpokenMoment`, palabras claras); solo si no alcanza, la función `chat_task_reader` (económica) devuelve la intención, la fecha, la hora o la opción, sin escribirle a la persona. Una fecha que no existe o una opción que no estaba no pasa. Sin IA, repite la pregunta una vez y sigue una persona.
 
 ### 6.7 Agente de ventas (bandeja)
-- **Herramientas:** `search_products`, `get_product` (stock y precio en vivo por comando firmado), `get_order_status`, `create_checkout_link`, `get_loyalty_balance` (solo para el contacto verificado del chat), `search_knowledge` (la biblioteca del negocio, §6.8), las de la agenda (`list_booking_services`, `offer_appointment_slots`, `my_appointments`, `reschedule_appointment`, `cancel_appointment`), las de calificación (`get_qualification`, `save_qualification_answer`), las del cotizador (`list_quote_calculators`, `calculate_quote`, 0.33.0), `request_order_change` (0.48.0) y `handoff_to_human`.
+- **Herramientas:** `search_products`, `get_product` (stock y precio en vivo por comando firmado), `get_order_status`, `create_checkout_link`, `get_loyalty_balance` (solo para el contacto verificado del chat), `search_knowledge` (la biblioteca del negocio, §6.8), las de la agenda (`list_booking_services`, `offer_appointment_slots`, `my_appointments`, `reschedule_appointment`, `cancel_appointment`), las de calificación (`get_qualification`, `save_qualification_answer`), las del cotizador (`list_quote_calculators`, `calculate_quote`, 0.33.0), las de la cotización con renglones (`prepare_quote`, `my_quotes`, 0.92.0, §6.28), `request_order_change` (0.48.0) y `handoff_to_human`.
 - **El envío del pedido (0.49.0, modulos.md M11 «Envíos»):** si el pedido ya tiene envío, `get_order_status` trae `shipment` (`ShipmentFacts`: `status`, `status_label` en palabras, `carrier`, `tracking_number`, `tracking_page` —la página pública del envío—, `carrier_url`, `detail` solo con una novedad, `updated_at` y `delivered_at`). La descripción de la herramienta le pide compartir `tracking_page` tal cual y no inventar fechas de entrega; sin envío, la respuesta no cambia.
 - **Cancelar o cambiar la dirección de un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»):** `request_order_change {order_number, change: cancel|address, address_1?, address_2?, city?, state?}` va con la habilidad «Pedidos» (`orders`, junto a `get_order_status`). Solo busca entre los pedidos de la persona del chat (y los de sus contactos unidos) y no existe en el chat de la web, donde el número no está verificado. No cambia nada: al cliente le llega la pregunta con dos botones y la tienda lo hace solo si toca «Sí» (`RequestOrderAction` con `requested_by = ai`). Si no se puede (despachado, pagado, ventana cerrada, plugin viejo…) devuelve el motivo en palabras para que el agente lo explique y ofrezca pasar con el equipo. Las instrucciones le dicen que nunca diga que ya quedó cancelado o cambiado antes de la confirmación. En «Pruébalo en vivo» revisa lo mismo sin enviar la pregunta. El pago anticipado lo ofrece el negocio (ajustes), nunca el agente.
 - **Instrucciones de sistema** con el alcance del negocio, el tono de la marca y la ficha del negocio (§6.8; antes, las políticas). Prohibido: temas fuera del negocio, inventar datos y prometer descuentos fuera de las reglas.
@@ -1069,7 +1069,7 @@ o apagada (`off`)—, y vale igual para una acción propia, una hoja o la herram
 - **Quién decide qué pasa** (`Tools\ActionTools`): el permiso, no el tipo. `customer` es la confirmación de §6.17; `team` deja una petición (`Support\TeamApproval`); `alone` la hace, avisa una
   sola vez en el chat y no la repite con los mismos datos en 24 horas.
 - **Lo que ya sabía hacer** (`Support\OwnThings`: `coupon`, `charge`, `package` —con el permiso de los cobros—, `cancel_appointment` y `reschedule_appointment`) sigue el mismo camino, con una `AgentAction` sin guardar
-  y su `ActionRunner` (`Runners\Own`, `Bookings\Chat`). Sin tocar nada hace lo de siempre (`OwnThings::BORN`): cada archivo de pruebas empieza por ese caso.
+  y su `ActionRunner` (`Runners\Own`, `Bookings\Chat`). Desde la 0.92.0 está también `quote` (§6.28), que nace apagada. Sin tocar nada hace lo de siempre (`OwnThings::BORN`): cada archivo de pruebas empieza por ese caso.
 - **Cambiarlo** (`SetAgentPermission`, la única forma cuando la acción ya existe): al instante, fuera del borrador, para todos los agentes del negocio. El cupón y los cobros se prenden y se apagan con su interruptor de siempre, en lo publicado y en
   el borrador. «La usa sola» en algo que cambia algo pide leer qué significa, una vez por persona. Una acción sin una prueba buena de como está no se prende, y a una que solo consulta no se le ofrece preguntarle al cliente.
   Al pasar a `team` u `off`, lo que esperaba el «Sí» de un cliente vence, también en los botones de un mensaje de antes.
@@ -1084,7 +1084,7 @@ o apagada (`off`)—, y vale igual para una acción propia, una hoja o la herram
   reglas al autorizarlo, y el enlace sale con el precio de ahora.
 - **Qué no lo pide:** comprar sin descuento, repetir un enlace de pago que ya tenía, pagar lo que falta de su propia cita (`pay_appointment_balance`) y lo que el cliente hace con el enlace de su cita o el botón de su recordatorio.
 - **En una sugerencia, en «Pruébalo» y en las pruebas** no se le pide a nadie ni se hace nada: se ve qué pediría y a quién (`validation.ask_team[]` con `kind = approval`; en un caso de prueba, `transcript[].wants`).
-- **API:** `GET agent/permissions` (`useInbox`) y `PUT agent/permissions/{aga_… | coupon | charge | cancel_appointment | reschedule_appointment} {mode, understood?}` (`manageWorkspace`); `POST inbox/conversations/{cnv}/ai-question/{atq}/allow {changes?, seen?}` y
+- **API:** `GET agent/permissions` (`useInbox`) y `PUT agent/permissions/{aga_… | coupon | charge | cancel_appointment | reschedule_appointment | quote} {mode, understood?, limit?}` (`manageWorkspace`; `limit`, hasta cuánto cotiza sola: obligatorio con `quote` y `alone`, `422` si falta); `POST inbox/conversations/{cnv}/ai-question/{atq}/allow {changes?, seen?}` y
   `…/deny {why?}`, con los permisos del chat. En `ai_questions[]`, una petición trae `kind: approval` y `approval` (qué, sus datos, qué lo impide). Prueban todo esto `TeamApprovalTest`, `AgentPermissionsTest`, `CouponPermissionTest`, `ChargePermissionTest`,
   `AppointmentPermissionTest` y las de `tests/Tenancy`.
 
@@ -1258,3 +1258,40 @@ corregir lo que se le enseñó.
 - **Privacidad:** lo que se guarda de los chats (cómo lo preguntaron, lo que respondió el equipo) va cifrado, sin datos de la persona y con el turno del que salió: al
   borrar a alguien se va lo suyo y la sugerencia se arma otra vez con lo de los demás.
 - **Pruebas:** `AgentFrictionsTest`, `AgentFrictionFixesTest`, `FrictionTextsTest`, `Tenancy/AgentFrictionsTenancyTest`; en el panel, `frictions.test.tsx`.
+
+### 6.27 En qué va cada venta (0.92.0)
+
+La lectura del chat que llena la ficha del lead (`lead_brief`, `modulos.md` M18) dice además, **en la misma llamada**, tres cosas que le ahorran a quien vende abrir la conversación
+(`Close\ChatReading`). No hay otra función de IA ni otro costo: se suma lo que tarda en escribirlas (`max_tokens` pasa de 900 a 1.500, que es un tope y no lo que se gasta).
+
+| Qué | Cómo se comprueba | Qué se hace con eso |
+|---|---|---|
+| `sigue`: en qué quedó (quién manda qué, hablar otro día, pasa, paga, lo consulta, lo piensa, compara) | La frase tiene que estar en el chat. Si es algo que hace o pide el cliente, la tuvo que escribir el cliente. Lo que contestó otro asistente no cuenta | La línea de la tarjeta (`Close\StatusLine`) y el próximo paso ya escrito |
+| `no_compra`: el motivo, de la lista del negocio y solo si está prendida | La frase es del cliente y el motivo existe. «No volvió a contestar» y «Otro» no se leen: el primero lo dice el silencio | Viene marcado al perderlo (`Close\LostHint`) |
+| `otros`: los campos propios que pide alguna etapa y que la persona no tiene | La misma comprobación del agente (`ContactFieldValues::fromCustomer`). Los delicados no se le piden a la IA | Vienen escritos al mover la tarjeta |
+
+- **La IA no pone fechas.** Copia las palabras («el lunes», «en ocho días») y el día lo saca el código (`Close\SaidDay`), contando desde el día en que se dijeron. Si se puede entender de dos
+  maneras («el otro lunes», «en la quincena») no hay día. «La próxima semana» o «en enero» se quedan así de anchos: no se vuelven un día exacto.
+- **Un rango es un rango.** Si leyó «3 palos» de «entre 2 y 3 palos», la ficha guarda lo que dijo completo y ningún valor sale de ahí (`Close\SaidMoney`).
+- **Propone, no escribe.** Lo del motivo y los campos propios queda en `leads.proposals` con su frase hasta que una persona lo confirma; confirmado, se borra de ahí. Nunca pisa lo que alguien escribió.
+- Si la IA falla o se apagó en Ajustes, queda lo que había y todo se hace a mano.
+
+### 6.28 El agente cotiza (0.92.0)
+
+Cuando alguien pide el precio de varias cosas, el agente arma una cotización con renglones y la deja lista para aprobar, o la manda sola si el negocio lo eligió. Lo que ve cada
+quien está en `docs/diseno/venta-en-el-chat.md` §2.5; esto es lo de adentro (`SalesQuotes\Chat`).
+
+- **`prepare_quote`** recibe qué y cuánto (`product_id`, `variation_id`, `service_id` o `name`, y `quantity`; hasta 20 renglones) y `note`, lo especial que pidió la persona. **No recibe precios ni descuentos**: los pone
+  `QuoteOrder` con el catálogo del hub (con la oferta de hoy) y con la agenda. Algo que no está en el catálogo queda sin precio, para que lo escriba el equipo. Un producto con variaciones devuelve las opciones para
+  preguntar cuál. `note` solo la lee el equipo, y pasa por `UntrustedText`.
+- **El permiso** es `quote` en `OwnThings` (§6.23): nace `off`. Con `alone` hace falta `permissions.quote_limit`. **Diga lo que diga el permiso, la ve el equipo** (`QuoteOrder::review`, `SalesQuoteTools::prepare`) si falta un
+  precio, si algo está agotado, si pasa del valor máximo, si la moneda del valor ya no es la del negocio o si hay `note`.
+- **La petición** es la de siempre (`ai_team_questions`, `kind = approval`), con los renglones completos en `approval.card` (`kind = quote`, `QuoteRunner::requestCard`) para verla y cambiarla ahí. «Hacerlo» manda lo que se vio, por el chat
+  y con su enlace. Al pedirla queda además el borrador: si nadie la aprueba a tiempo, quien reciba el chat la encuentra hecha. Una sola espera por chat; si pide otra cosa sin nada en común, van juntas.
+- **Cambiar una:** si la persona ya tiene abierta una que hizo la IA y tiene algo en común con lo nuevo, se cambia esa (otra versión, el mismo enlace). Una que hizo una persona, o un borrador que alguien ya tocó, no: el agente le
+  pasa al equipo lo que quiere cambiar.
+- **`my_quotes`** da las cinco últimas de **esa** persona con lo que de verdad pasó: en qué va, si la abrió, hasta cuándo vale, cuánto ha pagado, qué falta y cómo se paga. Una que se retiró se dice sin enlace. En el chat de la web
+  pasa por `Tools\IdentityGate`: todas si comprobó quién es; si no, solo las que se mandaron en ese mismo chat.
+- **Sus cifras son hechos del turno** (`ReplyGuard`): el total, el anticipo y lo que falta se pueden escribir porque los calculó el hub. Un «te la dejo en la mitad» no está en los hechos y se corrige.
+- **No se ofrece** en las sugerencias al asesor ni en el seguimiento automático: solo cuando la IA atiende sola. En «Pruébalo» y en los casos de prueba dice qué pediría, sin crear nada.
+- Prueban esto `SalesQuoteAgentTest`, `SalesQuoteWebChatTest` y `AgentPermissionsTest`.
