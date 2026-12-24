@@ -192,7 +192,9 @@ final class AgentConfig
     /**
      * Lo que se guarda directo (lo aprobado en «Por revisar»: preguntas y propuestas) se publica en el momento y también
      * pasa al borrador pendiente, para que «Publicar» no lo deshaga: cada parte de la ficha y cada sección que cambió en lo
-     * publicado queda igual en el borrador. Llámalo antes de guardar `$published`.
+     * publicado queda igual en el borrador. Si esa parte de la ficha ya tenía cambios esperando y lo aprobado es un texto que se
+     * suma, se suma también a ellos (0.89.0): lo que alguien escribió en el borrador no se pierde. Llámalo antes de guardar
+     * `$published`.
      *
      * @param  array<string, string>  $profileBefore  la ficha publicada antes del cambio (`profileTexts()`)
      * @param  list<array{key: string, title: string, body: string, conditions: array<string, mixed>}>  $sectionsBefore
@@ -208,7 +210,7 @@ final class AgentConfig
             $now = $published->profileTexts();
             foreach (AgentSettings::PROFILE_KEYS as $k) {
                 if (($profileBefore[$k] ?? '') !== ($now[$k] ?? '')) {
-                    $draftProfile[$k] = $now[$k] ?? '';
+                    $draftProfile[$k] = self::carryText($profileBefore[$k] ?? '', $now[$k] ?? '', trim($draftProfile[$k] ?? ''));
                 }
             }
             $fields['profile'] = $draftProfile;
@@ -236,6 +238,17 @@ final class AgentConfig
         $meta = self::draftMeta($published);
         $published->setAttribute('draft', ['settings' => $fields] + $meta);
         self::storeDraft($published, self::overlay($published), $meta['updated_by']);
+    }
+
+    /** El texto de una parte de la ficha en el borrador después de cambiar en lo publicado de `$before` a `$now`. */
+    private static function carryText(string $before, string $now, string $draft): string
+    {
+        $added = str_starts_with($now, $before) ? trim(mb_substr($now, mb_strlen($before))) : '';
+        if ($draft === '' || $draft === $before || $added === '') {
+            return $now;
+        }
+
+        return str_contains($draft, $added) ? $draft : $draft."\n".$added;
     }
 
     /**
