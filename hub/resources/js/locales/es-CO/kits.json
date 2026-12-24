@@ -1,0 +1,153 @@
+{
+    "kits": {
+        "pick": {
+            "title": "¿Cuál se parece más al tuyo?",
+            "hint": "Te dejamos listo lo de tu oficio: el agente, las preguntas de tus clientes, el embudo, las automatizaciones y más. Lo revisas antes de usarlo.",
+            "suggested": "Sugerido",
+            "applied": "Ya lo usas",
+            "none": "Ninguno de estos",
+            "noneHint": "Sigues paso a paso.",
+            "missing": "Elige el que más se parezca o «Ninguno de estos» para seguir.",
+            "next": "Ver qué queda listo"
+        },
+        "review": {
+            "title": "Esto queda listo para que lo revises",
+            "description": "Toca cada cosa para ver lo que trae y quita lo que no quieras. Todo queda en borrador: nada se envía ni se prende.",
+            "sample": "Así responderá tu agente",
+            "sampleBy": "Tu agente",
+            "safe": "Solo se agrega lo que te falta. Lo que ya escribiste no cambia.",
+            "nothing": "Ya tienes todo lo de este oficio. No hay nada por agregar.",
+            "complete": "Completar mis datos",
+            "apply": "Dejar todo listo",
+            "seeBlanks": "Revisar mis datos",
+            "plans": "Ver planes",
+            "pick": "Dejar listo: {{part}}",
+            "otherTitle": "Ya dejaste listo «{{name}}»",
+            "otherBody": "Lo de este oficio se suma a lo que ya tienes. Si elegiste el otro por error, deshazlo primero.",
+            "otherUndo": "Deshacer «{{name}}»"
+        },
+        "groups": {
+            "agent": "Tu agente",
+            "customers": "Tus clientes",
+            "messages": "Tus mensajes",
+            "bookings": "Tu agenda"
+        },
+        "parts": {
+            "agent": "Cómo habla y qué hace",
+            "procedures": "Situaciones que sabe manejar",
+            "faqs": "Preguntas que hacen tus clientes",
+            "tests": "Pruebas para revisarlo",
+            "pipeline": "Etapas del embudo",
+            "labels": "Etiquetas",
+            "fields": "Datos que guarda de cada persona",
+            "flows": "Automatizaciones",
+            "templates": "Plantillas",
+            "quick_replies": "Respuestas rápidas",
+            "services": "Servicios de la agenda"
+        },
+        "line": {
+            "more": "{{names}} y {{count}} más",
+            "and": "{{names}} y {{last}}",
+            "have_one": "Ya tienes {{have}} de {{total}}; se agrega 1.",
+            "have_other": "Ya tienes {{have}} de {{total}}; se agregan {{count}}.",
+            "updates_one": "Se pone al día 1 con tu dato nuevo.",
+            "updates_other": "Se ponen al día {{count}} con tus datos nuevos.",
+            "waiting_one": "1 espera un dato tuyo.",
+            "waiting_other": "{{count}} esperan un dato tuyo.",
+            "out_one": "1 no entra.",
+            "out_other": "{{count}} no entran.",
+            "done": "Ya está todo en tu negocio.",
+            "none": "No aplica a tu negocio."
+        },
+        "state": {
+            "update": "Se pone al día",
+            "have": "Ya está",
+            "waiting": "Espera un dato",
+            "ask": "La respondes tú",
+            "asked": "En «Por revisar»",
+            "gone": "Se quitó antes",
+            "skip": "No aplica",
+            "full": "No cabe"
+        },
+        "blanks": {
+            "title_one": "Completa este dato",
+            "title_other": "Completa estos {{count}} datos",
+            "titleKnown": "Revisa tus datos",
+            "description": "Los escribes una vez y quedan puestos en todos los textos. Si dejas alguno vacío, tu agente te lo pregunta después.",
+            "descriptionKnown": "Es lo que ya sabemos de tu negocio. Cámbialo aquí y queda al día en todos los textos.",
+            "example": "Por ejemplo: {{example}}",
+            "taps": "Respuestas de un toque para «{{question}}»",
+            "note": "En la ficha de tu agente ya dice: «{{text}}»",
+            "reply": "Así responde tu agente",
+            "replyTo": "Cuando pregunten «{{question}}», responde:",
+            "known_one": "Ya sabemos 1 dato",
+            "known_other": "Ya sabemos {{count}} datos",
+            "source": {
+                "typed": "Lo escribiste antes aquí.",
+                "profile": "Sale de lo que ya sabe tu agente.",
+                "question": "Se lo respondiste a tu agente en «Por revisar».",
+                "business": "Sale de los datos de tu negocio.",
+                "hours": "Sale del horario de tu negocio."
+            },
+            "changeHours": "Cambiar el horario",
+            "apply": "Dejar todo listo",
+            "empty": "Puedes dejar datos vacíos."
+        },
+        "done": {
+            "title": "Listo: pruébalo y revísalo",
+            "titleNothing": "Ya tenías todo listo",
+            "description": "Escríbele a tu agente como si fueras un cliente. Todo quedó en borrador: nadie lo ve todavía.",
+            "descriptionLive": "Escríbele como si fueras un cliente. Todo quedó en borrador: tu agente sigue respondiendo como antes hasta que publiques.",
+            "descriptionNoTry": "Todo quedó en borrador: nada se envió ni se prendió. Revísalo cuando quieras.",
+            "descriptionNothing": "No se agregó nada: lo de este oficio ya estaba en tu negocio.",
+            "listTitle": "Lo que quedó",
+            "listHint": "Abre cada cosa para cambiarla o prenderla.",
+            "updated_one": "1 quedó al día",
+            "updated_other": "{{count}} quedaron al día",
+            "asked_one": "1 pregunta para ti",
+            "asked_other": "{{count}} preguntas para ti",
+            "questions": "Lo que dejaste vacío te lo pregunta tu agente en «Por revisar».",
+            "failedTitle": "Algo no se pudo guardar",
+            "failedBody": "Faltó: {{parts}}. Lo demás quedó listo.",
+            "retry": "Reintentar",
+            "studio": "Revisar a mi agente",
+            "next": "Seguir",
+            "profile": "Tus datos"
+        },
+        "card": {
+            "title": "Lo de tu oficio",
+            "description": "Lo que usa un negocio como el tuyo, listo para revisar.",
+            "body": "Elige tu oficio y quedan en borrador el agente, las preguntas de tus clientes, el embudo, las etiquetas, las automatizaciones y las plantillas. Solo se agrega lo que te falta y nada de lo tuyo cambia.",
+            "cta": "Dejar todo listo para mi oficio",
+            "applied": "Quedó listo el {{date}}.",
+            "missing_one": "Te falta 1 dato para completar los textos.",
+            "missing_other": "Te faltan {{count}} datos para completar los textos.",
+            "fill": "Completar mis datos",
+            "open": "Ver lo que trae",
+            "change": "Elegir otro oficio",
+            "until": "Puedes deshacerlo hasta el {{date}}.",
+            "kept": "Vuelve cuando quieras: solo se agrega lo que te falte."
+        },
+        "undo": {
+            "cta": "Deshacer",
+            "title": "¿Deshacer «{{name}}»?",
+            "body": "Se quita lo que agregó y nadie ha cambiado. Lo que ya cambiaste, prendiste o usas se queda. Si ya lo publicaste, tu agente sigue igual hasta que publiques otra vez.",
+            "done": "Se quitó lo que agregó «{{name}}»",
+            "kept": "Se quedó lo que alguien cambió o ya se usa: {{list}}.",
+            "failed": "No se pudo quitar todo. Vuelve a intentarlo."
+        },
+        "wizard": {
+            "agentTitle": "Ya quedó listo lo de «{{name}}»",
+            "agentBody": "Tu agente ya tiene cómo hablar, las situaciones que maneja y las preguntas de tus clientes. Aquí revisas y completas lo que sabe de tu negocio.",
+            "publishes": "Al dejarlo atendiendo, tu agente empieza a usar lo que revisaste de «{{name}}»."
+        },
+        "page": {
+            "title": "Deja listo lo de tu oficio",
+            "description": "Elige el que más se parezca a tu negocio. Ves todo antes de aplicarlo.",
+            "mine": "De tu tipo de negocio",
+            "others": "Otros oficios",
+            "all": "Oficios",
+            "back": "Volver"
+        }
+    }
+}

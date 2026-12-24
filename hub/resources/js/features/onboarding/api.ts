@@ -121,8 +121,8 @@ export function useApplyAgentSetup(ws: string) {
 export function useStartAgent(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        // `follow_up` (0.73.0): «Retomar a quien deja de responder».
-        mutationFn: (body: { when: AgentWhen; follow_up: boolean }) => api.post<AgentStartResponse>(`${base(ws)}/agent/start`, body),
+        // `follow_up` (0.73.0): «Retomar a quien deja de responder». `publish` (0.89.0): publica antes lo del borrador.
+        mutationFn: (body: { when: AgentWhen; follow_up: boolean; publish?: true }) => api.post<AgentStartResponse>(`${base(ws)}/agent/start`, body),
         onSuccess: (res) => {
             qc.setQueryData(onboardingKeys.state(ws), res.onboarding);
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'agent'] });

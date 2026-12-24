@@ -374,6 +374,42 @@ describe('Pruébalo y elige cómo atiende', () => {
     });
 });
 
+describe('con un oficio (0.89.0)', () => {
+    const kit = { key: 'clinica_dental', name: 'Clínica dental', icon: 'toothbrush' };
+
+    it('no ofrece cambiar cómo atiende y no manda una plantilla', async () => {
+        const state = onboarding({ kit, ai: false });
+        const calls = server(state, { status: 'idle' });
+        const onNext = vi.fn();
+        render(wrap(<AgentStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={onNext} busy={false} />));
+        expect(screen.getByText('Ya quedó listo lo de «Clínica dental»')).toBeTruthy();
+        expect(screen.queryByRole('radio')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: /Guardar y seguir/ }));
+        await waitFor(() => expect(onNext).toHaveBeenCalled());
+        expect(calls.find((c) => c.url.includes('/agent/apply'))?.body).toEqual({});
+    });
+
+    it('practica con el borrador y lo publica al dejarlo atendiendo, diciéndolo antes', async () => {
+        const state = onboarding({}, { kit, draft: 12, practice: ['¿Cuánto vale ponerse brackets?'] });
+        const calls = server(state, { status: 'idle' });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+        await userEvent.click(screen.getByRole('button', { name: '¿Cuánto vale ponerse brackets?' }));
+        await waitFor(() => expect(calls.find((c) => c.url.includes('/agent/sandbox'))?.body).toMatchObject({ config: 'draft' }));
+        expect(screen.getByText(/tu agente empieza a usar lo que revisaste de «Clínica dental»/)).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: /Dejarlo atendiendo/ }));
+        await waitFor(() => expect(calls.find((c) => c.url.includes('/onboarding/agent/start'))?.body).toEqual({ when: 'always', follow_up: true, publish: true }));
+    });
+
+    it('con el agente ya atendiendo no publica nada por su cuenta', async () => {
+        const state = onboarding({}, { kit, draft: 12, agent: { enabled: true, mode: 'auto', when: 'always', follow_up: true } });
+        const calls = server(state, { status: 'idle' });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+        await userEvent.click(screen.getByRole('radio', { name: /Si tu equipo no responde/ }));
+        await userEvent.click(screen.getByRole('button', { name: /Guardar el cambio/ }));
+        await waitFor(() => expect(calls.find((c) => c.url.includes('/onboarding/agent/start'))?.body).toEqual({ when: 'no_reply', follow_up: true }));
+    });
+});
+
 describe('Pruébalo desde tu celular (0.20.0)', () => {
     const QR = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=';
     const LINK = 'https://wa.me/573001234567?text=Hola%2C%20%C2%BFme%20das%20informaci%C3%B3n%3F';
