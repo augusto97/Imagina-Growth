@@ -15,6 +15,16 @@ final class FeedUrl
         return (preg_match('#^https?://[^/?\#]+#i', $site->url, $m) === 1 ? $m[0] : 'https://'.$site->host).'/collections/all.atom';
     }
 
+    /** Lo que alguien pegó, listo para abrirlo: sin espacios y con «https://» si le faltaba. Null si eso no es una dirección. */
+    public static function typed(string $text): ?string
+    {
+        $text = trim($text, " \t\n\r\0\x0B<>\"'");
+        $url = preg_match('#^[a-z][a-z0-9+.-]*://#i', $text) === 1 ? $text : 'https://'.$text;
+        $host = parse_url(self::split($url)[0], PHP_URL_HOST);
+
+        return preg_match('#^https?://\S+$#i', $url) === 1 && is_string($host) && str_contains(trim($host, '.'), '.') ? $url : null;
+    }
+
     /** «mitienda.com/feeds/google.xml?…»: sin usuario, sin lo que va después de `?` y sin las partes que parecen una clave. */
     public static function short(string $url): string
     {

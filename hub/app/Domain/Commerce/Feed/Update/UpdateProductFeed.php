@@ -54,8 +54,10 @@ final class UpdateProductFeed
                 $draft->forceFill(['format' => $reading->format, 'file_hash' => $reading->hash, 'etag' => $reading->etag, 'last_modified' => $reading->lastModified, 'data_at' => now()]);
             }
             $catalog = $this->catalog(FeedStore::open($draft), $draft, $site, $workspace);
+            FeedGone::check($draft);
             $draft->forceFill(['look' => FeedLook::of($catalog), 'products' => $catalog->products(), 'problem' => null, 'task' => null, 'task_at' => null])->save();
         } catch (FeedProblem $e) {
+            FeedGone::check($draft);
             FeedStore::forget($draft);
             $draft->forceFill(['look' => null, 'problem' => self::problem($e), 'next_page' => null, 'task' => null, 'task_at' => null])->save();
         }
@@ -74,7 +76,7 @@ final class UpdateProductFeed
         }
         $feed = ProductFeed::activeFor($site) ?? $draft;
         $changes = $this->save->prepare($feed->id, $site, $catalog);
-        $this->save->save($changes, $feed, $site, self::currency($site, $workspace), function () use ($draft, $feed, $site, $catalog, $changes): void {
+        $this->save->save($changes, $feed, $draft, $site, self::currency($site, $workspace), function () use ($draft, $feed, $site, $catalog, $changes): void {
             if (! $feed->is($draft)) {
                 $feed->forceFill($draft->only(['user_id', 'source', 'url', 'filename', 'format', 'answers', 'etag', 'last_modified', 'file_hash', 'data_at']));
                 $draft->delete();
@@ -135,7 +137,7 @@ final class UpdateProductFeed
             return;
         }
         $source += ['etag' => null, 'last_modified' => null, 'file_hash' => null, 'data_at' => $feed->question['at'] ?? now()];
-        $this->save->save($changes, $feed, $site, self::currency($site, $workspace), function () use ($feed, $site, $catalog, $changes, $source): void {
+        $this->save->save($changes, $feed, $feed, $site, self::currency($site, $workspace), function () use ($feed, $site, $catalog, $changes, $source): void {
             $feed->forceFill($source + ['question' => null, 'next_at' => FeedClock::next($site->id, now()->toImmutable())] + $this->fresh($catalog));
             $this->remember($feed, $changes->any() ? 'updated' : 'same', $changes);
         });
@@ -152,7 +154,7 @@ final class UpdateProductFeed
         }
         $catalog = $this->catalog(FeedStore::open($feed), $feed, $site, $workspace);
         $changes = $this->save->prepare($feed->id, $site, $catalog);
-        $this->save->save($changes, $feed, $site, self::currency($site, $workspace), function () use ($feed, $catalog, $changes): void {
+        $this->save->save($changes, $feed, $feed, $site, self::currency($site, $workspace), function () use ($feed, $catalog, $changes): void {
             $feed->forceFill(['offer_at' => $catalog->offerAt()?->utc(), 'task' => null, 'task_at' => null]);
             $changes->any() ? $this->remember($feed, 'offers', $changes) : $feed->save();
         });
@@ -161,6 +163,7 @@ final class UpdateProductFeed
     /** No se pudo: el catálogo queda como estaba. */
     public function failed(ProductFeed $feed, Site $site, Workspace $workspace, FeedProblem $e, bool $manual = false): void
     {
+        FeedGone::check($feed);
         $failures = $feed->failures + ($manual ? 0 : 1);
         $tell = $failures >= self::PATIENCE && $feed->alerted_at === null;
         FeedStore::drop($feed, FeedStore::PART);
@@ -183,6 +186,7 @@ final class UpdateProductFeed
 
     private function same(ProductFeed $feed, Site $site, Workspace $workspace): void
     {
+        FeedGone::check($feed);
         $feed->forceFill(['data_at' => now(), 'next_at' => FeedClock::next($site->id, now()->toImmutable()), 'failures' => 0, 'problem' => null, 'alerted_at' => null, 'question' => null]);
         FeedStore::drop($feed, FeedStore::WAITING);
         if ($feed->offer_at !== null && $feed->offer_at->isPast()) {
@@ -197,6 +201,7 @@ final class UpdateProductFeed
     /** @param  array<string, mixed>  $question */
     private function ask(ProductFeed $feed, Site $site, Workspace $workspace, array $question): void
     {
+        FeedGone::check($feed);
         $was = $feed->question;
         $known = $was !== null && ($was['kind'] ?? null) === $question['kind'];
         $feed->forceFill([

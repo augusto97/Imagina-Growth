@@ -295,6 +295,27 @@ it('dos actualizaciones a la vez no se pisan', function () {
     expect($feed->refresh()->task)->toBeNull()->and($feed->problem['reason'])->toBe('stalled');
 });
 
+it('si se quita o se cambia mientras se está leyendo, lo que llega después no lo devuelve', function () {
+    $feed = feedInUse();
+    $this->file = function () use ($feed) {
+        app(RemoveProductFeed::class)->handle($feed->fresh());
+
+        return Http::response(FeedFiles::rss(shopItems(12)));
+    };
+    refreshFeed($feed);
+    expect(onSale())->toBe([])->and(ProductFeed::activeFor($this->site))->toBeNull()->and(Notice::query()->withoutGlobalScopes()->count())->toBe(0);
+
+    // Un borrador que alguien descartó mientras se leía no deja nada guardado.
+    $this->file = function () {
+        app(ConnectProductFeed::class)->discard($this->site);
+
+        return Http::response(FeedFiles::rss(shopItems(3)));
+    };
+    $before = Storage::disk('local')->allFiles();
+    app(ConnectProductFeed::class)->link($this->site, 'https://mitienda.com/otro.xml', $this->user);
+    expect(ProductFeed::draftFor($this->site))->toBeNull()->and(Storage::disk('local')->allFiles())->toBe($before);
+});
+
 it('una tienda con muchas páginas se lee por partes, para no ocupar la cola de los demás', function () {
     app()->bind(ReadFeed::class, fn () => new ReadFeed(app(FeedDownload::class), slice: 0));
     $page = fn (int $from, int $to) => FeedFiles::shopify(array_map(fn (int $i) => ['id' => (string) $i, 'title' => 'P'.$i, 'handle' => 'p-'.$i, 'variants' => [['title' => 'Default Title', 'price' => '10.00']]], range($from, $to)));

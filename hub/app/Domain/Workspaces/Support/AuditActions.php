@@ -95,6 +95,7 @@ final class AuditActions
         'measurement' => 'connections', 'api_token' => 'connections', 'webhook' => 'connections', 'sheets' => 'connections',
         'integration' => 'connections', 'imagina_base' => 'connections', 'imagina_proposals' => 'connections', 'mcp' => 'connections',
         'shipping' => 'connections',
+        'product_feed' => 'connections',
         'agency' => 'agency',
         'platform' => 'platform',
     ];

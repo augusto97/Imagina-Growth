@@ -90,12 +90,16 @@ final class SaveFeedProducts
     /**
      * Lo guarda de una vez, con lo que cambia en el archivo (`$then`) en la misma transacción.
      *
+     * @param  ProductFeed  $from  de cuál se leyó: el mismo, o el borrador que lo reemplaza
      * @param  callable(): void  $then
+     *
+     * @throws FeedGone si alguien lo quitó mientras se leía
      */
-    public function save(FeedChanges $changes, ProductFeed $feed, Site $site, string $currency, callable $then): void
+    public function save(FeedChanges $changes, ProductFeed $feed, ProductFeed $from, Site $site, string $currency, callable $then): void
     {
-        DB::transaction(function () use ($changes, $feed, $site, $currency, $then): void {
+        DB::transaction(function () use ($changes, $feed, $from, $site, $currency, $then): void {
             DB::table('sites')->where('id', $site->id)->lockForUpdate()->value('id');
+            FeedGone::check($from);
             $at = now();
             $in = fopen($changes->path, 'rb') ?: throw new RuntimeException('Se perdió lo que se había preparado.');
             $rows = [];

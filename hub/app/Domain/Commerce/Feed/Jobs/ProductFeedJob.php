@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Commerce\Feed\Jobs;
 
+use App\Domain\Commerce\Feed\Update\FeedGone;
 use App\Domain\Commerce\Feed\Update\UpdateProductFeed;
 use App\Domain\Commerce\Models\ProductFeed;
 use App\Domain\Workspaces\Models\Workspace;
@@ -70,15 +71,21 @@ final class ProductFeedJob implements ShouldQueue, WorkspaceAware
             return;
         }
         $workspace = $current->get();
-        $done = match ($this->do) {
-            self::LOOK => $update->look($feed, $site, $workspace),
-            self::REFRESH => $update->refresh($feed, $site, $workspace),
-            self::REFRESH_NOW => $update->refresh($feed, $site, $workspace, manual: true),
-            self::START => $update->start($feed, $site, $workspace),
-            self::CHECK => $update->waiting($feed, $site, $workspace),
-            self::ACCEPT => $update->waiting($feed, $site, $workspace, sure: true),
-            default => $update->offers($feed, $site, $workspace),
-        };
+        try {
+            $done = match ($this->do) {
+                self::LOOK => $update->look($feed, $site, $workspace),
+                self::REFRESH => $update->refresh($feed, $site, $workspace),
+                self::REFRESH_NOW => $update->refresh($feed, $site, $workspace, manual: true),
+                self::START => $update->start($feed, $site, $workspace),
+                self::CHECK => $update->waiting($feed, $site, $workspace),
+                self::ACCEPT => $update->waiting($feed, $site, $workspace, sure: true),
+                default => $update->offers($feed, $site, $workspace),
+            };
+        } catch (FeedGone) {
+            FeedGone::clean($feed); // alguien lo quitó o lo cambió mientras se leía
+
+            return;
+        }
         if ($done === false) {
             self::dispatch($this->workspaceIdValue, $this->feedId, $this->do); // le faltan páginas: vuelve a la fila y deja pasar a los demás
         }
