@@ -38,6 +38,9 @@ final class AcceptCode
     /** Códigos de una cotización en un día: con el enlace no se le llena el teléfono a nadie. */
     private const PER_DAY = 6;
 
+    /** Firmas de una cotización que esperan su código a la vez: quien tenga el enlace no llena la memoria firmando sin parar. */
+    public const WAITING = 8;
+
     public function __construct(private readonly QuoteCode $message) {}
 
     /** ¿Hay a dónde mandárselo? */
@@ -54,7 +57,7 @@ final class AcceptCode
     public function ask(Workspace $ws, SalesQuote $q, QuoteAcceptance $by, string $network): ?string
     {
         $step = strtolower((string) Str::ulid());
-        self::put($ws, 'sign:'.$q->id.':'.$step, ['v' => (int) $by->version, 'con' => $by->chosen ?? [], 'nombre' => (string) $by->name, 'firma' => $by->signature]);
+        self::keep($ws, $q, $step, ['v' => (int) $by->version, 'con' => $by->chosen ?? [], 'nombre' => (string) $by->name, 'firma' => $by->signature]);
         if (! $this->alive($ws, $q, $this->sent($ws, $q)) && $this->deliver($ws, $q, null, $network) === false) {
             Cache::forget(self::key($ws, 'sign:'.$q->id.':'.$step));
 
@@ -129,7 +132,10 @@ final class AcceptCode
     /** Quedó aceptada: lo que esperaba ya no hace falta. */
     public function done(Workspace $ws, SalesQuote $q, string $step): void
     {
-        Cache::forget(self::key($ws, 'sign:'.$q->id.':'.$step));
+        foreach ([$step, ...self::waiting($ws, $q)] as $signed) {
+            Cache::forget(self::key($ws, 'sign:'.$q->id.':'.$signed));
+        }
+        Cache::forget(self::key($ws, 'signs:'.$q->id));
         Cache::forget(self::key($ws, 'code:'.$q->id));
     }
 
@@ -188,6 +194,23 @@ final class AcceptCode
     private function alive(Workspace $ws, SalesQuote $q, ?array $sent): bool
     {
         return $sent !== null && $sent['until'] > now()->getTimestamp() && PublicLimit::blocked(self::key($ws, 'tries:'.$q->id), CheckRules::get('attempts', 5)) === null;
+    }
+
+    /** @param Signed $signed lo que espera el código; la firma más vieja de esa cotización deja su lugar */
+    private static function keep(Workspace $ws, SalesQuote $q, string $step, array $signed): void
+    {
+        $waiting = [...self::waiting($ws, $q), $step];
+        foreach (array_splice($waiting, 0, max(0, count($waiting) - self::WAITING)) as $old) {
+            Cache::forget(self::key($ws, 'sign:'.$q->id.':'.$old));
+        }
+        self::put($ws, 'signs:'.$q->id, ['steps' => $waiting]);
+        self::put($ws, 'sign:'.$q->id.':'.$step, $signed);
+    }
+
+    /** @return list<string> los pasos de las firmas que esperan, de la más vieja a la de ahora */
+    private static function waiting(Workspace $ws, SalesQuote $q): array
+    {
+        return array_values(array_filter((array) (self::get($ws, 'signs:'.$q->id)['steps'] ?? []), is_string(...)));
     }
 
     /** @param array<string, mixed> $value */

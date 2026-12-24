@@ -123,7 +123,8 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                                 <div className="igr:space-y-1 igr:sm:col-span-2">
                                     <Label htmlFor="tpl-cat">{t('channels.templates.category')}</Label>
                                     <Select id="tpl-cat" value={form.category} onChange={(e) => set({ category: e.target.value as WaTemplate['category'], acknowledge_category_warning: false })}>
-                                        {(['MARKETING', 'UTILITY', 'AUTHENTICATION'] as const).map((c) => (
+                                        {/* La de los códigos no está: su texto lo pone Meta y uno propio lo rechaza. */}
+                                        {(['MARKETING', 'UTILITY'] as const).map((c) => (
                                             <option key={c} value={c}>
                                                 {t(`channels.templates.categories.${c}`)}
                                             </option>

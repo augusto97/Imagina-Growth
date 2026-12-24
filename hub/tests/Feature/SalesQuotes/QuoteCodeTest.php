@@ -9,6 +9,7 @@ use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\SecretText;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Models\SalesQuoteEvent;
+use App\Domain\SalesQuotes\Page\AcceptCode;
 use App\Domain\SalesQuotes\QuoteAcceptance;
 use App\Domain\SalesQuotes\QuoteDesk;
 use Illuminate\Testing\TestResponse;
@@ -235,6 +236,15 @@ it('el intento de otra cotización no sirve en esta, y no se mandan códigos sin
         sqpPost($this, $other, 'codigo', ['intento' => $step, 'otro' => 'whatsapp']);
     }
     expect(sqcCodes($this))->toHaveCount(3);
+});
+
+it('una cotización no guarda firmas sin parar: la más vieja le deja su lugar a la de ahora, que sí sirve', function () {
+    $quote = sqcQuote($this);
+    $steps = array_map(fn (string $letter): string => sqcStep(sqpSign($this, $quote, ['nombre' => 'Ana Restrepo '.$letter])), range('A', chr(ord('A') + AcceptCode::WAITING)));
+    $signed = fn (string $step): ?array => bookingIn($this->ws, fn () => app(AcceptCode::class)->signed($this->ws, $quote, $step));
+    expect($signed($steps[0]))->toBeNull()
+        ->and($signed($steps[1])['nombre'] ?? null)->toBe('Ana Restrepo B')
+        ->and($signed($steps[AcceptCode::WAITING])['nombre'] ?? null)->toBe('Ana Restrepo '.chr(ord('A') + AcceptCode::WAITING));
 });
 
 it('al equipo y al pago no se les pide', function () {

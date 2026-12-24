@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Onsite\Support;
 
+use App\Domain\Flows\Library\LibraryDiscount;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Models\Template;
 use App\Support\Phone\Phone;
+use App\Support\Text\PendingMarks;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
@@ -155,7 +157,22 @@ final class WidgetValidator
         if ($widget->kind === 'quiz' && count((array) ($widget->quiz->questions ?? [])) === 0) {
             $this->error('quiz.questions', __('El quiz necesita al menos una pregunta.'));
         }
+        $this->assertComplete($widget);
         $this->throwIfErrors();
+    }
+
+    /** Lo que llegó de otro negocio sin su valor (0.94.0): el descuento que promete o un «[teléfono]» que nadie cambió no salen al sitio. */
+    private function assertComplete(OnsiteWidget $widget): void
+    {
+        $coupon = (array) ($widget->coupon_config ?? []);
+        $gifts = $widget->kind === 'spin_wheel' ? array_filter(array_map(fn (mixed $p): mixed => is_array($p) ? ($p['coupon'] ?? null) : null, (array) ($coupon['prizes'] ?? [])), 'is_array')
+            : (($coupon['enabled'] ?? false) ? [$coupon] : []);
+        if (array_filter($gifts, fn (array $gift): bool => LibraryDiscount::isBlank($gift)) !== []) {
+            $this->error('coupon_config.amount', __('Escribe cuánto descuenta el cupón.'));
+        }
+        if (($missing = PendingMarks::message([$widget->content, $widget->variants, $widget->quiz?->questions, $widget->quiz?->outcomes])) !== null) {
+            $this->error('content', $missing);
+        }
     }
 
     /**

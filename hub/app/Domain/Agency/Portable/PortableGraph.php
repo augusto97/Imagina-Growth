@@ -9,10 +9,14 @@ use App\Domain\Flows\Graph\NodeTypes;
 /**
  * Los pasos de una automatización que apuntan a gente o sistemas de un cliente (0.75.0): a quién avisa el equipo, a quién le pasa el chat y a
  * qué dirección va el webhook. No viajan a otro negocio: con ellos, el vendedor del primero recibía los datos de los clientes
- * del segundo. Se limpian al exportar y otra vez al aplicar, por las plantillas guardadas antes de esta versión.
+ * del segundo. Tampoco lo que cuesta (0.94.0): cuánto descuenta el cupón, cuántos puntos y cuánto saldo. Se limpian al exportar y otra vez
+ * al aplicar, por las plantillas guardadas antes de esta versión.
  */
 final class PortableGraph
 {
+    /** Lo que cada negocio decide en un paso: una pieza nueva llega sin eso y el paso lo pide. */
+    public const AMOUNTS = [NodeTypes::COUPON => OwnAmounts::COUPON, NodeTypes::GIVE_POINTS => ['points'], NodeTypes::GIVE_WALLET => ['amount']];
+
     /**
      * @param  array<array-key, mixed>  $graph
      * @param  list<string>  $warnings
@@ -35,6 +39,10 @@ final class PortableGraph
             if ($type === NodeTypes::ASSIGN_AGENT && (isset($config['user_id']) || isset($config['team_id']))) {
                 unset($graph['nodes'][$i]['config']['user_id'], $graph['nodes'][$i]['config']['team_id']);
                 $warnings[] = (string) __('El paso «Asignar a una persona o equipo» llega sin la persona o el equipo de origen: elige quién recibe el chat aquí.');
+            }
+            if (isset(self::AMOUNTS[$type]) && ($blank = OwnAmounts::blank($config, self::AMOUNTS[$type])) != $config) {
+                $graph['nodes'][$i]['config'] = $blank;
+                $warnings[] = (string) __('Los cupones, los puntos y el saldo llegan sin valor: escribe el de este negocio antes de publicar.');
             }
             if ($type === NodeTypes::SEND_WHATSAPP) {
                 unset($graph['nodes'][$i]['config']['channel_account_id']); // el número es del negocio de origen: allá, en automático (0.77.0)

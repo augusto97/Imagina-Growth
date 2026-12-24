@@ -9,10 +9,12 @@ use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Pace\Pace;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Support\InvalidFlow;
+use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Models\Quiz;
 use App\Domain\Segments\Actions\SaveSegment;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
@@ -20,6 +22,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\AuditSubjects;
 use App\Support\Html\EmailHtmlSanitizer;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Text\PendingMarks;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -30,7 +33,8 @@ use InvalidArgumentException;
  * publicar, las campañas sin fecha, los widgets sin sitio y el agente en el
  * borrador de su estudio ({@see PortableAgent}), sin publicar ni prender. Los segmentos del
  * sistema se enlazan por `system_key`, los demás por nombre o se crean; las
- * plantillas idénticas se reutilizan y las demás se copian.
+ * plantillas idénticas se reutilizan y las demás se copian. Las marcas de lo propio («[teléfono]», {@see OwnData}) se llenan con lo de este
+ * negocio; lo que no se sabe queda en `pending` y no se publica solo (0.94.0).
  */
 final class PortableImporter
 {
@@ -45,6 +49,14 @@ final class PortableImporter
 
     private ?User $user = null;
 
+    private OwnData $own;
+
+    /** Lo que llegó sin con qué llenarlo. */
+    private OwnValues $missing;
+
+    /** @var list<array{kind: string, id: string}> los mensajes y grupos que se crearon para esta pieza */
+    private array $created = [];
+
     public function __construct(
         private readonly CurrentWorkspace $current,
         private readonly SaveSegment $saveSegment,
@@ -55,19 +67,18 @@ final class PortableImporter
 
     /**
      * @param  array<string, mixed>  $bundle
-     * @return array{kind: string, id: string, name: string, warnings: list<string>}
+     * @return array{kind: string, id: string, name: string, warnings: list<string>, pending: array<string, int>}
      */
     public function import(Workspace $workspace, array $bundle, User $user, ?string $name = null): array
     {
         if (($bundle['format'] ?? null) !== PortableExporter::FORMAT || ! in_array($bundle['kind'] ?? null, PortableExporter::KINDS, true)) {
             throw ValidationException::withMessages(['payload' => __('La plantilla no tiene un formato válido.')]);
         }
-        $this->bundle = $bundle;
-        $this->resolved = [];
+        $this->begin($workspace, $bundle, $user);
+        $bundle = $this->bundle;
         $this->warnings = array_values(array_filter((array) ($bundle['warnings'] ?? []), 'is_string'));
-        $this->user = $user;
         $kind = (string) $bundle['kind'];
-        $item = (array) ($bundle['item'] ?? []);
+        $item = $kind === 'template' ? (array) ($bundle['item'] ?? []) : (array) $this->own->fill((array) ($bundle['item'] ?? []), $this->missing);
         if ($name !== null && trim($name) !== '') {
             $item['name'] = trim($name);
         }
@@ -82,8 +93,46 @@ final class PortableImporter
             default => $this->createCampaign($item),
         }));
         $this->audit->handle('agency.template_applied', null, ['kind' => $kind, 'id' => $created['id'], AuditSubjects::NAME => $created['name']], $workspace->id, null, $user->id);
+        if ($this->missing->missing !== []) {
+            $this->warnings[] = __('Falta completar :what: era del negocio de origen y no viaja. Busca los corchetes y escribe lo de este cliente.', ['what' => PendingMarks::words($this->missing->missing)]);
+        }
 
-        return ['kind' => $kind, 'id' => $created['id'], 'name' => $created['name'], 'warnings' => array_values(array_unique($this->warnings))];
+        return ['kind' => $kind, 'id' => $created['id'], 'name' => $created['name'], 'warnings' => array_values(array_unique($this->warnings)), 'pending' => $this->missing->missing];
+    }
+
+    /**
+     * Prepara un paquete para este negocio: con qué se llenan sus marcas y a qué apuntan sus referencias (`resolve`). Quien llama fija el
+     * contexto y abre la transacción (`Agency\Rollout`).
+     *
+     * @param  array<string, mixed>  $bundle
+     */
+    public function begin(Workspace $workspace, array $bundle, User $user): void
+    {
+        $this->bundle = PortableCleaner::clean($bundle);
+        $this->resolved = [];
+        $this->warnings = [];
+        $this->user = $user;
+        $this->own = OwnData::of($workspace);
+        $this->missing = new OwnValues;
+        $this->created = [];
+    }
+
+    /** Las referencias de un valor del paquete preparado con `begin`, como los IDs de este negocio. */
+    public function resolve(mixed $value): mixed
+    {
+        return $this->replace($value);
+    }
+
+    /** @return array{created: list<array{kind: string, id: string}>, missing: array<string, int>} qué se creó y qué llegó sin con qué llenarlo */
+    public function left(): array
+    {
+        return ['created' => $this->created, 'missing' => $this->missing->missing];
+    }
+
+    /** @return list<string> lo que conviene revisar de lo resuelto */
+    public function warnings(): array
+    {
+        return array_values(array_unique($this->warnings));
     }
 
     /**
@@ -92,7 +141,7 @@ final class PortableImporter
      */
     private function createAgent(Workspace $workspace, array $item, string $name): array
     {
-        $result = $this->portableAgent->import($workspace, $item, $this->requireUser(), $name, $name);
+        $result = $this->portableAgent->import($workspace, $item, $this->requireUser(), $name);
         $this->warnings = [...$this->warnings, ...$result['warnings']];
 
         return ['id' => $result['id'], 'name' => $result['name']];
@@ -274,6 +323,10 @@ final class PortableImporter
         if (! in_array($channel, Template::CHANNELS, true)) {
             throw ValidationException::withMessages(['payload' => __('Canal de plantilla desconocido.')]);
         }
+        if (($def['library'] ?? false) === true && is_string($def['library_key'] ?? null) && ($shelf = $this->fromLibrary($channel, $def['library_key'])) !== null) {
+            return $shelf;
+        }
+        $def = (array) $this->own->fill($def, $this->missing);
         $fields = [
             'channel' => $channel,
             'name' => mb_substr((string) ($def['name'] ?? __('Plantilla')), 0, 160),
@@ -284,6 +337,7 @@ final class PortableImporter
             'body_mjml' => is_string($def['body_mjml'] ?? null) ? EmailHtmlSanitizer::clean($def['body_mjml']) : null,
             'body_html' => is_string($def['body_html'] ?? null) ? EmailHtmlSanitizer::clean($def['body_html']) : null,
             'body_text' => $def['body_text'] ?? null,
+            'sms_allow_multipart' => (bool) ($def['sms_allow_multipart'] ?? false),
         ];
         if ($reuse) {
             $same = Template::query()->inLibrary()->where('status', '!=', 'archived');
@@ -297,15 +351,38 @@ final class PortableImporter
         }
         $status = in_array($def['status'] ?? null, ['draft', 'ready'], true) ? $def['status'] : 'draft';
 
-        return Template::query()->create($fields + [
+        $template = Template::query()->create($fields + [
             'workspace_id' => $this->current->id(),
             'editor_state' => is_string($def['editor_state'] ?? null) ? EmailHtmlSanitizer::editorState($def['editor_state']) : null,
             'variables' => is_array($def['variables'] ?? null) ? $def['variables'] : null,
+            'wa_compose' => $channel === 'whatsapp' && is_array($def['wa_compose'] ?? null) ? $def['wa_compose'] : null,
             'library_key' => $def['library_key'] ?? null,
             'wa_template_id' => null, // la aprobada en Meta es de la cuenta de origen
             'status' => $channel === 'whatsapp' ? 'draft' : $status,
             'created_by' => $this->requireUser()->id,
         ]);
+        $this->created[] = ['kind' => 'template', 'id' => $template->id];
+
+        return $template;
+    }
+
+    /** Una de la biblioteca que nadie tocó en el origen: la de este negocio, y si no la tiene, la suya, con el texto para su oficio. */
+    private function fromLibrary(string $channel, string $key): ?Template
+    {
+        if ((TemplateLibrary::entry($key)['channel'] ?? null) !== $channel) {
+            return null;
+        }
+        $id = TemplateRef::resolve((string) $this->current->id(), $channel, null, $key);
+        $has = $id !== null ? Template::query()->find($id) : null;
+        if ($has !== null) {
+            return $has;
+        }
+        $installed = TemplateLibrary::install($this->current->get(), $key, createdBy: $this->requireUser()->id);
+        if ($installed->wasRecentlyCreated) {
+            $this->created[] = ['kind' => 'template', 'id' => $installed->id];
+        }
+
+        return $installed;
     }
 
     private function segment(string $key): ?string
@@ -335,6 +412,8 @@ final class PortableImporter
 
             return $this->resolved['s:'.$key] = is_string($id) ? $id : null;
         }
+        $def = (array) $this->own->fill($def, $this->missing);
+        $name = (string) ($def['name'] ?? '');
         $definition = (array) $this->replace($def['definition']);
         $same = Segment::query()->where('name', $name)->where('kind', Segment::KIND_DYNAMIC)->get()
             ->first(fn (Segment $s) => json_encode($s->definition) === json_encode($definition));
@@ -353,6 +432,7 @@ final class PortableImporter
 
             return null;
         }
+        $this->created[] = ['kind' => 'segment', 'id' => $segment->id];
 
         return $this->resolved['s:'.$key] = $segment->id;
     }

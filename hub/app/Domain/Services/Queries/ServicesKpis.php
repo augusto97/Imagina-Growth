@@ -78,7 +78,7 @@ final class ServicesKpis
     {
         $sources = [];
         foreach (BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('created_at', [$p->from->utc(), $p->to->utc()]))
-            ->selectRaw('origin, COUNT(*) AS n')->groupBy('origin')->orderByDesc('n')->get() as $r) {
+            ->selectRaw('origin, COUNT(*) AS n')->groupBy('origin')->orderByDesc('n')->orderBy('origin')->get() as $r) {
             $origin = (string) ($r->origin ?? 'other');
             $label = __('home.lead_origins.'.$origin);
             $sources[] = ['origin' => $origin, 'label' => $label !== 'home.lead_origins.'.$origin ? (string) $label : (string) __('home.lead_origins.other'), 'count' => (int) $r->n];

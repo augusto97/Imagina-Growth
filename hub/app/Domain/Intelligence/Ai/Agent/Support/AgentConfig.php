@@ -382,12 +382,12 @@ final class AgentConfig
     }
 
     /** Descarta el borrador: los ajustes y los procedimientos vuelven a lo publicado (los nuevos sin publicar se borran). */
-    public function discard(Workspace $workspace, ?string $userId): int
+    public function discard(Workspace $workspace, ?string $userId, bool $log = true): int
     {
-        return DB::transaction(function () use ($workspace, $userId): int {
+        return DB::transaction(function () use ($workspace, $userId, $log): int {
             $count = count(self::changes($workspace->id));
             $this->resetDraft($workspace->id, $userId);
-            if ($count > 0) {
+            if ($count > 0 && $log) {
                 $this->audit->handle('agent.config_discarded', null, ['changes' => $count], $workspace->id, null, $userId);
             }
 
@@ -649,19 +649,22 @@ final class AgentConfig
      * «Copiar el agente» de la agencia (0.31.0, A3): una foto de **otro** espacio de trabajo (`snapshot()` sin IDs ni datos
      * personales, `Agency\Portable\PortableAgent`) en el borrador de este, como «Volver a esta versión»: reemplaza lo que
      * hubiera sin publicar, nunca publica ni prende al agente y queda en «Antes / Después» para revisarlo. Una foto de un
-     * esquema más nuevo que `SNAPSHOT_SCHEMA` no se lee. Devuelve cuántos cambios quedaron por publicar.
+     * esquema más nuevo que `SNAPSHOT_SCHEMA` no se lee. Devuelve cuántos cambios quedaron por publicar. En el registro queda que la trajo la
+     * agencia, nunca de qué cliente (0.94.0); `$log` en falso si quien llama ya lo dice a su manera (`Agency\Rollout`).
      *
      * @param  array<string, mixed>  $snapshot
      */
-    public function importDraft(Workspace $workspace, array $snapshot, ?string $userId, string $from = ''): int
+    public function importDraft(Workspace $workspace, array $snapshot, ?string $userId, bool $log = true): int
     {
         if ((int) ($snapshot['schema'] ?? 0) > self::SNAPSHOT_SCHEMA) {
             throw new \InvalidArgumentException('La foto del agente es de una versión más nueva.');
         }
 
-        return DB::transaction(function () use ($workspace, $snapshot, $userId, $from): int {
+        return DB::transaction(function () use ($workspace, $snapshot, $userId, $log): int {
             $count = $this->loadSnapshot($workspace->id, $snapshot, $userId, null);
-            $this->audit->handle('agent.config_imported', null, ['from' => mb_substr($from, 0, 120), 'changes' => $count], $workspace->id, null, $userId);
+            if ($log) {
+                $this->audit->handle('agent.config_imported', null, ['changes' => $count], $workspace->id, null, $userId);
+            }
 
             return $count;
         });
@@ -829,10 +832,6 @@ final class AgentConfig
     public static function snapshot(string $workspaceId): array
     {
         $settings = AgentSettings::current($workspaceId);
-        $values = [];
-        foreach ([...self::SETTING_GROUPS, 'instruction_sections', 'profile'] as $field) {
-            $values[$field] = self::read($settings, $field);
-        }
         $procedures = [];
         foreach (AgentProcedure::query()->where('workspace_id', $workspaceId)->whereNotNull('published')->orderBy('position')->orderBy('created_at')->get() as $i => $p) {
             $published = $p->asPublished();
@@ -844,6 +843,38 @@ final class AgentConfig
         $agents = [];
         foreach (AgentProfile::query()->where('workspace_id', $workspaceId)->whereNotNull('published')->orderBy('position')->orderBy('created_at')->get() as $i => $a) {
             $agents[] = (array) $a->published + ['position' => $i];
+        }
+
+        return self::photo($settings, $procedures, $agents);
+    }
+
+    /**
+     * La misma foto de lo que está en el estudio: lo publicado con el borrador encima (0.94.0, «Llevar a mis clientes»: una mejora se suma a
+     * lo que ese cliente dejó a medias y deshacerla se lo devuelve).
+     *
+     * @return array{schema: int, settings: array<string, mixed>, procedures: list<array<string, mixed>>, agents: list<array<string, mixed>>, routing: list<array<string, mixed>>}
+     */
+    public static function draftSnapshot(string $workspaceId): array
+    {
+        $procedures = [];
+        foreach (AgentProcedure::query()->where('workspace_id', $workspaceId)->where('reviewed', true)->where('pending_delete', false)->orderBy('position')->orderBy('created_at')->get() as $i => $p) {
+            $procedures[] = $p->snapshot() + ['position' => $i, 'origin' => $p->origin, 'template_key' => $p->template_key, 'example' => (string) ($p->example ?? '')];
+        }
+        $agents = array_map(fn (AgentProfile $a, int $i): array => $a->snapshot() + ['position' => $i], $list = AgentProfile::draftFor($workspaceId), array_keys($list));
+
+        return self::photo(self::overlay(AgentSettings::current($workspaceId)), $procedures, $agents);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $procedures
+     * @param  list<array<string, mixed>>  $agents
+     * @return array{schema: int, settings: array<string, mixed>, procedures: list<array<string, mixed>>, agents: list<array<string, mixed>>, routing: list<array<string, mixed>>}
+     */
+    private static function photo(AgentSettings $settings, array $procedures, array $agents): array
+    {
+        $values = [];
+        foreach ([...self::SETTING_GROUPS, 'instruction_sections', 'profile'] as $field) {
+            $values[$field] = self::read($settings, $field);
         }
 
         return ['schema' => self::SNAPSHOT_SCHEMA, 'settings' => $values, 'procedures' => $procedures, 'agents' => $agents, 'routing' => self::read($settings, 'routing')];

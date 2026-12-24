@@ -118,6 +118,7 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         // Las herramientas de Mensajes y En tu web viven en Estrategias, con sus URL de siempre.
         expect(where('/flujos/fl_1')).toBe('strategies/flows+');
         expect(where('/campanas/calendario')).toBe('strategies/calendar');
+        expect(where('/aprobar/apq_1')).toBe('strategies/campaigns+');
         expect(where('/canales/plantillas-whatsapp')).toBe('strategies/templates');
         expect(where('/en-el-sitio/w_1')).toBe('strategies/onsite+');
         expect(where('/en-el-sitio/cotizador/qc_1')).toBe('strategies/quotes+');

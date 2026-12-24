@@ -245,6 +245,13 @@ describe('el reloj', function () {
             ->and($said['days'])->toBe([['date' => '2026-12-07', 'people' => 150], ['date' => '2026-12-09', 'people' => 250]]);
     });
 
+    it('programada para más adelante, no nombra los festivos de antes de su fecha', function () {
+        $this->at('2026-12-04 10:00:00'); // viernes
+        $campaign = $this->readyCampaign([$this->crowd(100)], ['pace' => ['size' => 50, 'every' => 30, 'hours' => 'legal'], 'send_mode' => 'scheduled', 'send_at' => self::bogota('2026-12-10 09:00:00')->utc()->toIso8601String()]);
+        $said = $this->paceOf($campaign)['status']['forecast'];
+        expect($said['starts_at'])->toBe(self::bogota('2026-12-10 09:00:00')->utc()->toIso8601String())->and($said['closed_days'])->toBe([]);
+    });
+
     it('dos países: cada persona en su horario legal, y una sola hora de terminar', function () {
         $this->at('2026-11-24 18:40:00');
         $mexico = $this->crowd(30, 'MX', 'México');

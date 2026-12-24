@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CarryLink, Standing } from '@/features/agency-rollout/Library';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { loadPart } from '@/lib/deployRecovery';
@@ -92,10 +93,12 @@ export function KitsTab() {
                                     </ul>
                                 ) : null}
                                 <Warnings className="igr:mt-2" label={t('agency.kits.warnings', { count: kit.warnings.length })} items={kit.warnings} />
-                                <div className="igr:mt-auto igr:flex igr:justify-end igr:pt-3">
+                                <Standing template={kit} className="igr:mt-2" />
+                                <div className="igr:mt-auto igr:flex igr:justify-end igr:gap-2 igr:pt-3">
                                     <Button size="icon" variant="ghost" className="igr:size-8" aria-label={t('agency.kits.delete')} onClick={() => setDeleting(kit)}>
                                         <Trash2 aria-hidden />
                                     </Button>
+                                    <CarryLink template={kit} />
                                 </div>
                             </Card>
                         );

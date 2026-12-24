@@ -149,7 +149,6 @@ export function formErrors(form: WaTemplateForm, creating: boolean): Record<stri
     if (form.buttons.filter((b) => b.type === 'VOICE_CALL').length > 1) errors['buttons'] = 'channels.wa.errors.oneVoiceCall';
     if (form.buttons.filter((b) => b.type === 'FLOW').length > 1) errors['buttons'] = 'channels.wa.errors.oneForm';
     if (form.call_permission && form.buttons.length > 0) errors['buttons'] = 'channels.wa.errors.permissionNoButtons';
-    if (form.call_permission && form.category === 'AUTHENTICATION') errors['call_permission'] = 'channels.wa.errors.permissionCategory';
     form.buttons.forEach((b, i) => {
         if (b.type !== 'COPY_CODE' && b.text.trim() === '') errors[`buttons.${i}.text`] = 'channels.wa.errors.buttonText';
         else if (b.type === 'VOICE_CALL' && b.text.trim().length > VOICE_CALL_TEXT_MAX) errors[`buttons.${i}.text`] = 'channels.wa.errors.voiceCallLong';

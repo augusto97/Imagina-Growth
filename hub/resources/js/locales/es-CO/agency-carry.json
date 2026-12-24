@@ -1,0 +1,9 @@
+{
+    "agencyCarry": {
+        "title_one": "¿Lo llevas también a tu otro cliente?",
+        "title_other": "¿Lo llevas también a tus otros {{count}} clientes?",
+        "news": "Tiene algo nuevo que tu plantilla «{{name}}» todavía no. Antes de tocar nada ves qué cambia en cada uno.",
+        "fresh": "Queda en tus plantillas y, antes de tocar nada, ves cómo llega a cada uno.",
+        "go": "Llevar a mis clientes"
+    }
+}

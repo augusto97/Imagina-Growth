@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Queries;
 
+use App\Domain\Workspaces\Enums\AccountType;
 use App\Domain\Workspaces\Models\AuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -11,6 +12,7 @@ use App\Domain\Workspaces\Support\AuditActions;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -119,24 +121,35 @@ final class AuditLogQuery
             $id = (string) $row->user_id;
             $out[$id] = ($out[$id] ?? null) === 'platform' || $row->kind === 'platform' ? 'platform' : 'agency';
         }
+        $rest = array_values(array_diff($userIds, array_map(strval(...), array_keys($out))));
 
-        return $out;
+        return $out + array_fill_keys($rest === [] ? [] : self::agencyPeople($workspaceId)->whereIn('a.user_id', $rest)->pluck('a.user_id')->map(strval(...))->all(), 'agency');
     }
 
     /**
-     * Quienes entraron como soporte de la agencia o de la plataforma a este espacio de trabajo y no son del equipo.
+     * Quienes son de la agencia que administra este negocio (0.94.0): pueden llevarle una mejora sin haber entrado a su cuenta, y el registro
+     * tiene que decir que fue la agencia.
+     */
+    private static function agencyPeople(string $workspaceId): QueryBuilder
+    {
+        return DB::table('account_user as a')->join('accounts as c', 'c.id', '=', 'a.account_id')->join('workspaces as w', 'w.account_id', '=', 'a.account_id')
+            ->where('w.id', $workspaceId)->where('c.type', AccountType::Agency->value);
+    }
+
+    /**
+     * Quienes entraron como soporte de la agencia o de la plataforma a este espacio de trabajo, o le llevaron algo desde el panel de la agencia
+     * (0.94.0), y no son del equipo.
      *
      * @return list<string>
      */
     public static function supportUsers(Workspace $workspace): array
     {
-        return array_values(DB::table('support_sessions')
-            ->where('workspace_id', $workspace->id)
-            ->whereNotIn('user_id', fn ($q) => $q->from('workspace_user')->select('user_id')->where('workspace_id', $workspace->id))
-            ->distinct()
-            ->pluck('user_id')
-            ->map(fn ($id) => (string) $id)
-            ->all());
+        $members = fn (QueryBuilder $q): QueryBuilder => $q->from('workspace_user')->select('user_id')->where('workspace_id', $workspace->id);
+        $entered = DB::table('support_sessions')->where('workspace_id', $workspace->id)->whereNotIn('user_id', $members)->distinct()->pluck('user_id')->all();
+        $touched = self::agencyPeople((string) $workspace->id)->whereNotIn('a.user_id', $members)
+            ->whereExists(fn (QueryBuilder $q) => $q->selectRaw('1')->from('audit_logs as l')->where('l.workspace_id', $workspace->id)->whereColumn('l.user_id', 'a.user_id'))->pluck('a.user_id')->all();
+
+        return array_values(array_unique(array_map(strval(...), [...$entered, ...$touched])));
     }
 
     /** @param Builder<AuditLog> $q */

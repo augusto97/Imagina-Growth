@@ -8,6 +8,7 @@ use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Segments\Definition\DefinitionValidator;
 use App\Domain\Segments\Models\Segment;
 use App\Support\Ids\PrefixedId;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -19,35 +20,86 @@ use Illuminate\Support\Facades\DB;
  */
 final class SegmentUsage
 {
+    /** Cada lugar: el prefijo de su ID, si tiene página propia, y la columna de su nombre. */
+    private const PLACES = [
+        'campaign' => ['campaigns', 'cmp', 'name'],
+        'flow' => ['flows', 'fl', 'name'],
+        'audience' => ['audience_syncs', null, 'name'],
+        'widget' => ['onsite_widgets', 'wg', 'name'],
+        'banner' => ['onsite_banners', null, 'name'],
+        'base' => ['base_syncs', null, 'list_name'],
+        'booking_service' => ['booking_services', 'bs', 'name'],
+    ];
+
     /** @return list<array{kind: string, id: string|null, name: string}> */
     public static function of(Segment $segment): array
     {
-        $ws = $segment->workspace_id;
-        $public = '%"'.$segment->publicId().'"%';
-        $rows = fn (Builder $query, string $kind, ?string $prefix, string $name = 'name'): array => $query->orderBy($name)->get(['id', $name.' as name'])
-            ->map(fn ($r) => ['kind' => $kind, 'id' => $prefix !== null ? PrefixedId::encode($prefix, (string) $r->id) : null, 'name' => (string) $r->name])->all();
+        $out = [];
+        foreach (self::PLACES as $kind => [$table, $prefix, $name]) {
+            foreach (self::place($kind, $table, [$segment->id])->orderBy('x.'.$name)->get(['x.id', 'x.'.$name.' as name']) as $r) {
+                $out[] = ['kind' => $kind, 'id' => $prefix !== null ? PrefixedId::encode($prefix, (string) $r->id) : null, 'name' => (string) $r->name];
+            }
+        }
 
-        $groups = array_map(fn (Segment $s) => ['kind' => 'segment', 'id' => $s->publicId(), 'name' => $s->name], self::dependents($segment));
+        return [...$out, ...array_map(fn (Segment $s) => ['kind' => 'segment', 'id' => $s->publicId(), 'name' => $s->name], self::dependents($segment))];
+    }
 
-        return array_values([
-            ...$rows(DB::table('campaigns')->where('workspace_id', $ws)->whereNull('started_at')
-                ->whereNotIn('status', [Campaign::SENT, Campaign::CANCELLED])->where('audience', 'like', $public), 'campaign', 'cmp'),
-            ...$rows(DB::table('flows')->where('workspace_id', $ws)->where('status', '!=', 'archived')
-                ->where(fn (Builder $w) => $w->where('trigger', 'like', $public)->orWhere('goal', 'like', $public)
-                    // La versión que corre y el borrador en edición.
-                    ->orWhereExists(fn (Builder $v) => $v->from('flow_versions')->whereColumn('flow_versions.flow_id', 'flows.id')->where('flow_versions.workspace_id', $ws)
-                        ->where('flow_versions.graph', 'like', $public)
-                        ->where(fn (Builder $c) => $c->whereNull('flow_versions.published_at')->orWhereColumn('flow_versions.id', 'flows.current_version_id')))), 'flow', 'fl'),
-            ...$rows(DB::table('audience_syncs')->where('workspace_id', $ws)->where('segment_id', $segment->id), 'audience', null),
-            ...$rows(DB::table('onsite_widgets')->where('workspace_id', $ws)->where('status', '!=', 'archived')->where('targeting', 'like', $public), 'widget', 'wg'),
-            ...$rows(DB::table('onsite_banners')->where('workspace_id', $ws)->where('segment_id', $segment->id), 'banner', null),
-            ...$rows(DB::table('base_syncs')->where('workspace_id', $ws)->where('options', 'like', '%'.$segment->id.'%'), 'base', null, 'list_name'),
+    /**
+     * En cuántas cosas se usa cada uno de estos grupos, cada cual en su negocio («Llevar a mis clientes», 0.94.0): una consulta por lugar, sean
+     * cinco o doscientos.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, array<string, int>> grupo => lugar => cuántas; sin los que no se usan
+     */
+    public static function counts(array $ids): array
+    {
+        $out = [];
+        $groups = fn (): Builder => self::used('segments', $ids, fn (Builder $q): Builder => $q->whereNull('x.deleted_at')->whereColumn('x.id', '!=', 's.id')->where('x.definition', 'like', self::quoted()));
+        foreach ($ids === [] ? [] : array_keys(self::PLACES + ['segment' => []]) as $kind) {
+            $query = $kind === 'segment' ? $groups() : self::place($kind, self::PLACES[$kind][0], $ids);
+            foreach ($query->groupBy('s.id')->selectRaw('s.id, COUNT(DISTINCT x.id) as n')->get() as $r) {
+                $out[(string) $r->id][$kind] = (int) $r->n;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param list<string> $ids */
+    private static function place(string $kind, string $table, array $ids): Builder
+    {
+        $named = fn (Builder $w, string $column): Builder => $w->where($column, 'like', self::quoted());
+
+        return self::used($table, $ids, fn (Builder $q): Builder => match ($kind) {
+            'campaign' => $named($q->whereNull('x.started_at')->whereNotIn('x.status', [Campaign::SENT, Campaign::CANCELLED]), 'x.audience'),
+            'flow' => $q->where('x.status', '!=', 'archived')->where(fn (Builder $w) => $w->where('x.trigger', 'like', self::quoted())->orWhere('x.goal', 'like', self::quoted())
+                // La versión que corre y el borrador en edición.
+                ->orWhereExists(fn (Builder $v) => $named($v->from('flow_versions as v')->whereColumn('v.flow_id', 'x.id')->whereColumn('v.workspace_id', 'x.workspace_id'), 'v.graph')
+                    ->where(fn (Builder $c) => $c->whereNull('v.published_at')->orWhereColumn('v.id', 'x.current_version_id')))),
+            'widget' => $named($q->where('x.status', '!=', 'archived'), 'x.targeting'),
+            'base' => $q->where('x.options', 'like', DB::raw("CONCAT('%', s.id, '%')")),
             // Un servicio de la agenda que solo abre a ese grupo o no se lo cobra (0.79.0): borrarlo lo dejaría sin nadie que lo agende.
-            ...$rows(DB::table('booking_services')->where('workspace_id', $ws)->where(fn (Builder $w) => $w
-                ->where(fn (Builder $a) => $a->where('access', '!=', 'public')->where('access_rule', 'like', $public))
-                ->orWhere(fn (Builder $p) => $p->where('payment_mode', 'before')->where('free_rule', 'like', $public))), 'booking_service', 'bs'),
-            ...$groups,
-        ]);
+            'booking_service' => $q->where(fn (Builder $w) => $w->where(fn (Builder $a) => $named($a->where('x.access', '!=', 'public'), 'x.access_rule'))
+                ->orWhere(fn (Builder $p) => $named($p->where('x.payment_mode', 'before'), 'x.free_rule'))),
+            default => $q->whereColumn('x.segment_id', 's.id'),
+        });
+    }
+
+    /**
+     * Las filas `x` de una tabla junto al grupo `s` de su mismo negocio.
+     *
+     * @param  list<string>  $ids
+     * @param  callable(Builder): Builder  $match
+     */
+    private static function used(string $table, array $ids, callable $match): Builder
+    {
+        return $match(DB::table('segments as s')->join($table.' as x', 'x.workspace_id', '=', 's.workspace_id')->whereIn('s.id', $ids));
+    }
+
+    /** El ID público del grupo entre comillas, como queda en un campo JSON. */
+    private static function quoted(): Expression
+    {
+        return DB::raw("CONCAT('%\"".Segment::ID_PREFIX."_', s.id, '\"%')");
     }
 
     /** @return list<Segment> los grupos cuyas condiciones miran a este */

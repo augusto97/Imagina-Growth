@@ -8,7 +8,6 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
-use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
@@ -16,22 +15,21 @@ use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use App\Support\Text\PendingMarks;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
  * El agente con IA como pieza portable de la agencia (0.31.0, revisión de módulos A3, M22): «Copiar el agente a…», las
- * plantillas de la agencia y los kits de cliente nuevo.
+ * plantillas de la agencia, los kits de cliente nuevo y «Llevar a mis clientes» (0.94.0).
  *
- * - **Exporta** lo publicado de un cliente con `AgentConfig::snapshot()` (cómo atiende, las secciones de instrucciones, la
- *   ficha, los procedimientos, los agentes por función y las reglas de a quién va cada chat) más las preguntas frecuentes
- *   y los textos de la biblioteca. Sin IDs del origen (personas del equipo, cuentas: se quitan con una advertencia), sin
- *   datos personales (correos y teléfonos de los textos quedan como `[correo]` y `[teléfono]`, los ejemplos de los
- *   procedimientos no viajan) y sin lo que es del negocio de origen: las acciones propias (llevan claves de sus sistemas),
- *   el cupón del descuento, los archivos y páginas de la biblioteca, la memoria por persona, las reglas aprendidas, los
- *   casos de prueba y los turnos.
- * - **Importa** en el **borrador** del agente del destino (`AgentConfig::importDraft`): nunca publica ni lo prende. Un
- *   destino con cambios sin publicar no se toca (se pierden). La biblioteca no tiene borrador: sus preguntas y textos se
+ * - **Exporta** lo publicado de un cliente con `AgentConfig::snapshot()`, y de eso solo lo que viaja ({@see AgentTravel}, campo por campo):
+ *   cómo habla y cómo atiende, las secciones de instrucciones, los procedimientos, los agentes por función y las reglas de a quién va cada
+ *   chat, más las preguntas frecuentes y los textos que escribió el equipo. Lo del negocio no sale nunca: la ficha, los cobros, el cupón, su
+ *   equipo, las acciones propias (llevan claves de sus sistemas), los archivos y páginas, y lo que el agente aprendió ahí (de los chats, las
+ *   reglas aprendidas, la memoria por persona, los casos de prueba). Lo propio que quede en un texto lo cambia {@see OwnData} por su marca.
+ * - **Importa** en el **borrador** del agente del destino (`AgentConfig::importDraft`): nunca publica ni lo prende, y lo que no viaja se queda
+ *   como lo tenía. Un destino con cambios sin publicar no se toca (se pierden). La biblioteca no tiene borrador: sus preguntas y textos se
  *   agregan solo si el agente del destino está apagado (si ya atiende, empezaría a usarlos sin revisión), sin repetir los
  *   que ya tiene y dentro de los topes del plan. Los permisos de lo que hace el agente (0.90.0) tampoco: `permissions()`.
  */
@@ -48,23 +46,22 @@ final class PortableAgent
     public function __construct(private readonly AgentConfig $config, private readonly SaveKnowledgeSource $knowledge, private readonly KnowledgeLimits $limits) {}
 
     /**
-     * Lo publicado del agente del espacio de trabajo actual (quien llama fija el contexto).
+     * Lo publicado del agente del espacio de trabajo actual (quien llama fija el contexto). `raw` es lo mismo como está ahí. Con `$draft`, lo
+     * que está en el estudio (el borrador encima de lo publicado): así se compara a cada cliente con lo que la agencia le llevó.
      *
-     * @return array{name: string, description: string|null, item: array<string, mixed>, warnings: list<string>}
+     * @return array{name: string, description: string|null, raw: array<string, mixed>, item: array<string, mixed>, warnings: list<string>}
      */
-    public function export(Workspace $workspace): array
+    public function export(Workspace $workspace, bool $draft = false): array
     {
         $this->warnings = [];
-        $found = ['ids' => false, 'pii' => false];
-        $snapshot = AgentConfig::snapshot($workspace->id);
+        $ids = false;
+        $snapshot = $draft ? AgentConfig::draftSnapshot($workspace->id) : AgentConfig::snapshot($workspace->id);
+        $knowledge = $this->knowledgeOf($workspace);
+        $raw = $snapshot + ['knowledge' => $knowledge];
 
-        $settings = (array) $snapshot['settings'];
-        $discount = (array) ($settings['discount_rules'] ?? []);
-        if (($discount['enabled'] ?? false) === true || ($discount['coupon_code'] ?? null) !== null) {
-            $settings['discount_rules'] = ['enabled' => false, 'coupon_code' => null] + $discount;
-            $this->warnings[] = __('El descuento del agente llega apagado y sin cupón: el cupón es de la tienda de origen.');
-        }
-
+        $settings = AgentTravel::settings((array) $snapshot['settings']);
+        $coupon = $snapshot['settings']['discount_rules']['coupon_code'] ?? null;
+        $discount = ($snapshot['settings']['discount_rules']['enabled'] ?? false) === true || $coupon !== null;
         $actions = false;
         $procedures = [];
         foreach ($snapshot['procedures'] as $p) {
@@ -77,20 +74,17 @@ final class PortableAgent
 
                 return true;
             }));
-            $procedures[] = array_merge($p, ['tools' => $tools, 'example' => '']);
+            $procedures[] = ['tools' => $tools] + AgentTravel::row($p, AgentTravel::PROCEDURE);
         }
         $agents = [];
         foreach ($snapshot['agents'] as $a) {
             // Las acciones de cada agente son claves de las acciones propias del origen: en el destino no existen.
-            if (is_array($a['actions'] ?? null) && $a['actions'] !== []) {
-                $actions = true;
-                $a['actions'] = [];
-            }
-            if (is_array($a['discount_rules'] ?? null) && (($a['discount_rules']['enabled'] ?? false) === true || ($a['discount_rules']['coupon_code'] ?? null) !== null)) {
-                $a['discount_rules'] = ['enabled' => false, 'coupon_code' => null] + $a['discount_rules'];
-                $this->warnings[] = __('El descuento del agente llega apagado y sin cupón: el cupón es de la tienda de origen.');
-            }
-            $agents[] = $a;
+            $actions = $actions || (is_array($a['actions'] ?? null) && $a['actions'] !== []);
+            $discount = $discount || (is_array($a['discount_rules'] ?? null) && (($a['discount_rules']['enabled'] ?? false) === true || ($a['discount_rules']['coupon_code'] ?? null) !== null));
+            $agents[] = AgentTravel::row($a, AgentTravel::PROFILE);
+        }
+        if ($discount) {
+            $this->warnings[] = __('El descuento del agente no se copia: el cupón es de la tienda de origen. Elígelo en el destino.');
         }
         if ($actions || AgentAction::query()->where('workspace_id', $workspace->id)->exists()) {
             $this->warnings[] = __('Las acciones propias del agente no se copian (llevan claves de los sistemas del cliente): créalas de nuevo en el destino.');
@@ -98,29 +92,27 @@ final class PortableAgent
 
         $item = [
             'schema' => (int) $snapshot['schema'],
-            'settings' => $this->clean($settings, $found),
-            'procedures' => $this->clean($procedures, $found),
-            'agents' => $this->clean($agents, $found),
-            'routing' => $this->clean($snapshot['routing'], $found),
-            'knowledge' => $this->knowledgeOf($workspace, $found),
+            'settings' => $this->clean($settings, $ids),
+            'procedures' => $this->clean($procedures, $ids),
+            'agents' => $this->clean($agents, $ids),
+            'routing' => $this->clean($snapshot['routing'], $ids),
+            'knowledge' => $knowledge,
         ];
         $permissions = OwnThings::chosen(AgentSettings::current($workspace->id)->permissions);
         if ($permissions !== []) {
             $item['permissions'] = $permissions;
         }
-        if ($found['ids']) {
+        if ($ids || array_filter($snapshot['agents'], fn (array $a): bool => ($a['handoff_assignees'] ?? []) !== []) !== []) {
             $this->warnings[] = __('Se quitaron las personas del equipo y otras referencias del cliente de origen (asignaciones y avisos): elígelas de nuevo en el destino.');
         }
-        if ($found['pii']) {
-            $this->warnings[] = __('Se quitaron correos y teléfonos de los textos del agente: escribe los del cliente donde dice [correo] o [teléfono].');
-        }
-        $this->warnings[] = __('Revisa la ficha del negocio en el destino: horarios, precios y datos son los del cliente de origen.');
+        $this->warnings[] = __('La ficha del negocio, los cobros, los horarios y el equipo no viajan: en cada cliente quedan los suyos.');
 
         $persona = trim((string) ($settings['persona_name'] ?? ''));
 
         return [
             'name' => $persona !== '' ? __('Agente «:name»', ['name' => $persona]) : __('Agente con IA'),
             'description' => null,
+            'raw' => $raw,
             'item' => $item,
             'warnings' => array_values(array_unique($this->warnings)),
         ];
@@ -132,7 +124,7 @@ final class PortableAgent
      * @param  array<string, mixed>  $item
      * @return array{id: string, name: string, warnings: list<string>}
      */
-    public function import(Workspace $workspace, array $item, User $user, string $name, string $from = ''): array
+    public function import(Workspace $workspace, array $item, User $user, string $name): array
     {
         $warnings = [];
         if (! is_array($item['settings'] ?? null) || ! is_array($item['procedures'] ?? [])) {
@@ -141,15 +133,8 @@ final class PortableAgent
         if (AgentConfig::hasDraft($workspace->id)) {
             throw ValidationException::withMessages(['workspaces' => __('Este cliente tiene cambios sin publicar en su agente: publícalos o descártalos antes de copiar.')]);
         }
-        $snapshot = [
-            'schema' => (int) ($item['schema'] ?? 1),
-            'settings' => (array) $item['settings'],
-            'procedures' => array_values(array_filter((array) ($item['procedures'] ?? []), 'is_array')),
-            'agents' => array_values(array_filter((array) ($item['agents'] ?? []), 'is_array')),
-            'routing' => (array) ($item['routing'] ?? []),
-        ];
         try {
-            $changes = $this->config->importDraft($workspace, $snapshot, $user->id, $from);
+            $changes = $this->config->importDraft($workspace, AgentTravel::onto(AgentConfig::draftSnapshot($workspace->id), $item), $user->id);
         } catch (InvalidArgumentException) {
             throw ValidationException::withMessages(['payload' => __('La copia del agente es de una versión más nueva de la plataforma.')]);
         }
@@ -200,28 +185,31 @@ final class PortableAgent
     }
 
     /**
-     * Las preguntas frecuentes y los textos (no los archivos ni las páginas, que son del negocio de origen).
+     * Las preguntas frecuentes y los textos que escribió el equipo. No los archivos ni las páginas, que son del negocio, ni lo que salió de un
+     * chat: es lo que el agente aprendió ahí.
      *
-     * @param  array{ids: bool, pii: bool}  $found
      * @return list<array{kind: string, title: string, question: string|null, body: string}>
      */
-    private function knowledgeOf(Workspace $workspace, array &$found): array
+    private function knowledgeOf(Workspace $workspace): array
     {
         $out = [];
-        $skipped = 0;
-        foreach (KnowledgeSource::query()->where('workspace_id', $workspace->id)->orderBy('created_at')->get(['kind', 'title', 'question', 'body']) as $source) {
-            if (! in_array($source->kind, ['faq', 'text'], true) || count($out) >= self::MAX_KNOWLEDGE) {
-                $skipped++;
-
-                continue;
+        $files = $learned = 0;
+        foreach (KnowledgeSource::query()->where('workspace_id', $workspace->id)->orderBy('created_at')->orderBy('id')->get(['kind', 'title', 'question', 'body', 'from_chat']) as $source) {
+            if ((AgentTravel::KNOWLEDGE[$source->kind] ?? AgentTravel::OWN) !== AgentTravel::GO) {
+                $files++;
+            } elseif ($source->from_chat || count($out) >= self::MAX_KNOWLEDGE) {
+                $learned++;
+            } else {
+                $out[] = ['kind' => $source->kind, 'title' => $source->title, 'question' => $source->question, 'body' => (string) $source->body];
             }
-            $out[] = $this->clean(['kind' => $source->kind, 'title' => $source->title, 'question' => $source->question, 'body' => (string) $source->body], $found);
         }
-        if ($skipped > 0) {
-            $this->warnings[] = trans_choice('{1} Un archivo o página de la biblioteca no se copia: súbelo en el destino.|[2,*] :count archivos o páginas de la biblioteca no se copian: súbelos en el destino.', $skipped, ['count' => $skipped]);
+        if ($files > 0) {
+            $this->warnings[] = trans_choice('{1} Un archivo o página de la biblioteca no se copia: súbelo en el destino.|[2,*] :count archivos o páginas de la biblioteca no se copian: súbelos en el destino.', $files, ['count' => $files]);
+        }
+        if ($learned > 0) {
+            $this->warnings[] = trans_choice('{1} Una respuesta que el agente aprendió en los chats de ese cliente no se copia.|[2,*] :count respuestas que el agente aprendió en los chats de ese cliente no se copian.', $learned, ['count' => $learned]);
         }
 
-        /** @var list<array{kind: string, title: string, question: string|null, body: string}> $out */
         return $out;
     }
 
@@ -234,11 +222,18 @@ final class PortableAgent
         $existing = KnowledgeSource::query()->where('workspace_id', $workspace->id)->whereIn('kind', ['faq', 'text'])->get(['kind', 'question', 'body'])
             ->map(fn (KnowledgeSource $s) => self::fingerprint($s->kind, $s->question, (string) $s->body))->flip();
         $added = $full = 0;
+        $open = [];
         foreach ($knowledge as $k) {
             $kind = in_array($k['kind'] ?? null, ['faq', 'text'], true) ? (string) $k['kind'] : null;
             $body = trim((string) ($k['body'] ?? ''));
             $question = $kind === 'faq' ? trim((string) ($k['question'] ?? '')) : null;
             if ($kind === null || $body === '' || ($kind === 'faq' && $question === '')) {
+                continue;
+            }
+            // «Escríbenos al [teléfono]» no puede quedar entre lo que el agente contesta (0.94.0).
+            if (PendingMarks::in([$question, $body]) !== []) {
+                $open[] = '«'.mb_strimwidth($question ?? trim((string) ($k['title'] ?? '')), 0, 60, '…').'»';
+
                 continue;
             }
             $print = self::fingerprint($kind, $question, $body);
@@ -259,6 +254,10 @@ final class PortableAgent
         if ($added > 0) {
             $warnings[] = trans_choice('{1} Se agregó una pregunta o texto a «Lo que sabe».|[2,*] Se agregaron :count preguntas y textos a «Lo que sabe».', $added, ['count' => $added]);
         }
+        if ($open !== []) {
+            $warnings[] = trans_choice('{1} :names no se agregó a «Lo que sabe»: menciona algo del negocio de origen (un teléfono, un precio, un enlace…). Escríbela con lo de este cliente.|[2,*] :names no se agregaron a «Lo que sabe»: mencionan algo del negocio de origen (un teléfono, un precio, un enlace…). Escríbelas con lo de este cliente.',
+                count($open), ['names' => implode(', ', array_slice($open, 0, 5)).(count($open) > 5 ? '…' : '')]);
+        }
         if ($full > 0) {
             $warnings[] = trans_choice('{1} Una pregunta o texto no cupo en el plan del cliente.|[2,*] :count preguntas y textos no cupieron en el plan del cliente.', $full, ['count' => $full]);
         }
@@ -271,13 +270,8 @@ final class PortableAgent
         return $kind."\n".KnowledgeText::normalize((string) $question)."\n".KnowledgeText::normalize($body);
     }
 
-    /**
-     * Quita los IDs del origen (con prefijo o ULID sueltos) y los correos y teléfonos de los textos; `$found` dice
-     * qué se quitó.
-     *
-     * @param  array{ids: bool, pii: bool}  $found
-     */
-    private function clean(mixed $value, array &$found): mixed
+    /** Quita los IDs del origen (con prefijo o ULID sueltos); `$found` dice si había. Los correos, teléfonos y demás los cambia {@see OwnData}. */
+    private function clean(mixed $value, bool &$found): mixed
     {
         if (is_array($value)) {
             $isList = array_is_list($value);
@@ -292,19 +286,12 @@ final class PortableAgent
 
             return $isList ? array_values($out) : $out;
         }
-        if (! is_string($value)) {
-            return $value;
-        }
-        if (preg_match(self::PREFIXED, $value) === 1 || PrefixedId::isUlid($value)) {
-            $found['ids'] = true;
+        if (is_string($value) && (preg_match(self::PREFIXED, $value) === 1 || PrefixedId::isUlid($value))) {
+            $found = true;
 
             return null;
         }
-        $clean = (string) PiiScrubber::scrub($value);
-        if ($clean !== $value) {
-            $found['pii'] = true;
-        }
 
-        return $clean;
+        return $value;
     }
 }

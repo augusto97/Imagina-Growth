@@ -27,6 +27,9 @@ final class AuditEntryPresenter
 
     private const MAX_VALUE = 80;
 
+    /** Los que son una frase escrita para leerse completa: qué cambió con una mejora de la agencia (0.94.0). */
+    private const SENTENCES = ['improvement' => 240];
+
     private const MAX_LIST = 5;
 
     /**
@@ -149,8 +152,8 @@ final class AuditEntryPresenter
     }
 
     /**
-     * Quién es cada persona de la página: su nombre y si entró como soporte de la agencia o de la plataforma (no es
-     * miembro del espacio de trabajo y tiene una sesión de soporte en él; `AuditLogQuery::supportKinds`).
+     * Quién es cada persona de la página: su nombre y si es de la agencia o de la plataforma (no es miembro del espacio de
+     * trabajo y entró como soporte, o es de la agencia y le llevó algo desde su panel; `AuditLogQuery::supportKinds`).
      *
      * @param  Collection<int, AuditLog>  $logs
      * @return array<string, array{kind: string, id: string|null, name: string}>
@@ -409,7 +412,9 @@ final class AuditEntryPresenter
                 return $known;
             }
 
-            return mb_strlen($value) > self::MAX_VALUE ? mb_substr($value, 0, self::MAX_VALUE - 1).'…' : $value;
+            $max = self::SENTENCES[$field ?? ''] ?? self::MAX_VALUE;
+
+            return mb_strlen($value) > $max ? mb_substr($value, 0, $max - 1).'…' : $value;
         }
         if (is_array($value) && array_is_list($value) && array_filter($value, fn ($v) => ! is_scalar($v) && $v !== null) === []) {
             $items = array_map(fn ($v) => self::value($v), array_slice($value, 0, self::MAX_LIST));

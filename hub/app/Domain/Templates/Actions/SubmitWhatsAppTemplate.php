@@ -15,6 +15,7 @@ use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Library\WhatsAppLibrary;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -61,6 +62,9 @@ final class SubmitWhatsAppTemplate
         }
         if ($text === '') {
             throw ValidationException::withMessages(['body_text' => __('Escribe el texto del mensaje antes de enviarlo a Meta.')]);
+        }
+        if (($missing = TemplateChecks::missing($template)) !== null) {
+            throw ValidationException::withMessages(['body_text' => $missing]);
         }
         if (str_contains($text, '{%')) {
             throw ValidationException::withMessages(['body_text' => __('Meta no acepta listas en una plantilla (como los productos del carrito): usa datos sueltos, como el total o el enlace del carrito.')]);
@@ -123,6 +127,18 @@ final class SubmitWhatsAppTemplate
     }
 
     /**
+     * Lo que se mandaría a Meta con el texto de ahora: para saber si ya hay una aprobada que dice lo mismo (0.94.0, `PlainMessage`).
+     *
+     * @return array{components: list<array<string, mixed>>, variables: array{body: array<int, string>, buttons: array<int, string>}}
+     */
+    public function compiled(Template $template): array
+    {
+        $compiled = WhatsAppLibrary::compile($this->entry($template), trim((string) $template->body_text));
+
+        return ['components' => WhatsAppLibrary::components($compiled), 'variables' => $compiled['variables']];
+    }
+
+    /**
      * El cambio de una aprobada (0.78.0): la enlazada sigue saliendo y el texto nuevo espera la aprobación aparte. Si Meta
      * rechazó el cambio anterior, se corrige ese mismo; si el texto volvió a ser el de la aprobada, el cambio se descarta.
      *
@@ -165,6 +181,16 @@ final class SubmitWhatsAppTemplate
         $this->audit->handle('wa_template.submitted', $wa, ['name' => $wa->name, 'category' => $wa->category, 'source' => 'change'], $workspace->id);
 
         return ['status' => 'change_submitted', 'message' => self::changeSent(), 'wa_template_id' => $wa->publicId(), 'wa_status' => $wa->status];
+    }
+
+    /** ¿Meta ya tiene este mismo texto, aprobado o en revisión? (0.94.0) */
+    public function sent(Template $template): bool
+    {
+        $id = $template->wa_next_template_id ?? $template->wa_template_id;
+        $wa = $id === null ? null : WaTemplate::query()->find($id);
+        $text = trim((string) $template->body_text);
+
+        return $wa !== null && ($text === '' || WhatsAppSender::content($wa->components) === WhatsAppSender::content(WhatsAppLibrary::components(WhatsAppLibrary::compile($this->entry($template), $text))));
     }
 
     private static function changeSent(): string

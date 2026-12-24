@@ -28,7 +28,7 @@ const report: AgencyReportRow = {
 };
 
 function show(node: React.ReactNode, data: unknown) {
-    vi.spyOn(api, 'get').mockResolvedValue(data);
+    vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.endsWith('/pieces') ? { pieces: [] } : path.endsWith('/outdated') ? { templates: [] } : data));
     const workspace = { id: 'ws_agency', name: 'Agencia', locale: 'es-CO', currency: 'COP', timezone: 'America/Bogota', abilities: [] } as unknown as Workspace;
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -62,10 +62,14 @@ describe('los clientes de la agencia', () => {
         expect(await screen.findByRole('dialog', { name: 'Entrar a Café Sierra' })).toBeInTheDocument();
     });
 
-    it('tocar el nombre también entra', async () => {
+    it('tocar el nombre abre su ficha, y desde ahí también se entra (0.94.0)', async () => {
+        phone();
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         show(<ClientsTab />, overview);
         await user.click(await screen.findByRole('button', { name: 'Café Sierra' }));
+        const file = await screen.findByRole('dialog', { name: 'Café Sierra' });
+        expect(await within(file).findByText('Todavía no tiene nada de tus plantillas.')).toBeInTheDocument();
+        await user.click(within(file).getByRole('button', { name: 'Entrar' }));
         expect(await screen.findByRole('dialog', { name: 'Entrar a Café Sierra' })).toBeInTheDocument();
     });
 });

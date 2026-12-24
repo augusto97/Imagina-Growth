@@ -637,7 +637,7 @@ it('plantillas: el botón «Llamar por WhatsApp» y el permiso para llamar van a
     $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", ['name' => 'te_llamamos_2', 'buttons' => [['type' => 'QUICK_REPLY', 'text' => 'Sí']]] + $ask)
         ->assertUnprocessable()->assertJsonValidationErrors('buttons');
     $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", ['name' => 'te_llamamos_3', 'category' => 'AUTHENTICATION'] + $ask)
-        ->assertUnprocessable()->assertJsonValidationErrors('call_permission');
+        ->assertUnprocessable()->assertJsonValidationErrors(['category' => 'lo pone Meta']);
     // Un solo botón de llamar, con su texto corto y de 1 a 30 días.
     $two = ['name' => 'llamanos_2', 'buttons' => [['type' => 'VOICE_CALL', 'text' => 'Llamar'], ['type' => 'VOICE_CALL', 'text' => 'Otra vez']]] + $call;
     $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", $two)->assertUnprocessable()->assertJsonValidationErrors('buttons');

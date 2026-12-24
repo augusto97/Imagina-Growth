@@ -9,6 +9,7 @@ import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CarryNotice } from '@/features/agency-rollout/Carry';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -112,6 +113,9 @@ export function MobileFlowView({ flow, options }: { flow: FlowDetail; options: F
             </div>
             <HealthStrip flow={flow} card />
             <SuggestionStrips flow={flow} card />
+            {flow.status === 'archived' ? null : (
+                <CarryNotice kind="flow" id={flow.id} saved={[flow.name, flow.description, flow.trigger, flow.goal, flow.reentry_policy, flow.holdout_pct, flow.graph]} />
+            )}
             <MobileStatus flow={flow} options={options} />
             {flow.current_version !== null ? <MobileResults flow={flow} /> : null}
             <section className="igr:space-y-3">
