@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -134,6 +134,9 @@ function open(key = 'insight:ins_1', { abilities = workspace.abilities, entries 
 }
 
 const dialog = (name: string | RegExp) => screen.findByRole('dialog', { name });
+
+// La hoja se baja al abrir el primer arreglo: aquí ya está, para que un equipo lento no agote la espera de la primera prueba.
+beforeAll(() => import('./FixSheet'));
 
 afterEach(() => {
     cleanup();
