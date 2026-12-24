@@ -55,6 +55,12 @@ it('encuentra lo que está mal y dice dónde', function (Closure $break, string 
     'un espacio en mitad de la frase' => [function (array &$k) {
         $k['faqs'][5]['answer'] = 'Recibimos [pagos] todos los días.';
     }, 'el espacio [pagos] va después de dos puntos'],
+    'un espacio donde nadie lo llena' => [function (array &$k) {
+        $k['agent']['sections'][0]['body'][] = 'Los precios son: [precios].';
+    }, 'agent.sections[0].body: aquí no se llenan los espacios'],
+    'un espacio en una situación' => [function (array &$k) {
+        $k['procedures'][2]['steps'][] = 'Di el precio: [precios].';
+    }, 'procedures[2].steps: aquí no se llenan los espacios'],
     'una respuesta de un toque con mayúscula' => [function (array &$k) {
         $k['blanks'][2]['chips'] = ['Efectivo', 'tarjeta'];
     }, 'blanks[2].chips[0]: empieza en minúscula'],

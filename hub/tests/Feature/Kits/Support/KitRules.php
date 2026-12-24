@@ -56,6 +56,9 @@ final class KitRules
     private const COUNTS = ['blanks' => [5, 8], 'sections' => [3, 6], 'procedures' => [6, 10], 'faqs' => [10, 10], 'labels' => [4, 8], 'fields' => [2, 6], 'flows' => [3, 8],
         'templates' => [1, 6], 'services' => [0, 6], 'quick_replies' => [4, 10], 'tests' => [4, 8], 'match' => [2, 12]];
 
+    /** Donde se llenan los espacios. En las instrucciones y las situaciones se dice «la ficha»: así valen aunque el dato falte o cambie. */
+    private const FILLS = '/^(faqs\[\d+\]\.answer|quick_replies\[\d+\]\.body|tests\[\d+\]\.(messages|criteria)\[\d+\])$/';
+
     /** Marcas, pasarelas, transportadoras y ciudades: son de cada negocio. */
     private const NAMES = ['nequi', 'daviplata', 'bancolombia', 'davivienda', 'pse', 'efecty', 'addi', 'sistecredito', 'mercado pago', 'mercadopago', 'wompi', 'paypal', 'mastercard',
         'oxxo', 'spei', 'zelle', 'pago movil', 'binance', 'cashea', 'banesco', 'rappi', 'uber', 'didi', 'ifood', 'pedidosya', 'servientrega', 'interrapidisimo',
@@ -505,6 +508,9 @@ final class KitRules
             }
             if (preg_match($jargon, $text, $m) === 1) {
                 $out[] = "{$at}: dice «{$m[1]}»; dilo como lo diría el dueño";
+            }
+            if (KitText::blanksIn($text) !== [] && preg_match(self::FILLS, $at) !== 1) {
+                $out[] = "{$at}: aquí no se llenan los espacios; di «la ficha» («el precio desde que está en la ficha»)";
             }
             foreach (array_diff(KitText::blanksIn($text), $keys) as $blank) {
                 $out[] = "{$at}: el espacio [{$blank}] no está declarado en blanks";

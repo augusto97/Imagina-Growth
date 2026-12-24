@@ -324,7 +324,7 @@
             "sensitive": true
         }
     ],
-    "flows": ["enrollment_followup", "appointment_confirmation", "no_show_recovery", "event_registration", "new_client_welcome", "lost_lead_revival"],
+    "flows": ["enrollment_followup", "appointment_confirmation", "no_show_recovery", "new_client_welcome", "lost_lead_revival"],
     "templates": ["wa_gal_welcome", "wa_gal_event_invite", "wa_gal_news", "gal_reminder"],
     "services": [
         {

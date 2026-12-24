@@ -37,7 +37,8 @@ final class FieldsPart extends RecordsPart
             'item' => self::slug($f['label']), 'title' => $f['label'], 'names' => [KitText::name($f['label'])], 'needs' => [],
             'detail' => self::detail([
                 __('kits.detail.options') => $f['options'] !== null ? implode(', ', $f['options']) : null,
-                __('kits.detail.fill') => $f['sensitive'] ? (string) __('kits.detail.sensitive') : $f['ai_hint'],
+                __('kits.detail.fill') => $f['sensitive'] ? null : $f['ai_hint'],
+                __('kits.detail.filled_by') => $f['sensitive'] ? (string) __('kits.detail.sensitive') : null,
             ]),
             'data' => $f,
         ], $run->kit->fields);
