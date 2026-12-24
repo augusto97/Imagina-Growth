@@ -1,28 +1,35 @@
 import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router';
+import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useCan } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { useAgencyTeam } from './api';
 import { BrandTab } from './BrandTab';
 import { ClientsTab } from './ClientsTab';
 import { KitsTab } from './KitsTab';
 import { ReportsTab } from './ReportsTab';
+import { reviewCount } from './team';
+import { TeamTab } from './TeamTab';
 import { TemplatesTab } from './TemplatesTab';
 
-const TABS = ['clientes', 'kits', 'plantillas', 'reportes', 'marca'] as const;
+const TABS = ['clientes', 'kits', 'plantillas', 'reportes', 'marca', 'equipo'] as const;
 type Tab = (typeof TABS)[number];
-const LABEL: Record<Tab, string> = { clientes: 'clients', kits: 'kits', plantillas: 'templates', reportes: 'reports', marca: 'brand' };
+const LABEL: Record<Tab, string> = { clientes: 'clients', kits: 'kits', plantillas: 'templates', reportes: 'reports', marca: 'brand', equipo: 'team' };
 
-/* Panel de agencia (M22): clientes, kits y estrategias (0.31.0), plantillas maestras, reportes mensuales y marca blanca. */
+/* Panel de agencia (M22): clientes, kits y estrategias (0.31.0), plantillas maestras, reportes mensuales, marca blanca y quién entra (0.87.0). */
 export function AgencyPage() {
+    return useCan('viewAgency') ? <AgencyTabs /> : <Navigate to=".." replace />;
+}
+
+function AgencyTabs() {
     const { t } = useTranslation();
-    const allowed = useCan('viewAgency');
+    const { workspace } = useWorkspace();
     const [params, setParams] = useSearchParams();
     const raw = params.get('tab');
     const tab: Tab = TABS.includes(raw as Tab) ? (raw as Tab) : 'clientes';
-    if (!allowed) {
-        return <Navigate to=".." replace />;
-    }
+    // Quién salió de un equipo y todavía entra a los clientes (0.87.0): se ve sin abrir la pestaña.
+    const review = reviewCount(useAgencyTeam(workspace.id).data?.accounts);
     return (
         <div>
             <PageHeader title={t('agency.title')} description={t('agency.description')} />
@@ -31,6 +38,12 @@ export function AgencyPage() {
                     {TABS.map((k) => (
                         <TabsTrigger key={k} value={k}>
                             {t(`agency.tabs.${LABEL[k]}`)}
+                            {k === 'equipo' && review > 0 ? (
+                                <Badge variant="warning" className="igr:ml-1.5 igr:tabular-nums">
+                                    <span aria-hidden>{review}</span>
+                                    <span className="igr:sr-only">: {t('agency.team.toReview', { count: review })}</span>
+                                </Badge>
+                            ) : null}
                         </TabsTrigger>
                     ))}
                 </TabsList>
@@ -48,6 +61,9 @@ export function AgencyPage() {
                 </TabsContent>
                 <TabsContent value="marca">
                     <BrandTab />
+                </TabsContent>
+                <TabsContent value="equipo">
+                    <TeamTab />
                 </TabsContent>
             </Tabs>
         </div>

@@ -327,6 +327,11 @@
                 "direct": "Negocio",
                 "agency": "Agencia"
             },
+            "leavesAgency": {
+                "title": "Ya nadie entra por la agencia",
+                "help_one": "{{people}} deja de entrar a los negocios donde no es del equipo.",
+                "help_other": "{{people}} dejan de entrar a los negocios donde no son del equipo."
+            },
             "plan": "Plan",
             "ownerEmail": "Correo de la persona",
             "personHelp": "Recibe la invitación y entra solo a este negocio, con el perfil que elijas.",

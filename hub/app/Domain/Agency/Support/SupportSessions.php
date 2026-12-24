@@ -61,6 +61,26 @@ final class SupportSessions
         return $session;
     }
 
+    /**
+     * Cierra las entradas abiertas de quien ya no es de la agencia (0.87.0, `ChangeAgencyTeam`). Si vuelve, la próxima vez que entre queda una
+     * nueva. Las que terminaron por falta de actividad no se tocan.
+     *
+     * @param  list<string>  $workspaceIds
+     */
+    public function closeFor(string $userId, array $workspaceIds): void
+    {
+        // Un minuto más que la ventana: la última actividad se anota como mucho una vez por minuto (`keepAlive`).
+        $open = SupportSession::withoutWorkspaceScope()->whereIn('workspace_id', $workspaceIds)->where('user_id', $userId)->where('kind', SupportSession::KIND_AGENCY)
+            ->whereNull('closed_at')->where('ended_at', '>=', now()->subMinutes(self::WINDOW_MINUTES + 1))->get(['id', 'workspace_id']);
+        if ($open->isEmpty()) {
+            return;
+        }
+        SupportSession::withoutWorkspaceScope()->whereKey($open->modelKeys())->update(['closed_at' => now()]);
+        foreach ($open as $session) {
+            Cache::forget(RedisKey::for($session->workspace_id, 'support:'.$userId));
+        }
+    }
+
     /** Extiende la ventana y anota la última actividad (como mucho una escritura por minuto). */
     private function keepAlive(string $key, string $sessionId): void
     {

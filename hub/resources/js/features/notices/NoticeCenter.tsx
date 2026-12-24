@@ -1,7 +1,8 @@
-import { Bell, BotMessageSquare, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
+import { Bell, BotMessageSquare, Building2, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
+import type { Workspace } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -13,17 +14,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useNow } from '@/hooks/useNow';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
-    type NoticeGroup,
     type NoticeGroupSettings,
     type NoticeItem,
     type NoticePreferencesData,
+    type NoticeSection,
     useMarkNoticesRead,
     useNoticePreferences,
     useNotices,
@@ -32,7 +33,13 @@ import {
 import { useNoticeCenter } from './model';
 
 // «Resumen de cada mañana» (0.15.0): lo de tus conversaciones mientras no estabas, por correo o WhatsApp (solo dueños y administradores).
-const GROUPS: NoticeGroup[] = ['appointments', 'leads', 'conversations', 'connections', 'daily_summary'];
+// «Clientes de tu agencia» (0.87.0): lo que se les cae a los clientes de la agencia de la persona; quien no es de una no la recibe.
+const GROUPS: NoticeSection[] = ['appointments', 'leads', 'conversations', 'connections', 'agency', 'daily_summary'];
+
+/** Por dónde entra quien no es del equipo de este negocio: los avisos de aquí no le llegan (0.87.0). */
+function visitsVia(workspace: Pick<Workspace, 'support' | 'support_via'>): 'agency' | 'platform' | null {
+    return workspace.support === true ? (workspace.support_via ?? 'agency') : null;
+}
 
 function kindIcon(kind: string) {
     if (kind.startsWith('appointment.')) return CalendarClock;
@@ -40,6 +47,7 @@ function kindIcon(kind: string) {
     if (kind.startsWith('conversation.')) return MessagesSquare;
     if (kind.startsWith('connection.')) return PlugZap;
     if (kind.startsWith('agent.')) return BotMessageSquare;
+    if (kind.startsWith('agency.')) return Building2;
     return Bell;
 }
 
@@ -107,7 +115,9 @@ function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
         return <Callout tone="danger" title={t('notices.error')} />;
     }
     if (items.length === 0) {
-        return <EmptyState icon={Bell} title={t('notices.empty.title')} description={t('notices.empty.body')} size="compact" />;
+        const via = visitsVia(workspace);
+        const body = via === null ? t('notices.empty.body') : t(`notices.empty.${via}`, { name: workspace.name });
+        return <EmptyState icon={Bell} title={t('notices.empty.title')} description={body} size="compact" />;
     }
 
     return (
@@ -175,21 +185,44 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
     const save = useSaveNoticePreferences(workspace.id);
     const [draft, setDraft] = useState<NoticePreferencesData['settings']>(data.settings);
     const [phone, setPhone] = useState(data.phone ?? '');
-    const set = (group: NoticeGroup, patch: NoticeGroupSettings) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
-    const wantsWhatsapp = GROUPS.some((g) => draft[g].whatsapp === true);
+    const set = (group: NoticeSection, patch: NoticeGroupSettings) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
+    const via = visitsVia(workspace);
+    const groups = via === null ? GROUPS : GROUPS.filter((g) => g === 'agency' && data.channels.agency !== undefined);
+    const canAddSelf = useCan('manageMembers') && via === 'agency';
+    const wantsWhatsapp = groups.some((g) => draft[g]?.whatsapp === true);
     const phoneError = isApiError(save.error) ? save.error.fieldErrors.phone : undefined;
+
+    const visiting =
+        via === null ? null : (
+            <Callout title={t('notices.prefs.visiting.title', { name: workspace.name })}>
+                {t(via === 'platform' ? 'notices.prefs.visiting.platform' : groups.length > 0 ? 'notices.prefs.visiting.agency' : 'notices.prefs.visiting.other')}
+                {canAddSelf ? (
+                    <>
+                        {' '}
+                        {t('notices.prefs.visiting.addSelf')}{' '}
+                        <Link to={`/w/${workspace.id}/equipo?invitar=1`} onClick={() => setOpen(false)} className="igr:font-medium igr:text-primary igr:hover:underline">
+                            {t('nav.team')}
+                        </Link>
+                        .
+                    </>
+                ) : null}
+            </Callout>
+        );
+    if (groups.length === 0) return visiting;
 
     return (
         <form
             className="igr:space-y-5"
             onSubmit={(e) => {
                 e.preventDefault();
-                save.mutate({ settings: draft, phone: phone.trim() === '' ? null : phone.trim() }, { onSuccess: () => toast.success(t('notices.prefs.saved')) });
+                const mine = via === null ? { settings: draft, phone: phone.trim() === '' ? null : phone.trim() } : { settings: { agency: draft.agency } };
+                save.mutate(mine, { onSuccess: () => toast.success(t('notices.prefs.saved')) });
             }}
         >
-            <p className="igr:text-support igr:text-muted-foreground">{t('notices.prefs.intro')}</p>
-            {GROUPS.map((group) => {
+            {visiting ?? <p className="igr:text-support igr:text-muted-foreground">{t('notices.prefs.intro')}</p>}
+            {groups.map((group) => {
                 const channels = data.channels[group];
+                if (channels === undefined) return null;
                 const scoped = data.can_choose_scope && (group === 'appointments' || group === 'leads' || group === 'conversations');
                 if ((group === 'connections' || group === 'daily_summary') && !data.manager) return null;
                 return (
@@ -200,7 +233,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                                 <Switch
                                     key={channel}
                                     size="sm"
-                                    checked={draft[group][channel] === true}
+                                    checked={draft[group]?.[channel] === true}
                                     onCheckedChange={(checked) => set(group, { [channel]: checked })}
                                     label={t(`notices.prefs.channels.${channel}`)}
                                 />
