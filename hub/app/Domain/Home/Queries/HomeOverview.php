@@ -131,7 +131,7 @@ final class HomeOverview
     /**
      * «Para hoy» como lo pinta la pantalla. En una visita de verdad (no la precarga) los tres primeros quedan como vistos.
      *
-     * @return array{points: list<array<string, mixed>>, more: list<array<string, mixed>>, quiet: array<string, mixed>|null, importing: array{progress: int, to: string}|null}
+     * @return array{points: list<array<string, mixed>>, more: list<array<string, mixed>>, quiet: array{date: string, text: string}|null, importing: array{progress: int, to: string}|null}
      */
     private function today(Workspace $workspace, BriefContext $context, bool $visit): array
     {
@@ -140,10 +140,18 @@ final class HomeOverview
         $import = $context->strategies->import();
 
         return $presented + [
-            'quiet' => $brief->all() === [] && $context->strategies->module('inbox') ? $this->yesterday->of($workspace, $context->now) : null,
+            'quiet' => $brief->all() === [] && $context->strategies->module('inbox') ? $this->quiet($workspace, $context->now) : null,
             'importing' => in_array($import['status'], ['queued', 'running'], true)
                 ? ['progress' => (int) round(((float) ($import['progress'] ?? 0)) * 100), 'to' => 'sitios/st_'.$import['site_id']] : null,
         ];
+    }
+
+    /** @return array{date: string, text: string} cómo fue ayer, con las palabras del resumen de la mañana; sin texto si no hubo chats ni ventas */
+    private function quiet(Workspace $workspace, CarbonImmutable $now): array
+    {
+        $facts = $this->yesterday->of($workspace, $now);
+
+        return ['date' => $facts['date'], 'text' => Yesterday::inWords($workspace, $facts, __('home.daily.yesterday'))];
     }
 
     /**

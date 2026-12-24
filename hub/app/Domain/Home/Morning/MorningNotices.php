@@ -13,7 +13,6 @@ use App\Domain\Home\Brief\Fixes\FixHandlers;
 use App\Domain\Home\Brief\MorningBrief;
 use App\Domain\Home\Queries\HomeConversations;
 use App\Domain\Home\Queries\Yesterday;
-use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -115,7 +114,7 @@ final class MorningNotices
         return new MorningNotice(
             greeting: self::greeting($user),
             since: $since,
-            happened: $context->strategies->module('inbox') ? self::happened($workspace, $this->yesterday->of($workspace, $context->now, $from), $since) : '',
+            happened: $context->strategies->module('inbox') ? Yesterday::inWords($workspace, $this->yesterday->of($workspace, $context->now, $from), $since) : '',
             waiting: $waiting,
             newWaiting: $waiting > 0 && $new(self::WAITING, (float) $waiting),
             alerts: array_map(fn (array $a) => self::alert($a, $user, $new(self::ALERT.$a['key'], isset($a['count']) ? (float) $a['count'] : null)), $alerts),
@@ -148,22 +147,6 @@ final class MorningNotices
         $row = HomeConversations::waitingQuery($workspace->id)->selectRaw('COUNT(*) AS c, MAX(COALESCE(conversations.awaiting_since, conversations.last_inbound_at)) AS latest')->first();
 
         return ['count' => (int) ($row->c ?? 0), 'latest' => isset($row->latest) ? CarbonImmutable::parse((string) $row->latest, 'UTC') : null];
-    }
-
-    /** @param array{attended: int, resolved_alone: int, sales: array{total: string, orders: int}} $facts */
-    private static function happened(Workspace $workspace, array $facts, string $since): string
-    {
-        [$n, $alone, $orders] = [$facts['attended'], $facts['resolved_alone'], $facts['sales']['orders']];
-        $attended = match (true) {
-            $n === 0 => '',
-            $alone >= $n => trans_choice('home.daily.attended_all', $n, ['since' => $since, 'n' => Money::number($n)]),
-            $alone > 0 => __('home.daily.attended_some', ['since' => $since, 'n' => Money::number($n), 'alone' => Money::number($alone)]),
-            default => trans_choice('home.daily.attended', $n, ['since' => $since, 'n' => Money::number($n)]),
-        };
-        $sales = $orders === 0 ? '' : trans_choice('home.daily.'.($attended === '' ? 'sales_since' : 'sales'), $orders,
-            ['since' => $since, 'n' => Money::number($orders), 'amount' => Money::format((float) $facts['sales']['total'], (string) ($workspace->currency ?: 'COP'))]);
-
-        return trim($attended.' '.$sales);
     }
 
     private static function greeting(User $user): string

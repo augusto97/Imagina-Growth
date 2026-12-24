@@ -119,10 +119,18 @@ it('el Inicio trae los puntos de cualquier fuente, con su botón y sin lo que el
         ->and($today['quiet'])->toBeNull();
 });
 
-it('sin nada pendiente dice cómo fue ayer', function () {
+it('sin nada pendiente dice cómo fue ayer, con las mismas palabras del resumen de la mañana', function () {
+    $this->onlyPoints([]);
+    $at = CarbonImmutable::parse('2026-11-19 15:00', 'America/Bogota')->utc();
+    DB::table('ai_agent_turns')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'conversation_id' => strtoupper((string) Str::ulid()), 'mode' => 'auto', 'status' => 'replied',
+        'is_test' => false, 'created_at' => $at, 'updated_at' => $at]);
+
+    expect($this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('today'))
+        ->toMatchArray(['points' => [], 'more' => [], 'quiet' => ['date' => '2026-11-19', 'text' => 'Ayer la IA atendió 1 chat y lo resolvió sola.']]);
+});
+
+it('un día sin chats ni ventas no tiene nada que contar', function () {
     $this->onlyPoints([]);
 
-    $today = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('today');
-    expect($today['points'])->toBe([])->and($today['more'])->toBe([])
-        ->and($today['quiet'])->toMatchArray(['attended' => 0, 'resolved_alone' => 0, 'sales' => ['total' => '0.00', 'orders' => 0]]);
+    expect($this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('today.quiet'))->toBe(['date' => '2026-11-19', 'text' => '']);
 });
