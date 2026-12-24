@@ -23,9 +23,8 @@ return new class extends Migration
             $table->string('filename', 255);
             $table->string('people_filename', 255)->nullable(); // el archivo de contactos, si se subió aparte
             $table->char('file_hash', 64);                      // para avisar si ese mismo archivo ya se había traído
-            $table->string('path', 255)->nullable();            // cifrado en disco; se borra al terminar o a los 7 días
-            $table->string('people_path', 255)->nullable();
-            $table->string('status', 12)->default('draft');     // draft | checking | ready | queued | running | completed | failed | undoing | undone
+            $table->string('path', 255)->nullable();            // la carpeta con sus filas, cifradas; se borra al terminar o a los 7 días
+            $table->string('status', 12)->default('reading');   // reading | draft | checking | ready | queued | running | completed | failed | undoing | undone
             $table->longText('facts')->nullable();              // lo que se leyó: columnas, valores de cada etapa, responsable y motivo (cifrado)
             $table->longText('choices')->nullable();            // lo que decidió la persona (cifrado)
             $table->longText('preview')->nullable();            // el resumen y la muestra de «cómo queda» (cifrado)

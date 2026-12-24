@@ -12,10 +12,10 @@ use Illuminate\Support\Carbon;
 /**
  * «Traer mi embudo» (0.92.0, docs/diseno/venta-en-el-chat.md §8): una importación del embudo de otro programa.
  *
- * - `draft`: se subió el archivo y se están confirmando las columnas, las etapas, los responsables y los motivos.
+ * - `reading` → `draft`: se subió el archivo, se leyó y se están confirmando las columnas, las etapas, los responsables y los motivos.
  * - `checking` → `ready`: se revisó fila por fila sin guardar nada; `preview` dice cómo queda.
  * - `queued` → `running` → `completed`: se está trayendo. Si se corta, sigue desde `cursor`; si falla, queda `failed` con el
- *   archivo guardado para poder seguir.
+ *   archivo guardado para poder seguir. Un archivo que no se pudo leer también queda `failed`, sin `started_at`.
  * - `undoing` → `undone`: se está deshaciendo.
  *
  * @property string $id
@@ -25,8 +25,7 @@ use Illuminate\Support\Carbon;
  * @property string $filename
  * @property string|null $people_filename
  * @property string $file_hash
- * @property string|null $path
- * @property string|null $people_path
+ * @property string|null $path la carpeta con sus filas
  * @property string $status
  * @property array<string, mixed>|null $facts
  * @property array<string, mixed>|null $choices
@@ -56,6 +55,9 @@ class LeadImport extends Model
     /** Mientras una de estas corre, no empieza otra en el mismo negocio. */
     public const BUSY = ['queued', 'running', 'undoing'];
 
+    /** Todavía no trae nada: se puede cambiar lo que se decidió o descartarla. */
+    public const OPEN = ['draft', 'ready'];
+
     /** Lo que se puede deshacer, el archivo y las filas para corregir se guardan estos días. */
     public const DAYS = 7;
 
@@ -70,6 +72,12 @@ class LeadImport extends Model
             'totals' => 'array', 'created_stages' => 'array', 'undo' => 'array', 'cursor' => 'integer', 'issue_parts' => 'integer',
             'started_at' => 'datetime', 'finished_at' => 'datetime', 'settled_at' => 'datetime', 'undone_at' => 'datetime',
         ];
+    }
+
+    /** La carpeta donde quedan sus filas y las que hay que corregir. */
+    public function folder(): string
+    {
+        return "imports/{$this->workspace_id}/embudo-{$this->id}";
     }
 
     /** ¿Todavía se puede deshacer? */
