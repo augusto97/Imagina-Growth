@@ -19,10 +19,13 @@ use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Support\AppointmentEvents;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Notices\Jobs\NotifyAppointmentTeam;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -185,17 +188,24 @@ final class ChangeAppointment
     /**
      * Una cita pagada (0.79.0) queda «por devolver» (`refund_due`) si corresponde: cuando cancela el cliente, según la
      * anticipación del servicio (`RefundPolicy`); cuando cancela el negocio, sí, salvo que diga que no. La devolución la hace
-     * una persona en la pasarela. Lo que se devuelve incluye lo que haya pagado del saldo (0.82.0, `RefundPolicy::pending`).
-     * La sesión de un paquete vuelve en la misma transacción (0.83.0).
+     * una persona en la pasarela. Lo que se devuelve incluye lo que haya pagado del saldo (0.82.0, `RefundPolicy::pending`) y, si el
+     * equipo decide devolver solo una parte (0.85.0, `refund_agreed`), nada más que esa. La sesión de un paquete vuelve en la misma
+     * transacción (0.83.0).
      *
      * @param  'contact'|'staff'|'system'  $by
      * @param  bool|null  $refund  lo que respondió el equipo a «¿Le devuelves el pago?»; null: lo que corresponda
+     * @param  string|null  $part  «Sí, una parte»: cuánto le devuelve el equipo de lo que queda; null: todo. De los demás no se tiene en cuenta
+     * @param  string|null  $expected  lo que quedaba cuando la persona decidió esa parte; null: no lo dijo
+     *
+     * @throws InvalidArgumentException ya no se puede cancelar, o esa parte ya no se puede acordar: no se canceló
+     * @throws ValidationException la parte pasa de lo que queda: no se canceló
      */
-    public function cancel(Workspace $workspace, Appointment $appointment, string $by, ?string $reason = null, bool $confirmedInChat = false, ?bool $refund = null): Appointment
+    public function cancel(Workspace $workspace, Appointment $appointment, string $by, ?string $reason = null, bool $confirmedInChat = false, ?bool $refund = null,
+        ?string $part = null, ?string $expected = null): Appointment
     {
         $service = BookingService::query()->find($appointment->service_id);
         $due = false;
-        $cancelled = $this->balance->update($workspace, $appointment, function () use ($appointment, $service, $by, $refund, $reason, &$due): bool {
+        $cancelled = $this->balance->update($workspace, $appointment, function () use ($appointment, $service, $by, $refund, $reason, $part, $expected, &$due): bool {
             if ($appointment->status === 'cancelled') {
                 return false;
             }
@@ -203,10 +213,11 @@ final class ChangeAppointment
                 throw new InvalidArgumentException(__('Esta cita ya no se puede cancelar.'));
             }
             $due = RefundPolicy::paid($appointment) && ($by === 'contact' ? RefundPolicy::onCancel($appointment, $service) : ($refund ?? true));
+            $agreed = $by === 'staff' && $part !== null ? self::agreed($appointment, $due, $part, $expected) : null;
             if ($by !== 'contact' || PackageReturn::onCancel($appointment, PackageReturn::purchase($appointment))) {
                 $this->packages->giveBack($appointment, byBusiness: $by !== 'contact', reason: $by !== 'contact' ? $reason : null);
             }
-            $appointment->forceFill(['status' => 'cancelled'] + ($due ? ['payment_status' => 'refund_due'] : []));
+            $appointment->forceFill(['status' => 'cancelled'] + ($due ? ['payment_status' => 'refund_due', 'refund_agreed' => $agreed] : []));
 
             return true;
         });
@@ -214,13 +225,36 @@ final class ChangeAppointment
             return $appointment;
         }
         if ($due) {
-            $this->audit->handle('appointment.refund_due', $appointment, ['amount' => RefundPolicy::pending($appointment), 'currency' => $appointment->currency, 'by' => $by], $workspace->id);
+            [, $left, $owed] = RefundPolicy::figures($appointment);
+            $this->audit->handle('appointment.refund_due', $appointment, ['amount' => $owed, 'currency' => $appointment->currency, 'by' => $by]
+                + ($appointment->refund_agreed !== null ? ['kept' => Decimal::sub($left, $owed)] : []), $workspace->id);
         }
         AppointmentEvents::cancelled($workspace, $appointment, $by, $reason !== null ? mb_substr($reason, 0, 120) : null);
         SyncAppointmentCalendar::dispatch($workspace->id, $appointment->id)->afterCommit();
         $this->notifier->send($workspace, $appointment, 'cancelled', whatsapp: ! $confirmedInChat);
 
         return $appointment;
+    }
+
+    /**
+     * Lo que el equipo acordó devolverle en total (0.85.0), contando lo que ya se le hubiera devuelto; null si es todo lo que queda. Con la
+     * fila bloqueada: un pago que entra a la vez espera, y uno que ya entró cambia la cuenta que vio la persona.
+     */
+    private static function agreed(Appointment $appointment, bool $due, string $part, ?string $expected): ?string
+    {
+        $tally = $due ? RefundPolicy::tally($appointment) : null;
+        if ($tally === null || (float) $tally['left'] <= 0) {
+            throw new InvalidArgumentException(__('Esa cita no tiene un pago para devolver.'));
+        }
+        $left = ['left' => OrderActions::money($tally['left'], (string) $appointment->currency)];
+        if ($expected !== null && ! Decimal::equals($expected, $tally['left'])) {
+            throw new InvalidArgumentException(__('Esta cita cambió mientras la mirabas: lo que pagó ahora son :left. Revísala antes de cancelarla.', $left));
+        }
+        if ((float) $part > (float) $tally['left']) {
+            throw ValidationException::withMessages(['refund_amount' => __('Lo más que puedes devolverle es :left: es lo que queda de lo que pagó.', $left)]);
+        }
+
+        return Decimal::equals($part, $tally['left']) ? null : Decimal::add($tally['returned'], $part);
     }
 
     /**

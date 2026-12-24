@@ -25,7 +25,7 @@ final class AppointmentMoney
 
         return [
             'total' => $value !== null ? Decimal::of($value) : null,
-            'paid' => $charged ? RefundPolicy::pending($a) : null,
+            'paid' => $charged ? RefundPolicy::left($a) : null,
             'balance_due' => $charged ? Decimal::of($a->balance_due) : null,
             'currency' => $value !== null ? $a->currency : null,
         ];

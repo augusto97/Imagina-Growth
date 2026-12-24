@@ -592,6 +592,7 @@ return [
     // El dinero que una acción dice con su propio nombre y en la moneda del registro (0.85.0): «Devuelto: $60.000».
     'money_of' => [
         'appointment.refund_due.amount' => 'Por devolver',
+        'appointment.refund_due.kept' => 'Se queda el negocio',
         'appointment.refunded.amount' => 'Devuelto',
         'appointment.refunded.kept' => 'Se quedó el negocio',
         'appointment.refunded.left' => 'Falta por devolver',

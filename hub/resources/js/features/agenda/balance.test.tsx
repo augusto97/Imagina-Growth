@@ -282,8 +282,8 @@ describe('cancelar', () => {
         cleanup();
 
         const due = appointment({ status: 'cancelled', payment_status: 'refund_due', balance: { ...settled } });
-        const back = { amount: '80000.00', currency: 'COP', payments: [{ ...deposit, status: 'refund_due', kind: 'deposit' }, { ...deposit, amount: '56000.00', provider: 'En el negocio', payment_id: null, kind: 'balance' }] };
-        const returnable = { total: '80000.00', returned: '0.00', left: '80000.00', currency: 'COP', payments: [...back.payments].reverse() };
+        const back = { amount: '80000.00', currency: 'COP', payments: [{ ...deposit, id: 'pyl_a', status: 'refund_due', kind: 'deposit' }, { ...deposit, id: cash.id, amount: '56000.00', provider: 'En el negocio', payment_id: null, kind: 'balance' }] };
+        const returnable = { total: '80000.00', returned: '0.00', left: '80000.00', due: '80000.00', currency: 'COP', payments: [...back.payments].reverse() };
         const post = mockApi(detail({ ...settled, payments: [{ ...cash, can_undo: false }], ...closed }), { refund: back, returnable }, due).mockResolvedValue({});
         panel(due);
         const s = await sheet();
@@ -294,7 +294,7 @@ describe('cancelar', () => {
         const ask = within(await screen.findByRole('alertdialog', { name: '¿Cuánto le devolviste a Andrea Gil?' }));
         expect(within(ask.getByRole('list', { name: 'Devuélvelo por donde entró' })).getAllByRole('listitem')).toHaveLength(2);
         await user.click(ask.getByRole('button', { name: 'Anotar la devolución' }));
-        expect(post).toHaveBeenCalledWith(`${BASE}/refunded`, { expected: '80000.00' });
+        expect(post).toHaveBeenCalledWith(`${BASE}/refunded`, { amount: '80000.00', expected: '80000.00' });
     });
 });
 

@@ -38,6 +38,8 @@ export interface Charge extends PaymentLink {
     payment_id: string | null;
     /** Se canceló su cita y hay que devolver este pago (0.84.0): se marca desde la cita. */
     refund_due?: boolean;
+    /** Cuánto hay que devolver de este pago (0.85.0): todo lo que queda o, si se acordó al cancelar, una parte. */
+    refund_amount?: string | null;
     contact: { id: string; name: string | null; phone: string | null; can_open: boolean } | null;
     sent_by: { kind: 'user' | 'ai' | 'api' | 'booking' | 'chat_booking' | 'team'; name: string | null };
     origin: 'inbox' | 'lead' | 'booking' | 'api' | 'ai';

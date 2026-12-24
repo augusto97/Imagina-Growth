@@ -128,8 +128,10 @@ final class BookingHoldsCommand extends Command
         $refunded = DB::table('payment_links as l')->where('l.status', 'refunded')->where('l.created_at', '>=', now()->subDays(90))->whereNotNull('l.booking_id')
             ->where('l.updated_at', '<=', $wait)->where(fn ($q) => $q
             ->whereExists(fn ($q) => $q->from('appointments as a')->whereColumn('a.id', 'l.booking_id')->whereColumn('a.payment_link_id', 'l.id')
-                // La que ya sabe que le devolvieron el anticipo y espera lo del saldo (0.82.0) no se repite.
-                ->where(fn ($q) => $q->where('a.payment_status', 'paid')->orWhere(fn ($q) => $q->where('a.payment_status', 'refund_due')->where('a.balance_paid', '<=', 0))))
+                // La que ya sabe que le devolvieron el anticipo y espera lo del saldo (0.82.0) no se repite, salvo que con eso ya saliera la parte
+                // que se acordó devolver (0.85.0).
+                ->where(fn ($q) => $q->where('a.payment_status', 'paid')->orWhere(fn ($q) => $q->where('a.payment_status', 'refund_due')
+                    ->where(fn ($q) => $q->where('a.balance_paid', '<=', 0)->orWhereColumn('a.refund_agreed', '<=', 'l.paid_amount')))))
             ->orWhereExists(fn ($q) => $q->from('booking_holds as h')->whereColumn('h.id', 'l.booking_id')->whereColumn('h.payment_link_id', 'l.id')->whereIn('h.status', ['held', 'unplaced'])))
             ->limit(100)->get(['l.workspace_id', 'l.id']);
         foreach ($refunded as $link) {

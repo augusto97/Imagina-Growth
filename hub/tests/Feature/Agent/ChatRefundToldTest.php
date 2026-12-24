@@ -26,18 +26,17 @@ beforeEach(function () {
     cbrSetUp($this);
 });
 
-/** @param array<string, mixed> $attrs una cita de $80.000 ya cancelada; con `refunded_amount`, lo que se le devolvió a medias */
-function crtCancelled($test, string $status, array $attrs = []): Appointment
+/** @param array<string, mixed> $money una cita de $80.000 ya cancelada: `refunded_amount`, lo que se le devolvió a medias, y `refund_agreed`, lo que se acordó devolverle */
+function crtCancelled($test, string $status, array $money = []): Appointment
 {
-    $back = $attrs['refunded_amount'] ?? null;
-    $a = cbrAppointment($test, $test->hours, '2027-01-08 10:00', array_diff_key($attrs, ['refunded_amount' => 1]) + ['status' => 'cancelled', 'payment_status' => $status, 'price' => '80000', 'currency' => 'COP']);
-    ($test->in)(fn () => $a->forceFill(['refunded_amount' => $back])->save());
+    $a = cbrAppointment($test, $test->hours, '2027-01-08 10:00', ['status' => 'cancelled', 'payment_status' => $status, 'price' => '80000', 'currency' => 'COP']);
+    ($test->in)(fn () => $a->forceFill($money)->save());
 
     return $a;
 }
 
-it('si vuelve a tocar «cancelar», le dice en qué quedó su pago', function (string $status, ?string $back, string $says) {
-    cbrTap($this, ChatBookingIds::cancel(crtCancelled($this, $status, ['refunded_amount' => $back])->id));
+it('si vuelve a tocar «cancelar», le dice en qué quedó su pago', function (string $status, ?string $back, string $says, ?string $agreed = null) {
+    cbrTap($this, ChatBookingIds::cancel(crtCancelled($this, $status, ['refunded_amount' => $back, 'refund_agreed' => $agreed])->id));
     expect(cbrLast($this)['text'])->toBe('Esa cita ya estaba cancelada. '.$says);
 })->with([
     'una parte' => ['paid', '60000', 'Te devolvimos $60.000 de $80.000.'],
@@ -45,6 +44,8 @@ it('si vuelve a tocar «cancelar», le dice en qué quedó su pago', function (s
     'por devolver' => ['refund_due', null, 'Te devolvemos $80.000; el equipo te confirma cuando salga.'],
     'por devolver lo que falta' => ['refund_due', '60000', 'Ya te devolvimos $60.000. Te devolvemos $20.000; el equipo te confirma cuando salga.'],
     'nada' => ['paid', null, 'El pago no se devuelve.'],
+    'por devolver la parte que se acordó' => ['refund_due', null, 'Te devolvemos $60.000 de $80.000; el equipo te confirma cuando salga.', '60000'],
+    'la parte que se acordó va por la mitad' => ['refund_due', '30000', 'Te devolvemos $60.000 de $80.000: ya salieron $30.000 y faltan $30.000.', '60000'],
 ]);
 
 it('una cita que no pagó se responde como siempre', function () {
@@ -61,6 +62,9 @@ it('el agente ve en qué quedó el pago de las citas canceladas hace poco, ya es
     expect($out['appointments'])->toBe([])
         ->and($out['cancelled'])->toBe([['service' => 'Soporte por horas', 'when' => 'viernes 8 de enero a las 10:00 am', 'refund' => 'Te devolvimos $60.000 de $80.000.']])
         ->and($out['cancelled_note'])->toContain('tal cual');
+    // De la que el equipo canceló con una parte por devolver, también cuánto de cuánto.
+    ($this->in)(fn () => Appointment::query()->where('payment_status', 'paid')->update(['payment_status' => 'refund_due', 'refunded_amount' => null, 'refund_agreed' => '60000']));
+    expect(cbrTool($this, 'my_appointments')[0]['cancelled'][0]['refund'])->toBe('Te devolvemos $60.000 de $80.000; el equipo te confirma cuando salga.');
     // Pasados dos meses ya no.
     $this->travel(61)->days();
     expect(cbrTool($this, 'my_appointments')[0])->not->toHaveKey('cancelled');

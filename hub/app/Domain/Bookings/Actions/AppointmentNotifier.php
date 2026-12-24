@@ -179,7 +179,7 @@ final class AppointmentNotifier
         return match (true) {
             // La de un paquete (0.83.0): si recuperó la sesión y cuántas le quedan.
             $kind === 'cancelled' => PackageReturn::after($appointment) ?? RefundPolicy::told($appointment, $service),
-            $kind === 'confirmation' && RefundPolicy::paid($appointment) => trim(__('Recibimos tu pago de :amount.', ['amount' => $money(RefundPolicy::pending($appointment))]).' '.$left),
+            $kind === 'confirmation' && RefundPolicy::paid($appointment) => trim(__('Recibimos tu pago de :amount.', ['amount' => $money(RefundPolicy::left($appointment))]).' '.$left),
             str_starts_with($kind, self::REMINDER) => $left,
             default => null,
         };

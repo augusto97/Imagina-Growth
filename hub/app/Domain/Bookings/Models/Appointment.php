@@ -53,6 +53,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $balance_paid lo que ya se pagó del saldo
  * @property string $balance_waived lo que el negocio decidió no cobrar
  * @property string|null $refunded_amount lo que se devolvió a medias de sus pagos que siguen recibidos (0.84.0, lo escribe `BalanceBook`)
+ * @property string|null $refund_agreed cuánto acordó el equipo devolverle en total al cancelarla (0.85.0); null: todo (`RefundPolicy::owed`)
  */
 class Appointment extends Model
 {
@@ -80,7 +81,7 @@ class Appointment extends Model
     protected function casts(): array
     {
         return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted', 'answers' => 'encrypted:array', 'meeting_url' => 'encrypted',
-            'price' => 'decimal:2', 'total' => 'decimal:2', 'balance_due' => 'decimal:2', 'balance_paid' => 'decimal:2', 'balance_waived' => 'decimal:2', 'refunded_amount' => 'decimal:2',
+            'price' => 'decimal:2', 'total' => 'decimal:2', 'balance_due' => 'decimal:2', 'balance_paid' => 'decimal:2', 'balance_waived' => 'decimal:2', 'refunded_amount' => 'decimal:2', 'refund_agreed' => 'decimal:2',
             'calendar_start_at' => 'datetime', 'calendar_change' => 'array', 'calendar_invited_at' => 'datetime'];
     }
 

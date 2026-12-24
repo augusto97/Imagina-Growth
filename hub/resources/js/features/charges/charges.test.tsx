@@ -280,6 +280,25 @@ describe('pantalla «Cobros»', () => {
         expect(part.getByText('Se devolvieron $40.000 de $60.000.')).toBeTruthy();
     });
 
+    it('si al cancelar se acordó devolver una parte, dice cuánto de cuánto y el valor de la fila es ese (0.85.0)', async () => {
+        const back = { kind: 'deposit' as const, status: 'paid' as const, refund_due: true, url: null, paid_at: '2026-12-16T09:00:00-05:00', paid_amount: '80000.00', payment_id: '9001', refund_amount: '60000.00', remind_blocked: 'not_pending' as const, can_cancel: false, booking: { appointment_id: 'ap_1', starts_at: '2026-12-20T09:00:00-05:00', date: '2026-12-20' } };
+        reply = () => [200, page([charge(back), charge({ ...back, id: 'pyl_m', manual: true, payment_id: null }), charge({ ...back, id: 'pyl_h', paid_amount: '50000.00', refunded_amount: '30000.00', refund_amount: '30000.00' })], { refund_due: { count: 3, amounts: [{ currency: 'COP', amount: '150000.00' }] } })];
+        show(undefined, '/w/ws_1/cobros?estado=refund_due');
+        const row = within(await screen.findByTestId('charge-pyl_1'));
+        expect(row.getByText('Se canceló su cita: devuélvele $60.000 de $80.000 en Mercado Pago (pago 9001) y márcalo en la cita.')).toBeTruthy();
+        expect(row.getByText('$60.000')).toBeTruthy(); // lo que suma arriba
+        expect(within(screen.getByTestId('charge-pyl_m')).getByText('Se canceló su cita: devuélvele $60.000 de $80.000 y márcalo en la cita.')).toBeTruthy();
+        const half = within(screen.getByTestId('charge-pyl_h'));
+        expect(half.getByText('Se canceló su cita: devuélvele $30.000 más en Mercado Pago (pago 9001) y márcalo en la cita.')).toBeTruthy();
+        expect(half.getByText('Se devolvieron $30.000 de $80.000.')).toBeTruthy();
+        cleanup();
+        // Entre los pagados sigue siendo lo que pagó: todavía no ha salido nada.
+        show(undefined, '/w/ws_1/cobros?estado=paid');
+        const paid = within(await screen.findByTestId('charge-pyl_1'));
+        expect(paid.getByText('$80.000')).toBeTruthy();
+        expect(paid.getByText('Por devolver')).toBeTruthy();
+    });
+
     it.each([
         ['America/Bogota', '9:00'],
         ['Europe/Madrid', '3:00'],

@@ -12,7 +12,7 @@ import { CalendarTab } from './CalendarTab';
 import { StaffTab } from './StaffTab';
 import type { Appointment, AppointmentDetail, BookingOverview } from './types';
 
-const workspace = { id: 'ws_1', name: 'Clínica Andina', role: 'admin', timezone: 'America/Bogota', site_type: 'services', plan: { modules: [] }, abilities: [] } as unknown as Workspace;
+const workspace = { id: 'ws_1', name: 'Clínica Andina', role: 'admin', timezone: 'America/Bogota', currency: 'COP', site_type: 'services', plan: { modules: [] }, abilities: [] } as unknown as Workspace;
 const me = { user: { id: 'us_1', name: 'Laura', email: 'laura@andina.co', two_factor_enabled: true, is_platform_admin: false }, workspaces: [workspace] } as unknown as Me;
 
 const overview = {

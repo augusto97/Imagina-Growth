@@ -892,6 +892,8 @@ final class InboxQuery
                     'amount' => $e->kind === 'payment_link' && is_string($data['amount'] ?? null) ? $data['amount'] : null,
                     // Lo que queda cobrado si devolvieron solo una parte (0.84.0): sin esto la línea decía que ya no cuenta como venta.
                     'left' => $e->kind === 'payment_link' && is_string($data['left'] ?? null) ? $data['left'] : null,
+                    // Lo que costaba si pagó menos (`short`, 0.85.0): sin esto la línea decía «$100.000 de $0».
+                    'expected' => $e->kind === 'payment_link' && is_string($data['expected'] ?? null) ? $data['expected'] : null,
                     'currency' => $e->kind === 'payment_link' && is_string($data['currency'] ?? null) ? $data['currency'] : null,
                     'provider' => $e->kind === 'payment_link' && is_string($data['provider'] ?? null) ? $data['provider'] : null,
                     'concept' => $e->kind === 'payment_link' && is_string($data['concept'] ?? null) ? $data['concept'] : null,

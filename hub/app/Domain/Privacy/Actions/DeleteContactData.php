@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Privacy\Actions;
 
 use App\Domain\Bookings\Holds\HoldTeamNotice;
+use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Jobs\RemoveCalendarEvent;
+use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Bookings\Packages\PackagePrices;
 use App\Domain\Bookings\Packages\PackageTeamNotice;
@@ -100,6 +102,9 @@ final class DeleteContactData
                 ->orWhere(fn ($q) => $q->whereNotNull('counts_in')->whereIn('balance_for', $refunds('id')))
                 ->orWhere(fn ($q) => $q->whereNotNull('balance_for')->where('review_reason', 'duplicate')))
             ->pluck('id')->all();
+        // Si al cancelar se acordó devolverle solo una parte (0.85.0), cuánto de cada pago.
+        $parts = RefundPolicy::agreedByPayment(Appointment::query()->whereIn('contact_id', $ids));
+        $owed = array_values(array_filter($owed, fn (string $id) => ($parts[$id] ?? null) !== '0.00'));
         // Los paquetes de sesiones que pagó y no terminó (0.83.0): cuánto queda por devolverle, antes de borrarlos.
         $unused = PackagePurchase::query()->whereIn('contact_id', $ids)->where('status', 'active')->where('remaining', '>', 0)->whereNotNull('payment_link_id')->get()
             ->mapWithKeys(fn (PackagePurchase $p) => [(string) $p->payment_link_id => PackagePrices::refund($p)])->filter(fn (string $amount) => (float) $amount > 0)->all();
@@ -335,9 +340,9 @@ final class DeleteContactData
                 RemoveCalendarEvent::dispatch($workspace->id, (string) $event->staff_id, (string) $event->external_calendar_event_id);
             }
         }, $context);
-        KeepGoing::run('privacy.erase_money', function () use ($workspace, $owed, $unused): void {
+        KeepGoing::run('privacy.erase_money', function () use ($workspace, $owed, $parts, $unused): void {
             foreach (PaymentLink::query()->whereIn('id', $owed)->get() as $link) {
-                HoldTeamNotice::orphan($workspace, $link);
+                HoldTeamNotice::orphan($workspace, $link, $parts[$link->id] ?? null);
             }
             foreach (PaymentLink::query()->whereIn('id', array_map('strval', array_keys($unused)))->get() as $link) {
                 PackageTeamNotice::orphan($workspace, $link, $unused[$link->id]);

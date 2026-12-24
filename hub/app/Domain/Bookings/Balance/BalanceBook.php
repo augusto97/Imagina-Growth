@@ -192,22 +192,25 @@ final class BalanceBook
     }
 
     /**
-     * Si ya se devolvió todo lo de una cita «por devolver», el anticipo y el saldo, queda devuelta. Con el saldo ya al día.
+     * Si ya se devolvió todo lo de una cita «por devolver», el anticipo y el saldo, o la parte que se acordó al cancelarla (0.85.0), se cierra
+     * sola: lo que quede es del negocio y sigue como venta. Con el saldo ya al día.
      *
-     * @return bool si quedó devuelta ahora
+     * @return bool si se cerró ahora
      */
     public function finishRefund(Workspace $ws, Appointment $a, ?string $userId): bool
     {
         $done = $this->update($ws, $a, function () use ($a): bool {
-            if ($a->payment_status !== 'refund_due' || (float) $a->balance_paid > 0 || self::deposit($a)?->status !== 'refunded') {
+            $tally = $a->payment_status === 'refund_due' && self::deposit($a) !== null ? RefundPolicy::tally($a) : null;
+            if ($tally === null || (float) $tally['due'] > 0 || (float) $tally['returned'] <= 0) {
                 return false;
             }
-            $a->payment_status = 'refunded';
+            $a->payment_status = RefundPolicy::closed($a, $tally['left']);
 
             return true;
         });
         if ($done) {
-            $this->audit->handle('appointment.refunded', $a, ['amount' => RefundPolicy::returned($a), 'currency' => $a->currency], $ws->id, null, $userId);
+            $kept = RefundPolicy::left($a);
+            $this->audit->handle('appointment.refunded', $a, ['amount' => RefundPolicy::returned($a), 'currency' => $a->currency] + ((float) $kept > 0 ? ['kept' => $kept] : []), $ws->id, null, $userId);
         }
 
         return $done;
