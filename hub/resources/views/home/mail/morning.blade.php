@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 # {{ $notice->greeting }}
 
 @foreach ($alerts as $alert)

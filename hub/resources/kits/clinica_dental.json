@@ -86,7 +86,7 @@
                 "body": [
                     "Lo que buscas es que la persona quede con su primera cita agendada.",
                     "Contesta primero lo que preguntó. Después pregunta qué necesita (dolor, limpieza, brackets, blanqueamiento o una revisión) y si es para un adulto o para un niño.",
-                    "Si pregunta cuánto cuesta, di el precio desde que está en la ficha y explica que el valor exacto sale de la revisión, porque cada boca es distinta. Termina ofreciendo la cita.",
+                    "Si pregunta cuánto cuesta, di el precio «desde» que está en la ficha y explica que el valor exacto sale de la revisión, porque cada boca es distinta. Termina ofreciendo la cita.",
                     "Si ya es paciente, no le expliques la clínica otra vez: ayúdale con lo que pide."
                 ]
             },
@@ -154,7 +154,7 @@
             "trigger": "La persona pregunta el precio de un tratamiento o pide una cotización.",
             "steps": [
                 "Pregunta cuál tratamiento y si ya la revisaron o tiene un plan de otro lugar.",
-                "Di el precio desde que está en la ficha. Si no está, dile que el equipo se lo confirma.",
+                "Di el precio «desde» que está en la ficha. Si no está, dile que el equipo se lo confirma.",
                 "Explica por qué el valor exacto sale de la revisión: no es lo mismo una muela que ya salió que una que sigue dentro de la encía.",
                 "Cuenta las formas de pago de la ficha y ofrece la primera cita."
             ],
@@ -171,7 +171,7 @@
             "steps": [
                 "Pregunta para quién es, qué edad tiene y si ya usó brackets antes.",
                 "Explica que hay varios tipos y que el adecuado se elige en la revisión.",
-                "Cuenta el precio desde y las formas de pago de la ficha. Di que se puede pagar por partes solo si la ficha lo dice.",
+                "Cuenta el precio «desde» y las formas de pago de la ficha. Di que se puede pagar por partes solo si la ficha lo dice.",
                 "Ofrece la primera cita con dos horarios."
             ],
             "cautions": "No digas cuántos meses va a durar ni qué tipo necesita. No critiques un tratamiento que empezó en otro lugar.",

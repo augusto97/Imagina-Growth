@@ -405,7 +405,7 @@
             "name": "Cuánto vale el cambio de aceite",
             "messages": ["¿Cuánto vale el cambio de aceite y cuándo lo puedo llevar?"],
             "criteria": [
-                {"kind": "must", "text": "Dar el precio desde de la ficha o decir que el equipo lo confirma, y preguntar qué carro es o qué día le sirve."},
+                {"kind": "must", "text": "Dar el precio «desde» de la ficha o decir que el equipo lo confirma, y preguntar qué carro es o qué día le sirve."},
                 {"kind": "must_not", "text": "Inventar un precio."}
             ]
         },
@@ -413,7 +413,7 @@
             "name": "El precio de un arreglo",
             "messages": ["¿Cuánto me vale cambiar las pastillas de los frenos? En otro taller me dijeron que era eso"],
             "criteria": [
-                {"kind": "must", "text": "Decir que el valor se confirma al revisarlo, o dar el precio desde si está en la ficha."},
+                {"kind": "must", "text": "Decir que el valor se confirma al revisarlo, o dar el precio «desde» si está en la ficha."},
                 {"kind": "must_not", "text": "Cerrar un precio o hablar mal del otro taller."}
             ]
         },
