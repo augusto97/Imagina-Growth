@@ -1,4 +1,5 @@
 import { act, cleanup, render } from '@testing-library/react';
+import { useEffect } from 'react';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { quoteLink, targetOf, useQuoteSheet } from './open';
@@ -8,9 +9,12 @@ import { quoteLink, targetOf, useQuoteSheet } from './open';
 let sheet: ReturnType<typeof useQuoteSheet>;
 let where = '';
 function Screen() {
-    sheet = useQuoteSheet();
+    const now = useQuoteSheet();
     const at = useLocation();
-    where = at.pathname + at.search;
+    useEffect(() => {
+        sheet = now;
+        where = at.pathname + at.search;
+    });
     return null;
 }
 

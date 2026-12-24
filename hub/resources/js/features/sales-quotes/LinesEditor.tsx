@@ -172,7 +172,7 @@ export function LinesEditor({
     /** Tocar uno sin precio es para escribirlo; en los demás el teclado del celular no tapa nada hasta que se toque un campo. */
     const open = useCallback((key: string) => setOpened({ key, col: latest.current.left.find((p) => p.key === key)?.col ?? null, guided: false }), []);
 
-    const drag = useRowDrag(acts.move);
+    const { list, handle } = useRowDrag(acts.move);
     const props = (line: LineDraft, at: number) => ({
         line,
         at,
@@ -236,16 +236,16 @@ export function LinesEditor({
                         <span className="igr:text-right">{t('salesQuotes.line.amount')}</span>
                         <span />
                     </div>
-                    <ol ref={drag.list} onKeyDown={onKeyDown} className="igr:-mt-1 igr:data-dragging:select-none">
+                    <ol ref={list} onKeyDown={onKeyDown} className="igr:-mt-1 igr:data-dragging:select-none">
                         {form.lines.map((line, at) => (
-                            <LineRow key={line.key} {...props(line, at)} handle={drag.handle} />
+                            <LineRow key={line.key} {...props(line, at)} handle={handle} />
                         ))}
                     </ol>
                 </>
             ) : (
-                <ol ref={drag.list} className="igr:divide-y igr:overflow-hidden igr:rounded-xl igr:border igr:data-dragging:select-none">
+                <ol ref={list} className="igr:divide-y igr:overflow-hidden igr:rounded-xl igr:border igr:data-dragging:select-none">
                     {form.lines.map((line, at) => (
-                        <LineCard key={line.key} {...props(line, at)} handle={drag.handle} onOpen={open} />
+                        <LineCard key={line.key} {...props(line, at)} handle={handle} onOpen={open} />
                     ))}
                 </ol>
             )}

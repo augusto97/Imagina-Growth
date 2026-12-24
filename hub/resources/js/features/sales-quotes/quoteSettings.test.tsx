@@ -2,16 +2,13 @@ import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useToasts } from '@/stores/toast';
+import { settingsState as state, template } from './fixtures';
 import { type Call, fakeHub, refuse, show } from './harness';
 import { QuoteSettingsCard } from './QuoteSettingsCard';
-import type { QuoteSettings, QuoteSettingsState, TemplateStatus } from './types';
+import type { QuoteSettingsState } from './types';
 
 /* Embudo → Ajustes → Cotizaciones (0.92.0): los impuestos y las condiciones se eligen una vez. */
 
-const template = (more: Partial<TemplateStatus> = {}): TemplateStatus => ({ status: 'approved', number: '300 555 0000', template: { id: 'tpl_1', name: 'tu_cotizacion_esta_lista' }, reason: null, advice: null, ...more });
-const state = (settings: Partial<QuoteSettings> = {}, more: Partial<QuoteSettingsState> = {}): QuoteSettingsState => ({
-    settings: { taxes: 'none', tax_rate: null, first_number: 1001, verify: false, win_on_accept: false, pay_by_hand: null, terms: null, ...settings }, next_number: 1001, last_number: null, template: template(), gateway: null, can_edit: true, ...more,
-});
 const open = (first: QuoteSettingsState, answers: Record<string, (call: Call) => unknown> = {}) => {
     const hub = fakeHub({ 'GET sales-quotes/settings': () => first, ...answers });
     show(<QuoteSettingsCard />, { at: '/w/ws_1/leads?tab=ajustes' });
@@ -26,7 +23,7 @@ afterEach(() => {
 
 describe('los ajustes', () => {
     it('sumar el impuesto pide cuánto antes de guardar', async () => {
-        const hub = open(state(), { 'PUT sales-quotes/settings': (c) => state(c.body as Partial<QuoteSettings>) });
+        const hub = open(state(), { 'PUT sales-quotes/settings': (c) => state(c.body) });
         const user = userEvent.setup();
         const save = await screen.findByRole('button', { name: 'Guardar' });
         expect(save).toBeDisabled();

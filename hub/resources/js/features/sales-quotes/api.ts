@@ -50,7 +50,7 @@ function settle(qc: QueryClient, ws: string, quote: QuoteDetail): QuoteDetail {
 export const quoteQuery = (ws: string, id: string) =>
     queryOptions({ queryKey: quoteKeys.detail(ws, id), queryFn: ({ signal }) => api.get<{ quote: QuoteDetail }>(quotePath(ws, id), signal).then(inOne) });
 
-export const targetQuery = (target: QuoteFor) => Object.entries(target).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
+export const targetQuery = (target: QuoteFor) => Object.entries(target).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
 /** Con qué empieza. Siempre de nuevo: las plantillas y el borrador cambian. */
 export function useQuoteStart(ws: string, target: QuoteFor) {
