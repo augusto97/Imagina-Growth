@@ -21,6 +21,8 @@ import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type AgencyClient, type AgencyOverview, useAgencyOverview, useEnterClient } from './api';
+import { LeftCell, LeftLine } from './earnings/LeftCell';
+import { type ClientMoney, useClientEarnings } from './earnings/useClientEarnings';
 import { NewClientDialog } from './NewClientDialog';
 import { CLIENT_FILTERS, CLIENT_SORTS, type ClientFilter, type ClientSort, type HealthChip, filterClients, filterCounts, formatDelta, healthChips, isOverLimit, moneyLines, sortClients } from './model';
 import { rememberSupportOrigin } from './support';
@@ -47,6 +49,7 @@ export function ClientsTab() {
 
     const rows = useMemo(() => sortClients(filterClients(overview.data?.clients ?? [], filter, search), sort), [overview.data, filter, search, sort]);
     const counts = useMemo(() => filterCounts(overview.data?.clients ?? []), [overview.data]);
+    const money = useClientEarnings(overview.data);
 
     if (blockedByError(overview)) {
         return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
@@ -74,6 +77,7 @@ export function ClientsTab() {
         <>
             <EnterDialog client={entering} onClose={() => setEntering(null)} />
             {creating && <NewClientDialog ws={workspace.id} accounts={data.accounts} onClose={() => setCreating(false)} />}
+            {money.sheet}
         </>
     );
     if (data.clients.length === 0) {
@@ -88,6 +92,7 @@ export function ClientsTab() {
         <div className="igr:space-y-4">
             <StaleLine query={overview} className="igr:mb-0" />
             <MonthStrip data={data} attention={counts.attention} own={workspace.currency} />
+            {money.cards}
 
             {/* En el celular, buscar y «Nuevo cliente» van en un renglón, y mostrar y ordenar en el siguiente. */}
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
@@ -143,11 +148,11 @@ export function ClientsTab() {
                     {phone ? (
                         <ul className={cn(CARD_ROWS, 'igr:border-t-0')} aria-label={t('agency.tabs.clients')}>
                             {rows.map((c) => (
-                                <ClientItem key={c.id} client={c} showAccount={data.accounts.length > 1} onEnter={() => setEntering(c)} />
+                                <ClientItem key={c.id} client={c} showAccount={data.accounts.length > 1} money={money} onEnter={() => setEntering(c)} />
                             ))}
                         </ul>
                     ) : (
-                        <ClientsTable rows={rows} showAccount={data.accounts.length > 1} showVisits={anyVisits(data.clients)} onEnter={setEntering} />
+                        <ClientsTable rows={rows} showAccount={data.accounts.length > 1} showVisits={anyVisits(data.clients)} money={money} onEnter={setEntering} />
                     )}
                 </Card>
             )}
@@ -205,7 +210,7 @@ function ClientsSkeleton() {
     );
 }
 
-function ClientsTable({ rows, showAccount, showVisits, onEnter }: { rows: AgencyClient[]; showAccount: boolean; showVisits: boolean; onEnter: (client: AgencyClient) => void }) {
+function ClientsTable({ rows, showAccount, showVisits, money, onEnter }: { rows: AgencyClient[]; showAccount: boolean; showVisits: boolean; money: ClientMoney; onEnter: (client: AgencyClient) => void }) {
     const { t, i18n } = useTranslation();
     const locale = i18n.language;
     return (
@@ -223,6 +228,7 @@ function ClientsTable({ rows, showAccount, showVisits, onEnter }: { rows: Agency
                         {t('agency.columns.change_short')}
                     </TH>
                     <TH>{t('agency.columns.usage')}</TH>
+                    {money.shown ? <TH className="igr:text-right">{t('agencyEarnings.left')}</TH> : null}
                     <TH>
                         <span className="igr:sr-only">{t('agency.enter')}</span>
                     </TH>
@@ -264,6 +270,7 @@ function ClientsTable({ rows, showAccount, showVisits, onEnter }: { rows: Agency
                                 </TD>
                             </>
                         )}
+                        {money.shown ? <LeftCell id={c.id} money={money} /> : null}
                         <TD className="igr:text-right">
                             <Button size="sm" variant="soft" onClick={() => onEnter(c)} aria-label={t('agency.enter_title', { client: c.name })}>
                                 {t('agency.enter')}
@@ -287,7 +294,7 @@ function Amount({ value, none, children }: { value: string; none: boolean; child
 }
 
 /** Un cliente en el celular (0.84.0): el nombre y «Entrar» arriba, lo que tiene por revisar y las dos cifras del mes. */
-function ClientItem({ client: c, showAccount, onEnter }: { client: AgencyClient; showAccount: boolean; onEnter: () => void }) {
+function ClientItem({ client: c, showAccount, money: earned, onEnter }: { client: AgencyClient; showAccount: boolean; money: ClientMoney; onEnter: () => void }) {
     const { t, i18n } = useTranslation();
     const locale = i18n.language;
     const { money } = c;
@@ -322,6 +329,7 @@ function ClientItem({ client: c, showAccount, onEnter }: { client: AgencyClient;
                     <VisitsFigure visits={c.visits} />
                 </dl>
             )}
+            <LeftLine id={c.id} money={earned} />
         </li>
     );
 }

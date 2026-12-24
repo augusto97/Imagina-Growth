@@ -88,7 +88,8 @@ export interface AgencyClient {
 }
 
 export interface AgencyOverview {
-    accounts: { id: string; name: string; billing_status: string | null; can_manage: boolean }[];
+    /** `earnings`: quien mira ve lo que gana la agencia (0.94.0); las cifras van aparte, en `earnings/api.ts`. */
+    accounts: { id: string; name: string; billing_status: string | null; can_manage: boolean; earnings?: boolean }[];
     clients: AgencyClient[];
     totals: {
         clients: number;
