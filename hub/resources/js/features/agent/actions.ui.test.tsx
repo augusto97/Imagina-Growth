@@ -447,6 +447,19 @@ describe('«Acciones» en «Cómo atiende»', () => {
         expect(within(detail).getByText(/En camino/)).toBeTruthy();
     });
 
+    it('lo que decidió el equipo dice quién fue, y un «no» suyo no se lee como del cliente (0.90.0)', async () => {
+        const run = { created_at: '2026-12-06T10:00:00Z', ms: null, http_status: null, error: null, conversation_id: null, is_test: false };
+        const runs = [{ ...run, id: 'aar_1', status: 'succeeded', decided_by: 'Laura' }, { ...run, id: 'aar_2', status: 'declined', decided_by: 'Laura' }, { ...run, id: 'aar_3', status: 'declined', decided_by: null }];
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/runs') ? { runs, next_cursor: null } : actions([action()])));
+        const user = userEvent.setup();
+        render(wrap(<Part />));
+        await user.click(await screen.findByRole('button', { name: 'Historial' }));
+        const sheet = await screen.findByRole('dialog');
+        expect(await within(sheet).findByText('Tu equipo dijo que no')).toBeTruthy();
+        expect(within(sheet).getByText('El cliente dijo que no')).toBeTruthy();
+        expect(within(sheet).getAllByText('Lo decidió Laura')).toHaveLength(2);
+    });
+
     it('sin permiso para gestionar la bandeja, el historial no ofrece el detalle', async () => {
         vi.spyOn(api, 'get').mockImplementation((path: string) =>
             Promise.resolve(

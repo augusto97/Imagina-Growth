@@ -493,8 +493,8 @@ export interface TurnDetail extends TurnRow {
         files?: { source: string; name: string; status: string }[];
         /** Esta respuesta esperaría la aprobación de una persona (0.22.0): el tema y, si es propio, su título. */
         review?: { topic: string; title?: string | null } | null;
-        /** «Pruébalo» (0.87.0): lo que no sabe y en un chat real le preguntaría al equipo. */
-        ask_team?: { question: string; context?: string | null; options?: string[]; when?: string | null }[];
+        /** «Pruébalo» (0.87.0): lo que no sabe y en un chat real le preguntaría al equipo; con `kind: 'approval'` (0.90.0), lo que le pediría permiso para hacer. */
+        ask_team?: { question: string; context?: string | null; options?: string[]; when?: string | null; kind?: 'approval' }[];
     } | null;
     tokens_in: number;
     tokens_out: number;

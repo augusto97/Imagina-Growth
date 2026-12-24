@@ -237,6 +237,7 @@
             },
             "notifiedBody": "En un chat real te llega el aviso con el resumen y la IA sigue atendiendo.",
             "wouldAskBody": "En un chat real te llega esa pregunta, la IA sigue atendiendo y le da tu respuesta al cliente. En la prueba no se le pregunta a nadie.",
+            "wouldWantBody": "En un chat real te llega con sus datos: lo haces, le cambias algo o dices que no. En la prueba no se hace nada.",
             "inspector": {
                 "title": "Qué hizo el agente",
                 "lastHelp": "En su última respuesta de esta prueba.",
@@ -2058,7 +2059,8 @@
             "current": "En uso",
             "source": {
                 "restore": "Volvió a la versión {{number}}",
-                "undo": "Deshizo una publicación"
+                "undo": "Deshizo una publicación",
+                "switch": "Cambiado desde Acciones"
             },
             "undoable_one": "Se puede deshacer ({{count}} min)",
             "undoable_other": "Se puede deshacer ({{count}} min)",
@@ -2343,6 +2345,7 @@
                 "awaiting_confirmation": "Esperando confirmación",
                 "confirmed": "Confirmada",
                 "declined": "El cliente dijo que no",
+                "declinedTeam": "Tu equipo dijo que no",
                 "expired": "Venció",
                 "simulated": "Simulada (prueba)",
                 "rejected": "Rechazada sin llamar"
@@ -2356,6 +2359,7 @@
                 "test": "Prueba",
                 "chat": "Ver el chat",
                 "detail": "Detalle",
+                "decidedBy": "Lo decidió {{name}}",
                 "detailTitle": "Detalle de la ejecución",
                 "detailHelp": "Lo que se envió y lo que respondió tu sistema.",
                 "input": "Lo que se envió",
