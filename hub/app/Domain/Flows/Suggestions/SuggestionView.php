@@ -49,8 +49,11 @@ final class SuggestionView
                 ->orWhere(fn ($q) => $q->where('status', FlowSuggestion::APPLIED)->where('result_at', '>=', $since))
                 ->orWhere(fn ($q) => $q->where('status', FlowSuggestion::EXPIRED)->whereNotNull('problem')->where('updated_at', '>=', $since)))
             ->orderByDesc('created_at')->orderByDesc('id')->get();
+        if ($all->isEmpty()) {
+            return ['suggestion' => null, 'notes' => []];
+        }
         $flows = Flow::query()->whereKey($all->pluck('flow_id')->all())->get()->keyBy('id');
-        $drafts = $all->isEmpty() ? [] : FlowVersion::query()->whereIn('flow_id', $flows->keys()->all())->whereNull('published_at')->pluck('id', 'flow_id')->all();
+        $drafts = FlowVersion::query()->whereIn('flow_id', $flows->keys()->all())->whereNull('published_at')->pluck('id', 'flow_id')->all();
         $open = null;
         $notes = [];
         foreach ($all as $suggestion) {

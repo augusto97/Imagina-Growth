@@ -9,7 +9,9 @@ use App\Domain\Flows\Jobs\ReviewFlowHealthJob;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowHealthCheck;
 use App\Domain\Flows\Models\FlowRun;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Models\User;
+use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -379,4 +381,25 @@ it('si nada puede salir no está enviando; si sale por otro lado, funciona a med
     DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->where('channel', 'email')->update(['status' => 'disconnected']);
     expect($this->healthOf($flow))->toMatchArray(['state' => 'stopped', 'cause' => 'channel', 'message' => 'No tienes conectado el correo, y sus mensajes salen por ahí.', 'action' => ['label' => 'Conectar', 'path' => 'conexiones']])
         ->and($this->healthOf($both))->toMatchArray(['state' => 'review', 'cause' => 'channel']);
+});
+
+it('si el número que eligió un paso ya no está, lo dice y lleva a ese paso', function () {
+    $this->entered($flow = $this->liveFlow(), [now()->toImmutable()->subHours(2)]);
+    $sends = fn (array $numbers) => $this->in(function () use ($flow, $numbers): void {
+        $graph = ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []]], 'edges' => []];
+        foreach ($numbers as $i => $number) {
+            $graph['nodes'][] = ['id' => "wa{$i}", 'type' => 'send_whatsapp', 'config' => ['template_key' => 'wa_post_purchase', 'kind' => 'marketing', 'channel_account_id' => $number]];
+            $graph['edges'][] = ['from' => $i === 0 ? 'trigger' : 'wa'.($i - 1), 'to' => "wa{$i}"];
+        }
+        DB::table('flow_versions')->where('id', $flow->current_version_id)->update(['graph' => json_encode($graph)]);
+    });
+    $gone = PrefixedId::encode(ChannelAccount::ID_PREFIX, strtoupper((string) Str::ulid()));
+
+    // El negocio tiene WhatsApp: lo que falta es el número elegido.
+    $sends([$gone]);
+    expect($this->healthOf($flow))->toMatchArray(['state' => 'stopped', 'cause' => 'channel', 'message' => 'El número de WhatsApp que elegiste ya no está conectado: elige otro o déjalo en automático.',
+        'action' => ['label' => 'Elegir otro número', 'path' => 'flujos/'.$flow->publicId().'?paso=wa0']]);
+    // El otro mensaje sí sale.
+    $sends([null, $gone]);
+    expect($this->healthOf($flow))->toMatchArray(['state' => 'review', 'action' => ['label' => 'Elegir otro número', 'path' => 'flujos/'.$flow->publicId().'?paso=wa1']]);
 });

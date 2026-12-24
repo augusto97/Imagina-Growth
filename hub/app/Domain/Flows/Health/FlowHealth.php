@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Health;
 
-use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Jobs\ReviewFlowHealthJob;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowHealthCheck;
@@ -72,7 +71,7 @@ final class FlowHealth
         $out = [];
         foreach ($flows as $flow) {
             $id = (string) $flow->id;
-            $out[$id] = self::one($flow, $graphs[$id], $connected->missing($graphs[$id]), $attention[$id] ?? null, $checks[$id] ?? null, $people[$id] ?? ['week' => 0, 'month' => 0], $timezone);
+            $out[$id] = self::one($flow, $graphs[$id], $connected, $attention[$id] ?? null, $checks[$id] ?? null, $people[$id] ?? ['week' => 0, 'month' => 0], $timezone);
         }
 
         return $out;
@@ -165,16 +164,20 @@ final class FlowHealth
      * Lo primero es lo que más se pierde: nada sale, nadie entra, sale a medias, espera a Meta y, si todo va bien, cuánta gente ha entrado.
      *
      * @param  array<string, mixed>|null  $graph
-     * @param  list<string>  $missing  los canales que le faltan
      * @param  array{kind: string, waiting: bool, message: string, path: string, blocked: int}|null  $attention
      * @param  array{week: int, month: int}  $people
      * @return Health
      */
-    private static function one(Flow $flow, ?array $graph, array $missing, ?array $attention, ?FlowHealthCheck $check, array $people, string $timezone): array
+    private static function one(Flow $flow, ?array $graph, FlowChannels $connected, ?array $attention, ?FlowHealthCheck $check, array $people, string $timezone): array
     {
-        $blocked = ($attention['blocked'] ?? 0) + self::messages($graph, $missing);
+        $stuck = $connected->stuck($graph);
+        $missing = array_values($stuck);
+        $blocked = ($attention['blocked'] ?? 0) + self::messages($graph, $stuck);
         $nothing = $blocked >= self::messages($graph);
         $down = match (true) {
+            // Hay WhatsApp, pero no el número que eligió ese paso.
+            $missing !== [] && $missing[0] === 'whatsapp' && $connected->has('whatsapp') => [FlowAttention::CHANNEL, __('El número de WhatsApp que elegiste ya no está conectado: elige otro o déjalo en automático.'),
+                __('Elegir otro número'), 'flujos/'.$flow->publicId().'?paso='.array_key_first($stuck)],
             $missing !== [] => [FlowAttention::CHANNEL, __('No tienes conectado :channel, y sus mensajes salen por ahí.', ['channel' => FlowChannels::name($missing[0])]), __('Conectar'), 'conexiones'],
             $attention !== null && ! $attention['waiting'] => [$attention['kind'], $attention['message'], match ($attention['kind']) {
                 FlowAttention::CHANNEL => __('Ver la conexión'), FlowAttention::TEMPLATE => __('Ver el mensaje'), default => __('Ver el paso'),
@@ -209,16 +212,15 @@ final class FlowHealth
     }
 
     /**
-     * Cuántos pasos de una automatización le escriben a la persona; con canales, solo los que salen por esos.
+     * Cuántos pasos de una automatización le escriben a la persona; con `$stuck`, solo los que no pueden salir.
      *
      * @param  array<string, mixed>|null  $graph
-     * @param  list<string>|null  $channels
+     * @param  array<string, string>|null  $stuck  paso → canal que le falta (`FlowChannels::stuck`)
      */
-    private static function messages(?array $graph, ?array $channels = null): int
+    private static function messages(?array $graph, ?array $stuck = null): int
     {
-        return count(array_filter((array) ($graph['nodes'] ?? []), fn ($node): bool => is_array($node) && (
-            $channels === null ? in_array($node['type'] ?? null, FlowDelivery::SENDS, true) : in_array(NodeTypes::channelOf((string) ($node['type'] ?? '')), $channels, true)
-        )));
+        return count(array_filter((array) ($graph['nodes'] ?? []), fn ($node): bool => is_array($node) && in_array($node['type'] ?? null, FlowDelivery::SENDS, true)
+            && ($stuck === null || isset($stuck[(string) ($node['id'] ?? '')]))));
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows;
 
+use App\Domain\Flows\Brief\FlowBriefSource;
 use App\Domain\Flows\Console\DateTriggersCommand;
 use App\Domain\Flows\Console\FlowHealthCommand;
 use App\Domain\Flows\Console\SuggestFlowChangesCommand;
@@ -12,6 +13,7 @@ use App\Domain\Flows\Console\WaitingFlowsCommand;
 use App\Domain\Flows\Jobs\ActivateWaitingFlowsJob;
 use App\Domain\Flows\Jobs\WarnTemplateDownJob;
 use App\Domain\Flows\Listeners\RouteFlowTriggers;
+use App\Domain\Home\Brief\BriefSource;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Ingest\Events\EventIngested;
 use Illuminate\Console\Scheduling\Schedule;
@@ -27,6 +29,11 @@ use Illuminate\Support\ServiceProvider;
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->tag([FlowBriefSource::class], BriefSource::TAG); // «Para hoy» (0.89.0)
+    }
+
     public function boot(): void
     {
         Event::listen(EventIngested::class, RouteFlowTriggers::class);
