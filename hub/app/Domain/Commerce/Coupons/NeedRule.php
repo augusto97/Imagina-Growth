@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * **La** regla de quién necesita un cupón para comprar (0.93.0, docs/diseno/reglas-y-ritmo.md §6). La usan la revisión y el envío de una
+ * **La** regla de quién necesita un cupón para comprar (0.94.0, docs/diseno/reglas-y-ritmo.md §6). La usan la revisión y el envío de una
  * campaña y el paso «Dar un cupón» de una automatización; está escrita en la pantalla y se puede cambiar:
  *
  * - **Compra sin descuento** quien pagó completas más de la mitad de sus compras (`share`: 50, 80 o 100 %), con al menos `minOrders`

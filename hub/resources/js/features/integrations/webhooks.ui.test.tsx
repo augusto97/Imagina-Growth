@@ -143,11 +143,12 @@ describe('webhooks', () => {
     });
 
     it('los permisos y los eventos nuevos tienen su texto', () => {
-        for (const s of ['conversations_read', 'conversations_write', 'appointments_read', 'appointments_write', 'payments_read', 'payments_write'] as const) {
+        for (const s of ['conversations_read', 'conversations_write', 'appointments_read', 'appointments_write', 'payments_read', 'payments_write', 'cases_read', 'cases_write'] as const) {
             expect(texts.integrations.scope[s]).toBeTruthy();
         }
         expect(texts.integrations.groups.chats).toBe('Chats');
         expect(texts.integrations.groups.payments).toBe('Cobros por enlace');
         expect(texts.integrations.groups.packages).toBe('Paquetes de sesiones');
+        expect(texts.integrations.groups.cases).toBe('Casos y reclamos');
     });
 });

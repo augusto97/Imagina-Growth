@@ -37,6 +37,7 @@ import { dropUnsaved } from '@/lib/unsaved';
 import { toast } from '@/stores/toast';
 import { useEffectiveTheme } from '@/stores/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { CarryItem, CarryNotice } from '@/features/agency-rollout/Carry';
 import { useCreateTemplate } from '@/features/templates/api';
 import { blockedByError } from '@/lib/staleQuery';
 import { ActivateSheet, readyToActivate } from '../ActivateSheet';
@@ -1075,6 +1076,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                         <Copy />
                                         {t('flows.duplicate')}
                                     </DropdownMenuItem>
+                                    <CarryItem kind="flow" id={flow.id} disabled={dirty} />
                                 </>
                             ) : null}
                             {canManage && flow.status === 'archived' ? (
@@ -1108,6 +1110,9 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             </header>
             <HealthStrip flow={flow} />
             <SuggestionStrips flow={flow} busy={dirty} onChanged={reload} />
+            {flow.status === 'archived' ? null : (
+                <CarryNotice strip kind="flow" id={flow.id} busy={dirty} saved={[flow.name, flow.description, flow.trigger, flow.goal, flow.reentry_policy, flow.holdout_pct, flow.graph]} />
+            )}
             {showResults ? <ResultsBar data={analytics.data} days={days} onDays={setDays} loading={analytics.isFetching} quiet={quietResults(flow, analytics.data?.summary)} /> : null}
             {readOnly && !canManage ? (
                 <p className="igr:border-b igr:bg-muted/50 igr:px-3 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('flows.builder.readOnly')}</p>

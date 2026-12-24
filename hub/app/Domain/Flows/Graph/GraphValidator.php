@@ -33,6 +33,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Ids\PrefixedId;
 use App\Support\Net\SafeUrl;
+use App\Support\Text\PendingMarks;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -88,6 +89,9 @@ final class GraphValidator
                 continue;
             }
             $this->config($id, $node['type'], $node['config'], $workspaceId);
+            if (($missing = PendingMarks::message($node['config'])) !== null) {
+                $this->add($id, $missing); // llegó de otro negocio y falta lo de este (0.94.0)
+            }
         }
 
         $this->edges($graph);
@@ -645,7 +649,7 @@ final class GraphValidator
         if ($days < 1 || $days > 90) {
             $this->add($id, __('El cupón debe vencer entre 1 y 90 días después.'));
         }
-        // «Solo para quien lo necesita» (0.93.0).
+        // «Solo para quien lo necesita» (0.94.0).
         if (isset($c['need']) && ! NeedRule::valid($c['need'])) {
             $this->add($id, __('Elige otra vez quién compra sin descuento.'));
         }

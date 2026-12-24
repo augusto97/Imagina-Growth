@@ -13,6 +13,7 @@ import { MoreMenu } from '@/components/ui/more-menu';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ApprovalNotice } from '@/features/approvals/ApprovalNotice';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -98,7 +99,7 @@ export function CampaignDetailPage() {
     );
 }
 
-/** Por qué esperan los que faltan: el tope de la cuenta, el de promociones de cada persona (0.84.0) u otra cosa. Los del mensaje sin cupón esperan a Meta, sin hora (0.93.0). */
+/** Por qué esperan los que faltan: el tope de la cuenta, el de promociones de cada persona (0.84.0) u otra cosa. Los del mensaje sin cupón esperan a Meta, sin hora (0.94.0). */
 function nextKey(reason: string | null): 'next' | 'nextCap' | 'nextFrequency' {
     if (reason === 'account_cap' || reason === 'provider_cap') return 'nextCap';
     return reason?.startsWith('frequency_') === true ? 'nextFrequency' : 'next';
@@ -234,6 +235,7 @@ function Header({ campaign, progress }: { campaign: CampaignDetail; progress: Ca
             <div className="igr:mb-4 igr:space-y-2 igr:empty:hidden">
                 <CampaignHoldNotice campaign={campaign} workspaceId={workspace.id} />
                 <CouponPauseNotice campaign={campaign} workspaceId={workspace.id} locale={workspace.locale} timezone={workspace.timezone} />
+                <ApprovalNotice campaign={campaign} canManage={canManage} />
                 <NeedWaiting campaign={campaign} />
             </div>
             <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>

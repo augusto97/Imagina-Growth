@@ -54,7 +54,7 @@ final class CampaignReport
             $total += $n;
             $holdout += $row->getAttribute('is_holdout') ? $n : 0;
             $status = (string) $row->getAttribute('status');
-            // Quienes esperan que Meta deje salir el mensaje sin cupón no esperan a la ganadora de la prueba A/B (0.93.0).
+            // Quienes esperan que Meta deje salir el mensaje sin cupón no esperan a la ganadora de la prueba A/B (0.94.0).
             $status = $status === CampaignRecipient::HELD && $row->getAttribute('coupon_group') === CouponNeed::PLAIN ? CouponNeed::PLAIN : $status;
             $byStatus[$status] = ($byStatus[$status] ?? 0) + $n;
         }
@@ -120,7 +120,7 @@ final class CampaignReport
             'revenue' => ['orders' => $sold['orders'], 'total' => $revenue],
             // Cupón único por persona (0.34.0): cuántos se crearon y cuántos se usaron en un pedido.
             'coupons' => CampaignCoupon::enabled($campaign) ? self::coupons($workspace, $campaign) : null,
-            // El cupón solo para quien lo necesita (0.93.0): cada grupo contra su control, y si convino.
+            // El cupón solo para quien lo necesita (0.94.0): cada grupo contra su control, y si convino.
             'coupon_need' => CouponNeedReport::for($workspace, $campaign),
             // Quiénes respondieron en su chat y lo que se vendió después ahí (ReplySales, M6).
             'replies' => ['replied' => $replied['replied'], 'chat_sales' => $replied['chat_sales'], 'window_days' => $replies['window_days']],

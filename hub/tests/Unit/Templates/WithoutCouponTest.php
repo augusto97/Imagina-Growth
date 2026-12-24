@@ -7,7 +7,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\WithoutCoupon;
 
 /*
- * El mismo mensaje sin el cupón (0.93.0, docs/diseno/reglas-y-ritmo.md §6): se quita lo que habla del cupón, el descuento y su fecha, y lo
+ * El mismo mensaje sin el cupón (0.94.0, docs/diseno/reglas-y-ritmo.md §6): se quita lo que habla del cupón, el descuento y su fecha, y lo
  * demás queda igual. Es lo que se propone para quien compra sin descuento, y con lo que sale un paso de una automatización.
  */
 

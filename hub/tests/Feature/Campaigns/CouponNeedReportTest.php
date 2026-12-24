@@ -10,7 +10,7 @@ use Tests\Feature\Campaigns\CouponNeedFixtures;
 use Tests\Feature\Campaigns\PaceFixtures;
 
 /*
- * ¿Convino dar el cupón solo a quien lo necesitaba? (0.93.0): el informe compara a cada grupo con su control y lo dice también si no convino.
+ * ¿Convino dar el cupón solo a quien lo necesitaba? (0.94.0): el informe compara a cada grupo con su control y lo dice también si no convino.
  */
 
 uses(CampaignFixtures::class, PaceFixtures::class, CouponNeedFixtures::class);

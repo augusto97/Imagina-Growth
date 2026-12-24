@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Http;
 
+use App\Domain\Approvals\Http\ApprovalPresenter;
 use App\Domain\Campaigns\Actions\HoldCampaign;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CampaignMessages;
@@ -11,6 +12,7 @@ use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
 use App\Domain\Campaigns\WithoutCoupon\PlainGroup;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Support\Ids\PrefixedId;
+use App\Support\Tenancy\CurrentWorkspace;
 
 /** Forma JSON de una campaña para la SPA. */
 final class CampaignPresenter
@@ -61,7 +63,7 @@ final class CampaignPresenter
                 // Cupón único por persona (0.34.0): las reglas y, si la tienda falló, `{failures, paused_until, paused_at}`.
                 'coupon' => $c->coupon,
                 'coupon_state' => $c->stats['coupon'] ?? null,
-                // El cupón solo para quien lo necesita (0.93.0): la regla, si salen ya los del cupón y quiénes esperan su mensaje.
+                // El cupón solo para quien lo necesita (0.94.0): la regla, si salen ya los del cupón y quiénes esperan su mensaje.
                 'coupon_need' => CouponNeed::enabled($c) ? CouponNeed::rule($c)->toArray() + ['later' => CouponNeed::later($c), 'waiting' => PlainGroup::present($c)] : null,
                 // Detenida por el canal, la plantilla o el plan (0.77.0): `{reason, message, at, auto, ready}`.
                 'hold' => $c->status === Campaign::PAUSED ? HoldCampaign::present($c) : null,
@@ -70,6 +72,8 @@ final class CampaignPresenter
                 'editable' => $c->isEditable(),
                 // El mensaje de cada variante (0.62.0): `owned` = es de la campaña; false = una plantilla de Plantillas de antes.
                 'messages' => CampaignMessages::present($c),
+                // Cómo va la aprobación del cliente y qué le toca a quien mira (0.94.0). En la lista y el calendario, el estado va en lote.
+                ...ApprovalPresenter::detail(app(CurrentWorkspace::class)->get(), $c, auth()->id() === null ? null : (string) auth()->id()),
             ];
         }
 

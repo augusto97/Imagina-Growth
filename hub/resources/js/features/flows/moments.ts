@@ -67,7 +67,7 @@ function leave(node: GraphNode, branch: string | null, at: Arrival, group: strin
     const same = { from: at.from, minutes: at.minutes };
     if (node.type in SENDS) return branch === 'failed' ? { ...same, joins: group, choice: at.choice } : { ...same, ...later };
     if (node.type === 'channel_split') return { ...same, joins: at.joins ?? node.id, choice: at.choice };
-    // Un cupón solo para quien lo necesita también reparte: a quien compra sin descuento le puede tocar otro mensaje (0.93.0).
+    // Un cupón solo para quien lo necesita también reparte: a quien compra sin descuento le puede tocar otro mensaje (0.94.0).
     if (node.type === 'condition' || node.type === 'ab_split' || couponIfNeeded(node)) return { ...same, joins: at.joins, choice: at.choice ?? node.id };
     return { ...same, joins: at.joins, choice: at.choice };
 }

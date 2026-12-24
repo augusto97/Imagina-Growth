@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * `ab_config`: {sample_pct, metric: clicks|revenue, wait_hours}.
  * `coupon` (0.34.0): {kind, amount, expires_in_days, minimum_amount, prefix} del cupón único de cada persona
  * (`CampaignCoupon`); null = sin cupón. `stats.coupon`: {failures, paused_until, paused_at} si la tienda no lo crea.
- * `coupon_need` (0.93.0): el cupón solo para quien lo necesita, con su regla y el mensaje de los demás (`WithoutCoupon\CouponNeed`); null = el
+ * `coupon_need` (0.94.0): el cupón solo para quien lo necesita, con su regla y el mensaje de los demás (`WithoutCoupon\CouponNeed`); null = el
  * cupón va para todas las personas.
  * `stats.prepare` (0.84.0): {id, tries} de quien está armando la lista (`CampaignSender::materialize`).
  * `pace` (0.93.0): el ritmo por tandas que eligió la persona (`Pace\Pace`); null = sale de una vez, como siempre. `pace_state`: en qué va

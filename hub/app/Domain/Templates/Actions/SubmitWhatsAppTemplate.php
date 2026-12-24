@@ -123,7 +123,7 @@ final class SubmitWhatsAppTemplate
     }
 
     /**
-     * Lo que se mandaría a Meta con el texto de ahora: para saber si ya hay una aprobada que dice lo mismo (0.93.0, `PlainMessage`).
+     * Lo que se mandaría a Meta con el texto de ahora: para saber si ya hay una aprobada que dice lo mismo (0.94.0, `PlainMessage`).
      *
      * @return array{components: list<array<string, mixed>>, variables: array{body: array<int, string>, buttons: array<int, string>}}
      */
@@ -177,6 +177,16 @@ final class SubmitWhatsAppTemplate
         $this->audit->handle('wa_template.submitted', $wa, ['name' => $wa->name, 'category' => $wa->category, 'source' => 'change'], $workspace->id);
 
         return ['status' => 'change_submitted', 'message' => self::changeSent(), 'wa_template_id' => $wa->publicId(), 'wa_status' => $wa->status];
+    }
+
+    /** ¿Meta ya tiene este mismo texto, aprobado o en revisión? (0.94.0) */
+    public function sent(Template $template): bool
+    {
+        $id = $template->wa_next_template_id ?? $template->wa_template_id;
+        $wa = $id === null ? null : WaTemplate::query()->find($id);
+        $text = trim((string) $template->body_text);
+
+        return $wa !== null && ($text === '' || WhatsAppSender::content($wa->components) === WhatsAppSender::content(WhatsAppLibrary::components(WhatsAppLibrary::compile($this->entry($template), $text))));
     }
 
     private static function changeSent(): string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Actions;
 
+use App\Domain\Approvals\ApprovalGate;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Jobs\StopCampaignMessages;
@@ -75,7 +76,7 @@ use Throwable;
  * Con ritmo (0.93.0, `Pace\CampaignPace`), antes de tomar a nadie se pregunta a cuántas personas más les puede llegar ahora: la tanda, el
  * horario que se eligió, los chats que esperan y cómo cayó lo que ya salió. Sin él, nada de eso se mira.
  *
- * Con el cupón solo para quien lo necesita (0.93.0, `WithoutCoupon\CouponNeed`), la lista congela a quién le toca cada mensaje
+ * Con el cupón solo para quien lo necesita (0.94.0, `WithoutCoupon\CouponNeed`), la lista congela a quién le toca cada mensaje
  * (`coupon_group`), con las compras hasta la revisión: comprar mientras sale no lo cambia. Quien compra sin descuento recibe el suyo, no
  * entra en la prueba A/B ni gasta un cupón, y una tienda que no responde no lo frena.
  */
@@ -173,6 +174,10 @@ final class CampaignSender
         $mark = $this->claim($workspace, $campaign);
         // Los grupos al día, y si falta uno no sale (0.78.0).
         if ($mark === null || ! app(PrepareCampaignGroups::class)->handle($workspace, $campaign)) {
+            return 0;
+        }
+        // Si alguien la aprobó, sale lo que aprobó (0.94.0): si cambió, o son muchas más personas, vuelve a borrador con un aviso.
+        if (! app(ApprovalGate::class)->leaves($workspace, $campaign)) {
             return 0;
         }
         self::dropList($campaign); // lo que dejó una preparación que se cortó: vale la lista de ahora
@@ -680,7 +685,7 @@ final class CampaignSender
     /** Los mensajes que esperaban por la pausa vuelven a la fila en el próximo minuto (`igr:messages:requeue`). */
     public function resumeMessages(Campaign $campaign): int
     {
-        // Los del mensaje sin cupón que Meta devolvió esperan otra cosa: que la plantilla sirva o que alguien decida (0.93.0, `PlainGroup`).
+        // Los del mensaje sin cupón que Meta devolvió esperan otra cosa: que la plantilla sirva o que alguien decida (0.94.0, `PlainGroup`).
         $returned = isset($campaign->coupon_need['wait']) ? PlainGroup::returned($campaign)->pluck('id')->all() : [];
 
         return Message::query()->where('campaign_id', $campaign->id)->where('status', 'deferred')->whereNull('deferred_until')->whereNotIn('id', $returned)

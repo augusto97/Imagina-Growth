@@ -111,6 +111,7 @@ final class WaTemplateController
         Gate::authorize('ws.manageMarketing');
         $model = WaTemplate::findByPublicId($template) ?? abort(404);
         $account = ChannelAccount::query()->findOrFail($model->channel_account_id);
+        abort_unless(in_array($model->category, WaTemplate::WRITABLE, true), 422, __('El texto de esta plantilla lo pone Meta y no se puede cambiar.'));
         $data = $this->validated($request, false) + ['category' => $model->category];
         [$data, $form] = $this->withForm($account, $data);
         $components = WaTemplateBuilder::components($data);
@@ -188,7 +189,7 @@ final class WaTemplateController
             'account' => $creating ? ['required', 'string'] : null,
             'name' => $creating ? ['required', 'string', 'max:512', 'regex:/^[a-z0-9_]+$/'] : null,
             'language' => $creating ? ['required', Rule::in(['es', 'es_CO', 'es_MX', 'es_AR', 'es_ES', 'en', 'en_US', 'pt_BR'])] : null,
-            'category' => $creating ? ['required', Rule::in(WaTemplate::CATEGORIES)] : null,
+            'category' => $creating ? ['required', Rule::in(WaTemplate::WRITABLE)] : null,
             'header' => ['nullable', 'array'],
             'header.format' => ['nullable', Rule::in(['NONE', 'TEXT', 'IMAGE', 'VIDEO', 'DOCUMENT'])],
             'header.text' => ['nullable', 'string', 'max:60'],
@@ -212,7 +213,13 @@ final class WaTemplateController
             'buttons.*.ttl_days' => ['nullable', 'integer', 'min:'.WaTemplateBuilder::VOICE_CALL_DAYS[0], 'max:'.WaTemplateBuilder::VOICE_CALL_DAYS[1]],
             'call_permission' => ['nullable', 'boolean'],
             'acknowledge_category_warning' => ['nullable', 'boolean'],
-        ]));
+        ]), ['category.in' => self::codesByMeta()]);
+    }
+
+    /** Los códigos de verificación llevan el texto fijo de Meta: uno propio lo rechaza siempre (0.94.0). */
+    private static function codesByMeta(): string
+    {
+        return (string) __('El texto de los códigos de verificación lo pone Meta y no se escribe aquí. Elige «Marketing» o «Utilidad».');
     }
 
     /**

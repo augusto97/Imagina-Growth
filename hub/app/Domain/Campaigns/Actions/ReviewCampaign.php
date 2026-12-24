@@ -43,7 +43,7 @@ use Illuminate\Support\Facades\DB;
  * hora planeada de cada contacto. Con audiencias grandes revisa una muestra
  * aleatoria de SAMPLE contactos y extrapola (`estimated: true`).
  *
- * Si la campaña da un cupón, dice también cuántos de los que la reciben compran sin descuento (0.93.0, `WithoutCoupon\CouponSplit`).
+ * Si la campaña da un cupón, dice también cuántos de los que la reciben compran sin descuento (0.94.0, `WithoutCoupon\CouponSplit`).
  */
 final class ReviewCampaign
 {
@@ -153,7 +153,7 @@ final class ReviewCampaign
     /**
      * Lo que le falta al mensaje de cada variante para poder enviarse (0.78.0): un correo sin asunto o vacío, un SMS sin cómo
      * darse de baja, un dato sin llenar en WhatsApp. `schedule` no aprueba la campaña con ninguno. Con el cupón solo para quien lo
-     * necesita (0.93.0), el mensaje sin cupón (`plain`) se revisa igual y no puede mostrar el código.
+     * necesita (0.94.0), el mensaje sin cupón (`plain`) se revisa igual y no puede mostrar el código.
      *
      * @return list<array{variant: string, code: string, message: string}>
      */
@@ -363,7 +363,7 @@ final class ReviewCampaign
      * Las plantillas de WhatsApp que Meta no aprobó (0.26.1, revisión E3): con una así cada envío quedaba
      * `template_error`. La revisión lo dice en palabras y `schedule` no aprueba la campaña. Vacío en los otros canales.
      *
-     * Con `$all`, también la del mensaje sin cupón (0.93.0), salvo que se haya elegido enviar ya a los del cupón mientras Meta la aprueba.
+     * Con `$all`, también la del mensaje sin cupón (0.94.0), salvo que se haya elegido enviar ya a los del cupón mientras Meta la aprueba.
      *
      * @return list<array{variant: string, code: string, message: string, name: string|null}>
      */
@@ -428,8 +428,10 @@ final class ReviewCampaign
         $smsProvider = $emailProvider = null;
         if ($campaign->channel === 'whatsapp') {
             arsort($countries);
+            // La tarifa del día en que sale (0.94.0): Meta las cambia cada trimestre, y quien aprueba ve lo que va a costar.
+            $at = $campaign->send_mode !== 'now' && $campaign->send_at !== null ? CarbonImmutable::instance($campaign->send_at)->max($now) : $now;
             foreach ($countries as $country => $count) {
-                $rate = WaRateCard::rate((string) $country, 'marketing', $now);
+                $rate = WaRateCard::rate((string) $country, 'marketing', $at);
                 $missingRates = $missingRates || $rate === null;
                 $usd = $count * ($rate ?? 0.0);
                 $totalUsd += $usd;

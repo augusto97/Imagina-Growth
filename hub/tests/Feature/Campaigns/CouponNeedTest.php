@@ -14,7 +14,7 @@ use Tests\Feature\Campaigns\CouponNeedFixtures;
 use Tests\Feature\Campaigns\PaceFixtures;
 
 /*
- * El cupón de una campaña, solo para quien lo necesita (0.93.0, docs/diseno/reglas-y-ritmo.md §6): la revisión dice cuántas personas compran
+ * El cupón de una campaña, solo para quien lo necesita (0.94.0, docs/diseno/reglas-y-ritmo.md §6): la revisión dice cuántas personas compran
  * sin descuento y cuánto se deja de regalar, a ellas les va el mensaje sin cupón y a cada quien le toca lo que ahí se dijo.
  */
 

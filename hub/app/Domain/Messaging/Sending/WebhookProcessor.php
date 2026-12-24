@@ -523,7 +523,7 @@ final class WebhookProcessor
                     }
                     if ($update->errorCode === OpenChatMessage::CLOSED && $message->delivered_at === null
                         && app(OpenChatMessage::class)->backToTemplate($message, ChannelAccount::query()->find($message->channel_account_id), accepted: true)) {
-                        // Salió como mensaje del chat y el chat se cerró antes de que Meta lo entregara (0.93.0): sale como plantilla.
+                        // Salió como mensaje del chat y el chat se cerró antes de que Meta lo entregara (0.94.0): sale como plantilla.
                         SendMessageJob::dispatch($workspace->id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type, $message->kind));
                         break;
                     }

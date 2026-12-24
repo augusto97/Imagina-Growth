@@ -67,7 +67,7 @@ final class LinkRewriter
         return $this->text($text);
     }
 
-    /** La dirección de un botón (0.93.0): entera, aunque traiga paréntesis o comillas. */
+    /** La dirección de un botón (0.94.0): entera, aunque traiga paréntesis o comillas. */
     public function url(string $url): string
     {
         return $this->track($url);

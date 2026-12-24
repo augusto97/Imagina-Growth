@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Measurement\Http\Controllers;
 
 use App\Domain\Measurement\Queries\AdChatsReport;
+use App\Domain\Measurement\Queries\AdVisitsReport;
 use App\Domain\Measurement\Queries\DeliveryLogQuery;
 use App\Domain\Measurement\Queries\SignalQualityQuery;
 use App\Domain\Measurement\Queries\SpendSummaryQuery;
@@ -76,15 +77,36 @@ final class MeasurementReportController
     public function adChats(Request $request, AdChatsReport $report): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
-        $data = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from']]);
+        [$from, $to] = $this->days($request);
+
+        return response()->json($report->handle($this->current->get(), $from, $to->addDay()));
+    }
+
+    /**
+     * GET /api/w/{ws}/measurement/ad-visits?from=&to= (0.94.0): del anuncio a la persona que llegó, para un negocio con agenda. Sin agenda
+     * responde `enabled: false` y la pantalla sigue siendo la de los chats y las ventas.
+     */
+    public function adVisits(Request $request, AdVisitsReport $report): JsonResponse
+    {
+        Gate::authorize('ws.viewDashboards');
+        [$from, $to] = $this->days($request);
         $workspace = $this->current->get();
-        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+
+        return response()->json(AdVisitsReport::applies($workspace) ? ['enabled' => true] + $report->handle($workspace, $from, $to->addDay()) : ['enabled' => false]);
+    }
+
+    /**
+     * Los días pedidos, en la zona del negocio y como mucho un año.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function days(Request $request): array
+    {
+        $data = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from']]);
+        $tz = (string) ($this->current->get()->timezone ?: 'America/Bogota');
         $to = isset($data['to']) ? CarbonImmutable::parse($data['to'], $tz)->startOfDay() : CarbonImmutable::now($tz)->startOfDay();
         $from = isset($data['from']) ? CarbonImmutable::parse($data['from'], $tz)->startOfDay() : $to->subDays(29);
-        if ($from->diffInDays($to) > 366) {
-            $from = $to->subDays(366);
-        }
 
-        return response()->json($report->handle($workspace, $from, $to->addDay()));
+        return [$from->diffInDays($to) > 366 ? $to->subDays(366) : $from, $to];
     }
 }

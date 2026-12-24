@@ -58,7 +58,7 @@ final class StartCampaignMessage
     private function checkVariant(Campaign $campaign, string $variant): void
     {
         if ($variant === CouponNeed::PLAIN) {
-            // El mensaje sin cupón (0.93.0): solo si la campaña da el cupón a quien lo necesita.
+            // El mensaje sin cupón (0.94.0): solo si la campaña da el cupón a quien lo necesita.
             if (! CouponNeed::enabled($campaign)) {
                 throw ValidationException::withMessages(['variant' => __('Esa versión no existe en la campaña.')]);
             }

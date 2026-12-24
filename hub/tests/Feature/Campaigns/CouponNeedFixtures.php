@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Ayudas del cupón solo para quien lo necesita (0.93.0): compras con y sin descuento, una tienda de mentira que crea los cupones y campañas
+ * Ayudas del cupón solo para quien lo necesita (0.94.0): compras con y sin descuento, una tienda de mentira que crea los cupones y campañas
  * con su cupón. Va con `CampaignFixtures`.
  */
 trait CouponNeedFixtures

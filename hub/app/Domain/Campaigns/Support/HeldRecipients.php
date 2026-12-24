@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Suelta a quienes esperaban (`held`), por lotes y con una escritura por hora de envío (0.84.0): cada uno queda listo a su hora, dentro de
  * la ventana de su país. Solo toca a los que siguen en espera, así una campaña cancelada en ese instante no revive; y si se corta, la
- * vuelta siguiente sigue con los que faltan. La usan la prueba A/B al elegir la ganadora y, desde la 0.93.0, el mensaje sin cupón cuando
+ * vuelta siguiente sigue con los que faltan. La usan la prueba A/B al elegir la ganadora y, desde la 0.94.0, el mensaje sin cupón cuando
  * Meta lo aprueba.
  */
 final class HeldRecipients

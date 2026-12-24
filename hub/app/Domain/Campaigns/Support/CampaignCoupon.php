@@ -68,7 +68,7 @@ final class CampaignCoupon
     }
 
     /**
-     * Cuánto se le descontaría a alguien que paga `$amount` por sus productos y `$shipping` de envío (0.93.0): el porcentaje, el valor fijo
+     * Cuánto se le descontaría a alguien que paga `$amount` por sus productos y `$shipping` de envío (0.94.0): el porcentaje, el valor fijo
      * sin pasar de lo que compra o el envío; 0 si no llega a la compra mínima. null si no se sabe cuánto paga.
      *
      * @param  array<string, mixed>  $coupon

@@ -16,7 +16,7 @@ import { NeedReportCard } from './NeedReportCard';
 import { NeedWaiting } from './NeedWaiting';
 
 /*
- * El cupón, solo para quien lo necesita (0.93.0): lo que se lee en la revisión, la regla que se cambia con lo que pasaría a la vista, el
+ * El cupón, solo para quien lo necesita (0.94.0): lo que se lee en la revisión, la regla que se cambia con lo que pasaría a la vista, el
  * mensaje sin cupón como una pestaña más, quienes esperan a Meta y lo que dice el informe. Las cifras son del hub: aquí se comprueba que se digan bien.
  */
 

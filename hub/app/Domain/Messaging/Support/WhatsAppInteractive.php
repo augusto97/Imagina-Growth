@@ -86,7 +86,7 @@ final class WhatsAppInteractive
      */
     public const LINK = 'cta_url';
 
-    /** El título de texto de un mensaje con botones (0.93.0). */
+    /** El título de texto de un mensaje con botones (0.94.0). */
     public const HEADER = 60;
 
     /**
@@ -121,7 +121,7 @@ final class WhatsAppInteractive
     }
 
     /**
-     * El mismo mensaje con un título o con una foto, un video o un documento arriba (0.93.0).
+     * El mismo mensaje con un título o con una foto, un video o un documento arriba (0.94.0).
      *
      * @param  array<string, mixed>  $interactive
      * @param  array{type: string, url: string}|null  $media

@@ -33,7 +33,7 @@ final class CampaignProgress
 
     public const PACE = 'pace';
 
-    /** Solo faltan los del mensaje sin cupón, que Meta no deja salir todavía (0.93.0). */
+    /** Solo faltan los del mensaje sin cupón, que Meta no deja salir todavía (0.94.0). */
     public const PLAIN = 'plain';
 
     /**

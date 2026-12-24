@@ -29,7 +29,7 @@ import type { AbConfig, MessageKey } from './types';
  * «Tu mensaje» (0.62.0): el editor del mensaje de la versión como un paso más del asistente. En «Más», «Cambiar diseño»
  * (vuelve a la galería) y «Guardar como plantilla»; con prueba A/B, las versiones en pestañas; debajo, el cupón y las
  * opciones. Lo que no se ha guardado se guarda al cambiar de paso o de versión y antes de copiarlo a Plantillas.
- * Con el cupón solo para quien lo necesita (0.93.0), el mensaje que va sin cupón es una pestaña más: no entra en la prueba A/B.
+ * Con el cupón solo para quien lo necesita (0.94.0), el mensaje que va sin cupón es una pestaña más: no entra en la prueba A/B.
  */
 
 const DEFAULT_AB: AbConfig = { sample_pct: 20, metric: 'clicks', wait_hours: 4 };
@@ -125,7 +125,7 @@ export function MessageStep({ campaign, options, canManage, guard, moving, varia
             await start.mutateAsync({ variant, from: 'template', template_id: message.id });
         });
 
-    /** Vuelve a proponer el mensaje sin cupón a partir del que lo lleva (0.93.0): lo escrito en este se borra. */
+    /** Vuelve a proponer el mensaje sin cupón a partir del que lo lleva (0.94.0): lo escrito en este se borra. */
     const proposeAgain = () =>
         void run('again', async () => {
             await need.save.mutateAsync({ again: true });

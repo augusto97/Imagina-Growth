@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
 use Tests\Feature\Campaigns\CampaignFixtures;
 
 /*
- * Quién compra sin descuento y quién necesita el empujón (0.93.0, docs/diseno/reglas-y-ritmo.md §6): la regla que usan la revisión de una
+ * Quién compra sin descuento y quién necesita el empujón (0.94.0, docs/diseno/reglas-y-ritmo.md §6): la regla que usan la revisión de una
  * campaña, el envío y el paso «Dar un cupón».
  */
 

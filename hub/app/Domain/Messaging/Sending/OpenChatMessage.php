@@ -18,7 +18,7 @@ use Carbon\CarbonImmutable;
 use Throwable;
 
 /**
- * «Con el chat abierto, como mensaje del chat» (0.93.0, docs/diseno/reglas-y-ritmo.md §7): el WhatsApp de una automatización con esa opción
+ * «Con el chat abierto, como mensaje del chat» (0.94.0, docs/diseno/reglas-y-ritmo.md §7): el WhatsApp de una automatización con esa opción
  * sale con el mismo texto y los mismos botones, sin pasar por la plantilla, si la persona escribió en las últimas 24 horas. Llega igual y Meta
  * lo cobra como un mensaje del chat.
  *

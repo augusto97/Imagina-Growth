@@ -13,7 +13,7 @@ use App\Support\Money\RoundDown;
 use Carbon\CarbonImmutable;
 
 /**
- * Cuántos de los que reciben una campaña compran sin descuento y cuánto se deja de regalar si a ellos les va el mensaje sin cupón (0.93.0).
+ * Cuántos de los que reciben una campaña compran sin descuento y cuánto se deja de regalar si a ellos les va el mensaje sin cupón (0.94.0).
  * Lo llena la revisión con las personas que sí la reciben (`ReviewCampaign`) y queda en `compliance_check.coupon_split`.
  *
  * - **La cifra** es el descuento de verdad de la campaña sobre lo que esas personas suelen pagar por una compra, si todas compraran una vez.

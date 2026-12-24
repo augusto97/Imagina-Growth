@@ -23,6 +23,7 @@ use App\Domain\Workspaces\Data\WorkspaceData;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\IngestStream;
+use App\Support\Demo\DemoAdVisits;
 use App\Support\Demo\DemoAgencySeeder;
 use App\Support\Demo\DemoBrowsingWriter;
 use App\Support\Demo\DemoServicesSeeder;
@@ -224,6 +225,9 @@ final class SeedDemoCommand extends Command
         }
         $started = microtime(true);
         $result = app(DemoServicesSeeder::class)->handle($vertical, max(20, (int) $this->option('contacts')), (int) $this->option('seed'));
+        if ($result['created']) {
+            app(DemoAdVisits::class)->handle($result['workspace']); // de qué anuncio vino cada cita (0.94.0)
+        }
         $this->line('Usuario demo: demo@growth.test / demo-growth-2026 (activa la 2FA al entrar).');
         if (! $result['created']) {
             $this->info(sprintf('«%s» ya tenía datos: no se agregó nada.', $result['workspace']->name));

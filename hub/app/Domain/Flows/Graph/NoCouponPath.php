@@ -8,7 +8,7 @@ use App\Domain\Templates\Support\TemplateNeeds;
 use App\Domain\Templates\Support\WhatsAppApproval;
 
 /**
- * Por dónde sigue, sin cupón, quien compra sin descuento (0.93.0, `CouponHandler`). El correo y el SMS que siguen se recortan solos; el
+ * Por dónde sigue, sin cupón, quien compra sin descuento (0.94.0, `CouponHandler`). El correo y el SMS que siguen se recortan solos; el
  * texto de una plantilla de Meta no se puede recortar, así que un paso de WhatsApp que muestra el cupón nunca les escribiría. Se dice antes
  * de publicar: van por otra salida, con otro mensaje.
  */

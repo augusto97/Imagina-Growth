@@ -121,10 +121,10 @@ export function metaOf(type: string): NodeMeta {
     return NODE_META[type] ?? { icon: Radio, category: 'action', branches: [null], defaults: () => ({}) };
 }
 
-/** La salida de quien compra sin descuento, en un «Cupón» solo para quien lo necesita (0.93.0, `NodeTypes::NOT_NEEDED`). */
+/** La salida de quien compra sin descuento, en un «Cupón» solo para quien lo necesita (0.94.0, `NodeTypes::NOT_NEEDED`). */
 export const NOT_NEEDED = 'not_needed';
 
-/** El paso de WhatsApp que, con el chat abierto, sale como mensaje del chat (0.93.0, `chat_when_open`). */
+/** El paso de WhatsApp que, con el chat abierto, sale como mensaje del chat (0.94.0, `chat_when_open`). */
 export const chatWhenOpen = (node: GraphNode): boolean => node.type === 'send_whatsapp' && node.config.chat_when_open === true;
 
 /** ¿Es un paso «Cupón» que solo le da el cupón a quien lo necesita? */

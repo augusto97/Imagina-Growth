@@ -16,7 +16,8 @@ use App\Support\Tenancy\CurrentWorkspace;
  * Escucha la ingesta en vivo (M15):
  * - `order.completed` y `order.paid` → programa la solicitud de reseña y las
  *   encuestas NPS y CSAT del pedido (job en la cola `default`).
- * - `appointment.completed` y `lead.won` → programa las encuestas de un negocio de servicios (0.78.0).
+ * - `appointment.completed` y `lead.won` → programa las encuestas de un negocio de servicios (0.78.0). Una cita vieja que se marca tarde no
+ *   pregunta nada, salvo que lo pidan (0.94.0, `startsFlows`).
  * - `review.submitted` y `review.updated` (la tienda la cambió o la retiró, 0.78.0)
  *   → proyecta la reseña nativa de WooCommerce en `reviews`.
  *
@@ -39,6 +40,9 @@ final class ReviewEventsListener
             return;
         }
         if ($event->event === 'appointment.completed' || $event->event === 'lead.won') {
+            if (! $event->startsFlows) {
+                return;
+            }
             $subject = $event->envelope['properties'][$event->event === 'lead.won' ? 'lead_id' : 'appointment_id'] ?? null;
             if (is_string($subject) && $subject !== '') {
                 ScheduleServiceSurveys::dispatch($event->workspaceId, $event->event === 'lead.won' ? 'lead_won' : 'appointment', $subject)->afterCommit();

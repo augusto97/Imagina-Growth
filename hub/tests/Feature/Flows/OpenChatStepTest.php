@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Tests\Feature\Flows\Support\FlowFixtures;
 
 /*
- * «Con el chat abierto, como mensaje del chat» en el paso de WhatsApp de una automatización (0.93.0, docs/diseno/reglas-y-ritmo.md §7).
+ * «Con el chat abierto, como mensaje del chat» en el paso de WhatsApp de una automatización (0.94.0, docs/diseno/reglas-y-ritmo.md §7).
  * Cuándo y cómo sale se prueba en tests/Feature/Messaging/OpenChatMessageTest.php.
  */
 

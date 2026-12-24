@@ -19,7 +19,7 @@ import { type CouponSplit, needReasons, type NeedRule, ruleSentence, sameRule } 
 import { RuleFields } from './RuleFields';
 
 /*
- * En la revisión de una campaña con cupón (0.93.0): cuántas de esas personas compran sin descuento, cuánto se deja de regalar si a ellas les va
+ * En la revisión de una campaña con cupón (0.94.0): cuántas de esas personas compran sin descuento, cuánto se deja de regalar si a ellas les va
  * otro mensaje y un botón que lo hace. Ya prendido: a cuántas les toca cada mensaje y por qué. La regla siempre está escrita y se puede cambiar.
  * Si nadie (o casi nadie) compra sin descuento, no aparece.
  */

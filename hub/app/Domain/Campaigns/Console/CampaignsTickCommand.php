@@ -88,7 +88,7 @@ final class CampaignsTickCommand extends Command
             return; // sigue preparándose, o alguien la detuvo
         }
         $sender->closeLate($campaign, $now);
-        app(PlainGroup::class)->sync($workspace, $campaign, $now); // ¿Meta ya aprobó el mensaje sin cupón? (0.93.0)
+        app(PlainGroup::class)->sync($workspace, $campaign, $now); // ¿Meta ya aprobó el mensaje sin cupón? (0.94.0)
         $sender->pickWinner($workspace, $campaign, $now);
         $hasDue = DB::table('campaign_recipients')->where('campaign_id', $campaign->id)
             ->whereIn('status', ['pending', 'deferred'])->where('scheduled_for', '<=', $now)->exists();

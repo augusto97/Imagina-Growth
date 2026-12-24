@@ -193,7 +193,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     'attempts' => 0,
                 ] + ($message->reminder ? ['reminder' => true] : []) + ($message->writtenAt !== null ? ['clicked_at' => $message->writtenAt->toIso8601String()] : [])
                     + ($message->secret !== null ? ['secret' => true] : [])
-                    // «Con el chat abierto, como mensaje del chat» (0.93.0): lo decide `OpenChatMessage` cuando ya va a salir.
+                    // «Con el chat abierto, como mensaje del chat» (0.94.0): lo decide `OpenChatMessage` cuando ya va a salir.
                     + ($message->chatWhenOpen && $rendered->waTemplateName !== null && $caps->official && $contact !== null && ! $message->isTest ? ['chat_when_open' => true] : []);
                 // El aviso del navegador (0.57.0): título, texto, el enlace rastreado como cualquier otro, la imagen del producto,
                 // cuánto vale (`ttl`) y su tema. El driver arma lo que va cifrado (`PushPayload`).

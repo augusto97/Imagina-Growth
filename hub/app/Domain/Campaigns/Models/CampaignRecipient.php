@@ -28,7 +28,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $campaign_id
  * @property string $contact_id
  * @property string|null $variant
- * @property string|null $coupon_group `coupon` o `plain` si la campaña da el cupón solo a quien lo necesita (0.93.0)
+ * @property string|null $coupon_group `coupon` o `plain` si la campaña da el cupón solo a quien lo necesita (0.94.0)
  * @property bool $is_holdout
  * @property string $status
  * @property string|null $reason

@@ -29,7 +29,7 @@ use Illuminate\Support\Str;
  * Si la tienda no lo crea, el paso espera y lo intenta otra vez (0.78.0, `RETRY_MINUTES`); después sigue por «failed» (o por
  * la salida normal) como antes, y los resultados del paso lo dicen.
  *
- * **Solo para quien lo necesita** (0.93.0, `only_if_needed`, apagado hasta que alguien lo prende): a quien compra sin descuento según la
+ * **Solo para quien lo necesita** (0.94.0, `only_if_needed`, apagado hasta que alguien lo prende): a quien compra sin descuento según la
  * regla del paso (`NeedRule`) no se le crea cupón. Sigue por «Si compra sin descuento» (o por la salida normal) y el mensaje que sigue le llega
  * sin lo que habla del cupón (`SendHandler`). Lo que un formulario del sitio ya le prometió se cumple siempre.
  */

@@ -11,7 +11,7 @@ use App\Domain\Templates\Library\WhatsAppLibrary;
 use App\Domain\Templates\Models\Template;
 
 /**
- * **El mismo mensaje sin el cupón** (0.93.0, docs/diseno/reglas-y-ritmo.md §6): quita lo que habla del cupón, del descuento y de su
+ * **El mismo mensaje sin el cupón** (0.94.0, docs/diseno/reglas-y-ritmo.md §6): quita lo que habla del cupón, del descuento y de su
  * fecha, y deja lo demás como estaba. De aquí sale el mensaje que se propone para quien compra sin descuento (`PlainMessage`) y el
  * correo o SMS que sigue a un «Dar un cupón» al que no le tocó cupón. No redacta ni inventa nada:
  *

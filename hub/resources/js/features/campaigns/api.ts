@@ -152,7 +152,7 @@ export function useCampaignActions(ws: string, id: string) {
     return {
         update: useMutation({ mutationFn: (data: CampaignPatch) => api.patch<CampaignDetail>(one(ws, id), data), onSuccess: refresh }),
         review: useMutation({ mutationFn: () => api.post<ReviewResponse>(`${one(ws, id)}/review`), onSuccess: (r) => refresh(r.campaign) }),
-        /** `plain_later` (0.93.0): salen ya los del cupón y los demás esperan a que Meta apruebe el mensaje sin cupón. */
+        /** `plain_later` (0.94.0): salen ya los del cupón y los demás esperan a que Meta apruebe el mensaje sin cupón. */
         schedule: useMutation({ mutationFn: (body?: { plain_later: true }) => api.post<CampaignDetail>(`${one(ws, id)}/schedule`, body), onSuccess: refresh }),
         /** M5: queda esperando a que Meta apruebe la plantilla y se programa sola. */
         waitForMeta: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/wait-for-meta`), onSuccess: refresh }),

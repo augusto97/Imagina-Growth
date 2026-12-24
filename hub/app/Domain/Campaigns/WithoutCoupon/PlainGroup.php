@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Quienes reciben el mensaje sin cupón cuando Meta todavía no lo aprueba, lo rechaza o lo pausa (0.93.0): esperan ellos (`held`) y los del
+ * Quienes reciben el mensaje sin cupón cuando Meta todavía no lo aprueba, lo rechaza o lo pausa (0.94.0): esperan ellos (`held`) y los del
  * cupón siguen saliendo. Mientras la campaña no ha empezado no hace falta: ahí se revisa todo junto y, si alguien elige «Enviar ya a los del
  * cupón», queda `coupon_need.later`.
  *

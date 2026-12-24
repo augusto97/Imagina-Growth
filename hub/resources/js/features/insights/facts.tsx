@@ -14,7 +14,7 @@ import type { Insight } from './api';
 
 // La proporción va primero: «descuento sobre ventas» (discount_share_of_revenue) es un porcentaje, no plata.
 const RATIO = /(rate|share|conversion|drop|difference|assumption|increase|bounce_limit|complaint_limit)/;
-const MONEY = /(revenue|aov|amount|impact|total|price|value_ws|ltv|avg_cart|avg_discount|avg_won_value|avg_chat_sale)/;
+const MONEY = /(revenue|aov|amount|impact|total|price|value_ws|ltv|avg_cart|avg_discount|avg_won_value|avg_chat_sale|cost|spend)/;
 const NUMERIC = /^-?\d+(\.\d+)?$/;
 
 type Format = (key: string, value: unknown) => ReactNode;

@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * El cupón, solo para quien lo necesita (0.93.0, docs/diseno/reglas-y-ritmo.md §6, modelo-de-datos.md §5).
+ * El cupón, solo para quien lo necesita (0.94.0, docs/diseno/reglas-y-ritmo.md §6, modelo-de-datos.md §5).
  *
  * - `campaigns.coupon_need`: la regla que se eligió ({share, min_orders, days}), el mensaje de quienes compran sin descuento (`template_id`)
  *   y, si ese mensaje todavía no puede salir, en qué va (`later`, `wait`); null = el cupón va para todas las personas, como siempre.

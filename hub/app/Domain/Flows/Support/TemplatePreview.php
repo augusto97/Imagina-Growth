@@ -52,7 +52,7 @@ final class TemplatePreview
                 'preview' => self::text($t, $linked),
                 'wa_status' => $linked !== null ? strtoupper((string) $linked->status) : null,
                 'wa_rejected_reason' => $linked !== null && $linked->rejected_reason !== null ? WhatsAppApproval::reason((string) $linked->rejected_reason) : null,
-                // Si con el chat abierto puede salir como mensaje del chat (0.93.0); null: todavía no se sabe cómo quedó en Meta.
+                // Si con el chat abierto puede salir como mensaje del chat (0.94.0); null: todavía no se sabe cómo quedó en Meta.
                 'chat_fits' => $linked !== null ? self::chatFits($linked) : null,
                 // De qué habla y qué necesita (0.84.0): el paso ofrece primero las que sirven para como empieza la automatización.
                 'about' => $needs[(string) $t->id]['about'] ?? [],

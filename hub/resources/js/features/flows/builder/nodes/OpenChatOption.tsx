@@ -4,7 +4,7 @@ import { chatWhenOpen } from '../../catalog';
 import type { FlowOptions, GraphNode, TemplateOption } from '../../types';
 
 /**
- * «Con el chat abierto, como mensaje del chat» en el paso de WhatsApp (0.93.0, docs/diseno/reglas-y-ritmo.md §7). Solo con un número oficial: los
+ * «Con el chat abierto, como mensaje del chat» en el paso de WhatsApp (0.94.0, docs/diseno/reglas-y-ritmo.md §7). Solo con un número oficial: los
  * demás no usan plantillas. Si la plantilla elegida lleva algo que no existe en un mensaje del chat, se dice y el paso la manda como siempre.
  */
 export function OpenChatOption({ node, template, options, readOnly, onChange }: { node: GraphNode; template: TemplateOption | undefined; options: FlowOptions; readOnly: boolean; onChange: (patch: Record<string, unknown>) => void }) {

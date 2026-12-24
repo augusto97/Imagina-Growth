@@ -18,7 +18,7 @@ const VERDICT: Record<NeedVerdict, { Icon: LucideIcon; tone: string }> = {
 };
 
 /**
- * ¿Convino dar el cupón solo a quien lo necesitaba? (0.93.0). Lo que compró cada grupo frente a su grupo de control, por persona, y una
+ * ¿Convino dar el cupón solo a quien lo necesitaba? (0.94.0). Lo que compró cada grupo frente a su grupo de control, por persona, y una
  * conclusión solo si los casos alcanzan. Si a quienes iban sin cupón les fue peor de lo que se ahorró, se dice igual de claro.
  */
 export function NeedReportCard({ need, currency }: { need: NeedReport; currency: string }) {

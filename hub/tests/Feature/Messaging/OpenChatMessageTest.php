@@ -21,7 +21,7 @@ use Tests\Feature\Campaigns\CampaignFixtures;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
 /*
- * «Con el chat abierto, como mensaje del chat» (0.93.0, docs/diseno/reglas-y-ritmo.md §7): el WhatsApp de una automatización que tiene la
+ * «Con el chat abierto, como mensaje del chat» (0.94.0, docs/diseno/reglas-y-ritmo.md §7): el WhatsApp de una automatización que tiene la
  * opción sale con el mismo texto y los mismos botones como un mensaje del chat si el cliente escribió en las últimas 24 horas. Se mira al salir
  * de la fila; si el chat se cerró o algo no cabe, sale la plantilla. El consentimiento, el horario, la frecuencia y los enlaces no cambian.
  */

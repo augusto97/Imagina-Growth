@@ -42,7 +42,7 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
     // Envíos: el estado real de los mensajes si ya hay, si no lo que registró el paso.
     const sent = s ? (s.messages.sent ?? s.outcomes.sent ?? 0) : 0;
     const notSent = s ? (s.outcomes.denied ?? 0) + (s.outcomes.failed ?? 0) : 0;
-    // Un «Cupón» solo para quien lo necesita: quienes siguieron sin él porque compran sin descuento (0.93.0).
+    // Un «Cupón» solo para quien lo necesita: quienes siguieron sin él porque compran sin descuento (0.94.0).
     const spared = couponIfNeeded(node) ? (s?.outcomes.skipped ?? 0) : 0;
     const used = connected?.[id] ?? [];
     // Un paso sin ninguna salida conectada es el final de un camino: su «+» se ve siempre.
@@ -109,7 +109,7 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
                     {branches.map((branch) => (
                         <span
                             key={handleOf(branch)}
-                            // Hasta dos líneas: «Si compra sin descuento» no cabe en un tercio del paso (0.93.0).
+                            // Hasta dos líneas: «Si compra sin descuento» no cabe en un tercio del paso (0.94.0).
                             className="igr:line-clamp-2 igr:min-w-0 igr:flex-1 igr:px-1 igr:text-center igr:text-caption igr:leading-tight igr:font-medium igr:text-balance igr:text-muted-foreground"
                         >
                             {used.includes(handleOf(branch)) ? '' : branchText(t, node, branch)}

@@ -13,7 +13,7 @@ import type { CampaignDetail } from '../types';
 import { useNeedActions } from './api';
 
 /**
- * Los del cupón ya salieron y otras personas esperan el mensaje sin cupón (0.93.0): Meta lo está revisando, o no lo deja enviar y hay que
+ * Los del cupón ya salieron y otras personas esperan el mensaje sin cupón (0.94.0): Meta lo está revisando, o no lo deja enviar y hay que
  * decidir. Dice hasta cuándo esperan, y se puede resolver aquí mismo: mandarles el que lleva cupón, dejarlas por fuera o preguntarle otra vez a Meta.
  */
 export function NeedWaiting({ campaign }: { campaign: CampaignDetail }) {

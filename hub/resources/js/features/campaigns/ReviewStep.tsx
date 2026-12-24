@@ -11,6 +11,8 @@ import { EmptyState, FieldError } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { AskApprovalButton } from '@/features/approvals/AskApprovalButton';
+import { reviewBar } from '@/features/approvals/status';
 import { errorMessage } from '@/features/contacts/errors';
 import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -50,7 +52,7 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
     const ran = compliance !== null && cost !== null;
     const window_ = useSendWindow(workspace.id, campaign.send_mode, campaign.send_mode === 'now' ? null : campaign.send_at);
     const sentence = window_.data ? describeWindow(t, window_.data, workspace.locale, campaign.send_mode) : null;
-    // El cupón, solo para quien lo necesita (0.93.0): el otro mensaje también se ve aquí antes de aprobar.
+    // El cupón, solo para quien lo necesita (0.94.0): el otro mensaje también se ve aquí antes de aprobar.
     const need = useNeedActions(workspace.id, campaign.id);
     const split = compliance?.coupon_split ?? null;
     const plainId = messageOf(campaign, 'plain')?.id ?? null;
@@ -87,6 +89,8 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
         void navigate(`/w/${workspace.id}/campanas/${campaign.id}`);
     };
     const failed = actions.schedule.error ?? actions.waitForMeta.error ?? (ran ? actions.review.error : null);
+    /** Si necesita la aprobación de alguien (0.94.0), se pide aquí en vez de programarla. */
+    const approval = reviewBar(campaign);
 
     return (
         <>
@@ -239,25 +243,37 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                 </div>
             </div>
             {ready ? (
-                <StepActions note={t('campaigns.review.checkedAt', { when: formatDateTime(compliance.checked_at, workspace.locale, workspace.timezone) })}>
+                <StepActions
+                    note={
+                        <>
+                            {t('campaigns.review.checkedAt', { when: formatDateTime(compliance.checked_at, workspace.locale, workspace.timezone) })}
+                            {approval.signs && canManage ? ` ${t('approvals.bar.signs')}` : null}
+                        </>
+                    }
+                >
                     {canManage ? (
                         <>
                             <Button type="button" variant="ghost" onClick={() => actions.review.mutate()}>
                                 {t('campaigns.review.rerun')}
                             </Button>
-                            {onlyMeta ? (
-                                <Button type="button" variant={plainOnly ? 'outline' : 'default'} loading={actions.waitForMeta.isPending} disabled={blocked} onClick={() => actions.waitForMeta.mutate(undefined, { onSuccess: done })}>
-                                    {t(plainOnly ? 'couponNeed.meta.wait' : 'campaigns.waCompose.waitButton')}
-                                </Button>
-                            ) : null}
-                            {plainOnly ? (
-                                <Button type="button" loading={actions.schedule.isPending} disabled={blocked} onClick={() => actions.schedule.mutate({ plain_later: true }, { onSuccess: done })}>
-                                    {t(later ? 'couponNeed.meta.later' : 'couponNeed.meta.now')}
-                                </Button>
-                            ) : onlyMeta ? null : (
-                                <Button type="button" loading={actions.schedule.isPending} disabled={blocked} onClick={() => actions.schedule.mutate(undefined, { onSuccess: done })}>
-                                    {later ? t('campaigns.review.approve') : t('campaigns.review.approveNow')}
-                                </Button>
+                            <AskApprovalButton campaign={campaign} disabled={blocked} />
+                            {!approval.schedule ? null : (
+                                <>
+                                    {onlyMeta ? (
+                                        <Button type="button" variant={plainOnly ? 'outline' : 'default'} loading={actions.waitForMeta.isPending} disabled={blocked} onClick={() => actions.waitForMeta.mutate(undefined, { onSuccess: done })}>
+                                            {t(plainOnly ? 'couponNeed.meta.wait' : 'campaigns.waCompose.waitButton')}
+                                        </Button>
+                                    ) : null}
+                                    {plainOnly ? (
+                                        <Button type="button" loading={actions.schedule.isPending} disabled={blocked} onClick={() => actions.schedule.mutate({ plain_later: true }, { onSuccess: done })}>
+                                            {t(later ? 'couponNeed.meta.later' : 'couponNeed.meta.now')}
+                                        </Button>
+                                    ) : onlyMeta ? null : (
+                                        <Button type="button" loading={actions.schedule.isPending} disabled={blocked} onClick={() => actions.schedule.mutate(undefined, { onSuccess: done })}>
+                                            {approval.approved ? t(`approvals.bar.${later ? 'schedule' : 'send'}`) : later ? t('campaigns.review.approve') : t('campaigns.review.approveNow')}
+                                        </Button>
+                                    )}
+                                </>
                             )}
                         </>
                     ) : null}

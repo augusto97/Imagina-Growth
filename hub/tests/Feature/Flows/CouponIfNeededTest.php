@@ -24,7 +24,7 @@ use Tests\Feature\Campaigns\CouponNeedFixtures;
 use Tests\Feature\Flows\Support\FlowFixtures;
 
 /*
- * «Dar un cupón» solo a quien lo necesita (0.93.0, docs/diseno/reglas-y-ritmo.md §6): a quien compra sin descuento no se le crea cupón y el
+ * «Dar un cupón» solo a quien lo necesita (0.94.0, docs/diseno/reglas-y-ritmo.md §6): a quien compra sin descuento no se le crea cupón y el
  * mensaje que sigue le llega sin lo que habla de él. En WhatsApp, donde el texto lo aprueba Meta, sigue por la salida «Si compra sin descuento».
  */
 uses(FlowFixtures::class, CouponNeedFixtures::class);

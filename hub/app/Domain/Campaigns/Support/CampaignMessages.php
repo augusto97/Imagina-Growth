@@ -29,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  *   propios que la campaña ya no usa.
  * - `duplicateInto` copia los propios a la campaña duplicada; los de Plantillas se siguen compartiendo.
  *
- * El mensaje sin cupón (0.93.0, `WithoutCoupon\CouponNeed`) es otro mensaje propio con la clave `plain`: se edita, se copia y se borra como
+ * El mensaje sin cupón (0.94.0, `WithoutCoupon\CouponNeed`) es otro mensaje propio con la clave `plain`: se edita, se copia y se borra como
  * los demás, pero va en `coupon_need.template_id` y no entre las versiones de la prueba A/B.
  */
 final class CampaignMessages

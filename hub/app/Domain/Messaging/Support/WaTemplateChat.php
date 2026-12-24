@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Support;
 
 /**
- * Una plantilla de WhatsApp como mensaje del chat (0.93.0, docs/diseno/reglas-y-ritmo.md §7): el mismo título o archivo, el mismo texto con los
+ * Una plantilla de WhatsApp como mensaje del chat (0.94.0, docs/diseno/reglas-y-ritmo.md §7): el mismo título o archivo, el mismo texto con los
  * datos de la persona, el mismo pie y los mismos botones, sin pasar por la plantilla. Solo si cabe todo: un mensaje del chat lleva hasta tres
  * respuestas **o** un enlace, y con botones o archivo el texto es más corto. Llamar, copiar un código, un formulario, el catálogo, un carrusel
  * o una oferta con reloj no existen fuera de una plantilla: esa sale como plantilla. Los límites son los de `WhatsAppInteractive`.

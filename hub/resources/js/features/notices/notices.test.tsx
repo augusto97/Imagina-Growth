@@ -206,6 +206,7 @@ describe('Avisos: pantallas', () => {
                 leads: { in_app: true, push: false, scope: 'mine' },
                 conversations: { in_app: true },
                 cases: {},
+                campaigns: {},
                 connections: { in_app: false },
                 daily_summary: { email: false, whatsapp: false },
             },
@@ -214,6 +215,7 @@ describe('Avisos: pantallas', () => {
                 leads: ['in_app', 'push'],
                 conversations: ['in_app'],
                 cases: [],
+                campaigns: [],
                 connections: ['in_app'],
                 daily_summary: ['email', 'push', 'whatsapp'],
             },
@@ -248,10 +250,11 @@ describe('Avisos: pantallas', () => {
                 leads: { in_app: true, scope: 'all' },
                 conversations: { in_app: true, scope: 'all' },
                 cases: { in_app: true, email: true, push: true, whatsapp: false, scope: 'all' },
+                campaigns: {},
                 connections: { in_app: true },
                 daily_summary: {},
             },
-            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: ['in_app', 'email', 'push', 'whatsapp'], connections: ['in_app'], daily_summary: ['email'] },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: ['in_app', 'email', 'push', 'whatsapp'], campaigns: ['in_app', 'email', 'push', 'whatsapp'], connections: ['in_app'], daily_summary: ['email'] },
             hours: [7],
             can_choose_scope: true,
             phone: null,
@@ -266,6 +269,8 @@ describe('Avisos: pantallas', () => {
         cleanup();
         render(wrap(<NoticePreferencesForm />, false, { connections: { site: 'none', channels: [], cases: true } }));
         const group = (await screen.findByText('Casos')).closest('fieldset') as HTMLElement;
+        // Las campañas por aprobar son de cualquiera del equipo (0.94.0): se le pueden pedir a quien sea.
+        expect(screen.getByText('Campañas por aprobar')).toBeTruthy();
         fireEvent.click(within(group).getByRole('radio', { name: 'Solo lo mío' }));
         fireEvent.click(within(group).getByRole('switch', { name: 'Correo' }));
         fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
@@ -281,10 +286,11 @@ describe('Avisos: pantallas', () => {
                 leads: { in_app: true, scope: 'all' },
                 conversations: { in_app: true, scope: 'all' },
                 cases: {},
+                campaigns: {},
                 connections: { in_app: true },
                 daily_summary: { email: true, push: false, whatsapp: false, hour: 7, business_days: false },
             },
-            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: [], connections: ['in_app'], daily_summary: ['email', 'push', 'whatsapp'] },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: [], campaigns: [], connections: ['in_app'], daily_summary: ['email', 'push', 'whatsapp'] },
             hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: true,
             phone: null,
@@ -329,10 +335,11 @@ describe('Avisos: pantallas', () => {
                 leads: { in_app: true, scope: 'mine' },
                 conversations: { in_app: true, push: true, scope: 'mine', preview: true },
                 cases: {},
+                campaigns: {},
                 connections: { in_app: false },
                 daily_summary: { email: false },
             },
-            channels: { appointments: ['in_app', 'push'], leads: ['in_app'], conversations: ['in_app', 'push'], cases: [], connections: ['in_app'], daily_summary: ['email'] },
+            channels: { appointments: ['in_app', 'push'], leads: ['in_app'], conversations: ['in_app', 'push'], cases: [], campaigns: [], connections: ['in_app'], daily_summary: ['email'] },
             hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: false,
             phone: null,
@@ -359,8 +366,8 @@ describe('Avisos: pantallas', () => {
 
     it('«Mis avisos»: quien es de una agencia elige cómo le llega lo que se les cae a sus clientes (0.87.0)', async () => {
         const base = {
-            settings: { appointments: {}, leads: {}, conversations: {}, cases: {}, connections: {}, daily_summary: {} },
-            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: [], connections: ['in_app'], daily_summary: ['email'] },
+            settings: { appointments: {}, leads: {}, conversations: {}, cases: {}, campaigns: {}, connections: {}, daily_summary: {} },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: [], campaigns: [], connections: ['in_app'], daily_summary: ['email'] },
             hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: false,
             phone: null,
@@ -400,6 +407,7 @@ describe('Avisos: pantallas', () => {
                 leads: { in_app: true },
                 conversations: { in_app: true, push: true, preview: true },
                 cases: {},
+                campaigns: {},
                 connections: { in_app: true },
                 daily_summary: { email: true },
                 agency: { in_app: true, email: true, push: true },
@@ -409,6 +417,7 @@ describe('Avisos: pantallas', () => {
                 leads: ['in_app'],
                 conversations: ['in_app', 'push'],
                 cases: [],
+                campaigns: [],
                 connections: ['in_app'],
                 daily_summary: ['email'],
                 agency: ['in_app', 'email', 'push'],
@@ -438,8 +447,8 @@ describe('Avisos: pantallas', () => {
 
     it('«Mis avisos» de quien entra como soporte de la plataforma: lo explica y no ofrece nada que no sirva', async () => {
         const prefs = {
-            settings: { appointments: {}, leads: {}, conversations: {}, cases: {}, connections: {}, daily_summary: {} },
-            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: [], connections: ['in_app'], daily_summary: ['email'] },
+            settings: { appointments: {}, leads: {}, conversations: {}, cases: {}, campaigns: {}, connections: {}, daily_summary: {} },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: [], campaigns: [], connections: ['in_app'], daily_summary: ['email'] },
             can_choose_scope: true,
             phone: null,
             phone_hint: null,

@@ -130,7 +130,7 @@ final class NodeTypes
 
     public const AB_KEYS = ['a', 'b', 'c', 'd'];
 
-    /** «Cupón» solo para quien lo necesita (0.93.0): la salida de quien compra sin descuento. Está solo con `only_if_needed`. */
+    /** «Cupón» solo para quien lo necesita (0.94.0): la salida de quien compra sin descuento. Está solo con `only_if_needed`. */
     public const NOT_NEEDED = 'not_needed';
 
     public static function exists(string $type): bool

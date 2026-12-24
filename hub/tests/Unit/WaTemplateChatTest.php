@@ -7,7 +7,7 @@ use App\Domain\Messaging\Support\WaTemplateText;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 
 /*
- * Una plantilla de WhatsApp como mensaje del chat (0.93.0, docs/diseno/reglas-y-ritmo.md §7): qué cabe y qué no.
+ * Una plantilla de WhatsApp como mensaje del chat (0.94.0, docs/diseno/reglas-y-ritmo.md §7): qué cabe y qué no.
  */
 
 const CHAT_BODY = ['type' => 'BODY', 'text' => 'Hola {{nombre}}, tu pedido {{pedido}} ya salió.'];

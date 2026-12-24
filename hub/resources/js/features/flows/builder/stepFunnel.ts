@@ -13,7 +13,7 @@ export interface FunnelStep {
     sent: number;
     /** No se enviaron (sin consentimiento, sin número, falló). */
     notSent: number;
-    /** Un «Cupón» solo para quien lo necesita: cuántas personas siguieron sin él porque compran sin descuento (0.93.0). */
+    /** Un «Cupón» solo para quien lo necesita: cuántas personas siguieron sin él porque compran sin descuento (0.94.0). */
     spared: number;
     clicked: number;
     converted: number;

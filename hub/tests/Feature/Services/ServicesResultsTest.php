@@ -1,11 +1,13 @@
 <?php
 
+use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Reports\MonthlyReportFacts;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
+use App\Domain\Services\Queries\ServicesKpis;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -50,6 +52,15 @@ function resultsWin($test, Lead $lead, string $value): void
 {
     app(CurrentWorkspace::class)->run($test->ws, fn () => app(ChangeLeadStage::class)->handle($test->ws, $lead->refresh(), 'won', 'user', null, $value));
 }
+
+it('las fuentes que empatan salen siempre en el mismo orden', function () {
+    foreach (['whatsapp', 'form', 'booking'] as $i => $origin) {
+        resultsLead($this, $origin, ['created_at' => now()->subDays(5 - $i)]);
+    }
+    resultsLead($this, 'form', ['created_at' => now()->subDay()]);
+    $sources = ServicesKpis::origins($this->ws->id, Period::make('America/Bogota', '2026-11-01', '2026-11-20'));
+    expect(array_column($sources, 'origin'))->toBe(['form', 'booking', 'whatsapp']);
+});
 
 it('arma el embudo y las métricas del periodo con lo que trajo cada lead ganado', function () {
     // Cuatro leads: dos de formulario (uno ganado por un flujo), uno de WhatsApp ganado y uno de la agenda perdido.

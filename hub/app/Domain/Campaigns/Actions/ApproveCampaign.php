@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Actions;
 
+use App\Domain\Approvals\ApprovalGate;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Models\Campaign;
@@ -25,17 +26,20 @@ use Illuminate\Validation\ValidationException;
  * Responde al instante (0.84.0): queda `scheduled` o, si es «ahora», `preparing`, y la lista y el primer lote van en segundo
  * plano (`PrepareCampaignJob`). Las cifras de la revisión son las que la persona acaba de ver; si son de hace rato, se rehacen
  * también en segundo plano.
+ *
+ * Si necesita que alguien la apruebe (0.94.0, `ApprovalGate`), sin eso no pasa de aquí: vale para todos los que llaman.
  */
 final class ApproveCampaign
 {
     public function __construct(
         private readonly CampaignSender $sender,
         private readonly RecordAuditLog $audit,
+        private readonly ApprovalGate $approval,
     ) {}
 
     /**
      * @param  bool  $auto  la aprueba el hub porque Meta aprobó la plantilla: una fecha que ya pasó se envía ya
-     * @param  bool  $plainLater  «Enviar ya a los del cupón» (0.93.0): los del mensaje sin cupón esperan a que Meta lo apruebe
+     * @param  bool  $plainLater  «Enviar ya a los del cupón» (0.94.0): los del mensaje sin cupón esperan a que Meta lo apruebe
      */
     public function handle(Workspace $workspace, Campaign $model, ?string $userId = null, bool $auto = false, bool $plainLater = false): Campaign
     {
@@ -43,6 +47,7 @@ final class ApproveCampaign
             throw ValidationException::withMessages(['status' => __('Solo se aprueba una campaña en borrador.')]);
         }
         self::assertReady($model);
+        $signs = $this->approval->check($workspace, $model, $userId, $auto); // la aprobación del cliente (0.94.0)
         if ($plainLater) {
             self::sendCouponFirst($model);
         }
@@ -63,6 +68,9 @@ final class ApproveCampaign
         }
         self::assertMessage($workspace, $model);
         self::assertCoupon($model);
+        if ($signs) {
+            $this->approval->sign($workspace, $model, (string) $userId); // quien la programa es quien aprueba (0.94.0)
+        }
         $from = [Campaign::DRAFT, Campaign::AWAITING_META];
         $review = ! ReviewCampaign::isRecent($model);
         $approved = ['send_mode' => $model->send_mode, 'send_at' => $model->send_at?->toIso8601String()]

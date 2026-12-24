@@ -44,10 +44,10 @@ use Carbon\CarbonImmutable;
  * Un mensaje que muestra un cupón no sale con el código en blanco (0.84.0): si la tienda no lo creó, o el recorrido no tiene el paso
  * que lo crea, este paso falla con `no_coupon` y el recorrido sigue.
  *
- * A quien no llevó cupón porque compra sin descuento (0.93.0, `CouponHandler`) el correo, el SMS y el WhatsApp de solo texto le llegan sin
+ * A quien no llevó cupón porque compra sin descuento (0.94.0, `CouponHandler`) el correo, el SMS y el WhatsApp de solo texto le llegan sin
  * lo que habla del cupón. Una plantilla de Meta no se puede recortar: ese paso no le escribe y sigue por «falló» o por la salida normal.
  *
- * `chat_when_open` (0.93.0): si al salir la persona tiene el chat abierto, la plantilla sale como mensaje del chat (`OpenChatMessage`).
+ * `chat_when_open` (0.94.0): si al salir la persona tiene el chat abierto, la plantilla sale como mensaje del chat (`OpenChatMessage`).
  *
  * Lo que recuerda un pago (0.93.0) sale una vez al día por lo que se cobra, en horario legal y nunca a quien se dio de baja (`MoneyReminder`).
  */

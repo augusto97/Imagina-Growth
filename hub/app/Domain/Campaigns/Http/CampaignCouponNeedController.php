@@ -23,7 +23,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * El cupón de una campaña, solo para quien lo necesita (0.93.0, docs/diseno/reglas-y-ritmo.md §6): prenderlo con su regla, ver qué cambiaría
+ * El cupón de una campaña, solo para quien lo necesita (0.94.0, docs/diseno/reglas-y-ritmo.md §6): prenderlo con su regla, ver qué cambiaría
  * con otra, apagarlo y decidir qué reciben los que esperan un mensaje que Meta no aprueba. Ver: viewDashboards; cambiar: manageMarketing.
  */
 final class CampaignCouponNeedController

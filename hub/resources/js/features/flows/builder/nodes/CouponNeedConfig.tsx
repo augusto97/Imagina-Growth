@@ -6,7 +6,7 @@ import { couponIfNeeded, NOT_NEEDED } from '../../catalog';
 import type { FlowOptions, Graph, GraphNode } from '../../types';
 
 /*
- * En el paso «Cupón» (0.93.0, docs/diseno/reglas-y-ritmo.md §6): el cupón solo para quien lo necesita, con la misma regla de las campañas a la
+ * En el paso «Cupón» (0.94.0, docs/diseno/reglas-y-ritmo.md §6): el cupón solo para quien lo necesita, con la misma regla de las campañas a la
  * vista. Quien compra sin descuento sigue por su propia salida; aquí se dice qué le llega si esa salida no se conecta.
  */
 export function CouponNeedConfig({ node, options, graph, readOnly, onChange }: { node: GraphNode; options: FlowOptions; graph?: Graph | undefined; readOnly: boolean; onChange: (patch: Record<string, unknown>) => void }) {

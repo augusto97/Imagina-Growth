@@ -195,6 +195,17 @@ final class Fields
         'package_finished' => ['type' => 'bool', 'operators' => ['is_true', 'is_false']],
     ];
 
+    /**
+     * Casos (0.94.0, M19, `type: case`): tiene uno abierto, por la marca de su ficha que solo escribe `Cases\Support\CaseMark` (la misma por la que no
+     * le llegan promociones a quien reclama), y abrió uno en los últimos N días, contados desde que lo dijo. Uno anulado se abrió por error: no cuenta.
+     *
+     * @var array<string, array{type: string, operators: list<string>, column: string}>
+     */
+    public const CASE_FIELDS = [
+        'has_open' => ['type' => 'bool', 'operators' => ['is_true', 'is_false'], 'column' => 'c.case_open'],
+        'opened_at' => ['type' => 'date', 'operators' => ['within_last_days'], 'column' => 'sc.received_at'],
+    ];
+
     /** Por dónde escribió la persona (K5): los canales de la bandeja. */
     public const CHAT_CHANNELS = ['any', 'whatsapp', 'messenger', 'instagram', 'web'];
 

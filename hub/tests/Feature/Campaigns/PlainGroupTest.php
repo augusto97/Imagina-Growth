@@ -18,7 +18,7 @@ use Tests\Feature\Campaigns\CouponNeedFixtures;
 use Tests\Feature\Campaigns\PaceFixtures;
 
 /*
- * El mensaje sin cupón por WhatsApp es otra plantilla (0.93.0): mientras Meta la revisa se le puede mandar ya a los del cupón, los demás
+ * El mensaje sin cupón por WhatsApp es otra plantilla (0.94.0): mientras Meta la revisa se le puede mandar ya a los del cupón, los demás
  * esperan con su motivo a la vista y nadie se queda en el limbo.
  */
 

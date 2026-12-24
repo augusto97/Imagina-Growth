@@ -11,7 +11,7 @@ import type { FlowOptions, GraphNode, TemplateOption } from '../types';
 import { describeNode } from './describe';
 import { NodePanel } from './NodePanel';
 
-/* «Con el chat abierto, como mensaje del chat» en el paso de WhatsApp (0.93.0): apagado, con el motivo cuando la plantilla no puede. */
+/* «Con el chat abierto, como mensaje del chat» en el paso de WhatsApp (0.94.0): apagado, con el motivo cuando la plantilla no puede. */
 
 const t = i18n.t.bind(i18n);
 const NAME = 'Con el chat abierto, como mensaje del chat';

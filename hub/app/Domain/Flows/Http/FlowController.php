@@ -540,7 +540,7 @@ final class FlowController
             'threshold_metrics' => DateTriggersCommand::METRICS,
             // «Cuando algo no pasa» (0.93.0): lo que se puede esperar, con sus tiempos y si este negocio lo puede usar.
             'watches' => $this->watches(),
-            // «Dar un cupón» solo a quien lo necesita (0.93.0): la regla con la que empieza.
+            // «Dar un cupón» solo a quien lo necesita (0.94.0): la regla con la que empieza.
             'coupon_need' => NeedRule::forWorkspace($workspaceId)->toArray(),
             // Para «Asignar a una persona», «Crear tarea» y «Mover etapa del lead».
             'team' => $this->current->get()->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name])->values(),

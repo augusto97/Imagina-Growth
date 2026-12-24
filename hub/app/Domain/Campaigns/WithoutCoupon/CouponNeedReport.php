@@ -14,7 +14,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * ¿Convino dar el cupón solo a quien lo necesitaba? (0.93.0, docs/diseno/reglas-y-ritmo.md §6). Lo que compró cada grupo contra **su** grupo
+ * ¿Convino dar el cupón solo a quien lo necesitaba? (0.94.0, docs/diseno/reglas-y-ritmo.md §6). Lo que compró cada grupo contra **su** grupo
  * de control, por persona, en los mismos días que el incremento de la campaña (`CampaignReport::window`), y una conclusión solo si los casos
  * alcanzan:
  *

@@ -10,7 +10,7 @@ use App\Domain\Commerce\Coupons\NeedRule;
 use Carbon\CarbonImmutable;
 
 /**
- * El cupón de una campaña, solo para quien lo necesita (0.93.0, docs/diseno/reglas-y-ritmo.md §6). Lee `campaigns.coupon_need`:
+ * El cupón de una campaña, solo para quien lo necesita (0.94.0, docs/diseno/reglas-y-ritmo.md §6). Lee `campaigns.coupon_need`:
  *
  * - `share`, `min_orders`, `days`: la regla que se eligió (`NeedRule`). Quien compra sin descuento recibe el mensaje sin cupón (`PLAIN`); los
  *   demás, el de siempre con su código (`COUPON`).

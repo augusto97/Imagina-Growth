@@ -50,7 +50,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $failed_reason
  * @property string|null $error_code
  * @property string|null $conversation_id
- * @property bool $as_chat salió como mensaje del chat y no como plantilla (0.93.0, `OpenChatMessage`)
+ * @property bool $as_chat salió como mensaje del chat y no como plantilla (0.94.0, `OpenChatMessage`)
  * @property CarbonInterface|null $created_at
  */
 class Message extends Model
@@ -95,7 +95,7 @@ class Message extends Model
 
     /**
      * Con qué tarifa lo cobra Meta. `kind` dice qué es (una promoción, un aviso) y de él dependen el consentimiento, el horario y la
-     * frecuencia; si con el chat abierto salió como mensaje del chat (0.93.0), cuesta lo de un mensaje del chat.
+     * frecuencia; si con el chat abierto salió como mensaje del chat (0.94.0), cuesta lo de un mensaje del chat.
      */
     public function billedAs(): MessageKind
     {

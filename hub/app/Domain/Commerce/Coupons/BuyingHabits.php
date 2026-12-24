@@ -10,7 +10,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Cómo compra cada persona hasta un momento (0.93.0): cuántas compras hizo, cuántas pagó completas, cuándo fue la última y cuánto suelen
+ * Cómo compra cada persona hasta un momento (0.94.0): cuántas compras hizo, cuántas pagó completas, cuándo fue la última y cuánto suelen
  * valer. Es lo que mira `NeedRule`.
  *
  * - **Pedidos** pagados de la tienda. Los cancelados, los fallidos y los devueltos no cuentan. Completo es sin cupón, sin rebaja y sin

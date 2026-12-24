@@ -354,7 +354,7 @@ export interface TemplateOption {
     preview?: string | null;
     wa_status?: string | null;
     wa_rejected_reason?: string | null;
-    /** Si con el chat abierto puede salir como mensaje del chat (0.93.0); null: todavía no se sabe cómo quedó en Meta. */
+    /** Si con el chat abierto puede salir como mensaje del chat (0.94.0); null: todavía no se sabe cómo quedó en Meta. */
     chat_fits?: boolean | null;
     /** De qué habla y qué necesita (0.84.0, `TemplateNeeds`): «carrito», «pedido», «cita»… */
     about?: string[];
@@ -374,7 +374,7 @@ export interface FlowOptions {
     date_data?: Record<string, string[]>;
     /** Lo normal en la tienda entre la primera y la segunda compra (`measured` = false: 45 días, pocos datos). */
     second_purchase?: { days: number; measured: boolean };
-    /** Con qué regla empieza un «Cupón» solo para quien lo necesita (0.93.0, `NeedRule`). */
+    /** Con qué regla empieza un «Cupón» solo para quien lo necesita (0.94.0, `NeedRule`). */
     coupon_need?: NeedRule;
     threshold_metrics: string[];
     watches?: WatchOption[];

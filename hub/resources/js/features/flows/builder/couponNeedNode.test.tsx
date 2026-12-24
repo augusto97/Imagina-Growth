@@ -14,7 +14,7 @@ import { describeNode } from './describe';
 import { NodePanel } from './NodePanel';
 import { stepFunnel } from './stepFunnel';
 
-/* El paso «Cupón» solo para quien lo necesita (0.93.0): la regla a la vista, su propia salida y lo que dicen los resultados. */
+/* El paso «Cupón» solo para quien lo necesita (0.94.0): la regla a la vista, su propia salida y lo que dicen los resultados. */
 
 const t = i18n.t.bind(i18n);
 

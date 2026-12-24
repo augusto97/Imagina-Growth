@@ -14,7 +14,7 @@ use App\Domain\Templates\Support\WithoutCoupon;
 use Illuminate\Validation\ValidationException;
 
 /**
- * El mensaje de quienes compran sin descuento (0.93.0): el de la campaña sin el código, sin «descuento» y sin la fecha del cupón
+ * El mensaje de quienes compran sin descuento (0.94.0): el de la campaña sin el código, sin «descuento» y sin la fecha del cupón
  * (`Templates\Support\WithoutCoupon`, sin IA), propuesto para que la persona lo revise y lo cambie como cualquier otra versión.
  *
  * En WhatsApp es otra plantilla y Meta la tiene que aprobar. Si el negocio ya tiene una aprobada que dice exactamente lo mismo (la campaña

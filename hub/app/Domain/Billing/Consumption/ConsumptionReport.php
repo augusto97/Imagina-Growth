@@ -261,7 +261,7 @@ final class ConsumptionReport
                 $this->costs->sum($archived, $currency, "CONCAT(m.channel, '|', m.kind, '|')", archived: true),
             );
             $counts = [];
-            // Lo que con el chat abierto salió como mensaje del chat (0.93.0) cuesta y se cuenta como uno.
+            // Lo que con el chat abierto salió como mensaje del chat (0.94.0) cuesta y se cuenta como uno.
             foreach ((clone $live)->selectRaw("m.channel, CASE WHEN m.as_chat = 1 THEN 'service' ELSE m.kind END AS billed, COALESCE(m.channel_account_id, '') AS account,
                     SUM(CASE WHEN m.channel = 'whatsapp' THEN (m.delivered_at IS NOT NULL OR m.status IN ('delivered', 'read'))
                     ELSE (m.sent_at IS NOT NULL OR m.status IN ('sent', 'delivered', 'read')) END) AS n")

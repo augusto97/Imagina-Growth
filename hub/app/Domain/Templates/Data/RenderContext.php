@@ -26,7 +26,7 @@ use App\Domain\Workspaces\Models\Workspace;
  * `account` (0.77.0) es el número de WhatsApp que envía: cada cuenta de Meta tiene su propia versión aprobada
  * (`WhatsAppSender::version`). Sin él, la enlazada.
  *
- * `withoutCoupon` (0.93.0): el tipo del cupón que a esta persona no se le dio; el mensaje sale sin lo que habla de él (`WithoutCoupon`).
+ * `withoutCoupon` (0.94.0): el tipo del cupón que a esta persona no se le dio; el mensaje sale sin lo que habla de él (`WithoutCoupon`).
  */
 final class RenderContext
 {

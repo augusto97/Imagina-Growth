@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 
 /*
- * El cupón, solo para quien lo necesita (0.93.0, docs/diseno/reglas-y-ritmo.md §6): la regla de quién compra sin descuento, en palabras y con
+ * El cupón, solo para quien lo necesita (0.94.0, docs/diseno/reglas-y-ritmo.md §6): la regla de quién compra sin descuento, en palabras y con
  * sus opciones, y lo que cuenta el hub con ella. Aquí no se calcula nada: las cifras son de `NeedRule` y `CouponSplit`.
  */
 

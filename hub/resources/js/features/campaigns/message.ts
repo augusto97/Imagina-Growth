@@ -38,7 +38,7 @@ export function variantFromParam(value: string | null, variants: Pick<Variant, '
     return variants.find((v) => v.key === value)?.key ?? 'A';
 }
 
-/** Cómo se escribe en la dirección el mensaje sin cupón (0.93.0). */
+/** Cómo se escribe en la dirección el mensaje sin cupón (0.94.0). */
 const PLAIN_PARAM = 'sin-cupon';
 
 /** El mensaje de la dirección o de un aviso del hub: el que va sin cupón, si la campaña lo tiene, o el de una versión. */

@@ -5,7 +5,7 @@ use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Contacts\Models\Contact;
 use App\Support\Tenancy\CurrentWorkspace;
 
-/* El cupón solo para quien lo necesita (0.93.0) entre espacios de trabajo: A no lo ve, no lo prende ni lo apaga y no decide por los que esperan en B. */
+/* El cupón solo para quien lo necesita (0.94.0) entre espacios de trabajo: A no lo ve, no lo prende ni lo apaga y no decide por los que esperan en B. */
 
 it('quién lleva el cupón de una campaña es de su espacio de trabajo', function () {
     $ownerA = $this->userWith2fa();

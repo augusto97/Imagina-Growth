@@ -17,7 +17,7 @@ export function TemplateIssues({ issues, workspaceId, onFix, onChangeNumber }: {
     if (issues.length === 0) {
         return null;
     }
-    // Con un solo problema no hace falta decir de cuál es, salvo que sea del mensaje sin cupón (0.93.0).
+    // Con un solo problema no hace falta decir de cuál es, salvo que sea del mensaje sin cupón (0.94.0).
     const many = issues.length > 1 || issues[0]?.variant === 'plain';
     const number = issues.every((i) => i.code === 'other_number' || i.code === 'number_gone');
 

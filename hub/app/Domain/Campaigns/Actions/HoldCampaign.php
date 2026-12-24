@@ -92,7 +92,7 @@ final class HoldCampaign
         if ($channel === Channel::WhatsApp && ($chosen !== null || count((new WhatsAppSender($workspace->id))->numbers()) < 2) && SendPolicy::lowQuality($account, 'campaign')) {
             return self::cause(PolicyDecision::QUALITY_LOW, $account, __('Meta bajó la calidad de tu número porque varias personas lo bloquearon o lo marcaron como spam. La campaña sigue cuando suba.'));
         }
-        // Lo que le pase a la plantilla del mensaje sin cupón solo detiene a ese grupo (0.93.0, `WithoutCoupon\PlainGroup`).
+        // Lo que le pase a la plantilla del mensaje sin cupón solo detiene a ese grupo (0.94.0, `WithoutCoupon\PlainGroup`).
         $issue = ReviewCampaign::templateIssues($campaign, false)[0] ?? null;
 
         return $issue !== null ? self::cause(self::TEMPLATE, null, $issue['message']) : null;
@@ -142,7 +142,7 @@ final class HoldCampaign
         if ($message->template_id !== null && $message->template_id === CouponNeed::templateId($campaign)) {
             app(PlainGroup::class)->refused($workspace, $campaign, CarbonImmutable::now()->utc());
 
-            return true; // espera con los de su grupo; los del cupón siguen saliendo (0.93.0)
+            return true; // espera con los de su grupo; los del cupón siguen saliendo (0.94.0)
         }
         // `manual`: aquí la plantilla sale como aprobada, así que nadie sabría cuándo seguir sola.
         $this->pause($workspace, $campaign, self::cause(self::TEMPLATE, null, __('Meta dice que la plantilla ya no se puede enviar: la pausó, la desactivó o cambió. Revísala en Plantillas y reanuda la campaña.')) + ['manual' => true]);
