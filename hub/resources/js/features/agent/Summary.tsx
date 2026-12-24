@@ -8,6 +8,8 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { useAgentToday } from './api';
+import { useFrictions } from './frictions';
+import { FrictionsCard } from './Frictions';
 import { type ReviewCounts, type StudioSection, SUMMARY_PARTS, agentInboxLink, studioPart } from './logic';
 import { QualitySection } from './Quality';
 import { Overview, PartNav, SectionHeader } from './Studio';
@@ -15,7 +17,8 @@ import { Overview, PartNav, SectionHeader } from './Studio';
 /*
  * El resumen del estudio (0.32.0, revisión de módulos C5): «Lo de hoy» arriba (atendiendo, esperando y vendido hoy, cada
  * cifra abre sus chats en la bandeja), el texto que explica qué hace el agente solo la primera vez y una sola sección
- * «Resumen» con dos partes y un solo periodo: lo general y el desempeño (antes una sección aparte).
+ * «Resumen» con dos partes y un solo periodo: lo general y el desempeño (antes una sección aparte). Arriba de lo general, lo que
+ * más lo frena (0.89.0).
  */
 
 /** La sección «Resumen»: el periodo, sus partes (`?parte=desempeno`) y lo de cada una. */
@@ -32,8 +35,12 @@ export function SummarySection({
     aiReady?: boolean;
 }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const [days, setDays] = useState<7 | 30 | 90>(30);
     const part = studioPart(params, SUMMARY_PARTS);
+    // Lo que más la frena (0.89.0). Las cifras esperan su primera respuesta para no moverse cuando llega; si falla, siguen sin ella.
+    const frictions = useFrictions(workspace.id);
+    const told = blockedByError(frictions) ? undefined : frictions.data;
     return (
         <>
             <SectionHeader section="resumen">
@@ -46,7 +53,14 @@ export function SummarySection({
                 />
             </SectionHeader>
             <PartNav section="resumen" parts={SUMMARY_PARTS} value={part} onChange={(p) => onGo('resumen', p === 'general' ? undefined : p)} />
-            {part === 'general' ? <Overview days={days} onGo={onGo} review={review} aiReady={aiReady} /> : <QualitySection days={days} onGo={onGo} />}
+            {part === 'general' ? (
+                <>
+                    {told === undefined ? null : <FrictionsCard frictions={told} />}
+                    <Overview days={days} onGo={onGo} review={review} aiReady={aiReady} told={told?.data} waiting={frictions.isPending && frictions.failureCount === 0} />
+                </>
+            ) : (
+                <QualitySection days={days} onGo={onGo} />
+            )}
         </>
     );
 }

@@ -46,9 +46,9 @@ const REVEAL =
  * día a otros y las fechas especiales (días libres o con otro horario). Una persona sin horario propio usa el del
  * negocio.
  */
-export function StaffTab({ data }: { data: BookingOverview }) {
+export function StaffTab({ data, first = null }: { data: BookingOverview; first?: string | null }) {
     const { t } = useTranslation();
-    const [selected, setSelected] = useState<string | null>(null); // null = horario del negocio
+    const [selected, setSelected] = useState<string | null>(first); // null = horario del negocio
     const [editing, setEditing] = useState<Staff | 'new' | null>(null);
     const people = data.staff.filter((s) => s.active);
     const current = selected === null ? null : (people.find((s) => s.id === selected) ?? null);

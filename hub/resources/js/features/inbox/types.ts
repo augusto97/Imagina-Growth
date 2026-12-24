@@ -10,14 +10,20 @@ import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
+import type { LaterPresetKey } from './later';
+import type { ChatMention, NoteMention } from './mentions/types';
+import type { CloseSettings, Outcome } from './outcomes/types';
 import type { OrderActionsOfOrder } from './orderActions';
 import type { ShipmentFacts } from './shipment';
 import type { PersonStatus } from './teamStatus';
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 export type AiMode = 'off' | 'assist' | 'auto';
-/** `personal`: los chats de familia, amigos, equipo y proveedores, que no están en las demás vistas (lote 0.4.2). */
-export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 'personal';
+/**
+ * `personal`: los chats de familia, amigos, equipo y proveedores, que no están en las demás vistas (lote 0.4.2). `mentioned` (0.88.0): «Te
+ * nombraron», aquellos donde a quien mira lo nombraron con «@» en una nota.
+ */
+export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 'personal' | 'mentioned';
 /**
  * Por qué la IA no sigue los ajustes del agente en un chat (0.8.0): `person` alguien eligió el modo de este chat,
  * `team` el equipo está escribiendo (vuelve en `ai_resume_at` o al cerrar), `handoff` la IA lo pasó a una persona,
@@ -68,6 +74,8 @@ export interface ConversationSummary {
     awaiting_since: string | null;
     /** Desde cuándo espera a una persona; null si no espera a ninguna (0.88.0, `WaitingChats::since`). */
     waiting_since?: string | null;
+    /** Pospuesto (0.88.0): cuándo vuelve a «Abiertas». Cuenta mientras está en espera. */
+    snoozed_until?: string | null;
     /** Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta. */
     late?: boolean;
     window_expires_at: string | null;
@@ -105,6 +113,11 @@ export interface ConversationSummary {
     task_kind?: ChatTaskKind | null;
     /** Desde cuándo se sabe que otro asistente tiene este chat en Meta (0.87.0): la IA y los flujos no lo contestan. */
     other_assistant?: string | null;
+    /** Cómo terminó y desde cuándo se sabe (0.88.0); null si se cerró sin decirlo. Al reabrir queda el de la última vez. */
+    outcome?: Outcome | null;
+    outcome_at?: string | null;
+    /** A quien mira lo nombraron en una nota de este chat (0.88.0); `guest`: solo lo puede abrir por eso. */
+    mention?: ChatMention | null;
 }
 
 /** Las acciones que corren dentro del chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §4 y §11). */
@@ -296,6 +309,8 @@ export interface ConversationList {
         ai_question?: number;
         /** Los que esperan sin dueño porque nadie está «Disponible» (0.84.0); 0 si alguien lo está o no hay qué repartir. */
         nobody?: number;
+        /** «Te nombraron» (0.88.0): los que le falta ver. */
+        mentioned?: number;
     };
     /** El chat que lleva más esperando a una persona (C8, 0.27.0): «Atender el siguiente». */
     next_waiting?: string | null;
@@ -316,6 +331,10 @@ export interface FilterAvailability {
     quality: boolean;
     ai: boolean;
     personal: boolean;
+    /** Cómo terminó ya algún chat (0.88.0), con `none` si alguno se cerró sin decirlo. */
+    outcomes?: string[];
+    /** Lo nombraron en algún chat que todavía puede abrir (0.88.0). */
+    mentioned?: boolean;
 }
 
 /** Por qué no salió un mensaje (0.84.0, `DeliveryProblem` del hub). */
@@ -561,6 +580,8 @@ export interface ConversationNote {
     for_ai?: boolean;
     active?: boolean;
     at: string | null;
+    /** A quiénes nombra (0.88.0): cómo quedó escrito en la nota y si es a quien la lee. */
+    mentions?: NoteMention[];
 }
 
 /** Una instrucción para la IA que rige en el chat (0.16.0): la sigue antes que las generales, sin romper sus reglas. */
@@ -603,6 +624,8 @@ export interface ChatEvent {
         | 'assigned'
         | 'unassigned'
         | 'status'
+        // Cómo terminó (0.88.0): alguien cambió el resultado de un chat cerrado; `status` también lo trae al cerrarlo (`result`).
+        | 'outcome'
         | 'team_notified'
         | 'action'
         | 'review_requested'
@@ -674,6 +697,8 @@ export interface ChatEvent {
         stage?: string | null;
         /** 0.52.0 (`chat_form`): en qué quedó la respuesta (booking, quoted, qualified, invalid, no_slot, source, no_lead, error). */
         outcome?: string;
+        /** 0.88.0 (`status` al cerrar y `outcome`): el resultado, con su nombre; sin él, se cerró sin decirlo o se lo quitaron. */
+        result?: string | null;
         /** 0.43.0 (`board`): el tablero y la columna con los nombres de cuando se movió; `removed` = 1 si la quitó. */
         board?: string;
         column?: string;
@@ -731,6 +756,7 @@ export interface ChatEvent {
         state?: string | null;
         permission?: string | null;
         via?: string | null;
+        /** También 0.88.0 (`status` a `pending`): hasta cuándo lo pospusieron. */
         until?: string | null;
         /** 0.73.0 (`follow_up`): cuál de cuántos y, si salió por otro canal, por cuál. */
         step?: number;
@@ -1018,6 +1044,8 @@ export interface SendBody {
     reply_to?: string;
     /** `location` (0.32.0): la ubicación del local de una respuesta rápida. */
     location?: QuickReplyPlace;
+    /** La respuesta rápida que se usó (0.88.0): si el mensaje sale, el hub hace lo que dice su «Y además». */
+    quick_reply_id?: string;
 }
 
 export interface SendResult {
@@ -1033,6 +1061,8 @@ export interface SendResult {
     /** El texto que faltó (0.85.0): el primer mensaje salió y otro no. Lo que llegó no se vuelve a enviar. */
     rest?: string;
     message?: string;
+    /** Lo que hizo la respuesta rápida con el chat (0.88.0), si iba en el envío. */
+    steps?: StepsResult;
 }
 
 /** La ubicación del local de una respuesta rápida (0.32.0, C6). */
@@ -1051,6 +1081,38 @@ export interface QuickReply {
     body: string;
     attachment?: { name: string; kind: InboxUpload['kind']; size: number } | null;
     location?: QuickReplyPlace | null;
+    /** «Y además» (0.88.0): lo que hace con el chat después de enviarla. Sin mensaje, de una vez. */
+    steps?: ReplyStep[];
+    /** Lo mismo en palabras, en el mismo orden, con lo que ya no se puede. */
+    does?: ReplyDoes[];
+}
+
+/** Un paso de una respuesta rápida (0.88.0, `QuickReplySteps` del hub): uno de cada tipo, en el orden en que corren. */
+export type ReplyStep =
+    | { type: 'labels'; add: string[]; remove: string[] }
+    | { type: 'stage'; pipeline: string; stage: string }
+    | { type: 'assign'; user: string }
+    | { type: 'assign'; team: string }
+    | { type: 'snooze'; preset: LaterPresetKey }
+    /** `outcome`: cómo termina; sin él, se cierra sin decirlo. */
+    | { type: 'close'; outcome?: string };
+
+/** Un paso en palabras («pasa a Laura») y, si ya no se puede, por qué («Laura ya no está en el equipo»). */
+export interface ReplyDoes {
+    type: ReplyStep['type'];
+    text: string;
+    problem: string | null;
+}
+
+/** Lo que hicieron los pasos en un chat. */
+export interface StepsResult {
+    done: string[];
+    /** Lo que no se pudo, con su motivo. */
+    missing: string[];
+    /** Con qué se deshace, si algo cambió. */
+    undo: string | null;
+    /** El chat ya no le aparece a quien la usó: pasó a otra persona. */
+    gone: boolean;
 }
 
 /** Lo que devuelve «usar» una respuesta rápida en un chat (0.32.0): el texto con los datos de esa persona. */
@@ -1061,6 +1123,7 @@ export interface QuickReplyUse {
     attachment_blocked: 'channel' | 'missing' | null;
     /** Solo si el canal manda ubicaciones; si no, ya va como texto con el enlace de mapas. */
     location: QuickReplyPlace | null;
+    does?: ReplyDoes[];
 }
 
 export interface QuickRepliesMeta {
@@ -1118,6 +1181,8 @@ export interface InboxSettings {
     service?: ServiceLevelData;
     /** Si el cliente ve que leyeron su mensaje (0.80.0). */
     read_receipts?: boolean;
+    /** Si al cerrar un chat se pregunta cómo terminó, y con qué lista (0.88.0). */
+    close?: CloseSettings;
 }
 
 export type AutoReplyKind = 'welcome' | 'away';

@@ -17,7 +17,10 @@ import { useChatPresenceChannel } from './chatPresence';
 import type { SwipeAction } from './gestures';
 import { focusReview } from './aiReview';
 import { aiChatState } from './lib';
+import { isGuest } from './mentions/guest';
 import type { RowExtras } from './ListRowExtras';
+import { CloseSheet } from './outcomes/CloseSheet';
+import { useCloseChat } from './outcomes/closing';
 import { perfEnd, perfStart } from './perf';
 import { ShortcutSheet } from './Premium';
 import { prefetchConversation } from './premiumApi';
@@ -40,13 +43,14 @@ export function useInboxPremium(conversation: string | undefined, rows: readonly
     const me = useMe().data?.user.id;
     const [help, setHelp] = useState(false);
     const listActions = useListActions(me);
+    const closer = useCloseChat(me);
     useChatPresenceChannel(workspace.id, conversation ?? null, active);
 
     // `open` y `extras` son estables (0.42.0): leen lo último por una referencia, así las filas memorizadas de la lista no
     // se vuelven a pintar en cada render de la página.
-    const live = useRef({ conversation, navigateTo, listActions });
+    const live = useRef({ conversation, navigateTo, listActions, closer });
     useEffect(() => {
-        live.current = { conversation, navigateTo, listActions };
+        live.current = { conversation, navigateTo, listActions, closer };
     });
     const ws = workspace.id;
     const open = useCallback(
@@ -75,13 +79,19 @@ export function useInboxPremium(conversation: string | undefined, rows: readonly
 
     const extras = useMemo<RowExtras>(
         () => ({
-            onSwipe: (c: ConversationSummary, action: SwipeAction) => (action === 'close' ? live.current.listActions.close(c) : live.current.listActions.assignMe(c)),
+            onSwipe: (c: ConversationSummary, action: SwipeAction) => (action === 'close' ? live.current.closer.start(c, 'list') : live.current.listActions.assignMe(c)),
             onPrefetch: (id: string) => prefetchConversation(qc, ws, id),
         }),
         [qc, ws],
     );
     const showShortcuts = useCallback(() => setHelp(true), []);
-    return { open, extras, showShortcuts, sheet: <ShortcutSheet open={help} onOpenChange={setHelp} /> };
+    const sheet = (
+        <>
+            <ShortcutSheet open={help} onOpenChange={setHelp} />
+            <CloseSheet me={me} />
+        </>
+    );
+    return { open, extras, showShortcuts, sheet };
 }
 
 const COMMAND_ICONS: Partial<Record<InboxShortcut, LucideIcon>> = {
@@ -104,12 +114,13 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
     const { workspace } = useWorkspace();
     const me = useMe().data?.user.id;
     const undoable = useUndoableActions(c, me);
+    const closer = useCloseChat(me);
     const actions = useConversationActions(workspace.id, c.id);
     const [params, setParams] = useSearchParams();
     const state = aiChatState(c, agentOn);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
-    const run: ShortcutHandlers = {
+    const all: ShortcutHandlers = {
         reply: () => void sendToComposer(c.id, 'reply'),
         note: () => void sendToComposer(c.id, 'note'),
         suggest: canSuggest ? () => void sendToComposer(c.id, 'suggest') : undefined,
@@ -117,8 +128,12 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         take: state === 'auto' || (state === 'handoff' && c.assignee?.id !== me) ? () => actions.take.mutate(undefined, { onError: fail }) : undefined,
         giveBack: agentOn && state !== 'auto' && state !== 'agent_off' && state !== 'closed' && state !== 'other' ? () => undoable.setAiMode('auto') : undefined,
         pending: c.status !== 'pending' ? () => undoable.setStatus('pending') : undefined,
-        close: c.status !== 'closed' ? () => undoable.setStatus('closed') : undefined,
+        // Pregunta cómo terminó (0.88.0): `E` y `Enter`.
+        close: c.status !== 'closed' ? () => closer.start(c) : undefined,
     };
+    // Quien solo entra porque lo nombraron (0.88.0) lee el chat, deja notas y responde: lo demás es de quien lo lleva.
+    const guest = isGuest(c);
+    const run = guest ? { reply: all.reply, note: all.note, suggest: all.suggest } : all;
     useInboxShortcuts(run);
 
     const commands: ContextCommand[] = [];
@@ -127,8 +142,8 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         if (fn) commands.push({ id: action, label: t(`inbox.shortcuts.actions.${action}`), icon, keys: shortcutOf(action), run: fn });
     }
     // Las acciones del chat (0.79.0), también en ⌘K: la que no se puede dice por qué al elegirla.
-    const { items } = useActionItems(c, useUi((s) => s.commandOpen));
-    for (const item of items) {
+    const { items } = useActionItems(c, useUi((s) => s.commandOpen) && !guest);
+    for (const item of guest ? [] : items) {
         commands.push({
             id: `action:${item.key}`,
             label: t(`chatActions.names.${item.key}`),

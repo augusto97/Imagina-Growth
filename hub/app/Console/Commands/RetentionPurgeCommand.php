@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Contacts\Support\ImportIssues;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Push\ShopperPush;
 use Illuminate\Console\Command;
@@ -33,7 +34,7 @@ use Throwable;
  * | las propuestas ya resueltas del agente para ordenar lo que sabe (`ai_agent_proposals` aplicadas, descartadas o que ya no aplican, 0.14.0) | 180 |
  * | `ai_contact_memories` que no se tocan hace tanto como dura un mensaje (lo que la IA recuerda de cada persona) | 730 |
  * | el motivo de la nota de cada chat (`ai_conversation_scores.reason`, 0.18.0; la nota, el tema y el resultado quedan para las cifras) | 180 |
- * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) | 180 |
+ * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) y los casos sueltos que prueban una respuesta de «Lo que más te frena» (`ai_agent_test_cases` con estado `trial`, 0.89.0) | 180 |
  * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
  * | lo que la IA le preguntó al equipo desde un chat (`ai_team_questions`, 0.87.0: la pregunta y lo que contestaron) | 180 |
  * | los pedidos de los que la IA quedó de avisar (`ai_order_checks`, 0.87.0) | 180 |
@@ -46,6 +47,7 @@ use Throwable;
  * | `shopper_push_subscriptions` vencidas o de baja (avisos del navegador, 0.57.0: el endpoint cifrado ya no sirve), desde `ended_at` | 30 |
  * | `inbox_presence_sessions` (las horas conectadas de cada persona en la bandeja, 0.47.0; las métricas miran 90 días) | 400 |
  * | `inbox_transfers` (qué chats se pasaron de una persona a otra desde «Ahora», 0.88.0; se deshacen en los primeros minutos y la historia de cada chat queda) | 30 |
+ * | `inbox_bulk_sends` (las respuestas rápidas enviadas a varios chats, 0.88.0: qué pasó con cada uno; los mensajes quedan en su chat) | 30 |
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
@@ -99,6 +101,9 @@ final class RetentionPurgeCommand extends Command
             'ai_agent_test_results' => $this->purge(DB::table('ai_agent_test_results')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             'ai_agent_test_runs' => $this->purge(DB::table('ai_agent_test_runs')->whereIn('status', ['done', 'failed'])
                 ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
+            // «¿La probamos con 3 de esos chats?» (0.89.0): un día después que sus resultados, que se borran por el caso si la persona pide borrar sus datos.
+            'ai_agent_trial_cases' => $this->purge(DB::table('ai_agent_test_cases')->where('status', AgentTestCase::TRIAL)
+                ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180) + 1))),
             // Acciones propias (0.22.0): lo que se mandó a los sistemas del negocio y lo que volvió, como los turnos.
             'ai_agent_action_runs' => $this->purge(DB::table('ai_agent_action_runs')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             // Lo que la IA le preguntó al equipo (0.87.0): con textos de sus chats, como los turnos.
@@ -122,6 +127,7 @@ final class RetentionPurgeCommand extends Command
             'inbox_presence_sessions' => $this->purge(DB::table('inbox_presence_sessions')->where('last_seen_at', '<', $now->copy()->subDays($days('presence_sessions', 400)))),
             // El equipo en orden (0.88.0): las listas de chats que se pasaron; deshacer dura minutos.
             'inbox_transfers' => $this->purge(DB::table('inbox_transfers')->where('created_at', '<', $now->copy()->subDays($days('inbox_transfers', 30)))),
+            'inbox_bulk_sends' => $this->purge(DB::table('inbox_bulk_sends')->where('created_at', '<', $now->copy()->subDays($days('inbox_bulk_sends', 30)))),
             // Citas con reglas y acciones en el chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §10).
             'booking_access_links' => $this->purge(DB::table('booking_access_links')->where('expires_at', '<', $now->copy()->subDays($days('booking_access_links', 90)))),
             'chat_task_data' => $this->clear(DB::table('chat_tasks')->whereNotNull('data')->whereNotNull('ended_at')

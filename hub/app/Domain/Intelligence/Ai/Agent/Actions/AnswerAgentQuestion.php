@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\TaughtAnswers;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use App\Domain\Knowledge\Models\KnowledgeGap;
@@ -15,6 +16,7 @@ use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -45,7 +47,8 @@ final class AnswerAgentQuestion
     public function answer(Workspace $workspace, AgentQuestion $question, string $answer, string $saveAs, ?string $situation, ?string $profileKey, string $userId): AgentQuestion
     {
         $answer = trim($answer);
-        if ($question->status === 'answered') {
+        // Si borraron lo que se le había enseñado (0.89.0), se contesta otra vez.
+        if ($question->status === 'answered' && TaughtAnswers::locate($question)) {
             throw ValidationException::withMessages(['answer' => __('Esta pregunta ya tiene respuesta.')]);
         }
         if ($answer === '' && $saveAs !== 'handoff') {
@@ -65,13 +68,13 @@ final class AnswerAgentQuestion
 
     /**
      * Deja la pregunta respondida con lo que ya se guardó (también desde «Entrenar», 0.38.0, que guarda por su cuenta) y
-     * cierra lo que el agente no supo responder.
+     * cierra lo que el agente no supo responder. Con `$at` (0.89.0), desde cuándo lo sabe: se lo enseñaron por otro lado.
      */
-    public function markAnswered(Workspace $workspace, AgentQuestion $question, string $answer, string $saveAs, ?string $resultId, string $userId): AgentQuestion
+    public function markAnswered(Workspace $workspace, AgentQuestion $question, string $answer, string $saveAs, ?string $resultId, ?string $userId, ?CarbonInterface $at = null): AgentQuestion
     {
         $question->forceFill([
             'status' => 'answered', 'answer' => $answer !== '' ? $answer : null, 'saved_as' => $saveAs, 'result_id' => $resultId,
-            'answered_by' => $userId, 'answered_at' => Carbon::now(),
+            'answered_by' => $userId, 'answered_at' => $at ?? Carbon::now(),
         ])->save();
         $this->closeGaps($question, 'answered', $saveAs === 'faq' ? $resultId : null);
         $this->audit->handle('agent.question_answered', null, ['question' => $question->publicId(), 'saved_as' => $saveAs], $workspace->id, null, $userId);
@@ -81,7 +84,7 @@ final class AnswerAgentQuestion
 
     public function dismiss(Workspace $workspace, AgentQuestion $question, string $userId): AgentQuestion
     {
-        if ($question->status !== 'pending') {
+        if ($question->status === 'dismissed' || ($question->status === 'answered' && TaughtAnswers::locate($question))) {
             return $question;
         }
         $question->forceFill(['status' => 'dismissed', 'answered_by' => $userId, 'answered_at' => Carbon::now()])->save();

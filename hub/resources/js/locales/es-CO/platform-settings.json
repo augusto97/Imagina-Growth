@@ -423,6 +423,14 @@
                     "label": "Esfuerzo: Preguntas del agente",
                     "help": "Solo para esta función. Vacío: el de su grupo."
                 },
+                "feature_agent_frictions_model": {
+                    "label": "Modelo: Lo que más frena al agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_frictions_effort": {
+                    "label": "Esfuerzo: Lo que más frena al agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
                 "feature_agent_knowledge_review_model": {
                     "label": "Modelo: Orden de lo que sabe el agente",
                     "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
@@ -607,6 +615,14 @@
                 },
                 "feature_chat_task_reader_effort": {
                     "label": "Esfuerzo: Respuestas a las acciones del chat",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_close_outcome_model": {
+                    "label": "Modelo: Cómo terminó el chat",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_close_outcome_effort": {
+                    "label": "Esfuerzo: Cómo terminó el chat",
                     "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
@@ -1186,6 +1202,10 @@
                     "name": "Preguntas del agente",
                     "help": "Una vez al día el agente revisa sus chats y te pregunta lo que no sabe."
                 },
+                "agent_frictions": {
+                    "name": "Lo que más frena al agente",
+                    "help": "Una vez por noche junta por asunto los chats en los que el agente no supo qué responder y le pone un nombre corto a cada uno. Los chats los cuenta el sistema."
+                },
                 "agent_knowledge_review": {
                     "name": "Orden de lo que sabe el agente",
                     "help": "Una vez al día revisa todo lo que sabe el agente y te propone ordenar lo que choca, se repite o está en el lugar equivocado."
@@ -1257,6 +1277,10 @@
                 "chat_task_reader": {
                     "name": "Respuestas a las acciones del chat",
                     "help": "Cuando tu equipo inicia «Agendar una cita» o «Pedir datos» en un chat, entiende lo que respondió la persona si no está claro («me queda mejor saliendo del trabajo»). No le escribe: solo lee la fecha, la hora o la opción, y se revisan contra la agenda."
+                },
+                "close_outcome": {
+                    "name": "Cómo terminó el chat",
+                    "help": "Al cerrar un chat, propone cómo terminó con uno de los resultados del negocio («Cotizado», «Muy caro»…). Solo lo lee si los datos no lo dicen (un pago, una cotización, un silencio), y la persona puede elegir otro."
                 }
             },
             "advanced": {

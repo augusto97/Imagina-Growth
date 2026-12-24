@@ -3,6 +3,7 @@
 use App\Domain\Intelligence\Ai\Agent\Http\AgentActionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentApprovalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentFrictionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProcedureController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProfileController;
@@ -54,6 +55,11 @@ Route::get('agent/questions', [AgentQuestionController::class, 'index']);
 Route::post('agent/questions/review', [AgentQuestionController::class, 'review'])->middleware('throttle:10,1');
 Route::post('agent/questions/{question}/answer', [AgentQuestionController::class, 'answer'])->where('question', 'aqs_[0-9A-Z]{26}')->middleware('throttle:60,1');
 Route::post('agent/questions/{question}/dismiss', [AgentQuestionController::class, 'dismiss'])->where('question', 'aqs_[0-9A-Z]{26}');
+// «Lo que más te frena» (0.89.0, docs/diseno/se-mantiene-solo.md §6): se contesta arriba, en `agent/questions/{question}/answer`.
+Route::get('agent/frictions', [AgentFrictionController::class, 'index']);
+Route::get('agent/frictions/{friction}/chats', [AgentFrictionController::class, 'chats'])->where('friction', '(aqs|bs)_[0-9A-Z]{26}');
+Route::get('agent/frictions/{question}/check', [AgentFrictionController::class, 'checked'])->where('question', 'aqs_[0-9A-Z]{26}');
+Route::post('agent/frictions/{question}/check', [AgentFrictionController::class, 'check'])->where('question', 'aqs_[0-9A-Z]{26}')->middleware('throttle:10,1');
 
 // Ordena lo que sabe (0.14.0, inteligencia.md §6.11).
 Route::get('agent/proposals', [AgentProposalController::class, 'index']);

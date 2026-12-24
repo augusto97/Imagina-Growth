@@ -15,9 +15,9 @@ const SEARCH_FROM = 7;
 
 /**
  * El rayo del editor: todas las respuestas rápidas (0.78.0; antes mostraba 12 y no decía que faltaban), en una lista que se
- * desliza y, si son varias, con un buscador por atajo, título o texto.
+ * desliza y, si son varias, con un buscador por atajo, título o texto. `hint`: lo que dice arriba, si no están todas (0.88.0).
  */
-export function QuickReplyMenu({ replies, disabled, className, onPick }: { replies: QuickReply[]; disabled: boolean; className?: string; onPick: (r: QuickReply) => void }) {
+export function QuickReplyMenu({ replies, disabled, hint, className, onPick }: { replies: QuickReply[]; disabled: boolean; hint?: string; className?: string; onPick: (r: QuickReply) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageInbox');
@@ -38,7 +38,7 @@ export function QuickReplyMenu({ replies, disabled, className, onPick }: { repli
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="igr:w-80 igr:max-w-[calc(100vw-2rem)]">
-                <DropdownMenuLabel>{t('inbox.composer.quickRepliesHint')}</DropdownMenuLabel>
+                <DropdownMenuLabel>{hint ?? t('inbox.composer.quickRepliesHint')}</DropdownMenuLabel>
                 {replies.length >= SEARCH_FROM ? (
                     <div className="igr:px-1 igr:pb-1">
                         <Input
@@ -80,7 +80,7 @@ export function QuickReplyMenu({ replies, disabled, className, onPick }: { repli
                                 <span className="igr:text-caption igr:font-medium">
                                     /{r.shortcut} · {r.title}
                                 </span>
-                                <span className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{r.body}</span>
+                                {r.body !== '' ? <span className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{r.body}</span> : null}
                                 <ReplyExtras reply={r} />
                             </DropdownMenuItem>
                         ))}

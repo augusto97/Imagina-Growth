@@ -579,6 +579,19 @@ it('calificar: solo con el chat cerrado, de 1 a 5, una por cierre; queda en la b
     expect($history)->toContain('visitor_rating');
 });
 
+it('cerrar varios chats a la vez tampoco le pregunta a quien vuelve al chat de la web; cerrar uno, sí', function () {
+    $token = webChatSend($this, 'Hola')->assertCreated()->json('chat_token');
+    $conversation = webChatConversation($this, $token);
+    $this->actingAs($this->owner)->postJson("{$this->api}/inbox/bulk", ['action' => 'close', 'conversations' => [$conversation->publicId()]])->assertOk()->assertJsonPath('done', 1);
+    expect(webChatPoll($this, $token)->assertJsonPath('status', 'closed')->json('rated'))->toBeTrue();
+
+    // Vuelve a escribir y ese chat se cierra solo: como siempre.
+    webChatSend($this, 'Una pregunta más', ['chat_token' => $token])->assertCreated();
+    $this->travel(1)->minutes();
+    $this->actingAs($this->owner)->patchJson("{$this->api}/inbox/conversations/{$conversation->publicId()}", ['status' => 'closed'])->assertOk();
+    expect(webChatPoll($this, $token)->assertJsonPath('status', 'closed')->json('rated'))->toBeFalse();
+});
+
 it('known: ya dejó cómo seguir la conversación (el contacto tiene correo o WhatsApp, o lo escribió en este chat)', function () {
     $token = webChatSend($this, 'Hola')->assertCreated()->json('chat_token');
     expect(webChatPoll($this, $token)->json('known'))->toBeFalse();

@@ -178,6 +178,7 @@
             "all": "Todos los abiertos",
             "chats_one": "{{count}} chat",
             "chats_other": "{{count}} chats",
+            "choose": "Elegir cuáles en la lista",
             "held": "Los que dejó en espera siguen a su nombre.",
             "heldMine": "Los que dejaste en espera siguen a tu nombre.",
             "to": "¿A quién?",

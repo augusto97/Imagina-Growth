@@ -86,15 +86,37 @@ final class AssignConversation
             // Centro de avisos y, según «Mis avisos» → Chats, push, correo o WhatsApp (0.9.0; antes el push iba aparte).
             $workspace = Workspace::query()->find($conversation->workspace_id);
             if ($workspace !== null) {
-                DeliverTeamNotice::for($workspace, new TeamNotice(
-                    kind: 'conversation.assigned', group: 'conversations', title: __('Te asignaron el chat de :name', ['name' => ChatPreview::name($conversation)]), body: null,
-                    path: 'bandeja/'.$conversation->publicId(), dedupe: 'conversation:'.$conversation->id.':assigned:'.$userId.':'.now()->timestamp,
-                    subjectType: 'conversation', subjectId: $conversation->id, userIds: [$userId], quoteChat: $conversation->id,
-                ));
+                self::tell($workspace, $conversation, $userId);
             }
         }
 
         return $conversation;
+    }
+
+    /** «Te asignaron el chat de Ana»: el aviso de un chat. El de varios a la vez, `Support\ManyChats` (0.88.0). */
+    public static function tell(Workspace $workspace, Conversation $conversation, string $userId): void
+    {
+        DeliverTeamNotice::for($workspace, new TeamNotice(
+            kind: 'conversation.assigned', group: 'conversations', title: __('Te asignaron el chat de :name', ['name' => ChatPreview::name($conversation)]), body: null,
+            path: 'bandeja/'.$conversation->publicId(), dedupe: 'conversation:'.$conversation->id.':assigned:'.$userId.':'.now()->timestamp,
+            subjectType: 'conversation', subjectId: $conversation->id, userIds: [$userId], quoteChat: $conversation->id,
+        ));
+    }
+
+    /**
+     * Deja el chat con la persona y el equipo que tenía («Deshacer» de varios chats, 0.88.0): sin repartirlo otra vez y con su línea en la
+     * historia. Si esa persona ya no atiende, queda sin asignar.
+     */
+    public function putBack(Conversation $conversation, ?string $userId, ?string $teamId, string $actor): Conversation
+    {
+        if ($conversation->team_id !== $teamId) {
+            $conversation->forceFill(['team_id' => $teamId])->save();
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'team', $actor,
+                $teamId !== null ? ['team' => PrefixedId::encode(InboxTeam::ID_PREFIX, $teamId)] : []);
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'team', $conversation->assignee_id));
+        }
+
+        return $this->assign($conversation, $userId !== null && in_array($userId, self::agents($conversation->workspace_id), true) ? $userId : null, $actor);
     }
 
     /**
@@ -156,7 +178,7 @@ final class AssignConversation
         }
         // Quien lo tenía y es del equipo se queda con él; si no, el equipo lo reparte.
         $owner = $conversation->assignee_id;
-        $members = $this->teamMembers($team);
+        $members = self::membersOf($team);
         if ($owner !== null && ($away ? array_diff($members, [$owner]) === [] : in_array($owner, $members, true))) {
             return $owner;
         }
@@ -280,7 +302,7 @@ final class AssignConversation
         }
         $options = InboxRouting::options($workspace);
         $team = $conversation->team_id !== null ? InboxTeam::query()->where('workspace_id', $workspace->id)->find($conversation->team_id) : null;
-        $pool = $team !== null ? $this->teamMembers($team) : self::agents($workspace->id);
+        $pool = $team !== null ? self::membersOf($team) : self::agents($workspace->id);
         $others = array_values(array_filter($pool, fn (string $u) => $u !== $conversation->assignee_id));
         $user = $this->pick($workspace, $others, $team !== null ? $team->method : $options['method'], $options['max_open'], 'inbox:rr:'.$via);
         if ($user === null) {
@@ -319,7 +341,7 @@ final class AssignConversation
     }
 
     /** @return list<string> los miembros del equipo que atienden la bandeja hoy */
-    private function teamMembers(InboxTeam $team): array
+    public static function membersOf(InboxTeam $team): array
     {
         return array_values(array_intersect($team->members(), self::agents($team->workspace_id)));
     }
@@ -328,7 +350,7 @@ final class AssignConversation
     {
         $options = InboxRouting::options($workspace);
 
-        return $this->pick($workspace, $this->teamMembers($team), $team->method, $options['max_open'], 'inbox:rr:team:'.$team->id);
+        return $this->pick($workspace, self::membersOf($team), $team->method, $options['max_open'], 'inbox:rr:team:'.$team->id);
     }
 
     /**
@@ -387,8 +409,16 @@ final class AssignConversation
     /** Nadie del equipo estaba disponible: el aviso va a todo el equipo (el chat espera en su cola). */
     private function alertQueue(Workspace $workspace, Conversation $conversation, InboxTeam $team): void
     {
-        $members = $this->teamMembers($team);
-        if ($members === [] || $this->quiet) {
+        if (! $this->quiet) {
+            self::tellQueue($workspace, $conversation, $team);
+        }
+    }
+
+    /** «Un chat espera en Ventas: Ana». El de varios a la vez, `Support\ManyChats` (0.88.0). */
+    public static function tellQueue(Workspace $workspace, Conversation $conversation, InboxTeam $team): void
+    {
+        $members = self::membersOf($team);
+        if ($members === []) {
             return;
         }
         DeliverTeamNotice::for($workspace, new TeamNotice(

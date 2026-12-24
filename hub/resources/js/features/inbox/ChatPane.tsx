@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
+    AlarmClock,
     ArrowLeft,
     Ban,
     Bell,
@@ -20,6 +21,7 @@ import {
     Palette,
     PanelRight,
     Pause,
+    PencilLine,
     Settings2,
     Sparkles,
     Tag,
@@ -64,6 +66,8 @@ import { ChannelBadge } from './ChannelIcon';
 import { ChatAdCard } from './ChatAd';
 import { ChatMessages } from './ChatMessages';
 import { ChatQuality, useTestFromChat } from './ChatQuality';
+import { SnoozedBar } from './bulk/Snoozed';
+import { useSnoozeDialog } from './bulk/SnoozeDialog';
 import { ChatPremiumBridge } from './ChatPremium';
 import { Composer } from './Composer';
 import { FollowUpBar } from './FollowUpBar';
@@ -72,7 +76,13 @@ import { LaterBar, useRemindDialog } from './Later';
 import { LabelsMenu } from './LabelsMenu';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, heldByOther, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
+import { isGuest } from './mentions/guest';
+import { GuestBar } from './mentions/GuestBar';
+import { useNamedHere } from './mentions/useNamedHere';
 import { OtherAssistantNotice } from './OtherAssistantNotice';
+import { useCloseChat } from './outcomes/closing';
+import { OutcomeDot } from './outcomes/OutcomeDot';
+import { StatusMenu } from './outcomes/StatusMenu';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
@@ -127,13 +137,17 @@ export const ChatPane = memo(function ChatPane({
         [suggest, t],
     );
     const { mutate: markRead } = actions.read;
-    const unread = query.data?.unread_count ?? 0;
+    // Los mensajes sin leer son de quien lleva el chat: que lo abra quien solo nombraron no los deja leídos (0.88.0).
+    const unread = isGuest(query.data) ? 0 : (query.data?.unread_count ?? 0);
 
     const visible = usePageVisible();
     // Leído solo si de verdad se ve (0.78.0): un mensaje que llega con la pestaña en segundo plano sigue sin leer.
     useEffect(() => {
         if (unread > 0 && visible) markRead();
     }, [unread, visible, markRead]);
+    // A quien nombraron (0.88.0): abre en la nota y, al verla, deja de contar.
+    const { mutate: seenByMe } = actions.named;
+    useNamedHere(query.data, { fresh: query.isFetchedAfterMount, refetch: query.refetch, visible, onSeen: seenByMe });
 
     if (blockedByError(query)) {
         // El chat pasó a otra persona, se borró o el enlace es viejo: no es una falla ni hay nada que reintentar.
@@ -189,16 +203,18 @@ export const ChatPane = memo(function ChatPane({
     const personal = Boolean(c.contact?.relationship) && c.contact?.relationship !== 'customer' && hasLimits(c.contact?.relationship, relationshipTypes);
     // Tampoco si lo contesta otro asistente (0.87.0): `OtherAssistantNotice` dice qué pasa y cómo recuperarlo.
     const showAi = !task && !c.blocked && !heldByOther(c) && (!personal || flagsOf(c.contact?.relationship ?? '', relationshipTypes).ai);
+    // A quien solo nombraron (0.88.0) se le quita lo que le toca a quien lleva el chat: su barra dice quién es.
+    const guest = isGuest(c);
 
     return (
         <div className="igr:@container igr:flex igr:h-full igr:min-h-0 igr:flex-col">
             <ChatHeader c={c} onBack={onBack} onTogglePanel={onTogglePanel} panelOpen={panelOpen} onOpenPrefs={() => setPrefsOpen(true)} ai={showAi && agentOn && c.status !== 'closed'} />
             {showingStale(query) ? <StaleNotice /> : null}
-            {personal ? <PersonalBanner c={c} /> : <MaybePersonalBanner c={c} />}
+            {guest ? <GuestBar c={c} /> : personal ? <PersonalBanner c={c} /> : <MaybePersonalBanner c={c} />}
             <OtherAssistantNotice c={c} />
             {showAi ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
             {task ? <TaskBar key={task.id} c={c} task={task} /> : null}
-            {c.hold ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
+            {c.hold && !guest ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
             <ChatRecapCard conversationId={c.id} />
             {c.ad ? <ChatAdCard key={c.ad.image ?? c.ad.at} ad={c.ad} /> : null}
             <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
@@ -211,8 +227,9 @@ export const ChatPane = memo(function ChatPane({
             </div>
             <AiReviewCard c={c} />
             <TeamQuestionCard c={c} />
+            <SnoozedBar c={c} />
             <LaterBar c={c} />
-            <FollowUpBar c={c} />
+            {guest ? null : <FollowUpBar c={c} />}
             {/* Bloqueada (0.80.0), no se le puede escribir: en lugar del editor, hasta dónde llega el bloqueo y «Desbloquear». */}
             {c.blocked ? (
                 <BlockedBar c={c} blocked={c.blocked} />
@@ -256,6 +273,7 @@ export function ChatHeader({
     const { workspace } = useWorkspace();
     const me = useMe().data?.user.id;
     const undoable = useUndoableActions(c, me);
+    const closer = useCloseChat(me);
     // Si el perfil del contacto ya se cargó, se sabe si tiene un lead abierto (marcarlo como personal lo saca del embudo).
     const panel = useQueryClient().getQueryData<ContactPanelData>(inboxKeys.panel(workspace.id, c.id));
     // Celular: la relación, las etiquetas y las notas van plegadas para dejarle la pantalla a los mensajes; se abren desde «Más».
@@ -263,6 +281,7 @@ export function ChatHeader({
     // «Llamar» (0.36.0): con las llamadas de WhatsApp de la plataforma, el permiso «Contestar llamadas» y el número del chat.
     const canCall = useCan('answerCalls') && workspace.calls?.enabled === true;
     const panelLabel = t(panelOpen ? 'inbox.panel.hide' : 'inbox.panel.toggle');
+    const guest = isGuest(c);
     // En el celular el chat ocupa la pantalla entera: el nombre es el título de la página (0.84.0).
     const Title = useMedia(PHONE_QUERY) ? 'h1' : 'h2';
 
@@ -292,7 +311,7 @@ export function ChatHeader({
                         {c.contact?.name ?? t('inbox.unknownContact')}
                     </button>
                     {/* En el celular el nombre se cambia desde el perfil: aquí le quitaba sitio al nombre. */}
-                    {c.contact ? (
+                    {c.contact && !guest ? (
                         <RenameContact
                             conversationId={c.id}
                             name={c.contact.name}
@@ -316,33 +335,43 @@ export function ChatHeader({
                     </span>
                 ) : null}
             </div>
-            <div
-                id={`chat-tools-${c.id}`}
-                className={cn(
-                    'igr:col-span-full igr:row-start-3 igr:-mx-1.5 igr:flex igr:h-7 igr:min-w-0 igr:items-center igr:gap-1 igr:overflow-hidden igr:text-caption igr:@2xl:col-span-1 igr:@2xl:col-start-3 igr:@2xl:row-start-2 igr:@2xl:h-6 igr:@2xl:self-start',
-                    !tools && 'igr:max-md:hidden',
-                )}
-            >
-                {c.contact ? (
-                    <RelationshipMenu
-                        contactId={c.contact.id}
-                        value={c.contact.relationship}
-                        hasOpenLead={Boolean(panel?.lead)}
-                        align="start"
-                        className="igr:h-6 igr:shrink-0 igr:gap-1 igr:border-transparent igr:bg-transparent igr:px-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground igr:shadow-none igr:hover:border-transparent igr:hover:bg-accent igr:hover:text-foreground igr:[&_svg]:size-3.5"
-                    />
-                ) : null}
-                <LabelsMenu c={c} />
-                <span className="igr:ml-auto igr:min-w-0 igr:shrink-0 igr:@2xl:ml-1">
-                    <ChatQuality c={c} />
-                </span>
-            </div>
+            {guest ? null : (
+                <div
+                    id={`chat-tools-${c.id}`}
+                    className={cn(
+                        'igr:col-span-full igr:row-start-3 igr:-mx-1.5 igr:flex igr:h-7 igr:min-w-0 igr:items-center igr:gap-1 igr:overflow-hidden igr:text-caption igr:@2xl:col-span-1 igr:@2xl:col-start-3 igr:@2xl:row-start-2 igr:@2xl:h-6 igr:@2xl:self-start',
+                        !tools && 'igr:max-md:hidden',
+                    )}
+                >
+                    {c.contact ? (
+                        <RelationshipMenu
+                            contactId={c.contact.id}
+                            value={c.contact.relationship}
+                            hasOpenLead={Boolean(panel?.lead)}
+                            align="start"
+                            className="igr:h-6 igr:shrink-0 igr:gap-1 igr:border-transparent igr:bg-transparent igr:px-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground igr:shadow-none igr:hover:border-transparent igr:hover:bg-accent igr:hover:text-foreground igr:[&_svg]:size-3.5"
+                        />
+                    ) : null}
+                    <LabelsMenu c={c} />
+                    <span className="igr:ml-auto igr:min-w-0 igr:shrink-0 igr:@2xl:ml-1">
+                        <ChatQuality c={c} />
+                    </span>
+                </div>
+            )}
             <div className="igr:col-start-3 igr:row-span-2 igr:row-start-1 igr:flex igr:shrink-0 igr:items-center igr:gap-0.5 igr:@2xl:col-start-4">
                 <ChatViewers conversationId={c.id} me={me} />
-                {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
-                <AssigneeMenu c={c} onGone={onBack} />
-                <StatusMenu value={c.status} onChange={undoable.setStatus} />
-                <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} onLeave={onBack} onStatus={undoable.setStatus} tools={{ shown: tools, toggle: () => setTools((v) => !v) }} ai={ai} />
+                {canCall && !guest && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
+                {guest ? null : <AssigneeMenu c={c} onGone={onBack} />}
+                {guest ? null : <StatusMenu c={c} me={me} onStatus={undoable.setStatus} />}
+                <ChatMoreMenu
+                    c={c}
+                    onOpenPrefs={onOpenPrefs}
+                    onLeave={onBack}
+                    onStatus={(to) => (to === 'closed' ? closer.start(c) : undoable.setStatus(to))}
+                    onOutcome={c.status === 'closed' && closer.settings && closer.counts(c) ? () => closer.reopen(c) : undefined}
+                    tools={{ shown: tools, toggle: () => setTools((v) => !v) }}
+                    ai={ai}
+                />
                 {/* El perfil siempre tiene su botón, también en el celular (0.63.1: en la 0.59.0 se quitó y el perfil quedó
                     escondido detrás de la foto). Para no quitarle espacio al nombre, «Relación, etiquetas y notas» pasó al
                     menú «Más» en el celular. */}
@@ -368,6 +397,7 @@ export function ChatMoreMenu({
     onOpenPrefs,
     onLeave,
     onStatus,
+    onOutcome,
     tools,
     ai = false,
 }: {
@@ -377,6 +407,8 @@ export function ChatMoreMenu({
     onLeave?: () => void;
     /** Cambiar el estado, con «Deshacer» (celular). */
     onStatus?: (status: ConversationStatus) => void;
+    /** «Cambiar cómo terminó» un chat cerrado (celular, 0.88.0); en el computador va en el menú del estado. */
+    onOutcome?: () => void;
     tools?: { shown: boolean; toggle: () => void };
     ai?: boolean;
 }) {
@@ -386,10 +418,13 @@ export function ChatMoreMenu({
     const toProcedure = useProcedureFromChat(workspace.id);
     const toTest = useTestFromChat(c);
     const remind = useRemindDialog(c);
+    const snooze = useSnoozeDialog(c);
     const blocking = useBlockDialog(c);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const drafting = () => toast.info(t('inbox.calm.drafting'));
     const { unread } = useConversationActions(workspace.id, c.id);
+    // A quien solo nombraron (0.88.0) le queda lo que no cambia el chat: cómo se ve.
+    const guest = isGuest(c);
     return (
         <>
             <DropdownMenu>
@@ -399,7 +434,7 @@ export function ChatMoreMenu({
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="igr:w-72">
-                    {onStatus ? (
+                    {onStatus && !guest ? (
                         <div className="igr:md:hidden">
                             {STATUS_ACTIONS.filter((a) => a.to !== c.status).map(({ to, key, Icon }) => (
                                 <DropdownMenuItem key={to} onSelect={() => onStatus(to)}>
@@ -407,21 +442,35 @@ export function ChatMoreMenu({
                                     {t(key)}
                                 </DropdownMenuItem>
                             ))}
+                            {c.status === 'closed' ? null : (
+                                <DropdownMenuItem onSelect={snooze.open}>
+                                    <AlarmClock aria-hidden />
+                                    {t('inboxBulk.do.snooze')}
+                                </DropdownMenuItem>
+                            )}
+                            {onOutcome ? (
+                                <DropdownMenuItem onSelect={onOutcome}>
+                                    <PencilLine aria-hidden />
+                                    {t('closeChat.change')}
+                                </DropdownMenuItem>
+                            ) : null}
                             <DropdownMenuSeparator />
                         </div>
                     ) : null}
-                    {tools ? (
+                    {tools && !guest ? (
                         // Celular: la franja de la relación, las etiquetas y la calidad va plegada; desde la 0.63.1 se abre aquí.
                         <DropdownMenuItem onSelect={tools.toggle} className="igr:md:hidden" aria-controls={`chat-tools-${c.id}`}>
                             <Tag aria-hidden />
                             {t(tools.shown ? 'inbox.chat.toolsHide' : 'inbox.chat.toolsShow')}
                         </DropdownMenuItem>
                     ) : null}
-                    <DropdownMenuItem onSelect={remind.open}>
-                        <Bell aria-hidden />
-                        {t('inbox.later.remind')}
-                    </DropdownMenuItem>
-                    {onLeave && c.status !== 'closed' ? (
+                    {guest ? null : (
+                        <DropdownMenuItem onSelect={remind.open}>
+                            <Bell aria-hidden />
+                            {t('inbox.later.remind')}
+                        </DropdownMenuItem>
+                    )}
+                    {onLeave && !guest && c.status !== 'closed' ? (
                         // Sale del chat: si siguiera abierto, se volvería a marcar leído (0.78.0).
                         <DropdownMenuItem
                             onSelect={() => {
@@ -437,7 +486,7 @@ export function ChatMoreMenu({
                         <Palette aria-hidden />
                         {t('inbox.prefs.lookButton')}
                     </DropdownMenuItem>
-                    {ai ? (
+                    {ai && !guest ? (
                         <div className="igr:md:hidden">
                             <DropdownMenuSeparator />
                             <DropdownMenuLabel>{t('inbox.aiBar.inChat')}</DropdownMenuLabel>
@@ -481,7 +530,7 @@ export function ChatMoreMenu({
                             </DropdownMenuItem>
                         </>
                     ) : null}
-                    {c.contact && !c.blocked ? (
+                    {c.contact && !c.blocked && !guest ? (
                         <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onSelect={blocking.open} className="igr:text-destructive">
@@ -494,6 +543,7 @@ export function ChatMoreMenu({
             </DropdownMenu>
             {toTest.dialog}
             {remind.dialog}
+            {snooze.dialog}
             {blocking.dialog}
         </>
     );
@@ -606,55 +656,12 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
     );
 }
 
-const STATUS_ICON = { open: Circle, pending: Clock, closed: CheckCircle2 } as const;
-
 /** Lo que se hace con el estado, en palabras (el menú «Más» del celular). Cerrar va primero: es lo que más se usa. */
 const STATUS_ACTIONS = [
     { to: 'closed', key: 'inbox.chat.statusDo.close', Icon: CheckCircle2 },
     { to: 'pending', key: 'inbox.chat.statusDo.hold', Icon: Clock },
     { to: 'open', key: 'inbox.chat.statusDo.open', Icon: Circle },
 ] as const;
-
-/**
- * El estado del chat: abierta, en espera o cerrada (al cerrarla se mide cuánto tardó en resolverse). Siempre con su nombre;
- * en el celular va en «Más» (`STATUS_ACTIONS`), que le deja el sitio al nombre de la persona.
- */
-function StatusMenu({ value, onChange }: { value: ConversationStatus; onChange: (status: ConversationStatus) => void }) {
-    const { t } = useTranslation();
-    const Icon = STATUS_ICON[value];
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button
-                    size="sm"
-                    variant={value === 'closed' ? 'secondary' : 'ghost'}
-                    className="igr:h-8 igr:gap-1.5 igr:px-2 igr:text-foreground igr:max-md:hidden igr:pointer-coarse:h-10"
-                    aria-label={`${t('inbox.chat.status')}: ${t(`inbox.chat.statusValue.${value}`)}`}
-                    title={`${t('inbox.chat.status')}: ${t(`inbox.chat.statusValue.${value}`)}`}
-                >
-                    <Icon className={cn(value === 'closed' && 'igr:text-success-icon', value === 'pending' && 'igr:text-warning-icon')} aria-hidden />
-                    <span>{t(`inbox.chat.statusValue.${value}`)}</span>
-                    <ChevronDown className="igr:size-3.5 igr:opacity-60 igr:@max-md:hidden" aria-hidden />
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="igr:w-60">
-                {(['open', 'pending', 'closed'] as const).map((s) => {
-                    const ItemIcon = STATUS_ICON[s];
-                    return (
-                        <DropdownMenuItem key={s} onSelect={() => onChange(s)} className="igr:items-start">
-                            <ItemIcon className="igr:mt-0.5" aria-hidden />
-                            <span className="igr:flex-1">
-                                <span className="igr:block igr:font-medium">{t(`inbox.chat.statusValue.${s}`)}</span>
-                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`inbox.chat.statusHelp.${s}`)}</span>
-                            </span>
-                            {value === s ? <Check className="igr:mt-0.5 igr:text-primary" aria-hidden /> : s === 'open' ? null : <MenuKbd keys={shortcutOf(s === 'closed' ? 'close' : 'pending')} />}
-                        </DropdownMenuItem>
-                    );
-                })}
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-}
 
 /**
  * Un chat de familia, amigos, equipo o proveedores (lote 0.4.2): qué deja de pasar (lead, IA, marketing, métricas) y
@@ -801,6 +808,8 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
     const when = (iso: string) => chatWhen(iso, workspace.locale, workspace.timezone, new Date(), t);
     const busy = undoable.busy || actions.take.isPending;
     const [open, setOpen] = useState(false);
+    // A quien solo nombraron (0.88.0) le dice qué hace la IA, sin los botones de quien lleva el chat.
+    const guest = isGuest(c);
 
     if (state === 'closed') {
         // Un chat cerrado no lo atiende nadie (0.81.0): se dice eso y cómo se vuelve a abrir, no «La IA atiende este chat».
@@ -810,17 +819,27 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                     <CheckCircle2 className="igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                     <p className="igr:min-w-0 igr:flex-1">
                         <span className="igr:font-medium igr:text-foreground">{t('inbox.aiBar.closed')}</span>
+                        {c.outcome ? (
+                            <span className="igr:font-medium igr:whitespace-nowrap igr:text-foreground">
+                                <span className="igr:font-normal igr:text-muted-foreground"> · </span>
+                                <OutcomeDot color={c.outcome.color} className="igr:mr-1.5 igr:inline-block igr:align-middle" />
+                                {c.outcome.name}
+                            </span>
+                        ) : null}
                         <span className="igr:text-muted-foreground"> · {t('inbox.aiBar.closedHelp')}</span>
                     </p>
-                    <Button size="sm" variant="ghost" className={BAR_BUTTON} disabled={busy} onClick={() => undoable.setStatus('open')}>
-                        {t('inbox.aiBar.reopen')}
-                    </Button>
+                    {guest ? null : (
+                        <Button size="sm" variant="ghost" className={BAR_BUTTON} disabled={busy} onClick={() => undoable.setStatus('open')}>
+                            {t('inbox.aiBar.reopen')}
+                        </Button>
+                    )}
                 </div>
                 <ActiveInstructions c={c} />
             </div>
         );
     }
     if (state === 'agent_off') {
+        if (guest) return null;
         return (
             <p className="igr:flex igr:min-h-10 igr:items-center igr:gap-2 igr:border-b igr:px-3 igr:py-1 igr:text-support igr:text-muted-foreground igr:md:px-4">
                 <BotOff className="igr:size-4 igr:shrink-0" aria-hidden />
@@ -841,7 +860,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
     const line = (() => {
         switch (state) {
             case 'handoff':
-                return t(outage ? 'inbox.aiBar.line.outage' : keeps ? 'inbox.aiBar.line.handoffKeeps' : 'inbox.aiBar.handoff');
+                return t(outage ? 'inbox.aiBar.line.outage' : keeps ? 'inbox.aiBar.line.handoffKeeps' : guest ? 'named.guest.handoff' : 'inbox.aiBar.handoff');
             case 'team':
                 return c.ai_resume_at ? t('inbox.aiBar.line.teamBack', { when: when(c.ai_resume_at) }) : t('inbox.aiBar.line.teamBackOnClose');
             case 'auto':
@@ -874,7 +893,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
     })();
     const summary = state === 'handoff' ? c.handoff_summary : null;
     const detailsId = `ai-bar-${c.id}`;
-    const showTake = (state === 'handoff' && c.assignee?.id !== me) || state === 'auto';
+    const showTake = !guest && ((state === 'handoff' && c.assignee?.id !== me) || state === 'auto');
     // En el celular, con «Tomar» a la vista, «Devolver a la IA» del traspaso pasa a «Más».
     const giveBackInMenu = state === 'handoff' && showTake;
     // La etiqueta corta cuando el chat es angosto (celular, o con la barra lateral y el perfil abiertos): depende del ancho
@@ -886,7 +905,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
         </>
     );
     const giveBack =
-        agentOn && (state === 'handoff' || state === 'team') ? (
+        !guest && agentOn && (state === 'handoff' || state === 'team') ? (
             <Button
                 size="sm"
                 variant={state === 'team' ? 'soft' : 'ghost'}
@@ -926,7 +945,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                     </Button>
                 ) : null}
                 {giveBack}
-                {state === 'assist' || state === 'off' ? (
+                {!guest && (state === 'assist' || state === 'off') ? (
                     <Button
                         size="sm"
                         variant="soft"
@@ -940,17 +959,19 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                         <span className="igr:@max-xl:sr-only">{t(state === 'assist' ? 'inbox.aiBar.letItReply' : 'inbox.aiBar.turnOnHere')}</span>
                     </Button>
                 ) : null}
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        {/* En el celular van en «Más» de la cabecera: un solo menú en el chat (0.81.0). */}
-                        <Button size="icon" variant="ghost" className="igr:size-7 igr:shrink-0 igr:max-md:hidden" aria-label={t('inbox.aiBar.more')}>
-                            <MoreHorizontal aria-hidden />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="igr:w-64">
-                        <AiModeItems c={c} autoClassName={giveBackInMenu ? 'igr:@xl:hidden' : undefined} />
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                {guest ? null : (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            {/* En el celular van en «Más» de la cabecera: un solo menú en el chat (0.81.0). */}
+                            <Button size="icon" variant="ghost" className="igr:size-7 igr:shrink-0 igr:max-md:hidden" aria-label={t('inbox.aiBar.more')}>
+                                <MoreHorizontal aria-hidden />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="igr:w-64">
+                            <AiModeItems c={c} autoClassName={giveBackInMenu ? 'igr:@xl:hidden' : undefined} />
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                )}
             </div>
             {open ? (
                 <div id={detailsId} className="igr:space-y-1.5 igr:px-3 igr:pb-2.5 igr:pl-9 igr:text-support igr:md:pr-4 igr:md:pl-10">
@@ -964,7 +985,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                     ) : null}
                 </div>
             ) : null}
-            <NoReplyNotice c={c} showTake={!showTake} />
+            <NoReplyNotice c={c} showTake={!showTake && !guest} />
             <ActiveInstructions c={c} />
         </div>
     );
@@ -990,7 +1011,7 @@ export function AgentSwitch({ c, aiAgents }: { c: ConversationDetail; aiAgents?:
                 ),
             onError: (e) => toast.error(errorMessage(e, t)),
         });
-    if (options.length === 0) {
+    if (options.length === 0 || isGuest(c)) {
         return <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t('inbox.agents.attends', { name: label })}</p>;
     }
     return (

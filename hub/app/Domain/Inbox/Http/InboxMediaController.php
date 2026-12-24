@@ -6,7 +6,7 @@ namespace App\Domain\Inbox\Http;
 
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
-use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Understanding\Actions\RetryMediaUnderstanding;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Archivos de la bandeja (0.9.0) dentro de /api/w/{workspace}, con los mismos permisos que el chat (`useInbox`; el rol
- * agente solo los de sus conversaciones):
+ * agente, los de los chats que puede abrir, `Support\ChatAccess`):
  *
  * - `POST inbox/conversations/{id}/attachments`: sube una imagen, un PDF, un video o un audio para enviarlo (queda una
  *   hora a la espera; se envía con `type = media` y su `upload_id`). `voice=1`: una nota de voz grabada en la bandeja
@@ -32,8 +32,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class InboxMediaController
 {
-    public function __construct(private readonly InboxQuery $query) {}
-
     public function upload(Request $request, string $conversation): JsonResponse
     {
         $c = $this->conversation($request, $conversation);
@@ -53,7 +51,7 @@ final class InboxMediaController
         $id = PrefixedId::decode(MessageAttachment::ID_PREFIX, $attachment);
         $row = $id !== null ? MessageAttachment::query()->find($id) : null;
         $conversationId = $row !== null ? Message::query()->whereKey($row->message_id)->value('conversation_id') : null;
-        $visible = $conversationId !== null && $this->query->visible(Conversation::query(), $this->userId($request), Gate::allows('ws.viewAllContacts'))
+        $visible = $conversationId !== null && ChatAccess::scope(Conversation::query(), $this->userId($request), Gate::allows('ws.viewAllContacts'))
             ->whereKey($conversationId)->exists();
         $path = $row?->getAttribute('disk_path');
         abort_if(! $visible || ! is_string($path) || ! Storage::disk(InboxMedia::DISK)->exists($path), 404);
@@ -94,7 +92,7 @@ final class InboxMediaController
         $id = PrefixedId::decode(MessageAttachment::ID_PREFIX, $attachment);
         $row = $id !== null ? MessageAttachment::query()->find($id) : null;
         $conversationId = $row !== null ? Message::query()->whereKey($row->message_id)->value('conversation_id') : null;
-        $visible = $conversationId !== null && $this->query->visible(Conversation::query(), $this->userId($request), Gate::allows('ws.viewAllContacts'))
+        $visible = $conversationId !== null && ChatAccess::scope(Conversation::query(), $this->userId($request), Gate::allows('ws.viewAllContacts'))
             ->whereKey($conversationId)->exists();
         abort_if(! $visible || $row === null, 404);
         try {
@@ -110,7 +108,7 @@ final class InboxMediaController
     {
         Gate::authorize('ws.useInbox');
         $id = PrefixedId::decode(Conversation::ID_PREFIX, $publicId);
-        $c = $id !== null ? $this->query->visible(Conversation::query(), $this->userId($request), Gate::allows('ws.viewAllContacts'))->find($id) : null;
+        $c = $id !== null ? ChatAccess::scope(Conversation::query(), $this->userId($request), Gate::allows('ws.viewAllContacts'))->find($id) : null;
         abort_if($c === null, 404);
 
         return $c;

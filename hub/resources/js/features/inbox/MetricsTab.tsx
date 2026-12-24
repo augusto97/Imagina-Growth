@@ -18,19 +18,21 @@ import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import { useInboxMetrics } from './api';
+import { type ListFilters, useInboxMetrics } from './api';
 import { CallsMetrics } from './calls/CallsMetrics';
 import { formatDuration, sellsOnline } from './lib';
 import { lastDays, MAX_METRIC_DAYS, METRIC_DAYS, metricsExportUrl, type MetricsPeriod, rangeProblem } from './metricsPeriod';
+import { OutcomesMetrics } from './outcomes/OutcomesMetrics';
 import { PerfPanel } from './PerfPanel';
 import { connectedWords, ratingAverage } from './serviceLevel';
 import type { InboxMetrics } from './types';
 
 /**
  * Métricas de la bandeja: qué tan rápido responde el equipo, cuánto resuelve, qué hace el agente con IA y, si vende en
- * línea, las ventas que salieron del chat; por persona, en la tabla. Con las llamadas de WhatsApp (0.35.0), su bloque.
+ * línea, las ventas que salieron del chat; por persona, en la tabla. Con las llamadas de WhatsApp (0.35.0), su bloque. Desde la 0.88.0,
+ * cómo terminaron los chats: esas cifras abren la lista (`onShow`).
  */
-export function MetricsTab() {
+export function MetricsTab({ onShow }: { onShow: (filters: Partial<ListFilters>) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [period, setPeriod] = useState<MetricsPeriod>({ days: 30 });
@@ -148,6 +150,7 @@ export function MetricsTab() {
                             </>
                         )}
                     </StatGrid>
+                    <OutcomesMetrics period={period} onShow={onShow} />
                     <section className="igr:space-y-3">
                         <h3 className="igr:flex igr:items-center igr:gap-2 igr:text-body igr:font-semibold">
                             <Bot className="igr:size-4 igr:text-ai-icon" aria-hidden />

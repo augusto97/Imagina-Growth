@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Actions;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\QuickReply;
 use App\Domain\Inbox\Support\QuickReplyContent;
+use App\Domain\Inbox\Support\QuickReplySteps;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
@@ -15,7 +16,7 @@ use Illuminate\Validation\ValidationException;
  * Crea, cambia y borra respuestas rápidas (0.32.0, revisión de módulos C6): el texto con datos del contacto (solo las
  * variables de `QuickReplyContent::ROOTS`, y que se pueda leer), la ubicación del local y el archivo (en el disco privado,
  * `InboxMedia::storeQuickReplyFile`; el de antes se borra al cambiarlo o quitarlo). Una respuesta lleva al menos texto,
- * archivo o ubicación.
+ * archivo o ubicación o, desde la 0.88.0, algo que hacer con el chat («Y además», `QuickReplySteps`).
  */
 final class SaveQuickReply
 {
@@ -23,9 +24,10 @@ final class SaveQuickReply
 
     /**
      * Con `$file` (una respuesta nueva que nace con su archivo), el archivo se guarda primero y cuenta para «al menos
-     * texto, archivo o ubicación»; si la respuesta no se guarda, se borra.
+     * texto, archivo o ubicación»; si la respuesta no se guarda, se borra. Sin `steps` (una pestaña de antes de la 0.88.0), los pasos
+     * que tenía se quedan.
      *
-     * @param  array{shortcut: string, title: string, body: string, location: mixed}  $data
+     * @param  array{shortcut: string, title: string, body: string, location: mixed, steps?: mixed}  $data
      *
      * @throws ValidationException
      */
@@ -46,14 +48,15 @@ final class SaveQuickReply
             $location = QuickReplyContent::location($data['location'])
                 ?? throw ValidationException::withMessages(['location' => __('La ubicación no es válida: revisa la latitud y la longitud.')]);
         }
-        if ($body === '' && $location === null && $file === null && ! is_array($reply?->attachment)) {
-            throw ValidationException::withMessages(['body' => __('Escribe el texto, o agrega un archivo o la ubicación.')]);
+        $steps = array_key_exists('steps', $data) ? (new QuickReplySteps($workspace))->clean($data['steps']) : $reply?->steps;
+        if ($body === '' && $location === null && $file === null && ! is_array($reply?->attachment) && ($steps ?? []) === []) {
+            throw ValidationException::withMessages(['body' => __('Escribe el texto, o agrega un archivo, la ubicación o algo en «Y además».')]);
         }
         $stored = $file !== null ? $this->store($workspace, $file) : null;
         $old = $stored !== null ? $reply?->attachment : null;
         $reply ??= new QuickReply(['workspace_id' => $workspace->id, 'created_by' => $userId]);
         try {
-            $reply->fill(['shortcut' => $data['shortcut'], 'title' => $data['title'], 'body' => $body, 'location' => $location]);
+            $reply->fill(['shortcut' => $data['shortcut'], 'title' => $data['title'], 'body' => $body, 'location' => $location, 'steps' => $steps]);
             if ($stored !== null) {
                 $reply->forceFill(['attachment' => $stored]);
             }
@@ -96,7 +99,7 @@ final class SaveQuickReply
     /** Quita el archivo (si la respuesta se queda sin nada, no se deja). */
     public function detach(Workspace $workspace, QuickReply $reply): QuickReply
     {
-        if (trim($reply->body) === '' && $reply->location === null) {
+        if (trim($reply->body) === '' && $reply->location === null && ($reply->steps ?? []) === []) {
             throw ValidationException::withMessages(['file' => __('La respuesta se quedaría vacía: escribe un texto antes de quitar el archivo.')]);
         }
         $old = $reply->attachment;

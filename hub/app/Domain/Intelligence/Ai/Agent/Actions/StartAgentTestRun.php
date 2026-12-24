@@ -22,7 +22,8 @@ use Illuminate\Validation\ValidationException;
  * y `igr-ai.tests.daily_runs` corridas al día por espacio de trabajo; el gasto va a `ai_usage` y respeta el tope mensual.
  *
  * Al comprobar una corrección hecha en el chat (0.87.0, `CorrectReply`), los casos corren en el orden en que llegan (primero el de esa
- * respuesta) y la corrida guarda cómo había salido cada uno antes (`$baseline`).
+ * respuesta) y la corrida guarda cómo había salido cada uno antes (`$baseline`). Los casos sueltos de `CheckFriction` (0.89.0) corren igual y
+ * cuentan en las corridas del día.
  */
 final class StartAgentTestRun
 {
