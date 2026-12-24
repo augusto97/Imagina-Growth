@@ -128,7 +128,7 @@ Convenciones para MariaDB:
 | Tabla | Columnas clave |
 |---|---|
 | `lead_pipelines` | id, workspace_id, stages (json), stage_rules (json, 0.46.0), intake (json, 0.78.0: `{services, origins}` de los leads nuevos que recibe) |
-| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0) |
+| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0), imported_at? e import_id? (0.92.0, «Traer mi embudo») |
 | `booking_services` | id, workspace_id, name, duration_min, buffer_min, price?, location (`onsite`, `online`), staff_ids (json) |
 | `booking_availability` | id, workspace_id, staff_id?, weekday, start_time, end_time, exceptions (json), dates_only (0.84.0) |
 | `appointments` | id, workspace_id, contact_id, service_id, staff_id?, starts_at, ends_at, status, external_calendar_event_id?, calendar_start_at? (la hora que el hub dejó en ese evento, 0.80.0), calendar_change? (json: la persona movió o borró el evento y falta decidir), reminders (json) |
@@ -1193,3 +1193,13 @@ La exportación de una persona incluye los suyos sin las notas del equipo. Al bo
 - `2027_11_23_920004`: `payment_links.sales_quote_id` y `sales_quote_version` (arriba).
 
 La exportación de una persona incluye las que se le mandaron, con lo que contestó. Al borrarla quedan el número, las fechas y los totales, sin a quién, sin textos y sin firma; la que seguía abierta se retira y los borradores se van enteros. Fusionar contactos las pasa al que queda.
+
+### Traer mi embudo (0.92.0)
+
+`docs/diseno/venta-en-el-chat.md` §8. Las cambian solo `BringLeads`, `UndoImport` y `ReviewImport` (`Services\Leads\Import\Jobs`) y las rutas `leads/imports`.
+
+- `2027_11_23_920401`: `lead_imports` (prefijo `lim`): una importación. `source` (`kommo`, `hubspot`, `pipedrive`, `zoho`, `bitrix24`, `clientify`, `sheet` u `other`), `filename`, `people_filename?` (el archivo de contactos), `file_hash` (para avisar si ya se trajo), `path` (la carpeta privada con sus filas, cifradas), `status` (`reading` → `draft` → `checking` → `ready` → `queued` → `running` → `completed` o `failed` → `undoing` → `undone`), `cursor` (la última fila guardada: va en la misma transacción que las filas), `totals`, `created_stages` (las etapas y los embudos que creó), `undo` (qué se quitó y qué se dejó), `issue_parts`, y `started_at`, `finished_at`, `settled_at` (los grupos ya se calcularon con esas personas, sin avisar) y `undone_at`. **Cifrado:** `facts` (lo que se leyó: columnas, etapas, responsables y motivos con sus conteos), `choices` (lo que se decidió), `preview` (cómo queda, con la muestra) y `errors` (las primeras filas por mirar). Índices (`workspace_id`, `status`) y (`workspace_id`, `file_hash`).
+- `lead_import_rows` (misma migración): lo que hizo cada fila que entró: `line` (única por importación), `ref` (huella de la venta en el otro programa: no entra dos veces), `outcome` (`created`, `completed` o `joined`), `contact_id?`, `lead_id?`, `new_contact`, `lead_mark` y `contact_mark` (cómo quedaron: si cambian, alguien los tocó), `filled` (**cifrado**: lo que se completó en quien ya estaba, para devolverlo) y `undone` (`removed`, `restored` o por qué se dejó).
+- `2027_11_23_920402`: `leads.imported_at` (cuándo llegó en un archivo; todo lo de antes es historia y no suma, `BroughtLeads`) e `import_id`, con índice (`workspace_id`, `import_id`). `leads.origin` es `import` y `source` dice de qué programa: `{channel: 'import', from: 'kommo'}`.
+
+A los 7 días de terminar o deshacerse (`LeadImport::DAYS`, `igr:retention:purge`) se borran los archivos, lo cifrado y las marcas; quedan las cuentas y la huella de cada venta. La que nunca trajo nada se borra entera. Al borrar a una persona, sus filas quedan solo con la huella y su línea sale del archivo por corregir. Unir contactos las pasa al que queda (`ContactTables`).
