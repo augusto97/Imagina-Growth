@@ -43,8 +43,8 @@ final class JoinSplitAccounts
         'call_permissions' => ['by' => 'contact_id', 'latest' => ['updated_at']],
     ];
 
-    /** Con su propio paso. */
-    public const OWN = ['wa_templates', 'conversations', 'messages'];
+    /** Con su propio paso; las direcciones de correo (0.96.0) nunca se unen: cada una es de un solo negocio y no está en `PROVIDERS`. */
+    public const OWN = ['wa_templates', 'conversations', 'messages', 'inbound_mailboxes'];
 
     /** Dónde hay ajustes que nombran la cuenta (`cha_…`): las reglas de la bandeja y de la IA, los flujos y sus mejoras, y las uniones de perfiles. */
     private const SETTINGS = [['workspaces', 'settings'], ['ai_agent_settings', 'routing'], ['ai_agent_settings', 'draft'], ['flow_versions', 'graph'], ['contact_merges', 'snapshot'], ['flow_suggestions', 'change']];
