@@ -77,6 +77,9 @@ it('dentro del negocio, cada quien ve y maneja solo lo suyo, y hace falta ver el
     $chat($agent->id);
     $this->postJson("{$a->url}/held", ($this->body)($mine, 'Ya te ayudo'))->assertCreated();
     $chat($a->owner->id);
+    // La pantalla no oyó la respuesta y repite el pedido: se le dice cómo va, no que no salió. Lo que nunca guardó, no entra.
+    $this->postJson("{$a->url}/held", ($this->body)($mine, 'Ya te ayudo'))->assertCreated()->assertJsonPath('data.status', 'held')->assertJsonPath('data.items.0.text', 'Ya te ayudo');
+    $this->postJson("{$a->url}/held", ($this->body)((string) Str::uuid(), 'Otra cosa'))->assertNotFound();
     $this->postJson("{$a->url}/held/{$mine}/undo")->assertOk()->assertJsonPath('data.status', 'undone')->assertJsonPath('data.items.0.text', 'Ya te ayudo');
 });
 

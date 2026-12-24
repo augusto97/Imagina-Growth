@@ -27,6 +27,13 @@ final class HeldSendController
     /** POST inbox/conversations/{id}/held {client_id, seconds, items, keep_ai?} */
     public function store(Request $request, string $conversation): JsonResponse
     {
+        Gate::authorize('ws.useInbox');
+        $userId = InboxAccess::userId($request);
+        // Se repite porque la respuesta de antes se perdió: dice cómo va, aunque en esos segundos el chat haya pasado a otra persona.
+        $known = is_string($request->input('client_id')) ? HeldSends::find($request->input('client_id'), $userId) : null;
+        if ($known !== null) {
+            return $this->answer($known, 201);
+        }
         $c = $this->access->find($request, $conversation);
         $data = $request->validate([
             // El de su primera parte: si se manda por el camino directo con el mismo, el hub no lo repite.
@@ -47,7 +54,7 @@ final class HeldSendController
             'items.*.location.address' => ['nullable', 'string', 'max:200'],
         ]);
         try {
-            $row = $this->held->hold($c, InboxAccess::userId($request), $data['client_id'], (int) $data['seconds'], array_values($data['items']), (bool) ($data['keep_ai'] ?? false));
+            $row = $this->held->hold($c, $userId, $data['client_id'], (int) $data['seconds'], array_values($data['items']), (bool) ($data['keep_ai'] ?? false));
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
