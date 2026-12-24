@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Cases\Chat\OpenedCase;
+use App\Domain\Commerce\Feed\Support\FeedLookup;
+use App\Domain\Commerce\Models\ProductFeed;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Data\InboundClassification;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
@@ -300,6 +302,9 @@ final class AgentRun
 
     private ?bool $hidesProfile = null;
 
+    /** `false`: todavía no se ha mirado. */
+    private ProductFeed|false|null $productFile = false;
+
     /** El canal de la conversación; sin conversación (la prueba del panel), WhatsApp. */
     public function channel(): Channel
     {
@@ -332,6 +337,16 @@ final class AgentRun
     {
         return $this->hidesProfile ??= $this->contact !== null && $this->conversation !== null && $this->identity() === ChatIdentity::ASKS
             && CheckPerson::isSomeone($this->contact) && ! CheckPerson::metHere($this->contact, $this->conversation);
+    }
+
+    /** El archivo de donde salen los productos de la tienda (0.95.0): no están en vivo y cada dato tiene su fecha. Null con nuestro plugin. */
+    public function productFile(): ?ProductFeed
+    {
+        if ($this->productFile === false) {
+            $this->productFile = FeedLookup::feed($this->site);
+        }
+
+        return $this->productFile;
     }
 
     /** ¿Quien escribe es esa persona y no alguien que escribió sus datos? En el chat de la web, solo si lo comprobó (0.90.0). */

@@ -1372,3 +1372,27 @@ lo de adentro (`Cases\Chat`).
 - **Lo que queda en el turno** (`ai_agent_turns`) es qué usó y con qué resultado, sin lo que pasó ni lo que escribió el equipo: eso va cifrado en el caso.
 - **Un caso abierto es una respuesta** para «Lo que más te frena» (`FrictionSignals::brought`), y sale en «En qué se basó» con su número.
 - Prueban esto `CaseAgentTest`, `CaseWebChatTest`, `CaseClaimsTest`, `AgentPermissionsTest` y `WebChatIdentityTest`.
+
+### 6.33 Los productos del archivo de la tienda: de cuándo es el dato (0.95.0)
+
+En una tienda que no es WooCommerce los productos salen del archivo que ya le manda a Google (`product_feeds`, `docs/diseno/en-cualquier-web.md` §4). El agente los busca, los muestra y manda sus fotos con las herramientas de siempre, pero **no están en vivo**: lo
+que dice de un precio o de si hay lleva la fecha cuando importa, y nunca promete uno viejo. Es `Agent\Products`; con WooCommerce no cambia nada.
+
+- **La misma pregunta, otra fuente.** `product.lookup` se contesta en el hub con el catálogo (`Feed\Support\FeedLookup`, desde `SendSiteCommand`), con la forma del plugin más la moneda de cada producto, el enlace de cada talla y `as_of`. Lo que el archivo no dice va en `null`: «sin
+  dato» de existencias no es «hay», y un producto sin precio lo dice.
+- **Cuánto se le puede creer** (`FeedAge`, desde la última vez que la tienda lo confirmó, haya cambiado algo o no):
+
+| De cuándo es | Lo que hace el agente | Lo que asegura el código (`StaleCatalog`) |
+|---|---|---|
+| Hasta 24 horas | Lo dice como está. Si preguntan si hay o van a comprar: «según nuestro catálogo de hoy sí hay en talla M. ¿Te lo confirmo?» | — |
+| De uno a tres días | Dice de cuándo es, una vez en el chat | Si dio un precio, dijo que hay o mandó una foto con precio y nadie ha dicho la fecha en ese chat, la agrega al final |
+| Más de tres días, o sin fecha | Dice que es lo último que tiene y lo confirma | Se le pide corregirlo una vez; si insiste, la respuesta sale con la fecha y el equipo recibe la pregunta con dos respuestas listas. Si nadie puede contestar, va el enlace donde se ve el de hoy. Las fotos salen sin precio |
+
+- **La fecha no va en las instrucciones:** `PromptBuilder` pone la regla, igual todo el día, y cada consulta trae `as_of` y `note` con lo que toca hacer. Así la caché de la instrucción se conserva.
+- **Lo que el equipo ya confirmó en ese chat es de ahora** y se dice sin fecha.
+- **Buscar por la talla o el color.** «Tenis negros 40» encuentra el producto por las palabras de su nombre o las de sus opciones; con tallas, primero van las que hay.
+- **No cobra con esos precios.** `prepare_product_charge` deja listo el cobro (hasta cinco productos; la cuenta la hace el código) y **siempre** lo manda una persona, que ve el precio del catálogo, de cuándo es y si no dice si hay, y puede cambiarlo antes de decir que sí
+  (`Runners\Own\ProductChargeRunner`, §6.22). Un cobro nuevo en ese chat toma el lugar del que esperaba. Si no hay quién lo revise, el producto no tiene precio o está en otra moneda que la cuenta, comparte el enlace para comprarlo en la tienda. `send_charge`, con la lista
+  del dueño, no cambia.
+- **No arma carritos:** esa tienda no los recibe. Se compra en el enlace del producto, que sale rastreado como cualquier enlace de un mensaje.
+- Prueban esto `FileProductsAgentTest` y `FileProductChargeTest`.

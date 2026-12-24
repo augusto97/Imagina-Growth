@@ -40,6 +40,12 @@ final class OwnThings
     /** Registrar un reclamo, una devolución o una garantía con número, responsable y fecha límite (0.93.0, `Cases\Chat`). */
     public const OPEN_CASE = 'open_case';
 
+    /**
+     * El cobro de un producto cuando la tienda no está en vivo (0.95.0, `Products\ProductChargeTools`). No tiene fila en Agente → Acciones: con un
+     * precio que pudo cambiar, siempre lo manda una persona.
+     */
+    public const PRODUCT_CHARGE = 'product_charge';
+
     public const CANCEL = 'cancel_appointment';
 
     public const MOVE = 'reschedule_appointment';
@@ -48,11 +54,11 @@ final class OwnThings
     public const BORN = [self::COUPON => 'alone', self::CHARGE => 'alone', self::QUOTE => 'team', self::OPEN_CASE => 'customer', self::CANCEL => 'customer', self::MOVE => 'customer'];
 
     /** La habilidad de «Lo que hace» que trae cada una: apagada, el agente no la tiene, diga lo que diga su permiso. */
-    public const SKILLS = [self::COUPON => 'cart', self::QUOTE => 'quotes', self::CANCEL => 'booking', self::MOVE => 'booking'];
+    public const SKILLS = [self::COUPON => 'cart', self::QUOTE => 'quotes', self::PRODUCT_CHARGE => 'products', self::CANCEL => 'booking', self::MOVE => 'booking'];
 
     /** La herramienta de siempre con la que la IA hace cada una. */
     public const TOOLS = ['create_checkout_link' => self::COUPON, 'send_charge' => self::CHARGE, 'send_package_link' => self::PACKAGE, 'prepare_quote' => self::QUOTE,
-        'open_case' => self::OPEN_CASE, 'cancel_appointment' => self::CANCEL, 'reschedule_appointment' => self::MOVE];
+        'open_case' => self::OPEN_CASE, 'prepare_product_charge' => self::PRODUCT_CHARGE, 'cancel_appointment' => self::CANCEL, 'reschedule_appointment' => self::MOVE];
 
     public const OFF = 'off';
 
@@ -74,6 +80,9 @@ final class OwnThings
     /** Lo que hace falta para hacerla cuando está encendida: alone, customer o team. */
     public static function permission(AgentSettings $settings, string $key): string
     {
+        if ($key === self::PRODUCT_CHARGE) {
+            return 'team';
+        }
         $key = self::rowOf($key);
         $saved = ((array) ($settings->permissions ?? []))[$key] ?? null;
 
@@ -185,7 +194,7 @@ final class OwnThings
     {
         $key = str_starts_with($actionKey, self::PREFIX) ? substr($actionKey, strlen(self::PREFIX)) : '';
 
-        return $key === self::PACKAGE || isset(self::BORN[$key]) ? $key : null;
+        return in_array($key, [self::PACKAGE, self::PRODUCT_CHARGE], true) || isset(self::BORN[$key]) ? $key : null;
     }
 
     /** Cómo se llama, en la fila, en la tarjeta que la autoriza y en la historia del chat. */
@@ -195,6 +204,7 @@ final class OwnThings
             self::COUPON => __('Dar un cupón'),
             self::CHARGE => __('Mandar un cobro'),
             self::PACKAGE => __('Mandar el enlace de un paquete'),
+            self::PRODUCT_CHARGE => __('Cobrar lo que quiere comprar'),
             self::QUOTE => __('Cotizar'),
             self::OPEN_CASE => __('Abrir un caso'),
             self::CANCEL => __('Cancelar una cita'),

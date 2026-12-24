@@ -117,6 +117,7 @@
             "list_quote_calculators": "Ver los cotizadores",
             "calculate_quote": "Calcular una cotización",
             "send_charge": "Enviar un cobro",
+            "prepare_product_charge": "Dejar listo el cobro de un producto",
             "prepare_quote": "Armar una cotización",
             "my_quotes": "Cotizaciones del cliente",
             "open_case": "Abrir un caso",

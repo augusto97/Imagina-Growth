@@ -53,6 +53,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
+use App\Domain\Intelligence\Ai\Agent\Products\StaleCatalog;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfigView;
@@ -590,7 +591,7 @@ final class SalesAgent implements ConversationAgent
         // Varios agentes (0.23.0): la función del agente y a quién puede pasar el chat; sin agentes, null (el mismo system).
         $team = $run->multiAgent ? ['name' => $run->agent?->name, 'description' => $run->agent?->description, 'targets' => $run->transferTargets] : null;
         $request = new AiRequest($run->workspace->id, 'sales_agent', $this->prompts->system($run->workspace, $run->settings, $channel,
-            array_map(fn (AiTool $t) => $t->name, $tools), AgentLessons::prompt($lessons), $run->procedures, $team), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
+            array_map(fn (AiTool $t) => $t->name, $tools), AgentLessons::prompt($lessons), $run->procedures, $team, $run->productFile() !== null), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
         $calls = [];
         $usage = ['in' => 0, 'out' => 0, 'cached' => 0, 'cost' => 0.0];
         $model = null;
@@ -658,13 +659,18 @@ final class SalesAgent implements ConversationAgent
             $tellsNow = $mode === 'auto' && $reply !== '' && $run->handoffReason === null && ! self::skipsNews($run, $reply);
             $untold = $tellsNow ? TeamQuestions::untold($run, $reply) : [];
             $untoldOrders = $tellsNow ? OrderChecks::untold($run, $reply) : [];
+            // Dio como seguro un precio o un «sí hay» de un catálogo de hace días (0.95.0): la tienda no está en vivo.
+            $old = StaleCatalog::in($run, $reply, [...$prior, ...$calls], $said);
+            $stale = $old?->unsure === true ? $old->correction($run) : '';
             $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : []) + ($caseClaims !== [] ? ['case_claim' => $caseClaims] : []) + ($unfinished ? ['unfinished' => true] : [])
-                + ($loose ? ['loose_promise' => true] : []) + ($untold !== [] ? ['untold' => count($untold)] : []) + ($untoldOrders !== [] ? ['untold_orders' => count($untoldOrders)] : [])];
+                + ($loose ? ['loose_promise' => true] : []) + ($untold !== [] ? ['untold' => count($untold)] : []) + ($untoldOrders !== [] ? ['untold_orders' => count($untoldOrders)] : [])
+                + ($stale !== '' ? ['stale_catalog' => true] : [])];
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa), un pago dado por bueno y,
             // de paso, cómo suena.
-            if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims || $caseClaims !== [] || $loose || $untold !== [] || $untoldOrders !== [])))) {
+            if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims || $caseClaims !== [] || $loose || $untold !== [] || $untoldOrders !== [] || $stale !== '')))) {
                 $correction = trim(($loose ? TeamPromises::CORRECTION : ($unfinished ? (SendFileTools::claims($run, $reply) ? SendFileTools::CORRECTION : ReplyStyle::UNFINISHED) : '')).' '.(! $check['ok'] ? self::correction($check) : ''));
                 $correction = trim($correction.' '.($untold !== [] ? TeamQuestions::untoldCorrection($untold) : '').' '.($untoldOrders !== [] ? OrderChecks::untoldCorrection($untoldOrders) : ''));
+                $correction = trim($correction.' '.$stale);
                 $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($caseClaims !== [] ? CaseClaims::correction($caseClaims, $run) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
                 $retry = $this->ai->withTools($request->followUp($reply !== '' ? $reply : '…', $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
@@ -713,6 +719,12 @@ final class SalesAgent implements ConversationAgent
                 [$reply, $unfinished, $style] = [CaseClaims::safe($run), false, []];
                 $attempts[] = ['case_claim' => 'replaced'];
                 $check = $this->guard->check('', [], [], []);
+            }
+            // Si la corrección lo volvió a dar como seguro, o si nadie ha dicho de cuándo es, lo dice el código (0.95.0).
+            $old = $reply !== '' && ! $result->refused() ? StaleCatalog::in($run, $reply, [...$prior, ...$calls], $said) : null;
+            if ($old !== null) {
+                $reply = $old->fix($run, $reply, $last);
+                $attempts[] = ['stale_catalog' => 'dated'];
             }
             // Si le pregunta al equipo (0.87.0), el cliente se entera de que se lo van a confirmar y, con el negocio cerrado, de cuándo.
             $loose = self::loosePromise($run, $reply, $last);
