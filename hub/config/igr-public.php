@@ -113,6 +113,13 @@ return [
         'min_seconds' => 2,
     ],
 
+    // El enlace para aprobar una campaña (0.94.0): por red y por minuto. Cada página con correos pide además uno por versión.
+    'approvals' => [
+        'views_per_network_per_minute' => (int) env('IGR_APPROVALS_VIEWS_PER_NETWORK', 90),
+        'answers_per_network_per_minute' => (int) env('IGR_APPROVALS_ANSWERS_PER_NETWORK', 20),
+        'mails_per_network_per_minute' => (int) env('IGR_APPROVALS_MAILS_PER_NETWORK', 240),
+    ],
+
     // Peticiones, quejas y reclamos (0.91.0, docs/diseno/casos-pqr-ayuda.md §4 y §5). Pasado un tope no se pierde lo escrito: la página dice
     // por dónde más escribir.
     'cases' => [
@@ -120,6 +127,9 @@ return [
         'per_network_per_day' => (int) env('IGR_CASES_PER_NETWORK_DAY', 20),
         'per_person_per_day' => (int) env('IGR_CASES_PER_PERSON_DAY', 5),
         'per_workspace_per_day' => (int) env('IGR_CASES_PER_WORKSPACE_DAY', 500),
+        // Los que abre otro sistema por la API (0.94.0), que cuentan aparte: de una misma persona y del negocio.
+        'api_per_person_per_day' => (int) env('IGR_CASES_API_PER_PERSON_DAY', 20),
+        'api_per_workspace_per_day' => (int) env('IGR_CASES_API_PER_WORKSPACE_DAY', 1000),
         // Lo que se sube al día, se mande o no: archivos de una red y megas del negocio. Lo que no se manda se borra a las `uploads_hours`.
         'uploads_per_network_per_day' => (int) env('IGR_CASES_UPLOADS_PER_NETWORK_DAY', 80),
         'uploads_mb_per_workspace_per_day' => (int) env('IGR_CASES_UPLOADS_MB_PER_WORKSPACE_DAY', 3000),

@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ApprovalTag } from '@/features/approvals/ApprovalTag';
 import type { CampaignSummary } from '@/features/campaigns/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -339,7 +340,10 @@ function DayItems({ date, events, wide = false }: { date: string; events: DayEve
             node: (
                 <Link to={`/w/${workspace.id}/campanas/${c.id}`} className={cn(chip, 'igr:bg-info-soft igr:text-foreground igr:hover:underline')} title={c.name}>
                     <Megaphone className="igr:mt-[0.2em] igr:size-3 igr:shrink-0 igr:text-info-icon" aria-hidden />
-                    <span className={text}>{c.name}</span>
+                    <span className="igr:flex igr:min-w-0 igr:flex-col igr:gap-0.5">
+                        <span className={text}>{c.name}</span>
+                        <ApprovalTag campaign={c} />
+                    </span>
                     {wide ? (
                         <Badge variant={STATUS_VARIANT[c.status]} className="igr:ml-auto">
                             {t(`campaigns.status.${c.status}`)}

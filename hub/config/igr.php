@@ -229,6 +229,9 @@ return [
         'password_resets' => 1,
         'flow_run_steps' => (int) env('IGR_RETENTION_FLOW_STEPS_DAYS', 180),
         'ai_agent_turns' => (int) env('IGR_RETENTION_AGENT_TURNS_DAYS', 180),
+        // Aprobar una campaña con un enlace (0.94.0): el correo o el WhatsApp de quien aprueba, desde que vence su enlace. La prueba (quién,
+        // cuándo y qué vio) dura lo que los mensajes.
+        'approval_contacts' => 90,
         // Mensajes (cumplimiento.md §10: 24 meses y después archivo agregado en `message_archive_daily`). Nunca baja
         // de 90 días ni de la ventana de atribución más larga más 60 días (RetentionPurgeCommand).
         'messages' => (int) env('IGR_RETENTION_MESSAGES_DAYS', 730),

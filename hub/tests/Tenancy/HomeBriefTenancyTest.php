@@ -83,7 +83,7 @@ it('la misma clave en dos negocios son dos arreglos: cada uno con lo suyo', func
         ->and(app(CurrentWorkspace::class)->run($this->b->ws, fn () => HomeBriefFix::query()->count()))->toBe(0);
 });
 
-it('lo que una persona ya vio y lo que dejó para aprobación es de cada negocio', function () {
+it('lo que una persona ya vio y lo que le dejó a quien administra es de cada negocio', function () {
     // La misma persona en los dos negocios.
     $this->b->ws->users()->attach($this->a->owner->id, ['role' => WorkspaceRole::Owner->value]);
     $this->actingAs($this->a->owner)->postJson("/api/w/{$this->a->ws->publicId()}/home/brief/seen", ['keys' => ['agent_questions']])->assertNoContent();

@@ -24,9 +24,15 @@ final class TeamBrowser
     /** ¿Es alguien que trabaja en este negocio, directo o por la agencia? Quien solo tiene cuenta en otro negocio es un cliente. */
     public static function belongs(Request $request, Workspace $workspace): bool
     {
+        return self::member($request, $workspace) !== null;
+    }
+
+    /** Quién es, si trabaja en este negocio. */
+    public static function member(Request $request, Workspace $workspace): ?User
+    {
         $user = self::user($request);
 
-        return $user !== null && ResolveWorkspace::roleFor($user, $workspace) !== null;
+        return $user !== null && ResolveWorkspace::roleFor($user, $workspace) !== null ? $user : null;
     }
 
     public static function user(Request $request): ?User

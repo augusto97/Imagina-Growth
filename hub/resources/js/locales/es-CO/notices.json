@@ -41,6 +41,10 @@
                     "title": "Casos",
                     "help": "Cuando te pasan uno, cuando el cliente agrega algo y cuando se va a vencer. Con «De todo el negocio», también los que entran, los que se vencen y los que no quedaron resueltos, los tenga quien los tenga."
                 },
+                "campaigns": {
+                    "title": "Campañas por aprobar",
+                    "help": "Cuando te piden aprobar una, y cuando la persona a la que se la pediste la aprueba, pide un cambio o no alcanza a responder."
+                },
                 "connections": {
                     "title": "Conexiones",
                     "help": "Cuando una conexión vence o se desconecta (WhatsApp, Meta, Google…)."
@@ -48,6 +52,10 @@
                 "agency": {
                     "title": "Clientes de tu agencia",
                     "help": "Cuando a uno se le cae un canal, la IA o la conexión con su web, y cuando vuelve. Si les pasa a varios a la vez, te llega un solo aviso. Vale para todos: no hace falta elegirlo en cada uno."
+                },
+                "agency_charges": {
+                    "title": "Cobros a tus clientes",
+                    "help": "El día que te toca cobrarle a uno, con lo que le cobras. Si son varios, te llega un solo aviso. Solo les llega a los dueños de la agencia."
                 },
                 "daily_summary": {
                     "title": "Resumen de cada mañana",

@@ -31,7 +31,7 @@ use Illuminate\Validation\ValidationException;
  * - **Nada se hace sin que la persona lo haya visto así:** al aprobar se arma la hoja otra vez y, si las cifras cambiaron desde que la abrió
  *   (`seen`), se la muestra de nuevo en vez de aprobar. También si el punto ya es otro (la pregunta que sigue).
  * - **Tocar dos veces no lo hace dos veces:** un candado por punto, y lo que ya quedó hecho responde lo mismo.
- * - **Quien no puede aprobar lo deja para aprobación:** le llega a quien administra, con lo mismo que esa persona vio.
+ * - **Quien no puede aprobar se lo deja a quien administra:** le llega con lo mismo que esa persona vio.
  *
  * Corre con el espacio de trabajo activo.
  */

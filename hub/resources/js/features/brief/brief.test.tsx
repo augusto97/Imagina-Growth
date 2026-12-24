@@ -342,28 +342,28 @@ describe('la hoja del arreglo', () => {
         expect(within(box).queryByRole('heading', { name: 'Así lo verá tu cliente' })).toBeNull();
     });
 
-    it('quien no puede aprobar la deja para aprobación, y quien aprueba ve quién se la dejó', async () => {
-        const { of } = hub({ prepare: () => opened({ approve: null, edit: null, request: { label: 'Dejarla para aprobación' } }), apply: () => ({ result: result({ message: 'Listo: le avisamos a quien administra el negocio para que lo apruebe.', to: null, to_label: null, undo: false }) }) });
+    it('quien no puede aprobar se la deja a quien administra, y quien administra ve quién se la dejó', async () => {
+        const { of } = hub({ prepare: () => opened({ approve: null, edit: null, request: { label: 'Dejársela a quien administra' } }), apply: () => ({ result: result({ message: 'Listo: le avisamos a quien administra el negocio para que lo apruebe.', to: null, to_label: null, undo: false }) }) });
         const user = open();
         const box = await dialog('Un correo para quienes dejaron de comprar');
         expect(within(box).queryByRole('button', { name: 'Aprobar' })).toBeNull();
-        await user.click(within(box).getByRole('button', { name: 'Dejarla para aprobación' }));
+        await user.click(within(box).getByRole('button', { name: 'Dejársela a quien administra' }));
         expect(await within(box).findByText(/le avisamos a quien administra el negocio/)).toBeInTheDocument();
         expect(of('/apply')[0]?.body.mode).toBe('request');
         cleanup();
 
         // Quien ya la dejó no la vuelve a pedir.
-        hub({ prepare: () => opened({ approve: null, edit: null, request: { label: 'Dejarla para aprobación' } }, { requested: { by: 'Ana', at: '2026-12-10T14:00:00Z', mine: true } }) });
+        hub({ prepare: () => opened({ approve: null, edit: null, request: { label: 'Dejársela a quien administra' } }, { requested: { by: 'Ana', at: '2026-12-10T14:00:00Z', mine: true } }) });
         open();
         const again = await dialog('Un correo para quienes dejaron de comprar');
-        expect(within(again).getByText(/Ya la dejaste para aprobación/)).toBeInTheDocument();
-        expect(within(again).queryByRole('button', { name: 'Dejarla para aprobación' })).toBeNull();
+        expect(within(again).getByText(/Ya se la dejaste a quien administra/)).toBeInTheDocument();
+        expect(within(again).queryByRole('button', { name: 'Dejársela a quien administra' })).toBeNull();
         cleanup();
 
         hub({ prepare: () => opened({}, { requested: { by: 'Marta Ruiz', at: '2026-12-10T14:00:00Z', mine: false } }) });
         open();
         const boss = await dialog('Un correo para quienes dejaron de comprar');
-        expect(within(boss).getByText('Marta Ruiz la dejó para que la apruebes.')).toBeInTheDocument();
+        expect(within(boss).getByText('Marta Ruiz te la dejó para que la revises.')).toBeInTheDocument();
         expect(within(boss).getByRole('button', { name: 'Aprobar' })).toBeEnabled();
     });
 });

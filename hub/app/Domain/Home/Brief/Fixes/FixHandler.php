@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Quien deja listo el arreglo de un tipo de punto (`BriefPoint::$fix['kind']`; 0.89.0, docs/diseno/se-mantiene-solo.md §2.4). Cada módulo
  * registra el suyo con la etiqueta `TAG` en su proveedor: `$this->app->tag([MiArreglo::class], FixHandler::TAG)`. `Fixes` pone lo común: el
- * candado, que no se haga dos veces, avisar si las cifras cambiaron, dejarlo para aprobación y deshacer. Corre con el espacio de trabajo activo.
+ * candado, que no se haga dos veces, avisar si las cifras cambiaron, dejárselo a quien administra y deshacer. Corre con el espacio de trabajo activo.
  */
 interface FixHandler
 {

@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Gate;
  *
  * - `GET home/brief`: la misma lista del Inicio, sin contar como visita; la usa «Pregúntale a la IA». `POST home/brief/seen {keys}`: ya los vio ahí.
  * - `POST home/brief/{key}/prepare {input?}`: la hoja del arreglo. No cambia nada.
- * - `POST home/brief/{key}/apply {mode, input?, seen}`: aprobarlo, cambiarlo, dejarlo para aprobación… `POST home/brief/{key}/undo`: deshacerlo.
+ * - `POST home/brief/{key}/apply {mode, input?, seen}`: aprobarlo, cambiarlo, dejárselo a quien administra… `POST home/brief/{key}/undo`: deshacerlo.
  */
 final class BriefController
 {

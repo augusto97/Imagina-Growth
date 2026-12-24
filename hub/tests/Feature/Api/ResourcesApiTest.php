@@ -95,7 +95,10 @@ it('crea campañas solo en borrador, con su audiencia y el enlace para aprobarla
         ->assertCreated()->assertJsonPath('data.status', 'draft');
     expect($res->json('panel_url') ?? $res->json('data.panel_url'))->toContain('/campanas/');
     $campaign = ($this->in)(fn () => Campaign::query()->sole());
-    expect($campaign->status)->toBe(Campaign::DRAFT)->and($campaign->audience['segments_include'])->toBe([$vip->id]);
+    expect($campaign->status)->toBe(Campaign::DRAFT)->and($campaign->audience['segments_include'])->toBe([$vip->id])->and($res->json('data.needs_approval'))->toBeFalse();
+    // «Toda campaña necesita aprobación» (0.94.0): quien la crea por aquí se entera de que alguien más la tiene que aprobar.
+    $this->ws->forceFill(['settings' => ['campaign_approval' => ['required' => true]] + (array) $this->ws->settings])->save();
+    $this->postJson('/api/v1/campaigns', ['name' => 'Enero', 'channel' => 'whatsapp'], apiHeaders($token))->assertCreated()->assertJsonPath('data.status', 'draft')->assertJsonPath('data.needs_approval', true);
     $this->postJson('/api/v1/campaigns', ['name' => 'X', 'channel' => 'email', 'segment_ids' => ['sg_01JD0000000000000000000000']], apiHeaders($token))
         ->assertUnprocessable()->assertJsonStructure(['error' => ['fields' => ['segment_ids']]]);
 });

@@ -30,7 +30,7 @@ final class BriefPresenter
     }
 
     /**
-     * @param  string|null  $requestedBy  quien lo dejó para aprobación
+     * @param  string|null  $requestedBy  quien se lo dejó a quien administra
      * @return array<string, mixed> `fix.kind`: `link` también si nadie en la app sabe dejar listo ese arreglo: entonces el botón lleva al lugar
      */
     public static function point(BriefPoint $p, bool $seen = false, ?string $requestedBy = null): array

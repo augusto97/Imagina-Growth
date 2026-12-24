@@ -15,9 +15,10 @@ export interface NoticeItem {
     created_at: string | null;
 }
 
-export type NoticeGroup = 'appointments' | 'leads' | 'conversations' | 'cases' | 'connections' | 'daily_summary';
+export type NoticeGroup = 'appointments' | 'leads' | 'conversations' | 'cases' | 'campaigns' | 'connections' | 'daily_summary';
 /** «Clientes de tu agencia» (0.87.0): solo llega a quien es de la agencia del negocio, y vale para todos sus clientes. */
-export type NoticeSection = NoticeGroup | 'agency';
+/** «Cobros a tus clientes» (0.94.0): solo le llega a quien es dueño de la agencia. */
+export type NoticeSection = NoticeGroup | 'agency' | 'agency_charges';
 export type NoticeChannel = 'in_app' | 'email' | 'push' | 'whatsapp';
 
 export type NoticeGroupSettings = Partial<Record<NoticeChannel, boolean>> & {
@@ -30,8 +31,8 @@ export type NoticeGroupSettings = Partial<Record<NoticeChannel, boolean>> & {
 };
 
 export interface NoticePreferencesData {
-    settings: Record<NoticeGroup, NoticeGroupSettings> & { agency?: NoticeGroupSettings };
-    channels: Record<NoticeGroup, NoticeChannel[]> & { agency?: NoticeChannel[] };
+    settings: Record<NoticeGroup, NoticeGroupSettings> & { agency?: NoticeGroupSettings; agency_charges?: NoticeGroupSettings };
+    channels: Record<NoticeGroup, NoticeChannel[]> & { agency?: NoticeChannel[]; agency_charges?: NoticeChannel[] };
     /** Las horas a las que puede llegar el resumen de cada mañana. */
     hours: number[];
     can_choose_scope: boolean;

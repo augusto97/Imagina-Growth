@@ -17,6 +17,9 @@ import { MoreMenu } from '@/components/ui/more-menu';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { ApprovalMenuItems } from '@/features/approvals/ApprovalMenuItems';
+import { ApprovalTag } from '@/features/approvals/ApprovalTag';
+import { AskManyDialog } from '@/features/approvals/AskManyDialog';
 import { useCommercialCalendar } from '@/features/calendar/api';
 import { MomentTile } from '@/features/calendar/MomentTile';
 import { errorMessage } from '@/features/contacts/errors';
@@ -54,6 +57,7 @@ export function CampaignsPage() {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const [search] = useSearchParams();
+    const [askMany, setAskMany] = useState(false);
 
     if (search.get('vista') === 'calendario') {
         return <Navigate to={`/w/${workspace.id}/campanas/calendario`} replace />;
@@ -88,10 +92,12 @@ export function CampaignsPage() {
                                     {t('campaigns.listV2.templates')}
                                 </Link>
                             </DropdownMenuItem>
+                            {canManage ? <ApprovalMenuItems onMany={() => setAskMany(true)} /> : null}
                         </MoreMenu>
                     </>
                 }
             />
+            {askMany ? <AskManyDialog onClose={() => setAskMany(false)} /> : null}
             <CampaignOverview canManage={canManage} />
         </>
     );
@@ -463,6 +469,7 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
                         </div>
                         <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
                             <StatusBadge status={c.status} progress={c.progress} />
+                            <ApprovalTag campaign={c} />
                             <WhenLine campaign={c} />
                             {c.progress?.reason === 'chats' ? <span className="igr:text-warning">{t('campaignPace.list.chats')}</span> : null}
                             {progress ? (

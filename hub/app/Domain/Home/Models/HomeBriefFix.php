@@ -13,14 +13,14 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * El arreglo de un punto de «Para hoy» (0.89.0, docs/diseno/se-mantiene-solo.md §2.4), uno por negocio y punto: el texto que se escribió al
- * abrirlo (una sola vez, el mismo para todo el equipo), si alguien lo dejó para aprobación y qué quedó hecho.
+ * abrirlo (una sola vez, el mismo para todo el equipo), si alguien se lo dejó a quien administra y qué quedó hecho.
  *
  * @property string $id
  * @property string $workspace_id
  * @property string $point_key
  * @property string $kind campaign | answer | flow | flow_change
  * @property string $status draft | done | requested | undone
- * @property array<string, mixed>|null $content lo preparado: el texto del correo y quién lo dejó para aprobación
+ * @property array<string, mixed>|null $content lo preparado: el texto del correo y quién se lo dejó a quien administra
  * @property array<string, mixed>|null $result qué quedó hecho y lo que hace falta para deshacerlo
  * @property string|null $prepared_by
  * @property string|null $applied_by

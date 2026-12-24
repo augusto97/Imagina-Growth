@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Actions;
 
+use App\Domain\Approvals\ApprovalGate;
 use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Templates\Support\WhatsAppApproval;
@@ -23,6 +24,7 @@ final class WaitForMetaApproval
     public function __construct(
         private readonly ApproveCampaign $approve,
         private readonly RecordAuditLog $audit,
+        private readonly ApprovalGate $approval,
     ) {}
 
     public function handle(Workspace $workspace, Campaign $model, ?string $userId = null): Campaign
@@ -52,8 +54,13 @@ final class WaitForMetaApproval
                 $blocking,
             )))]);
         }
+        // Primero la aprobación del cliente (0.94.0): cuando Meta responda se programa sola, sin nadie delante.
+        $signs = $this->approval->check($workspace, $model, $userId);
         ApproveCampaign::assertChannel($model);
         ApproveCampaign::assertCoupon($model); // el cupón por persona tampoco puede quedar a medias cuando Meta apruebe (0.34.0)
+        if ($signs) {
+            $this->approval->sign($workspace, $model, (string) $userId);
+        }
         $review = ! ReviewCampaign::isRecent($model);
         if (! $model->moveTo(Campaign::AWAITING_META, [Campaign::DRAFT], ['meta_wait' => ['since' => CarbonImmutable::now()->utc()->toIso8601String(), 'by' => $userId]])) {
             throw ValidationException::withMessages(['status' => ApproveCampaign::changedMessage()]);

@@ -211,20 +211,20 @@ it('si las cifras cambiaron desde que la abrió, lo muestra antes de aprobar', f
     expect($this->inWs(fn () => Campaign::query()->sole()->compliance_check['will_receive']))->toBe(3);
 });
 
-it('quien no puede enviar campañas la deja para aprobación y le llega a quien administra', function () {
+it('quien no puede enviar campañas se la deja a quien administra', function () {
     $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
     $insight = fixWinback($this, [$this->contact('Ana')]);
     $key = 'insight:'.$insight->publicId();
     $sheet = fixPost($this, $key, 'prepare', as: $viewer)->assertOk()->json('sheet');
-    expect($sheet['approve'])->toBeNull()->and($sheet['edit'])->toBeNull()->and($sheet['request'])->toBe(['label' => 'Dejarla para aprobación']);
+    expect($sheet['approve'])->toBeNull()->and($sheet['edit'])->toBeNull()->and($sheet['request'])->toBe(['label' => 'Dejársela a quien administra']);
     fixPost($this, $key, 'apply', ['mode' => 'approve', 'seen' => $sheet['seen']], $viewer)->assertForbidden();
     fixPost($this, $key, 'apply', ['mode' => 'edit', 'seen' => $sheet['seen']], $viewer)->assertForbidden();
     expect($this->inWs(fn () => Campaign::query()->count()))->toBe(0);
 
     fixPost($this, $key, 'apply', ['mode' => 'request', 'seen' => $sheet['seen']], $viewer)->assertOk()
-        ->assertJsonPath('result.message', 'Listo: le avisamos a quien administra el negocio para que lo apruebe.')->assertJsonPath('result.undo', false);
+        ->assertJsonPath('result.message', 'Listo: le avisamos a quien administra el negocio para que lo revise.')->assertJsonPath('result.undo', false);
     $notice = $this->inWs(fn () => Notice::query()->where('user_id', $this->owner->id)->sole());
-    expect($notice->kind)->toBe('brief.requested')->and($notice->title)->toBe($viewer->name.' te dejó algo para aprobar: Un correo para quienes dejaron de comprar')
+    expect($notice->kind)->toBe('brief.requested')->and($notice->title)->toBe($viewer->name.' te dejó algo para revisar: Un correo para quienes dejaron de comprar')
         ->and($notice->url)->toBe('/w/'.$this->ws->publicId().'/?punto='.rawurlencode($key))
         ->and(DB::table('notices')->where('user_id', $viewer->id)->count())->toBe(0)
         ->and($this->keys($this->brief($this->ws, $viewer, WorkspaceRole::Viewer)->all()))->not->toContain($key);
@@ -236,6 +236,26 @@ it('quien no puede enviar campañas la deja para aprobación y le llega a quien 
     expect($open['requested'])->toMatchArray(['by' => $viewer->name, 'mine' => false]);
     fixPost($this, $key, 'apply', ['mode' => 'approve', 'seen' => $open['sheet']['seen']])->assertOk()->assertJsonPath('result.status', 'done');
     $this->inWs(fn () => expect(HomeBriefFix::query()->sole())->status->toBe(HomeBriefFix::DONE)->prepared_by->toBe($viewer->id)->applied_by->toBe($this->owner->id));
+});
+
+it('si toda campaña necesita aprobación, quien no aprueba la deja lista y la pide; quien aprueba la aprueba ahí mismo (0.94.0)', function () {
+    $this->ws->forceFill(['settings' => ['campaign_approval' => ['required' => true]] + (array) $this->ws->settings])->save();
+    $marta = $this->addMember($this->ws, WorkspaceRole::Marketing);
+    $insight = fixWinback($this, [$this->contact('Ana')]);
+    $key = 'insight:'.$insight->publicId();
+    $sheet = fixPost($this, $key, 'prepare', as: $marta)->assertOk()->json('sheet');
+    expect($sheet['approve'])->toBeNull()->and($sheet['request'])->toBeNull()->and($sheet['edit'])->toBe(['label' => 'Prepararla y pedir la aprobación']);
+    // Aunque el navegador insista, no sale sin quien la aprueba.
+    fixPost($this, $key, 'apply', ['mode' => 'approve', 'seen' => $sheet['seen']], $marta)->assertForbidden();
+    expect($this->inWs(fn () => Campaign::query()->count()))->toBe(0);
+    $result = fixPost($this, $key, 'apply', ['mode' => 'edit', 'seen' => $sheet['seen']], $marta)->assertOk()->json('result');
+    expect($result['to'])->toEndWith('/editar?paso=review&pedir=1')->and($this->inWs(fn () => Campaign::query()->sole()->status))->toBe(Campaign::DRAFT);
+
+    $other = fixWinback($this, [$this->contact('Luis')]);
+    $sheet = fixPost($this, 'insight:'.$other->publicId(), 'prepare')->assertOk()->json('sheet');
+    expect($sheet['approve'])->toBe(['label' => 'Aprobar'])->and($sheet['edit'])->toBe(['label' => 'Cambiar']);
+    fixPost($this, 'insight:'.$other->publicId(), 'apply', ['mode' => 'approve', 'seen' => $sheet['seen']])->assertOk()->assertJsonPath('result.status', 'done');
+    expect(DB::table('approval_items')->where('workspace_id', $this->ws->id)->pluck('status', 'answered_by')->all())->toBe([$this->owner->id => 'approved']);
 });
 
 it('la IA escribe el correo una sola vez, para todo el equipo, y sale tal como se vio', function () {

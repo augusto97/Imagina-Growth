@@ -154,11 +154,12 @@ return [
     'fix' => [
         'approve' => 'Aprobar',
         'edit' => 'Cambiar',
-        'request' => 'Dejarla para aprobación',
+        // No es la aprobación de una campaña (0.94.0): se la deja a alguien que sí puede hacerlo.
+        'request' => 'Dejársela a quien administra',
         'see' => 'Ver qué pasó',
         'requested' => [
-            'notice' => ':name te dejó algo para aprobar: :title',
-            'done' => 'Listo: le avisamos a quien administra el negocio para que lo apruebe.',
+            'notice' => ':name te dejó algo para revisar: :title',
+            'done' => 'Listo: le avisamos a quien administra el negocio para que lo revise.',
         ],
         'errors' => [
             'elsewhere' => 'Esto se arregla en su propia pantalla: ábrela con el botón del punto.',
@@ -220,6 +221,8 @@ return [
         ],
         'closing' => 'Gracias por acompañarnos. Si necesitas algo, responde a este correo y te ayudamos.',
         'open' => 'Abrir la campaña',
+        // En este negocio toda campaña necesita aprobación, y quien la ve no es quien aprueba (0.94.0).
+        'ask' => 'Prepararla y pedir la aprobación',
         'group' => 'Ver el grupo',
         'channel' => [
             'label' => 'Por dónde',
