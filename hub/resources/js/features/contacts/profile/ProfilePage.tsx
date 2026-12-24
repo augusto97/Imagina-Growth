@@ -327,8 +327,9 @@ export function ProfilePage() {
                         />
                     </TabsContent>
                     {tabs.includes('citas') ? (
-                        <TabsContent value="citas">
+                        <TabsContent value="citas" className="igr:space-y-4">
                             <StaleLine query={services} />
+                            {!desktop ? quotesCard : null}
                             <ServicesTab data={services.data} error={blockedByError(services) ? services.error : null} onRetry={() => void services.refetch()} />
                         </TabsContent>
                     ) : null}

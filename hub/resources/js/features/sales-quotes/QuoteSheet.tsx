@@ -56,7 +56,8 @@ export function QuoteSheet({ id, target, picking = false, task }: { id: string |
             {dialog !== null && id !== null ? <TaskDialog key={`${id}-${dialog}`} id={id} open={dialog} onClose={sheet.close} onDone={sheet.close} /> : null}
             {picking ? <PersonDialog onPick={sheet.picked} onClose={sheet.close} /> : null}
             <Sheet open={(id !== null || target !== null) && dialog === null} onOpenChange={(open) => !open && (risk ? leave() : sheet.close())}>
-                <SheetContent className="igr:max-w-5xl" dirty={risk}>
+                {/* Ancha para escribir; al leer una (`data-quote-read`) se angosta: el nombre y su valor quedan cerca. */}
+                <SheetContent className="igr:max-w-5xl igr:transition-[max-width] igr:has-data-quote-read:max-w-2xl" dirty={risk}>
                     {id !== null ? <OpenQuote key={id} id={id} sending={task === 'enviar'} {...common} /> : target !== null ? <NewQuote key={targetId(target)} target={target} {...common} /> : null}
                 </SheetContent>
             </Sheet>
@@ -101,12 +102,12 @@ function Head({ title, children }: { title: ReactNode; children?: ReactNode }) {
     );
 }
 
-function Loading({ title }: { title: string }) {
+function Loading({ title, read = false }: { title: string; read?: boolean }) {
     const { t } = useTranslation();
     return (
         <>
             <Head title={title} />
-            <SheetBody>
+            <SheetBody data-quote-read={read || undefined}>
                 <div role="status" aria-label={t('common.loading')} className="igr:space-y-4">
                     <Skeleton className="igr:h-9 igr:w-full igr:max-w-lg" />
                     <Skeleton className="igr:h-14 igr:w-full" />
@@ -225,7 +226,7 @@ function OpenQuote({ id, sending, ...common }: { id: string; sending: boolean } 
             </>
         );
     }
-    if (quote === undefined || first === null) return <Loading title={t('salesQuotes.edit.one')} />;
+    if (quote === undefined || first === null) return <Loading title={t('salesQuotes.edit.one')} read={!sending} />;
 
     const swap = (next: QuoteDetail) => {
         common.guard.current?.discard();

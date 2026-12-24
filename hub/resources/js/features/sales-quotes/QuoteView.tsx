@@ -42,7 +42,7 @@ export function QuoteView({ quote, onDialog, onEdit, onSend, onCopy }: { quote: 
 
     return (
         <>
-            <SheetBody className="igr:space-y-6">
+            <SheetBody data-quote-read className="igr:space-y-6">
                 <section aria-label={t('salesQuotes.view.now')} className="igr:space-y-4">
                     <div>
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-support igr:text-muted-foreground">

@@ -977,7 +977,6 @@
             "noAppointments": "Todavía no ha agendado citas.",
             "due": "Falta por cobrar {{amount}}",
             "quotes": "Del cotizador de tu página",
-            "noQuotes": "Todavía no ha usado el cotizador de tu página.",
             "quote": "Cotizador",
             "since": "desde el {{date}}",
             "with": "con {{name}}",

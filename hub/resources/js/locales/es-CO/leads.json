@@ -283,7 +283,8 @@
             "markLost": "No continuó",
             "book": "Agendar cita",
             "profileShort": "Ver perfil",
-            "appointments": "Citas y cotizaciones",
+            "appointments": "Citas",
+            "appointmentsAndCalculator": "Citas y cotizador de tu página",
             "quote": "Cotización"
         },
         "reasons": {

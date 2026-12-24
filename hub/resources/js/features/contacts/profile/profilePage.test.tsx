@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { row as quote } from '@/features/sales-quotes/fixtures';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { loadAllTexts } from '@/lib/i18n';
@@ -104,6 +105,21 @@ describe('El perfil de la persona', () => {
         expect(screen.getByRole('button', { name: '¿Quién es?' })).toBeInTheDocument();
         await user.click(actions().getByRole('button', { name: 'Más acciones' }));
         expect(await screen.findByRole('menuitem', { name: 'Agregar a un grupo' })).toBeInTheDocument();
+    });
+
+    it('en el celular, «Citas y cotizaciones» también trae sus cotizaciones; en el computador están al lado', async () => {
+        const quotes = { live: [quote({ name: 'Cocina', title: 'Cocina', state: 'viewed' })], data: [] };
+        const before = vi.mocked(api.get).getMockImplementation();
+        vi.mocked(api.get).mockImplementation((url: string) => (url.endsWith('/contacts/ct_1/sales-quotes') ? Promise.resolve({ ...quotes, data: quotes.live }) : before?.(url)) as Promise<never>);
+        desktop = false;
+        mount(clinic, '/w/ws_1/contactos/ct_1?tab=citas');
+        const panel = await screen.findByRole('tabpanel', { name: 'Citas y cotizaciones' });
+        expect(await within(panel).findByRole('link', { name: 'Cocina' })).toBeInTheDocument();
+        cleanup();
+        desktop = true;
+        mount(clinic, '/w/ws_1/contactos/ct_1?tab=citas');
+        expect(await screen.findByRole('link', { name: 'Cocina' })).toBeInTheDocument();
+        expect(within(screen.getByRole('tabpanel', { name: 'Citas y cotizaciones' })).queryByRole('link', { name: 'Cocina' })).toBeNull();
     });
 
     it('en el celular el botón de escribir es corto y conserva su nombre completo', async () => {

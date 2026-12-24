@@ -383,7 +383,7 @@ function NoticesBlock({ leadId }: { leadId: string }) {
     );
 }
 
-/** Las citas y cotizaciones de la persona del lead (lo mismo que ve su perfil, sin pedir dos veces). */
+/** Las citas de la persona del lead y lo que calculó en el cotizador de la página (lo mismo que ve su perfil, sin pedir dos veces). */
 function ServicesBlock({ contactId }: { contactId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -391,7 +391,7 @@ function ServicesBlock({ contactId }: { contactId: string }) {
     const data = services.data;
     if (data === undefined || (data.appointments.length === 0 && data.quotes.length === 0)) return null;
     return (
-        <SideSection title={t('leads.drawer.appointments')}>
+        <SideSection title={t(data.quotes.length > 0 ? 'leads.drawer.appointmentsAndCalculator' : 'leads.drawer.appointments')}>
             <ul className="igr:divide-y">
                 {data.appointments.slice(0, 5).map((a) => (
                     <li key={a.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:py-2">
