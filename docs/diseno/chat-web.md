@@ -140,6 +140,8 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   "consent": { "email": { "label": "…", "version": "v2" } | null, "whatsapp": { "label": "…", "version": "v3" } | null } }`
   (la misma forma `{label, version}` de las demás casillas). `agent_name` es el nombre con el que se presenta el agente,
   o el del negocio; `whatsapp_number`, el del canal de WhatsApp del negocio (o el de su perfil) si el widget lo ofrece.
+  Desde la 0.91.0 (plugin 0.1.32), `cases_url` y `cases_label` ponen al pie, junto a la política, el enlace a la página de
+  peticiones, quejas y reclamos, si el dueño la prendió y marcó que saliera en el chat (`casos-pqr-ayuda.md` §5).
 - `design` en `widgets.json`: las llaves de siempre (`layout`, `position`, `display`, `bg`, `text`, `accent`,
   `accent_text`, `image`, `image_layout`) más `color`; `accent` es el mismo `color`. Se guarda solo `{color, position}`.
 - **Versión del plugin:** el paquete `igr-w-chat.js` llega con el plugin **0.1.6**. `widgets.json` no incluye
