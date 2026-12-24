@@ -61,7 +61,7 @@ Lo que cambia de un negocio a otro va como `[clave]`, declarado en `blanks`. Se 
 - Español neutro, frases cortas, como hablaría esa persona con su cliente. «Sacar la muela», no «exodoncia».
 - `"address"` es «tu» o «usted», y manda en todo lo que lee el cliente.
 - **Nada del negocio se inventa:** ni precios, ni horas, ni marcas, ni ciudades, ni tiempos. La prueba no deja pasar un solo número: los que sí van se escriben con letras («dos opciones»).
-- **Nada se promete:** ni resultados de salud, legales o de dinero, ni que algo queda reservado, pagado o aprobado. Eso lo confirma una persona.
+- **Nada se promete:** ni resultados de salud, legales o de dinero, ni que algo queda reservado, pagado o aprobado. Eso lo confirma una persona. Tampoco cuándo le responden («hoy», «ya lo llaman»): el agente no sabe si hay alguien. Di que el equipo ya lo tiene.
 - En `limites`, lo que ese oficio no puede decir (salud: no diagnostica ni receta; comida: no asegura que un plato es seguro para una alergia; inmuebles: no descarta a nadie por quién es).
 - En `casos`, lo que pasa a una persona **de inmediato**: urgencias, quejas, dinero de vuelta, menores.
 - Nada de documentos de identidad, claves ni datos de tarjetas por el chat.
