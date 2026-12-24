@@ -81,7 +81,8 @@ final class Findings
             }
             foreach (array_keys($lists) as $field) {
                 $value = trim((string) preg_replace('/\s+/u', ' ', $mapping->one($cells, $field)));
-                if ($value !== '') {
+                // Un valor sin su moneda también cuenta: hay que saber en cuál está.
+                if ($value !== '' || ($field === 'currency' && $mapping->one($cells, 'value') !== '')) {
                     $group = Words::group($value);
                     $lists[$field][$group] ??= ['name' => mb_substr($value, 0, $field === 'lost_reason' ? 300 : 120), 'rows' => 0];
                     $lists[$field][$group]['rows']++;
@@ -119,6 +120,12 @@ final class Findings
         uksort($stages, fn (int $a, int $b) => $keys[$a] <=> $keys[$b]);
 
         return array_values($stages);
+    }
+
+    /** ¿Todos los valores dicen en qué moneda están? */
+    public function currencyKnown(): bool
+    {
+        return $this->currencies !== [] && array_filter($this->currencies, fn (array $c) => ! Currencies::says($c['name'])) === [];
     }
 
     /** @return list<string> los embudos del archivo, primero el más grande; uno vacío si no los nombra */

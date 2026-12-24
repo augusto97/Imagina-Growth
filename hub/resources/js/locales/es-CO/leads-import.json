@@ -192,7 +192,7 @@
             "order": "¿Qué día es «{{example}}»?",
             "orderHelp": "Las fechas del archivo se pueden leer de dos formas.",
             "currency": "Los valores están en",
-            "currencyHelp": "El archivo no dice la moneda.",
+            "currencyHelp": "Si alguno dice otra moneda, se respeta.",
             "currencyConvert": "Se pasan a {{currency}} con la tasa de la fecha de cada venta.",
             "country": "Los teléfonos sin indicativo son de",
             "countryHelp": "Los que ya traen el indicativo se quedan como están."

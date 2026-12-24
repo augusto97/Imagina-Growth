@@ -64,6 +64,23 @@ it('le cree a lo que trae la columna, no solo a su título', function () {
     expect(array_intersect(['phone', 'value', 'created', 'email'], $columns))->toBe([]);
 });
 
+it('reconoce una hoja hecha a mano, con los títulos que le puso cada quien', function () {
+    $row = fn (string $want, string $stage): array => ['27/10/2026', 'Génesis Colmenares', '300 321 6932', $want, '262,50', '$', 'Carlos', $stage, 'Caro', 'Llega el viernes'];
+    expect(guessed(['Fecha', 'Cliente', 'Tlf', 'Qué quiere', 'Precio en dólares', 'Moneda', 'Vendedor', 'Estado', 'Por qué no compró', 'Observaciones'], [$row('Correa de tiempo', 'Preguntó'), $row('Bomba de agua', 'Cotizado')]))->toBe([
+        'Fecha' => 'created', 'Cliente' => 'contact_name', 'Tlf' => 'phone', 'Qué quiere' => 'service', 'Precio en dólares' => 'value', 'Moneda' => 'currency', 'Vendedor' => 'owner', 'Estado' => 'stage', 'Por qué no compró' => 'lost_reason',
+        'Observaciones' => 'notes',
+    ]);
+    foreach (['Necesidad', 'Qué busca', 'Qué necesita', 'Solicitud', 'Requerimiento', 'Interés', 'Qué le interesa', 'Qué pidió'] as $title) {
+        expect(guessed([$title, 'Celular'], [['Correa de tiempo', '3003216932'], ['Bomba de agua', '3109876543']])[$title])->toBe('service', $title);
+    }
+});
+
+it('el teléfono y el correo se reconocen por lo que traen, aunque el título no los nombre', function () {
+    $rows = [['Ana Ruiz', '300 123 4567', 'ana@correo.co', '1032456789', '3001112233'], ['Luis Díaz', '+57 310 987 6543', 'luis@correo.co', '52123456', '3001112233']];
+    expect(guessed(['Nombre', 'Contacto', 'Dirección electrónica', 'Cédula', 'Número del vendedor'], $rows))->toBe(['Nombre' => 'contact_name', 'Contacto' => 'phone', 'Dirección electrónica' => 'email', 'Cédula' => 'note', 'Número del vendedor' => 'note'])
+        ->and(guessed(['Nombre', 'Factura', 'WhatsApp'], [['Ana', '3001234567', '3109876543'], ['Luis', '3001234568', '3109876544']]))->toBe(['Nombre' => 'contact_name', 'Factura' => 'note', 'WhatsApp' => 'phone']);
+});
+
 it('entiende un valor como lo escriba cada quien', function (string $raw, ?string $value) {
     expect(Amounts::parse($raw))->toBe($value);
 })->with([

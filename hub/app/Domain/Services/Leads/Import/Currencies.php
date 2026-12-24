@@ -13,6 +13,14 @@ final class Currencies
         'HNL' => '/lempira/', 'NIO' => '/cordoba/', 'PAB' => '/balboa/', 'CAD' => '/canad/', 'GBP' => '/^libras?|pound|sterling/',
     ];
 
+    private const SIGNS = ['€' => 'EUR', '₡' => 'CRC', '₲' => 'PYG'];
+
+    /** ¿Dice cuál es? «$», «pesos» o «moneda local» no dicen de qué país: es la que se elige para todo el archivo. */
+    public static function says(string $text): bool
+    {
+        return preg_match('/[\p{L}€₡₲]/u', $text) === 1 && preg_match('/^(pesos?|(moneda )?(local|nacional)|n a|ninguna|none)$/', Words::key($text)) !== 1;
+    }
+
     /** El código de la moneda que dice una columna; null si no se reconoce. */
     public static function code(string $text): ?string
     {
@@ -23,8 +31,10 @@ final class Currencies
         if (isset(self::NAMES[strtoupper($key)])) {
             return strtoupper($key);
         }
-        if (str_contains($text, '€')) {
-            return 'EUR';
+        foreach (self::SIGNS as $sign => $code) {
+            if (str_contains($text, $sign)) {
+                return $code;
+            }
         }
         // «Peso mexicano» y «US Dollar canadiense»: primero lo que dice el país.
         foreach (['CAD', ...array_keys(self::NAMES)] as $code) {
@@ -36,17 +46,25 @@ final class Currencies
         return null;
     }
 
-    /** La moneda escrita junto a un valor («US$ 99.90», «1.250 EUR»); null si solo trae «$» o nada. */
-    public static function beside(string $amount): ?string
+    /** La moneda escrita junto a un valor o en su título («US$ 99.90», «1.250 EUR», «Bs. 38.453», «Precio en dólares»); null si solo trae «$» o nada. */
+    public static function beside(string $text): ?string
     {
-        if (preg_match('/\b([A-Z]{3})\b/', strtoupper($amount), $m) === 1 && isset(self::NAMES[$m[1]])) {
-            return $m[1];
+        foreach (self::SIGNS as $sign => $code) {
+            if (str_contains($text, $sign)) {
+                return $code;
+            }
+        }
+        if (preg_match_all('/(?<!\p{L})([A-Z]{3})(?!\p{L})/u', strtoupper($text), $m) > 0 && ($codes = array_intersect($m[1], array_keys(self::NAMES))) !== []) {
+            return reset($codes);
         }
 
         return match (true) {
-            str_contains($amount, '€') => 'EUR',
-            preg_match('/\bU\$?S\s?\$|US\$|U\$D/i', $amount) === 1 => 'USD',
-            preg_match('/R\$/', $amount) === 1 => 'BRL',
+            preg_match('/US\s?\$|U\$S|U\$D|d[oó]lar/iu', $text) === 1 => 'USD',
+            preg_match('/(?<!\p{L})(bs\.?s?\.?f?(?!\p{L})|bol[ií]vares)/iu', $text) === 1 => 'VES',
+            preg_match('/R\$|(?<!\p{L})reais/iu', $text) === 1 => 'BRL',
+            preg_match('/(?<!\p{L})(S\/|soles(?!\p{L}))/iu', $text) === 1 => 'PEN',
+            preg_match('/(?<!\p{L})MX\s?\$/i', $text) === 1 => 'MXN',
+            preg_match('/(?<!\p{L})COL?\s?\$/i', $text) === 1 => 'COP',
             default => null,
         };
     }

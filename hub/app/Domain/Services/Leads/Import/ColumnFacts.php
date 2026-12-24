@@ -28,8 +28,8 @@ final class ColumnFacts
     /** @var array<string, true> */
     private array $distinct = [];
 
-    /** @var array{email: int, date: int, amount: int, phone: int} */
-    private array $votes = ['email' => 0, 'date' => 0, 'amount' => 0, 'phone' => 0];
+    /** @var array{email: int, date: int, amount: int, phone: int, words: int} */
+    private array $votes = ['email' => 0, 'date' => 0, 'amount' => 0, 'phone' => 0, 'words' => 0];
 
     public function __construct(private readonly string $country) {}
 
@@ -47,13 +47,14 @@ final class ColumnFacts
         }
         $digits = preg_match_all('/\d/', $cell);
         $this->numbers += $digits > 0 ? 1 : 0;
+        $this->votes['words'] += preg_match('/\p{L}{2}/u', $cell) === 1 ? 1 : 0;
         $this->votes['email'] += preg_match('/[^\s@]+@[^\s@]+\.[a-z]{2,}/i', $cell);
         $this->votes['date'] += $digits > 0 && (preg_match('/^\d{1,8}([.,]\d+)?$/', $cell) !== 1) && Moments::parse($cell, Moments::DAY_FIRST, 'UTC') !== null ? 1 : 0;
         $this->votes['amount'] += $digits > 0 && Amounts::parse($cell) !== null ? 1 : 0;
         $this->votes['phone'] += $digits >= 7 && $digits <= 40 && ($this->filled <= 40 ? Phone::toE164(explode(',', $cell)[0], $this->country) !== null : preg_match('/^[+\d\s().\-\/;,]+$/', $cell) === 1) ? 1 : 0;
     }
 
-    /** ¿Al menos esa parte de lo que trae es un correo, una fecha, un valor o un teléfono? */
+    /** ¿Al menos esa parte de lo que trae es un correo, una fecha, un valor, un teléfono o palabras? */
     public function is(string $kind, float $share = 0.6): bool
     {
         return $this->filled > 0 && ($this->votes[$kind] ?? 0) >= $share * min($this->filled, self::TESTED);

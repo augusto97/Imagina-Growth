@@ -258,7 +258,8 @@ final class RowReader
             return;
         }
         $said = $this->mapping->one($cells, 'currency');
-        $currency = $said !== '' ? Currencies::code($said) : (Currencies::beside($raw) ?? $this->written);
+        // La que venga junto al valor manda; «$» y «pesos» no dicen cuál es: es la que se eligió para el archivo.
+        $currency = Currencies::beside($raw) ?? (Currencies::says($said) ? Currencies::code($said) : $this->written);
         if ($currency === null) {
             $problems[] = (string) __('No reconocimos la moneda: el valor quedó en :currency.', ['currency' => $this->written]);
         }

@@ -311,6 +311,14 @@ it('baja las filas para revisar como venían, sin que una fórmula se ejecute en
     $this->get($url.'/issues')->assertNotFound();
 });
 
+it('si el archivo no dice la moneda, la pregunta con la que diga el título; si la dice en todas, no pregunta', function () {
+    $file = fn (string $title, array $currencies): array => array_map(fn (string $currency, int $i) => ['Cliente' => 'Ana', 'Celular' => '300123456'.$i, 'Etapa' => 'Nuevo', $title => '100', 'Moneda' => $currency], $currencies, array_keys($currencies));
+    $match = fn (string $title, array $currencies): array => array_intersect_key(apiUpload($this, $file($title, $currencies))->assertCreated()->json('match'), ['currency' => 1, 'currency_known' => 1]);
+
+    expect($match('Valor', ['COP', 'USD']))->toBe(['currency' => 'COP', 'currency_known' => true])->and($match('Valor', ['', 'USD']))->toBe(['currency' => 'COP', 'currency_known' => false])
+        ->and($match('Valor', ['$', 'Bs']))->toBe(['currency' => 'COP', 'currency_known' => false])->and($match('Precio USD', ['', '']))->toBe(['currency' => 'USD', 'currency_known' => false]);
+});
+
 it('las filas por mirar salen en el orden del archivo y cada lista cuadra con su número: la que está en dos, sale en las dos', function () {
     $row = fn (string $name, string $phone, string $value, string $date): array => ['Negocio' => $name, 'Celular' => $phone, 'Etapa' => 'Nuevo', 'Valor' => $value, 'Fecha' => $date];
     $url = $this->url.'/'.apiUpload($this, [$row('Portón', '3001234567', '-500000', '02/11/2026'), $row('Reja', '3001234567', '700000', '15/11/2026'), $row('Malla', '', '1', '15/11/2026'), $row('Techo', '3109876543', '-1', '15/11/2026')])->json('id');

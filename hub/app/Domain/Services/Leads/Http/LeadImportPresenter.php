@@ -131,7 +131,7 @@ final class LeadImportPresenter
 
         return [
             'order' => $choices->order, 'order_known' => $found?->order !== null, 'example' => $found?->example,
-            'currency' => $choices->currency, 'currencies' => array_column($found->currencies ?? [], 'name'), 'country' => $choices->country, 'existing' => $choices->existing,
+            'currency' => $choices->currency, 'currency_known' => $found?->currencyKnown() ?? false, 'country' => $choices->country, 'existing' => $choices->existing,
             'pipelines' => array_map(fn (array $p) => $p + ['rows' => $rows[Words::group($p['name'])] ?? 0], $choices->pipelines),
             'stages' => array_map(fn (array $s) => $s + ['to' => $choices->stage($s['pipeline'], $s['name'])], $found?->open() ?? []),
             'statuses' => self::pairs($found->statuses ?? [], $choices->statuses),

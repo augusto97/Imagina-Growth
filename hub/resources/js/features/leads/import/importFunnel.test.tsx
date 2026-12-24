@@ -32,7 +32,7 @@ const match: Match = {
     order_known: true,
     example: null,
     currency: 'COP',
-    currencies: ['COP'],
+    currency_known: true,
     country: 'CO',
     existing: 'complete',
     pipelines: [{ name: 'Ventas', to: 'lpl_1', rows: 40 }],
@@ -312,6 +312,25 @@ describe('qué es cada columna', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Continuar' }));
         await waitFor(() => expect(where()).toBe(step('etapas')));
         expect(server.patch).toHaveBeenCalledWith('/api/w/ws_1/leads/imports/lim_1', { order: 'dmy' });
+    });
+
+    it('pregunta la moneda si el archivo no la dice en todos, y avisa si hay que pasarla', async () => {
+        const user = userEvent.setup();
+        const api = serve(draft);
+        mount(step('columnas'));
+        await screen.findByRole('heading', { name: 'Qué es cada columna' });
+        expect(screen.queryByRole('combobox', { name: 'Los valores están en' })).toBeNull();
+        cleanup();
+
+        api.set({ ...draft, match: { ...match, currency_known: false } });
+        mount(step('columnas'));
+        const currency = await screen.findByRole('combobox', { name: 'Los valores están en' });
+        expect(currency).toHaveValue('COP');
+        expect(currency).toHaveAccessibleDescription('Si alguno dice otra moneda, se respeta.');
+        await user.selectOptions(currency, 'USD');
+        expect(currency).toHaveAccessibleDescription('Se pasan a COP con la tasa de la fecha de cada venta.');
+        await user.click(screen.getByRole('button', { name: 'Continuar' }));
+        expect(api.patch).toHaveBeenCalledWith('/api/w/ws_1/leads/imports/lim_1', { currency: 'USD' });
     });
 
     it('sin teléfono ni correo pide el archivo de los contactos y no pierde lo que se llevaba', async () => {

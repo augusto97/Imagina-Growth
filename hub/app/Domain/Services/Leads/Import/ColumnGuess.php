@@ -33,7 +33,7 @@ final class ColumnGuess
         ['lost_reason', 95, '/(motiv|razon|causa|reason|por que).*(perd|lost|loss|descart|rechaz|cancel|no compr|cierre perdido)|(perd|lost|loss).*(motiv|razon|causa|reason)/', 'text'],
         ['currency', 93, '/(?<!company )currency|\b(?:moneda|moeda)\b(?! (?:de|da) (?:la |a )?(?:empresa|cuenta|conta))|divisa/', 'text'],
         ['value', 92, '/^('.self::DEAL.' )?(amount|value|valor|importe|monto|sale|venta|revenue|ingresos?|facturacion)( total| estimado| cotizado| [a-z]{3})?$|^(amount|value|valor|importe|monto|precio|price|preco) (of |de |del |de la |do |da |total )(the )?'.self::DEAL.'$/', 'amount'],
-        ['value', 70, '/^(total|precio|price|preco|presupuesto|budget|orcamento|cotizacion|cotizado|valor .*|monto .*|importe .*)$/', 'amount'],
+        ['value', 70, '/^(total|precio|price|preco|presupuesto|budget|orcamento|cotizacion|cotizado)( (en |in |em )?([a-z]{3}|bs|dolares|dollars|pesos|bolivares|soles|euros|reais))?$|^(valor|monto|importe) .*$/', 'amount'],
         ['won_at', 96, '/^('.self::DEAL.' )?(won (time|date|at|on)|fecha (de |en que se )?(ganad[oa]|gano|ganancia|venta|compra)|(ganad[oa]|gano) (el|en)|data (de|do) (ganho|venda)|(hora|tiempo) (de )?ganad[oa]|date won)$/', 'date'],
         ['lost_at', 96, '/^('.self::DEAL.' )?(lost (time|date|at|on)|fecha (de |en que se )?(perdid[oa]|perdida|perdio)|(perdid[oa]|perdio) (el|en)|data (de|da) perda|(hora|tiempo) (de )?perdid[oa]|date lost)$/', 'date'],
         ['next_step_at', 94, '/\b(next|proxim[oa]|siguiente|closest)\b.*(activit|actividad|atividade|tarea|task|contact|seguimiento|llamad|paso|step|reunion|visita|fecha|date|follow)|(tarea|actividad) mas proxima|seguimiento|follow ?up|volver a (llamar|contactar|escribir)|recordatorio|reminder/', 'date'],
@@ -50,17 +50,17 @@ final class ColumnGuess
         ['title', 95, '/^'.self::DEAL.' (name|title|titulo|nombre|nome|asunto)$|^(name|title|titulo|nombre|nome|asunto) (de |del |de la |do |da |of )(el |la |the )?'.self::DEAL.'$/', 'text'],
         ['title', 80, '/^(titulo|title|asunto|subject|concepto)$/', 'text'],
         ['title', 60, '/^(negocio|trato|oportunidad|deal|opportunity|negociacion|oportunidad de venta|proyecto|project|projeto)$/', 'text'],
-        ['last_name', 92, '/^('.self::PERSON.' )?(last name|surname|family name|sobrenome|apellidos?)( '.self::PERSON.')?$|^apellidos? (de |del )?'.self::PERSON.'$|^(primer|segundo) apellido$/', 'text'],
-        ['first_name', 91, '/^('.self::PERSON.' )?(first name|given name|primer nombre|nombre de pila|primeiro nome|nombres)( '.self::PERSON.')?$/', 'text'],
-        ['contact_name', 93, '/^('.self::DEAL.' )?'.self::PERSON.'( (full )?name| nombre( completo)?| nome( completo)?| person| principal| asociad[oa]| associad[oa])?$|^('.self::DEAL.' )?(associated|primary|main) contacts?$|^(full name|nombre completo|nome completo|nombres? y apellidos?|nome e sobrenome)( '.self::PERSON.')?$|^(nombre|name|nome)( completo)? (de |del |de la |do |da )?'.self::PERSON.'$|persona de contacto|contact person|pessoa de contato/', 'text'],
-        ['contact_name', 60, '/^(nombre|name|nome)$/', 'text'],
+        ['last_name', 92, '/^('.self::PERSON.' )?(last name|surname|family name|sobrenome|apellidos?)( '.self::PERSON.')?$|^apellidos? (de |del )?'.self::PERSON.'$|^(primer|segundo) apellido$/', 'name'],
+        ['first_name', 91, '/^('.self::PERSON.' )?(first name|given name|primer nombre|nombre de pila|primeiro nome|nombres)( '.self::PERSON.')?$/', 'name'],
+        ['contact_name', 93, '/^('.self::DEAL.' )?'.self::PERSON.'( (full )?name| nombre( completo)?| nome( completo)?| person| principal| asociad[oa]| associad[oa])?$|^('.self::DEAL.' )?(associated|primary|main) contacts?$|^(full name|nombre completo|nome completo|nombres? y apellidos?|nome e sobrenome)( '.self::PERSON.')?$|^(nombre|name|nome)( completo)? (de |del |de la |do |da )?'.self::PERSON.'$|persona de contacto|contact person|pessoa de contato/', 'name'],
+        ['contact_name', 60, '/^(nombre|name|nome)$/', 'name'],
         ['email', 90, '/\be ?mail\b|\bemails\b|\bcorreos?\b|^mail$/', 'email'],
         ['phone', 90, '/phone|telefono|telefone|celular|\bmovil\b|mobile|whatsapp|\bwsp\b|\bfono\b|^(tel|cel)\b|numero de (contacto|celular|telefono|whatsapp)|contact number/', 'phone'],
         ['company', 88, '/^('.self::DEAL.' |'.self::PERSON.' |associated |primary )?'.self::COMPANY.'( name| nombre| asociada| principal)?$|^(nombre|name|nome) (de |del |de la |da |do )?'.self::COMPANY.'$|^(marca|razon social)$/', 'text'],
         ['city', 88, '/^(.{0,20} )?(city|ciudad|municipio|cidade|localidad|poblacion)( '.self::PERSON.')?$|^(ciudad|city|cidade) (de |del |do ).{0,20}$/', 'text'],
         ['country', 88, '/^(.{0,20} )?(country|pais)( '.self::PERSON.')?$/', 'text'],
         ['tags', 85, '/\btags?\b|etiquetas?|\blabels?\b|marcadores/', 'text'],
-        ['service', 82, '/^('.self::DEAL.' )?(products?|productos?|servicios?|services?|produtos?|servicos?|tratamiento|curso|programa|linea de (negocio|producto|servicio)|interes|interesad[oa] en|que (le |les )?interesa|plan)( de interes| name| nombre| solicitado| cotizado)?$/', 'text'],
+        ['service', 82, '/^('.self::DEAL.' )?(products?|productos?|servicios?|services?|produtos?|servicos?|tratamiento|curso|programa|linea de (negocio|producto|servicio)|interes|interesad[oa] en|que (le |les )?(interesa|quiere|busca|necesita|pide|pidio)|necesidad(es)?|necesita|busca|solicitud|requerimiento|plan)( de interes| name| nombre| solicitado| cotizado)?$/', 'text'],
         ['source', 80, '/^('.self::DEAL.' )?(source|fuente|origen|origem|procedencia|canal|medio|campana)( name| nombre)?$|^(source|fuente|origen|origem|canal|medio) (de |del |de la |do |da )?('.self::DEAL.'|'.self::PERSON.'|llegada|contacto|captacion)( .{0,20})?$|^como (nos |se )?(conocio|conociste|llego|entero).*$|^lead source$/', 'text'],
         ['notes', 75, '/^('.self::DEAL.' |'.self::PERSON.' )?(notas?|notes?|comentarios?|comments?|observacion(es)?|observacao|observacoes|descripcion|description|descricao|detalles?|mensaje|message|anotaciones|resumen|historial)( .{0,20})?$/', null],
     ];
@@ -96,6 +96,7 @@ final class ColumnGuess
             $taken[$field] = $i;
         }
         $columns = $kind === 'deals' ? self::names($columns, $keys, $facts) : $columns;
+        $columns = self::reach($columns, $keys, $facts);
         // «Nombre» y «Apellidos» van juntos; un «Nombres» suelto es el nombre completo.
         if (isset($taken['last_name']) && ($name = array_search('contact_name', $columns, true)) !== false && preg_match('/^(nombre|name|nome)$/', $keys[$name]) === 1 && ! in_array('first_name', $columns, true)) {
             $columns[$name] = 'first_name';
@@ -186,6 +187,7 @@ final class ColumnGuess
             null => true,
             'few' => $facts->few() && ! $facts->is('email') && ! $facts->is('phone') && ! $facts->is('date'),
             'text' => ! $facts->is('date', 0.8) && ! ($facts->is('email', 0.9) && $facts->is('phone', 0.9)),
+            'name' => ! $facts->is('date') && $facts->is('words', 0.5),
             'phone' => $facts->is('phone', 0.4),
             'email' => $facts->is('email', 0.4),
             'date' => $facts->dated(),
@@ -203,6 +205,30 @@ final class ColumnGuess
         $places = '/^(amazonas|antioquia|arauca|atlantico|bogota.*|bolivar|boyaca|caldas|caqueta|casanare|cauca|cesar|choco|cordoba|cundinamarca|guainia|guaviare|huila|la guajira|magdalena|meta|narino|norte de santander|putumayo|quindio|risaralda|san andres.*|santander|sucre|tolima|valle.*|vaupes|vichada|aguascalientes|baja california.*|campeche|chiapas|chihuahua|ciudad de mexico|cdmx|coahuila.*|colima|durango|guanajuato|guerrero|hidalgo|jalisco|mexico|estado de mexico|michoacan.*|morelos|nayarit|nuevo leon|oaxaca|puebla|queretaro|quintana roo|san luis potosi|sinaloa|sonora|tabasco|tamaulipas|tlaxcala|veracruz.*|yucatan|zacatecas|anzoategui|apure|aragua|barinas|carabobo|cojedes|delta amacuro|distrito capital|falcon|guarico|lara|merida|miranda|monagas|nueva esparta|portuguesa|tachira|trujillo|yaracuy|zulia)$/';
 
         return $values !== [] && count(array_filter($values, fn (string $value) => preg_match($places, Words::key($value)) === 1)) >= count($values) / 2;
+    }
+
+    /**
+     * Sin un título que los nombre, el teléfono y el correo se reconocen por lo que traen («Contacto: 300 123 4567»): sin ellos no
+     * entra nadie. Los del asesor y los de la empresa no son los de la persona, y una cédula o una factura no son un teléfono.
+     *
+     * @param  array<int, string>  $columns
+     * @param  list<string>  $keys
+     * @param  list<ColumnFacts>  $facts
+     * @return array<int, string>
+     */
+    private static function reach(array $columns, array $keys, array $facts): array
+    {
+        $other = '/\b(owner|propietari[oa]|responsable|asesor[a]?|vendedor[a]?|usuario|user|cedula|documento|nit|dni|rfc|curp|rif|identificacion|factura|pedido|orden|guia|codigo|cuenta|referencia|empresa|company)\b|\bids?\b/';
+        foreach (['phone', 'email'] as $field) {
+            foreach (in_array($field, $columns, true) ? [] : $keys as $i => $key) {
+                if (! isset($columns[$i]) && $facts[$i]->is($field, 0.8) && preg_match($other, $key) !== 1) {
+                    $columns[$i] = $field;
+                    break;
+                }
+            }
+        }
+
+        return $columns;
     }
 
     /**

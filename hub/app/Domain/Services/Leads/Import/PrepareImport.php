@@ -25,7 +25,7 @@ final class PrepareImport
         $this->reader->handle($import, $files, $workspace);
         $deals = SheetFacts::from($import->facts['deals'] ?? null);
         $people = SheetFacts::from($import->facts['people'] ?? null);
-        $this->match($import, new Choices($deals->guess ?? [], $people->guess ?? [], null, $workspace->currency, (string) ($workspace->setting('default_phone_country', $workspace->country) ?? 'CO')), $workspace);
+        $this->match($import, new Choices($deals->guess ?? [], $people->guess ?? [], null, self::currency($deals) ?? $workspace->currency, (string) ($workspace->setting('default_phone_country', $workspace->country) ?? 'CO')), $workspace);
         $import->save();
     }
 
@@ -45,6 +45,14 @@ final class PrepareImport
             $this->match($import, $choices, $workspace, scan: false);
         }
         $import->save();
+    }
+
+    /** La moneda que dice el título de los valores («Precio USD», «Valor en dólares»). */
+    private static function currency(?SheetFacts $deals): ?string
+    {
+        $value = array_search('value', $deals->guess ?? [], true);
+
+        return $deals === null || $value === false ? null : Currencies::beside($deals->headers()[$value] ?? '');
     }
 
     /** Con las columnas elegidas, mira qué etapas, responsables y motivos hay, y propone lo que falta por decidir. */

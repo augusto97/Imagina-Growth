@@ -68,8 +68,8 @@ export interface Match {
     /** Una fecha que se lee de dos formas. */
     example: string | null;
     currency: string;
-    /** Las que trae el archivo en una columna. */
-    currencies: string[];
+    /** El archivo dice la de cada valor; si no, hay que elegirla. */
+    currency_known: boolean;
     country: string;
     existing: 'complete' | 'keep';
     /** `to`: un embudo de aquí o `new`. */

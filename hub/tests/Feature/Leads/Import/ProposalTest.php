@@ -66,7 +66,7 @@ it('las etapas con las que suele nacer cada programa quedan en su orden, vengan 
     'Zoho' => [['Qualification', 'Needs Analysis', 'Value Proposition', 'Identify Decision Makers', 'Proposal/Price Quote', 'Negotiation/Review', 'Closed Won', 'Closed Lost']],
     'Kommo' => [['Incoming leads', 'Initial contact', 'Discussions', 'Decision making', 'Contract discussion', 'Closed - won', 'Closed - lost']],
     'Kommo en español' => [['Leads entrantes', 'Contacto inicial', 'Discusiones', 'Toma de decisiones', 'Discusión de contrato', 'Logrado con éxito', 'Venta Perdido']],
-    'una hoja' => [['Por contactar', 'Contactado', 'En proceso', 'Cotizado', 'Por pagar', 'Lista de espera', 'Ganado', 'Perdido']],
+    'una hoja' => [['Preguntó', 'Contactado', 'En proceso', 'Cotizado', 'Por pagar', 'Lista de espera', 'Ganado', 'Perdido']],
 ]);
 
 it('si las fechas se pueden leer de las dos formas, pregunta con un ejemplo', function () {

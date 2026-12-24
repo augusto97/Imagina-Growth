@@ -97,6 +97,15 @@ it('pasa a la moneda del negocio lo que venía en otra, con la tasa de ese día,
         ->and($one(['value' => '100000', 'currency' => 'Peso colombiano']))->toBe(['100000.00', null, []]);
 });
 
+it('«$» y «pesos» son la moneda del archivo; la que venga escrita junto al valor manda', function () {
+    importRates(['2026-11-01' => 4000]);
+    $one = fn (string $value, string $currency = '') => [($row = dealRow(['value' => $value, 'currency' => $currency], on: '2026-11-02'))->value, $row->original, count($row->problems)];
+
+    expect($one('100', '$'))->toBe(['100.00', null, 0])->and($one('100', 'Pesos'))->toBe(['100.00', null, 0])->and($one('100', 'Doblones'))->toBe(['100.00', null, 1])
+        ->and($one('COP$500.000'))->toBe(['500000.00', null, 0])->and($one('500 dólares'))->toBe(['2000000.00', 'USD 500', 0])->and($one('USD500', '$'))->toBe(['2000000.00', 'USD 500', 0])
+        ->and($one('Bs. 38.453'))->toBe([null, 'VES 38.453', 1])->and($one('38453 bolívares'))->toBe([null, 'VES 38.453', 1])->and($one('38.453', 'Bs'))->toBe([null, 'VES 38.453', 1])->and($one('S/ 120'))->toBe([null, 'PEN 120', 1]);
+});
+
 it('sin la tasa de ese día, el valor queda escrito en la nota y no se inventa', function () {
     importRates(['2026-11-01' => 4000]);
     $old = dealRow(['value' => '100', 'currency' => 'USD'], on: '2023-05-10');

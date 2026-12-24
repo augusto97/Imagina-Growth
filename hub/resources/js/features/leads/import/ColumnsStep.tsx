@@ -251,7 +251,7 @@ function HowToRead({ match, reading, phones, values, missing, onChange }: { matc
     const currency = reading.currency ?? match.currency;
     const country = reading.country ?? match.country;
     const long = (date: Date) => dateTimeFormat(workspace.locale, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
-    const asksCurrency = values && match.currencies.length === 0;
+    const asksCurrency = values && !match.currency_known;
     if (dates === null && !asksCurrency && !phones) return null;
     return (
         // Lo que hay que contestar va primero en el celular; si no hay nada que contestar, después de las columnas.
