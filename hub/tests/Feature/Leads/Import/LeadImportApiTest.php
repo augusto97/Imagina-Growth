@@ -311,6 +311,18 @@ it('baja las filas para revisar como venían, sin que una fórmula se ejecute en
     $this->get($url.'/issues')->assertNotFound();
 });
 
+it('las filas por mirar salen en el orden del archivo y cada lista cuadra con su número: la que está en dos, sale en las dos', function () {
+    $row = fn (string $name, string $phone, string $value, string $date): array => ['Negocio' => $name, 'Celular' => $phone, 'Etapa' => 'Nuevo', 'Valor' => $value, 'Fecha' => $date];
+    $url = $this->url.'/'.apiUpload($this, [$row('Portón', '3001234567', '-500000', '02/11/2026'), $row('Reja', '3001234567', '700000', '15/11/2026'), $row('Malla', '', '1', '15/11/2026'), $row('Techo', '3109876543', '-1', '15/11/2026')])->json('id');
+    $kinds = [['2', 'incomplete'], ['2', 'joined'], ['4', 'rejected'], ['5', 'incomplete']];
+    $seen = fn (array $issues): array => array_map(fn (array $i) => [$i['row'], $i['kind']], $issues);
+
+    $preview = $this->postJson($url.'/check')->assertOk()->json('preview');
+    expect($seen($preview['issues']))->toBe($kinds)->and($preview['totals'])->toMatchArray(array_count_values(array_column($kinds, 1)));
+    $this->postJson($url.'/start')->assertAccepted();
+    expect($seen($this->getJson($url)->json('issues')))->toBe($kinds);
+});
+
 it('si alguien borró el embudo elegido antes de traerlo, no se pierde nada', function () {
     $extra = leadsRun($this, fn () => LeadPipeline::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Obras', 'stages' => [['key' => 'visita', 'label' => 'Visita', 'kind' => 'open'], ['key' => 'won', 'label' => 'Ganado', 'kind' => 'won'], ['key' => 'lost', 'label' => 'Perdido', 'kind' => 'lost']]]));
     $import = apiUpload($this, [['Nombre' => 'Ana', 'Celular' => '3001234567', 'Embudo' => 'Obras', 'Etapa' => 'Visita', 'Fecha' => '25/11/2026']])->json();

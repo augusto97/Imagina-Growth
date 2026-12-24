@@ -14,6 +14,9 @@ final class Tally
     /** Cuántas de cada clase se listan en la pantalla; todas van en el archivo para corregir. */
     private const LISTED = 50;
 
+    /** Las que se listan una por una: de las demás basta con cuántas son. */
+    private const TOLD = [Step::JOINED, Step::KEPT, Step::REPEATED, Step::REJECTED];
+
     public const ZERO = ['rows' => 0, 'open' => 0, 'won' => 0, 'lost' => 0, 'completed' => 0, 'joined' => 0, 'kept' => 0, 'repeated' => 0, 'known' => 0, 'skipped' => 0, 'rejected' => 0, 'incomplete' => 0, 'new_people' => 0, 'known_people' => 0];
 
     /**
@@ -34,9 +37,12 @@ final class Tally
         if ($message === null) {
             return null;
         }
-        $kind = $step->enters() && $step->problems !== [] ? 'incomplete' : $step->outcome;
-        if (count(array_filter($this->issues, fn (array $issue) => $issue['kind'] === $kind)) < self::LISTED) {
-            $this->issues[] = ['row' => $this->sheet->place($step->row->line), 'kind' => $kind, 'message' => $message];
+        // La que se anotó en otra y además trae algo por revisar sale en las dos listas: cada una cuadra con su número.
+        $kinds = [...$step->enters() && $step->problems !== [] ? ['incomplete'] : [], ...in_array($step->outcome, self::TOLD, true) ? [$step->outcome] : []];
+        foreach ($kinds as $kind) {
+            if (count(array_filter($this->issues, fn (array $issue) => $issue['kind'] === $kind)) < self::LISTED) {
+                $this->issues[] = ['row' => $this->sheet->place($step->row->line), 'kind' => $kind, 'message' => $message];
+            }
         }
 
         return $message;

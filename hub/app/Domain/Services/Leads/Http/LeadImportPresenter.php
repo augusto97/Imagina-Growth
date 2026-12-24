@@ -65,12 +65,25 @@ final class LeadImportPresenter
             'match' => $deciding ? $this->match($import, $choices) : null,
             'here' => $deciding ? $this->here($workspace) : null,
             'missing' => $deciding ? Gaps::of($import, $workspace) : [],
-            'preview' => $import->preview,
-            'issues' => array_values($import->errors ?? []),
+            'preview' => $import->preview === null ? null : ['issues' => self::inOrder($import->preview['issues'] ?? [])] + $import->preview,
+            'issues' => self::inOrder($import->errors ?? []),
             'issues_file' => IssueFile::available($import) && self::canDownload($import),
             'undo' => $import->undo === null ? null : self::undone($import->undo),
             'board' => $import->status === 'completed' ? self::board($import) : null,
         ];
+    }
+
+    /**
+     * En el orden del archivo: las otras ventas de una misma persona se deciden al final.
+     *
+     * @param  array<int, array{row?: string, kind: string, message: string}>  $issues
+     * @return list<array{row?: string, kind: string, message: string}>
+     */
+    private static function inOrder(array $issues): array
+    {
+        usort($issues, fn (array $a, array $b) => strnatcmp($a['row'] ?? '', $b['row'] ?? ''));
+
+        return $issues;
     }
 
     /** El embudo donde quedó la mayoría, para abrir ese; null si es el principal, que es el que se abre solo. */
