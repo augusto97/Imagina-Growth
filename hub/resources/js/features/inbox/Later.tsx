@@ -34,6 +34,7 @@ import {
     useLaterActions,
     whenBody,
 } from './later';
+import { isGuest } from './mentions/guest';
 import { useNamesInMessage } from './mentions/useNamesInMessage';
 import { SendsIn, SendsInStatus } from './SendsIn';
 import { sendPlan } from './textParts';
@@ -81,7 +82,7 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                                 {s.cancel_on_reply ? <span className="igr:text-muted-foreground"> · {t('inbox.later.onReplyBadgeSend')}</span> : null}
                                 {!s.mine && s.by.name ? <span className="igr:text-muted-foreground"> · {t('inbox.later.by', { name: s.by.name })}</span> : null}
                             </span>
-                            {s.status === 'scheduled' ? (
+                            {s.status === 'scheduled' && (s.mine || !isGuest(c)) ? (
                                 <>
                                     <Button
                                         size="sm"

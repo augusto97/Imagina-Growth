@@ -17,6 +17,7 @@ import { useChatPresenceChannel } from './chatPresence';
 import type { SwipeAction } from './gestures';
 import { focusReview } from './aiReview';
 import { aiChatState } from './lib';
+import { isGuest } from './mentions/guest';
 import type { RowExtras } from './ListRowExtras';
 import { CloseSheet } from './outcomes/CloseSheet';
 import { useCloseChat } from './outcomes/closing';
@@ -119,7 +120,7 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
     const state = aiChatState(c, agentOn);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
-    const run: ShortcutHandlers = {
+    const all: ShortcutHandlers = {
         reply: () => void sendToComposer(c.id, 'reply'),
         note: () => void sendToComposer(c.id, 'note'),
         suggest: canSuggest ? () => void sendToComposer(c.id, 'suggest') : undefined,
@@ -130,6 +131,9 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         // Pregunta cómo terminó (0.88.0): `E` y `Enter`.
         close: c.status !== 'closed' ? () => closer.start(c) : undefined,
     };
+    // Quien solo entra porque lo nombraron (0.88.0) lee el chat, deja notas y responde: lo demás es de quien lo lleva.
+    const guest = isGuest(c);
+    const run = guest ? { reply: all.reply, note: all.note, suggest: all.suggest } : all;
     useInboxShortcuts(run);
 
     const commands: ContextCommand[] = [];
@@ -138,8 +142,8 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         if (fn) commands.push({ id: action, label: t(`inbox.shortcuts.actions.${action}`), icon, keys: shortcutOf(action), run: fn });
     }
     // Las acciones del chat (0.79.0), también en ⌘K: la que no se puede dice por qué al elegirla.
-    const { items } = useActionItems(c, useUi((s) => s.commandOpen));
-    for (const item of items) {
+    const { items } = useActionItems(c, useUi((s) => s.commandOpen) && !guest);
+    for (const item of guest ? [] : items) {
         commands.push({
             id: `action:${item.key}`,
             label: t(`chatActions.names.${item.key}`),

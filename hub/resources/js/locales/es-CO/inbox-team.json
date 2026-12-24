@@ -164,7 +164,9 @@
             "queue": "Está en la cola de {{name}}",
             "nobody": "Todavía no lo lleva nadie",
             "helpLabel": "Qué puedes hacer en este chat",
-            "help": "Hasta el {{until}} puedes leerlo, dejar notas y responder. Asignarlo, cerrarlo, cobrar o llamar le toca a quien lo lleva."
+            "help": "Hasta el {{until}} puedes leerlo, dejar notas y responder. Asignarlo, cerrarlo, cobrar o llamar le toca a quien lleve el chat.",
+            "helpNoDate": "Puedes leerlo, dejar notas y responder. Asignarlo, cerrarlo, cobrar o llamar le toca a quien lleve el chat.",
+            "handoff": "La IA le pasó este chat a tu equipo"
         },
         "panel": {
             "note": "Aquí ves lo que sirve para responderle. El perfil completo lo ve quien lleva el chat.",

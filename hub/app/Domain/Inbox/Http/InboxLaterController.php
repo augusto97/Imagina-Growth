@@ -110,7 +110,8 @@ final class InboxLaterController
     /** DELETE inbox/conversations/{id}/reminders/{irm_…} */
     public function forget(Request $request, string $conversation, string $reminder, ChatReminders $reminders): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        // Solo toca lo suyo: también vale si ya no lleva el chat y lo nombraron en él (0.88.0).
+        $c = $this->access->open($request, $conversation);
         $id = PrefixedId::decode(InboxReminder::ID_PREFIX, $reminder);
         $row = $id !== null ? InboxReminder::query()->where('conversation_id', $c->id)->where('user_id', InboxAccess::userId($request))->find($id) : null;
         abort_if($row === null, 404);

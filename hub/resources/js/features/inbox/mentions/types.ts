@@ -1,3 +1,5 @@
+import type { ShipmentFacts } from '../shipment';
+
 /* Nombrar a un compañero con «@» en una nota (0.88.0, docs/diseno/equipo-en-orden.md §3). Formas de la API del hub (`Support\ChatAccess`). */
 
 /** A quien mira lo nombraron en este chat, y todavía lo puede abrir por eso. */
@@ -30,6 +32,6 @@ export interface SavedNote {
 export interface GuestPanel {
     guest: true;
     contact: { name: string; phone: string | null; city: string | null; orders_count: number };
-    orders: { id: string; number: string | null; status: string; total: string; currency: string | null; created_at: string | null }[];
+    orders: { id: string; number: string | null; status: string; total: string; currency: string | null; created_at: string | null; shipment?: ShipmentFacts }[];
     cart: { status: string; items_count: number; subtotal: string; currency: string | null; items: { name: string | null; qty: number }[] } | null;
 }

@@ -79,15 +79,21 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   cambiar el chat (asignar, tomar, cerrar, etiquetar, renombrar, bloquear, cobrar, llamar, la IA) responde 403 con lo que sí puede hacer. Leer, dejar notas y responder (también programar un
   mensaje, adjuntar, usar una respuesta rápida, aprobar o contestarle a la IA) pasan por `InboxAccess::open`. No puede tomar el chat ni si no tiene dueño: le abriría el perfil entero; se lo asignan.
 - **Al lado del chat ve lo justo para responder** (`NamedPanel`): nombre, teléfono, ciudad, sus últimos pedidos y el carrito. Ni el perfil, ni grupos, ni lead, ni lo que la IA recuerda, ni cobros. El
-  asistente de la app tampoco le cuenta de esa persona.
+  asistente de la app tampoco le cuenta de esa persona. En el chat y en la lista no le llegan ni la nota de calidad (habla del trabajo de quien lo lleva) ni el enlace al otro chat de la persona.
+- **En el chat se le dice y no se le ofrece lo que no puede.** Una barra: quién lo nombró, quién lo lleva (o en qué cola está), «Ver la nota» y, en la ayuda, hasta cuándo puede abrirlo. No salen los botones,
+  los atajos ni las acciones de ⌘K de quien lleva el chat (`mentions/guest.ts` del panel); lo que hace la IA se lo dice, sin sus botones. De lo programado maneja lo suyo, y puede quitar un recordatorio que
+  él mismo pidió.
 - **Lo que está por atender es de quien lleva el chat.** Un chat donde solo lo nombraron sale en «Todas», al buscar y en «Te nombraron», pero no suma en sus «No leídos» ni en «Esperan respuesta», y un
   mensaje nuevo del cliente no le suena. Una llamada del cliente sí le puede sonar si está disponible, después de quien lo atiende.
 - **El nombre es texto, no un código.** La nota guarda «@Laura Gómez» tal cual; el hub lee a quién nombra (`NoteMentions`: el nombre completo o sus primeras palabras, con o sin tildes) y guarda aparte lo
   escrito, para resaltarlo aunque después cambie de nombre o se vaya. Si hay dos iguales vale la que se eligió en la lista; escrita a mano no se adivina y se le dice a quien la escribió. El usuario de una
   red («@laura.gomez», «@laura_gomez») no nombra a nadie. En una instrucción para la IA («Para la IA») no se nombra: el nombre se guarda sin la «@» y no avisa.
-- **Escribiste un nombre en un mensaje para el cliente:** al pasar una nota a «Responder» los nombres del equipo se quitan y se dice; si aun así queda uno al enviar, la app pregunta si era para tu equipo, con
-  «Dejarlo como nota» a un toque.
-- **«Te nombraron» sale si hay alguno vigente**, también para quien ve todos los chats, con los abiertos y los cerrados. «Lo vio» es tener el chat a la vista, no que la app lo haya traído por adelantado.
+- **Escribiste un nombre en un mensaje para el cliente:** al pasar una nota a «Responder» los nombres del equipo se quitan y se dice, con «Volver a la nota». Si lo escribes ahí, debajo del texto dice «Esto le
+  llega al cliente. ¿Era para tu equipo?», con «Pasarlo a nota». Si aun así queda uno al enviar, al programar o en el pie de un archivo, la app pregunta antes, con «Dejarlo como nota» a un toque. Un
+  mensaje ya programado no se guarda con el nombre.
+- **El aviso lleva a la nota:** el chat se abre en ella y la resalta unos segundos; si es vieja, trae lo anterior; si ya no está, lo dice. Si lo nombran con el chat abierto, no lo mueve de donde está.
+- **«Te nombraron» sale si hay alguno vigente**, también para quien ve todos los chats, con los abiertos y los cerrados. En el computador es una ficha encima de la lista mientras falte alguno por ver, y
+  siempre está en «Más»; en el celular, entre las vistas de la lista, con un punto en el botón. La fila dice «Ana te nombró». «Lo vio» es tener el chat a la vista, no que la app lo haya traído por adelantado.
 - Quien sale del equipo o deja de atender pierde sus nombramientos en ese momento (se vencen, no se borran) y no los recupera si vuelve. Al borrar los datos del cliente se van con sus notas.
 
 ## 4. Cerrar con un resultado

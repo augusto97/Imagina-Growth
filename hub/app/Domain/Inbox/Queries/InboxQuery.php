@@ -273,9 +273,11 @@ final class InboxQuery
         $mentions = ChatAccess::mentions($rows, $userId, $seesAll);
         $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $authors, $scores, $whatsapp, $reviews, $questions, $tasks, $mentions, $userId, $cutoff): array {
             $message = $last[$c->id] ?? null;
+            // A quien solo nombraron (0.88.0), ni el otro chat de la persona ni la nota de este: no los puede abrir ni le tocan.
+            $guest = $mentions[$c->id]['guest'] ?? false;
 
-            return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp, $cutoff, isset($questions[$c->id])) + ['preview' => $message !== null ? self::preview($message, $authors[$message->id] ?? null, $users, $userId) : null,
-                'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null,
+            return $this->summary($c, $contacts->get($c->contact_id), $users, $guest ? [] : $whatsapp, $cutoff, isset($questions[$c->id])) + ['preview' => $message !== null ? self::preview($message, $authors[$message->id] ?? null, $users, $userId) : null,
+                'quality_score' => ! $guest && isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null,
                 'ai_question' => $questions[$c->id] ?? null, 'task_kind' => $tasks[$c->id] ?? null, 'mention' => $mentions[$c->id] ?? null];
         })->values()->all();
         // Las páginas siguientes (`before`) solo traen los chats: la SPA toma los conteos, los números, los agentes y los
@@ -401,8 +403,12 @@ final class InboxQuery
         $caps = $account !== null ? app(DriverRegistry::class)->capabilitiesOf($account) : null;
 
         $asks = WaitingChats::askingAmong(WaitingChats::asking([$c->workspace_id]), [$c->id]) !== [];
+        // Si a quien lo mira lo nombraron con «@» en una nota (0.88.0): en cuál, y si puede abrir el chat solo por eso (`guest`). A ese no se
+        // le manda ni el otro chat de la persona ni la nota de este.
+        $mention = ($me = (string) Auth::id()) !== '' ? ChatAccess::mentions([$c], $me, Gate::allows('ws.viewAllContacts'))[$c->id] ?? null : null;
+        $guest = $mention['guest'] ?? false;
 
-        return $this->summary($c, $contact, $this->userNames(array_filter([$c->assignee_id])), $this->whatsappConversations($c->workspace_id, [$c]), WaitingChats::inboxCutoff($c->workspace_id), $asks) + [
+        return $this->summary($c, $contact, $this->userNames(array_filter([$c->assignee_id])), $guest ? [] : $this->whatsappConversations($c->workspace_id, [$c]), WaitingChats::inboxCutoff($c->workspace_id), $asks) + [
             // Qué puede mandar el número de esta conversación: sin botones las opciones salen numeradas; sin plantillas de
             // Meta, la plantilla sale como texto (ChannelCapabilities).
             'account' => $account === null || $caps === null ? null : [
@@ -445,9 +451,8 @@ final class InboxQuery
             'task' => ($task = $c->ai_hold === 'task' ? ChatTasks::live($c->id) : null) !== null ? ChatTasks::present($task) : null,
             'hold' => ChatHold::for($c, $contact),
             // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció.
-            'quality' => $this->quality($c),
-            // Si a quien lo mira lo nombraron con «@» en una nota (0.88.0): en cuál, y si puede abrir el chat solo por eso.
-            'mention' => ($me = (string) Auth::id()) !== '' ? ChatAccess::mentions([$c], $me, Gate::allows('ws.viewAllContacts'))[$c->id] ?? null : null,
+            'quality' => $guest ? null : $this->quality($c),
+            'mention' => $mention,
         ];
     }
 

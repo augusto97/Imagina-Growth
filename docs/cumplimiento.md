@@ -451,8 +451,8 @@ El estado de cada persona que atiende (Disponible, En pausa, Almuerzo, En reuni�
 
 Quien solo ve sus chats puede ver uno ajeno si alguien que lo puede abrir lo nombra en una nota. Es acceso a datos de un cliente y va medido:
 
-- **Solo ese chat y por 30 días.** Para leerlo, dejar notas y responder; al lado ve el nombre, el teléfono, la ciudad y los últimos pedidos, no el perfil. No le abre otros chats de esa persona ni la búsqueda de contactos.
-- **Queda a la vista quién lo abrió a quién:** la nota dice quién nombró y a quién, y se conserva con el chat.
+- **Solo ese chat y por 30 días.** Para leerlo, dejar notas y responder; al lado ve el nombre, el teléfono, la ciudad, los últimos pedidos y el carrito, no el perfil. No le abre otros chats de esa persona ni la búsqueda de contactos.
+- **Queda a la vista quién lo abrió a quién:** la nota dice quién nombró y a quién, y se conserva con el chat. A quien nombraron se le dice hasta cuándo puede abrirlo.
 - **Se acaba al instante** si la persona sale del equipo o deja de atender, y no vuelve si regresa.
 - Las notas internas y los nombres no se le entregan a la persona al exportar sus datos (son del trabajo del equipo) y se borran con ellos.
 

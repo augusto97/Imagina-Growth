@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,7 +81,7 @@ beforeEach(async () => {
         if (path.includes('/history')) return Promise.resolve(history);
         if (path.endsWith('/inbox/agents')) return Promise.resolve({ data: AGENTS });
         if (path.endsWith('/inbox/teams')) return Promise.resolve({ data: TEAMS });
-        if (path.endsWith('/later')) return Promise.resolve({ reminders: [], scheduled: [], presets: [] });
+        if (path.endsWith('/later')) return Promise.resolve({ data: { reminders: [], scheduled: [], presets: [] } });
         if (path.endsWith('/notices/unread')) return Promise.resolve({ unread: 0 });
         return Promise.resolve({ data: [] });
     });
@@ -167,5 +166,3 @@ describe('La nota donde te nombraron', () => {
         expect(jumps).toEqual([]);
     });
 });
-
-export { userEvent, within };

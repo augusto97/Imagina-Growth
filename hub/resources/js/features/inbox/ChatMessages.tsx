@@ -50,6 +50,7 @@ import {
     withHistory,
 } from './lib';
 import { BubbleCards, BubbleText, OrderCard, QuotedBlock } from './Bubble';
+import { isGuest } from './mentions/guest';
 import { NoteText } from './mentions/NoteText';
 import { useShowNote } from './mentions/noteBus';
 import { MessageActions } from './MessageActions';
@@ -287,7 +288,9 @@ export function ChatMessages({
     // marketing. La pregunta es el texto del cliente y la respuesta, el mensaje que el negocio mandó después.
     const canInbox = useCan('useInbox');
     const canMarketing = useCan('manageMarketing');
-    const qaOn = sellsOnline(workspace) && (workspace.modules === undefined || workspace.modules.includes('reviews')) && (canInbox || canMarketing);
+    // Eso y corregir a la IA son de quien lleva el chat (0.88.0): a quien solo nombraron no se le ofrecen.
+    const guest = isGuest(c);
+    const qaOn = !guest && sellsOnline(workspace) && (workspace.modules === undefined || workspace.modules.includes('reviews')) && (canInbox || canMarketing);
     const [qaId, setQaId] = useState<string | null>(null);
     const [qaOpen, setQaOpen] = useState(false);
     const saveQuestion = useCallback((id: string) => {
@@ -401,7 +404,7 @@ export function ChatMessages({
                                 onEditText={canEdit ? editText : undefined}
                                 connectTo={m.problem?.fix === 'connection' ? connectTo : undefined}
                                 aiFix={aiReply.fixOf(m)}
-                                onAiReply={aiReply.show}
+                                onAiReply={guest ? undefined : aiReply.show}
                             />
                         </Fragment>
                     );
@@ -528,7 +531,7 @@ const MessageRow = memo(function MessageRow({
     /** Si esa respuesta de la IA ya está corregida. */
     aiFix: AiFix;
     /** Ver en qué se basó esa respuesta o corregirla. */
-    onAiReply: (turn: string, start: AiReplyStart) => void;
+    onAiReply: ((turn: string, start: AiReplyStart) => void) | undefined;
 }) {
     const { t } = useTranslation();
     const out = m.direction === 'out';
@@ -544,7 +547,7 @@ const MessageRow = memo(function MessageRow({
     const author = m.author === null ? null : m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : other ? t('otherAssistant.author') : m.author.name;
     const showAuthor = first && out && author !== null;
     const turn = ai ? m.ai_turn : null;
-    const showReply = turn ? (start: AiReplyStart) => onAiReply(turn, start) : undefined;
+    const showReply = turn && onAiReply ? (start: AiReplyStart) => onAiReply(turn, start) : undefined;
     const meta = (
         <span className="igr-bubble-meta igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:whitespace-nowrap igr:tabular-nums">
             {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}

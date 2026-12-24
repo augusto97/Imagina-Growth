@@ -5,14 +5,17 @@ use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationMention;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Models\InboxReminder;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Support\NoteMentions;
+use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Messaging\Calls\Support\CallRinging;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Notices\Models\Notice;
@@ -210,6 +213,33 @@ it('no lo puede tomar aunque el chat no tenga dueño, y programa y cancela lo su
     $this->actingAs($this->laura)->deleteJson("{$url}/scheduled/{$theirs}")->assertForbidden();
     $this->actingAs($this->laura)->patchJson("{$url}/scheduled/{$theirs}", ['text' => 'cambiado'])->assertForbidden();
     $this->actingAs($this->laura)->deleteJson("{$url}/scheduled/{$mine}")->assertOk();
+});
+
+it('lo que no le sirve para responder no le llega: ni la nota que sacó el chat ni el otro chat de la persona; su recordatorio sí lo quita', function () {
+    $web = ($this->in)(function () {
+        $account = ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'web', 'provider' => 'web', 'display_name' => 'Web', 'status' => 'active', 'external_id' => 'web-1', 'identity' => 'tienda.co']);
+        $web = Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->chat->contact_id, 'channel_account_id' => $account->id, 'status' => 'open',
+            'assignee_id' => $this->ana->id, 'last_message_at' => now(), 'last_inbound_at' => now()]);
+        ConversationScore::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $web->id, 'contact_id' => $web->contact_id, 'latest' => true, 'score' => 2, 'resolution' => 'human',
+            'sentiment' => 'neutral', 'ai_involved' => false, 'messages' => 4, 'source' => 'ai', 'scored_at' => now()]);
+
+        return $web;
+    });
+    mentionsNote($this, '@Laura Gómez mira', null, [], $web);
+    $url = "{$this->api}/conversations/{$web->publicId()}";
+    $row = fn (User $as): array => collect($this->actingAs($as)->getJson("{$this->api}/conversations?status=all")->assertOk()->json('data'))->firstWhere('id', $web->publicId());
+    // Quien lleva el chat ve las dos cosas; quien solo nombraron, ninguna.
+    foreach ([[$this->ana, 2, $this->chat->publicId()], [$this->laura, null, null]] as [$who, $score, $whatsapp]) {
+        $chat = $this->actingAs($who)->getJson($url)->assertOk()->json();
+        expect([$chat['quality']['score'] ?? null, $chat['visitor']['whatsapp_conversation_id']])->toBe([$score, $whatsapp])
+            ->and([$row($who)['quality_score'], $row($who)['visitor']['whatsapp_conversation_id']])->toBe([$score, $whatsapp]);
+    }
+
+    // Un recordatorio que ella misma pidió cuando llevaba el chat, todavía lo puede quitar.
+    $reminder = ($this->in)(fn () => InboxReminder::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $web->id, 'user_id' => $this->laura->id, 'remind_at' => now()->addDay(), 'status' => 'pending']));
+    $theirs = ($this->in)(fn () => InboxReminder::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $web->id, 'user_id' => $this->ana->id, 'remind_at' => now()->addDay(), 'status' => 'pending']));
+    $this->actingAs($this->laura)->deleteJson("{$url}/reminders/{$theirs->publicId()}")->assertNotFound();
+    $this->actingAs($this->laura)->deleteJson("{$url}/reminders/{$reminder->publicId()}")->assertOk();
 });
 
 it('el acceso dura 30 días y si lo vuelven a nombrar cuentan otros 30', function () {
