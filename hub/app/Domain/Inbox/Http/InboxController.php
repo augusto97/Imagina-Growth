@@ -9,26 +9,38 @@ use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\BlockChat;
+use App\Domain\Inbox\Actions\BulkChats;
+use App\Domain\Inbox\Actions\ChatReminders;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Actions\MentionInNote;
 use App\Domain\Inbox\Actions\RetryInboxMessage;
+use App\Domain\Inbox\Actions\RunQuickReplySteps;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\StartConversation;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Outcomes\ChatOutcome;
+use App\Domain\Inbox\Outcomes\ClosedChats;
+use App\Domain\Inbox\Outcomes\OutcomeStats;
+use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Inbox\Support\MetricsCsv;
+use App\Domain\Inbox\Support\NamedPanel;
+use App\Domain\Inbox\Support\NoteMentions;
 use App\Domain\Inbox\Support\NotYet;
+use App\Domain\Inbox\Support\SentAnswer;
 use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -40,7 +52,6 @@ use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Support\InStore;
-use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -90,7 +101,7 @@ final class InboxController
     {
         Gate::authorize('ws.useInbox');
         $f = $request->validate([
-            'view' => ['nullable', Rule::in(['all', 'mine', 'unassigned', 'ai', 'needs_person', 'personal'])],
+            'view' => ['nullable', Rule::in(['all', 'mine', 'unassigned', 'ai', 'needs_person', 'personal', 'mentioned'])],
             'status' => ['nullable', Rule::in(['open', 'pending', 'closed', 'all'])],
             'label' => ['nullable', 'string', 'max:32'],
             'intent' => ['nullable', 'string', 'max:16'],
@@ -113,6 +124,12 @@ final class InboxController
             'team' => ['nullable', 'string', 'max:40'],
             // Solo los chats con mensajes sin leer (0.59.1), con cualquier vista y filtro.
             'unread' => ['nullable', 'boolean'],
+            // Lo que abre «Ahora» (0.88.0): de quién es, los que esperan hace más de tantos minutos y los que la IA atiende sola.
+            'assignee' => ['nullable', 'string', 'regex:/^(none|usr_[0-9A-Z]{26})$/'],
+            'waited' => ['nullable', 'integer', 'min:1', 'max:1440'],
+            'ai_alone' => ['nullable', 'boolean'],
+            // Cómo terminaron (0.88.0): el resultado, quién lo cerró y entre qué días.
+            ...ClosedChats::rules(),
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));
@@ -137,7 +154,7 @@ final class InboxController
     /** GET inbox/conversations/{id}/peek: nombre y comienzo del último mensaje, para el aviso con la app abierta */
     public function peek(Request $request, string $conversation): JsonResponse
     {
-        return response()->json($this->query->peek($this->find($request, $conversation)));
+        return response()->json($this->query->peek($this->open($request, $conversation)));
     }
 
     /**
@@ -200,7 +217,7 @@ final class InboxController
 
     public function show(Request $request, string $conversation): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         // Imagina Whats (0.8.1): al abrir el chat se trae lo que el equipo respondió desde la app de WhatsApp y no
         // llegó por webhook (como mucho una vez cada 90 s por chat; llega a la bandeja en tiempo real).
         if (ChannelAccount::query()->whereKey($c->channel_account_id)->value('provider') === ChannelAccount::IMAGINA_WHATS
@@ -208,7 +225,8 @@ final class InboxController
             SyncImaginaWhatsReplies::dispatch($c->workspace_id, $c->id);
         }
 
-        return response()->json($this->query->detail($c, $request->query('before') !== null ? (string) $request->query('before') : null));
+        // Lo que esta persona acaba de mandar y todavía puede deshacer, o no pudo salir (0.88.0, `HeldSends`).
+        return response()->json($this->query->detail($c, $request->query('before') !== null ? (string) $request->query('before') : null) + ['held' => HeldSends::of($c, $this->userId($request))]);
     }
 
     /**
@@ -217,7 +235,7 @@ final class InboxController
      */
     public function history(Request $request, string $conversation): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate(['before' => ['required', 'string', 'max:'.InboxCursor::MAX_LENGTH]]);
 
         return response()->json($this->query->history($c, (string) $data['before']));
@@ -226,8 +244,12 @@ final class InboxController
     /** GET inbox/conversations/{id}/panel */
     public function panel(Request $request, string $conversation): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $this->query->panel($this->current->get(), $c);
+        // A quien solo nombraron en el chat (0.88.0), lo que hace falta para responderle, sin el resto de su perfil.
+        if (! ChatAccess::carries($c, $this->userId($request), $this->seesAll())) {
+            return response()->json(NamedPanel::from($data));
+        }
         // La ficha del lead que la IA llena con esta conversación (M18).
         if ($data !== [] && Gate::allows('ws.useLeads')) {
             $lead = UpdateLeadBrief::openLead($c->contact_id);
@@ -290,7 +312,7 @@ final class InboxController
     /** POST inbox/conversations/{id}/messages */
     public function send(Request $request, string $conversation, SendInboxMessage $send): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate([
             'type' => ['required', Rule::in(['text', 'template', 'product', 'products', 'cart_link', 'payment_link', 'pending_payment', 'coupon', 'media', 'location'])],
             'client_id' => ['required', 'uuid'],
@@ -328,6 +350,8 @@ final class InboxController
             'location.lng' => ['required_with:location', 'numeric', 'between:-180,180'],
             'location.name' => ['nullable', 'string', 'max:200'],
             'location.address' => ['nullable', 'string', 'max:200'],
+            // La respuesta rápida que se usó (0.88.0, docs/diseno/equipo-en-orden.md §2.3): lo que hace con el chat, si el mensaje sale.
+            'quick_reply_id' => ['sometimes', 'nullable', 'string', 'max:40'],
         ]);
         try {
             $result = $send->handle($c, $data, $this->userId($request));
@@ -335,13 +359,29 @@ final class InboxController
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        return $this->sent($c, $result);
+        return $this->sent($c, $result + $this->replySteps($request, $c, $data, $result['status']));
+    }
+
+    /**
+     * «Y además» de la respuesta rápida, después de que el mensaje salió (0.88.0, `RunQuickReplySteps`).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{steps?: array{done: list<string>, missing: list<string>, undo: string|null, gone: bool}} `gone`: el chat ya no le aparece a quien la usó
+     */
+    private function replySteps(Request $request, Conversation $c, array $data, string $status): array
+    {
+        if (! isset($data['quick_reply_id']) || ! ChatAccess::carries($c, $this->userId($request), InboxAccess::seesAll())) {
+            return []; // quien solo entró porque lo nombraron responde, y nada más: el chat lo mueve quien lo lleva
+        }
+        $steps = app(RunQuickReplySteps::class)->afterSend($this->current->get(), $c, (string) $data['quick_reply_id'], (string) $data['client_id'], $status, $this->userId($request));
+
+        return $steps === null ? [] : ['steps' => $steps + ['gone' => ! app(InboxAccess::class)->sees($request, $c)]];
     }
 
     /** POST inbox/conversations/{id}/messages/{message}/retry: «Volver a enviar» uno que no salió (0.84.0, `RetryInboxMessage`). */
     public function retry(Request $request, string $conversation, string $message, RetryInboxMessage $retry): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $id = PrefixedId::decode(Message::ID_PREFIX, $message);
         $row = $id !== null ? Message::query()->where('conversation_id', $c->id)->where('direction', 'out')->find($id) : null;
         abort_if($row === null, 404);
@@ -354,21 +394,12 @@ final class InboxController
         return $this->sent($c, $result);
     }
 
-    /**
-     * Lo que responde el panel a un envío: salió, no por ahora (con el motivo, desde cuándo y esa hora para programarlo) o no, con
-     * el motivo en palabras.
-     *
-     * @param  array{status: string, message_id: string|null, until: string|null, reason: string|null, ...}  $result
-     */
+    /** @param  array{status: string, message_id: string|null, until: string|null, reason: string|null, ...}  $result */
     private function sent(Conversation $c, array $result): JsonResponse
     {
-        return match ($result['status']) {
-            DispatchResult::QUEUED, DispatchResult::DUPLICATE => response()->json($result, $result['status'] === DispatchResult::QUEUED ? 201 : 200),
-            DispatchResult::DEFERRED => response()->json($result + [
-                'message' => NotYet::message($this->current->get(), $result['reason'], $result['until']), 'until_local' => NotYet::at($this->current->get(), $result['until']),
-            ], 409),
-            default => response()->json($result + ['message' => self::denied((string) $result['reason'], ChannelAccount::query()->find($c->channel_account_id)?->channel)], 422),
-        };
+        [$body, $code] = SentAnswer::of($this->current->get(), $c, $result);
+
+        return response()->json($body, $code);
     }
 
     /** POST inbox/conversations/{id}/assign {user_id|null, seen?}: `seen` al asignárselo uno mismo, como en `take` (0.81.0). */
@@ -406,6 +437,7 @@ final class InboxController
     public function update(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
         $c = $this->find($request, $conversation);
+        $was = $c->status;
         $data = $request->validate([
             'status' => ['sometimes', Rule::in(UpdateConversation::STATUSES)],
             'labels' => ['sometimes', 'array', 'max:10'],
@@ -415,11 +447,21 @@ final class InboxController
             'labels_remove' => ['sometimes', 'array', 'max:20'],
             'labels_remove.*' => ['string', 'max:64'],
             'ai_mode' => ['sometimes', Rule::in(UpdateConversation::AI_MODES)],
+            // Cómo terminó (0.88.0): con `status = closed`, el resultado con el que se cierra; solo, corrige el de un chat ya cerrado.
+            'outcome' => ['sometimes', 'nullable', 'string', 'max:24'],
         ]);
         $actor = $this->userId($request);
+        $status = $data['status'] ?? null;
+        $closing = $status === 'closed' && $c->status !== 'closed';
+        // Si alguien más lo cerró mientras tanto, «Cerrar sin resultado» no borra lo que dijo.
+        $fixing = $c->status === 'closed' && ($status === null ? array_key_exists('outcome', $data) : $status === 'closed' && isset($data['outcome']));
+        $outcome = $closing || $fixing ? ChatOutcome::chosen($c, $data['outcome'] ?? null) : null;
         try {
-            if (isset($data['status'])) {
-                $update->status($c, $data['status'], $actor);
+            if ($fixing) {
+                $update->outcome($c, $outcome, $actor);
+            }
+            if ($status !== null) {
+                $update->status($c, $status, $actor, outcome: $outcome);
             }
             if (array_key_exists('labels', $data)) {
                 $update->labels($c, array_values((array) $data['labels']), $actor);
@@ -433,6 +475,9 @@ final class InboxController
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+        if ($was !== 'pending' && $c->status === 'pending') {
+            ChatReminders::endSnooze($c); // en espera a mano es sin hora: la de un «Posponer» que ya se abrió no vuelve a contar (0.88.0)
+        }
 
         return response()->json($this->query->detail($c->refresh()));
     }
@@ -440,9 +485,10 @@ final class InboxController
     /**
      * POST inbox/conversations/give-back {conversations}: «Devolver a la IA» varios chats a la vez (0.77.0), con lo mismo que
      * hacerlo en cada uno: solo los que la persona ve. Los cerrados, los que la IA ya atiende o a quienes no les responde
-     * (familia, equipo, proveedores) y los que esperan que alguien apruebe una respuesta se quedan como están.
+     * (familia, equipo, proveedores) y los que esperan que alguien apruebe una respuesta se quedan como están. Desde la 0.88.0 es
+     * `BulkChats` (el panel pide `POST inbox/bulk`, con «Deshacer»); esta ruta sigue para quien ya la usa.
      */
-    public function giveBack(Request $request, UpdateConversation $update): JsonResponse
+    public function giveBack(Request $request, BulkChats $bulk): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $data = $request->validate([
@@ -452,18 +498,7 @@ final class InboxController
         if (! AgentSettings::current($this->current->id())->enabled) {
             return response()->json(['message' => __('El agente con IA está apagado. Préndelo y vuelve a intentar.')], 422);
         }
-        $ids = array_values(array_unique(array_filter(array_map(fn (string $id) => PrefixedId::decode(Conversation::ID_PREFIX, $id), $data['conversations']))));
-        $userId = $this->userId($request);
-        $returned = 0;
-        $chats = $this->query->visible(Conversation::query(), $userId, $this->seesAll())->whereIn('id', $ids)->where('status', '!=', 'closed')
-            ->orderBy('awaiting_since')->get();
-        foreach ($chats as $c) {
-            if ($c->ai_hold === 'review' || ($c->ai_mode === 'auto' && $c->ai_hold !== 'handoff') || ! ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id))) {
-                continue;
-            }
-            $update->aiMode($c, 'auto', $userId);
-            $returned++;
-        }
+        $returned = $bulk->handle($this->current->get(), $this->userId($request), $this->seesAll(), 'give_back', array_values($data['conversations']))['done'];
 
         return response()->json(['returned' => $returned, 'skipped' => count($data['conversations']) - $returned]);
     }
@@ -536,7 +571,11 @@ final class InboxController
     /** POST inbox/conversations/{id}/read: `read` dice si quedó leído (no, si lo atiende otra persona). */
     public function read(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
-        $c = $update->markRead($this->find($request, $conversation), $this->userId($request));
+        $c = $this->open($request, $conversation);
+        // A quien solo nombraron (0.88.0) no le toca: los mensajes sin leer son de quien lleva el chat o de quienes lo pueden tomar.
+        if (ChatAccess::carries($c, $this->userId($request), $this->seesAll())) {
+            $c = $update->markRead($c, $this->userId($request));
+        }
 
         return response()->json(['ok' => true, 'read' => (int) $c->unread_count === 0]);
     }
@@ -544,7 +583,9 @@ final class InboxController
     /** POST inbox/conversations/{id}/unread: «Marcar como no leído» (0.78.0) */
     public function unread(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
-        $update->markUnread($this->find($request, $conversation));
+        $c = $this->find($request, $conversation);
+        HeldSends::flush($c, $this->userId($request), everyone: true); // si saliera después, se quitaría la marca (0.88.0)
+        $update->markUnread($c);
 
         return response()->json(['ok' => true]);
     }
@@ -575,18 +616,27 @@ final class InboxController
         return response()->json(['data' => $this->query->blocked($this->userId($request), $this->seesAll())]);
     }
 
-    /** POST inbox/conversations/{id}/notes {body} */
-    public function note(Request $request, string $conversation, UpdateConversation $update): JsonResponse
+    /**
+     * POST inbox/conversations/{id}/notes {body, for_ai?, mentions?}. En una nota interna (0.88.0), los «@Nombre» les avisan a esos
+     * compañeros (`MentionInNote`): `mentions` es lo que se eligió en la lista, para no confundir a dos que se llamen igual. Las
+     * instrucciones para la IA son de quien lleva el chat y no nombran a nadie.
+     */
+    public function note(Request $request, string $conversation, UpdateConversation $update, MentionInNote $mention): JsonResponse
     {
-        $c = $this->find($request, $conversation);
-        $data = $request->validate(['body' => ['required', 'string', 'max:4000'], 'for_ai' => ['sometimes', 'boolean']]);
+        $forAi = $request->boolean('for_ai');
+        $c = $forAi ? $this->find($request, $conversation) : $this->open($request, $conversation);
+        $data = $request->validate(['body' => ['required', 'string', 'max:4000'], 'for_ai' => ['sometimes', 'boolean'],
+            'mentions' => ['sometimes', 'array', 'max:'.NoteMentions::MAX], 'mentions.*' => ['string', 'max:40']]);
         try {
-            $note = $update->note($c, (string) $data['body'], $this->userId($request), (bool) ($data['for_ai'] ?? false));
+            $done = $forAi ? ['note' => $update->note($c, (string) $data['body'], $this->userId($request), true), 'told' => [], 'which' => []]
+                : $mention->handle($c, (string) $data['body'], $this->userId($request), array_values($data['mentions'] ?? []));
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+        $note = $done['note'];
 
-        return response()->json(['id' => $note->publicId(), 'body' => $note->body, 'for_ai' => (bool) $note->for_ai, 'at' => $note->created_at?->toIso8601String()], 201);
+        return response()->json(['id' => $note->publicId(), 'body' => $note->body, 'for_ai' => (bool) $note->for_ai, 'at' => $note->created_at?->toIso8601String(),
+            'told' => $done['told'], 'which' => $done['which']], 201);
     }
 
     /** DELETE inbox/conversations/{id}/ai-instructions/{note}: «Quitar» la instrucción para la IA de este chat (0.16.0) */
@@ -605,7 +655,7 @@ final class InboxController
      */
     public function suggest(Request $request, string $conversation, ConversationAgent $agent): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate(['message_id' => ['sometimes', 'nullable', 'string', 'max:40']]);
         $messageId = is_string($data['message_id'] ?? null) ? PrefixedId::decode(Message::ID_PREFIX, $data['message_id']) : null;
         $message = $messageId !== null ? Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->find($messageId) : null;
@@ -641,7 +691,7 @@ final class InboxController
     /** GET inbox/conversations/{id}/products/{product}/options: las opciones de un producto variable, en vivo (0.24.2). */
     public function productOptions(Request $request, string $conversation, string $product, SendInboxMessage $send): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         try {
             return response()->json(['data' => $send->options($c, $product)]);
         } catch (InvalidArgumentException $e) {
@@ -655,7 +705,7 @@ final class InboxController
      */
     public function directPayment(Request $request, string $conversation, SendInboxMessage $send): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate(['items' => ['required', 'string', 'max:900', 'regex:/^\d{1,20}(:\d{1,20})?(,\d{1,20}(:\d{1,20})?){0,19}$/']]);
         $items = array_map(function (string $line): array {
             [$product, $variation] = array_pad(explode(':', $line, 2), 2, null);
@@ -678,7 +728,7 @@ final class InboxController
      */
     public function shippingQuote(Request $request, string $conversation, SendInboxMessage $send): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate(['items' => ['required', 'array', 'min:1', 'max:20'], ...self::addressRules('address', 'sometimes')]);
         try {
             return response()->json($send->shippingQuote($c, $data['items'], $data['address'] ?? null));
@@ -706,7 +756,7 @@ final class InboxController
     {
         Gate::authorize('ws.useInbox');
         $data = $request->validate(['conversation' => ['sometimes', 'string', 'max:40']]);
-        $account = isset($data['conversation']) ? ChannelAccount::query()->find($this->find($request, (string) $data['conversation'])->channel_account_id) : null;
+        $account = isset($data['conversation']) ? ChannelAccount::query()->find($this->open($request, (string) $data['conversation'])->channel_account_id) : null;
         $sender = new WhatsAppSender($this->current->id());
         // La misma regla de las automatizaciones (0.59.0): lista, o enlazada con la que Meta aprobó. Las de la biblioteca
         // quedan en borrador con su aprobada y no salían en la bandeja («Todavía no tienes plantillas aprobadas»).
@@ -720,24 +770,15 @@ final class InboxController
             'variables' => self::freeVariables((array) ($t->variables ?? []))])->all()]);
     }
 
-    /** GET inbox/agents: quién atiende la bandeja y si está disponible */
+    /** GET inbox/agents: quién atiende la bandeja y en qué anda (0.88.0: su estado y a qué hora vuelve) */
     public function agents(InboxPresence $presence): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $ids = AssignConversation::agents($this->current->id());
+        $people = $presence->people($this->current->id(), $ids);
         $users = User::query()->whereIn('id', $ids)->orderBy('name')->get(['id', 'name']);
 
-        return response()->json(['data' => $users->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name, 'online' => $presence->isOnline($this->current->id(), $u->id)])->all()]);
-    }
-
-    /** POST inbox/presence {available} */
-    public function presence(Request $request, InboxPresence $presence): JsonResponse
-    {
-        Gate::authorize('ws.useInbox');
-        $data = $request->validate(['available' => ['required', 'boolean']]);
-        $presence->heartbeat($this->current->id(), $this->userId($request), (bool) $data['available']);
-
-        return response()->json(['ok' => true]);
+        return response()->json(['data' => $users->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name] + $people[$u->id])->all()]);
     }
 
     /** GET inbox/metrics?days= o ?from=Y-m-d&to=Y-m-d (0.81.0: fechas propias, con el día final incluido) */
@@ -756,10 +797,13 @@ final class InboxController
         [$days, $from, $to] = $this->metricsPeriod($request);
         $workspace = $this->current->get();
         $data = $metrics->handle($workspace, $days, $from, $to);
+        [$userId, $seesAll] = [$this->userId($request), $this->seesAll()];
 
-        return response()->streamDownload(fn () => WorkspaceLocale::run($workspace, function () use ($workspace, $data, $days, $from, $to): void {
+        return response()->streamDownload(fn () => WorkspaceLocale::run($workspace, function () use ($workspace, $data, $days, $from, $to, $userId, $seesAll): void {
             $tz = (string) ($workspace->timezone ?: 'America/Bogota');
-            MetricsCsv::write($workspace, $data, ($from ?? CarbonImmutable::now($tz)->subDays($days))->toDateString(), $to !== null ? $to->subDay()->toDateString() : CarbonImmutable::now($tz)->toDateString());
+            [$first, $last] = [($from ?? CarbonImmutable::now($tz)->subDays($days))->toDateString(), $to !== null ? $to->subDay()->toDateString() : CarbonImmutable::now($tz)->toDateString()];
+            // «Cómo terminaron los chats» (0.88.0) va al final, con lo que ve quien descarga.
+            MetricsCsv::write($workspace, $data, $first, $last, app(OutcomeStats::class)->rows($workspace, $userId, $seesAll, $first, $last));
         }), 'atencion-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
@@ -786,12 +830,13 @@ final class InboxController
 
     private function find(Request $request, string $publicId): Conversation
     {
-        Gate::authorize('ws.useInbox');
-        $id = PrefixedId::decode(Conversation::ID_PREFIX, $publicId);
-        $c = $id !== null ? $this->query->visible(Conversation::query(), $this->userId($request), $this->seesAll())->find($id) : null;
-        abort_if($c === null, 404);
+        return app(InboxAccess::class)->find($request, $publicId);
+    }
 
-        return $c;
+    /** Leer el chat, dejar notas y responder: también quien nombraron en él (0.88.0, `InboxAccess`). */
+    private function open(Request $request, string $publicId): Conversation
+    {
+        return app(InboxAccess::class)->open($request, $publicId);
     }
 
     private function userId(Request $request): string

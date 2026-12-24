@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Calls\Support;
 
 use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Messaging\Calls\Models\Call;
 use App\Domain\Messaging\Calls\Realtime\CallSignal;
 use App\Domain\Messaging\Models\Conversation;
@@ -17,8 +18,9 @@ use Illuminate\Support\Facades\DB;
  * **A quién le suena** una llamada de WhatsApp (0.35.0, docs/diseno/llamadas-whatsapp.md §3.1):
  *
  * - `eligible()`: las personas del equipo con «Contestar llamadas» (`answerCalls`) y la bandeja (`useInbox`), con la
- *   bandeja abierta y su estado «Disponible» (`InboxPresence`) y que pueden ver ese chat (ven todos los chats o es el
- *   suyo). Nunca la IA.
+ *   bandeja abierta y su estado «Disponible» (`InboxPresence::online`: en pausa, en el almuerzo o en reunión no suena) y que
+ *   pueden abrir ese chat (`ChatAccess`, 0.88.0: ven todos, es el suyo, espera en la cola de su equipo o las nombraron en él).
+ *   Nunca la IA.
  * - `ring()`: manda `call.ringing` por el canal privado de cada una y las anota (`ws:{id}:call:rung:{llamada}`), así
  *   después se les avisa que dejó de sonar.
  * - `stop()`: `call.stopped` a todas las que les sonó, menos a quien la contestó.
@@ -33,20 +35,21 @@ final class CallRinging
     /** @return list<string> IDs de usuario */
     public function eligible(Conversation $conversation): array
     {
-        $out = [];
+        $can = [];
+        $some = [];
         foreach (DB::table('workspace_user')->where('workspace_id', $conversation->workspace_id)->get(['user_id', 'role']) as $row) {
             $role = WorkspaceRole::tryFrom((string) $row->role);
-            $user = (string) $row->user_id;
             if ($role === null || ! $role->can('answerCalls') || ! $role->can('useInbox')) {
                 continue;
             }
-            if (! $role->can('viewAllContacts') && $conversation->assignee_id !== $user) {
-                continue;
-            }
-            if ($this->presence->isOnline($conversation->workspace_id, $user)) {
-                $out[] = $user;
+            if ($role->can('viewAllContacts')) {
+                $can[] = (string) $row->user_id;
+            } else {
+                $some[] = (string) $row->user_id;
             }
         }
+        $can = [...$can, ...ChatAccess::among($conversation, $some)];
+        $out = $this->presence->online($conversation->workspace_id, $can);
         sort($out);
 
         return $out;
@@ -55,11 +58,7 @@ final class CallRinging
     /** ¿Esta persona puede contestar esta llamada (permiso y ver el chat)? No mira si está disponible. */
     public static function canAnswer(WorkspaceRole $role, string $userId, ?Conversation $conversation): bool
     {
-        if (! $role->can('answerCalls') || ! $role->can('useInbox') || $conversation === null) {
-            return false;
-        }
-
-        return $role->can('viewAllContacts') || $conversation->assignee_id === $userId;
+        return $conversation !== null && $role->can('answerCalls') && ChatAccess::allows($role, $userId, $conversation);
     }
 
     /** @param  list<string>  $userIds */

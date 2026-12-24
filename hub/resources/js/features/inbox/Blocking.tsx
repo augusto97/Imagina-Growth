@@ -14,6 +14,7 @@ import { formatDate } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useBlockChat, useBlockedPeople, useInboxSettings, useSaveReadReceipts } from './api';
+import { isGuest } from './mentions/guest';
 import type { ConversationDetail } from './types';
 
 /*
@@ -67,15 +68,17 @@ export function BlockedBar({ c, blocked }: { c: ConversationDetail; blocked: Non
                     {t(`inbox.block.scope.${blocked.scope}`, { channel: t(`inbox.channel.${c.channel}`, { defaultValue: c.channel }) })}
                 </span>
             </p>
-            <Button
-                size="sm"
-                variant="outline"
-                className="igr:pointer-coarse:h-10"
-                loading={unblock.isPending}
-                onClick={() => unblock.mutate(undefined, { onSuccess: () => toast.success(t('inbox.block.undone')), onError: (e) => toast.error(errorMessage(e, t)) })}
-            >
-                {t('inbox.block.undo')}
-            </Button>
+            {isGuest(c) ? null : (
+                <Button
+                    size="sm"
+                    variant="outline"
+                    className="igr:pointer-coarse:h-10"
+                    loading={unblock.isPending}
+                    onClick={() => unblock.mutate(undefined, { onSuccess: () => toast.success(t('inbox.block.undone')), onError: (e) => toast.error(errorMessage(e, t)) })}
+                >
+                    {t('inbox.block.undo')}
+                </Button>
+            )}
         </div>
     );
 }

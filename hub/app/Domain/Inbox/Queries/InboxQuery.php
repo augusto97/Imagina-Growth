@@ -18,14 +18,23 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Erase\EraseClientFile;
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Models\ConversationMention;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Outcomes\ClosedChats;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
+use App\Domain\Inbox\Quality\ScoreCards;
+use App\Domain\Inbox\Quality\ScoreSight;
 use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPayments;
 use App\Domain\Inbox\Support\ChatRating;
@@ -46,7 +55,6 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
-use App\Domain\Intelligence\Ai\Agent\Queries\ConversationQuality;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
@@ -81,7 +89,9 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Throwable;
 
 /**
@@ -105,11 +115,17 @@ final class InboxQuery
     /** «Último producto que vio» del panel: solo lo de estos días (no recorre toda la historia de eventos en ClickHouse). */
     public const LAST_VIEWED_DAYS = 90;
 
+    /** Los filtros de lo que está por atender: solo de los chats que la persona lleva, no de donde la nombraron (0.88.0). */
+    private const WORK_FILTERS = ['unread', 'waited', 'ai_alone', 'ai_review', 'ai_question'];
+
     /** Hasta cuántos contactos personales se comparan por lista al contar los chats abiertos (`openCounts`). */
     private const PERSONAL_LIST = 500;
 
     /** Chats que se miran para armar la lista de etiquetas del filtro (los más recientes). */
     private const LABEL_SAMPLE = 1000;
+
+    /** @var array<string, array<string, array{key: string, name: string, color: string}>> los resultados de cierre por espacio de trabajo (0.88.0) */
+    private array $outcomeMaps = [];
 
     /** @var array<string, list<InboxTeam>> los equipos por espacio de trabajo, una consulta por petición (0.39.0) */
     private array $teamCache = [];
@@ -123,8 +139,13 @@ final class InboxQuery
      * `counts.unread_view` dice cuántos quedarían con lo que está puesto (la vista, el estado y los filtros, sin `unread`),
      * el número del botón.
      *
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_question?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null}  $f
-     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts?: array<string, int>, next_waiting?: string|null, accounts?: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents?: list<array{key: string, name: string, avatar: string|null}>, teams?: list<array{id: string, name: string, mine: bool}>, available?: array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool}}
+     * «Te nombraron» (0.88.0, `view=mentioned`): los chats donde lo nombraron con «@» en una nota, en cualquier estado si no se pide
+     * uno, sean suyos o no; `counts.mentioned` son los que le falta ver y cada fila trae `mention`. Los que solo puede abrir por eso
+     * (`ChatAccess`) salen también en «Todas» y al buscar, pero lo que está por atender es de quien lleva el chat: no cuentan en sus
+     * números ni salen con esos filtros (`WORK_FILTERS`).
+     *
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_question?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null, assignee?: string|null, waited?: int|string|null, ai_alone?: bool|string|null, outcome?: string|null, closed_by?: string|null, closed_from?: string|null, closed_to?: string|null}  $f
+     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts?: array<string, int>, next_waiting?: string|null, accounts?: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents?: list<array{key: string, name: string, avatar: string|null}>, teams?: list<array{id: string, name: string, mine: bool}>, available?: array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool, outcomes: list<string>, mentioned: bool}}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
     {
@@ -134,7 +155,16 @@ final class InboxQuery
         $base = fn (): Builder => $all()->where(fn (Builder $q) => $q->whereNotIn('contact_id', ContactRelationship::nonBusinessIds()));
         $personal = fn (): Builder => $all()->whereIn('contact_id', ContactRelationship::nonBusinessIds());
         $view = $f['view'] ?? 'all';
-        $query = $view === 'personal' ? $personal() : $base();
+        $named = ConversationMention::chatsOf($userId);
+        // Cómo terminaron (0.88.0): solo los que lleva, los mismos de la cifra que abre la lista (`Outcomes\OutcomeStats`).
+        $ended = ClosedChats::asked($f);
+        $browsing = $named !== [] && $view === 'all' && ! $ended && array_filter(array_intersect_key($f, array_flip(self::WORK_FILTERS)), fn ($v): bool => filter_var($v, FILTER_VALIDATE_BOOLEAN) || (int) $v > 0) === [];
+        $query = match (true) {
+            $view === 'personal' => $personal(),
+            $view === 'mentioned' => ChatAccess::named(Conversation::query(), $userId),
+            $browsing => ChatAccess::scope(Conversation::query(), $userId, $seesAll)->whereNotIn('contact_id', ContactRelationship::nonBusinessIds()),
+            default => $base(),
+        };
         match ($view) {
             'mine' => $query->where('assignee_id', $userId),
             'unassigned' => $query->whereNull('assignee_id'),
@@ -144,10 +174,11 @@ final class InboxQuery
             'needs_person' => WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])),
             default => null,
         };
-        $status = $f['status'] ?? 'open';
+        $status = $f['status'] ?? ($view === 'mentioned' || $ended ? 'all' : 'open');
         if ($status !== 'all') {
             $query->where('status', $status);
         }
+        ClosedChats::filter($workspace, $query, $f);
         if (($f['label'] ?? null) !== null && $f['label'] !== '') {
             $query->whereJsonContains('labels', (string) $f['label']);
         }
@@ -159,7 +190,7 @@ final class InboxQuery
         }
         // La calidad (0.18.0): «Nota baja» (la última calificación del chat) y los chats de un tema.
         if (($f['quality'] ?? null) === 'low') {
-            $query->whereIn('id', ConversationScore::query()->where('latest', true)->where('score', '<=', ConversationScore::LOW)->select('conversation_id'));
+            $query->whereIn('id', $this->scores($workspace, $userId)->where('score', '<=', ConversationScore::LOW)->select('conversation_id'));
         }
         $topic = PrefixedId::decode(ConversationTopic::ID_PREFIX, isset($f['topic']) ? (string) $f['topic'] : null);
         if ($topic !== null) {
@@ -185,6 +216,7 @@ final class InboxQuery
         if ($team !== null) {
             $query->where('team_id', $team);
         }
+        $this->nowFilters($workspace, $query, $f);
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
             $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
@@ -193,13 +225,15 @@ final class InboxQuery
         // ascendente, los que no esperan al final). La página siguiente (E1, 0.26.1) sigue ese orden: fecha + id de
         // desempate (`InboxCursor`).
         $waitingFirst = ($f['sort'] ?? null) === 'waiting';
-        $column = $waitingFirst ? 'awaiting_since' : 'last_message_at';
+        // En «Necesitan a una persona» esperan todos, también los que la IA pasó y respondió después: el mismo reloj de «Ahora» (0.88.0).
+        $clock = $waitingFirst && $view === 'needs_person';
+        $column = $clock ? InboxCursor::WAITING_SINCE : ($waitingFirst ? 'awaiting_since' : 'last_message_at');
         $before = (string) ($f['before'] ?? '');
         $cursor = InboxCursor::decode($before, Conversation::ID_PREFIX);
         // «No leídos» (0.59.1): el número del botón sale de lo que se ve sin ese filtro, solo en la primera página.
         $plain = array_diff_key(array_filter($f, fn ($v): bool => $v !== null && $v !== '' && $v !== false), array_flip(['before', 'sort', 'unread', 'view', 'status'])) === []
             && $view === 'all' && $status === 'open';
-        $unreadView = $cursor === null && ! $plain ? (clone $query)->where('unread_count', '>', 0)->count() : null;
+        $unreadView = $cursor === null && ! $plain ? ($browsing ? $this->visible(clone $query, $userId, $seesAll) : clone $query)->where('unread_count', '>', 0)->count() : null;
         if (filter_var($f['unread'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $query->where('unread_count', '>', 0);
         }
@@ -220,7 +254,8 @@ final class InboxQuery
         $more = $rows->count() > $limit;
         $rows = $rows->take($limit);
         $tail = $rows->last();
-        $next = $more && $tail !== null ? InboxCursor::encode($waitingFirst ? $tail->awaiting_since : $tail->last_message_at, $tail->publicId()) : null;
+        $next = $more && $tail !== null
+            ? InboxCursor::encode($clock ? WaitingChats::start($tail) : ($waitingFirst ? $tail->awaiting_since : $tail->last_message_at), $tail->publicId()) : null;
         if ($pending !== null && $pending->isNotEmpty()) {
             $rows = $pending->concat($rows);
         }
@@ -231,19 +266,26 @@ final class InboxQuery
         $authors = $this->writtenBy($last);
         $users = $this->userNames(array_values(array_unique([...array_map('strval', $rows->pluck('assignee_id')->filter()->all()),
             ...array_filter(array_values($authors), PrefixedId::isUlid(...))])));
-        $scores = ConversationScore::query()->whereIn('conversation_id', $rows->modelKeys())->where('latest', true)->pluck('score', 'conversation_id')->all();
+        $scores = $this->scores($workspace, $userId)->whereIn('conversation_id', $rows->modelKeys())->orderBy('scored_at')->pluck('score', 'conversation_id')->all();
         $whatsapp = $this->whatsappConversations($workspace->id, $rows);
         $reviews = $this->reviews($rows->all());
         $questions = TeamQuestionCards::marks($rows->modelKeys());
         // «Agendando» o «Pidiendo datos» (0.79.0): solo se consulta si algún chat de la página tiene una acción en curso.
         $busy = $rows->where('ai_hold', 'task')->modelKeys();
         $tasks = $busy !== [] ? ChatTask::query()->whereIn('active_conversation_id', $busy)->pluck('kind', 'conversation_id')->all() : [];
-        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $authors, $scores, $whatsapp, $reviews, $questions, $tasks, $userId): array {
+        // «Posponer» (0.88.0): cuándo vuelve cada uno; solo se consulta si en la página hay chats en espera.
+        $back = ChatReminders::backAt($rows->where('status', 'pending')->modelKeys());
+        $cutoff = WaitingChats::inboxCutoff($workspace->id);
+        $mentions = ChatAccess::mentions($rows, $userId, $seesAll);
+        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $authors, $scores, $whatsapp, $reviews, $questions, $tasks, $mentions, $userId, $cutoff, $back): array {
             $message = $last[$c->id] ?? null;
+            // A quien solo nombraron (0.88.0), ni el otro chat de la persona ni la nota de este: no los puede abrir ni le tocan.
+            $guest = $mentions[$c->id]['guest'] ?? false;
 
-            return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message, $authors[$message->id] ?? null, $users, $userId) : null,
-                'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null,
-                'ai_question' => $questions[$c->id] ?? null, 'task_kind' => $tasks[$c->id] ?? null];
+            return $this->summary($c, $contacts->get($c->contact_id), $users, $guest ? [] : $whatsapp, $cutoff, isset($questions[$c->id])) + ['preview' => $message !== null ? self::preview($message, $authors[$message->id] ?? null, $users, $userId) : null,
+                'quality_score' => ! $guest && isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null,
+                'ai_question' => $questions[$c->id] ?? null, 'task_kind' => $tasks[$c->id] ?? null, 'mention' => $mentions[$c->id] ?? null,
+                'snoozed_until' => $back[$c->id] ?? null];
         })->values()->all();
         // Las páginas siguientes (`before`) solo traen los chats: la SPA toma los conteos, los números, los agentes y los
         // equipos de la primera (`mergeListPages`), así no se recalculan con cada «Ver más».
@@ -257,13 +299,40 @@ final class InboxQuery
         $counts = ['mine' => $open['mine'], 'unassigned' => $open['unassigned'], 'unread' => $open['unread'], 'unread_view' => $unreadView ?? $open['unread'],
             'needs_person' => $open['needs_person'], 'ai_review' => $open['ai_review'], 'ai_question' => $open['ai_question'], 'personal' => $open['personal'],
             // Los que esperan sin dueño porque nadie está «Disponible» (0.84.0): solo se mira si hay alguno.
-            'nobody' => $open['ownerless'] > 0 && app(InboxPresence::class)->nobodyFor($workspace, $userId) ? $open['ownerless'] : 0];
+            'nobody' => $open['ownerless'] > 0 && app(InboxPresence::class)->nobodyFor($workspace, $userId) ? $open['ownerless'] : 0,
+            // Donde lo nombraron y le falta ver (0.88.0).
+            'mentioned' => count(array_filter($named))];
 
         /** @var list<array<string, mixed>> $data */
         return ['data' => $data, 'next_before' => $next, 'counts' => $counts,
             'next_waiting' => $counts['needs_person'] > 0 ? $this->nextWaiting($base(), $workspace->id) : null,
             'accounts' => $this->accounts(), 'ai_agents' => $this->agentMap($workspace->id)['list'] ?? [], 'teams' => $this->teams($userId),
-            'available' => app(InboxFilterOptions::class)->for($workspace)];
+            'available' => app(InboxFilterOptions::class)->for($workspace, ScoreSight::for($workspace, $userId)) + ['mentioned' => $named !== []]];
+    }
+
+    /**
+     * Los filtros con los que «Ahora» abre la lista (0.88.0, `InboxNow`), con sus mismas reglas para que la cifra y la lista digan lo
+     * mismo: de quién es el chat (`assignee`: `usr_…` o `none`), los que esperan a una persona hace más de tantos minutos (`waited`) y
+     * los que la IA atiende sola (`ai_alone`).
+     *
+     * @param  Builder<Conversation>  $query
+     * @param  array<string, mixed>  $f
+     */
+    private function nowFilters(Workspace $workspace, Builder $query, array $f): void
+    {
+        $assignee = (string) ($f['assignee'] ?? '');
+        if ($assignee === 'none') {
+            $query->whereNull('assignee_id');
+        } elseif ($assignee !== '') {
+            $query->where('assignee_id', PrefixedId::decode(User::ID_PREFIX, $assignee) ?? '-');
+        }
+        $waited = (int) ($f['waited'] ?? 0);
+        if ($waited > 0) {
+            WaitingChats::longerThan(WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])), CarbonImmutable::now()->subMinutes($waited));
+        }
+        if (filter_var($f['ai_alone'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            WaitingChats::aiAlone($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id]));
+        }
     }
 
     /**
@@ -276,8 +345,9 @@ final class InboxQuery
     private function nextWaiting(Builder $base, string $workspaceId): ?string
     {
         $asking = WaitingChats::asking([$workspaceId]);
+        $since = WaitingChats::sinceSql();
         $next = WaitingChats::askingFirst(WaitingChats::unattended($base->where('status', 'open'), WaitingChats::inboxCutoff($workspaceId), $asking), $asking)
-            ->orderByRaw('awaiting_since IS NULL')->orderBy('awaiting_since')->orderBy('last_message_at')->orderBy('id')->first(['id']);
+            ->orderByRaw("{$since} IS NULL")->orderByRaw($since)->orderBy('last_message_at')->orderBy('id')->first(['id']);
 
         return $next?->publicId();
     }
@@ -339,7 +409,13 @@ final class InboxQuery
         $account = ChannelAccount::query()->find($c->channel_account_id);
         $caps = $account !== null ? app(DriverRegistry::class)->capabilitiesOf($account) : null;
 
-        return $this->summary($c, $contact, $this->userNames(array_filter([$c->assignee_id])), $this->whatsappConversations($c->workspace_id, [$c])) + [
+        $asks = WaitingChats::askingAmong(WaitingChats::asking([$c->workspace_id]), [$c->id]) !== [];
+        // Si a quien lo mira lo nombraron con «@» en una nota (0.88.0): en cuál, y si puede abrir el chat solo por eso (`guest`). A ese no se
+        // le manda ni el otro chat de la persona ni la nota de este.
+        $mention = ($me = (string) Auth::id()) !== '' ? ChatAccess::mentions([$c], $me, Gate::allows('ws.viewAllContacts'))[$c->id] ?? null : null;
+        $guest = $mention['guest'] ?? false;
+
+        return $this->summary($c, $contact, $this->userNames(array_filter([$c->assignee_id])), $guest ? [] : $this->whatsappConversations($c->workspace_id, [$c]), WaitingChats::inboxCutoff($c->workspace_id), $asks) + [
             // Qué puede mandar el número de esta conversación: sin botones las opciones salen numeradas; sin plantillas de
             // Meta, la plantilla sale como texto (ChannelCapabilities).
             'account' => $account === null || $caps === null ? null : [
@@ -381,9 +457,24 @@ final class InboxQuery
             // La acción que corre en el chat y la hora apartada de la persona (0.79.0).
             'task' => ($task = $c->ai_hold === 'task' ? ChatTasks::live($c->id) : null) !== null ? ChatTasks::present($task) : null,
             'hold' => ChatHold::for($c, $contact),
-            // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció.
-            'quality' => $this->quality($c),
+            // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció; desde la 0.88.0, si la puede ver
+            // (`ScoreSight`), y el comentario que le dejaron a quien lo abre. A quien solo nombraron, ninguna de las dos.
+            'quality' => $guest ? null : ScoreCards::ofChat($c, ScoreSight::current()),
+            'quality_comment' => $guest ? null : ScoreCards::commentFor($c, (string) auth()->id()),
+            'mention' => $mention,
+            // «Posponer» (0.88.0): cuándo vuelve.
+            'snoozed_until' => ChatReminders::backAt($c->status === 'pending' ? [$c->id] : [])[$c->id] ?? null,
         ];
+    }
+
+    /**
+     * La última nota de cada chat, la que muestra la lista: solo las que cuentan y las que puede ver quien la mira (0.88.0, §7).
+     *
+     * @return Builder<ConversationScore>
+     */
+    private function scores(Workspace $workspace, string $userId): Builder
+    {
+        return ScoreSight::for($workspace, $userId)->apply(ConversationScore::query())->counted()->where('latest', true);
     }
 
     /**
@@ -461,7 +552,9 @@ final class InboxQuery
         foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->whereIn('message_id', $ids)->get(['actor', 'message_id']) as $e) {
             $authors[(string) $e->getAttribute('message_id')] = $e->actor;
         }
-        $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', 'flow', BusinessAppMessages::ACTOR, OtherAssistant::ACTOR], true))));
+        // Y quién borró un archivo del cliente (0.88.0, `ErasedFile`).
+        $erased = array_filter($messages->mapWithKeys(fn (Message $m): array => [$m->id => ErasedFile::of((array) $m->payload)])->all());
+        $names = $this->userNames(array_values(array_filter(array_unique([...array_values($authors), ...array_column($erased, 'by')]), fn ($a) => ! in_array($a, ['ai', 'system', 'flow', BusinessAppMessages::ACTOR, OtherAssistant::ACTOR], true))));
         $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
         // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
         $sells = SellStatus::forMessages($messages);
@@ -475,7 +568,7 @@ final class InboxQuery
             ? ChannelAccount::query()->find($c->channel_account_id) : null;
         $window = $account !== null ? ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, null, $account->isUnofficial()) : null;
 
-        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $window): array {
+        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $window, $erased): array {
             $payload = (array) $m->payload;
             $author = $authors[$m->publicId()] ?? null;
             // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
@@ -489,8 +582,10 @@ final class InboxQuery
                 'direction' => $m->direction,
                 'kind' => $m->kind->value,
                 'source' => $m->source_type,
-                'type' => ! empty($payload['revoked']) ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text')),
+                'type' => isset($erased[$m->id]) ? 'erased' : (! empty($payload['revoked']) ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text'))),
                 'text' => isset($payload['text']) && is_string($payload['text']) ? $payload['text'] : null,
+                // Qué era, por qué y quién lo borró (0.88.0): «Laura borró una foto: documento de identidad».
+                'erased' => isset($erased[$m->id]) ? ['by' => $names[$erased[$m->id]['by']] ?? null] + $erased[$m->id] : null,
                 'edited' => ! empty($payload['edited']),
                 'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
                 'status' => $m->shownStatus(),
@@ -549,6 +644,27 @@ final class InboxQuery
                 'read_at' => $m->getAttribute('read_at')?->toIso8601String(),
             ];
         })->all());
+    }
+
+    /**
+     * Un mensaje de ese chat como sale en `messages` (0.88.0): lo que devuelve quien acaba de cambiarlo.
+     *
+     * @return array<string, mixed>
+     */
+    public function message(Conversation $c, Message $message): array
+    {
+        return $this->messageRows($c, (new Message)->newCollection([$message]))[0];
+    }
+
+    /**
+     * Un tramo de un chat como sale en `history` (0.88.0, `ChatStretch`): esos mensajes con las notas y lo que pasó en ese rato.
+     *
+     * @param  Collection<int, Message>  $messages
+     * @return array{messages: list<array<string, mixed>>, notes: list<array<string, mixed>>, events: list<array<string, mixed>>}
+     */
+    public function stretch(Conversation $c, $messages, ?CarbonInterface $from, ?CarbonInterface $to): array
+    {
+        return ['messages' => $this->messageRows($c, $messages), 'notes' => $this->notes($c, $from, $to), 'events' => $this->events($c, $from, $to)];
     }
 
     /**
@@ -636,8 +752,9 @@ final class InboxQuery
                 continue;
             }
             $qp = (array) $q->payload;
-            if (! empty($qp['revoked'])) {
-                $out[$messageId] = ['id' => $q->publicId(), 'direction' => $q->direction, 'type' => 'revoked', 'text' => null, 'image' => null];
+            if (ErasedFile::gone($qp)) {
+                $kept = ErasedFile::of($qp) !== null && is_string($qp['text'] ?? null) && trim($qp['text']) !== '' ? mb_substr(trim($qp['text']), 0, 280) : null;
+                $out[$messageId] = ['id' => $q->publicId(), 'direction' => $q->direction, 'type' => ErasedFile::of($qp) !== null ? 'erased' : 'revoked', 'text' => $kept, 'image' => null];
 
                 continue;
             }
@@ -688,23 +805,16 @@ final class InboxQuery
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
             ->latest()->orderByDesc('id')->limit(self::WINDOW_CAP)->get();
         $names = $this->userNames(array_values(array_unique(array_filter($notes->pluck('user_id')->all(), 'is_string'))));
+        // A quiénes nombra con «@» (0.88.0), como quedó escrito, y si es a quien la lee o a uno de sus equipos.
+        $me = (string) Auth::id();
+        $teams = $me !== '' && $notes->contains(fn (ConversationNote $n): bool => ($n->mentions ?? []) !== []) ? InboxTeam::idsOf($me) : [];
+        $mentions = fn (ConversationNote $n): array => array_map(fn (array $m): array => ['label' => (string) $m['label'],
+            'me' => isset($m['user']) ? $m['user'] === $me : in_array($m['team'] ?? null, $teams, true)], $n->mentions ?? []);
 
-        return array_values($notes->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body, 'author' => $n->user_id !== null ? ($names[$n->user_id] ?? null) : null,
+        return array_values($notes->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body, 'mentions' => $mentions($n), 'author' => $n->user_id !== null ? ($names[$n->user_id] ?? null) : null,
             'by_ai' => $n->user_id === null, 'at' => $n->created_at?->toIso8601String(),
             // Instrucción para la IA (0.16.0): vale mientras no la quiten ni se cierre el chat.
             'for_ai' => (bool) $n->for_ai, 'active' => (bool) $n->for_ai && $n->ai_cleared_at === null])->all());
-    }
-
-    /** @return array<string, mixed>|null */
-    private function quality(Conversation $c): ?array
-    {
-        $score = ConversationScore::query()->where('conversation_id', $c->id)->where('latest', true)->first();
-        if ($score === null) {
-            return null;
-        }
-        $topic = $score->topic_id !== null ? ConversationTopic::query()->whereKey($score->topic_id)->value('name') : null;
-
-        return ConversationQuality::row($score, is_string($topic) ? $topic : null);
     }
 
     /**
@@ -844,8 +954,11 @@ final class InboxQuery
         // Lo que la IA le preguntó al equipo (0.87.0): `team_question`, `team_answered` y `team_question_expired`, con el id de la
         // pregunta; el texto se lee de `ai_team_questions`, donde va cifrado. `order_check {number, waiting_for}`: quedó de avisar de un pedido.
         // Otro asistente en el número (0.87.0): `other_assistant {state, role?}`, con `taken`, `returned` o `passed`.
+        // Cómo terminó (0.88.0): va en `status` al cerrar; `outcome` es alguien corrigiéndolo en un chat ya cerrado.
+        // Un archivo que se borró (0.88.0): `file_erased {message, what, reason}`. No es una línea: quita el archivo de los mensajes
+        // de más arriba que ya estaban en la pantalla.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'order_check', OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'order_check', 'outcome', EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -893,6 +1006,7 @@ final class InboxQuery
                     'topic' => isset($data['topic']) ? (string) $data['topic'] : null,
                     'scope' => isset($data['scope']) ? (string) $data['scope'] : null,
                     'what' => isset($data['what']) ? (string) $data['what'] : null,
+                    'message' => $e->kind === EraseClientFile::EVENT && is_string($data['message'] ?? null) ? $data['message'] : null,
                     'send_at' => $e->kind === 'scheduled' && isset($data['at']) ? (string) $data['at'] : null,
                     // 0.24.1: la IA pasó el chat por una falla suya y sigue respondiendo mientras nadie lo toma.
                     'ai_keeps' => $e->kind === 'handoff' && ($data['ai_keeps'] ?? false) === true ? 1 : null,
@@ -927,10 +1041,12 @@ final class InboxQuery
                     // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy | late (nadie respondió a tiempo, 0.81.0).
                     'via' => match (true) {
                         $e->kind === 'call_permission' && is_string($data['via'] ?? null) => $data['via'],
-                        $e->kind === 'assigned' && in_array($data['via'] ?? null, ['rule', 'team', 'sticky', 'turns', 'least_busy', 'late'], true) => (string) $data['via'],
+                        $e->kind === 'assigned' && in_array($data['via'] ?? null, ['rule', 'team', 'sticky', 'turns', 'least_busy', 'late', 'shared'], true) => (string) $data['via'],
                         default => null,
                     },
                     'until' => $e->kind === 'call_permission' && is_string($data['expires_at'] ?? null) ? $data['expires_at'] : null,
+                    // «Posponer» (0.88.0): hasta cuándo quedó en espera.
+                    ...($e->kind === 'status' && is_string($data['until'] ?? null) ? ['until' => $data['until']] : []),
                     // Tableros (0.43.0): `board {board, column}` o `{board, removed}`, con los nombres de cuando se movió.
                     'board' => $e->kind === 'board' && is_string($data['board'] ?? null) ? $data['board'] : null,
                     'column' => $e->kind === 'board' && is_string($data['column'] ?? null) ? $data['column'] : null,
@@ -956,6 +1072,8 @@ final class InboxQuery
                     'step' => $e->kind === FollowUpPlan::SENT && is_int($data['step'] ?? null) ? $data['step'] : null,
                     'total' => $e->kind === FollowUpPlan::SENT && is_int($data['total'] ?? null) ? $data['total'] : null,
                     'channel' => $e->kind === FollowUpPlan::SENT && ($data['elsewhere'] ?? false) === true && is_string($data['channel'] ?? null) ? $data['channel'] : null,
+                    // 0.88.0: cómo terminó, al cerrarlo (`status`) o al corregirlo (`outcome`; sin esto, se lo quitaron).
+                    'result' => in_array($e->kind, ['status', 'outcome'], true) && is_string($data['outcome'] ?? null) ? $this->outcome($c->workspace_id, $data['outcome'], $data['outcome_name'] ?? null)['name'] : null,
                     // 0.47.0: el tiempo máximo que pasó la espera.
                     'minutes' => $e->kind === 'response_late' && is_int($data['minutes'] ?? null) ? $data['minutes'] : null,
                 ], fn ($v) => $v !== null),
@@ -998,6 +1116,18 @@ final class InboxQuery
         }
 
         return $this->agentMaps[$workspaceId];
+    }
+
+    /**
+     * Un resultado de cierre con el nombre y el color de hoy (0.88.0); si el negocio ya no lo tiene, el nombre que tenía entonces.
+     *
+     * @return array{key: string, name: string, color: string}
+     */
+    private function outcome(string $workspaceId, string $key, mixed $was = null): array
+    {
+        $this->outcomeMaps[$workspaceId] ??= CloseOutcomes::map(app(CurrentWorkspace::class)->get());
+
+        return $this->outcomeMaps[$workspaceId][$key] ?? ['key' => $key, 'name' => is_string($was) && $was !== '' ? $was : (string) __('Un resultado que ya no existe'), 'color' => 'gray'];
     }
 
     private function workspaceOf(Conversation $c): Workspace
@@ -1058,7 +1188,7 @@ final class InboxQuery
             'SUM(personal IS NULL AND assignee_id = ?) AS mine, SUM(personal IS NULL AND assignee_id IS NULL) AS unassigned,
              SUM(personal IS NULL AND unread_count > 0) AS unread, SUM(personal IS NULL AND (FIND_IN_SET(ai_hold, ?) > 0 OR awaiting_since <= ? OR asking)) AS needs_person,
              SUM(personal IS NULL AND FIND_IN_SET(ai_hold, ?) > 0) AS handed, SUM(personal IS NULL AND ai_review_turn_id IS NOT NULL) AS ai_review, SUM(personal IS NULL AND asking) AS ai_question,
-             SUM(personal IS NULL AND assignee_id IS NULL AND (FIND_IN_SET(ai_hold, ?) > 0 OR awaiting_since <= ?)) AS ownerless,
+             SUM(personal IS NULL AND assignee_id IS NULL AND (FIND_IN_SET(ai_hold, ?) > 0 OR awaiting_since <= ? OR asking)) AS ownerless,
              SUM(personal IS NOT NULL AND unread_count > 0) AS personal',
             [$userId, $holds, $cutoff, $holds, $holds, $cutoff])->first();
 
@@ -1166,9 +1296,11 @@ final class InboxQuery
     /**
      * @param  array<string, string>  $users
      * @param  array<string, string>  $whatsapp  contacto → su conversación de WhatsApp (solo los de conversaciones web)
+     * @param  CarbonInterface  $cutoff  desde cuándo un mensaje sin respuesta ya espera a una persona (`WaitingChats::cutoff`)
+     * @param  bool  $asks  la IA le preguntó algo al equipo en este chat (0.87.0)
      * @return array<string, mixed>
      */
-    private function summary(Conversation $c, ?Contact $contact, array $users, array $whatsapp = []): array
+    private function summary(Conversation $c, ?Contact $contact, array $users, array $whatsapp, CarbonInterface $cutoff, bool $asks): array
     {
         $window = $c->window_expires_at;
         $channel = $this->accountChannel($c->channel_account_id);
@@ -1193,14 +1325,19 @@ final class InboxQuery
             'ai_resume_at' => self::iso($c->ai_resume_at),
             'handoff_reason' => $c->handoff_reason,
             'unread_count' => (int) $c->unread_count,
+            // Cómo terminó la última vez que se cerró (0.88.0, `Outcomes\ChatOutcome`); `outcome_at` sin `outcome`: se cerró sin decirlo.
+            'outcome' => $c->outcome !== null ? $this->outcome($c->workspace_id, $c->outcome) : null,
+            'outcome_at' => self::iso($c->outcome_at),
             // Bloqueado (0.80.0, `ChatBlock`): desde cuándo y hasta dónde llega.
             'blocked' => $c->isBlocked() ? ['at' => self::iso($c->blocked_at), 'scope' => (string) $c->blocked_scope] : null,
             // Lo atiende otro asistente conectado al número (0.87.0, `OtherAssistant`): desde cuándo se sabe, o null.
             'other_assistant' => OtherAssistant::holds($c) ? self::iso($c->other_assistant_at) : null,
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'awaiting_since' => self::iso($c->getAttribute('awaiting_since')),
+            // Desde cuándo espera a una persona, o null (0.88.0): la misma regla de «Esperan» y de «Ahora».
+            'waiting_since' => self::iso(WaitingChats::since($c, $contact, $cutoff, $asks)),
             // Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta.
-            'late' => ServiceLevel::isLate($c->getAttribute('awaiting_since'), $c->getAttribute('response_late_at')),
+            'late' => ServiceLevel::isLate(WaitingChats::clock($c), $c->getAttribute('response_late_at')),
             'window_expires_at' => $noWindow ? null : $window?->toIso8601String(),
             'window_open' => $noWindow || ($window !== null && $window->isFuture()),
             // WhatsApp no oficial (Imagina Whats, Zender) y chat de la web: sin ventana de 24 h ni plantillas; se escribe siempre.
@@ -1217,7 +1354,7 @@ final class InboxQuery
 
     /**
      * @param  array<string, string>  $users
-     * @return array{direction: string, text: string|null, type: string, file: string|null, by: string|null, author: array{kind: string, name: string|null}|null, at: string|null, undelivered: string|null}
+     * @return array{direction: string, text: string|null, type: string, erased: string|null, file: string|null, by: string|null, author: array{kind: string, name: string|null}|null, at: string|null, undelivered: string|null}
      */
     private static function preview(Message $m, ?string $author, array $users, string $userId): array
     {
@@ -1229,7 +1366,11 @@ final class InboxQuery
         // `by` (0.23.2): `ai` cuando el último mensaje lo escribió la IA, para que la lista diga «IA:» y no «Tú:».
         // `author` (0.81.0): si no fue la IA, quién lo escribió. «Tú» es solo de quien mira la lista.
         // `undelivered` (0.84.0): por qué no salió, en palabras; la fila dice «No salió tu mensaje».
-        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => (string) ($payload['type'] ?? $payload['media']['type'] ?? 'text'),
+        // `erased` (0.88.0): qué era el archivo que el equipo borró, para decir «Foto borrada».
+        $erased = ErasedFile::of($payload);
+
+        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => $erased !== null ? 'erased' : (string) ($payload['type'] ?? $payload['media']['type'] ?? 'text'),
+            'erased' => $erased['what'] ?? null,
             'file' => self::fileName($payload), 'by' => $m->direction === 'out' && $author === 'ai' ? 'ai' : null, 'author' => $m->direction === 'out' && $author !== 'ai' ? self::previewAuthor($m, $author, $users, $userId) : null,
             'at' => $m->created_at?->toIso8601String(),
             'undelivered' => self::undelivered($m, $author)];
@@ -1313,19 +1454,15 @@ final class InboxQuery
     }
 
     /**
+     * Los chats que lleva una persona, con la regla de `Support\ChatAccess::own` (0.88.0). Los que solo puede abrir porque la nombraron en
+     * una nota **no** están aquí: quien quiera dejarlos ver usa `ChatAccess::scope` a propósito.
+     *
      * @param  Builder<Conversation>  $q
      * @return Builder<Conversation>
      */
     public function visible(Builder $q, string $userId, bool $seesAll): Builder
     {
-        if ($seesAll) {
-            return $q;
-        }
-        // Equipos (0.39.0): además de los suyos, los chats sin dueño en la cola de sus equipos, para tomarlos.
-        $teams = InboxTeam::idsOf($userId);
-
-        return $q->where(fn (Builder $w) => $w->where('assignee_id', $userId)
-            ->when($teams !== [], fn (Builder $x) => $x->orWhere(fn (Builder $y) => $y->whereNull('assignee_id')->whereIn('team_id', $teams))));
+        return ChatAccess::own($q, $userId, $seesAll);
     }
 
     /** Quien no ve todos los chats lo tenía en la cola de uno de sus equipos y ya lo tomó otra persona (0.81.0). */
