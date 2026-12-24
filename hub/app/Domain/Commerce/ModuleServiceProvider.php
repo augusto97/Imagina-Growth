@@ -11,6 +11,7 @@ use App\Domain\Commerce\Console\FillSubscriptionsCommand;
 use App\Domain\Commerce\Console\OrderActionsCommand;
 use App\Domain\Commerce\Console\RecoverPaidOrdersCommand;
 use App\Domain\Commerce\Contracts\CouponIssuer;
+use App\Domain\Commerce\Feed\Console\RefreshProductsCommand;
 use App\Domain\Commerce\Jobs\ChangeCurrency;
 use App\Domain\Commerce\Listeners\ClosePrepayOnPaid;
 use App\Domain\Commerce\Listeners\OrderActionReply;
@@ -39,6 +40,12 @@ final class ModuleServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([AbandonCartsCommand::class, FillMissingRatesCommand::class, OrderActionsCommand::class, RecoverPaidOrdersCommand::class, FillSubscriptionsCommand::class]);
         }
+        // Los productos que salen del archivo de la tienda (0.95.0).
+        if ($this->app->runningInConsole()) {
+            $this->commands([RefreshProductsCommand::class]);
+        }
+        $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('igr:products:refresh')->everyTenMinutes()->withoutOverlapping()->onOneServer());
+
         Event::listen(InboundMessageReceived::class, OrderActionReply::class);
         Event::listen(EventIngested::class, ClosePrepayOnPaid::class);
         Event::listen(EventIngested::class, ProjectShipments::class);

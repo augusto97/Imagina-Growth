@@ -513,7 +513,7 @@ final class FeedCatalog
     }
 
     /** Como compara la base: sin mayúsculas ni tildes. */
-    private static function fold(string $id): string
+    public static function fold(string $id): string
     {
         return strtolower(trim(preg_match('/[\x80-\xFF]/', $id) === 1 ? Str::ascii($id) : $id));
     }
