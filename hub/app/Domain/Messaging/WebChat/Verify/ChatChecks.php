@@ -48,7 +48,8 @@ final class ChatChecks
             }
             $open = self::pending($locked);
             if ($open !== null) {
-                $open->forceFill(['message_id' => self::lastQuestion($locked->id) ?? $open->message_id])->save();
+                // Si ahora lo pide una persona del equipo, el aviso de que lo comprobó también es para ella.
+                $open->forceFill(['message_id' => self::lastQuestion($locked->id) ?? $open->message_id] + ($userId !== null ? ['asked_by' => 'team', 'asked_user_id' => $userId] : []))->save();
 
                 return $open;
             }

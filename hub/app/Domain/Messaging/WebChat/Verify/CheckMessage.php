@@ -24,6 +24,12 @@ final class CheckMessage
 {
     public function __construct(private readonly MessageDispatcher $dispatcher, private readonly Branding $branding) {}
 
+    /** Con qué clave queda ese mensaje en `messages`. */
+    public static function key(WebChatCheck $check): string
+    {
+        return 'web-chat-check:'.$check->id;
+    }
+
     public function send(Workspace $workspace, WebChatCheck $check, string $contactId, string $to, string $code): DispatchResult
     {
         $channel = $check->channel === WebChatCheck::WHATSAPP ? Channel::WhatsApp : Channel::Email;
@@ -53,7 +59,7 @@ final class CheckMessage
                     'color' => PublicBooking::accent($workspace, $this->branding->for($workspace)->primaryColor),
                 ])->render(),
             ],
-            idempotencyKey: 'web-chat-check:'.$check->id,
+            idempotencyKey: self::key($check),
             channelAccountId: $sender !== null ? $sender['account']->id : null,
             to: $to,
             secret: $code,

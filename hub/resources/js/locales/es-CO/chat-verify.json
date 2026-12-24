@@ -1,0 +1,45 @@
+{
+    "chatVerify": {
+        "line": {
+            "email": "Comprobó su correo a las {{time}}",
+            "emailYesterday": "Comprobó su correo ayer a las {{time}}",
+            "whatsapp": "Comprobó su WhatsApp a las {{time}}",
+            "whatsappYesterday": "Comprobó su WhatsApp ayer a las {{time}}",
+            "asked": "Está comprobando quién es",
+            "nobodyEmail": "Ese correo no es de nadie",
+            "nobodyWhatsapp": "Ese WhatsApp no es de nadie",
+            "failed": "No le llegó el código",
+            "help": "Qué significa",
+            "provenHelpToday": "Escribió el código que le llegó a {{to}}. Ya puedes darle los datos de sus pedidos, citas y sesiones. Vale hasta las {{time}} de hoy en ese navegador.",
+            "provenHelpTomorrow": "Escribió el código que le llegó a {{to}}. Ya puedes darle los datos de sus pedidos, citas y sesiones. Vale hasta mañana a las {{time}} en ese navegador.",
+            "askedHelp": "Le salió una tarjeta en el chat para que escriba su correo o su WhatsApp. Todavía no le des datos de nadie.",
+            "sentHelp": "Le mandamos un código a {{to}} y falta que lo escriba. Todavía no le des datos de nadie.",
+            "nobodyHelp": "Escribió {{to}} y ningún contacto tiene ese dato. No se le mandó nada ni se le dijo. Puede probar con otro o lo ayudas tú.",
+            "failedHelpEmail": "El código no salió a {{to}}. Puede probar con otro dato. Si le pasa a más personas, revisa tu correo en Conexiones.",
+            "failedHelpWhatsapp": "El código no salió a {{to}}. Puede probar con otro dato. Si le pasa a más personas, revisa tu número en Conexiones."
+        },
+        "timeline": {
+            "asked": "La IA le pidió comprobar quién es",
+            "askedBy": "{{name}} le pidió comprobar quién es",
+            "email": "Comprobó su correo ({{to}})",
+            "emailOf": "Comprobó su correo ({{to}}): es {{name}}",
+            "whatsapp": "Comprobó su WhatsApp ({{to}})",
+            "whatsappOf": "Comprobó su WhatsApp ({{to}}): es {{name}}",
+            "moved": "Comprobó quién es y siguió en otro chat",
+            "movedOf": "Comprobó quién es: la conversación siguió en el chat de {{name}}",
+            "nobody": "Escribió {{to}} y ningún contacto tiene ese dato. A la persona no se le dijo.",
+            "failed": "El código no salió a {{to}}",
+            "shared": "{{to}} está en varios contactos: confirma con quién hablas",
+            "declined": "Prefirió no comprobar quién es por ahora",
+            "left": "Salió: en ese navegador ya no se ve este chat",
+            "account": "Entró en la tienda con su cuenta. Falta comprobar quién es.",
+            "accountOf": "Entró en la tienda con la cuenta de {{name}}. Falta comprobar que es esa persona."
+        },
+        "ask": {
+            "title": "Comprobar quién es",
+            "description": "Le llega un mensaje tuyo y una tarjeta en el chat. Cuando escriba el código, este chat queda a su nombre y te avisamos para que le des sus datos.",
+            "submit": "Pedírselo",
+            "sent": "Listo: ya le salió la tarjeta. Te avisamos cuando lo compruebe."
+        }
+    }
+}

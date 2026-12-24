@@ -61,6 +61,7 @@ import { CallButton } from './calls/CallButton';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { chatIsGone, inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
+import { ChatIdentityLine } from './ChatIdentityLine';
 import { ChatAdCard } from './ChatAd';
 import { ChatMessages } from './ChatMessages';
 import { ChatQuality, useTestFromChat } from './ChatQuality';
@@ -310,6 +311,7 @@ export function ChatHeader({
                     </span>
                 ) : null}
                 <WindowLine c={c} />
+                {c.identity ? <ChatIdentityLine identity={c.identity} /> : null}
                 {sellsOnline(workspace) ? (
                     <span className="igr:min-w-0">
                         <HeaderCart conversationId={c.id} />

@@ -55,6 +55,12 @@ final class ChatIdentity
         return $live->isNotEmpty() ? $live : $widgets;
     }
 
+    /** El chat de ese sitio en «En el sitio», para llevar a la persona a sus ajustes. */
+    public static function widget(string $workspaceId, string $siteId): ?OnsiteWidget
+    {
+        return self::widgets($workspaceId, $siteId)->first();
+    }
+
     /** ¿El negocio marcó esa acción propia para que también espere el código? (`verify_actions`; las que esperan siempre, en `PersonalActions`) */
     public static function marked(string $actionKey, ?Conversation $chat): bool
     {

@@ -972,6 +972,8 @@ export function useChatTaskActions(ws: string, id: string) {
             mutationFn: ({ holdId, ...body }: { holdId: string; start: string; staff_id: string | null; other_time?: boolean }) => api.post<unknown>(`${hold(holdId)}/place`, body),
             onSettled,
         }),
+        /** «Comprobar quién es» en el chat de la web (0.90.0): le llega un mensaje y le sale la tarjeta. */
+        identity: useMutation({ mutationFn: (clientId: string) => api.post<unknown>(`${wsPath(ws)}/inbox/conversations/${id}/identity`, { client_id: clientId }), onSettled }),
         accessLink: useMutation({
             mutationFn: (contact: string) => api.post<AccessLink>(`${wsPath(ws)}/bookings/access-links`, { contact, via: 'chat', conversation: id }),
             onSettled,

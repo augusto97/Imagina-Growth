@@ -74,7 +74,6 @@ final class WebChat
         private readonly InboundHandler $inbound,
         private readonly VisitorResolver $visitors,
         private readonly CaptureContact $capture,
-        private readonly ChatChecks $checks,
         private readonly TypedCheck $typed,
     ) {}
 

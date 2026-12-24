@@ -152,10 +152,25 @@ export interface ChatTask {
     expires_at: string | null;
 }
 
-/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`). */
-export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form';
+/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`, `/comprobar`). */
+export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form' | 'identity';
 /** Por qué una acción no se puede ahora (sale en gris con su texto). */
-export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported' | 'other_assistant';
+export type ChatActionBlock =
+    | 'window_closed'
+    | 'human_agent'
+    | 'plan'
+    | 'no_services'
+    | 'no_payments'
+    | 'channel_down'
+    | 'running'
+    | 'unsupported'
+    | 'other_assistant'
+    // «Comprobar quién es» (0.90.0): apagado, sin por dónde mandar el código, ya comprobado, ya no está o pidió demasiados.
+    | 'identity_off'
+    | 'identity_no_channel'
+    | 'identity_done'
+    | 'identity_gone'
+    | 'identity_spent';
 
 export interface ChatAction {
     key: ChatActionKey;
@@ -201,6 +216,21 @@ export interface ChatActions {
     pick_preview: string | null;
     /** `known`: lo que ya se sabe de la persona, por el `id` de la pregunta. */
     question_sets: (ChatQuestionSet & { known: Record<string, string>; preview: string | null })[];
+    /** «Comprobar quién es» (0.90.0), solo en el chat de la web: el mensaje que le va a llegar y el chat (`wg_…`) donde se prende. */
+    identity?: { preview: string; widget: string | null } | null;
+}
+
+/**
+ * En qué va «Comprobar quién es» en un chat de la web (0.90.0, `CheckForTeam` del hub): se lo pidieron o ya lo comprobó. `to`, tapado
+ * («a•••@correo.co»). `problem`: ese dato no es de nadie, o el código no le llegó (a la persona no se le dice).
+ */
+export interface ChatIdentity {
+    state: 'asked' | 'proven';
+    channel: 'email' | 'whatsapp' | null;
+    to: string | null;
+    at: string;
+    until: string | null;
+    problem: 'nobody' | 'failed' | null;
 }
 
 /** `POST inbox/conversations/{id}/tasks`. Sin `service`, lo elige el cliente; `skip`: los `id` de las preguntas apagadas. */
@@ -658,7 +688,9 @@ export interface ChatEvent {
         // Quedó de avisarle de un pedido (0.87.0): `number` y qué espera (`waiting_for` shipment|payment|status).
         | 'order_check'
         // Otro asistente (0.87.0): se quedó con el chat (`state` taken), volvió a llegar aquí (returned) o nos lo pasó (passed).
-        | 'other_assistant';
+        | 'other_assistant'
+        // Comprobar quién es en el chat de la web (0.90.0): `state` asked, verified, moved, shared, unsent, declined, left o account.
+        | 'identity_check';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -805,6 +837,8 @@ export interface ConversationDetail extends ConversationSummary {
     /** La acción que corre en el chat y la hora apartada que espera el pago o que ya se pagó y le falta hora (0.79.0). */
     task?: ChatTask | null;
     hold?: BookingHold | null;
+    /** En el chat de la web, si ya comprobó quién es o está en eso (0.90.0). */
+    identity?: ChatIdentity | null;
     /** Lo que la IA le preguntó al equipo y todavía pide algo, lo más antiguo primero (0.87.0). */
     ai_questions?: AiQuestion[];
 }

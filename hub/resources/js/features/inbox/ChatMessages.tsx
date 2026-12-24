@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, ShieldCheck, ShieldQuestionMark, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { type CSSProperties, Fragment, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
@@ -985,6 +985,10 @@ function EventIcon({ e }: { e: ChatEvent }) {
         return talked ? <PhoneIncoming className={cn(cls, 'igr:text-success-icon')} aria-hidden /> : <PhoneMissed className={cn(cls, 'igr:text-destructive-icon')} aria-hidden />;
     }
     if (e.kind === 'other_assistant') return <Bot className={cls} aria-hidden />;
+    if (e.kind === 'identity_check') {
+        if (e.data.state === 'verified' || e.data.state === 'moved') return <ShieldCheck className={cn(cls, 'igr:text-success-icon')} aria-hidden />;
+        return e.data.state === 'unsent' || e.data.state === 'shared' ? <ShieldAlert className={cn(cls, 'igr:text-warning-icon')} aria-hidden /> : <ShieldQuestionMark className={cls} aria-hidden />;
+    }
     return <UserRoundCheck className={cls} aria-hidden />;
 }
 
