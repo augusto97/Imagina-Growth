@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Http;
 
+use App\Domain\Agency\Earnings\EarningsDoor;
 use App\Domain\Agency\Http\Concerns\ResolvesAgency;
 use App\Domain\Agency\Portable\AgencyKits;
 use App\Domain\Agency\Portable\PortableExporter;
@@ -41,6 +42,8 @@ final class AgencyController
         $data = $overview->handle($ids, $request->boolean('partial'));
         foreach ($data['accounts'] as $i => $account) {
             $data['accounts'][$i]['can_manage'] = AgencyAccess::isOwner($user, substr((string) $account['id'], 4));
+            // ¿Ve lo que gana con ellos? (0.94.0) Solo el sí o el no: las cifras van aparte, en `agency/earnings`.
+            $data['accounts'][$i]['earnings'] = EarningsDoor::opens($user, substr((string) $account['id'], 4));
         }
 
         return response()->json($data);
