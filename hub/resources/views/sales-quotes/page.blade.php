@@ -3,6 +3,8 @@
 @section('title', $number)
 @php
     $can = in_array($state, ['open', 'declined'], true) && ! $preview;
+    $pick = $can && $code === null; // ya firmó: lo que marcó no cambia mientras escribe el código
+    $go = $code !== null ? __('Escribir el código') : __('Aceptar la cotización');
 @endphp
 @section('content')
     @if ($preview)
@@ -29,7 +31,7 @@
                         @if ($plan)<div class="pair" data-q-row="deposit" @if (! $account['deposit']) hidden @endif><dt>{{ __('Para empezar') }}</dt><dd class="num" data-q="deposit">{{ $account['deposit'] }}</dd></div>@endif
                         @if ($until && $state !== 'expired')<div class="pair"><dt>{{ __('Vale hasta') }}</dt><dd>{{ $until }}@if ($left)<small @if ($soon) class="soon" @endif>{{ $left }}</small>@endif</dd></div>@endif
                     </dl>
-                    @if ($can)<a class="btn go wide" href="#aceptar">{{ __('Aceptar la cotización') }}</a>@endif
+                    @if ($can)<a class="btn go wide" href="#aceptar">{{ $go }}</a>@endif
                 @endif
                 @include('sales-quotes._papers', ['class' => 'wide'])
             </aside>
@@ -47,14 +49,14 @@
         @if ($options !== [])
             <section class="card" aria-labelledby="t-opcional">
                 <h2 id="t-opcional">{{ $lines === [] ? __('Elige lo que quieras') : __('Puedes agregar') }}</h2>
-                <p class="muted">{{ $can ? __('Márcalo y mira cómo cambia el total.') : __('Lo que se podía agregar.') }}</p>
+                <p class="muted">{{ $pick ? __('Márcalo y mira cómo cambia el total.') : ($can ? __('Así lo marcaste.') : __('Lo que se podía agregar.')) }}</p>
                 @foreach ($options as $l)
                     <label class="opt {{ $l['chosen'] ? 'on' : '' }}">
-                        <input type="checkbox" name="con[]" value="{{ $l['id'] }}" form="f-aceptar" @checked($l['chosen']) @disabled(! $can)>
+                        <input type="checkbox" name="con[]" value="{{ $l['id'] }}" form="f-aceptar" @checked($l['chosen']) @disabled(! $pick)>
                         <span class="line">@include('sales-quotes._line')</span>
                     </label>
                 @endforeach
-                @if ($can)<noscript><button class="btn quiet" style="margin-top:12px" form="f-aceptar" formmethod="get" formaction="{{ $base }}" formnovalidate>{{ __('Ver el total con lo que marqué') }}</button></noscript>@endif
+                @if ($pick)<noscript><button class="btn quiet" style="margin-top:12px" form="f-aceptar" formmethod="get" formaction="{{ $base }}" formnovalidate>{{ __('Ver el total con lo que marqué') }}</button></noscript>@endif
             </section>
         @endif
 
@@ -72,7 +74,7 @@
         @endif
 
         @if ($accepted)@include('sales-quotes._stamp')@endif
-        @if ($can)@include('sales-quotes._sign')@endif
+        @if ($can)@include($code !== null ? 'sales-quotes._code' : 'sales-quotes._sign')@endif
         @unless ($preview)@include('sales-quotes._talk')@endunless
         @if ($account)<div class="narrow">@include('sales-quotes._papers', ['class' => ''])</div>@endif
     </div>
@@ -87,7 +89,7 @@
     @if ($can)
         <div class="bar" data-bar>
             <span class="t"><small>{{ __('Total') }}</small><b class="num" data-q="total">{{ $account['total'] }}</b></span>
-            <a class="btn" href="#aceptar">{{ __('Aceptar') }}</a>
+            <a class="btn" href="#aceptar">{{ $code !== null ? $go : __('Aceptar') }}</a>
         </div>
     @endif
 @endsection

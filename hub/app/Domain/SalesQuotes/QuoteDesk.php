@@ -217,14 +217,15 @@ final class QuoteDesk
                 $seen = QuoteContent::atVersion($q, $by->version);
                 throw QuoteRefused::because('changed', $seen !== null ? QuoteContent::changes($seen, QuoteContent::of($q)) : []);
             }
-            if ($by->by === 'contact' && $q->verify && $by->verified === null) {
-                throw QuoteRefused::because('no_code');
-            }
             if (($chosen = $by->chosen) !== null) {
                 $q->items->where('optional', true)->each(fn (SalesQuoteItem $i): bool => $i->fill(['chosen' => in_array($i->publicId(), $chosen, true)])->save() || true);
             }
             if (! $q->items->contains(fn (SalesQuoteItem $i): bool => $i->line()->counts())) {
                 throw QuoteRefused::because('empty');
+            }
+            // De último: el código se le pide cuando lo demás ya está bien.
+            if ($by->by === 'contact' && $q->verify && $by->verified === null) {
+                throw QuoteRefused::because('no_code');
             }
             $this->total($q);
             $at = now()->startOfSecond();

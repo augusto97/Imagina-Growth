@@ -96,12 +96,21 @@ final class QuotePageController
             ? $this->to($publicKey, $q) : $sign->handle($request, $ws, $publicKey, $q));
     }
 
+    /** Ya firmó: escribe el código que le llegó, o pide otro. */
+    public function code(Request $request, string $publicKey, string $token, SignQuote $sign): Response
+    {
+        return $this->open($request, $publicKey, $token, 'code', 20, fn (Workspace $ws, SalesQuote $q): Response => $sign->code($request, $ws, $publicKey, $q));
+    }
+
     public function pay(Request $request, string $publicKey, string $token, StartQuotePayment $start): Response
     {
         return $this->open($request, $publicKey, $token, 'pay', 12, fn (Workspace $ws, SalesQuote $q): Response => $start->handle($request, $ws, $publicKey, $q));
     }
 
-    /** «Tengo una pregunta»: le avisa a quien la hizo y abre el WhatsApp del negocio con el número de la cotización ya escrito. */
+    /**
+     * «Tengo una pregunta»: le avisa a quien la hizo y abre el WhatsApp del negocio con el número de la cotización ya escrito. También por ahí
+     * dice que la quiere aceptar, si el negocio pide un código y no hay a dónde mandárselo.
+     */
     public function ask(Request $request, string $publicKey, string $token, QuotePayment $payment): Response
     {
         return $this->open($request, $publicKey, $token, 'ask', 12, function (Workspace $ws, SalesQuote $q) use ($request, $publicKey, $payment): Response {
@@ -110,7 +119,10 @@ final class QuotePageController
             }
             $digits = $payment->talk($ws, $q);
 
-            return $digits === null ? $this->to($publicKey, $q) : new RedirectResponse('https://wa.me/'.$digits.'?text='.rawurlencode((string) __('Hola, tengo una pregunta sobre la :quote:', ['quote' => mb_strtolower(QuoteTexts::numbered($q))]).' '), 303);
+            $quote = ['quote' => mb_strtolower(QuoteTexts::numbered($q))];
+            $says = $request->input('para') === 'aceptar' ? __('Hola, quiero aceptar la :quote.', $quote) : __('Hola, tengo una pregunta sobre la :quote:', $quote).' ';
+
+            return $digits === null ? $this->to($publicKey, $q) : new RedirectResponse('https://wa.me/'.$digits.'?text='.rawurlencode((string) $says), 303);
         });
     }
 

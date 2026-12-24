@@ -5,6 +5,7 @@ use App\Domain\SalesQuotes\Jobs\FinishAcceptedQuote;
 use App\Domain\SalesQuotes\Jobs\TellQuoteTeam;
 use App\Domain\SalesQuotes\Page\QuoteVisit;
 use App\Domain\SalesQuotes\QuoteDesk;
+use App\Domain\SalesQuotes\Support\QuoteLink;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
 use Illuminate\Support\Facades\Queue;
@@ -28,11 +29,30 @@ it('con la clave de otro negocio el enlace no abre, no cuenta ni cambia nada', f
         foreach (['', '/total?v=1', '/estado'] as $path) {
             $this->withHeader('User-Agent', SQP_PHONE)->get($base.$path)->assertNotFound()->assertDontSee('Pintar la casa');
         }
-        foreach (['abierta', 'aceptar', 'pagar', 'pregunta', 'ahora-no', 'actualizar'] as $what) {
+        foreach (['abierta', 'aceptar', 'codigo', 'pagar', 'pregunta', 'ahora-no', 'actualizar'] as $what) {
             $this->withHeader('User-Agent', SQP_PHONE)->post($base.'/'.$what, ['v' => 1, 'nombre' => 'Ana Ruiz', 'como' => 'toque'])->assertNotFound();
         }
     }
     expect(sqtNow($this, $quote)->status)->toBe('sent')->and(sqtHistory($quote))->toBe(['created', 'sent']);
+});
+
+it('lo que alguien firmó y espera su código no sirve en la cotización de otro negocio', function () {
+    sqtSetup($this);
+    bookingIn($this->ws, fn () => paidChat($this, $this->ana));
+    $quote = sqtSent($this, ['verify' => true]);
+    parse_str((string) parse_url((string) sqpSign($this, $quote)->headers->get('Location'), PHP_URL_QUERY), $to);
+    $code = $this->mailer->dispatched[0]->secret;
+    expect($code)->toMatch('/^\d{6}$/');
+
+    $other = $this->workspaceFor($this->userWith2fa(), 'Otro negocio');
+    $theirs = bookingIn($other, function () use ($other) {
+        $desk = app(QuoteDesk::class);
+
+        return $desk->sent($desk->create(sqtInput(['verify' => true]), bookingContact($other, ['email' => 'luz@example.com', 'phone' => '+573009998877'])), 'whatsapp');
+    });
+    $path = '/p/'.$other->publicId().'/cotizacion/'.bookingIn($other, fn () => QuoteLink::token($theirs)).'/codigo';
+    $this->withHeader('User-Agent', SQP_PHONE)->post($path, ['intento' => $to['codigo'], 'codigo' => $code])->assertStatus(422);
+    expect(bookingIn($other, fn () => $theirs->refresh()->status))->toBe('sent')->and(sqtNow($this, $quote)->status)->toBe('sent');
 });
 
 it('ser del equipo de otro negocio no es ser del equipo de este', function () {

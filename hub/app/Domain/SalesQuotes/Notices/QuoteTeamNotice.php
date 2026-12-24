@@ -80,6 +80,13 @@ final class QuoteTeamNotice
             __('La pasarela no abrió el pago. Escríbele y acuerden otra forma mientras se arregla.'), 'pay_failed:'.CarbonImmutable::now()->toDateString());
     }
 
+    /** La persona firmó y el código que le pide el negocio no salió por ningún lado: la venta está a un paso. */
+    public static function noCode(Workspace $ws, SalesQuote $q): void
+    {
+        self::send($ws, $q, 'quote.no_code', __(':name quiso aceptar tu cotización y no pudo'), __(':name quiso aceptar la :quote y no pudo'),
+            __('No salió el código que le pides para aceptar. Escríbele y, si está de acuerdo, anota tú que la aceptó.'), 'no_code:'.CarbonImmutable::now()->toDateString());
+    }
+
     /**
      * Quien la mandó y quien atiende hoy el chat.
      *

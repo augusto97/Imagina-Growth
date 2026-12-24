@@ -227,3 +227,18 @@ it('con muchas peticiones seguidas pide esperar', function () {
     }
     sqpPost($this, $quote, 'ahora-no')->assertStatus(429)->assertHeader('Retry-After', '60');
 });
+
+it('en el formulario ningún recuadro se llama como un campo: así la firma con el dedo sí llega', function () {
+    // `form.elements.firma` junta los `id` y los `name`: con un `fieldset id="firma"` guardar la firma no hacía nada.
+    $dom = new DOMDocument;
+    @$dom->loadHTML((string) sqpOpen($this, sqtSent($this))->getContent());
+    $path = new DOMXPath($dom);
+    $names = [];
+    foreach ($path->query('//form[@id="f-aceptar"]//*[self::input or self::button or self::fieldset or self::select or self::textarea or self::output]') as $field) {
+        foreach (array_unique([$field->getAttribute('id'), $field->getAttribute('name')]) as $name) {
+            $names[] = $name;
+        }
+    }
+    $repeated = array_keys(array_filter(array_count_values(array_filter($names)), fn (int $n): bool => $n > 1));
+    expect($names)->toContain('firma')->and($repeated)->toBe(['modo']); // los dos «¿cómo firmas?»
+});

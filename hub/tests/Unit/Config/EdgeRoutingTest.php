@@ -70,6 +70,7 @@ it('lo que espera a otro sistema va al panel, y los avisos y eventos, a las rép
         'p/{publicKey}/cotizacion/{token}/aceptar',
         'p/{publicKey}/cotizacion/{token}/actualizar',
         'p/{publicKey}/cotizacion/{token}/ahora-no',
+        'p/{publicKey}/cotizacion/{token}/codigo',
         'p/{publicKey}/cotizacion/{token}/estado',
         'p/{publicKey}/cotizacion/{token}/pagar',
         'p/{publicKey}/cotizacion/{token}/pregunta',

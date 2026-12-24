@@ -8,6 +8,12 @@
 @if ($errors !== [])
     <div class="say err" role="alert">@include('sales-quotes._icon', ['name' => 'alert'])<div><h2>{{ __('Falta un dato para aceptarla') }}</h2><ul>@foreach ($errors as $field => $text)<li><a href="#{{ $field }}">{{ $text }}</a></li>@endforeach</ul></div></div>
 @endif
+@if ($code !== null)
+    <div class="say warn" role="status">@include('sales-quotes._icon', ['name' => 'clock'])<div>
+        <h2>{{ __('Falta el código') }}</h2>
+        <p>{{ $codeError ?? __('Ya firmaste. Queda aceptada cuando escribas el código que te mandamos.') }} <a href="#codigo">{{ __('Escribirlo') }}</a></p>
+    </div></div>
+@endif
 @if ($changed !== null)
     <div class="say warn" role="alert">@include('sales-quotes._icon', ['name' => 'edit'])<div>
         <h2>{{ __('Cambió mientras la leías') }}</h2>

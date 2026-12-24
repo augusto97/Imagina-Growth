@@ -26,6 +26,18 @@
         look();
     });
 
+    /* «Mandar otro» espera unos segundos: se ve cuántos. */
+    all('button[data-wait]').forEach(function (b) {
+        var end = Date.now() + Number(b.getAttribute('data-wait')) * 1000, text = b.textContent, count = setInterval(tick, 500);
+        function tick() {
+            var left = Math.ceil((end - Date.now()) / 1000);
+            b.disabled = left > 0;
+            b.textContent = left > 0 ? b.getAttribute('data-later').replace(':seconds', left) : text;
+            if (left <= 0) { clearInterval(count); }
+        }
+        tick();
+    });
+
     /* Marcar un opcional: la cuenta la hace el hub. */
     var boxes = all('input[name="con[]"]'), turn = 0;
     function recount() {
@@ -76,7 +88,7 @@
         var up = function () { now = null; };
         (window.PointerEvent ? [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]] : [['touchstart', down], ['touchmove', move], ['touchend', up], ['mousedown', down], ['mousemove', move], ['mouseup', up]])
             .forEach(function (h) { canvas.addEventListener(h[0], h[1], { passive: false }); });
-        var ways = all('input[name=modo]', sign);
+        var ways = all('input[name=modo]', sign), field = one('input[name=firma]', form);
         var way = function (value, focus) {
             ways.forEach(function (w) { w.checked = w.value === value; w.parentNode.className = w.checked ? 'on' : ''; });
             pad.hidden = value !== 'dedo'; one('[data-typed]', sign).hidden = value === 'dedo'; draw();
@@ -88,12 +100,12 @@
         sign.hidden = false;
         way(sign.getAttribute('data-mode') || (window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'dedo' : 'nombre'));
         form.addEventListener('submit', function (e) {
-            if (!ways[0].checked) { form.elements.firma.value = ''; return; }
+            if (!ways[0].checked) { field.value = ''; return; }
             if (!strokes.length) { e.preventDefault(); e.stopImmediatePropagation(); missing.hidden = false; box.scrollIntoView({ block: 'center' }); return; }
             var out = d.createElement('canvas');
             out.width = 640; out.height = Math.round(640 * canvas.clientHeight / canvas.clientWidth);
             pen(out.getContext('2d'), out.width, out.height, 4.5);
-            form.elements.firma.value = out.toDataURL('image/png');
+            field.value = out.toDataURL('image/png');
         }, true);
     }
 
@@ -123,8 +135,10 @@
     var since = Date.now();
     function look() {
         fetch(base + '/estado' + (back ? '?volvio=1' : ''), { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
-            var name = form && form.elements.nombre;
-            if (s && s.pulse !== pulse && !(name && (name.value || d.activeElement === name))) { window.location.reload(); }
+            var typing = (form && form.elements.nombre) || one('#codigo'), step = one('input[name=intento]');
+            if (!s || s.pulse === pulse || (typing && (typing.value || d.activeElement === typing))) { return; }
+            /* Lo que respondió a un formulario no se recarga: lo mandaría otra vez. */
+            if (window.location.pathname === base) { window.location.reload(); } else { window.location.replace(base + (step ? '?codigo=' + step.value : '')); }
         }).catch(function () {});
     }
     if (waiting) { setInterval(function () { if (!d.hidden && Date.now() - since < 600000) { look(); } }, 5000); }

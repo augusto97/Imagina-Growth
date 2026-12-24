@@ -11,6 +11,7 @@ use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Messaging\WebChat\Verify\CheckPerson;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Models\SalesQuoteEvent;
+use App\Domain\SalesQuotes\Notices\QuoteCode;
 use App\Domain\SalesQuotes\Notices\QuoteCopy;
 use App\Domain\SalesQuotes\QuoteDesk;
 use App\Domain\SalesQuotes\Support\DeclineReasons;
@@ -42,14 +43,17 @@ final class QuotePage
     /** Días que faltan para que «Quedan 2 días» llame la atención. */
     private const SOON = 3;
 
-    public function __construct(private readonly Branding $branding, private readonly QuotePayment $payment, private readonly QuoteVisit $visit) {}
+    public function __construct(private readonly Branding $branding, private readonly QuotePayment $payment, private readonly QuoteVisit $visit, private readonly AcceptCode $codes, private readonly QuoteCode $code) {}
 
     /**
-     * @param  array<string, mixed>  $with  lo que cambia al volver de un formulario: `errors`, `notice`, `changed`, `failed`, `old`
+     * @param  array<string, mixed>  $with  lo que cambia al volver de un formulario: `errors`, `notice`, `changed`, `failed`, `old`, `step`, `codeError`
      */
     public function show(Request $request, Workspace $ws, string $key, SalesQuote $q, array $with = [], int $status = 200): Response
     {
         $state = self::state($q);
+        if (in_array($state, ['open', 'declined'], true)) {
+            $with += $this->signing($request, $ws, $q, $with);
+        }
         $old = (array) ($with['old'] ?? []);
         $chosen = $state === 'accepted' ? null : self::chosen($old !== [] ? $old : $request->query->all());
 
@@ -60,6 +64,39 @@ final class QuotePage
             'said' => is_string($request->query('listo')) ? $request->query('listo') : null,
             'preview' => false,
         ], $status);
+    }
+
+    /**
+     * Ya firmó y falta el código, o vuelve a corregir lo que firmó. Si el negocio la cambió mientras lo buscaba, ve qué cambió.
+     *
+     * @param  array<string, mixed>  $with
+     * @return array<string, mixed>
+     */
+    private function signing(Request $request, Workspace $ws, SalesQuote $q, array $with): array
+    {
+        $step = $with['step'] ?? $request->query('codigo');
+        $signed = $this->codes->signed($ws, $q, $step ?? $request->query('corregir'));
+        if ($signed === null) {
+            return $step === null || isset($with['changed']) ? [] : ['notice' => __('Se venció el tiempo para escribir el código. Firma otra vez y te llega uno nuevo.')];
+        }
+        if ($signed['v'] !== $q->version) {
+            $was = QuoteContent::atVersion($q, $signed['v']);
+
+            return ['old' => self::typed($signed), 'changed' => $was !== null ? QuoteTexts::changes(QuoteContent::changes($was, QuoteContent::of($q)), $q->currency, QuoteDesk::timezoneOf($ws)) : []];
+        }
+
+        return ['old' => self::typed($signed)] + ($step !== null && is_string($step) ? ['code' => $this->codes->view($ws, $q, $step)] : []);
+    }
+
+    /**
+     * Lo que firmó, como lo muestra el formulario.
+     *
+     * @param  array{v: int, con: list<string>, nombre: string, firma: string|null}  $signed
+     * @return array<string, mixed>
+     */
+    public static function typed(array $signed): array
+    {
+        return ['v' => $signed['v'], 'con' => $signed['con'], 'nombre' => $signed['nombre'], 'modo' => $signed['firma'] !== null ? 'dedo' : 'nombre'];
     }
 
     /** Cómo la va a ver el cliente, para el equipo: también un borrador. Desde aquí no se acepta ni se paga. */
@@ -153,10 +190,10 @@ final class QuotePage
             'reasons' => DeclineReasons::forClient(),
             'question' => $this->payment->talk($ws, $q),
             'renewAsked' => $state === 'expired' && self::askedToday($q, 'renew', $tz),
-            'verify' => $q->verify,
+            'ways' => $q->verify && ! $with['preview'] && in_array($state, ['open', 'declined'], true) ? $this->code->ways($ws, $q) : null,
             'stamp' => FormStamp::issue('sales-quote:'.$q->id),
             'pdfUrl' => $pdf ? $with['base'].'/pdf' : null,
-            'errors' => [], 'notice' => null, 'old' => [], 'changed' => null, 'failed' => false, 'copy' => $state === 'accepted' && $with['said'] === 'si' ? QuoteCopy::sentBy($q) : null,
+            'errors' => [], 'notice' => null, 'old' => [], 'changed' => null, 'failed' => false, 'code' => null, 'codeError' => null, 'copy' => $state === 'accepted' && $with['said'] === 'si' ? QuoteCopy::sentBy($q) : null,
         ], $status);
     }
 

@@ -24,6 +24,7 @@
         body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background: var(--bg); color: var(--fg); }
         a { color: var(--ink); }
         :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+        section:focus-visible { outline: 0; } /* a donde lleva «Aceptar»: no es un control */
         h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; }
         ul { list-style: none; }
         h1 { font-size: 25px; line-height: 1.2; letter-spacing: -.015em; overflow-wrap: anywhere; }
@@ -104,6 +105,9 @@
 
         .field { display: block; font-weight: 600; margin: 16px 0 6px; }
         input[type=text], input[type=tel] { width: 100%; font: inherit; font-size: 17px; padding: 12px 14px; min-height: 50px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--card); color: var(--fg); -webkit-appearance: none; appearance: none; }
+        input.code { font-size: 26px; letter-spacing: .28em; text-align: center; max-width: 260px; font-weight: 650; }
+        .link[disabled] { color: var(--muted); cursor: default; text-decoration: none; }
+        .links form { margin: 0; }
         input[aria-invalid="true"], .pad[aria-invalid="true"] { border-color: var(--err); }
         .bad { color: var(--err); font-size: 14.5px; font-weight: 600; margin: 6px 0 0; }
         fieldset { border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }

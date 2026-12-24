@@ -14,6 +14,7 @@ Route::prefix('p/{publicKey}/cotizacion/{token}')->where(['token' => QuoteLink::
     Route::get('estado', 'state');
     Route::post('abierta', 'opened');
     Route::post('aceptar', 'accept');
+    Route::post('codigo', 'code');
     Route::post('pagar', 'pay');
     Route::post('pregunta', 'ask');
     Route::post('ahora-no', 'decline');
