@@ -139,8 +139,8 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
   pregunta normal nunca cuenta: la lista de frases es corta y cada una tiene su prueba en contra.
 
 **Como quedó** (detalle en `docs/inteligencia.md` §6.24):
-- **Un solo punto para las herramientas:** `UntrustedResults` envuelve en `AgentToolbox::for` lo que devuelve cualquiera, también las nuevas (`read_reviews`, `send_file`).
-  Quedan afuera las que traen lo que escribió el equipo (`open_procedure`, `ask_team`, `check_later`).
+- **Un solo punto para las herramientas:** `UntrustedResults` envuelve en `AgentToolbox::for` lo que devuelve cualquiera, también las nuevas (`read_reviews`, `send_file`,
+  `check_later`). Quedan afuera las que traen lo que escribió el equipo (`open_procedure`, `ask_team`).
 - **A quien chatea no se le quita nada de lo que escribe:** solo lo que no se ve y lo que imita al sistema. A una fuente sí se le quita el párrafo con la orden, y lo demás se usa.
 - **Los archivos que sube el equipo también son texto ajeno** (un PDF suele venir de otra parte). Si el texto es suyo, el aviso le dice que lo ponga en las instrucciones.
 - **Avisan** las páginas, los archivos, los productos con sus preguntas, las reseñas y los sistemas. Un nombre, un formulario, un anuncio o una cita se limpian sin avisar: no hay

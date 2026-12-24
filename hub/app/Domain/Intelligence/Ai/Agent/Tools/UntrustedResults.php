@@ -21,7 +21,7 @@ use App\Domain\Intelligence\Ai\Support\UntrustedText;
 final class UntrustedResults
 {
     /** Lo que devuelven lo escribió una persona del negocio (un procedimiento, su respuesta a una pregunta de la IA). */
-    private const TEAM = ['open_procedure', 'ask_team', 'check_later'];
+    private const TEAM = ['open_procedure', 'ask_team'];
 
     private const CLEANED_AT_SOURCE = ['search_knowledge'];
 
