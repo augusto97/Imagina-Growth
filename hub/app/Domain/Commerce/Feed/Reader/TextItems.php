@@ -21,6 +21,7 @@ final class TextItems
     /** @var resource */
     private $in;
 
+    /** @var non-empty-string */
     private string $separator = "\t";
 
     private int $width = 0;
@@ -80,9 +81,12 @@ final class TextItems
         if ($header === null) {
             throw new FeedProblem('empty');
         }
-        $counts = ["\t" => substr_count($header, "\t"), ',' => substr_count($header, ','), ';' => substr_count($header, ';'), '|' => substr_count($header, '|')];
-        arsort($counts);
-        $this->separator = (string) array_key_first($counts);
+        $most = 0;
+        foreach (["\t", ',', ';', '|'] as $separator) {
+            if (substr_count($header, $separator) > $most) {
+                [$most, $this->separator] = [substr_count($header, $separator), $separator];
+            }
+        }
         $names = str_getcsv(rtrim($header, "\r\n"), $this->separator, '"', '');
         $this->width = count($names);
         $columns = array_filter(array_map(fn (?string $name): ?string => FeedFields::of((string) $name), $names));

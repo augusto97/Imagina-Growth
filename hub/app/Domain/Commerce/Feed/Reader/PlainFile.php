@@ -88,7 +88,7 @@ final class PlainFile
             $high = $whole >= 2 ? ord($piece[$this->wide === 'UTF-16LE' ? $whole - 1 : $whole - 2]) : 0;
             $whole -= $high >= 0xD8 && $high <= 0xDB ? 2 : 0; // un emoji son dos mitades: se espera la otra
             $this->rest = substr($piece, $whole);
-            $piece = mb_convert_encoding(substr($piece, 0, $whole), 'UTF-8', $this->wide);
+            $piece = (string) mb_convert_encoding(substr($piece, 0, $whole), 'UTF-8', $this->wide);
         } else {
             $cut = self::cutLetter($piece);
             $this->rest = substr($piece, strlen($piece) - $cut);
