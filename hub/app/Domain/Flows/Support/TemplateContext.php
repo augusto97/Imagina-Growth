@@ -14,6 +14,7 @@ use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Cases\Support\CaseTexts;
 use App\Domain\Commerce\Models\Cart;
+use App\Domain\Commerce\Models\StoreSubscription;
 use App\Domain\Commerce\Shipping\ShipmentStatus;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Flows\Engine\RunState;
@@ -21,9 +22,12 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Quotes\Support\QuotePage;
+use App\Domain\SalesQuotes\Models\SalesQuote;
+use App\Domain\SalesQuotes\Support\QuoteLink;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Templates\Liquid\TemplateFilters;
 use App\Domain\Templates\Rendering\SampleData;
 use App\Domain\Templates\Rendering\TemplateVariables;
 use Carbon\CarbonImmutable;
@@ -36,7 +40,7 @@ use Throwable;
  * generó), el `pedido`, el `producto` visto y el `cupon`. Para servicios: la
  * `cita` del disparador con su hora actual (servicio, fecha, hora, lugar y el
  * enlace para reprogramar), el `paquete` de sesiones (0.83.0), el `lead` (servicio, valor y etapa), la `cotizacion`
- * (servicio y valor), el `caso` con su novedad y su enlace (0.91.0) y el `evento` de un formulario de inscripción (los campos
+ * (servicio, valor y, si tiene, su enlace), el `cobro` con su enlace mientras se pueda pagar, la `suscripcion` de la tienda (0.93.0), el `caso` con su novedad y su enlace (0.91.0) y el `evento` de un formulario de inscripción (los campos
  * `event_name`, `event_date`, `event_url` y `recording_url`). `contacto`,
  * `tienda` y `enlaces` los pone el renderizador o el despachador. En la reposición (disparador por fecha de
  * `REORDER_ATTRIBUTES`) el `carrito` es el último pedido pagado de la persona, con el enlace que lo vuelve a armar
@@ -101,16 +105,22 @@ final class TemplateContext
                 $vars['lead'] = $lead;
             }
         }
-        if (($context['trigger'] ?? null) === 'quote.sent' || ($context['trigger'] ?? null) === 'quote.requested') {
-            $vars['cotizacion'] = array_filter([
+        if (isset($props['quote_id']) || ($context['trigger'] ?? null) === 'quote.sent' || ($context['trigger'] ?? null) === 'quote.requested') {
+            $vars['cotizacion'] = self::quote($state, $props['quote_id'] ?? null) + array_filter([
                 'servicio' => (string) ($props['service'] ?? $props['calculator_name'] ?? ($vars['lead']['servicio'] ?? '')),
                 'valor' => (string) ($props['value'] ?? $props['estimate_max'] ?? ($vars['lead']['valor'] ?? '')),
                 'moneda' => (string) ($props['currency'] ?? ''),
-            ], fn ($v) => $v !== '') + self::quote($state, $props['quote_id'] ?? null);
+            ], fn ($v) => $v !== '');
         }
         if (is_string($props['payment_link_id'] ?? null) && ($link = PaymentLink::findByPublicId($props['payment_link_id'])) !== null) {
             // Un cobro por enlace (0.80.0): qué se cobró, tal como lo escribió el equipo, y el valor.
             $vars['cobro'] = ['concepto' => $link->concept, 'valor' => (string) ($props['amount'] ?? $link->amount), 'moneda' => $link->currency];
+            if (PaymentLink::live(PaymentLink::query()->whereKey($link->id))->whereNotNull('url')->exists()) {
+                $vars['cobro']['enlace'] = (string) $link->url;
+            }
+        }
+        if (is_string($props['subscription_id'] ?? null)) {
+            $vars['suscripcion'] = self::subscription($state, $props);
         }
         if (is_string($props['case_id'] ?? null) && ($case = SupportCase::findByPublicId($props['case_id'])) !== null) {
             // Un caso (0.91.0), con su fecha de hoy: si se le dio más tiempo, la nueva.
@@ -127,13 +137,40 @@ final class TemplateContext
         return $vars;
     }
 
-    /** @return array<string, string> el rango y el enlace de una cotización del cotizador (0.78.0) */
+    /** @return array<string, string> lo de esa cotización: de una con renglones, como está hoy (0.93.0); de una del cotizador, el rango y el enlace (0.78.0) */
     private static function quote(RunState $state, mixed $id): array
     {
+        $document = is_string($id) ? SalesQuote::findByPublicId($id) : null;
+        if ($document !== null) {
+            $money = TemplateFilters::money((float) $document->total, $document->currency, str_replace('-', '_', (string) ($state->workspace->locale ?: 'es_CO')));
+
+            return array_filter(['servicio' => (string) $document->title, 'valor' => (string) $document->total, 'moneda' => $document->currency, 'rango' => $money,
+                'vence' => $document->expires_at !== null ? PackageTexts::date($state->workspace, $document->expires_at) : '',
+                'enlace' => $document->sent_at !== null ? QuoteLink::url($state->workspace, $document) : ''], fn ($v) => $v !== '');
+        }
         $quote = is_string($id) ? Quote::findByPublicId($id) : null;
         $calculator = $quote !== null ? QuoteCalculator::query()->find($quote->calculator_id) : null;
 
         return $quote !== null && $calculator !== null ? array_intersect_key(QuotePage::vars($state->workspace, $calculator, $quote), ['rango' => 1, 'enlace' => 1]) : [];
+    }
+
+    /**
+     * Una suscripción de la tienda (0.93.0): cuándo se cobra otra vez y cuánto, como está hoy.
+     *
+     * @param  array<string, mixed>  $props
+     * @return array<string, string>
+     */
+    private static function subscription(RunState $state, array $props): array
+    {
+        $site = $state->run->siteId();
+        $row = StoreSubscription::query()->where('external_id', $props['subscription_id'])->when($site !== null, fn ($q) => $q->where('site_id', $site))->first();
+        $next = $row !== null ? $row->next_payment_at : (is_string($props['next_payment_at'] ?? null) ? CarbonImmutable::parse($props['next_payment_at']) : null);
+
+        return array_filter([
+            'fecha' => $next !== null && $next->isFuture() ? PackageTexts::date($state->workspace, $next) : '',
+            'valor' => (string) ($row->total ?? $props['total'] ?? ''),
+            'moneda' => (string) ($row->currency ?? $props['currency'] ?? ''),
+        ], fn ($v) => $v !== '');
     }
 
     /**

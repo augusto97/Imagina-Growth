@@ -118,14 +118,21 @@ final class VariableCatalog
             ['key' => 'cotizacion', 'label' => __('Cotización'), 'items' => [
                 ['expr' => "{{ cotizacion.servicio | default: 'tu cotización' }}", 'label' => __('Qué se cotizó'), 'example' => 'Plan de tratamiento', 'phase' => 5],
                 ['expr' => '{{ cotizacion.valor | moneda }}', 'label' => __('Valor'), 'example' => $money(15 * $price['pintura']), 'phase' => 5],
-                // Solo si la cotización la hizo el cotizador (0.78.0).
+                // Solo si la cotización la hizo el cotizador (0.78.0) o es una con renglones (0.92.0).
                 ['expr' => '{{ cotizacion.rango }}', 'label' => __('Rango del cotizador'), 'example' => $money(14 * $price['pintura']).' – '.$money(16 * $price['pintura']), 'phase' => 5],
-                ['expr' => '{{ cotizacion.enlace }}', 'label' => __('Enlace de la cotización del cotizador'), 'example' => $url.'/cotizar/…', 'phase' => 5],
+                ['expr' => '{{ cotizacion.enlace }}', 'label' => __('Enlace de la cotización'), 'example' => $url.'/cotizacion/…', 'phase' => 5],
+                ['expr' => "{{ cotizacion.vence | default: '".__('cuando quieras')."' }}", 'label' => __('Hasta cuándo vale'), 'example' => '19 de enero', 'phase' => 5],
             ]],
             // En las automatizaciones de un cobro por enlace (0.80.0).
             ['key' => 'cobro', 'label' => __('Cobro por enlace'), 'items' => [
                 ['expr' => "{{ cobro.concepto | default: 'tu compra' }}", 'label' => __('Qué se cobró'), 'example' => 'Consulta inicial', 'phase' => 5],
                 ['expr' => '{{ cobro.valor | moneda }}', 'label' => __('Valor'), 'example' => $money($price['pintura']), 'phase' => 5],
+                ['expr' => '{{ cobro.enlace }}', 'label' => __('Enlace para pagarlo (si sigue sin pagar)'), 'example' => $url.'/pagar/…', 'phase' => 5],
+            ]],
+            // En las automatizaciones de una suscripción de la tienda (0.93.0). Sin fecha si está en pausa o cancelada.
+            ['key' => 'suscripcion', 'label' => __('Suscripción'), 'items' => [
+                ['expr' => "{{ suscripcion.fecha | default: '".__('pronto')."' }}", 'label' => __('Cuándo se le cobra otra vez'), 'example' => '29 de diciembre', 'phase' => 5],
+                ['expr' => '{{ suscripcion.valor | moneda }}', 'label' => __('Cuánto se le cobra'), 'example' => $money($price['pintura']), 'phase' => 5],
             ]],
             // En las novedades y las automatizaciones de un caso (0.91.0). Ninguna queda vacía: sirven en una plantilla de WhatsApp.
             ['key' => 'caso', 'label' => __('Caso'), 'items' => [
