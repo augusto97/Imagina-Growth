@@ -109,7 +109,7 @@ final class ChatRecap
         $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $lines = [];
         foreach ($rows as $m) {
-            $text = trim(SharedContent::describe((array) $m->payload));
+            $text = trim(SharedContent::forAi((array) $m->payload));
             if ($text === '') {
                 continue;
             }

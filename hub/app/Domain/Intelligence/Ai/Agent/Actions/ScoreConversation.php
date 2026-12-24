@@ -127,7 +127,7 @@ final class ScoreConversation
         $aiInvolved = false;
         $teamInvolved = false;
         foreach ($rows as $m) {
-            $text = trim(SharedContent::describe((array) $m->payload));
+            $text = trim(SharedContent::forAi((array) $m->payload));
             if ($text === '') {
                 continue;
             }

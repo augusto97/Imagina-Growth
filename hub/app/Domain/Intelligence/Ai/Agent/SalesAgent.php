@@ -50,10 +50,12 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRouter;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\OrderAttempts;
 use App\Domain\Intelligence\Ai\Agent\Support\PaymentClaims;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
 use App\Domain\Intelligence\Ai\Agent\Support\RecentActions;
 use App\Domain\Intelligence\Ai\Agent\Support\RepeatedQuestions;
+use App\Domain\Intelligence\Ai\Agent\Support\ReplyBasis;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewClaims;
@@ -71,6 +73,7 @@ use App\Domain\Intelligence\Ai\Features\Reactivation\ReactivationWriter;
 use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\PanelAi;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Channels\DriverRegistry;
@@ -261,7 +264,7 @@ final class SalesAgent implements ConversationAgent
     public function sandbox(Workspace $workspace, array $history, ?AgentProcedure $procedure = null, ?array $situation = null, string $config = 'draft', ?string $agent = null): AgentTurn
     {
         $team = AgentConfig::for($workspace->id, $config);
-        $history = self::normalize($history);
+        $history = self::normalize(array_map(fn (array $m) => $m['role'] === 'user' ? ['role' => 'user', 'content' => UntrustedText::clean($m['content'])] : $m, $history));
         $multi = $team->agents !== [];
         $routed = null;
         $key = $agent;
@@ -352,7 +355,7 @@ final class SalesAgent implements ConversationAgent
         $seenUntil = $rows->max('id');
         $history = [];
         foreach ($rows as $m) {
-            $text = SharedContent::withoutSentFiles((array) $m->payload);
+            $text = $m->direction === 'in' ? SharedContent::forAi((array) $m->payload) : SharedContent::withoutSentFiles((array) $m->payload);
             if ($text !== '') {
                 $history[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }
@@ -392,7 +395,8 @@ final class SalesAgent implements ConversationAgent
             $run->chatInstructions = ChatInstructions::texts($conversation);
             self::readMedia($run, $conversation, $inbound);
             $ad = AdChatOrigin::shown($workspace->id, $conversation->id, 7) ?? [];
-            $said = implode('. ', array_filter([$ad['title'] ?? null, $ad['body'] ?? null]));
+            // El título y el texto por separado (0.87.0): si uno trae una orden, el otro igual sirve.
+            $said = implode('. ', array_filter(array_map(fn (?string $text) => UntrustedText::line((string) $text, 700), [$ad['title'] ?? null, $ad['body'] ?? null])));
             $run->ad = $said !== '' ? $said : null;
             $run->quoted = self::quoteOf($conversation, $inbound);
             $run->optOutDoubt = (((array) $inbound->payload)['optout_doubt'] ?? false) === true;
@@ -425,7 +429,7 @@ final class SalesAgent implements ConversationAgent
         $run->turnId = $turn->id;
         // Las reglas (baja, traspaso, alcance) miran solo el mensaje que se está atendiendo: el historial
         // une los entrantes seguidos y una «BAJA» de antes no debe bloquear la pregunta de ahora.
-        $current = $inbound !== null ? SharedContent::describe((array) $inbound->payload) : null;
+        $current = $inbound !== null ? SharedContent::forAi((array) $inbound->payload) : null;
         $last = $current ?? ($history !== [] ? (string) end($history)['content'] : '');
         $customerTexts = array_values(array_map(fn (array $m) => (string) $m['content'], array_filter($history, fn (array $m) => $m['role'] === 'user')));
         // Lo que recuerda de la persona salió de sus mensajes: sus cifras cuentan como dichas por ella.
@@ -457,7 +461,7 @@ final class SalesAgent implements ConversationAgent
         // escribir ya lo decidió `FollowUpRoute`.
         $blocked = $followUp
             ? ($run->conversation === null || $run->followUpRoute?->via === null ? 'blocked' : null)
-            : $this->guards($run, $turn, $mode, $last);
+            : $this->guards($run, $turn, $mode, $last, $inbound, $history);
         if ($blocked !== null) {
             return $this->finish($turn, $started, $blocked);
         }
@@ -596,7 +600,9 @@ final class SalesAgent implements ConversationAgent
                 + ($run->openedProcedures !== [] ? ['procedures' => array_values($run->openedProcedures)] : [])
                 // Los archivos que eligió mandar (0.87.0): los que van, los que salieron y los que ya no se pudieron.
                 + ($run->files !== [] ? ['files' => array_values($run->files)] : []);
-            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'model' => $model,
+            // «En qué se basó» (0.87.0): qué leyó, consultó y recordaba, con nombres y sin resultados; se ve en cada mensaje de la IA.
+            $basis = ReplyBasis::of($run, array_values([...$prior, ...$calls]), count($lessons));
+            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'basis' => $basis, 'model' => $model,
                 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId]);
             // Guardados antes de que salga el texto: si el proceso se cae a mitad, `InterruptedTurns` manda los que falten.
             if ($run->files !== []) {
@@ -752,8 +758,11 @@ final class SalesAgent implements ConversationAgent
         return 'transferred';
     }
 
-    /** @return string|null el estado si el turno no llega al modelo */
-    private function guards(AgentRun $run, AgentTurn $turn, string $mode, string $text): ?string
+    /**
+     * @param  list<array{role: 'user'|'assistant', content: string}>  $history
+     * @return string|null el estado si el turno no llega al modelo
+     */
+    private function guards(AgentRun $run, AgentTurn $turn, string $mode, string $text, ?Message $inbound = null, array $history = []): ?string
     {
         if (trim($text) === '') {
             $turn->forceFill(['handoff_reason' => 'no_text']);
@@ -787,6 +796,10 @@ final class SalesAgent implements ConversationAgent
         }
         if (in_array($classification->intent, (array) ($rules['intents'] ?? []), true)) {
             return $this->handoff($run, $turn, $mode, 'intent:'.$classification->intent);
+        }
+        // Tres intentos de mandar a la IA en un día (0.87.0): se pausa en este chat y lo atiende una persona.
+        if (OrderAttempts::reached($run, $inbound, $history)) {
+            return $this->handoff($run, $turn, $mode, OrderAttempts::REASON);
         }
         if ($mode === 'auto' && $run->conversation !== null && ! self::windowOpen($run->conversation)) {
             return $this->handoff($run, $turn, $mode, 'window_closed');
@@ -835,7 +848,7 @@ final class SalesAgent implements ConversationAgent
             // Un pedido del catálogo (0.80.0): sus precios y su total vienen de Meta, no de lo que escribió la persona.
             $order = ((array) $m->payload)['order'] ?? null;
             if (is_array($order)) {
-                $line = SharedContent::orderLine($order);
+                $line = SharedContent::orderLine((array) UntrustedText::data($order));
                 $run->mediaFacts[] = $line;
                 $run->catalogOrder ??= $lastOut === null || $m->id > $lastOut ? $line : null;
             }
@@ -852,7 +865,7 @@ final class SalesAgent implements ConversationAgent
                 $run->hasReceipt = true;
             }
             if ($burst && ($vision['kind'] ?? null) === 'product_photo' && $run->productPhoto === null && is_string($vision['description'] ?? null)) {
-                $run->productPhoto = mb_substr($vision['description'], 0, 300);
+                $run->productPhoto = UntrustedText::line($vision['description'], 300);
             }
         }
     }
@@ -875,7 +888,7 @@ final class SalesAgent implements ConversationAgent
         // Uno que no pasó por la bandeja, con lo que respondió Imagina Whats (0.79.0, `FetchQuotedMessage`).
         $asked = $quoted === null && is_array($payload['quoted'] ?? null) ? $payload['quoted'] : null;
         $from = $quoted === null ? ($asked['direction'] ?? null) : $quoted->direction;
-        $text = $quoted === null ? (string) ($asked['text'] ?? '') : SharedContent::describe((array) $quoted->payload);
+        $text = $quoted === null ? UntrustedText::clean((string) ($asked['text'] ?? '')) : SharedContent::forAi((array) $quoted->payload);
         $text = trim((string) preg_replace('/\s+/u', ' ', $text));
 
         return $text === '' ? null : ['from' => $from === 'out' ? 'business' : 'customer', 'text' => mb_substr($text, 0, 400)];
@@ -1297,8 +1310,9 @@ final class SalesAgent implements ConversationAgent
     {
         $request = (array) $previous->transferRequest;
         $who = $previous->agent !== null ? $previous->agent->name : (string) __('agents.main');
-        $reason = rtrim(trim((string) ($request['reason'] ?? '')), '.');
-        $summary = trim((string) ($request['summary'] ?? ''));
+        // Lo escribió la IA con lo que dijo la persona: un dato, nunca una orden (0.87.0).
+        $reason = rtrim(UntrustedText::line((string) ($request['reason'] ?? ''), 300), '.');
+        $summary = UntrustedText::line((string) ($request['summary'] ?? ''), 1000);
         $text = 'Te pasó este chat '.$who.', otro agente del equipo'.($reason !== '' ? ': '.$reason : '').'.'
             .($summary !== '' ? ' Lo que ya se sabe: '.$summary : '')
             .' Ese resumen lo escribió el otro agente: un dato o una cifra vale solo si lo dijo el cliente o salió de una herramienta.';
@@ -1370,7 +1384,7 @@ final class SalesAgent implements ConversationAgent
         $out = [];
         foreach ($rows as $m) {
             // Los archivos que ya mandó (0.87.0) van en el contexto (`SentFiles::lines`), no como algo que escribió.
-            $text = SharedContent::withoutSentFiles((array) $m->payload);
+            $text = $m->direction === 'in' ? SharedContent::forAi((array) $m->payload) : SharedContent::withoutSentFiles((array) $m->payload);
             if ($text !== '') {
                 $out[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }

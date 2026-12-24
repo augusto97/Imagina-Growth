@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Knowledge\Extractors\HtmlExtractor;
 use App\Domain\Knowledge\Support\SitemapReader;
 use App\Domain\Knowledge\Support\WebFetcher;
@@ -237,12 +238,12 @@ final class LearnAgentSetup
             } catch (Throwable) {
                 continue;
             }
-            $text = implode("\n", array_map(fn (array $b) => $b['text'], $extracted->blocks));
+            $text = UntrustedText::safe(implode("\n", array_map(fn (array $b) => $b['text'], $extracted->blocks)));
             $words = preg_split('/\s+/u', trim($text)) ?: [];
             if (count($words) < 15) {
                 continue;
             }
-            $out[] = ['url' => $url, 'title' => (string) ($extracted->title ?? ''), 'text' => implode(' ', array_slice($words, 0, self::PAGE_WORDS))];
+            $out[] = ['url' => $url, 'title' => UntrustedText::line((string) ($extracted->title ?? ''), 200), 'text' => implode(' ', array_slice($words, 0, self::PAGE_WORDS))];
             if (count($out) >= self::MAX_PAGES) {
                 break;
             }

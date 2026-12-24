@@ -56,6 +56,8 @@ export interface KnowledgeSource {
     send_name?: string | null;
     sent_as?: string | null;
     sent_url?: string | null;
+    /** Trae un texto que intenta darle órdenes al agente y nadie lo ha revisado (0.87.0): ese pedazo no se usa. */
+    hidden_order?: boolean;
 }
 
 export interface KnowledgeResponse {

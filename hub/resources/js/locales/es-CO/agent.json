@@ -82,7 +82,8 @@
             "review_timeout": "nadie aprobó a tiempo una respuesta",
             "action_failed": "no se completó un cambio que el cliente confirmó",
             "unreadable": "no pudo ver u oír lo que envió",
-            "discount": "pidió un descuento"
+            "discount": "pidió un descuento",
+            "manipulation": "intentó varias veces darle órdenes a la IA"
         },
         "tools": {
             "search_products": "Buscar productos",
@@ -560,6 +561,8 @@
                 "options": "Opciones de {{title}}",
                 "synced_file": "leído {{when}}",
                 "synced_web": "leída {{when}}",
+                "hiddenOrder": "Trae un texto que intenta darle órdenes. Tu agente no le hace caso.",
+                "hiddenOrderReview": "Revisarlo",
                 "helpWords": "Busca aquí solo cuando le preguntan algo que no está en la ficha, por las mismas palabras. Las páginas web se vuelven a leer solas cada semana. Un PDF o una foto que marques también se lo puede mandar al cliente."
             },
             "dialog": {
@@ -1345,7 +1348,17 @@
                 "move": "En el lugar equivocado",
                 "clarify": "Poco claro",
                 "taught": "Enseñado en el chat",
-                "page": "Cambió en tu web"
+                "page": "Cambió en tu web",
+                "hidden_order": "Intenta darle órdenes"
+            },
+            "hiddenSays": "Esto es lo que dice:",
+            "hiddenSeen": "Listo, ya lo revisé",
+            "hiddenOpen": {
+                "page": "Abrir la página",
+                "file": "Ver el archivo",
+                "product": "Abrir el producto",
+                "review": "Ver las reseñas",
+                "system": "Ver la acción"
             },
             "important": "Importante",
             "found_one": "Lo que encontró ({{count}})",
@@ -2820,7 +2833,7 @@
                 "free": "Corregir o enseñar",
                 "howApply": "Nada cambia hasta que tocas «Aplicar»: antes ves cómo está hoy y cómo quedaría.",
                 "howReview": "Lo que le enseñes llega a «Por revisar» y quien administra la bandeja lo aplica.",
-                "fromInbox": "También puedes tocar «Corregir» en una respuesta del agente, en la bandeja o en «Por revisar», para corregirla aquí."
+                "fromInbox": "También puedes tocar «Corregir» en una respuesta del agente: en un chat de la bandeja la corriges ahí mismo, y en «Por revisar», aquí."
             },
             "confirmNew": {
                 "title": "¿Empezar otra conversación?",
@@ -2857,14 +2870,16 @@
                 "applied": "Aplicado",
                 "sent": "Enviado a revisión",
                 "dismissed": "Descartado",
-                "stale": "Ya no aplica"
+                "stale": "Ya no aplica",
+                "undone": "Deshecho"
             },
             "statusHint": {
                 "pending": "Espera que lo apliques.",
                 "applied": "Aplicado: ya forma parte de lo que sabe.",
                 "sent": "Espera en «Por revisar» a que quien administra la bandeja lo aplique.",
                 "dismissed": "No se cambió nada.",
-                "stale": "Algo de lo que tocaba cambió mientras tanto. Cuéntamelo otra vez y lo vuelvo a ordenar."
+                "stale": "Algo de lo que tocaba cambió mientras tanto. Cuéntamelo otra vez y lo vuelvo a ordenar.",
+                "undone": "Se deshizo: el agente responde como antes de este cambio."
             },
             "correctInChat": "Corregir en el chat",
             "correctHint": "¿Respondió mal? Cuéntale cómo debió responder y ordena lo que tiene que aprender.",

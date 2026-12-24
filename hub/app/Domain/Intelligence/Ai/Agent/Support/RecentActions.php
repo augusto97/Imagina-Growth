@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use Illuminate\Support\Collection;
 
 /**
@@ -75,7 +76,8 @@ final class RecentActions
         unset($values['truncated'], $values['would_send']);
         $parts = [];
         foreach (array_slice($values, 0, $max, true) as $label => $value) {
-            $parts[] = $label.': '.mb_substr(ActionTemplate::scalar($value), 0, 80);
+            // Lo devolvió el sistema del negocio: un dato, nunca una orden (0.87.0).
+            $parts[] = $label.': '.UntrustedText::line(ActionTemplate::scalar($value), 80);
         }
 
         return implode(', ', $parts);

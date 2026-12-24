@@ -80,7 +80,7 @@ final class LearnFromTeamReply
         }
         $customer = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '<=', $inbound->id)
             ->orderByDesc('id')->limit(3)->get()->reverse()
-            ->map(fn (Message $m) => trim(SharedContent::describe((array) $m->payload)))->filter()->values()->all();
+            ->map(fn (Message $m) => trim(SharedContent::forAi((array) $m->payload)))->filter()->values()->all();
         $customerText = implode("\n", $customer);
         $aiSaid = $aiText !== '' ? $aiText : 'No respondió: pasó la conversación al equipo ('.self::reasonText((string) $turn->handoff_reason).').';
         $prompt = 'Cliente: '.PiiScrubber::scrub(mb_substr($customerText, 0, 1500))

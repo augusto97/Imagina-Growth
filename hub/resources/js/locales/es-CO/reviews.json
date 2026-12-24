@@ -58,6 +58,7 @@
             "phrase": "publicidad",
             "repeated_chars": "texto repetido",
             "all_caps": "mayúsculas",
+            "ai_order": "intenta darle órdenes a la IA",
             "email": "correo",
             "phone": "teléfono",
             "document": "documento",

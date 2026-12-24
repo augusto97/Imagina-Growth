@@ -115,7 +115,7 @@ final class DraftAgentProcedure
             ->orderByDesc('created_at')->orderByDesc('id')->limit($messages)->get()->reverse();
         $lines = [];
         foreach ($rows as $m) {
-            $text = trim(SharedContent::describe((array) $m->payload));
+            $text = trim(SharedContent::forAi((array) $m->payload));
             if ($text === '') {
                 continue;
             }

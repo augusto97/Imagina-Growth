@@ -301,6 +301,8 @@ const HANDOFF_REASONS = [
     // 0.22.0: venció la revisión de una persona o falló una acción propia.
     'review_timeout',
     'action_failed',
+    // 0.87.0: intentó varias veces darle órdenes a la IA.
+    'manipulation',
 ] as const;
 
 /** La clave del motivo de un traspaso (`intent:complaint` → `complaint`; uno desconocido → `other`). */

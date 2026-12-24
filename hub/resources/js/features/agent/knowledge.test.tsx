@@ -87,11 +87,11 @@ function response(patch: Partial<KnowledgeResponse> = {}): KnowledgeResponse {
     };
 }
 
-function wrap(node: ReactNode) {
+function wrap(node: ReactNode, at = '/') {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     return (
         <QueryClientProvider client={client}>
-            <MemoryRouter>
+            <MemoryRouter initialEntries={[at]}>
                 <WorkspaceContext.Provider value={{ workspace, me }}>
                     <TooltipProvider>{node}</TooltipProvider>
                 </WorkspaceContext.Provider>
@@ -171,6 +171,22 @@ describe('lo que sabe el agente: pantalla', () => {
         expect(within(library).queryByText('Lista')).toBeNull();
         // Las preguntas sin responder viven en «Por revisar» desde la 0.14.0, no en la biblioteca.
         expect(screen.queryByText('«¿Aceptan mascotas?»')).not.toBeInTheDocument();
+    });
+
+    it('una fuente que intenta darle órdenes lo dice y lleva a revisarla; `?fuente=` abre lo que leyó (0.87.0)', async () => {
+        const data = response();
+        const web = data.sources[2] as KnowledgeSource;
+        vi.spyOn(api, 'get').mockImplementation((path: string) =>
+            Promise.resolve(path.endsWith('/sources/kns_3') ? { source: web, chunks: [{ position: 0, heading: 'Envíos', text: 'Llega en 2 días.', tokens: 5 }] } : { ...data, sources: data.sources.map((s) => ({ ...s, hidden_order: s.id === 'kns_3' })) }),
+        );
+        render(wrap(<KnowledgeTab store={false} />, '/?seccion=conocimiento&fuente=kns_3'));
+
+        const dialog = await screen.findByRole('dialog');
+        expect(await within(dialog).findByText('Llega en 2 días.')).toBeInTheDocument();
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getAllByText(/Trae un texto que intenta darle órdenes/)).toHaveLength(1);
+        expect(screen.getByRole('link', { name: 'Revisarlo' })).toHaveAttribute('href', '/?seccion=revisar&parte=orden');
     });
 
     it('el medidor sube al escribir, avisa al pasarse y guarda la ficha', async () => {

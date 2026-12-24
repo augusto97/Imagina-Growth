@@ -74,6 +74,7 @@ use RuntimeException;
  *   publicadas del producto (`ProductQa::forAgent`); sus cifras cuentan como hechos del turno como todo lo de la herramienta.
  * - Reseñas (`ProductReviewTools`, 0.87.0): `read_reviews` con lo que dicen las publicadas, y en `search_products` y `get_product`,
  *   `reviews` con la calificación y cuántas son (`ProductReviews::ratings`, una consulta por lista). Sin ninguna publicada, nada cambia.
+ * - Todo lo que devuelven pasa por `UntrustedResults` (0.87.0): los datos llegan y una orden escondida en ellos, no.
  */
 final class AgentToolbox
 {
@@ -158,7 +159,8 @@ final class AgentToolbox
             $tools[] = $this->openProcedure($run, array_map(fn (AiTool $t) => $t->name, $tools));
         }
 
-        return $tools;
+        // Lo que devuelve cualquiera de ellas es un dato, nunca una orden (0.87.0): un solo punto, también para las que se agreguen.
+        return UntrustedResults::guard($run, $tools);
     }
 
     /**

@@ -8,7 +8,9 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
+use App\Domain\Intelligence\Ai\Agent\Support\ReplyBasis;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\DemoDriver;
@@ -70,7 +72,9 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
 
         // Tarea 5: la persona se encuentra por su nombre.
         $camilo = Contact::query()->where('email_bidx', BlindIndex::email($ws->id, 'camilo.herrera@correo.test'))->sole();
-        expect($camilo->first_name)->toBe('Camilo')->and(Conversation::query()->where('contact_id', $camilo->id)->exists())->toBeTrue();
+        expect($camilo->first_name)->toBe('Camilo')->and(Conversation::query()->where('contact_id', $camilo->id)->exists())->toBeTrue()
+            // «En qué se basó» de la demo no dice que sus respuestas son mensajes fijos (0.87.0).
+            ->and(AgentTurn::query()->get()->contains(fn (AgentTurn $t) => ReplyBasis::fixed($t)))->toBeFalse();
     });
 
     // Tarea 1: la lista de la bandeja dice que el último mensaje lo escribió la IA.
@@ -113,6 +117,10 @@ it('tienda: ventas de la IA, del equipo y de la automatización, la persona con 
             ->and(Flow::query()->where('template_key', 'second_purchase')->value('status'))->toBe(Flow::ACTIVE)
             // Las cifras de cada contacto se calculan con --process (no quedan esperando la cola).
             ->and(Contact::query()->where('orders_count', '>=', 2)->count())->toBeGreaterThan(5);
+
+        // «En qué se basó» cuenta lo que se ve en el chat: buscó, consultó el pedido, armó el carrito (0.87.0).
+        $kinds = AgentTurn::query()->get()->flatMap(fn (AgentTurn $t) => array_column(ReplyBasis::saved($t)['items'], 'kind'))->unique();
+        expect($kinds)->toContain('search', 'cart', 'order');
 
         // Tarea 3: el mes pasado hay ventas de la IA, del equipo y de la automatización.
         [$from, $to] = MoneyGenerated::month($ws, CarbonImmutable::now('America/Bogota')->startOfMonth()->subDay());

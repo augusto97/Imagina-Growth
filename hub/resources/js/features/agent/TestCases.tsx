@@ -21,7 +21,7 @@ import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { blockedByError } from '@/lib/staleQuery';
-import { type RunDetail, type TestCase, type TestCaseInput, type TestResult, type TestRun, caseProblem, casePayload, emptyCase, runActive, runProgress, runTone } from './quality';
+import { type RunDetail, type TestCase, type TestCaseInput, type TestResult, type TestRun, caseProblem, casePayload, emptyCase, expectedText, runActive, runProgress, runTone } from './quality';
 import { useAcceptTestCase, useDeleteTestCase, useDismissTestCase, useQualitySettings, useRunTests, useSaveTestCase, useSuggestTestCases, useTestRun, useTests } from './qualityApi';
 
 /*
@@ -385,14 +385,6 @@ function ResultView({ result, title }: { result: TestResult; title?: string }) {
             ) : null}
         </div>
     );
-}
-
-/** Lo esperado de una revisión exacta en palabras: sí o no, el nombre del procedimiento o la herramienta. */
-export function expectedText(value: unknown, t: (key: string) => string): string {
-    if (value === true) return t('agent.tests.handoffOpt.yes');
-    if (value === false) return t('agent.tests.handoffOpt.no');
-    if (typeof value === 'string' || typeof value === 'number') return String(value);
-    return '';
 }
 
 /** Crear o cambiar un caso (también «Guardar como caso de prueba» desde un chat o «Experiencia»). */

@@ -25,6 +25,7 @@ import {
     casePayload,
     distributionRows,
     emptyCase,
+    expectedText,
     formatScore,
     inboxFilterUrl,
     inboxQualityFilter,
@@ -35,7 +36,7 @@ import {
     topicTrend,
     undoMinutesLeft,
 } from './quality';
-import { TestCaseDialog, TestCasesPart, expectedText } from './TestCases';
+import { TestCaseDialog, TestCasesPart } from './TestCases';
 
 /* Calidad medible (0.18.0): la lógica pura, «Desempeño», «Experiencia», el editor de casos y «Probar antes de publicar». */
 

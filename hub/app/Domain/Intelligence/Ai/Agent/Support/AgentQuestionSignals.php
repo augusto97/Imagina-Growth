@@ -139,9 +139,9 @@ final class AgentQuestionSignals
 
                 continue;
             }
-            $lines[] = trim(SharedContent::describe((array) $m->payload));
+            $lines[] = trim(SharedContent::forAi((array) $m->payload));
         }
-        $lines[] = trim(SharedContent::describe((array) $inbound->payload));
+        $lines[] = trim(SharedContent::forAi((array) $inbound->payload));
 
         return implode(' / ', array_filter($lines));
     }
@@ -151,7 +151,7 @@ final class AgentQuestionSignals
         if ($turn->reply_message_id !== null) {
             $reply = Message::query()->find($turn->reply_message_id);
 
-            return $reply !== null ? trim(SharedContent::describe((array) $reply->payload)) : '';
+            return $reply !== null ? trim(SharedContent::forAi((array) $reply->payload)) : '';
         }
 
         return trim((string) ($turn->suggestion ?? ''));

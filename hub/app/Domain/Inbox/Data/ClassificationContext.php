@@ -38,7 +38,7 @@ final class ClassificationContext
                 ->when($exceptMessageId !== null, fn ($q) => $q->where('id', '!=', $exceptMessageId))
                 ->latest('created_at')->latest('id')->limit(self::LINES)->get(['direction', 'payload'])->reverse();
             foreach ($messages as $m) {
-                $text = is_array($m->payload) ? SharedContent::describe($m->payload) : '';
+                $text = is_array($m->payload) ? SharedContent::forAi($m->payload) : '';
                 if ($text !== '') {
                     $lines[] = ['from' => $m->direction === 'in' ? 'cliente' : 'negocio', 'text' => mb_substr((string) PiiScrubber::scrub($text), 0, 300)];
                 }

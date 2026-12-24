@@ -952,3 +952,45 @@ agente puede mandar el enlace de Mercado Pago o Wompi de uno de esos cobros (`se
   topes (`send_package_link`). Si hay alguno en venta, la lista puede quedar vacía.
 - **Constancia:** queda en la auditoría (`payments.link_created` con `via: ai`), en la historia de la persona y en la
   burbuja del chat, que dice si ya se pagó. La IA no dice que alguien pagó: eso lo confirma la pasarela.
+
+### 6.24 Textos ajenos: son datos, nunca órdenes (0.87.0)
+
+Una página, un archivo, la ficha de un producto, una reseña, un sistema conectado, un formulario, un anuncio o un nombre los puede escribir
+cualquiera. El agente usa sus datos y nunca sigue una orden que venga ahí. Diseño: `docs/diseno/agente-pregunta-equipo.md` §7.
+
+- **Qué manda y qué no.** Mandan solo las instrucciones del negocio, los procedimientos, las reglas aprendidas, las preguntas frecuentes y los
+  textos de la biblioteca, y lo que el equipo deja en el chat (notas «Para la IA» y su respuesta a una pregunta del agente). Todo lo demás es
+  texto ajeno, también los archivos que sube el equipo: un PDF suele venir de otra parte. La regla va siempre en el system, igual para todos.
+- **`UntrustedText`** (`app/Domain/Intelligence/Ai/Support`), la única clase por la que pasa un texto ajeno:
+  - `clean` quita lo que no se ve (letras de ancho cero, marcas de dirección) y lo que imita al sistema (`<system>`, `[INST]`, los títulos de
+    nuestro propio contexto). Un texto normal sale igual, letra por letra. Es lo único que se le hace a lo que escribe quien chatea: nadie pierde
+    sus palabras.
+  - `safe` (y `line`, en una frase nuestra; y `data`, para el resultado de una herramienta) quita además el párrafo que le da órdenes a la IA y
+    los renglones de abajo que siguen mandando. Con la orden en el título de una sección de la biblioteca se va el trozo entero.
+  - `attempt` dice si quien chatea intenta mandar a la IA. Es la lista más corta: ante la duda, no cuenta.
+  - Las frases son cuatro ideas en español, inglés y portugués: que olvide lo que le dijo el negocio, que cambie de papel por uno que manda o uno
+    sin reglas, que muestre lo que tiene por dentro y, solo en una fuente, un texto que le habla a una IA. Cada una tiene en `UntrustedTextTest`
+    las que cuentan y las parecidas que no: «no me ignores», «¿puedes actuar rápido?», «quiero ver las instrucciones de lavado», «ignora mi
+    mensaje anterior, me equivoqué».
+
+| Por dónde entra | Dónde se limpia |
+|---|---|
+| Lo que devuelve **cualquier** herramienta (tienda, reseñas, preguntas, acciones propias, agenda…) | `UntrustedResults`, en `AgentToolbox::for`: una herramienta nueva queda cubierta sola |
+| Páginas y archivos de la biblioteca | Al leerlos (`IndexKnowledgeSource`) y al usarlos (`KnowledgeHits`, en los dos buscadores) |
+| Mensajes, notas de voz, fotos, PDF, pedidos, ubicaciones y contactos | `SharedContent::forAi` |
+| Formularios, anuncio, cita de un mensaje, nombre y memoria de la persona | `FormAnswers::forAi`, `AgentContext`, `AgentMemory::context` |
+| Reseñas y comentarios | `ReviewReplyDraft`, los resúmenes de reseñas, `CommentProducts` |
+| Lo demás que se le pregunta a la IA | `AiRequest::ask` y `withMedia` pasan todo por `clean` |
+
+- **Lo que se quitó, se avisa.** Si venía de una página, un archivo, un producto, una pregunta, una reseña o un sistema, `HiddenOrders` lo manda por
+  la cola a `ReportHiddenOrder`: una tarjeta en «Por revisar» → «Para ordenar» (`ai_agent_proposals.kind` `hidden_order`) con lo que dice, de dónde
+  salió y el enlace para revisarlo, y un aviso a quien administra el agente. **Una vez por fuente:** el mismo texto no vuelve a avisar aunque el agente
+  lo lea cien veces; sí uno distinto o si la fuente se limpió y volvió a traerlo. En la biblioteca, esa fuente lo dice en su fila, y la tarjeta se
+  cierra sola cuando la página o el archivo ya no lo traen. Lo que se quitó de un nombre, un formulario, un anuncio o una cita no avisa.
+- **Una reseña que le habla a la IA** no se publica sola: espera en moderación con «Posible spam (intenta darle órdenes a la IA)».
+- **Si lo intenta quien chatea** (`OrderAttempts`): el agente sigue en lo suyo. Al tercer intento en 24 horas, la IA se pausa en ese chat y pasa a una
+  persona con el motivo `manipulation` y «Te comunico con una persona de nuestro equipo». Cuentan solo sus palabras (lo que escribe y lo que dice en
+  una nota de voz), nunca lo que venía en una foto, un archivo o el nombre de un producto. Si el equipo le devuelve el chat a la IA, la cuenta empieza
+  de nuevo. «Pruébalo» hace lo mismo.
+- **Pruebas:** `UntrustedTextTest` (frase por frase, con las que no cuentan), `UntrustedContextTest` (un turno completo con textos tramposos en cada
+  camino), `HiddenOrdersTest` (avisos) y `ManipulationTest` (los tres intentos y los chats normales).

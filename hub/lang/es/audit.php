@@ -143,6 +143,8 @@ return [
         'agent.proposal_dismissed' => 'Descartó un cambio que propuso el agente',
         'agent.trained' => 'Le enseñó al agente en «Entrenar»',
         'agent.training_sent' => 'Mandó a revisión lo que le enseñó al agente',
+        'agent.reply_corrected' => 'Corrigió una respuesta de la IA desde el chat',
+        'agent.correction_undone' => 'Deshizo una corrección de la IA',
         'agent.action_saved' => 'Guardó una acción del agente',
         'agent.action_deleted' => 'Borró una acción del agente',
         'agent.action_status' => 'Prendió o apagó una acción del agente',

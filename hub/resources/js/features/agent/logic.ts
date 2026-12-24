@@ -193,6 +193,7 @@ const REASONS = [
     'agent_loop',
     'review_timeout',
     'action_failed',
+    'manipulation',
 ];
 /** Los que llegan con más detalle: «intent:complaint», «unreadable_audio», «agent:cobranza» (0.84.0: antes se leía el código). */
 const REASON_PREFIXES = { 'intent:': 'intent', unreadable_: 'unreadable', 'agent:': 'agent' };

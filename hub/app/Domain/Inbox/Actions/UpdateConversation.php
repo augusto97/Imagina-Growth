@@ -343,6 +343,7 @@ final class UpdateConversation
             'unverified_numbers' => __('la IA no pudo confirmar un precio o una cifra'),
             'ai_unavailable' => __('la IA no está respondiendo ahora'),
             'ai_failed' => __('la IA no pudo terminar su respuesta'),
+            'manipulation' => __('el cliente intentó varias veces darle órdenes a la IA'),
             default => __('necesita a una persona'),
         };
     }

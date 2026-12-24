@@ -41,6 +41,7 @@ use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTrainingMessage;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
@@ -503,7 +504,9 @@ final class InboxQuery
                 'sell' => $sells[$m->id] ?? null,
                 'cards' => $cards[$m->id] ?? [],
                 'quoted' => $quotes[$m->id] ?? null,
-                'ai_turn' => $turns[$m->id] ?? null,
+                'ai_turn' => $turns[$m->id]['id'] ?? null,
+                // Si alguien corrigió esa respuesta (0.87.0): aplicada o en revisión.
+                'ai_fix' => $turns[$m->id]['fix'] ?? null,
                 // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
                 'attachments' => ! empty($payload['revoked']) ? [] : ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                     'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
@@ -532,10 +535,11 @@ final class InboxQuery
 
     /**
      * El turno del agente que escribió cada saliente de la página (0.38.0), en una consulta: el ID público del turno
-     * por el ID del mensaje. Solo los turnos reales (no los de prueba) de esta conversación.
+     * por el ID del mensaje, y si esa respuesta se corrigió (0.87.0, `applied` o `sent`), en otra solo si alguna lo está. Solo los
+     * turnos reales (no los de prueba) de esta conversación.
      *
      * @param  Collection<int, Message>  $messages
-     * @return array<string, string>
+     * @return array<string, array{id: string, fix: string|null}>
      */
     private function aiTurns(Conversation $c, $messages): array
     {
@@ -544,10 +548,14 @@ final class InboxQuery
             return [];
         }
 
+        $rows = AgentTurn::query()->where('workspace_id', $c->workspace_id)->where('conversation_id', $c->id)
+            ->whereIn('reply_message_id', $out)->where('is_test', false)->get(['id', 'reply_message_id', 'validation->taught_training as fix']);
+        $fixes = array_filter($rows->map(fn (AgentTurn $t): ?string => PrefixedId::decode(AgentTrainingMessage::ID_PREFIX, (string) $t->getAttribute('fix')))->all());
+        $states = $fixes === [] ? collect() : AgentTrainingMessage::query()->where('workspace_id', $c->workspace_id)->whereIn('id', $fixes)
+            ->whereIn('change_status', ['applied', 'sent'])->pluck('change_status', 'id');
         $turns = [];
-        foreach (AgentTurn::query()->where('workspace_id', $c->workspace_id)->where('conversation_id', $c->id)
-            ->whereIn('reply_message_id', $out)->where('is_test', false)->get(['id', 'reply_message_id']) as $t) {
-            $turns[(string) $t->reply_message_id] = $t->publicId();
+        foreach ($rows as $i => $t) {
+            $turns[(string) $t->reply_message_id] = ['id' => $t->publicId(), 'fix' => isset($fixes[$i]) ? $states->get($fixes[$i]) : null];
         }
 
         return $turns;

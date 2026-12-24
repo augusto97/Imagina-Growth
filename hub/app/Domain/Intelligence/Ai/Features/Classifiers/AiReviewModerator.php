@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Reviews\Contracts\ReviewClassifier;
 use App\Domain\Reviews\Support\HeuristicReviewClassifier;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -32,7 +33,8 @@ final class AiReviewModerator implements ReviewClassifier
     public function classify(?string $title, ?string $body, string $authorName = ''): array
     {
         $base = $this->heuristic->classify($title, $body, $authorName);
-        $text = trim(($title ?? '')."\n".($body ?? ''));
+        // Lo que le dé órdenes a la IA no le llega (0.87.0); las reglas ya la mandaron a revisión (`ai_order`).
+        $text = trim(UntrustedText::safe(($title ?? '')."\n".($body ?? '')));
         if ($text === '' || ! $this->current->has() || ! $this->ai->available($this->current->id())) {
             return $base;
         }

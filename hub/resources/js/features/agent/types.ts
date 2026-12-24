@@ -292,10 +292,22 @@ export interface ReviewSettings {
 /**
  * `conflict`: dos cosas dicen algo distinto; `duplicate`: lo mismo dos veces; `move`: está en el lugar equivocado;
  * `clarify`: algo confuso; `taught` (0.38.0): lo que alguien del equipo le enseñó en «Entrenar» y espera aprobación;
- * `page` (0.78.0): una página web cambió un precio o una política y el agente la releyó solo (es un aviso, no hay qué aplicar).
+ * `page` (0.78.0): una página web cambió un precio o una política y el agente la releyó solo (es un aviso, no hay qué aplicar);
+ * `hidden_order` (0.87.0): una fuente trae un texto que intenta darle órdenes al agente (otro aviso: él no le hace caso).
  */
-export const PROPOSAL_KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught', 'page'] as const;
+export const PROPOSAL_KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught', 'page', 'hidden_order'] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
+
+/** De dónde salió un texto que intenta darle órdenes al agente (0.87.0): una página, un archivo, un producto, una reseña, un sistema… */
+export interface HiddenOrderSource {
+    type: 'page' | 'file' | 'product' | 'question' | 'review' | 'system' | 'store';
+    /** `kns_…` en una página o un archivo; la clave de la acción en un sistema. */
+    ref: string;
+    name: string;
+    url: string | null;
+    /** Lo que dice, recortado y sin datos personales. */
+    text: string;
+}
 export type ProposalStatus = 'pending' | 'applied' | 'dismissed' | 'stale';
 
 /** Dónde vive cada cosa que sabe: la ficha, una pregunta frecuente, un texto, un documento, una regla o las instrucciones. */
@@ -330,6 +342,8 @@ export interface AgentProposal {
     options: ProposalOption[];
     /** Lo que encontró: cada cosa con su texto de hoy. */
     items: { ref: string; type: KnowledgeItemType; label: string; question: string | null; text: string | null; exists: boolean }[];
+    /** Solo en `hidden_order` (0.87.0). */
+    source?: HiddenOrderSource | null;
     status: ProposalStatus;
     chosen: number | null;
     /** `training`: lo mandó alguien desde «Entrenar» (0.38.0). */
