@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { HelpTip } from '@/components/ui/help-tip';
-import { HScroll } from '@/components/ui/hscroll';
+import { Table } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
 import { type ExportPreview, moveColumn, type PreviewColumn } from './exports';
 
@@ -21,9 +21,8 @@ export function SheetTable({ preview, columns, onChange, fixedOrder = false }: {
     const others = preview.columns.filter((c) => !columns.includes(c.key));
     return (
         <div className="igr:space-y-2">
-            <HScroll wrapperClassName="igr:overflow-hidden igr:rounded-lg igr:border igr:bg-card">
-                <table className="igr:w-max igr:min-w-full igr:border-separate igr:border-spacing-0 igr:text-support">
-                    <caption className="igr:sr-only">{t('sheets.save.how.caption')}</caption>
+            <div className="igr:overflow-hidden igr:rounded-lg igr:border igr:bg-card">
+                <Table aria-label={t('sheets.save.how.caption')} className="igr:w-max igr:min-w-full igr:border-separate igr:border-spacing-0">
                     <thead className="igr:bg-muted/70 igr:text-left">
                         <tr>
                             <RowNumber n={1} />
@@ -98,8 +97,8 @@ export function SheetTable({ preview, columns, onChange, fixedOrder = false }: {
                             </tr>
                         ) : null}
                     </tbody>
-                </table>
-            </HScroll>
+                </Table>
+            </div>
             {others.length > 0 ? (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -123,10 +122,10 @@ export function SheetTable({ preview, columns, onChange, fixedOrder = false }: {
     );
 }
 
-/** El número de la fila, como en una hoja. */
+/** El número de la fila, como en una hoja: se queda quieto al correrla, y sigue gris. */
 function RowNumber({ n, last = false }: { n: number; last?: boolean }) {
     return (
-        <td aria-hidden className={cn('igr:w-9 igr:border-r igr:border-b igr:bg-muted/70 igr:px-2 igr:text-center igr:text-caption igr:text-muted-foreground igr:tabular-nums', last && 'igr:border-b-0')}>
+        <td aria-hidden className={cn('igr:w-9 igr:border-r igr:border-b igr:bg-muted/70 igr:px-2 igr:text-center igr:text-caption igr:text-muted-foreground igr:tabular-nums igr:after:bg-muted/70!', last && 'igr:border-b-0')}>
             {n}
         </td>
     );

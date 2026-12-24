@@ -229,6 +229,7 @@ describe('las pantallas que saben si hay cambios', () => {
     const ELSEWHERE: Record<string, string> = {
         'agent/ActionEditor.tsx': 'es un diálogo: lo cuida `DialogContent`',
         'agent/AgentParts.tsx': 'es el formulario; lo anota `AgentPage`',
+        'agent/apps/ToolForm.tsx': 'va en el cajón de una app: al cerrarlo pregunta `AppSheet`, y al volver a la lista, él mismo',
         'campaigns/MessageEditor.tsx': 'es el editor; lo pregunta `MessageStep`',
         'copilot/ProposalViews.tsx': 'una propuesta dentro del chat con la IA, que se queda ahí',
         'settings/BrandKitCard.tsx': 'un solo color',
@@ -255,7 +256,8 @@ describe('las pantallas que saben si hay cambios', () => {
             return /useStepFocus[<(]/.test(code) && !/useUnsaved\(|<DialogContent|<SheetContent/.test(code);
         });
         // La verificación en dos pasos no tiene nada escrito que perder; en Consumo e Informes, el «paso» es el mes o el informe que se abre.
-        // En Campañas lo guarda cada paso al cambiar (`StepGuard`), y pregunta al salir.
-        expect(silent.sort()).toEqual(['campaigns/CampaignWizardPage.tsx', 'consumption/ConsumptionPage.tsx', 'intelligence/InformesPage.tsx', 'intelligence/ReportsPage.tsx', 'security/SecurityPage.tsx']);
+        // En Campañas lo guarda cada paso al cambiar (`StepGuard`), y pregunta al salir. El de las acciones del agente es solo el marco: va en el
+        // cajón de `ActionStudio`, que pregunta al cerrarse y al volver a la lista.
+        expect(silent.sort()).toEqual(['agent/gallery/Wizard.tsx', 'campaigns/CampaignWizardPage.tsx', 'consumption/ConsumptionPage.tsx', 'intelligence/InformesPage.tsx', 'intelligence/ReportsPage.tsx', 'security/SecurityPage.tsx']);
     });
 });
