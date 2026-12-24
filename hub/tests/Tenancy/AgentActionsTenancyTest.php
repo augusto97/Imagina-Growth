@@ -132,5 +132,5 @@ it('la acción que falla en un negocio no pausa la de otro ni le avisa a su equi
 
     $down = fn (array $who) => collect($this->actingAs($who['owner'])->getJson("/api/w/{$who['ws']->publicId()}/agent/actions")->assertOk()->json('actions'))->pluck('down')->filter()->count();
     expect($down($a))->toBe(1)->and($down($b))->toBe(0)
-        ->and($this->actingAs($b['owner'])->getJson("/api/w/{$b['ws']->publicId()}/home")->assertOk()->json('agent_needs.actions'))->toBe(0);
+        ->and(collect($this->actingAs($b['owner'])->getJson("/api/w/{$b['ws']->publicId()}/home")->assertOk()->json('today.points'))->pluck('key')->all())->not->toContain('agent_actions');
 });

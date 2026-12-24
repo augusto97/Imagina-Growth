@@ -97,7 +97,7 @@ lo que está en «Para hoy»: es la pantalla donde se prende.
 
 - **Sin repetir «Para hoy»:** la misma lista que arma el Inicio (`HomeOverview::todayStrategies`, con los descartes de
   esa persona), no una copia de sus reglas.
-- **«Ahora no»:** por persona y 30 días, guardado en el hub con el mismo mecanismo que «Para hoy» (`home_dismissals`,
+- **«Ahora no»:** por persona y 30 días, guardado en el hub con el mismo mecanismo de «Para hoy» (`home_dismissals`,
   clave `section:<sección>:<estrategia>`, `DismissTodayItem`): no hace falta una tabla nueva y funciona igual en el
   celular y en la computadora. Descartarla en una sección no la quita de «Para hoy» ni de otra persona del equipo. Sale
   con «Deshacer» (`toast.undo`), que la devuelve (`DELETE …/dismiss`).
@@ -215,11 +215,12 @@ sitio no manda datos, al final de todo). En el celular, de arriba abajo:
 2. «Tus conversaciones hoy» (quién espera y lo último que escribió, para quien usa la bandeja) y «Para hoy».
 3. «Generado este mes» (antes «Tu dinero del mes»).
 4. Los chats juntos: «Mientras dormías», «Mientras no estabas» y «Tus chats este mes».
-5. «Tu agente necesita», «La primera semana de tu agente», «Tus estrategias» y las cifras del negocio.
+5. «La primera semana de tu agente», «Tus estrategias» y las cifras del negocio.
 
-En el escritorio, después de los avisos va la franja de «Mientras dormías» y «Mientras no estabas», una fila con las
-conversaciones y el dinero, y debajo dos columnas: a la izquierda los chats del mes y las estrategias; a la derecha «Para
-hoy» primero y después lo del agente. Lo que hace cada bloque no cambió:
+En el escritorio, después de los avisos va la franja de «Mientras dormías» y «Mientras no estabas» y **«Para hoy» a todo el
+ancho** (0.89.0: antes quedaba en la columna de la derecha, debajo del dinero, y en un portátil había que bajar para verla; es lo
+que hay que hacer, así que va primero); después, una fila con las conversaciones y el dinero, y dos columnas: a la izquierda los
+chats del mes; a la derecha la primera semana del agente y las estrategias. Lo que hace cada bloque:
 
 1. **Lo que frena ventas** (`alerts`): WhatsApp desconectado, plantillas rechazadas o el tope de IA alcanzado, con el
    botón para resolverlo. No aparece si no hay nada.
@@ -235,9 +236,9 @@ hoy» primero y después lo del agente. Lo que hace cada bloque no cambió:
    en servicios, los contactos y las citas del día. «Abrir la bandeja» lleva su atajo (G B) a la vista. Sin canal de
    conversación, la invitación a conectar WhatsApp (a quien no puede conectar, pedírselo al dueño). Los nombres salen solo
    para quien puede ver los contactos (`viewAllContacts`); los demás ven cuántos esperan y desde cuándo (0.84.0).
-4. **Tu agente necesita** (`agent_needs`): cada parte de «Por revisar» (preguntas, propuestas para ordenar, reglas
-   nuevas y preguntas sin respuesta) con su número y el botón al estudio. Desde la 0.87.0, primero las acciones propias que
-   fallan porque el sistema del negocio no contesta bien.
+4. ~~**Tu agente necesita**~~: desde la 0.89.0 es un punto de «Para hoy» (la pregunta del agente se contesta ahí mismo; lo que
+   aprendió, se revisa en el estudio), no una tarjeta aparte (`se-mantiene-solo.md` §2). Las acciones propias que fallan porque el sistema del
+   negocio no contesta bien (0.87.0) también, y van primero.
 5. **La primera semana de tu agente** (`first_week`): en un canal, la ficha que cubre los temas clave y 10 respuestas
    revisadas («Así está bien» o corregida). Desaparece al completarse.
 6. **Ventas desde conversaciones** (`ConversationSales`): el total del mes junto a las ventas del negocio (con el
@@ -247,10 +248,11 @@ hoy» primero y después lo del agente. Lo que hace cada bloque no cambió:
    cada respuesta vale lo que tarda tu equipo en responder cuando está en el chat (la mediana de sus respuestas, dicha
    con la cifra); sin respuestas suficientes para medir, el supuesto de 1 minuto, dicho como supuesto
    (inteligencia.md §1).
-7. **El dinero que generó la plataforma**, **Para hoy** y **Tus estrategias** como antes, con dos cambios: «Para hoy»
-   se descarta de un toque con su motivo («Ya lo hice», «No aplica a mi negocio», «Más tarde»; 30 días,
-   `home_dismissals`) y el aviso trae «Deshacer» en lugar de preguntar; «Tus estrategias» van con la flecha del cambio
-   frente al mes anterior.
+7. **El dinero que generó la plataforma**, **Para hoy** y **Tus estrategias**. Desde la 0.89.0 «Para hoy» son tres puntos como
+   mucho, con su cifra y el arreglo listo (`se-mantiene-solo.md` §2); se quita de un toque con su motivo («Más tarde», 3 días; «Ya
+   lo hice», 30; «No me interesa», 90; `home_dismissals`) y el aviso trae «Deshacer» en lugar de preguntar. «Tus estrategias» son
+   las prendidas, con la flecha del cambio frente al mes anterior; la que conviene prender es un punto de «Para hoy» y todas están
+   en «Ver todas».
 
 **Cada cifra se abre** (`GET home/detail?metric=&period=`, `Home\Queries\HomeDetail`, hasta 100 filas): las de chats
 (`waiting`, `chats`, `attended`, `resolved_alone`) abren los chats, solo con la bandeja; las de dinero
@@ -259,10 +261,10 @@ una hoja lateral (`DetailSheet`), con el enlace a cada chat, pedido o lead. Desd
 misma hoja con sus fechas (`period=range&from=&to=`) y los pasos de su embudo (`replied`, `linked`), y «Mientras
 dormías» con el tramo fuera de horario (`period=night`, R10).
 
-**El resumen de cada mañana** (`Home\Support\DailySummary`, `igr:home:daily-summary` cada hora): entre las 7:00 y las
-11:00 en la hora del negocio, una vez al día, lo mismo que «Mientras no estabas» de las últimas 24 horas a dueños y
-administradores, por correo (encendido de fábrica) o WhatsApp (`team_alert`) según «Mis avisos» → «Resumen de cada
-mañana» (`daily_summary`, avisos.md). Si no pasó nada, no sale.
+**El resumen de cada mañana** (`igr:home:daily-summary`): a dueños y administradores, una vez al día y a la hora que
+eligieron, cómo fue ayer y los puntos de «Para hoy», por correo (encendido de fábrica), WhatsApp o celular según «Mis
+avisos» → «Resumen de cada mañana» (`daily_summary`, avisos.md; cambió en la 0.89.0, `se-mantiene-solo.md` §2.2). Si no
+hay nada nuevo que contar, no sale.
 
 ---
 
@@ -405,7 +407,7 @@ de esa tabla):
 | 9 | IA frente a equipo y tiempo ahorrado | Partido en IA, equipo y leads; tiempo ahorrado con su supuesto a la vista (§4.2) |
 | 10 | Plantilla del agente por oficio | Vendedor, recepcionista, asesor comercial y atención al cliente, con la recomendada por vertical (§5) |
 | 11 | «Probar el agente» visible | En el asistente (paso propio); el estudio ya tenía «Pruébalo» y no se tocó (lo cambian las versiones del estudio) |
-| 12 | Descartar «Para hoy» con motivo, 30 días | De un toque, con «Deshacer» (§4.2) |
+| 12 | Descartar «Para hoy» con motivo | De un toque, con «Deshacer»; 3, 30 o 90 días según el motivo desde la 0.89.0 (§4.2) |
 | 13 | Estrategias sugeridas según la sección | 0.20.0: franja en Conversaciones y Clientes, sin repetir «Para hoy», con «Ahora no» por persona (§2.2) |
 | 14 | Estrategias con flecha frente al mes anterior | En «Tus estrategias» del Inicio |
 | 15 | Paso pendiente dentro de la herramienta | 0.20.0: arriba de cada herramienta, lo que le falta a cada estrategia prendida con su botón (§2.3) |

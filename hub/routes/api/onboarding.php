@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Home\Http\BriefController;
 use App\Domain\Home\Http\HomeController;
 use App\Domain\Home\Http\HomeDetailController;
 use App\Domain\Home\Http\NavPinsController;
@@ -19,6 +20,14 @@ Route::get('home', HomeController::class);
 Route::get('home/detail', [HomeDetailController::class, 'show'])->middleware('throttle:60,1');
 Route::post('home/today/dismiss', [HomeDetailController::class, 'dismiss'])->middleware('throttle:60,1');
 Route::delete('home/today/dismiss', [HomeDetailController::class, 'undo'])->middleware('throttle:60,1');
+// 0.89.0: «Para hoy» y sus arreglos listos para aprobar (docs/diseno/se-mantiene-solo.md §2.4).
+Route::get('home/brief', [BriefController::class, 'index'])->middleware('throttle:60,1');
+Route::post('home/brief/seen', [BriefController::class, 'seen'])->middleware('throttle:60,1');
+Route::prefix('home/brief/{key}')->where(['key' => '[A-Za-z0-9_:.\-]{1,120}'])->group(function (): void {
+    Route::post('prepare', [BriefController::class, 'prepare'])->middleware('throttle:60,1');
+    Route::post('apply', [BriefController::class, 'apply'])->middleware('throttle:30,1');
+    Route::post('undo', [BriefController::class, 'undo'])->middleware('throttle:30,1');
+});
 // Las cifras y lo primero que conviene hacer en la página de entrada de cada sección (§3).
 Route::get('sections/{section}', SectionController::class)->where('section', 'customers|conversations|messages|onsite|results|settings');
 

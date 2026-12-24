@@ -1,16 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Workspace } from '@/api/types';
+import type { Ability, Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { NoticeSetupCard } from '@/features/agenda/NoticeSetupCard';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/notices.json';
 import type { BookingNoticeSetup, NoticeLogRow, NoticePreferencesData } from './api';
-import { NoticeBell } from './NoticeBell';
+import { NoticeBell, NoticeHost } from './NoticeBell';
 import { NoticePreferencesForm } from './NoticeCenter';
 import { NoticeLogList } from './NoticeLogList';
 import { customerReached, noticeTone, reasonFix, reminderHours, splitByAudience, unreadBadge, useNoticeCenter } from './model';
@@ -37,14 +37,14 @@ const me = {
     require_two_factor: false,
 };
 
-function wrap(node: ReactNode, platformAdmin = false) {
+function wrap(node: ReactNode, platformAdmin = false, at = '/w/ws_1/agenda', abilities: Ability[] = workspace.abilities) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const who = { ...me, user: { ...me.user, is_platform_admin: platformAdmin } };
     return (
         <QueryClientProvider client={client}>
             <TooltipProvider>
-                <MemoryRouter initialEntries={['/w/ws_1/agenda']}>
-                    <WorkspaceContext.Provider value={{ workspace, me: who }}>{node}</WorkspaceContext.Provider>
+                <MemoryRouter initialEntries={[at]}>
+                    <WorkspaceContext.Provider value={{ workspace: { ...workspace, abilities }, me: who }}>{node}</WorkspaceContext.Provider>
                 </MemoryRouter>
             </TooltipProvider>
         </QueryClientProvider>
@@ -170,6 +170,35 @@ describe('Avisos: pantallas', () => {
         expect(useNoticeCenter.getState().open).toBe(true);
     });
 
+    it('«Cambiar la hora o apagarlo», en el resumen de la mañana, abre «Mis avisos» en el resumen y limpia la dirección (0.89.0)', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+        const Where = () => <output data-testid="where">{useLocation().pathname + useLocation().search}</output>;
+        const arrive = (abilities: Ability[]) =>
+            render(
+                wrap(
+                    <>
+                        <NoticeHost />
+                        <Where />
+                    </>,
+                    false,
+                    '/w/ws_1/?avisos=resumen&punto=a',
+                    abilities,
+                ),
+            );
+        // Quien ya no ve el Inicio no recibe el resumen: el Inicio lo lleva a su primera sección, sin nada en medio.
+        arrive(['viewWorkspace', 'useInbox']);
+        expect(screen.getByTestId('where')).toHaveTextContent('/w/ws_1/?avisos=resumen&punto=a');
+        expect(useNoticeCenter.getState().open).toBe(false);
+        cleanup();
+
+        arrive(['viewWorkspace', 'viewDashboards']);
+        await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/w/ws_1/?punto=a'));
+        expect(useNoticeCenter.getState()).toMatchObject({ open: true, tab: 'preferences', at: 'daily_summary' });
+        // Al cerrar se olvida: la próxima vez se abre desde el principio.
+        useNoticeCenter.getState().setOpen(false);
+        expect(useNoticeCenter.getState()).toMatchObject({ open: false, tab: 'inbox', at: null });
+    });
+
     it('«Mis avisos»: sin permiso de elegir no ofrece «de todo el negocio» y guarda los canales', async () => {
         const prefs: NoticePreferencesData = {
             settings: {
@@ -184,8 +213,9 @@ describe('Avisos: pantallas', () => {
                 leads: ['in_app', 'push'],
                 conversations: ['in_app'],
                 connections: ['in_app'],
-                daily_summary: ['email', 'whatsapp'],
+                daily_summary: ['email', 'push', 'whatsapp'],
             },
+            hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: false,
             phone: null,
             phone_hint: '+57*****233',
@@ -209,16 +239,17 @@ describe('Avisos: pantallas', () => {
         expect(body.phone).toBeNull();
     });
 
-    it('«Mis avisos»: dueños y administradores eligen el resumen de cada mañana por correo o WhatsApp (0.15.0)', async () => {
+    it('«Mis avisos»: dueños y administradores eligen el resumen de cada mañana: por dónde, a qué hora y si es solo en días hábiles (0.15.0, 0.89.0)', async () => {
         const prefs: NoticePreferencesData = {
             settings: {
                 appointments: { in_app: true, scope: 'all' },
                 leads: { in_app: true, scope: 'all' },
                 conversations: { in_app: true, scope: 'all' },
                 connections: { in_app: true },
-                daily_summary: { email: true, whatsapp: false },
+                daily_summary: { email: true, push: false, whatsapp: false, hour: 7, business_days: false },
             },
-            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email', 'whatsapp'] },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email', 'push', 'whatsapp'] },
+            hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: true,
             phone: null,
             phone_hint: null,
@@ -226,16 +257,33 @@ describe('Avisos: pantallas', () => {
         };
         const fetchMock = vi.fn().mockResolvedValueOnce(json(prefs)).mockResolvedValueOnce(json(prefs));
         vi.stubGlobal('fetch', fetchMock);
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = function (this: Element) {
+            scrolled(this.textContent);
+        };
+        useNoticeCenter.getState().openSummary();
         render(wrap(<NoticePreferencesForm />));
 
         const legend = await screen.findByText('Resumen de cada mañana');
         const group = legend.closest('fieldset') as HTMLElement;
-        expect(within(group).getByRole('switch', { name: 'Correo' })).toBeChecked();
+        // Quien viene de «Cambiar la hora o apagarlo» llega a lo suyo, no al principio de la lista.
+        await waitFor(() => expect(scrolled).toHaveBeenCalledWith(expect.stringContaining('Resumen de cada mañana')));
+        const mail = within(group).getByRole('switch', { name: 'Correo' });
+        expect(mail).toBeChecked();
+        const hour = within(group).getByRole<HTMLSelectElement>('combobox', { name: 'Hora' });
+        expect(hour.selectedOptions[0]?.textContent).toMatch(/^7:00/);
+        expect(within(hour).getAllByRole('option')).toHaveLength(6);
+        // Sin ningún canal no hay hora que elegir.
+        fireEvent.click(mail);
+        expect(within(group).queryByRole('combobox')).toBeNull();
+        expect(within(group).queryByRole('switch', { name: 'Solo días hábiles' })).toBeNull();
         fireEvent.click(within(group).getByRole('switch', { name: 'WhatsApp' }));
+        fireEvent.change(within(group).getByRole('combobox', { name: 'Hora' }), { target: { value: '9' } });
+        fireEvent.click(within(group).getByRole('switch', { name: 'Solo días hábiles' }));
         fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
         const body = JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string) as { settings: NoticePreferencesData['settings'] };
-        expect(body.settings.daily_summary).toEqual({ email: true, whatsapp: true });
+        expect(body.settings.daily_summary).toEqual({ email: false, push: false, whatsapp: true, hour: 9, business_days: true });
     });
 
     it('«Mis avisos»: el mensaje se ve en el aviso de entrada y se puede apagar (0.77.0)', async () => {
@@ -248,6 +296,7 @@ describe('Avisos: pantallas', () => {
                 daily_summary: { email: false },
             },
             channels: { appointments: ['in_app', 'push'], leads: ['in_app'], conversations: ['in_app', 'push'], connections: ['in_app'], daily_summary: ['email'] },
+            hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: false,
             phone: null,
             phone_hint: null,
@@ -275,6 +324,7 @@ describe('Avisos: pantallas', () => {
         const base = {
             settings: { appointments: {}, leads: {}, conversations: {}, connections: {}, daily_summary: {} },
             channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email'] },
+            hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: false,
             phone: null,
             phone_hint: null,

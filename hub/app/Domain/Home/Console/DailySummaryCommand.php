@@ -4,44 +4,31 @@ declare(strict_types=1);
 
 namespace App\Domain\Home\Console;
 
-use App\Domain\Billing\Contracts\Entitlements;
-use App\Domain\Home\Support\DailySummary;
+use App\Domain\Home\Jobs\SendDailySummaryJob;
+use App\Domain\Home\Morning\DailySummary;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
-use Throwable;
 
 /**
- * El resumen de cada mañana de las conversaciones (0.15.0). Corre cada hora: a cada espacio de trabajo con chats en las
- * últimas 24 horas (o chats esperando) le toca entre las 7:00 y las 11:00 de su zona, una vez al día por persona.
+ * El resumen de cada mañana (0.15.0, `DailySummary`). Corre cada hora y encola un trabajo por cada negocio activo donde es de mañana: cada
+ * persona lo recibe a la hora que eligió en «Mis avisos», una vez al día.
  */
 final class DailySummaryCommand extends Command
 {
     protected $signature = 'igr:home:daily-summary {--now= : fecha y hora ISO para pruebas}';
 
-    protected $description = 'Envía a dueños y administradores el resumen de la mañana de sus conversaciones (según «Mis avisos»).';
+    protected $description = 'Envía a dueños y administradores el resumen de la mañana: cómo fue ayer y los puntos de «Para hoy» (según «Mis avisos»).';
 
-    public function handle(DailySummary $summary, Entitlements $entitlements): int
+    public function handle(): int
     {
-        $now = is_string($this->option('now')) ? CarbonImmutable::parse($this->option('now')) : CarbonImmutable::now();
-        $since = $now->subDay();
-        $ids = DB::table('conversations')
-            ->where(fn ($q) => $q->where('last_message_at', '>=', $since)
-                ->orWhere(fn ($q) => $q->where('status', '!=', 'closed')->where(fn ($q) => $q->whereNotNull('awaiting_since')->orWhere('ai_hold', 'handoff'))))
-            ->distinct()->pluck('workspace_id')->all();
-        $sent = 0;
-        foreach (Workspace::query()->whereIn('id', $ids)->get() as $workspace) {
-            if (! $entitlements->allows($workspace, 'inbox')) {
-                continue;
-            }
-            try {
-                $sent += $summary->handle($workspace, $now);
-            } catch (Throwable $e) {
-                report($e);
-            }
+        $given = is_string($this->option('now')) ? $this->option('now') : null;
+        $now = $given !== null ? CarbonImmutable::parse($given) : CarbonImmutable::now();
+        $morning = Workspace::query()->where('status', 'active')->orderBy('ch_id')->get(['id', 'timezone'])->filter(fn (Workspace $workspace) => DailySummary::open($workspace, $now));
+        foreach ($morning as $workspace) {
+            SendDailySummaryJob::dispatch($workspace->id, $given);
         }
-        $this->info("Resúmenes enviados: {$sent}");
+        $this->info(trans_choice('{0} En ningún negocio es de mañana.|{1} Un negocio por revisar.|[2,*] :count negocios por revisar.', $morning->count()));
 
         return self::SUCCESS;
     }

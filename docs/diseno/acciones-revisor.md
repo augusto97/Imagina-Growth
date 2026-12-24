@@ -250,8 +250,8 @@ el agente seguía llamándolo en cada chat y nadie se enteraba.
 - **Lo que el cliente ya tenía por confirmar** se intenta igual si toca «Sí»: es su decisión y el resultado cuenta.
 - **Pausarla, activarla o cambiar la llamada** olvida las fallas sin avisar nada: ya la está mirando una persona.
 - **Dónde se ve:** la tarjeta («Pausada porque falló», después «Volviendo a probar») con qué revisar, el editor, el resumen del
-  estudio («Para que responda mejor», `GET agent/performance` → `actions_failing`) y «Tu agente necesita» del Inicio
-  (`agent_needs.actions`).
+  estudio («Para que responda mejor», `GET agent/performance` → `actions_failing`) y «Para hoy» del Inicio (el punto
+  `agent_actions`; antes de la 0.89.0, la tarjeta «Tu agente necesita»).
 - Anotar cómo va nunca corta la respuesta al cliente (si algo falla ahí, se reporta y el turno sigue).
 
 ## 4. Pruebas (criterios de «listo»)

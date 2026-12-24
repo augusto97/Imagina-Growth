@@ -24,17 +24,31 @@ Lo que no tiene nada que decir, no aparece.
   importa («Compraron $95.981.800 el último año»); un botón y un menú con «Más tarde», «Ya lo hice» y «No me interesa». «Ver los otros 4» abre el resto.
 - **El botón dice lo que hace:** «Dejar lista la campaña», «Contestar aquí», «Prender», «Ver qué pasó». Al tocarlo se abre una hoja con el arreglo: a cuántas personas
   llega, el mensaje como lo verá el cliente, cuánto cuesta, cuándo sale; y dos botones, **Aprobar** y **Cambiar**. «Cambiar» abre el editor con todo puesto.
+- **Va arriba, a todo el ancho,** en el escritorio (antes quedaba debajo de los chats y del dinero, y en un portátil no se veía sin bajar); en el celular, después de quién
+  espera. El primer punto lleva el único botón lleno de la tarjeta: por ahí se empieza.
 - **Sin nada pendiente** dice «Hoy no hay nada por arreglar» y una línea de cómo fue ayer.
-- **En el correo, en WhatsApp y en el celular** llegan los mismos puntos en el resumen de cada mañana, después de lo de ayer. Al tocar uno se abre el Inicio en ese punto.
-- **«Pregúntale a la IA»** abre con esos puntos y sus botones si todavía no se han visto; y «¿qué hago hoy?» responde lo mismo, nunca otra lista.
+- **No repite lo que ya dice una tarjeta de arriba:** mientras la configuración no termine, conectar la web o un canal lo dice su tarjeta (y en el aviso de la mañana llega con ese
+  paso). Un negocio nuevo, sin nada más por hacer ni un ayer que contar, no ve una lista vacía: ve qué sigue de su configuración.
+- **El botón de una recomendación** lleva a la pantalla donde se arregla; si se arregla fuera de la app o con un clic que está en ella, dice «Ver la recomendación».
+- **En el correo, en WhatsApp y en el celular** llegan los mismos puntos en el resumen de cada mañana, después de lo de ayer. Al tocar uno se abre el Inicio en ese punto; en el correo, que trae el botón de cada uno, lo que se
+  arregla en su propia pantalla va directo.
+- **«Pregúntale a la IA»** abre con esos puntos y sus botones, encima de las preguntas de siempre, si esa persona no los ha visto hoy (en el Inicio o ahí mismo); a quien llega con una pregunta escrita le responde
+  sin ponerle nada delante. «Ver los otros 2» lleva al Inicio con la lista abierta. «¿Qué hago hoy?» es la primera pregunta sugerida del Inicio y responde lo mismo, nunca otra lista: cada punto con su porqué y su
+  botón, sin pasar por la IA.
 - «Tu agente necesita» y «Te conviene prender» dejan de ser tarjetas del Inicio: entran como puntos. La tarjeta de estrategias queda con las que están prendidas.
 
 ### 2.2 Cuándo calla
 
-- Un punto se **avisa una vez**. Vuelve a salir en el aviso si empeoró de verdad (la mitad más) o a los 7 días. En el Inicio sigue hasta que se arregle o se descarte.
-- «No me interesa» lo quita 90 días; «Más tarde», 3 días; «Ya lo hice», 30. Vale para esa persona, como hoy.
-- Si ayer no hubo movimiento y no hay puntos nuevos, ese día no llega nada.
-- Nunca más de un aviso al día. La hora se elige en «Mis avisos» (de 6 a 11 de la mañana; 7 de fábrica) y también «Solo días hábiles».
+- Un punto se **avisa una vez**. Vuelve a salir en el aviso si empeoró de verdad (la mitad más) o a los 7 días; a quien lleva un mes sin entrar al panel no se le repite cada semana. En el Inicio sigue hasta que se arregle o se
+  descarte. Lo que se arregló y vuelve a pasar es nuevo.
+- «No me interesa» lo quita 90 días; «Más tarde», 3 días; «Ya lo hice», 30. Vale para esa persona, como hoy. Lo que está fallando no se quita: se arregla.
+- **Sale si ayer hubo movimiento o si hay algo nuevo.** Si no, ese día no llega nada. Un día con movimiento y sin puntos nuevos cuenta cómo fue ayer y cuántos pendientes siguen en el Inicio, sin repetirlos.
+- **Lo que grita en rojo arriba del Inicio** (canal caído, IA sin saldo) va primero en el aviso, y **los chats que esperan a una persona**, después de lo de ayer: en el Inicio tienen su sitio y no son puntos. Se dicen cada vez que hay aviso, pero
+  por sí solos no hacen uno diario: el rojo, una vez; los chats, si alguien más empezó a esperar. Si otra fuente cuenta ese mismo rojo a su manera («2 automatizaciones no están enviando: falta WhatsApp»), basta con el rojo.
+- **Nunca más de un aviso al día** por persona y negocio, aunque corra dos veces, cambie la hora o cambie la zona del negocio (`home_brief_notices`: el día se aparta antes de armarlo). Se decide una vez, a su hora: lo que pase después espera a
+  mañana. Si no pudo salir, se intenta a la hora siguiente hasta el mediodía.
+- La hora se elige en «Mis avisos» (de 6 a 11 de la mañana; 7 de fábrica) y también «Solo días hábiles»: calla los fines de semana y los festivos del país, y el primer día hábil cuenta todo ese tramo («Desde el viernes la IA atendió…»).
+- **Al celular** (nuevo) solo se prende al actualizar a quien ya recibía el resumen y tenía activos los avisos del celular en ese negocio. A los demás les queda apagado, y quien tenía apagado el resumen sigue igual.
 
 ### 2.3 De dónde salen
 
@@ -50,20 +64,41 @@ motivo, cifra (`magnitude`, para saber si empeoró), dinero si lo hay, el arregl
 | Recomendaciones | Los hallazgos abiertos, como hoy (`OpenInsights`) |
 | Estrategia por prender | La que más podría generar, solo si falta dinero generado |
 
-**Orden:** primero lo que está perdiendo dinero ahora, después lo que puede traer más, después lo que mejora. **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo que ya
-grita arriba en rojo (canal caído, IA sin saldo) no se repite.
+**Orden:** primero lo que está perdiendo dinero ahora, después lo que puede traer más, después lo que mejora; y en cada uno, antes lo que falta conectar. Lo que se está perdiendo va por grupo (un pago por revisar o una automatización detenida, antes
+que una recomendación); lo que puede traer más, por el dinero en juego. **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo que ya grita arriba en rojo (canal caído, IA sin saldo) no se repite: la fuente dice a cuál se
+debe (`fix.payload.cause`, la clave del aviso rojo). **Lo que se arregla con una sola cosa sale una vez:** con el correo desconectado no salen «Conecta tu correo», «2 automatizaciones no están enviando» y «2 estrategias necesitan tu atención», sino el primero (la causa que
+comparten, `channel:email`, va en `payload.cause` o al final de la clave). Una automatización o una estrategia sale una sola vez aunque la digan dos fuentes. Y un aviso o un enlace siempre abre su punto, aunque la persona ya lo haya quitado o hoy no esté
+entre los primeros de su fuente (`FindsBriefPoint`).
+
+**A cada quien, lo que puede arreglar:** una estrategia con un problema le sale a quien la puede arreglar; quien solo mira la ve en «Tus estrategias», con lo que pasa. Y la recomendación que esa persona quitó, o que su rol no puede atender, le deja su
+lugar a la que sigue: quitar tres no la deja sin ninguna.
 
 ### 2.4 El arreglo listo
 
-`fix.kind`: `campaign` (deja el borrador con el grupo, el texto y la hora), `answer` (campo para contestar ahí mismo), `flow` (prende una de la biblioteca, mostrando sus mensajes y el descuento), `flow_change` (§4), `link` (lleva
-al lugar). `POST home/brief/{key}/prepare` devuelve la vista previa y `POST home/brief/{key}/apply` la aprueba, con el permiso de cada cosa. Usan las acciones que ya existen (`RunInsightAction`, `AnswerAgentQuestion`, `PublishFlow`…).
+`fix.kind`: `campaign` (deja lista la campaña con el grupo, el texto y la hora), `answer` (campo para contestar ahí mismo), `flow` (prende una estrategia o una automatización de la biblioteca, mostrando sus mensajes y el descuento), `flow_change` (§4),
+`link` (lleva al lugar). `POST home/brief/{key}/prepare` devuelve la hoja y `POST home/brief/{key}/apply` la aprueba, con el permiso de cada cosa; `POST home/brief/{key}/undo` la deshace donde se puede.
 
-- **Campaña:** el texto lo escribe la IA al preparar (una vez; se guarda) con los hechos del punto, o sale de la plantilla de la galería si no hay IA. Por WhatsApp, solo con una plantilla que Meta ya aprobó; si no
-  hay ninguna que sirva, lo dice y ofrece correo o mandar la plantilla a revisión. «Aprobar» la programa para la próxima hora permitida y dice cuál; pasa por la misma revisión de siempre (`ReviewCampaign`), y si algo la bloquea, lo explica ahí.
-- **Quien no puede enviar campañas** ve «Dejarla para aprobación»: queda por aprobar y le llega al dueño.
-- Si las cifras cambiaron desde que se abrió la hoja, lo dice antes de aprobar.
+**Cada módulo registra quién deja listo lo suyo** (`Home\Brief\Fixes\FixHandler`, etiqueta `igr.brief.fix`: `handles`, `sheet`, `act`, `undo`). La hoja (`FixSheet`) es la misma para todos: título, cifras, cómo se ve, pasos, antes y después, campo para contestar, descuento,
+opciones, notas, lo que la bloquea con su salida y los botones que esa persona puede tocar. Si nadie registró quien arregle un tipo, su botón lleva al lugar.
 
-Guarda: `home_brief_states` (`hbs_`: clave, persona, cuándo se vio, cuándo y con qué cifra se avisó, qué se aprobó y qué quedó hecho). Los descartes siguen en `home_dismissals`.
+- **Preparar no cambia nada** y se puede abrir desde cualquier aviso, también si el punto ya no está entre los tres o la persona lo había quitado. Al aprobar, la hoja se arma otra vez: si a cuántas personas llega, el texto, el costo o la hora ya no son los que se vieron, se muestra
+  de nuevo y se dice («Cambió desde que la abriste»). Dos toques, dos pestañas o dos personas a la vez dejan una sola cosa hecha (`home_brief_fixes`, una fila por punto, con candado).
+- **Campaña:** a cuántas les llega de verdad (no las del grupo: «De 5 del grupo, 2 no aceptaron recibir promociones por correo»), el mensaje como lo verá el cliente, el costo y cuándo sale, con la misma revisión de siempre (`ReviewCampaign`). Sale unos minutos después de aprobarla o a la
+  próxima hora permitida, y dice cuál. **Nunca propone un descuento:** eso lo decide el negocio en «Cambiar».
+  - **Correo:** la hoja abre al instante con el texto de la galería y, si la persona puede usar la IA, enseguida la IA escribe el suyo (una vez para todo el equipo; se guarda). No recibe montos ni cuántas personas son, y lo que prometa algo que nadie ofreció (un descuento, un regalo, un
+    envío gratis) se corrige una vez y, si insiste, queda el de la galería. Aprobar nunca llama a la IA: sale lo que se vio.
+  - **WhatsApp:** solo con una plantilla que Meta ya aprobó. Si falta, la hoja muestra las cifras y el mensaje y ofrece «Enviárselo a Meta»; cuando la aprueba, se aprueba ahí mismo. Con los dos canales se elige por dónde.
+  - «Cambiar» deja el borrador y abre el editor en el mensaje. «Deshacer» la quita mientras no haya empezado a salir.
+- **Contestar:** guarda lo que sabe el agente donde esa pregunta va (preguntas frecuentes, reglas o ficha) y ofrece la siguiente. «Que lo atienda mi equipo» lo deja como regla.
+- **Prender:** hace lo mismo que la pantalla de Estrategias (`ActivateStrategy`), con el cupón a la vista. Lo que podría traer va redondeado y dice de dónde sale («Unos $6.300.000», «Contamos con que compre el 18 %»), igual en el punto y en la hoja. Antes de prender dice si le
+  va a mandar mensajes a Meta. «Deshacer» la deja en pausa.
+- **Quien no puede aprobar** ve «Dejarla para aprobación»: le llega a quien administra, en la campana, con el enlace que la abre; y quien aprueba ve quién se la dejó.
+- **Lo que no se entera:** si el punto viene de una fuente que no sabe que ya quedó hecho, no vuelve a salir en 30 días (salvo que cambie lo que propone).
+
+**No pesa más que antes:** la lista completa son entre 40 y 56 consultas (30 a 60 ms), sin una por fila, y el Inicio, con la caché llena, hace entre 2 y 19 menos que en la 0.88.0 (medido con los negocios de ejemplo). La IA solo escribe cuando alguien abre el arreglo.
+
+Guarda: `home_brief_states` (por persona y punto: cuándo se vio, cuándo y con qué cifra se avisó), `home_brief_notices` (por persona: qué día se le avisó, para que nunca sean dos) y `home_brief_fixes` (`hbf_`: por punto, lo que se preparó, quién la dejó para aprobación, quién la aprobó
+y qué quedó). Los descartes siguen en `home_dismissals`.
 
 ## 3. El estado de cada automatización
 

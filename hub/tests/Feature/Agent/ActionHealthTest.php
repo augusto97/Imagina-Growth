@@ -470,16 +470,17 @@ it('la lista dice qué acciones están pausadas porque fallaron, desde cuándo y
         ->and($down['since'])->toBe(freshAction($this, $action)->down_since->toIso8601String())
         ->and($down['until'])->toBe(freshAction($this, $action)->down_until->toIso8601String());
 
-    // También en el resumen del agente y en «Tu agente necesita» del Inicio.
-    $home = fn () => $this->actingAs($this->owner)->getJson("{$this->api}/home")->assertOk()->json('agent_needs');
+    // También en el resumen del agente y en «Para hoy» del Inicio (0.89.0).
+    $home = fn () => collect($this->actingAs($this->owner)->getJson("{$this->api}/home")->assertOk()->json('today.points'))->firstWhere('key', 'agent_actions');
     $summary = fn () => $this->actingAs($this->owner)->getJson("{$this->api}/agent/performance")->assertOk()->json('actions_failing');
-    expect($summary())->toBe(1)->and($home())->toMatchArray(['actions' => 1, 'total' => 1]);
+    expect($summary())->toBe(1)->and($home())->toMatchArray(['title' => '1 acción de tu agente dejó de funcionar', 'urgency' => 'losing', 'dismissible' => false,
+        'fix' => ['kind' => 'link', 'to' => 'bandeja/agente?seccion=atiende&parte=acciones']]);
 
     $this->travel(31)->minutes();
     expect($list())->toMatchArray(['retrying' => true, 'error' => 'http_5xx']);
     $this->broken = null;
     asksForShipping($this);
-    expect($list())->toBeNull()->and($summary())->toBe(0)->and($home())->toMatchArray(['actions' => 0, 'total' => 0]);
+    expect($list())->toBeNull()->and($summary())->toBe(0)->and($home())->toBeNull();
 });
 
 it('si no se puede anotar cómo va, el cliente igual sabe que quedó hecho', function () {

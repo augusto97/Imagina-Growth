@@ -8,15 +8,14 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatPercent } from '@/lib/format';
-import { nextFix } from '@/features/strategies/api';
 import { statusBadge, strategyStyle, workLine } from '@/features/strategies/presentation';
 import { ResultLine } from '@/features/strategies/StrategyCard';
 import type { Home } from './types';
 
 /*
- * «Tus estrategias» (docs/diseno/rediseno-v2.md §5.4): las prendidas con lo que lograron este mes y las 2 o 3 que
- * conviene prender después, cada una a un clic de su detalle. Desde la 0.15.0 (investigación de competencia #14) las
- * activas van de la que más generó a la que menos, con la flecha del cambio frente al mes anterior.
+ * «Tus estrategias» (docs/diseno/rediseno-v2.md §5.4): las prendidas con lo que lograron este mes, cada una a un clic de su detalle. Desde
+ * la 0.15.0 (investigación de competencia #14) van de la que más generó a la que menos, con la flecha del cambio frente al mes anterior.
+ * La que conviene prender es un punto de «Para hoy» (0.89.0); todas están en «Ver todas».
  */
 
 /** La flecha del cambio de una estrategia frente al mes anterior (sin flecha si el mes anterior fue 0). */
@@ -49,7 +48,7 @@ const ACTIVE_ROWS = 5;
 export function HomeStrategies({ home, base }: { home: Pick<Home, 'strategies' | 'workspace'>; base: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { active, suggested } = home.strategies;
+    const { active } = home.strategies;
     const currency = home.workspace.currency;
     return (
         <Card className="igr:overflow-hidden">
@@ -98,33 +97,6 @@ export function HomeStrategies({ home, base }: { home: Pick<Home, 'strategies' |
             ) : null}
             {active.length > ACTIVE_ROWS ? (
                 <p className="igr:border-t igr:px-4 igr:py-2.5 igr:text-caption igr:text-muted-foreground igr:sm:px-5">{t('home.strategies.moreActive', { count: active.length - ACTIVE_ROWS })}</p>
-            ) : null}
-
-            {suggested.length > 0 ? (
-                <>
-                    <p className="igr:border-t igr:bg-muted/50 igr:px-4 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:sm:px-5">{t('home.strategies.suggested')}</p>
-                    <ul className={CARD_ROWS}>
-                        {suggested.map((s) => {
-                            const style = strategyStyle(s);
-                            const fix = nextFix(s);
-                            return (
-                                <li key={s.key}>
-                                    <Link to={`${base}/estrategias/${s.key}`} className={cn('igr:group', CARD_ROW, CARD_ROW_LINK)}>
-                                        <IconTile icon={style.icon} tone={style.tone} size="sm" />
-                                        <span className="igr:min-w-0 igr:flex-1">
-                                            <span className="igr:block igr:text-support igr:font-medium igr:text-foreground">{s.name}</span>
-                                            <span className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{s.potential?.headline ?? s.potential?.summary ?? s.promise}</span>
-                                        </span>
-                                        <span className="igr:inline-flex igr:shrink-0 igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-primary">
-                                            <span className="igr:max-sm:sr-only">{fix ? t('home.strategies.fix') : t('home.strategies.activate')}</span>
-                                            <ArrowRight className="igr:size-3.5 igr:transition-transform igr:group-hover:translate-x-0.5" aria-hidden />
-                                        </span>
-                                    </Link>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </>
             ) : null}
         </Card>
     );

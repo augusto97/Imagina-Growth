@@ -82,10 +82,16 @@ final class OnboardingState
 
         return [
             'status' => self::status($row),
-            'visible' => $row?->completed_at === null,
+            'visible' => $this->open($ctx),
             // Llegó a «Listo» con pasos pendientes (0.84.0): lo que sigue es lo primero que falta, no «ya casi».
             'current_step' => $current === 'done' && $row?->completed_at === null ? self::firstPending($steps) : $current,
         ] + $progress + ['welcome_seen' => self::welcomeSeen($workspace, $user)];
+    }
+
+    /** Todavía no termina: el Inicio muestra arriba su tarjeta, con el paso que sigue. */
+    public function open(StrategyContext $ctx): bool
+    {
+        return $this->row($ctx)?->completed_at === null;
     }
 
     /** ¿La persona ya vio la bienvenida en este espacio de trabajo? (sin persona, se da por vista) */

@@ -240,7 +240,7 @@ Lo que se decidió al construirlo (0.87.0):
 - **El agente sabe qué no puede hacer ahora:** si se lo piden, lo dice con honestidad y ofrece una persona, en vez de callarlo o inventar.
 - **No se llama al sistema del negocio por nuestra cuenta** para ver si volvió: lo dice el siguiente cliente que la necesite o quien toca «Probar ahora». Lo que un cliente ya tenía por confirmar se intenta igual.
 - **«Probar ahora» con la dirección de prueba no la recupera,** porque no dice nada del sistema de verdad; el editor lo explica. De paso se corrigió que quitar la marca «Usar la URL de prueba» no cambiaba nada.
-- **Se ve también en Inicio** («Tu agente necesita») y en el resumen del agente, para quien no lee los avisos.
+- **Se ve también en Inicio** (en «Para hoy»; antes de la 0.89.0, en «Tu agente necesita») y en el resumen del agente, para quien no lee los avisos.
 
 **Lo que se decidió al construir el aviso a la agencia (0.87.0, el detalle en `docs/avisos.md` §2):**
 
