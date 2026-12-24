@@ -24,7 +24,12 @@ Lo que no tiene nada que decir, no aparece.
   importa («Compraron $95.981.800 el último año»); un botón y un menú con «Más tarde», «Ya lo hice» y «No me interesa». «Ver los otros 4» abre el resto.
 - **El botón dice lo que hace:** «Dejar lista la campaña», «Contestar aquí», «Prender», «Ver qué pasó». Al tocarlo se abre una hoja con el arreglo: a cuántas personas
   llega, el mensaje como lo verá el cliente, cuánto cuesta, cuándo sale; y dos botones, **Aprobar** y **Cambiar**. «Cambiar» abre el editor con todo puesto.
+- **Va arriba, a todo el ancho,** en el escritorio (antes quedaba debajo de los chats y del dinero, y en un portátil no se veía sin bajar); en el celular, después de quién
+  espera. El primer punto lleva el único botón lleno de la tarjeta: por ahí se empieza.
 - **Sin nada pendiente** dice «Hoy no hay nada por arreglar» y una línea de cómo fue ayer.
+- **No repite lo que ya dice una tarjeta de arriba:** mientras la configuración no termine, conectar la web o un canal lo dice su tarjeta (y en el aviso de la mañana llega con ese
+  paso). Un negocio nuevo, sin nada más por hacer ni un ayer que contar, no ve una lista vacía: ve qué sigue de su configuración.
+- **El botón de una recomendación** lleva a la pantalla donde se arregla; si se arregla fuera de la app o con un clic que está en ella, dice «Ver la recomendación».
 - **En el correo, en WhatsApp y en el celular** llegan los mismos puntos en el resumen de cada mañana, después de lo de ayer. Al tocar uno se abre el Inicio en ese punto; en el correo, que trae el botón de cada uno, lo que se
   arregla en su propia pantalla va directo.
 - **«Pregúntale a la IA»** abre con esos puntos y sus botones si todavía no se han visto; y «¿qué hago hoy?» responde lo mismo, nunca otra lista.

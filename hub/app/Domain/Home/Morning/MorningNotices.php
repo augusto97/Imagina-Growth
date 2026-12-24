@@ -108,7 +108,7 @@ final class MorningNotices
      */
     private function write(Workspace $workspace, BriefContext $context, User $user, CarbonImmutable $from, Brief $brief, array $alerts, int $waiting, Closure $new): MorningNotice
     {
-        $points = array_slice(array_values(array_filter([...$brief->noticeOnly, ...$brief->top], fn (BriefPoint $p) => $new($p->key, $p->magnitude))), 0, MorningBrief::TOP);
+        $points = array_slice(array_values(array_filter($brief->notice(), fn (BriefPoint $p) => $new($p->key, $p->magnitude))), 0, MorningBrief::TOP);
         $since = $from->isSameDay($context->now->subDay()) ? __('home.daily.yesterday') : __('home.daily.since', ['day' => $from->isoFormat('dddd')]);
 
         return new MorningNotice(

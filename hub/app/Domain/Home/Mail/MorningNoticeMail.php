@@ -38,7 +38,7 @@ final class MorningNoticeMail extends Mailable
             'alerts' => array_map(fn (array $a) => ['title' => $a['title'], 'body' => $a['body'], 'url' => $a['to'] !== null ? $this->url($a['to']) : null], $this->notice->alerts),
             'points' => array_map(fn (array $p) => ['title' => self::literal($p['title']), 'why' => self::literal($p['why']), 'action' => $p['action'], 'url' => $this->url($p['to'])], $this->notice->points),
             'inbox' => $this->url('bandeja'),
-            'settings' => $this->url('?avisos=1'),
+            'settings' => $this->url('?avisos=resumen'),
             'at' => Moment::time(CarbonImmutable::createFromTime($this->hour)),
             'br' => "  \n", // un salto de línea dentro del párrafo, en Markdown
         ]);

@@ -1,7 +1,7 @@
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { landingPath, navContext } from '@/components/layout/nav';
@@ -16,7 +16,7 @@ import { PhoneStrip } from '@/features/phone/PhoneStrip';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
-import { AgentNeedsCard, FirstWeekCard, RecapCard } from './AgentCards';
+import { FirstWeekCard, RecapCard } from './AgentCards';
 import { awayHasNews, conversationsMode, firstWeekOpen, nightHasNews, useHome } from './api';
 import { BusinessKpis } from './BusinessKpis';
 import { ConversationSales } from './ConversationSales';
@@ -49,6 +49,10 @@ import type { DetailMetric, DetailPeriod, Home, HomeConversations } from './type
  * Desde la 0.84.0 (auditoría 84, R26 y M1): arriba y en una sola tarjeta, lo que frena el negocio (también un sitio que dejó
  * de mandar datos o un canal que se cayó); después quién espera y «Para hoy», que en el celular quedaba a tres pantallas; el dinero; los chats
  * juntos («Mientras dormías», «Mientras no estabas» y el mes) y lo demás.
+ *
+ * Desde la 0.89.0 (docs/diseno/se-mantiene-solo.md §2) «Para hoy» es la única lista de lo que hay por hacer: tres puntos como mucho, con el
+ * arreglo listo. «Tu agente necesita» y «Te conviene prender» dejaron de ser tarjetas y son puntos suyos. En el escritorio va arriba, a todo
+ * el ancho: antes quedaba debajo de los chats y del dinero, y había que bajar para verla.
  */
 
 /** El Inicio mientras llegan sus datos: cada bloque en su lugar y con su alto, para que nada salte. */
@@ -58,6 +62,7 @@ function HomeSkeleton() {
             <div aria-busy>
                 <Skeleton className="igr:h-8 igr:w-64" />
                 <Skeleton className="igr:mt-2 igr:mb-6 igr:h-5 igr:w-80 igr:max-w-full" />
+                <Skeleton className="igr:mb-4 igr:h-64 igr:rounded-xl" />
                 <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
                     <Skeleton className="igr:h-96 igr:rounded-xl" />
                     <Skeleton className="igr:h-96 igr:rounded-xl" />
@@ -78,16 +83,15 @@ function HomeSkeleton() {
 const COLUMNS = 'igr:grid igr:gap-4 igr:max-lg:contents igr:lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]';
 
 /**
- * Los bloques (v5): arriba, a la misma altura, quién espera y cuánto dinero generó la plataforma (la única tarjeta oscura
- * de la pantalla); debajo, dos columnas con lo del mes y lo que hay por hacer, con «Para hoy» primero. En el celular van en
- * el orden de enfoque v3 §4.2: las filas y las columnas pasan a `display: contents` y cada bloque lleva su `order` (1 quién
- * espera, 2 «Para hoy», 3 el dinero, 4 y 5 los chats, 6 el agente, 7 las estrategias).
+ * Los bloques: arriba, a todo el ancho, «Para hoy» (0.89.0); después, a la misma altura, quién espera y cuánto dinero generó la plataforma (la
+ * única tarjeta oscura de la pantalla, v5); debajo, dos columnas con lo del mes, la primera semana del agente y las estrategias. En el celular van
+ * en el orden de enfoque v3 §4.2: las filas y las columnas pasan a `display: contents` y cada bloque lleva su `order` (1 quién
+ * espera, 2 «Para hoy», 3 el dinero, 4 y 5 los chats, 6 la primera semana del agente, 7 las estrategias).
  */
 function Blocks({ data, base, recap }: { data: Home; base: string; recap: ReactNode }) {
     const mode = conversationsMode(data.conversations);
     const conv = data.conversations;
     const live = mode === 'live' && conv !== null;
-    const needs = data.agent_needs !== null && data.can.manage_agent ? <AgentNeedsCard needs={data.agent_needs} base={base} /> : null;
     const week = firstWeekOpen(data.first_week) && data.can.manage_agent ? <FirstWeekCard week={data.first_week} base={base} /> : null;
     const first =
         mode === 'connect' ? (
@@ -95,33 +99,39 @@ function Blocks({ data, base, recap }: { data: Home; base: string; recap: ReactN
         ) : live ? (
             <ConversationsHero home={data as Home & { conversations: HomeConversations }} base={base} />
         ) : null;
+    const strategies = (
+        <div className="igr:max-lg:order-7">
+            <HomeStrategies home={data} base={base} />
+        </div>
+    );
     return (
         <div className="igr:flex igr:flex-col igr:gap-4">
             {recap ? <div className="igr:max-lg:order-4">{recap}</div> : null}
+            <div className="igr:empty:hidden igr:max-lg:order-2">
+                <ForToday home={{ setup: data.setup, today: data.today }} base={base} />
+            </div>
             <div className={first ? COLUMNS : 'igr:max-lg:contents'}>
                 {first ? <div className="igr:min-w-0 igr:max-lg:order-1">{first}</div> : null}
                 <div className="igr:min-w-0 igr:max-lg:order-3">
                     <MoneyHero home={data} base={base} />
                 </div>
             </div>
-            <div className={cn(COLUMNS, 'igr:items-start')}>
-                <div className="igr:flex igr:min-w-0 igr:flex-col igr:gap-4 igr:max-lg:contents">
+            <div className={live || week ? cn(COLUMNS, 'igr:items-start') : 'igr:max-lg:contents'}>
+                <div className="igr:min-w-0 igr:max-lg:contents">
                     {live ? (
                         <div className="igr:max-lg:order-5">
                             <ConversationSales conversations={conv} currency={data.workspace.currency} services={data.business_type === 'services'} />
                         </div>
-                    ) : null}
-                    <div className="igr:max-lg:order-7">
-                        <HomeStrategies home={data} base={base} />
-                    </div>
+                    ) : (
+                        strategies
+                    )}
                 </div>
-                <div className="igr:flex igr:min-w-0 igr:flex-col igr:gap-4 igr:max-lg:contents">
-                    <div className="igr:max-lg:order-2">
-                        <ForToday home={{ setup: data.setup, today: data.today }} base={base} />
+                {live || week ? (
+                    <div className="igr:flex igr:min-w-0 igr:flex-col igr:gap-4 igr:max-lg:contents">
+                        {week ? <div className="igr:max-lg:order-6">{week}</div> : null}
+                        {live ? strategies : null}
                     </div>
-                    {needs ? <div className="igr:max-lg:order-6">{needs}</div> : null}
-                    {week ? <div className="igr:max-lg:order-6">{week}</div> : null}
-                </div>
+                ) : null}
             </div>
         </div>
     );
@@ -152,6 +162,7 @@ function HomeContent() {
     const opener = useMemo(() => ({ open: (metric: DetailMetric, period: DetailPeriod) => setDetail({ metric, period }), canChats }), [canChats]);
     // Los avisos de conexiones salen con los demás: arriba lo que ya se cayó, abajo lo que está por vencer.
     const alerts = useConnectionAlerts(workspace.id);
+    const [params] = useSearchParams();
     const base = `/w/${workspace.id}`;
 
     if (blockedByError(home)) {
@@ -161,8 +172,9 @@ function HomeContent() {
         return <HomeSkeleton />;
     }
     const data = home.data;
-    // La primera vez de cada persona en este espacio de trabajo: la bienvenida (una sola pantalla) y después el Inicio.
-    if (!data.setup.welcome_seen) {
+    // La primera vez de cada persona en este espacio de trabajo: la bienvenida (una sola pantalla) y después el Inicio. Quien llega desde
+    // un aviso a arreglar algo (`?punto=`, 0.89.0) lo ve primero.
+    if (!data.setup.welcome_seen && !params.has('punto')) {
         return <Navigate to={`${base}/bienvenida`} replace />;
     }
 

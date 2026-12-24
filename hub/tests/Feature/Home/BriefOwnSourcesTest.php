@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Home\Brief\BriefPoint;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
+use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -36,8 +37,22 @@ function briefInsight($test, string $detector, string $severity, array $action =
     return 'ins_'.$id;
 }
 
+it('con la configuración abierta, conectar la web o un canal lo dice su tarjeta: en la lista no se repite y en el aviso abre ese paso', function () {
+    $this->strategyWorld(site: false, channels: []);
+    $brief = $this->brief($this->ws, $this->owner);
+    expect($this->keys($brief->all()))->not->toContain('connect_site')
+        ->and($brief->find('connect_site')?->fix)->toBe(['kind' => 'link', 'to' => 'configurar?paso=connect']);
+
+    [$this->site] = $this->connectedSite($this->ws);
+    $this->importDone();
+    $brief = $this->brief($this->ws, $this->owner);
+    expect($this->keys($brief->all()))->not->toContain('connect_channel')
+        ->and($brief->find('connect_channel')?->fix)->toBe(['kind' => 'link', 'to' => 'configurar?paso=channels']);
+});
+
 it('un negocio nuevo empieza por conectar su web, y quien ya atiende por WhatsApp sin tener una lo puede quitar', function () {
     $this->strategyWorld(site: false, channels: []);
+    $this->inWs(fn () => WorkspaceOnboarding::query()->create(['completed_at' => now()]));
     $first = $this->brief($this->ws, $this->owner)->top[0];
     expect([$first->key, $first->urgency, $first->dismissible, $first->fix])->toBe(['connect_site', BriefPoint::LOSING, false, ['kind' => 'link', 'to' => 'sitios?conectar=1']]);
 
@@ -112,6 +127,18 @@ it('cada recomendación trae su arreglo: dejar lista la campaña, prender algo o
         ->and($points['insight:'.$link]->action)->toBe('Ver las páginas');
     // Quien no puede enviar campañas ve la campaña (la deja para aprobación), pero no lo que se prende.
     expect($this->keys($this->brief($this->ws, null, WorkspaceRole::Viewer)->all()))->toContain('insight:'.$risk, 'insight:'.$link)->not->toContain('insight:'.$flow);
+});
+
+it('el botón de una recomendación dice lo que hace: lo que se arregla fuera de la app, o no cabe en un botón, abre la recomendación', function () {
+    $this->strategyWorld(channels: ['email']);
+    $outside = briefInsight($this, 'low_stock_stars', 'critical', ['kind' => 'url', 'label' => 'Repón Tijeras de podar Truper en tu tienda', 'url' => 'https://tienda.co/wp-admin/post.php?post=9']);
+    $long = briefInsight($this, 'data_drift', 'warning', ['label' => 'Abre el sitio y revisa la conexión y la importación', 'to' => 'sitios/st_1']);
+    $click = briefInsight($this, 'fatigue', 'info', ['kind' => 'limit_frequency', 'label' => 'Baja el límite a 2 mensajes', 'to' => 'campanas', 'payload' => ['marketing_per_week' => 2]]);
+
+    $points = collect($this->brief($this->ws, $this->owner)->all())->keyBy('key');
+    foreach ([$outside, $long, $click] as $insight) {
+        expect($points['insight:'.$insight]->action)->toBe('Ver la recomendación')->and($points['insight:'.$insight]->fix)->toMatchArray(['kind' => 'link', 'to' => 'hallazgos/'.$insight]);
+    }
 });
 
 it('las estrategias con el mismo problema son un solo punto', function () {

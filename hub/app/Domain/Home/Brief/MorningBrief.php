@@ -70,7 +70,7 @@ final class MorningBrief
     }
 
     /** El orden de la lista; con todo igual, la clave, para que no baile de una carga a otra. */
-    private static function compare(BriefPoint $a, BriefPoint $b): int
+    public static function compare(BriefPoint $a, BriefPoint $b): int
     {
         $rank = function (BriefPoint $p): array {
             $group = self::position(self::GROUPS, $p->group);

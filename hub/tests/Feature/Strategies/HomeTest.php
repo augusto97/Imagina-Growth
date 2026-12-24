@@ -38,7 +38,8 @@ it('un negocio nuevo: la tarjeta de progreso, conectar la web primero y nada de 
     $res = strategyHome($this);
     expect($res['setup'])->toMatchArray(['status' => 'not_started', 'visible' => true, 'current_step' => 'business', 'completed' => 0, 'total' => 6])
         ->and($res['money']['total'])->toBe('0.00')->and($res['money']['low'])->toBeTrue()
-        ->and($res['today']['points'][0])->toMatchArray(['key' => 'connect_site', 'fix' => ['kind' => 'link', 'to' => 'sitios?conectar=1'], 'title' => 'Conecta tu web'])
+        // Conectar la web lo dice la tarjeta de la configuración, que está arriba: «Para hoy» no lo repite (0.89.0).
+        ->and($res['today'])->toMatchArray(['points' => [], 'more' => []])->and($res['today']['quiet']['text'])->toBe('')
         // Las sugerencias dejaron de ser una tarjeta (0.89.0): la que conviene prender es un punto de «Para hoy».
         ->and($res['strategies'])->toBe(['active' => []])
         ->and($res['health'])->toBe([])

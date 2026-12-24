@@ -246,17 +246,18 @@ De arriba abajo, en una sola columna amplia en el celular y en rejilla en escrit
 2. **Dinero generado** (tarjeta héroe): «Imagina Growth generó $X este mes», el desglose por estrategia y la
    comparación; en cero, el **potencial** con datos reales («Este mes hubo 37 carritos abandonados por $4,2 M»)
    y el botón para prender la estrategia que lo recupera.
-3. **Para hoy** (máximo 5): acciones priorizadas que mezclan recomendaciones (hallazgos), configuración pendiente,
-   conversaciones sin responder y leads por contactar; cada una con su botón.
-4. **Tus estrategias**: las activas con su resultado del mes y las 2 o 3 sugeridas siguientes.
+3. **Para hoy** (máximo 5; desde la 0.89.0, **tres**, cada una con el arreglo listo: `se-mantiene-solo.md` §2): acciones priorizadas
+   que mezclan recomendaciones (hallazgos), configuración pendiente, conversaciones sin responder y leads por contactar; cada una con
+   su botón.
+4. **Tus estrategias**: las activas con su resultado del mes (las sugeridas pasaron a «Para hoy» en la 0.89.0).
 5. **Tu negocio**: ventas, pedidos, clientes nuevos y recurrentes con una minigráfica; enlace a Resultados.
 6. Avisos de salud del sitio compactos (solo si hay algo).
 
 **Cómo quedó** (fase B, frente B1): una sola llamada (`GET home`) y la de avisos de conexiones; `GettingStarted` y
-`GET overview` ya no se usan en la SPA (los endpoints siguen). En el escritorio el dinero generado y «Para hoy» van
-lado a lado; en cero, la tarjeta héroe muestra la cifra que se puede recuperar (`potential.headline` y `estimated`) y el
+`GET overview` ya no se usan en la SPA (los endpoints siguen). En el escritorio «Para hoy» va arriba, a todo el ancho (0.89.0;
+antes, al lado del dinero generado); en cero, la tarjeta héroe muestra la cifra que se puede recuperar (`potential.headline` y `estimated`) y el
 botón abre el detalle de la estrategia; sin web, invita a conectarla. Mientras el asistente no termine, conectar la web
-o un canal en «Para hoy» abre su paso del asistente. «Tu negocio» pinta los KPI de `kpis.applicable` con su ayuda, su
+o un canal no sale en «Para hoy»: lo dice la tarjeta de la configuración, que está arriba (0.89.0). «Tu negocio» pinta los KPI de `kpis.applicable` con su ayuda, su
 variación (la primera respuesta, mejor cuanto menor) y la minigráfica, y para servicios de dónde llegan los contactos.
 
 ## 6. Estrategias (la pieza nueva)

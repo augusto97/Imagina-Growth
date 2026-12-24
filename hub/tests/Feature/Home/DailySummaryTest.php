@@ -9,6 +9,7 @@ use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Notices\Models\NoticePreference;
+use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use Carbon\CarbonImmutable;
@@ -104,17 +105,21 @@ it('lleva los mismos puntos del Inicio, en su orden y con su botón, y dice cuá
     expect($this->push->sent)->toBe([])->and($this->dispatcher->dispatched)->toBe([]);
 });
 
-it('con las fuentes de verdad, un negocio nuevo recibe lo mismo que ve en su Inicio, y una sola vez', function () {
+it('con las fuentes de verdad, un negocio nuevo recibe el paso que en su Inicio le muestra la tarjeta de la configuración, y una sola vez', function () {
     morningAt($this);
-    $today = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('today');
+    $home = fn (): array => $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json();
+    expect($home()['setup']['visible'])->toBeTrue()->and($home()['today']['points'])->toBe([]);
     $mail = morningMails($this)[0];
-    $titles = array_column($today['points'], 'title');
-    expect($titles)->not->toBe([]);
-    $mail->assertSeeInOrderInText(['Buenos días, Lucía', ...$titles]);
+    $mail->assertSeeInOrderInText(['Buenos días, Lucía', 'Conecta tu web']);
     $mail->assertDontSeeInText('la IA atendió');
+    expect($mail->render())->toContain('href="'.$this->panel.'/configurar?paso=connect"');
 
     morningAt($this, '2026-11-19 07:09');
     expect(morningMails($this))->toHaveCount(1);
+
+    // Con la configuración terminada y sin web, lo dice la lista.
+    $this->inWs(fn () => WorkspaceOnboarding::query()->create(['completed_at' => now()]));
+    expect(array_column($home()['today']['points'], 'title'))->toBe(['Conecta tu web']);
 });
 
 it('un punto se avisa una vez: vuelve si empeoró la mitad más o a los 7 días, y mientras tanto calla', function () {
@@ -367,6 +372,15 @@ it('lo que solo va en el aviso también sale ahí, sin pasar de tres', function 
 
     morningAt($this, '2026-11-19 07:09');                                             // el que no cupo sale al otro día
     morningMails($this)[1]->assertHasSubject('Punto c · Clínica Sonrisa');
+});
+
+it('en el aviso también va primero lo que pierde dinero, aunque en el Inicio lo demás ya se vea en otra parte', function () {
+    $this->onlyPoints([
+        $this->point('connect_site', 'setup', noticeOnly: true, to: 'configurar?paso=connect', title: 'Conecta tu web'),
+        $this->point('cobros', 'money', BriefPoint::LOSING, title: '3 cobros sin pagar'),
+    ]);
+    morningAt($this);
+    morningMails($this)[0]->assertSeeInOrderInText(['3 cobros sin pagar', 'Conecta tu web']);
 });
 
 it('a quien lleva un mes sin entrar no se le repite lo mismo cada semana', function () {

@@ -1,5 +1,5 @@
 import { Bell, BotMessageSquare, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -180,6 +180,13 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
     const set = (group: NoticeGroup, patch: NoticeGroupSettings) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
     const wantsWhatsapp = GROUPS.some((g) => draft[g].whatsapp === true);
     const phoneError = isApiError(save.error) ? save.error.fieldErrors.phone : undefined;
+    // Quien viene a cambiar un aviso (0.89.0: el resumen de la mañana, desde su correo) llega a ese grupo, no al principio.
+    const at = useNoticeCenter((s) => s.at);
+    const asked = useRef<HTMLFieldSetElement>(null);
+    useEffect(() => {
+        asked.current?.scrollIntoView({ block: 'center' });
+        asked.current?.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true });
+    }, [at]);
 
     return (
         <form
@@ -195,7 +202,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                 const scoped = data.can_choose_scope && (group === 'appointments' || group === 'leads' || group === 'conversations');
                 if ((group === 'connections' || group === 'daily_summary') && !data.manager) return null;
                 return (
-                    <FieldGroup key={group} title={t(`notices.prefs.groups.${group}.title`)} contentClassName="igr:space-y-2">
+                    <FieldGroup key={group} ref={group === at ? asked : undefined} title={t(`notices.prefs.groups.${group}.title`)} contentClassName="igr:space-y-2">
                         <p className="igr:text-caption igr:text-muted-foreground">{t(`notices.prefs.groups.${group}.help`)}</p>
                         <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                             {channels.map((channel) => (

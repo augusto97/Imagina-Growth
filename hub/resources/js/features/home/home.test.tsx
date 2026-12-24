@@ -9,7 +9,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { compactMoney } from '@/lib/format';
-import { agentNeedRows, awayHasNews, conversationsMode, firstWeekOpen, funnelSteps, mobileStrip, nightHasNews, salesSplit, savedTime } from './api';
+import { awayHasNews, conversationsMode, firstWeekOpen, funnelSteps, mobileStrip, nightHasNews, salesSplit, savedTime } from './api';
 import { HomePage } from './HomePage';
 import type { Home, HomeConversations } from './types';
 
@@ -88,7 +88,6 @@ const home = (patch: Partial<Home> = {}): Home => ({
     conversations: conversations(),
     away: { from: '2026-12-05T22:00:00Z', attended: 7, resolved_alone: 5, sales: { total: '300000.00', orders: 2 }, waiting: 1, new_chats: 9 },
     night: null,
-    agent_needs: { questions: 2, proposals: 1, lessons: 0, gaps: 3, total: 6 },
     first_week: {
         steps: [
             { key: 'channel', done: true, to: 'configurar' },
@@ -121,21 +120,26 @@ const home = (patch: Partial<Home> = {}): Home => ({
         low: false,
     },
     potential: null,
-    today: [
-        {
-            kind: 'insight',
-            key: 'insight:ins_1',
-            group: 'insight',
-            title: 'Tus clientes de Medellín compran menos',
-            why: 'Bajaron un 30 % este mes.',
-            action: 'Ver la recomendación',
-            to: 'hallazgos/ins_1',
-            priority: 55,
-            strategy: null,
-            dismissible: true,
-        },
-    ],
-    strategies: { active: [], suggested: [] },
+    today: {
+        points: [
+            {
+                key: 'insight:ins_1',
+                group: 'insights',
+                urgency: 'gain',
+                title: 'Tus clientes de Medellín compran menos',
+                why: 'Bajaron un 30 % este mes.',
+                action: 'Ver la recomendación',
+                fix: { kind: 'link', to: 'hallazgos/ins_1' },
+                dismissible: true,
+                seen: false,
+                requested_by: null,
+            },
+        ],
+        more: [],
+        quiet: null,
+        importing: null,
+    },
+    strategies: { active: [] },
     kpis: {
         kind: 'store',
         available: true,
@@ -194,7 +198,6 @@ function server(data: Home, down: () => boolean = () => false, connectionAlerts:
                 }),
             );
         }
-        if (url.includes('/home/today/dismiss')) return Promise.resolve(json({ key: 'insight:ins_1', until: '2027-01-05T00:00:00Z' }));
         if (url.includes('/home')) return Promise.resolve(down() ? json({ message: 'Bad Gateway' }, 502) : json(data));
         if (url.includes('connections/alerts')) return Promise.resolve(json({ data: connectionAlerts }));
         return Promise.resolve(json({}));
@@ -205,13 +208,13 @@ function server(data: Home, down: () => boolean = () => false, connectionAlerts:
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 
-function wrap(node: ReactNode, platformAdmin = false, extra: string[] = [], client = newClient()) {
+function wrap(node: ReactNode, platformAdmin = false, extra: string[] = [], client = newClient(), at = '/w/ws_1') {
     const ws = { ...workspace, abilities: [...workspace.abilities, ...extra] } as typeof workspace;
     const who = platformAdmin ? { ...me, user: { ...me.user, is_platform_admin: true } } : me;
     return (
         <QueryClientProvider client={client}>
             <TooltipProvider>
-                <MemoryRouter initialEntries={['/w/ws_1']}>
+                <MemoryRouter initialEntries={[at]}>
                     <WorkspaceContext.Provider value={{ workspace: ws, me: who }}>
                         {node}
                         <Toaster />
@@ -231,12 +234,6 @@ describe('lógica del Inicio de conversaciones', () => {
         expect(awayHasNews(null)).toBe(false);
         expect(awayHasNews({ from: 'x', attended: 0, resolved_alone: 0, sales: { total: '0', orders: 0 }, waiting: 0, new_chats: 0 })).toBe(false);
         expect(awayHasNews({ from: 'x', attended: 0, resolved_alone: 0, sales: { total: '0', orders: 0 }, waiting: 1, new_chats: 0 })).toBe(true);
-
-        expect(agentNeedRows({ questions: 2, proposals: 0, lessons: 1, gaps: 0, total: 3 })).toEqual([
-            { key: 'questions', count: 2, to: 'bandeja/agente?seccion=revisar&parte=preguntas' },
-            { key: 'lessons', count: 1, to: 'bandeja/agente?seccion=revisar&parte=reglas' },
-        ]);
-        expect(agentNeedRows({ questions: 0, proposals: 0, lessons: 0, gaps: 0, total: 0 })).toEqual([]);
 
         expect(firstWeekOpen({ steps: [], completed: 3, total: 3 })).toBe(false);
         expect(firstWeekOpen({ steps: [], completed: 1, total: 3 })).toBe(true);
@@ -334,10 +331,9 @@ describe('el Inicio en el celular (0.29.0, R5)', () => {
             heading(/^Mientras dormías/),
             heading(/^Mientras no estabas/),
             heading('Tus chats este mes'),
-            heading('Tu agente necesita'),
             heading('La primera semana de tu agente'),
             heading('Tus estrategias'),
-        ]).toEqual([1, 2, 3, 4, 4, 5, 6, 6, 7]);
+        ]).toEqual([1, 2, 3, 4, 4, 5, 6, 7]);
     });
 
     it('lo que frena el negocio va arriba: un sitio que no manda datos o un canal caído; lo que solo avisa queda al final (0.84.0)', async () => {
@@ -397,11 +393,12 @@ describe('el Inicio (enfoque v3 §4)', () => {
         const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
         const at = (name: string) => headings.indexOf(name);
         expect(at('Tus conversaciones hoy')).toBeGreaterThan(-1);
-        expect(headings).toContain('Tu agente necesita');
         expect(headings).toContain('La primera semana de tu agente');
-        // «Para hoy» es lo primero de su columna (0.84.0): antes iba debajo de «Tu agente necesita» y «La primera semana».
-        expect(at('Para hoy')).toBeLessThan(at('Tu agente necesita'));
-        expect(at('Tu agente necesita')).toBeLessThan(at('La primera semana de tu agente'));
+        // «Para hoy» es lo primero de su columna (0.84.0) y la única lista de lo que hay por hacer (0.89.0): lo que necesita tu agente y la
+        // estrategia que conviene prender son puntos suyos.
+        expect(at('Para hoy')).toBeLessThan(at('La primera semana de tu agente'));
+        expect(headings).not.toContain('Tu agente necesita');
+        expect(screen.queryByText('Te conviene prender')).toBeNull();
 
         // Quién espera, con «Atender» al chat (la que pasó la IA va marcada).
         expect(screen.getByRole('link', { name: 'Atender: Laura Pérez' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1');
@@ -429,9 +426,6 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.getByText(/50% vs\. 1–10 nov\./)).toBeInTheDocument();
         expect(screen.getByText('4 h 30 min')).toBeInTheDocument();
         expect(screen.getByText(/135 respuestas de la IA este mes, a 2 min cada una: lo que tarda tu equipo en responder.*48 respuestas/)).toBeInTheDocument();
-
-        // «Tu agente necesita» lleva a cada parte de «Por revisar».
-        expect(screen.getByRole('link', { name: '2 preguntas para ti' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=revisar&parte=preguntas');
     });
 
     it('quien no ve los contactos sabe cuántos esperan y desde cuándo, sin nombres (0.84.0)', async () => {
@@ -552,7 +546,19 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.queryByRole('button', { name: /Ver los chats que atendió la IA hoy/ })).toBeNull();
         expect(screen.getAllByRole('button', { name: /Ver las ventas que cerró la IA/ }).length).toBeGreaterThan(0);
         expect(screen.queryByRole('link', { name: /Atender/ })).toBeNull();
-        expect(screen.queryByRole('heading', { name: 'Tu agente necesita' })).toBeNull();
+    });
+
+    it('quien llega desde el resumen de la mañana ve su arreglo; la bienvenida espera a que lo cierre (0.89.0)', async () => {
+        const first = home({ setup: { ...home().setup, welcome_seen: false } });
+        server(first);
+        render(wrap(<HomePage />, false, [], newClient(), '/w/ws_1?punto=insight%3Ains_1'));
+        expect(await screen.findByRole('heading', { name: 'Para hoy' })).toBeInTheDocument();
+        cleanup();
+
+        server(first);
+        render(wrap(<HomePage />));
+        await waitFor(() => expect(document.querySelector('[aria-busy]')).toBeNull());
+        expect(screen.queryByRole('heading', { name: 'Para hoy' })).toBeNull();
     });
 
     it('sin un canal de conversación invita a conectar WhatsApp primero', async () => {
@@ -562,21 +568,6 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(await screen.findByRole('heading', { name: 'Conecta tu WhatsApp para que tu agente empiece a atender' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Conectar WhatsApp/ })).toHaveAttribute('href', '/w/ws_1/conexiones?tarjeta=whatsapp');
         expect(screen.queryByRole('heading', { name: 'Tus conversaciones hoy' })).toBeNull();
-    });
-
-    it('descarta una sugerencia de «Para hoy» con su motivo y la devuelve con «Deshacer»', async () => {
-        const user = userEvent.setup();
-        const calls = server(home());
-        render(wrap(<HomePage />));
-
-        await user.click(await screen.findByRole('button', { name: 'Descartar «Tus clientes de Medellín compran menos»' }));
-        await user.click(await screen.findByRole('menuitem', { name: 'No aplica a mi negocio' }));
-        await waitFor(() => expect(screen.queryByText('Tus clientes de Medellín compran menos')).toBeNull());
-        const post = calls.find((c) => c.url.includes('/home/today/dismiss') && c.method === 'POST');
-        expect(post?.body).toEqual({ key: 'insight:ins_1', reason: 'not_relevant' });
-
-        await user.click(await screen.findByRole('button', { name: 'Deshacer' }));
-        await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/home/today/dismiss?key=insight%3Ains_1'))).toBe(true));
     });
 });
 

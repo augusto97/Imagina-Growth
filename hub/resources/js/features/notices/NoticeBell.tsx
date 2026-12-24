@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Bell } from 'lucide-react';
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 import { ROUTE_TEXTS } from '@/app/routeTexts';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -79,6 +80,22 @@ export function NoticeHost() {
     if (open && !mounted) setMounted(true);
     const refresh = useCallback(() => void client.invalidateQueries({ queryKey: noticeKeys.all(workspace.id) }), [client, workspace.id]);
     usePrivateChannel(`workspace.${workspace.id}.notices.${me.user.id}`, 'notice.created', refresh);
+
+    // El correo de la mañana trae «Cambiar la hora o apagarlo» (0.89.0): `?avisos=resumen` abre «Mis avisos» ahí.
+    const [params, setParams] = useSearchParams();
+    const asked = params.has('avisos');
+    useEffect(() => {
+        if (!asked) return;
+        useNoticeCenter.getState().openSummary();
+        setParams(
+            (now) => {
+                const next = new URLSearchParams(now);
+                next.delete('avisos');
+                return next;
+            },
+            { replace: true },
+        );
+    }, [asked, setParams]);
 
     if (!mounted) return null;
     return (

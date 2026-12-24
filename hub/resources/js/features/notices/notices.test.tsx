@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -10,7 +10,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/notices.json';
 import type { BookingNoticeSetup, NoticeLogRow, NoticePreferencesData } from './api';
-import { NoticeBell } from './NoticeBell';
+import { NoticeBell, NoticeHost } from './NoticeBell';
 import { NoticePreferencesForm } from './NoticeCenter';
 import { NoticeLogList } from './NoticeLogList';
 import { customerReached, noticeTone, reasonFix, reminderHours, splitByAudience, unreadBadge, useNoticeCenter } from './model';
@@ -37,13 +37,13 @@ const me = {
     require_two_factor: false,
 };
 
-function wrap(node: ReactNode, platformAdmin = false) {
+function wrap(node: ReactNode, platformAdmin = false, at = '/w/ws_1/agenda') {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const who = { ...me, user: { ...me.user, is_platform_admin: platformAdmin } };
     return (
         <QueryClientProvider client={client}>
             <TooltipProvider>
-                <MemoryRouter initialEntries={['/w/ws_1/agenda']}>
+                <MemoryRouter initialEntries={[at]}>
                     <WorkspaceContext.Provider value={{ workspace, me: who }}>{node}</WorkspaceContext.Provider>
                 </MemoryRouter>
             </TooltipProvider>
@@ -170,6 +170,26 @@ describe('Avisos: pantallas', () => {
         expect(useNoticeCenter.getState().open).toBe(true);
     });
 
+    it('«Cambiar la hora o apagarlo», en el resumen de la mañana, abre «Mis avisos» en el resumen y limpia la dirección (0.89.0)', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+        const Where = () => <output data-testid="where">{useLocation().pathname + useLocation().search}</output>;
+        render(
+            wrap(
+                <>
+                    <NoticeHost />
+                    <Where />
+                </>,
+                false,
+                '/w/ws_1/?avisos=resumen&punto=a',
+            ),
+        );
+        await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/w/ws_1/?punto=a'));
+        expect(useNoticeCenter.getState()).toMatchObject({ open: true, tab: 'preferences', at: 'daily_summary' });
+        // Al cerrar se olvida: la próxima vez se abre desde el principio.
+        useNoticeCenter.getState().setOpen(false);
+        expect(useNoticeCenter.getState()).toMatchObject({ open: false, tab: 'inbox', at: null });
+    });
+
     it('«Mis avisos»: sin permiso de elegir no ofrece «de todo el negocio» y guarda los canales', async () => {
         const prefs: NoticePreferencesData = {
             settings: {
@@ -228,10 +248,17 @@ describe('Avisos: pantallas', () => {
         };
         const fetchMock = vi.fn().mockResolvedValueOnce(json(prefs)).mockResolvedValueOnce(json(prefs));
         vi.stubGlobal('fetch', fetchMock);
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = function (this: Element) {
+            scrolled(this.textContent);
+        };
+        useNoticeCenter.getState().openSummary();
         render(wrap(<NoticePreferencesForm />));
 
         const legend = await screen.findByText('Resumen de cada mañana');
         const group = legend.closest('fieldset') as HTMLElement;
+        // Quien viene de «Cambiar la hora o apagarlo» llega a lo suyo, no al principio de la lista.
+        await waitFor(() => expect(scrolled).toHaveBeenCalledWith(expect.stringContaining('Resumen de cada mañana')));
         const mail = within(group).getByRole('switch', { name: 'Correo' });
         expect(mail).toBeChecked();
         const hour = within(group).getByRole<HTMLSelectElement>('combobox', { name: 'Hora' });

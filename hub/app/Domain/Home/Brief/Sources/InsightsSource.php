@@ -24,6 +24,9 @@ final class InsightsSource implements BriefSource, FindsBriefPoint
 {
     public const LIMIT = 3;
 
+    /** Las letras que caben en el botón de un punto, también en un celular. */
+    private const BUTTON = 34;
+
     private const URGENCY = ['critical' => BriefPoint::LOSING, 'warning' => BriefPoint::GAIN, 'opportunity' => BriefPoint::GAIN];
 
     public function __construct(private readonly OpenInsights $insights) {}
@@ -88,8 +91,11 @@ final class InsightsSource implements BriefSource, FindsBriefPoint
             return [['kind' => 'flow', 'to' => $strategy !== null ? 'estrategias/'.$strategy : $here,
                 'payload' => array_filter(['insight' => $insight->publicId(), 'library_key' => $library, 'strategy' => $strategy])], __('brief.actions.flow'), 'manageMarketing'];
         }
+        // El botón dice lo que hace: si lleva a la pantalla donde se arregla, su propio texto; si se arregla fuera de la app o con un clic que está
+        // en la recomendación (o el texto no cabe), «Ver la recomendación».
         $button = InsightActions::button($insight);
+        $direct = $button !== null && $button['to'] !== $here && mb_strlen($button['label']) <= self::BUTTON;
 
-        return [['kind' => 'link', 'to' => $button['to'] ?? $here, 'payload' => ['insight' => $insight->publicId()]], $button['label'] ?? __('brief.actions.insight'), null];
+        return [['kind' => 'link', 'to' => $direct ? $button['to'] : $here, 'payload' => ['insight' => $insight->publicId()]], $direct ? $button['label'] : __('brief.actions.insight'), null];
     }
 }

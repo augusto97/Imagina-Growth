@@ -21,6 +21,15 @@ final readonly class Brief
         return [...$this->top, ...$this->more];
     }
 
+    /** @return list<BriefPoint> los del aviso de la mañana: los tres primeros y lo que en el Inicio ya dice otra tarjeta, en el mismo orden */
+    public function notice(): array
+    {
+        $points = [...$this->noticeOnly, ...$this->top];
+        usort($points, MorningBrief::compare(...));
+
+        return $points;
+    }
+
     public function find(string $key): ?BriefPoint
     {
         foreach ([...$this->all(), ...$this->noticeOnly] as $point) {

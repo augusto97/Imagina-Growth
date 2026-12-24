@@ -38,7 +38,7 @@ return [
         ],
         'contact_leads' => [
             'title' => '{1} 1 posible cliente por atender hoy|[2,*] :count posibles clientes por atender hoy',
-            'why' => 'Quien recibe respuesta pronto compra más.',
+            'why' => 'Entre más pronto les respondes, más se deciden por ti.',
             'action' => 'Ver a quiénes',
         ],
         'agent_questions' => [
