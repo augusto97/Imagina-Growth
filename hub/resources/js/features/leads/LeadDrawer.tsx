@@ -1,4 +1,4 @@
-import { Banknote, CalendarPlus, CircleCheck, CircleX, CreditCard, Send, UserRound } from 'lucide-react';
+import { Banknote, CalendarPlus, CircleCheck, CircleX, CreditCard, FileText, Send, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -20,7 +20,7 @@ import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { serverProblems } from '@/lib/forms';
-import { formatDateTime, formatMoney } from '@/lib/format';
+import { formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useContactServices } from '@/features/contacts/api';
 import { errorMessage } from '@/features/contacts/errors';
@@ -31,13 +31,22 @@ import { ChatPeek } from '@/features/inbox/ChatPeek';
 import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
 import { ChargesCard } from '@/features/payments/ChargesCard';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
+import { useQuoteSheet } from '@/features/sales-quotes/open';
+import { QuotesSection } from '@/features/sales-quotes/QuotesSection';
 import { useAddNote, useLead, useLeadReviewActions, useLeadSettings, useMoveLead, useTeam, useUpdateLead } from './api';
 import { useLeadNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { blockedByError } from '@/lib/staleQuery';
 import { BriefCard } from './BriefCard';
+import { asksFrom, listOf } from './close/asks';
+import { LeadFilesCard } from './close/LeadFilesCard';
+import { LeadNow } from './close/LeadNow';
+import { lostLine } from './close/lost';
+import { LostWhy } from './close/LostWhy';
+import { useAskSheet } from './close/useAskSheet';
 import { FormAnswers } from './FormAnswers';
 import { MoveFunnelDialog } from './FunnelFields';
+import { importedLine } from './import/importedLine';
 import { QualificationCard } from './QualificationCard';
 import { TasksCard } from './TasksCard';
 import { TemperatureTag } from './TemperatureTag';
@@ -96,7 +105,9 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
     const review = useLeadReviewActions(workspace.id);
     const stages = lead.pipeline_stages;
     const stageMove = useStageMove(stages);
+    const { ask, sheet } = useAskSheet();
     const [charging, setCharging] = useState(false);
+    const quotes = useQuoteSheet();
     const pipelines = useLeadSettings(workspace.id).data?.pipelines ?? [];
     const pipeline = pipelines.find((p) => p.id === lead.pipeline_id) ?? pipelines.find((p) => p.is_default);
     const [moving, setMoving] = useState(false);
@@ -106,6 +117,8 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
     const open = lead.won_at === null && lead.lost_at === null;
+    // De un lead cerrado se cotiza otra cosa a la misma persona (0.92.0): al mandarla se abre su lead nuevo.
+    const quoteFor = lead.contact === null ? null : open ? { lead: lead.id } : { contact: lead.contact.id };
     // Lo que pagó por fuera se anota aquí (0.85.0), salvo si lo ganó un pedido: esa venta y sus pagos están en la tienda.
     const pays = lead.won_order !== true && lead.charges !== null && lead.charges !== undefined;
     const won = stages.find((s) => s.kind === 'won');
@@ -150,7 +163,7 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                     <Avatar name={lead.contact?.name ?? null} seed={lead.contact?.id} size="lg" />
                     <div className="igr:min-w-0">
                         <SheetTitle className="igr:truncate">{lead.contact?.name ?? t('leads.noName')}</SheetTitle>
-                        <SheetDescription>{[lead.service ?? t('leads.noService'), lead.contact?.city].filter(Boolean).join(' · ')}</SheetDescription>
+                        <SheetDescription>{[lead.service ?? lead.need ?? t('leads.noService'), lead.contact?.city].filter(Boolean).join(' · ')}</SheetDescription>
                     </div>
                 </div>
                 {/* La etapa y el valor no se repiten aquí: están abajo, en los campos que los cambian (0.84.0). */}
@@ -172,6 +185,12 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                             <Button size="sm" variant="outline" onClick={() => setCharging(true)}>
                                 <CreditCard />
                                 {t('payments.card.charge')}
+                            </Button>
+                        ) : null}
+                        {quoteFor ? (
+                            <Button size="sm" variant="outline" onClick={() => quotes.start(quoteFor)}>
+                                <FileText />
+                                {t('quoteStrip.quote')}
                             </Button>
                         ) : null}
                         {bookings && lead.contact ? (
@@ -245,6 +264,9 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                             onPick={(owner) => update.mutate({ id: lead.id, owner_id: owner || null }, { onError: fail })}
                         />
                     </div>
+                    {/* En qué quedó y qué le falta de lo que pide su etapa (0.92.0). */}
+                    <LeadNow lead={lead} name={lead.contact?.name ?? null} onComplete={(asks) => stageMove.complete(lead, asks)} />
+                    {lead.lost_at !== null ? <LostWhy lead={lead} /> : null}
                 </div>
 
                 {/* K2 (0.27.0): los últimos mensajes y «Abrir chat», con los permisos de la bandeja. */}
@@ -259,6 +281,11 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                 {lead.contact ? <ServicesBlock contactId={lead.contact.id} /> : null}
 
                 <TasksCard leadId={lead.id} tasks={lead.tasks} />
+
+                {/* Sus cotizaciones (0.92.0): en qué va cada una y lo que sigue; no sale si nunca se le ha cotizado. */}
+                {lead.contact && quoteFor ? <QuotesSection contact={lead.contact.id} target={quoteFor} /> : null}
+
+                <LeadFilesCard leadId={lead.id} />
 
                 {/* Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi, los pagos de la persona y cuánto falta de este negocio (0.85.0). */}
                 {lead.charges ? (
@@ -275,7 +302,11 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                         items={facts([
                             { label: t('leads.drawer.email'), value: lead.email },
                             { label: t('leads.drawer.phone'), value: lead.phone },
-                            { label: t('leads.drawer.firstResponse'), value: lead.first_response_at ? formatDateTime(lead.first_response_at, workspace.locale, workspace.timezone) : t('leads.noResponse') },
+                            {
+                                label: t('leads.drawer.firstResponse'),
+                                // Del que vino de otro programa (0.92.0) no se sabe cuándo le respondieron allá.
+                                value: lead.origin === 'import' ? null : lead.first_response_at ? formatDateTime(lead.first_response_at, workspace.locale, workspace.timezone) : t('leads.noResponse'),
+                            },
                         ])}
                     />
                 </SideSection>
@@ -308,20 +339,26 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                     pipelines={pipelines.filter((p) => p.id !== pipeline?.id)}
                     loading={move.isPending}
                     onCancel={() => setMoving(false)}
-                    onConfirm={(to, stage) =>
-                        move.mutate(
-                            { id: lead.id, stage, pipeline: to.id },
-                            {
-                                onSuccess: () => {
-                                    setMoving(false);
-                                    toast.success(t('leads.funnel.done', { name: to.name }));
-                                },
-                                onError: fail,
+                    onConfirm={(to, stage) => {
+                        const body = { id: lead.id, stage, pipeline: to.id };
+                        const done = () => {
+                            setMoving(false);
+                            toast.success(t('leads.funnel.done', { name: to.name }));
+                        };
+                        move.mutate(body, {
+                            onSuccess: done,
+                            onError: (e) => {
+                                // La etapa de llegada también puede pedir datos (0.92.0).
+                                const asks = asksFrom(e);
+                                if (asks === null) return fail(e);
+                                setMoving(false);
+                                ask({ asks, name: lead.contact?.name ?? null, mode: 'move', send: (answer) => move.mutateAsync({ ...body, ...answer }), done });
                             },
-                        )
-                    }
+                        });
+                    }}
                 />
             ) : null}
+            {sheet}
             {stageMove.dialog}
             {lead.charges?.ready ? (
                 <LazyChargeDialog
@@ -351,7 +388,7 @@ function NoticesBlock({ leadId }: { leadId: string }) {
     );
 }
 
-/** Las citas y cotizaciones de la persona del lead (lo mismo que ve su perfil, sin pedir dos veces). */
+/** Las citas de la persona del lead y lo que calculó en el cotizador de la página (lo mismo que ve su perfil, sin pedir dos veces). */
 function ServicesBlock({ contactId }: { contactId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -359,7 +396,7 @@ function ServicesBlock({ contactId }: { contactId: string }) {
     const data = services.data;
     if (data === undefined || (data.appointments.length === 0 && data.quotes.length === 0)) return null;
     return (
-        <SideSection title={t('leads.drawer.appointments')}>
+        <SideSection title={t(data.quotes.length > 0 ? 'leads.drawer.appointmentsAndCalculator' : 'leads.drawer.appointments')}>
             <ul className="igr:divide-y">
                 {data.appointments.slice(0, 5).map((a) => (
                     <li key={a.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:py-2">
@@ -482,6 +519,7 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
         const d = a.data;
         switch (a.kind) {
             case 'created':
+                if (d.origin === 'import') return importedLine({ ...d, outcome: 'born' }, t); // 0.92.0: se creó allá
                 return t('leads.timeline.created', { origin: t(`leads.origins.${str(d.origin, 'form')}`), score: Number(d.score ?? 0) });
             case 'intake':
                 return t('leads.timeline.intake', { origin: t(`leads.origins.${str(d.origin, 'form')}`) });
@@ -495,7 +533,16 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 const order = d.order === undefined ? '' : ` · ${str(d.order) !== '' ? t('leads.timeline.order', { number: str(d.order) }) : t('leads.timeline.orderPaid')}`;
                 // El porqué (`why`): lo deja la IA cuando lo pasa de etapa (0.46.0) o el pago que lo ganó o que se deshizo.
                 const why = d.why ? ` · ${a.actor === 'ai' ? t('leads.timeline.why', { why: str(d.why) }) : str(d.why)}` : '';
-                return t('leads.timeline.stage', { from: label(d.from), to: label(d.to) }) + (d.reason ? ` · ${str(d.reason)}` : '') + order + why;
+                // 0.92.0: por qué se perdió, y lo que quedó sin anotar al pasarlo.
+                const lost = lostLine({ lost_label: str(d.reason_label), lost_reason: str(d.reason) });
+                const without = Array.isArray(d.without) && d.without.length > 0 ? ` · ${t('leadClose.history.without', { fields: listOf(d.without.map(String), workspace.locale) })}` : '';
+                return t('leads.timeline.stage', { from: label(d.from), to: label(d.to) }) + (lost ? ` · ${lost}` : '') + without + order + why;
+            }
+            case 'filled':
+                return t('leadClose.history.filled', { fields: listOf(Array.isArray(d.fields) ? d.fields.map(String) : [], workspace.locale) });
+            case 'lost_reason': {
+                const reason = lostLine({ lost_label: str(d.reason_label), lost_reason: str(d.reason) });
+                return reason ? t('leadClose.history.lostReason', { reason }) : t('leadClose.history.lostReasonNone');
             }
             case 'score':
                 return d.signal === 'ai' ? t('leads.timeline.ai', { points: Number(d.points ?? 0), reason: str(d.reason) }) : t('leads.timeline.score', { from: Number(d.from ?? 0), to: Number(d.to ?? 0) });
@@ -519,6 +566,19 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 return d.from === 'today' ? t('leads.timeline.fromToday', { channel: t(`today.channels.${str(d.channel, 'none')}`) }) : t('leads.timeline.firstResponse');
             case 'task':
                 return t(d.kind === 'call' ? 'leads.timeline.call' : 'leads.timeline.task');
+            case 'outcome': {
+                // 0.92.0: cómo le fue y qué sigue.
+                const what = str(d.title) || t(d.kind === 'call' ? 'leadClose.history.outcomeCall' : 'leadClose.history.outcomeTask');
+                const how = d.outcome ? t(`leadClose.outcome.keys.${str(d.outcome)}`, { defaultValue: '' }) : '';
+                const next = d.next && d.next !== 'none' ? t(`leadClose.history.next.${str(d.next)}`, { defaultValue: '', when: d.due_at ? formatDateTime(str(d.due_at), workspace.locale, workspace.timezone) : '' }).trim() : '';
+                return [how ? t('leadClose.history.outcome', { title: what, outcome: how }) : what, str(d.note), next].filter(Boolean).join(' · ');
+            }
+            case 'file': {
+                const count = Number(d.count ?? 1);
+                return t(d.from === 'chat' ? 'leadClose.history.fileChat' : 'leadClose.history.file', { count, formatted: formatNumber(count, workspace.locale) });
+            }
+            case 'file_removed':
+                return t('leadClose.history.fileRemoved');
             case 'followup':
                 return d.denied ? t('leads.timeline.followupDenied', { step: Number(d.step ?? 1) }) : t('leads.timeline.followup', { step: Number(d.step ?? 1), channel: t(`today.channels.${str(d.channel, 'none')}`) });
             case 'conversion':
@@ -542,6 +602,9 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 return t(`leads.timeline.proposal_${str(d.step, 'viewed')}`, { number: str(d.number) }).trim() + (d.total ? ` · ${formatMoney(str(d.total), str(d.currency, currency), workspace.locale)}` : '');
             case 'note':
                 return str(d.body);
+            case 'imported':
+                // 0.92.0: vino en el embudo que se trajo de otro programa.
+                return importedLine(d, t);
             default:
                 return a.kind;
         }

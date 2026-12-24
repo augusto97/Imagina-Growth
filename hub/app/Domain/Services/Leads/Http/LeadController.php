@@ -13,9 +13,13 @@ use App\Domain\Services\Leads\Actions\EditLead;
 use App\Domain\Services\Leads\Actions\MoveLead;
 use App\Domain\Services\Leads\Actions\UndoLeadMove;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Close\IdleLeads;
+use App\Domain\Services\Leads\Close\LostReasons;
+use App\Domain\Services\Leads\Close\StageFill;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\LeadTeam;
 use App\Domain\Services\Leads\Support\LeadViewer;
@@ -24,6 +28,7 @@ use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,7 +45,7 @@ use Illuminate\Validation\ValidationException;
 final class LeadController
 {
     /** Los periodos en los que se ven los ganados y perdidos (0.81.0), en días; `all` son todos. */
-    public const CLOSED_PERIODS = ['30', '90', '365', 'all'];
+    public const CLOSED_PERIODS = ['7', '30', '90', '365', 'all'];
 
     public function __construct(private readonly CurrentWorkspace $current) {}
 
@@ -165,7 +170,8 @@ final class LeadController
     /**
      * POST leads/{lead}/stage. Sacar uno ganado pide `leave_won` (0.84.0): su venta deja de contar, y puede que lo haya ganado un pago
      * que acaba de entrar y que la pantalla todavía no muestra. `same_order`: vuelve a ganado por el pedido con el que ya se había
-     * ganado (`previous_order`) o por otra venta.
+     * ganado (`previous_order`) o por otra venta. Si a la etapa le falta un dato (0.92.0), responde 422 con `asks`: se repite el envío con
+     * lo que confirmó (`fill`) o con `anyway` para moverla sin eso.
      */
     public function stage(Request $request, string $lead, MoveLead $move): JsonResponse
     {
@@ -175,14 +181,17 @@ final class LeadController
             'stage' => ['required', 'string', 'max:32'],
             'value' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'lost_reason' => ['nullable', 'string', 'max:120'],
+            'lost_reason_key' => ['nullable', 'string', 'max:40'],
             'pipeline' => ['nullable', 'string', 'max:40'],
             'leave_won' => ['nullable', 'boolean'],
             'same_order' => ['nullable', 'boolean'],
-        ]);
+        ] + StageFill::rules());
         $into = isset($data['pipeline']) ? $this->chosen((string) $data['pipeline']) : null;
+        $lostKey = LostReasons::for($this->current->id())->picked($data['lost_reason_key'] ?? null);
         $l = $move->handle(
             $this->current->get(), LeadViewer::panel(), $l, $data['stage'], isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null,
             into: $into, sameOrder: isset($data['same_order']) ? (bool) $data['same_order'] : null, leaveWon: $request->boolean('leave_won'),
+            fill: StageFill::from($request, $data), lostKey: $lostKey,
         );
 
         return response()->json(LeadPresenter::detail($this->current->get(), $l));
@@ -241,7 +250,9 @@ final class LeadController
     }
 
     /**
-     * Los ganados y perdidos de un periodo; los abiertos siguen saliendo todos.
+     * Los ganados y perdidos de un periodo; los abiertos siguen saliendo todos. Los días son los de los indicadores (0.92.0: hoy y los que faltan
+     * para completar, desde la medianoche del negocio), así abrir un motivo del informe muestra los mismos leads que se contaron. Los que se
+     * cerraron en otro programa antes de llegar no son de este periodo: se ven con «todos» y el tablero dice cuántos quedaron por fuera.
      *
      * @param  Builder<Lead>  $query
      * @return Builder<Lead>
@@ -251,9 +262,10 @@ final class LeadController
         if ($period === 'all') {
             return $query;
         }
-        $since = now()->subDays((int) $period);
+        $since = CarbonImmutable::now((string) (app(CurrentWorkspace::class)->get()->timezone ?? 'America/Bogota'))->addDay()->startOfDay()->subDays((int) $period)->utc();
 
-        return $query->where(fn (Builder $q) => $q->where(fn (Builder $o) => $o->whereNull('won_at')->whereNull('lost_at'))->orWhere('won_at', '>=', $since)->orWhere('lost_at', '>=', $since));
+        return $query->where(fn (Builder $q) => $q->where(fn (Builder $o) => $o->whereNull('won_at')->whereNull('lost_at'))
+            ->orWhere(fn (Builder $w) => BroughtLeads::wonHere($w->where('won_at', '>=', $since)))->orWhere(fn (Builder $l) => BroughtLeads::lostHere($l->where('lost_at', '>=', $since))));
     }
 
     /**
@@ -274,6 +286,8 @@ final class LeadController
             'closed' => ['nullable', Rule::in(self::CLOSED_PERIODS)],
             'contact' => ['nullable', 'string', 'max:40'],
             'q' => ['nullable', 'string', 'max:120'],
+            'reason' => ['nullable', 'string', 'max:40'],
+            'idle' => ['nullable', 'boolean'],
         ]);
         $query = Lead::query()->where(fn (Builder $q) => $pipeline->is_default
             ? $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id')
@@ -308,6 +322,14 @@ final class LeadController
         }
         if (isset($f['service']) && trim($f['service']) !== '') {
             $query->where('service', 'like', '%'.addcslashes(trim($f['service']), '%_\\').'%');
+        }
+        // Por qué se perdió (0.92.0): la clave del motivo, o `none` para los que solo tienen texto o no tienen nada.
+        if (isset($f['reason']) && $f['reason'] !== '') {
+            $query->whereNotNull('lost_at')->when($f['reason'] === 'none', fn (Builder $q) => $q->whereNull('lost_reason_key'), fn (Builder $q) => $q->where('lost_reason_key', $f['reason']));
+        }
+        // Los que no tienen nada pendiente (0.92.0): la misma señal de la tarjeta.
+        if ($request->boolean('idle')) {
+            IdleLeads::only($query);
         }
         self::closedIn($query, (string) ($f['closed'] ?? 'all'));
         match ($f['status'] ?? 'all') {

@@ -43,11 +43,11 @@ it('cambia de dueño y de etapa los elegidos, con su historia, sin tocar los gan
     $won = leadsRow($this, ['stage' => 'won', 'won_at' => now(), 'value_ws' => '500000']);
     $ids = [$a->publicId(), $b->publicId(), $won->publicId()];
 
-    $this->actingAs($this->owner)->postJson($this->base.'/bulk', ['ids' => $ids, 'owner_id' => $this->agent->publicId()])->assertOk()->assertExactJson(['changed' => 3, 'selected' => 3, 'won' => 0]);
+    $this->actingAs($this->owner)->postJson($this->base.'/bulk', ['ids' => $ids, 'owner_id' => $this->agent->publicId()])->assertOk()->assertExactJson(['changed' => 3, 'selected' => 3, 'won' => 0, 'left' => [], 'left_count' => 0]);
     expect($a->fresh()?->owner_id)->toBe($this->agent->id)->and($won->fresh()?->owner_id)->toBe($this->agent->id);
 
     // `b` ya estaba en la etapa y la venta del ganado no se borra.
-    $this->actingAs($this->owner)->postJson($this->base.'/bulk', ['ids' => $ids, 'to_stage' => 'contacted'])->assertOk()->assertExactJson(['changed' => 1, 'selected' => 3, 'won' => 1]);
+    $this->actingAs($this->owner)->postJson($this->base.'/bulk', ['ids' => $ids, 'to_stage' => 'contacted'])->assertOk()->assertExactJson(['changed' => 1, 'selected' => 3, 'won' => 1, 'left' => [], 'left_count' => 0]);
     expect($a->fresh()?->stage)->toBe('contacted')->and($won->fresh()?->stage)->toBe('won')
         ->and(DB::table('lead_activities')->where('lead_id', $a->id)->whereIn('kind', ['owner', 'stage'])->count())->toBe(2);
 

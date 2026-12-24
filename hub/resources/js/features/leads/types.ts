@@ -2,6 +2,8 @@
 import type { FormAnswer } from "@/features/contacts/formAnswers";
 import type { ContactChat } from "@/features/inbox/chatPeek";
 import type { Charges } from "@/features/payments/api";
+import type { OutcomeKey } from "@/features/outcome/types";
+import type { Asks, LeadStatus, LostHint } from "./close/types";
 import type { LeadQualification } from "./qualification";
 import type { StageRules, StageRulesLimits } from "./stageRules";
 
@@ -21,7 +23,9 @@ export type Origin =
     | "landing"
     | "meta_lead_ads"
     | "google_lead_form"
-    | "linkedin_lead_form";
+    | "linkedin_lead_form"
+    /** Vino en un archivo de otro programa (0.92.0): no se elige en la regla de un embudo. */
+    | "import";
 /** Los caminos por los que puede llegar solo un lead: los que se eligen en la regla de un embudo (0.78.0). */
 export const INTAKE_ORIGINS: Origin[] = ["form", "landing", "whatsapp", "messenger", "instagram", "web_chat", "meta_lead_ads", "google_lead_form", "linkedin_lead_form", "quote", "booking", "api"];
 export type StageKind = "open" | "won" | "lost";
@@ -89,6 +93,21 @@ export interface LeadRow {
     chat?: ContactChat | null;
     /** En el tablero (0.46.0): lleva en su etapa más días que los de «Configurar etapa». */
     stale?: boolean;
+    /** Lo que le falta de lo que pide su etapa, en palabras (0.92.0). */
+    missing?: string[];
+    /** En qué quedó la conversación, en una línea (0.92.0). */
+    status?: LeadStatus | null;
+    /** Su próxima tarea o llamada, la que toca primero (0.92.0). */
+    task?: { title: string; due_at: string | null } | null;
+    /** Abierto y sin nada pendiente: ni próximo paso, ni tarea, ni cita (0.92.0). */
+    idle?: boolean;
+    /** Por qué se perdió (0.92.0): el motivo de la lista y su nombre (`lost_label`); `lost_reason` es el detalle. */
+    lost_reason_key?: string | null;
+    lost_label?: string | null;
+    /** El motivo que se propone si se pierde. */
+    lost_hint?: LostHint | null;
+    /** Vino de otro programa sin el servicio (0.92.0): cómo se llamaba allá. */
+    need?: string | null;
 }
 
 export interface ScoreReason {
@@ -145,9 +164,12 @@ export interface LeadTask {
     title: string;
     note: string | null;
     status: "open" | "done";
-    source: "user" | "flow";
+    /** `call`: una llamada de WhatsApp hecha desde la app (0.92.0). */
+    source: "user" | "flow" | "call";
     due_at: string;
     done_at: string | null;
+    /** Cómo le fue (0.92.0). */
+    outcome?: OutcomeKey | null;
     owner_id: string | null;
 }
 
@@ -193,6 +215,8 @@ export interface LeadDetail extends LeadRow {
     charges?: Charges | null;
     /** Al crear a mano (0.78.0): la persona ya tenía un lead abierto y es ese. */
     already_open?: boolean;
+    /** Lo que le falta de su etapa, listo para completarlo (0.92.0). */
+    asks?: Asks | null;
 }
 
 export interface BoardColumn extends Stage {
@@ -224,7 +248,7 @@ export interface ListResponse {
     meta: { page: number; last_page: number; total: number };
 }
 
-export type ClosedPeriod = "30" | "90" | "365" | "all";
+export type ClosedPeriod = "7" | "30" | "90" | "365" | "all";
 
 export interface LeadFilters {
     pipeline?: string;
@@ -237,6 +261,10 @@ export interface LeadFilters {
     source?: string;
     service?: string;
     status?: "open" | "won" | "lost" | "all" | "";
+    /** Por qué se perdieron (0.92.0): la clave de un motivo de la lista, o «none». */
+    reason?: string;
+    /** Abiertos sin nada pendiente (0.92.0). */
+    idle?: "1" | "";
     /** De qué periodo son los ganados y perdidos (0.81.0), en días; vacío: 30 en el tablero y todos en la lista. */
     closed?: ClosedPeriod | "";
     sort?: "recent" | "score" | "value" | "activity";
@@ -383,6 +411,8 @@ export interface LeadSettings {
     chat_leads: ChatLeadsMode;
     /** Un lead abierto pasa solo a ganado cuando la persona paga un pedido en la tienda (0.41.0); encendido de fábrica. */
     win_on_order?: boolean;
+    /** Preguntar «¿Cómo te fue?» al terminar una llamada o una tarea (0.92.0); encendido de fábrica. */
+    ask_outcome?: boolean;
     ai_qualify: boolean;
     ai_brief: boolean;
     assistant: AssistantRules;

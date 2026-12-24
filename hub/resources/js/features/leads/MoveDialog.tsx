@@ -3,13 +3,16 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MoneyInput } from '@/components/ui/money-input';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney } from '@/lib/format';
 import type { MoveExtra } from './api';
+import { useLostReasons } from './close/api';
+import { lostBody, lostStart } from './close/lost';
+import { LostReasonField } from './close/LostReasonField';
+import type { LostHint } from './close/types';
 import type { PreviousOrder, Stage } from './types';
 
 /** El lead sale de ganado: de qué etapa, con cuánto, si la venta es un pedido de la tienda y lo que ya había pagado (0.85.0). */
@@ -34,13 +37,15 @@ function leaveText(leaving: LeavingWon, t: TFunction, money: (v: string) => stri
 
 /**
  * Lo que hace falta para mover un lead: al ganar, el valor (va a los anuncios) o si es la venta del pedido con el que ya se había
- * ganado; al perder, el motivo. Al sacarlo de ganado dice antes qué pasa con esa venta (0.84.0).
+ * ganado; al perder, el motivo, ya marcado si se leyó en la conversación (0.92.0). Al sacarlo de ganado dice antes qué pasa con esa venta (0.84.0).
  */
 export function MoveDialog({
     stage,
     initialValue,
     previousOrder = null,
     leaving = null,
+    lostHint = null,
+    back,
     onCancel,
     onConfirm,
     onPart,
@@ -49,6 +54,9 @@ export function MoveDialog({
     initialValue: string | null;
     previousOrder?: PreviousOrder | null;
     leaving?: LeavingWon | null;
+    lostHint?: LostHint | null;
+    /** A dónde vuelve el foco al cerrar (en el tablero, a la tarjeta que se movió). */
+    back?: ((e: Event) => void) | undefined;
     onCancel: () => void;
     onConfirm: (extra: MoveExtra) => void;
     /** «Solo pagó una parte» (0.85.0): se anota ese pago en vez de contar la venta completa. Trae el valor que ya se había escrito. */
@@ -59,8 +67,9 @@ export function MoveDialog({
     const order = stage?.kind === 'won' ? previousOrder : null;
     const [sale, setSale] = useState<'order' | 'other'>('order');
     const [value, setValue] = useState(order ? '' : (initialValue ?? ''));
-    const [reason, setReason] = useState('');
+    const [reason, setReason] = useState(() => lostStart(lostHint));
     const kind = stage?.kind ?? 'open';
+    const reasons = useLostReasons(workspace.id, kind === 'lost');
     const money = (v: string) => formatMoney(v, workspace.currency, workspace.locale);
     const sameOrder = order !== null && sale === 'order';
     const from = leaving?.stage ?? '';
@@ -80,7 +89,7 @@ export function MoveDialog({
               : t('leads.move.lostHelp');
     return (
         <Dialog open={stage !== null} onOpenChange={(open) => (!open ? onCancel() : undefined)}>
-            <DialogContent>
+            <DialogContent onCloseAutoFocus={back}>
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>{help}</DialogDescription>
@@ -92,7 +101,7 @@ export function MoveDialog({
                         onConfirm({
                             ...(kind === 'won' ? (sameOrder ? {} : { value: value === '' ? null : value }) : {}),
                             ...(order ? { same_order: sameOrder } : {}),
-                            ...(kind === 'lost' ? { lost_reason: reason.trim() || null } : {}),
+                            ...(kind === 'lost' ? lostBody(reason, reasons.data) : {}),
                             ...(leaving ? { leave_won: true } : {}),
                         });
                     }}
@@ -122,18 +131,13 @@ export function MoveDialog({
                             ) : null}
                         </div>
                     ) : null}
-                    {kind === 'lost' ? (
-                        <div className="igr:space-y-1">
-                            <Label htmlFor="lead-lost-reason">{t('leads.move.reason')}</Label>
-                            <Input id="lead-lost-reason" maxLength={120} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('leads.move.reasonPlaceholder')} autoFocus />
-                        </div>
-                    ) : null}
+                    {kind === 'lost' ? <LostReasonField value={reason} onChange={setReason} hint={lostHint} autoFocus /> : null}
                     {leaving && kind === 'open' ? <p className="igr:text-support igr:text-muted-foreground">{t('leads.move.buyAgain')}</p> : null}
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={onCancel}>
                             {t('common.cancel')}
                         </Button>
-                        <Button type="submit">{kind === 'won' ? t('leads.move.markWon') : kind === 'lost' ? t('leads.move.markLost') : t('leads.move.moveTo', { stage: stage?.label })}</Button>
+                        <Button type="submit" autoFocus={kind === 'lost' && lostHint !== null}>{kind === 'won' ? t('leads.move.markWon') : kind === 'lost' ? t('leads.move.markLost') : t('leads.move.moveTo', { stage: stage?.label })}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

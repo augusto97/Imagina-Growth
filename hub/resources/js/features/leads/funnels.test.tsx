@@ -92,7 +92,11 @@ describe('más de un embudo (0.78.0)', () => {
             Promise.resolve(
                 url.includes('/leads/settings')
                     ? { scoring: rules, alerts: {}, assignment: { mode: 'none' }, assistant: {}, sellers: [], signals: [], free_email_domains: [], whatsapp_templates: [], chat_leads: 'auto', pipelines: [main, b2b], can_manage: true }
-                    : { data: [] },
+                    : url.includes('/leads/asks')
+                      ? { can_manage: true, max: 8, fields: [], pipelines: [] }
+                      : url.includes('/leads/lost-reasons')
+                        ? { on: false, can_manage: true, max: 15, to_group: 0, reasons: [] }
+                        : { data: [] },
             ),
         );
         const put = vi.spyOn(api, 'put').mockResolvedValue({});

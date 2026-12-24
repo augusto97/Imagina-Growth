@@ -161,9 +161,10 @@ describe('configurar una etapa: la lógica', () => {
         expect(parseStageParams(new URLSearchParams('embudo=x&etapa=new'))).toBeNull();
 
         const all = { manageServices: true, manageMarketing: true, oneByOne: true };
-        expect(columnActions({ kind: 'open', count: 2, rules: rules() }, all)).toEqual(['configure', 'oneByOne', 'flow']);
-        expect(columnActions({ kind: 'open', count: 0, rules: rules() }, all)).toEqual(['configure', 'flow']);
-        expect(columnActions({ kind: 'won', count: 3, rules: rules({ editable: false }) }, all)).toEqual(['flow']);
+        expect(columnActions({ kind: 'open', count: 2, rules: rules() }, all)).toEqual(['configure', 'asks', 'oneByOne', 'flow']);
+        expect(columnActions({ kind: 'open', count: 0, rules: rules() }, all)).toEqual(['configure', 'asks', 'flow']);
+        expect(columnActions({ kind: 'won', count: 3, rules: rules({ editable: false }) }, all)).toEqual(['asks', 'flow']);
+        expect(columnActions({ kind: 'lost', count: 3, rules: rules({ editable: false }) }, all)).toEqual(['flow']);
         expect(columnActions({ kind: 'open', count: 3, rules: rules() }, { manageServices: false, manageMarketing: false, oneByOne: false })).toEqual([]);
     });
 });
