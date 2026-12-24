@@ -189,6 +189,35 @@ describe('la IA en los comentarios: la página', () => {
         expect(screen.getByText('¡Hola! En el centro.')).toBeInTheDocument();
     });
 
+    it('lo que se abre para escribir se ve entero y la barra de guardar no tapa lo que se escribe', async () => {
+        const user = userEvent.setup();
+        const shown: Element[] = [];
+        // jsdom no desplaza ni mide: el campo termina en 700 y la barra empieza en 600.
+        Element.prototype.scrollIntoView = function (this: Element) {
+            shown.push(this);
+        };
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            return { top: 600, bottom: this instanceof HTMLTextAreaElement ? 700 : 660 } as DOMRect;
+        });
+        try {
+            show(aiPageData({ accounts: [facebook] }), { path: '/w/ws_1/comentarios/ia?cuenta=cha_1' });
+            const special = await screen.findByRole('textbox', { name: /^Algo especial/ });
+            shown.length = 0;
+            await user.type(special, 'Hola');
+            // Sale con la primera letra: se sube una vez, no con cada una.
+            expect(shown).toEqual([special]);
+
+            await user.click(screen.getByRole('button', { name: '¡Me encantó!' }));
+            const reply = screen.getByRole('textbox', { name: 'Respondemos…' });
+            expect(reply).toHaveFocus();
+            const form = shown.at(-1) as HTMLElement;
+            expect(form).toContainElement(reply);
+            expect(within(form).getByRole('button', { name: 'Listo' })).toBeInTheDocument();
+        } finally {
+            delete (Element.prototype as Partial<Element>).scrollIntoView;
+        }
+    });
+
     it('avisa de una cifra que la IA no sabe y lleva a completar lo que sabe', async () => {
         const example = { id: 'aaaa1111', comment: '¿Precio?', reply: 'Vale $99.000' };
         show(aiPageData({ style: { examples: [example] }, examples_unknown: { aaaa1111: ['$99.000'] } }));

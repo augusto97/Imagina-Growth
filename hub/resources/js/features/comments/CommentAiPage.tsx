@@ -1,5 +1,5 @@
 import { FlaskConical } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
@@ -24,7 +24,7 @@ import { toast } from '@/stores/toast';
 import { AiAccounts } from './AiAccounts';
 import { ExamplesCard, KnowsCard } from './AiExamples';
 import { ActionsCard, AvoidCard, VoiceCard } from './AiVoice';
-import { type CommentAiPageData, newExample, overlaps, PAGE_PARTS, pageConflict, type PageForm, pageForm, pageProblems, savedForm, type SavedPage, useCommentAiPage, useSaveCommentAiPage } from './aiPage';
+import { type CommentAiPageData, newExample, overlaps, PAGE_PARTS, pageConflict, type PageForm, pageForm, pageProblems, reveal, savedForm, type SavedPage, useClearOfBar, useCommentAiPage, useSaveCommentAiPage } from './aiPage';
 import { TryComment, useTrial } from './TryComment';
 
 /**
@@ -96,7 +96,7 @@ function Editor({ data }: { data: CommentAiPageData }) {
 
     // Con varias cuentas, la del enlace queda a la vista.
     useEffect(() => {
-        if (asked !== null) (document.getElementById(`cuenta-${asked}`) as Partial<HTMLElement> | null)?.scrollIntoView?.({ block: 'nearest' });
+        if (asked !== null) reveal(document.getElementById(`cuenta-${asked}`));
     }, [asked]);
 
     const send = () =>
@@ -133,6 +133,8 @@ function Editor({ data }: { data: CommentAiPageData }) {
         else send();
     };
     useUnsaved(dirty, submit);
+    const floats = useRef<HTMLDivElement>(null);
+    useClearOfBar(floats, dirty);
 
     const place = (field: string) => (field.startsWith('accounts.') ? (data.accounts.find((a) => a.id === field.slice('accounts.'.length))?.name ?? '') : t(`comments.ai.${CARD_OF[field.split('.')[0] ?? ''] ?? 'voice'}.title`));
     const full = form.examples.length >= data.limits.examples;
@@ -189,18 +191,21 @@ function Editor({ data }: { data: CommentAiPageData }) {
                         <ExamplesCard data={data} examples={form.examples} problems={problems.examples} tried={tried} editing={editing} onEditing={setEditing} onChange={(examples) => set({ examples })} />
                         <KnowsCard data={data} on={form.use_knowledge} onChange={(use_knowledge) => set({ use_knowledge })} />
                     </fieldset>
-                    {wide || !canTry ? (
-                        bar
-                    ) : (
-                        // Lo que se toca flota sobre la página; el aire entre los dos deja pasar el toque a lo de abajo.
-                        <div className="igr:pointer-events-none igr:sticky igr:bottom-3 igr:z-10 igr:mt-4 igr:flex igr:flex-col igr:items-end igr:gap-2">
-                            <Button type="button" variant="outline" className="igr:pointer-events-auto igr:rounded-full igr:bg-popover igr:shadow-lg" onClick={() => setTrying(true)}>
-                                <FlaskConical className="igr:text-ai-icon" />
-                                {t('comments.ai.try.open')}
-                            </Button>
-                            {bar}
-                        </div>
-                    )}
+                    {/* Sin caja propia: lo que flota se pega al fondo de esta columna. */}
+                    <div ref={floats} className="igr:contents">
+                        {wide || !canTry ? (
+                            bar
+                        ) : (
+                            // Lo que se toca flota sobre la página; el aire entre los dos deja pasar el toque a lo de abajo.
+                            <div className="igr:pointer-events-none igr:sticky igr:bottom-3 igr:z-10 igr:mt-4 igr:flex igr:flex-col igr:items-end igr:gap-2">
+                                <Button type="button" variant="outline" className="igr:pointer-events-auto igr:rounded-full igr:bg-popover igr:shadow-lg" onClick={() => setTrying(true)}>
+                                    <FlaskConical className="igr:text-ai-icon" />
+                                    {t('comments.ai.try.open')}
+                                </Button>
+                                {bar}
+                            </div>
+                        )}
+                    </div>
                 </div>
                 {wide && canTry ? (
                     <aside className="igr:sticky igr:top-4 igr:max-h-[calc(100dvh-50px)] igr:overflow-y-auto igr:pb-1">

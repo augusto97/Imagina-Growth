@@ -13,7 +13,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { type CommentAiPageData, type PageForm, tryBody, type TryInput, type TryResult, tryVerdict, useTryComment, withoutSignature } from './aiPage';
+import { type CommentAiPageData, GROWS, type PageForm, tryBody, type TryInput, type TryResult, tryVerdict, useShown, useTryComment, withoutSignature } from './aiPage';
 import { useComments } from './api';
 import { COMMENT_NETWORKS, type CommentNetwork } from './logic';
 import { NetworkIcon } from './NetworkIcon';
@@ -105,7 +105,7 @@ export function TryComment({ trial, data, signature, onExample }: { trial: Trial
                 ) : null}
                 <div className="igr:space-y-2">
                     <Field label={t('comments.ai.try.comment')}>
-                        {(field) => <Textarea {...field} rows={2} className="igr:min-h-0" maxLength={TEXT_MAX} value={input.comment} placeholder={t('comments.ai.try.commentExample')} onChange={(e) => set({ comment: e.target.value })} />}
+                        {(field) => <Textarea {...field} rows={2} className={GROWS} maxLength={TEXT_MAX} value={input.comment} placeholder={t('comments.ai.try.commentExample')} onChange={(e) => set({ comment: e.target.value })} />}
                     </Field>
                     <div role="group" aria-label={t('comments.ai.try.samplesLabel')} className="igr:flex igr:flex-wrap igr:gap-1.5">
                         {(['price', 'where', 'praise', 'complaint'] as const).map((s) => (
@@ -264,6 +264,7 @@ function Correct({ reply, max, onSave }: { reply: string; max: number; onSave: (
     const { t } = useTranslation();
     const [text, setText] = useState<string | null>(null);
     const [kept, setKept] = useState(false);
+    const box = useShown<HTMLDivElement>(text !== null);
     if (kept) {
         return (
             <p role="status" className="igr:flex igr:items-start igr:gap-1.5 igr:text-support">
@@ -280,8 +281,8 @@ function Correct({ reply, max, onSave }: { reply: string; max: number; onSave: (
         );
     }
     return (
-        <div className="igr:space-y-2.5">
-            <Field label={t('comments.ai.try.yours')}>{(field) => <Textarea {...field} rows={2} autoFocus className="igr:min-h-0" maxLength={max} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
+        <div ref={box} className="igr:scroll-mb-3 igr:space-y-2.5">
+            <Field label={t('comments.ai.try.yours')}>{(field) => <Textarea {...field} rows={2} autoFocus className={GROWS} maxLength={max} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
             <Button
                 type="button"
                 size="sm"

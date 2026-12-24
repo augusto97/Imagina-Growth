@@ -15,7 +15,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { AI_INTENTS, AI_MODES, aiBodyFrom, type AiFormProblem, type AiMode, aiSummary, type CommentAiForm, toggleIntent } from './ai';
-import { type CommentAiPageLimits, type PageAccount, turnOn } from './aiPage';
+import { type CommentAiPageLimits, GROWS, type PageAccount, turnOn } from './aiPage';
 import { NetworkIcon } from './NetworkIcon';
 
 /**
@@ -193,7 +193,7 @@ function AccountForm({
             {supports.private || supports.hide ? null : <p className="igr:text-support igr:text-muted-foreground">{t('comments.ai.account.publicOnly', { network })}</p>}
 
             <Field label={t('comments.ai.account.instructions')} optional hint={t('comments.ai.account.instructionsHelp')} error={problem(['instructionsTooLong'])}>
-                {(field) => <Textarea {...field} rows={3} value={form.instructions} placeholder={t('comments.ai.account.instructionsExample')} onChange={(e) => onChange({ instructions: e.target.value })} />}
+                {(field) => <Textarea {...field} rows={3} className={cn(GROWS, 'igr:min-h-20')} value={form.instructions} placeholder={t('comments.ai.account.instructionsExample')} onChange={(e) => onChange({ instructions: e.target.value })} />}
             </Field>
 
             <div className="igr:space-y-1 igr:text-caption igr:text-muted-foreground">

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
+import { type RefObject, useEffect, useRef } from 'react';
 import { wsPath } from '@/api/queries';
 import { clashes, rebase } from '@/features/agent/draftForm';
 import { normalizeText } from '@/features/channels/commentReplies';
@@ -37,6 +38,30 @@ export const PUBLIC_ACTIONS: readonly [PublicIntent, readonly PublicAction[]][] 
     ['praise', ['answer', 'team', 'none']],
     ['other', ['answer', 'team', 'none']],
 ];
+
+/** Las cajas de texto crecen con lo que se escribe: con dos líneas fijas, una respuesta larga quedaba cortada. Su `scroll-mb` deja sitio a lo que flota abajo. */
+export const GROWS = 'igr:min-h-16 igr:max-h-60 igr:scroll-mb-32 igr:[field-sizing:content]';
+
+/** Trae algo a la vista si no se ve entero (jsdom no desplaza). */
+export const reveal = (el: Element | null) => (el as Partial<HTMLElement> | null)?.scrollIntoView?.({ block: 'nearest' });
+
+/** Lo que se abre para escribir se ve entero, con su botón. */
+export function useShown<T extends HTMLElement>(open: boolean): RefObject<T | null> {
+    const box = useRef<T>(null);
+    useEffect(() => {
+        if (open) reveal(box.current);
+    }, [open]);
+    return box;
+}
+
+/** La barra de guardar sale con la primera letra: si tapa la caja donde se escribe, la sube (como en el estudio del agente). `box`: lo que flota va adentro. */
+export function useClearOfBar(box: RefObject<HTMLElement | null>, dirty: boolean): void {
+    useEffect(() => {
+        const bar = box.current?.firstElementChild;
+        const field = document.activeElement;
+        if (dirty && bar && field instanceof HTMLTextAreaElement && field.getBoundingClientRect().bottom > bar.getBoundingClientRect().top) reveal(field);
+    }, [box, dirty]);
+}
 
 /** Lo que muchos negocios prefieren no tocar en público (`comments.ai.avoid.suggestions`). */
 export const TOPIC_SUGGESTIONS = ['politics', 'rivals', 'advice', 'orders'] as const;

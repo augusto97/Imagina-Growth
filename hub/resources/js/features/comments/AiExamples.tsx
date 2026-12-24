@@ -12,7 +12,7 @@ import { TOUCH_LINE } from '@/components/ui/touch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
-import { type CommentAiPageData, type CommentExample, newExample, type PageProblems, unknownFigures } from './aiPage';
+import { type CommentAiPageData, type CommentExample, GROWS, newExample, type PageProblems, unknownFigures, useShown } from './aiPage';
 import { Suggestion } from './AiVoice';
 
 /** Lo que sabe el agente: donde se completan la ficha, las preguntas frecuentes y los documentos. */
@@ -166,14 +166,15 @@ function ExampleForm({
     onRemove: () => void;
 }) {
     const { t } = useTranslation();
+    const box = useShown<HTMLDivElement>(focus);
     const ready = example.comment.trim() !== '' && example.reply.trim() !== '';
     return (
-        <div className="igr:space-y-3">
+        <div ref={box} className="igr:scroll-mb-32 igr:space-y-3">
             <Field label={t('comments.ai.examples.comment')} error={missing === 'comment' ? t('comments.ai.examples.missing.comment') : undefined}>
-                {(field) => <Textarea {...field} rows={2} className="igr:min-h-0" maxLength={limits.example_comment} autoFocus={focus && example.comment === ''} value={example.comment} onChange={(e) => onChange({ ...example, comment: e.target.value })} />}
+                {(field) => <Textarea {...field} rows={2} className={GROWS} maxLength={limits.example_comment} autoFocus={focus && example.comment === ''} value={example.comment} onChange={(e) => onChange({ ...example, comment: e.target.value })} />}
             </Field>
             <Field label={t('comments.ai.examples.reply')} error={missing === 'reply' ? t('comments.ai.examples.missing.reply') : undefined}>
-                {(field) => <Textarea {...field} rows={2} className="igr:min-h-0" maxLength={limits.example_reply} autoFocus={focus && example.comment !== ''} value={example.reply} onChange={(e) => onChange({ ...example, reply: e.target.value })} />}
+                {(field) => <Textarea {...field} rows={2} className={GROWS} maxLength={limits.example_reply} autoFocus={focus && example.comment !== ''} value={example.reply} onChange={(e) => onChange({ ...example, reply: e.target.value })} />}
             </Field>
             <div className="igr:flex igr:flex-wrap igr:gap-2">
                 <Button type="button" size="sm" variant="outline" disabled={!ready} onClick={onDone}>
