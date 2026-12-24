@@ -22,6 +22,7 @@ import type { RowExtras } from './ListRowExtras';
 import { perfEnd, perfStart } from './perf';
 import { ShortcutSheet } from './Premium';
 import { prefetchConversation } from './premiumApi';
+import { useLinkedQuality } from './quality/QualityInChat';
 import { openSearch, useSearching } from './search/store';
 import { useSending } from './sending';
 import { type InboxShortcut, type ShortcutHandlers, neighborOf, shortcutOf, useInboxShortcuts } from './shortcuts';
@@ -169,6 +170,9 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         next.delete('accion');
         set(next, { replace: true });
     }, [accion, c.id]);
+
+    // Desde «Calidad» o un aviso (0.88.0): al mensaje o a la nota de los que se habla.
+    useLinkedQuality(c);
 
     const ready = c.id;
     useEffect(() => perfEnd(ready), [ready]);

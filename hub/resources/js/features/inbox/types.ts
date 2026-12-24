@@ -5,7 +5,7 @@ import type { OtherAssistantNow } from '@/features/channels/api';
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
-import type { ChatScore } from '@/features/agent/quality';
+import type { ChatScore, Resolution, Sentiment } from '@/features/agent/quality';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
@@ -810,9 +810,25 @@ export interface ConversationAccount {
     carousel?: boolean;
 }
 
+/**
+ * La nota del último tramo del chat (0.18.0). Desde la 0.88.0, de quién es, si cuenta en los promedios y si quien lo abre puede ver su detalle
+ * (`opens`). Si no puede ver la nota llega sin ella: solo de qué fue el chat.
+ */
+export type ChatQualityNote = Omit<ChatScore, 'score' | 'resolution' | 'sentiment'> & {
+    score: number | null;
+    resolution: Resolution | null;
+    sentiment: Sentiment | null;
+    person?: { name: string | null; me: boolean } | null;
+    counted?: boolean;
+    excluded_by?: string | null;
+    opens?: boolean;
+};
+
 export interface ConversationDetail extends ConversationSummary {
     /** La nota del último tramo del chat con su motivo y su tema (0.18.0). */
-    quality?: ChatScore | null;
+    quality?: ChatQualityNote | null;
+    /** El comentario que le dejaron a quien lo abre y todavía no contesta (0.88.0). */
+    quality_comment?: { id: string; text: string; by: string | null; at: string | null } | null;
     account?: ConversationAccount | null;
     /** El anuncio desde el que escribió (0.80.0). */
     ad?: ChatAd | null;

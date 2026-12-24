@@ -163,8 +163,13 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - **Pedir que la revisen** se puede una vez por nota, con una línea opcional de por qué. A quienes administran les llega un aviso y les queda arriba en «Calidad»; a quien la pidió se le dice en qué quedó.
 - **Si ya no puede abrir el chat** (se lo pasaron a alguien), el aviso la lleva a «Calidad»: lee el comentario y lo contesta ahí, sin la frase del cliente.
 - **Gente de la agencia:** quien entra a un cliente desde el panel de la agencia y no está en el equipo de ese negocio ve «Calidad» si administra, pero no tiene tarjeta propia.
+- **En la pantalla:** Métricas tiene dos vistas con el mismo periodo: «Resumen» (lo de siempre) y «Calidad». La vista, la persona, el filtro y el periodo van en la dirección: «Atrás» funciona y, al volver de un chat, se sigue en la misma fila.
+- **El promedio va sin color y sin destacarse:** no es un semáforo ni un puesto. El color queda para la nota de cada chat.
+- **Cada chat** trae la frase, el motivo, el comentario y lo que se puede hacer. «Ver en el chat» lleva a ese mensaje y lo marca un momento. «Esta nota no cuenta» está a la vista y se puede deshacer.
+- **En el chat,** la nota va al lado del nombre (en el celular, con la relación y las etiquetas) y al tocarla se abre lo mismo. El comentario sin contestar espera arriba de los mensajes, con «Contestar» y «Entendido».
+- **Quien no administra** ve «Calidad» si el dueño lo prendió o si le dejaron un comentario, y ahí ve primero lo que falta por contestar.
 - **Datos y código:** columnas nuevas en `ai_conversation_scores`; `Inbox\Quality` (`ScorePeople`: de quién es; `ScoreSight`: quién la ve; `ScoreCards`: cómo se muestra; `TeamQuality`: las tarjetas; `ScoreFeedback`: comentarios, no cuenta y revisiones; `QualityRules`: el ajuste). `GET inbox/quality` y lo que
-  cuelga de ahí.
+  cuelga de ahí. En el panel, `features/inbox/quality/`: `MetricsViews` (las dos vistas), `QualityTab`, `PersonCard`, `ScoreItem` (una nota, igual en la lista y sobre el chat) y `QualityInChat`.
 
 ## 8. Tres detalles del chat
 

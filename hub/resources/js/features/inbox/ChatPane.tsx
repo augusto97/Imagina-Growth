@@ -75,6 +75,7 @@ import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, heldByOther, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
 import { OtherAssistantNotice } from './OtherAssistantNotice';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
+import { QualityInChat } from './quality/QualityInChat';
 import { ChatSearchBar } from './search/ChatSearchBar';
 import { openSearch } from './search/store';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
@@ -202,6 +203,7 @@ export const ChatPane = memo(function ChatPane({
             {showAi ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
             {task ? <TaskBar key={task.id} c={c} task={task} /> : null}
             {c.hold ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
+            <QualityInChat c={c} />
             <ChatRecapCard conversationId={c.id} />
             {c.ad ? <ChatAdCard key={c.ad.image ?? c.ad.at} ad={c.ad} /> : null}
             <ChatSearchBar conversationId={c.id} />
@@ -234,8 +236,8 @@ export const ChatPane = memo(function ChatPane({
 
 /**
  * La cabecera del chat en una sola franja de 60 px (0.59.0; una sola desde la v5): avatar y nombre (los dos abren el
- * perfil), el lápiz para cambiar el nombre y, debajo, cuánto queda de la ventana de 24 h, el carrito, la relación, las
- * etiquetas y la nota; a la derecha, las acciones como íconos con su nombre en un tooltip y, al final, el botón del
+ * perfil), el lápiz para cambiar el nombre, la nota (0.88.0: antes iba abajo y casi nunca cabía) y, debajo, cuánto queda de
+ * la ventana de 24 h, el carrito, la relación y las etiquetas; a la derecha, las acciones como íconos con su nombre en un tooltip y, al final, el botón del
  * perfil (también en el celular, 0.63.1). Las etiquetas cortas (a quién está asignado, el estado) solo salen cuando el
  * chat tiene ancho (consultas de contenedor: el ancho del chat cambia con la barra lateral y el perfil, no con la
  * pantalla), así nada se parte en dos renglones y el nombre nunca se pierde.
@@ -289,7 +291,7 @@ export function ChatHeader({
                     <ChannelBadge channel={c.channel} />
                 </button>
             </div>
-            <div className="igr:group igr:min-w-0 igr:self-end igr:@2xl:col-span-2">
+            <div className="igr:group igr:flex igr:min-w-0 igr:items-center igr:gap-2 igr:self-end igr:@2xl:col-span-2">
                 <Title className="igr:flex igr:min-w-0 igr:items-center igr:gap-0.5 igr:text-body igr:leading-6 igr:font-semibold igr:tracking-tight">
                     {/* Tocar el nombre también abre el perfil, como en WhatsApp (el botón de la derecha es el camino con teclado). */}
                     <button type="button" onClick={onTogglePanel} tabIndex={-1} className="igr:min-w-0 igr:truncate igr:text-left igr:outline-none">
@@ -304,6 +306,7 @@ export function ChatHeader({
                         />
                     ) : null}
                 </Title>
+                <ChatQuality c={c} title />
             </div>
             <div className="igr:col-start-2 igr:row-start-2 igr:flex igr:h-5 igr:min-w-0 igr:items-center igr:gap-x-2 igr:self-start igr:overflow-hidden igr:@2xl:h-6">
                 {/* En el celular el estado se cambia desde «Más»; si está en espera, se dice aquí. */}
