@@ -88,6 +88,7 @@ it('lo que espera a otro sistema va al panel, y los avisos y eventos, a las rép
         'p/{publicKey}/cotizacion/{token}/total',
         'p/{publicKey}/cotizar/{calculator}',
         'p/{publicKey}/cotizar/{calculator}/r/{quote}/{signature}',
+        'p/{publicKey}/instalar/{token}',
         'p/{publicKey}/me/redeem',
         'p/{publicKey}/pqr',
         'p/{publicKey}/pqr/archivo',

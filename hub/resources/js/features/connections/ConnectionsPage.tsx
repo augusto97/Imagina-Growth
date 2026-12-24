@@ -376,8 +376,6 @@ export function ConnectionsPage() {
 function CardMark({ cardKey }: { cardKey: CardKey }) {
     const brand = BRANDS[cardKey];
     if (brand) return <BrandMark brand={brand} />;
-    // La web se conecta con el plugin de WordPress: su logo lo dice antes que el texto.
-    if (cardKey === 'web') return <ServiceMark service="wordpress" />;
     if (cardKey === 'sheets') return <ServiceMark service="google_sheets" />;
     const icon = ICONS[cardKey];
     return icon ? <IconTile icon={icon.icon} tone={icon.tone} /> : null;

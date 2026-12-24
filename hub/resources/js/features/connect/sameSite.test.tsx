@@ -96,3 +96,10 @@ it('el primer sitio de un negocio recibe su código de una vez', async () => {
     expect(await screen.findByTestId('connect-code')).toBeInTheDocument();
     expect(api.post).toHaveBeenCalledWith('/api/w/ws_a/sites/connect-codes', {});
 });
+
+it('una web con el código no dice «0 pedidos» ni repite su dirección', async () => {
+    api.get.mockResolvedValue({ known: false, candidates: [{ ...old, id: 'st_line', name: 'mitienda.com', address: 'mitienda.com', platform: 'shopify', orders: 0 }] });
+    panel();
+    const line = await screen.findByRole('radio', { name: 'mitienda.com' });
+    expect(line.closest('label')).toHaveTextContent(/^mitienda\.com$/);
+});

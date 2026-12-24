@@ -635,6 +635,13 @@ Los clientes de una agencia son negocios distintos: cada uno es responsable de s
 - **Quién puede:** solo la gente de la agencia, en los negocios de su cuenta. Un cliente que sale de la agencia se lleva sus piezas, y desde ese día no se le puede llevar, publicar ni deshacer nada.
 - Dos pruebas lo cuidan: `tests/Feature/Agency/AgencyAgentTravelTest.php` falla si el agente gana un dato que no diga si viaja, y `AgencyOwnDataTest` revisa que lo de un negocio lleno no aparezca en lo que sale.
 
+### 10.21 Una web sin nuestro plugin (0.95.0)
+
+- **La misma privacidad que con el plugin:** respeta el aviso de cookies que reconoce y, si no, lo que el negocio eligió en la app. Donde la plataforma no deja saber qué aceptó la persona (Squarespace y Tiendanube), la página de esa web se lo dice al dueño. No se lee lo que alguien escribe en otros formularios.
+- **Mirar una web** (al conectarla, con «Ya lo pegué» y una vez al día) abre sus páginas públicas como cualquier visitante y guarda solo qué pasó, en claves. No guarda su contenido, no entra con contraseña ni se salta un firewall.
+- **El enlace para quien la maneja** no pide datos ni pone cookies. Muestra el nombre y el logo del negocio, la dirección de esa web y el código, que ya es público en la página. Vence a los 30 días, se puede anular y no queda en los registros del servidor ni en los buscadores.
+- **Funciona solo en las direcciones que el negocio confirmó.** Si alguien copia el código en otra parte, ahí no conversa ni guarda visitas, y de esa dirección solo se anota el dominio para preguntar «¿Es tuya?».
+
 ## 11. Documentos legales a preparar (con abogado)
 
 1. Términos y condiciones de Imagina Growth.

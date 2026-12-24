@@ -1,3 +1,5 @@
+import type { WebLine } from '@/features/any-web/types';
+
 /** Formas JSON de la API interna (hub/app/Http/Controllers/Spa). */
 
 export type WorkspaceRole = 'owner' | 'admin' | 'marketing' | 'agent' | 'viewer';
@@ -235,7 +237,12 @@ export type SiteHealthCauseKey =
     | 'address_instead'
     | 'coupons_failing'
     | 'requests_blocked'
-    | 'consent_unreadable';
+    | 'consent_unreadable'
+    // Una web con la línea de código (0.95.0): desconectada, sin pegar, ya no está o su web no la deja cargar.
+    | 'line_off'
+    | 'line_missing'
+    | 'line_gone'
+    | 'line_blocked';
 
 export interface SiteHealthCause {
     key: SiteHealthCauseKey;
@@ -283,6 +290,8 @@ export interface Site {
     connected_at: string | null;
     last_seen_at: string | null;
     last_event_at: string | null;
+    /** La última visita con la línea de código funcionando (0.95.0); con el plugin, null. */
+    script_seen_at?: string | null;
     backfill: Backfill | null;
     health_status?: SiteHealthStatus | null;
 }
@@ -320,6 +329,8 @@ export interface SiteMoved {
 export interface SiteDetail extends Site {
     addresses?: SiteAddress[];
     moved?: SiteMoved | null;
+    /** Solo una web con la línea de código (0.95.0): los pasos, el código, cómo está y sus direcciones. */
+    web?: WebLine | null;
     public_key: string;
     rest_url: string | null;
     timezone: string | null;
@@ -376,7 +387,8 @@ export interface IngestRejection {
 
 export interface SiteShowResponse {
     site: SiteDetail;
-    reconciliation: Reconciliation;
+    /** null: una web con la línea de código no manda pedidos que conciliar (0.95.0). */
+    reconciliation: Reconciliation | null;
     rejections: IngestRejection[];
     events_24h: { event: string; c: number }[];
 }

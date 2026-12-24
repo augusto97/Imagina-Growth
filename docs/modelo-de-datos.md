@@ -1437,3 +1437,9 @@ Al borrar un negocio se van las suyas (las que llevan `workspace_id`); al borrar
 - Qué puede cada web lo dice solo `Sites\Support\SiteCapabilities` (`$site->can(…)`, `Site::whereCan(…)` y `SiteCapabilities::only()` para una consulta sin modelo). Nadie más mira `platform` ni `install`: WooCommerce conectado
   con la línea no manda pedidos.
 - Si después instala el plugin, es la misma fila con su historial: pasa a `plugin`, recibe su clave y ya puede lo demás.
+- `sites.script_seen_at` es la última **visita** en que se vio funcionar. Que esté **escrita** en la página se guarda aparte, en `web_installs` (`2027_11_26_950201`, prefijo `wln`), una fila por web con la línea:
+  - `via`: pegada en la web (`code`) o con Google Tag Manager (`tag_manager`), donde no se puede ver en la página.
+  - `html_seen_at` y `html_page`: cuándo y en qué página se vio escrita. `checked_at` y `last_check`: la última vez que se miró y qué pasó, en claves (`CheckWebLine`); nunca se guarda lo que dice la página.
+  - `missing_since`, `misses` y `fails`: desde cuándo no está, en cuántas revisiones seguidas y cuántas no pudieron leerla. `next_check_at`: cuándo la mira `igr:sites:web-line` (vacía, no se mira sola).
+  - `link_nonce`, `link_expires_at` y `link_created_by`: el enlace para quien maneja la web. La dirección no se guarda: se firma con el `link_nonce`, y borrarlo la anula.
+- Las otras direcciones de una web con la línea usan `site_addresses`: `pending`, falta contestar «¿Es tuya?»; `allowed`, sí (y la que era la principal, que sigue funcionando); `current`, la principal si se cambió; `copy`, no es suya. Van con `no_auto`: aquí nada se decide solo ni se guarda aparte. Quitar una la borra, y si alguien abre la web desde ahí se pregunta otra vez. Como mucho 20 por web y tres sin contestar.

@@ -45,6 +45,8 @@ it('borra los tokens de las rutas públicas y la consulta del registro', functio
     // 0.94.0: con el enlace se ve la campaña y se aprueba.
     'aprobar una campaña' => ['/p/pk_live_abc/aprobar/01MB0000000000000000000000abcdef0123456789abcdef0123456789abcdef?hecho=si', '/p/pk_live_abc/aprobar/***?***'],
     'el correo de una campaña por aprobar' => ['/p/pk_live_abc/aprobar/01MB0000000000000000000000abcdef0123456789abcdef0123456789abcdef/correo/aqi_01MB/A', '/p/pk_live_abc/aprobar/***'],
+    // 0.95.0: los pasos para poner el código en una web; quien tiene el enlace los ve sin cuenta.
+    'pasos para quien maneja la web' => ['/p/pk_live_abc/instalar/0123456789abcdef0123456789abcdef0123456789abcdef?visto=1&web=wix', '/p/pk_live_abc/instalar/***?***'],
     'archivo de la bandeja' => ['/m/tokenfirmado/foto-de-ana.jpg', '/m/***'],
     'portal de creadores' => ['/creadores/tok.firma', '/creadores/***'],
     'webhook de un flujo' => ['/webhooks/flows/whk_secreto', '/webhooks/flows/***'],

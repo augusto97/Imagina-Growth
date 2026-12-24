@@ -12,9 +12,10 @@ use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 
 /**
- * La línea de código se vio funcionando en una de las direcciones de la web (0.95.0): en una visita (`BrowserIngestController`) o al buscarla en
- * la página. La primera vez la conecta; hasta entonces la web está `pending` y en las pantallas falta pegar el código. Después solo se anota la
- * hora, como mucho cada diez minutos. Una web que alguien desconectó no vuelve sola porque el código siga en la página.
+ * La línea de código se vio en una de las direcciones de la web (0.95.0): en una visita (`WebVisits`, `BrowserIngestController`) o escrita en la
+ * página (`CheckWebLine`, con `visit: false`). La primera vez la conecta; hasta entonces la web está `pending` y en las pantallas falta pegar el
+ * código. Después solo se anota la hora de la visita, como mucho cada diez minutos: verla escrita no es una visita y lo guarda `web_installs`. Una
+ * web que alguien desconectó no vuelve sola porque el código siga en la página.
  */
 final class SeeWebLine
 {
@@ -22,13 +23,19 @@ final class SeeWebLine
 
     public function __construct(private readonly RecordAuditLog $audit) {}
 
-    /** @return bool si con esto quedó conectada */
-    public function handle(Site $site): bool
+    /**
+     * @param  bool  $visit  alguien la abrió; si no, se vio escrita en la página
+     * @return bool si con esto quedó conectada
+     */
+    public function handle(Site $site, bool $visit = true): bool
     {
         if ($site->install !== SiteCapabilities::SCRIPT || ! $site->answers()) {
             return false;
         }
         if ($site->isActive()) {
+            if (! $visit) {
+                return false;
+            }
             if ($site->script_seen_at === null || $site->script_seen_at->lessThan(now()->subMinutes(self::EVERY_MINUTES))) {
                 $this->write($site, Site::STATUS_CONNECTED, ['script_seen_at' => now()]);
             }
@@ -36,7 +43,7 @@ final class SeeWebLine
             return false;
         }
         // Muchas visitas a la vez: la conecta una sola.
-        if (! $this->write($site, Site::STATUS_PENDING, ['status' => Site::STATUS_CONNECTED, 'connected_at' => now(), 'script_seen_at' => now(), 'updated_at' => now()])) {
+        if (! $this->write($site, Site::STATUS_PENDING, ['status' => Site::STATUS_CONNECTED, 'connected_at' => now(), 'script_seen_at' => $visit ? now() : null, 'updated_at' => now()])) {
             return false;
         }
         $workspace = Workspace::query()->findOrFail($site->workspace_id);

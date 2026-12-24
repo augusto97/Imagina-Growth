@@ -7,6 +7,7 @@ namespace App\Domain\Agency\Alerts;
 use App\Domain\Agency\Models\AgencyAlert;
 use App\Domain\Connections\Support\ConnectionAlerts;
 use App\Domain\Sheets\Support\SheetsConnection;
+use App\Domain\Sites\Alerts\SiteAlerts;
 use Illuminate\Support\Str;
 
 /**
@@ -48,6 +49,7 @@ final class AlertWords
             ConnectionAlerts::AI_KEY => __('la clave de IA de :what dejó de funcionar', $what),
             ConnectionAlerts::LEADS => __('dejaron de llegar los leads de :what', $what),
             ConnectionAlerts::DISCONNECTED => __(':what se desconectó', $what),
+            SiteAlerts::LINE_GONE => __(':what ya no tiene el código', $what),
             default => __(':what dejó de enviar datos', $what),
         };
     }
@@ -62,7 +64,7 @@ final class AlertWords
             AgencyAlert::CONNECTION => __(':what está conectado otra vez', $what),
             AgencyAlert::LEADS => __('vuelven a llegar los leads de :what', $what),
             AgencyAlert::AI => __('la clave de IA de :what ya funciona', $what),
-            AgencyAlert::SITE => __(':what volvió a enviar datos', $what),
+            AgencyAlert::SITE => $alert->state === SiteAlerts::LINE_GONE ? __(':what ya tiene el código otra vez', $what) : __(':what volvió a enviar datos', $what),
             default => __(':what ya funciona', $what),
         };
     }

@@ -118,7 +118,13 @@ final class SiteCapabilities
     /** ¿Vende productos? Para hablarle de productos y no de servicios; lo que se puede hacer con sus pedidos lo dice `ORDERS`. */
     public static function sells(Site $site): bool
     {
-        return in_array($site->platform, self::SHOPS, true);
+        return self::isShop($site->platform);
+    }
+
+    /** Lo mismo, antes de conectarla (0.95.0): cuando solo se sabe con qué está hecha. */
+    public static function isShop(string $platform): bool
+    {
+        return in_array($platform, self::SHOPS, true);
     }
 
     /** `source.platform` de los eventos de esa web (eventos.md §2). */

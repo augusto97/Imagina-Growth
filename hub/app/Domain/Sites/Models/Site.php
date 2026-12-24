@@ -42,7 +42,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $address_seen_at
  * @property array{from: string, url: string, rest_url: string|null, reason: string, at: string}|null $address_auto
  * @property Carbon|null $last_event_at
- * @property Carbon|null $script_seen_at la última vez que se vio la línea de código funcionando en la web
+ * @property Carbon|null $script_seen_at la última vez que la línea de código funcionó en una visita; si solo se vio escrita en la página, `WebInstall`
  * @property Carbon|null $connected_at
  * @property Carbon|null $removed_at
  * @property string|null $sales_excluded

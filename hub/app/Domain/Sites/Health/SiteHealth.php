@@ -10,7 +10,9 @@ use App\Domain\Sites\Alerts\BlockedBySite;
 use App\Domain\Sites\Alerts\CouponTrouble;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Models\SiteAddress;
+use App\Domain\Sites\Models\WebInstall;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -30,6 +32,9 @@ use Throwable;
  * - Un aviso de cookies que no se puede leer, con el que no se mide a nadie (0.84.0, `CookieBanner`).
  * - Otra dirección que envía con las claves del sitio y espera respuesta (0.84.0, api-connector.md §4.3). Si el sitio ya no
  *   envía desde la suya, es lo único que se dice: casi siempre cambió de dirección y sus datos esperan ahí.
+ *
+ * Una web con la línea de código (0.95.0) tiene sus propias causas (`line_*`): no hay plugin, pedidos ni órdenes que revisar, y que nadie la visite un
+ * domingo no es una falla. Solo dice si falta pegar el código, si ya no está en la página o si la web no lo deja funcionar (`WebInstall`).
  *
  * `igr:sites:health` (cada 10 minutos) guarda `sites.status` = degraded cuando el sitio no está al día y lo devuelve a
  * connected cuando se recupera. Las causas se calculan al vuelo en el panel (caché de un minuto por espacio de trabajo).
@@ -58,7 +63,10 @@ final class SiteHealth
     public const BACKFILL_STALL_MINUTES = 30;
 
     /** Causas que dejan el sitio sin datos (no solo atrasado). */
-    private const NO_DATA_CAUSES = ['disconnected', 'pending', 'never_received', 'waiting_first_data', 'server_silent', 'address_instead'];
+    private const NO_DATA_CAUSES = ['disconnected', 'pending', 'never_received', 'waiting_first_data', 'server_silent', 'address_instead', ...self::LINE_CAUSES];
+
+    /** Las de una web con la línea de código (0.95.0): con cualquiera, ahí no aparece nada. */
+    public const LINE_CAUSES = ['line_off', 'line_missing', 'line_gone', 'line_blocked'];
 
     /**
      * El semáforo de varios sitios del mismo espacio de trabajo.
@@ -76,7 +84,9 @@ final class SiteHealth
         if ($list === []) {
             return [];
         }
-        $signals = $this->signals($workspace, $list);
+        $plugin = array_values(array_filter($list, fn (Site $s): bool => $s->install !== SiteCapabilities::SCRIPT));
+        $signals = $plugin === [] ? [] : $this->signals($workspace, $plugin);
+        $lines = count($plugin) === count($list) ? collect() : WebInstall::query()->whereIn('site_id', array_map(fn (Site $s) => $s->id, $list))->get()->keyBy('site_id');
         // Sin caché: al responder, el aviso se va enseguida.
         $waiting = SiteAddress::query()->whereIn('site_id', array_map(fn (Site $s) => $s->id, $list))->where('status', SiteAddress::PENDING)
             ->orderBy('last_seen_at')->get(['site_id', 'address', 'last_seen_at'])->keyBy('site_id');
@@ -85,7 +95,7 @@ final class SiteHealth
             $address = $waiting->get($site->id);
             $out[$site->id] = self::evaluate($site, ($signals[$site->id] ?? []) + ($address === null ? [] : [
                 'address' => $address->address, 'address_at' => $address->last_seen_at?->toDateTimeString(),
-            ]), $now);
+            ]) + ['line' => $lines->get($site->id)], $now);
         }
 
         return $out;
@@ -148,7 +158,7 @@ final class SiteHealth
     /**
      * Regla del semáforo. Pura: recibe el sitio, sus señales y la hora.
      *
-     * @param  array{server_at?: string|null, browser_at?: string|null, clickhouse?: bool, rejections_24h?: int, address?: string, address_at?: string|null}  $signals
+     * @param  array{server_at?: string|null, browser_at?: string|null, clickhouse?: bool, rejections_24h?: int, address?: string, address_at?: string|null, line?: WebInstall|null}  $signals
      * @return array{state: string, causes: list<array{key: string, severity: string, params: array<string, int|string>}>, checked_at: string}
      */
     public static function evaluate(Site $site, array $signals, CarbonImmutable $now): array
@@ -160,6 +170,18 @@ final class SiteHealth
         $hoursSince = fn (?CarbonImmutable $at) => $at === null ? null : (int) floor(max(0, $now->getTimestamp() - $at->getTimestamp()) / 3600);
         $parse = fn (mixed $v) => is_string($v) && $v !== '' ? CarbonImmutable::parse($v, 'UTC') : null;
 
+        if ($site->install === SiteCapabilities::SCRIPT) {
+            $line = $signals['line'] ?? null;
+            match (true) {
+                $site->status === Site::STATUS_DISCONNECTED => $add('line_off', 'error'),
+                $line?->isBlocked($site) === true => $add('line_blocked', 'error'),
+                $site->status === Site::STATUS_PENDING => $add('line_missing', 'warning'),
+                $line?->isGone($site) === true => $add('line_gone', 'error', ['since' => (string) $line->missing_since?->toIso8601String()]),
+                default => null,
+            };
+
+            return self::result($causes, $now);
+        }
         if ($site->status === Site::STATUS_DISCONNECTED) {
             $add('disconnected', 'error');
 

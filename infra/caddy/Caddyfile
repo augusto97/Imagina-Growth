@@ -69,7 +69,7 @@
 			fields {
 				request>remote_ip ip_mask 16 32
 				request>client_ip ip_mask 16 32
-				request>uri regexp "(/(?:u|preferencias|r/nps|r|invitacion|invitations|restablecer|c|cita|confirmar|m|creadores|webhooks/flows|webhooks/google/lead-forms|webhooks/infobip|webhooks/bulkgate|pagar|reservar/mi|caso|cotizacion|aprobar)/)[^?]*|(\?).*" "$1$2***"
+				request>uri regexp "(/(?:u|preferencias|r/nps|r|invitacion|invitations|restablecer|c|cita|confirmar|m|creadores|webhooks/flows|webhooks/google/lead-forms|webhooks/infobip|webhooks/bulkgate|pagar|reservar/mi|caso|cotizacion|aprobar|instalar)/)[^?]*|(\?).*" "$1$2***"
 				request>headers delete
 				resp_headers>Set-Cookie delete
 				resp_headers>Location delete
@@ -166,14 +166,14 @@
 # A las réplicas de ingesta van /v1 (eventos), lo liviano de /p (widgets, avisos, puntos, el chat de la web) y los avisos
 # de los proveedores (/webhooks: WhatsApp, Messenger, correo, SMS…), que se anotan y siguen por la cola: no hacen fila
 # detrás de quien está en el panel esperando a la IA (0.84.0). Al panel van las páginas públicas (landing, reservas, citas,
-# cotizador, aprobaciones, doble opt-in), para que una lluvia sobre ellas no deje a la ingesta sin hilos (B8), y lo que puede esperar a
+# cotizador, aprobaciones, doble opt-in, los pasos para poner el código), para que una lluvia sobre ellas no deje a la ingesta sin hilos (B8), y lo que puede esperar a
 # otro sistema: lo que crea un cupón en la tienda (enviar un formulario, canjear puntos o saldo, el código de un afiliado)
 # y los avisos de pago, que se confirman con la pasarela (0.84.0).
 (routes) {
 	import reverb
 	@ingest {
 		path /v1/* /p/* /webhooks/*
-		not path_regexp ^/p/(?:[a-z0-9][a-z0-9-]{1,78}[a-z0-9](?:/gracias|/i/[^/]+)?|[^/]+/(?:reservar|cita|cotizar|cotizacion|confirmar|caso|pqr|ayuda|aprobar)(?:/.*)?|_google/.*)$
+		not path_regexp ^/p/(?:[a-z0-9][a-z0-9-]{1,78}[a-z0-9](?:/gracias|/i/[^/]+)?|[^/]+/(?:reservar|cita|cotizar|cotizacion|confirmar|caso|pqr|ayuda|aprobar|instalar)(?:/.*)?|_google/.*)$
 		not path /p/*/widgets/*/submit /p/*/me/redeem /p/*/affiliate/code /v1/s/wallet/redeem /webhooks/pagos/* /webhooks/cobros/*
 	}
 	handle @ingest {

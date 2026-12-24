@@ -19,8 +19,59 @@
 - **Conexiones → Tu web → «Conectar una web».** Se escribe la dirección. La app la mira y dice: «Tu tienda está en Shopify». Si es WordPress, lleva al plugin de siempre. Si no la reconoce, se elige de una lista.
 - **Los pasos de esa plataforma,** cortos, con el botón para copiar el código y el enlace a la ayuda oficial. Lo que esa plataforma pide va antes de empezar: «En Wix tu sitio debe estar publicado y con un dominio propio».
 - **«Mandárselo a quien maneja mi web»:** un enlace con esas mismas instrucciones y el código, sin cuenta. Muchos dueños no entran al panel de su web.
-- **«Ya la pegué»** la revisa y contesta en palabras: «Funciona: ya la vimos en tu página de inicio», «El código no está en esa página: revisa que hayas publicado los cambios» o «Está, pero tu web no deja cargar nuestro servidor», con qué pedirle a quien la maneja. También se da cuenta sola con la primera visita.
+- **«Ya lo pegué»** la revisa y contesta en palabras: «Funciona: ya lo vimos en tu página de inicio», «El código no está en esa página: revisa que hayas publicado los cambios» o «Está, pero tu web no deja cargar nuestro servidor», con qué pedirle a quien la maneja. También se da cuenta sola con la primera visita.
 - **Después no hay que tocarla más.** Lo que se cambia en la app (textos, colores, widgets nuevos, apagar el chat) se ve en la web sin volver a pegar nada.
+
+En las pantallas se habla siempre de **«el código»**: ni «la línea», ni «script», ni «snippet». Es el mismo recorrido en Conexiones → Tu web y en el paso «Tu web» de la bienvenida (`features/any-web/ConnectWeb.tsx`).
+
+### 2.1 Reconocer la web
+
+- **Se escribe como salga** (`Sites\Web\WebAddress`): con o sin `https://`, con `www`, con una página de adentro, dictada, con una coma por punto, con tildes o eñes, y hasta el enlace del panel de Shopify. Un correo ofrece su dominio («Sí, es mitienda.com»).
+- **Lo que no es una web propia no da un error, da una salida.** Instagram, un enlace de WhatsApp o Mercado Libre: «Ahí no se puede poner el chat», con lo que sí se puede (conectar Instagram, o la página de contacto alojada). El panel donde se edita la web y una dirección que solo se abre en su computador también dicen qué
+  escribir en su lugar.
+- **Con qué está hecha** (`RecognizeWeb`) sale de lo que pone la plataforma misma en su portada y en sus cabeceras, nunca de lo que dice el texto: un blog que habla de Shopify no es una tienda de Shopify, y una imagen guardada en Wix no alcanza sola. Si no hay pistas o dos empatan, se pregunta. **Siempre se puede cambiar.**
+- **Si no se puede mirar, no se frena a nadie:** se dice por qué (no abre, un firewall, pide contraseña) y se elige de la lista.
+- **Abrir una dirección que escribió otro** pasa por el mismo cuidado que «Traer páginas de mi web»: nunca una de adentro de una red, tampoco después de una redirección, con topes de tiempo y de peso (`ReadPage`).
+- **WordPress y WooCommerce llevan al plugin,** que hace más. «No puedo instalar plugins» deja seguir con el código y dice qué se pierde; después, su página ofrece «Pasar al plugin» y es la misma web, con su historial.
+- **Una dirección que el negocio ya tiene no se repite:** la conectada lleva a su página; la que se quitó vuelve con su historial y con el mismo código; la que tenía el plugin y ya no llega (cambió de WordPress a Shopify) pasa al código con sus pedidos y clientes. Dos personas a la vez terminan en una sola. Que otro negocio
+  tenga la misma no se dice ni lo impide.
+
+### 2.2 Los pasos y el enlace para quien maneja la web
+
+- **Lo primero es quién lo va a poner:** «Yo» ve los pasos de su plataforma; «Otra persona» crea un enlace. Los textos de las guías viven en un solo archivo, `lang/es/web_guides.php`, para la app y para la página del enlace. Lo que no se pudo confirmar en la ayuda de una plataforma no se afirma.
+- **El enlace** (`InstallLink`, `GET /p/{clave}/instalar/{firma}`) dura 30 días, no pide cuenta, sale del dominio de la agencia si lo tiene y se manda por WhatsApp o correo con el texto listo. Dice el nombre y el logo del negocio y la dirección de esa web, nada más. Se lee sin JavaScript, no usa cookies, no sale en Google y su
+  dirección no queda en los registros del servidor.
+- **Vencido** dice que venció y a quién pedirle otro. **Anulado, cambiado a mano o de una web que ya no está** contesta lo mismo, sin decir de quién era. Crear otro después de anular da una dirección distinta.
+- **Desde esa página también se comprueba,** con las mismas respuestas y sin decir el nombre de otras webs del negocio.
+
+### 2.3 «Ya lo pegué» y la revisión de cada día
+
+`CheckWebLine` busca el código en la página de inicio, sin la copia guardada, y si no está, en dos de adentro. `WebCheckText` lo dice en palabras, en un solo lugar para la app y para la página del enlace:
+
+| Lo que ve | Lo que dice |
+|---|---|
+| Está, o alguien acaba de abrir la web con él | «Funciona» |
+| Está dos veces, o está además el de otra web | Funciona, y cuál borrar |
+| Solo en una página de adentro | Dónde pegarlo para que salga en todas |
+| No está, quedó como texto o es el de otra web | Qué revisar, y pegar el de aquí |
+| La web tiene una regla de seguridad que lo detiene (`Content-Security-Policy`) | Las direcciones exactas y en qué parte van, para copiarlas. Lo dice también si solo se detienen los mensajes y no el archivo |
+| Con Google Tag Manager (Tiendanube siempre; las demás, si se eligió) | Nunca «no está»: ahí no se ve. Si la página trae Google Tag Manager, falta la primera visita o publicar; si no lo trae, pide revisar el ID `GTM-…` |
+| La web usa Google Tag Manager y nadie dijo que el código vaya por ahí | «No vemos el código en esa página», con lo que toca en cada caso |
+| Lleva a otra dirección | «Sumar esa dirección», si se puede |
+| No abre, pide contraseña o un firewall no nos deja | Por qué, y que con una visita se reconoce igual |
+
+- **Mientras espera, la pantalla avanza sola** cuando llega la primera visita, y sigue con encender el chat, un formulario y lo que dicen sus páginas. Nada se enciende por su cuenta.
+- **Dos datos distintos:** `sites.script_seen_at` es la última **visita** con el código funcionando; `web_installs.html_seen_at`, la última vez que se vio **escrito** en la página. Con una regla de seguridad puede estar escrito y no funcionar, y con Tag Manager, al revés.
+- **La revisión diaria** (`igr:sites:web-line`, cada web a su hora) solo mira las webs donde el código se vio escrito. Para decir que desapareció hacen falta **dos días seguidos sin verlo y ninguna visita**: un domingo sin gente no es una falla. Que la web no abra o que nuestra propia red esté caída no cuenta. Si no está pero
+  siguen llegando visitas, es que ahora se carga de otra forma, y a los tres días se deja de mirar.
+- **Con Google Tag Manager no hay revisión diaria,** sea la plataforma que sea: no verlo escrito no dice nada, así que no se avisa que falta. Si ya se había avisado que el código desapareció y ahora lo ponen por ahí, «ya volvió» espera a la primera visita.
+- **El aviso** (`SiteAlerts`, a dueños y administradores y a su agencia) sale una vez, dice qué suele pasar en esa plataforma («Si cambiaste de tema, el código no viaja») y lleva a los pasos. Solo sale si ahí estaba encendido el chat, el botón o un formulario; si no, se ve en la pantalla. Al volver, avisa otra vez.
+
+### 2.4 Las direcciones de la web
+
+- El chat y los formularios funcionan solo en las direcciones de la lista, con `www` y sin él. La página de la web las muestra y deja sumar otras y cambiar la principal (la de antes sigue funcionando).
+- **Si alguien la abre desde otra,** la página pregunta «¿Es tuya?»: sí, es otra; sí, me cambié a esa; no. Mientras no responda, ahí no conversa ni cuenta visitas. No manda correos ni cambia el estado de la web, porque cualquiera puede copiar el código. Como mucho tres preguntas a la vez, y no pregunta por traductores,
+  copias guardadas ni vistas previas de la plataforma (`WebAddresses`).
 
 ## 3. Qué funciona y qué no
 
@@ -54,7 +105,7 @@ La pantalla lo dice antes de empezar y cada función que no aplica no aparece, o
 - **Una sola regla dice qué puede cada web** (`SiteCapabilities`), y todas las pantallas, las estrategias, los requisitos y las herramientas del agente la usan. Hoy hay lugares que miran `platform`: se pasan a esta regla.
 - **Webs que cambian de página sin recargar** (Wix y las hechas a la medida): cada página cuenta, y los formularios siguen sus reglas de página.
 - **La misma privacidad:** respeta el aviso de cookies que reconoce, y si no hay uno, usa lo que se eligió en la app (sin permiso no se guarda nada en el navegador). No se lee lo que la persona escribe en otros formularios de la web.
-- **El dominio manda:** la línea solo funciona en las direcciones que el negocio escribió; se pueden sumar otras.
+- **El dominio manda:** la línea solo funciona en las direcciones que el negocio escribió; se pueden sumar otras (§2.4).
 - **Con la marca de la agencia,** la línea sale de su dominio.
 - **Peso:** la línea trae un archivo de menos de 2 KB comprimido; lo demás se carga después de la página y solo si se usa. Con pruebas que lo miden, como las del script de hoy.
 
@@ -71,6 +122,7 @@ La pantalla lo dice antes de empezar y cada función que no aplica no aparece, o
 - `product_feeds` (`pfd_`): el enlace del archivo (cifrado: a veces trae una clave), cada cuánto, la última actualización buena, el último error y cuántos productos trae.
 - `products` guarda de cuándo es el dato. Los del archivo usan la misma tabla y el mismo camino que los de WooCommerce.
 - `GET /p/{clave}/web.js` es la línea: igual para todos, con caché corta.
+- `web_installs` (`wln_`), una por web con la línea: si va pegada o con Tag Manager, dónde y cuándo se vio escrita, la última respuesta de «Ya lo pegué» en claves (nunca lo que dice la página), cuándo toca la próxima revisión y el enlace para quien la maneja, que se puede anular. Las direcciones usan `site_addresses`, la tabla de siempre.
 
 ## 8. Quién construye qué
 
