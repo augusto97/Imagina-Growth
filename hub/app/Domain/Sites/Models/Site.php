@@ -190,6 +190,15 @@ class Site extends Model
         return in_array($this->status, [self::STATUS_CONNECTED, self::STATUS_DEGRADED], true);
     }
 
+    /**
+     * ¿Se le contesta a quien visita la web? A la conectada y también a la que se acaba de crear con la línea de código (0.95.0): mientras nadie la
+     * vea funcionar está `pending`, y es su primera visita la que la conecta (`SeeWebLine`).
+     */
+    public function answers(): bool
+    {
+        return $this->isActive() || ($this->install === SiteCapabilities::SCRIPT && $this->status === self::STATUS_PENDING && $this->removed_at === null);
+    }
+
     public function commandsUrl(): ?string
     {
         return $this->rest_url ? rtrim($this->rest_url, '/').'/commands' : null;

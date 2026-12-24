@@ -161,7 +161,7 @@ final class PublicWidgetsController
     private function resolve(string $publicKey): ?array
     {
         $resolved = $this->sites->byPublicKey($publicKey);
-        if ($resolved === null || ! $resolved[0]->isActive()) {
+        if ($resolved === null || ! $resolved[0]->answers()) {
             return null;
         }
         $workspace = Workspace::query()->find($resolved[0]->workspace_id);

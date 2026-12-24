@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ingest\Http;
 
+use App\Domain\Sites\Web\SeeWebLine;
 use App\Ingest\IngestStream;
 use App\Support\Net\BotSignals;
 use App\Support\Net\ClientIp;
@@ -27,6 +28,7 @@ final class BrowserIngestController
         private readonly SiteResolver $sites,
         private readonly EnvelopeChecker $checker,
         private readonly IngestStream $stream,
+        private readonly SeeWebLine $line,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -50,7 +52,7 @@ final class BrowserIngestController
             return response()->json(['error' => 'unknown_site'], 401);
         }
         [$site, $wsChId] = $resolved;
-        if (! $site->isActive()) {
+        if (! $site->answers()) {
             return response()->json(['error' => 'site_disconnected'], 403);
         }
         if (! $this->originAllowed($origin, $site->domains ?? [])) {
@@ -75,6 +77,10 @@ final class BrowserIngestController
         if (! BotSignals::automated($request)) {
             // La IP y el user agent viajan al worker solo para derivar geo y dispositivo; nunca se guardan.
             $this->stream->push($site, $wsChId, $accepted, ['ip' => (string) $request->ip(), 'ua' => (string) $request->userAgent()], true);
+            // Una visita de verdad desde una de las direcciones de la web: la línea de código funciona (0.95.0).
+            if ($accepted !== []) {
+                $this->line->handle($site);
+            }
         }
 
         return $result->toResponse()->withHeaders($this->cors($origin));
