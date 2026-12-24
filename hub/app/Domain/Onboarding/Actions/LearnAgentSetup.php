@@ -210,7 +210,7 @@ final class LearnAgentSetup
             return [];
         }
         try {
-            $listed = $this->sitemap->pages($root, 200);
+            $listed = $this->sitemap->find($root, $site?->rest_url)->pages;
         } catch (Throwable) {
             $listed = [];
         }

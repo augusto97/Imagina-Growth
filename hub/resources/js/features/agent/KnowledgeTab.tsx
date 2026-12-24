@@ -4,14 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Callout } from '@/components/ui/callout';
 import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { FileField } from '@/components/ui/file-field';
+import { InlineFold } from '@/components/ui/fold';
 import { HelpTip } from '@/components/ui/help-tip';
-import { Checkbox, Input, Textarea } from '@/components/ui/input';
+import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
@@ -24,6 +24,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { AllowVisits } from '@/features/sites/AllowVisits';
 import { blockedByError } from '@/lib/staleQuery';
 import {
     countWords,
@@ -42,12 +43,12 @@ import {
     profileWords,
     semanticLine,
     type SourceKind,
-    togglePage,
 } from './knowledge';
-import { useAnswerGap, useDeleteSource, useDismissGap, useGaps, useImportWeb, useKnowledge, useResyncSource, useSaveProfile, useSaveSource, useSourceDetail, useWebPages } from './knowledgeApi';
+import { useAnswerGap, useDeleteSource, useDismissGap, useGaps, useKnowledge, useResyncSource, useSaveProfile, useSaveSource, useSourceDetail } from './knowledgeApi';
 import { ConflictDialog } from './ConflictDialog';
 import { useConflictGuard } from './Conflicts';
 import { type DraftConflict, draftConflict, useDraftForm } from './draftForm';
+import { ImportWebDialog } from './ImportWebDialog';
 import { SaveBar } from './SaveBar';
 
 /** Orden en pantalla: lo largo a todo el ancho y lo corto en pares (el agente lo lee en el orden de PROFILE_KEYS). */
@@ -255,15 +256,11 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                                         </DropdownMenuItem>
                                     );
                                 })}
-                                {data.site_url ? (
-                                    <>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem onSelect={() => setImporting(true)}>
-                                            <Upload aria-hidden />
-                                            {t('agent.knowledge.library.importWeb')}
-                                        </DropdownMenuItem>
-                                    </>
-                                ) : null}
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => setImporting(true)}>
+                                    <Upload aria-hidden />
+                                    {t('agent.knowledge.library.importWeb')}
+                                </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     ) : undefined
@@ -284,6 +281,7 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                             <SourceRow
                                 key={s.id}
                                 source={s}
+                                seenFrom={data.seen_from ?? null}
                                 canManage={data.can_manage}
                                 onView={() => setViewing(s.id)}
                                 onEdit={() => setEditing({ kind: s.kind, source: s })}
@@ -303,7 +301,7 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
             )}
             {editing ? <SourceDialog kind={editing.kind} source={editing.source} limits={data.limits} onClose={() => setEditing(null)} /> : null}
             <SourceDetailDialog id={viewing} onClose={() => setViewing(null)} />
-            {importing ? <ImportWebDialog max={data.limits.web_import_pages} onClose={() => setImporting(false)} /> : null}
+            {importing ? <ImportWebDialog siteUrl={data.site_url} max={data.limits.web_import_pages} onClose={() => setImporting(false)} /> : null}
             <ConfirmDialog
                 open={deleting !== null}
                 onOpenChange={(open) => (open ? null : setDeleting(null))}
@@ -327,7 +325,23 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
     );
 }
 
-function SourceRow({ source: s, canManage, onView, onEdit, onResync, onDelete }: { source: KnowledgeSource; canManage: boolean; onView: () => void; onEdit: () => void; onResync: () => void; onDelete: () => void }) {
+function SourceRow({
+    source: s,
+    seenFrom,
+    canManage,
+    onView,
+    onEdit,
+    onResync,
+    onDelete,
+}: {
+    source: KnowledgeSource;
+    seenFrom: string | null;
+    canManage: boolean;
+    onView: () => void;
+    onEdit: () => void;
+    onResync: () => void;
+    onDelete: () => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const Icon = KIND_ICON[s.kind];
@@ -347,6 +361,11 @@ function SourceRow({ source: s, canManage, onView, onEdit, onResync, onDelete }:
                 </p>
                 {detail && detail !== s.title ? <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground">{detail}</p> : null}
                 {s.status === 'failed' && s.error_message ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{s.error_message}</p> : null}
+                {s.status === 'failed' && s.error === 'blocked' && canManage ? (
+                    <InlineFold label={t('allowVisits.title')} className="igr:mt-1">
+                        <AllowVisits ip={seenFrom} className="igr:mt-2 igr:pb-1" />
+                    </InlineFold>
+                ) : null}
             </div>
             <MoreMenu size="sm" label={t('agent.knowledge.library.options', { title: s.title })}>
                 <DropdownMenuItem onSelect={onView} disabled={s.chunks === 0}>
@@ -527,80 +546,6 @@ function SourceDetailDialog({ id, onClose }: { id: string | null; onClose: () =>
                         ))}
                     </ol>
                 ) : null}
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function ImportWebDialog({ max, onClose }: { max: number; onClose: () => void }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const pages = useWebPages(workspace.id, true);
-    const importWeb = useImportWeb(workspace.id);
-    const [selected, setSelected] = useState<string[]>([]);
-    const available = (pages.data?.pages ?? []).filter((p) => !p.imported);
-
-    const submit = () => {
-        const chosen = available.filter((p) => selected.includes(p.url)).map((p) => ({ url: p.url, title: p.title }));
-        importWeb.mutate(chosen, {
-            onSuccess: (r) => {
-                toast.success(t('agent.knowledge.import.done', { count: r.sources.length }));
-                onClose();
-            },
-            onError: (err) => toast.error(errorMessage(err, t)),
-        });
-    };
-
-    return (
-        <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
-            <DialogContent className="igr:sm:max-w-xl">
-                <DialogHeader>
-                    <DialogTitle>{t('agent.knowledge.import.title')}</DialogTitle>
-                    <DialogDescription>{t('agent.knowledge.import.description', { max })}</DialogDescription>
-                </DialogHeader>
-                {pages.isPending ? <SkeletonCard /> : null}
-                <StaleLine query={pages} />
-                {blockedByError(pages) ? <ErrorState error={pages.error} onRetry={() => void pages.refetch()} /> : null}
-                {pages.data && pages.data.pages.length === 0 ? (
-                    <Callout tone="warning">{pages.data.error_message ?? t('agent.knowledge.import.noSitemap')}</Callout>
-                ) : null}
-                {pages.data && pages.data.pages.length > 0 ? (
-                    <>
-                        <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-caption igr:text-muted-foreground">
-                            <span>{t('agent.knowledge.import.selected', { count: selected.length, max })}</span>
-                            <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(selected.length > 0 ? [] : available.slice(0, max).map((p) => p.url))}>
-                                {selected.length > 0 ? t('agent.knowledge.import.none') : t('agent.knowledge.import.firstN', { count: Math.min(max, available.length) })}
-                            </Button>
-                        </div>
-                        <ul className="igr:max-h-[50vh] igr:divide-y igr:overflow-y-auto igr:rounded-lg igr:border">
-                            {pages.data.pages.map((p) => (
-                                <li key={p.url}>
-                                    <label className={cn('igr:flex igr:items-start igr:gap-2.5 igr:p-2.5', p.imported ? 'igr:text-muted-foreground' : 'igr:cursor-pointer igr:hover:bg-accent/60')}>
-                                        <Checkbox
-                                            className="igr:mt-0.5"
-                                            checked={p.imported || selected.includes(p.url)}
-                                            disabled={p.imported || (!selected.includes(p.url) && selected.length >= max)}
-                                            onChange={() => setSelected((prev) => togglePage(prev, p.url, max))}
-                                        />
-                                        <span className="igr:min-w-0">
-                                            <span className="igr:block igr:text-support igr:font-medium">{p.title}</span>
-                                            <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{p.url}</span>
-                                        </span>
-                                        {p.imported ? <Badge variant="secondary" className="igr:ml-auto">{t('agent.knowledge.import.already')}</Badge> : null}
-                                    </label>
-                                </li>
-                            ))}
-                        </ul>
-                    </>
-                ) : null}
-                <DialogFooter>
-                    <Button type="button" variant="outline" onClick={onClose}>
-                        {t('agent.knowledge.dialog.cancel')}
-                    </Button>
-                    <Button type="button" loading={importWeb.isPending} disabled={selected.length === 0} onClick={submit}>
-                        {t('agent.knowledge.import.submit', { count: selected.length })}
-                    </Button>
-                </DialogFooter>
             </DialogContent>
         </Dialog>
     );

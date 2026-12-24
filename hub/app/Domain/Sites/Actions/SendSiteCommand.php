@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Sites\Actions;
 
+use App\Domain\Sites\Alerts\BlockedBySite;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\DemoSite;
 use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Support\Hmac\RequestSignature;
+use App\Support\Net\FirewallBlock;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\SafeUrl;
 use App\Support\Net\UnsafeUrl;
@@ -71,10 +73,17 @@ final class SendSiteCommand
         if (! $response->successful() || ! is_array($json) || ($json['ok'] ?? false) !== true) {
             $error = is_array($json) ? ($json['error']['message'] ?? $json['error']['code'] ?? null) : null;
             $code = is_array($json) && is_string($json['error']['code'] ?? null) ? $json['error']['code'] : null;
+            // Sin un código del plugin, pudo responder un firewall: se dice qué permitir (0.85.0).
+            $block = $code === null ? FirewallBlock::in($response) : null;
+            if ($block !== null) {
+                BlockedBySite::note($site, $block);
+                throw new SiteCommandRejected(BlockedBySite::says($site, $block, $response->status()), null, $response->status(), $block);
+            }
             throw new SiteCommandRejected(__('El sitio rechazó el comando :cmd (:status): :error', [
                 'cmd' => $command, 'status' => $response->status(), 'error' => $error ?? 'sin detalle',
             ]), $code, $response->status());
         }
+        BlockedBySite::clear($site);
 
         return is_array($json['data'] ?? null) ? $json['data'] : [];
     }

@@ -126,7 +126,7 @@ class SiteAlerts
     public static function couponReason(string $reason): string
     {
         return match ($reason) {
-            'blocked' => __('Un cortafuegos o un plugin de seguridad bloqueó nuestras peticiones.'),
+            'blocked' => __('Un firewall o un plugin de seguridad bloqueó nuestras peticiones.'),
             'rejected' => __('La tienda rechazó el cupón. Revisa que WooCommerce esté activo y que acepte cupones.'),
             'error' => __('La tienda respondió con un error.'),
             default => __('La tienda no respondió a tiempo.'),

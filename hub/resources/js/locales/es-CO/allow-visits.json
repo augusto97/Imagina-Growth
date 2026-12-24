@@ -1,0 +1,21 @@
+{
+    "allowVisits": {
+        "title": "Cómo permitir nuestras visitas",
+        "ip": "Nuestra IP",
+        "ipHint": "Déjala permitida: también la usamos para leer cada página que traigas y volver a leerla cada semana.",
+        "ipHint_site": "Déjala permitida: es la misma con la que creamos cupones, consultamos el stock y leemos tus páginas.",
+        "noIp": "No pudimos saber con qué IP llegamos. Pídesela a soporte y permítela en tu firewall.",
+        "cloudflare": {
+            "title": "Si usas Cloudflare",
+            "open": "Entra a tu dominio y abre Security → Security rules. Toca Create rule → IP access rules.",
+            "allow": "Pega nuestra IP, elige la acción Allow y toca Create.",
+            "missing": "Si no te sale IP access rules: crea una Custom rule para esa IP con la acción Skip y todas sus casillas marcadas, y apaga Bot Fight Mode (Security → Settings → Bot traffic), que no respeta esa regla."
+        },
+        "wordfence": {
+            "title": "Si usas Wordfence",
+            "open": "En tu WordPress, abre Wordfence → Todas las opciones y busca «Opciones avanzadas del cortafuegos».",
+            "allow": "Pega nuestra IP en «Direcciones IP permitidas que eluden todas las reglas» y toca Guardar cambios."
+        },
+        "other": "¿Es otro firewall o no sabes cuál es? Pídele a tu hosting, o a quien administra tu web, que permita esa IP."
+    }
+}

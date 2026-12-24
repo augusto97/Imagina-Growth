@@ -30,7 +30,7 @@ final class CouponTrouble
         $reason = match (true) {
             ! $e instanceof SiteCommandRejected => 'slow',
             $e->errorCode !== null => 'rejected',
-            in_array($e->httpStatus, [401, 403, 406, 429], true) => 'blocked',
+            $e->block !== null, $e->httpStatus === 401 => 'blocked',
             default => 'error',
         };
         SiteAlertState::change($site, self::KEY, fn (?array $was): array => [

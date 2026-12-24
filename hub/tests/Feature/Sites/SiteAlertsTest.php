@@ -9,6 +9,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Models\SiteAddress;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
+use GuzzleHttp\TransferStats;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -120,7 +121,7 @@ it('avisa cuando la tienda no deja crear cupones, con el motivo, y se borra solo
     ($this->review)();
     ($this->review)();
     expect(siteAlertMails(SiteAlerts::COUPONS))->toBe(1);
-    Mail::assertSent(SiteAlertMail::class, fn (SiteAlertMail $m) => str_contains($m->render(), 'cortafuegos'));
+    Mail::assertSent(SiteAlertMail::class, fn (SiteAlertMail $m) => str_contains($m->render(), 'Un firewall o un plugin de seguridad') && str_contains($m->render(), 'la IP que debes permitir'));
     $health = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/sites/{$this->site->publicId()}")->json('site.health_status');
     expect(collect($health['causes'])->firstWhere('key', 'coupons_failing'))->toMatchArray(['severity' => 'warning', 'params' => ['count' => 3, 'reason' => 'blocked']]);
 
@@ -130,6 +131,45 @@ it('avisa cuando la tienda no deja crear cupones, con el motivo, y se borra solo
     expect($this->site->fresh()->alerts)->toBeNull();
     ($this->review)();
     Mail::assertSent(SiteAlertMail::class, 1);
+});
+
+it('un firewall que no deja pasar nuestras órdenes se dice con la IP que hay que permitir, y se borra solo cuando pasa una (0.85.0)', function () {
+    ($this->lastData)(0);
+    Http::globalOptions(['on_stats' => fn (TransferStats $s): TransferStats => new TransferStats($s->getRequest(), $s->getResponse(), 0.1, null, ['local_ip' => '1.1.1.1'])]);
+    $answer = fn () => Http::response('<title>Just a moment...</title>', 403, ['cf-mitigated' => 'challenge']);
+    Http::fake(['*' => function () use (&$answer) {
+        return $answer();
+    }]);
+    $api = "/api/w/{$this->ws->publicId()}/sites/{$this->site->publicId()}";
+    $causes = fn () => collect($this->getJson($api)->assertOk()->json('site.health_status.causes'))->keyBy('key');
+    $this->actingAs($this->owner);
+    $this->postJson("{$api}/commands/catalog.resync")->assertStatus(502)
+        ->assertJsonPath('message', "Un firewall no nos dejó entrar a {$this->site->host} (respondió 403). Permite en él nuestra IP: 1.1.1.1.");
+    expect($causes()->get('requests_blocked'))->toMatchArray(['severity' => 'warning', 'params' => ['firewall' => 'cloudflare', 'ip' => '1.1.1.1']]);
+    // Con los cupones es el mismo problema: se dice una sola vez, con la misma IP. Una página de «espera un momento» también es un bloqueo aunque responda 200.
+    $answer = fn () => Http::response('<html><head><title>One moment, please...</title></head></html>');
+    foreach (range(1, 3) as $n) {
+        app(CurrentWorkspace::class)->run($this->ws, function () use ($n) {
+            try {
+                app(CouponIssuer::class)->issue(new CouponSpec(kind: 'percent', amount: (string) (4 + $n), sourceType: 'widget', siteId: $this->site->id));
+            } catch (CouponIssueException) {
+            }
+        });
+    }
+    expect($causes()->has('requests_blocked'))->toBeFalse()
+        ->and($causes()->get('coupons_failing')['params'])->toBe(['count' => 3, 'reason' => 'blocked', 'ip' => '1.1.1.1']);
+
+    // Que el plugin responda que no con su motivo no es un bloqueo; que responda bien lo borra.
+    $this->site->fresh()->forceFill(['alerts' => null])->save();
+    $answer = fn () => Http::response(['ok' => false, 'error' => ['code' => 'forbidden', 'message' => 'No']], 403);
+    $this->postJson("{$api}/commands/catalog.resync")->assertStatus(502);
+    expect($this->site->fresh()->alerts)->toBeNull();
+    $answer = fn () => Http::response('Forbidden', 403);
+    $this->postJson("{$api}/commands/catalog.resync")->assertStatus(502);
+    expect($causes()->get('requests_blocked')['params'])->toBe(['ip' => '1.1.1.1']);
+    $answer = fn () => Http::response(['ok' => true, 'data' => []]);
+    $this->postJson("{$api}/commands/catalog.resync")->assertOk();
+    expect($this->site->fresh()->alerts)->toBeNull();
 });
 
 it('avisa a dueños y administradores, no al resto del equipo ni a otros negocios', function () {

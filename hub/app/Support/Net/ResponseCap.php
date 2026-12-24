@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Net;
 
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\PendingRequest;
 use Psr\Http\Message\ResponseInterface;
 
@@ -16,7 +17,8 @@ use Psr\Http\Message\ResponseInterface;
  * - `progress`: curl avisa cada trozo que llega; al pasar el tope se lanza `ResponseTooLarge` y Guzzle aborta la
  *   transferencia (Guzzle 8 corta con cualquier excepción del callback).
  * - `decode_content` apagado: sin `Accept-Encoding`, el servidor manda el cuerpo tal cual y lo que cuenta `progress` es lo
- *   que queda en memoria (una «bomba gzip» de 1 MB que se descomprime en gigas no pasa).
+ *   que queda en memoria (una «bomba gzip» de 1 MB que se descomprime en gigas no pasa). Si lo comprime sin que se lo
+ *   pidan (hay cachés que guardan solo la copia en gzip), se descomprime aquí con el mismo tope (0.85.0, `Gunzip`).
  * - Al final, el tamaño del cuerpo recibido (también cubre las respuestas simuladas de las pruebas).
  *
  * Lo usa `SafeHttp` siempre (con `igr.outbound.max_response_mb` o el tope que pida cada uso) y las descargas que van a
@@ -65,7 +67,22 @@ final class ResponseCap
                 throw new ResponseTooLarge($max);
             }
 
-            return $response;
+            return self::decoded($response, $max);
         });
+    }
+
+    private static function decoded(ResponseInterface $response, int $max): ResponseInterface
+    {
+        if (! in_array(strtolower(trim($response->getHeaderLine('Content-Encoding'))), ['gzip', 'x-gzip'], true)) {
+            return $response;
+        }
+        $body = (string) $response->getBody();
+        // Un proxy que ya lo descomprimió y dejó la cabecera, o un archivo dañado: se queda como llegó.
+        $plain = Gunzip::looksLike($body) ? Gunzip::upTo($body, $max) : null;
+        if ($plain === null) {
+            return $response->withBody(Utils::streamFor($body));
+        }
+
+        return $response->withoutHeader('Content-Encoding')->withoutHeader('Content-Length')->withBody(Utils::streamFor($plain));
     }
 }

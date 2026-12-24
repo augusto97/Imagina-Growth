@@ -913,7 +913,7 @@
                     },
                     {
                         "problem": "Un firewall o plugin de seguridad bloquea la conexión",
-                        "fix": "Permite en Wordfence, Cloudflare o tu hosting las peticiones del plugin hacia la plataforma."
+                        "fix": "Si no llegan datos, pídele a tu hosting que deje salir las peticiones del plugin hacia la plataforma. Si es tu firewall (Cloudflare, Wordfence…) el que no nos deja entrar, la hoja del sitio dice qué IP permitir y cómo hacerlo."
                     }
                 ]
             },
