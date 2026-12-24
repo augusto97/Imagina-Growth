@@ -1,7 +1,7 @@
 import { CircleCheck, Hourglass, MoreHorizontal } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -48,18 +48,30 @@ function daysUntil(until: string): number {
     return Math.max(1, Math.round((new Date(until).getTime() - Date.now()) / 86_400_000));
 }
 
+/**
+ * La lista, plegada o entera. Quien toca «Ver los otros 2» en «Pregúntale a la IA» llega con el ancla: `Arrival` la deja a la vista, queda abierta
+ * y el ancla se quita de la dirección. Si se quedara, al cerrar un arreglo el navegador bajaría otra vez al comienzo de la lista.
+ */
+function useWholeList() {
+    const { pathname, search, hash } = useLocation();
+    const navigate = useNavigate();
+    const asked = hash === `#${WHOLE_LIST}`;
+    const [all, setAll] = useState(asked);
+    if (asked && !all) setAll(true);
+    useEffect(() => {
+        if (!asked) return;
+        // Un paso después de pintarla: `Arrival` baja hasta ella apenas aparece.
+        const timer = window.setTimeout(() => void navigate({ pathname, search }, { replace: true }), 0);
+        return () => window.clearTimeout(timer);
+    }, [asked, navigate, pathname, search]);
+    return [all, setAll] as const;
+}
+
 export function ForToday({ home, base, className }: { home: Pick<Home, 'today' | 'setup'>; base: string; className?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { dismiss, undo } = useDismissToday(workspace.id);
-    const [all, setAll] = useState(false);
-    // «Ver los otros 4», desde «Pregúntale a la IA», llega con la lista abierta (`Arrival` la deja a la vista).
-    const { hash, key: visit } = useLocation();
-    const [arrived, setArrived] = useState('');
-    if (hash === `#${WHOLE_LIST}` && arrived !== visit) {
-        setArrived(visit);
-        setAll(true);
-    }
+    const [all, setAll] = useWholeList();
     const list = useId();
     const { points, more, quiet, importing } = home.today;
     if (points.length === 0 && importing === null && home.setup.visible && !quiet?.text) {

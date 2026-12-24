@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { Toaster } from '@/components/ui/toaster';
@@ -32,6 +32,11 @@ const point = (key: string, patch: Partial<BriefPoint> = {}): BriefPoint => ({
 
 const today = (patch: Partial<Home['today']> = {}): Home['today'] => ({ points: [], more: [], quiet: null, importing: null, ...patch });
 const setup = (visible = false) => ({ visible }) as Home['setup'];
+
+function Address() {
+    const { pathname, search, hash } = useLocation();
+    return <output data-testid="address">{pathname + search + hash}</output>;
+}
 
 function Live({ setupOpen }: { setupOpen: boolean }) {
     const home = useHome('ws_1');
@@ -66,6 +71,7 @@ function show(answer: Home['today'], { setupOpen = false, next = answer, fails =
                 <MemoryRouter initialEntries={[at]}>
                     <WorkspaceContext.Provider value={{ workspace, me: {} as never }}>
                         <Live setupOpen={setupOpen} />
+                        <Address />
                         <Toaster />
                     </WorkspaceContext.Provider>
                 </MemoryRouter>
@@ -126,6 +132,9 @@ describe('«Para hoy» en el Inicio', () => {
         const { user } = show(today({ points: ['a', 'b', 'c'].map((k) => point(k)), more: ['d', 'e'].map((k) => point(k)) }), { at: '/w/ws_1#para-hoy' });
         expect(await screen.findAllByRole('listitem')).toHaveLength(5);
         expect(document.getElementById('para-hoy')).toContainElement(screen.getByRole('heading', { name: 'Para hoy' }));
+        // El ancla se gasta al llegar: con ella, cerrar un arreglo volvería a bajar la página y a abrir la lista.
+        await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent(/^\/w\/ws_1$/));
+        expect(screen.getAllByRole('listitem')).toHaveLength(5);
         await user.click(screen.getByRole('button', { name: 'Ver menos' }));
         expect(screen.getAllByRole('listitem')).toHaveLength(3);
     });
