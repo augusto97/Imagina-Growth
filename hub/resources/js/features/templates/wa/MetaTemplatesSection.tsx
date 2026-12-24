@@ -137,6 +137,8 @@ export function MetaTemplatesSection() {
                     <ul className="igr:divide-y">
                         {templates.data.data.map((tpl) => {
                             const name = readableMetaName(tpl.name);
+                            // La del código del chat de la web (0.90.0): su texto es de Meta y no sirve para una campaña ni una automatización.
+                            const byMeta = tpl.category === 'AUTHENTICATION';
                             return (
                                 <li
                                     key={tpl.id}
@@ -149,7 +151,7 @@ export function MetaTemplatesSection() {
                                         </p>
                                         <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-pretty igr:text-muted-foreground">{metaParts(tpl).body}</p>
                                         <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
-                                            {[t(`channels.templates.categories.${tpl.category}`), waLanguageName(tpl.language), asksCallPermission(tpl) ? t('templates.wa.meta.asksCallPermission') : null].filter(Boolean).join(' · ')}
+                                            {[t(`channels.templates.categories.${tpl.category}`), waLanguageName(tpl.language), asksCallPermission(tpl) ? t('templates.wa.meta.asksCallPermission') : null, byMeta ? t('templates.wa.meta.byMeta') : null].filter(Boolean).join(' · ')}
                                         </p>
                                         {tpl.rejected_text ? (
                                             <p className="igr:mt-1 igr:text-caption igr:text-pretty igr:text-destructive">
@@ -158,7 +160,7 @@ export function MetaTemplatesSection() {
                                             </p>
                                         ) : null}
                                     </div>
-                                    {canManage && tpl.status === 'APPROVED' ? (
+                                    {canManage && tpl.status === 'APPROVED' && !byMeta ? (
                                         <Button
                                             variant="soft"
                                             size="sm"
@@ -171,7 +173,7 @@ export function MetaTemplatesSection() {
                                     ) : null}
                                     {editable ? (
                                         <MoreMenu size="sm" className="igr:col-start-2 igr:row-start-1 igr:sm:col-start-3" label={t('templates.wa.meta.more', { name })}>
-                                            {tpl.status !== 'DELETED' ? (
+                                            {tpl.status !== 'DELETED' && !byMeta ? (
                                                 <DropdownMenuItem onSelect={() => setEditing({ template: tpl })}>
                                                     <Pencil aria-hidden />
                                                     {t('channels.templates.edit')}

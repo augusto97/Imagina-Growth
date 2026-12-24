@@ -13,11 +13,17 @@ use InvalidArgumentException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[Title('Consultar una métrica')]
 #[Description('Consulta las métricas del negocio (pedidos, ventas, tráfico, clientes) por rango de fechas, con hasta 2 dimensiones y filtros por canal, dispositivo o ciudad. Usa las mismas definiciones del tablero. Devuelve totales, comparación y filas.')]
 #[IsReadOnly]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 final class RunMetricQueryTool extends Tool
 {
     protected string $name = 'run_metric_query';

@@ -9,7 +9,9 @@ import { BoxFold } from '@/components/ui/fold';
 import { Input, Textarea } from '@/components/ui/input';
 import { MoreMenu } from '@/components/ui/more-menu';
 import { SheetFooter } from '@/components/ui/sheet';
-import { ACTION_LIMITS, type ActionPermission } from '../actions';
+import { ACTION_LIMITS, type ActionKind } from '../actions';
+import { ActionPermission } from '../permissions/ActionPermission';
+import { MODE_ICON } from '../permissions/PermissionSelect';
 import { DataText, type DataWord } from './DataText';
 import type { ProblemAt } from './Fill';
 import type { FootButton } from './model';
@@ -20,16 +22,14 @@ import type { WizardState } from './useWizard';
 
 type Words = Pick<SheetDraft, 'name' | 'when' | 'confirm' | 'done'>;
 
-/** Cómo se llama, cuándo la usa y a quién le pregunta antes: ya vienen escritos, y se cambian si hace falta. */
-export function NameFields({ draft, set, problemAt, permission }: { draft: Words; set: (patch: Partial<Words>) => void; problemAt: ProblemAt; permission: ActionPermission }) {
+/** Cómo la usa, en qué momento y cómo se llama: ya vienen escritos, y se cambian si hace falta. */
+export function NameFields({ draft, set, problemAt, wizard, kind }: { draft: Words; set: (patch: Partial<Words>) => void; problemAt: ProblemAt; wizard: WizardState; kind: ActionKind }) {
     const { t } = useTranslation();
     return (
         <fieldset className="igr:min-w-0 igr:space-y-4 igr:border-t igr:pt-5">
             <legend className="igr:sr-only">{t('actionGallery.finish.title')}</legend>
-            <div>
-                <h3 className="igr:text-heading igr:font-semibold igr:text-foreground">{t('actionGallery.finish.title')}</h3>
-                <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t(`actionGallery.finish.permission.${permission}`)}</p>
-            </div>
+            <h3 className="igr:text-heading igr:font-semibold igr:text-foreground">{t('actionGallery.finish.title')}</h3>
+            <HowItIsUsed wizard={wizard} kind={kind} />
             <Field label={t('actionGallery.finish.when')} hint={t('actionGallery.finish.whenHelp')} error={problemAt('when')}>
                 {(a) => <Textarea {...a} rows={3} className="igr:min-h-0" value={draft.when} onChange={(e) => set({ when: e.target.value })} />}
             </Field>
@@ -40,25 +40,55 @@ export function NameFields({ draft, set, problemAt, permission }: { draft: Words
     );
 }
 
-/** Lo que lee el cliente antes y después, en las que cambian algo. Sin tocarlo, sirve como viene. */
-export function CustomerTexts({ draft, set, problemAt, confirmWords, doneWords }: { draft: Words; set: (patch: Partial<Words>) => void; problemAt: ProblemAt; confirmWords: readonly DataWord[]; doneWords: readonly DataWord[] }) {
+/** El permiso con el que va a trabajar: el que ya tiene o, en una nueva, el que se sugiere según lo que hace. */
+const permissionOf = (wizard: WizardState, kind: ActionKind) => wizard.current?.permission ?? (kind === 'read' ? 'alone' : 'customer');
+
+/**
+ * El permiso (docs/diseno/conexiones-abiertas.md §5). En una que ya se usa, el selector de siempre: cambia en el momento, sin guardar lo demás. En
+ * una que todavía no, cómo va a empezar y dónde se cambia: es una decisión menos para terminarla.
+ */
+function HowItIsUsed({ wizard, kind }: { wizard: WizardState; kind: ActionKind }) {
     const { t } = useTranslation();
+    if (wizard.current?.status === 'active') return <ActionPermission a={wizard.current} canManage onNeedsTest={() => undefined} onChanged={wizard.setCurrent} />;
+    const mode = permissionOf(wizard, kind);
+    const Icon = MODE_ICON[mode];
+    return (
+        <div className="igr:min-w-0">
+            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('actionPermission.label')}</p>
+            <p className="igr:mt-1.5 igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-medium igr:text-foreground">
+                <Icon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                {t(`actionPermission.modes.${mode}.name`)}
+            </p>
+            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
+                {t(`actionPermission.modes.${mode}.${kind}`)} {t('actionGallery.finish.changeLater')}
+            </p>
+        </div>
+    );
+}
+
+/** Lo que lee el cliente antes y después, en las que cambian algo. Sin tocarlo, sirve como viene. */
+export function CustomerTexts({ draft, set, problemAt, wizard, confirmWords, doneWords }: { draft: Words; set: (patch: Partial<Words>) => void; problemAt: ProblemAt; wizard: WizardState; confirmWords: readonly DataWord[]; doneWords: readonly DataWord[] }) {
+    const { t } = useTranslation();
+    // Lo de antes solo lo lee si es él quien confirma.
+    const asks = permissionOf(wizard, 'write') === 'customer' || problemAt('confirm_template') !== undefined;
     const wrong = problemAt('confirm_template') !== undefined || problemAt('done_template') !== undefined;
     const [opened, setOpened] = useState(wrong);
     if (wrong && !opened) setOpened(true);
     return (
         <BoxFold label={t('actionGallery.finish.texts')} hint={t('actionGallery.finish.textsHelp')} defaultOpen={opened} bodyClassName="igr:space-y-4">
-            <DataText
-                label={t('actionGallery.finish.confirm')}
-                hint={t('actionGallery.finish.confirmHelp')}
-                optional
-                error={problemAt('confirm_template')}
-                value={draft.confirm}
-                lines={3}
-                words={confirmWords}
-                placeholder={t('actionGallery.finish.confirmEmpty')}
-                onChange={(confirm) => set({ confirm })}
-            />
+            {asks ? (
+                <DataText
+                    label={t('actionGallery.finish.confirm')}
+                    hint={t('actionGallery.finish.confirmHelp')}
+                    optional
+                    error={problemAt('confirm_template')}
+                    value={draft.confirm}
+                    lines={3}
+                    words={confirmWords}
+                    placeholder={t('actionGallery.finish.confirmEmpty')}
+                    onChange={(confirm) => set({ confirm })}
+                />
+            ) : null}
             <DataText label={t('actionGallery.finish.done')} error={problemAt('done_template')} value={draft.done} lines={2} words={doneWords} placeholder={t('agent.actions.placeholders.done')} onChange={(done) => set({ done })} />
         </BoxFold>
     );

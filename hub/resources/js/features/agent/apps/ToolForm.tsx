@@ -1,10 +1,8 @@
 import { ArrowLeft, History, TriangleAlert } from 'lucide-react';
 import { type ReactNode, type SyntheticEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { ChoiceCard } from '@/components/ui/choice-card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, type FieldProps } from '@/components/ui/field';
 import { BoxFold } from '@/components/ui/fold';
@@ -14,16 +12,14 @@ import { SegmentedControl } from '@/components/ui/segmented';
 import { SheetBody, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { isApiError } from '@/lib/api';
 import { serverProblems } from '@/lib/forms';
-import type { ActionPermission } from '../actions';
+import { PermissionSelect } from '../permissions/PermissionSelect';
+import { modesFor } from '../permissions/permissions';
 import { APP_LIMITS, type AppField, type AppTool, canFill, draftOf, draftProblems, type FieldDraft, FILLS, payloadOf, settle, sourcesOf, type ToolAction, type ToolDraft, type ToolPayload, withKind } from './apps';
 
 /*
  * Prender una de las cosas que sabe hacer una app (0.90.0, docs/diseno/conexiones-abiertas.md §4 y §5), o cambiar cómo la usa el agente. Lo que dice
  * la app se muestra como dicho por ella: es texto ajeno. Lo que decide es lo que escribe y elige la persona, y ya viene propuesto.
  */
-
-/** Lo que se puede hacer antes de usarla, según lo que hace: a la que solo consulta no hay qué confirmarle al cliente. */
-const PERMISSIONS: Record<ToolDraft['kind'], readonly ActionPermission[]> = { read: ['alone', 'team'], write: ['alone', 'customer', 'team'] };
 
 export interface FormTarget {
     tool: AppTool;
@@ -127,28 +123,26 @@ export function ToolForm({ appName, target, saving, turningOff, onSave, onOff, o
                     />
                     <p className="igr:text-caption igr:text-muted-foreground">{t(kindHint(tool, draft), { name: appName })}</p>
                 </div>
-                <fieldset className="igr:space-y-2">
-                    <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agentApps.form.permission')}</legend>
-                    {PERMISSIONS[draft.kind].map((p) => (
-                        <ChoiceCard
-                            key={p}
-                            size="sm"
-                            name={`${id}-permission`}
-                            value={p}
-                            checked={draft.permission === p}
-                            onChange={() => set({ permission: p })}
-                            title={t(`agentApps.tool.${p}`)}
-                            description={t(p === 'alone' ? (draft.kind === 'read' ? 'agentApps.form.aloneRead' : 'agentApps.form.aloneWrite') : p === 'customer' ? 'agentApps.form.customerHelp' : 'agentApps.form.teamHelp')}
-                            badge={p === (draft.kind === 'read' ? 'alone' : 'team') ? <Badge variant="secondary">{t('agentApps.form.suggested')}</Badge> : null}
-                        />
-                    ))}
+                <div className="igr:space-y-2">
+                    <p id={`${id}-permission-label`} className="igr:text-support igr:font-medium">
+                        {t('actionPermission.label')}
+                    </p>
+                    <PermissionSelect
+                        id={`${id}-permission`}
+                        labelledBy={`${id}-permission-label`}
+                        about={draft.kind}
+                        value={draft.permission}
+                        // Prenderla y apagarla son los botones de abajo.
+                        modes={modesFor(draft.kind).filter((m) => m !== 'off')}
+                        onPick={(permission) => (permission !== 'off' ? set({ permission }) : undefined)}
+                    />
                     {draft.kind === 'write' && draft.permission === 'alone' ? (
                         <Callout tone="warning" title={t('agentApps.form.aloneTitle')}>
                             {t('agentApps.form.aloneWarning', { name: appName })}
                         </Callout>
                     ) : null}
                     <FieldError message={problems.field.kind ?? problems.field.permission} />
-                </fieldset>
+                </div>
                 {tool.fields.length === 0 ? (
                     <p className="igr:text-support igr:text-muted-foreground">{t('agentApps.form.noData')}</p>
                 ) : (

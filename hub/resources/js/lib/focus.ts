@@ -97,3 +97,8 @@ export function returnFocus(opener: Opener): void {
     if (target !== null) target.focus({ preventScroll: true });
     else focusMain();
 }
+
+/** `ref` de lo que recibe el foco al salir, sin mover lo que se está leyendo: con `autoFocus`, un diálogo con una lista larga empezaba por la mitad (0.92.0). */
+export function focusInPlace(node: HTMLElement | null): void {
+    node?.focus({ preventScroll: true });
+}

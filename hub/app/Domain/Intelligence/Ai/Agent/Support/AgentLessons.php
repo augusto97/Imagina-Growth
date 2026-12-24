@@ -86,7 +86,7 @@ final class AgentLessons
         if (! $settings->enabled || $settings->learningRules()['mode'] === 'off') {
             return;
         }
-        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first();
         if ($last === null) {
             return;
         }

@@ -15,6 +15,7 @@ import { Select, Textarea } from '@/components/ui/input';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TOUCH_LINE } from '@/components/ui/touch';
+import { useFollowFocus } from '@/hooks/useFollowFocus';
 import { useMedia, XL_QUERY } from '@/hooks/useMedia';
 import { useNow } from '@/hooks/useNow';
 import { isTypingTarget, overlayOpen } from '@/hooks/useShortcuts';
@@ -25,6 +26,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useTeam } from '@/features/leads/api';
 import { TemperatureTag } from '@/features/leads/TemperatureTag';
+import { askHowItWent } from '@/features/outcome/store';
 import { blockedByError } from '@/lib/staleQuery';
 import { LastMessage } from './LastMessage';
 import { PaceCard } from './PaceCard';
@@ -107,6 +109,8 @@ function FunnelToday() {
     const more = useTodayKinds(workspace.id, owner, missingKinds(items, counts, limits));
     const groups = groupByKind(items, more, counts, limits).filter((g) => kind === 'all' || g.kind === kind);
     const open = (group: TodayGroup) => setShown({ ...shown, [group.kind]: group.limit + step });
+    const follow = useFollowFocus(items);
+    const rows = groups.flatMap((g) => g.rows);
 
     const autoKeys = new Set(items.slice(0, AUTO_SUGGEST).map((i) => i.key));
 
@@ -180,7 +184,7 @@ function FunnelToday() {
                                     {group.kind === 'stale' && group.total > 1 ? <span className="igr:text-caption igr:font-normal igr:tracking-normal igr:text-muted-foreground">{t('today.staleFirst')}</span> : null}
                                 </h2>
                                 {group.rows.map((item) => (
-                                    <ItemCard key={item.key} item={item} autoSuggest={autoKeys.has(item.key)} staleDays={today.data.stale_days} showOwner={owner !== 'me'} />
+                                    <ItemCard key={item.key} item={item} autoSuggest={autoKeys.has(item.key)} staleDays={today.data.stale_days} showOwner={owner !== 'me'} onHandled={() => follow(() => firstOf(nextKey(rows, item.key)))} />
                                 ))}
                                 <MoreRows group={group} step={step} onMore={() => open(group)} />
                             </section>
@@ -206,6 +210,7 @@ function Plan({ groups, staleDays, showOwner, step, onMore }: { groups: TodayGro
     const current = pickKey(flat, selected);
     const item = flat.find((i) => i.key === current) ?? null;
     const around = neighbors(flat, current);
+    const follow = useFollowFocus(current);
 
     // ↑ y ↓ recorren la lista (fuera de los campos de texto y sin un menú o un diálogo abierto, 0.84.0).
     useEffect(() => {
@@ -264,7 +269,11 @@ function Plan({ groups, staleDays, showOwner, step, onMore }: { groups: TodayGro
                             staleDays={staleDays}
                             showOwner={showOwner}
                             panel
-                            onHandled={() => setSelected(nextKey(flat, item.key))}
+                            onHandled={() => {
+                                const next = nextKey(flat, item.key);
+                                setSelected(next);
+                                follow(() => firstOf(next));
+                            }}
                         />
                     </>
                 ) : null}
@@ -374,6 +383,9 @@ function RowLine({ item, staleDays }: { item: TodayItem; staleDays: number }): R
     return parts.filter(Boolean).join(' · ');
 }
 
+/** Lo primero que se puede tocar en la tarjeta de un pendiente: el nombre de la persona. */
+const firstOf = (key: string | null): HTMLElement | null => (key === null ? null : document.querySelector<HTMLElement>(`[data-today="${key}"] :is(a, button)`));
+
 function ItemCard({
     item,
     autoSuggest,
@@ -388,7 +400,7 @@ function ItemCard({
     showOwner: boolean;
     /** En el panel del plan del día: más aire y el nombre más grande. */
     panel?: boolean;
-    /** Tras enviar, marcar hecho o posponer (el plan pasa al siguiente). */
+    /** Tras enviar, marcar hecho o posponer (el plan pasa al siguiente y, con el teclado, el foco también). */
     onHandled?: () => void;
 }) {
     const { t } = useTranslation();
@@ -415,7 +427,7 @@ function ItemCard({
     const beside = 'igr:max-sm:flex-1 igr:max-sm:[&_svg]:hidden';
 
     return (
-        <Card className={panel ? 'igr:p-5' : 'igr:p-3.5'}>
+        <Card data-today={item.key} className={panel ? 'igr:p-5' : 'igr:p-3.5'}>
             <div className="igr:flex igr:items-start igr:gap-3">
                 <IconTile icon={item.task?.kind === 'call' ? Phone : look.icon} tone={look.tone} className="igr:max-sm:hidden" />
                 <div className={cn('igr:min-w-0 igr:flex-1', panel ? 'igr:space-y-4' : 'igr:space-y-2.5')}>
@@ -535,8 +547,11 @@ function ItemCard({
                             onClick={() =>
                                 done.mutate(item.key, {
                                     onSuccess: () => {
-                                        toast.success(t('today.doneToast'));
                                         onHandled?.();
+                                        const ready = () => toast.success(t('today.doneToast'));
+                                        // De una tarea se pregunta cómo le fue (0.92.0); la ventana ya dice que quedó hecha.
+                                        if (item.task === null) ready();
+                                        else void askHowItWent(workspace.id, `task=${item.task.id}`, panel ? 'start' : 'end').then((asked) => !asked && ready());
                                     },
                                     onError: fail,
                                 })

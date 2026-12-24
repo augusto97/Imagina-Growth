@@ -49,6 +49,7 @@ final class TrackerConfig {
 		$mode   = (string) ( $remote['consent']['mode'] ?? 'auto' );
 		$onsite = is_array( $remote['onsite'] ?? null ) ? $remote['onsite'] : array();
 		$free   = is_array( $remote['loyalty']['free_shipping_tiers'] ?? null ) ? $remote['loyalty']['free_shipping_tiers'] : array();
+		$help   = is_array( $remote['help'] ?? null ) ? $remote['help'] : array();
 		Connection::update_state(
 			array(
 				'trk' => array(
@@ -72,7 +73,7 @@ final class TrackerConfig {
 					'cm'    => in_array( $mode, array( 'strict', 'informed' ), true ) ? $mode : 'auto',
 					'forms' => (bool) $settings['forms'],
 					'roles' => null === $roles ? null : array_values( (array) $roles ),
-					'ons'   => self::onsite( $settings, $onsite ),
+					'ons'   => self::onsite( $settings, $onsite, $help ),
 					// 0.1.27 (hub 0.78.0): niveles que dan envío gratis en el pago (`Onsite\VipShipping`). No llega al navegador.
 					'fst'   => array_values( array_filter( $free, 'is_string' ) ),
 				),
@@ -90,9 +91,10 @@ final class TrackerConfig {
 	 *
 	 * @param array<string, mixed> $settings Ajustes locales.
 	 * @param array<string, mixed> $onsite   Módulos activos según el hub.
+	 * @param array<string, mixed> $help     `help` del hub: la página de ayuda y el formulario de casos (0.1.32).
 	 * @return array<string, bool>
 	 */
-	public static function onsite( array $settings, array $onsite ): array {
+	public static function onsite( array $settings, array $onsite, array $help = array() ): array {
 		$loyalty = ! empty( $onsite['loyalty'] );
 		$watch   = $onsite['product_watch'] ?? true;
 		return array(
@@ -114,6 +116,11 @@ final class TrackerConfig {
 			'pw'     => (bool) $watch,
 			// 0.1.20 (hub 0.57.0): avisos del navegador (igr-push.js: tarjeta en el carrito y «Avísame en este navegador»).
 			'ps'     => (bool) ( $settings['push'] ?? true ) && ! empty( $onsite['push'] ),
+			// 0.1.32 (hub 0.91.0): la página de ayuda, el formulario de peticiones, quejas y reclamos, y «Tengo un problema con este
+			// pedido» en Mi cuenta, que se enciende aquí y necesita el formulario.
+			'hp'     => is_array( $help['page'] ?? null ),
+			'cf'     => is_array( $help['form'] ?? null ),
+			'oh'     => ! empty( $settings['order_help'] ) && is_array( $help['form'] ?? null ),
 		);
 	}
 
@@ -138,7 +145,7 @@ final class TrackerConfig {
 
 	/**
 	 * ¿Está encendido un elemento que el servidor pinta sin el tracker? (0.1.19: `qa`, las preguntas de la ficha son
-	 * HTML que no necesita JavaScript). Basta con el sitio conectado y la copia de `igr_state` (sin consultas).
+	 * HTML que no necesita JavaScript; 0.1.32: `hp`, `cf` y `oh`). Basta con el sitio conectado y la copia de `igr_state` (sin consultas).
 	 *
 	 * @param string $key Bandera de `ons`.
 	 */

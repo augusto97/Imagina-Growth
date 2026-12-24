@@ -346,6 +346,9 @@ it('el modelo pide la revisión de un tema propio; el porqué va sin datos perso
         ->and($review['why'])->toContain('200 galones')->not->toContain('ana@ejemplo.com');
 
     expect(($this->in)(fn () => ConversationEvent::query()->where('kind', 'review_requested')->sole()->data))->toMatchArray(['topic' => 'mayoristas', 'title' => 'Precios al por mayor']);
+    // Y la historia del chat lo dice con el nombre que le puso el negocio (0.90.0).
+    $events = $this->getJson("{$this->api}/inbox/conversations/{$c->publicId()}")->json('events');
+    expect(collect($events)->firstWhere('kind', 'review_requested')['data'])->toBe(['topic' => 'mayoristas', 'title' => 'Precios al por mayor']);
 
     // Un tema apagado no retiene aunque el mensaje lo diga.
     $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$c->publicId()}/ai-review/approve")->assertOk();

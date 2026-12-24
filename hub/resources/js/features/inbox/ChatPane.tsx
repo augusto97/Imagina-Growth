@@ -54,6 +54,7 @@ import { blockedByError, showingStale } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useAgentSettings } from '@/features/agent/api';
 import { useProcedureFromChat } from '@/features/agent/proceduresApi';
+import { CaseStrip } from '@/features/cases/CaseStrip';
 import { errorMessage } from '@/features/contacts/errors';
 import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
@@ -62,8 +63,9 @@ import { AiReviewCard } from './AiReview';
 import { BlockedBar, useBlockDialog } from './Blocking';
 import { CallButton } from './calls/CallButton';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
-import { chatIsGone, inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
+import { chatIsGone, inboxKeys, useConversation, useConversationActions, useFollowPerson, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
+import { ChatIdentityLine } from './ChatIdentityLine';
 import { ChatAdCard } from './ChatAd';
 import { ChatMessages } from './ChatMessages';
 import { ChatQuality, useTestFromChat } from './ChatQuality';
@@ -120,6 +122,7 @@ export const ChatPane = memo(function ChatPane({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const query = useConversation(workspace.id, id);
+    useFollowPerson(workspace.id, query.data);
     const actions = useConversationActions(workspace.id, id);
     const agent = useAgentSettings(workspace.id).data?.settings;
     const agentOn = Boolean(agent?.enabled && agent.default_mode !== 'off');
@@ -134,7 +137,7 @@ export const ChatPane = memo(function ChatPane({
             suggest(messageId, {
                 onSuccess: (r) =>
                     r.suggestion
-                        ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], files: r.files ?? [], message_id: messageId, asks: r.asks })
+                        ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], files: r.files ?? [], message_id: messageId, asks: r.asks, wants: r.wants })
                         : toast.info(t('inbox.composer.noSuggestion')),
                 onError: (e) => toast.error(errorMessage(e, t)),
             }),
@@ -219,6 +222,8 @@ export const ChatPane = memo(function ChatPane({
             {showAi ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
             {task ? <TaskBar key={task.id} c={c} task={task} /> : null}
             {c.hold && !guest ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
+            {/* Sus casos (0.91.0): cuál, en qué va y hasta cuándo se responde; un toque lo abre a un lado. A quien solo nombraron no le salen. */}
+            {guest ? null : <CaseStrip key={c.id} chat={c.id} cases={c.cases ?? []} />}
             {guest ? null : <QualityInChat c={c} />}
             <ChatRecapCard conversationId={c.id} />
             {c.ad ? <ChatAdCard key={c.ad.image ?? c.ad.at} ad={c.ad} /> : null}
@@ -335,7 +340,11 @@ export function ChatHeader({
                         {t('inbox.chat.statusValue.pending')}
                     </span>
                 ) : null}
-                <WindowLine c={c} />
+                {/* Sin ancho para los dos, primero si ya comprobó quién es (0.90.0): el sitio está en el perfil. */}
+                <div className={cn('igr:contents', c.identity && !accountBlock(c.account) && 'igr:@max-2xl:hidden')}>
+                    <WindowLine c={c} />
+                </div>
+                {c.identity ? <ChatIdentityLine identity={c.identity} /> : null}
                 {sellsOnline(workspace) ? (
                     <span className="igr:min-w-0">
                         <HeaderCart conversationId={c.id} />

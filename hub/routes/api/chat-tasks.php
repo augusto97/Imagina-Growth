@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Inbox\Http\ChatIdentityController;
 use App\Domain\Inbox\Http\ChatTaskController;
 use App\Domain\Inbox\Http\QuestionSetController;
 use Illuminate\Support\Facades\Route;
@@ -18,3 +19,5 @@ Route::get('inbox/question-sets', [QuestionSetController::class, 'index']);
 Route::post('inbox/question-sets', [QuestionSetController::class, 'store']);
 Route::patch('inbox/question-sets/{set}', [QuestionSetController::class, 'update'])->where('set', $qs);
 Route::delete('inbox/question-sets/{set}', [QuestionSetController::class, 'destroy'])->where('set', $qs);
+// «Comprobar quién es» en el chat de la web (0.90.0, docs/diseno/conexiones-abiertas.md §6).
+Route::post('inbox/conversations/{conversation}/identity', [ChatIdentityController::class, 'store'])->where('conversation', $cnv)->middleware('throttle:20,1');

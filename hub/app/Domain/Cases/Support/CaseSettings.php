@@ -10,10 +10,11 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Los ajustes de los casos, en `workspaces.settings.cases` (0.91.0, docs/diseno/casos-pqr-ayuda.md §2): qué tipos usa el negocio y en
- * cuántos días hábiles responde cada uno, quién los recibe, los pasos de una devolución o una garantía, la plantilla de WhatsApp para avisar
- * y si dejan de llegar promociones mientras hay un reclamo. Lo que no se ha tocado sigue lo de por defecto.
+ * cuántos días hábiles responde cada uno, quién los recibe, los pasos de una devolución o una garantía, la plantilla de WhatsApp para avisar,
+ * si dejan de llegar promociones mientras hay un reclamo y si «Casos» sale en el menú antes del primero. Lo que no se ha tocado sigue lo de por
+ * defecto.
  *
- * @phpstan-type Settings array{kinds: array<string, array{on: bool, days: int}>, owner: string|null, team: string|null, steps: array<string, list<string>>, template: string|null, quiet: bool}
+ * @phpstan-type Settings array{kinds: array<string, array{on: bool, days: int}>, owner: string|null, team: string|null, steps: array<string, list<string>>, template: string|null, quiet: bool, menu: bool}
  */
 final class CaseSettings
 {
@@ -23,6 +24,8 @@ final class CaseSettings
     public const MAX_DAYS = 60;
 
     public const MAX_STEPS = 8;
+
+    public const MAX_STEP = 80;
 
     /** Los tipos que llevan lista de pasos. */
     public const WITH_STEPS = ['return', 'warranty'];
@@ -47,6 +50,7 @@ final class CaseSettings
             ],
             'template' => null,  // la plantilla aprobada de «Novedad de tu caso» (`tpl_…`)
             'quiet' => true,     // sin promociones mientras tenga abierta una queja, un reclamo, una devolución o una garantía
+            'menu' => false,     // «Casos» en el menú aunque todavía no haya ninguno (con el primero sale solo)
         ];
     }
 
@@ -95,9 +99,10 @@ final class CaseSettings
             'team' => ['sometimes', 'nullable', 'string', 'max:40'],
             'steps' => ['sometimes', 'array:'.implode(',', self::WITH_STEPS)],
             'steps.*' => ['array', 'list', 'max:'.self::MAX_STEPS],
-            'steps.*.*' => ['required', 'string', 'max:80'],
+            'steps.*.*' => ['required', 'string', 'max:'.self::MAX_STEP],
             'template' => ['sometimes', 'nullable', 'string', 'max:40'],
             'quiet' => ['sometimes', 'boolean'],
+            'menu' => ['sometimes', 'boolean'],
         ];
         foreach (SupportCase::KINDS as $kind) {
             $rules['kinds.'.$kind.'.on'] = ['sometimes', 'boolean'];

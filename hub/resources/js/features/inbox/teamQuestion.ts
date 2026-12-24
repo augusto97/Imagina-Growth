@@ -15,11 +15,11 @@ export const ANSWER_MAX = 1000;
 /** Con una hora o menos se dicen los minutos; con más, la hora. */
 const COUNTDOWN_MINUTES = 60;
 
-/** Lo que pide el chat: lo que espera respuesta, lo que la IA está diciendo y lo que le toca enviar a una persona. */
-export function questionsOf(c: Pick<ConversationDetail, 'ai_questions'>): Record<'asks' | 'telling' | 'ready', AiQuestion[]> {
+/** Lo que pide el chat: lo que espera respuesta, lo que alguien autorizó y se está haciendo, lo que la IA está diciendo y lo que le toca enviar a una persona. */
+export function questionsOf(c: Pick<ConversationDetail, 'ai_questions'>): Record<AiQuestion['state'], AiQuestion[]> {
     const all = c.ai_questions ?? [];
     const of = (state: AiQuestion['state']) => all.filter((q) => q.state === state);
-    return { asks: of('asks'), telling: of('telling'), ready: of('ready') };
+    return { asks: of('asks'), doing: of('doing'), telling: of('telling'), ready: of('ready') };
 }
 
 /** Hasta cuándo espera la IA, en palabras: «espera 12 min más», «espera hasta mañana a las 8:15 a. m.». Vacío sin fecha. */

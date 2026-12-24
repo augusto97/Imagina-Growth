@@ -17,6 +17,8 @@ const STEPS: readonly WizardStep[] = [0, 1, 2];
 
 export interface WizardState {
     current: AgentAction | null;
+    /** Le cambiaron el permiso, que vale en el momento: así quedó. */
+    setCurrent: (action: AgentAction) => void;
     step: WizardStep;
     go: (step: WizardStep) => void;
     /** Lo que está mal en ese campo, en palabras; nada, si está bien o todavía no se ha intentado seguir. */
@@ -141,6 +143,7 @@ export function useWizard({
 
     return {
         current,
+        setCurrent,
         step,
         go: setStep,
         problemAt,

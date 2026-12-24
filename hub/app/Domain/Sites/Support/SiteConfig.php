@@ -7,6 +7,7 @@ namespace App\Domain\Sites\Support;
 use App\Domain\Commerce\Support\EarlyCapture;
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Consent\Support\ConsentMode;
+use App\Domain\HelpPage\Support\HelpLinks;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
@@ -57,6 +58,8 @@ final class SiteConfig
             'loyalty' => ['free_shipping_tiers' => $this->freeShippingTiers()],
             // Avisos del navegador (0.57.0): la llave pública VAPID del sitio y la versión del service worker, o null.
             'push' => ShopperPush::config($site, $ws),
+            // La página de ayuda y el formulario de peticiones, quejas y reclamos (0.91.0, plugin 0.1.32): null lo que esté apagado.
+            'help' => HelpLinks::forStore($ws),
         ];
     }
 

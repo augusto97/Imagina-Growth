@@ -21,12 +21,15 @@ use ImaginaGrowth\Connector\Commands\Handlers\OrderPrepayOffer;
 use ImaginaGrowth\Connector\Commands\Handlers\OrderPrepayRevert;
 use ImaginaGrowth\Connector\Commands\Handlers\OrderUpdateAddress;
 use ImaginaGrowth\Connector\Connection\Connection;
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Events\EventFactory;
 use ImaginaGrowth\Connector\Events\Recorder;
 use ImaginaGrowth\Connector\Installer;
+use ImaginaGrowth\Connector\Onsite\OrderHelp;
 use ImaginaGrowth\Connector\Outbox\Flusher;
 use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
+use ImaginaGrowth\Connector\Tracking\TrackerConfig;
 
 /**
  * El plugin funciona sin tienda, aunque queden productos o categorías de un WooCommerce que se desinstaló.
@@ -216,6 +219,33 @@ final class WithoutWooCommerceTest extends WpTestCase {
 		$this->assertFalse( SubscriptionCollector::active() );
 		SubscriptionCollector::register();
 		$this->assertFalse( has_action( 'woocommerce_subscription_renewal_payment_failed', array( SubscriptionCollector::class, 'on_renewal_failed' ) ) );
+	}
+
+	public function test_sin_tienda_la_ayuda_y_el_formulario_tambien_se_pueden_poner_0_1_32(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		update_option(
+			RemoteConfig::OPTION,
+			array(
+				'help' => array(
+					'page' => array(
+						'title'  => 'Ayuda del consultorio',
+						'topics' => array(),
+					),
+					'form' => array( 'name' => 'Peticiones, quejas y reclamos' ),
+				),
+			),
+			false
+		);
+		TrackerConfig::rebuild();
+		$this->assertStringContainsString( '>Ayuda del consultorio</label>', do_shortcode( '[igr_ayuda]' ) );
+		$this->assertStringContainsString( '/pqr"', do_shortcode( '[igr_pqr]' ) );
+		$this->assertFalse( has_filter( 'woocommerce_my_account_my_orders_actions', array( OrderHelp::class, 'actions' ) ) );
+		$_GET['tab'] = 'onsite';
+		ob_start();
+		AdminPage::render();
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '[igr_ayuda]', $html );
+		$this->assertStringNotContainsString( 'igr_order_help', $html, 'sin tienda no hay pedidos: la casilla no sale' );
 	}
 
 	public function test_sin_tienda_no_se_revisan_pedidos_y_el_envio_sigue_0_1_26(): void {

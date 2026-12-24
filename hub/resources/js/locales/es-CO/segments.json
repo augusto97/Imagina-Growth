@@ -762,6 +762,7 @@
             "created_at": "Fecha del lead",
             "won_at": "Fecha en que se ganó",
             "lost_at": "Fecha en que se perdió",
+            "lost_reason": "Por qué se perdió",
             "open_temperature": "Temperatura del lead abierto"
         },
         "serviceFields": {

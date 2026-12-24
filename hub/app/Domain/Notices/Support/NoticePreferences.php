@@ -25,11 +25,13 @@ use App\Domain\Workspaces\Models\Workspace;
  *   fue ayer y los puntos de «Para hoy» (0.89.0). Llega a dueños y administradores; por correo, encendido de fábrica.
  *   `hour` es a qué hora de la mañana (de `FIRST_HOUR` a `LAST_HOUR`, en la zona del negocio) y `business_days`, si calla
  *   los fines de semana y los festivos.
+ * - `cases` (0.91.0): los casos (`Cases\Support\CaseTeamNotices`). `all` no son todos los avisos de todos los casos: los que entran, los que se
+ *   vencen y los que el cliente dice que no quedaron bien. Lo demás de un caso es de quien lo tiene.
  * - «Clientes de tu agencia» (`agency`, 0.87.0) no va aquí: es de la persona en su agencia y no de un negocio (`Agency\Alerts\AgencyNotices`).
  */
 final class NoticePreferences
 {
-    public const GROUPS = ['appointments', 'leads', 'conversations', 'connections', 'daily_summary'];
+    public const GROUPS = ['appointments', 'leads', 'conversations', 'cases', 'connections', 'daily_summary'];
 
     /** @var array<string, list<string>> canales que tiene cada grupo */
     public const CHANNELS = [
@@ -38,6 +40,7 @@ final class NoticePreferences
         // Chats (0.9.0): te asignaron uno o la IA te pasó uno; el aviso del navegador de cada mensaje nuevo lo manda
         // la bandeja con estas mismas preferencias (InboxAlerts). WhatsApp y correo, para no perder un chat que espera.
         'conversations' => ['in_app', 'push', 'email', 'whatsapp'],
+        'cases' => ['in_app', 'email', 'push', 'whatsapp'],
         'connections' => ['in_app'],
         'daily_summary' => ['email', 'push', 'whatsapp'],
     ];
@@ -50,7 +53,7 @@ final class NoticePreferences
     private const HOUR = 7;
 
     /** Grupos que pueden ser de todo el negocio o solo de lo asignado. */
-    public const SCOPED = ['appointments', 'leads', 'conversations'];
+    public const SCOPED = ['appointments', 'leads', 'conversations', 'cases'];
 
     /** @return array<string, array<string, bool|int|string>> */
     public static function defaults(?WorkspaceRole $role): array
@@ -62,6 +65,8 @@ final class NoticePreferences
             'leads' => ['in_app' => true, 'push' => false, 'scope' => $manager ? 'all' : 'mine'],
             // `all`: también los chats sin asignar (los mensajes nuevos y los que la IA pasa sin dueño).
             'conversations' => ['in_app' => true, 'push' => true, 'email' => false, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine', 'preview' => true],
+            // El correo, encendido: un plazo se vence aunque nadie haya entrado a la app.
+            'cases' => ['in_app' => true, 'email' => true, 'push' => true, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine'],
             'connections' => ['in_app' => $manager],
             'daily_summary' => ['email' => $manager, 'push' => false, 'whatsapp' => false, 'hour' => self::HOUR, 'business_days' => false],
         ];

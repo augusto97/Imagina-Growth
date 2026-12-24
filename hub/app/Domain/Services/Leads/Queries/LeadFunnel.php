@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Queries;
 
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
@@ -207,11 +208,13 @@ final class LeadFunnel
      */
     private function lost(Closure $leads, LeadPipeline $pipeline, CarbonImmutable $from, CarbonImmutable $to, CarbonImmutable $prevFrom): array
     {
-        $rows = $leads()->whereNotNull('leads.lost_at')->where('leads.lost_at', '>=', $from->utc())->where('leads.lost_at', '<', $to->utc())->get(['leads.id', 'leads.lost_reason']);
+        $rows = $leads()->whereNotNull('leads.lost_at')->where('leads.lost_at', '>=', $from->utc())->where('leads.lost_at', '<', $to->utc())->get(['leads.id', 'leads.lost_reason', 'leads.lost_reason_key']);
         $previous = (int) $leads()->whereNotNull('leads.lost_at')->where('leads.lost_at', '>=', $prevFrom->utc())->where('leads.lost_at', '<', $from->utc())->count();
         $reasons = [];
+        $list = LostReasons::for($pipeline->workspace_id);
         foreach ($rows as $r) {
-            $reason = is_string($r->lost_reason) && trim($r->lost_reason) !== '' ? mb_substr(trim($r->lost_reason), 0, 120) : '';
+            // El motivo de la lista del negocio (0.92.0) o, si no tiene, lo que se escribió.
+            $reason = $list->label($r->lost_reason_key) ?? (is_string($r->lost_reason) && trim($r->lost_reason) !== '' ? mb_substr(trim($r->lost_reason), 0, 120) : '');
             $key = mb_strtolower($reason);
             $reasons[$key] ??= ['reason' => $reason !== '' ? $reason : null, 'count' => 0];
             $reasons[$key]['count']++;

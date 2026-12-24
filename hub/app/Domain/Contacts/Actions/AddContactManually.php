@@ -91,7 +91,7 @@ final class AddContactManually
             $this->audit->handle($created ? 'contact.created_manually' : 'contact.added_manually_existing', $contact, array_filter([
                 'consents' => $granted,
                 'skipped' => $skipped,
-            ]), $workspace->id);
+            ]), $workspace->id, userId: $userId); // desde Claude o ChatGPT no hay sesión: la persona viene de la conexión (0.90.0)
 
             return ['contact' => $contact->refresh(), 'created' => $created, 'consents' => $granted, 'skipped' => $skipped];
         });

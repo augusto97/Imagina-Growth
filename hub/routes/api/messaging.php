@@ -4,6 +4,7 @@ use App\Domain\Messaging\Http\Api\ApiEmailChannelController;
 use App\Domain\Messaging\Http\Api\ChannelController;
 use App\Domain\Messaging\Http\Api\ChannelTokenController;
 use App\Domain\Messaging\Http\Api\ChannelUsageController;
+use App\Domain\Messaging\Http\Api\CheckTemplateController;
 use App\Domain\Messaging\Http\Api\ContactMessagesController;
 use App\Domain\Messaging\Http\Api\ImaginaWhatsLinkController;
 use App\Domain\Messaging\Http\Api\OtherAssistantController;
@@ -51,6 +52,8 @@ Route::post('channels/{channel}/webhook-secret', [ApiEmailChannelController::cla
 
 Route::get('wa-templates', [WaTemplateController::class, 'index']);
 Route::post('wa-templates', [WaTemplateController::class, 'store']);
+// 0.90.0: el mensaje con el código para comprobar quién es en el chat de la web (lo escribe Meta).
+Route::post('wa-templates/check-code', CheckTemplateController::class)->middleware('throttle:10,1');
 Route::put('wa-templates/{template}', [WaTemplateController::class, 'update']);
 Route::delete('wa-templates/{template}', [WaTemplateController::class, 'destroy']);
 

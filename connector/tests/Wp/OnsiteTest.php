@@ -478,6 +478,9 @@ final class OnsiteTest extends WpTestCase {
 				'qa'     => false,
 				'pw'     => true, // 0.1.27: los avisos de producto en el hub (sin señal, encendidos: como `bis`).
 				'ps'     => false,
+				'hp'     => false,
+				'cf'     => false,
+				'oh'     => false,
 			),
 			$on,
 			'sin señal del hub, puntos, recompensas, saldo, recomendaciones automáticas y lo de 0.1.19 quedan apagados'

@@ -10,6 +10,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Close\CardExtras;
 use App\Domain\Services\Leads\Jobs\WinLeadFromOrder;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
@@ -22,6 +23,7 @@ use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
+use App\Support\Tenancy\CurrentWorkspace;
 
 /** Forma de un lead para la SPA. Cifras y textos salen del lead; nada se calcula en el navegador. */
 final class LeadPresenter
@@ -39,9 +41,11 @@ final class LeadPresenter
         $chats = app(ContactChats::class)->forViewer($list->pluck('contact_id')->map(fn ($id) => (string) $id)->unique()->values()->all(), 1);
         $orders = self::previousOrders($list->all());
         $paid = LeadMoney::paid($workspace->id, array_values($list->map(fn (Lead $l) => $l->id)->all()));
+        // 0.92.0: lo que le falta a su etapa y en qué va, para todas a la vez.
+        $extras = CardExtras::for($workspace, $list, $contacts);
 
         return array_values($list->map(fn (Lead $l) => self::row($workspace, $l, $contacts->get($l->contact_id), $l->owner_id !== null ? $users->get($l->owner_id) : null, $paid[$l->id] ?? null)
-            + ['previous_order' => $orders[$l->id] ?? null, 'chat' => $chats[(string) $l->contact_id] ?? null])->all());
+            + ['previous_order' => $orders[$l->id] ?? null, 'chat' => $chats[(string) $l->contact_id] ?? null] + ($extras[$l->id] ?? []))->all());
     }
 
     /**
@@ -101,6 +105,8 @@ final class LeadPresenter
             'last_activity_at' => $l->last_activity_at?->toIso8601String(),
             'won_at' => $l->won_at?->toIso8601String(),
             'lost_at' => $l->lost_at?->toIso8601String(),
+            // 0.92.0: el motivo de la lista del negocio (su nombre va en `lost_label`) y, aparte, lo que se escribió.
+            'lost_reason_key' => $l->lost_reason_key,
             'lost_reason' => $l->lost_reason,
             // 0.84.0: lo ganó un pedido de la tienda, que cuenta solo.
             'won_order' => $l->won_order_id !== null,
@@ -140,7 +146,8 @@ final class LeadPresenter
             'won_at' => $l->won_at?->toIso8601String(),
             'won_order' => $l->won_order_id !== null,
             'previous_order' => self::previousOrders([$l])[$l->id] ?? null,
-        ];
+            // 0.92.0: en qué va, lo que le falta a su etapa para completarlo desde el chat y el motivo que se leyó por si se pierde.
+        ] + CardExtras::one(app(CurrentWorkspace::class)->get(), $l);
     }
 
     /** @return array<string, mixed> */
@@ -152,7 +159,8 @@ final class LeadPresenter
         $actors = User::query()->whereIn('id', $activities->pluck('actor')->filter(fn ($a) => ! in_array($a, ['system', 'ai', 'user', 'api'], true))->unique()->values()->all())->get(['id', 'name'])->keyBy('id');
         $source = (array) ($l->source ?? []);
 
-        return self::row($workspace, $l, $contact, $owner, PastSale::paidByLinks($l)) + [
+        // 0.92.0: en qué va, lo que le falta a su etapa para completarlo aquí y por qué se perdió, o el motivo que se leyó por si se pierde.
+        return self::row($workspace, $l, $contact, $owner, PastSale::paidByLinks($l)) + CardExtras::one($workspace, $l, $contact) + [
             'previous_order' => self::previousOrders([$l])[$l->id] ?? null,
             // K2 (0.27.0): «Abrir chat» y los últimos mensajes en el panel del lead (null sin la bandeja).
             'chat' => app(ContactChats::class)->forViewer([(string) $l->contact_id])[(string) $l->contact_id] ?? null,
@@ -185,11 +193,10 @@ final class LeadPresenter
             'external_crm_id' => $l->external_crm_id,
             'activities' => $activities->map(function (LeadActivity $a) use ($actors): array {
                 $data = array_diff_key((array) ($a->data ?? []), ['before' => true]); // cómo estaba, para «Deshacer»
-                if ($a->kind === 'note' && is_string($data['body'] ?? null)) {
-                    try {
-                        $data['body'] = decrypt($data['body']);
-                    } catch (\Throwable) {
-                        $data['body'] = null;
+                // Lo que escribió una persona va cifrado: la nota, y de «¿Cómo te fue?» (0.92.0) el nombre de la tarea y lo que contó.
+                foreach (['note' => ['body'], 'outcome' => ['title', 'note']][$a->kind] ?? [] as $key) {
+                    if (is_string($data[$key] ?? null)) {
+                        $data[$key] = rescue(fn () => decrypt($data[$key]), null, false);
                     }
                 }
                 $actor = $actors->get($a->actor);

@@ -67,7 +67,7 @@ final class ExpireChatTasksCommand extends Command
             return null;
         }
 
-        return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')
+        return Message::query()->where('conversation_id', $conversation->id)->asked()
             ->when($task->last_inbound_id !== null, fn ($q) => $q->where('id', '>', $task->last_inbound_id))
             ->orderByDesc('id')->limit(5)->get()->first(fn (Message $m) => ChatTaskInbound::mine($conversation, $m));
     }

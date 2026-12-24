@@ -142,8 +142,8 @@ export function AppWizard({
                         onRefused={wizard.refuse}
                         onFix={(trouble) => goFix(trouble.fix)}
                     />
-                    <NameFields draft={draft} set={set} problemAt={wizard.problemAt} permission={wizard.current?.permission ?? (app.kind === 'read' ? 'alone' : 'customer')} />
-                    {app.kind === 'write' ? <CustomerTexts draft={draft} set={set} problemAt={wizard.problemAt} confirmWords={words} doneWords={words} /> : null}
+                    <NameFields draft={draft} set={set} problemAt={wizard.problemAt} wizard={wizard} kind={app.kind} />
+                    {app.kind === 'write' ? <CustomerTexts draft={draft} set={set} problemAt={wizard.problemAt} wizard={wizard} confirmWords={words} doneWords={words} /> : null}
                 </>
             )}
         </Wizard>
