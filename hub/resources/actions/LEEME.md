@@ -34,7 +34,7 @@ En la dirección van codificadas y en el cuerpo conservan su tipo: `"{{cantidad}
 | `after` | Lo que falta hacer en esa app cuando la prueba sale bien |
 | `inputs` | Lo que se pega o se elige (abajo) |
 | `when` | Cuándo la usa el agente: la persona lo cambia |
-| `fields` + `texts` | Lo que pregunta el agente y el mensaje que se arma con eso. Con `"inside": "quotes"` un dato va dentro de una búsqueda y sus comillas no la cortan; con `"format": "email"` se revisa que sea un correo |
+| `fields` + `texts` | Lo que pregunta el agente y el mensaje que se arma con eso. Con `"inside": "quotes"` un dato va dentro de una búsqueda y sus comillas no la cortan; con `"format": "email"` se revisa que sea un correo. Su `example` ya viene puesto en la prueba; en una tabla (`say`) lo reemplaza algo que sí está en ella |
 | `columns` | En vez de `fields`: `fill` (las de una tabla que se llenan), `send` (los nombres los pone la persona) o `say` (las que puede decir) |
 | `request` · `auth` | La llamada. **La clave va únicamente en `auth`**, nunca en la dirección ni en el cuerpo |
 | `values.remove` | Letras que esa app entiende como una orden: en Slack, `<!channel>` avisa a todo el canal |
