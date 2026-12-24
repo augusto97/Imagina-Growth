@@ -156,7 +156,7 @@ export function QuotesTab() {
                                 ))}
                             </Select>
                         )}
-                        <div className="igr:flex igr:flex-1 igr:flex-wrap igr:justify-end igr:gap-2">
+                        <div className="igr:flex igr:w-full igr:flex-wrap igr:justify-end igr:gap-2 igr:sm:w-auto igr:sm:flex-1">
                             {buttons}
                             <Button onClick={sheet.pick}>
                                 <Plus aria-hidden />

@@ -123,7 +123,8 @@ export function LeadsPage() {
                             ) : null}
                             {sheet.item}
                         </MoreMenu>
-                        <Button onClick={() => setNewLead(true)} aria-haspopup="dialog">
+                        {/* En «Cotizaciones» lo principal es «Nueva cotización» (0.92.0). */}
+                        <Button variant={tab === 'cotizaciones' ? 'outline' : 'default'} onClick={() => setNewLead(true)} aria-haspopup="dialog">
                             <Plus aria-hidden />
                             {t('contacts.manual.lead.open')}
                         </Button>

@@ -140,7 +140,7 @@ function useOnce(now: boolean): boolean {
 export function TermsFold(props: Props) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { form, wrong, server, totals, currency, sent } = props;
+    const { form, wrong, server, currency, sent } = props;
     const until = form.valid_until ?? addDays(today(workspace.timezone), form.valid_days ?? VALID_DAYS);
     const failed = wrong.deposit !== null || Object.keys(server.fields).length > 0;
     const open = useOnce(failed);
@@ -151,7 +151,10 @@ export function TermsFold(props: Props) {
             hint={
                 <span className={cn(failed && 'igr:text-destructive')}>
                     {[
-                        form.deposit_type === 'none' ? t('salesQuotes.terms.noDeposit') : wrong.deposit !== null ? t(`salesQuotes.errors.${wrong.deposit}`) : t('salesQuotes.terms.withDeposit', { amount: formatMoney(totals.deposit, currency, workspace.locale) }),
+                        form.deposit_type === 'none' ? t('salesQuotes.terms.noDeposit')
+                        : wrong.deposit !== null ? t(`salesQuotes.errors.${wrong.deposit}`)
+                        : form.deposit_type === 'percent' ? t('salesQuotes.terms.withDepositPercent', { rate: shown(form.deposit, workspace.locale, 2) })
+                        : t('salesQuotes.terms.withDeposit', { amount: formatMoney(form.deposit, currency, workspace.locale) }),
                         t(form.terms.trim() === '' ? 'salesQuotes.terms.noTerms' : 'salesQuotes.terms.withTerms'),
                     ].join(' · ')}
                 </span>

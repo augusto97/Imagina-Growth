@@ -18,8 +18,9 @@ export const LineCard = memo(function LineCard({ line, at, net, currency, rate, 
     // Aquí no se escribe: lo que falta se dice siempre.
     const noted = hasNotes({ line, wrong, server, told: true });
     const amount = (value: string) => (isNumber(value) ? shown(value, workspace.locale) : value);
+    const many = `${amount(line.quantity)}${line.unit !== '' ? ` ${line.unit}` : ''}`;
     const facts = [
-        `${amount(line.quantity)}${line.unit !== '' ? ` ${line.unit}` : ''} × ${line.price === '' ? '—' : isNumber(line.price) ? money(line.price) : line.price}`,
+        line.price === '' ? `${t('salesQuotes.line.quantity')}: ${many}` : `${many} × ${isNumber(line.price) ? money(line.price) : line.price}`,
         ...(Number(line.discount) > 0 ? [`−${line.discount_type === 'percent' ? `${amount(line.discount)} %` : money(line.discount)}`] : []),
         ...(line.optional ? [t('salesQuotes.line.optional')] : []),
         ...(rate !== null && line.tax_rate !== null && isNumber(line.tax_rate) ? [line.tax_rate === '0' ? t('salesQuotes.line.taxNoneNote') : t('salesQuotes.line.taxShort', { rate: amount(line.tax_rate) })] : []),

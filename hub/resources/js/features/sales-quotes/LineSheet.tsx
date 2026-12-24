@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Copy, Minus, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -19,9 +19,23 @@ import { isNumber, shown } from './numbers';
 
 /**
  * Un renglón en el celular, abierto abajo (0.92.0): lo que se toca queda al alcance del pulgar y los botones siguen a la vista con el teclado
- * abierto. Todo se aplica al momento: «Listo» solo la cierra, y «Otro renglón» sigue con el siguiente sin cerrarla.
+ * abierto. Todo se aplica al momento: «Listo» solo la cierra, y «Otro renglón» sigue con el siguiente sin cerrarla. Si se vino a completar lo que
+ * falta para mandarla, «Siguiente» pasa al otro que le falte algo.
  */
-export function LineSheet({ onClose, onNext, ...props }: LineProps & { onClose: () => void; onNext: () => void }) {
+export function LineSheet({
+    focus,
+    onClose,
+    onNext,
+    onAnother,
+    ...props
+}: LineProps & {
+    /** El campo al que se llega; null: se mira primero. */
+    focus: string | null;
+    onClose: () => void;
+    /** A otro renglón también le falta algo. */
+    onNext?: () => void;
+    onAnother: () => void;
+}) {
     const { t } = useTranslation();
     const { line, at, count, net, currency, acts } = props;
     const { money } = useLineFields({ line, currency, acts });
@@ -35,7 +49,7 @@ export function LineSheet({ onClose, onNext, ...props }: LineProps & { onClose: 
                 onOpenAutoFocus={(e) => {
                     e.preventDefault();
                     const box = e.currentTarget as HTMLElement;
-                    if (!box.contains(document.activeElement)) box.focus();
+                    (cellOf(box, focus) ?? box).focus();
                 }}
             >
                 <SheetHeader className="igr:py-3">
@@ -44,7 +58,7 @@ export function LineSheet({ onClose, onNext, ...props }: LineProps & { onClose: 
                         {net === null || isBlank(line) ? t('salesQuotes.line.noTotal') : money(net)}
                     </SheetDescription>
                 </SheetHeader>
-                <Fields key={line.key} {...props} onPasted={onClose} />
+                <Fields key={line.key} {...props} focus={focus} onPasted={onClose} onDone={onNext ?? onClose} />
                 <SheetFooter className="igr:flex-nowrap igr:items-center igr:justify-start">
                     <MoreMenu label={t('salesQuotes.line.more', { n: at + 1 })} align="start">
                         <DropdownMenuItem onSelect={() => acts.copy(line.key)}>
@@ -69,12 +83,14 @@ export function LineSheet({ onClose, onNext, ...props }: LineProps & { onClose: 
                             {t('salesQuotes.line.remove')}
                         </DropdownMenuItem>
                     </MoreMenu>
-                    <Button type="button" variant="outline" className="igr:ml-auto" onClick={onNext}>
-                        <Plus aria-hidden />
-                        {t('salesQuotes.line.another')}
-                    </Button>
-                    <Button type="button" onClick={onClose}>
-                        {t('salesQuotes.line.done')}
+                    {onNext === undefined ? (
+                        <Button type="button" variant="outline" className="igr:ml-auto" onClick={onAnother}>
+                            <Plus aria-hidden />
+                            {t('salesQuotes.line.another')}
+                        </Button>
+                    ) : null}
+                    <Button type="button" className={onNext === undefined ? undefined : 'igr:ml-auto'} onClick={onNext ?? onClose}>
+                        {t(onNext === undefined ? 'salesQuotes.line.done' : 'common.next')}
                     </Button>
                 </SheetFooter>
             </SheetContent>
@@ -82,19 +98,30 @@ export function LineSheet({ onClose, onNext, ...props }: LineProps & { onClose: 
     );
 }
 
-function Fields({ line, currency, rate, wrong, server, told, acts, onPasted }: LineProps & { onPasted: () => void }) {
+const cellOf = (box: HTMLElement | null, col: string | null) => (col === null ? null : (box?.querySelector<HTMLElement>(`[data-col="${col}"]`) ?? null));
+
+function Fields({ line, currency, rate, wrong, server, told, acts, focus, onPasted, onDone }: LineProps & { focus: string | null; onPasted: () => void; onDone: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const notes = useId();
     const name = useId();
     const fields = useLineFields({ line, currency, acts });
-    const [fresh] = useState(() => isBlank(line));
+    const body = useRef<HTMLDivElement>(null);
+    const [first] = useState(focus);
     // Lo que ya usa este renglón sale abierto.
     const [extras] = useState(() => line.detail !== '' || line.optional || line.tax_rate !== null);
     useEffect(() => {
-        // Uno nuevo se empieza a escribir; en uno que ya está, el teclado no tapa nada hasta que se toque un campo.
-        if (fresh) document.getElementById(name)?.focus();
-    }, [fresh, name]);
+        // «Otro renglón» y «Siguiente»: la hoja sigue abierta y se escribe de una vez.
+        cellOf(body.current, first)?.focus();
+    }, [first]);
+    /** La tecla de abajo a la derecha: primero al precio, si falta; después, lo mismo que el botón. */
+    const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+        if (e.key !== 'Enter' || e.isDefaultPrevented() || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || e.target.type !== 'text') return;
+        e.preventDefault();
+        const price = cellOf(body.current, 'price');
+        if (line.price === '' && e.target !== price) price?.focus();
+        else onDone();
+    };
     const wrongs = (field: 'name' | 'quantity' | 'price' | 'discount' | 'tax_rate') => (wrong?.[field] !== undefined || server?.[field] !== undefined ? (true as const) : undefined);
     const step = (by: number) => {
         const next = (isNumber(line.quantity) ? Number(line.quantity) : 0) + by;
@@ -102,7 +129,7 @@ function Fields({ line, currency, rate, wrong, server, told, acts, onPasted }: L
     };
     const taxKind = line.tax_rate === null ? 'same' : line.tax_rate === '0' ? 'none' : 'other';
     return (
-        <SheetBody className="igr:space-y-4">
+        <SheetBody ref={body} className="igr:space-y-4" onKeyDown={onKeyDown}>
             <div className="igr:space-y-1.5">
                 <Label htmlFor={name}>{t('salesQuotes.line.name')}</Label>
                 <ItemField
@@ -128,7 +155,7 @@ function Fields({ line, currency, rate, wrong, server, told, acts, onPasted }: L
                             <Button type="button" variant="outline" size="icon" aria-label={t('salesQuotes.line.less')} disabled={!isNumber(line.quantity) || Number(line.quantity) <= 1} onClick={() => step(-1)}>
                                 <Minus />
                             </Button>
-                            <NumberCell {...fields.quantity} {...field} aria-invalid={wrongs('quantity')} className="igr:px-1 igr:text-center" />
+                            <NumberCell {...fields.quantity} {...field} data-col="quantity" aria-invalid={wrongs('quantity')} className="igr:px-1 igr:text-center" />
                             <Button type="button" variant="outline" size="icon" aria-label={t('salesQuotes.line.plus')} onClick={() => step(1)}>
                                 <Plus />
                             </Button>
@@ -140,12 +167,12 @@ function Fields({ line, currency, rate, wrong, server, told, acts, onPasted }: L
                         <Input {...field} maxLength={MAX_UNIT} autoComplete="off" autoCapitalize="none" value={line.unit} placeholder={t('salesQuotes.line.unitPlaceholder')} onChange={(e) => acts.patch(line.key, { unit: e.target.value })} />
                     )}
                 </Field>
-                <Field label={t('salesQuotes.line.price')}>{(field) => <NumberCell {...fields.price} {...field} aria-invalid={wrongs('price')} enterKeyHint="done" className="igr:text-left" />}</Field>
+                <Field label={t('salesQuotes.line.price')}>{(field) => <NumberCell {...fields.price} {...field} data-col="price" aria-invalid={wrongs('price')} enterKeyHint="done" className="igr:text-left" />}</Field>
                 <Field label={t('salesQuotes.line.discount')}>
                     {(field) => <DiscountField wide line={line} currency={currency} acts={acts} marks={{ id: field.id, 'aria-invalid': wrongs('discount') }} />}
                 </Field>
             </div>
-            <InlineFold label={<span className="igr:font-medium">{t('salesQuotes.line.moreFields')}</span>} defaultOpen={extras}>
+            <InlineFold label={<span className="igr:font-medium">{t(rate === null ? 'salesQuotes.line.moreFieldsNoTax' : 'salesQuotes.line.moreFields')}</span>} defaultOpen={extras}>
                 <div className="igr:space-y-4 igr:pt-3">
                     <Field label={t('salesQuotes.line.detail')}>{(field) => <DetailField line={line} acts={acts} marks={field} />}</Field>
                     <div>
@@ -173,7 +200,7 @@ function Fields({ line, currency, rate, wrong, server, told, acts, onPasted }: L
                                     </Select>
                                     {taxKind === 'other' ? (
                                         <>
-                                            <NumberCell {...fields.tax} aria-label={t('salesQuotes.line.taxOf')} aria-invalid={wrongs('tax_rate')} className="igr:w-20 igr:shrink-0" />
+                                            <NumberCell {...fields.tax} data-col="tax" aria-label={t('salesQuotes.line.taxOf')} aria-invalid={wrongs('tax_rate')} className="igr:w-20 igr:shrink-0" />
                                             <span aria-hidden>%</span>
                                         </>
                                     ) : null}

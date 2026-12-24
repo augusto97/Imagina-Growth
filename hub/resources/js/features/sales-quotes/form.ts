@@ -199,6 +199,23 @@ export function problems(form: QuoteForm): Problems {
     return { lines, tax_rate, deposit, count: count + (tax_rate === null ? 0 : 1) + (deposit === null ? 0 : 1) };
 }
 
+const COLUMNS: Record<keyof LineProblem, string> = { name: 'name', quantity: 'quantity', price: 'price', discount: 'discount', tax_rate: 'tax' };
+
+/** Un renglón y el campo que hay que mirar en él (`data-col`). */
+export interface LinePoint {
+    key: string;
+    col: string;
+}
+
+/** Lo que falta en los renglones para poder mandarla, en orden. Una plantilla puede guardarse con precios en blanco. */
+export function pending(form: QuoteForm, wrong: Problems, template = false): LinePoint[] {
+    return filled(form).flatMap((l) => {
+        const field = Object.keys(wrong.lines[l.key] ?? {})[0] as keyof LineProblem | undefined;
+        if (field !== undefined) return [{ key: l.key, col: COLUMNS[field] }];
+        return l.price === '' && !template ? [{ key: l.key, col: 'price' }] : [];
+    });
+}
+
 const places = (value: string) => value.split('.')[1]?.length ?? 0;
 const money = (value: string) => isNumber(value) && Number(value) <= QUOTE_LIMITS.price && places(value) <= 2;
 const rate = (value: string) => isNumber(value) && Number(value) <= 100 && places(value) <= 2;

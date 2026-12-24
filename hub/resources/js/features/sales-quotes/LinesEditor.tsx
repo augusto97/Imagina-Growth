@@ -6,7 +6,7 @@ import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
-import { blankLine, filled, type FormAction, fromPaste, isBlank, type LineDraft, MAX_LINES, type Problems, type QuoteForm } from './form';
+import { blankLine, filled, type FormAction, fromPaste, isBlank, type LineDraft, type LinePoint, MAX_LINES, pending, type Problems, type QuoteForm } from './form';
 import { LineCard } from './LineCard';
 import type { LineActs } from './lineParts';
 import { LineRow, ROW_GRID } from './LineRow';
@@ -29,6 +29,7 @@ export function LinesEditor({
     wrong,
     server,
     currency,
+    template = false,
     point = null,
     children,
 }: {
@@ -38,20 +39,24 @@ export function LinesEditor({
     wrong: Problems;
     server: ServerProblems;
     currency: string;
+    /** Una plantilla puede quedar con precios en blanco. */
+    template?: boolean;
     /** Lo que falta para mandarla: se señala y recibe el foco cada vez que cambia. */
-    point?: { key: string; col: string } | null;
+    point?: LinePoint | null;
     /** Al lado de «Agregar renglón»: traerlos de una plantilla. */
     children?: ReactNode;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const wide = useMedia(DESKTOP_QUERY, true);
-    const [opened, setOpened] = useState<string | null>(() => (point !== null && !wide ? point.key : null));
+    // En el celular, el renglón abierto abajo: a qué campo se llega y si se vino a completar lo que falta para mandarla.
+    const [opened, setOpened] = useState<{ key: string; col: string | null; guided: boolean } | null>(() => (point !== null && !wide ? { ...point, guided: true } : null));
     // Lo que oye quien no ve la lista: qué se agregó, se movió o se quitó.
     const [said, setSaid] = useState('');
-    const latest = useRef({ form, edit, wide });
+    const left = pending(form, wrong, template);
+    const latest = useRef({ form, edit, wide, left });
     useEffect(() => {
-        latest.current = { form, edit, wide };
+        latest.current = { form, edit, wide, left };
     });
 
     /** Un campo que todavía no se ha pintado recibe el foco apenas salga. */
@@ -84,7 +89,7 @@ export function LinesEditor({
     const [pointed, setPointed] = useState(point);
     if (point !== pointed) {
         setPointed(point);
-        if (point !== null && !wide) setOpened(point.key);
+        if (point !== null && !wide) setOpened({ ...point, guided: true });
     }
     useEffect(() => {
         if (point !== null && latest.current.wide) goTo(point.key, point.col);
@@ -99,7 +104,7 @@ export function LinesEditor({
             const line = after === undefined && last !== undefined && isBlank(last) ? last : blankLine();
             if (line !== last) act({ type: 'add', lines: [line], after });
             if (big) goTo(line.key, 'name');
-            else setOpened(line.key);
+            else setOpened({ key: line.key, col: 'name', guided: false });
         },
         [goTo, t],
     );
@@ -164,6 +169,9 @@ export function LinesEditor({
         };
     }, [goTo, t, workspace.locale]);
 
+    /** Tocar uno sin precio es para escribirlo; en los demás el teclado del celular no tapa nada hasta que se toque un campo. */
+    const open = useCallback((key: string) => setOpened({ key, col: latest.current.left.find((p) => p.key === key)?.col ?? null, guided: false }), []);
+
     const drag = useRowDrag(acts.move);
     const props = (line: LineDraft, at: number) => ({
         line,
@@ -211,8 +219,9 @@ export function LinesEditor({
         }
     };
 
-    const openLine = opened === null ? -1 : form.lines.findIndex((l) => l.key === opened);
+    const openLine = opened === null ? -1 : form.lines.findIndex((l) => l.key === opened.key);
     const shown = form.lines[openLine];
+    const next = opened?.guided === true ? left.find((p) => form.lines.findIndex((l) => l.key === p.key) > openLine) : undefined;
     return (
         <section ref={box} aria-label={t('salesQuotes.lines')} className="igr:space-y-2">
             {wide ? (
@@ -236,7 +245,7 @@ export function LinesEditor({
             ) : (
                 <ol ref={drag.list} className="igr:divide-y igr:overflow-hidden igr:rounded-xl igr:border igr:data-dragging:select-none">
                     {form.lines.map((line, at) => (
-                        <LineCard key={line.key} {...props(line, at)} handle={drag.handle} onOpen={setOpened} />
+                        <LineCard key={line.key} {...props(line, at)} handle={drag.handle} onOpen={open} />
                     ))}
                 </ol>
             )}
@@ -254,12 +263,14 @@ export function LinesEditor({
             {!wide && shown !== undefined ? (
                 <LineSheet
                     {...props(shown, openLine)}
+                    focus={opened?.col ?? null}
+                    onNext={next === undefined ? undefined : () => setOpened({ ...next, guided: true })}
                     onClose={() => {
                         setOpened(null);
                         // Uno que se abrió y no se escribió no queda en la lista.
                         if (isBlank(shown) && form.lines.length > 1) edit({ type: 'remove', key: shown.key });
                     }}
-                    onNext={() => add(isBlank(shown) ? undefined : shown.key)}
+                    onAnother={() => add(isBlank(shown) ? undefined : shown.key)}
                 />
             ) : null}
         </section>

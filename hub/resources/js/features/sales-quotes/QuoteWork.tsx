@@ -14,7 +14,7 @@ import { formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { compareQuote, quotePdfUrl } from './api';
 import { ChangeList, ConflictDialog } from './ConflictDialog';
-import { emptyForm, filled, fromData, type LineProblem, toData, totalsOf } from './form';
+import { emptyForm, filled, fromData, type LinePoint, pending, toData, totalsOf } from './form';
 import { DeleteDialog, TemplateDialog } from './QuoteActions';
 import { QuoteEditor } from './QuoteEditor';
 import { SaveLine } from './SaveLine';
@@ -50,8 +50,6 @@ interface Props {
     onClose: () => void;
 }
 
-const COLUMNS: Record<keyof LineProblem, string> = { name: 'name', quantity: 'quantity', price: 'price', discount: 'discount', tax_rate: 'tax' };
-
 /**
  * La mesa donde se hace una cotización (0.92.0): escribir, revisar cómo la verá el cliente y mandarla, sin salir de la hoja. Un borrador se
  * guarda solo; una que el cliente ya tiene se guarda con su botón, después de ver qué va a cambiar para él.
@@ -67,7 +65,7 @@ export function QuoteWork({ target, start, quote: opened, memo, guard, onRisk, o
     const proposal = useProposal(workspace.id, draft.restored ? null : target, currency, draft);
     const totals = useMemo(() => totalsOf(draft.form, currency), [draft.form, currency]);
     const [step, setStep] = useState<'write' | 'send'>('write');
-    const [point, setPoint] = useState<{ key: string; col: string } | null>(null);
+    const [point, setPoint] = useState<LinePoint | null>(null);
     const [empty, setEmpty] = useState(false);
     const [busy, setBusy] = useState(false);
     const [changes, setChanges] = useState<string[] | null>(null);
@@ -98,13 +96,13 @@ export function QuoteWork({ target, start, quote: opened, memo, guard, onRisk, o
 
     /** Señala lo primero que falta y le da el foco. `true` si se puede seguir. */
     const complete = (): boolean => {
-        const lines = filled(form);
-        setEmpty(lines.length === 0);
-        const first = lines.find((l) => wrong.lines[l.key] !== undefined || (l.price === '' && !template));
-        if (lines.length === 0 || first !== undefined) {
-            const at = first ?? form.lines[0];
-            const field = Object.keys(wrong.lines[first?.key ?? ''] ?? {})[0] as keyof LineProblem | undefined;
-            if (at !== undefined) setPoint({ key: at.key, col: lines.length === 0 ? 'name' : COLUMNS[field ?? 'price'] });
+        const none = filled(form).length === 0;
+        setEmpty(none);
+        const line = form.lines[0];
+        const first = none && line !== undefined ? { key: line.key, col: 'name' } : pending(form, wrong, template)[0];
+        if (none || first !== undefined) {
+            // Siempre uno nuevo: si se cerró sin escribirlo, se vuelve a señalar.
+            if (first !== undefined) setPoint(first);
             return false;
         }
         if (wrong.count === 0) return true;

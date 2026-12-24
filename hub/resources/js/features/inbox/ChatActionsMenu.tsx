@@ -11,6 +11,7 @@ import { LazyNewCaseDialog } from '@/features/cases/lazy';
 import { LazySellDialogs } from '@/features/packages/LazyPackages';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
 import { useQuoteSheet } from '@/features/sales-quotes/open';
+import { warmQuotes } from '@/features/sales-quotes/QuoteHost';
 import { blockedByError } from '@/lib/staleQuery';
 import { useChatActions } from './api';
 import { type ActionItem, actionItems, actionQuery, blockKey, entryId, firstPick, matchActions, nextPick, setItems, slashEntries } from './chatActions';
@@ -98,8 +99,15 @@ export function ChatActionsMenu({ c, className, onPick }: { c: ConversationDetai
     const [open, setOpen] = useState(false);
     const navigate = useNavigate();
     const { items, failed, retry } = useActionItems(c, open);
+    const quotes = useCan('useLeads');
     return (
-        <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenu
+            open={open}
+            onOpenChange={(next) => {
+                setOpen(next);
+                if (next && quotes) warmQuotes();
+            }}
+        >
             <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="ghost" className={className} title={t('chatActions.buttonHelp')}>
                     <CirclePlus aria-hidden className="igr:text-primary" />

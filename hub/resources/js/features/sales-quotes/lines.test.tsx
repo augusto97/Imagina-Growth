@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { useReducer } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useToasts } from '@/stores/toast';
 import { blankLine, emptyForm, formReducer, type LineDraft, problems, type QuoteForm, totalsOf } from './form';
 import { fakeHub, onPhone, show } from './harness';
@@ -346,6 +347,29 @@ describe('en el celular', () => {
         expect(text(screen.getByRole('button', { name: /Pintura blanca/ }))).toContain('2 × $85.500');
     });
 
+    it('encima de la hoja de la cotización, el foco también llega al nombre del renglón nuevo', async () => {
+        onPhone();
+        hub();
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        show(
+            <Sheet open>
+                <SheetContent aria-describedby={undefined}>
+                    <SheetTitle>Cotización</SheetTitle>
+                    <Editor start={of([{ name: 'Uno', price: '1000' }])} />
+                </SheetContent>
+            </Sheet>,
+        );
+        await user.click(screen.getByRole('button', { name: 'Agregar renglón' }));
+        const sheet = await screen.findByRole('dialog', { name: 'Renglón 2 de 2' });
+        await waitFor(() => expect(within(sheet).getByLabelText('Qué es')).toHaveFocus());
+        // Uno que ya está escrito se mira primero: el teclado del celular no tapa nada hasta tocar un campo.
+        await user.click(within(sheet).getByRole('button', { name: 'Listo' }));
+        await user.click(await screen.findByRole('button', { name: /Uno/ }));
+        const other = await screen.findByRole('dialog', { name: 'Renglón 1 de 1' });
+        await waitFor(() => expect(other.contains(document.activeElement)).toBe(true));
+        expect(within(other).getByLabelText('Qué es')).not.toHaveFocus();
+    });
+
     it('lo que falta se ve en la tarjeta y al quererla mandar se abre ese renglón', async () => {
         onPhone();
         hub();
@@ -355,6 +379,45 @@ describe('en el celular', () => {
         first.unmount();
         show(<Editor start={start} point={{ key: start.lines[1]?.key ?? '', col: 'price' }} />);
         expect(await screen.findByRole('dialog', { name: 'Renglón 2 de 2' })).toBeInTheDocument();
+    });
+
+    it('al quererla mandar se completan los precios que faltan uno tras otro, sin volver a la lista', async () => {
+        onPhone();
+        hub();
+        const user = userEvent.setup();
+        const start = of([{ name: 'Uno' }, { name: 'Dos', price: '1000' }, { name: 'Tres', hint: 'missing' }]);
+        show(<Editor start={start} point={{ key: start.lines[0]?.key ?? '', col: 'price' }} />);
+        const sheet = () => within(screen.getByRole('dialog'));
+        expect(await screen.findByRole('dialog', { name: 'Renglón 1 de 3' })).toBeInTheDocument();
+        await waitFor(() => expect(sheet().getByLabelText('Precio')).toHaveFocus());
+        await user.keyboard('5000');
+        expect(sheet().queryByRole('button', { name: 'Listo' })).toBeNull();
+        await user.click(sheet().getByRole('button', { name: 'Siguiente' }));
+        expect(await screen.findByRole('dialog', { name: 'Renglón 3 de 3' })).toBeInTheDocument();
+        await waitFor(() => expect(sheet().getByLabelText('Precio')).toHaveFocus());
+        expect(sheet().getByRole('button', { name: 'Listo' })).toBeInTheDocument();
+        // La tecla de abajo a la derecha hace lo mismo que el botón.
+        await user.keyboard('7000{Enter}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(form.lines.map((l) => l.price)).toEqual(['5000', '1000', '7000']);
+    });
+
+    it('tocar uno sin precio llega a su precio, y la tecla «Siguiente» del nombre también', async () => {
+        onPhone();
+        hub();
+        const user = userEvent.setup();
+        show(<Editor start={of([{ name: 'Uno' }, { name: 'Dos' }])} />);
+        const sheet = () => within(screen.getByRole('dialog'));
+        await user.click(screen.getByRole('button', { name: /Uno/ }));
+        await waitFor(() => expect(sheet().getByLabelText('Precio')).toHaveFocus());
+        // Se abrió para mirar ese: «Listo» la cierra aunque a otro también le falte.
+        await user.click(sheet().getByRole('button', { name: 'Otro renglón' }));
+        await waitFor(() => expect(sheet().getByLabelText('Qué es')).toHaveFocus());
+        await user.keyboard('Tres{Enter}');
+        expect(sheet().getByLabelText('Precio')).toHaveFocus();
+        await user.keyboard('900{Enter}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(form.lines.map((l) => [l.name, l.price])).toEqual([['Uno', ''], ['Tres', '900'], ['Dos', '']]);
     });
 
     it('se sube, se baja o se quita sin arrastrar', async () => {

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
+import type { LinePoint } from './form';
 import { isMoved } from './lineParts';
 import { LinesEditor } from './LinesEditor';
 import { TaxFold, TermsFields, TermsFold, TitleField, VerifyField } from './TermsFields';
@@ -31,7 +32,7 @@ export function QuoteEditor({
     /** El cliente ya la tiene. */
     sent: boolean;
     template: boolean;
-    point: { key: string; col: string } | null;
+    point: LinePoint | null;
     /** Lo que hay que saber antes de escribir. */
     notices?: ReactNode;
     tools?: ReactNode;
@@ -46,7 +47,7 @@ export function QuoteEditor({
                 <TitleField form={form} edit={edit} server={server} template={template} />
             </div>
             {wide ? <TermsFields {...terms} /> : <TermsFold {...terms} />}
-            <LinesEditor form={form} edit={edit} totals={totals} wrong={wrong} server={server} currency={currency} point={point}>
+            <LinesEditor form={form} edit={edit} totals={totals} wrong={wrong} server={server} currency={currency} template={template} point={point}>
                 {tools}
             </LinesEditor>
             <OldPrices draft={draft} />
