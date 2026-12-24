@@ -159,6 +159,12 @@ it('la vista previa pinta lo que todavía no se ha guardado, aunque esté apagad
         ->assertSee('?vista=', false)->assertDontSee('¿Hasta cuánto puedo bajar?');
     $this->withHeaders($ua)->get($path.'&q='.rawurlencode('garantía del difusor'))->assertOk();
     expect(HelpFeedback::withoutWorkspaceScope()->count())->toBe(0);
+    // Dentro del panel, lo que lleva a otra parte no reemplaza la página.
+    $this->ws->forceFill(['settings' => array_replace_recursive((array) $this->ws->refresh()->settings, ['cases' => ['form' => ['on' => true]]])])->save();
+    $this->withHeaders($ua)->get($path)->assertSee('/pqr" target="_blank"', false);
+    hlpOn($this);
+    $this->withHeaders($ua)->get($this->page)->assertSee('/pqr"', false)->assertDontSee('target="_blank"', false);
+    HelpSettings::save($this->ws, ['on' => false]);
     // La de otro negocio no sirve aquí, y no dejó nada guardado.
     $other = $this->workspaceFor($this->owner, 'Otra tienda');
     $this->withHeaders($ua)->get(str_replace($this->ws->publicId(), $other->publicId(), $path))->assertNotFound()->assertDontSee('Preguntas de siempre');

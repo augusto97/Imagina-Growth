@@ -64,6 +64,8 @@ final class KnowledgeController
         return response()->json([
             'profile' => self::profile($settings),
             'sources' => $sources->map(fn (KnowledgeSource $s) => self::source($s) + ['hidden_order' => isset($ordering[$s->publicId()]), 'help' => $help[$s->publicId()] ?? null])->values(),
+            // Y qué políticas de la ficha.
+            'help_profile' => HelpItems::briefPolicies($ws),
             'usage' => $this->limits->usage($ws),
             'gaps_open' => KnowledgeGap::query()->where('status', 'open')->count(),
             'limits' => [

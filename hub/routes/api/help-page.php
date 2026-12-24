@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('agent/help-page', [HelpPageController::class, 'show']);
 Route::put('agent/help-page', [HelpPageController::class, 'update']);
 Route::get('agent/help-page/items', [HelpPageController::class, 'items']);
+Route::get('agent/help-page/items/{item}', [HelpPageController::class, 'item'])->where('item', '[A-Za-z0-9_:]+');
 Route::put('agent/help-page/items', [HelpPageController::class, 'choose'])->middleware('throttle:60,1');
 Route::post('agent/help-page/preview', [HelpPageController::class, 'preview'])->middleware('throttle:60,1');
 Route::get('agent/help-page/searches', [HelpPageController::class, 'searches']);

@@ -38,6 +38,7 @@ it('nadie ve ni cambia la página de otro negocio', function () {
     $this->postJson("{$this->a->api}/preview", [])->assertNotFound();
     // Con el identificador de una respuesta de A desde la página de B, no pasa nada.
     $this->putJson("{$this->b->api}/items", ['items' => [['id' => $this->a->source->publicId(), 'show' => true]]])->assertOk()->assertJsonPath('counts.on', 0)->assertJsonPath('items', []);
+    $this->getJson("{$this->b->api}/items/{$this->a->source->publicId()}")->assertNotFound();
     expect($this->a->source->refresh()->public_at)->toBeNull()
         ->and(array_column($this->getJson("{$this->b->api}/items")->json('items'), 'title'))->toEqualCanonicalizing(['¿Puedo cambiar la talla?', '¿Qué garantía da b?']);
 });

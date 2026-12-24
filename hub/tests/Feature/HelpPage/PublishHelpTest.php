@@ -75,6 +75,19 @@ it('lo que está listo se muestra de una vez; lo apartado, solo si alguien dice 
     expect(DB::table('audit_logs')->where('action', 'agent.help_shown')->pluck('user_id')->unique()->all())->toBe([$this->owner->id]);
 });
 
+it('una respuesta se lee entera antes de mostrarla, con lo que trae', function () {
+    hlpProfile($this, ['shipping' => "Enviamos con dos transportadoras.\n\nA Pasto llega en 5 días."]);
+    $team = $this->k->team->publicId();
+    $this->getJson("{$this->api}/items/{$team}")->assertOk()->assertJsonPath('item.id', $team)->assertJsonPath('item.body', 'Escríbele a carolina.perez@gmail.com')
+        ->assertJsonPath('item.findings.0.text', 'carolina.perez@gmail.com')->assertJsonPath('item.state', 'off');
+    $this->getJson("{$this->api}/items/profile:shipping")->assertOk()->assertJsonPath('item.title', '¿Cómo son los envíos?')->assertJsonPath('item.body', "Enviamos con dos transportadoras.\n\nA Pasto llega en 5 días.");
+    // Lo que no se puede mostrar o no existe dice lo mismo.
+    foreach (['profile:about', 'profile:returns', 'kns_01MAM43NJH52JYTKZ245KBMCFS', 'cualquiera'] as $other) {
+        $this->getJson("{$this->api}/items/{$other}")->assertNotFound();
+    }
+    $this->actingAs($this->addMember($this->ws, WorkspaceRole::Agent))->getJson("{$this->api}/items/{$team}")->assertOk();
+});
+
 it('la dirección no cambia aunque cambie el título, y dos con el mismo título no chocan', function () {
     hlpShow($this, $this->k->size);
     hlpIn($this, fn () => app(SaveKnowledgeSource::class)->update($this->k->size->refresh(), ['question' => '¿Cómo cambio una prenda?', 'body' => 'Tienes 30 días.'], null));
@@ -207,7 +220,11 @@ it('se muestra o se quita al guardar la pregunta, con un solo «Guardar»', func
     $this->postJson("{$api}/{$new['id']}", ['body' => 'Sí.', 'help' => ['show' => false]])->assertOk()->assertJsonPath('source.help.state', 'off')->assertJsonPath('source.body', 'Sí.');
     // Sin decir nada de la página, no cambia.
     $this->postJson("{$api}/{$new['id']}", ['body' => 'Sí, claro.', 'help' => ['show' => true]])->assertOk();
-    $this->postJson("{$api}/{$new['id']}", ['body' => 'Sí, por supuesto.'])->assertOk()->assertJsonPath('source.help.state', 'on');
+    $this->postJson("{$api}/{$new['id']}", ['body' => 'Sí, por supuesto.'])->assertOk()->assertJsonPath('source.help.state', 'on')->assertJsonPath('source.help.topic', 'pedidos');
+
+    // Sin elegir tema, va al que parece por lo que dice; «Otras preguntas» se elige a propósito.
+    $auto = fn (array $help) => $this->postJson($api, ['kind' => 'faq', 'question' => '¿Cuánto tarda el envío a Pasto?', 'body' => 'Cinco días hábiles.', 'help' => ['show' => true] + $help])->assertCreated()->json('source.help.topic');
+    expect($auto([]))->toBe('envios')->and($auto(['topic' => 'otras']))->toBeNull();
 });
 
 it('quitar algo de la página no se lo quita al agente, y borrarlo de la biblioteca lo quita de la página', function () {
@@ -274,4 +291,17 @@ it('cada respuesta dice si está a la vista desde la misma lista de la bibliotec
         ->and($sources[$this->k->size->publicId()]['help']['url'])->toEndWith('/ayuda/puedo-cambiar-la-talla')
         ->and($sources[$this->k->cost->publicId()]['help'])->toMatchArray(['state' => 'off', 'url' => null]);
     expect(hlpIn($this, fn () => HelpItems::find($this->ws, $this->k->size->publicId()))->visible())->toBeTrue();
+});
+
+it('al lado de la ficha se dice qué políticas están en la página', function () {
+    hlpProfile($this, ['shipping' => 'Enviamos con dos transportadoras.', 'returns' => 'Treinta días.', 'about' => 'Vendemos velas.']);
+    $api = "/api/w/{$this->ws->publicId()}/agent/knowledge?view=draft";
+    $this->getJson($api)->assertOk()->assertJsonPath('help_profile', []);
+    hlpShow($this, 'profile:shipping');
+    $help = $this->getJson($api)->assertOk()->json('help_profile');
+    expect(array_keys($help))->toBe(['shipping'])->and($help['shipping'])->toMatchArray(['state' => 'on', 'topic' => 'envios'])->and($help['shipping']['url'])->toEndWith('/ayuda/envios');
+
+    // Con algo por leer deja de verse, y también se dice.
+    hlpProfile($this, ['shipping' => 'Enviamos con dos transportadoras. Nuestro costo es de 8.500.']);
+    expect($this->getJson($api)->json('help_profile.shipping'))->toMatchArray(['state' => 'held', 'url' => null]);
 });

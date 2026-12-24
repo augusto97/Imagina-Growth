@@ -172,7 +172,7 @@
             @endif
         </a>
         @if (is_string($site) && str_starts_with($site, 'https://'))
-            <a class="away" href="{{ $site }}" rel="noopener">{{ __('Ir a la web') }}@include('help._icon', ['name' => 'site'])</a>
+            <a class="away" href="{{ $site }}"@if ($page->preview) target="_blank"@endif rel="noopener">{{ __('Ir a la web') }}@include('help._icon', ['name' => 'site'])</a>
         @endif
     </div>
 </header>

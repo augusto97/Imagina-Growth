@@ -65,7 +65,9 @@ final class SourceHelp
         if ($help === null || (! $help['show'] && $source->public_at === null)) {
             return;
         }
-        app(PublishHelpItems::class)->handle($workspace, [['id' => $source->publicId(), 'show' => $help['show'], 'topic' => $help['topic'], 'reviewed' => $help['reviewed']]], $userId);
+        // Sin tema elegido, el que ya tenía o el que parece por lo que dice.
+        $change = ['id' => $source->publicId(), 'show' => $help['show'], 'reviewed' => $help['reviewed']] + ($help['topic'] !== null ? ['topic' => $help['topic']] : []);
+        app(PublishHelpItems::class)->handle($workspace, [$change], $userId);
         $source->refresh();
     }
 

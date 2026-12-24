@@ -212,10 +212,38 @@ final class HelpItems
         foreach ($sources as $source) {
             if (in_array($source->kind, ['faq', 'text'], true)) {
                 $item = self::source($source, $own, $topics);
-                $out[$item->ref] = ['state' => $item->state(), 'topic' => $item->topic, 'url' => $item->visible() ? $base.'/'.$item->slug : null];
+                $out[$item->ref] = self::line($item, $base);
             }
         }
 
         return $out;
+    }
+
+    /**
+     * Las políticas de la ficha que alguien eligió mostrar, para decirlo al lado de cada una.
+     *
+     * @return array<string, array{state: string, topic: string|null, url: string|null}> por parte de la ficha
+     */
+    public static function briefPolicies(Workspace $workspace): array
+    {
+        $settings = AgentSettings::current($workspace->id);
+        $texts = array_intersect_key(self::policyTexts($workspace, $settings), self::shownPolicies($settings));
+        if ($texts === []) {
+            return [];
+        }
+        [$own, $topics, $base] = [OwnContacts::of($workspace), HelpSettings::topics($workspace), HelpLinks::page($workspace)];
+
+        $out = [];
+        foreach ($texts as $key => $text) {
+            $out[$key] = self::line(self::policy($settings, $key, $text, $own, $topics), $base);
+        }
+
+        return $out;
+    }
+
+    /** @return array{state: string, topic: string|null, url: string|null} */
+    private static function line(HelpItem $item, string $base): array
+    {
+        return ['state' => $item->state(), 'topic' => $item->topic, 'url' => $item->visible() ? $base.'/'.$item->slug : null];
     }
 }

@@ -6,7 +6,7 @@
             <p>{{ __('Escríbenos y te ayudamos.') }}</p>
             <div class="row">
                 @foreach ($ways as $way)
-                    <a class="btn {{ $way['key'] === 'whatsapp' ? 'wa' : 'plain' }}" href="{{ $way['url'] }}" rel="noopener">@include('help._icon', ['name' => $way['key']]){{ $way['label'] }}</a>
+                    <a class="btn {{ $way['key'] === 'whatsapp' ? 'wa' : 'plain' }}" href="{{ $way['url'] }}"@if ($page->preview) target="_blank"@endif rel="noopener">@include('help._icon', ['name' => $way['key']]){{ $way['label'] }}</a>
                 @endforeach
             </div>
         @else

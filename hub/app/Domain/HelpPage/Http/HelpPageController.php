@@ -78,6 +78,16 @@ final class HelpPageController
         return response()->json(['items' => $this->rows($workspace, $items), 'counts' => self::counts($items)]);
     }
 
+    /** Una, con el texto entero: se lee antes de mostrarla. */
+    public function item(string $item): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $workspace = $this->current->get();
+        $found = HelpItems::find($workspace, $item) ?? abort(404);
+
+        return response()->json(['item' => $this->rows($workspace, [$found])[0] + ['body' => $found->body]]);
+    }
+
     /** PUT agent/help-page/items {items: [{id, show?, topic?, reviewed?}]}: lo que falta leer vuelve en `pending` y lo demás queda. */
     public function choose(Request $request, PublishHelpItems $publish): JsonResponse
     {
