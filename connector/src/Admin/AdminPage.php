@@ -642,7 +642,7 @@ JS;
 		if ( Woo::active() ) {
 			$inner .= '<label style="display:block;margin-bottom:6px"><input type="checkbox" name="igr_order_help" value="1"' . $checked( (bool) $s['order_help'] ) . '> ' . esc_html__( 'Botón «Tengo un problema con este pedido» en Mi cuenta → Pedidos: abre tu formulario con el número ya puesto', 'imagina-growth' ) . '</label>';
 			if ( (bool) $s['order_help'] && empty( $active['oh'] ) ) {
-				$inner .= '<p class="description" style="margin:-4px 0 8px 24px">' . esc_html__( 'Se verá cuando enciendas el formulario de peticiones, quejas y reclamos en el panel de Imagina Growth: Casos → Formulario.', 'imagina-growth' ) . '</p>';
+				$inner .= '<p class="description" style="margin:-4px 0 8px 24px">' . esc_html__( 'Se verá cuando enciendas el formulario de peticiones, quejas y reclamos en el panel de Imagina Growth, en Casos.', 'imagina-growth' ) . '</p>';
 			}
 		}
 		// 0.1.27: una ficha de Elementor u otro constructor no usa los ganchos de WooCommerce y estos tres no aparecían solos.
@@ -663,7 +663,7 @@ JS;
 				'[igr_loyalty]'                     => __( 'Mis recompensas (solo en páginas con sesión)', 'imagina-growth' ),
 				'[igr_preguntas]'                   => __( 'Preguntas frecuentes del producto (en la ficha toma el producto actual; en otra página, id="88")', 'imagina-growth' ),
 				'[igr_ayuda]'                       => self::help_note( ! empty( $active['hp'] ), __( 'El buscador de tu página de ayuda con sus temas (o style="button" y style="link")', 'imagina-growth' ), __( 'Se verá cuando la publiques en el panel: Agente con IA → Lo que sabe → Página de ayuda.', 'imagina-growth' ) ),
-				'[igr_pqr]'                         => self::help_note( ! empty( $active['cf'] ), __( 'Botón a tu formulario de peticiones, quejas y reclamos', 'imagina-growth' ), __( 'Se verá cuando lo enciendas en el panel: Casos → Formulario.', 'imagina-growth' ) ),
+				'[igr_pqr]'                         => self::help_note( ! empty( $active['cf'] ), __( 'Botón a tu formulario de peticiones, quejas y reclamos', 'imagina-growth' ), __( 'Se verá cuando lo enciendas en el panel, en Casos.', 'imagina-growth' ) ),
 			) as $code => $what
 		) {
 			echo '<tr><td><code>' . esc_html( $code ) . '</code></td><td>' . esc_html( $what ) . '</td></tr>';

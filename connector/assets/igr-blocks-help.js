@@ -44,7 +44,7 @@
 			],
 			ready: on.form,
 			live: __( 'Aquí sale el botón de tu formulario.', 'imagina-growth' ),
-			waiting: __( 'Todavía no se ve en la tienda. Se verá cuando enciendas el formulario en el panel de Imagina Growth: Casos → Formulario.', 'imagina-growth' ),
+			waiting: __( 'Todavía no se ve en la tienda. Se verá cuando enciendas el formulario en el panel de Imagina Growth, en Casos.', 'imagina-growth' ),
 		},
 	};
 	Object.keys( blocks ).forEach( function ( name ) {
