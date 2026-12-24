@@ -108,11 +108,16 @@ export function FixButton({ a, onOpen }: { a: AgentAction; onOpen: (at: 'fix' | 
     );
 }
 
-/** «Leer ahora»: el agente contesta con lo que dice la hoja en este momento, sin esperar los cinco minutos. */
+/**
+ * «Leer ahora»: el agente contesta con lo que dice la hoja en este momento, sin esperar los cinco minutos. En una pausada por su hoja, también es la
+ * manera de decir que ya se arregló en Google (volver a poner el título o la pestaña).
+ */
 export function ReadNow({ a }: { a: AgentAction }) {
     const { t } = useTranslation();
     const reread = useReread();
-    if (a.type !== 'sheet_lookup' || a.status !== 'active' || a.down || troubleIn(a) !== null) return null;
+    const trouble = troubleIn(a);
+    const useful = trouble === null ? a.type === 'sheet_lookup' && !a.down : usesSheet(a) && (trouble.fix === 'columns' || trouble.fix === 'sheet');
+    if (a.status !== 'active' || !useful) return null;
     return (
         <Button type="button" size="sm" variant="ghost" loading={reread.busy} onClick={() => reread.run(a)}>
             <RefreshCw aria-hidden />

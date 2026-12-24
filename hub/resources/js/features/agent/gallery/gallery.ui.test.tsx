@@ -534,6 +534,23 @@ describe('la lista de acciones', () => {
         await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toBe(g('card.readDone')));
     });
 
+    it('una pausada por su hoja también se arregla en Google: se lee otra vez y vuelve a usarse', async () => {
+        const down = { since: new Date().toISOString(), until: new Date(Date.now() + 3_600_000).toISOString(), retrying: false, error: 'changed', http_status: null, check: 'La columna «Precio» ya no está.' };
+        const paused = (fix: 'columns' | 'connect') => action({ down, detail: { ...action({}).detail, problem: { reason: 'column', text: 'La columna «Precio» ya no está.', fix } } });
+        const spies = hub({ actions: [paused('columns')], post: { '/actions/aga_1/refresh': { ok: true, problem: null, action: action({}) } } });
+        show();
+        expect(await screen.findByRole('button', { name: g('fix.columns') })).toBeTruthy();
+        await press(g('card.readNow'));
+        await waitFor(() => expect(spies.post).toHaveBeenCalledWith(expect.stringContaining('/actions/aga_1/refresh')));
+        cleanup();
+
+        // Sin la cuenta conectada, leerla no arregla nada.
+        hub({ actions: [paused('connect')] });
+        show();
+        expect(await screen.findByRole('link', { name: g('fix.connect') })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: g('card.readNow') })).toBeNull();
+    });
+
     it('quien no administra la ve y no la puede cambiar', async () => {
         const { get } = hub({ actions: [action({})] });
         show(undefined, { workspace: workspaceWith(['viewWorkspace', 'useInbox', 'manageInbox']) });
