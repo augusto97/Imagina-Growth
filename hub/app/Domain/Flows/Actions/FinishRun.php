@@ -9,6 +9,7 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\LiveRunHint;
 use App\Domain\Flows\Support\RunSubject;
+use App\Domain\Flows\Watches\WatchedRun;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Illuminate\Support\Facades\Log;
@@ -31,6 +32,9 @@ final class FinishRun
         }
         $context = (array) ($run->context ?? []);
         unset($context['_woken']);
+        if ($reason === WatchedRun::REASON) {
+            $remember += WatchedRun::ended($run); // «le respondieron a las 10:42»: después ya no se sabría
+        }
         $run->forceFill([
             'status' => $status,
             'exit_reason' => $reason,

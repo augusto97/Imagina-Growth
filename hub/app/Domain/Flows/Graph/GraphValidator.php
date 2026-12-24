@@ -8,8 +8,10 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Flows\Engine\Handlers\ChatReplyHandler;
 use App\Domain\Flows\Engine\Handlers\SendPushHandler;
 use App\Domain\Flows\Support\FlowDates;
+use App\Domain\Flows\Support\FlowGone;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\TriggerData;
+use App\Domain\Flows\Watches\WatchRule;
 use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Messaging\Push\PushPayload;
 use App\Domain\Quotes\Models\QuoteCalculator;
@@ -88,6 +90,12 @@ final class GraphValidator
         if ($trigger !== null) {
             if (($trigger['type'] ?? null) === null) {
                 $this->add((string) ($triggers[0]['id'] ?? ''), __('Elige cuándo empieza.'));
+            }
+            // «Cuando algo no pasa» (0.93.0) con un equipo, un servicio o una etapa que borraron después: no entraría nadie.
+            $workspace = ($trigger['type'] ?? null) === WatchRule::TYPE ? Workspace::query()->find($workspaceId) : null;
+            $gone = $workspace !== null ? FlowGone::problem($workspace, $trigger) : null;
+            if ($gone !== null) {
+                $this->add((string) ($triggers[0]['id'] ?? ''), $gone);
             }
             $this->messageData($graph, $workspaceId, $trigger);
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Http;
 
 use App\Domain\Campaigns\Support\CampaignCoupon;
+use App\Domain\Consent\Policy\ChatGuard;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\ChangeFlowStatus;
@@ -37,8 +38,13 @@ use App\Domain\Flows\Support\SecondPurchaseDays;
 use App\Domain\Flows\Support\TemplatePreview;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\TriggerData;
-use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Flows\Watches\WatchedMoments;
+use App\Domain\Flows\Watches\WatchedRun;
+use App\Domain\Flows\Watches\WatchRule;
+use App\Domain\Flows\Watches\WatchWords;
+use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -83,7 +89,8 @@ final class FlowController
         $stats = DB::table('flow_runs')->where('workspace_id', $this->current->id())->whereIn('flow_id', $flows->pluck('id'))
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
             ->where('started_at', '>=', now()->subDays(30))
-            ->selectRaw("flow_id, COUNT(*) AS entered, SUM(status IN ('active', 'waiting')) AS live, SUM(exit_reason = 'goal_reached' AND is_holdout = 0) AS converted, ".FlowHealth::PEOPLE, [now()->subDays(7)])
+            ->selectRaw("flow_id, COUNT(*) AS entered, SUM(status IN ('active', 'waiting')) AS live, SUM(exit_reason = 'goal_reached' AND is_holdout = 0) AS converted, SUM(exit_reason = ?) AS not_needed, ".FlowHealth::PEOPLE,
+                [WatchedRun::REASON, now()->subDays(7)])
             ->groupBy('flow_id')->get()->keyBy('flow_id');
         $archived = Flow::query()->where('status', Flow::ARCHIVED)->count();
         $ws = $this->current->get();
@@ -104,6 +111,8 @@ final class FlowController
                 'entered' => (int) ($stats->get($f->id)->entered ?? 0),
                 'live' => (int) ($stats->get($f->id)->live ?? 0),
                 'converted' => (int) ($stats->get($f->id)->converted ?? 0),
+                // Las que terminaron porque ya no hacía falta (0.93.0): le contestaron, pagó, confirmó.
+                'not_needed' => (int) ($stats->get($f->id)->not_needed ?? 0),
             ]) + [
                 'month' => $month['flows'][(string) $f->id] ?? null,
                 'strategy' => $f->template_key !== null ? LibraryCatalog::strategy((string) $f->template_key) : null,
@@ -323,6 +332,8 @@ final class FlowController
                     'next_run_at' => $run->next_run_at?->toIso8601String(),
                     'started_at' => $run->started_at->toIso8601String(),
                     'ended_at' => $run->ended_at?->toIso8601String(),
+                    // «Cuando algo no pasa» (0.93.0): por qué entró y, si ya no hacía falta, qué había pasado.
+                    'watch' => WatchWords::run($run),
                 ];
             })->values(),
             'meta' => ['total' => $page->total(), 'page' => $page->currentPage(), 'last_page' => $page->lastPage()],
@@ -513,9 +524,12 @@ final class FlowController
             'second_purchase' => SecondPurchaseDays::cached($workspaceId),
             'threshold_metrics' => DateTriggersCommand::METRICS,
             // «Cuando algo no pasa» (0.93.0): lo que se puede esperar, con sus tiempos y si este negocio lo puede usar.
-            'watches' => array_values(array_map(fn (WatchedMoment $m): array => $this->watch($m), app(WatchedMoments::class)->all())),
+            'watches' => $this->watches(),
             // Para «Asignar a una persona», «Crear tarea» y «Mover etapa del lead».
             'team' => $this->current->get()->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name])->values(),
+            // Lo que se le puede hacer al chat (0.93.0): a qué equipo pasarlo, con qué resultado cerrarlo, si la IA atiende y si una promoción espera
+            // a que termine de chatear (`ChatGuard`).
+            'chat' => $this->chat(),
             'lead_stages' => self::leadStages(),
             // Para los filtros en palabras (0.81.0): los embudos, las formas de pago y los estados de pedido de sus tiendas.
             'lead_pipelines' => LeadPipeline::query()->orderByDesc('is_default')->orderBy('created_at')->get()->map(fn (LeadPipeline $p) => ['id' => $p->publicId(), 'name' => $p->name])->values(),
@@ -528,14 +542,43 @@ final class FlowController
         ]);
     }
 
-    /** @return array<string, mixed> */
-    private function watch(WatchedMoment $moment): array
+    /**
+     * «Cuando algo no pasa» (0.93.0): lo que se puede esperar, con sus tiempos, lo que se puede elegir en cada uno, lo que la app ya hace sola por
+     * lo mismo y las otras automatizaciones prendidas que también le hablan a esa persona por eso.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function watches(): array
     {
-        $span = $moment->span();
+        $workspace = $this->current->get();
+        $active = Flow::query()->where('status', Flow::ACTIVE)->orderBy('name')->get(['id', 'name', 'trigger', 'template_key']);
+        $out = [];
+        foreach (app(WatchedMoments::class)->all() as $moment) {
+            $span = $moment->span();
+            $available = $moment->available($workspace);
+            $same = $active->filter(fn (Flow $f): bool => WatchRule::name($f->trigger) === 'watch.'.$moment->key() || in_array($f->template_key, FlowLibrary::SAME_AS[$moment->key()] ?? [], true));
+            $out[] = ['key' => $moment->key(), 'subject' => $moment->subject(), 'direction' => $moment->direction(), 'units' => $span['units'], 'min' => $span['min'], 'max' => $span['max'],
+                'default' => ['value' => $span['value'], 'unit' => $span['unit']], 'business_hours' => $moment->businessHours(), 'data' => $moment->data(), 'like' => $moment->like(),
+                'available' => $available, 'choices' => $available ? $moment->choices($workspace) : [], 'alongside' => $available ? $moment->alongside($workspace) : [],
+                'flows' => $same->map(fn (Flow $f): array => ['id' => $f->publicId(), 'name' => $f->name])->values()->all()];
+        }
 
-        return ['key' => $moment->key(), 'subject' => $moment->subject(), 'direction' => $moment->direction(), 'units' => $span['units'], 'min' => $span['min'], 'max' => $span['max'],
-            'default' => ['value' => $span['value'], 'unit' => $span['unit']], 'business_hours' => $moment->businessHours(), 'data' => $moment->data(), 'like' => $moment->like(),
-            'available' => $moment->available($this->current->get())];
+        return $out;
+    }
+
+    /** @return array{teams: list<array{id: string, name: string}>, outcomes: list<array{key: string, name: string, color: string}>, outcome_mode: string, ai: bool, promo_waits: int|null} */
+    private function chat(): array
+    {
+        $workspace = $this->current->get();
+        $outcomes = CloseOutcomes::options($workspace);
+
+        return [
+            'teams' => array_values(InboxTeam::query()->orderBy('name')->get(['id', 'name'])->map(fn (InboxTeam $t): array => ['id' => $t->publicId(), 'name' => $t->name])->all()),
+            'outcomes' => $outcomes['outcomes'],
+            'outcome_mode' => $outcomes['mode'],
+            'ai' => (bool) AgentSettings::current($workspace->id)->enabled,
+            'promo_waits' => ChatGuard::settings($workspace)['pause_active_chat'] ? ChatGuard::ACTIVE_HOURS : null,
+        ];
     }
 
     /** @return array{name: string, provider: string, official: bool, marketing: bool, templates: bool, buttons: bool, media: bool}|null */

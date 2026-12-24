@@ -74,6 +74,15 @@ final class FlowLibrary
     /** Los orígenes de lead con los que arranca el flujo 18 «Lead de servicios» (0.45.0: también los anuncios de formulario). */
     public const SERVICE_LEAD_ORIGINS = ['form', 'whatsapp', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
 
+    /**
+     * Los listos que ya le escriben a la misma persona por lo mismo que un momento de «Cuando algo no pasa» (0.93.0): si están prendidos, se dice al
+     * armar la regla.
+     */
+    public const SAME_AS = [
+        'quote_unanswered' => ['quote_followup'], 'appointment_unconfirmed' => ['appointment_confirmation'], 'subscription_renews' => ['renewal'],
+        'lead_in_stage' => ['service_lead', 'lead_nurture'],
+    ];
+
     /** @return list<array<string, mixed>> */
     public static function all(): array
     {
