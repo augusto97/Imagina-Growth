@@ -21,7 +21,7 @@ export type BulkMenu = 'assign' | 'labels' | 'snooze' | 'close' | 'more' | 'repl
 interface NextPage {
     data?: { data: ConversationSummary[] };
     hasNextPage?: boolean;
-    isError?: boolean;
+    isFetchNextPageError?: boolean;
 }
 
 /** El chat de la fila donde está el puntero o el foco. */
@@ -164,7 +164,12 @@ export function usePicks({ rows, list, view, selected, onSelect, extras, listRef
         setLoadingAll(more);
         while (more && wants()) {
             const page = (await live.current.list.fetchNextPage?.()) as NextPage | undefined;
-            if (!page?.data || page.isError || !wants()) break;
+            if (!page?.data || !wants()) break;
+            if (page.isFetchNextPageError) {
+                // Se dice: si no, los que ya estaban en la lista parecerían ser todos.
+                toast.error(t('inboxBulk.bar.allFailed'), t('inboxBulk.bar.allFailedHelp', { count: live.current.picks.chats.size }));
+                break;
+            }
             put(pickRows(live.current.picks, page.data.data));
             more = page.hasNextPage === true;
         }

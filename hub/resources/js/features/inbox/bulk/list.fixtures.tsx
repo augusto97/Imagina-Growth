@@ -50,7 +50,8 @@ export const five = () => ['cnv_a', 'cnv_b', 'cnv_c', 'cnv_d', 'cnv_e'].map((id)
 /** Cambia lo que trae la lista sin volver a montar nada, como un aviso en vivo. */
 export const listNow: { setRows: (rows: ConversationSummary[]) => void; setFilters: (patch: Partial<ListFilters>) => void } = { setRows: () => undefined, setFilters: () => undefined };
 
-export function showList({ rows = five(), ws = workspace, selected, extras, more = [], at = '/w/ws_1/bandeja' }: { rows?: ConversationSummary[]; ws?: Workspace; selected?: string; extras?: RowExtras; more?: ConversationSummary[][]; at?: string } = {}) {
+/** `more`: las páginas que siguen; `null`, una que esa vez no llega. */
+export function showList({ rows = five(), ws = workspace, selected, extras, more = [], at = '/w/ws_1/bandeja' }: { rows?: ConversationSummary[]; ws?: Workspace; selected?: string; extras?: RowExtras; more?: (ConversationSummary[] | null)[]; at?: string } = {}) {
     const onSelect = vi.fn();
     const pages = [...more];
     function Fixture() {
@@ -70,9 +71,11 @@ export function showList({ rows = five(), ws = workspace, selected, extras, more
             refetch: () => undefined,
             hasNextPage: pages.length > 0,
             fetchNextPage: () => {
-                const next = [...data, ...(pages.shift() ?? [])];
+                const arrived = pages.shift();
+                if (arrived === null) return Promise.resolve({ data: page(data), hasNextPage: true, isFetchNextPageError: true });
+                const next = [...data, ...(arrived ?? [])];
                 setData(next);
-                return Promise.resolve({ data: page(next), hasNextPage: pages.length > 0, isError: false });
+                return Promise.resolve({ data: page(next), hasNextPage: pages.length > 0, isFetchNextPageError: false });
             },
         };
         const select = (id: string) => {

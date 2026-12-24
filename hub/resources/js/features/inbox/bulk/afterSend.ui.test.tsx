@@ -11,6 +11,7 @@ import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
 import { ChatMessages } from '../ChatMessages';
 import { Composer } from '../Composer';
+import { useChatPrefs } from '../prefs';
 import type { ConversationDetail, QuickReply, StepsResult } from '../types';
 import { useUnsentStore } from '../unsent';
 
@@ -86,6 +87,8 @@ const sent = () => posted.filter((p) => p.path.endsWith('/messages')).map((p) =>
 const to = (end: string) => posted.filter((p) => p.path.endsWith(end));
 const toasts = () => useToasts.getState().toasts;
 const LINE = 'Al enviar: etiqueta Demorado · pasa a Laura Restrepo';
+/** Los segundos que espera un envío por si se deshace (parte D, §8): la preferencia llega con esa parte. */
+const waitToSend = (seconds: number) => { useChatPrefs.setState({ undoSeconds: seconds } as never); };
 /** Escribe el atajo y lo elige con Enter. */
 const use = async (user: ReturnType<typeof userEvent.setup>, shortcut: string) => {
     await user.type(box(), `/${shortcut}`);
@@ -99,6 +102,7 @@ beforeEach(async () => {
     failSend = null;
     steps = done();
     online = true;
+    waitToSend(0);
     useToasts.setState({ toasts: [] });
     useUnsentStore.setState({ chats: {} });
     window.sessionStorage.clear();
@@ -151,6 +155,17 @@ describe('una respuesta que además hace algo con el chat', () => {
         toasts()[0]?.action?.onClick();
         await waitFor(() => expect(to('/bulk/undo')).toMatchObject([{ body: { token: 'tok_1' } }]));
         await waitFor(() => expect(toasts().at(-1)).toMatchObject({ title: 'El chat volvió a como estaba', description: 'El mensaje ya salió.' }));
+    });
+
+    it('esperando unos segundos por si se deshace el envío (§8), también va con el mensaje', async () => {
+        // Las demás pruebas de la bandeja mandan de una vez. Salga por donde salga lo escrito, la respuesta va con él: si no, los pasos no corren.
+        waitToSend(5);
+        const { user } = mount();
+        await use(user, 'demora');
+        await user.click(screen.getByRole('button', { name: 'Enviar' }));
+        const bodies = () => posted.map((p) => JSON.stringify({ body: p.body })).filter((body) => body.includes('Tus lentes llegan mañana.'));
+        await waitFor(() => expect(bodies()).toHaveLength(1));
+        expect(bodies()[0]).toContain('"quick_reply_id":"qr_1"');
     });
 
     it('con la ✕ el mensaje va sin eso, y borrar lo escrito también lo quita', async () => {

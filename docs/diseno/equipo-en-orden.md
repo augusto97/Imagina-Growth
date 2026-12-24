@@ -24,8 +24,10 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 ### 2.1 Qué se ve
 
 - **Elegir:** en el computador, la casilla aparece al pasar por el chat (en el sitio de la foto); en el celular, manteniendo presionado. Con Mayús se
-  elige un tramo, la `X` elige el chat señalado, `Mayús X` hasta ese chat y `Esc` sale. «Elegir todos» trae los que falten de esa vista y llega a 50. Lo elegido no se pierde si llega un mensaje, si la lista
-  cambia de orden o si se cambia de vista: la barra dice cuántos no se ven en esa lista. En el computador, tocar una fila sigue abriendo el chat; con el dedo, mientras se elige, la elige, y deslizar no hace nada.
+  elige un tramo, la `X` elige el chat señalado, `Mayús X` hasta ese chat y `Esc` sale. «Elegir todos» trae los que falten de esa vista y llega a 50; si no
+  pudo traerlos, lo dice y quedan elegidos los que ya estaban. Lo elegido no se pierde si llega un mensaje, si la lista cambia de orden o si se cambia de
+  vista: la barra dice cuántos no se ven en esa lista. En el computador, tocar una fila sigue abriendo el chat; con el dedo, mientras se elige, la elige, y
+  deslizar no hace nada.
 - **La barra** reemplaza a «Devolver varios a la IA»: **Asignar · Etiquetar · Posponer · Cerrar** y «Más» (Usar una respuesta rápida, Devolver a la IA, Marcar
   como leídos). Va abajo de la lista, al alcance del pulgar en el celular, y le quita alto en vez de taparla. Con el teclado, mientras hay
   elegidos las letras de siempre son para ellos: `A` te los asigna, y `T`, `S`, `E` e `I` abren Asignar, Posponer, Cerrar y «Más».

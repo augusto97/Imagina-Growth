@@ -148,6 +148,21 @@ describe('elegir en el computador', () => {
     });
 });
 
+describe('«Elegir todos» si la lista no llega completa', () => {
+    it('dice que faltan, deja elegidos los que hay y al tocarlo otra vez sigue', async () => {
+        const all = Array.from({ length: 45 }, (_, i) => row(`cnv_${i}`));
+        show({ rows: all.slice(0, 30), more: [null, all.slice(30)] });
+        await userEvent.click(boxOf('Cliente cnv_3'));
+        await userEvent.click(action('Elegir todos'));
+        await waitFor(() => expect(toasts()).toEqual(['No pudimos traer los demás chats | Quedaron 30 elegidos. Toca «Elegir todos» para intentar otra vez.']));
+        expect(screen.getByText('30 chats elegidos')).toBeInTheDocument();
+        await userEvent.click(action('Elegir todos'));
+        expect(await screen.findByText('45 chats elegidos')).toBeInTheDocument();
+        expect(toasts()).toHaveLength(1);
+        expect(within(bar() as HTMLElement).queryByRole('button', { name: 'Elegir todos' })).toBeNull();
+    });
+});
+
 describe('elegir con el dedo', () => {
     const touch = { pointerType: 'touch', pointerId: 1 };
     const down = (el: Element, x = 100, y = 100) => fireEvent.pointerDown(el, { ...touch, clientX: x, clientY: y });
