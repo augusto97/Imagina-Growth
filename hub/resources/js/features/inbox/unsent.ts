@@ -9,6 +9,7 @@ import { toast, useToasts } from '@/stores/toast';
 import { useConversationActions } from './api';
 import { afterBody, type AfterSend, setAfterSend, useReplySteps, withWaits } from './bulk/afterSend';
 import { type ComposerQuote, isComposerOpen, sendQuoteToComposer, sendTextToComposer } from './chatBus';
+import { clearHeld, useHeld, withHeld } from './held';
 import { clientIdFor, draftFor, keepDraft, newClientId, optimisticMessage, settleAttempt } from './lib';
 import { arrivedIds, clearSent, partId, useSending, withSending } from './sending';
 import { type TextLimits, textParts, textPlan } from './textParts';
@@ -98,17 +99,23 @@ export function withUnsent(messages: ChatMessage[], unsent: Unsent[], limits: Te
 }
 
 /**
- * Los mensajes del chat (`messages`: también los anteriores ya cargados) con lo que está saliendo y lo que no salió, cada uno una
- * sola vez. Lo que el hub ya trae se quita de esas dos listas: también lo que parecía no haber salido y sí llegó.
+ * Los mensajes del chat (`messages`: también los anteriores ya cargados) con lo que está saliendo, lo que todavía se puede deshacer
+ * (0.88.0, `held.ts`) y lo que no salió, cada uno una sola vez. Lo que el hub ya trae se quita de esas listas: también lo que parecía no
+ * haber salido y sí llegó.
  */
 export function useOwnMessages(c: ConversationDetail, messages: ChatMessage[]): ChatMessage[] {
     const sending = useSending(c.id);
+    const held = useHeld(c.id);
     const unsent = useUnsent(c.id);
     useEffect(() => {
         clearSent(c.id, c.messages);
+        clearHeld(c.id, c.messages);
         unsent.filter((u) => leftOf(c.messages, u, c.account).text === null).forEach((u) => dropUnsent(c.id, u.clientId));
-    }, [c, sending, unsent]);
-    return useMemo(() => withUnsent(withSending(messages, sending, c.account), unsent, c.account), [messages, sending, unsent, c.account]);
+    }, [c, sending, held, unsent]);
+    return useMemo(
+        () => withUnsent(withHeld(withSending(messages, sending, c.account), held, c.account), unsent, c.account),
+        [messages, sending, held, unsent, c.account],
+    );
 }
 
 /** Si ese chat ya no está en pantalla, un aviso dice a quién no le llegó y lleva a él. False si está a la vista. */

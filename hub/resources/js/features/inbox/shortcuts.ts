@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isMacPlatform } from '@/components/layout/Sidebar';
 import { goPending, isTypingTarget, modalOpen, overlayOpen } from '@/hooks/useShortcuts';
 
 export { isTypingTarget };
@@ -7,9 +8,15 @@ export { isTypingTarget };
  * Atajos de la bandeja (0.19.0, competencia-experiencia.md §3 #17). Una letra sola nunca se dispara mientras se escribe
  * (en el editor, el buscador o cualquier campo); ⌘J / Ctrl+J sí, porque no escribe nada. Tampoco la que sigue a una «g»
  * (0.84.0): esa es de la navegación (`useShortcuts`), y «g e» cerraba el chat en lugar de abrir Equipo.
+ *
+ * ⌘Z / Ctrl+Z deshace el último envío (0.88.0) con la caja del editor vacía; con algo escrito, en esa caja o en cualquier otra,
+ * sigue siendo la de deshacer lo escrito.
+ *
+ * ⌘F / Ctrl+F busca en el chat (0.88.0), también mientras se escribe. Con la barra ya abierta no se toca: la segunda vez abre la del
+ * navegador, que es la que necesita quien busca en toda la página. En Mac, Ctrl+F mueve el cursor y se deja en paz.
  */
 
-export type InboxShortcut = 'next' | 'previous' | 'assignMe' | 'take' | 'giveBack' | 'note' | 'reply' | 'close' | 'pending' | 'suggest' | 'pick' | 'pickThrough' | 'unpick' | 'help';
+export type InboxShortcut = 'next' | 'previous' | 'assignMe' | 'take' | 'giveBack' | 'note' | 'reply' | 'close' | 'pending' | 'suggest' | 'undoSend' | 'search' | 'pick' | 'pickThrough' | 'unpick' | 'help';
 
 export interface ShortcutDef {
     action: InboxShortcut;
@@ -29,6 +36,8 @@ export const INBOX_SHORTCUTS: readonly ShortcutDef[] = [
     { action: 'pending', keys: ['S'] },
     { action: 'close', keys: ['E'] },
     { action: 'suggest', keys: ['mod', 'J'] },
+    { action: 'search', keys: ['mod', 'F'] },
+    { action: 'undoSend', keys: ['mod', 'Z'] },
     // Varios chats a la vez (0.88.0, `bulk/`).
     { action: 'pick', keys: ['X'] },
     { action: 'pickThrough', keys: ['shift', 'X'] },
@@ -57,10 +66,17 @@ export interface KeyLike {
     shiftKey: boolean;
 }
 
-/** La acción de una tecla, o null. */
-export function inboxShortcutFor(e: KeyLike, typing: boolean): InboxShortcut | null {
+/** ¿Es la caja del editor de un chat, sin nada escrito? */
+export function isEmptyComposer(target: EventTarget | null): boolean {
+    return target instanceof HTMLTextAreaElement && target.id.startsWith('inbox-composer-') && target.value === '';
+}
+
+/** La acción de una tecla, o null. `empty`: se está en la caja del editor, vacía. */
+export function inboxShortcutFor(e: KeyLike, typing: boolean, empty = false, mac = false): InboxShortcut | null {
     const mod = e.metaKey || e.ctrlKey;
+    if ((mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') return 'search';
     if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j') return 'suggest';
+    if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') return typing && !empty ? null : 'undoSend';
     if (mod || e.altKey || typing) return null;
     if (e.key === '?') return 'help';
     if (e.key === 'Escape') return 'unpick';
@@ -115,11 +131,11 @@ export function useInboxShortcuts(handlers: ShortcutHandlers, enabled = true): v
         if (!enabled) return undefined;
         const listener = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.isComposing || event.repeat) return;
-            const action = inboxShortcutFor(event, isTypingTarget(event.target));
+            const action = inboxShortcutFor(event, isTypingTarget(event.target), isEmptyComposer(event.target), isMacPlatform());
             if (action === null) return;
             // Con un diálogo o un menú abiertos, las teclas son de ellos; una letra sola tampoco actúa con una lista abierta
             // ni después de una «g».
-            if (action === 'suggest' ? modalOpen() : goPending() || overlayOpen()) return;
+            if (action === 'suggest' || action === 'search' ? modalOpen() : goPending() || overlayOpen()) return;
             const run = ref.current[action];
             if (!run) return;
             event.preventDefault();

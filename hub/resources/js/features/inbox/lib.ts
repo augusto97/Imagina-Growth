@@ -810,6 +810,8 @@ export interface ChatPrefs {
     spacing: (typeof MESSAGE_SPACINGS)[number];
     /** Enter envía (Shift+Enter, nueva línea); si no, Ctrl/⌘+Enter envía. */
     enterSends: boolean;
+    /** Cuántos segundos se puede deshacer un envío (0.88.0); 0: sale de una vez. */
+    undoSeconds: (typeof UNDO_SECONDS)[number];
     /** Sonido al llegar un mensaje o un chat que la IA pasa a una persona. */
     sound: boolean;
     /** Aviso del sistema (escritorio o celular) con la pestaña en segundo plano. */
@@ -818,6 +820,9 @@ export interface ChatPrefs {
     titleCount: boolean;
 }
 
+/** Lo que puede esperar un envío (`HeldSends::SECONDS` del hub). */
+export const UNDO_SECONDS = [0, 5, 10] as const;
+
 export const DEFAULT_CHAT_PREFS: ChatPrefs = {
     wallpaper: 'dots',
     bubble: 'brand',
@@ -825,6 +830,7 @@ export const DEFAULT_CHAT_PREFS: ChatPrefs = {
     lineHeight: 'normal',
     spacing: 'normal',
     enterSends: true,
+    undoSeconds: 5,
     sound: true,
     desktop: true,
     titleCount: true,
@@ -860,6 +866,7 @@ export function parseChatPrefs(raw: string | null): ChatPrefs {
         lineHeight: pick(data.lineHeight, LINE_HEIGHTS, d.lineHeight),
         spacing: pick(data.spacing, MESSAGE_SPACINGS, legacySpacing ?? d.spacing),
         enterSends: bool(data.enterSends, d.enterSends),
+        undoSeconds: UNDO_SECONDS.find((s) => s === data.undoSeconds) ?? d.undoSeconds,
         sound: bool(data.sound, d.sound),
         desktop: bool(data.desktop, d.desktop),
         titleCount: bool(data.titleCount, d.titleCount),
@@ -958,7 +965,7 @@ export function splitName(name: string | null | undefined): { first: string; las
 }
 
 /** Lo que la lista nombra cuando el último mensaje no trae texto (0.71.1: también lo compartido en Instagram y Messenger). */
-const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'other'] as const;
+const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'erased', 'other'] as const;
 export type PreviewKind = 'text' | (typeof PREVIEW_KINDS)[number] | 'none';
 
 /** Quién escribió el último mensaje de la fila (0.81.0): «IA», «Tú», el nombre de la persona, «Automático», «Celular» u «Otro asistente». */
@@ -1000,7 +1007,7 @@ export function waMeUrl(phone: string): string | null {
  */
 export function emptyBubbleLabel(m: Pick<ChatMessage, 'type' | 'text' | 'attachments' | 'template' | 'media_url' | 'location' | 'contacts' | 'order'>): 'location' | 'contacts' | 'reaction' | 'unsupported' | null {
     if ((m.text ?? '') !== '' || m.attachments.length > 0 || m.template || m.media_url || m.location || (m.contacts ?? []).length > 0 || m.order) return null;
-    if (['revoked', 'media_placeholder', ...NOTED_TYPES].includes(m.type)) return null;
+    if (['revoked', 'erased', 'media_placeholder', ...NOTED_TYPES].includes(m.type)) return null;
     if (m.type === 'location' || m.type === 'contacts' || m.type === 'reaction') return m.type;
     return 'unsupported';
 }
@@ -1127,11 +1134,19 @@ export function addHistoryPage(prev: ChatHistory | null, chat: ChatWindow, page:
     };
 }
 
+/** Lo que sigue de un tramo hacia lo más nuevo (0.88.0): se suma al final, sin repetir. */
+export function joinPages(older: ChatHistory, newer: Pick<ChatHistoryPage, 'messages' | 'notes' | 'events'>): ChatHistory {
+    return { ...older, messages: unionById(older.messages, newer.messages), notes: unionById(older.notes, newer.notes), events: unionById(older.events, newer.events) };
+}
+
+/** Los mensajes, las notas y lo que pasó que se ven en el chat, y si hay más de antes. */
+export type ChatView = Pick<ChatHistory, 'messages' | 'notes' | 'events' | 'hasMore'>;
+
 /**
  * El chat con lo anterior ya cargado: cada mensaje, nota y evento una vez (lo del chat manda: es lo más nuevo, con sus
  * estados al día) y si queda más por cargar.
  */
-export function withHistory(chat: ChatWindow, history: ChatHistory | null): { messages: ChatMessage[]; notes: ConversationNote[]; events: ChatEvent[]; hasMore: boolean } {
+export function withHistory(chat: ChatWindow, history: ChatHistory | null): ChatView {
     if (history === null) return { messages: chat.messages, notes: chat.notes, events: chat.events ?? [], hasMore: chat.has_more };
     const ids = new Set(chat.messages.map((m) => m.id));
     return {

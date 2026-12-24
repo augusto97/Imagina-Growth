@@ -99,8 +99,12 @@ final class RecordPaymentReceipt
         return TemplateFilters::money((float) $amount, $currency, $workspace->locale ?: 'es-CO');
     }
 
-    /** @param array<string, mixed> $receipt */
-    private static function noteBody(array $receipt, ?string $amount): string
+    /**
+     * Lo que dice la nota del chat. Con lo mismo se reconoce esa nota si después se borra el comprobante (`FileTraces`, 0.88.0).
+     *
+     * @param  array<string, mixed>  $receipt
+     */
+    public static function noteBody(array $receipt, ?string $amount): string
     {
         $parts = array_values(array_filter([
             $amount,

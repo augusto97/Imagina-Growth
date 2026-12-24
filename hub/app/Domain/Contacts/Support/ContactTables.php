@@ -79,7 +79,7 @@ final class ContactTables
         'ai_contact_memories' => 'conversation_id', 'ai_conversation_scores' => 'conversation_id',
         'ai_agent_test_cases' => 'source_conversation_id',
         'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'ai_team_questions' => 'conversation_id',
-        'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id',
+        'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id', 'inbox_held_sends' => 'conversation_id',
     ];
 
     /**

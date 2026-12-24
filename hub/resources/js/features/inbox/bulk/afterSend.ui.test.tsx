@@ -12,7 +12,7 @@ import { useToasts } from '@/stores/toast';
 import { ChatMessages } from '../ChatMessages';
 import { Composer } from '../Composer';
 import { useChatPrefs } from '../prefs';
-import type { ConversationDetail, QuickReply, StepsResult } from '../types';
+import type { ConversationDetail, HeldData, HeldItem, QuickReply, StepsResult } from '../types';
 import { useUnsentStore } from '../unsent';
 
 /* Una respuesta rápida que además hace algo con el chat (0.88.0): se dice antes de enviar, corre solo si el mensaje salió y el resultado
@@ -59,6 +59,23 @@ let posted: { path: string; body: Record<string, unknown> }[] = [];
 let failSend: ((body: Record<string, unknown>) => Error | null) | null = null;
 let steps: StepsResult | undefined;
 let online = true;
+/** Lo que el hub tiene esperando, y por qué no puede salir. */
+let kept: HeldData | null = null;
+let refuses: string | null = null;
+
+/** El hub con lo que se puede deshacer (`HeldSendController`). */
+function heldHub(path: string, body: Record<string, unknown>): { data: HeldData } {
+    if (path.endsWith('/held')) {
+        const items = (body.items as Pick<HeldItem, 'type' | 'client_id' | 'text'>[]).map((i): HeldItem => ({ reply_to: null, location: null, upload: null, ...i }));
+        kept = { client_id: String(body.client_id), status: 'held', at: new Date().toISOString(), keep_ai: false, release_in: 5000, quick_reply_id: (body.quick_reply_id as string | undefined) ?? null, items, problem: null };
+        return { data: kept };
+    }
+    if (kept === null) throw new ApiError(404, 'not_found', 'No existe');
+    if (path.endsWith('/undo')) kept = { ...kept, status: 'undone', problem: null };
+    else if (refuses !== null) kept = { ...kept, status: 'failed', problem: { status: 'blocked', reason: null, until: null, message: refuses } };
+    else kept = { ...kept, status: 'sent', items: [], problem: null };
+    return { data: kept.status === 'sent' && kept.quick_reply_id && steps ? { ...kept, steps } : kept };
+}
 
 function Where() {
     return <p>Ruta {useLocation().pathname}</p>;
@@ -87,8 +104,8 @@ const sent = () => posted.filter((p) => p.path.endsWith('/messages')).map((p) =>
 const to = (end: string) => posted.filter((p) => p.path.endsWith(end));
 const toasts = () => useToasts.getState().toasts;
 const LINE = 'Al enviar: etiqueta Demorado · pasa a Laura Restrepo';
-/** Los segundos que espera un envío por si se deshace (parte D, §8): la preferencia llega con esa parte. */
-const waitToSend = (seconds: number) => { useChatPrefs.setState({ undoSeconds: seconds } as never); };
+/** Los segundos que espera un envío por si se deshace (§8, `heldSends.ts`). */
+const waitToSend = (seconds: number) => useChatPrefs.setState({ undoSeconds: seconds as 0 | 5 | 10 });
 /** Escribe el atajo y lo elige con Enter. */
 const use = async (user: ReturnType<typeof userEvent.setup>, shortcut: string) => {
     await user.type(box(), `/${shortcut}`);
@@ -102,6 +119,8 @@ beforeEach(async () => {
     failSend = null;
     steps = done();
     online = true;
+    kept = null;
+    refuses = null;
     waitToSend(0);
     useToasts.setState({ toasts: [] });
     useUnsentStore.setState({ chats: {} });
@@ -121,6 +140,7 @@ beforeEach(async () => {
             const f = (body as FormData).get('file') as File;
             return Promise.resolve({ id: `up_${f.name}`, name: f.name, kind: f.type.startsWith('image/') ? 'image' : 'audio', mime: f.type, size: 1 });
         }
+        if (/\/held(\/|$)/.test(path)) return Promise.resolve().then(() => heldHub(path, body as Record<string, unknown>));
         if (path.endsWith('/messages')) {
             const error = failSend?.(body as Record<string, unknown>);
             if (error) return Promise.reject(error);
@@ -155,17 +175,6 @@ describe('una respuesta que además hace algo con el chat', () => {
         toasts()[0]?.action?.onClick();
         await waitFor(() => expect(to('/bulk/undo')).toMatchObject([{ body: { token: 'tok_1' } }]));
         await waitFor(() => expect(toasts().at(-1)).toMatchObject({ title: 'El chat volvió a como estaba', description: 'El mensaje ya salió.' }));
-    });
-
-    it('esperando unos segundos por si se deshace el envío (§8), también va con el mensaje', async () => {
-        // Las demás pruebas de la bandeja mandan de una vez. Salga por donde salga lo escrito, la respuesta va con él: si no, los pasos no corren.
-        waitToSend(5);
-        const { user } = mount();
-        await use(user, 'demora');
-        await user.click(screen.getByRole('button', { name: 'Enviar' }));
-        const bodies = () => posted.map((p) => JSON.stringify({ body: p.body })).filter((body) => body.includes('Tus lentes llegan mañana.'));
-        await waitFor(() => expect(bodies()).toHaveLength(1));
-        expect(bodies()[0]).toContain('"quick_reply_id":"qr_1"');
     });
 
     it('con la ✕ el mensaje va sin eso, y borrar lo escrito también lo quita', async () => {
@@ -334,5 +343,81 @@ describe('una respuesta sin mensaje', () => {
         expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([expect.stringContaining('/logistica'), expect.any(String)]);
         await user.click(screen.getByRole('menuitem', { name: /logistica/ }));
         await waitFor(() => expect(to('/run')).toHaveLength(1));
+    });
+});
+
+describe('con los segundos para deshacer el envío (§8)', () => {
+    const held = () => to('/held').map((p) => p.body);
+
+    it('va con el mensaje, no se hace hasta que sale y ahí se dice, con «Deshacer»', async () => {
+        waitToSend(0.05);
+        const { user } = mount();
+        await use(user, 'demora');
+        await user.click(screen.getByRole('button', { name: 'Enviar' }));
+        expect(screen.queryByText(LINE)).toBeNull();
+        await waitFor(() => expect(held()).toMatchObject([{ quick_reply_id: 'qr_1', items: [{ type: 'text', text: 'Tus lentes llegan mañana.' }] }]));
+        await waitFor(() => expect(toasts()).toMatchObject([{ title: 'Listo', description: 'Etiqueta Demorado · pasa a Laura Restrepo', tone: 'success' }]));
+        expect(to('/release')).toHaveLength(1);
+        expect(sent()).toHaveLength(0); // no sale también por el camino de siempre
+        toasts()[0]?.action?.onClick();
+        await waitFor(() => expect(to('/bulk/undo')).toMatchObject([{ body: { token: 'tok_1' } }]));
+    });
+
+    it('al deshacerlo vuelve con lo escrito, y quitarlo antes de enviar otra vez lo manda sin eso', async () => {
+        waitToSend(5);
+        const { user } = mount();
+        await use(user, 'demora');
+        await user.click(screen.getByRole('button', { name: 'Enviar' }));
+        await waitFor(() => expect(held()).toHaveLength(1));
+        await user.click(await within(screen.getByRole('log')).findByRole('button', { name: 'Deshacer' }));
+        await waitFor(() => expect(box().value).toBe('Tus lentes llegan mañana.'));
+        expect(screen.getByText(LINE)).toBeInTheDocument();
+        expect(toasts()).toHaveLength(0);
+
+        await user.click(screen.getByRole('button', { name: 'Esta vez no' }));
+        await user.click(screen.getByRole('button', { name: 'Enviar' }));
+        await waitFor(() => expect(held()).toHaveLength(2));
+        expect(held()[1]).not.toHaveProperty('quick_reply_id');
+        await user.click(await within(screen.getByRole('log')).findByRole('button', { name: 'Deshacer' }));
+        await waitFor(() => expect(box().value).toBe('Tus lentes llegan mañana.'));
+        expect(screen.queryByText(LINE)).toBeNull();
+    });
+
+    it('si ya se eligió otra respuesta, al deshacer manda la que está en la caja', async () => {
+        waitToSend(5);
+        const { user } = mount();
+        await use(user, 'demora');
+        await user.click(screen.getByRole('button', { name: 'Enviar' }));
+        await waitFor(() => expect(held()).toHaveLength(1));
+        await use(user, 'catalogo');
+        const line = await screen.findByText('Al enviar: etiqueta Interesado');
+        await user.click(await within(screen.getByRole('log')).findByRole('button', { name: 'Deshacer' }));
+        await waitFor(() => expect(box().value).toContain('Tus lentes llegan mañana.'));
+        expect(line).toBeInTheDocument();
+        expect(screen.queryByText(LINE)).toBeNull();
+    });
+
+    it('si no sale, dice que lo demás espera con él, y «Reintentar» lo hace', async () => {
+        waitToSend(0.05);
+        refuses = 'Pasaron más de 24 horas desde que escribió.';
+        const { user } = mount();
+        await use(user, 'demora');
+        await user.keyboard('{Enter}');
+        const log = screen.getByRole('log');
+        await waitFor(() => expect(within(log).getByText(/Pasaron más de 24 horas desde que escribió\. Lo demás se hará cuando salga: etiqueta Demorado · pasa a Laura Restrepo/)).toBeInTheDocument());
+        expect(toasts()).toHaveLength(0);
+        refuses = null;
+        await user.click(within(log).getByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(toasts()).toMatchObject([{ title: 'Listo', description: 'Etiqueta Demorado · pasa a Laura Restrepo' }]));
+        expect(to('/release').at(-1)).toMatchObject({ body: { again: true } });
+    });
+
+    it('en otra pestaña o después de recargar, lo que no salió vuelve a la caja con lo que hacía', async () => {
+        const item: HeldItem = { type: 'text', client_id: '7d9f6a50-0000-4000-8000-000000000001', text: 'Tus lentes llegan mañana.', reply_to: null, location: null, upload: null };
+        kept = { client_id: item.client_id, status: 'failed', at: new Date().toISOString(), keep_ai: false, release_in: 0, quick_reply_id: 'qr_1', items: [item], problem: { status: 'blocked', reason: null, until: null, message: 'No salió.' } };
+        const { user } = mount(detail({ held: [kept] }));
+        await user.click(await within(screen.getByRole('log')).findByRole('button', { name: 'Editar' }));
+        await waitFor(() => expect(box().value).toBe('Tus lentes llegan mañana.'));
+        expect(await screen.findByText(LINE)).toBeInTheDocument();
     });
 });

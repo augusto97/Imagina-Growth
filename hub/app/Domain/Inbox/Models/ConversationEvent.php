@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Model;
  * avisarle de un pedido (`{number, waiting_for}`, `Agent\Orders\OrderChecks`).
  * `other_assistant` (0.87.0, `OtherAssistant`): otra herramienta conectada al número tomó el chat, volvió a llegar aquí o nos lo pasaron; con ese
  * mismo actor, un `message` es lo que ella contestó.
+ * `file_erased` (0.88.0, `EraseClientFile`): alguien borró un archivo del cliente (`{message, what, reason}`); el chat lo dice en ese mensaje.
  *
  * @property int $id
  * @property string $workspace_id

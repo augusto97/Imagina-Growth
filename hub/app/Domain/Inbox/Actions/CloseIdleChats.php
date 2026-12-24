@@ -83,6 +83,9 @@ final class CloseIdleChats
             // acaba de llegar. En SQL, para que no ocupen el cupo de la tanda.
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_scheduled_messages as s')->whereColumn('s.conversation_id', 'conversations.id')
                 ->where('s.workspace_id', $workspace->id)->whereIn('s.status', ['scheduled', 'sending']))
+            // O acaba de escribir y todavía lo puede deshacer (0.88.0).
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_held_sends as h')->whereColumn('h.conversation_id', 'conversations.id')
+                ->where('h.workspace_id', $workspace->id)->whereIn('h.status', ['held', 'releasing']))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_reminders as r')->whereColumn('r.conversation_id', 'conversations.id')->where('r.workspace_id', $workspace->id)
                 ->where(fn ($q) => $q->where('r.status', 'pending')->orWhere(fn ($q) => $q->where('r.status', 'done')->where('r.fired_at', '>', $now->copy()->subHours($first)))))
             ->orderBy('last_outbound_at')->limit($limit)->get();

@@ -14,6 +14,7 @@ use App\Domain\Bookings\Packages\PackageTeamNotice;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Actions\ScheduledMessages;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
@@ -192,6 +193,7 @@ final class DeleteContactData
                 // «Recuérdame» y «Enviar más tarde» (0.32.0): lo pendiente de sus chats se va (el texto programado es suyo).
                 $ws('inbox_reminders')->whereIn('conversation_id', $chunk)->delete();
                 ScheduledMessages::purge($workspace->id, $chunk);
+                HeldSends::purge($workspace->id, $chunk); // lo que el equipo le escribió y todavía podía deshacer (0.88.0)
                 $ws('conversation_events')->whereIn('conversation_id', $chunk)->delete();
                 $ws('notices')->where('subject_type', 'conversation')->whereIn('subject_id', $chunk)->delete();
             }

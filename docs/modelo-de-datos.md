@@ -926,6 +926,34 @@ Sin migración: en `conversation_events`, `status` suma `until` (hasta cuándo s
 
 Sin migración: `workspaces.settings.inbox.close` guarda `{mode: ask|skip|required, outcomes?: [{key, name?, color, archived?}]}`; sin `outcomes` valen los seis de fábrica, y el nombre de fábrica no se guarda. `conversation_events` suma en `status` el resultado (`outcome`, y `outcome_name` con el nombre de ese día) y `outcome_before` (lo que decía antes, para «Deshacer»), y el tipo `outcome` (alguien lo corrigió en un chat ya cerrado).
 
+`ai_conversation_scores`, desde la 0.88.0 (migración `2027_11_19_880402`, `Inbox\Quality`): de quién es la nota de cada chat y lo que se conversó sobre ella. Va en la exportación (la nota y su motivo; del comentario, solo que existe) y se borra con los datos de la persona.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `user_id`, `people_at` | char 26, null; timestamp, null | A nombre de quién queda (`ScorePeople`) y cuándo se supo. Con `people_at` y sin `user_id`, no es de nadie; sin `people_at`, es de antes de la 0.88.0 y la completa `igr:quality:people` |
+| `evidence_message_id` | char 26, null | El mensaje que explica la nota. Nunca una copia de lo que dice |
+| `comment`, `commented_by`, `commented_at` | text cifrado; char 26; timestamp | Lo que le escribió quien administra. Se borra a los 180 días |
+| `reply`, `replied_at` | text cifrado; timestamp | Lo que contestó la persona. Se borra con el comentario |
+| `recheck`, `recheck_note`, `recheck_at`, `rechecked_by`, `rechecked_at` | varchar 8; text cifrado; timestamp; char 26; timestamp | Si pidió que la revisaran: `asked`, `kept` (se queda) o `removed` (ya no cuenta). La nota de texto se borra a los 180 días |
+| `excluded_by`, `excluded_at` | char 26; timestamp | «Esta nota no cuenta»: fuera de todo promedio (`ConversationScore::counted()`) |
+
+`inbox_held_sends` (migración `2027_11_19_880401`): lo que alguien mandó desde el editor y todavía puede deshacer (`Actions\HeldSends`). Va en la unión de contactos, la exportación y el borrado de los datos de la persona. Se borra al día siguiente de salir o deshacerse y a la semana si no pudo salir, con su archivo si ningún mensaje lo usa (`igr:inbox:held`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Interno `ihs_…`; la pantalla usa `client_id` |
+| `workspace_id`, `conversation_id`, `user_id` | char 26 | De quién y en qué chat. Índice `(workspace_id, conversation_id, status)` |
+| `client_id` | char 36 | El que le puso la pantalla. Único con `workspace_id`: el mismo pedido dos veces guarda uno solo |
+| `items` | mediumtext, cifrado, null | Las partes que faltan (texto, archivo o ubicación), con el `client_id` de cada una. Se vacía al salir |
+| `keep_ai` | bool | «Que siga la IA» |
+| `quick_reply_id` | char 26, null | La respuesta rápida que se usó (migración `2027_11_19_880403`): lo que hace además con el chat corre cuando salió todo |
+| `status` | varchar 12 | `held` (esperando), `releasing` (saliendo), `sent`, `undone` o `failed` |
+| `clicked_at`, `release_at` | timestamp(3) | La hora del clic, con la que queda en el chat, y cuándo sale. Índice `(status, release_at)` |
+| `locked_until` | timestamp(3), null | El proceso que lo está mandando lo tiene hasta esa hora; si se cae, otro termina |
+| `problem` | text, cifrado, null | Por qué no pudo salir |
+
+**Un archivo del cliente que se borró** (`Erase\EraseClientFile`, sin migración): su fila de `message_attachments` desaparece y `messages.payload` queda con `type`, lo que el cliente escribió si se conservó (`text`), la cita y `erased` (`what`: `image`, `document`, `audio`, `video`, `sticker` o `file`; `reason`: `id_document`, `card`, `private_photo`, `mistake` u `other`; `note`, hasta 80 letras con «Otro motivo»; `text`, si también se borró lo que escribió; `by` y `at`), todo cifrado. `conversation_events` suma `file_erased` (`{message, what, reason}`, sin la nota), que sirve para quitarlo también de los mensajes viejos que alguien ya tenía cargados. Un mensaje con `erased` no vuelve a bajar su archivo, ni a transcribirse, ni a mirarse.
+
 ### Imagina Base de ida y vuelta (0.64.0)
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.

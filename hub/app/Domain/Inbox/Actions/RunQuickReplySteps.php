@@ -86,6 +86,10 @@ final class RunQuickReplySteps
             if (is_array($before)) {
                 return $before;
             }
+            if (in_array('close', array_column($steps, 'type'), true)) {
+                // Cerrar saca antes lo que alguien acaba de escribir y todavía podía deshacer (`HeldSends`): aquí, sin tener el chat bloqueado.
+                HeldSends::flush($conversation, $actor, everyone: true);
+            }
             [$result, $change] = DB::transaction(function () use ($workspace, $conversation, $steps, $actor): array {
                 $c = Conversation::query()->whereKey($conversation->id)->lockForUpdate()->firstOrFail();
                 $before = ChatSnapshot::before($c);

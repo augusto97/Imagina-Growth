@@ -1,5 +1,114 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-24 — Versión 0.88.0: tu equipo, en orden
+
+Quién espera, quién atiende y en qué anda cada persona, en una sola pantalla. Haz algo con varios chats a la vez, nombra a un compañero en
+una nota, cierra cada chat diciendo cómo terminó y deshaz un mensaje antes de que le llegue al cliente. Y se corrige un aviso que no salía:
+el de los clientes que la IA le pasa a tu equipo y se quedan esperando. Se instala con el botón de actualizar y no hay plugin nuevo para tus
+sitios. **Nada que te cueste dinero se enciende solo.**
+
+**Lo que vas a notar al actualizar**
+- **El aviso de «lleva mucho esperando» ya llega para los chats que te pasa la IA.** Antes no salía nunca: al despedirse, ella dejaba el
+  chat como respondido y se perdía la cuenta. Eran justo los que necesitan a una persona. Se prende en Conversaciones → Ajustes → «Tiempo
+  máximo para responder».
+- **«Quién lleva más esperando» cambia de orden.** Los que la IA pasó y siguió acompañando quedaban al final; ahora van en su lugar, y la
+  lista dice cuánto espera cada cliente en más casos.
+- **Tus mensajes salen 5 segundos después de enviarlos,** por si quieres deshacerlos. Si no te sirve, elige «No esperar» en los tres puntos
+  del chat → «Apariencia del chat».
+- **Al cerrar un chat, la app pregunta cómo terminó.** Si no lo quieres, ahí mismo toca «No preguntar más» y todo queda como antes.
+- **La nota que la IA le pone a un chat ya no la ve todo el equipo.** Antes, cualquiera que lo abría veía cómo lo había atendido otra
+  persona. Ahora la ve quien administra la bandeja, y cada quien la suya si el dueño lo prende.
+- **«Disponible» ahora es un menú** si atienden dos personas o más. Quien lo tenía prendido sigue disponible.
+- **«Devolver varios a la IA» cambió de sitio:** eliges los chats y está en «Más».
+
+**La espera se cuenta bien**
+- **Empieza cuando la IA pasa el chat** y no se reinicia porque ella le siga haciendo compañía al cliente. La bandeja, el Inicio, «Hoy», los
+  tableros, la agencia y la API dicen lo mismo.
+- **Tomar un chat o apagar la IA no es contestarle:** sigue esperando hasta que alguien le escriba. Y contestar con «Que siga la IA» sí lo
+  deja atendido: antes seguía en «Necesitan a una persona» hasta que alguien lo cerraba.
+- **También cuentan** una llamada perdida, un chat pospuesto que vuelve, el que devuelve otro asistente, lo que la IA le preguntó a tu
+  equipo y un pedido que no se pudo cambiar.
+- Si contestas desde el celular con el número conectado por QR, esa espera también se cierra.
+
+**«Ahora»: qué está pasando en tus chats en este momento**
+- **Una pestaña nueva en Conversaciones,** para quien ve todos los chats, si atienden dos personas o más. Arriba dice solo lo que hay que
+  hacer, con el botón para hacerlo: «5 clientes llevan más de 15 minutos esperando», «3 clientes esperan y nadie los tiene», «La IA está
+  prendida, pero no puede responder». Si no hay nada: «Todo en orden».
+- **Cada cifra se toca y abre esos mismos chats:** quién espera, quién atiende y cuántos lleva, qué hace la IA y la cola de cada equipo.
+- **«Pasar sus chats»** a otra persona, o repartirlos entre quienes están. A cada quien le llega un solo aviso, no uno por chat, y se puede
+  deshacer durante 10 minutos.
+- **«Avísame»** (apagado hasta que lo prendas): cuando haya más de tantos clientes esperando más de tantos minutos, en tu horario y como
+  mucho una vez por hora.
+
+**En qué anda cada persona, y cuándo vuelve**
+- **Disponible, En pausa, Almuerzo, En reunión o No disponible.** Fuera de «Disponible» no llegan chats nuevos ni suenan llamadas, en ningún
+  aparato. Los que ya tenías siguen a tu nombre.
+- **Tu equipo sabe hasta cuándo:** al asignar un chat se ve «Laura · Almuerzo, vuelve a las 2:00». A esa hora la app le pregunta «¿Ya
+  volviste?», y nunca la pone disponible sin que lo diga.
+- **«Ausente» si alguien deja de responder** (apagado, en Ajustes → «Tiempo máximo para responder»): si se le pasan tres clientes y no hace
+  nada en la bandeja, deja de recibir. Vuelve con un toque.
+- No se guarda cuánto dura cada pausa ni hay un informe de eso.
+
+**Varios chats a la vez**
+- **Elige hasta 50 y haz algo con todos:** asignarlos, etiquetarlos, posponerlos, cerrarlos, marcarlos como leídos, devolverlos a la IA o
+  usar una respuesta rápida. En el computador, la casilla sale al pasar por el chat; en el celular, mantén presionado uno y toca los demás.
+- **Al terminar te dice qué pasó y qué no:** «18 chats cerrados. 2 siguen igual: los tomó otra persona». Con «Deshacer» vuelven como
+  estaban, sin tocar los que alguien más ya cambió. Cerrar varios no les escribe a tus clientes.
+- **Posponer:** el chat sale de tus pendientes y vuelve solo a la hora que digas, o antes si el cliente escribe.
+- **La misma respuesta a varios.** «Hoy salimos a las 3» a los 15 que preguntaron. Antes de enviar ves a cuántos les llega, a cuáles no y
+  por qué. Solo le llega a quien está esperando tu respuesta: las promociones siguen en Campañas.
+
+**Respuestas rápidas que hacen más que responder**
+- **«Y además»,** debajo del texto: poner o quitar etiquetas, pasar el chat a una persona o a un equipo, cambiar la etapa del embudo,
+  posponerlo o cerrarlo. Antes de enviar lo ves: «Al enviar: etiqueta Demorado · pasa a Logística». Con la X, esa vez no.
+- **También sin mensaje:** una respuesta que solo hace algo con el chat sirve aunque ya pasaron las 24 horas de WhatsApp.
+
+**Nombra a un compañero en una nota**
+- **Escribe «@» en una nota interna** y elige a una persona o a un equipo entero. Le llega el aviso a la campana y al celular, y al tocarlo
+  abre el chat en esa nota.
+- **Puede abrir ese chat durante 30 días aunque solo vea los suyos:** lo lee, deja notas y responde. El chat no cambia de dueño, y no ve
+  nada más de ese cliente.
+- **El nombre de tu equipo no le llega al cliente:** si pasas una nota a «Responder» se quita solo, y si lo escribes en un mensaje la app te
+  pregunta antes.
+
+**Cierra cada chat diciendo cómo terminó**
+- **Un toque más:** Vendido, Cotizado, Resuelto, Muy caro, No lo tenemos o No respondió. La app ya trae marcado el que cree que es: si pagó
+  desde el chat, «Vendido»; si lleva más de un día sin responder, «No respondió».
+- **Es tu lista:** en Conversaciones → Ajustes → «Al cerrar un chat» cambias los nombres, el orden y los colores, agregas los tuyos (hasta
+  ocho) y decides si se pregunta, si no, o si es obligatorio.
+- **«Cómo terminaron los chats», en Métricas:** cuántos compraron, a cuántos les pareció caro y cuántos no respondieron, en total, por
+  persona y por canal. Se cuenta desde hoy.
+- **Úsalo para vender:** en Grupos, «Cómo terminó su último chat» te junta, por ejemplo, a todos los de «Muy caro» para mandarles una
+  oferta. «Vendido» no suma ventas: esas salen de tus pedidos y tus cobros.
+
+**Dentro del chat**
+- **«Enviando… Deshacer»:** el mensaje y sus archivos vuelven a la caja, sin borrar lo que ya estés escribiendo. Si cierras la app o se va
+  la señal en ese momento, igual sale; y si lo deshiciste, no sale nunca. Las plantillas, los cobros y los cupones salen de una vez: esos ya
+  los revisas antes.
+- **¿Te mandaron la cédula o una tarjeta?** «Borrar este archivo» la quita del chat y de todo lo que la IA leyó o anotó de ahí. Queda dicho
+  quién la borró y por qué, y no se puede recuperar. En el celular del cliente sigue: la app lo dice antes. El comprobante de un pago por
+  revisar no se borra hasta que resuelvas ese pago.
+- **«Buscar en este chat»,** en los tres puntos o con Ctrl/⌘ F: encuentra lo que se escribió, las notas, los nombres de los archivos y hasta
+  lo que dice un audio o una foto. Un mensaje de hace meses se abre de un salto.
+
+**Calidad: en qué ayudarle a cada persona**
+- **Conversaciones → Métricas → «Calidad»:** una tarjeta por persona con su promedio (desde 5 chats), qué le sale bien y en qué ayudarle. En
+  orden alfabético y sin puestos: sirve para ayudar, no para comparar. Cada nota se explica con la frase del chat.
+- **Déjale un comentario** a quien atendió: le llega, lo lee en el chat y te contesta en una línea.
+- **La IA se puede equivocar:** «Esta nota no cuenta» la saca de todos los promedios, y tu equipo puede pedir que revisen una.
+- **Que cada persona vea su calidad** viene apagado: lo prende el dueño. Las notas de antes quedan a nombre de quien atendió cada chat, sin
+  gastar IA.
+
+**También**
+- Las llamadas de WhatsApp de un chat que espera en la cola de un equipo ya le suenan a la gente de ese equipo. Antes solo le sonaban a
+  quien ve todos los chats.
+- «En cola» de un equipo cuenta a los que esperan respuesta. Antes también contaba a los que ya estaban contestados, así que el número puede
+  bajar.
+- «Recuérdame» y «Enviar más tarde» ofrecen también «Esta tarde».
+
+La lista completa: `docs/modulos.md` M03 y M11, `docs/cumplimiento.md` §10 y `docs/inteligencia.md` §6. Diseño:
+`docs/diseno/equipo-en-orden.md`. Contrato de eventos: versión 24.
+
 ## 2026-12-24 — Versión 0.87.0: el agente le pregunta a tu equipo
 
 Cuando la IA no sabe algo, te lo pregunta, lo contestas en una línea y ella se lo dice al cliente. También cumple el «te aviso apenas

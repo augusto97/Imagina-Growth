@@ -7,6 +7,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { eventLine } from '../lib';
+import { GUEST } from '../mentions/mentions.fixtures';
 import type { ChatEvent, ConversationDetail } from '../types';
 import { SnoozedBar, SnoozedMark } from './Snoozed';
 
@@ -47,6 +48,12 @@ describe('un chat pospuesto', () => {
         expect(screen.getByRole('group', { name: 'Chat pospuesto' })).toHaveTextContent('Pospuesto: vuelve mañana a las 9:00 a. m., o antes si el cliente escribe');
         await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Abrirlo ya' }));
         expect(patch.mock.calls[0]?.slice(0, 2)).toEqual(['/api/w/ws_1/inbox/conversations/cnv_1', { status: 'open' }]);
+    });
+
+    it('a quien solo nombraron se lo dice, sin poder abrirlo: eso es de quien lo lleva', () => {
+        show(<SnoozedBar c={chat({ mention: GUEST })} />);
+        expect(screen.getByRole('group', { name: 'Chat pospuesto' })).toHaveTextContent('Pospuesto: vuelve mañana a las 9:00 a. m.');
+        expect(screen.queryByRole('button', { name: 'Abrirlo ya' })).toBeNull();
     });
 
     it('ya abierto o cerrado, no dice nada aunque el dato siga ahí', () => {

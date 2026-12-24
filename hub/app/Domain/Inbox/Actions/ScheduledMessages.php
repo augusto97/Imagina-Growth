@@ -59,6 +59,9 @@ use Throwable;
  */
 final class ScheduledMessages
 {
+    /** Con esto empieza el `client_id` con el que sale: `sched-{id}`. */
+    public const KEY_PREFIX = 'sched-';
+
     public const MAX_PER_CHAT = 10;
 
     public const LEASE_MINUTES = 5;
@@ -264,7 +267,7 @@ final class ScheduledMessages
             return $this->fail($workspace, $conversation, $scheduled, 'too_many_attempts', __('No se pudo enviar después de varios intentos.'));
         }
         $payload = (array) $scheduled->payload;
-        $clientId = 'sched-'.$scheduled->id.(isset($payload['part']) ? '-'.$payload['part'] : '');
+        $clientId = self::KEY_PREFIX.$scheduled->id.(isset($payload['part']) ? '-'.$payload['part'] : '');
         $input = ['type' => $scheduled->type, 'client_id' => $clientId, 'keep_ai' => $scheduled->keep_ai];
         if ($scheduled->type === 'template') {
             $input += ['template_id' => $payload['template_id'] ?? null, 'variables' => (array) ($payload['variables'] ?? [])];
