@@ -17,6 +17,7 @@ use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Intelligence\Insights\Support\InsightPresenter;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Reports\Queries\ChatResults;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Queries\ServicesKpis;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
@@ -175,12 +176,13 @@ final class WeeklyReport
             $range = [$period->from->utc(), $period->to->utc()];
             $kpis = ServicesKpis::measure($ws, $period);
             $values = [
-                'contacts' => fn () => (float) DB::table('contacts')->where('workspace_id', $ws)->whereNull('deleted_at')->whereNull('merged_into_id')
+                // Quien vino en un archivo de otro programa no es una persona nueva de la semana (0.92.0).
+                'contacts' => fn () => (float) BroughtLeads::peopleNewHere(DB::table('contacts')->where('workspace_id', $ws))->whereNull('deleted_at')->whereNull('merged_into_id')
                     ->whereBetween('created_at', $range)
                     ->where(fn ($q) => $q->whereNull('relationship')->orWhereNotIn('relationship', ContactRelationship::keysWithout('business')))->count(),
                 'leads' => fn () => (float) $kpis['leads'],
                 'appointments_booked' => fn () => (float) $kpis['appointments_booked'],
-                'won' => fn () => (float) DB::table('leads')->where('workspace_id', $ws)->whereBetween('won_at', $range)->count(),
+                'won' => fn () => (float) BroughtLeads::wonHere(DB::table('leads')->where('workspace_id', $ws)->whereBetween('won_at', $range))->count(),
                 'won_value' => fn () => (float) $kpis['won_value'],
             ];
             foreach ($services as $m) {

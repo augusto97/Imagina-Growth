@@ -48,6 +48,7 @@ import { AVATARS } from './logic';
 import { conditionText } from './procedures';
 import { SectionsEditor } from './Sections';
 import { FollowUpSection } from './FollowUp';
+import { OwnPermissionLine } from './permissions/OwnPermissionLine';
 import { PersonalitySection, SkillsCard, StudioCard } from './Studio';
 import type { AgentSettings } from './types';
 
@@ -434,6 +435,7 @@ function DiscountFields({ value, onChange }: { value: AgentSettings['discount_ru
     return (
         <div className="igr:space-y-3">
             <Switch checked={value.enabled} onCheckedChange={(enabled) => set({ enabled })} label={t('agent.settings.discountEnabled')} description={t('agent.settings.discountDescription')} />
+            {value.enabled ? <OwnPermissionLine what="coupon" /> : null}
             {value.enabled ? (
                 <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
                     <div>

@@ -3,14 +3,18 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input, Select } from '@/components/ui/input';
+import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { type LeadSelection, useBulkLeads, useTeam } from './api';
+import { type BulkResult, type LeadSelection, useBulkLeads, useTeam } from './api';
+import { useLostReasons } from './close/api';
+import { BulkLeft } from './close/BulkLeft';
+import { lostBody, lostStart } from './close/lost';
+import { LostReasonField } from './close/LostReasonField';
 import type { Stage } from './types';
 
 /** Leads por cambio (`LeadBulkController::MAX`). */
@@ -18,7 +22,8 @@ export const MAX_BULK_LEADS = 500;
 
 /**
  * Lo que se puede hacer con los leads elegidos en la lista (0.78.0): cambiar de etapa o de vendedor. «Todos los que
- * cumplen los filtros» se ofrece hasta el tope del hub.
+ * cumplen los filtros» se ofrece hasta el tope del hub. Si la etapa pide datos (0.92.0), pasan los completos y se ve cuáles quedaron y qué
+ * les falta (`BulkLeft`).
  */
 export function BulkBar({
     selection,
@@ -99,19 +104,46 @@ function BulkDialog({
     // «Ganado» se marca uno por uno: cada venta pide su valor.
     const targets = stages.filter((s) => s.kind !== 'won');
     const [value, setValue] = useState('');
-    const [reason, setReason] = useState('');
+    const [reason, setReason] = useState(() => lostStart(null));
+    const [result, setResult] = useState<BulkResult | null>(null);
+    const reasons = useLostReasons(workspace.id, change === 'stage');
     const id = useId();
-    const lost = change === 'stage' && targets.find((s) => s.key === value)?.kind === 'lost';
+    const target = change === 'stage' ? targets.find((s) => s.key === value) : undefined;
+    const lost = target?.kind === 'lost';
     const n = (amount: number) => ({ count: amount, formatted: formatNumber(amount, workspace.locale) });
 
-    const submit = () =>
-        save.mutate(change === 'stage' ? { selection, to_stage: value, lost_reason: lost ? reason.trim() || null : null } : { selection, owner_id: value === 'none' ? null : value }, {
-            onSuccess: (r) => {
-                toast.success(t('leads.bulk.done', n(r.changed)), r.won > 0 ? t('leads.bulk.wonKept', n(r.won)) : undefined);
-                onClose();
-                onDone();
+    const submit = (anyway = false) =>
+        save.mutate(
+            change === 'stage'
+                ? { selection, to_stage: value, ...(lost ? lostBody(reason, reasons.data) : { lost_reason: null }), ...(anyway ? { anyway } : {}) }
+                : { selection, owner_id: value === 'none' ? null : value },
+            {
+                onSuccess: (r) => {
+                    if ((r.left_count ?? 0) > 0) {
+                        setResult(r);
+                        return;
+                    }
+                    toast.success(t('leads.bulk.done', n(r.changed)), r.won > 0 ? t('leads.bulk.wonKept', n(r.won)) : undefined);
+                    onClose();
+                    onDone();
+                },
             },
-        });
+        );
+
+    if (result !== null) {
+        // Los completos ya se movieron: al cerrar, la selección que queda es de la que faltó.
+        const leave = () => {
+            onClose();
+            onDone();
+        };
+        return (
+            <Dialog open onOpenChange={(open) => (!open ? leave() : undefined)}>
+                <DialogContent>
+                    <BulkLeft result={result} stage={target?.label ?? ''} busy={save.isPending} error={save.isError ? errorMessage(save.error, t) : undefined} onAnyway={() => submit(true)} onClose={leave} />
+                </DialogContent>
+            </Dialog>
+        );
+    }
 
     return (
         <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
@@ -153,12 +185,7 @@ function BulkDialog({
                             )}
                         </Select>
                     </div>
-                    {lost ? (
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor={`${id}-reason`}>{t('leads.move.reason')}</Label>
-                            <Input id={`${id}-reason`} maxLength={120} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('leads.move.reasonPlaceholder')} />
-                        </div>
-                    ) : null}
+                    {lost ? <LostReasonField value={reason} onChange={setReason} /> : null}
                     <FieldError message={save.isError ? errorMessage(save.error, t) : undefined} />
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={onClose}>

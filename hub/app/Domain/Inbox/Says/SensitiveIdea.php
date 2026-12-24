@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Says;
 
 /**
- * Lo que «Si el cliente dice…» no puede usar para enterarse de una persona (0.93.0, docs/cumplimiento.md §10.17): su salud, su religión, sus ideas
+ * Lo que «Si el cliente dice…» no puede usar para enterarse de una persona (0.93.0, docs/cumplimiento.md §10.18): su salud, su religión, sus ideas
  * políticas, su vida íntima, su origen y si está en un sindicato (en Colombia, Ley 1581 de 2012, art. 5; la misma regla en todos los países). Aquí
  * lo deciden las palabras de la idea, sin IA; lo que las palabras no alcanzan a ver lo revisa además la IA una vez por frase (`CheckIdea`).
  *

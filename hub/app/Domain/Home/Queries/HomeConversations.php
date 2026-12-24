@@ -25,6 +25,7 @@ use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Queries\LastInbound;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -119,7 +120,7 @@ final class HomeConversations
             ],
             'time_saved' => self::timeSaved($workspace->id, $monthAi['replies']),
             'services' => $type === 'services' || $type === 'both' ? [
-                'leads_today' => DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $today->utc())->count(),
+                'leads_today' => BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $today->utc()))->count(),
                 'appointments_today' => DB::table('appointments')->where('workspace_id', $workspace->id)
                     ->where('starts_at', '>=', $today->utc())->where('starts_at', '<', $today->addDay()->utc())->where('status', '!=', 'cancelled')->count(),
             ] : null,

@@ -526,7 +526,7 @@ export const EMAIL_BLOCKS: EmailBlock[] = [
         audience: 'services',
         content: (ctx) =>
             section(ctx, 
-                `<mj-column border="1px solid ${line(ctx)}" border-radius="12px" padding="12px 8px"><mj-text font-size="13px" letter-spacing="1px" color="${muted(ctx)}">${c(ctx, 'quoteTitle').toUpperCase()}</mj-text><mj-text font-size="18px" font-weight="600" color="${ink(ctx)}">{{ cotizacion.servicio | default: '${c(ctx, 'quoteFallback')}' }}</mj-text><mj-text font-size="15px" color="${ink(ctx)}">${c(ctx, 'quoteValue')}: <strong>{{ cotizacion.valor | moneda }}</strong></mj-text>${button(ctx, '{{ tienda.whatsapp_url | default: tienda.url }}', c(ctx, 'quoteCta'), 'left')}</mj-column>`,
+                `<mj-column border="1px solid ${line(ctx)}" border-radius="12px" padding="12px 8px"><mj-text font-size="13px" letter-spacing="1px" color="${muted(ctx)}">${c(ctx, 'quoteTitle').toUpperCase()}</mj-text><mj-text font-size="18px" font-weight="600" color="${ink(ctx)}">{{ cotizacion.servicio | default: '${c(ctx, 'quoteFallback')}' }}</mj-text><mj-text font-size="15px" color="${ink(ctx)}">${c(ctx, 'quoteValue')}: <strong>{{ cotizacion.valor | moneda }}</strong></mj-text>${button(ctx, '{{ cotizacion.enlace | default: tienda.whatsapp_url | default: tienda.url }}', `{% if cotizacion.enlace %}${c(ctx, 'quoteSee')}{% else %}${c(ctx, 'quoteCta')}{% endif %}`, 'left')}</mj-column>`,
             ),
     },
     {

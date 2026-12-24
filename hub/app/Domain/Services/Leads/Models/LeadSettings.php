@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $ai_qualify
  * @property bool $ai_brief la IA llena la ficha del lead desde la conversación
  * @property array<string, mixed>|null $assistant «Hoy» y el resumen matutino (LeadDefaults::ASSISTANT)
+ * @property array<string, mixed>|null $lost_reasons la lista de motivos por los que se pierde una venta (0.92.0, `Close\LostReasons`)
+ * @property bool $ask_outcome «¿Cómo te fue?» al terminar una llamada o una tarea (0.92.0)
  */
 class LeadSettings extends Model
 {
@@ -35,18 +37,18 @@ class LeadSettings extends Model
 
     public const CHAT_LEADS = ['auto', 'suggest', 'off'];
 
-    protected $fillable = ['workspace_id', 'scoring', 'alerts', 'assignment', 'whatsapp_leads', 'chat_leads', 'win_on_order', 'ai_qualify', 'ai_brief', 'assistant'];
+    protected $fillable = ['workspace_id', 'scoring', 'alerts', 'assignment', 'whatsapp_leads', 'chat_leads', 'win_on_order', 'ai_qualify', 'ai_brief', 'assistant', 'lost_reasons', 'ask_outcome'];
 
     protected function casts(): array
     {
-        return ['scoring' => 'array', 'alerts' => 'array', 'assignment' => 'array', 'assistant' => 'array', 'whatsapp_leads' => 'boolean', 'win_on_order' => 'boolean', 'ai_qualify' => 'boolean', 'ai_brief' => 'boolean'];
+        return ['scoring' => 'array', 'alerts' => 'array', 'assignment' => 'array', 'assistant' => 'array', 'whatsapp_leads' => 'boolean', 'win_on_order' => 'boolean', 'ai_qualify' => 'boolean', 'ai_brief' => 'boolean', 'lost_reasons' => 'array', 'ask_outcome' => 'boolean'];
     }
 
     public static function for(string $workspaceId): self
     {
         $row = self::query()->where('workspace_id', $workspaceId)->first();
 
-        return $row ?? new self(['workspace_id' => $workspaceId, 'whatsapp_leads' => true, 'chat_leads' => 'auto', 'win_on_order' => true, 'ai_qualify' => true, 'ai_brief' => true]);
+        return $row ?? new self(['workspace_id' => $workspaceId, 'whatsapp_leads' => true, 'chat_leads' => 'auto', 'win_on_order' => true, 'ai_qualify' => true, 'ai_brief' => true, 'ask_outcome' => true]);
     }
 
     /**

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Reviews\Actions;
 
+use App\Domain\Cases\Support\CaseMark;
 use App\Domain\Commerce\Models\Order;
+use App\Domain\Consent\Policy\PolicyDecision;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Reviews\Models\Review;
 use App\Domain\Reviews\Models\ReviewRequest;
@@ -110,6 +113,11 @@ final class SendReviewRequests
         }
 
         $kind = MessageKind::tryFrom($request->kind) ?? MessageKind::Marketing;
+        // Está reclamando (0.91.0): no se le pide una reseña, tampoco como un aviso de su pedido, que no pasa por las reglas de las promociones.
+        $contact = $kind->isCommercial() ? null : Contact::query()->find($request->contact_id);
+        if ($contact !== null && CaseMark::quiet($workspace, $contact)) {
+            return $this->skip($request, PolicyDecision::OPEN_CASE);
+        }
         $request->increment('attempts');
         $r = $settings['request'];
         $result = $this->cascade->send(

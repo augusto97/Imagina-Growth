@@ -43,6 +43,8 @@ it('dice en qué va, para cuándo se responde y lo que se le ha escrito, sin nad
     casDo($this, fn (CaseDesk $d) => $d->note(casNow($this, $case), 'Este cliente siempre se queja.', [], $this->owner->id));
     casDo($this, fn (CaseDesk $d) => $d->tell(casNow($this, $case), 'Ya hablamos con la transportadora.', [], $this->owner->id));
     $page = $this->get(cfoPage($this, $case))->assertSee('En revisión')->assertSee('Lo estamos revisando.')->assertSee('Ya hablamos con la transportadora.')->assertSee('Empezamos a revisarlo')->assertSee('5 de enero a las 8:00 a. m.')->getContent();
+    // Sin los sellos ni las claves: son letras al azar y alguna vez traen «Ana».
+    $page = (string) preg_replace('/[A-Za-z0-9+\/=_-]{24,}/', '', (string) $page);
     foreach (['siempre se queja', 'Ana', 'Luz', 'ana@ejemplo', 'luz@ejemplo', '300 123', '3001234567', (string) $this->owner->name, (string) $this->owner->email] as $private) {
         expect($page)->not->toContain($private);
     }

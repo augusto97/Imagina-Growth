@@ -60,12 +60,13 @@ motivo, cifra (`magnitude`, para saber si empeoró), dinero si lo hay, el arregl
 | Configuración | Lo que falta para que algo funcione (sin sitio, historial que falló, sin canal) |
 | Muchos escriben por lo mismo (0.93.0) | El problema por el que varias personas están escribiendo en este momento, con el enlace a esos chats (`reglas-y-ritmo.md` §4). No le sale a quien dijo «Ya lo sé» |
 | Dinero que se pierde ya | Chats que esperan (solo en el aviso: en el Inicio ya se ven arriba), pagos por revisar, cobros sin pagar, leads sin atender |
+| Casos (0.91.0) | Los que se vencieron sin resolver y los que se vencen hoy, en un solo punto (`docs/diseno/casos-pqr-ayuda.md` §2.8) |
 | Automatizaciones | La que no está enviando o dejó de correr (§3) y la mejora de la semana (§4) |
 | Agente | Lo que más frena (§6), preguntas del agente sin contestar, algo aprendido por aprobar |
 | Recomendaciones | Los hallazgos abiertos, como hoy (`OpenInsights`) |
 | Estrategia por prender | La que más podría generar, solo si falta dinero generado |
 
-**Orden:** primero lo que está perdiendo dinero ahora, después lo que puede traer más, después lo que mejora; y en cada uno, antes lo que falta conectar. Lo que se está perdiendo va por grupo (desde la 0.93.0, primero el problema por el que muchos escriben, porque hay gente esperando; un pago por revisar o una automatización detenida, antes
+**Orden:** primero lo que está perdiendo dinero ahora, después lo que puede traer más, después lo que mejora; y en cada uno, antes lo que falta conectar. Lo que se está perdiendo va por grupo (desde la 0.93.0, primero el problema por el que muchos escriben, porque hay gente esperando; un pago por revisar, un caso vencido o una automatización detenida, antes
 que una recomendación); lo que puede traer más, por el dinero en juego. **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo que ya grita arriba en rojo (canal caído, IA sin saldo) no se repite: la fuente dice a cuál se
 debe (`fix.payload.cause`, la clave del aviso rojo). **Lo que se arregla con una sola cosa sale una vez:** con el correo desconectado no salen «Conecta tu correo», «2 automatizaciones no están enviando» y «2 estrategias necesitan tu atención», sino el primero (la causa que
 comparten, `channel:email`, va en `payload.cause` o al final de la clave). Una automatización o una estrategia sale una sola vez aunque la digan dos fuentes. Y un aviso o un enlace siempre abre su punto, aunque la persona ya lo haya quitado o hoy no esté

@@ -2,11 +2,10 @@ import {
     BriefcaseBusiness,
     Calculator,
     CalendarCheck,
-    CalendarClock,
     Camera,
     FileText,
+    FolderInput,
     Globe,
-    Hourglass,
     Megaphone,
     MessageCircle,
     MessageSquare,
@@ -27,9 +26,9 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { canOpenChat, lastLine, lineText } from '@/features/inbox/chatPeek';
 import { chatWithContactPath } from '@/features/inbox/newChat';
 import { cn } from '@/lib/cn';
-import { formatDate, formatMoney, formatRelative } from '@/lib/format';
-import { nextStepOverdue, partlyPaid, waitingFor } from './logic';
-import { quietDays } from './stageRules';
+import { formatMoney, formatRelative } from '@/lib/format';
+import { CardLines } from './close/CardLines';
+import { partlyPaid, waitingFor } from './logic';
 import { TemperatureTag } from './TemperatureTag';
 import type { LeadRow, Origin, Stage } from './types';
 
@@ -47,6 +46,7 @@ export const ORIGIN_ICONS: Record<Origin, LucideIcon> = {
     meta_lead_ads: Megaphone,
     google_lead_form: Search,
     linkedin_lead_form: BriefcaseBusiness,
+    import: FolderInput,
 };
 
 /** Los botones de la tarjeta: discretos, y de 40 px donde se toca con el dedo. */
@@ -54,8 +54,8 @@ const ACTION = 'igr:size-7 igr:text-muted-foreground igr:hover:text-foreground i
 
 /**
  * Tarjeta de un lead (tablero y lista por etapa del celular), en el orden en que se decide a quién atender: quién es y
- * cuánto vale, qué pide, de dónde llegó y hace cuánto, lo que está esperando y lo último que se dijo. Abajo, qué tan
- * interesado está, su chat, «Mover a» (cambia la etapa sin arrastrar) y quién lo atiende.
+ * cuánto vale, qué pide, de dónde llegó y hace cuánto, y en qué va (`CardLines`, 0.92.0) o, si no se sabe, lo último que se dijo.
+ * Abajo, qué tan interesado está, su chat, «Mover a» (cambia la etapa sin arrastrar) y quién lo atiende.
  */
 export function LeadCard({
     lead,
@@ -77,14 +77,14 @@ export function LeadCard({
     const { workspace } = useWorkspace();
     const OriginIcon = ORIGIN_ICONS[lead.origin];
     const waiting = waitingFor(lead, now);
-    const overdue = nextStepOverdue(lead.next_step_at, now, workspace.timezone);
     const open = lead.won_at === null && lead.lost_at === null;
-    // K2 (0.27.0): el último mensaje del chat y «Abrir chat» (con los permisos de la bandeja; sin ella, nada).
-    const last = lastLine(lead.chat);
+    // K2 (0.27.0): el último mensaje del chat y «Abrir chat» (con los permisos de la bandeja; sin ella, nada). Si ya se dice en qué quedó, sobra.
+    const last = lead.status ? null : lastLine(lead.chat);
     const part = partlyPaid(lead);
 
     return (
         <div
+            data-lead={lead.id}
             className={cn(
                 'igr:relative igr:rounded-lg igr:border igr:bg-card igr:p-3 igr:pb-2 igr:shadow-xs igr:transition-[border-color,box-shadow] igr:hover:border-border-strong igr:hover:shadow-sm',
                 dragging && 'igr:opacity-50',
@@ -101,7 +101,7 @@ export function LeadCard({
                 {lead.value !== null ? <span className="igr:shrink-0 igr:text-support igr:font-medium igr:tabular-nums">{formatMoney(lead.value, lead.currency, workspace.locale)}</span> : null}
             </div>
             <p className="igr:mt-0.5 igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-caption igr:text-muted-foreground">
-                <span className="igr:min-w-0 igr:truncate">{[lead.service, lead.contact?.city].filter(Boolean).join(' · ') || t('leads.noService')}</span>
+                <span className="igr:min-w-0 igr:truncate">{[lead.service ?? lead.need, lead.contact?.city].filter(Boolean).join(' · ') || t('leads.noService')}</span>
                 {/* Debajo de lo que vale, lo que va pagado (0.85.0). */}
                 {part ? <span className="igr:shrink-0 igr:tabular-nums">{t('leads.payment.part', { paid: formatMoney(part.paid, lead.currency, workspace.locale) })}</span> : null}
             </p>
@@ -114,28 +114,7 @@ export function LeadCard({
                 {waiting === null ? <span className="igr:shrink-0">· {formatRelative(lead.last_activity_at ?? lead.created_at, workspace.locale)}</span> : null}
             </p>
 
-            {waiting !== null ? (
-                <p className={cn('igr:mt-2 igr:flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium', waiting.urgent ? 'igr:text-destructive' : 'igr:text-warning')}>
-                    <Hourglass className="igr:size-3.5 igr:shrink-0" aria-hidden />
-                    {t('leads.card.waiting', { since: formatRelative(waiting.since, workspace.locale) })}
-                </p>
-            ) : lead.next_step ? (
-                <p className={cn('igr:mt-2 igr:flex igr:items-center igr:gap-1 igr:text-caption', overdue ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')}>
-                    <CalendarClock className="igr:size-3.5 igr:shrink-0" aria-hidden />
-                    <span className="igr:truncate">
-                        {lead.next_step_at
-                            ? t('leads.card.nextOn', { step: lead.next_step, date: formatDate(lead.next_step_at, workspace.locale, workspace.timezone) })
-                            : t('leads.card.next', { step: lead.next_step })}
-                    </span>
-                </p>
-            ) : null}
-
-            {lead.stale && open ? (
-                <p className="igr:mt-2 igr:flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-warning" data-testid="lead-stale">
-                    <Hourglass className="igr:size-3.5 igr:shrink-0" aria-hidden />
-                    {t('leads.card.stale', { count: quietDays(lead, now) })}
-                </p>
-            ) : null}
+            <CardLines lead={lead} now={now} />
 
             {last ? (
                 <p className="igr:mt-2 igr:line-clamp-2 igr:border-l-2 igr:pl-2 igr:text-caption igr:text-muted-foreground">
@@ -160,7 +139,7 @@ export function LeadCard({
                     {stages && onMove ? (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className={ACTION} aria-label={t('leads.card.moveLabel', { name: lead.contact?.name ?? t('leads.noName') })}>
+                                <Button variant="ghost" size="icon" className={ACTION} data-move aria-label={t('leads.card.moveLabel', { name: lead.contact?.name ?? t('leads.noName') })}>
                                     <MoreHorizontal />
                                 </Button>
                             </DropdownMenuTrigger>

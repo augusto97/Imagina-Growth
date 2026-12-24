@@ -673,7 +673,7 @@ final class InboxController
         $turn = $suggestion !== null ? AgentTurn::query()->where('conversation_id', $c->id)->where('status', 'suggested')->where('is_test', false)->latest('id')->first() : null;
 
         return response()->json(['suggestion' => $suggestion, 'sources' => InboxQuery::sources($turn?->validation), 'files' => $turn !== null ? SendTurnFiles::shown($turn) : [],
-            'asks' => TeamQuestionCards::wouldAsk($turn?->validation)]);
+            'asks' => TeamQuestionCards::wouldAsk($turn?->validation), 'wants' => TeamQuestionCards::wouldAsk($turn?->validation, 'approval')]);
     }
 
     /** GET inbox/products?q= (catálogo del hub; el precio y el stock en vivo se consultan al enviar) */
@@ -937,6 +937,7 @@ final class InboxController
             'workspace_closed' => __('Este negocio está cerrado: ya no envía mensajes.'),
             'not_customer' => __('Marcaste a esta persona como familia, equipo o proveedor, y no recibe promociones. Usa una plantilla de utilidad o cambia «¿Quién es?» en su perfil.'),
             'open_complaint' => __('Esta persona tiene una queja sin resolver y no recibe promociones. Resuélvela en el chat o usa una plantilla de utilidad.'),
+            'open_case' => __('Esta persona tiene un reclamo abierto y no recibe promociones hasta que se resuelva. Responde su caso o usa una plantilla de utilidad.'),
             'plan_no_platform_email' => __('Tu plan no incluye el envío de correos por la plataforma: conecta el correo de tu negocio en Conexiones.'),
             'no_account' => __('Este chat no tiene un canal conectado: conéctalo en Conexiones.'),
             // 0.87.0: solo le pasa a la IA y a las automatizaciones; una persona siempre puede intentarlo.

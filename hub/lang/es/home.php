@@ -53,6 +53,7 @@ return [
         'linkedin_lead_form' => 'Formularios de LinkedIn',
         'api' => 'Integraciones',
         'manual' => 'Creados a mano',
+        'import' => 'Traídos de otro programa',
         'other' => 'Otros',
     ],
 

@@ -21,6 +21,8 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Quotes\Support\QuotePage;
+use App\Domain\SalesQuotes\Models\SalesQuote;
+use App\Domain\SalesQuotes\Support\QuoteVars;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Sites\Models\Site;
@@ -101,8 +103,10 @@ final class TemplateContext
                 $vars['lead'] = $lead;
             }
         }
-        if (($context['trigger'] ?? null) === 'quote.sent' || ($context['trigger'] ?? null) === 'quote.requested') {
-            $vars['cotizacion'] = array_filter([
+        if (str_starts_with((string) ($context['trigger'] ?? ''), 'quote.')) {
+            // Una mandada por el chat (0.92.0), con lo que dice hoy.
+            $sent = is_string($props['quote_id'] ?? null) ? SalesQuote::findByPublicId($props['quote_id']) : null;
+            $vars['cotizacion'] = $sent !== null ? QuoteVars::of($state->workspace, $sent) : array_filter([
                 'servicio' => (string) ($props['service'] ?? $props['calculator_name'] ?? ($vars['lead']['servicio'] ?? '')),
                 'valor' => (string) ($props['value'] ?? $props['estimate_max'] ?? ($vars['lead']['valor'] ?? '')),
                 'moneda' => (string) ($props['currency'] ?? ''),

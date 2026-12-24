@@ -1,4 +1,4 @@
-import { Ban, BellRing, CalendarClock, Check, Copy, CreditCard, Download, type LucideIcon, MessageCircle, Plus, Search, Share2, Target, Ticket, TriangleAlert, Undo2 } from 'lucide-react';
+import { Ban, BellRing, CalendarClock, Check, Copy, CreditCard, Download, FileText, type LucideIcon, MessageCircle, Plus, Search, Share2, Target, Ticket, TriangleAlert, Undo2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -255,6 +255,7 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
     const back = c.refund_amount ?? paid;
     const partBack = Number(back) < Number(paid);
     const someBack = Number(c.refunded_amount ?? 0) > 0;
+    const quote = c.quote ? t('chargeList.quote', { number: c.quote.number }) : null;
 
     // De lo que hay que hacer a lo de a veces: las dos primeras quedan a la vista y las demás van en «…».
     const all: (RowAction | null)[] = [
@@ -265,6 +266,7 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
         c.conversation_id ? { key: 'chat', icon: MessageCircle, label: t('chargeList.openChat'), to: `${base}/bandeja/${c.conversation_id}` } : null,
         c.booking ? { key: 'booking', icon: CalendarClock, label: t('chargeList.openBooking'), main: c.refund_due, to: `${base}/agenda?fecha=${c.booking.date}${c.booking.appointment_id ? `&cita=${c.booking.appointment_id}` : ''}` } : null,
         c.package ? { key: 'package', icon: Ticket, label: t('chargeList.openPackage'), to: `${base}/agenda?paquete=${c.package.purchase_id}` } : null,
+        c.quote ? { key: 'quote', icon: FileText, label: t('chargeList.openQuote'), to: `${base}/${c.quote.path}` } : null,
         c.lead_id ? { key: 'lead', icon: Target, label: t('chargeList.openLead'), to: `${base}/leads?lead=${c.lead_id}` } : null,
         link !== null ? { key: 'copy', icon: Copy, label: t('payments.charge.copy'), run: () => void copyText(link).then((ok) => (ok ? toast.success(t('ui.copy.copied')) : undefined)) } : null,
         c.can_cancel ? { key: 'cancel', icon: Ban, label: t('payments.card.cancel'), run: () => setCancelling(true) } : null,
@@ -327,6 +329,8 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
                     {[
                         t(c.manual ? `chargeList.recordedBy.${author === 'user' ? 'user' : 'team'}` : c.package && (author === 'booking' || author === 'chat_booking') ? `chargeList.packageBy.${author}` : `chargeList.sentBy.${author}`, { name: c.sent_by.name ?? '', when: c.created_at ? when(c.created_at) : '' }),
                         c.booking ? t('chargeList.booking', { when: when(c.booking.starts_at) }) : null,
+                        // Sin un nombre propio, el concepto ya dice el número.
+                        quote !== null && !c.concept.endsWith(quote) ? quote : null,
                         c.manual ? t(c.payment_method ? 'chargeList.paidHereWith' : 'chargeList.paidHere', { method: c.payment_method ?? '' }) : c.status === 'paid' && c.paid_at ? (c.payment_method ? t('chargeList.paidWith', { when: when(c.paid_at), method: c.payment_method }) : t('chargeList.paid', { when: when(c.paid_at) })) : null,
                         c.status === 'pending' && c.expires_at ? t(canPay ? 'chargeList.until' : 'chargeList.expiredOn', { when: when(c.expires_at) }) : null,
                         c.review === null && c.received_amount !== null ? t('chargeList.received', { amount: money(c.received_amount) }) : null,

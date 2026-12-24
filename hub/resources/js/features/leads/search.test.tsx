@@ -114,6 +114,7 @@ describe('buscar y filtrar leads (K14)', () => {
         expect(search.queryByRole('combobox', { name: 'Fuente' })).toBeNull();
         await user.click(search.getByRole('button', { name: 'Filtros' }));
         const sheet = await screen.findByRole('dialog', { name: 'Filtrar leads' });
+        expect(within(sheet).getByRole('option', { name: 'Otro programa' })).toHaveValue('import'); // lo que se trajo de otro CRM (0.92.0)
         await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Fuente' }), 'whatsapp');
         await waitFor(() => expect(get).toHaveBeenCalledWith('/api/w/ws_1/leads/board?source=whatsapp', expect.anything()));
         await user.click(within(sheet).getByRole('button', { name: 'Listo' }));

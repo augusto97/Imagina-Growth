@@ -64,7 +64,8 @@ final class RunAgentTestCase
             $reply = (string) ($turn->suggestion ?? '');
             // Lo que en un chat real le habría preguntado al equipo (0.87.0): en la prueba no se le pregunta a nadie.
             $asks = TeamQuestionCards::wouldAsk($validation);
-            $transcript[] = ['role' => 'assistant', 'content' => $reply, 'status' => $turn->status] + ($asks !== [] ? ['asks' => $asks] : []);
+            $wants = TeamQuestionCards::wouldAsk($validation, 'approval'); // y lo que le habría pedido permiso para hacer (0.90.0)
+            $transcript[] = ['role' => 'assistant', 'content' => $reply, 'status' => $turn->status] + ($asks !== [] ? ['asks' => $asks] : []) + ($wants !== [] ? ['wants' => $wants] : []);
             if ($turn->status === 'handoff') {
                 $handoff = true;
 

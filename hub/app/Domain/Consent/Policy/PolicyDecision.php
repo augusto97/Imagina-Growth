@@ -73,6 +73,12 @@ final class PolicyDecision
     /** Tiene una queja en un chat de los últimos 7 días (0.47.0, `frequency.skip_complaints`): no recibe promociones. */
     public const OPEN_COMPLAINT = 'open_complaint';
 
+    /**
+     * Tiene un caso abierto por una queja, un reclamo, una devolución o una garantía (0.91.0, `cases.quiet`, `CaseMark`): no recibe promociones hasta
+     * que se resuelva. Se niega y no se aplaza: una promoción que esperara saldría semanas después, fuera de contexto.
+     */
+    public const OPEN_CASE = 'open_case';
+
     /** Está conversando con el negocio (0.47.0, `frequency.pause_active_chat`): la promoción espera a que pase el chat. */
     public const ACTIVE_CHAT = 'active_chat';
 
@@ -89,6 +95,9 @@ final class PolicyDecision
 
     /** El pedido por el que empezó la automatización se canceló, se reembolsó o se borró (0.78.0, `TriggerOrder`). */
     public const ORDER_CLOSED = 'order_closed';
+
+    /** La cotización por la que empezó la automatización ya tuvo respuesta, venció o la retiraron (0.92.0, `TriggerQuote`). */
+    public const QUOTE_CLOSED = 'quote_closed';
 
     /** Ya pasó lo que no pasaba cuando empezó la automatización: le contestaron, confirmó la cita (0.93.0, `WatchedRun`). */
     public const NOT_NEEDED = 'not_needed';
@@ -190,12 +199,14 @@ final class PolicyDecision
             self::CHANNEL_NO_MARKETING => __('Meta no permite promociones por Messenger ni Instagram'),
             self::WEB_CHAT_SERVICE_ONLY => __('Por el chat de la web solo se responde a quien escribió'),
             self::OPEN_COMPLAINT => __('Tiene una queja sin resolver en un chat'),
+            self::OPEN_CASE => __('Tiene un reclamo abierto: no recibe promociones hasta que se resuelva'),
             self::ACTIVE_CHAT => __('Está conversando ahora: le sale 12 horas después de su último mensaje'),
             self::META_MARKETING_LIMIT => __('Meta no le entregó una promoción hace poco: espera un día'),
             self::WORKSPACE_CLOSED => __('El negocio está cerrado'),
             self::PUSH_NOT_SUBSCRIBED => __('No tiene los avisos del navegador activos'),
             self::ALREADY_BOUGHT => __('Ya compró'),
             self::ORDER_CLOSED => __('El pedido se canceló o se borró'),
+            self::QUOTE_CLOSED => __('La cotización ya tuvo respuesta o venció'),
             self::NOT_NEEDED => __('Ya no hacía falta'),
             self::EXPIRED => __('Venció antes de poder salir'),
             self::CANCELLED => __('Se canceló la campaña'),

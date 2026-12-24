@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Knowledge\Actions;
 
+use App\Domain\HelpPage\Support\FromChat;
 use App\Domain\Knowledge\Jobs\ProcessKnowledgeSource;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Knowledge\Models\KnowledgeGap;
@@ -25,7 +26,9 @@ use Illuminate\Support\Facades\Storage;
  * Un PDF o una foto se puede marcar para que el agente lo mande (0.87.0, `SendableFiles`): la marca, el «Cuándo» y el nombre se
  * guardan sin volver a leer el archivo, y quién lo dejó salir queda en el registro de actividad.
  *
- * @phpstan-type SourceInput array{title?: string|null, question?: string|null, body?: string|null, url?: string|null, sendable?: mixed, send_when?: string|null, send_name?: string|null}
+ * `from_chat` (0.91.0): esto salió de un chat con un cliente. Alguien lo lee antes de que esté en la página de ayuda (`HelpPage\Support\FromChat`).
+ *
+ * @phpstan-type SourceInput array{title?: string|null, question?: string|null, body?: string|null, url?: string|null, sendable?: mixed, send_when?: string|null, send_name?: string|null, from_chat?: bool}
  */
 final class SaveKnowledgeSource
 {
@@ -166,6 +169,9 @@ final class SaveKnowledgeSource
         }
         if (in_array($source->kind, ['faq', 'text'], true)) {
             $source->bytes = strlen((string) $source->body) + strlen((string) $source->question);
+        }
+        if (($data['from_chat'] ?? false) === true) {
+            FromChat::mark($source);
         }
     }
 

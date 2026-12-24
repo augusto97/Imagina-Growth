@@ -35,7 +35,11 @@
                 },
                 "conversations": {
                     "title": "Conversaciones",
-                    "help": "Mensajes nuevos en tus chats, los chats que te asignan y los que la IA pasa a una persona. Con «De todo el negocio», también los chats sin dueño."
+                    "help": "Mensajes nuevos en tus chats, los chats que te asignan, los que la IA pasa a una persona y lo que pasa con tus cotizaciones. Con «De todo el negocio», también los chats sin dueño."
+                },
+                "cases": {
+                    "title": "Casos",
+                    "help": "Cuando te pasan uno, cuando el cliente agrega algo y cuando se va a vencer. Con «De todo el negocio», también los que entran, los que se vencen y los que no quedaron resueltos, los tenga quien los tenga."
                 },
                 "connections": {
                     "title": "Conexiones",
@@ -71,7 +75,7 @@
             "scope": {
                 "label": "¿Cuáles?",
                 "all": "De todo el negocio",
-                "mine": "Solo las mías"
+                "mine": "Solo lo mío"
             },
             "phone": {
                 "label": "Tu WhatsApp para los avisos",

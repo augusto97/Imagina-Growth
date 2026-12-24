@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardHeading } from '@/components/ui/card';
-import { CopyButton } from '@/components/ui/copy-field';
+import { CopyButton, CopyField } from '@/components/ui/copy-field';
 import { Field } from '@/components/ui/field';
 import { InlineFold } from '@/components/ui/fold';
 import { Input, Textarea } from '@/components/ui/input';
@@ -17,6 +17,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { TOUCH_LINE } from '@/components/ui/touch';
 import { errorMessage } from '@/features/contacts/errors';
+import { sellsOnline } from '@/features/inbox/lib';
+import { pluginUrl } from '@/features/sites/SiteHealth';
 import { useUnsaved } from '@/hooks/useUnsaved';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -129,6 +131,7 @@ function Editor({ info, kindsAction }: { info: CaseFormInfo; kindsAction?: React
                             <ChatNote chat={info.chat} asked={form.chat} />
                         </div>
                         <Switch checked={form.index} onCheckedChange={(on) => set('index', on)} label={t('casesForm.places.google')} description={t('casesForm.places.googleHelp')} />
+                        <InWeb site={info.site} on={saved.on} />
                     </Group>
                 </div>
                 <CaseFormPreview values={values} address={info.url} />
@@ -202,6 +205,39 @@ function PageLink({ info }: { info: CaseFormInfo }) {
                 </Callout>
             ) : null}
         </>
+    );
+}
+
+/** Ponerlo en la web (plugin 0.1.32): el bloque, el widget de Elementor o el código, y el botón de los pedidos. */
+function InWeb({ site, on }: { site: CaseFormInfo['site']; on: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    if (site === null) {
+        return null;
+    }
+    return (
+        <div className="igr:space-y-2.5 igr:border-t igr:pt-4 igr:text-support igr:text-muted-foreground">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
+                <h3 className="igr:font-medium igr:text-foreground">{t('casesForm.places.web')}</h3>
+                <Button variant="outline" size="sm" asChild>
+                    <a href={`${pluginUrl(site)}&tab=onsite`} target="_blank" rel="noopener noreferrer">
+                        {t('casesForm.places.webPlugin')}
+                        <ExternalLink aria-hidden />
+                    </a>
+                </Button>
+            </div>
+            {site.ready ? (
+                <>
+                    <p>{t('casesForm.places.webBlock')}</p>
+                    <CopyField mono label={t('casesForm.places.webCode')} value="[igr_pqr]" hint={t(on ? 'casesForm.places.webCache' : 'casesForm.places.webWait')} />
+                    {sellsOnline(workspace) ? <p>{t('casesForm.places.webOrders')}</p> : null}
+                </>
+            ) : (
+                <p>
+                    {t('casesForm.places.webUpdate', { version: site.needs })} {site.plugin ? t('casesForm.places.webNow', { current: site.plugin }) : null}
+                </p>
+            )}
+        </div>
     );
 }
 

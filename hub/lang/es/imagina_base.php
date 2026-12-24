@@ -133,6 +133,7 @@ return [
         'meta_lead_ads' => 'Formulario de Facebook o Instagram',
         'google_lead_form' => 'Formulario de Google Ads',
         'linkedin_lead_form' => 'Formulario de LinkedIn',
+        'import' => 'Traído de otro programa',
     ],
     'order_status' => [
         'pending' => 'Pendiente de pago',

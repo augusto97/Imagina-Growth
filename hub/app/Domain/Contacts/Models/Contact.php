@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property CarbonInterface|null $first_seen_at
  * @property CarbonInterface|null $last_seen_at
  * @property CarbonInterface|null $early_capture_at existe solo por la captura temprana del checkout (cumplimiento.md §3.2)
+ * @property int $case_open si tiene un caso abierto (0.91.0); solo lo escribe `Cases\Support\CaseMark`, y para leerlo, `CaseMark::of`
  */
 class Contact extends Model
 {
@@ -76,6 +77,7 @@ class Contact extends Model
             'expected_next_order_at' => 'datetime',
             'early_capture_at' => 'datetime',
             'category_affinity' => 'array',
+            'case_open' => 'integer',
         ];
     }
 

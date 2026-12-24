@@ -27,10 +27,16 @@ final class ContactTables
         'ai_order_checks',
         // Lo que el agente anotó en las hojas del negocio (0.90.0): por su código se encuentra allá si pide borrar sus datos.
         'ai_agent_sheet_rows',
+        // Los códigos con los que comprobó quién es en el chat de la web (0.90.0).
+        'web_chat_checks',
         // Servicios: leads, tareas, citas, cotizaciones y lo que respondió en formularios y páginas.
         'leads', 'lead_tasks', 'lead_ad_leads', 'appointments', 'quotes', 'sales_quotes', 'landing_submissions', 'form_submissions',
         // Sus casos (0.91.0): la historia y los archivos van con el caso.
         'support_cases',
+        // Los archivos que se guardaron en sus leads (0.92.0).
+        'lead_files',
+        // Qué fila de un embudo traído de otro programa era suya (0.92.0): sigue sirviendo para deshacerlo y para no contarla como persona nueva.
+        'lead_import_rows',
         // La agenda con reglas y pago (0.79.0): las horas apartadas y los enlaces personales.
         'booking_holds', 'booking_access_links', 'package_purchases',
         // Ventas y fidelización. Las filas del libro de puntos pasan enteras: así no se pierden ni lo pendiente ni el vencimiento.
@@ -85,8 +91,8 @@ final class ContactTables
         'ai_contact_memories' => 'conversation_id', 'ai_conversation_scores' => 'conversation_id',
         'ai_agent_test_cases' => 'source_conversation_id',
         'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'ai_team_questions' => 'conversation_id',
-        'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id', 'inbox_held_sends' => 'conversation_id', 'ai_agent_sheet_rows' => 'conversation_id',
-        'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id',
+        'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id', 'inbox_held_sends' => 'conversation_id', 'ai_agent_sheet_rows' => 'conversation_id', 'web_chat_checks' => 'conversation_id',
+        'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id', 'lead_files' => 'conversation_id',
         // Por qué problema escribió (0.93.0): el chat que queda sigue en su lista.
         'chat_incident_chats' => 'conversation_id',
     ];

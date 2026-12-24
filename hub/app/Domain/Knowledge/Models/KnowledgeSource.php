@@ -19,6 +19,9 @@ use Illuminate\Support\Carbon;
  * Desde la 0.87.0 un archivo también puede ser una foto (JPG, PNG o WebP): no se lee sola, `body` es «Qué trae» y es lo que el
  * agente sabe de ella. Un PDF o una foto con `sendable` le puede llegar a cualquier cliente (`Support/SendableFiles`).
  *
+ * Desde la 0.91.0 una pregunta o un texto se puede mostrar en la página de ayuda (`public_*`): los escribe `HelpPage\Actions\PublishHelpItems` y si
+ * está a la vista lo dice `HelpPage\Support\HelpItems`, nunca `public_at` a secas.
+ *
  * @property string $id
  * @property string $workspace_id
  * @property string $kind faq | text | file | web
@@ -40,6 +43,11 @@ use Illuminate\Support\Carbon;
  * @property int $words
  * @property Carbon|null $synced_at
  * @property string|null $created_by
+ * @property Carbon|null $public_at desde cuándo la eligieron para la página de ayuda
+ * @property string|null $public_topic su tema en la página
+ * @property string|null $public_slug el final de su dirección; no cambia
+ * @property array<int, string>|null $public_checked las huellas de lo que parecía interno y alguien ya leyó
+ * @property bool $from_chat salió de un chat con un cliente
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -64,7 +72,7 @@ class KnowledgeSource extends Model
         'sendable', 'send_when', 'send_name', 'content_hash', 'chunks_count', 'words', 'synced_at', 'created_by',
     ];
 
-    protected $attributes = ['sendable' => false];
+    protected $attributes = ['sendable' => false, 'from_chat' => false];
 
     protected $hidden = ['file_path'];
 
@@ -76,6 +84,9 @@ class KnowledgeSource extends Model
             'chunks_count' => 'integer',
             'words' => 'integer',
             'synced_at' => 'datetime',
+            'public_at' => 'datetime',
+            'public_checked' => 'array',
+            'from_chat' => 'boolean',
         ];
     }
 

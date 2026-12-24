@@ -74,7 +74,7 @@ Código: `app/Domain/Inbox/Says` (leer, comprobar, el costo, la prueba y el repa
 
 **Lo que gasta** sale con las cifras del negocio: los mensajes que recibió en 30 días y lo que ha costado leer cada uno (o, al comienzo, una cuenta con el largo de sus mensajes). Con una clave propia dice que va en su cuenta, y si no se sabe el precio de su modelo no inventa una cifra. En Consumo se llama «Si el cliente dice…».
 
-**Lo delicado no se puede:** una idea que busca enterarse de la salud, la religión, las ideas políticas, la vida íntima, el origen o el sindicato de una persona no se deja guardar, y dice por qué (`docs/cumplimiento.md` §10.17).
+**Lo delicado no se puede:** una idea que busca enterarse de la salud, la religión, las ideas políticas, la vida íntima, el origen o el sindicato de una persona no se deja guardar, y dice por qué (`docs/cumplimiento.md` §10.18).
 
 **Cambió frente al plan:**
 - No hay evento nuevo en el contrato: lo que dijo una persona no pasó en la tienda ni en el sitio, y el contrato ya estaba cerrado (v27). Es un aviso interno (`SaysRead`) que escuchan las automatizaciones y el reparto.

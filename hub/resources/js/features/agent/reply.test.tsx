@@ -152,6 +152,14 @@ describe('la lógica', () => {
         expect(say({ kind: 'reviews', state: 'missing' })).toBe('Buscó reseñas publicadas y no había');
         expect(say({ kind: 'later', name: '10683' })).toBe('Quedó de avisarle cuando haya novedad del pedido 10683');
         expect(say({ kind: 'team_answer', name: '¿Hay tallas grandes?' })).toBe('Tuvo en cuenta lo que tu equipo contestó a: ¿Hay tallas grandes?');
+        expect(say({ kind: 'identity', state: 'missing' })).toBe('Le pidió comprobar quién es antes de darle sus datos');
+        expect(say({ kind: 'identity' })).toBe('Ya había comprobado quién es');
+        // Un permiso por cada cosa (0.90.0): lo que pidió en vez de hacerlo, lo que hizo sola y lo que decidió el equipo.
+        expect(say({ kind: 'system', name: 'Reservar mesa', state: 'team' })).toBe('Le pidió permiso a tu equipo para usar «Reservar mesa»');
+        expect(say({ kind: 'own', name: 'Mandar un cobro', state: 'team' })).toBe('Le pidió permiso a tu equipo: «Mandar un cobro»');
+        expect(say({ kind: 'own', name: 'Cancelar una cita', state: 'confirm' })).toBe('Le pidió confirmación al cliente: «Cancelar una cita»');
+        expect(say({ kind: 'own', name: 'Mover una cita', state: 'ok' })).toBe('Usó «Mover una cita»');
+        expect(say({ kind: 'team_decision', name: 'Reservar mesa: 4 personas' })).toBe('Tuvo en cuenta lo que tu equipo decidió sobre: Reservar mesa: 4 personas');
         expect(say({ kind: 'moment', name: 'Hoy cerramos a las 3' })).toBe('Tuvo en cuenta el aviso del momento: Hoy cerramos a las 3');
     });
 
@@ -162,10 +170,10 @@ describe('la lógica', () => {
     });
 
     it('cada tipo que manda el hub tiene su frase, en singular y en plural', () => {
-        const kinds = ['follow_up', 'source', 'not_found', 'search', 'product', 'photos', 'order', 'order_change', 'cart', 'points', 'system', 'services', 'slots', 'appointments', 'appointment_cancelled', 'balance',
-            'packages', 'packages_for_sale', 'package_link', 'quote', 'charge', 'qualification', 'reviews', 'file', 'asked_team', 'team_answer', 'moment', 'later', 'procedure', 'team', 'forms', 'catalog_order', 'media', 'ad'];
+        const kinds = ['follow_up', 'source', 'not_found', 'search', 'product', 'photos', 'order', 'order_change', 'cart', 'points', 'system', 'own', 'team_decision', 'services', 'slots', 'appointments', 'appointment_cancelled', 'balance',
+            'packages', 'packages_for_sale', 'package_link', 'quote', 'sales_quote', 'sales_quotes', 'charge', 'qualification', 'reviews', 'file', 'asked_team', 'team_answer', 'moment', 'later', 'identity', 'procedure', 'team', 'forms', 'catalog_order', 'media', 'ad'];
         for (const kind of kinds) {
-            for (const state of [undefined, 'ok', 'failed', 'missing', 'confirm'] as const) {
+            for (const state of [undefined, 'ok', 'failed', 'missing', 'confirm', 'team'] as const) {
                 for (const count of [undefined, 0, 1, 2]) {
                     const text = say({ kind, name: 'X', state, count });
                     expect(text, `${kind} ${state} ${count}`).toBeTruthy();

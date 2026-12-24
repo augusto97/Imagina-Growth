@@ -54,7 +54,12 @@ final class CasePrivacy
      */
     public static function forget(string $workspaceId, array $contactIds): int
     {
-        return self::clean(fn (): Builder => DB::table('support_cases')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds));
+        $clean = self::clean(fn (): Builder => DB::table('support_cases')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds));
+        if ($clean > 0) {
+            CaseMark::refresh($workspaceId, $contactIds);
+        }
+
+        return $clean;
     }
 
     /** Los que se cerraron hace tanto como dura un mensaje, y nunca menos de un año. */
@@ -79,6 +84,7 @@ final class CasePrivacy
                 $ids = $cases->pluck('id')->all();
                 CaseFiles::purge((string) $workspaceId, $ids);
                 DB::table('support_case_events')->where('workspace_id', $workspaceId)->whereIn('case_id', $ids)->update(['body' => null, 'message_id' => null, 'client_id' => null]);
+                DB::table('notices')->where('workspace_id', $workspaceId)->where('subject_type', 'case')->whereIn('subject_id', $ids)->delete(); // llevan su nombre
                 $these = fn (): Builder => DB::table('support_cases')->where('workspace_id', $workspaceId)->whereIn('id', $ids);
                 $these()->whereIn('status', SupportCase::OPEN)->update(['status' => 'cancelled', 'cancelled_at' => now(), 'waiting_on' => null, 'check_on' => null]);
                 // De último: mientras tenga a la persona, si algo falla se vuelve a encontrar.

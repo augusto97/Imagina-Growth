@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
+use App\Domain\HelpPage\Support\FromChat;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -58,7 +59,7 @@ final class AnswerAgentQuestion
         $resultId = match ($saveAs) {
             'faq' => $this->faq($workspace, $situation, $answer, $userId),
             'lesson' => $this->lesson($workspace, $answer, $question, $userId),
-            'profile' => $this->profile($workspace, $profileKey ?? $question->profileKey() ?? 'other', $answer, $userId),
+            'profile' => $this->profile($workspace, $profileKey ?? $question->profileKey() ?? 'other', $answer, $userId, $question->origin === 'team'),
             'handoff' => $this->lesson($workspace, self::handoffLesson($situation, $answer), $question, $userId),
             default => throw ValidationException::withMessages(['save_as' => __('Elige dónde guardar la respuesta.')]),
         };
@@ -103,7 +104,7 @@ final class AnswerAgentQuestion
             throw ValidationException::withMessages(['answer' => __('La respuesta puede tener hasta 5.000 caracteres.')]);
         }
 
-        return $this->sources->create($workspace, 'faq', ['question' => mb_substr($situation, 0, 500), 'body' => $answer], null, $userId)->id;
+        return $this->sources->create($workspace, 'faq', ['question' => mb_substr($situation, 0, 500), 'body' => $answer, 'from_chat' => true], null, $userId)->id;
     }
 
     private function lesson(Workspace $workspace, string $text, AgentQuestion $question, string $userId): string
@@ -119,7 +120,8 @@ final class AnswerAgentQuestion
             $example !== '' ? ['customer' => $example] : null, $userId)->id;
     }
 
-    private function profile(Workspace $workspace, string $key, string $answer, string $userId): string
+    /** @param bool $fromChat la respuesta es la que alguien del equipo le dio a un cliente (0.91.0) */
+    private function profile(Workspace $workspace, string $key, string $answer, string $userId, bool $fromChat = false): string
     {
         if (! in_array($key, AgentSettings::PROFILE_KEYS, true)) {
             throw ValidationException::withMessages(['profile_key' => __('Elige una parte de la ficha.')]);
@@ -141,6 +143,9 @@ final class AnswerAgentQuestion
         $settings->fill(['workspace_id' => $workspace->id, 'profile' => $profile, 'updated_by' => $userId]);
         // Se publica directo y también queda en el borrador del estudio (0.17.0).
         AgentConfig::carryToDraft($settings, $profileBefore, $sectionsBefore);
+        if ($fromChat) {
+            FromChat::policies($settings, $profileBefore);
+        }
         $settings->save();
         $this->audit->handle('agent.profile_updated', null, ['before' => ['words' => $before], 'after' => ['words' => $words], 'from' => 'question'], $workspace->id, null, $userId);
 

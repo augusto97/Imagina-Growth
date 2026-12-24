@@ -407,6 +407,7 @@ function Definition({ segment, editable }: { segment: SegmentDetail; editable: b
     for (const a of options.data?.survey_answers ?? []) {
         names[a.key] ??= a.name;
     }
+    for (const r of options.data?.lost_reasons ?? []) names[`lost:${r.key}`] = r.name;
     const definition = segment.definition;
     if (definition === null) {
         return null;

@@ -1,4 +1,5 @@
 import type { AdWindow } from './adWindow';
+import type { CaseBrief } from '@/features/cases/types';
 import type { Charges } from '@/features/payments/api';
 import type { BookingHold, ServiceForContact } from '@/features/agenda/types';
 import type { OtherAssistantNow } from '@/features/channels/api';
@@ -6,7 +7,9 @@ import type { OtherAssistantNow } from '@/features/channels/api';
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
 import type { ChatScore, Resolution, Sentiment } from '@/features/agent/quality';
+import type { QuoteLineInput, QuoteTermsInput } from '@/features/sales-quotes/totals';
 import type { Relationship } from '@/features/contacts/relationship';
+import type { Asks, LeadStatus, LostHint } from '@/features/leads/close/types';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
@@ -167,10 +170,25 @@ export interface ChatTask {
     expires_at: string | null;
 }
 
-/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`). */
-export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form';
+/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`, `/comprobar`, `/caso`). */
+export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form' | 'identity' | 'case';
 /** Por qué una acción no se puede ahora (sale en gris con su texto). */
-export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported' | 'other_assistant';
+export type ChatActionBlock =
+    | 'window_closed'
+    | 'human_agent'
+    | 'plan'
+    | 'no_services'
+    | 'no_payments'
+    | 'channel_down'
+    | 'running'
+    | 'unsupported'
+    | 'other_assistant'
+    // «Comprobar quién es» (0.90.0): apagado, sin por dónde mandar el código, ya comprobado, ya no está o pidió demasiados.
+    | 'identity_off'
+    | 'identity_no_channel'
+    | 'identity_done'
+    | 'identity_gone'
+    | 'identity_spent';
 
 export interface ChatAction {
     key: ChatActionKey;
@@ -216,6 +234,21 @@ export interface ChatActions {
     pick_preview: string | null;
     /** `known`: lo que ya se sabe de la persona, por el `id` de la pregunta. */
     question_sets: (ChatQuestionSet & { known: Record<string, string>; preview: string | null })[];
+    /** «Comprobar quién es» (0.90.0), solo en el chat de la web: el mensaje que le va a llegar y el chat (`wg_…`) donde se prende. */
+    identity?: { preview: string; widget: string | null } | null;
+}
+
+/**
+ * En qué va «Comprobar quién es» en un chat de la web (0.90.0, `CheckForTeam` del hub): se lo pidieron o ya lo comprobó. `to`, tapado
+ * («a•••@correo.co»). `problem`: ese dato no es de nadie, o el código no le llegó (a la persona no se le dice).
+ */
+export interface ChatIdentity {
+    state: 'asked' | 'proven';
+    channel: 'email' | 'whatsapp' | null;
+    to: string | null;
+    at: string;
+    until: string | null;
+    problem: 'nobody' | 'failed' | null;
 }
 
 /** `POST inbox/conversations/{id}/tasks`. Sin `service`, lo elige el cliente; `skip`: los `id` de las preguntas apagadas. */
@@ -257,15 +290,22 @@ export interface AiQuestionMark {
     state: 'asks' | 'ready';
     count: number;
     due_at: string | null;
+    /** La primera no pregunta un dato: pide permiso para hacer algo (0.90.0). */
+    kind?: 'approval';
 }
 
 /**
  * Lo que la IA le pregunta al equipo (0.87.0, docs/diseno/agente-pregunta-equipo.md §2). `asks`: espera respuesta hasta `due_at`;
  * `telling`: ya le contestaron y se lo está diciendo al cliente; `ready`: la respuesta le toca enviarla a una persona, por `reason`.
+ *
+ * Con `kind: 'approval'` pide permiso para hacer algo (0.90.0, docs/diseno/conexiones-abiertas.md §5): `question` es lo que quiere hacer
+ * en palabras, `answer` cómo quedó y `approval` los datos. Pasa además por `doing`: alguien lo autorizó y se está haciendo.
  */
 export interface AiQuestion {
     id: string;
-    state: 'asks' | 'telling' | 'ready';
+    state: 'asks' | 'doing' | 'telling' | 'ready';
+    kind?: 'approval';
+    approval?: AiApproval;
     question: string;
     context: string | null;
     /** Respuestas cortas para contestar con un toque. */
@@ -279,6 +319,64 @@ export interface AiQuestion {
     reason: 'window' | 'ai' | 'channel' | 'taken' | null;
     /** `saved`: la IA ya lo sabe para otros clientes; `proposed`: falta que lo apruebe quien la administra. */
     learned?: 'saved' | 'proposed' | null;
+}
+
+/** Un dato de lo que la IA quiere hacer: `text` es como se lee y `value` lo que va en su campo al cambiarlo. */
+export interface ApprovalField {
+    key: string;
+    label: string;
+    /** `money`, un número en `currency`; `datetime`, «2027-01-08T16:30» en la hora del negocio; `other` se ve y no se cambia. */
+    type: 'string' | 'number' | 'integer' | 'boolean' | 'enum' | 'date' | 'datetime' | 'money' | 'other';
+    options: string[];
+    value: unknown;
+    text: string;
+    required: boolean;
+    editable: boolean;
+    currency?: string;
+}
+
+/** Lo que la IA quiere hacer y le toca autorizar a una persona (0.90.0). */
+export interface AiApproval {
+    name: string;
+    /** Dónde se hace: «tu agenda», «tu cuenta de cobros», el sistema del negocio. */
+    system: string;
+    fields: ApprovalField[];
+    changed: { key: string; label: string; from: string; to: string }[];
+    decision: 'allowed' | 'denied' | null;
+    why: string | null;
+    /** Qué pasó la última vez que se intentó: no se hizo y sigue esperando. */
+    problem: string | null;
+    /** Por qué ya no se puede hacer: queda decir que no o tomar el chat. */
+    cannot: string | null;
+    /** Lo que escribió el cliente después de que la IA lo pidió: se autoriza sabiendo qué dijo. */
+    wrote: { id: string; text: string; at: string | null } | null;
+    /** Lo que se ve con su propia forma y no como una lista de datos (0.92.0): una cotización. */
+    card?: QuoteCard;
+}
+
+/** La cotización que armó la IA (0.92.0), renglón por renglón. Los precios van en `currency`. */
+export interface QuoteCard {
+    kind: 'quote';
+    currency: string;
+    /** `price` null: falta; lo pone una persona. `source` «ai»: lo escribió la IA porque no está en el catálogo. */
+    lines: (QuoteLineInput & { name: string; unit: string | null; amount: string | null; source: 'catalog' | 'service' | 'hand' | 'ai' })[];
+    terms: Omit<QuoteTermsInput, 'currency'>;
+    subtotal: string;
+    tax: string;
+    total: string;
+    deposit: string;
+    /** Cuántas cosas no tienen precio: con una sola no se puede mandar. */
+    missing: number;
+    /** «2027-01-08», si se manda hoy. */
+    valid_until: string;
+    /** Lo especial que pidió el cliente, con sus palabras. */
+    note: string | null;
+    /** Por qué la tiene que ver una persona. */
+    review: string[];
+    /** La que ya tiene, si le cambia algo. */
+    was: { number: number | null; total: string } | null;
+    /** Dónde se abre completa, sin `/w/ws_…/`. */
+    path: string | null;
 }
 
 /** Una cuenta que conversa en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web) y su estado. */
@@ -590,8 +688,9 @@ export interface InboxPeek {
     type?: string;
     assignee: string | null;
     ai_hold: AiHold;
-    /** Lo que la IA espera que conteste el equipo (0.87.0). */
+    /** Lo que la IA espera que conteste el equipo (0.87.0); `question_kind: 'approval'` si pide permiso para hacerlo (0.90.0). */
     question?: string | null;
+    question_kind?: 'approval';
 }
 
 export interface ConversationNote {
@@ -702,12 +801,16 @@ export interface ChatEvent {
         | 'team_question'
         | 'team_answered'
         | 'team_question_expired'
+        // Lo que había pedido permiso para hacer y ya no hace falta (0.90.0): lo retiró la IA o el cliente ya no lo quiso.
+        | 'team_question_withdrawn'
         // Quedó de avisarle de un pedido (0.87.0): `number` y qué espera (`waiting_for` shipment|payment|status).
         | 'order_check'
         // Otro asistente (0.87.0): se quedó con el chat (`state` taken), volvió a llegar aquí (returned) o nos lo pasó (passed).
         | 'other_assistant'
         // Un archivo del cliente que se borró (0.88.0): no es una línea, lo usa `withoutErased` con `message`, `what` y `reason`.
-        | 'file_erased';
+        | 'file_erased'
+        // Comprobar quién es en el chat de la web (0.90.0): `state` asked, verified, moved, shared, unsent, declined, left o account.
+        | 'identity_check';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -794,6 +897,10 @@ export interface ChatEvent {
         /** 0.87.0 (`team_question`, `team_answered`, `team_question_expired`): lo que preguntó la IA y lo que le contestaron. */
         question?: string;
         reply?: string;
+        /** 0.90.0, cuando pidió permiso para hacer algo (`kind: 'approval'`): qué decidieron, por qué y qué dato cambiaron. */
+        decision?: 'allowed' | 'denied' | 'unsure' | null;
+        why?: string | null;
+        changes?: string | null;
         /** 0.87.0 (`order_check`): qué espera del pedido `number`. */
         waiting_for?: string;
     };
@@ -876,10 +983,14 @@ export interface ConversationDetail extends ConversationSummary {
     /** La acción que corre en el chat y la hora apartada que espera el pago o que ya se pagó y le falta hora (0.79.0). */
     task?: ChatTask | null;
     hold?: BookingHold | null;
+    /** En el chat de la web, si ya comprobó quién es o está en eso (0.90.0). */
+    identity?: ChatIdentity | null;
     /** Lo que la IA le preguntó al equipo y todavía pide algo, lo más antiguo primero (0.87.0). */
     ai_questions?: AiQuestion[];
     /** Lo que uno mismo mandó y todavía puede deshacer, o no pudo salir (0.88.0). */
     held?: HeldData[];
+    /** Sus casos abiertos, el que se vence antes primero; sin ninguno, el que se acaba de responder si volvió a escribir (0.91.0). */
+    cases?: CaseBrief[];
 }
 
 /** Una página de mensajes anteriores de un chat con sus notas y eventos (`GET inbox/conversations/{id}/history`, 0.26.1). */
@@ -919,6 +1030,8 @@ export interface AiSuggestion {
     message_id?: string;
     /** Lo que no sabe y, si atendiera sola, le preguntaría al equipo (0.87.0). */
     asks?: string[];
+    /** Lo que, si atendiera sola, le pediría permiso al equipo para hacer (0.90.0). */
+    wants?: string[];
 }
 
 /** Un archivo de la biblioteca que va con una respuesta de la IA: su id (`kns_…`) y con qué nombre le llega al cliente. */
@@ -1054,6 +1167,11 @@ export interface PanelLead {
     won_by_payment?: boolean;
     /** Salió de ganado y ese pedido sigue siendo una venta: al devolverlo se pregunta si es la misma (0.84.0). */
     previous_order?: PreviousOrder | null;
+    /** En qué quedó, lo que le falta de su etapa, si no tiene nada pendiente y el motivo que se propone si se pierde (0.92.0). */
+    status?: LeadStatus | null;
+    asks?: Asks | null;
+    idle?: boolean;
+    lost_hint?: LostHint | null;
 }
 
 export type SendType = 'text' | 'template' | 'product' | 'products' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media' | 'location';

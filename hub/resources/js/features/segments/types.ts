@@ -274,6 +274,8 @@ export interface SegmentOptions {
     relationships?: { key: string; name: string | null }[];
     /** «¿Cómo nos conociste?»: la clave que se guarda y el texto que leyó la persona. */
     survey_answers?: { key: string; name: string }[];
+    /** Los motivos por los que se pierde una venta (0.92.0), con los que ya no se ofrecen al final. */
+    lost_reasons?: { key: string; name: string }[];
 }
 
 export interface LibraryResponse {

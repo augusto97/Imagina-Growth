@@ -650,6 +650,22 @@
                 "feature_close_outcome_effort": {
                     "label": "Esfuerzo: Cómo terminó el chat",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_case_intake_model": {
+                    "label": "Modelo: Abrir un caso desde un chat",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_case_intake_effort": {
+                    "label": "Esfuerzo: Abrir un caso desde un chat",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_case_answer_model": {
+                    "label": "Modelo: Respuesta de un caso",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_case_answer_effort": {
+                    "label": "Esfuerzo: Respuesta de un caso",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -759,6 +775,10 @@
                     "label": "Tus propios términos (opcional)",
                     "help": "Igual que la política: si ya los tienes publicados, pon su dirección.",
                     "placeholder": "https://tu-dominio.com/terminos"
+                },
+                "openai_challenge": {
+                    "label": "Comprobación del dominio para ChatGPT (opcional)",
+                    "help": "Solo para presentar el conector en el directorio de ChatGPT: pega aquí el texto que te da OpenAI, guarda y vuelve a su pantalla para comprobarlo."
                 }
             },
             "monitor": {
@@ -1324,6 +1344,14 @@
                 "close_outcome": {
                     "name": "Cómo terminó el chat",
                     "help": "Al cerrar un chat, propone cómo terminó con uno de los resultados del negocio («Cotizado», «Muy caro»…). Solo lo lee si los datos no lo dicen (un pago, una cotización, un silencio), y la persona puede elegir otro."
+                },
+                "case_intake": {
+                    "name": "Abrir un caso desde un chat",
+                    "help": "Cuando alguien del equipo abre un caso, lee el chat y escribe de qué es, qué pasó y de qué pedido habla. La persona lo revisa antes de abrirlo. Una vez por chat, hasta que el cliente escriba algo más."
+                },
+                "case_answer": {
+                    "name": "Respuesta de un caso",
+                    "help": "Al resolver un caso, propone la respuesta para el cliente con lo que el equipo ya decidió. No ofrece reembolsos, cambios ni descuentos que nadie escribió, y si no hay una decisión no propone nada."
                 }
             },
             "advanced": {
@@ -1364,7 +1392,7 @@
                 "terms": "Ver los términos",
                 "deletion": "Ver la página de borrado"
             },
-            "noEmail": "Falta un correo de contacto: las páginas necesitan uno para que las personas pidan sus datos o su borrado. Escríbelo arriba en «Correo para temas de privacidad».",
+            "noEmail": "Falta un correo de contacto: las páginas necesitan uno para que las personas pidan sus datos o su borrado. Escríbelo abajo, en «Correo para temas de privacidad».",
             "lawyer": "Los textos son una base escrita para Colombia, México y Venezuela. Pídele a tu abogado que los revise antes de publicar la app."
         },
         "payments": {

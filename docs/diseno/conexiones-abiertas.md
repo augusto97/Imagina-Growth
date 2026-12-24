@@ -184,9 +184,24 @@ En **Agente → Acciones** cada fila tiene el mismo selector, y vale igual para 
 | **Le pregunta a tu equipo** | Le llega a tu equipo lo que quiere hacer, con sus datos: **Hacerlo**, **Cambiar algo** o **No**. El cliente lee que lo está confirmando |
 | **Apagada** | No la tiene |
 
-- **«Hacerlo» ejecuta exactamente lo que se vio**: los datos quedan guardados y la IA no los vuelve a escribir. Después el agente le cuenta al cliente cómo quedó (`SalesAgent::comeBack`, 0.87.0). «No» pide un motivo corto y el agente lo dice con sus
+- **«Hacerlo» ejecuta exactamente lo que se vio**: los datos quedan guardados y la IA no los vuelve a escribir. Después el agente le cuenta al cliente cómo quedó (`SalesAgent::comeBack`, 0.87.0). «No» acepta un motivo corto y el agente lo dice con sus
   palabras. Sin respuesta a tiempo, el chat pasa a una persona, como en la 0.87.0.
 - **También para lo que ya hacía y compromete al negocio:** dar un cupón, mandar un cobro, cancelar o mover una cita. Al actualizar quedan **como estaban**; la pantalla dice qué hace cada una hoy.
+  Desde la 0.92.0 está ahí también **«Cotizar»**, que nace apagada: «La usa sola» pide además hasta cuánto (`docs/diseno/venta-en-el-chat.md` §2.5).
+- **Dónde está (así quedó):** en Agente con IA → Cómo atiende → Acciones, arriba «Lo que ya sabe hacer» (esas cuatro) y abajo las acciones del negocio. El permiso se cambia en el momento, sin publicar, y es **el mismo para todos los agentes**. Prender o apagar el
+  cupón y los cobros usa el interruptor que ya existía, en lo publicado y en el borrador, y queda en el historial de versiones. En Descuentos y en Cobros se ve el mismo permiso, con el enlace para cambiarlo.
+- **La tarjeta del chat.** Muestra cada dato con su nombre y, si la acción lleva dinero, su moneda. «Cambiar algo» abre los mismos campos y los revisa como si los hubiera escrito la IA. El motivo del «No» es opcional: con él, la IA se lo dice al cliente; sin él, la
+  tarjeta ofrece escribirle.
+- **Se hace una sola vez y con lo último que se sabe.** Si dos personas tocan «Hacerlo», gana la primera y la otra ve quién lo hizo. Si el cliente escribió algo después de la petición, primero se muestra y hay que tocar otra vez. Al autorizar un cupón se vuelven a mirar el
+  precio, las existencias y las reglas de descuento.
+- **Lo que cambió mientras esperaba se dice, no se intenta:** la acción se borró, se apagó o ahora hace otra cosa; el cupón venció; la cita se movió; se desconectó la cuenta de cobro. La tarjeta lo dice aun sin tocarla y la petición sigue ahí, para arreglarlo o decir que no.
+- **Si el chat se cierra, alguien lo toma o se apaga la IA ahí,** la petición se retira: no se hace nada, y quien llega tarde lee por qué.
+- **Si la IA no puede contarle al cliente cómo quedó** (cerraron las 24 horas de WhatsApp, no hay cupo), la tarjeta deja la respuesta lista para que la mande una persona.
+- **Si falla y nada cambió,** la petición sigue ahí con el motivo y se puede intentar otra vez. **Si no se sabe si alcanzó a hacerse,** no se repite: el chat pasa a quien lo autorizó, para que lo revise.
+- **No insiste.** Lo mismo que alguien negó no se vuelve a pedir en 24 horas; con otros datos, la petición nueva reemplaza a la anterior; y si el cliente se arrepiente, se retira sola.
+- **Cancelar o mover una cita:** lo que el cliente recupera se fija cuando lo pide, no cuando alguien contesta, y al mover valen las reglas del equipo. Un toque en los horarios que ofrece la IA también pide permiso. Los enlaces que el cliente tiene en su correo o en su
+  recordatorio **siguen siendo suyos**: con ellos cancela o mueve sin preguntarle a nadie, con las reglas de la agenda.
+- **No piden permiso:** comprar sin descuento, repetir un enlace de pago que el cliente ya tenía y pagar lo que falta de su propia cita.
 - Una acción que cambia algo nunca queda en «La usa sola» sin que la persona lo elija, con un aviso de lo que significa.
 - En una app, la que solo consulta tiene dos: «La usa sola» o «Le pregunta a tu equipo» (§4.3).
 
@@ -201,14 +216,41 @@ En WhatsApp el número dice quién es. En la web, no.
 - Por correo funciona con el canal de correo del negocio. Por WhatsApp hace falta una plantilla de autenticación aprobada por Meta; la pantalla la pide y dice cuánto cuesta cada código.
 - Con esto prendido, el número del pedido y el correo ya no bastan para ver un pedido; apagado, sigue como hoy.
 
+**Lo que se decidió al construirlo** (el detalle técnico, en `docs/diseno/chat-web.md` §10):
+
+- **Qué espera el código:** ver o cambiar pedidos, citas, paquetes, puntos y lo que falta por pagar; lo que la IA recuerda de esa persona, y las acciones propias que consultan con el correo o el teléfono de su ficha. El dueño puede marcar otras, como
+  «Cancelar mi plan». Una función nueva del agente que nadie haya clasificado también espera: el descuido deja de más, no de menos.
+- **Qué no:** precios, productos, horarios, comprar, cotizar y agendar. Tampoco lo que nació en ese mismo chat (la cita que acaba de agendar, el paquete que acaba de comprar): ahí ya recibió su enlace.
+- **Entrar con la cuenta de la tienda no basta, ni llegar por un enlace de un correo.** Cualquiera puede abrir una cuenta con el correo de otra persona, y un correo se reenvía. El equipo sí ve con qué cuenta entró.
+- **A un correo que no es de nadie no se le manda nada.** Así el chat no sirve para llenarle el correo a otra persona. Al visitante se le contesta lo mismo y en el mismo tiempo, porque buscar de quién es pasa después, en la cola. El equipo lo ve («Escribió
+  j•••@correo.co y ningún contacto tiene ese dato») para ayudarle.
+- **Un correo que está en varias fichas** abre la de la persona a la que le llegan sus pedidos, y el equipo ve que conviene confirmar con quién habla. No se une a nadie solo.
+- **El chat pasa a su perfil y los perfiles no se unen.** En un mismo computador escribe más de una persona, así que solo pasa esta visita: lo que se escribió sin una pausa de más de 30 minutos. Lo de otro día se queda con el visitante. Si ya tenía un
+  chat en esa web, se juntan en uno.
+- **Desde ese momento el chat es suyo.** Solo lo abre el navegador donde lo comprobó. A las 24 horas deja de verse hasta que lo compruebe otra vez, y «Salir de este chat» lo cierra antes, para un computador prestado.
+- **El equipo también lo pide** desde «Acciones» → «Comprobar quién es», con la IA apagada o en pausa: le llega un mensaje suyo con la tarjeta y se le avisa cuando termina. El perfil de al lado cambia solo al de esa persona.
+- **Sin correo ni WhatsApp por donde mandarlo,** el agente dice que por ahí no puede dar esos datos y pasa el chat. La pantalla lo advierte al prenderlo, con el botón para conectar lo que falta.
+- **Sin correo propio, el código sale por el de la plataforma con el nombre del negocio,** como las citas (`docs/avisos.md` §1): así casi cualquier negocio lo puede prender el mismo día.
+- **La plantilla de WhatsApp se crea con un clic del dueño, nunca sola,** porque cada código cuesta. El texto lo escribe Meta. El formato es el de su documentación de plantillas de autenticación **[verificar con Meta]** con un número de verdad.
+- **Con un plugin anterior al 0.1.31** no hay tarjeta: la persona escribe su correo y el código en el mensaje. Funciona igual y el código se tapa antes de guardarlo.
+- **Actualizar no lo prende.**
+
 ## 7. Nuestro conector para Claude y ChatGPT
 
 Se suman ocho herramientas: `list_leads`, `get_lead`, `create_lead`, `update_lead` (etapa, valor, responsable, ganado o perdido con motivo), `add_lead_note`, `list_tasks`, `create_task` y `complete_task`.
 
-- Con los permisos `leads:read` y `leads:write`, y el rol de quien conectó: un asesor ve los suyos (`viewAllContacts`). Mover una etapa pasa por `ChangeLeadStage`: deja historia, dispara lo mismo que en el panel y se puede deshacer.
+- Con los permisos `leads:read` y `leads:write`, y el rol de quien conectó: un asesor ve los suyos (`viewAllContacts`). Mover una etapa pasa por `ChangeLeadStage`: deja historia, dispara lo mismo que en el panel y se puede deshacer (10 minutos, quien lo movió).
 - Teléfonos y correos salen tapados salvo que la persona haya dado el permiso de verlos, como en las otras herramientas. Cada una dice si lee o si cambia algo.
-- **Agente → Conectar con Claude o ChatGPT** explica cómo se agrega, con ejemplos de qué pedirle. Presentarlo en los directorios de Claude, ChatGPT y Zapier lo hace el dueño después de publicar: `docs/guia-directorios.md` dice qué piden, con los
+- **Agente con IA → Claude y ChatGPT** explica cómo se agrega, con ejemplos de qué pedirle según lo que esa persona puede hacer. Es la misma tarjeta de API e integraciones. *Aquí decía «Conectar con Claude o ChatGPT», que no cabe en el menú del estudio.* Presentarlo en los directorios de Claude, ChatGPT y Zapier lo hace el dueño después de publicar: `docs/guia-directorios.md` dice qué piden, con los
   textos listos.
+
+**Lo que se decidió al construirlo** (el detalle, en `docs/api-publica.md` §11):
+
+- **Un asesor también lo conecta.** Antes hacía falta ver los tableros. Ahora entra con lo suyo: sus leads, sus tareas y el agente. Las cifras y la configuración del negocio no se le abren, y un lead de otra persona o de otro negocio no existe para él.
+- **Un permiso nuevo no se da solo.** Quien ya tenía Claude conectado sigue igual y, para tener los leads, lo desconecta y lo vuelve a conectar: la pantalla sale con su negocio elegido y lo nuevo marcado.
+- **Lo que falta se pregunta después de hacerlo.** Ganar un lead sin valor o perderlo sin motivo se hace, como en el panel, y la herramienta devuelve la pregunta para la persona.
+- **Lo que piden los directorios ya va puesto:** cada herramienta con su título y sus tres marcas, descripciones que dicen lo que hace sin darle órdenes al asistente (cómo trabajar va en las instrucciones del servidor), sin nombrar el plan del negocio, y un párrafo en la
+  política de privacidad sobre lo que reciben Claude y ChatGPT.
 
 ## 8. Lo que no entra
 
@@ -227,9 +269,12 @@ Se suman ocho herramientas: `list_leads`, `get_lead`, `create_lead`, `update_lea
 | `agent_apps` (`apg_`) | Una app conectada por enlace: nombre, de qué sitio es, cómo entra (nada, clave o cuenta), el enlace y las claves cifrados, versión del protocolo, la lista de lo que sabe hacer, estado (`on`, `login`, `down`), qué le pasa y cuándo se revisó. Solo lo que se prende tiene fila en `ai_agent_actions`, que apunta aquí con `agent_app_id` |
 | `ai_agent_actions` (cambia) | `type` (`http`, `sheet_lookup`, `sheet_append`, `mcp`) y `permission` (`alone`, `customer`, `team`). «Apagada» no se guarda ahí: es la acción en pausa (`status`), que así recuerda qué permiso tenía. La hoja o la app de cada una vive en su tabla, con la acción apuntando a ella. De una de la lista: `template` (cuál), `template_setup` (lo que eligió la persona, sin claves), `hidden_url` (la dirección que es una clave, cifrada) y `fail_hint` (qué contestó la app, para decir qué revisar) |
 | `ai_agent_sheet_rows` (0.90.0) | Lo que el agente anotó en una hoja: de quién, en cuál, su código y la huella de lo que se escribió (nunca el dato). Con eso no se anota dos veces y se encuentra la fila si esa persona pide que la borren |
-| `web_chat_checks` (`wcc_`) | Un código enviado: chat, contacto (o nadie), canal, el código en huella, intentos, vencimiento y cuándo se comprobó |
+| `web_chat_checks` (`wcc_`) | Cada vez que se pide comprobar quién es y cada código: chat, contacto (o nadie), canal, el código en huella, intentos, vencimiento, cuándo se comprobó, hasta cuándo vale y desde qué mensaje ve el chat ese navegador |
 
 Todas entran en la exportación, la unión y el borrado de una persona donde corresponda (`ContactTables`, `MoveContactData`, `DeleteContactData`), y sus claves nunca salen en una respuesta ni en un registro.
+
+El permiso no trae tablas nuevas (migraciones `900401` y `900402`): una petición es una fila de `ai_team_questions` con `kind = approval` y lo que se quiere hacer cifrado en `proposal`; quién decidió queda en `ai_agent_action_runs.decided_by`, y el permiso del cupón, los
+cobros y las citas, en `ai_agent_settings.permissions`.
 
 ## 10. Quién construye qué
 
@@ -243,9 +288,14 @@ El contrato común queda en la rama base antes de repartir, con sus pruebas (`te
   hechos los campos de siempre. Un tipo sin quien lo haga no se ofrece ni se enciende.
 - `Data\ActionCall` lleva los datos ya revisados, el chat, el contacto y el id de la ejecución (la clave para no repetir). `ActionOutcome` suma los motivos `auth`, `gone`, `changed`, `busy` y `refused` (este último es un «no con esos datos»: no
   cuenta como falla) y `note`: qué debe hacer la IA con ese resultado.
-- `Tools\ActionTools` decide por el **permiso**, no por si cambia algo: `customer` pregunta con los botones de siempre (también una que consulta: al confirmar contesta con el dato), `team` pasa por `Support\TeamApproval` (por ahora dice que no se ha hecho;
-  lo construye la parte D) y `alone` la hace. **Una que cambia algo y se hace sola** deja la ejecución `confirmed` antes de empezar, avisa una sola vez en el chat y no se repite con los mismos datos en 24 horas; si se corta, la limpieza de siempre pasa el chat
+- `Tools\ActionTools` decide por el **permiso**, no por si cambia algo: `customer` pregunta con los botones de siempre (también una que consulta: al confirmar contesta con el dato), `team` pasa por `Support\TeamApproval`, que deja la
+  petición y espera, y `alone` la hace. **Una que cambia algo y se hace sola** deja la ejecución `confirmed` antes de empezar, avisa una sola vez en el chat y no se repite con los mismos datos en 24 horas; si se corta, la limpieza de siempre pasa el chat
   a una persona. En «Pruébalo» nada cambia de verdad.
+- **El permiso y quien lo da** (parte D). Una acción nueva se guarda con el suyo (`store`); después, `Actions\SetAgentPermission` es la única forma de cambiarlo, igual que el de lo que el agente ya sabía hacer (`Support\OwnThings`, con sus `Runners\Own` y los de `Bookings\Chat`): `GET agent/permissions` y
+  `PUT agent/permissions/{aga_… | coupon | charge | cancel_appointment | reschedule_appointment}`. `TeamApproval::ask` deja la petición con lo que se va a hacer (`Support\ProposedAction`), `Actions\DecideApproval` la resuelve
+  (`POST …/ai-question/{atq}/allow` y `…/deny`) y la IA lo cuenta por el camino de las preguntas al equipo.
+- `Runners\ShowsCall` es para el tipo que sabe mostrar sus datos mejor que su esquema (un valor en pesos, la hora de una cita) o decir por qué ya no se puede hacer. Es opcional: sin él, la tarjeta muestra los datos de la acción y se cambian igual.
+- En el panel, `features/agent/permissions`: `ActionPermission` (de una acción), `OwnThings` («Lo que ya sabe hacer») y `PermissionSelect`, el selector solo. La tarjeta es `features/inbox/ApprovalCard`.
 - `Actions\SaveAgentAction::store(…)` guarda una de cualquier tipo (tope de 20, nombre corto único con `keyFor`, huella con `AgentAction::fingerprint`, vuelve a borrador si cambió lo que hace, vence las confirmaciones que esperaban, auditoría). `handle` y
   `PUT agent/actions/{id}` son solo para las llamadas (`http`).
 
@@ -293,5 +343,5 @@ El contrato común queda en la rama base antes de repartir, con sus pruebas (`te
 | **A** (hecha) | §2.1 y §2.2: conectar Google Sheets, elegir o crear la hoja, «Guardar en una hoja» y sus avisos | `2027_11_21_9001xx` | `sheets.json` (ya existe: agrega lo tuyo) |
 | **B** (hecha) | §2.3, §2.4 y §3: el agente con hojas, la lista de acciones y sus plantillas | `2027_11_21_9002xx` | `action-gallery.json` |
 | **C** | §4: el enlace MCP | `2027_11_21_9003xx` | `agent-apps.json` |
-| **D** | §5 y §7: el permiso por cosa, la aprobación del equipo y nuestro conector | `2027_11_21_9004xx` | `action-permission.json` |
+| **D** (hecha) | §5 y §7: el permiso por cosa, la aprobación del equipo y nuestro conector | `2027_11_21_9004xx` | `action-permission.json` |
 | **E** | §6: el código en el chat de la web | `2027_11_21_9005xx` | `chat-verify.json` |

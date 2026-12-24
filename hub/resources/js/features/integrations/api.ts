@@ -309,8 +309,8 @@ export function useReviewMcpDraft(ws: string) {
     });
 }
 
-/** Alcances sugeridos para un token MCP de solo lectura más borradores. */
-export const MCP_SCOPES = ['analytics:read', 'segments:read', 'contacts:read', 'campaigns:write', 'agent:read', 'agent:write'];
+/** Permisos sugeridos para un token MCP: lo que permite el rol de un dueño, menos ver correos y teléfonos completos. */
+export const MCP_SCOPES = ['analytics:read', 'segments:read', 'contacts:read', 'leads:read', 'leads:write', 'campaigns:write', 'agent:read', 'agent:write'];
 
 /** Comando para conectar el servidor en Claude Code. */
 export function claudeCodeCommand(mcpUrl: string): string {

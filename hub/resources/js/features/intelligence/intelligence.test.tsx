@@ -59,6 +59,8 @@ const FEATURES = [
     'qa_polish',
     'chat_task_reader',
     'close_outcome',
+    'case_intake',
+    'case_answer',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

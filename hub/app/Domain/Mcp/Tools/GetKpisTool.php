@@ -11,11 +11,17 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[Title('Ver los indicadores')]
 #[Description('Indicadores del negocio en un periodo (ventas, pedidos, ticket promedio, sesiones, conversión, clientes nuevos y recurrentes, contraentrega pendiente) con su comparación: un mes, contra los mismos días del mes pasado; otro rango, contra el periodo anterior. Por mes (month=AAAA-MM) o por rango (from y to, AAAA-MM-DD); sin nada, los últimos 30 días. Las ventas van por fecha de pago e incluyen los cobros (por enlace o anotados a mano) y los clientes que el equipo marcó como ganados.')]
 #[IsReadOnly]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 final class GetKpisTool extends Tool
 {
     protected string $name = 'get_kpis';

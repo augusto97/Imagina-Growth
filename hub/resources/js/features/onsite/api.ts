@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { postMultipart } from '@/features/contacts/api';
-import type { OnsiteOptions, WebChatStatsDetail, WidgetCaptureRow, WidgetDetail, WidgetDraft, WidgetKind, WidgetStatsDetail, WidgetSummary } from './types';
+import type { CheckSetup, OnsiteOptions, WebChatStatsDetail, WidgetCaptureRow, WidgetDetail, WidgetDraft, WidgetKind, WidgetStatsDetail, WidgetSummary } from './types';
 
 export const onsiteKeys = {
     all: (ws: string) => ['ws', ws, 'onsite'] as const,
@@ -38,6 +38,18 @@ export function useOnsiteOptions(ws: string) {
         queryKey: onsiteKeys.options(ws),
         queryFn: ({ signal }) => api.get<OnsiteOptions>(`${base(ws)}/options`, signal),
         staleTime: 60_000,
+    });
+}
+
+/** Crea en Meta el mensaje con el que sale el código por WhatsApp, o lo manda otra vez si Meta lo rechazó (0.90.0). */
+export function useCreateCheckTemplate(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (account: string | null) => api.post<{ data: CheckSetup['whatsapp'] }>(`${wsPath(ws)}/wa-templates/check-code`, { account }),
+        onSuccess: ({ data }) => {
+            qc.setQueryData<OnsiteOptions>(onsiteKeys.options(ws), (o) => (o?.web_chat?.check ? { ...o, web_chat: { ...o.web_chat, check: { ...o.web_chat.check, whatsapp: data } } } : o));
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'wa-templates'] });
+        },
     });
 }
 

@@ -34,7 +34,8 @@
             "landing": "Página de captura",
             "meta_lead_ads": "Formulario de Facebook o Instagram",
             "google_lead_form": "Formulario de Google Ads",
-            "linkedin_lead_form": "Formulario de LinkedIn"
+            "linkedin_lead_form": "Formulario de LinkedIn",
+            "import": "Otro programa"
         },
         "stages": {
             "new": "Nuevo",
@@ -64,6 +65,7 @@
             "referral": "Otros sitios",
             "direct": "Directo",
             "manual": "Manual",
+            "import": "Otro programa",
             "affiliates": "Afiliados",
             "ai_assistants": "Asistentes de IA",
             "unknown": "Sin fuente",
@@ -132,6 +134,7 @@
             "before_one": "Hay {{count}} de antes",
             "before_other": "Hay {{count}} de antes",
             "periods": {
+                "7": "Últimos 7 días",
                 "30": "Últimos 30 días",
                 "90": "Últimos 90 días",
                 "365": "Último año",
@@ -621,7 +624,8 @@
             "api": "Integración",
             "meta_lead_ads": "Facebook o Instagram",
             "google_lead_form": "Google Ads",
-            "linkedin_lead_form": "LinkedIn"
+            "linkedin_lead_form": "LinkedIn",
+            "import": "Otro programa"
         },
         "card": {
             "score": "Puntaje {{score}} de 100",
@@ -629,7 +633,6 @@
             "owner": "Lo atiende {{name}}",
             "waiting": "Sin respuesta · llegó {{since}}",
             "next": "Sigue: {{step}}",
-            "nextOn": "Sigue: {{step}} · {{date}}",
             "moveTo": "Mover a",
             "moveLabel": "Mover a {{name}} de etapa",
             "stale_one": "Quieto {{count}} día en esta etapa",

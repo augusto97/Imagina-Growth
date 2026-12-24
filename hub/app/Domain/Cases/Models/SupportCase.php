@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Cases\Models;
 
+use App\Domain\Cases\Support\CaseMark;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -47,13 +49,14 @@ use Illuminate\Support\Str;
  * @property string|null $answer cifrada: qué se decidió y por qué
  * @property CarbonInterface|null $resolved_at
  * @property string|null $resolved_by
+ * @property int|null $took los días hábiles que tardó la respuesta
  * @property CarbonInterface|null $reopened_at
  * @property int $reopened cuántas veces
  * @property CarbonInterface|null $cancelled_at
  * @property string|null $cancel_reason cifrado
  * @property int|null $rating de 1 a 5
  * @property CarbonInterface|null $rated_at
- * @property CarbonInterface|null $news_at el cliente agregó algo y nadie del equipo lo ha visto
+ * @property CarbonInterface|null $news_at llegó solo, o el cliente agregó algo, y nadie del equipo lo ha visto
  * @property string|null $client_id
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
@@ -88,10 +91,27 @@ class SupportCase extends Model
 
     protected $hidden = ['subject', 'what', 'answer', 'cancel_reason', 'sender'];
 
+    /**
+     * La ficha de la persona sabe si tiene uno abierto (`CaseMark`): se vuelve a contar cuando uno se abre, cambia de estado o de tipo, o pasa a otra
+     * persona. Después de guardar, para no quedarse con la ficha tomada mientras tanto.
+     */
+    protected static function booted(): void
+    {
+        $count = function (self $case, ?string ...$contactIds): void {
+            DB::afterCommit(fn () => rescue(fn () => CaseMark::refresh($case->workspace_id, $contactIds)));
+        };
+        static::created(fn (self $case) => $count($case, $case->contact_id));
+        static::updated(function (self $case) use ($count): void {
+            if ($case->wasChanged(['status', 'kind', 'contact_id'])) {
+                $count($case, $case->contact_id, $case->getOriginal('contact_id'));
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return ['number' => 'integer', 'check_on' => 'date', 'subject' => 'encrypted', 'what' => 'encrypted', 'known' => 'boolean', 'sender' => 'encrypted:array', 'received_at' => 'datetime', 'days' => 'integer',
-            'due_at' => 'datetime', 'first_due_at' => 'datetime', 'steps' => 'array', 'answer' => 'encrypted', 'resolved_at' => 'datetime', 'reopened_at' => 'datetime',
+            'due_at' => 'datetime', 'first_due_at' => 'datetime', 'steps' => 'array', 'answer' => 'encrypted', 'resolved_at' => 'datetime', 'took' => 'integer', 'reopened_at' => 'datetime',
             'reopened' => 'integer', 'cancelled_at' => 'datetime', 'cancel_reason' => 'encrypted', 'rating' => 'integer', 'rated_at' => 'datetime', 'news_at' => 'datetime'];
     }
 
@@ -117,12 +137,26 @@ class SupportCase extends Model
         $query->whereIn($this->qualifyColumn('status'), self::OPEN);
     }
 
-    /** En pocas palabras, de qué es: lo que se escribió o cómo empieza qué pasó. Vacío si se borraron sus datos. */
+    /** El saludo con el que casi todos empiezan a escribir: en una lista no dice de qué es. */
+    private const GREETING = '/^(?:[\s¡!¿?]*(?:hola+|buen(?:os)? d[ií]as?|buenas (?:tardes|noches)|buenas(?=\s*[,.;:!])|(?:reciban? )?(?:un )?cordial saludo|saludos|qu[eé] tal|c[oó]mo est[aá]n?)(?![\pL\pN])[\s,.;:!?-]*)+/iu';
+
+    /** En pocas palabras, de qué es: lo que se escribió o cómo empieza qué pasó, sin el saludo. Vacío si se borraron sus datos. */
     public function title(): string
     {
-        $text = trim((string) $this->subject) ?: trim((string) preg_replace('/\s+/u', ' ', (string) $this->what));
+        $text = trim((string) $this->subject);
+        if ($text === '') {
+            $what = trim((string) preg_replace('/\s+/u', ' ', (string) $this->what));
+            $said = trim((string) preg_replace(self::GREETING, '', $what));
+            $text = $said !== '' && $said !== $what ? Str::ucfirst($said) : $what;
+        }
 
         return Str::limit($text, 90, '…', true);
+    }
+
+    /** ¿Es solo un saludo? */
+    public static function greets(string $text): bool
+    {
+        return trim((string) preg_replace(self::GREETING, '', $text)) === '';
     }
 
     public function isOpen(): bool

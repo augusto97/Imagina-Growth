@@ -23,12 +23,15 @@ use App\Domain\Intelligence\Ai\Agent\Sheets\ForgetSheetRows;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Suppression;
+use App\Domain\Messaging\WebChat\Verify\CheckRecords;
 use App\Domain\Payments\Actions\CancelLinksAtGateway;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Jobs\EraseActivity;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
 use App\Domain\SalesQuotes\Support\QuotePrivacy;
+use App\Domain\Services\Leads\Close\LeadFiles;
+use App\Domain\Services\Leads\Import\ImportPrivacy;
 use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -193,6 +196,8 @@ final class DeleteContactData
             }
             // Lo que el agente anotó de la persona en las hojas del negocio (0.90.0): aquí se olvida y allá se vacía por su código.
             $sheetRows = ForgetSheetRows::codes($workspace->id, $ids, array_map(strval(...), array_values($conversationIds)));
+            // Con qué comprobó quién es en el chat de la web (0.90.0): desde ya, su navegador no abre nada.
+            $counts['web_chat_checks'] = CheckRecords::erase($workspace->id, $ids);
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
             // Las notas de sus chats (también la del comprobante y las instrucciones para la IA, 0.16.0), su historia y los
@@ -286,6 +291,8 @@ final class DeleteContactData
             // Leads de anuncios (Meta y Google): lo que respondió en el formulario.
             $counts['lead_ad_leads'] = $ws('lead_ad_leads')->whereIn('contact_id', $ids)->delete();
             $ws('tracked_links')->whereIn('contact_id', $ids)->delete();
+            // Lo que vino de ella en un embudo de otro programa (0.92.0): queda la huella de la venta, para no volver a traerla.
+            $counts['lead_import_rows'] = ImportPrivacy::forget($workspace->id, $ids);
             // Fase 5: leads (con su historia y notas), citas y cotizaciones; entregas de webhooks.
             $leads = $ws('leads')->whereIn('contact_id', $ids)->pluck('id')->all();
             foreach (array_chunk($leads, 500) as $chunk) {
@@ -294,6 +301,8 @@ final class DeleteContactData
                 $ws('lead_tasks')->whereIn('lead_id', $chunk)->delete();
             }
             $counts['lead_tasks'] = $ws('lead_tasks')->whereIn('contact_id', $ids)->delete();
+            // Los archivos de sus ventas (0.92.0), con lo que hay en el disco.
+            $counts['lead_files'] = LeadFiles::purge($workspace->id, 'contact_id', $ids);
             // Imagina Base (0.64.0): se olvida qué registro de Base era la persona y cada lead suyo (las huellas de lo que se
             // mandó). El registro en la lista de Base es del negocio y se queda allá; sus pedidos, ya sin la persona,
             // vuelven a pasar sin su nombre ni sus datos.

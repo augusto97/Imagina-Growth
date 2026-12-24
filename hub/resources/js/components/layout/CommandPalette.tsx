@@ -1,6 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
-import { CalendarPlus, CreditCard, Loader2, Lock, type LucideIcon, Megaphone, MessageSquarePlus, Moon, PanelLeftClose, PanelLeftOpen, Plug, Plus, Sparkles, Sun, SunMoon, User, UserPlus } from 'lucide-react';
+import {
+    CalendarPlus,
+    CreditCard,
+    LifeBuoy,
+    Loader2,
+    Lock,
+    type LucideIcon,
+    Megaphone,
+    MessageSquarePlus,
+    Moon,
+    PanelLeftClose,
+    PanelLeftOpen,
+    Plug,
+    Plus,
+    Settings2,
+    Sparkles,
+    Sun,
+    SunMoon,
+    User,
+    UserPlus,
+} from 'lucide-react';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
@@ -61,7 +81,7 @@ function Item({ onSelect, children, value, keywords = [] }: { onSelect: () => vo
 /** Los atajos con el teclado no se muestran en el celular. */
 const SHORTCUT = 'igr:ml-auto igr:text-caption igr:text-muted-foreground igr:pointer-coarse:hidden';
 
-const CREATE_ICONS: Record<CreateKey, LucideIcon> = { contact: UserPlus, booking: CalendarPlus, chat: MessageSquarePlus, charge: CreditCard, campaign: Megaphone };
+const CREATE_ICONS: Record<CreateKey, LucideIcon> = { contact: UserPlus, booking: CalendarPlus, chat: MessageSquarePlus, charge: CreditCard, case: LifeBuoy, campaign: Megaphone };
 
 const groupClass =
     'igr:px-1 igr:py-1 igr:[&_[cmdk-group-heading]]:px-2 igr:[&_[cmdk-group-heading]]:py-1.5 igr:[&_[cmdk-group-heading]]:text-caption igr:[&_[cmdk-group-heading]]:font-medium igr:[&_[cmdk-group-heading]]:text-muted-foreground';
@@ -103,6 +123,7 @@ export function CommandPalette() {
         useQuick.getState().start(key, pathname);
     };
     const creates = createOptions(nav);
+    const withCases = workspace.abilities.includes('useInbox') && (nav.modules == null || nav.modules.includes('inbox'));
     const searching = canSearchContacts && query.trim().length >= 2;
     // Las acciones de la pantalla (el chat abierto, 0.19.0) van primero, con su atajo.
     const screen = useCommandContext((s) => s.group);
@@ -295,6 +316,26 @@ export function CommandPalette() {
                                     <Item value="accion:comentarios-ia" keywords={[t('command.commentsAi'), t('command.commentsAiKeywords')]} onSelect={() => go(`${base}/comentarios/ia`)}>
                                         <Sparkles />
                                         {t('command.commentsAi')}
+                                    </Item>
+                                ) : null}
+                                {/* Una parte de «Lo que sabe» el agente (0.91.0). */}
+                                {workspace.abilities.includes('manageInbox') && sections.some((section) => section.items.some((item) => item.key === 'agent')) ? (
+                                    <Item value="accion:pagina-ayuda" keywords={[t('command.helpPage'), t('command.helpPageKeywords')]} onSelect={() => go(`${base}/bandeja/agente?seccion=conocimiento&parte=ayuda`)}>
+                                        <LifeBuoy />
+                                        {t('command.helpPage')}
+                                    </Item>
+                                ) : null}
+                                {/* «Casos» no sale en el menú hasta el primero (0.91.0): aquí se encuentra igual, y también sus ajustes. */}
+                                {withCases && workspace.connections?.cases !== true ? (
+                                    <Item value="accion:casos" keywords={[t('nav.cases'), t('nav.keywords.cases')]} onSelect={() => go(`${base}/casos`)}>
+                                        <LifeBuoy />
+                                        {t('nav.cases')}
+                                    </Item>
+                                ) : null}
+                                {withCases && workspace.abilities.includes('manageInbox') ? (
+                                    <Item value="accion:casos-ajustes" keywords={[t('command.casesSettings'), t('nav.keywords.cases')]} onSelect={() => go(`${base}/casos/ajustes`)}>
+                                        <Settings2 />
+                                        {t('command.casesSettings')}
                                     </Item>
                                 ) : null}
                                 {workspace.abilities.includes('manageMembers') ? (

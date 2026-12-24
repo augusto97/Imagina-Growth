@@ -10,6 +10,7 @@ use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Cases\Support\CaseInput;
 use App\Domain\Cases\Support\CaseLimits;
 use App\Domain\Cases\Support\CaseUploads;
+use App\Domain\Cases\Support\OrderProof;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Actions\CaptureContact;
 use App\Domain\Contacts\Data\CaptureInput;
@@ -30,6 +31,8 @@ use Illuminate\Support\Facades\Cache;
  * - **Mandarlo dos veces es un solo caso:** dos toques (la misma página y lo mismo escrito) o volver atrás y mandar lo mismo ese día. Si la
  *   segunda vez trae fotos, se suman al que ya estaba.
  * - **El pedido** se une solo si es de ese contacto. A la persona no se le dice si se encontró: sería una forma de averiguarlo.
+ * - **Con la firma de la tienda** (`OrderProof`, «Tengo un problema con este pedido») sí sabemos quién es: el caso queda unido a ese pedido y a su
+ *   cuenta, con `known: true`, aunque escriba otro correo.
  *
  * Los topes al día (`igr-public.cases`) no cuentan los repetidos. Corre con el espacio de trabajo activo.
  *
@@ -46,11 +49,12 @@ final class OpenCaseFromForm
      * @param  list<Upload>  $uploads
      * @param  string  $stamp  el sello de la página desde la que se envió
      * @param  string|null  $ip  para el tope; nunca se guarda
+     * @param  OrderProof|null  $proof  el pedido que firmó la tienda con la cuenta abierta
      */
-    public function handle(Workspace $workspace, ?Site $site, array $data, array $uploads, string $stamp, ?string $ip): SupportCase
+    public function handle(Workspace $workspace, ?Site $site, array $data, array $uploads, string $stamp, ?string $ip, ?OrderProof $proof = null): SupportCase
     {
         $clientId = 'f'.substr(hash('sha256', $stamp.'|'.json_encode($data)), 0, 40);
-        $open = fn (): SupportCase => $this->open($workspace, $site, $data, $uploads, $clientId, $ip);
+        $open = fn (): SupportCase => $this->open($workspace, $site, $data, $uploads, $clientId, $ip, $proof);
         try {
             return Cache::lock('igr-case-form:'.$workspace->id.':'.$clientId, 30)->block(12, $open);
         } catch (LockTimeoutException) {
@@ -62,22 +66,22 @@ final class OpenCaseFromForm
      * @param  Data  $data
      * @param  list<Upload>  $uploads
      */
-    private function open(Workspace $workspace, ?Site $site, array $data, array $uploads, string $clientId, ?string $ip): SupportCase
+    private function open(Workspace $workspace, ?Site $site, array $data, array $uploads, string $clientId, ?string $ip, ?OrderProof $proof): SupportCase
     {
         $made = SupportCase::query()->where('client_id', $clientId)->first();
         if ($made !== null) {
             return $made;
         }
-        $same = $this->same($workspace, $data);
+        $same = $this->same($workspace, $data, $proof?->contact->id);
         if ($same !== null) {
             $case = $uploads !== [] ? $this->desk->add($same, 'customer', '', CaseUploads::files($uploads), $clientId) : $same;
         } else {
             $this->mustFit($workspace, $data, $ip);
             [$first, $last] = array_pad(preg_split('/\s+/u', $data['name'], 2) ?: [$data['name']], 2, null);
-            $contact = $this->capture->handle($workspace, $site, new CaptureInput(source: 'case_form', email: $data['email'], phone: $data['phone'], firstName: $first, lastName: $last))->contact;
-            $orderId = $data['order'] !== null ? self::order($contact, $data['order']) : null;
+            $contact = $proof->contact ?? $this->capture->handle($workspace, $site, new CaptureInput(source: 'case_form', email: $data['email'], phone: $data['phone'], firstName: $first, lastName: $last))->contact;
+            $orderId = $proof->orderId ?? ($data['order'] !== null ? self::order($contact, $data['order']) : null);
             $case = $this->desk->open(new CaseInput(
-                kind: $data['kind'], what: $data['what'], contact: $contact, orderId: $orderId, reference: $orderId === null ? $data['order'] : null, known: false,
+                kind: $data['kind'], what: $data['what'], contact: $contact, orderId: $orderId, reference: $orderId === null ? $data['order'] : null, known: $proof !== null,
                 files: CaseUploads::files($uploads), sender: ['name' => $data['name'], 'email' => $data['email'], 'phone' => $data['phone']],
             ), 'form', null, $clientId);
         }
@@ -103,9 +107,9 @@ final class OpenCaseFromForm
      *
      * @param  Data  $data
      */
-    private function same(Workspace $workspace, array $data): ?SupportCase
+    private function same(Workspace $workspace, array $data, ?string $contactId): ?SupportCase
     {
-        $who = ContactIdentity::query()->whereIn('type', ['email_hash', 'phone_hash'])->whereIn('value', self::indexes($workspace, $data))->pluck('contact_id')->unique()->all();
+        $who = ContactIdentity::query()->whereIn('type', ['email_hash', 'phone_hash'])->whereIn('value', self::indexes($workspace, $data))->pluck('contact_id')->push($contactId)->filter()->unique()->all();
         $flat = fn (?string $text): string => trim((string) preg_replace('/\s+/u', ' ', (string) $text));
 
         return $who === [] ? null : SupportCase::query()->whereIn('contact_id', $who)->where('created_via', 'form')->where('kind', $data['kind'])->whereIn('status', SupportCase::OPEN)

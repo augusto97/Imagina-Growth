@@ -132,7 +132,7 @@ final class ClassifyInboundMessage implements ShouldQueue
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         if (! $relation['ai'] || $conversation->status === 'closed' || $conversation->isBlocked() || $conversation->awaiting_since === null
             || ($account !== null && ! $account->acceptsSends())
-            || Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '>', $message->id)->exists()) {
+            || Message::query()->where('conversation_id', $conversation->id)->asked()->where('id', '>', $message->id)->exists()) {
             return;
         }
         AgentWake::for($workspace, $conversation, $message, AgentSettings::current($workspace->id), $relation['alerts']);

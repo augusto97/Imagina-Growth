@@ -569,6 +569,12 @@ describe('Una app de la lista', () => {
         await userEvent.click(await screen.findByRole('button', { name: t('agent.actions.edit') }));
         expect(await screen.findByText(g('connect.savedEnd', { end: 'ta99' }))).toBeTruthy();
         await userEvent.click(screen.getByRole('button', { name: new RegExp(g('steps.test')) }));
+        // Ya se usa: el permiso se cambia aquí con el mismo selector de la lista, sin guardar lo demás.
+        await userEvent.click(await screen.findByRole('button', { name: 'Cómo usa «Avisar en Slack»: Le pide confirmación al cliente' }));
+        spies.put.mockResolvedValueOnce({ items: [], alone_understood: true, can_manage: true, action: { ...kept, permission: 'team', mode: 'team' } });
+        await userEvent.click(await screen.findByRole('menuitemradio', { name: /^Le pregunta a tu equipo/ }));
+        await waitFor(() => expect(lastBody(spies.put, '/agent/permissions/aga_1')).toEqual({ mode: 'team' }));
+        expect(await screen.findByRole('button', { name: 'Cómo usa «Avisar en Slack»: Le pregunta a tu equipo' })).toBeTruthy();
         const name = await screen.findByLabelText(g('finish.name'));
         await userEvent.clear(name);
         await userEvent.type(name, 'Avisar a ventas');

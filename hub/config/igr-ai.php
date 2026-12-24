@@ -121,7 +121,7 @@ $config = [
  */
 $economy = $config['features']['lead_qualifier']['model'];
 $config['features'] += [
-    'lead_brief' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 900],     // qué necesita, cantidad, ciudad, cuándo, presupuesto y temperatura
+    'lead_brief' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 1500],    // qué necesita, cantidad, ciudad, cuándo, presupuesto y temperatura; y en qué quedó, por qué no compró y los datos de la etapa (0.92.0)
     'lead_followup' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],  // seguimiento con IA y mensaje sugerido de «Hoy»
     'lead_funnel' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 600],    // conclusión del embudo de leads del lunes
     'reactivation' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],   // nodo «Reactivar con IA»: retomar según la última conversación y las compras
@@ -466,6 +466,15 @@ $config['features'] += [
  */
 $config['features'] += [
     'close_outcome' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 200],
+];
+
+/*
+ * Casos (0.91.0, docs/diseno/casos-pqr-ayuda.md §2): al abrir uno desde un chat, de qué es y qué pasó (`case_intake`); al responderlo, la
+ * respuesta con lo que ya decidió el equipo (`case_answer`). Económicas, solo cuando alguien abre esa ventana y una vez por mensaje o por paso.
+ */
+$config['features'] += [
+    'case_intake' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 600],
+    'case_answer' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],
 ];
 
 /*

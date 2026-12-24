@@ -372,11 +372,7 @@
         },
         "finish": {
             "title": "Cuándo la usa",
-            "permission": {
-                "alone": "La usa sin preguntar, porque lee y no cambia nada.",
-                "customer": "Antes de hacerlo le muestra los datos al cliente y espera su «sí».",
-                "team": "Antes de hacerlo le pregunta a tu equipo."
-            },
+            "changeLater": "Lo cambias cuando quieras en su tarjeta, en Acciones.",
             "when": "¿En qué momento?",
             "whenHelp": "Escríbelo como se lo explicarías a alguien de tu equipo.",
             "name": "Cómo se llama",

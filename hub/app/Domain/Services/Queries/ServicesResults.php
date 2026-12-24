@@ -10,6 +10,7 @@ use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Queries\LeadKpis;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
@@ -85,7 +86,7 @@ final class ServicesResults
     private function won(string $ws, Period $period): array
     {
         return [
-            'count' => DB::table('leads')->where('workspace_id', $ws)->where('won_at', '>=', $period->from->utc())->where('won_at', '<', $period->to->utc())->count(),
+            'count' => BroughtLeads::wonHere(DB::table('leads')->where('workspace_id', $ws)->where('won_at', '>=', $period->from->utc())->where('won_at', '<', $period->to->utc()))->count(),
             'value' => number_format((float) LeadMoney::entries($ws, $period->from, $period->to)->sum('money.amount'), 2, '.', ''),
         ];
     }
@@ -102,9 +103,9 @@ final class ServicesResults
         };
         $bindings = array_fill(0, $marks, $offset);
         $range = [$period->from->utc(), $period->to->utc()];
-        $leads = fn (string $column) => DB::table('leads')->where('workspace_id', $ws)->where($column, '>=', $range[0])->where($column, '<', $range[1])->select($column.' as at');
+        $leads = fn (string $column): Builder => DB::table('leads')->where('workspace_id', $ws)->where($column, '>=', $range[0])->where($column, '<', $range[1])->select($column.' as at');
         $rows = [];
-        foreach (['leads' => $leads('created_at'), 'won' => $leads('won_at'), 'won_value' => LeadMoney::entries($ws, $period->from, $period->to)->select(['money.at', 'money.amount'])] as $key => $query) {
+        foreach (['leads' => BroughtLeads::newHere($leads('created_at')), 'won' => BroughtLeads::wonHere($leads('won_at')), 'won_value' => LeadMoney::entries($ws, $period->from, $period->to)->select(['money.at', 'money.amount'])] as $key => $query) {
             foreach (DB::query()->fromSub($query, 'x')->selectRaw($bucket.' AS d, '.($key === 'won_value' ? 'SUM(amount)' : 'COUNT(*)').' AS v', $bindings)->groupBy('d')->get() as $r) {
                 $rows[substr((string) $r->d, 0, 10)][$key] = (float) $r->v;
             }
