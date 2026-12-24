@@ -42,12 +42,14 @@ final class ToolCatalog
         $read = ToolSchemaReader::read($tool['inputSchema'] ?? null);
         $usable = mb_strlen($name) <= self::NAME_MAX && mb_check_encoding($name, 'UTF-8') && UntrustedText::clean($name) === $name;
         $about = is_string($tool['description'] ?? null) ? trim(UntrustedText::safe(mb_substr($tool['description'], 0, self::ABOUT_MAX * 2))) : '';
+        $reads = is_bool($says['readOnlyHint'] ?? null) ? $says['readOnlyHint'] : null;
+        // «Puede borrar» no dice nada de una que solo consulta (hay apps que mandan los dos); en las demás, la que borra cambia algo.
+        $destroys = $reads !== true && is_bool($says['destructiveHint'] ?? null) ? $says['destructiveHint'] : null;
         $out = [
             'name' => $usable ? $name : mb_substr(UntrustedText::clean(mb_scrub($name, 'UTF-8')), 0, self::NAME_MAX),
             'title' => ToolWords::name($name, $title),
             'about' => $about !== '' ? mb_substr($about, 0, self::ABOUT_MAX) : null,
-            'reads' => is_bool($says['readOnlyHint'] ?? null) ? $says['readOnlyHint'] : null,
-            'destroys' => is_bool($says['destructiveHint'] ?? null) ? $says['destructiveHint'] : null,
+            'reads' => $destroys === true ? false : $reads, 'destroys' => $destroys,
             'fields' => $read['fields'], 'more' => $read['more'],
             'why' => $usable ? $read['why'] : 'name',
         ];

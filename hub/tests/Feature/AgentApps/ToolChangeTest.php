@@ -34,6 +34,11 @@ it('lo que no importa no la pausa', function (array $after) {
     'un valor fijo nuevo, que mandamos nosotros' => fn () => atcTool([], ['version' => ['const' => 2]], ['email', 'version']),
 ]);
 
+it('la que ya no está se dice con sus palabras, y la que cambió de nombre con los dos nombres', function () {
+    expect(ToolChange::between(atcTool(['title' => 'Crear factura']), null, true))->toBe([['what' => 'gone', 'title' => 'Ya no está en esa app', 'before' => 'Crear factura', 'after' => null]])
+        ->and(ToolChange::between(atcTool(), null, true, 'invoice_create'))->toBe([['what' => 'gone', 'title' => 'Le cambiaron el nombre', 'before' => 'create_invoice', 'after' => 'invoice_create']]);
+});
+
 it('lo que hace otra cosa sí', function (?array $after, array $what) {
     expect(atcWhat(atcTool(), $after))->toBe($what)->and(atcWhat(atcTool(), $after, false))->toBe($what);
 })->with([

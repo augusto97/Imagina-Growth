@@ -29,7 +29,7 @@ final class ToolChange
     public static function between(array $approved, ?array $now, bool $changesThings, ?string $newName = null): array
     {
         if ($now === null) {
-            return [self::row('gone', $newName !== null ? __('Le cambiaron el nombre') : __('Ya no está en esa app'), $approved['name'], $newName)];
+            return [$newName !== null ? self::row('gone', __('Le cambiaron el nombre'), $approved['name'], $newName) : self::row('gone', __('Ya no está en esa app'), $approved['title'], null)];
         }
         if ($now['why'] !== null) {
             return [self::row('unusable', __('Tu agente ya no la puede usar'), null, ToolCatalog::why($now['why']))];

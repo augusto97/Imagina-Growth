@@ -185,6 +185,15 @@ it('propone un permiso sin creerle: sola si dice que solo consulta; si no lo dic
         ->and($propose(['readOnlyHint' => 'true']))->toMatchArray(['kind' => 'write', 'permission' => 'team']);
 });
 
+it('la que dice que puede borrar cambia algo, aunque no diga más; en una que solo consulta eso no dice nada', function () {
+    $says = fn (array $annotations): array => array_intersect_key(ToolCatalog::one(['name' => 'clean_list', 'annotations' => $annotations]), ['reads' => 1, 'destroys' => 1]);
+    expect($says([]))->toBe(['reads' => null, 'destroys' => null])
+        ->and($says(['destructiveHint' => true]))->toBe(['reads' => false, 'destroys' => true])
+        ->and($says(['destructiveHint' => false]))->toBe(['reads' => null, 'destroys' => false])
+        // Hay apps que mandan los dos: el segundo solo vale cuando no es de consulta.
+        ->and($says(['readOnlyHint' => true, 'destructiveHint' => true]))->toBe(['reads' => true, 'destroys' => null]);
+});
+
 it('dice los nombres en palabras de aquí, y el que no conoce lo deja como está', function (string $tool, string $name) {
     expect(ToolWords::name($tool, null))->toBe($name);
 })->with([['create_invoice', 'Crear factura'], ['getOrderStatus', 'Consultar estado de pedido'], ['gmail_send_email', 'Enviar correo (Gmail)'], ['consultar_inventario', 'Consultar inventario'],
