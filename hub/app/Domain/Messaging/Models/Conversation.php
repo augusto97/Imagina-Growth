@@ -42,6 +42,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $handoff_summary lo que la IA le dejó al equipo al pasarle el chat (cifrado, 0.8.0)
  * @property CarbonInterface|null $opened_at
  * @property CarbonInterface|null $awaiting_since
+ * @property CarbonInterface|null $person_since con `ai_hold = handoff`: desde cuándo espera a una persona, aunque la IA le siga
+ *                                              contestando (0.88.0). Fuera de un traspaso no dice nada: se lee con `WaitingChats::clock`
  * @property float|null $intent_confidence confianza de la intención con contexto (ClassifyInboundMessage, lote 0.4.2)
  * @property CarbonInterface|null $purchase_intent_at último mensaje con intención de compra clara (0.50.0, LostSales)
  * @property CarbonInterface|null $lead_suggested_at chat por confirmar como lead («Crear leads de los chats» en sugerir)
@@ -49,11 +51,15 @@ use Illuminate\Database\Eloquent\Model;
  * @property array{from: string, to: string, reason: string, summary: string, at: string, message: string|null}|null $ai_transfer el último traspaso entre agentes (cifrado; se borra al cerrar)
  * @property CarbonInterface|null $ai_routed_at cuándo se decidió el agente del ciclo (0.23.0: antes de `opened_at` = falta decidir)
  * @property CarbonInterface|null $response_late_at cuándo se pasó del tiempo máximo de respuesta (0.47.0, `WatchResponseTime`):
- *                                                  cuenta mientras sea igual o posterior a `awaiting_since`
+ *                                                  cuenta mientras sea igual o posterior a `WaitingChats::clock`
  * @property CarbonInterface|null $idle_reminded_at cuándo se le preguntó «¿Sigues ahí?» (0.47.0, `CloseIdleChats`)
  * @property CarbonInterface|null $blocked_at desde cuándo está bloqueado (0.80.0, `ChatBlock`); null = no lo está
  * @property string|null $blocked_by quién lo bloqueó
  * @property string|null $blocked_scope hasta dónde llega el bloqueo: provider | window | here | failed
+ * @property string|null $outcome cómo terminó la última vez que se cerró (0.88.0): una clave de `Inbox\Outcomes\CloseOutcomes`. Lo escribe solo
+ *                                `UpdateConversation`, al cerrar o al corregirlo, y se conserva si el chat se vuelve a abrir
+ * @property CarbonInterface|null $outcome_at cuándo fue ese cierre; null = nunca se ha cerrado contando su resultado
+ * @property string|null $outcome_by quién lo cerró: una persona, `ai` o `system` (la inactividad)
  * @property CarbonInterface|null $other_assistant_at la última vez que se supo que otro asistente tiene el chat en Meta (0.87.0);
  *                                                    vence: se pregunta con `OtherAssistant::holds`
  */
@@ -64,7 +70,7 @@ class Conversation extends Model
     public const ID_PREFIX = 'cnv';
 
     protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'team_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
-        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'purchase_intent_at', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since',
+        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'purchase_intent_at', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since', 'person_since',
         'ai_agent_id', 'ai_transfer', 'ai_routed_at', 'ad_entry_at', 'ad_free_until'];
 
     protected $hidden = ['handoff_summary', 'ai_transfer'];
@@ -82,6 +88,7 @@ class Conversation extends Model
             'resolved_at' => 'datetime',
             'opened_at' => 'datetime',
             'awaiting_since' => 'datetime',
+            'person_since' => 'datetime',
             'ai_resume_at' => 'datetime',
             'handoff_summary' => 'encrypted',
             'ai_transfer' => 'encrypted:array',
@@ -90,6 +97,7 @@ class Conversation extends Model
             'idle_reminded_at' => 'datetime',
             'blocked_at' => 'datetime',
             'other_assistant_at' => 'datetime',
+            'outcome_at' => 'datetime',
             'lead_suggested_at' => 'datetime',
             'intent_confidence' => 'float',
             'purchase_intent_at' => 'datetime',
