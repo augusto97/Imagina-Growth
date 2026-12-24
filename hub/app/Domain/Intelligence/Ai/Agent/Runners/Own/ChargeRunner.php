@@ -73,7 +73,7 @@ final class ChargeRunner extends OwnRunner
     {
         return [
             self::field('concept', self::str($call, 'kind') === 'deposit' ? (string) __('Anticipo de') : (string) __('Qué se cobra'), self::str($call, 'concept'), 'string'),
-            self::field('amount', (string) __('Valor'), self::amount($call), 'money', self::str($call, 'amount')),
+            self::field('amount', (string) __('Valor'), self::amount($call), 'money', self::str($call, 'amount')) + ['currency' => self::str($call, 'currency')],
         ];
     }
 

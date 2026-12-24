@@ -72,7 +72,9 @@ it('si lo autoriza el equipo, el enlace sale con el valor que se vio y a nombre 
     ($this->asks)();
     $q = $this->question();
     expect(($this->links)())->toBe([])->and($q->proposal['name'])->toBe('Mandar un cobro')->and($q->proposal['system'])->toBe('tu cuenta de cobros')
-        ->and(array_column($q->proposal['fields'], 'text', 'label'))->toBe(['Qué se cobra' => 'Consulta inicial', 'Valor' => '$80.000']);
+        ->and(array_column($q->proposal['fields'], 'text', 'label'))->toBe(['Qué se cobra' => 'Consulta inicial', 'Valor' => '$80.000'])
+        // La tarjeta necesita la moneda para mostrar cuánto es mientras se cambia.
+        ->and(array_column($q->proposal['fields'], 'currency', 'key'))->toBe(['amount' => 'COP']);
     FakeAiGateway::install()->reply('¡Listo! El equipo lo aprobó: la consulta inicial son $80.000 y la pagas en este enlace.');
     $this->allow($q)->assertOk();
     $link = ($this->links)()[0];

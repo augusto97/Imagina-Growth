@@ -13,9 +13,10 @@ use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 interface ShowsCall
 {
     /**
-     * Los datos como se leen en la tarjeta. `money` y `datetime` son un número y una fecha con hora; `other` no se puede cambiar.
+     * Los datos como se leen en la tarjeta. `money` es un número (en `currency`, si no es la del negocio) y `datetime` una fecha con
+     * hora; `other` no se puede cambiar.
      *
-     * @return list<array{key: string, label: string, type: string, options: list<string>, value: mixed, text: string, required: bool, editable: bool}>
+     * @return list<array{key: string, label: string, type: string, options: list<string>, value: mixed, text: string, required: bool, editable: bool, currency?: string}>
      */
     public function fields(ActionCall $call): array;
 

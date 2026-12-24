@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
  * datos y cómo se leen. Se guarda cifrado al pedir permiso (`TeamQuestion::$proposal`): «Hacerlo» usa estos datos tal cual y la IA no
  * los vuelve a escribir.
  *
- * @phpstan-type Field array{key: string, label: string, type: string, options: list<string>, value: mixed, text: string, required: bool, editable: bool}
+ * @phpstan-type Field array{key: string, label: string, type: string, options: list<string>, value: mixed, text: string, required: bool, editable: bool, currency?: string}
  * @phpstan-type Proposal array{action: string|null, key: string, name: string, type: string, kind: string, version: string, system: string, values: array<string, mixed>, fields: list<Field>}
  */
 final class ProposedAction
