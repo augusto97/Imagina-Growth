@@ -442,6 +442,10 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      # Una web sin el plugin (0.95.0): no necesita la tienda, solo el navegador.
+      - name: El código de una línea en una web de otro dominio
+        working-directory: tracker
+        run: npm run e2e:web
       - name: Pruebas de punta a punta
         working-directory: tracker
         env:
