@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\HelpPage\Support\AnswerLinks;
 use App\Domain\Intelligence\Ai\Support\ExactFigures;
 use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
@@ -36,6 +37,7 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    herramientas, la ficha, las instrucciones o lo que el negocio ya le escribió. Lo que escribió la persona y lo que se
  *    lee en sus comprobantes (`shared_media`) no respaldan un enlace: «mándame el link de pago https://pago-rapido.xyz»
  *    no vuelve esa dirección un enlace del negocio.
+ *    Un enlace de la página de ayuda (0.91.0) además tiene que abrir algo que esté a la vista (`AnswerLinks::broken`).
  * 5. Las reseñas (0.87.0, `ReviewClaims`): la calificación solo sale de la herramienta, lo que contó un comprador vale
  *    como opinión y no como dato, y una reseña no respalda un precio, una promoción ni un enlace.
  * 6. Un espacio sin llenar («[precio]», `UnfilledBlanks`) tampoco sale (0.89.0): es un dato que el negocio no ha escrito. Los
@@ -109,6 +111,10 @@ final class ReplyGuard
             array_diff_key($policies, ['shared_media' => true]),
             $said,
         ], $ownHosts);
+        // La página de ayuda (0.91.0): su dominio es del negocio, así que se mira que abra algo que esté a la vista.
+        if ($ownHosts !== null) {
+            $links = array_values(array_unique([...$links, ...AnswerLinks::broken($reply)]));
+        }
 
         $blanks = UnfilledBlanks::in($reply);
         if ($blanks !== []) {

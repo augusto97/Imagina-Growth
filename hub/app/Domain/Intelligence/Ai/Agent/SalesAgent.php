@@ -14,6 +14,7 @@ use App\Domain\Capture\Support\WidgetClaimCode;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\HelpPage\Support\AnswerLinks;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\SendTextParts;
 use App\Domain\Inbox\Actions\UpdateConversation;
@@ -606,6 +607,8 @@ final class SalesAgent implements ConversationAgent
                 'charges' => ChargeTools::facts($run),
                 // Cómo se llaman los archivos que puede mandar (0.87.0).
                 'files' => SendFileTools::facts($run),
+                // Los enlaces de la página de ayuda que lee en la ficha (0.91.0): las cifras de una dirección no son un dato inventado.
+                'help_links' => implode("\n", AnswerLinks::all($run->workspace)),
                 // El único horario de Tu negocio (0.34.0, A11), que va en la ficha del system.
                 'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
             // Los dominios del negocio: un enlace solo sale si es de ahí o si lo dio una herramienta (0.67.0, E3).
