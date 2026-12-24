@@ -140,6 +140,8 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   "consent": { "email": { "label": "…", "version": "v2" } | null, "whatsapp": { "label": "…", "version": "v3" } | null } }`
   (la misma forma `{label, version}` de las demás casillas). `agent_name` es el nombre con el que se presenta el agente,
   o el del negocio; `whatsapp_number`, el del canal de WhatsApp del negocio (o el de su perfil) si el widget lo ofrece.
+  Desde la 0.91.0 (plugin 0.1.31), `cases_url` y `cases_label` ponen al pie, junto a la política, el enlace a la página de
+  peticiones, quejas y reclamos, si el dueño la prendió y marcó que saliera en el chat (`casos-pqr-ayuda.md` §5).
 - `design` en `widgets.json`: las llaves de siempre (`layout`, `position`, `display`, `bg`, `text`, `accent`,
   `accent_text`, `image`, `image_layout`) más `color`; `accent` es el mismo `color`. Se guarda solo `{color, position}`.
 - **Versión del plugin:** el paquete `igr-w-chat.js` llega con el plugin **0.1.6**. `widgets.json` no incluye
@@ -350,7 +352,8 @@ al final del texto y el editor del widget avisa «Actualiza el plugin a la 0.1.1
 
 ### 7.4 Datos de contacto y calificación
 - La consulta trae también **`known`** (la conversación ya tiene a quién escribirle: el contacto tiene correo o
-  teléfono, o dejó sus datos en este chat) y **`rated`** (el chat está cerrado y ya se calificó desde el último cierre).
+  teléfono, o dejó sus datos en este chat) y **`rated`** (el chat está cerrado y ya se calificó desde el último cierre o,
+  desde la 0.88.0, se cerró junto con otros: a esos no se les pregunta nada, `ChatRating::unasked`).
 - **Dejar los datos** (§4.4) se ofrece como una tarjeta dentro de la conversación, una sola vez, según
   `content.contact`: `handoff` cuando una persona toma el chat o no hay nadie que responda; `early` después de la
   primera respuesta; `off` solo desde el menú. Nunca con `known`. Las casillas, como siempre, sin marcar.

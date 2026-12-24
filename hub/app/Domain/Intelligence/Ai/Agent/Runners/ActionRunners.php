@@ -25,6 +25,18 @@ final class ActionRunners
 
     public function of(string $type): ?ActionRunner
     {
+        return $this->all()[$type] ?? null;
+    }
+
+    /** @return list<string> los tipos que contestan con una copia (`AnswersFromCopy`): no gastan los topes de las que llaman a otro sistema */
+    public function fromCopy(): array
+    {
+        return array_keys(array_filter($this->all(), fn (ActionRunner $r): bool => $r instanceof AnswersFromCopy));
+    }
+
+    /** @return array<string, ActionRunner> */
+    private function all(): array
+    {
         if ($this->byType === null) {
             $this->byType = [];
             foreach ($this->app->tagged(ActionRunner::TAG) as $runner) {
@@ -34,6 +46,6 @@ final class ActionRunners
             }
         }
 
-        return $this->byType[$type] ?? null;
+        return $this->byType;
     }
 }

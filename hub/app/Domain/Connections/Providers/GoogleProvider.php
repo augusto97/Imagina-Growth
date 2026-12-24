@@ -24,6 +24,8 @@ use Illuminate\Support\Facades\Log;
  * - `calendar`: Google Calendar de una persona de la agenda (`calendar.events` y `calendar.freebusy`).
  * - `backups`: las copias de seguridad de la plataforma en Google Drive (`drive.file`, 0.80.0). No es una conexión de un
  *   espacio de trabajo: la pide y la recibe `App\Domain\Backups\Drive`, por eso no está en `purposes()`.
+ * - `sheets`: Google Sheets de un negocio (`drive.file`, 0.90.0), con su propia cuenta y su propia conexión
+ *   (`App\Domain\Sheets\Support\SheetsConnection`).
  *
  * La persona puede conceder solo algunos alcances (consentimiento granular): se guardan los que devolvió
  * Google y cada función revisa el suyo. Con la app en estado «Prueba», Google entrega refresh tokens que
@@ -51,7 +53,7 @@ final class GoogleProvider implements OAuthProvider
     /** @return list<string> */
     public function purposes(): array
     {
-        return ['measurement', 'calendar'];
+        return ['measurement', 'calendar', 'sheets'];
     }
 
     public function supportsPkce(): bool
@@ -72,6 +74,7 @@ final class GoogleProvider implements OAuthProvider
         $wanted = match ($purpose) {
             'calendar' => ['identity', 'calendar'],
             'backups' => ['identity', 'backups'],
+            'sheets' => ['identity', 'sheets'],
             default => ['identity', 'ads', 'analytics'],
         };
         $out = [];
@@ -94,9 +97,10 @@ final class GoogleProvider implements OAuthProvider
             'access_type' => 'offline',
             // Siempre la pantalla de consentimiento: así Google entrega un refresh token aunque ya se hubiera autorizado.
             // En el calendario de una persona además deja elegir la cuenta: es como se cambia por otro (0.77.0).
-            'prompt' => in_array($purpose, ['calendar', 'backups'], true) ? 'select_account consent' : 'consent',
-            // El permiso de las copias queda en el servidor: que no sume los que esa cuenta ya dio para otra cosa.
-            'include_granted_scopes' => $purpose === 'backups' ? null : 'true',
+            'prompt' => in_array($purpose, ['calendar', 'backups', 'sheets'], true) ? 'select_account consent' : 'consent',
+            // El permiso de las copias queda en el servidor, y el de las hojas dice que solo ve las que la persona elija: que no sumen
+            // los que esa cuenta ya dio para otra cosa.
+            'include_granted_scopes' => in_array($purpose, ['backups', 'sheets'], true) ? null : 'true',
             'state' => $state,
             'code_challenge' => $codeChallenge,
             'code_challenge_method' => $codeChallenge !== null ? 'S256' : null,

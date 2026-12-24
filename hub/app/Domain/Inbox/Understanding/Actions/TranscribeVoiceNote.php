@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Understanding\Actions;
 
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
@@ -46,6 +47,9 @@ final class TranscribeVoiceNote
             max(10, (int) config('igr-ai.media.max_audio_seconds', 300)),
         );
         MediaUnderstanding::record($message, MediaUnderstanding::TRANSCRIPT, $transcript->toPayload());
+        if (ErasedFile::gone((array) $message->payload)) {
+            return; // la borraron mientras se transcribía (0.88.0)
+        }
 
         $latest = Message::query()->where('conversation_id', $message->conversation_id)->where('direction', 'in')->max('id');
         if ($message->conversation_id !== null && $latest === $message->id && $message->contact_id !== null) {

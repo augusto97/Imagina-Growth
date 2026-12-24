@@ -109,7 +109,10 @@ describe('«Lo de hoy» y el texto de venta', () => {
 });
 
 describe('«Resumen»: lo general y el desempeño con un solo periodo', () => {
-    const only = (perf: Partial<AgentPerformance>) => vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/agent/performance') ? performance(perf) : {}));
+    const only = (perf: Partial<AgentPerformance>) =>
+        vi
+            .spyOn(api, 'get')
+            .mockImplementation((path: string) => Promise.resolve(path.includes('/agent/performance') ? performance(perf) : path.endsWith('/agent/frictions') ? { days: 30, data: [], results: [] } : {}));
     const none: ReviewCounts = { preguntas: 0, orden: 0, reglas: 0, vacios: 0 };
 
     it('cada cifra se compara con el periodo anterior (un porcentaje, en puntos) y los chats y las ventas abren la bandeja', async () => {

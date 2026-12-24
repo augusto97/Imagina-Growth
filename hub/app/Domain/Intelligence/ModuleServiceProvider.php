@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence;
 
+use App\Domain\Connections\Models\OAuthConnection;
+use App\Domain\Intelligence\Ai\Agent\Jobs\ReviveSheetActions;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\HttpRunner;
+use App\Domain\Intelligence\Ai\Agent\Runners\SheetAppendRunner;
+use App\Domain\Intelligence\Ai\Agent\Runners\SheetLookupRunner;
 use App\Domain\Intelligence\Ai\AnthropicAiGateway;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Console\BuildKpiDailyCommand;
@@ -30,12 +34,16 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->app->singleton(AiGateway::class, AnthropicAiGateway::class);
         // Quien sabe hacer cada tipo de acción del agente (0.90.0): la llamada de siempre. Las hojas y las apps suman el suyo.
         $this->app->tag([HttpRunner::class], ActionRunner::TAG);
+        // Las hojas de cálculo del negocio (0.90.0, docs/diseno/conexiones-abiertas.md §2.3 y §2.4).
+        $this->app->tag([SheetLookupRunner::class, SheetAppendRunner::class], ActionRunner::TAG);
         // Fase 4: predicciones (comando y horarios propios).
         $this->app->register(PredictionsServiceProvider::class);
     }
 
     public function boot(): void
     {
+        // Volvieron a conectar Google Sheets: las acciones que esperaban eso se revisan ya (0.90.0).
+        OAuthConnection::saved(fn (OAuthConnection $c) => ReviveSheetActions::accountSaved($c));
         if (! $this->app->runningInConsole()) {
             return;
         }

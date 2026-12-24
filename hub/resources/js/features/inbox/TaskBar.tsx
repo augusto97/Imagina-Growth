@@ -9,6 +9,7 @@ import { toast } from '@/stores/toast';
 import { useChatTaskActions } from './api';
 import { shortName } from './chatActions';
 import { chatTime } from './lib';
+import { isGuest } from './mentions/guest';
 import type { ChatTask, ConversationDetail } from './types';
 
 /**
@@ -62,16 +63,18 @@ export function TaskBar({ c, task }: { c: ConversationDetail; task: ChatTask }) 
                     </span>
                     <ChevronDown className={cn('igr:size-3.5 igr:shrink-0 igr:text-muted-foreground igr:transition-transform', open && 'igr:rotate-180')} aria-hidden />
                 </button>
-                <Button
-                    size="sm"
-                    variant="outline"
-                    className="igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2.5 igr:text-caption igr:pointer-coarse:h-10 igr:[&_svg]:size-3"
-                    loading={stop.isPending}
-                    onClick={() => stop.mutate(task.id, { onSuccess: () => toast.success(t('chatActions.bar.stopped')), onError: (e) => toast.error(errorMessage(e, t)) })}
-                >
-                    <Square aria-hidden />
-                    {t('chatActions.bar.stop')}
-                </Button>
+                {isGuest(c) ? null : (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2.5 igr:text-caption igr:pointer-coarse:h-10 igr:[&_svg]:size-3"
+                        loading={stop.isPending}
+                        onClick={() => stop.mutate(task.id, { onSuccess: () => toast.success(t('chatActions.bar.stopped')), onError: (e) => toast.error(errorMessage(e, t)) })}
+                    >
+                        <Square aria-hidden />
+                        {t('chatActions.bar.stop')}
+                    </Button>
+                )}
             </div>
             {open ? (
                 <div id={id} className="igr:space-y-0.5 igr:px-3 igr:pb-2 igr:pl-[2.125rem] igr:text-caption igr:md:pr-4 igr:md:pl-[2.375rem]">

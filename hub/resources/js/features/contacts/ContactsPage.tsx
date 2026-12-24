@@ -18,6 +18,7 @@ import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
 import { segmentsQuery } from '@/features/segments/api';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { blockedByError } from '@/lib/staleQuery';
 import { useContactAbilities } from './abilities';
 import { type ContactFilters, type ContactSelection, type ContactSort, contactsExportUrl, useContactList } from './api';
@@ -173,6 +174,8 @@ export function ContactsPage() {
     const [adding, setAdding] = useState(false);
     // Agregar una persona a mano (K1): quien edita contactos o usa los leads.
     const canAddPerson = can.edit || workspace.abilities.includes('useLeads');
+    // «Guardar en una hoja» (0.90.0): cada persona nueva.
+    const toSheet = useSaveToSheet({ subject: 'contacts' });
     const description = business.servicesOnly ? t('contacts.list.descriptionServices', { many: terms.many }) : t('contacts.list.descriptionStore');
 
     return (
@@ -207,6 +210,7 @@ export function ContactsPage() {
                                             {t('contacts.relationship.bulk.openNumbers')}
                                         </DropdownMenuItem>
                                     ) : null}
+                                    {toSheet.item}
                                 </MoreMenu>
                             ) : null}
                             {canAddPerson ? (
@@ -225,6 +229,7 @@ export function ContactsPage() {
                     <NewPerson onClose={() => setAdding(false)} />
                 </Suspense>
             ) : null}
+            {toSheet.dialog}
 
             <div className="igr:mb-4 igr:space-y-3">
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">

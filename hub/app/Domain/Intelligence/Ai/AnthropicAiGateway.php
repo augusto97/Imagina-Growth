@@ -30,6 +30,7 @@ use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
 use App\Domain\Intelligence\Ai\Support\AiRouter;
+use App\Domain\Intelligence\Ai\Support\LooseTools;
 use App\Domain\Intelligence\Ai\Support\PanelAi;
 use Illuminate\Support\Facades\Log;
 use Psr\Http\Client\ClientInterface;
@@ -214,6 +215,7 @@ final class AnthropicAiGateway implements AiGateway
         if ($closing) {
             $params['toolChoice'] = ['type' => 'none'];
         }
+        $tools = LooseTools::accepted($request, $route, $tools);
         $optional = $tools !== [] || AiModels::serverFallbacks($model);
         // Anthropic ya rechazó lo opcional con esta clave y este modelo: se llama sin eso un rato (AiHealth).
         $key = $route->own ? $route->key : null;
@@ -222,6 +224,12 @@ final class AnthropicAiGateway implements AiGateway
             $response = $this->send($route, $params, $model, $tools, $relaxed);
         } catch (APIException $e) {
             $code = AiProviderError::code($e);
+            if (AiProviderError::relaxable($code)
+                && ($response = LooseTools::retry($request, $route, $messages, $tools, fn (array $own): BetaMessage|Message => $this->send($route, $params, $model, $own, $relaxed))) !== null) {
+                $this->succeeded($request->workspaceId, $route);
+
+                return $response;
+            }
             if ($optional && ! $relaxed && AiProviderError::relaxable($code)) {
                 // Un 400 por las herramientas `strict` (p. ej. «Schema is too complex for compilation») o por el respaldo
                 // del servidor (la cuenta sin esa beta): se repite una vez sin eso. Los handlers revisan su entrada igual.

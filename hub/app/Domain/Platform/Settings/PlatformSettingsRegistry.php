@@ -123,10 +123,13 @@ final class PlatformSettingsRegistry
             // nuevos por esa vía (UnofficialWhatsApp). Los que ya están conectados siguen funcionando.
             new SettingDefinition('meta.unofficial_whatsapp', 'bool', ['igr-messaging.unofficial_whatsapp'], 'IGR_UNOFFICIAL_WHATSAPP'),
 
-            // ── Google: un solo cliente OAuth (Ads, Data Manager, Analytics y Calendar) ──
+            // ── Google: un solo cliente OAuth (Ads, Data Manager, Analytics, Calendar, copias en Drive y Google Sheets) ──
             new SettingDefinition('google.client_id', 'text', ['igr-connections.google.client_id'], 'IGR_GOOGLE_CLIENT_ID', ['max:255', 'regex:/^\S+$/']),
             new SettingDefinition('google.client_secret', 'secret', ['igr-connections.google.client_secret'], 'IGR_GOOGLE_CLIENT_SECRET', ['max:255']),
             new SettingDefinition('google.ads_developer_token', 'secret', ['igr-measurement.google.ads_developer_token'], 'IGR_GOOGLE_ADS_DEVELOPER_TOKEN', ['max:255']),
+            // «Elegir en tu Google» en Google Sheets (0.90.0, SheetsPicker): sin la clave, al negocio solo se le ofrece crear la hoja.
+            new SettingDefinition('google.picker_key', 'secret', ['igr-connections.google.picker_key'], 'IGR_GOOGLE_PICKER_KEY', ['max:255', 'regex:/^\S+$/']),
+            new SettingDefinition('google.project_number', 'text', ['igr-connections.google.project_number'], 'IGR_GOOGLE_PROJECT_NUMBER', ['regex:'.self::DIGITS]),
 
             // ── TikTok for Business ──
             new SettingDefinition('tiktok.app_id', 'text', ['igr-connections.tiktok.app_id'], 'IGR_TIKTOK_APP_ID', ['max:64', 'regex:/^\S+$/']),

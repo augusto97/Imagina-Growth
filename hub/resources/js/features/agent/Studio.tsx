@@ -68,6 +68,7 @@ import { cn } from '@/lib/cn';
 import { formatChange, formatMoney, formatNumber, formatPercent, formatPoints } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { useAgentPerformance } from './api';
+import type { Friction } from './frictions';
 import { AVATARS, type ReviewCounts, type StudioSection, agentInboxLink, periodChange, personalityPreview, handoffReasons, secondsLabel, sentenceCase, visibleSkills } from './logic';
 import { type AgentPerformance, type AgentPersonality, type AgentSettings, type AgentSkill } from './types';
 
@@ -280,6 +281,8 @@ export function Overview({
     onGo,
     review,
     aiReady,
+    told = [],
+    waiting = false,
 }: {
     days: 7 | 30 | 90;
     /** La sección y su parte (o el filtro de la revisión). */
@@ -287,6 +290,10 @@ export function Overview({
     /** Lo que espera tu respuesta (solo quien administra la bandeja, 0.14.0). */
     review?: ReviewCounts | null;
     aiReady: boolean;
+    /** Lo que ya se dice arriba en «Lo que más te frena» (0.89.0): aquí no se repite. */
+    told?: Friction[];
+    /** Lo de arriba todavía no llega. */
+    waiting?: boolean;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -296,7 +303,7 @@ export function Overview({
     if (blockedByError(perf)) {
         return <ErrorState error={perf.error} onRetry={() => void perf.refetch()} />;
     }
-    if (perf.isPending) {
+    if (perf.isPending || waiting) {
         return (
             <StatGrid className={STUDIO_STATS}>
                 {[0, 1, 2, 3].map((i) => (
@@ -308,7 +315,7 @@ export function Overview({
     const p = perf.data;
     const prev = p.previous;
     const quiet = p.conversations === 0 && p.handoffs === 0 && p.sales.orders === 0;
-    const todo = improvements(t, p, review, manages, onGo);
+    const todo = improvements(t, p, review, manages, told, onGo);
     const facts = periodFacts(t, p, workspace.locale, manages, onGo);
     const vs = t('agent.studio.overview.vs');
     // Sin un periodo anterior con qué comparar, debajo va lo que explica la cifra.
@@ -318,6 +325,9 @@ export function Overview({
     };
     const reasons = handoffReasons(p.handoff_reasons);
     const explained = p.handoffs > 0 && reasons.some((r) => r.key !== 'other');
+    // «Todo está al día» solo si de verdad no falta nada: con algo por atender arriba, sin más que decir, la tarjeta no sale (0.89.0).
+    const clear = todo.length === 0 && told.length === 0;
+    const improve = clear || todo.length + facts.length > 0;
     const points = p.resolved_rate !== null && prev?.resolved_rate != null ? p.resolved_rate - prev.resolved_rate : null;
     return (
         <>
@@ -378,25 +388,27 @@ export function Overview({
                     <StatCard label={t('agent.studio.overview.speed')} value={secondsLabel(p.avg_latency_ms, workspace.locale) ?? '—'} hint={t('agent.studio.overview.speedHint')} />
                 </StatGrid>
             )}
-            {quiet && todo.length === 0 ? null : (
-                <div className={cn('igr:mt-4 igr:grid igr:items-start igr:gap-4', explained && 'igr:xl:grid-cols-2')}>
+            {(quiet && todo.length === 0) || !(explained || improve) ? null : (
+                <div className={cn('igr:mt-4 igr:grid igr:items-start igr:gap-4', explained && improve && 'igr:xl:grid-cols-2')}>
                     {explained ? <HandoffReasons reasons={reasons} handoffs={p.handoffs} /> : null}
-                    <Card className="igr:overflow-hidden">
-                        <CardHeading as="h3" title={t('agent.studio.overview.improveTitle')} description={todo.length > 0 ? t('agent.studio.overview.improveHelp') : undefined} />
-                        {todo.length === 0 ? (
-                            <p className="igr:-mt-3 igr:flex igr:items-center igr:gap-2 igr:px-4 igr:pb-4 igr:text-support igr:text-muted-foreground igr:sm:-mt-4 igr:sm:px-5 igr:sm:pb-5">
-                                <CircleCheck className="igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
-                                {t('agent.studio.overview.allClear')}
-                            </p>
-                        ) : null}
-                        {todo.length + facts.length > 0 ? (
-                            <ul className={CARD_ROWS}>
-                                {[...todo, ...facts].map((item) => (
-                                    <ImproveRow key={item.key} item={item} />
-                                ))}
-                            </ul>
-                        ) : null}
-                    </Card>
+                    {improve ? (
+                        <Card className="igr:overflow-hidden">
+                            <CardHeading as="h3" title={t('agent.studio.overview.improveTitle')} description={todo.length > 0 ? t('agent.studio.overview.improveHelp') : undefined} />
+                            {clear ? (
+                                <p className="igr:-mt-3 igr:flex igr:items-center igr:gap-2 igr:px-4 igr:pb-4 igr:text-support igr:text-muted-foreground igr:sm:-mt-4 igr:sm:px-5 igr:sm:pb-5">
+                                    <CircleCheck className="igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
+                                    {t('agent.studio.overview.allClear')}
+                                </p>
+                            ) : null}
+                            {todo.length + facts.length > 0 ? (
+                                <ul className={CARD_ROWS}>
+                                    {[...todo, ...facts].map((item) => (
+                                        <ImproveRow key={item.key} item={item} />
+                                    ))}
+                                </ul>
+                            ) : null}
+                        </Card>
+                    ) : null}
                 </div>
             )}
             {p.team_questions && p.team_questions.asked > 0 ? <TeamQuestions q={p.team_questions} onSetUp={manages ? () => onGo('atiende', 'avisos') : undefined} /> : null}
@@ -440,21 +452,24 @@ export function Overview({
     );
 }
 
-/** Lo que espera a alguien, de lo más importante a lo menos; lo que está en cero no sale. */
-function improvements(t: TFunction, p: AgentPerformance, review: ReviewCounts | null | undefined, manages: boolean, onGo: (s: StudioSection, sub?: string) => void): ImproveItem[] {
+/** Lo que espera a alguien, de lo más importante a lo menos; lo que está en cero no sale, y lo que ya se dice arriba (`told`) no se repite. */
+function improvements(t: TFunction, p: AgentPerformance, review: ReviewCounts | null | undefined, manages: boolean, told: Friction[], onGo: (s: StudioSection, sub?: string) => void): ImproveItem[] {
     const row = (key: string, icon: LucideIcon, count: number, label: string, action: string, sub: string) =>
         count > 0 ? [{ key, icon, label: t(`agent.studio.overview.${label}`, { count }), action: t(`agent.studio.overview.${action}`), onClick: () => onGo('revisar', sub) }] : [];
     const flagged = row('flagged', PenLine, p.flagged, 'flagged', 'review', 'flagged');
     // Quien no administra la bandeja revisa respuestas; lo demás lo decide quien administra.
     if (!manages) return flagged;
-    const failing = p.actions_failing ?? 0;
+    const above = (kind: Friction['kind']) => told.filter((f) => f.kind === kind).length;
+    const failing = (p.actions_failing ?? 0) - above('action');
+    const asked = above('unknown');
+    const questions = (review?.preguntas ?? p.learning?.questions ?? 0) - asked;
     return [
         // El sistema del negocio no contesta bien (0.87.0): ahora mismo el agente no puede hacer eso.
         ...(failing > 0
             ? [{ key: 'actions', icon: Plug, label: t('agent.studio.overview.actionsFailing', { count: failing }), action: t('agent.studio.overview.review'), onClick: () => onGo('atiende', 'acciones') }]
             : []),
         ...row('orden', Wand2, review?.orden ?? 0, 'organize', 'review', 'orden'),
-        ...row('preguntas', CircleHelp, review?.preguntas ?? p.learning?.questions ?? 0, 'questions', 'answer', 'preguntas'),
+        ...row('preguntas', CircleHelp, questions, 'questions', 'answer', 'preguntas').map((item) => (asked > 0 ? { ...item, label: t('agentFrictions.more', { count: questions }) } : item)),
         ...row('reglas', GraduationCap, review?.reglas ?? p.learning?.pending ?? 0, 'lessonsPending', 'approve', 'reglas'),
         ...row('procedimientos', ListChecks, review?.procedimientos ?? 0, 'proceduresPending', 'approve', 'procedimientos'),
         ...row('experiencia', MessageSquareWarning, review?.experiencia ?? 0, 'experience', 'review', 'experiencia'),

@@ -146,6 +146,14 @@ $config['features'] += [
 ];
 
 /*
+ * «Lo que más te frena» (0.89.0, docs/diseno/se-mantiene-solo.md §6): de madrugada junta los chats en los que no supo lo mismo y le pone un
+ * nombre corto a cada asunto (`agent_frictions`). La cuenta de chats la hace el código. Económica, en la cola `ai`.
+ */
+$config['features'] += [
+    'agent_frictions' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 3000],
+];
+
+/*
  * El agente ordena lo que sabe (0.14.0, inteligencia.md §6.11): revisa todo su conocimiento junto (ficha, preguntas
  * frecuentes, textos, reglas, instrucciones y los trozos de documentos que tocan los mismos temas) y propone arreglar lo
  * que choca, se repite o está en el lugar equivocado (`agent_knowledge_review`, del grupo principal: razona sobre mucho
@@ -243,6 +251,15 @@ $config['learning'] = [
     'questions_every_hours' => 24, // cada cuánto revisa sus conversaciones para preguntarle al dueño (0.13.0)
     'organize_every_hours' => 24,  // como mucho cada cuánto ordena lo que sabe, y solo si algo cambió (0.14.0)
     'trainer_daily_calls' => 200,  // mensajes de «Entrenar» que pasan por la IA al día por espacio de trabajo (0.38.0); después, con reglas
+];
+
+/*
+ * Lo que más frena al agente (0.89.0): cuántos chats sin respuesta lee la IA de una vez y cuántas veces por noche. Los que no alcanza quedan para
+ * la noche siguiente. También cuentan en `learning.daily_calls`.
+ */
+$config['frictions'] = [
+    'batch' => 80,
+    'batches' => 6,
 ];
 
 /*
@@ -361,8 +378,28 @@ $config['actions'] = [
     'max_response_bytes' => 256 * 1024,
     'daily_limit' => (int) env('IGR_AGENT_ACTIONS_DAILY_LIMIT', 2000),
     'per_conversation_hour' => 10,
+    'lookups_per_conversation_hour' => 60,   // las que contestan con una copia, como buscar en una hoja (0.90.0)
     'confirm_minutes' => 30,
     'tests_per_hour' => 20,
+];
+
+/*
+ * Otras apps por su enlace (0.90.0, docs/diseno/conexiones-abiertas.md §4): cuántas se conectan y cuántas herramientas se prenden entre todas
+ * (con más, el agente se confunde y cada respuesta cuesta más), el plazo de cada uso **con todo** (saludar, pedir y leer), los topes de lo que se
+ * lee de ellas, cuánto de su respuesta le llega a la IA, cada cuánto se revisa que sigan iguales y cuánto se espera un turno cuando ya la está
+ * usando otra respuesta (`AppSlots`: una app lenta no ocupa todos los procesos de la IA en vivo).
+ */
+$config['apps'] = [
+    'max_per_workspace' => (int) env('IGR_AGENT_APPS_MAX', 10),
+    'max_tools_on' => (int) env('IGR_AGENT_APPS_TOOLS_MAX', 15),
+    'timeout_seconds' => 15,
+    'max_call_bytes' => 512 * 1024,
+    'max_list_bytes' => 2 * 1024 * 1024,
+    'max_tools' => 500,
+    'max_answer_bytes' => 8 * 1024,
+    'check_hours' => 24,
+    'wait_seconds' => 3,
+    'checks_per_hour' => 30,
 ];
 
 /*
@@ -421,6 +458,14 @@ $config['features'] += [
  */
 $config['features'] += [
     'chat_task_reader' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 300],
+];
+
+/*
+ * Cerrar un chat con un resultado (0.88.0, docs/diseno/equipo-en-orden.md §4): si los datos no dicen cómo terminó, lee el chat y propone
+ * uno de la lista del negocio (`close_outcome`, económica, salida estructurada con esa lista). Una vez por último mensaje.
+ */
+$config['features'] += [
+    'close_outcome' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 200],
 ];
 
 foreach (array_keys($config['features']) as $feature) {

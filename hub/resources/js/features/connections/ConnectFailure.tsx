@@ -8,7 +8,7 @@ import { CopyButton } from '@/components/ui/copy-field';
 import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { GuideLinks } from '@/features/guides/GuideParts';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { failureHelp, returnReason } from './returnReason';
+import { companyOf, failureHelp, returnReason } from './returnReason';
 
 export interface Failure {
     provider: string;
@@ -62,7 +62,7 @@ export function ConnectFailure({
                 ) : null}
                 {platform && admin ? (
                     <Button asChild size="sm">
-                        <Link to={`/w/${workspace.id}/plataforma?pestana=ajustes&seccion=${provider}`}>
+                        <Link to={`/w/${workspace.id}/plataforma?pestana=ajustes&seccion=${companyOf(provider)}`}>
                             <Settings2 aria-hidden />
                             {t('connections.failure.settings', { provider: name })}
                         </Link>

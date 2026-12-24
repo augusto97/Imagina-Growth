@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Copilot;
 
 use App\Domain\Commerce\Models\ProductCategory;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Copilot\Support\CopilotFailed;
 use App\Domain\Intelligence\Ai\Copilot\Support\CopilotPrompts;
@@ -200,6 +201,8 @@ final class SegmentCopilot
             'hoy' => CarbonImmutable::now($tz)->toDateString(),
             'negocio' => ['pais' => $workspace->country ?: 'CO', 'moneda' => $workspace->currency ?: 'COP'],
             'categorias' => array_map(fn ($id, $name) => ['id' => (string) $id, 'nombre' => $name], array_keys($categories), $categories),
+            // Cómo termina un chat en este negocio (0.88.0): «los que dijeron que estaba muy caro».
+            'resultados' => array_map(fn (array $o) => ['id' => $o['key'], 'nombre' => $o['name']], CloseOutcomes::active($workspace)),
         ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     }
 }

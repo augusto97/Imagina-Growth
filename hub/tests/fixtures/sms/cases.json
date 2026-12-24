@@ -37,6 +37,7 @@
             { "name": "carrito de la biblioteca", "body": "{{ tienda.nombre }}: dejaste productos en tu carrito. Terminalo aqui: {{ carrito.url_restaurar | default: tienda.url }} Responde BAJA para no recibir mas.", "encoding": "GSM-7", "length": 143, "segments": 1 },
             { "name": "nombre con respaldo", "body": "Hola {{ contacto.nombre | default: 'amiga o amigo de la casa' }}", "encoding": "GSM-7", "length": 29, "segments": 1 },
             { "name": "moneda y fecha corta", "body": "Total {{ pedido.total | moneda }} el {{ cita.fecha | fecha: 'corta' }}", "encoding": "GSM-7", "length": 36, "segments": 1 },
+            { "name": "el enlace de un caso lleva su clave: 56 más que uno rastreado", "body": "Tu caso {{ caso.numero }}: {{ caso.enlace }}", "encoding": "GSM-7", "length": 111, "segments": 1 },
             { "name": "la baja no se acorta", "body": "Baja: {{ enlaces.baja }}", "encoding": "GSM-7", "length": 186, "segments": 2 },
             { "name": "un for sin limit cuenta 3 vueltas", "body": "{% for item in carrito.items %}{{ item.nombre }}, {% endfor %}", "encoding": "GSM-7", "length": 126, "segments": 1 },
             { "name": "un for con limit", "body": "{% for p in recomendaciones.para_ti limit: 2 %}{{ p.nombre }} {{ p.precio | moneda }}\n{% endfor %}", "encoding": "GSM-7", "length": 112, "segments": 1 },

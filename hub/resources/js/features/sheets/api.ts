@@ -1,8 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api, isApiError } from '@/lib/api';
 
-/* Google Sheets (0.90.0, docs/diseno/conexiones-abiertas.md §2): elegir la hoja y la pestaña. Las consultas de `routes/api/sheets.php`. */
+/*
+ * Google Sheets (0.90.0, docs/diseno/conexiones-abiertas.md §2): la cuenta de Google y elegir la hoja y la pestaña. Las consultas de
+ * `routes/api/sheets.php`; las de «Guardar en una hoja», en `exports.ts`.
+ */
 
 /** Una hoja y su pestaña ya elegidas. La pestaña va por su número: la persona le puede cambiar el nombre. */
 export interface SheetPick {
@@ -14,7 +17,15 @@ export interface SheetPick {
 
 export interface SheetsOverview {
     connected: boolean;
+    /** `expired`: hay cuenta, pero Google dejó de dar el permiso. */
+    status: 'none' | 'active' | 'expired';
+    /** ¿La plataforma ya puede conectar cuentas de Google? Si no, a la persona no se le ofrece nada. */
+    configured: boolean;
+    /** ¿Se puede abrir la ventana de Google para elegir una hoja suya? */
+    picker: boolean;
     account: string | null;
+    /** Lo que se está guardando (y cuántas de esas se detuvieron) y las acciones del agente que usan una hoja. */
+    uses: { exports: number; broken: number; actions: number };
     /** Las que ya se usan aquí. */
     files: { id: string; name: string }[];
 }
@@ -40,12 +51,32 @@ export function sheetProblem(error: unknown): SheetProblem | null {
     return typeof reason === 'string' ? (reason as SheetProblem) : null;
 }
 
-const root = (ws: string) => `${wsPath(ws)}/sheets`;
+/** Lo que dijo el hub, ya listo para mostrar; nada, si no dijo nada. */
+export const sheetMessage = (error: unknown): string | undefined => (isApiError(error) && error.message !== '' ? error.message : undefined);
+
+export const sheetsRoot = (ws: string) => `${wsPath(ws)}/sheets`;
+const root = sheetsRoot;
 
 export const sheetsKey = (ws: string) => ['sheets', ws] as const;
 
-export function useSheets(ws: string) {
-    return useQuery({ queryKey: sheetsKey(ws), queryFn: ({ signal }) => api.get<SheetsOverview>(root(ws), signal) });
+/** Solo quien administra el negocio puede preguntarlo: los demás pasan `enabled` en falso. */
+export function useSheets(ws: string, enabled = true) {
+    return useQuery({ queryKey: sheetsKey(ws), queryFn: ({ signal }) => api.get<SheetsOverview>(root(ws), signal), enabled });
+}
+
+/** Abre la página de Google para dar el permiso, o para cambiar de cuenta: allá se elige cuál. Vuelve a su tarjeta de Conexiones. */
+export function useConnectSheets(ws: string) {
+    return useMutation({ mutationFn: () => api.post<{ url: string }>(`${root(ws)}/connect`), onSuccess: ({ url }) => window.location.assign(url) });
+}
+
+export function useDisconnectSheets(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({ mutationFn: () => api.delete<{ ok: true }>(`${root(ws)}/connection`), onSuccess: () => qc.invalidateQueries({ queryKey: sheetsKey(ws) }) });
+}
+
+/** Una hoja nueva en la cuenta conectada, ya con sus títulos. */
+export function useCreateSheetFile(ws: string) {
+    return useMutation({ mutationFn: (body: { name: string; columns: { title: string }[] }) => api.post<{ file: SheetFile }>(`${root(ws)}/files`, body).then((r) => r.file) });
 }
 
 /** Cómo se llama ahora y sus pestañas. Una falla de Google no se repite sola: se dice y hay un botón. */

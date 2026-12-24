@@ -52,6 +52,10 @@ describe('quién lo arregla y dónde', () => {
         expect(failureHelp('meta', 'scopes', null).links).toEqual(['metaIntegrations']);
         // Un código que no es de los nuestros no entra.
         expect(failureHelp('google', 'provider', '<b>x</b>').problems).toEqual(['provider']);
+        // Google Sheets usa la misma app de Google que los anuncios (0.90.0): se arregla en los mismos lugares.
+        expect(failureHelp('sheets', 'scopes', 'sheets_scopes')).toMatchObject({ who: 'you', problems: ['sheets_scopes', 'scopes'] });
+        expect(failureHelp('sheets', 'not_configured', null)).toMatchObject({ who: 'platform', links: ['googleClients'] });
+        expect(failureHelp('sheets', 'provider', 'org_internal').links).toEqual(['googleAudience']);
     });
 
     it('cada motivo propio de una empresa tiene su texto', () => {
@@ -103,6 +107,17 @@ describe('ConnectFailure', () => {
         expect(screen.getByRole('link', { name: 'Abrir los ajustes de Google' })).toHaveAttribute('href', '/w/ws_1/plataforma?pestana=ajustes&seccion=google');
         expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toContain(GUIDE_LINKS.googleClients);
         expect(screen.queryByRole('button', { name: failure.copy })).toBeNull();
+    });
+
+    it('Google Sheets (0.90.0): el permiso que faltó por su nombre, y los ajustes de Google para quien administra la plataforma', () => {
+        const retry = show({ provider: 'sheets', motivo: 'scopes', detalle: 'sheets_scopes' });
+        expect(screen.getByText(texts.connections.detail.sheets_scopes, { exact: false })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: actions.reconnect }));
+        expect(retry).toHaveBeenCalled();
+        cleanup();
+        show({ provider: 'sheets', motivo: 'not_configured', detalle: null }, true);
+        expect(screen.getByText(texts.connections.reasonBy.google.not_configured, { exact: false })).toBeInTheDocument();
+        expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toContain('/w/ws_1/plataforma?pestana=ajustes&seccion=google');
     });
 
     it('si es de su empresa: el mensaje para quien administra su Google Workspace', () => {

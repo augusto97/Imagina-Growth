@@ -115,6 +115,8 @@ export interface WorkspaceConnections {
     payments?: boolean;
     /** Usa cobros (0.81.0): tiene o tuvo una pasarela, o algún enlace de pago. Con eso sale «Cobros» en el menú. */
     charges?: boolean;
+    /** La plataforma ya puede conectar cuentas de Google (0.90.0): las listas ofrecen «Guardar en una hoja». */
+    sheets?: boolean;
 }
 
 /** Módulos del plan (config/igr-plans.php). */

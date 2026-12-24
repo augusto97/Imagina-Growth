@@ -5,17 +5,19 @@ declare(strict_types=1);
 namespace App\Domain\Privacy\Actions;
 
 use App\Analytics\Ch;
+use App\Domain\Intelligence\Ai\Agent\Sheets\ForgetSheetRows;
 use App\Domain\Privacy\Models\DataRequest;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Ramsey\Uuid\Uuid;
+use RuntimeException;
 
 /**
  * Lo que falta de un borrado que ya pasó por MariaDB (cumplimiento.md §9, 0.84.0): la actividad de la persona en ClickHouse,
- * los avisos salientes de sus eventos y las copias de sus datos en el disco. Se puede repetir las veces que haga falta;
- * la solicitud queda atendida solo cuando todo salió bien.
+ * los avisos salientes de sus eventos, las copias de sus datos en el disco y lo que el agente anotó en las hojas del negocio
+ * (0.90.0). Se puede repetir las veces que haga falta; la solicitud queda atendida solo cuando todo salió bien.
  */
 final class FinishErasure
 {
@@ -24,7 +26,7 @@ final class FinishErasure
 
     private const WHOSE = '(has({ids:Array(String)}, contact_id) OR has({anon:Array(String)}, anonymous_id))';
 
-    public function __construct(private readonly RecordAuditLog $audit) {}
+    public function __construct(private readonly RecordAuditLog $audit, private readonly ForgetSheetRows $sheets) {}
 
     public function handle(Workspace $workspace, DataRequest $request): void
     {
@@ -34,6 +36,14 @@ final class FinishErasure
         $counts = (array) ($request->evidence['deleted'] ?? []);
         foreach ($pending['files'] ?? [] as $file) {
             Storage::disk('local')->delete((string) $file);
+        }
+        // Lo que el agente anotó en las hojas del negocio (0.90.0). Si Google no contesta, lo demás sigue y eso se intenta otra vez.
+        $left = [];
+        if (($pending['sheets'] ?? []) !== []) {
+            ['cleared' => $cleared, 'by_hand' => $byHand, 'left' => $left] = $this->sheets->clear($workspace, $pending['sheets'], $request->id);
+            $counts['sheet_rows'] = (int) ($counts['sheet_rows'] ?? 0) + $cleared;
+            $counts['sheet_rows_by_hand'] = (int) ($counts['sheet_rows_by_hand'] ?? 0) + $byHand;
+            $request->forceFill(['erase_pending' => ['sheets' => $left] + $pending, 'evidence' => ['deleted' => $counts] + ($request->evidence ?? [])])->save();
         }
 
         if ($ids !== [] || $anonymous !== []) {
@@ -48,6 +58,9 @@ final class FinishErasure
                 // Borrado liviano (modelo-de-datos.md §10): responde cuando las filas ya no se ven.
                 $ch->execute("DELETE FROM {$table} WHERE workspace_id = {workspace_id:UInt32} AND ".self::WHOSE, $params, ['mutations_sync' => 1]);
             }
+        }
+        if ($left !== []) {
+            throw new RuntimeException('Google no contestó: faltan filas por vaciar en '.count($left).' hojas.');
         }
         DB::transaction(function () use ($workspace, $request, $pending, $counts): void {
             $fresh = DataRequest::query()->whereKey($request->id)->lockForUpdate()->first();

@@ -52,6 +52,26 @@ return [
             'why_asked' => '«:question» Se la hicieron :asks veces.',
             'action' => 'Contestar aquí',
         ],
+        // Lo que más frena al agente (0.89.0, §6): «no sabe tus tiempos de entrega» o, sin nombre, «no sabe responder «¿…?»».
+        'agent_friction' => [
+            'title' => '{1} En 1 chat la IA se quedó sin respuesta: no sabe :about|[2,*] En :count chats la IA se quedó sin respuesta: no sabe :about',
+            'action' => 'Contestar aquí',
+        ],
+        'agent_friction_passed' => [
+            'title' => '{1} 1 chat pasó a tu equipo porque la IA no sabe :about|[2,*] :count chats pasaron a tu equipo porque la IA no sabe :about',
+            'action' => 'Contestar aquí',
+        ],
+        'agent_friction_again' => [
+            'title' => '{1} Ya le enseñaste :about, y 1 chat más se quedó sin respuesta|[2,*] Ya le enseñaste :about, y :count chats más se quedaron sin respuesta',
+            'why' => 'Revisa lo que le enseñaste: puede que no alcance a contestar lo que preguntan.',
+            'action' => 'Revisar la respuesta',
+        ],
+        'agent_slots' => [
+            'title' => '{1} 1 persona pidió cita para «:name» y no había espacio|[2,*] :count personas pidieron cita para «:name» y no había espacio',
+            'why' => 'Abre más horas o suma a alguien que atienda, y la IA ofrece esos espacios.',
+            'why_price' => 'Cada cita vale :amount. Abre más horas o suma a alguien que atienda, y la IA ofrece esos espacios.',
+            'action' => 'Ver los horarios',
+        ],
         'agent_gaps' => [
             'title' => '{1} Tu agente no supo responder 1 pregunta|[2,*] Tu agente no supo responder :count preguntas',
             'why' => 'Escribe la respuesta una vez y la próxima vez contesta él.',
@@ -70,6 +90,15 @@ return [
             'title' => 'Prende «:name»',
             'action' => 'Prender',
         ],
+    ],
+
+    // Lo que más frena al agente: de qué se trata si el asunto no tiene nombre, y qué hay listo para contestarlo.
+    'friction' => [
+        'reply' => 'responder «:question»',
+        'to_reply' => 'a responder «:question»',
+        'why_ready' => 'Tu equipo ya lo respondió en esos chats: revísalo, guárdalo y la IA contesta sola.',
+        'why_differ' => 'Tu equipo lo ha respondido de formas distintas: dile cuál es la correcta y la IA contesta sola.',
+        'why_plain' => 'Contéstalo una vez y la próxima vez la IA responde sola.',
     ],
 
     // Lo que podría traer una estrategia por prender: «Hubo 37 carritos abandonados por $4.200.000. Con que compre el 5 %, serían unos $210.000».
@@ -138,6 +167,7 @@ return [
             'see_knows' => 'Ver lo que sabe',
             'see_rules' => 'Ver sus reglas',
             'next' => 'Contestar la siguiente',
+            'try' => 'Probarla con esos chats',
             'gone' => 'Esta pregunta ya tiene respuesta.',
         ],
 

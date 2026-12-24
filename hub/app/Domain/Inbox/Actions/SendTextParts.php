@@ -17,6 +17,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\LongText;
+use Carbon\CarbonImmutable;
 
 /**
  * Lo que no cabe en un mensaje del canal sale en varios seguidos (0.84.0, modulos.md M11): Instagram deja 999 bytes, Messenger
@@ -86,9 +87,10 @@ final class SendTextParts
      *
      * @param  string  $firstId  el primero, ya anotado en el chat
      * @param  list<string>  $parts
+     * @param  CarbonImmutable|null  $clickedAt  la hora del clic, si esperó por si lo deshacían (0.88.0, `HeldSends`)
      * @return array{0: DispatchResult, 1: int}|null por qué se detuvo y cuántas ya habían salido, o null si salieron todas
      */
-    public function handle(Conversation $conversation, string $firstId, array $parts, string $actor, bool $humanAgent = false): ?array
+    public function handle(Conversation $conversation, string $firstId, array $parts, string $actor, bool $humanAgent = false, ?CarbonImmutable $clickedAt = null): ?array
     {
         if ($parts === []) {
             return null;
@@ -103,7 +105,7 @@ final class SendTextParts
             $result = $this->dispatcher->dispatch(new OutboundMessage(
                 $conversation->workspace_id, $conversation->contact_id, $first->channel, $first->kind, $first->source_type,
                 sourceId: $conversation->id, context: ['text' => $text], idempotencyKey: $first->idempotency_key.':'.($n + 2),
-                channelAccountId: $first->channel_account_id, humanAgent: $humanAgent,
+                channelAccountId: $first->channel_account_id, humanAgent: $humanAgent, writtenAt: $clickedAt?->addMilliseconds($n + 1),
             ));
             if (! $result->sent()) {
                 $stopped = [$result, $n];

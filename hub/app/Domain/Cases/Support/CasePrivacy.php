@@ -24,7 +24,7 @@ final class CasePrivacy
     private const BATCH = 500;
 
     /** Lo que dice de la persona. */
-    private const CLEAN = ['contact_id' => null, 'known' => false, 'conversation_id' => null, 'order_id' => null, 'appointment_id' => null, 'reference' => null, 'subject' => null,
+    private const CLEAN = ['contact_id' => null, 'known' => false, 'sender' => null, 'conversation_id' => null, 'order_id' => null, 'appointment_id' => null, 'reference' => null, 'subject' => null,
         'what' => null, 'answer' => null, 'cancel_reason' => null, 'news_at' => null, 'client_id' => null];
 
     /**
@@ -39,7 +39,7 @@ final class CasePrivacy
         $cases = SupportCase::query()->whereIn('contact_id', $contactIds)->with(['events' => fn ($q) => $q->where('visible', true), 'files' => fn ($q) => $q->where('visible', true)])->orderBy('number')->get();
 
         return array_values($cases->map(fn (SupportCase $c): array => [
-            'number' => $c->number, 'kind' => $c->kind, 'status' => $c->status, 'subject' => $c->subject, 'what' => $c->what, 'reference' => $c->reference,
+            'number' => $c->number, 'kind' => $c->kind, 'status' => $c->status, 'subject' => $c->subject, 'what' => $c->what, 'reference' => $c->reference, 'form' => $c->sender,
             'received_at' => $c->received_at->toIso8601String(), 'due_at' => $c->due_at->toIso8601String(), 'resolved_at' => $c->resolved_at?->toIso8601String(), 'answer' => $c->answer,
             'cancelled_at' => $c->cancelled_at?->toIso8601String(), 'cancel_reason' => $c->cancel_reason, 'rating' => $c->rating,
             'history' => array_values($c->events->map(fn (SupportCaseEvent $e): array => ['at' => $e->created_at?->toIso8601String(), 'what' => $e->kind, 'by' => $e->actor, 'text' => $e->body])->all()),

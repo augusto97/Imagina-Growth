@@ -16,6 +16,7 @@ use App\Support\Hmac\RequestSignature;
 use App\Support\Holidays\Holidays;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -24,12 +25,28 @@ abstract class TestCase extends BaseTestCase
 {
     private static bool $clickhouseReady = false;
 
+    private static bool $clickhouseExists = false;
+
     protected function setUp(): void
     {
         parent::setUp();
         BlindIndex::flush();
         // Los festivos se guardan en memoria por proceso: un festivo agregado en una prueba no debe pasar a la siguiente.
         Holidays::flush();
+        if (! self::$clickhouseExists && in_array(RefreshDatabase::class, class_uses_recursive(static::class), true)) {
+            $this->createClickhouse();
+        }
+    }
+
+    /**
+     * La base de ClickHouse existe desde la primera prueba de cada proceso, también para las que no hablan de eventos: borrar a una persona o
+     * cerrar un negocio borra también ahí. Si dependiera de que otro archivo la hubiera creado antes, una prueba fallaría según en qué grupo de
+     * la CI le toque. La que mira los eventos la recibe recién hecha con `useIngestInfrastructure()`.
+     */
+    private function createClickhouse(): void
+    {
+        self::$clickhouseExists = true;
+        rescue(fn () => app(ClickHouseMigrator::class)->migrate(), report: false);
     }
 
     /** Persona con 2FA confirmada (obligatoria para owner y admin). */

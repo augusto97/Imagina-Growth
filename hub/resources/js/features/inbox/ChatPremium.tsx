@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type LucideIcon, Bot, CheckCircle2, Clock, Hand, MessageSquareText, Sparkles, StickyNote, UserCheck } from 'lucide-react';
+import { type LucideIcon, Bot, CheckCircle2, Clock, Hand, MessageSquareText, Search, Sparkles, StickyNote, Undo2, UserCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -16,11 +16,17 @@ import { type ComposerCommand, openChatAction, sendToComposer, useComposerComman
 import { useChatPresenceChannel } from './chatPresence';
 import type { SwipeAction } from './gestures';
 import { focusReview } from './aiReview';
+import { useHeld } from './held';
 import { aiChatState } from './lib';
+import { isGuest } from './mentions/guest';
 import type { RowExtras } from './ListRowExtras';
+import { CloseSheet } from './outcomes/CloseSheet';
+import { useCloseChat } from './outcomes/closing';
 import { perfEnd, perfStart } from './perf';
 import { ShortcutSheet } from './Premium';
 import { prefetchConversation } from './premiumApi';
+import { useLinkedQuality } from './quality/QualityInChat';
+import { openSearch, useSearching } from './search/store';
 import { useSending } from './sending';
 import { type InboxShortcut, type ShortcutHandlers, neighborOf, shortcutOf, useInboxShortcuts } from './shortcuts';
 import { useAnswerFromNotice } from './teamQuestionApi';
@@ -40,13 +46,14 @@ export function useInboxPremium(conversation: string | undefined, rows: readonly
     const me = useMe().data?.user.id;
     const [help, setHelp] = useState(false);
     const listActions = useListActions(me);
+    const closer = useCloseChat(me);
     useChatPresenceChannel(workspace.id, conversation ?? null, active);
 
     // `open` y `extras` son estables (0.42.0): leen lo último por una referencia, así las filas memorizadas de la lista no
     // se vuelven a pintar en cada render de la página.
-    const live = useRef({ conversation, navigateTo, listActions });
+    const live = useRef({ conversation, navigateTo, listActions, closer });
     useEffect(() => {
-        live.current = { conversation, navigateTo, listActions };
+        live.current = { conversation, navigateTo, listActions, closer };
     });
     const ws = workspace.id;
     const open = useCallback(
@@ -75,19 +82,27 @@ export function useInboxPremium(conversation: string | undefined, rows: readonly
 
     const extras = useMemo<RowExtras>(
         () => ({
-            onSwipe: (c: ConversationSummary, action: SwipeAction) => (action === 'close' ? live.current.listActions.close(c) : live.current.listActions.assignMe(c)),
+            onSwipe: (c: ConversationSummary, action: SwipeAction) => (action === 'close' ? live.current.closer.start(c, 'list') : live.current.listActions.assignMe(c)),
             onPrefetch: (id: string) => prefetchConversation(qc, ws, id),
         }),
         [qc, ws],
     );
     const showShortcuts = useCallback(() => setHelp(true), []);
-    return { open, extras, showShortcuts, sheet: <ShortcutSheet open={help} onOpenChange={setHelp} /> };
+    const sheet = (
+        <>
+            <ShortcutSheet open={help} onOpenChange={setHelp} />
+            <CloseSheet me={me} />
+        </>
+    );
+    return { open, extras, showShortcuts, sheet };
 }
 
 const COMMAND_ICONS: Partial<Record<InboxShortcut, LucideIcon>> = {
     reply: MessageSquareText,
     note: StickyNote,
     suggest: Sparkles,
+    search: Search,
+    undoSend: Undo2,
     assignMe: UserCheck,
     take: Hand,
     giveBack: Bot,
@@ -104,12 +119,17 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
     const { workspace } = useWorkspace();
     const me = useMe().data?.user.id;
     const undoable = useUndoableActions(c, me);
+    const closer = useCloseChat(me);
     const actions = useConversationActions(workspace.id, c.id);
     const [params, setParams] = useSearchParams();
     const state = aiChatState(c, agentOn);
+    // Sin nada que se pueda deshacer, ⌘Z sigue siendo la del navegador (0.88.0).
+    const canUndo = useHeld(c.id).some((h) => h.state === 'waiting');
+    // Con la barra de buscar abierta, Ctrl/⌘ F vuelve a ser la del navegador (0.88.0).
+    const searching = useSearching(c.id);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
-    const run: ShortcutHandlers = {
+    const all: ShortcutHandlers = {
         reply: () => void sendToComposer(c.id, 'reply'),
         note: () => void sendToComposer(c.id, 'note'),
         suggest: canSuggest ? () => void sendToComposer(c.id, 'suggest') : undefined,
@@ -117,8 +137,14 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         take: state === 'auto' || (state === 'handoff' && c.assignee?.id !== me) ? () => actions.take.mutate(undefined, { onError: fail }) : undefined,
         giveBack: agentOn && state !== 'auto' && state !== 'agent_off' && state !== 'closed' && state !== 'other' ? () => undoable.setAiMode('auto') : undefined,
         pending: c.status !== 'pending' ? () => undoable.setStatus('pending') : undefined,
-        close: c.status !== 'closed' ? () => undoable.setStatus('closed') : undefined,
+        // Pregunta cómo terminó (0.88.0): `E` y `Enter`.
+        close: c.status !== 'closed' ? () => closer.start(c) : undefined,
+        undoSend: canUndo ? () => void sendToComposer(c.id, 'undoSend') : undefined,
+        search: searching ? undefined : () => openSearch(c.id),
     };
+    // Quien solo entra porque lo nombraron (0.88.0) lee el chat, deja notas y responde: lo demás es de quien lo lleva.
+    const guest = isGuest(c);
+    const run = guest ? { reply: all.reply, note: all.note, suggest: all.suggest, undoSend: all.undoSend, search: all.search } : all;
     useInboxShortcuts(run);
 
     const commands: ContextCommand[] = [];
@@ -127,8 +153,8 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         if (fn) commands.push({ id: action, label: t(`inbox.shortcuts.actions.${action}`), icon, keys: shortcutOf(action), run: fn });
     }
     // Las acciones del chat (0.79.0), también en ⌘K: la que no se puede dice por qué al elegirla.
-    const { items } = useActionItems(c, useUi((s) => s.commandOpen));
-    for (const item of items) {
+    const { items } = useActionItems(c, useUi((s) => s.commandOpen) && !guest);
+    for (const item of guest ? [] : items) {
         commands.push({
             id: `action:${item.key}`,
             label: t(`chatActions.names.${item.key}`),
@@ -160,6 +186,9 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         set(next, { replace: true });
     }, [accion, c.id]);
 
+    // Desde «Calidad» o un aviso (0.88.0): al mensaje o a la nota de los que se habla.
+    useLinkedQuality(c);
+
     const ready = c.id;
     useEffect(() => perfEnd(ready), [ready]);
     return null;
@@ -172,7 +201,8 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
 export function useComposerPremium(c: ConversationDetail, on: Record<ComposerCommand, () => void>) {
     useComposerCommands(c.id, (command) => on[command]());
     const sending = useSending(c.id);
-    useEffect(() => sending.forEach((s) => perfEnd(s.clientId)), [sending]);
+    const held = useHeld(c.id);
+    useEffect(() => [...sending, ...held].forEach((s) => perfEnd(s.clientId)), [sending, held]);
 }
 
 /** Empieza a medir un envío de texto (el mensaje se ve en el chat antes de que el servidor lo confirme). */

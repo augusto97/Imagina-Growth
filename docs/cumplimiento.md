@@ -162,6 +162,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 **«Recordar» un cobro (0.81.0, `SendPolicy::reminder`):** lo toca una persona en «Cobros», una vez por enlace y por día. Nunca sale a quien se dio de baja, ni fuera del horario legal. Si el cliente escribió en las últimas 24 horas es de servicio; si no, cumple las reglas de un mensaje de marketing (consentimiento y frecuencia), y con la ventana de WhatsApp cerrada no sale **[validar]**.
 
+**Una respuesta rápida a varios chats (0.88.0, `SendToChats`, docs/modulos.md M11):** la manda una persona del equipo y es respuesta a una consulta (servicio), no una promoción, porque solo le llega a quien **está esperando respuesta y escribió en las últimas 24 horas**, y a nadie más. La misma regla vale en un WhatsApp no oficial, que no tiene ventana pero sí cierra los números que le escriben a quien no está conversando; en el chat de la web no hay límite de tiempo, porque el mensaje se lee al volver a la página. Cada mensaje pasa por `SendPolicy` como si se escribiera en ese chat (bajas, bloqueados, horario y límites del número), hasta 50 por vez y uno por segundo por número. Quien quiere mandar una promoción lee que eso va por Campañas, con consentimiento, horario legal y tope de frecuencia. Cerrar varios chats a la vez no le escribe a ningún cliente, tampoco la pregunta de cómo lo atendieron.
+
 ### 4.2 Reglas del motor (`SendPolicy`)
 1. **Ventana legal por país del contacto** (con su zona horaria; Colombia usa `America/Bogota`). Fuera de la ventana, el mensaje se **aplaza** al siguiente momento permitido, que el flujo recalcula; nunca se descarta en silencio.
 2. **Festivos de Colombia:** se calculan por año.
@@ -295,7 +297,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 
 - **Solicitudes:** formulario público por espacio de trabajo (`/legal/datos/{ws_…}`, desde la 0.78.0; responde lo mismo exista o no la persona) y registro manual (`data_requests`), con plazo visible (15 días hábiles en Colombia para consultas; los reclamos tienen sus propios plazos) **[validar los plazos por tipo y país]**.
   - **Que ninguna se venza (0.78.0):** la lista muestra quién la pidió, y el equipo recibe un aviso cuando llega y otro tres días antes del plazo (`igr:privacy:remind`). Antes de entregar o borrar, el negocio confirma que quien escribe es la persona: el formulario no lo comprueba.
-- **Acceso o exportación:** un JSON con el perfil, los eventos, los pedidos espejo, los mensajes con su texto, los consentimientos y la fidelización, y desde la 0.78.0 un PDF en español que la persona puede leer (`ContactDataPdf`; se arma al descargarlo, no se guarda otra copia).
+- **Acceso o exportación:** un JSON con el perfil, los eventos, los pedidos espejo, los mensajes con su texto, los consentimientos y la fidelización, y desde la 0.78.0 un PDF en español que la persona puede leer (`ContactDataPdf`; se arma al descargarlo, no se guarda otra copia). Desde la 0.90.0 los dos dicen en qué hojas de Google del negocio está.
 - **Supresión de punta a punta:**
   1. Marcar el contacto y bloquear envíos.
   2. Borrado físico en MariaDB (contacto, identidades, mensajes, consentimientos excepto la evidencia mínima de la revocación).
@@ -314,6 +316,14 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   respondió por el chat (`chat_questions`) y sus enlaces personales (`personal_booking_links`, sin el enlace); la supresión
   los borra. Si había un pago sin hora o por devolver, el equipo recibe un aviso para devolverlo: la plata sigue siendo de
   la persona.
+- **Lo que el agente anotó en una hoja del negocio (0.90.0):** la hoja es del negocio, pero los datos son de la persona. La
+  exportación dice qué filas son suyas (`sheet_rows`: la hoja, la pestaña, el código y la fecha; lo que dicen está en
+  `ai_agent_actions`). La supresión **vacía esas filas en Google**: las encuentra por su código, borra solo las celdas que
+  escribió la app y deja quieto lo que el equipo escribió al lado. Pasa en el mismo trabajo que ClickHouse, así que si Google
+  no contesta se repite hasta terminar. Si la hoja ya no se puede abrir o cambió tanto que no se sabe dónde están los datos,
+  repetir no serviría: el equipo recibe un aviso con los códigos de las filas que debe borrar (`privacy.sheet_rows`, sin decir
+  de quién eran) y la solicitud lo deja escrito (`sheet_rows_by_hand`). Vale también para la hoja que una acción usaba antes
+  y para una acción borrada.
 - **Casos y reclamos (0.91.0):** la exportación y su PDF incluyen los suyos: lo que contó, lo que se le escribió, la respuesta y el nombre de sus
   archivos, sin las notas del equipo. Al borrarla, de cada caso quedan el número, el tipo y las fechas, que es lo que el negocio necesita para
   mostrar que contestó; se van a quién era, los textos, los archivos y con qué chat, pedido o cita iba. El que seguía abierto se anula y su enlace
@@ -344,9 +354,13 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
 | Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
 | Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
+| Lo que se dijo sobre la nota de un chat: el comentario, la respuesta y por qué pidió revisarla (0.88.0, cifrado) | 180 días |
+| Lo que el equipo escribió y todavía podía deshacer (0.88.0, cifrado) | 1 día después de salir o deshacerse; 7 días si no pudo salir, con su archivo |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
+| Las respuestas rápidas que se mandaron a varios chats (0.88.0: qué chats, si salió y por qué no; sin nada escrito por los clientes) | 30 días |
 | Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
 | Pasos de flujos | 6 meses |
+| Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
 
@@ -377,7 +391,18 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   los 180 días (`igr:retention:purge`); entran en la exportación y el borrado de los datos de un contacto (§9). Los logs
   no llevan la URL con valores, el cuerpo ni la respuesta.
 - **Cambios con confirmación:** una acción que cambia algo en el sistema del negocio nunca se ejecuta sin que el cliente
-  la confirme en el chat; la confirmación queda registrada con el mensaje que la dio.
+  la confirme en el chat; la confirmación queda registrada con el mensaje que la dio. Desde la 0.90.0 el dueño puede dejar
+  una en «La usa sola», eligiéndolo él y con el aviso de que nadie la revisa antes (`docs/diseno/conexiones-abiertas.md` §5).
+- **Otras apps con su enlace (0.90.0, `docs/diseno/conexiones-abiertas.md` §4):** la cuenta en Zapier, Make, n8n, Notion u otra app es del
+  propio negocio (Responsable), que la conecta y prende una por una las cosas que el agente puede hacer con ella; no son un subencargado
+  nuestro. A cada app solo le llegan los datos que pide la que se usó, y antes de prenderla se ven cuáles son y de dónde sale cada
+  uno. El enlace, la clave y el permiso de la cuenta van cifrados y no vuelven a la API, a la auditoría ni a los registros. Al desconectarla se
+  borran, y si se entró con la cuenta se le avisa a la app para que ese permiso deje de servir. Lo que se guarda de cada uso sigue lo de arriba:
+  cifrado, 180 días, y dentro de la exportación y el borrado de la persona.
+- **Hojas de Google (0.90.0):** la cuenta y la hoja son del negocio, que las conecta. Al buscar, la IA y el chat reciben solo
+  las columnas que el dueño marcó «Puede decirla»; las demás no salen del código: ni a la IA, ni al historial, ni a los
+  registros. Al anotar va lo que el dueño eligió, y la pantalla le recuerda que la hoja tendrá datos de sus clientes. La copia
+  que se guarda para contestar rápido va cifrada, dura una hora y se borra al desconectar la cuenta.
 
 ### 10.3 Cobros con Mercado Pago y Wompi (0.51.0)
 
@@ -441,7 +466,7 @@ Los avisos del navegador (push web, modulos.md M07) son un canal de **marketing*
 Los avisos que recibe el equipo en la app instalada (docs/avisos.md §2) muestran quién escribió y el comienzo del mensaje:
 
 - **Cifrado de extremo a extremo:** el contenido se cifra en el hub con las llaves de cada navegador (Web Push, RFC 8291) y se descifra en el celular. Google, Apple y Mozilla lo entregan sin poder leerlo; ven la hora, el tamaño (igual en todos) y a qué navegador va.
-- **Solo a quien puede ver ese chat**, con las mismas reglas de la bandeja, y a quien sigue en el equipo. El teléfono completo solo lo ven dueños y administradores. Las notas internas nunca salen.
+- **Solo a quien puede ver ese chat**, con las mismas reglas de la bandeja, y a quien sigue en el equipo. El teléfono completo solo lo ven dueños y administradores. Una nota interna solo sale en el aviso de la persona a la que nombra con «@» (0.88.0); las demás, nunca.
 - **Qué se guarda:** ni el nombre ni el texto quedan en los registros (logs). El aviso de un mensaje nuevo no se guarda; los demás quedan cifrados en la campana, sin lo último que escribió el cliente, y se borran al borrar los datos de la persona.
 - **En la pantalla bloqueada:** cada persona puede apagar «Mostrar el mensaje en el aviso»; el sistema del celular también permite ocultar el contenido con la pantalla bloqueada. Si el negocio trata datos sensibles (salud, por ejemplo), conviene pedirle al equipo que lo apague.
 
@@ -454,6 +479,75 @@ El estado de cada persona que atiende (Disponible, En pausa, Almuerzo, En reuni�
 - **Lo ve el equipo que atiende** (al asignar un chat) y quien ve todos los chats (en «Ahora»). Un motivo que revele salud u otro dato sensible no se pide: «En pausa» basta, y no hay un campo para escribirlo.
 - **Si alguien se lo cambia a otra persona**, a ella se le avisa quién fue y eso sí queda en la actividad del negocio, porque es una decisión sobre otra persona.
 - Se borra cuando la persona sale del equipo.
+
+### 10.11 Nombrar a un compañero en un chat (0.88.0)
+
+Quien solo ve sus chats puede ver uno ajeno si alguien que lo puede abrir lo nombra en una nota. Es acceso a datos de un cliente y va medido:
+
+- **Solo ese chat y por 30 días.** Para leerlo, dejar notas y responder; al lado ve el nombre, el teléfono, la ciudad, los últimos pedidos y el carrito, no el perfil. No le abre otros chats de esa persona ni la búsqueda de contactos.
+- **Queda a la vista quién lo abrió a quién:** la nota dice quién nombró y a quién, y se conserva con el chat. A quien nombraron se le dice hasta cuándo puede abrirlo.
+- **Se acaba al instante** si la persona sale del equipo o deja de atender, y no vuelve si regresa.
+- Las notas internas y los nombres no se le entregan a la persona al exportar sus datos (son del trabajo del equipo) y se borran con ellos.
+
+### 10.12 Borrar un archivo que mandó el cliente (0.88.0)
+
+La gente manda por el chat lo que no se le pidió: su cédula, una tarjeta, una foto privada. No pedimos números de documento (CLAUDE.md §3.9) y guardar esa foto no le sirve al negocio, así que quien atiende la puede borrar en el momento, sin esperar a que la persona lo pida ni a que pase la retención.
+
+- **Se borra** el archivo del disco (es la única copia: no hay miniaturas), su transcripción, lo que «La IA ve» y lo leído de un comprobante, y lo que la IA copió de ahí: la memoria del cliente, los campos y la ficha de posible cliente que llenó sola, sus turnos, correcciones y pruebas, el resumen, las notas y los avisos automáticos. Donde el resto del texto sirve, solo se tacha con `•••` lo que venía del archivo.
+- **No se borra**, porque ya no es una copia del archivo: lo que ya se le mandó al cliente, las notas que escribió una persona del equipo y lo que el negocio guardó a propósito (un pedido, una cita, un formulario).
+- **Hasta dónde llega:** en el celular del cliente y en WhatsApp, Messenger o Instagram sigue; la ventana lo dice. En las copias de seguridad queda hasta que esas copias se borran, en los días que diga la plataforma. Lo que ya se le entregó a otro sistema del negocio con un webhook no llevaba el archivo ni lo leído.
+- **La constancia:** en el chat, qué era, por qué y quién lo borró; en Actividad, lo mismo con la fecha. Nunca el contenido, y la nota de «Otro motivo» (cifrada) solo se ve en el chat.
+- **Un pago por revisar:** su comprobante no se borra hasta confirmar o cancelar ese pago, para no quedarse sin la prueba.
+- **No reemplaza una solicitud del titular:** si la persona pide borrar todos sus datos, va por §9.
+
+### 10.13 Buscar en un chat (0.88.0)
+
+Los mensajes están cifrados, así que para buscar en un chat el hub lo lee, compara y olvida: **no hay un índice con lo que dijo la gente**. Lo que se busca puede ser un nombre, un teléfono o una cédula, y por eso viaja en el cuerpo de la petición (no en la dirección, que queda en los registros del servidor), no se
+guarda en ninguna parte y la respuesta trae solo cuáles mensajes son. Solo busca en un chat quien puede verlo, y no hay una búsqueda de texto en todos los chats a la vez.
+
+### 10.14 Calidad por persona (0.88.0)
+
+La nota de un chat habla de cómo atendió alguien del equipo: es un dato personal de esa persona, puesto por una IA que se puede equivocar. Sirve para ayudarle, no para vigilarla ni para compararla:
+
+- **Ninguna decisión sale sola de una nota.** No hay puestos, medallas ni avisos por nota baja. El promedio se muestra desde 5 chats, con lo que le sale bien al lado de en qué ayudarle, y la pantalla dice que la IA se puede equivocar.
+- **Quién la ve:** quien administra la bandeja. Los compañeros no la ven en ninguna parte (antes de la 0.88.0, cualquiera que abría el chat veía la nota). La persona ve la suya si el dueño lo prende; el comentario que le dejan lo ve siempre.
+- **Puede contestar y pedir que la revisen.** La decisión la toma una persona, queda con su nombre y a quien la pidió se le avisa.
+- **La frase no lleva datos del cliente:** el mensaje que explica la nota sale sin su nombre, correos ni teléfonos, y solo a quien puede abrir ese chat.
+- **Conviene avisarle al equipo** que sus chats de trabajo se califican con IA, como se le avisa que las conversaciones quedan guardadas. **[validar con el abogado]** el aviso y si en el país del negocio hace falta que lo firmen.
+- El comentario, la respuesta y el motivo de una revisión van cifrados y se borran a los 180 días. Si el cliente pide sus datos, la copia dice que hay una nota interna sin mostrarla.
+
+### 10.15 Guardar en una hoja de Google (0.90.0)
+
+La hoja es del negocio y vive en la cuenta de Google que conectó. La app escribe en ella porque el negocio lo pidió, con el permiso más pequeño que da Google (`drive.file`): solo ve las hojas que crea o que se eligen.
+
+- **Quién la enciende:** solo dueño o administrador, y antes de empezar la pantalla dice «La hoja tendrá datos de tus clientes: cuida con quién la compartes». Empezar, cambiar, arreglar y dejar de guardar quedan en la actividad del negocio, sin datos de nadie.
+- **Qué guarda la app de lo que escribió:** de quién es cada fila y una huella para saber si cambió, nunca el dato (`sheet_rows`).
+- **Si una persona pide que borren sus datos,** su fila se vacía en la hoja, también si está en pausa, y queda «Se borró en la app» donde iba el nombre. Sus pedidos y sus cobros se quedan con sus cifras y sin la persona, como en la app. La app no puede borrar lo que el negocio escribió en sus propias columnas, lo que copió a otra parte ni las versiones anteriores que guarda Google: eso le toca al negocio **[validar con abogado]**.
+- **Si ya no se puede escribir** (la cuenta se desconectó o la hoja se borró), la fila queda por vaciar y se vacía al volver a conectar. Al «Dejar de guardar» con filas por vaciar, la app lo intenta una vez más y, si no puede, muestra los códigos para que el negocio las borre a mano.
+- **Google como encargado:** el negocio ya tiene su propia relación con Google por esa cuenta; la plataforma nombra Google Sheets en su política de privacidad (24 de diciembre de 2026), como pide Google para aprobar el permiso.
+
+### 10.16 Peticiones, quejas y reclamos (0.91.0)
+
+La app ayuda a recibirlos con número, fecha y hora, a contestarlos a tiempo y a mostrar que se contestaron. **Ningún texto dice que con esto se «cumple la ley»:** eso lo revisa un abogado **[validar]**. Lo que se leyó el 24 de diciembre de 2026:
+
+| País | Qué dice | Qué hace la app |
+|---|---|---|
+| **Colombia** | Ley 1480 de 2011, art. 50, literal g (como lo dejó la Ley 2439 de 2024, art. 4): quien vende por internet tiene, en el mismo medio en que vende, canales de fácil acceso para peticiones, quejas y reclamos, con un número de registro, la fecha y la hora, y una forma de hacerles seguimiento | La página de PQR (`/p/{clave}/pqr`) da el número, la fecha y la hora al enviarla, y un enlace para ver en qué va. Ponerla a la vista en su sitio lo hace el negocio |
+| **Colombia** | Ley 1480, art. 58, num. 5: la reclamación se responde en 15 días hábiles desde que se recibe | El plazo viene en 15 días hábiles, avisa antes de que se venza, y poner más lo advierte |
+| **Colombia** | Ley 1480, art. 50, parágrafo: un enlace visible a la autoridad de protección al consumidor en el medio de comercio electrónico | La página de PQR y la de cada caso llevan el enlace a la SIC. Los ajustes recuerdan que el sitio de la tienda también lo lleva: ese lo pone el negocio |
+| **México** | Ley Federal de Protección al Consumidor, arts. 76 bis (III), 76 bis 1 (VI) y 53 (II): decir antes de vender por dónde se reclama o se piden aclaraciones, y poder hacerlo por medios parecidos a los de la venta. Art. 105: ante la PROFECO se reclama durante un año. No aparece un plazo para contestar ni la obligación de dar un número | «Quejas y aclaraciones», con 10 días hábiles que cambia el negocio. Un caso cerrado no se borra antes de un año |
+| **Venezuela** | No se leyó | «Solicitudes y reclamos»; el plazo lo pone el negocio |
+
+**Los datos de quien escribe en la página de PQR, que es cualquiera:**
+
+- Se le piden su nombre y un correo **o** un teléfono, para contestarle. No hay casillas de promociones: dejar un reclamo no da permiso para nada más.
+- **Lo que escribe no está comprobado.** Queda en su caso, cifrado y aparte (`sender`), sin cambiar la ficha de nadie; y la página nunca dice si ese correo, ese teléfono o ese pedido ya existen.
+- **A un teléfono escrito ahí no se le escribe primero:** puede ser de otra persona. Quien quiere las novedades por WhatsApp escribe desde el suyo con «Recibirlo por WhatsApp». Al correo sí le llegan, y el que confirma que se recibió lleva el número, la fecha, el plazo y el enlace, **no lo que se contó**.
+- **La página del caso** no muestra el nombre, el teléfono, el correo ni nada del equipo. El enlace no se adivina, no sale en Google ni en los registros del servidor, no se guarda como enlace rastreado, y deja de abrir si la persona pide borrar sus datos.
+- **«Perdí mi enlace»** lo manda al contacto con que se abrió, nunca al que se escriba ahí, y contesta lo mismo, igual de rápido, exista o no.
+- **Los archivos** se reciben por lo que tienen adentro (fotos y PDF), se guardan fuera de la carpeta pública y solo se abren con el enlace de ese caso, sin poder ejecutar nada. Lo que se subió y no se envió se borra a las 6 horas.
+- **Contra los abusos** hay topes por red, por persona y por negocio (`config/igr-public.php`); de la red solo se usa una huella, nunca la dirección completa.
+- **Conocer, corregir o borrar los datos** es otro trámite, con su propio plazo (§9): la página lo dice y lleva allá.
 
 ## 11. Documentos legales a preparar (con abogado)
 

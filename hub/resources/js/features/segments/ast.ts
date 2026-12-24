@@ -60,6 +60,8 @@ export function chatCondition(field: ChatCondition['field'], maxDays = 90): Chat
             return { type: 'chat', field, operator: 'lte', value: 2, window: { kind: 'last_days', days: 30 } };
         case 'asked_no_purchase':
             return { type: 'chat', field, operator: 'days', value: Math.min(7, maxDays) };
+        case 'outcome':
+            return { type: 'chat', field, operator: 'in', value: [], window: { kind: 'last_days', days: 90 } };
     }
 }
 

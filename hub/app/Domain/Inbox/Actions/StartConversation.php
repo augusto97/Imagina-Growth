@@ -9,6 +9,7 @@ use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -86,7 +87,7 @@ final class StartConversation
             }
 
             if ($existing !== null) {
-                if (! $this->query->visible(Conversation::query()->whereKey($existing->id), $userId, $seesAll)->exists()) {
+                if (! ChatAccess::scope(Conversation::query()->whereKey($existing->id), $userId, $seesAll)->exists()) {
                     $existing = $chosen ? null : ($this->latestVisible($contact, Channel::WhatsApp, $userId, $seesAll) ?? $this->latestVisible($contact, null, $userId, $seesAll));
                     if ($existing === null) {
                         throw new ChatTaken;
@@ -107,7 +108,7 @@ final class StartConversation
                 ['workspace_id' => $workspace->id, 'status' => 'open', 'assignee_id' => $userId],
             );
             $created = $conversation->wasRecentlyCreated;
-            if (! $created && ! $this->query->visible(Conversation::query()->whereKey($conversation->id), $userId, $seesAll)->exists()) {
+            if (! $created && ! ChatAccess::scope(Conversation::query()->whereKey($conversation->id), $userId, $seesAll)->exists()) {
                 throw new ChatTaken;
             }
             if ($created) {
@@ -144,7 +145,7 @@ final class StartConversation
             ->orderByDesc('last_message_at')->orderByDesc('id')->first();
     }
 
-    /** El chat más reciente de la persona que quien lo pide puede ver (`InboxQuery::visible`), en una cuenta activa. */
+    /** El chat más reciente de la persona que quien lo pide puede abrir (`ChatAccess::scope`), en una cuenta activa. */
     private function latestVisible(Contact $contact, ?Channel $channel, string $userId, bool $seesAll): ?Conversation
     {
         $accounts = ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)
@@ -155,7 +156,7 @@ final class StartConversation
         }
         $query = Conversation::query()->where('contact_id', $contact->id)->whereIn('channel_account_id', $accounts);
 
-        return $this->query->visible($query, $userId, $seesAll)->orderByDesc('last_message_at')->orderByDesc('id')->first();
+        return ChatAccess::scope($query, $userId, $seesAll)->orderByDesc('last_message_at')->orderByDesc('id')->first();
     }
 
     /** El nombre que escribió el equipo, solo si la persona no tenía uno. */

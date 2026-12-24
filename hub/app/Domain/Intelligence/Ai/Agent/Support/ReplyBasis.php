@@ -186,6 +186,7 @@ final class ReplyBasis
         $names = fn (string $list): array => array_values(array_filter(array_map(fn (mixed $row): string => is_array($row) ? (string) ($row['name'] ?? '') : '', (array) ($out[$list] ?? []))));
         if (str_starts_with($tool, AgentAction::TOOL_PREFIX)) {
             $state = match (true) {
+                $done && ($out['found'] ?? true) === false => 'missing',   // una búsqueda que contestó y no encontró nada (0.90.0)
                 $done => 'ok', isset($out['needs_confirmation']) => 'confirm', $failed || isset($out['error']) => 'failed', default => null,
             };
 

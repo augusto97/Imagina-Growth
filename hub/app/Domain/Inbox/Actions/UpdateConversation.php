@@ -11,11 +11,13 @@ use App\Domain\Inbox\Jobs\SendChatRating;
 use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Outcomes\ChatOutcome;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Inbox\Support\NoteMentions;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Inbox\Tasks\EndChatTask;
@@ -57,14 +59,26 @@ final class UpdateConversation
 
     public function __construct(private readonly AssignConversation $assign, private readonly EndChatTask $endTask) {}
 
-    /** @param array<string, string> $extra lo que va además en el evento (0.24.0: `reason`, por qué lo cerró la IA) */
-    public function status(Conversation $c, string $status, string $actor, array $extra = []): Conversation
+    /**
+     * @param  array<string, string>  $extra  lo que va además en el evento (0.24.0: `reason`, por qué lo cerró la IA; 0.88.0: `until`, hasta cuándo se pospuso)
+     * @param  string|null  $outcome  al cerrar (0.88.0), cómo terminó: una clave de `Outcomes\CloseOutcomes`, o null si no se dijo. Lo que elige una
+     *                                persona se revisa antes con `CloseOutcomes::pick` (o `ChatOutcome::chosen`). Un chat que ya estaba cerrado se queda
+     *                                como estaba, también con su resultado: cerrar varios a la vez no pisa el de nadie
+     * @param  bool  $survey  «¿Cómo te atendimos?» al cerrar, si aplica: no cuando se cierran varios a la vez (0.88.0, `BulkChats`)
+     */
+    public function status(Conversation $c, string $status, string $actor, array $extra = [], ?string $outcome = null, bool $survey = true): Conversation
     {
         if (! in_array($status, self::STATUSES, true)) {
             throw new InvalidArgumentException(__('Estado no válido.'));
         }
         if ($c->status === $status) {
             return $c;
+        }
+        if ($status === 'closed') {
+            HeldSends::flush($c, $actor, everyone: true); // lo último que se escribió sale antes de cerrar (0.88.0)
+            if ($c->status === $status) {
+                return $c; // eso mismo lo cerró: iba con una respuesta rápida que cierra el chat
+            }
         }
         $data = ['from' => $c->status, 'to' => $status] + array_filter($extra, fn ($v) => $v !== '');
         if ($status === 'closed') {
@@ -79,6 +93,9 @@ final class UpdateConversation
             if ($questions !== []) {
                 $data['questions_closed'] = $questions;
             }
+            if (! $survey) {
+                $data['survey'] = false; // varios a la vez (0.88.0): el chat de la web tampoco le pregunta (`ChatRating::unasked`)
+            }
             // Con `resolved_at`, el ciclo de `opened_at` ya se había cerrado y nadie empezó otro (un comentario respondido por
             // privado, un chat de antes de la 0.76.0): el tiempo sería el del ciclo viejo, así que no se mide.
             $opened = $c->resolved_at === null ? $c->opened_at : null;
@@ -87,17 +104,40 @@ final class UpdateConversation
             if ($opened !== null) {
                 $data['resolution_seconds'] = (int) now()->diffInSeconds($opened, true);
             }
+            $data += ChatOutcome::close($c, $outcome, $actor, $extra);
         }
         if ($c->status === 'closed') {
             $c->forceFill(['opened_at' => now(), 'resolved_at' => null, 'first_response_seconds' => null, 'ai_routed_at' => null]);
         }
+        // Cómo terminó (0.88.0) también cambia al deshacer un cierre: los grupos «Cómo terminó su último chat» se revisan.
+        $ended = $c->isDirty(['outcome', 'outcome_at']);
         $c->forceFill(['status' => $status])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'status', $actor, $data);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
-        if ($status === 'closed' && ! $c->isBlocked()) {
+        if ($ended) {
+            SegmentSignals::chatChanged($c->workspace_id, $c->contact_id);
+        }
+        if ($status === 'closed' && $survey && ! $c->isBlocked()) {
             // «¿Cómo te atendimos?» (0.47.0): sale un minuto después si aplica; «Deshacer» la frena.
             SendChatRating::afterClose($c, $actor);
         }
+
+        return $c;
+    }
+
+    /**
+     * Corregir cómo terminó un chat que ya está cerrado (0.88.0), sin reabrirlo: conserva cuándo y quién lo cerró, y deja su línea en la
+     * historia. Uno cerrado antes de la 0.88.0 toma la fecha de su cierre.
+     */
+    public function outcome(Conversation $c, ?string $outcome, string $actor): Conversation
+    {
+        if ($c->status !== 'closed' || $c->outcome === $outcome) {
+            return $c;
+        }
+        $c->forceFill(['outcome' => $outcome] + ($c->outcome_at === null ? ['outcome_at' => $c->resolved_at ?? now(), 'outcome_by' => $actor] : []))->save();
+        ConversationEvent::record($c->workspace_id, $c->id, 'outcome', $actor, ChatOutcome::named($outcome));
+        event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
+        SegmentSignals::chatChanged($c->workspace_id, $c->contact_id);
 
         return $c;
     }
@@ -170,6 +210,7 @@ final class UpdateConversation
         if (! in_array($mode, self::AI_MODES, true)) {
             throw new InvalidArgumentException(__('Modo de IA no válido.'));
         }
+        HeldSends::flush($c, $actor, everyone: true); // si saliera después, volvería a pausar la IA (0.88.0)
         $this->endTask->inChat($c, 'team_stopped', $actor);
         $settings = AgentSettings::current($c->workspace_id);
         $follows = $mode === AgentAttention::settingsMode($settings, $c, Contact::query()->find($c->contact_id));
@@ -216,6 +257,7 @@ final class UpdateConversation
      */
     public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false, bool $notify = true, ?CarbonInterface $since = null): Conversation
     {
+        HeldSends::flush($c, $actor, everyone: true);
         $reason = mb_substr($reason, 0, 64);
         $summary = $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 600) : null;
         // El aviso del traspaso ya dice por qué: la acción termina sin otro.
@@ -430,18 +472,22 @@ final class UpdateConversation
 
     /**
      * Nota interna del chat. Con `forAi` (0.16.0) es una instrucción para la IA en este chat (`ChatInstructions`): hasta
-     * 500 caracteres, vale hasta que la quiten o se cierre el chat.
+     * 500 caracteres, vale hasta que la quiten o se cierre el chat. `$mentions` (0.88.0): a quiénes nombra con «@», tal como lo
+     * leyó `NoteMentions`; para que además les avise, `MentionInNote`.
+     *
+     * @param  list<array{label: string, user?: string, team?: string}>  $mentions
      */
-    public function note(Conversation $c, string $body, string $userId, bool $forAi = false): ConversationNote
+    public function note(Conversation $c, string $body, string $userId, bool $forAi = false, array $mentions = []): ConversationNote
     {
-        $body = trim($body);
+        $body = $forAi ? NoteMentions::withoutAt($c->workspace_id, trim($body)) : trim($body);
         if ($forAi && ($body === '' || mb_strlen($body) > ChatInstructions::MAX_CHARS)) {
             throw new InvalidArgumentException(__('La instrucción para la IA debe tener entre 1 y 500 caracteres.'));
         }
         if ($body === '' || mb_strlen($body) > 4000) {
             throw new InvalidArgumentException(__('La nota debe tener entre 1 y 4.000 caracteres.'));
         }
-        $note = ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $userId, 'body' => $body, 'for_ai' => $forAi]);
+        $note = ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $userId, 'body' => $body, 'for_ai' => $forAi,
+            'mentions' => $mentions !== [] ? $mentions : null]);
         ConversationEvent::record($c->workspace_id, $c->id, $forAi ? 'ai_instruction' : 'note', $userId);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'note', $c->assignee_id));
 

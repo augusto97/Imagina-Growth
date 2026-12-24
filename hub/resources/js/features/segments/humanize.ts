@@ -121,6 +121,8 @@ function describeChat(t: TFunction, c: Extract<Condition, { type: 'chat' }>, nam
             return t(`segments.describe.chat_intent_${c.operator}`, { value: values.map((v) => t(`segments.enum.intent.${v}`, { defaultValue: v })).join(', ') }) + when;
         case 'topic':
             return t(`segments.describe.chat_topic_${c.operator}`, { value: values.map((v) => names[v] ?? v).join(', ') }) + when;
+        case 'outcome':
+            return t(`segments.describe.chat_outcome_${c.operator}`, { value: values.map((v) => names[v] ?? v).join(', ') }) + when;
         case 'label':
             return t(`segments.describe.chat_label_${c.operator}`, { value: values.join(', ') });
         case 'ai_attended':

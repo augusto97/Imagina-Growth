@@ -1,4 +1,4 @@
-import { Check, FlaskConical, History, PencilLine, Plug, Plus, ShieldCheck, Workflow, X } from 'lucide-react';
+import { Check, History, PencilLine, Plug, Plus, ShieldCheck, Workflow, X } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -14,18 +14,24 @@ import { cn } from '@/lib/cn';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { ActionStatusBadge, DownCallout } from './ActionDown';
-import { type AgentAction, actionName, type EditorStep, errorKey, isActionTool, lastTest, sandboxActionCalls, toolOptions } from './actions';
+import { type AgentAction, actionName, errorKey, isActionTool, lastTest, sandboxActionCalls, toolOptions } from './actions';
 import { useAgentActions } from './actionsApi';
+import { useAppOfAction } from './apps/address';
+import { useAgentApps } from './apps/appsApi';
+import { AppsSection, ConnectAppButton } from './apps/AppsSection';
+import type { OpenAt } from './gallery/ActionStudio';
+import { ActionSource, ActionTrouble, FixButton, ReadNow } from './gallery/CardParts';
+import { PendingAction } from './gallery/PendingAction';
 import { StudioCard } from './Studio';
 import type { AgentSettings, SandboxResult } from './types';
 
 /*
  * «Cómo atiende» → «Acciones» (0.22.0, docs/diseno/acciones-revisor.md §2): las llamadas a los sistemas del dueño que el
  * agente puede usar en el chat. Aquí van la lista, la habilidad que las prende y apaga, y lo que se ve de ellas en el
- * resto del estudio (procedimientos y «Pruébalo»). El editor y el historial cargan aparte.
+ * resto del estudio (procedimientos y «Pruébalo»). Crear o cambiar una (`gallery/`, 0.90.0) y el historial cargan aparte.
  */
 
-const ActionEditor = lazy(() => import('./ActionEditor').then((m) => ({ default: m.ActionEditor })));
+const ActionStudio = lazy(() => import('./gallery/ActionStudio').then((m) => ({ default: m.ActionStudio })));
 const ActionHistory = lazy(() => import('./ActionHistory').then((m) => ({ default: m.ActionHistory })));
 
 /** ¿La habilidad «Acciones» está prendida? (si el hub todavía no la manda, sí). */
@@ -38,15 +44,20 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const list = useAgentActions(workspace.id);
-    const [editing, setEditing] = useState<{ action: AgentAction | null; step?: EditorStep } | null>(null);
+    const [editing, setEditing] = useState<{ action: AgentAction | null; card?: string; at?: OpenAt } | null>(null);
     const [history, setHistory] = useState<AgentAction | null>(null);
-    // `?accion=` abre esa acción (0.87.0: el aviso de que está fallando); al cerrarla, la dirección queda limpia.
+    // `?accion=` abre esa acción (0.87.0: el aviso de que está fallando) y `?nueva=`, una nueva: la lista con `1` o, con su clave, una de ella
+    // (0.90.0: la vuelta de conectar Google Sheets). Al cerrarla, la dirección queda limpia.
     const [params, setParams] = useSearchParams();
     const linked = params.get('accion');
+    const fresh = params.get('nueva');
     const on = actionsSkillOn(s);
+    // 0.90.0: lo que se prende de otra app es una acción más, pero se ve y se cambia en su app.
+    const apps = useAgentApps(workspace.id);
+    useAppOfAction(list.data?.actions);
 
     if (blockedByError(list)) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
-    if (list.isPending) {
+    if (list.isPending || apps.isPending) {
         return (
             <div className="igr:space-y-3">
                 <Skeleton className="igr:h-24 igr:rounded-xl" />
@@ -54,17 +65,21 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
             </div>
         );
     }
-    const { actions, limits, variables } = list.data;
+    const { actions: all, limits, variables } = list.data;
+    const actions = all.filter((a) => a.type !== 'mcp');
+    const fromApps = all.length > actions.length;
+    const noApps = (apps.data?.apps.length ?? 0) === 0;
     const full = limits.used >= limits.max;
     const wanted = linked !== null ? actions.find((a) => a.id === linked) : undefined;
-    const opened = editing ?? (wanted ? { action: wanted, step: wanted.down ? ('test' as const) : undefined } : null);
-    const close = () => {
+    const opened = editing ?? (wanted ? { action: wanted, at: wanted.down ? ('fix' as const) : undefined } : fresh !== null && canManage && !full ? { action: null, card: fresh === '1' ? undefined : fresh } : null);
+    const close = (app?: string) => {
         setEditing(null);
-        if (linked !== null) {
-            const clean = new URLSearchParams(params);
-            clean.delete('accion');
-            setParams(clean, { replace: true });
-        }
+        if (linked === null && fresh === null && app === undefined) return;
+        const clean = new URLSearchParams(params);
+        clean.delete('accion');
+        clean.delete('nueva');
+        if (app !== undefined) clean.set('app', app);
+        setParams(clean, { replace: true });
     };
     const add = (
         <Button type="button" onClick={() => setEditing({ action: null })} disabled={!canManage || full}>
@@ -83,43 +98,50 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
                     label={t('agent.actions.skill')}
                     description={t(on ? 'agent.actions.skillOn' : 'agent.actions.skillOff')}
                 />
-                {actions.length > 0 ? (
+                {actions.length > 0 || !noApps ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                         {add}
-                        <span className="igr:ml-auto igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('agent.actions.limits', { used: limits.used, max: limits.max })}</span>
+                        {canManage ? <ConnectAppButton /> : null}
+                        <span className="igr:ml-auto igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t(fromApps ? 'agentApps.limits' : 'agent.actions.limits', { used: limits.used, max: limits.max })}</span>
                     </div>
                 ) : null}
-                {full && canManage ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.full', { max: limits.max })}</p> : null}
+                {full && canManage ? <p className="igr:text-caption igr:text-muted-foreground">{t(fromApps ? 'agentApps.limitsFull' : 'agent.actions.full', { max: limits.max })}</p> : null}
                 {!canManage ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.onlyAdmins')}</p> : null}
             </StudioCard>
+            {canManage && opened === null ? <PendingAction actions={actions} onResume={(action, card) => setEditing({ action, card })} /> : null}
 
-            {actions.length === 0 ? (
+            {actions.length === 0 && noApps ? (
                 <EmptyState
                     icon={Plug}
                     title={t('agent.actions.emptyTitle')}
                     description={t('agent.actions.emptyBody')}
                     action={canManage ? add : undefined}
+                    secondary={canManage ? <ConnectAppButton /> : undefined}
                     steps={[t('agent.actions.emptyExampleRead'), t('agent.actions.emptyExampleWrite'), t('agent.actions.emptySafe')]}
                 />
-            ) : (
+            ) : null}
+            {actions.length > 0 ? (
                 <ul className="igr:grid igr:gap-3 igr:xl:grid-cols-2">
                     {actions.map((a) => (
                         <li key={a.id}>
-                            <ActionCard a={a} canManage={canManage} onOpen={(step) => setEditing({ action: a, step })} onHistory={() => setHistory(a)} />
+                            <ActionCard a={a} canManage={canManage} onOpen={(at) => setEditing({ action: a, at })} onHistory={() => setHistory(a)} />
                         </li>
                     ))}
                 </ul>
-            )}
+            ) : null}
+            <AppsSection actionsOn={on} />
             <Suspense fallback={null}>
                 {opened !== null ? (
-                    <ActionEditor
+                    <ActionStudio
                         // Una acción nueva vuelve a empezar; una guardada conserva el editor mientras está abierto.
                         key={opened.action?.id ?? 'new'}
                         action={opened.action}
-                        initialStep={opened.step}
+                        card={opened.card ?? null}
+                        at={opened.at}
                         variables={variables}
                         canManage={canManage}
-                        onClose={close}
+                        onClose={() => close()}
+                        onConnectApp={() => close('nueva')}
                     />
                 ) : null}
                 {history !== null ? <ActionHistory action={history} onClose={() => setHistory(null)} /> : null}
@@ -148,7 +170,7 @@ export function LastTestLine({ a, className }: { a: Pick<AgentAction, 'tested_at
     );
 }
 
-function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canManage: boolean; onOpen: (step?: EditorStep) => void; onHistory: () => void }) {
+function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canManage: boolean; onOpen: (at?: OpenAt) => void; onHistory: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     return (
@@ -163,7 +185,9 @@ function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canMa
                     <span className="igr:font-medium igr:text-foreground">{t('agent.actions.whenShort')}</span> {a.when}
                 </span>
             </button>
+            <ActionSource a={a} />
             {a.down ? <DownCallout down={a.down} /> : null}
+            <ActionTrouble a={a} />
             <dl className="igr:mt-auto igr:grid igr:grid-cols-1 igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:p-2.5 igr:text-caption igr:sm:grid-cols-2">
                 <div className="igr:min-w-0">
                     <dt className="igr:text-muted-foreground">{t('agent.actions.lastTest')}</dt>
@@ -177,16 +201,12 @@ function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canMa
                 </div>
             </dl>
             <div className="igr:flex igr:flex-wrap igr:gap-2">
-                {a.down && canManage ? (
-                    <Button type="button" size="sm" onClick={() => onOpen('test')}>
-                        <FlaskConical aria-hidden />
-                        {t('agent.actions.test.run')}
-                    </Button>
-                ) : null}
+                {canManage ? <FixButton a={a} onOpen={onOpen} /> : null}
                 <Button type="button" size="sm" variant="outline" onClick={() => onOpen()}>
                     <PencilLine aria-hidden />
                     {t(canManage ? 'agent.actions.edit' : 'agent.actions.view')}
                 </Button>
+                {canManage ? <ReadNow a={a} /> : null}
                 <Button type="button" size="sm" variant="ghost" onClick={onHistory}>
                     <History aria-hidden />
                     {t('agent.actions.history.open')}
@@ -237,8 +257,8 @@ export function SandboxActionNotes({ last }: { last: Pick<SandboxResult, 'tool_c
                         >
                             {c.kind === 'confirm' ? <ShieldCheck className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden /> : <Workflow className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />}
                             <span className="igr:min-w-0 igr:break-words">
-                                {c.kind === 'confirm'
-                                    ? t('agent.actions.sandbox.confirm', { name: c.name, summary: c.summary ?? '' })
+                                {c.kind === 'confirm' || c.kind === 'simulated'
+                                    ? t(`agent.actions.sandbox.${c.kind}`, { name: c.name, summary: c.summary ?? '' })
                                     : c.kind === 'rejected'
                                       ? t('agent.actions.sandbox.rejected', { name: c.name, note: c.note ?? '' })
                                       : c.ok

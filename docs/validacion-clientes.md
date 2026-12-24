@@ -222,7 +222,7 @@ actívale el 2FA (lo pide al entrar) antes de la primera sesión.
 |---|---|
 | 1 | En el Inicio y en Conversaciones → «Necesitan a una persona», 3 chats que el agente pasó hace 35 minutos, unas 2 horas y unas 3 horas, con el resumen como nota (tienda: un precio por cantidad, un galón golpeado y quien pide un asesor; servicios: un horario especial, una garantía y un descuento). La ventana de 24 horas sigue abierta: se pueden responder |
 | 2 | La pregunta «¿A qué hora abren los domingos?» en Agente con IA → «Por revisar» (tres clientes la hicieron). El horario del agente no dice nada del domingo |
-| 3 | En Resultados, el mes pasado con ventas de la IA, del equipo (un enlace que mandó desde la bandeja) y de la automatización «Segunda compra»; en servicios, leads ganados que llegaron por WhatsApp. El mes en curso también tiene algunas |
+| 3 | En Resultados, el mes pasado con ventas de la IA, del equipo (un enlace que mandó desde la bandeja) y de la automatización «Segunda compra»; en servicios, leads ganados que llegaron por WhatsApp. El mes en curso también tiene algunas. En Conversaciones → Métricas, «Cómo terminaron los chats» trae esos chats como «Vendido» y los demás con su resultado (0.88.0) |
 | 4 | Tienda: «Recupera carritos abandonados» lista para prender en Estrategias (con WhatsApp, sin correo). Servicios: «Agenda citas con recordatorios» con los recordatorios apagados |
 | 5 | Tienda: **Valentina Ríos**, la clienta con más compras, con un chat sobre su último pedido. Servicios: **Camilo Herrera**, un lead abierto que llegó por WhatsApp, con su chat. Se encuentran con el buscador (⌘K o Ctrl+K) o en Clientes |
 

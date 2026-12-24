@@ -447,6 +447,31 @@ it('API: crea en borrador sin devolver el secreto, prueba, activa y un cambio en
     expect($this->actingAs($this->owner)->getJson("{$this->api}/agent/actions")->json('actions'))->toBe([]);
 });
 
+it('API: la clave guardada no viaja a otro sitio: al cambiar la dirección hay que escribir la de ese sitio', function () {
+    $id = $this->actingAs($this->owner)->postJson("{$this->api}/agent/actions", actionPayload())->assertCreated()->json('action.id');
+    $sin = fn (array $over): array => array_diff_key(actionPayload($over), ['auth_secret' => true]);
+    $saved = fn (): ?AgentAction => ($this->in)(fn () => AgentAction::findByPublicId($id));
+
+    // Otra dirección del mismo sitio: la clave se queda.
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", $sin(['request' => ['url' => 'https://erp.test/v3/envios/{{guia}}']]))->assertOk();
+    // Otro sitio, otro puerto o un subdominio: no se guarda ni se llama.
+    foreach (['https://otro.test/envios/{{guia}}' => 'otro.test', 'https://erp.test:8443/envios/{{guia}}' => 'erp.test:8443', 'https://robo.erp.test/envios/{{guia}}' => 'robo.erp.test'] as $url => $host) {
+        $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", $sin(['request' => ['url' => $url]]))
+            ->assertUnprocessable()->assertJsonPath('errors.auth_secret.0', "La clave guardada es de otro sitio. Escribe la de {$host}.");
+    }
+    // Tampoco por la dirección de prueba de una que cambia algo.
+    $write = ['kind' => 'write', 'confirm_template' => '¿Confirmas {{guia}}?', 'request' => ['method' => 'POST', 'url' => 'https://erp.test/envios', 'body' => '{"guia": "{{guia}}"}']];
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", $sin(array_replace_recursive($write, ['request' => ['test_url' => 'https://otro.test/prueba']])))
+        ->assertUnprocessable()->assertJsonValidationErrors('auth_secret');
+    expect($saved()?->requestSpec()['url'])->toBe('https://erp.test/v3/envios/{{guia}}')->and($saved()?->auth_secret)->toBe('sk_live_supersecreto_1234');
+
+    // Con la clave de ese sitio, o sin ninguna, sí.
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", actionPayload(['request' => ['url' => 'https://otro.test/envios/{{guia}}'], 'auth_secret' => 'la-de-otro']))->assertOk();
+    expect($saved()?->auth_secret)->toBe('la-de-otro');
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/actions/{$id}", $sin(['request' => ['url' => 'https://tercero.test/envios/{{guia}}'], 'auth_type' => 'none']))->assertOk();
+    expect($saved()?->auth_secret)->toBeNull();
+});
+
 it('API: rechaza URL privadas, datos en el dominio, encabezados de autenticación y cuerpos que no son JSON', function () {
     config(['igr.webhooks.allow_private_urls' => false]);
     $this->actingAs($this->owner)->postJson("{$this->api}/agent/actions", actionPayload(['request' => ['url' => 'https://10.0.0.5/envios/{{guia}}']]))
