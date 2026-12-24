@@ -34,13 +34,18 @@ export function eventText(e: CaseEvent, via: CaseRow['via'], clock: CaseClock): 
             if (e.took === null || e.on_time === null) return t('cases.history.resolved');
             return t(e.on_time ? 'cases.history.resolvedOnTime' : 'cases.history.resolvedLate', { took: tookText(e.took, t) });
         case 'reopened':
-            return t(e.actor === 'customer' ? 'cases.history.notSolved' : 'cases.history.reopened');
+            return t(e.actor === 'team' ? 'cases.history.reopened' : 'cases.history.notSolved');
         case 'rated':
             return t('cases.history.rated', { rating: e.rating ?? 0 });
         default:
             return t(`cases.history.${e.kind}`);
     }
 }
+
+const ARRIVES: readonly CaseEvent['kind'][] = ['opened', 'added', 'reopened', 'rated'];
+
+/** ¿Llegó del cliente? Lo escriba él, el agente con IA por él u otro sistema. Lo que la app mueve sola no cuenta. */
+export const arrived = (e: Pick<CaseEvent, 'actor' | 'kind'>): boolean => e.actor !== 'team' && ARRIVES.includes(e.kind);
 
 /** Quién lo hizo. */
 export function eventWho(e: Pick<CaseEvent, 'actor' | 'by' | 'mine'>, c: Pick<CaseDetail, 'contact'>, t: TFunction): string {

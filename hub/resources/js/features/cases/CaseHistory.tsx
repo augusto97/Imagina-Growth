@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { CaseFileList } from './CaseFiles';
 import { momentText } from './cases';
-import { eventText, eventWho, sentText } from './history';
+import { arrived, eventText, eventWho, sentText } from './history';
 import type { CaseDetail, CaseEvent } from './types';
 import { LongText, useCaseClock } from './words';
 
@@ -37,7 +37,7 @@ function bubble(e: CaseEvent): string {
 const SHOWN = 8;
 
 /**
- * Quién hizo qué y cuándo, lo más reciente primero (0.91.0). No se edita. Lo que el cliente agregó desde la última vez que alguien miró
+ * Quién hizo qué y cuándo, lo más reciente primero (0.91.0). No se edita. Lo que llegó del cliente desde la última vez que alguien miró
  * (`since`) sale marcado como nuevo.
  */
 export function CaseHistory({ c, since }: { c: CaseDetail; since: string | null }) {
@@ -51,7 +51,7 @@ export function CaseHistory({ c, since }: { c: CaseDetail; since: string | null 
         <>
             <ol className="igr:space-y-3.5">
                 {shown.map((e) => (
-                    <Step key={e.id} e={e} c={c} fresh={since !== null && e.actor === 'customer' && e.at >= since} above={e.kind === 'opened' || e.id === answer} />
+                    <Step key={e.id} e={e} c={c} fresh={since !== null && arrived(e) && e.at >= since} above={e.kind === 'opened' || e.id === answer} />
                 ))}
             </ol>
             {items.length > shown.length ? (

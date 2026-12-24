@@ -126,6 +126,15 @@ describe('Un caso a un lado', () => {
         expect(within(box).getByText('Ana agregó algo')).toBeTruthy();
     });
 
+    it('lo que agregó hablando con el agente también va de primero', async () => {
+        now = aDetail({ news: 'added', news_at: '2026-12-23T15:00:00+00:00', history: [anEvent({ kind: 'opened' }), anEvent({ id: 'cev_2', kind: 'added', actor: 'agent', by: null, at: '2026-12-23T15:00:00+00:00', body: 'La factura es la 88' })], version: 'cev_2' });
+        show();
+        const box = await sheet();
+        const news = (await within(box).findByText('Ana agregó algo')).closest('[role]') ?? box;
+        expect(within(news as HTMLElement).getAllByText('La factura es la 88').length).toBeGreaterThan(0);
+        expect(within(box).getByText('Nuevo')).toBeTruthy(); // y en la historia
+    });
+
     it('los datos que escribió en la página pública y nadie comprobó se dicen como lo que son', async () => {
         now = aDetail({ known: false, via: 'form', sender: { name: 'Ana R.', email: 'otra@example.com', phone: null } });
         show();

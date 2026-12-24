@@ -30,7 +30,7 @@ import { CaseFileList } from './CaseFiles';
 import { CaseHistory } from './CaseHistory';
 import { caseDay, checkText, customerName, dayOf, isOpen, momentText, statusKey, stepsLeft, type StatusKey } from './cases';
 import { CaseDoors, CaseWrite, type WriteDoor } from './CaseWrite';
-import { eventText } from './history';
+import { arrived, eventText } from './history';
 import { LazyNewCaseDialog } from './lazy';
 import { onlineIn, useCasePeople, useCaseTeams } from './people';
 import type { CaseBrief, CaseDetail, CaseRow, CaseStep } from './types';
@@ -440,7 +440,7 @@ function Menu({ c, onDialog }: { c: CaseDetail; onDialog: (dialog: CaseDialog) =
 function News({ c, since }: { c: CaseDetail; since: string | null }) {
     const { t } = useTranslation();
     const clock = useCaseClock();
-    const fresh = since === null ? [] : c.history.filter((e) => e.actor === 'customer' && e.at >= since && (e.kind === 'added' || e.kind === 'reopened'));
+    const fresh = since === null ? [] : c.history.filter((e) => arrived(e) && e.at >= since && (e.kind === 'added' || e.kind === 'reopened'));
     if (fresh.length === 0) return null;
     const name = customerName(c, t);
     return (

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import i18n from '@/lib/i18n';
 import type { CaseClock } from './cases';
 import { aDetail, anEvent } from './cases.fixtures';
-import { eventText, eventWho, sentText } from './history';
+import { arrived, eventText, eventWho, sentText } from './history';
 import type { CaseEvent } from './types';
 
 /* Lo que dice la historia de un caso (0.91.0): las mismas palabras que el PDF (`CaseRecord::step`), y nunca un nombre donde no se sabe quién fue. */
@@ -47,6 +47,7 @@ describe('Qué pasó en cada paso', () => {
         expect(says({ kind: 'resolved', on_time: null, took: null })).toBe('Se respondió');
         expect(says({ kind: 'reopened' })).toBe('Se volvió a abrir');
         expect(says({ kind: 'reopened', actor: 'customer' })).toBe('El cliente dijo que no quedó resuelto');
+        expect(says({ kind: 'reopened', actor: 'agent' })).toBe('El cliente dijo que no quedó resuelto'); // se lo dijo al agente
         expect(says({ kind: 'rated', rating: 5 })).toBe('El cliente calificó la respuesta con 5 de 5');
         expect(says({ kind: 'cancelled' })).toBe('Se anuló');
     });
@@ -69,6 +70,14 @@ describe('Quién fue', () => {
         expect(eventWho(anEvent({ kind: 'opened', actor: 'agent', by: null }), c, clock.t)).toBe('Agente con IA');
         expect(eventWho(anEvent({ kind: 'assigned', actor: 'app', by: null }), c, clock.t)).toBe('Automático');
     });
+});
+
+it('lo que llegó del cliente cuenta aunque lo haya escrito el agente por él; lo que hace la app sola, no', () => {
+    expect(arrived(anEvent({ kind: 'added', actor: 'customer' }))).toBe(true);
+    expect(arrived(anEvent({ kind: 'added', actor: 'agent' }))).toBe(true);
+    expect(arrived(anEvent({ kind: 'opened', actor: 'app' }))).toBe(true); // vino de otro sistema
+    expect(arrived(anEvent({ kind: 'reviewing', actor: 'app' }))).toBe(false);
+    expect(arrived(anEvent({ kind: 'note' }))).toBe(false);
 });
 
 describe('Si le llegó', () => {
