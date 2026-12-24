@@ -10,6 +10,8 @@ use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -101,6 +103,34 @@ final class ActionHealth
         }
     }
 
+    /**
+     * Varias a la vez, porque lo que falla es la app que usan y no cada una (0.90.0): dejan de ofrecerse hasta `$until`. Avisa quien llama, una
+     * sola vez por la app.
+     *
+     * @param  Collection<int, AgentAction>  $actions
+     */
+    public static function rest(Collection $actions, string $error, ?int $status, CarbonInterface $until): void
+    {
+        foreach ($actions->where('status', 'active') as $row) {
+            self::write($row, ['fail_streak' => max(self::STREAK, (int) $row->fail_streak), 'fail_error' => $error, 'fail_status' => $status, 'failed_at' => now(),
+                'down_since' => $row->down_since ?? now(), 'down_until' => $until]);
+        }
+    }
+
+    /**
+     * La app que usan volvió: se ofrecen otra vez.
+     *
+     * @param  Collection<int, AgentAction>  $actions
+     */
+    public static function wake(Collection $actions): void
+    {
+        foreach ($actions as $row) {
+            if ($row->down_since !== null || $row->fail_streak > 0) {
+                self::write($row, self::CLEAN);
+            }
+        }
+    }
+
     /** @return array{0: 'down'|'back'|null, 1: AgentAction|null} qué cambió y cómo quedó */
     private function note(AgentAction $action, ActionOutcome $outcome): array
     {
@@ -126,9 +156,12 @@ final class ActionHealth
             $streak = min(($recent ? $row->fail_streak : 0) + 1, 1000);
             $down = $row->down_since !== null || $streak >= self::STREAK;
             $first = $down && $row->down_since === null;
+            // La que ya espera algo más largo (0.90.0: que alguien vuelva a entrar a la app) sigue esperando eso.
+            $until = now()->addMinutes(self::REST_MINUTES);
+            $until = $row->down_until !== null && $row->down_until->greaterThan($until) ? $row->down_until : $until;
             self::write($row, [
                 'fail_streak' => $streak, 'fail_error' => $fault, 'fail_status' => $outcome->httpStatus, 'failed_at' => now(),
-                'down_since' => $down ? $row->down_since ?? now() : null, 'down_until' => $down ? now()->addMinutes(self::REST_MINUTES) : null,
+                'down_since' => $down ? $row->down_since ?? now() : null, 'down_until' => $down ? $until : null,
             ]);
 
             return [$first ? 'down' : null, $row];

@@ -15,8 +15,12 @@ final class ActionOutcome
     /** Las claves de los motivos de una falla. */
     public const ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection',
         // Las que no son una llamada (0.90.0): hay que volver a conectar la cuenta; la hoja o la herramienta ya no está; cambió desde que
-        // se configuró; pide esperar; y contestó que no con esos datos (lo único que no es una falla del sistema, `ActionHealth::faultOf`).
-        'auth', 'gone', 'changed', 'busy', 'refused'];
+        // se configuró; pide esperar; contestó que no con esos datos; y había muchos chats usándolo y no se alcanzó a llamar. Las dos últimas no son
+        // una falla del sistema (`ActionHealth::faultOf`).
+        'auth', 'gone', 'changed', 'busy', 'refused', 'no_turn'];
+
+    /** Con estas no se sabe si quedó hecho: una que cambia algo no se intenta otra vez (0.90.0). */
+    public const UNSURE = ['timeout', 'connection', 'http_5xx', 'not_json', 'too_large', 'no_result'];
 
     /** @param  array<string, mixed>  $values */
     public function __construct(
@@ -54,6 +58,7 @@ final class ActionOutcome
             'changed' => __('Lo que usa esta acción cambió desde que la configuraste: revísala.'),
             'busy' => __('El sistema está recibiendo más de lo que acepta por ahora.'),
             'refused' => __('El sistema contestó que no con esos datos.'),
+            'no_turn' => __('Muchos chats la estaban usando a la vez y no alcanzó el turno: no se hizo nada.'),
             // La pone la limpieza (0.81.0), no la llamada: el cliente confirmó y nunca se supo qué contestó el sistema.
             'no_result' => __('No se supo si quedó hecho: revísalo en tu sistema antes de repetirlo.'),
             default => __('No se pudo completar la llamada.'),

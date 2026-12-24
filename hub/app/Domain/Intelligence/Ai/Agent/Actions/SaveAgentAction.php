@@ -51,9 +51,10 @@ final class SaveAgentAction
         return $this->entitlements->limit($workspace, 'agent_actions') ?? (int) config('igr-ai.actions.max_per_workspace', 20);
     }
 
+    /** Las que cuentan para el tope. Una herramienta de otra app que está apagada no: solo guarda lo que se escribió de ella (0.90.0). */
     public function used(Workspace $workspace): int
     {
-        return AgentAction::query()->where('workspace_id', $workspace->id)->count();
+        return AgentAction::query()->where('workspace_id', $workspace->id)->where(fn ($q) => $q->where('type', '!=', 'mcp')->orWhere('status', '!=', 'paused'))->count();
     }
 
     /**
@@ -92,7 +93,7 @@ final class SaveAgentAction
     public function store(Workspace $workspace, ?AgentAction $action, string $type, array $data, string $hash, ?string $userId): AgentAction
     {
         return Cache::lock('igr-agent:actions:'.$workspace->id, 10)->block(5, function () use ($workspace, $action, $type, $data, $hash, $userId): AgentAction {
-            if ($action === null && $this->used($workspace) >= $this->max($workspace)) {
+            if (($action === null || ($type === 'mcp' && $action->status === 'paused')) && $this->used($workspace) >= $this->max($workspace)) {
                 throw ValidationException::withMessages(['key' => __('Llegaste al tope de :max acciones. Borra las que no uses.', ['max' => $this->max($workspace)])]);
             }
             if (self::taken($workspace->id, (string) $data['key'], $action?->id)) {
