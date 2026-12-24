@@ -41,18 +41,21 @@ final class AppCheck
             $app->setRawAttributes($fresh->getAttributes(), true);
             $deadline ??= Deadline::in(AppClient::seconds());
             try {
-                [$list, $protocol] = AppConnection::use($app, $deadline, fn (AppClient $client): array => [$client->tools(), $client->protocol()]);
+                /** @var array{ToolList, string|null} $answer */
+                $answer = AppConnection::use($app, $deadline, fn (AppClient $client): array => [$client->tools(), $client->protocol()]);
             } catch (AppError $e) {
-                $now = AgentApp::query()->where('workspace_id', $app->workspace_id)->find($app->id);
-                if ($now === null || $now->secrets !== $app->secrets) {
-                    return $now?->status === 'on'; // la desconectaron, volvieron a entrar o le cambiaron la clave mientras tanto: esto era con lo de antes
-                }
-                $this->state->failed($app, $e, $sure);
+                $answer = $e;
+            }
+            $now = AgentApp::query()->where('workspace_id', $app->workspace_id)->find($app->id);
+            if ($now === null || $now->secrets !== $app->secrets) {
+                return $now?->status === 'on'; // la desconectaron, volvieron a entrar o le cambiaron la clave mientras tanto: esto era con lo de antes
+            }
+            if ($answer instanceof AppError) {
+                $this->state->failed($app, $answer, $sure);
 
                 return false;
             }
-            /** @var ToolList $list */
-            $this->state->listed($app, $list, $protocol, $userId);
+            $this->state->listed($app, $answer[0], $answer[1], $userId);
 
             return true;
         } finally {

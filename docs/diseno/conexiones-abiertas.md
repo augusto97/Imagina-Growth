@@ -121,7 +121,7 @@ Lo anota un solo lugar, `AgentApps\Support\AppState`. Se compara siempre con **l
 - **Lo que se pega se entiende:** el enlace, el enlace con la clave adentro, o solo la clave en Zapier (su enlace es siempre el mismo). El de prueba de n8n y los de antes (`/sse`) dicen cuál es el que sirve, y la misma app no se conecta dos veces.
 - **Entrar con la cuenta** (OAuth 2.1 con PKCE): dónde se entra lo dice la app y se comprueba que hable de sí misma; lo que hace falta para terminar va cifrado en un `state` de un solo uso, ligado a la persona y al negocio, y vence. A medias no queda
   nada guardado. El permiso se renueva solo, una vez aunque lo pidan varios chats juntos, y nunca pisa uno más nuevo: si alguien vuelve a entrar mientras tanto,
-  manda lo último, y una falla con las claves de antes ya no cuenta. Volver a entrar es la misma app, con lo que tenía prendido.
+  manda lo último, y lo que se leyó o falló con las claves de antes ya no cuenta. Volver a entrar es la misma app, con lo que tenía prendido.
 
 ### 4.3 Lo que se decidió al construirlo (0.90.0)
 

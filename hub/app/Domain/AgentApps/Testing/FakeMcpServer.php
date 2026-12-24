@@ -31,6 +31,9 @@ final class FakeMcpServer
     /** @var list<array{name: string, arguments: array<string, mixed>}> */
     public array $calls = [];
 
+    /** Lo que pasa en otro lado justo mientras contesta su lista; una vez. */
+    public ?Closure $meanwhile = null;
+
     /** @var list<array<string, mixed>> */
     private array $tools = [];
 
@@ -289,6 +292,10 @@ final class FakeMcpServer
     private function common(mixed $id, string $method, array $params): mixed
     {
         if ($method === 'tools/list') {
+            if ($this->meanwhile !== null) {
+                [$meanwhile, $this->meanwhile] = [$this->meanwhile, null];
+                $meanwhile();
+            }
             $from = isset($params['cursor']) ? (int) base64_decode((string) $params['cursor'], true) : 0;
             $size = $this->page > 0 ? $this->page : count($this->tools);
             $next = $from + $size;

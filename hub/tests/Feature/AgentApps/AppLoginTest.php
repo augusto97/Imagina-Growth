@@ -31,13 +31,11 @@ beforeEach(function () {
 
         return $this->inWs(fn () => AgentApp::query()->sole());
     };
-    /** Otra persona termina de entrar con otra cuenta justo mientras se renueva el permiso de antes. */
-    $this->reentersMeanwhile = function (AgentApp $app): void {
-        $this->server->login->meanwhile = fn () => $this->inWs(function () use ($app): void {
-            $row = AgentApp::query()->findOrFail($app->id);
-            $row->forceFill(['secrets' => ['access_token' => 'permiso-de-otra-cuenta', 'refresh_token' => 'renovar-otra-cuenta'] + $row->secrets, 'expires_at' => now()->addHour()])->save();
-        });
-    };
+    /** Lo que deja otra persona que termina de entrar, con otra cuenta, mientras se hacía algo con la de antes. */
+    $this->reenters = fn (AgentApp $app, array $with = []): Closure => fn () => $this->inWs(function () use ($app, $with): void {
+        $row = AgentApp::query()->findOrFail($app->id);
+        $row->forceFill(['secrets' => ['access_token' => 'permiso-de-otra-cuenta', 'refresh_token' => 'renovar-otra-cuenta'] + $row->secrets, 'expires_at' => now()->addHour()] + $with)->save();
+    });
     /** Con qué volvió: `entrada`, `motivo`, `app`… */
     $this->came = function (TestResponse $r): array {
         parse_str((string) parse_url((string) $r->headers->get('Location'), PHP_URL_QUERY), $q);
@@ -160,7 +158,7 @@ it('si alguien vuelve a entrar mientras se renueva, manda lo nuevo', function ()
     $this->travel(2)->hours();
     $this->server->login->expire();
     // Un chat pidió renovar y, antes de que contesten, una persona termina de entrar con otra cuenta.
-    ($this->reentersMeanwhile)($app);
+    $this->server->login->meanwhile = ($this->reenters)($app);
     $this->inWs(function () use ($app): void {
         expect(AppTokens::access($app, Deadline::in(5))->headers['Authorization'])->toBe('Bearer permiso-de-otra-cuenta')
             ->and(AgentApp::query()->findOrFail($app->id)->secret('refresh_token'))->toBe('renovar-otra-cuenta');
@@ -171,9 +169,18 @@ it('si la arreglan mientras se revisa, no se dice que está mal', function () {
     $app = ($this->enter)();
     $this->turnOn($app, 'search_orders', ['name' => 'Buscar un pedido']);
     $this->server->login->forget();
-    ($this->reentersMeanwhile)($app);
+    $this->server->login->meanwhile = ($this->reenters)($app);
     $this->inWs(fn () => app(AppCheck::class)->now($app));
     expect($this->inWs(fn () => AgentApp::query()->findOrFail($app->id)->status))->toBe('on')->and($this->appNotices())->toBe([]);
+});
+
+it('lo que se leyó con la cuenta de antes no tapa lo de la que acaba de entrar', function () {
+    $app = ($this->enter)();
+    $this->server->tool('cancel_order', 'Cancel an order.');
+    $this->server->meanwhile = ($this->reenters)($app, ['tools' => [], 'tools_count' => 0]);
+    $this->inWs(function () use ($app): void {
+        expect(app(AppCheck::class)->now($app))->toBeTrue()->and(AgentApp::query()->findOrFail($app->id)->tools_count)->toBe(0);
+    });
 });
 
 it('si la app quitó el permiso, se avisa una vez y al volver a entrar es la misma app, con lo que tenía prendido', function () {
