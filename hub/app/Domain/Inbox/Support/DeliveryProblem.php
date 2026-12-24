@@ -10,6 +10,7 @@ use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\ConversationWindow;
 
@@ -21,20 +22,21 @@ use App\Domain\Messaging\Support\ConversationWindow;
  * https://developers.facebook.com/docs/graph-api/guides/error-handling
  *
  * `retry` dice si sirve volver a enviarlo (`RetryInboxMessage`) y `fix`, la salida cuando no: `template` (una plantilla), `edit`
- * (cambiar el texto) o `connection` (Conexiones).
+ * (cambiar el texto), `connection` (Conexiones) u `other_assistant` (los pasos para que los chats vuelvan, 0.87.0).
  */
 final class DeliveryProblem
 {
     /** Volver a mandar lo mismo daría lo mismo. */
     private const USELESS = ['too_long', 'empty', 'media_not_supported', 'tag_not_supported', 'channel_no_marketing', 'unofficial_marketing',
-        '131021', '131030', '131047', '131049', '131050', '131051', '130472', '130497', '132000', '132001', '132005', '132007', '132012', '132015', '132016', '132068'];
+        '131021', '131030', '131047', '131049', '131050', '131051', '130472', '130497', '132000', '132001', '132005', '132007', '132012', '132015', '132016', '132068',
+        OtherAssistant::ERROR_CODE];
 
     /** Lo que sale solo y las preguntas de una acción del chat (`EndChatTask`): no se repiten a mano. */
     private const OWN_WAY = [AutoReply::KEY_PREFIX, 'ct:'];
 
     /**
      * @param  string|null  $window  cómo está la ventana del chat (`ConversationWindow`): con ella cerrada solo sale una plantilla
-     * @return array{text: string, detail: string|null, retry: bool, fix: 'template'|'edit'|'connection'|null}
+     * @return array{text: string, detail: string|null, retry: bool, fix: 'template'|'edit'|'connection'|'other_assistant'|null}
      */
     public static function of(Message $message, ?ChannelAccount $account = null, ?string $window = null): array
     {
@@ -59,6 +61,7 @@ final class DeliveryProblem
             'detail' => $detail !== null && $detail !== '' ? $detail : null,
             'retry' => ! $closed && $policy !== PolicyDecision::TEAM_FIRST && ! in_array($code, self::USELESS, true) && self::byHand($message),
             'fix' => match (true) {
+                $code === OtherAssistant::ERROR_CODE || $policy === PolicyDecision::OTHER_ASSISTANT => 'other_assistant',
                 $message->channel === Channel::WhatsApp && ($closed || $code === '131047' || $policy === PolicyDecision::OUTSIDE_24H_WINDOW) => 'template',
                 in_array($code, ['too_long', 'empty'], true) => 'edit',
                 $fault !== null || $code === '131037' || $code === PolicyDecision::CHANNEL_UNAVAILABLE || $policy === PolicyDecision::CHANNEL_UNAVAILABLE => 'connection',
@@ -85,6 +88,7 @@ final class DeliveryProblem
             '131026' => __('WhatsApp no pudo entregarlo: puede que ese número no tenga WhatsApp, que use una versión vieja o que no haya aceptado sus condiciones. Revisa el número.'),
             '131047' => __('Pasaron más de 24 horas desde su último mensaje: WhatsApp solo deja enviarle una plantilla aprobada.'),
             '131051' => __('WhatsApp no acepta ese tipo de mensaje.'),
+            OtherAssistant::ERROR_CODE => __('Meta no lo dejó salir porque otro asistente tiene este chat.'),
             '131052', '131053' => __('WhatsApp no pudo abrir el archivo. Vuelve a enviarlo; si pasa otra vez, prueba con otro formato (la foto en JPG o el documento en PDF).'),
             '131056', '130429', '80007', '4', '429' => __('Salieron muchos mensajes seguidos y WhatsApp frenó este. Espera un minuto y vuelve a enviarlo.'),
             '1', '2', '131000', '131016', '131057', '500', '502', '503', '504' => __('WhatsApp tuvo una falla y no lo entregó. Vuelve a enviarlo en un momento.'),

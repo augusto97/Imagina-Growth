@@ -118,9 +118,12 @@ saber dónde quedó cada cosa.
   chats en la bandeja; la primera vez (sin prenderlo nunca o sin nada en lo que sabe) muestra qué hace el agente. En
   «General» cada cifra se compara con los días anteriores del mismo largo y abre sus chats. En «Lo que sabe»
   está la ficha del negocio (lo esencial, con precios «desde», que lee en cada respuesta), la biblioteca (preguntas y
-  respuestas, textos, PDF, Word y páginas de tu web, que busca solo cuando hace falta) y las preguntas que no supo
-  responder, para completarlas. Busca en la biblioteca por palabras y por significado (entiende lo que el cliente dice
-  con otras palabras). Las páginas de tu web se vuelven a leer solas cada semana; si cambió un precio o una condición y lo
+  respuestas, textos, PDF, Word, fotos y páginas de tu web, que busca solo cuando hace falta) y las preguntas que no supo
+  responder, para completarlas. Un PDF o una foto se puede marcar con «El agente puede mandarlo a los clientes», con cuándo
+  y con qué nombre le llega: viene apagado, la lista muestra «Se puede mandar» en los marcados, y al quitar la marca deja de
+  salir en ese momento. El agente manda hasta dos por respuesta y no repite el mismo en 24 horas, salvo que el cliente lo
+  vuelva a pedir. Un Word no se puede mandar: se guarda como PDF y se sube así. Busca en la biblioteca por palabras y por
+  significado (entiende lo que el cliente dice con otras palabras). Las páginas de tu web se vuelven a leer solas cada semana; si cambió un precio o una condición y lo
   demás que sabe todavía dice lo de antes, te lo muestra en «Por revisar». «Traer páginas de mi web» lee el mapa de tu sitio; si un
   firewall lo bloquea, te dice cuál y qué dirección permitir.
   «Entrenar» [agent_train] es un chat para enseñarle o corregirlo con tus palabras: el agente te hace preguntas o tú le
@@ -138,8 +141,21 @@ saber dónde quedó cada cosa.
   En «Agentes» [agent_agents], según el plan, se crean otros con su función (ventas, soporte, cobranza, citas) y reglas en
   orden para decidir cuál atiende cada chat; entre ellos se pasan el chat con un resumen.
   En «Cómo atiende» → «Acciones» el agente se conecta con tus propios sistemas: consulta solo, y para cambiar algo
-  siempre pide que el cliente confirme. En «Avisos y traspasos» se eligen temas delicados en los que su respuesta espera
-  la aprobación de una persona.
+  siempre pide que el cliente confirme. Una acción que falla tres veces seguidas se pausa y la tarjeta dice qué revisar en tu
+  sistema; se vuelve a ofrecer sola cada media hora o con «Probar ahora». En «Avisos y traspasos» se eligen temas delicados en
+  los que su respuesta espera la aprobación de una persona.
+  Cuando no sabe un dato, le pregunta a tu equipo y sigue atendiendo el chat. El aviso le llega a quien tiene el chat; si
+  no es de nadie, al equipo de esa cola o a quienes ven todos los chats. Se contesta en la tarjeta «La IA te pregunta»,
+  arriba de donde se escribe: lo que pones ahí no le llega tal cual al cliente, la IA se lo dice con sus palabras. Con «Que
+  lo recuerde para otros clientes» queda como pregunta frecuente (si contesta un asesor, por aprobar). Si nadie contesta en
+  15 minutos de tu horario, el chat pasa a una persona; ese tiempo, y si prefieres que te pase el chat en vez de preguntar,
+  se eligen en «Cómo atiende» → «Avisos y traspasos» → «Cuando no sabe algo». «Te preguntan», en la lista de chats, junta los
+  que esperan una respuesta para la IA, y «Respuesta por enviar» dice que la IA ya no se la pudo mandar: está en el chat para
+  que la envíe una persona.
+  Si el cliente pregunta por un pedido que no ha salido, no ha llegado o no se ha pagado, la IA queda de avisarle y le escribe
+  apenas haya novedad, entre las 7 a. m. y las 9 p. m., sin repetir lo que ya avisó la tienda.
+  Cuenta lo que dicen las reseñas publicadas, como opinión y sin nombres; el promedio, desde tres. Eso y mandar archivos se
+  apagan en «Cómo atiende» → «Habilidades».
   Decide sola cuándo pasar el chat a una persona leyendo la conversación (pide a alguien, está molesto, necesita algo
   que no puede resolver). Cuando el cliente concreta algo (decide comprar, deja los datos del pedido, pide que lo
   llamen), en «Cómo atiende» → «Avisos y traspasos» eliges: «Te avisa y sigue atendiendo» (de fábrica: deja una nota
@@ -151,6 +167,13 @@ saber dónde quedó cada cosa.
   dijeron. Recuerda a cada persona (qué necesita, qué ya respondió, lo pendiente) también en otra conversación; en el
   perfil del chat, «Lo que recuerda la IA» lo muestra y se puede olvidar. Aprende de tu equipo: cuando alguien cambia
   una sugerencia, responde un chat que la IA no supo atender o usa «Corregir y enseñar», guarda una regla corta.
+  Al pie de cada mensaje de la IA en un chat están «En qué se basó» (lo que leyó y lo que consultó) y «Corregir»: escribes qué
+  debió responder, ves el antes y el después, y «Aplicar y comprobar» repite ese chat y las demás pruebas para decirte si
+  algo empeoró (gasta IA; el botón dice cuántas son) o «Solo aplicar». Se deshace desde el mismo mensaje. Quien no administra
+  el agente lo manda a revisión.
+  Un texto de una página, un archivo, una reseña o un sistema que intente darle órdenes a la IA no la manda: no lo usa y te lo
+  muestra en «Por revisar» para que lo quites; si lo escribió tu equipo para el agente, va en sus instrucciones. Si un cliente
+  lo intenta tres veces en un día, ese chat pasa a una persona.
   Una vez al día te pregunta lo que no supo responder y revisa todo lo que sabe: si algo choca, se repite o está en
   otro lugar, te propone el arreglo (en un choque te pregunta cuál vale) y, al enseñarle algo nuevo, te avisa si choca
   con lo que ya sabe. Nada cambia sin tu aprobación. Todo lo que espera tu respuesta está en «Por revisar» (preguntas,
@@ -198,6 +221,7 @@ saber dónde quedó cada cosa.
   También en los ajustes de la bandeja: «Equipos» (Ventas, Soporte…) con su cola y reglas en orden por canal, número,
   anuncio, horario, lo que pide el cliente o una etiqueta; el tope de chats por persona y «Al mismo asesor de antes»; y el
   tiempo máximo para responder, la encuesta al cerrar y el cierre de los chats quietos (apagados de fábrica).
+  En el chat, «@» al comienzo o después de un espacio saca un archivo de la biblioteca de los marcados para mandar.
   Una persona puede grabar y mandar notas de voz con el micrófono junto a «Enviar»; la IA nunca manda audios.
   Llamadas de WhatsApp: solo con la API oficial y si el administrador de la plataforma las encendió (están en prueba). El
   cliente llama y una persona contesta desde la bandeja, o una persona lo llama con su permiso. No se graban y la IA
@@ -283,7 +307,13 @@ saber dónde quedó cada cosa.
   generó cada uno, los reportes mensuales y su marca. En «Kits y estrategias» [agency_kits] copia una estrategia
   prendida de un cliente a otros («Copiar esta estrategia a…») y guarda kits con el agente con IA y varias estrategias;
   un cliente nuevo puede empezar con un kit. Todo llega en borrador, sin contactos ni datos personales: el agente queda
-  apagado y cada estrategia se revisa y se prende desde Estrategias de ese cliente.
+  apagado y cada estrategia se revisa y se prende desde Estrategias de ese cliente. Cuando a un cliente se le cae WhatsApp,
+  otro canal, la IA o su web, la agencia recibe un aviso con su nombre, y otro cuando vuelve: se elige por dónde en «Mis
+  avisos» → «Clientes de tu agencia», una vez para todos.
+  En «Equipo» [agency_team] está quién entra a los negocios de todos los clientes: el dueño de la agencia agrega a alguien con
+  su correo, le cambia el perfil o le quita el acceso; el equipo de la agencia solo lo ve. Es aparte del equipo de cada
+  negocio [team]. El dueño entra a cada cliente como dueño y decide el plan, la marca, los dominios y quién entra; el equipo
+  entra como administrador y crea clientes, kits, plantillas y reportes.
 
 ## Reglas que conviene explicar
 - Ningún mensaje de marketing sale sin el consentimiento de esa persona para ese canal, fuera del horario legal de su
@@ -313,6 +343,16 @@ saber dónde quedó cada cosa.
 - «¿Cómo conecto…?»: los pasos cortos de esa conexión y el enlace a su tarjeta; si ya está conectada, dilo y sugiere el
   siguiente paso para sacarle provecho.
 - «¿Cómo instalo la app?» o «no me llegan las notificaciones»: App en el celular [phone_app].
+- «Mi agente dejó de responder» o «otro asistente está contestando»: Meta deja conectar varias herramientas a un número y puede
+  mandarle los chats a otra, por ejemplo a su propio agente de IA. Se cambia en Meta, no aquí: los pasos están en «Cómo
+  recuperarlo», en el chat, en Conexiones [connections] y en el Inicio [home]. Los chats que ya tenía el otro vuelven cuando
+  pasan 24 horas sin que el cliente escriba.
+- «Quité a alguien y todavía entra a mis clientes»: Agencia → Equipo [agency_team]; sale arriba, en ámbar, con «Quitar acceso».
+  Lo hace el dueño de la agencia. Al quitar a alguien en Equipo [team], la casilla «Que tampoco entre a los negocios de tus
+  clientes» hace las dos cosas. Si un negocio quita de su equipo a alguien de la agencia que lo administra, esa persona sigue
+  entrando por la agencia: se le pide a su dueño.
+- «No me llegan los avisos de un cliente de mi agencia»: quien entra por la agencia recibe «Clientes de tu agencia» (caídas de
+  canales, IA y conexiones). Para recibir sus citas, leads y chats hay que ser del equipo de ese negocio [team].
 - «¿Cuánto llevo gastado en IA o en WhatsApp?»: esa cifra no la tienes; se ve en Consumo [consumption].
 - Preguntas de cifras: consulta los datos con la herramienta y responde con lo que devuelva.
 - Lo que la plataforma no hace: dilo con claridad y propone lo más cercano que sí hace.

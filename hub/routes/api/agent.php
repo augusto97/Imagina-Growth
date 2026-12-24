@@ -9,11 +9,13 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentProfileController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProposalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentQualityController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentQuestionController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentReplyController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTestController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTrainingController;
 use App\Domain\Intelligence\Ai\Agent\Http\FollowUpController;
+use App\Domain\Intelligence\Ai\Agent\Http\TeamQuestionController;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +29,16 @@ Route::post('agent/sandbox', [AgentSettingsController::class, 'sandbox'])->middl
 Route::get('agent/review', [AgentReviewController::class, 'index']);
 Route::get('agent/turns/{turn}', [AgentReviewController::class, 'show'])->where('turn', 'agt_[0-9A-Z]{26}');
 Route::put('agent/turns/{turn}/review', [AgentReviewController::class, 'review'])->where('turn', 'agt_[0-9A-Z]{26}');
+// Desde el chat (0.87.0, inteligencia.md §6.25): en qué se basó cada respuesta de la IA, corregirla, comprobar que nada empeoró y deshacer.
+Route::prefix('agent/turns/{turn}')->where(['turn' => 'agt_[0-9A-Z]{26}', 'message' => 'atm_[0-9A-Z]{26}'])->group(function () {
+    Route::get('basis', [AgentReplyController::class, 'basis']);
+    Route::get('correction', [AgentReplyController::class, 'correction']);
+    Route::post('correction', [AgentReplyController::class, 'propose'])->middleware('throttle:20,1');
+    Route::post('correction/{message}/apply', [AgentReplyController::class, 'apply'])->middleware('throttle:30,1');
+    Route::post('correction/{message}/check', [AgentReplyController::class, 'check'])->middleware('throttle:10,1');
+    Route::post('correction/{message}/undo', [AgentReplyController::class, 'undo'])->middleware('throttle:30,1');
+    Route::post('correction/{message}/dismiss', [AgentReplyController::class, 'dismiss']);
+});
 // El estudio del agente (0.10.0): desempeño y «Corregir y enseñar».
 Route::get('agent/performance', [AgentReviewController::class, 'performance']);
 // Seguimiento automático (0.73.0): lo que logró y el siguiente de cada chat.
@@ -138,6 +150,9 @@ $cnv = 'cnv_[0-9A-Z]{26}';
 Route::post('inbox/conversations/{conversation}/ai-review/approve', [AgentApprovalController::class, 'approve'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::post('inbox/conversations/{conversation}/ai-review/discard', [AgentApprovalController::class, 'discard'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::post('inbox/conversations/{conversation}/ai-review/regenerate', [AgentApprovalController::class, 'regenerate'])->where('conversation', $cnv)->middleware('throttle:10,1');
+// Lo que la IA le pregunta al equipo sin soltar el chat (0.87.0): contestarle. «Tomar el chat» usa `inbox/conversations/{id}/take`.
+Route::post('inbox/conversations/{conversation}/ai-question/{question}/answer', [TeamQuestionController::class, 'answer'])
+    ->where(['conversation' => $cnv, 'question' => 'atq_[0-9A-Z]{26}'])->middleware('throttle:60,1');
 
 // Varios agentes por función (0.23.0, docs/diseno/varios-agentes.md §3.7): ver con `ws.useInbox`; crear, cambiar,
 // borrar, pausar, ordenar y las reglas con `ws.manageInbox`. `order` va antes de `{agent}` (la clave `order` está reservada).

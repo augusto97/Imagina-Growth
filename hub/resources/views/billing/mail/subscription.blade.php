@@ -3,7 +3,7 @@
     $day = fn ($date) => $date?->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
     $plan = $subscription->lines[0]['concept'] ?? $subscription->plan_id;
 @endphp
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 @if ($kind === 'failed')
 # {{ __('No pudimos cobrar tu plan') }}
 
@@ -25,6 +25,18 @@
 
 <x-mail::button :url="$url" color="success">
 {{ __('Cambiar el medio de pago') }}
+</x-mail::button>
+@elseif ($kind === 'upcoming')
+# {{ __('El :date se cobra tu plan', ['date' => $at->locale('es')->isoFormat('D [de] MMMM')]) }}
+
+{{ $subscription->months > 1
+    ? __('Hola, :account. El :date, :provider cobra :total por un año más del :plan.', ['account' => $accountName, 'date' => $day($at), 'provider' => $provider, 'total' => $money, 'plan' => $plan])
+    : __('Hola, :account. El :date, :provider cobra :total por un mes más del :plan.', ['account' => $accountName, 'date' => $day($at), 'provider' => $provider, 'total' => $money, 'plan' => $plan]) }}
+
+{{ __('No tienes que hacer nada. Si quieres cambiar de plan, pagar con otra tarjeta o cancelar, hazlo antes de ese día en «Plan y facturación»: no tiene ningún costo.') }}
+
+<x-mail::button :url="$url">
+{{ __('Ver mi plan') }}
 </x-mail::button>
 @elseif ($kind === 'ended')
 # {{ __('Tu cobro automático terminó') }}
@@ -55,7 +67,7 @@
 {{ __('El primer cobro es el :date: hasta entonces ya está facturado.', ['date' => $day($subscription->start_at)]) }}
 @endif
 
-{{ __('Te enviamos el recibo de cada cobro. Puedes cancelarlo cuando quieras en «Plan y facturación».') }}
+{{ __('Te avisamos por correo unos días antes de cada cobro y te enviamos el recibo. Puedes cancelarlo cuando quieras en «Plan y facturación».') }}
 
 <x-mail::button :url="$url">
 {{ __('Ver mi plan') }}

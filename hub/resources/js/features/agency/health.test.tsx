@@ -112,6 +112,27 @@ describe('lógica de la salud', () => {
         }
     });
 
+    it('lo que se le cayó sale con las palabras del aviso, sin repetirlo con la señal general (0.87.0)', () => {
+        const broken = agencyClient({
+            name: 'Moda',
+            fallen: [
+                { text: 'WhatsApp +57 300 222 0001 dejó de enviar', covers: 'whatsapp_problem' },
+                { text: 'Hay que volver a conectar Google (Moda SAS)', covers: null },
+            ],
+            state: { level: 'critical', reason: 'fallen', signals: ['fallen', 'whatsapp_problem', 'agent_off'], urgency: 2 },
+        });
+        expect(healthChips(broken).map((c) => [c.signal, c.tone, c.text ?? null])).toEqual([
+            ['fallen', 'destructive', 'WhatsApp +57 300 222 0001 dejó de enviar'],
+            ['fallen', 'destructive', 'Hay que volver a conectar Google (Moda SAS)'],
+            ['agent_off', 'warning', null],
+        ]);
+        // «Con fallas en WhatsApp» también lo encuentra cuando es la única señal.
+        const billing = agencyClient({ ...broken, name: 'Solo pago', state: { ...broken.state, signals: ['fallen'] } });
+        const google = agencyClient({ ...billing, name: 'Solo Google', fallen: broken.fallen.slice(1) });
+        expect(filterClients([fine, billing, google], 'whatsapp', '').map((c) => c.name)).toEqual(['Solo pago']);
+        expect(filterClients([fine, billing, google], 'attention', '')).toHaveLength(2);
+    });
+
     it('vuelve a preguntar mientras se calcula y baja el ritmo si demora (0.84.0)', () => {
         expect(overviewPoll(undefined, 0)).toBe(false);
         expect(overviewPoll({ refreshing: false }, 1)).toBe(false);

@@ -25,10 +25,10 @@ final class AgentRoleTemplates
 
     /** @var array<string, list<string>> las habilidades que prende cada plantilla (las demás, apagadas) */
     private const SKILLS = [
-        'sales' => ['products', 'cart', 'knowledge', 'qualification', 'quotes'],
-        'support' => ['orders', 'knowledge', 'actions'],
-        'collections' => ['orders', 'knowledge'],
-        'booking' => ['booking', 'knowledge', 'qualification'],
+        'sales' => ['products', 'cart', 'knowledge', 'qualification', 'quotes', 'files', 'reviews'],
+        'support' => ['orders', 'knowledge', 'actions', 'files'],
+        'collections' => ['orders', 'knowledge', 'files'],
+        'booking' => ['booking', 'knowledge', 'qualification', 'files', 'reviews'],
     ];
 
     /** @var array<string, list<array{topic?: string, source?: string}>> la regla que propone cada plantilla */

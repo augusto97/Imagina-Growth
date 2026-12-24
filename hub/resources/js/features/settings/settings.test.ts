@@ -43,6 +43,8 @@ describe('índice y pie de Tu negocio (0.61.0)', () => {
     it('lista las secciones que la persona puede ver, con cerrar el negocio al final solo para el dueño', () => {
         expect(settingsSections({ seeBrand: true, close: true })).toEqual(['tipo', 'datos', 'horario', 'marca', 'contacto', 'cerrar']);
         expect(settingsSections({ seeBrand: false, close: false })).toEqual(['tipo', 'datos', 'horario', 'marca']);
+        // Lo de su oficio (0.89.0), debajo de a qué se dedica.
+        expect(settingsSections({ seeBrand: false, close: false, kit: true })).toEqual(['tipo', 'oficio', 'datos', 'horario', 'marca']);
     });
 
     it('arma el pie de los correos como la biblioteca: nombre, dirección y contacto, sin separadores de más', () => {

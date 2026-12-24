@@ -17,6 +17,7 @@ use App\Domain\Flows\Actions\StartTestRun;
 use App\Domain\Flows\Console\DateTriggersCommand;
 use App\Domain\Flows\Engine\Handlers\SendPushHandler;
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Health\FlowHealth;
 use App\Domain\Flows\Library\FlowLibrary;
 use App\Domain\Flows\Library\LibraryAdapter;
 use App\Domain\Flows\Library\LibraryCatalog;
@@ -27,7 +28,6 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Queries\FlowAnalytics;
 use App\Domain\Flows\Queries\FlowListResults;
-use App\Domain\Flows\Support\FlowAttention;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
@@ -37,6 +37,8 @@ use App\Domain\Flows\Support\SecondPurchaseDays;
 use App\Domain\Flows\Support\TemplatePreview;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\TriggerData;
+use App\Domain\Flows\Watches\WatchedMoment;
+use App\Domain\Flows\Watches\WatchedMoments;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -71,7 +73,8 @@ final class FlowController
     /**
      * GET flows: la lista con lo que hizo cada uno (los últimos 30 días: entraron, en curso, lograron la meta) y su
      * resultado del mes (dinero generado, metas, mensajes, el grupo de control y la minigráfica: FlowListResults), más la
-     * estrategia que lo usa si viene de la biblioteca y, desde la 0.61.0, sus canales y cuántos pasos tiene.
+     * estrategia que lo usa si viene de la biblioteca y, desde la 0.61.0, sus canales y cuántos pasos tiene. Las activas llevan su
+     * estado en palabras (0.89.0, FlowHealth); si la última revisión tiene más de diez minutos, se pide otra en la cola.
      */
     public function index(FlowListResults $results): JsonResponse
     {
@@ -80,7 +83,7 @@ final class FlowController
         $stats = DB::table('flow_runs')->where('workspace_id', $this->current->id())->whereIn('flow_id', $flows->pluck('id'))
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
             ->where('started_at', '>=', now()->subDays(30))
-            ->selectRaw("flow_id, COUNT(*) AS entered, SUM(status IN ('active', 'waiting')) AS live, SUM(exit_reason = 'goal_reached' AND is_holdout = 0) AS converted")
+            ->selectRaw("flow_id, COUNT(*) AS entered, SUM(status IN ('active', 'waiting')) AS live, SUM(exit_reason = 'goal_reached' AND is_holdout = 0) AS converted, ".FlowHealth::PEOPLE, [now()->subDays(7)])
             ->groupBy('flow_id')->get()->keyBy('flow_id');
         $archived = Flow::query()->where('status', Flow::ARCHIVED)->count();
         $ws = $this->current->get();
@@ -90,11 +93,11 @@ final class FlowController
             ->whereRaw('version = (SELECT MAX(v2.version) FROM flow_versions v2 WHERE v2.flow_id = flow_versions.flow_id)')
             ->get(['flow_id', 'graph'])->keyBy('flow_id');
         // Las activas que se quedaron sin un canal (0.78.0): lo que está enviando es la versión publicada, no el borrador.
-        $active = $flows->where('status', Flow::ACTIVE)->pluck('current_version_id')->filter();
-        $published = $active->isEmpty() ? collect() : FlowVersion::query()->whereIn('id', $active)->get(['id', 'flow_id', 'graph'])->keyBy('flow_id');
+        $active = $flows->where('status', Flow::ACTIVE)->whereNotNull('current_version_id')->values();
+        $published = FlowHealth::versions($active);
         $connected = FlowChannels::connected();
-        // Y las que no están enviando porque Meta pausó su plantilla o la conexión tiene un problema (0.84.0): «Revisar».
-        $attention = FlowAttention::of($ws, $published->map(fn (FlowVersion $v): ?array => self::graphOf($v))->all());
+        $health = FlowHealth::of($ws, $active, $published, $connected, $stats->map(fn ($s): array => ['week' => (int) $s->week, 'month' => (int) $s->month])->all());
+        FlowHealth::refresh($ws);
 
         return response()->json([
             'data' => $flows->map(fn (Flow $f) => FlowPresenter::summary($f, [
@@ -106,7 +109,7 @@ final class FlowController
                 'strategy' => $f->template_key !== null ? LibraryCatalog::strategy((string) $f->template_key) : null,
                 'channels' => LibraryCatalog::channels(self::graphOf($graphs->get($f->id))),
                 'missing_channels' => $connected->missing(self::graphOf($published->get($f->id))),
-                'attention' => $attention[(string) $f->id] ?? null,
+                'health' => $health[(string) $f->id] ?? null,
                 'steps' => max(0, count((array) (self::graphOf($graphs->get($f->id))['nodes'] ?? [])) - 1),
             ])->values(),
             'archived_count' => $archived,
@@ -509,6 +512,8 @@ final class FlowController
             // Lo normal en la tienda entre la primera y la segunda compra: el disparador `second_purchase_due` en palabras.
             'second_purchase' => SecondPurchaseDays::cached($workspaceId),
             'threshold_metrics' => DateTriggersCommand::METRICS,
+            // «Cuando algo no pasa» (0.93.0): lo que se puede esperar, con sus tiempos y si este negocio lo puede usar.
+            'watches' => array_values(array_map(fn (WatchedMoment $m): array => $this->watch($m), app(WatchedMoments::class)->all())),
             // Para «Asignar a una persona», «Crear tarea» y «Mover etapa del lead».
             'team' => $this->current->get()->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name])->values(),
             'lead_stages' => self::leadStages(),
@@ -521,6 +526,16 @@ final class FlowController
             // Los números entre los que se puede elegir en el paso de WhatsApp (0.77.0); con uno, el paso no pregunta.
             'whatsapp_numbers' => (new WhatsAppSender($workspaceId))->choices(),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function watch(WatchedMoment $moment): array
+    {
+        $span = $moment->span();
+
+        return ['key' => $moment->key(), 'subject' => $moment->subject(), 'direction' => $moment->direction(), 'units' => $span['units'], 'min' => $span['min'], 'max' => $span['max'],
+            'default' => ['value' => $span['value'], 'unit' => $span['unit']], 'business_hours' => $moment->businessHours(), 'data' => $moment->data(), 'like' => $moment->like(),
+            'available' => $moment->available($this->current->get())];
     }
 
     /** @return array{name: string, provider: string, official: bool, marketing: bool, templates: bool, buttons: bool, media: bool}|null */

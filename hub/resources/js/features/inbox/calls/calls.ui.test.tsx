@@ -6,6 +6,8 @@ import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { inboxKeys } from '../api';
+import { type StatusHub, statusHub } from '../status.fixtures';
 import type { InboxCall } from './calls';
 import CallsHost from './CallsHost';
 
@@ -55,11 +57,14 @@ class Peer extends EventTarget {
 }
 
 let list: InboxCall[] = [];
+let hub: StatusHub;
+let client: QueryClient;
 
 beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
     localStorage.clear();
     list = [ringing];
+    hub = statusHub({ status: 'available' });
     track.enabled = true;
     vi.stubGlobal('RTCPeerConnection', Peer);
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -68,6 +73,7 @@ beforeEach(async () => {
     });
     vi.spyOn(api, 'get').mockImplementation((url: string) => {
         if (url.endsWith('/inbox/calls')) return Promise.resolve({ data: list });
+        if (url.endsWith('/inbox/status')) return Promise.resolve({ data: hub.show() });
         if (url.endsWith('/inbox/calls/call_1')) return Promise.resolve({ data: { ...ringing, offer: list.length > 0 ? OFFER : null } });
         return Promise.reject(new Error(`sin mock: ${url}`));
     });
@@ -80,7 +86,7 @@ afterEach(() => {
 });
 
 function renderHost() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createMemoryRouter(
         [
             { path: '/w/ws_1/bandeja', element: <CallsHost /> },
@@ -161,6 +167,14 @@ describe('llamadas de WhatsApp en la bandeja', () => {
         await screen.findByRole('alertdialog', { name: 'Laura Gómez' });
         fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/calls/call_1/reject', {}));
+    });
+
+    it('si se pone en pausa mientras timbra, deja de sonarle (0.88.0)', async () => {
+        renderHost();
+        await screen.findByRole('alertdialog', { name: 'Laura Gómez' });
+        hub.move('pause');
+        await act(() => client.invalidateQueries({ queryKey: inboxKeys.status('ws_1') }));
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     });
 
     it('sin permiso del micrófono no contesta y dice cómo darlo', async () => {

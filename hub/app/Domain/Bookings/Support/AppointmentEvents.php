@@ -19,7 +19,18 @@ final class AppointmentEvents
 {
     public static function booked(Workspace $workspace, Appointment $a, BookingService $service): void
     {
-        app(HubEvents::class)->emit($workspace, 'appointment.booked', [
+        app(HubEvents::class)->emit($workspace, 'appointment.booked', self::props($a, $service), $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, 'booked'));
+    }
+
+    /**
+     * Lo que dice una cita, con los nombres de `appointment.booked`. También lo lleva la automatización que empieza cuando sigue sin
+     * confirmar (0.93.0, `Watches\AppointmentUnconfirmed`): sus mensajes y sus condiciones son los mismos.
+     *
+     * @return array<string, mixed>
+     */
+    public static function props(Appointment $a, BookingService $service): array
+    {
+        return [
             'appointment_id' => $a->publicId(), 'service_id' => $service->publicId(), 'service_name' => $service->name,
             'staff_id' => $a->staff_id !== null ? PrefixedId::encode('sf', $a->staff_id) : null,
             'starts_at' => CarbonImmutable::instance($a->starts_at)->utc()->toIso8601ZuluString(),
@@ -30,8 +41,7 @@ final class AppointmentEvents
             // Se reservó con un anticipo (v23, 0.82.0): `price` es lo que pagó, `total` lo que vale y lo que falta.
             + ($a->hasDeposit() ? ['total' => (string) $a->total, 'balance_due' => (string) $a->balance_due] : [])
             // Usó una sesión de su paquete (v24, 0.83.0): cuál y cuántas le quedan.
-            + self::package($a),
-            $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, 'booked'));
+            + self::package($a);
     }
 
     public static function rescheduled(Workspace $workspace, Appointment $a, CarbonImmutable $from, string $by): void

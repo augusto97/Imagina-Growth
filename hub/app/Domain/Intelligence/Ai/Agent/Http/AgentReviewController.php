@@ -7,22 +7,22 @@ namespace App\Domain\Intelligence\Ai\Agent\Http;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Premium\InboxAccess;
-use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentToday;
+use App\Domain\Intelligence\Ai\Agent\Support\VisibleTurns;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,12 +35,12 @@ use Illuminate\Validation\ValidationException;
  * del agente como pregunta frecuente y la usa desde el siguiente mensaje.
  *
  * Quién ve qué (0.42.0): sin `ws.viewAllContacts`, la revisión, el detalle y la marca de un turno son solo los de los
- * chats que esa persona ve en la bandeja (`InboxQuery::visible`, la misma puerta de `InboxAccess`), más las pruebas del
- * agente sin chat («Pruébalo en vivo», sin datos de clientes); lo de otros chats no aparece y el detalle es 404.
+ * chats que esa persona ve en la bandeja (`VisibleTurns`, la misma puerta de `InboxAccess`), más las pruebas del agente sin
+ * chat («Pruébalo en vivo», sin datos de clientes); lo de otros chats no aparece y el detalle es 404.
  */
 final class AgentReviewController
 {
-    public function __construct(private readonly CurrentWorkspace $current, private readonly InboxQuery $inbox) {}
+    public function __construct(private readonly CurrentWorkspace $current, private readonly VisibleTurns $visible) {}
 
     public function index(Request $request, MoneyGenerated $money): JsonResponse
     {
@@ -54,7 +54,7 @@ final class AgentReviewController
         $since = now()->subDays((int) ($data['days'] ?? 30));
         $base = AgentTurn::query()->where('created_at', '>=', $since);
         if (! InboxAccess::seesAll()) {
-            $chats = $this->visibleChats($request);
+            $chats = $this->visible->chats($request);
             $base->where(fn ($q) => $q->whereIn('conversation_id', $chats)->orWhere(fn ($t) => $t->where('is_test', true)->whereNull('conversation_id')));
         }
         $live = (clone $base)->where('is_test', false)->where('status', '!=', 'superseded');
@@ -180,11 +180,11 @@ final class AgentReviewController
         return $text !== '' ? $text : null;
     }
 
-    /** El mensaje del cliente que atendió el turno (para proponerlo como pregunta al enseñar). */
+    /** Lo que escribió o dijo el cliente en el mensaje que atendió el turno (para proponerlo como pregunta al enseñar). */
     public static function customerText(AgentTurn $t): ?string
     {
         $message = $t->inbound_message_id !== null ? Message::query()->find($t->inbound_message_id) : null;
-        $text = $message !== null ? trim((string) (((array) $message->payload)['text'] ?? '')) : '';
+        $text = $message !== null ? SharedContent::words((array) $message->payload) : '';
 
         return $text !== '' ? mb_substr($text, 0, 500) : null;
     }
@@ -192,7 +192,7 @@ final class AgentReviewController
     public function show(Request $request, string $turn): JsonResponse
     {
         Gate::authorize('ws.useInbox');
-        $t = $this->visibleTurn($request, $turn);
+        $t = $this->visible->find($request, $turn);
         $names = $this->contactNames($t->conversation_id !== null ? [$t->conversation_id] : []);
         $validation = $t->validation;
         $admin = (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false);
@@ -214,38 +214,11 @@ final class AgentReviewController
     public function review(Request $request, string $turn): JsonResponse
     {
         Gate::authorize('ws.useInbox');
-        $t = $this->visibleTurn($request, $turn);
+        $t = $this->visible->find($request, $turn);
         $data = $request->validate(['review_status' => ['required', Rule::in(['ok', 'wrong', 'needs_fix'])]]);
         $t->forceFill(['review_status' => $data['review_status'], 'reviewed_by' => $request->user()?->getAuthIdentifier(), 'flagged' => $data['review_status'] !== 'ok' ? true : $t->flagged])->save();
 
         return response()->json(['id' => $t->publicId(), 'review_status' => $t->review_status, 'flagged' => $t->flagged]);
-    }
-
-    /**
-     * Un turno que esta persona puede ver: con `ws.viewAllContacts` cualquiera; si no, los de sus chats y las pruebas
-     * del agente sin chat (404).
-     */
-    private function visibleTurn(Request $request, string $turn): AgentTurn
-    {
-        $t = AgentTurn::findByPublicId($turn) ?? abort(404);
-        if (! InboxAccess::seesAll()) {
-            $visible = $t->conversation_id === null
-                ? (bool) $t->is_test
-                : $this->visibleChats($request)->whereKey($t->conversation_id)->exists();
-            abort_unless($visible, 404);
-        }
-
-        return $t;
-    }
-
-    /**
-     * Los chats que esta persona ve en la bandeja (sin `ws.viewAllContacts`), como subconsulta de IDs.
-     *
-     * @return Builder<Conversation>
-     */
-    private function visibleChats(Request $request): Builder
-    {
-        return $this->inbox->visible(Conversation::query()->select('id'), InboxAccess::userId($request), false);
     }
 
     /**

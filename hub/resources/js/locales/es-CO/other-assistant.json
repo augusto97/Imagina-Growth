@@ -1,0 +1,45 @@
+{
+    "otherAssistant": {
+        "how": "Cómo recuperarlo",
+        "author": "Otro asistente",
+        "list": "Contesta otro asistente",
+        "timeline": {
+            "taken": "Otro asistente se quedó con este chat",
+            "returned": "El chat volvió a llegar aquí",
+            "passed": "El otro asistente te pasó este chat"
+        },
+        "card": {
+            "all": "Otro asistente está contestando en este número",
+            "visible": "Por ejemplo, el agente de IA de Meta. Los chats que atiende se ven en tu bandeja, pero tu agente y tus automatizaciones no los responden.",
+            "hidden": "Por ejemplo, el agente de IA de Meta. Tu agente y tus automatizaciones no responden los chats que atiende, y puede que lo que escriben esos clientes no llegue a tu bandeja.",
+            "some": "Otro asistente contesta algunos chats de este número",
+            "someHelp": "Los demás llegan aquí. Si acabas de recuperarlo, los que ya tenía el otro asistente siguen con él hasta que pasen 24 horas sin que el cliente escriba.",
+            "since": "Desde el {{when}}.",
+            "mute": "No avisarme más",
+            "muteHelp": "¿Repartes los chats a propósito?",
+            "muted": "Pediste que no te avisemos de esto.",
+            "unmute": "Volver a avisarme",
+            "mutedToast": "Listo: no te avisamos más de esto en este número",
+            "unmutedToast": "Listo: te volvemos a avisar"
+        },
+        "chat": {
+            "title": "Otro asistente está contestando este chat",
+            "help": "Tu agente y tus automatizaciones no responden aquí. Si escribes tú, puede que Meta no deje salir el mensaje.",
+            "numberHelp": "Puede que lo nuevo que escriban tus clientes no te llegue."
+        },
+        "try": "Tu agente no puede responder en este chat hasta que los mensajes de este número vuelvan a llegar aquí.",
+        "steps": {
+            "title": "Cómo hacer que los chats vuelvan",
+            "description": "En Meta, los chats de este número están a cargo de otro asistente, por ejemplo su agente de IA. Se cambia allá en un par de minutos, y lo hace quien administra la cuenta de Meta del negocio.",
+            "one": "Entra a Meta Business Suite (business.facebook.com) y abre «Configuración».",
+            "two": "Ve a «Cuentas» → «Cuentas de WhatsApp» y elige la de este número. A veces «Cuentas» se llama «Activos del negocio».",
+            "three": "Toca «Más» → «Enrutamiento de conversaciones» (en inglés, «Conversation routing»).",
+            "four": "En «Enrutamiento de mensajes», toca «Administrar». Donde aparezca otro asistente, elige la app con la que conectaste este número ({{brand}}) y toca «Aplicar».",
+            "afterTitle": "Después de cambiarlo",
+            "after": "Los chats que ya tenía el otro asistente siguen con él hasta que pasen 24 horas sin que el cliente escriba.",
+            "try": "Para probar, escríbele a tu número desde un celular que no le haya escrito hoy. Cuando un mensaje vuelva a llegar aquí, este aviso se quita solo.",
+            "open": "Abrir Meta Business Suite",
+            "done": "Listo"
+        }
+    }
+}

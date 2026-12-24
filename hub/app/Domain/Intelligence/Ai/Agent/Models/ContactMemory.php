@@ -51,4 +51,23 @@ class ContactMemory extends Model
     {
         return array_values(array_filter(array_map(fn ($f) => is_array($f) ? trim((string) ($f['text'] ?? '')) : '', (array) $this->facts), fn (string $t) => $t !== ''));
     }
+
+    /**
+     * Cada dato con una huella que no dice nada (0.87.0, `ReplyBasis`): sale de la frase que lo respalda, que no cambia cuando la IA
+     * vuelve a ordenar lo que sabe.
+     *
+     * @return array<string, string> huella → dato
+     */
+    public function keyed(): array
+    {
+        $out = [];
+        foreach ((array) $this->facts as $fact) {
+            $text = is_array($fact) ? trim((string) ($fact['text'] ?? '')) : '';
+            if ($text !== '') {
+                $out['m'.substr(hash('sha256', $this->workspace_id.'|'.mb_strtolower(trim((string) ($fact['quote'] ?? '')) ?: $text)), 0, 15)] = $text;
+            }
+        }
+
+        return $out;
+    }
 }

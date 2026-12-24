@@ -6,6 +6,8 @@ namespace App\Domain\Flows\Support;
 
 use App\Domain\Flows\Graph\Graph;
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Watches\WatchedMoments;
+use App\Domain\Flows\Watches\WatchRule;
 use App\Domain\Templates\Support\TemplateNeeds;
 
 /**
@@ -19,7 +21,7 @@ final class TriggerData
     private const FROM_PROPS = [
         'cart_id' => 'carrito', 'cart_token' => 'carrito', 'order' => 'pedido', 'order_id' => 'pedido', 'renewal_order_id' => 'pedido',
         'pay_url' => 'pago', 'product_id' => 'producto', 'shipment_id' => 'envio', 'appointment_id' => 'cita', 'purchase_id' => 'paquete',
-        'lead_id' => 'lead', 'quote_id' => 'cotizacion', 'payment_link_id' => 'cobro', 'fields' => 'evento',
+        'lead_id' => 'lead', 'quote_id' => 'cotizacion', 'payment_link_id' => 'cobro', 'case_id' => 'caso', 'fields' => 'evento',
     ];
 
     /** @var array<string, list<string>>|null */
@@ -35,6 +37,7 @@ final class TriggerData
             'event' => str_starts_with((string) ($trigger['event'] ?? ''), 'custom.') ? null : (self::events()[(string) ($trigger['event'] ?? '')] ?? []),
             'date' => self::dates()[(string) ($trigger['attribute'] ?? '')] ?? [],
             'segment', 'threshold', 'manual' => [],
+            WatchRule::TYPE => app(WatchedMoments::class)->get((string) ($trigger['moment'] ?? ''))?->data() ?? [],
             default => null,
         };
     }
@@ -54,6 +57,8 @@ final class TriggerData
             $name = basename($file, '.json');
             $schema = str_starts_with($name, '_') ? null : json_decode((string) file_get_contents($file), true);
             $found = array_values(array_unique(array_intersect_key(self::FROM_PROPS, is_array($schema['properties'] ?? null) ? $schema['properties'] : [])));
+            // No todo caso es de un pedido o de una cita (0.91.0): no se promete lo que muchas veces falta.
+            $found = in_array('caso', $found, true) ? ['caso'] : $found;
             if ($found !== []) {
                 $out[$name] = array_values(array_filter(TemplateNeeds::DATA, fn (string $d): bool => in_array($d, $found, true)));
             }

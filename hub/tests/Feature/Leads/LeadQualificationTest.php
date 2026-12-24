@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Actions\SetInboxStatus;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
@@ -17,10 +19,12 @@ use App\Domain\Services\Leads\Jobs\RescoreLeadHistory;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Services\Leads\Models\LeadSeller;
+use App\Domain\Services\Leads\Qualification\ApplyQualificationRoute;
 use App\Domain\Services\Leads\Qualification\Qualification;
 use App\Domain\Services\Leads\Qualification\QualificationRules;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Pii\BlindIndex;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__.'/LeadsHelpers.php';
@@ -186,4 +190,17 @@ it('sin preguntas activas no ofrece las herramientas; la regla de respuesta y lo
     $tipo = $set->questions[0];
     expect(Qualification::check($tipo, 'oficina', 'es para la oficina', ['es para la oficina'])['ok'])->toBeFalse()
         ->and(Qualification::check($tipo, 'Casa', 'es para la casa', ['es para la casa'])['ok'])->toBeTrue();
+});
+
+it('si el vendedor está en el almuerzo, el lead es suyo y el chat lo toma quien sí está (0.88.0)', function () {
+    $other = $this->addMember($this->ws, WorkspaceRole::Agent);
+    foreach ([$this->seller, $other] as $user) {
+        app(InboxPresence::class)->heartbeat($this->ws->id, $user->id, true);
+    }
+    leadsRun($this, fn () => app(SetInboxStatus::class)->handle($this->ws->id, $this->seller->id, 'lunch', CarbonImmutable::now()->addHour(), $this->seller->id));
+    $lead = leadsRun($this, fn () => Lead::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'stage' => 'new', 'source' => 'whatsapp']));
+
+    leadsRun($this, fn () => app(ApplyQualificationRoute::class)->handle($this->ws, $lead, ['action' => 'seller', 'rule' => 'score_gte'], $this->conversation->fresh()));
+    expect(leadsRun($this, fn () => $lead->fresh()->owner_id))->toBe($this->seller->id)
+        ->and(leadsRun($this, fn () => $this->conversation->fresh()->assignee_id))->toBe($other->id);
 });

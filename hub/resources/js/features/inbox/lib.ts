@@ -255,17 +255,24 @@ export function chatWhen(iso: string, locale: string, timeZone: string | undefin
  * - `handoff`: la IA lo pasó a una persona; `team`: tu equipo lo atiende y la IA está en pausa.
  * - `auto`: la IA responde; `assist`: te sugiere respuestas; `off`: no lo atiende; `agent_off`: el agente está apagado.
  * - `closed` (0.81.0): el chat está cerrado, nadie lo atiende hasta que el cliente vuelva a escribir.
+ * - `other` (0.87.0): lo contesta otro asistente conectado al mismo número; la IA no responde (`OtherAssistantNotice`).
  */
-export type AiChatState = 'handoff' | 'team' | 'auto' | 'assist' | 'off' | 'agent_off' | 'closed';
+export type AiChatState = 'handoff' | 'team' | 'auto' | 'assist' | 'off' | 'agent_off' | 'closed' | 'other';
 
-export function aiChatState(c: Pick<ConversationSummary, 'ai_mode' | 'ai_hold'> & { status?: ConversationStatus }, agentOn: boolean): AiChatState {
+export function aiChatState(c: Pick<ConversationSummary, 'ai_mode' | 'ai_hold' | 'other_assistant'> & { status?: ConversationStatus }, agentOn: boolean): AiChatState {
     if (c.status === 'closed') return 'closed';
+    if (c.other_assistant) return 'other';
     if (c.ai_hold === 'handoff') return 'handoff';
     if (c.ai_hold === 'team') return 'team';
     if (!agentOn) return 'agent_off';
     if (c.ai_mode === 'auto') return 'auto';
     if (c.ai_mode === 'assist') return 'assist';
     return 'off';
+}
+
+/** Otro asistente tiene este chat en Meta (0.87.0) y sigue abierto: ni la IA ni las automatizaciones lo contestan. */
+export function heldByOther(c: Pick<ConversationSummary, 'other_assistant' | 'status'>): boolean {
+    return Boolean(c.other_assistant) && c.status !== 'closed';
 }
 
 /**
@@ -301,6 +308,12 @@ const HANDOFF_REASONS = [
     // 0.22.0: venció la revisión de una persona o falló una acción propia.
     'review_timeout',
     'action_failed',
+    // 0.87.0: intentó varias veces darle órdenes a la IA.
+    'manipulation',
+    // 0.87.0: nadie contestó lo que preguntó la IA, contestaron y ella no pudo dárselo al cliente, o quedó de avisarle algo y le toca a una persona.
+    'no_team_answer',
+    'answer_not_sent',
+    'promise_pending',
 ] as const;
 
 /** La clave del motivo de un traspaso (`intent:complaint` → `complaint`; uno desconocido → `other`). */
@@ -355,7 +368,7 @@ export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; valu
 }
 
 const TASK_TEAM_ENDS = ['team_stopped', 'team_wrote', 'taken'];
-const TASK_ENDS = ['booked', 'held', 'answered', 'asked_person', 'upset', 'not_now', 'other_topic', 'not_understood', 'chat_closed', 'opt_out', 'merged', 'no_answer', 'too_long', 'send_failed', 'channel_down'];
+const TASK_ENDS = ['booked', 'held', 'answered', 'asked_person', 'upset', 'not_now', 'other_topic', 'not_understood', 'chat_closed', 'opt_out', 'merged', 'no_answer', 'too_long', 'send_failed', 'channel_down', 'other_assistant'];
 
 /** Las acciones dentro del chat (0.79.0): quién inició una (y cuál) y cómo terminó. */
 function chatTaskLine(e: ChatEvent): { key: string; values: Record<string, string> } {
@@ -394,6 +407,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             if (e.data.via === 'rule' || e.data.via === 'sticky' || e.data.via === 'turns' || e.data.via === 'least_busy' || e.data.via === 'late') {
                 return { key: `inbox.timeline.assignedVia.${e.data.via}`, values: { name: e.data.user } };
             }
+            // «Ahora» (0.88.0): alguien repartió los chats de otra persona o los que nadie tenía.
+            if (e.data.via === 'shared') return { key: 'inboxNow.event.shared', values: { name: e.data.user } };
             return { key: 'inbox.timeline.assigned', values: { name: e.data.user } };
         case 'team':
             if (!e.data.team) return { key: 'inbox.timeline.teamLeft', values: {} };
@@ -465,6 +480,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'blocked':
         case 'unblocked':
             return { key: `inbox.timeline.${e.kind}`, values: { name: who } };
+        // Otro asistente en el número (0.87.0): se quedó con el chat, volvió a llegar aquí o nos lo pasó.
+        case 'other_assistant':
+            return e.data.state === 'taken' || e.data.state === 'returned' || e.data.state === 'passed' ? { key: `otherAssistant.timeline.${e.data.state}`, values: {} } : null;
         // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
         case 'follow_up':
             return {
@@ -512,6 +530,18 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return (e.data.reason ?? '').trim() !== ''
                 ? { key: 'inbox.timeline.leadStageAi', values: { stage: e.data.stage, reason: (e.data.reason ?? '').trim() } }
                 : { key: 'inbox.timeline.leadStageAiNoReason', values: { stage: e.data.stage } };
+        // La IA le pregunta al equipo (0.87.0). Sin el texto (se borró por antiguo) la historia sigue diciendo qué pasó.
+        case 'team_question':
+            return e.data.question ? { key: 'inbox.timeline.asked', values: { question: e.data.question } } : { key: 'inbox.timeline.askedPlain', values: {} };
+        case 'team_answered':
+            return { key: `inbox.timeline.askedAnswer${who === '' ? 'Team' : ''}${e.data.reply ? '' : 'Plain'}`, values: { name: who, reply: e.data.reply ?? '' } };
+        case 'team_question_expired':
+            return e.data.question ? { key: 'inbox.timeline.askedExpired', values: { question: e.data.question } } : { key: 'inbox.timeline.askedExpiredPlain', values: {} };
+        // «Te confirmo y vuelvo» (0.87.0): de qué pedido quedó de avisarle y qué espera.
+        case 'order_check': {
+            const what = e.data.waiting_for === 'shipment' || e.data.waiting_for === 'payment' ? e.data.waiting_for : 'status';
+            return e.data.number ? { key: `inbox.timeline.orderCheck.${what}`, values: { number: e.data.number } } : null;
+        }
         // Tableros (0.43.0): quién movió a la persona de columna desde el chat, o la quitó del tablero.
         case 'board':
             if (!e.data.board) return null;
@@ -673,14 +703,10 @@ export function arrivedAfter(messages: readonly Pick<ChatMessage, 'direction' | 
     return messages.filter((m) => m.direction === 'in' && m.at !== null && new Date(m.at).getTime() > from).length;
 }
 
-/** Minutos que lleva el cliente esperando a una persona (null si no espera o si la IA lo está atendiendo). */
-export function waitingMinutes(c: Pick<ConversationSummary, 'awaiting_since' | 'status' | 'ai_mode' | 'ai_hold'>, now: Date = new Date()): number | null {
-    if (!c.awaiting_since || c.status === 'closed') return null;
-    // La IA responde sola (y nadie la pausó): el cliente no espera a una persona. Con «te sugiere», sí espera.
-    if (c.ai_mode === 'auto' && (c.ai_hold === null || c.ai_hold === undefined)) return null;
-    // Con una acción en curso (0.79.0), a lo que responde lo atiende la acción.
-    if (c.ai_hold === 'task') return null;
-    return Math.max(0, Math.floor((now.getTime() - new Date(c.awaiting_since).getTime()) / 60_000));
+/** Minutos que lleva el cliente esperando a una persona, o null. Quién espera lo dice el hub, con la regla de «Esperan» y de «Ahora» (`WaitingChats`, 0.88.0). */
+export function waitingMinutes(c: Pick<ConversationSummary, 'waiting_since'>, now: Date = new Date()): number | null {
+    if (!c.waiting_since) return null;
+    return Math.max(0, Math.floor((now.getTime() - new Date(c.waiting_since).getTime()) / 60_000));
 }
 
 /* ---- Archivos del chat (0.9.0) ---- */
@@ -880,16 +906,21 @@ export interface InboxRealtimeEvent {
     team?: string;
 }
 
+/** Lo que avisa con la app abierta: un mensaje, un chat que la IA pasó a una persona o algo que la IA le pregunta al equipo (0.87.0). */
+export type AlertKind = 'message' | 'handoff' | 'question';
+
+const ALERTS: Record<string, AlertKind> = { inbound: 'message', handoff: 'handoff', question: 'question' };
+
 /**
- * ¿Hay que avisarle a esta persona? Un mensaje nuevo (`inbound`) o un chat que la IA pasó a una persona (`handoff`), si
- * es suyo o, sin dueño, si ve todos los chats o está en el equipo donde espera (`teams`, 0.78.0). Nada si lo está mirando (la pestaña al frente con ese chat abierto).
+ * ¿Hay que avisarle a esta persona? Un mensaje nuevo (`inbound`), un chat que la IA pasó a una persona (`handoff`) o una pregunta de
+ * la IA (`question`, 0.87.0), si es suyo o, sin dueño, si ve todos los chats o está en el equipo donde espera (`teams`, 0.78.0). Nada si lo está mirando (la pestaña al frente con ese chat abierto).
  */
-export function alertFor(e: InboxRealtimeEvent, me: string, seesAll: boolean, viewing: string | null, teams: readonly string[] = []): 'message' | 'handoff' | null {
-    if (!e.conversation || (e.reason !== 'inbound' && e.reason !== 'handoff')) return null;
+export function alertFor(e: InboxRealtimeEvent, me: string, seesAll: boolean, viewing: string | null, teams: readonly string[] = []): AlertKind | null {
+    const kind = ALERTS[e.reason ?? ''];
+    if (!e.conversation || kind === undefined) return null;
     const mine = e.assignee === me || ((e.assignee === null || e.assignee === undefined) && (seesAll || (e.team !== undefined && teams.includes(e.team))));
     if (!mine) return null;
-    if (viewing === e.conversation) return null;
-    return e.reason === 'handoff' ? 'handoff' : 'message';
+    return viewing === e.conversation ? null : kind;
 }
 
 /** El título de la pestaña con los chats sin leer adelante: «(3) Imagina Growth». */
@@ -919,12 +950,13 @@ export function splitName(name: string | null | undefined): { first: string; las
 const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'other'] as const;
 export type PreviewKind = 'text' | (typeof PREVIEW_KINDS)[number] | 'none';
 
-/** Quién escribió el último mensaje de la fila (0.81.0): «IA», «Tú», el nombre de la persona, «Automático» o «Celular». */
+/** Quién escribió el último mensaje de la fila (0.81.0): «IA», «Tú», el nombre de la persona, «Automático», «Celular» u «Otro asistente». */
 export function previewAuthor(preview: ConversationSummary['preview']): { key: string } | { name: string } | null {
     if (preview?.direction !== 'out') return null;
     if (preview.by === 'ai') return { key: 'inbox.list.byAi' };
     const author = preview.author;
     if (!author) return null;
+    if (author.kind === 'other') return { key: 'otherAssistant.author' };
     if (author.kind === 'user') return author.name ? { name: author.name.split(' ')[0] ?? author.name } : { key: 'inbox.list.byTeam' };
     return { key: author.kind === 'me' ? 'inbox.list.you' : author.kind === 'phone' ? 'inbox.list.byPhone' : 'inbox.list.byAuto' };
 }

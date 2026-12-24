@@ -96,7 +96,7 @@ final class ChargeTools
         if ($contact === null) {
             return 'No se puede cobrar en este chat.';
         }
-        $pending = PaymentLink::query()->where('contact_id', $contact->id)->where('payment_account_id', $accountId)->where('status', 'pending')->whereNull('booking_id')->whereNull('balance_for')->whereNull('package_purchase_id')
+        $pending = PaymentLink::query()->where('contact_id', $contact->id)->where('payment_account_id', $accountId)->where('status', 'pending')->whereNull('booking_id')->whereNull('balance_for')->whereNull('package_purchase_id')->whereNull('sales_quote_id')
             ->where('kind', $item['kind'])->where('concept', $item['concept'])->where('amount', $item['amount'])->whereNotNull('url')
             ->where('expires_at', '>', now()->addHour())->latest('created_at')->first();
         if ($pending !== null) {

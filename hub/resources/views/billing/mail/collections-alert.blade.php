@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 @if ($kind === 'keys')
 # {{ __(':provider dejó de aceptar tus llaves', ['provider' => $provider]) }}
 

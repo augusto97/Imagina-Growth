@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 @if ($state === 'address')
 # {{ __('¿Es una copia de prueba o cambiaste de dirección?') }}
 

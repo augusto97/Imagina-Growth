@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 @if ($state === 'expires_7d' || $state === 'expires_1d')
 # {{ $state === 'expires_1d' ? __('Tu conexión con :provider vence mañana', ['provider' => $provider]) : __('Tu conexión con :provider vence pronto', ['provider' => $provider]) }}
 
@@ -51,18 +51,34 @@
 # {{ __('Te queda poco saldo de :provider', ['provider' => $provider]) }}
 
 {{ $detail }}
+@elseif ($state === 'other_assistant')
+# {{ __('Otro asistente está contestando en tu :provider', ['provider' => $provider]) }}
+
+{{ __('Pasa en el :account de :workspace.', ['account' => $account ?? $provider, 'workspace' => $workspaceName]) }} {{ $detail }}
+
+{{ __('Si no fue a propósito, haz esto para que los chats vuelvan:') }}
+
+@foreach (\App\Domain\Messaging\OtherAssistant\OtherAssistant::steps($brand->name) as $i => $step)
+{{ $i + 1 }}. {{ $step }}
+@endforeach
+
+{{ __('Los chats que ya tiene el otro asistente siguen con él hasta que pasen 24 horas sin que el cliente escriba.') }}
+@elseif ($state === 'other_assistant_ok')
+# {{ __('Los chats de tu :provider vuelven a llegar aquí', ['provider' => $provider]) }}
+
+{{ $detail }}
 @else
 # {{ __('Hay que volver a conectar :provider', ['provider' => $provider]) }}
 
 {{ __('La conexión de :workspace con :provider:account se cerró o venció. Mientras no la vuelvas a conectar, no podemos usarla: no salen las ventas hacia tus anuncios, los mensajes de ese canal ni lo que dependa de ella.', ['workspace' => $workspaceName, 'provider' => $provider, 'account' => $account !== null ? ' ('.$account.')' : '']) }}
 @endif
 
-@if ($detail !== null && $detail !== '' && ! in_array($state, ['ai_key', 'problem', 'restricted', 'lead_ads', 'low_balance'], true))
+@if ($detail !== null && $detail !== '' && ! in_array($state, ['ai_key', 'problem', 'restricted', 'lead_ads', 'low_balance', 'other_assistant', 'other_assistant_ok'], true))
 {{ __('Detalle: :detail', ['detail' => $detail]) }}
 @endif
 
 <x-mail::button :url="$url">
-{{ match (true) { str_starts_with($state, 'ai_key') => __('Ir a Ajustes → IA'), str_starts_with($state, 'problem'), str_starts_with($state, 'restricted'), $state === 'low_balance' => __('Ir a Conexiones'), $state === 'lead_ads' => __('Ir a Leads de anuncios'), default => __('Reconectar') } }}
+{{ match (true) { str_starts_with($state, 'ai_key') => __('Ir a Ajustes → IA'), str_starts_with($state, 'problem'), str_starts_with($state, 'restricted'), $state === 'low_balance' => __('Ir a Conexiones'), str_starts_with($state, 'other_assistant') => __('Ver el número'), $state === 'lead_ads' => __('Ir a Leads de anuncios'), default => __('Reconectar') } }}
 </x-mail::button>
 
 {{ __('Te avisamos una sola vez por cada cambio. Si ya lo resolviste, ignora este correo.') }}

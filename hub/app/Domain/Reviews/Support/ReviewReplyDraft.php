@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Reviews\Models\Review;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
@@ -51,8 +52,8 @@ final class ReviewReplyDraft
         $contact = self::contact($profile);
         $facts = [
             'calificacion' => (int) $review->rating,
-            'titulo' => self::scrub(mb_substr(trim((string) $review->title), 0, 200)),
-            'resena' => self::scrub(mb_substr(trim((string) $review->body), 0, 1500)),
+            'titulo' => self::scrub(mb_substr(trim(UntrustedText::safe((string) $review->title)), 0, 200)),
+            'resena' => self::scrub(mb_substr(trim(UntrustedText::safe((string) $review->body)), 0, 1500)),
             'autor' => self::firstName((string) $review->author_name),
             'producto' => is_string($product) ? $product : '',
             'tienda' => $store,

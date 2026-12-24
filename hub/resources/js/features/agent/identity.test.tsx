@@ -31,7 +31,7 @@ const SETTINGS = {
     avatar: null,
     instructions: null,
     instruction_sections: [],
-    skills: { products: true, cart: true, orders: true, loyalty: true, booking: true, qualification: true, quotes: true, knowledge: true, actions: true },
+    skills: { products: true, cart: true, orders: true, loyalty: true, booking: true, qualification: true, quotes: true, knowledge: true, files: true, reviews: true, actions: true },
     follow_up: { enabled: false, steps: [4], team: true, best_hour: true, ask_permission: false, other_channels: true, paid_templates: false },
     learning: { mode: 'auto', memory: true, ask: true, organize: true },
     discount_rules: { enabled: false, coupon_code: null, min_subtotal: null, description: null },

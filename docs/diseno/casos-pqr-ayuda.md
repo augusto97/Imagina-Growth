@@ -113,7 +113,7 @@ una campaña dice cuántas personas quedan por fuera por esto.
 
 | Tabla | Para qué |
 |---|---|
-| `support_cases` (`cas_`) | Un caso: número (único por negocio), tipo, estado, a quién espera, asunto y «qué pasó» cifrados, contacto, chat, pedido o cita, por dónde entró, quién lo abrió, responsable y equipo, plazo y si se amplió, fechas de cada estado, respuesta cifrada, calificación, de cuál viene, token de la página |
+| `support_cases` (`case_`) | Un caso: número (único por negocio), tipo, estado, a quién espera, asunto y «qué pasó» cifrados, contacto, chat, pedido o cita, por dónde entró, quién lo abrió, responsable y equipo, plazo y si se amplió, fechas de cada estado, respuesta cifrada, calificación, de cuál viene, token de la página |
 | `support_case_events` (`cev_`) | La historia: qué pasó, quién (persona, cliente, agente o la app), si el cliente lo ve, texto cifrado, por dónde salió y si llegó. Solo se agrega |
 | `support_case_files` (`cfi_`) | Un archivo del caso: privado, de quién es y si el cliente lo ve |
 | `help_feedback` | «¿Te sirvió?» y las búsquedas sin resultado, sin datos de la persona |
@@ -124,7 +124,33 @@ una campaña dice cuántas personas quedan por fuera por esto.
 
 ## 9. Quién construye qué
 
-Antes de empezar, el contrato común en la rama: las tablas, los modelos, `CaseDesk` (abrir, escribir, cambiar de estado, ampliar, resolver, reabrir y anular, con su historia y sus eventos), `CaseDeadline` y `CaseMessenger` (por dónde sale lo del cliente), con sus pruebas.
+**El contrato común ya está hecho**, con sus pruebas (`app/Domain/Cases`, `tests/Feature/Cases`, `tests/Tenancy/CaseTenancyTest.php`): las tablas, los modelos, los eventos del contrato, las variables `caso.*` de los mensajes, los textos de
+auditoría, la historia de la persona, la privacidad (exportar, borrar, unir y caducar) y las clases que mandan. Nadie más hace lo que hacen ellas:
+
+**Los pasos** (`CaseDesk`): `open`, `edit`, `assign`, `review`, `wait`, `note`, `tell`, `add`, `step`, `extend`, `resolve`, `reopen`, `cancel`, `rate`, `seen`, `join` y `tick`. Cada uno con la fila bloqueada, su historia (`support_case_events`) y su aviso
+(`CaseMoved`, después de guardar). Lo que no se puede, `CaseRefused`, con `reason` y el texto para el equipo; la página del cliente y el agente ponen el suyo según `reason`. Lo que no se ve a simple vista:
+
+- **`clientId` en todo lo que escribe:** dos toques o una red que falla son el mismo caso y el mismo mensaje.
+- **Una nota va siempre en su propio paso.** Nunca se junta con algo que el cliente ve: así no hay forma de que se le escape.
+- **Lo que la persona escribió en un formulario es suyo:** el equipo no lo cambia (`theirs`); si falta algo, una nota. Lo que escribió el equipo o la IA sí se corrige.
+- Lo que haga alguien del equipo en un caso recién recibido lo pasa a «En revisión». Si se le estaba esperando y el cliente agrega algo, también.
+- **Un caso no se borra.** Se anula con un motivo, que el cliente lee. Uno que ya se contestó no se anula.
+- El responsable: a quien se elija; si no, a quien digan los ajustes; si no, a quien lo abre o a quien tiene el chat. Uno que ya no atiende no cuenta (`owner`).
+
+**El plazo** (`CaseDeadline`): `due` lo cuenta, `left` dice cuántos días hábiles faltan, `tone` cómo se pinta (`late`, `today`, `soon` u `ok`) y `stage` qué aviso toca. `LEGAL` dice cuándo advertir que un plazo pasa del de la ley. Se avisa en días hábiles
+desde las nueve de la mañana en la hora del negocio, y uno que ya quedó atrás no sale tarde.
+
+**Lo que se le escribe al cliente** (`CaseMessenger`): `route` dice por dónde va a salir, con las mismas reglas que el envío, y `missing` qué haría falta para algo mejor (`known`, `template`, `email_account`, `address` o `blocked`). `send` no se llama: lo hace
+`CaseDesk` después de guardar, y si el proceso se cae ahí, lo manda el reloj. **Un paso sale una sola vez**, por el camino que sea. Los textos, el correo y las variables están en `CaseTexts`.
+
+**Los archivos** (`CaseFiles`): hasta cinco por envío, de 10 MB cada uno; el tipo sale de lo que hay adentro. Uno del chat se copia, porque el del chat vence antes. `limits()` son los topes que dice la pantalla. Se bajan con `response()`, siempre como
+descarga, y solo una foto se puede ver en la página.
+
+**El enlace del cliente** (`CaseLink`): va firmado y no se guarda. `find` devuelve null si no existe, si es de otro negocio o si la persona pidió borrar sus datos: la página dice lo mismo en los tres casos. Caddy ya manda `caso`, `pqr` y `ayuda` al panel y tapa
+`/caso/` en los registros.
+
+**Quién ve qué** (`CaseAccess`): lo suyo, lo que abrió, lo de su equipo que nadie ha tomado y lo del chat que atiende; quien ve a todos los clientes, todo. **Los ajustes** (`CaseSettings`): solo se guarda lo que el negocio cambió, y quien guarda comprueba antes que
+el responsable y el equipo son suyos. **El reloj** (`igr:cases:tick`, cada 15 minutos): los avisos del plazo, los que esperaban hasta hoy y lo que se quedó sin mandar.
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|
@@ -132,3 +158,14 @@ Antes de empezar, el contrato común en la rama: las tablas, los modelos, `CaseD
 | **B** | Lo que ve el cliente: la página del caso, el formulario de PQR, «perdí mi enlace», la plantilla y el correo, el enlace en el chat de la web (§4 y §5) | `9102xx` | `cases-form.json` |
 | **C** | El agente con casos, sin promociones mientras reclama, automatizaciones, grupos, webhooks, API, eventos y «Para hoy» (§2.6 y §3) | `9103xx` | `cases-agent.json` |
 | **D** | La página de ayuda y lo del plugin: bloques, shortcodes, Elementor y «Tengo un problema con este pedido» (§6 y lo del plugin de §5) | `9104xx` | `help-page.json` |
+
+**Lo que cada parte tiene que recordar:**
+
+- **A:** el aviso `tomorrow` puede salir el mismo día en que se vence (un caso de un día): dice «hoy» o «mañana» con `CaseDeadline::left`. Abrir un caso llama a `seen`, y la marca de «agregó algo» se quita para todos. La pantalla dice por dónde va a salir
+  (`route`) antes de mandarlo. El registro en hoja no deja que un texto se lea como fórmula. «Qué pasó» y las fotos del chat salen propuestos, pero nada se abre sin un toque. Un plazo de más de 15 días en Colombia avisa y se puede guardar.
+- **B:** lo que llega por el formulario va con `known: false`. «Recibirlo por WhatsApp» lleva una clave que solo muestra la página del caso: con ella, `join($case, $chat, true)`; sin ella, solo si el chat es del mismo contacto. Las rutas nuevas van en la lista
+  de `tests/Unit/Config/EdgeRoutingTest.php`. En la plantilla de WhatsApp ningún dato puede ir vacío ni con saltos de línea (`CaseTexts::vars` ya lo cumple). «Perdí mi enlace» contesta lo mismo exista o no, y tarda lo mismo.
+- **C:** quien reclama es `SupportCase::UPSET` con el caso abierto; una solicitud o una sugerencia no apagan las promociones. La IA dice el número solo si `open` lo devolvió, y lo que muestra de un caso es lo que tiene `visible`. Los disparadores, sus filtros y
+  las variables ya salen en el editor de automatizaciones: falta lo del agente, los grupos, la API y «Para hoy».
+- **D:** las tablas y columnas de la página de ayuda son suyas (`9104xx`). Nada de lo que hay hoy en el agente queda publicado al actualizar. El botón del plugin manda el número de pedido con la cuenta de la tienda ya abierta: el hub comprueba que el pedido es
+  de ese cliente.

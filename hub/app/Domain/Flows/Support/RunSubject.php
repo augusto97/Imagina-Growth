@@ -7,7 +7,7 @@ namespace App\Domain\Flows\Support;
 use App\Domain\Flows\Models\FlowRun;
 
 /**
- * De qué es un recorrido (0.84.0): la cita, el pedido, el envío o la suscripción por la que empezó.
+ * De qué es un recorrido (0.84.0): la cita, el pedido, el envío, la suscripción o el caso por el que empezó.
  *
  * «Una persona nunca va dos veces a la vez por la misma automatización» también dejaba sin mensaje a lo que era distinto: la
  * segunda cita, el segundo pedido contraentrega, la segunda guía. Con uno de esos disparadores la regla es por la cosa y no
@@ -22,13 +22,21 @@ final readonly class RunSubject
         'shipment' => ['shipment_id'],
         'subscription' => ['subscription_id'],
         'order' => ['order.order_id', 'order_id'],
+        // Dos reclamos de la misma persona son dos cosas (0.91.0).
+        'case' => ['case_id'],
     ];
 
+    /**
+     * Lo mismo para lo que empieza «Cuando algo no pasa» (0.93.0): cada chat, cada lead y cada cobro tiene su recorrido. Los eventos de un
+     * lead siguen siendo de la persona, como siempre: por eso van aparte y no en `IDS`.
+     */
+    private const WATCHED = ['chat' => ['conversation_id'], 'lead' => ['lead_id'], 'payment_link' => ['payment_link_id'], 'quote' => ['quote_id']];
+
     /** Con estos avisos la cosa ya terminó: lo que venga después de ese tipo es de otra (volvió a agendar, volvió a comprar). */
-    private const ENDED = ['appointment.completed', 'appointment.no_show', 'appointment.cancelled', 'order.completed', 'order.cancelled', 'order.refunded'];
+    private const ENDED = ['appointment.completed', 'appointment.no_show', 'appointment.cancelled', 'order.completed', 'order.cancelled', 'order.refunded', 'case.resolved'];
 
     /** Avisos de una cosa nueva: puede ser lo que el recorrido esperaba («que vuelva a comprar») aunque no sea la suya. */
-    private const FRESH = ['appointment.booked', 'order.created', 'order.paid', 'order.completed', 'subscription.created'];
+    private const FRESH = ['appointment.booked', 'order.created', 'order.paid', 'order.completed', 'subscription.created', 'case.opened'];
 
     private function __construct(public string $type, public string $id, public ?string $site) {}
 
@@ -41,14 +49,32 @@ final readonly class RunSubject
     {
         $type = explode('.', $event)[0];
 
-        return isset(self::IDS[$type]) ? self::named($type, $props, $site) : null;
+        return self::about($event) ? self::named($type, $props, $site) : null;
+    }
+
+    /** ¿Ese evento es de una cosa? Entonces cada una tiene su recorrido. */
+    public static function about(string $event): bool
+    {
+        return isset(self::IDS[explode('.', $event)[0]]);
     }
 
     public static function ofRun(FlowRun $run): ?self
     {
-        $context = (array) ($run->context ?? []);
+        return self::ofContext((array) ($run->context ?? []));
+    }
 
-        return self::of((string) ($context['trigger'] ?? ''), (array) ($context['props'] ?? []), $run->siteId());
+    /**
+     * Lo mismo con lo que va a llevar un recorrido que todavía no empieza (0.93.0).
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public static function ofContext(array $context): ?self
+    {
+        $props = (array) ($context['props'] ?? []);
+        $site = is_string($context['site_id'] ?? null) && $context['site_id'] !== '' ? $context['site_id'] : null;
+        $watched = $context['watch']['subject'] ?? null;
+
+        return is_string($watched) ? self::named($watched, $props, $site) : self::of((string) ($context['trigger'] ?? ''), $props, $site);
     }
 
     public function key(): string
@@ -96,7 +122,7 @@ final readonly class RunSubject
     /** @param array<mixed> $props */
     private static function named(string $type, array $props, ?string $site): ?self
     {
-        foreach (self::IDS[$type] as $path) {
+        foreach (self::IDS[$type] ?? self::WATCHED[$type] ?? [] as $path) {
             $id = data_get($props, $path);
             if (is_scalar($id) && (string) $id !== '') {
                 return new self($type, (string) $id, $type === 'order' ? $site : null);

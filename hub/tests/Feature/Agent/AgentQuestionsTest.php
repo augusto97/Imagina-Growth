@@ -184,6 +184,18 @@ it('no insiste: con 8 preguntas esperando no hace más, y con «Te pregunta» ap
     expect(questionsRun($this))->toBe([]);
 });
 
+it('lo que dejó por aprobar un oficio no la calla: el tope es de lo que ella pregunta', function () {
+    questionsGap($this, '¿Venden impermeabilizante?', 2);
+    FakeAiGateway::install()->enabled = false;
+    ($this->in)(function () {
+        foreach (range(1, GenerateAgentQuestions::MAX_PENDING) as $i) {
+            AgentQuestion::query()->create(['workspace_id' => $this->ws->id, 'question' => "Respuesta por aprobar número {$i}", 'kind' => 'confirm', 'target' => 'faq',
+                'status' => 'pending', 'origin' => 'setup', 'proposed_answer' => 'Sí.', 'question_hash' => sha1("k{$i}"), 'refs' => []]);
+        }
+    });
+    expect(collect(questionsRun($this))->pluck('question')->first())->toContain('¿Venden impermeabilizante?');
+});
+
 it('responder como pregunta frecuente la deja en «Lo que sabe» y cierra las preguntas sin responder', function () {
     $gap = questionsGap($this, '¿Hacen envíos a Medellín?', 2);
     FakeAiGateway::install()->enabled = false;

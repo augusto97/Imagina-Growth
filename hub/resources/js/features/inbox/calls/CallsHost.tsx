@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel } from '@/lib/realtime';
+import { useImAvailable } from '../myStatus';
 import { useChatPrefs } from '../prefs';
 import { unlockSound } from '../sound';
 import { answerCall, callKeys, fetchCall, hangupCall, placeCall, rejectCall, useCalls } from './api';
@@ -80,7 +81,9 @@ export default function CallsHost() {
 
     const list = calls.data?.data ?? [];
     const failedHere = active?.phase === 'failed' ? active : null;
-    const ringing = incoming(list, active !== null && active.phase !== 'failed' ? active.id : null);
+    // Solo a quien está «Disponible» (0.88.0): si se pone en pausa mientras timbra, deja de sonarle a esa persona.
+    const available = useImAvailable(ws);
+    const ringing = available ? incoming(list, active !== null && active.phase !== 'failed' ? active.id : null) : [];
     const first = ringing[0] ?? null;
     const orphan = active === null ? mineLive(list) : null;
     const talking = inCall(active);

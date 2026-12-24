@@ -12,11 +12,15 @@ export interface Filter {
     value?: string | number | (string | number)[] | null;
 }
 
+export type WatchUnit = 'minutes' | 'hours' | 'days';
+
 export type Trigger =
     | { type: 'event'; event: string | null; filters: Filter[] }
     | { type: 'segment'; segment_id: string | null; on: 'entered' | 'exited'; filters?: Filter[] }
     | { type: 'date'; attribute: string | null; offset_days: number; hour: number }
     | { type: 'threshold'; metric: string | null; operator: string; value: number | null }
+    /** «Cuando algo no pasa» (0.93.0): qué no pasa, cuánto tiempo y lo propio de cada momento (`WatchOption`). */
+    | { type: 'watch'; moment: string | null; for: { value: number | null; unit: WatchUnit }; business_hours: boolean; settings: Record<string, string[]> }
     | { type: 'manual' }
     | { type: 'webhook' }
     | { type: null };
@@ -137,20 +141,92 @@ export interface FlowSummary {
     strategy?: string | null;
     /** Solo en la lista (0.61.0): los canales de sus envíos y cuántos pasos tiene (sin el disparador). */
     channels?: ('whatsapp' | 'email' | 'sms' | 'push')[];
-    /** Los canales que le faltan por conectar: en la lista, los de una activa (0.78.0: esos mensajes no salen); en el detalle, los de una sin activar (0.84.0). */
+    /** Los canales que le faltan por conectar a una sin activar (0.84.0), en el detalle. */
     missing_channels?: ('whatsapp' | 'email' | 'sms' | 'messenger' | 'instagram')[];
-    /** Activa, pero algo no está saliendo (0.84.0): qué pasa y dónde se arregla. */
-    attention?: FlowAttention | null;
+    /** Cómo está la activa (0.89.0): funcionando, por revisar, sin enviar o esperando, con la causa y dónde se arregla; null si no está activa. */
+    health?: FlowHealth | null;
     steps?: number;
 }
 
-export interface FlowAttention {
-    kind: 'template' | 'channel' | 'webhook';
-    /** Solo falta que Meta termine de revisar: nadie tiene que hacer nada. */
-    waiting: boolean;
+export type FlowHealthState = 'working' | 'review' | 'stopped' | 'waiting';
+
+/** El estado de una activa (`FlowHealth`, docs/diseno/se-mantiene-solo.md §3.1). Los textos llegan escritos: dicen lo que se comprobó. */
+export interface FlowHealth {
+    state: FlowHealthState;
+    /** Qué pasa; null si todo va bien. */
+    cause: string | null;
     message: string;
-    /** Dentro del negocio, sin `/w/ws_…/`. */
-    path: string;
+    /** Qué revisar. */
+    hint: string | null;
+    /** El botón que lleva a donde se arregla; el camino es dentro del negocio, sin `/w/ws_…/`. */
+    action: { label: string; path: string } | null;
+    since: string | null;
+    /** Las condiciones del comienzo que nadie cumplió, por su lugar en la lista. */
+    failing: number[];
+    /** Dejó de correr por algo que puede ser normal: se ofrece «Es normal». */
+    can_accept: boolean;
+}
+
+export type SuggestionStatus = 'open' | 'drafted' | 'waiting' | 'applied' | 'dismissed' | 'expired' | 'reverted';
+
+/** Aplicar, «Ver y ajustar», «No, gracias», volver a como estaba, dejar el asunto nuevo o «Entendido». */
+export type SuggestionDecision = 'apply' | 'draft' | 'dismiss' | 'revert' | 'keep' | 'close';
+
+/** La mejora de la semana (0.89.0, docs/diseno/se-mantiene-solo.md §4). Los textos llegan escritos, con cifras que salen de los datos. */
+export interface FlowSuggestion {
+    id: string;
+    rule: string;
+    status: SuggestionStatus;
+    flow: { id: string; name: string };
+    title: string;
+    why: string;
+    change: string;
+}
+
+/** Una que ya se decidió y tiene algo que contar: cómo le fue, que espera a Meta, que está en el borrador o que ya no aplica. */
+export interface SuggestionNote {
+    id: string;
+    status: SuggestionStatus;
+    flow: { id: string; name: string };
+    title: string;
+    verdict: 'better' | 'same' | 'worse' | 'told' | 'few' | 'problem' | null;
+    text: string;
+    advice: string | null;
+    span: string | null;
+    actions: ('revert' | 'keep' | 'dismiss')[];
+}
+
+export interface SuggestionOverview {
+    suggestion: FlowSuggestion | null;
+    notes: SuggestionNote[];
+}
+
+/** Un mensaje que la mejora pone o cambia, con datos de ejemplo. */
+export interface SuggestionMessage {
+    channel: 'whatsapp' | 'email' | 'sms';
+    subject: string | null;
+    preheader: string | null;
+    html: string | null;
+    text: string;
+    footer: string | null;
+    buttons: { text: string; url: boolean; call: boolean }[];
+}
+
+/** El antes y después. Si ya no se puede aplicar, `note` dice por qué y no hay recorridos. */
+export interface SuggestionDetail extends FlowSuggestion {
+    note: string | null;
+    graph: { before: Graph; after: Graph } | null;
+    marks?: { added: string[]; changed: string[]; removed: string[] };
+    trigger?: Trigger;
+    goal?: Goal | null;
+    /** Los mensajes que todavía no existen en el negocio, para decir su nombre en el recorrido. */
+    templates?: TemplateOption[];
+    messages?: Record<string, SuggestionMessage>;
+    subjects?: { before: string; after: string } | null;
+    /** Lo que cobraría Meta por los WhatsApp nuevos; null si no cobra. */
+    cost?: { people: number; unit: { usd: number; local: number | null }; month: { usd: number; local: number | null }; currency: string; fx: FxMeta | null } | null;
+    /** Meta tiene que aprobar un mensaje antes. */
+    approval?: string | null;
 }
 
 export interface FlowVersionRef {
@@ -159,10 +235,34 @@ export interface FlowVersionRef {
     published_at: string | null;
 }
 
-/** Antes de activar o publicar (0.78.0): quienes quedaron a medias en la pausa y quienes ya cumplen la cifra. */
+/**
+ * Algo que se puede esperar «Cuando algo no pasa» (0.93.0, `WatchedMoment`). `direction`: lleva ese tiempo (`after`) o falta ese tiempo
+ * (`before`). `min` y `max` en segundos. `available`: este negocio lo puede usar (sin agenda no hay citas). Sus palabras: `flows.watch.<key>`.
+ */
+export interface WatchOption {
+    key: string;
+    subject: string;
+    direction: 'after' | 'before';
+    units: WatchUnit[];
+    min: number;
+    max: number;
+    default: { value: number; unit: WatchUnit };
+    /** Se puede contar solo el tiempo en que el negocio está abierto. */
+    business_hours: boolean;
+    data: string[];
+    /** El evento con la misma forma que lo que trae: con él se ofrecen sus condiciones. */
+    like: string | null;
+    available: boolean;
+}
+
+/**
+ * Antes de activar o publicar (0.78.0): quienes quedaron a medias en la pausa, quienes ya cumplen la cifra y, en «Cuando algo no pasa»
+ * (0.93.0), cuántos ya están así. Esos últimos no entran salvo que la persona lo pida (`only_new` en false).
+ */
 export interface FlowEntry {
     waiting: { people: number; since: string | null } | null;
     threshold: { people: number; whatsapp: number; whatsapp_cost: { usd: number; local: number | null; currency: string; fx: FxMeta | null } | null } | null;
+    watch?: { already: number } | null;
 }
 
 /** Los ajustes que esperan en el borrador hasta publicar (0.78.0). */
@@ -232,6 +332,7 @@ export interface FlowOptions {
     /** Lo normal en la tienda entre la primera y la segunda compra (`measured` = false: 45 días, pocos datos). */
     second_purchase?: { days: number; measured: boolean };
     threshold_metrics: string[];
+    watches?: WatchOption[];
     /** Para asignar, crear tareas y mover la etapa del lead. */
     team?: { id: string; name: string }[];
     lead_stages?: { key: string; label: string; kind: 'open' | 'won' | 'lost'; pipeline: string }[];

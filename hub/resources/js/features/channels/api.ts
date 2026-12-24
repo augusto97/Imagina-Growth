@@ -31,6 +31,17 @@ export interface ChannelProblem {
     action: ChannelFix;
 }
 
+/**
+ * Otro asistente contesta este número en Meta (0.87.0), por ejemplo su agente de IA. `all`: sus chats ya no llegan aquí; `some`: solo
+ * algunos. `visible`: lo que escriben esos clientes se ve en la bandeja. `quiet`: el negocio pidió no avisar más.
+ */
+export interface OtherAssistantNow {
+    level: 'all' | 'some';
+    since: string;
+    visible: boolean;
+    quiet: boolean;
+}
+
 /** Cómo va el QR o el código para volver a vincular un número de Imagina Whats (0.77.0). */
 export type RelinkState =
     | { state: 'connected' }
@@ -52,6 +63,8 @@ export interface ChannelAccount {
     problem?: ChannelProblem | null;
     /** 0.77.0: lo que Meta le prohibió a la cuenta (iniciar conversaciones, responder) o un aviso suyo; null si nada. */
     restriction?: { message: string; start: boolean; reply: boolean } | null;
+    /** 0.87.0: otro asistente contesta los chats de este número; null o sin llegar si llegan aquí. */
+    other_assistant?: OtherAssistantNow | null;
     /** 0.77.0: WhatsApp, Messenger o Instagram conectados a mano con un token de Meta: se puede cambiar sin desconectar. */
     can_change_token?: boolean;
     risk_accepted_at: string | null;
@@ -270,6 +283,15 @@ export function useChannels(ws: string) {
 function useChannelMutation<TBody, TResult>(ws: string, fn: (body: TBody) => Promise<TResult>) {
     const qc = useQueryClient();
     return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: channelsKey(ws) }) });
+}
+
+/** «No avisarme más» de otro asistente en un número (0.87.0): también quita el aviso de Inicio y Conexiones. */
+export function useOtherAssistantAlerts(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, quiet }: { id: string; quiet: boolean }) => api.post<{ data: ChannelAccount }>(`${wsPath(ws)}/channels/${id}/other-assistant`, { quiet }),
+        onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: channelsKey(ws) }), qc.invalidateQueries({ queryKey: ['ws', ws, 'connections', 'alerts'] })]),
+    });
 }
 
 export interface EmailForm {

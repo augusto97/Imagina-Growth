@@ -84,10 +84,10 @@ it('también si el paso guarda la plantilla por su clave de la biblioteca', func
     });
     $this->meta->update(['status' => 'PAUSED']);
     $run = ($this->buy)();
-    expect($run->status)->toBe('waiting')->and(($this->row)()['attention']['kind'] ?? null)->toBe('template');
+    expect($run->status)->toBe('waiting')->and(($this->row)()['health'])->toMatchArray(['state' => 'stopped', 'cause' => 'template']);
     $this->meta->update(['status' => 'APPROVED']);
     ($this->tick)(31);
-    expect($run->refresh()->status)->toBe('completed')->and(($this->sent)())->toBe(1)->and(($this->row)()['attention'])->toBeNull();
+    expect($run->refresh()->status)->toBe('completed')->and(($this->sent)())->toBe(1)->and(($this->row)()['health']['cause'])->toBeNull();
 });
 
 it('al día deja de esperar: un mensaje de anteayer ya no sirve', function () {
@@ -130,14 +130,14 @@ it('avisa una sola vez a dueños y administradores, y a nadie si ninguna automat
 
 it('la lista la marca con el motivo y la plantilla que lo arregla, y deja de marcarla cuando ya sale', function () {
     ($this->live)();
-    expect(($this->row)()['attention'])->toBeNull();
+    expect(($this->row)()['health']['cause'])->toBeNull();
     $this->meta->update(['status' => 'PAUSED']);
-    expect(($this->row)()['attention'])->toMatchArray(['kind' => 'template', 'path' => 'plantillas/tpl_'.$this->template])
-        ->and(($this->row)()['attention']['message'])->toContain('Meta pausó la plantilla «Gracias por tu compra»');
-    // Un borrador o una en pausa no está enviando: nada que revisar.
+    expect(($this->row)()['health'])->toMatchArray(['state' => 'stopped', 'cause' => 'template', 'action' => ['label' => 'Ver el mensaje', 'path' => 'plantillas/tpl_'.$this->template]])
+        ->and(($this->row)()['health']['message'])->toContain('Meta pausó la plantilla «Gracias por tu compra»');
+    // Un borrador o una en pausa no está enviando: no tiene estado.
     ($this->in)(fn () => Flow::query()->update(['status' => 'paused']));
-    expect(($this->row)()['attention'])->toBeNull();
+    expect(($this->row)()['health'])->toBeNull();
     ($this->in)(fn () => Flow::query()->update(['status' => 'active']));
     $this->meta->update(['status' => 'APPROVED']);
-    expect(($this->row)()['attention'])->toBeNull();
+    expect(($this->row)()['health']['cause'])->toBeNull();
 });

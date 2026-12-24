@@ -128,7 +128,6 @@
             "revenue": "{{amount}} este mes",
             "sent_one": "{{count}} mensaje enviado",
             "sent_other": "{{count}} mensajes enviados",
-            "waiting": "Activa: esperando a quién escribirle",
             "nothingYet": "Sin movimiento este mes",
             "strategy": "Ver en Estrategias",
             "goalDone": {
@@ -167,7 +166,6 @@
             "filters": {
                 "label": "Filtrar por estado",
                 "all": "Todas",
-                "active": "Activas",
                 "paused": "Pausadas",
                 "draft": "Borradores"
             },
@@ -181,21 +179,12 @@
             "steps_other": "{{count}} pasos",
             "more": "Más acciones de «{{name}}»",
             "open": "Abrir en el constructor",
-            "attention": {
-                "badge": "Revisar",
-                "fix": {
-                    "template": "Revisar la plantilla",
-                    "channel": "Ir a Conexiones",
-                    "webhook": "Revisar el paso"
-                }
-            },
             "missing": {
                 "whatsapp": "Le falta WhatsApp",
                 "email": "Le falta el correo",
                 "sms": "Le falta el SMS",
                 "messenger": "Le falta Messenger",
-                "instagram": "Le falta Instagram",
-                "help": "No está enviando esos mensajes. Conecta el canal otra vez en Conexiones, o quita esos pasos."
+                "instagram": "Le falta Instagram"
             },
             "quiet": {
                 "noneActive": "Ninguna está activa todavía. Activa una y aquí ves cuántas personas entran y qué lograste.",
@@ -649,6 +638,16 @@
             "webhook": "Cuando otro sistema avisa (webhook)",
             "pick": "Elige cuándo empieza"
         },
+        "watch": {
+            "chat_unanswered": {
+                "name": "Nadie de tu equipo contesta un chat",
+                "text": "Nadie de tu equipo contesta un chat en {{time}}"
+            },
+            "appointment_unconfirmed": {
+                "name": "Una cita sigue sin confirmar",
+                "text": "Una cita sigue sin confirmar a {{time}} de empezar"
+            }
+        },
         "offset": {
             "same": "el mismo día",
             "before_one": "{{count}} día antes",
@@ -726,6 +725,11 @@
             "sessions": "Sesiones que trae",
             "sessions_left": "Sesiones que le quedan",
             "days_left": "Días que faltan para que venza",
+            "via": "Por dónde entró",
+            "change": "Qué cambió",
+            "on_time": "Se respondió a tiempo",
+            "business_days": "Días hábiles que tardó la respuesta",
+            "reopened": "Veces que se volvió a abrir",
             "location": "Dónde es la cita",
             "channel": "Canal",
             "paid": "Ya está pagada",
@@ -744,6 +748,7 @@
             "has_media": "Trae foto o video",
             "calculator_name": "Cotizador",
             "estimate_max": "Valor más alto estimado",
+            "first": "Es la primera vez",
             "status": "Estado",
             "carrier": "Transportadora",
             "segment_name": "Grupo de clientes",
@@ -779,6 +784,32 @@
                 "warm": "Tibio",
                 "cold": "Frío"
             },
+            "case_kind": {
+                "request": "Solicitud",
+                "complaint": "Queja",
+                "claim": "Reclamo",
+                "return": "Devolución",
+                "warranty": "Garantía",
+                "suggestion": "Sugerencia"
+            },
+            "case_via": {
+                "chat": "Desde un chat",
+                "form": "El formulario de tu web",
+                "agent": "El agente con IA",
+                "team": "Lo abrió tu equipo",
+                "api": "Integración"
+            },
+            "case_change": {
+                "edited": "Cambió de tipo",
+                "reviewing": "Alguien lo está revisando",
+                "waiting": "Quedó en espera",
+                "added": "La persona agregó algo",
+                "step": "Avanzó un paso",
+                "extended": "Tiene más tiempo",
+                "reopened": "Se volvió a abrir",
+                "cancelled": "Se anuló",
+                "rated": "La persona calificó la respuesta"
+            },
             "location": {
                 "onsite": "En el local",
                 "online": "Por videollamada",
@@ -796,6 +827,11 @@
                 "contact": "La persona",
                 "staff": "Tu equipo",
                 "system": "Automático"
+            },
+            "quote_by": {
+                "contact": "La persona",
+                "staff": "La anotó tu equipo",
+                "payment": "Con su pago"
             },
             "category": {
                 "promoter": "Promotor (9 o 10)",
@@ -900,12 +936,18 @@
             "package_expiring": "Su paquete vence pronto",
             "package_finished": "Terminó su paquete",
             "package_expired": "Venció su paquete",
+            "case_opened": "Se abrió un caso",
+            "case_updated": "Cambió su caso",
+            "case_resolved": "Se respondió su caso",
             "lead_created": "Llegó una solicitud nueva (lead)",
             "lead_stage_changed": "Su solicitud cambió de etapa",
             "lead_won": "Se volvió cliente (lead ganado)",
             "lead_lost": "Se perdió la solicitud",
             "quote_requested": "Pidió una cotización",
             "quote_sent": "Recibió una cotización",
+            "quote_viewed": "Abrió su cotización",
+            "quote_accepted": "Aceptó una cotización",
+            "quote_declined": "Dijo que no a una cotización",
             "payment_link_paid": "Pagó un cobro",
             "payment_link_expired": "Se venció un cobro sin pagar",
             "nps_answered": "Respondió la encuesta de recomendación",
@@ -1063,10 +1105,16 @@
                 "segment": "Al entrar o salir de un grupo de clientes",
                 "date": "Por una fecha del cliente (cumpleaños, renovación…)",
                 "threshold": "Al llegar a una cifra (compras, puntaje…)",
+                "watch": "Cuando algo no pasa (nadie contesta, sin confirmar…)",
                 "manual": "Cuando la inscribes a mano o por la API",
                 "webhook": "Cuando otro sistema avisa (webhook)"
             },
             "event": "Qué pasa",
+            "watchMoment": "Qué es lo que no pasa",
+            "watchAfter": "Cuánto tiempo lleva",
+            "watchBefore": "Cuánto falta",
+            "watchHours": "Contar solo en tu horario",
+            "watchHoursHelp": "Las noches y los días cerrados no suman.",
             "segment": "Grupo de clientes",
             "on": "Momento",
             "onEntered": "Al entrar",
@@ -1147,6 +1195,7 @@
                 "form": "El formulario no se pudo mandar",
                 "plan_no_platform_email": "Tu plan no incluye enviar correos por la plataforma",
                 "order_closed": "El pedido se canceló o se borró",
+                "not_needed": "Ya no hacía falta",
                 "no_consent": "No aceptó recibir promociones por ese canal",
                 "no_address": "No tiene WhatsApp o correo",
                 "other": "No se pudo enviar"
@@ -1219,6 +1268,7 @@
                 "manual": "Archivado",
                 "flow_paused": "Se pausó o se archivó la automatización",
                 "order_closed": "El pedido se canceló o se borró",
+                "not_needed": "Ya no hacía falta",
                 "failed": "Error",
                 "unsubscribed": "Se dio de baja",
                 "merged": "Se unió con otro perfil que ya la recibía"
@@ -1434,6 +1484,13 @@
             "allHelp_other": "Entran {{n}} personas de una vez.",
             "allCost": "Un mensaje de WhatsApp a {{n}} que lo aceptó cuesta unos {{amount}}.",
             "allCost_other": "Un mensaje de WhatsApp a las {{n}} que lo aceptaron cuesta unos {{amount}}.",
+            "watching": "{{n}} ya está así hoy",
+            "watching_other": "{{n}} ya están así hoy",
+            "watchNew": "Solo lo que cumpla su tiempo desde ahora",
+            "watchNewHelp": "Con los que ya están así no pasa nada.",
+            "watchAll": "También los que ya están así",
+            "watchAllHelp": "Entra {{n}} de una vez.",
+            "watchAllHelp_other": "Entran {{n}} de una vez.",
             "titlePublish": "Antes de publicar"
         },
         "activate": {
@@ -1459,6 +1516,7 @@
             "appointments": "Citas y paquetes",
             "leads": "Solicitudes y cobros",
             "messages": "Mensajes y chat",
+            "cases": "Casos y reclamos",
             "loyalty": "Puntos, niveles y referidos",
             "opinions": "Reseñas y encuestas",
             "site": "Tu sitio web",

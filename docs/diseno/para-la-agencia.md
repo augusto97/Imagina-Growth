@@ -71,7 +71,7 @@
 | `agency_template_versions` | Cada versión de una plantilla de la agencia, con lo que cambió en palabras |
 | `agency_installs` (`agi_`) | Qué versión tiene cada cliente, de qué pieza es y la huella de como quedó, para saber si la cambiaron |
 | `agency_rollouts` (`aro_`) | Una mejora que se llevó: a quién, qué pasó en cada uno y lo de antes, para deshacer |
-| `approval_requests` (`apr_`) | A quién se le pidió, qué campañas, la huella de lo que vio, la respuesta y su comentario |
+| `approval_requests` (`apq_`) | A quién se le pidió, qué campañas, la huella de lo que vio, la respuesta y su comentario |
 | `agency_client_prices` | Lo que la agencia le cobra a cada cliente |
 
 - Las copias que ya existen no se enlazan solas: la primera vez, la app compara y dice cuáles son iguales a la plantilla.

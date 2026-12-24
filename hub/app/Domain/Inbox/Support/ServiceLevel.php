@@ -14,7 +14,8 @@ use Carbon\CarbonInterface;
  *
  * - `response`: el tiempo máximo de respuesta (`minutes`, de `MINUTES_MIN` a `MINUTES_MAX`). Con `hours_only` el reloj
  *   solo corre en el horario del equipo (`dueAt`); con `reassign`, el chat que lo pasa se reparte a otra persona
- *   disponible (`WatchResponseTime`).
+ *   disponible (`WatchResponseTime`); con `away` (0.88.0), quien deja pasar varios sin hacer nada queda «Ausente»
+ *   (`Actions\MarkAbsent`).
  * - `rating`: «¿Cómo te atendimos?» por WhatsApp, Messenger o Instagram al cerrar un chat (`ChatRating`).
  * - `idle`: el cierre por inactividad (`CloseIdleChats`): con `remind`, «¿Sigues ahí?» a las `remind_hours` de nuestro
  *   último mensaje (de `REMIND_MIN` a `REMIND_MAX`: dentro de la ventana de 24 horas; siempre de día en la hora de la
@@ -40,13 +41,13 @@ final class ServiceLevel
     public const IDLE_CHANNELS = ['whatsapp', 'messenger', 'instagram', 'web'];
 
     public const DEFAULTS = [
-        'response' => ['enabled' => false, 'minutes' => 15, 'hours_only' => true, 'reassign' => false],
+        'response' => ['enabled' => false, 'minutes' => 15, 'hours_only' => true, 'reassign' => false, 'away' => false],
         'rating' => ['enabled' => false],
         'idle' => ['enabled' => false, 'remind' => true, 'remind_hours' => 4, 'close_hours' => 12, 'text' => null],
     ];
 
     /**
-     * @return array{response: array{enabled: bool, minutes: int, hours_only: bool, reassign: bool}, rating: array{enabled: bool}, idle: array{enabled: bool, remind: bool, remind_hours: int, close_hours: int, text: string|null}}
+     * @return array{response: array{enabled: bool, minutes: int, hours_only: bool, reassign: bool, away: bool}, rating: array{enabled: bool}, idle: array{enabled: bool, remind: bool, remind_hours: int, close_hours: int, text: string|null}}
      */
     public static function of(Workspace $workspace): array
     {
@@ -57,7 +58,7 @@ final class ServiceLevel
 
     /**
      * @param  array<array-key, mixed>  $value
-     * @return array{response: array{enabled: bool, minutes: int, hours_only: bool, reassign: bool}, rating: array{enabled: bool}, idle: array{enabled: bool, remind: bool, remind_hours: int, close_hours: int, text: string|null}}
+     * @return array{response: array{enabled: bool, minutes: int, hours_only: bool, reassign: bool, away: bool}, rating: array{enabled: bool}, idle: array{enabled: bool, remind: bool, remind_hours: int, close_hours: int, text: string|null}}
      */
     public static function normalize(array $value): array
     {
@@ -73,6 +74,7 @@ final class ServiceLevel
                 'minutes' => self::clamp($response['minutes'] ?? null, self::MINUTES_MIN, self::MINUTES_MAX, $d['response']['minutes']),
                 'hours_only' => (bool) ($response['hours_only'] ?? $d['response']['hours_only']),
                 'reassign' => (bool) ($response['reassign'] ?? $d['response']['reassign']),
+                'away' => (bool) ($response['away'] ?? $d['response']['away']),
             ],
             'rating' => ['enabled' => (bool) ($rating['enabled'] ?? $d['rating']['enabled'])],
             'idle' => [

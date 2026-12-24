@@ -1,0 +1,210 @@
+# Borde del hub de Imagina Growth (/etc/caddy/Caddyfile). Lo escribe infra/install.sh y lo mantiene al día
+# growth-system en cada actualización (__DOMAIN__, __EMAIL_LINE__, __TRUSTED_PROXIES__ y __CLOUDFLARE_ONLY__ se
+# reemplazan), mientras nadie lo edite a mano: si se editó, la versión nueva queda en Caddyfile.growth.new y el actual
+# no se toca. docs/despliegue.md §1 y §7.
+{
+	__EMAIL_LINE__
+	# La API de administración de Caddy solo por un socket de caddy y root (0.67.0, F6): en localhost:2019 cualquier
+	# usuario de la máquina podía cambiar el borde. `systemctl reload caddy` la encuentra aquí mismo.
+	admin "unix//var/lib/caddy/admin.sock|0600"
+	servers {
+		# Detrás de Cloudflare la IP del visitante llega en CF-Connecting-IP; solo se cree si la petición viene de una
+		# IP de Cloudflare (rangos de cloudflare.com/ips, renovados por growth-system). Sin Cloudflare no cambia nada.
+		# Nunca se toma X-Forwarded-For del visitante (F19).
+		trusted_proxies static __TRUSTED_PROXIES__
+		trusted_proxies_strict
+		client_ip_headers CF-Connecting-IP
+		# El Host tiene que ser el nombre del TLS (SNI): nadie llega al bloque de otro dominio cambiando el Host (F2, F9).
+		strict_sni_host on
+		# Conexiones lentas (F3): las cabeceras en 10 s y la petición entera en 5 min (subidas grandes desde el
+		# celular); las conexiones quietas se cierran a los 2 min. Los WebSocket de Reverb no se cortan (al pasar a
+		# WebSocket la conexión deja de contar).
+		timeouts {
+			read_header 10s
+			read_body 5m
+			idle 2m
+		}
+		max_header_size 32KB
+	}
+	# TLS bajo demanda solo para dominios que pertenecen a un sitio conectado
+	# (dominio de seguimiento, enlaces, centro de preferencias, reservas y panel de marca blanca).
+	on_demand_tls {
+		ask http://127.0.0.1:8080/internal/caddy/ask
+	}
+}
+
+(common) {
+	# Las rutas internas (el «ask» de TLS) y la API HTTP de Reverb (la app le habla directo en 127.0.0.1:8085) nunca
+	# se exponen hacia afuera. Va en un `handle` y antes de los demás: un `respond` suelto corre después (F14).
+	@blocked path /internal/* /apps/*
+	handle @blocked {
+		respond 404
+	}
+	# Las cabeceras de Cloudflare solo valen si la petición viene de Cloudflare (país y ciudad del visitante, F19).
+	@not_cloudflare_peer not remote_ip __TRUSTED_PROXIES__
+	request_header @not_cloudflare_peer -Cf-Ipcountry
+	request_header @not_cloudflare_peer -Cf-Ipcity
+	request_header @not_cloudflare_peer -Cf-Connecting-Ip
+	request_header @not_cloudflare_peer -True-Client-Ip
+	# El host lo pone Caddy (el real); el del visitante no llega a la app (F9).
+	request_header -X-Forwarded-Host
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# El micrófono solo para la propia página (notas de voz y llamadas de la bandeja); lo demás, apagado (F24).
+		Permissions-Policy "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)"
+		-Server
+	}
+	log {
+		output stdout
+		# JSON (wrap json) y nunca IPs completas, cuerpos, cabeceras, cookies ni tokens (CLAUDE.md §3.9): las cabeceras
+		# de la petición no se guardan (F20); la consulta se borra entera (códigos de OAuth, carritos, correos del
+		# restablecimiento) y, en las rutas públicas con token (baja, preferencias, reseñas, invitaciones, restablecer,
+		# enlaces /c/, citas, el enlace personal de la agenda, confirmar el correo, el resultado de una cotización, archivos de la bandeja, portal de
+		# creadores y webhooks con token), todo lo que sigue queda ***.
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip ip_mask 16 32
+				request>client_ip ip_mask 16 32
+				request>uri regexp "(/(?:u|preferencias|r/nps|r|invitacion|invitations|restablecer|c|cita|confirmar|m|creadores|webhooks/flows|webhooks/google/lead-forms|webhooks/infobip|webhooks/bulkgate|pagar|reservar/mi|caso)/)[^?]*|(\?).*" "$1$2***"
+				request>headers delete
+				resp_headers>Set-Cookie delete
+				resp_headers>Location delete
+			}
+		}
+	}
+}
+
+# Solo Cloudflare en el bloque del panel (apagado por defecto; `growth-system cloudflare-only on`, que antes revisa
+# que el DNS del dominio pase por Cloudflare, F2). Encendido, una conexión directa al origen se corta sin respuesta;
+# con «aop», además, Cloudflare tiene que presentar su certificado (Authenticated Origin Pulls). Los dominios de los
+# clientes no pasan por aquí: siguen llegando directo.
+(cloudflare_only_off) {
+}
+
+(cloudflare_only_on) {
+	@not_cloudflare not remote_ip __TRUSTED_PROXIES__
+	handle @not_cloudflare {
+		abort
+	}
+}
+
+(cloudflare_only_aop) {
+	@not_cloudflare not remote_ip __TRUSTED_PROXIES__
+	handle @not_cloudflare {
+		abort
+	}
+	tls {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/cloudflare-origin-pull-ca.pem
+		}
+	}
+}
+
+# Panel, API y SPA (growth-app). Si se está reiniciando o se cayó, lo atienden las réplicas de ingesta, que corren el
+# mismo código; vuelve a growth-app a los 10 s (0.84.0). Si no hay ninguna, Caddy reintenta hasta 15 s en vez de fallar.
+# La conexión abierta del chat de la web es de growth-app y de nadie más: los avisos viven en la memoria de ese proceso.
+# X-Forwarded-For lleva solo la IP ya resuelta del visitante: la app confía únicamente en Caddy (127.0.0.1).
+# Cuerpos de hasta 25 MB (PHP acepta 21 MB) y el primer MB se recibe entero antes de pasarlo a PHP: un formulario que
+# llega byte a byte no ocupa un hilo de PHP (F3).
+(app) {
+	@live path /.well-known/mercure
+	handle @live {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+	handle {
+		request_body {
+			max_size 25MB
+		}
+		reverse_proxy 127.0.0.1:8080 127.0.0.1:8081 127.0.0.1:8082 {
+			header_up X-Forwarded-For {client_ip}
+			request_buffers 1MB
+			lb_policy first
+			lb_try_duration 15s
+			lb_try_interval 250ms
+			fail_duration 10s
+		}
+	}
+}
+
+# Ingesta: dos réplicas (growth-ingest-api@1 y @2). Se reinician de a una y Caddy usa la que esté arriba.
+# El chequeo usa /up (vivo) y no /health/ready: la ingesta solo escribe en Redis y no debe rechazar eventos
+# porque ClickHouse tarde en responder. Los lotes son de 1 MB comprimido como mucho: tope de 4 MB (F3).
+(ingest) {
+	request_body {
+		max_size 4MB
+	}
+	reverse_proxy 127.0.0.1:8081 127.0.0.1:8082 {
+		header_up X-Forwarded-For {client_ip}
+		request_buffers 1MB
+		lb_policy round_robin
+		lb_try_duration 15s
+		lb_try_interval 250ms
+		health_uri /up
+		health_interval 5s
+		health_timeout 3s
+		fail_duration 10s
+	}
+}
+
+# Tiempo real (Reverb): solo los WebSockets /app/{key}; la API HTTP /apps/{id} es interna (common).
+(reverb) {
+	@reverb path /app/*
+	handle @reverb {
+		reverse_proxy 127.0.0.1:8085 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+}
+
+# A las réplicas de ingesta van /v1 (eventos), lo liviano de /p (widgets, avisos, puntos, el chat de la web) y los avisos
+# de los proveedores (/webhooks: WhatsApp, Messenger, correo, SMS…), que se anotan y siguen por la cola: no hacen fila
+# detrás de quien está en el panel esperando a la IA (0.84.0). Al panel van las páginas públicas (landing, reservas, citas,
+# cotizador, doble opt-in), para que una lluvia sobre ellas no deje a la ingesta sin hilos (B8), y lo que puede esperar a
+# otro sistema: lo que crea un cupón en la tienda (enviar un formulario, canjear puntos o saldo, el código de un afiliado)
+# y los avisos de pago, que se confirman con la pasarela (0.84.0).
+(routes) {
+	import reverb
+	@ingest {
+		path /v1/* /p/* /webhooks/*
+		not path_regexp ^/p/(?:[a-z0-9][a-z0-9-]{1,78}[a-z0-9](?:/gracias|/i/[^/]+)?|[^/]+/(?:reservar|cita|cotizar|confirmar|caso|pqr|ayuda)(?:/.*)?|_google/.*)$
+		not path /p/*/widgets/*/submit /p/*/me/redeem /p/*/affiliate/code /v1/s/wallet/redeem /webhooks/pagos/* /webhooks/cobros/*
+	}
+	handle @ingest {
+		import ingest
+	}
+	handle {
+		import app
+	}
+}
+
+# Todo en un solo dominio: panel, API y SPA (growth-app), ingesta de los sitios (/v1 y /p, a las réplicas de
+# ingesta) y enlaces rastreados, baja y preferencias. No hace falta ningún otro registro DNS. Para separar la ingesta
+# o los enlaces en subdominios: el registro DNS, un bloque igual a este con ese nombre y IGR_INGEST_URL o IGR_LINKS_URL.
+__DOMAIN__ {
+	import cloudflare_only___CLOUDFLARE_ONLY__
+	import common
+	# Avisos de proveedores (webhooks) y la eliminación de datos de Meta: 4 MB también para los cuerpos troceados sin
+	# Content-Length (el hub corta por Content-Length en 1 MB, y 4 MB para Meta y correo).
+	@webhooks path /webhooks/* /legal/meta/*
+	request_body @webhooks {
+		max_size 4MB
+	}
+	import routes
+}
+
+# Dominios de los clientes: t.cliente.com (seguimiento), enlaces, centro de preferencias, página de
+# reservas y el panel de marca blanca de una agencia (M22). El «ask» solo autoriza dominios verificados.
+https:// {
+	import common
+	tls {
+		on_demand
+	}
+	import routes
+}

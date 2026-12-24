@@ -552,7 +552,8 @@ IA puede responder y cómo va su configuración. Medido con 51 clientes de 40 pe
 
 - **`ClientFigures`** guarda un día lo que pesa de cada cliente. Con más de 2 minutos se muestra igual y `RefreshClientFigures` lo
   vuelve a calcular en la cola `default`, 20 clientes por trabajo. Si la cola no corre, cada visita calcula otros tres. Lo que cambia de un
-  momento a otro (chats por contestar, WhatsApp, la web, los hallazgos y el uso) se lee de todos los clientes a la vez.
+  momento a otro (chats por contestar, WhatsApp, la web, los hallazgos, el uso y, desde la 0.87.0, lo que se le cayó a cada uno) se lee de
+  todos los clientes a la vez.
 - La pantalla vuelve a preguntar cada 3 segundos mientras falte alguno y cada 30 si ya va un minuto. Uno que falla no frena a los demás:
   se anota (`igr.agency.figures_failed`), la pantalla lo dice y se intenta otra vez a los 2 minutos.
 - Pruebas: `tests/Feature/Agency/AgencyOverviewSpeedTest.php` (10 clientes cuestan las mismas consultas que 2).

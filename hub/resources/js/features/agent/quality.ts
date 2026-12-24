@@ -59,6 +59,8 @@ export interface TestSituation {
     customer?: 'new' | 'returning';
     channel?: 'whatsapp' | 'messenger' | 'instagram' | 'web';
     source?: 'ad' | 'other';
+    /** Con varios agentes, el que atendió ese chat (0.87.0). */
+    agent?: string;
 }
 export interface TestExpect {
     handoff: boolean | null;
@@ -97,7 +99,8 @@ export type RunTarget = 'draft' | 'published' | 'compare';
 export interface TestRun {
     id: string;
     target: RunTarget;
-    purpose: 'manual' | 'before_publish';
+    /** `correction` (0.87.0): comprobó una respuesta corregida desde el chat. */
+    purpose: 'manual' | 'before_publish' | 'correction';
     status: 'queued' | 'running' | 'done' | 'failed';
     cases_total: number;
     passed: number;
@@ -114,7 +117,7 @@ export interface TestResult {
     target: 'draft' | 'published';
     status: TestStatus;
     error: string | null;
-    transcript: { role: 'user' | 'assistant'; content: string; status?: string }[];
+    transcript: { role: 'user' | 'assistant'; content: string; status?: string; /** Lo que le preguntaría al equipo (0.87.0). */ asks?: string[] }[];
     verdicts: { kind: CriterionKind; text: string; pass: boolean; reason: string }[];
     checks: { check: 'handoff' | 'procedure' | 'tool' | 'numbers'; expected: unknown; actual: unknown; pass: boolean }[];
     summary: { handoff?: boolean; procedures?: string[]; tools?: string[]; turns?: number };
@@ -163,6 +166,14 @@ export function caseProblem(input: TestCaseInput): 'name' | 'messages' | 'nothin
     if (p.messages.length === 0) return 'messages';
     if (p.criteria.length === 0 && p.expect.handoff === null && p.expect.procedure === null && p.expect.tools.length === 0) return 'nothing';
     return null;
+}
+
+/** Lo esperado de una revisión exacta en palabras: sí o no, el nombre del procedimiento o la herramienta. */
+export function expectedText(value: unknown, t: (key: string) => string): string {
+    if (value === true) return t('agent.tests.handoffOpt.yes');
+    if (value === false) return t('agent.tests.handoffOpt.no');
+    if (typeof value === 'string' || typeof value === 'number') return String(value);
+    return '';
 }
 
 /** ¿La corrida sigue en marcha? (la pantalla vuelve a preguntar cada pocos segundos). */
@@ -305,8 +316,8 @@ export function inboxFilterUrl(filter: { topic?: string; topicName?: string; qua
 }
 
 /** El filtro de calidad de la URL de la bandeja (`?nota=baja`, `?tema=act_…`) para la API. */
-export function inboxQualityFilter(params: URLSearchParams): { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person'; status?: 'all' } {
-    const out: { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person'; status?: 'all' } = {};
+export function inboxQualityFilter(params: URLSearchParams): { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person' | 'mine'; status?: 'all' } {
+    const out: { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person' | 'mine'; status?: 'all' } = {};
     if (params.get('nota') === 'baja') out.quality = 'low';
     const topic = params.get('tema');
     if (topic && /^act_[0-9A-Z]{26}$/.test(topic)) {
@@ -318,6 +329,8 @@ export function inboxQualityFilter(params: URLSearchParams): { quality?: 'low'; 
     const view = params.get('vista');
     if (view === 'ia') out.view = 'ai';
     if (view === 'por-atender') out.view = 'needs_person';
+    // Los avisos de «Te pasaron 3 chats» (0.88.0, `Actions\TransferChats`).
+    if (view === 'mios') out.view = 'mine';
     if (params.get('estado') === 'todos') out.status = 'all';
     return out;
 }

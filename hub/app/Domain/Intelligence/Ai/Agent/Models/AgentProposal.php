@@ -18,7 +18,8 @@ use Illuminate\Support\Carbon;
  *   (una regla o una respuesta que se puede entender de dos formas). Desde la 0.38.0 también `taught`: lo que alguien del
  *   equipo que no administra la bandeja enseñó en «Entrenar» (`origin` = `training`, una sola opción). Y desde la 0.78.0
  *   `page`: una página web cambió un precio o una política y el agente la releyó solo (ReportPageChange): es un aviso con
- *   el antes y el después (`options.0.page`), no cambia nada.
+ *   el antes y el después (`options.0.page`), no cambia nada. Desde la 0.87.0 `hidden_order`: una fuente trae un texto que
+ *   intenta darle órdenes al agente (`ReportHiddenOrder`); también es un aviso (`options.0.source`).
  * - `refs`: lo que toca (`profile:<clave>`, `kns_…` pregunta frecuente o texto, `agl_…` regla, `instructions`, `chk_…`
  *   trozo de un documento o de una página, que no se cambia desde aquí). `versions` guarda la huella de cada una al
  *   proponer: si algo cambió después, la propuesta ya no aplica (`stale`).
@@ -32,7 +33,7 @@ use Illuminate\Support\Carbon;
  * @property string $title
  * @property string|null $summary
  * @property string|null $question
- * @property list<array{label: string, note?: string, changes: list<array<string, string>>}> $options
+ * @property list<array{label: string, note?: string, changes: list<array<string, string>>, source?: array<string, string|null>}> $options
  * @property list<string> $refs
  * @property array<string, string> $versions
  * @property string $status
@@ -51,7 +52,13 @@ class AgentProposal extends Model
     public const ID_PREFIX = 'akp';
 
     /** `taught` (0.38.0): lo que enseñó en «Entrenar» alguien que no administra la bandeja, para que lo apruebe quien sí. */
-    public const KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught', 'page'];
+    public const KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught', 'page', self::HIDDEN_ORDER];
+
+    /** Una fuente trae un texto que intenta darle órdenes al agente (0.87.0): un aviso, no cambia nada. */
+    public const HIDDEN_ORDER = 'hidden_order';
+
+    /** Avisos que no son un cambio de lo que sabe: no cuentan para `MAX_PENDING`. */
+    public const NOTICES = ['page', self::HIDDEN_ORDER];
 
     public const IMPACTS = ['high', 'medium', 'low'];
 

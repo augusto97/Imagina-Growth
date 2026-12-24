@@ -1,19 +1,38 @@
-import type { FlowStatus, FlowSummary } from './types';
+import type { FlowHealthState, FlowStatus, FlowSummary } from './types';
 
-/** Los filtros de la lista de automatizaciones (0.61.0): todas o por estado. */
-export type StatusFilter = 'all' | Exclude<FlowStatus, 'archived'>;
+/** Cómo está una automatización (0.89.0): las activas, por su estado en palabras; las demás, pausada o borrador. */
+export type FlowCondition = FlowHealthState | Exclude<FlowStatus, 'active'>;
 
-export const STATUS_FILTERS: readonly StatusFilter[] = ['all', 'active', 'paused', 'draft'];
+/** Los filtros de la lista: todas o por cómo están, primero lo que necesita atención. */
+export type StatusFilter = 'all' | Exclude<FlowCondition, 'archived'>;
+
+export const STATUS_FILTERS: readonly StatusFilter[] = ['all', 'stopped', 'review', 'working', 'waiting', 'paused', 'draft'];
+
+/** El estado de cada una. Una activa sin revisar todavía (acaba de encenderse) está esperando a la primera persona. */
+export function conditionOf(flow: Pick<FlowSummary, 'status' | 'health'>): FlowCondition {
+    return flow.status === 'active' ? (flow.health?.state ?? 'waiting') : flow.status;
+}
+
+export function isStatusFilter(value: string | null): value is StatusFilter {
+    return value !== null && (STATUS_FILTERS as readonly string[]).includes(value);
+}
 
 /** Cuántas hay en cada filtro, para el número de cada botón. */
-export function statusCounts(list: readonly Pick<FlowSummary, 'status'>[]): Record<StatusFilter, number> {
-    const counts: Record<StatusFilter, number> = { all: list.length, active: 0, paused: 0, draft: 0 };
+export function statusCounts(list: readonly Pick<FlowSummary, 'status' | 'health'>[]): Record<StatusFilter, number> {
+    const counts: Record<StatusFilter, number> = { all: list.length, stopped: 0, review: 0, working: 0, waiting: 0, paused: 0, draft: 0 };
     for (const f of list) {
-        if (f.status !== 'archived') {
-            counts[f.status] += 1;
+        const condition = conditionOf(f);
+        if (condition !== 'archived') {
+            counts[condition] += 1;
         }
     }
     return counts;
+}
+
+/** Primero las que no están enviando y después las que hay que revisar; las demás, en el orden de la lista. */
+export function byAttention<T extends Pick<FlowSummary, 'status' | 'health'>>(list: readonly T[]): T[] {
+    const rank = (f: T): number => ({ stopped: 0, review: 1 })[conditionOf(f) as string] ?? 2;
+    return [...list].sort((a, b) => rank(a) - rank(b));
 }
 
 /** Minúsculas y sin tildes: «Recuperación» se encuentra escribiendo «recuperacion». */
@@ -26,9 +45,9 @@ export function plain(text: string): string {
 }
 
 /** Las del filtro y la búsqueda (por nombre o por lo que hace), en el orden de la lista. */
-export function filterFlows<T extends Pick<FlowSummary, 'status' | 'name' | 'description'>>(list: readonly T[], status: StatusFilter, query: string): T[] {
+export function filterFlows<T extends Pick<FlowSummary, 'status' | 'health' | 'name' | 'description'>>(list: readonly T[], status: StatusFilter, query: string): T[] {
     const q = plain(query);
-    return list.filter((f) => (status === 'all' || f.status === status) && (q === '' || plain(`${f.name} ${f.description ?? ''}`).includes(q)));
+    return list.filter((f) => (status === 'all' || conditionOf(f) === status) && (q === '' || plain(`${f.name} ${f.description ?? ''}`).includes(q)));
 }
 
 /**

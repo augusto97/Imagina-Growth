@@ -127,7 +127,9 @@ function keepInView(el: HTMLElement | null) {
 export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, onAction, onReply }: { id: string; text: string; note: boolean; replies: QuickReply[]; onAction: (action: OpenAction) => void; onReply: (reply: QuickReply) => void }) {
     const { t } = useTranslation();
     const [moved, setMoved] = useState<{ text: string; to: string } | null>(null);
+    // Escape vale para lo que está escrito: si lo borran y vuelven a escribir «/», la lista se abre otra vez.
     const [closed, setClosed] = useState<string | null>(null);
+    if (closed !== null && closed !== text) setClosed(null);
     const navigate = useNavigate();
     const start = note ? null : actionQuery(text);
     const query = note ? null : quickReplyQuery(text);

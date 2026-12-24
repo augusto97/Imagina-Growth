@@ -15,6 +15,7 @@ use App\Domain\Billing\Models\BillingPayment;
 use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Billing\Usage\BillingRecipients;
 use App\Domain\Workspaces\Models\Account;
+use Carbon\CarbonImmutable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,8 +23,8 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * Los correos de los cobros en línea (0.74.0): el recibo, el cobro automático que empieza o termina y el que no pasó. Salen
- * cuando lo que cuentan ya quedó guardado.
+ * Los correos de los cobros en línea (0.74.0): el recibo, el cobro automático que empieza o termina, el que no pasó y el que está
+ * por pasar (0.87.0). Salen cuando lo que cuentan ya quedó guardado.
  */
 final class SubscriptionNotifier
 {
@@ -43,6 +44,16 @@ final class SubscriptionNotifier
     public function chargeFailed(BillingSubscription $subscription, BillingInvoice $invoice, ?string $why = null): void
     {
         $this->subscription($subscription, SubscriptionMail::FAILED, $invoice, $why);
+    }
+
+    /** El cobro que viene. @return bool si le salió a alguien */
+    public function upcoming(BillingSubscription $subscription, CarbonImmutable $at): bool
+    {
+        $account = Account::query()->find($subscription->account_id);
+
+        return $account !== null && $this->send($account, new SubscriptionMail(
+            SubscriptionMail::UPCOMING, $subscription, $account->name, BillingGateways::label($subscription->provider), $this->branding->for($account), AccountBranding::panelUrl($account), at: $at,
+        ));
     }
 
     /** El recibo, con la factura en PDF que ya dice «Pagada». */
@@ -80,14 +91,18 @@ final class SubscriptionNotifier
         )));
     }
 
-    private function send(Account $account, Mailable $mail): void
+    private function send(Account $account, Mailable $mail): bool
     {
+        $sent = false;
         foreach (BillingRecipients::for($account) as $to) {
             try {
                 Mail::to($to)->send(clone $mail);
+                $sent = true;
             } catch (Throwable $e) {
                 Log::warning('igr.billing.subscription_mail_failed', ['account' => $account->id, 'mail' => class_basename($mail), 'error' => class_basename($e)]);
             }
         }
+
+        return $sent;
     }
 }

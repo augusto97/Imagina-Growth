@@ -1,0 +1,1290 @@
+[
+  {
+    "name": "productos en pesos, sin impuestos ni anticipo",
+    "lines": [
+      {
+        "quantity": "3",
+        "price": "45900",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "120000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "137700.00",
+          "discount": "0.00",
+          "net": "137700.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "120000.00",
+          "discount": "0.00",
+          "net": "120000.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "257700.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "257700.00",
+      "deposit": "0.00",
+      "balance": "257700.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "horas y metros con decimales",
+    "lines": [
+      {
+        "quantity": "2.5",
+        "price": "80000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "12.375",
+        "price": "45500",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "200000.00",
+          "discount": "0.00",
+          "net": "200000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "563063.00",
+          "discount": "0.00",
+          "net": "563063.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "763063.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "763063.00",
+      "deposit": "0.00",
+      "balance": "763063.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "mil volantes a 85,50 valen 85.500: el precio de cada uno no se redondea",
+    "lines": [
+      {
+        "quantity": "1000",
+        "price": "85.50",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "85500.00",
+          "discount": "0.00",
+          "net": "85500.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "85500.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "85500.00",
+      "deposit": "0.00",
+      "balance": "85500.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "un descuento en porcentaje y otro en valor",
+    "lines": [
+      {
+        "quantity": "2",
+        "price": "150000",
+        "discount_type": "percent",
+        "discount": "10",
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "80000",
+        "discount_type": "amount",
+        "discount": "15000",
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "300000.00",
+          "discount": "30000.00",
+          "net": "270000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "80000.00",
+          "discount": "15000.00",
+          "net": "65000.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "335000.00",
+      "saved": "45000.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "335000.00",
+      "deposit": "0.00",
+      "balance": "335000.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "un descuento más grande que el renglón lo deja en cero",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "20000",
+        "discount_type": "amount",
+        "discount": "50000",
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "30000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "20000.00",
+          "discount": "20000.00",
+          "net": "0.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "30000.00",
+          "discount": "0.00",
+          "net": "30000.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "30000.00",
+      "saved": "20000.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "30000.00",
+      "deposit": "0.00",
+      "balance": "30000.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "el subtotal es la suma de los renglones que se ven",
+    "lines": [
+      {
+        "quantity": "0.5",
+        "price": "33333",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "0.5",
+        "price": "33333",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "0.5",
+        "price": "33333",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "16667.00",
+          "discount": "0.00",
+          "net": "16667.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "16667.00",
+          "discount": "0.00",
+          "net": "16667.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "16667.00",
+          "discount": "0.00",
+          "net": "16667.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "50001.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "50001.00",
+      "deposit": "0.00",
+      "balance": "50001.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "el impuesto se suma aparte y el anticipo va hacia arriba",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "1000000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "333333",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "added",
+      "tax_rate": "19",
+      "deposit_type": "percent",
+      "deposit": "30"
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "1000000.00",
+          "discount": "0.00",
+          "net": "1000000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "333333.00",
+          "discount": "0.00",
+          "net": "333333.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "1333333.00",
+      "saved": "0.00",
+      "taxes": [
+        {
+          "rate": "19",
+          "base": "1333333.00",
+          "amount": "253333.00"
+        }
+      ],
+      "tax": "253333.00",
+      "total": "1586666.00",
+      "deposit": "476000.00",
+      "balance": "1110666.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "los precios ya incluyen el impuesto y se dice cuánto es",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "119000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "100000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "included",
+      "tax_rate": "19",
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "119000.00",
+          "discount": "0.00",
+          "net": "119000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "100000.00",
+          "discount": "0.00",
+          "net": "100000.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "219000.00",
+      "saved": "0.00",
+      "taxes": [
+        {
+          "rate": "19",
+          "base": "219000.00",
+          "amount": "34966.00"
+        }
+      ],
+      "tax": "34966.00",
+      "total": "219000.00",
+      "deposit": "0.00",
+      "balance": "219000.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "ya lo incluyen, sin decir cuánto",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "119000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "included",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "119000.00",
+          "discount": "0.00",
+          "net": "119000.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "119000.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "119000.00",
+      "deposit": "0.00",
+      "balance": "119000.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "dos porcentajes y uno que no lleva",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "100000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "200000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": "5",
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "50000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": "0",
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "added",
+      "tax_rate": "19",
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "100000.00",
+          "discount": "0.00",
+          "net": "100000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "200000.00",
+          "discount": "0.00",
+          "net": "200000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "50000.00",
+          "discount": "0.00",
+          "net": "50000.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "350000.00",
+      "saved": "0.00",
+      "taxes": [
+        {
+          "rate": "19",
+          "base": "100000.00",
+          "amount": "19000.00"
+        },
+        {
+          "rate": "5",
+          "base": "200000.00",
+          "amount": "10000.00"
+        }
+      ],
+      "tax": "29000.00",
+      "total": "379000.00",
+      "deposit": "0.00",
+      "balance": "379000.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "con centavos",
+    "lines": [
+      {
+        "quantity": "3",
+        "price": "33.33",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "MXN",
+      "taxes": "added",
+      "tax_rate": "16",
+      "deposit_type": "percent",
+      "deposit": "25"
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "99.99",
+          "discount": "0.00",
+          "net": "99.99",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "99.99",
+      "saved": "0.00",
+      "taxes": [
+        {
+          "rate": "16",
+          "base": "99.99",
+          "amount": "16.00"
+        }
+      ],
+      "tax": "16.00",
+      "total": "115.99",
+      "deposit": "29.00",
+      "balance": "86.99",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "un porcentaje con decimales y un descuento de 12,5 %",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "99.99",
+        "discount_type": "percent",
+        "discount": "12.5",
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "99.99",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "USD",
+      "taxes": "added",
+      "tax_rate": "8.25",
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "99.99",
+          "discount": "12.50",
+          "net": "87.49",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "99.99",
+          "discount": "0.00",
+          "net": "99.99",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "187.48",
+      "saved": "12.50",
+      "taxes": [
+        {
+          "rate": "8.25",
+          "base": "187.48",
+          "amount": "15.47"
+        }
+      ],
+      "tax": "15.47",
+      "total": "202.95",
+      "deposit": "0.00",
+      "balance": "202.95",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "lo opcional no cuenta hasta que lo eligen, y dice cuánto cambia el total",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "1000000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "200000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": true,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "50000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": true,
+        "chosen": true
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "added",
+      "tax_rate": "19",
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "1000000.00",
+          "discount": "0.00",
+          "net": "1000000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "200000.00",
+          "discount": "0.00",
+          "net": "200000.00",
+          "counts": false,
+          "change": "238000.00"
+        },
+        {
+          "gross": "50000.00",
+          "discount": "0.00",
+          "net": "50000.00",
+          "counts": true,
+          "change": "59500.00"
+        }
+      ],
+      "subtotal": "1050000.00",
+      "saved": "0.00",
+      "taxes": [
+        {
+          "rate": "19",
+          "base": "1050000.00",
+          "amount": "199500.00"
+        }
+      ],
+      "tax": "199500.00",
+      "total": "1249500.00",
+      "deposit": "0.00",
+      "balance": "1249500.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "lo que cambia el total es exacto, también con el redondeo del impuesto",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "33333",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "33333",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": true,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "added",
+      "tax_rate": "19",
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "33333.00",
+          "discount": "0.00",
+          "net": "33333.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "33333.00",
+          "discount": "0.00",
+          "net": "33333.00",
+          "counts": false,
+          "change": "39667.00"
+        }
+      ],
+      "subtotal": "33333.00",
+      "saved": "0.00",
+      "taxes": [
+        {
+          "rate": "19",
+          "base": "33333.00",
+          "amount": "6333.00"
+        }
+      ],
+      "tax": "6333.00",
+      "total": "39666.00",
+      "deposit": "0.00",
+      "balance": "39666.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "todo es opcional y no han elegido nada",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "80000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": true,
+        "chosen": false
+      },
+      {
+        "quantity": "2",
+        "price": "40000",
+        "discount_type": "percent",
+        "discount": "5",
+        "tax_rate": null,
+        "optional": true,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "percent",
+      "deposit": "50"
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "80000.00",
+          "discount": "0.00",
+          "net": "80000.00",
+          "counts": false,
+          "change": "80000.00"
+        },
+        {
+          "gross": "80000.00",
+          "discount": "4000.00",
+          "net": "76000.00",
+          "counts": false,
+          "change": "76000.00"
+        }
+      ],
+      "subtotal": "0.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "0.00",
+      "deposit": "0.00",
+      "balance": "0.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "falta un precio: se suma lo demás y no se puede mandar",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "90000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "2",
+        "price": null,
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "added",
+      "tax_rate": "19",
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "90000.00",
+          "discount": "0.00",
+          "net": "90000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": null,
+          "discount": null,
+          "net": null,
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "90000.00",
+      "saved": "0.00",
+      "taxes": [
+        {
+          "rate": "19",
+          "base": "90000.00",
+          "amount": "17100.00"
+        }
+      ],
+      "tax": "17100.00",
+      "total": "107100.00",
+      "deposit": "0.00",
+      "balance": "107100.00",
+      "missing": 1,
+      "complete": false
+    }
+  },
+  {
+    "name": "falta el precio de algo opcional: tampoco",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "90000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": null,
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": true,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "90000.00",
+          "discount": "0.00",
+          "net": "90000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": null,
+          "discount": null,
+          "net": null,
+          "counts": false,
+          "change": null
+        }
+      ],
+      "subtotal": "90000.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "90000.00",
+      "deposit": "0.00",
+      "balance": "90000.00",
+      "missing": 1,
+      "complete": false
+    }
+  },
+  {
+    "name": "algo sin costo no es algo sin precio",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "90000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "1",
+        "price": "0",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "90000.00",
+          "discount": "0.00",
+          "net": "90000.00",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "0.00",
+          "discount": "0.00",
+          "net": "0.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "90000.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "90000.00",
+      "deposit": "0.00",
+      "balance": "90000.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "un anticipo más grande que el total es el total",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "60000",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "COP",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "amount",
+      "deposit": "100000"
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "60000.00",
+          "discount": "0.00",
+          "net": "60000.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "60000.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "60000.00",
+      "deposit": "60000.00",
+      "balance": "0.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "un anticipo de todo",
+    "lines": [
+      {
+        "quantity": "1",
+        "price": "150.50",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "USD",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "percent",
+      "deposit": "100"
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "150.50",
+          "discount": "0.00",
+          "net": "150.50",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "150.50",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "150.50",
+      "deposit": "150.50",
+      "balance": "0.00",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "cifras muy grandes sin perder un peso",
+    "lines": [
+      {
+        "quantity": "999",
+        "price": "9999999.99",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      },
+      {
+        "quantity": "0.001",
+        "price": "9999999999.99",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "VES",
+      "taxes": "added",
+      "tax_rate": "16",
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "9989999990.01",
+          "discount": "0.00",
+          "net": "9989999990.01",
+          "counts": true,
+          "change": null
+        },
+        {
+          "gross": "10000000.00",
+          "discount": "0.00",
+          "net": "10000000.00",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "9999999990.01",
+      "saved": "0.00",
+      "taxes": [
+        {
+          "rate": "16",
+          "base": "9999999990.01",
+          "amount": "1599999998.40"
+        }
+      ],
+      "tax": "1599999998.40",
+      "total": "11599999988.41",
+      "deposit": "0.00",
+      "balance": "11599999988.41",
+      "missing": 0,
+      "complete": true
+    }
+  },
+  {
+    "name": "más de lo que cabe en un cobro",
+    "lines": [
+      {
+        "quantity": "999999",
+        "price": "9999999999.99",
+        "discount_type": "percent",
+        "discount": null,
+        "tax_rate": null,
+        "optional": false,
+        "chosen": false
+      }
+    ],
+    "terms": {
+      "currency": "USD",
+      "taxes": "none",
+      "tax_rate": null,
+      "deposit_type": "none",
+      "deposit": null
+    },
+    "totals": {
+      "lines": [
+        {
+          "gross": "9999989999990000.01",
+          "discount": "0.00",
+          "net": "9999989999990000.01",
+          "counts": true,
+          "change": null
+        }
+      ],
+      "subtotal": "9999989999990000.01",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "9999989999990000.01",
+      "deposit": "0.00",
+      "balance": "9999989999990000.01",
+      "missing": 0,
+      "complete": false
+    }
+  },
+  {
+    "name": "sin renglones",
+    "lines": [],
+    "terms": {
+      "currency": "COP",
+      "taxes": "added",
+      "tax_rate": "19",
+      "deposit_type": "percent",
+      "deposit": "30"
+    },
+    "totals": {
+      "lines": [],
+      "subtotal": "0.00",
+      "saved": "0.00",
+      "taxes": [],
+      "tax": "0.00",
+      "total": "0.00",
+      "deposit": "0.00",
+      "balance": "0.00",
+      "missing": 0,
+      "complete": false
+    }
+  }
+]

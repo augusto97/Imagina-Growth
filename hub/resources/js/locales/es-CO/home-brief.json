@@ -1,0 +1,51 @@
+{
+    "brief": {
+        "title": "Para hoy",
+        "more_one": "Ver 1 más",
+        "more_other": "Ver los otros {{count}}",
+        "less": "Ver menos",
+        "empty": "Hoy no hay nada por arreglar",
+        "emptyHelp": "Cuando algo necesite tu atención, lo ves aquí y en tu resumen de la mañana.",
+        "importing": "Tu historial está llegando: va en el {{pct}}.",
+        "importingLink": "Ver cómo va",
+        "requestedBy": "{{name}} lo dejó para aprobación.",
+        "dismiss": {
+            "label": "Quitar «{{title}}» de la lista",
+            "later": "Más tarde",
+            "done": "Ya lo hice",
+            "not_relevant": "No me interesa",
+            "gone": {
+                "later_one": "Te lo volvemos a mostrar en {{count}} día.",
+                "later_other": "Te lo volvemos a mostrar en {{count}} días.",
+                "done_one": "Listo. Si sigue pasando, vuelve en {{count}} día.",
+                "done_other": "Listo. Si sigue pasando, vuelve en {{count}} días.",
+                "not_relevant_one": "No te lo mostramos por {{count}} día.",
+                "not_relevant_other": "No te lo mostramos por {{count}} días."
+            },
+            "failed": "No pudimos quitarlo de la lista. Inténtalo de nuevo."
+        },
+        "sheet": {
+            "loading": "Preparando el arreglo…",
+            "failed": "No pudimos preparar el arreglo",
+            "close": "Listo",
+            "facts": "Resumen",
+            "preview": "Así lo verá tu cliente",
+            "previewWidget": "Así se verá en tu web",
+            "previewSummary": "Lo que queda funcionando",
+            "writing": "La IA está escribiendo el mensaje…",
+            "steps": "Cómo funciona",
+            "changes": "Lo que cambia",
+            "before": "Antes",
+            "after": "Después",
+            "changed": "Cambió desde que la abriste. Mírala otra vez antes de aprobar.",
+            "requested": "{{name}} la dejó para que la apruebes.",
+            "requestedMine": "Ya la dejaste para aprobación. Le avisamos a quien administra el negocio.",
+            "requestedOther": "{{name}} ya la dejó para aprobación.",
+            "someone": "Alguien de tu equipo",
+            "answerEmpty": "Escribe la respuesta, o deja que la atienda tu equipo.",
+            "gone": "Esto ya no está pendiente",
+            "goneDone": "Esto ya está resuelto",
+            "goneHelp": "Alguien de tu equipo ya lo arregló, dejó de hacer falta o tu rol no lo ve."
+        }
+    }
+}

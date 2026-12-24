@@ -37,14 +37,16 @@ describe('PWA de la bandeja', () => {
 describe('avisos de un chat con la app abierta (0.77.0)', () => {
     it('los muestra el service worker con la etiqueta del push, y se quitan al abrir el chat', async () => {
         const close = vi.fn();
-        const worker = { showNotification: vi.fn(() => Promise.resolve()), getNotifications: vi.fn(() => Promise.resolve([{ close }])) };
+        const shown = [{ tag: 'chat-cnv_1', close }, { tag: 'pregunta-cnv_1', close }, { tag: 'chat-cnv_2', close }];
+        const worker = { showNotification: vi.fn(() => Promise.resolve()), getNotifications: vi.fn(({ tag }: { tag: string }) => Promise.resolve(shown.filter((n) => n.tag === tag))) };
         Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: () => Promise.resolve(worker) } });
 
         expect(await showChatNotice({ title: 'Ana', body: 'Hola', chat: 'cnv_1', url: '/w/ws_1/bandeja/cnv_1', silent: false })).toBe(true);
         expect(worker.showNotification).toHaveBeenCalledWith('Ana', expect.objectContaining({ body: 'Hola', silent: false, tag: 'chat-cnv_1', data: { url: '/w/ws_1/bandeja/cnv_1' } }));
         await clearChatNotices('cnv_1');
-        expect(worker.getNotifications).toHaveBeenCalledWith({ tag: 'chat-cnv_1' });
-        expect(close).toHaveBeenCalledTimes(1);
+        // El del mensaje y el de lo que preguntó la IA (0.87.0); los de otros chats se quedan.
+        expect(worker.getNotifications.mock.calls.map(([o]) => o.tag)).toEqual(['chat-cnv_1', 'pregunta-cnv_1']);
+        expect(close).toHaveBeenCalledTimes(2);
     });
 
     it('si el navegador también recibe el push de este negocio, el de la página sale en silencio', async () => {

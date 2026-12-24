@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox;
 
+use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Inbox\Console\InboxFinishInboundCommand;
 use App\Domain\Inbox\Console\InboxIdleCommand;
 use App\Domain\Inbox\Console\InboxLaterCommand;
 use App\Domain\Inbox\Console\InboxRecoverMediaCommand;
 use App\Domain\Inbox\Console\VapidKeysCommand;
+use App\Domain\Inbox\Console\WatchQueueCommand;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Events\InboundMessageReceived;
@@ -21,6 +23,7 @@ use App\Domain\Inbox\Tasks\ChatTaskInbound;
 use App\Domain\Inbox\Tasks\ExpireChatTasksCommand;
 use App\Domain\Inbox\Understanding\Transcription\ConfiguredTranscriber;
 use App\Domain\Inbox\Understanding\Transcription\VoiceTranscriber;
+use App\Domain\Inbox\Watches\ChatUnanswered;
 use App\Domain\Intelligence\Ai\Features\Classifiers\AiInboundClassifier;
 use App\Domain\Intelligence\Ai\Features\Classifiers\ClassifyInboundMessage;
 use Illuminate\Console\Scheduling\Schedule;
@@ -39,6 +42,7 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->app->bindIf(PushNotifier::class, fn () => WebPushNotifier::configured() ? new WebPushNotifier : new LogPushNotifier);
         // Escucha (0.16.0): el proveedor de transcripción se lee en cada llamada (Plataforma → Ajustes → IA, en caliente).
         $this->app->bindIf(VoiceTranscriber::class, ConfiguredTranscriber::class);
+        $this->app->tag([ChatUnanswered::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
     }
 
     public function boot(): void
@@ -48,7 +52,7 @@ final class ModuleServiceProvider extends ServiceProvider
         // Acciones del chat (0.79.0): lo que responde la persona mientras corre una.
         Event::listen(InboundMessageReceived::class, ChatTaskInbound::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class, InboxFinishInboundCommand::class]);
+            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class, InboxFinishInboundCommand::class, WatchQueueCommand::class]);
         }
         // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -61,6 +65,8 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:inbox:recover-media')->hourlyAt(27)->withoutOverlapping()->onOneServer();
             // Mensajes que se guardaron y se cortaron antes de quedar en la bandeja (0.84.0, `UnfinishedInbound`).
             $schedule->command('igr:inbox:finish-inbound')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // «Avísame» de la pestaña «Ahora» (0.88.0, `WatchQueue`): solo los negocios donde alguien lo pidió.
+            $schedule->command('igr:inbox:queue-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
         });
     }
 }

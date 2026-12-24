@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Listeners;
 
-use App\Domain\Flows\Graph\Filters;
 use App\Domain\Flows\Jobs\EnterFlowJob;
 use App\Domain\Flows\Support\EventProps;
 use App\Domain\Flows\Support\LiveRunHint;
@@ -12,7 +11,7 @@ use App\Domain\Flows\Support\RunSubject;
 use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Flows\Triggers\FlowSignals;
 use App\Domain\Flows\Triggers\TriggerIndex;
-use App\Domain\Sites\Models\Site;
+use App\Domain\Flows\Triggers\TriggerMatch;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Events\EventIngested;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -35,9 +34,8 @@ use Throwable;
  */
 final class RouteFlowTriggers
 {
-    private const PAYMENT_METHOD = 'order.payment_method.id';
-
-    private const MAX_LATE_HOURS = 72;
+    /** Lo que la tienda manda más tarde que esto no empieza nada. */
+    public const MAX_LATE_HOURS = 72;
 
     public function __construct(
         private readonly TriggerIndex $index,
@@ -65,12 +63,13 @@ final class RouteFlowTriggers
             $clean = null;
             $site = $event->siteId !== '' ? $event->siteId : null;
             $subject = RunSubject::of($event->event, $props, $site);
-            foreach ($event->lateBy(self::MAX_LATE_HOURS) ? [] : $lookup['triggers'] as $trigger) {
+            // Lo escribió un cliente al que atiende otro asistente (0.87.0): no empieza nada, pero lo que lo esperaba sí sigue.
+            foreach (! $event->startsFlows || $event->lateBy(self::MAX_LATE_HOURS) ? [] : $lookup['triggers'] as $trigger) {
                 // Ya va por ese flujo: EnterFlow lo negaría (nunca dos runs vivos); no se encola (0.42.0).
                 if (LiveRunHint::has($event->workspaceId, (string) $trigger['flow'], $event->contactId, $subject)) {
                     continue;
                 }
-                if (Filters::matches((array) $trigger['filters'], $props) || $this->matchesCod((array) $trigger['filters'], $props, $event)) {
+                if (TriggerMatch::passes((array) $trigger['filters'], $props, $event->workspaceId, $site)) {
                     $clean ??= EventProps::of($event->event, $props);
                     EnterFlowJob::dispatch($event->workspaceId, $trigger['flow'], $event->contactId, $event->event, $event->eventId, $clean, $site);
                 }
@@ -87,30 +86,6 @@ final class RouteFlowTriggers
             report($e);
             Log::warning('igr.flows.router_failed', ['event' => $event->event, 'workspace' => $event->workspaceId]);
         }
-    }
-
-    /**
-     * «Contraentrega» en el disparador son todos los métodos que el dueño marcó así en los ajustes de pedidos del sitio, no
-     * solo el `cod` de WooCommerce (0.78.0): muchos la cobran con la transportadora y «Confirmar contraentrega» no entraba.
-     *
-     * @param  array<mixed>  $filters
-     * @param  array<mixed>  $props
-     */
-    private function matchesCod(array $filters, array $props, EventIngested $event): bool
-    {
-        $method = data_get($props, self::PAYMENT_METHOD);
-        $asksCod = array_filter($filters, fn ($f): bool => is_array($f) && ($f['prop'] ?? null) === self::PAYMENT_METHOD
-            && in_array($f['operator'] ?? null, ['eq', 'in'], true) && in_array('cod', (array) ($f['value'] ?? []), true));
-        if ($asksCod === [] || ! is_string($method) || $method === '' || $method === 'cod') {
-            return false;
-        }
-        $site = Site::withoutWorkspaceScope()->where('workspace_id', $event->workspaceId)->find($event->siteId);
-        if (! in_array($method, (array) ($site?->effectiveSettings()['cod_gateways'] ?? []), true)) {
-            return false;
-        }
-        data_set($props, self::PAYMENT_METHOD, 'cod');
-
-        return Filters::matches($filters, $props);
     }
 
     /**

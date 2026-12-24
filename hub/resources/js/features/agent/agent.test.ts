@@ -17,7 +17,7 @@ const base: AgentSettings = {
     personality: { style: 'warm', address: 'tu', emojis: 'few', length: 'short', greeting: '  ' },
     avatar: null,
     instructions: '  Nunca prometas tiempos exactos.  ',
-    skills: { products: true, cart: true, orders: true, loyalty: true, booking: true, qualification: true, quotes: true, knowledge: true },
+    skills: { products: true, cart: true, orders: true, loyalty: true, booking: true, qualification: true, quotes: true, knowledge: true, files: true, reviews: true },
     follow_up: { enabled: true, steps: [4, 24, 72], team: true, best_hour: true, ask_permission: true, other_channels: true, paid_templates: false },
     learning: { mode: 'auto', memory: true, ask: true, organize: true },
 };
@@ -109,6 +109,7 @@ describe('agente de ventas', () => {
         const codes = [
             'team_first', 'superseded', 'follow_up_skipped', 'follow_up_unverified', 'follow_up_denied', 'agent_loop', 'review_timeout', 'action_failed', 'ai_failed',
             'unreadable_media', 'unreadable_audio', 'unreadable_image', 'unreadable_document', 'agent:cobranza', 'intent:complaint', 'pide_humano', 'discount',
+            'no_team_answer', 'answer_not_sent', 'promise_pending', 'manipulation',
         ];
         for (const code of codes) {
             const text = reasonLabel(t, code);
@@ -117,6 +118,11 @@ describe('agente de ventas', () => {
         }
         expect(reasonLabel(t, null)).toBe('');
         expect(reasonLabel(t, 'motivo_nuevo')).toBe('otro motivo');
+    });
+
+    it('preguntarle al equipo y quedar de avisar tienen su nombre (0.87.0)', () => {
+        const t = i18n.getFixedT('es-CO');
+        expect([t('agent.tools.ask_team'), t('agent.tools.check_later')]).toEqual(['Preguntarle a tu equipo', 'Quedar de avisarle de un pedido']);
     });
 
     it('un turno que pasó el chat a otro agente no se ve como un error', () => {

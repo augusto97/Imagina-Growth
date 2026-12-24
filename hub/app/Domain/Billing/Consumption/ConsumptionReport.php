@@ -13,10 +13,10 @@ use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Messaging\Calls\Queries\CallStats;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
-use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Http\Api\ChannelAccountPresenter;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaMetaCost;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Queries\MessageCosts;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\DB;
  *   tasa de cada día (`ExchangeRates`).
  * - **Mensajes:** `MessageCosts` (lo que cobra el proveedor: en WhatsApp los entregados; en los demás, los enviados) del
  *   mes en la zona del negocio, con lo archivado (`message_archive_daily`). Sin los ecos ni el historial de la app de
- *   WhatsApp Business (`BusinessAppMessages::SOURCES`), que Meta no cobra. Todo es estimado.
+ *   WhatsApp Business, que Meta no cobra, ni lo que mandó otro asistente (`OtherAssistant::ELSEWHERE`). Todo es estimado.
  * - **Según Meta (0.80.0):** `wa_meta_costs`, lo que Meta dice que cobra por los mensajes, que `igr:whatsapp:costs` trae cada
  *   noche. Va junto al estimado y no lo reemplaza: el de hoy solo lo tiene el estimado.
  * - **Proyección:** solo en el mes en curso y desde el día `PROJECT_FROM_DAY`: lo gastado ÷ días que van × días del mes.
@@ -391,14 +391,14 @@ final class ConsumptionReport
     {
         return DB::table('messages as m')->where('m.workspace_id', $workspace->id)->where('m.direction', 'out')
             ->where('m.created_at', '>=', $start->utc())->where('m.created_at', '<', $end->utc())
-            ->whereNotIn('m.source_type', BusinessAppMessages::SOURCES);
+            ->whereNotIn('m.source_type', OtherAssistant::ELSEWHERE);
     }
 
     private function archived(Workspace $workspace, CarbonImmutable $start, CarbonImmutable $end): Builder
     {
         return DB::table('message_archive_daily as m')->where('m.workspace_id', $workspace->id)->where('m.direction', 'out')
             ->where('m.date', '>=', $start->utc()->toDateString())->where('m.date', '<', $end->utc()->toDateString())
-            ->whereNotIn('m.source_type', BusinessAppMessages::SOURCES);
+            ->whereNotIn('m.source_type', OtherAssistant::ELSEWHERE);
     }
 
     /**

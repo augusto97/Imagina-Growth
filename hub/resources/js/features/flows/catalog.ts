@@ -295,6 +295,8 @@ export function triggerText(t: TFunction, trigger: Trigger, options?: FlowOption
                 : t('flows.triggerText.pick');
         case 'threshold':
             return trigger.metric ? t('flows.triggerText.threshold', { metric: t(`flows.metrics.${trigger.metric}`), operator: t(`flows.operators.${trigger.operator}`), value: trigger.value ?? '' }) : t('flows.triggerText.pick');
+        case 'watch':
+            return trigger.moment ? t(`flows.watch.${trigger.moment}.text`, { time: durationText(t, trigger.for) }) : t('flows.triggerText.pick');
         case 'manual':
             return t('flows.triggerText.manual');
         case 'webhook':

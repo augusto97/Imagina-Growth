@@ -56,6 +56,15 @@ describe('invitación', () => {
         expect(screen.queryByRole('link', { name: 'Crear mi cuenta' })).not.toBeInTheDocument();
     });
 
+    it('la que abre además los negocios de los clientes de una agencia lo dice antes de aceptar (0.87.0)', async () => {
+        show({ ...invitation, role: 'admin', agency: true });
+        expect(await screen.findByText('Al aceptarla entras también a los negocios de todos los clientes de la agencia.')).toBeInTheDocument();
+        cleanup();
+        show({ ...invitation, agency: false });
+        await screen.findByRole('link', { name: 'Crear mi cuenta' });
+        expect(screen.queryByText(/todos los clientes de la agencia/)).not.toBeInTheDocument();
+    });
+
     it('un corte de internet no dice que la invitación venció, y deja reintentar', async () => {
         const get = show(new ApiError(0, 'network', 'Sin conexión'));
         expect(await screen.findByText('No pudimos abrir la invitación')).toBeInTheDocument();

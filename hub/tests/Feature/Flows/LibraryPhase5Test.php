@@ -61,7 +61,7 @@ it('flujo 18: respuesta al instante y seguimiento con IA el día 2; si el client
     expect(p5Runs($this))->toHaveCount(0);
 
     app(HubEvents::class)->emit($this->ws, 'lead.created', ['lead_id' => $lead->publicId(), 'origin' => 'form', 'score' => 55, 'temperature' => 'warm', 'service' => 'Ortodoncia'], $this->contact->id, $this->site);
-    flowTick($this);
+    $this->flowTick();
     $run = p5Runs($this)->sole();
     expect($fake->dispatched)->toHaveCount(1)
         ->and($fake->dispatched[0]->channel->value)->toBe('whatsapp')
@@ -69,11 +69,11 @@ it('flujo 18: respuesta al instante y seguimiento con IA el día 2; si el client
 
     // Día 1: todavía nada. Día 2: el primer seguimiento, escrito por la IA con lo que pidió.
     $this->travel(1)->days();
-    flowTick($this);
+    $this->flowTick();
     expect($fake->dispatched)->toHaveCount(1);
     $this->travel(1)->days();
     $this->travel(5)->minutes();
-    flowTick($this);
+    $this->flowTick();
     expect($fake->dispatched)->toHaveCount(2);
     $followUp = $fake->dispatched[1];
     // Sin conversación abierta: plantilla de marketing aprobada (fuera de la ventana de 24 h) con el texto de la IA.
@@ -88,7 +88,7 @@ it('flujo 18: respuesta al instante y seguimiento con IA el día 2; si el client
     $run = app(CurrentWorkspace::class)->run($this->ws, fn () => $run->refresh());
     expect($run->status)->toBe('completed')->and($run->exit_reason)->toBe('exit_node');
     $this->travel(9)->days();
-    flowTick($this);
+    $this->flowTick();
     expect($fake->dispatched)->toHaveCount(2);
 });
 
@@ -97,13 +97,13 @@ it('flujo 18: sale cuando el lead cambia de etapa (avanza, se gana o se pierde)'
     $fake = FakeMessageDispatcher::install();
     app(CurrentWorkspace::class)->run($this->ws, fn () => app(CreateFlowFromLibrary::class)->handle('service_lead', true));
     app(HubEvents::class)->emit($this->ws, 'lead.created', ['lead_id' => 'ld_01JFORMULARIO', 'origin' => 'form', 'score' => 55, 'temperature' => 'warm'], $this->contact->id, $this->site);
-    flowTick($this);
+    $this->flowTick();
     $run = p5Runs($this)->sole();
     app(HubEvents::class)->emit($this->ws, 'lead.stage_changed', ['lead_id' => 'ld_01JFORMULARIO', 'from' => 'new', 'to' => 'proposal', 'by' => 'user'], $this->contact->id, $this->site);
     $run = app(CurrentWorkspace::class)->run($this->ws, fn () => $run->refresh());
     expect($run->status)->toBe('completed')->and($run->exit_reason)->toBe('goal_reached');
     $this->travel(3)->days();
-    flowTick($this);
+    $this->flowTick();
     expect($fake->dispatched)->toHaveCount(1);
 });
 
@@ -115,11 +115,11 @@ it('flujo 18: también arranca con un lead de un formulario de anuncios de Meta 
         ->and(FlowLibrary::SERVICE_LEAD_ORIGINS)->toContain('meta_lead_ads', 'google_lead_form');
 
     app(HubEvents::class)->emit($this->ws, 'lead.created', ['lead_id' => 'ld_01JCOTIZACION', 'origin' => 'quote', 'score' => 40, 'temperature' => 'warm'], $this->contact->id, $this->site);
-    flowTick($this);
+    $this->flowTick();
     expect(p5Runs($this))->toHaveCount(0);
 
     app(HubEvents::class)->emit($this->ws, 'lead.created', ['lead_id' => 'ld_01JANUNCIOMETA', 'origin' => 'meta_lead_ads', 'score' => 50, 'temperature' => 'warm'], $this->contact->id, $this->site);
-    flowTick($this);
+    $this->flowTick();
     expect(p5Runs($this))->toHaveCount(1);
 });
 
@@ -135,13 +135,13 @@ it('flujo 20: entra 15 días antes de la renovación y avisa al equipo si un dí
 
     $this->travelTo(p5Bogota('2026-11-17 10:05:00'));
     $this->artisan('igr:flows:date-triggers', ['--now' => now()->toIso8601String()])->assertSuccessful();
-    flowTick($this);
+    $this->flowTick();
     expect(p5Runs($this))->toHaveCount(1)
         ->and($fake->dispatched)->toHaveCount(1)->and($fake->dispatched[0]->channel->value)->toBe('whatsapp');
 
     $this->travel(14)->days();
     $this->travel(5)->minutes();
-    flowTick($this);
+    $this->flowTick();
     expect($fake->dispatched)->toHaveCount(2)
         ->and($fake->dispatched[1]->channel->value)->toBe('email')
         ->and($fake->dispatched[1]->to)->toBe($this->owner->email);
@@ -154,11 +154,11 @@ it('flujo 20: renovar (lead ganado) lo saca antes del aviso al equipo', function
     app(CurrentWorkspace::class)->run($this->ws, fn () => app(CreateFlowFromLibrary::class)->handle('renewal', true));
     $this->travelTo(p5Bogota('2026-11-17 10:05:00'));
     $this->artisan('igr:flows:date-triggers', ['--now' => now()->toIso8601String()])->assertSuccessful();
-    flowTick($this);
+    $this->flowTick();
 
     app(HubEvents::class)->emit($this->ws, 'lead.won', ['lead_id' => 'ld_01JRENUEVA', 'value' => '1200000.00', 'currency' => 'COP'], $this->contact->id, $this->site);
     $this->travel(15)->days();
-    flowTick($this);
+    $this->flowTick();
     $run = p5Runs($this)->sole();
     expect($run->exit_reason)->toBe('goal_reached')->and($fake->dispatched)->toHaveCount(1);
 });

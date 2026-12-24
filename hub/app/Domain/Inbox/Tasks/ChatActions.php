@@ -44,8 +44,9 @@ final class ChatActions
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = StartChatTask::channelBlock($conversation, $account);
-        // «Cobrar», «Vender un paquete» y «Enlace para agendar» los manda una persona: en Messenger e Instagram tiene 7 días.
-        $written = $channel === 'human_agent' ? null : $channel;
+        // «Cobrar», «Vender un paquete» y «Enlace para agendar» los manda una persona: en Messenger e Instagram tiene 7 días, y con
+        // otro asistente en el chat puede intentarlo (0.87.0).
+        $written = in_array($channel, ['human_agent', 'other_assistant'], true) ? null : $channel;
         $booking = $this->start->blocked($workspace, $conversation, 'booking');
         $questions = $this->start->blocked($workspace, $conversation, 'questions');
         $services = $contact !== null && $this->entitlements->allows($workspace, 'bookings') ? $this->rules->offered($workspace, $contact, 'team', 'chat') : [];

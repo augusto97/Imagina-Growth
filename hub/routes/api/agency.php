@@ -5,9 +5,11 @@ declare(strict_types=1);
 use App\Domain\Agency\Http\AgencyBrandingController;
 use App\Domain\Agency\Http\AgencyController;
 use App\Domain\Agency\Http\AgencyStrategyController;
+use App\Domain\Agency\Http\AgencyTeamController;
 use App\Domain\Agency\Http\AgencyTemplateController;
 use App\Domain\Agency\Http\MonthlyReportController;
 use App\Domain\Reports\Http\ReportEmailController;
+use App\Providers\SecurityAuthServiceProvider;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -19,6 +21,15 @@ Route::get('agency/overview', [AgencyController::class, 'overview']);
 Route::post('agency/clients', [AgencyController::class, 'createClient'])->middleware('throttle:30,1');
 Route::post('agency/clients/{client}/enter', [AgencyController::class, 'enter']);
 Route::get('agency/clients/{client}/items', [AgencyController::class, 'items']);
+
+// Agencia → Equipo (0.87.0): quién entra a los negocios de todos los clientes. Los topes de las invitaciones, los mismos de «Equipo».
+Route::get('agency/team', [AgencyTeamController::class, 'index']);
+Route::post('agency/team', [AgencyTeamController::class, 'store'])->middleware('throttle:'.SecurityAuthServiceProvider::INVITATIONS);
+Route::post('agency/team/invitations/{invitation}/resend', [AgencyTeamController::class, 'resend'])->middleware(['throttle:30,1', 'throttle:'.SecurityAuthServiceProvider::INVITATIONS]);
+Route::delete('agency/team/invitations/{invitation}', [AgencyTeamController::class, 'revoke'])->middleware('throttle:'.SecurityAuthServiceProvider::INVITATIONS);
+Route::patch('agency/team/{member}', [AgencyTeamController::class, 'update'])->middleware('throttle:60,1');
+Route::post('agency/team/{member}/keep', [AgencyTeamController::class, 'keep'])->middleware('throttle:60,1');
+Route::delete('agency/team/{member}', [AgencyTeamController::class, 'destroy'])->middleware('throttle:60,1');
 
 Route::get('agency/templates', [AgencyTemplateController::class, 'index']);
 Route::post('agency/templates', [AgencyTemplateController::class, 'store']);

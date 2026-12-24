@@ -198,13 +198,30 @@ describe('las opciones de un mensaje', () => {
         expect(await screen.findByRole('button', { name: 'Quitar la cita' })).toBeTruthy();
     });
 
-    it('la respuesta de la IA se corrige desde su burbuja y desde el menú', async () => {
+    it('una respuesta de la IA trae en qué se basó y «Corregir», en su burbuja y en el menú; las demás no', async () => {
         const user = userEvent.setup();
-        render(wrap(<ChatMessages c={chat([message({ id: 'msg_a', direction: 'out', status: 'read', text: 'Hola, Ana', author: { kind: 'ai', name: 'Agente con IA' }, ai_turn: 'trn_1' })])} />));
-        const to = '/w/ws_1/bandeja/agente?seccion=entrenar&respuesta=trn_1';
-        expect(screen.getByRole('link', { name: 'Corregir' }).getAttribute('href')).toBe(to);
-        await user.click(screen.getByRole('button', { name: 'Más opciones del mensaje' }));
-        expect((await screen.findByRole('menuitem', { name: 'Corregir esta respuesta' })).getAttribute('href')).toBe(to);
+        const ai = { direction: 'out', status: 'read', author: { kind: 'ai', name: 'Agente con IA' } } as const;
+        render(
+            wrap(
+                <ChatMessages
+                    c={chat([
+                        message({ id: 'msg_a', ...ai, text: 'Hola, Ana', ai_turn: 'agt_1' }),
+                        message({ id: 'msg_b', ...ai, text: 'Sí, a Cali.', ai_turn: 'agt_2', ai_fix: 'applied' }),
+                        message({ id: 'msg_c', ...ai, text: 'Un año.', ai_turn: 'agt_3', ai_fix: 'sent' }),
+                        message({ id: 'msg_d', direction: 'out', status: 'read', text: 'Ya te ayudo', author: { kind: 'user', name: 'Luis' } }),
+                    ])}
+                />,
+            ),
+        );
+        const names = (id: string) => within(rowOf(id)).getAllByRole('button').map((b) => b.textContent).filter((text) => text !== '');
+        expect(names('msg_a')).toEqual(['En qué se basó', 'Corregir']);
+        // Ya corregida lo dice, y al tocarlo se ve cómo quedó.
+        expect(names('msg_b')).toEqual(['En qué se basó', 'Corregida']);
+        expect(names('msg_c')).toEqual(['En qué se basó', 'En revisión']);
+        expect(names('msg_d')).toEqual([]);
+        await user.click(within(rowOf('msg_a')).getByRole('button', { name: 'Más opciones del mensaje' }));
+        expect(await screen.findByRole('menuitem', { name: 'Ver en qué se basó' })).toBeTruthy();
+        expect(screen.getByRole('menuitem', { name: 'Corregir esta respuesta' })).toBeTruthy();
     });
 });
 

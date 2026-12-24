@@ -45,7 +45,7 @@ const official = {
 } as unknown as ConversationAccount;
 
 let chat = 0;
-function detail(): ConversationDetail {
+function detail(more: Partial<ConversationDetail> = {}): ConversationDetail {
     chat += 1; // Cada prueba en su chat: los borradores y los intentos se guardan por chat.
     return {
         id: `cnv_${chat}`,
@@ -70,6 +70,7 @@ function detail(): ConversationDetail {
         messages: [],
         has_more: false,
         notes: [],
+        ...more,
     } as unknown as ConversationDetail;
 }
 
@@ -168,6 +169,23 @@ describe('varios archivos a la vez', () => {
         // Sin respuesta del servidor, el reintento lleva el mismo identificador: el hub no manda la foto dos veces.
         expect(sent()[2]?.client_id).toBe(sent()[1]?.client_id);
         expect(sent()[3]?.client_id).not.toBe(sent()[2]?.client_id);
+    });
+
+    it('en Messenger e Instagram, después de 24 horas, una persona también manda archivos; en una nota, no', async () => {
+        const user = userEvent.setup();
+        const account = { ...official, name: 'Óptica Ver', provider: 'meta_messenger', templates: false, media_types: ['image', 'video', 'document', 'audio'] } as unknown as ConversationAccount;
+        const until = new Date(Date.now() + 5 * 86_400_000).toISOString();
+        mount(detail({ channel: 'messenger', window_state: 'human_agent', window_open: false, human_agent_until: until, account }));
+        expect(screen.getByText(/solo una persona del equipo puede responder/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Adjuntar' })).toHaveProperty('disabled', false);
+        await choose([file('recibo.jpg')]);
+        await user.click(sendButton());
+        await waitFor(() => expect(sent().map((b) => b.upload_id)).toEqual(['up_recibo.jpg']));
+
+        cleanup();
+        mount(detail({ channel: 'instagram', window_state: 'closed', window_open: false, account }));
+        expect(screen.queryByRole('button', { name: 'Enviar' })).toHaveProperty('disabled', true);
+        expect(screen.getByRole('button', { name: 'Adjuntar' })).toHaveProperty('disabled', true);
     });
 
     it('lo que el canal no acepta se dice por su nombre y lo demás sigue; se puede quitar uno', async () => {

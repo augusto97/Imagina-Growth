@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Intelligence\Ai\Agent\Jobs\TellCorrectionResult;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestResult;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestRun;
@@ -20,20 +21,27 @@ final class AgentTests
     /** Minutos sin terminar después de los cuales una corrida se da por perdida (un trabajo que murió). */
     public const STALE_MINUTES = 30;
 
+    /** Cuántos casos caben en una corrida. */
+    public static function perRun(): int
+    {
+        return max(1, (int) config('igr-ai.tests.max_cases', 25));
+    }
+
     /** Lo que cuentan las cifras de la corrida: el borrador en `compare`, si no el único que se probó. */
     public static function primaryTarget(AgentTestRun $run): string
     {
         return $run->target === 'compare' ? 'draft' : $run->target;
     }
 
-    /** Recalcula las cifras de la corrida con sus resultados y la cierra si ya están todos. */
+    /** Recalcula las cifras de la corrida con sus resultados y la cierra si ya están todos. Al terminar de comprobar una corrección, avisa si salió mal. */
     public static function refresh(string $runId): void
     {
-        DB::transaction(function () use ($runId): void {
+        $closed = DB::transaction(function () use ($runId): ?AgentTestRun {
             $run = AgentTestRun::query()->whereKey($runId)->lockForUpdate()->first();
             if ($run === null) {
-                return;
+                return null;
             }
+            $open = ! $run->finished();
             $results = AgentTestResult::query()->where('run_id', $run->id)->get(['case_id', 'target', 'status', 'cost_usd']);
             $primary = self::primaryTarget($run);
             $mine = $results->where('target', $primary);
@@ -53,7 +61,36 @@ final class AgentTests
                 'cost_usd' => round((float) $results->sum(fn (AgentTestResult $r) => (float) ($r->cost_usd ?? 0)), 6),
                 'status' => $done ? 'done' : 'running', 'started_at' => $run->started_at ?? Carbon::now(), 'finished_at' => $done ? Carbon::now() : null,
             ])->save();
+
+            return $open && $done ? $run : null;
         });
+        if ($closed?->purpose === AgentTestRun::CORRECTION) {
+            TellCorrectionResult::dispatch($closed->workspace_id, $closed->id)->delay(TellCorrectionResult::WAIT_SECONDS);
+        }
+    }
+
+    /**
+     * Cómo salió cada caso la última vez con lo que atiende de verdad (0.87.0), antes de un momento: con eso se sabe si un cambio
+     * empeoró algo o si ya fallaba. Una corrida del borrador cuenta si no había nada sin publicar. Un error de la IA no cuenta.
+     *
+     * @param  list<string>  $caseIds
+     * @return array<string, array{status: string, at: string|null}> por ID de caso
+     */
+    public static function lastResults(string $workspaceId, array $caseIds, Carbon $before): array
+    {
+        if ($caseIds === []) {
+            return [];
+        }
+        $last = DB::table('ai_agent_test_results as r')->join('ai_agent_test_runs as u', 'u.id', '=', 'r.run_id')
+            ->where('r.workspace_id', $workspaceId)->whereIn('r.case_id', $caseIds)->whereIn('r.status', ['pass', 'fail'])->where('u.created_at', '<', $before)
+            ->where(fn ($q) => $q->where('r.target', 'published')->orWhere('u.draft_changes', 0))
+            ->groupBy('r.case_id')->selectRaw('max(r.id) as id')->pluck('id')->all();
+        $out = [];
+        foreach (AgentTestResult::query()->where('workspace_id', $workspaceId)->whereIn('id', $last)->get(['case_id', 'status', 'created_at']) as $r) {
+            $out[$r->case_id] = ['status' => $r->status, 'at' => $r->created_at?->toIso8601String()];
+        }
+
+        return $out;
     }
 
     /** Una corrida que no terminó en `STALE_MINUTES` queda `failed` (lo que alcanzó a correr se conserva). */

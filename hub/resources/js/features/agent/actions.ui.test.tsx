@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -43,8 +43,13 @@ function action(patch: Partial<AgentAction> = {}): AgentAction {
     return {
         id: 'aga_1',
         key: 'rastreo',
+        type: 'http',
+        system: 'api.tienda.co',
+        detail: {},
         name: 'Consultar mi envío',
         kind: 'read',
+        permission: 'alone',
+        mode: 'alone',
         status: 'active',
         when: 'Cuando el cliente pregunta por su envío.',
         fields: [{ key: 'guia', label: 'Número de guía', type: 'string', required: true, description: null, from_customer: true }],
@@ -69,12 +74,12 @@ function actions(list: AgentAction[]): ActionsResponse {
     return { actions: list, limits: { max: 20, used: list.length }, variables: ['contacto.nombre', 'contacto.telefono', 'contacto.correo', 'conversacion.id'] };
 }
 
-function wrap(node: ReactNode, workspace: Workspace = admin) {
+function wrap(node: ReactNode, workspace: Workspace = admin, at = '/w/ws_1/bandeja/agente') {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const me = { user: { id: 'usr_1', name: 'Dueño', email: 'dueno@imagina.co', locale: 'es-CO' }, workspaces: [workspace], require_two_factor: false };
     return (
         <QueryClientProvider client={client}>
-            <MemoryRouter>
+            <MemoryRouter initialEntries={[at]}>
                 <WorkspaceContext.Provider value={{ workspace, me } as never}>
                     <TooltipProvider>{node}</TooltipProvider>
                 </WorkspaceContext.Provider>
@@ -83,7 +88,7 @@ function wrap(node: ReactNode, workspace: Workspace = admin) {
     );
 }
 
-const settings = { skills: { products: true, cart: true, orders: true, loyalty: false, booking: false, qualification: false, quotes: false, knowledge: true } } as unknown as AgentSettings;
+const settings = { skills: { products: true, cart: true, orders: true, loyalty: false, booking: false, qualification: false, quotes: false, knowledge: true, files: true, reviews: true } } as unknown as AgentSettings;
 
 function Part({ onSet = () => undefined }: { onSet?: (patch: Partial<AgentSettings>) => void }) {
     const [s, setS] = useState(settings);
@@ -106,6 +111,115 @@ beforeEach(async () => {
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+});
+
+/** Pausada sola: su sistema falló varias veces seguidas (0.87.0). */
+const failing = (patch: Partial<NonNullable<AgentAction['down']>> = {}): NonNullable<AgentAction['down']> => ({
+    since: new Date(Date.now() - 10 * 60_000).toISOString(),
+    until: new Date(Date.now() + 20 * 60_000).toISOString(),
+    retrying: false,
+    error: 'http_5xx',
+    http_status: 503,
+    check: 'erp.tienda.co responde con un error interno (503). Avísale a quien lo maneja: la falla está allá.',
+    ...patch,
+});
+
+function Address() {
+    return <output data-testid="address">{useLocation().search}</output>;
+}
+
+describe('una acción que falla (0.87.0)', () => {
+    it('dice que se pausó sola, qué revisar y cuándo la vuelve a intentar; «Probar ahora» abre la prueba', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(actions([action({ down: failing() }), action({ id: 'aga_2', key: 'horario', name: 'Consultar horario' })]));
+        const user = userEvent.setup();
+        render(wrap(<Part />));
+        const card = (await screen.findByText('Consultar mi envío')).closest('article') as HTMLElement;
+        expect(within(card).getByText('Pausada porque falló')).toBeTruthy();
+        expect(within(card).queryByText('Activa')).toBeNull();
+        const notice = within(card).getByRole('status');
+        expect(notice.textContent).toContain('hace 10 minutos');
+        expect(notice.textContent).toContain('Avísale a quien lo maneja: la falla está allá.');
+        expect(notice.textContent).toMatch(/la vuelve a intentar dentro de (19|20) minutos/);
+        // La que funciona no dice nada de esto.
+        expect(within(screen.getByText('Consultar horario').closest('article') as HTMLElement).queryByRole('status')).toBeNull();
+
+        await user.click(within(card).getByRole('button', { name: 'Probar ahora' }));
+        const sheet = await screen.findByRole('dialog');
+        expect(within(sheet).getByRole('button', { name: /5\s*Probar/ }).getAttribute('aria-current')).toBe('step');
+        expect(within(sheet).getByText(/la falla está allá/)).toBeTruthy();
+    });
+
+    it('pasada la espera dice que ya la ofrece otra vez y que se quita solo; quien no administra no la prueba', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(actions([action({ down: failing({ retrying: true, until: new Date(Date.now() - 60_000).toISOString() }) })]));
+        render(wrap(<Part />, workspaceWith(['viewWorkspace', 'useInbox', 'manageInbox'])));
+        const card = (await screen.findByText('Consultar mi envío')).closest('article') as HTMLElement;
+        expect(within(card).getByText('Volviendo a probar')).toBeTruthy();
+        expect(within(card).getByRole('status').textContent).toContain('Tu agente ya la ofrece otra vez');
+        expect(within(card).queryByRole('button', { name: 'Probar ahora' })).toBeNull();
+    });
+
+    it('el aviso abre esa acción en la prueba y, al cerrarla, la dirección queda limpia', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(actions([action({ id: 'aga_9', key: 'otra', name: 'Otra acción' }), action({ down: failing() })]));
+        render(
+            wrap(
+                <>
+                    <Part />
+                    <Address />
+                </>,
+                admin,
+                '/w/ws_1/bandeja/agente?seccion=atiende&parte=acciones&accion=aga_1',
+            ),
+        );
+        const sheet = await screen.findByRole('dialog', { name: /Consultar mi envío/ });
+        expect(within(sheet).getByRole('button', { name: /5\s*Probar/ }).getAttribute('aria-current')).toBe('step');
+        await userEvent.setup().keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getByTestId('address').textContent).toBe('?seccion=atiende&parte=acciones');
+    });
+
+    it('la prueba que llama al sistema de verdad la recupera al momento', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(actions([action({ down: failing() })]));
+        const post = vi
+            .spyOn(api, 'post')
+            .mockResolvedValue({ ok: true, http_status: 200, ms: 90, values: { estado: 'En camino' }, error: null, error_text: null, preview: '{}', action: action({ down: null }) });
+        const user = userEvent.setup();
+        render(wrap(<Part />));
+        await user.click(await screen.findByRole('button', { name: 'Probar ahora' }));
+        const sheet = await screen.findByRole('dialog');
+        await user.type(within(sheet).getByLabelText('Número de guía *'), '4455');
+        await user.click(within(sheet).getByRole('button', { name: 'Probar ahora' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/actions/aga_1/test', { values: { guia: '4455' }, use_test_url: false }));
+        await waitFor(() => expect(useToasts.getState().toasts.map((x) => x.title)).toContain('«Consultar mi envío» volvió a funcionar: tu agente ya la ofrece otra vez.'));
+        expect(within(sheet).queryByText(/la falla está allá/)).toBeNull();
+    });
+
+    it('con la dirección de prueba no se sabe si el sistema volvió, y lo dice', async () => {
+        const write = action({
+            kind: 'write',
+            confirm_template: 'Crear la garantía de {{guia}}',
+            request: { method: 'POST', url: 'https://api.tienda.co/garantias', headers: {}, body: '{"guia": "{{guia}}"}', test_url: 'https://pruebas.tienda.co/garantias' },
+            down: failing(),
+        });
+        vi.spyOn(api, 'get').mockResolvedValue(actions([write]));
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ ok: true, http_status: 200, ms: 90, values: {}, error: null, error_text: null, preview: null, action: write });
+        const user = userEvent.setup();
+        render(wrap(<Part />));
+        await user.click(await screen.findByRole('button', { name: 'Probar ahora' }));
+        const sheet = await screen.findByRole('dialog');
+        const hint = 'Para saber si tu sistema volvió, quita esta marca: la prueba lo llama de verdad y hace el cambio.';
+        expect(within(sheet).getByText(hint)).toBeTruthy();
+        await user.type(within(sheet).getByLabelText('Número de guía *'), '4455');
+        await user.click(within(sheet).getByRole('button', { name: 'Probar ahora' }));
+        await waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/w/ws_1/agent/actions/aga_1/test', { values: { guia: '4455' }, use_test_url: true }));
+        expect(within(sheet).getByText(/la falla está allá/)).toBeTruthy();
+        expect(useToasts.getState().toasts).toEqual([]);
+
+        // Sin la marca, llama a la de verdad (antes de la 0.87.0 seguía llamando a la de prueba).
+        await user.click(within(sheet).getByRole('checkbox', { name: 'Usar la URL de prueba' }));
+        expect(within(sheet).queryByText(hint)).toBeNull();
+        await user.click(within(sheet).getByRole('button', { name: 'Probar ahora' }));
+        await waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/w/ws_1/agent/actions/aga_1/test', { values: { guia: '4455' }, use_test_url: false }));
+    });
 });
 
 describe('«Acciones» en «Cómo atiende»', () => {
@@ -202,7 +316,7 @@ describe('«Acciones» en «Cómo atiende»', () => {
         await user.click(within(steps).getByRole('button', { name: /Probar/ }));
         await user.type(within(sheet).getByLabelText('Número de guía *'), '7012345678');
         await user.click(within(sheet).getByRole('button', { name: 'Probar ahora' }));
-        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/actions/aga_1/test', { values: { numero_de_guia: '7012345678' } }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/actions/aga_1/test', { values: { numero_de_guia: '7012345678' }, use_test_url: false }));
         const result = await within(sheet).findByRole('region', { name: 'Resultado de la prueba' });
         expect(within(result).getByText('Correcta')).toBeTruthy();
         expect(within(result).getByText('Código 200')).toBeTruthy();
