@@ -137,13 +137,15 @@ final class PieceBundle
         $trigger = PieceParts::triggerId(['item' => $mine]);
         $nodes = array_column(array_filter((array) ($mine['graph']['nodes'] ?? []), 'is_array'), null, 'id');
         $new = array_column(array_filter((array) ($theirs['graph']['nodes'] ?? []), 'is_array'), null, 'id');
-        $edges = $newEdges = [];
-        foreach ([[$mine, &$edges], [$theirs, &$newEdges]] as [$from, &$to]) {
-            foreach ((array) ($from['graph']['edges'] ?? []) as $edge) {
-                $to[($edge['from'] === $trigger ? NodeTypes::TRIGGER : $edge['from']).'|'.($edge['branch'] ?? '')] = $edge;
+        $paths = function (array $item) use ($trigger): array {
+            $out = [];
+            foreach (array_filter((array) ($item['graph']['edges'] ?? []), 'is_array') as $edge) {
+                $out[($edge['from'] === $trigger ? NodeTypes::TRIGGER : $edge['from']).'|'.($edge['branch'] ?? '')] = $edge;
             }
-        }
-        unset($to);
+
+            return $out;
+        };
+        [$edges, $newEdges] = [$paths($mine), $paths($theirs)];
         $order = $placed = [];
         foreach ($take as $part) {
             [$what, $rest] = explode('/', $part, 2) + ['', ''];
@@ -357,14 +359,15 @@ final class PieceBundle
             return ['$ref' => 'template', 'key' => 'step:'.$where, 'form' => 'raw'];
         };
         $mine['template_id'] = $send($mine['template_id'] ?? null, $theirs['template_id'] ?? null, PieceParts::ALONE);
-        $key = fn (mixed $v, int|string $i): string => is_array($v) && is_string($v['key'] ?? null) ? $v['key'] : (string) $i;
-        $has = $new = [];
-        foreach ([[$mine, &$has], [$theirs, &$new]] as [$from, &$to]) {
-            foreach ((array) ($from['variants'] ?? []) as $i => $variant) {
-                $to[$key($variant, $i)] = (array) $variant;
+        $versions = function (array $item): array {
+            $out = [];
+            foreach ((array) ($item['variants'] ?? []) as $i => $variant) {
+                $out[is_array($variant) && is_string($variant['key'] ?? null) ? $variant['key'] : (string) $i] = (array) $variant;
             }
-        }
-        unset($to);
+
+            return $out;
+        };
+        [$has, $new] = [$versions($mine), $versions($theirs)];
         foreach (array_unique([...array_keys($has), ...array_keys($new)]) as $k) {
             $all = in_array("version/{$k}/all", $take, true);
             if ($all && ! isset($new[$k])) {

@@ -84,7 +84,11 @@ final class PieceWords
         return [...array_slice($out, 0, $max - 1), trans_choice('agency_rollout.say.more', $rest, ['count' => $rest])];
     }
 
-    /** El resumen en una frase, para el registro de actividad. @param list<Row> $rows */
+    /**
+     * El resumen en una frase, para el registro de actividad.
+     *
+     * @param  list<Row>  $rows
+     */
     public static function line(array $rows): string
     {
         $summary = self::summary($rows, 4);
@@ -119,6 +123,7 @@ final class PieceWords
                 $route = isset($is['order'][$rest]) || $after !== null ? $is : $was;
                 $type = (string) (($after ?? $before)['type'] ?? '');
                 $row = self::row($key, in_array($type, NodeTypes::TEMPLATE_SENDS, true) ? 'message' : 'step', $before, $after, self::stepName($rest, $type, $route), 'step');
+                [$row['before'], $row['after']] = [self::plainRefs($before), self::plainRefs($after)];
                 if (in_array($type, NodeTypes::TEMPLATE_SENDS, true) && ($before === null || $after === null)) {
                     // Un mensaje que llega o se va: lo que dice, no sus ajustes.
                     $row['show'] = 'text';
@@ -212,7 +217,11 @@ final class PieceWords
         return (string) __('agency_rollout.step.'.$kind, ['n' => $n ?? '', 'name' => self::or('agency_rollout.steps.', $type)]);
     }
 
-    /** Lo que dice un mensaje entero: su asunto y su texto. @param array<string, mixed> $parts */
+    /**
+     * Lo que dice un mensaje entero: su asunto y su texto.
+     *
+     * @param  array<string, mixed>  $parts
+     */
     private static function said(string $where, array $parts): ?string
     {
         $library = $parts["message/{$where}/library"] ?? null;
@@ -454,7 +463,11 @@ final class PieceWords
         return $text === '' ? null : (mb_strlen($text) > self::LONG ? mb_substr($text, 0, self::LONG).'…' : $text);
     }
 
-    /** Las referencias del paquete por el nombre de lo que son. @param array<string, mixed> $bundle */
+    /**
+     * Las referencias del paquete por el nombre de lo que son.
+     *
+     * @param  array<string, mixed>  $bundle
+     */
     private static function named(mixed $value, array $bundle): mixed
     {
         if (! is_array($value)) {

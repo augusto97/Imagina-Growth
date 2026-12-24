@@ -112,7 +112,11 @@ final class RolloutTable
         ];
     }
 
-    /** Los clientes de la agencia. @return Collection<int, Workspace> */
+    /**
+     * Los clientes de la agencia.
+     *
+     * @return Collection<int, Workspace>
+     */
     public static function clients(string $accountId): Collection
     {
         return Workspace::query()->where('account_id', $accountId)->orderBy('name')->get()->toBase();
@@ -274,7 +278,7 @@ final class RolloutTable
         foreach (array_slice($from, 0, 4, true) as $number => $list) {
             $old = $this->installs->version($template->id, $number);
             $rows = $old === null ? [] : TemplateUnits::rows(TemplateUnits::of($old->payload), $units);
-            $out[] = ['from' => $number, 'clients' => count($list), 'summary' => PieceWords::summary($rows, 8), 'rows' => $rows];
+            $out[] = ['from' => $number, 'clients' => count($list), 'summary' => TemplateUnits::summary($rows, 8), 'rows' => $rows];
         }
 
         return $out;

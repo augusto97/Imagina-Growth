@@ -12,6 +12,8 @@ use Illuminate\Support\Carbon;
  * Una mejora en un cliente (0.94.0): qué se hizo, en qué va y cómo estaba antes, para deshacerla. `before` y `after` van cifrados: tienen lo de
  * ese negocio (su teléfono, sus enlaces).
  *
+ * @phpstan-type Learned array{do: string, kind: string, title: string, question: string|null, body: string|null}
+ *
  * @property string $id
  * @property string $rollout_id
  * @property string $workspace_id
@@ -29,7 +31,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $error
  * @property string|null $ask
  * @property array<string, mixed>|null $before
- * @property array<string, mixed>|null $after
+ * @property array{hold?: bool, created?: list<array{kind: string, id: string}>, later?: array{knowledge?: list<Learned>}, own?: bool, drafted?: bool, said?: string}|null $after
  * @property string|null $after_hash
  * @property int $attempts
  * @property Carbon|null $applied_at

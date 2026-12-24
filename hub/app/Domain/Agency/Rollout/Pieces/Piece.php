@@ -44,18 +44,30 @@ abstract class Piece
         });
     }
 
-    /** La pieza; null si la borraron o la archivaron. */
+    /**
+     * La pieza como está ahora; null si la borraron o la archivaron.
+     *
+     * @phpstan-impure
+     */
     abstract public function find(string $id): ?Model;
 
     abstract public function name(Model $piece): string;
 
-    /** Cómo está, para devolverla igual. @return array<string, mixed> */
+    /**
+     * Cómo está, para devolverla igual.
+     *
+     * @return array<string, mixed>
+     */
     abstract public function before(Workspace $workspace, Model $piece): array;
 
     /** Pone el resultado (en su borrador, si tiene). */
     abstract public function write(Arrival $arrival, Model $piece): void;
 
-    /** Vuelve a como estaba. @param array<string, mixed> $before */
+    /**
+     * Vuelve a como estaba.
+     *
+     * @param  array<string, mixed>  $before
+     */
     abstract public function restore(Workspace $workspace, Model $piece, User $user, array $before): void;
 
     /** Quita una que la agencia agregó; si ya se usó, la archiva: sus cifras y sus mensajes no se pierden. */
@@ -102,13 +114,21 @@ abstract class Piece
      */
     public function prepare(Workspace $workspace, Model $piece): void {}
 
-    /** Lo publica con las mismas revisiones de publicar a mano. @param array<string, mixed> $later */
+    /**
+     * Lo publica con las mismas revisiones de publicar a mano.
+     *
+     * @param  array<string, mixed>  $later
+     */
     public function publish(Workspace $workspace, Model $piece, User $user, array $later): Outcome
     {
         return Outcome::live();
     }
 
-    /** Cuántos mensajes ya salieron con la nueva: esos no se recogen. @param array<string, mixed> $before */
+    /**
+     * Cuántos mensajes ya salieron con la nueva: esos no se recogen.
+     *
+     * @param  array<string, mixed>  $before
+     */
     public function sent(Workspace $workspace, Model $piece, array $before): int
     {
         return 0;

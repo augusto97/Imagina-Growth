@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Rollout;
 
+use App\Domain\Agency\Models\AgencyRolloutClient;
 use App\Domain\Agency\Portable\OwnData;
 use App\Domain\Agency\Portable\PortableImporter;
 use App\Domain\Segments\Models\Segment;
@@ -15,6 +16,8 @@ use App\Support\Html\EmailHtmlSanitizer;
 /**
  * Una mejora llegando a un cliente (0.94.0): su pieza como está (`trace`), como queda (`merged`) y con qué se pone lo uno sobre lo otro
  * ({@see Graft}). Se arma dentro del contexto de ese negocio y de una transacción; lo que se crea queda en `created`, para deshacerlo.
+ *
+ * @phpstan-import-type Learned from AgencyRolloutClient
  */
 final class Arrival
 {
@@ -26,7 +29,7 @@ final class Arrival
     /** @var list<string> los mensajes que se crearon aquí */
     private array $copies = [];
 
-    /** @var array<string, mixed> lo que no se puede poner todavía sin que se note: espera a que se publique */
+    /** @var array{knowledge?: list<Learned>, done?: array<string, mixed>} lo que no se puede poner todavía sin que se note: espera a que se publique */
     public array $later = [];
 
     /** @var list<string> */

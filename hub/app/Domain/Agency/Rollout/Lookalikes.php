@@ -51,8 +51,9 @@ final class Lookalikes
             $best = null;
             foreach ($pieces as [$id, $name, $stamp]) {
                 $key = 'agency:lookalike:'.sha1($template->id.'|'.$template->version.'|'.$unit.'|'.$workspaceId.'|'.$id.'|'.$stamp);
+                /** @var array{version: int|null, factory: bool}|array{}|null $found */
                 $found = Cache::get($key);
-                if (! is_array($found)) {
+                if ($found === null) {
                     if (microtime(true) > $until) {
                         $out[$workspaceId] = null;
 

@@ -33,7 +33,11 @@ final class PendingMarks
         return $out;
     }
 
-    /** «1 enlace y 2 teléfonos». @param array<string, int> $marks */
+    /**
+     * «1 enlace y 2 teléfonos».
+     *
+     * @param  array<string, int>  $marks
+     */
     public static function words(array $marks): string
     {
         $parts = [];

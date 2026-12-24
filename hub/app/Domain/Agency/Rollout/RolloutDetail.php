@@ -32,7 +32,6 @@ final class RolloutDetail
     public function __construct(
         private readonly CurrentWorkspace $current,
         private readonly TemplateVersions $versions,
-        private readonly Installs $installs,
         private readonly RolloutWorker $worker,
         private readonly SegmentPreview $people,
     ) {}

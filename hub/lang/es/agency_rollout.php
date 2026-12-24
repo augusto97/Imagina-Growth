@@ -19,6 +19,9 @@ return [
         'removed_many' => 'Se quitan :what',
         'more' => '{1} y 1 cambio más|[2,*] y :count cambios más',
         'nothing' => 'No cambia nada',
+        // En un kit, pieza por pieza: «Carrito abandonado: 3 cambios».
+        'in_piece' => ':piece: :what',
+        'changes' => '{1} 1 cambio|[2,*] :count cambios',
     ],
 
     // Varias cosas del mismo tipo, contadas.

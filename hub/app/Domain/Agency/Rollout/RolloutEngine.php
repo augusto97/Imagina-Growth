@@ -92,7 +92,7 @@ final class RolloutEngine
 
         return DB::transaction(function () use ($template, $version, $rows, $clients, $publish, $user): AgencyRollout {
             $rollout = AgencyRollout::query()->create(['account_id' => $template->account_id, 'template_id' => $template->id, 'name' => $template->name, 'kind' => $template->kind,
-                'version' => $version->number, 'publish' => $publish, 'summary' => PieceWords::summary($version->changes ?? []), 'created_by' => $user->id]);
+                'version' => $version->number, 'publish' => $publish, 'summary' => TemplateUnits::summary($version->changes ?? []), 'created_by' => $user->id]);
             foreach ($rows as $row) {
                 Row::query()->create($row + ['rollout_id' => $rollout->id, 'doing' => Row::APPLY, 'asked_by' => $user->id]);
             }
@@ -119,7 +119,11 @@ final class RolloutEngine
         return $this->queue($rollout, $rows, ['doing' => Row::PUBLISH, 'error' => null], $user);
     }
 
-    /** Otra vez, solo donde falló. @param list<string>|null $workspaces */
+    /**
+     * Otra vez, solo donde falló.
+     *
+     * @param  list<string>|null  $workspaces
+     */
     public function retry(AgencyRollout $rollout, ?array $workspaces, User $user): int
     {
         return $this->queue($rollout, $this->rows($rollout, $workspaces)->where('status', Row::FAILED), ['status' => Row::PENDING, 'doing' => Row::APPLY, 'error' => null], $user);

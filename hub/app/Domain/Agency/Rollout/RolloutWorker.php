@@ -78,7 +78,11 @@ final class RolloutWorker
         }));
     }
 
-    /** Una que no tenía: llega como siempre, en borrador y apagada. @param array<string, mixed> $new */
+    /**
+     * Una que no tenía: llega como siempre, en borrador y apagada.
+     *
+     * @param  array<string, mixed>  $new
+     */
     private function add(Row $row, AgencyTemplateVersion $version, array $new, Workspace $workspace, User $user): void
     {
         $result = $this->importer->import($workspace, $new, $user);
@@ -192,9 +196,9 @@ final class RolloutWorker
      */
     private function write(Landing $landing, array $plan, bool $merge, Piece $piece, string $pieceId, Workspace $workspace, User $user): Arrival
     {
-        $put = function (array $plan) use ($landing, $piece, $pieceId, $workspace, $user): Arrival {
+        $put = function (array $bundle) use ($landing, $piece, $pieceId, $workspace, $user): Arrival {
             $model = $piece->find($pieceId) ?? throw self::because('piece_gone');
-            $arrival = new Arrival($workspace, $user, $pieceId, $landing->trace, $landing->merged($plan), $this->importer);
+            $arrival = new Arrival($workspace, $user, $pieceId, $landing->trace, $bundle, $this->importer);
             $piece->write($arrival, $model);
             if (($open = PendingMarks::words($arrival->missing())) !== '') {
                 $arrival->notes[] = __('agency_rollout.notes.missing', ['what' => $open]);
@@ -205,8 +209,8 @@ final class RolloutWorker
         $wrong = fn (): array => ($model = $piece->find($pieceId)) === null ? [] : $piece->problems($workspace, $model);
         $was = $merge ? $wrong() : [];
         try {
-            return DB::transaction(function () use ($put, $plan, $merge, $wrong, $was): Arrival {
-                $arrival = $put($plan);
+            return DB::transaction(function () use ($put, $landing, $plan, $merge, $wrong, $was): Arrival {
+                $arrival = $put($landing->merged($plan));
                 if ($merge && ($new = array_values(array_diff($wrong(), $was))) !== []) {
                     throw new MergeBreaks($new);
                 }
@@ -217,7 +221,7 @@ final class RolloutWorker
             $alone = [];
             try {
                 DB::transaction(function () use ($put, $landing, $wrong, &$alone): never {
-                    $put($landing->plan(true));
+                    $put($landing->merged($landing->plan(true)));
                     $alone = $wrong();
                     throw new MergeBreaks([]);
                 });
@@ -228,7 +232,7 @@ final class RolloutWorker
                 throw self::because('merge_breaks');
             }
 
-            return $put($plan);
+            return $put($landing->merged($plan));
         }
     }
 
@@ -451,7 +455,11 @@ final class RolloutWorker
         return Row::query()->where('workspace_id', $row->workspace_id)->where('kind', $row->kind)->where('piece_id', $row->piece_id)->where('id', '>', $row->id)->whereIn('status', Row::APPLIED)->exists();
     }
 
-    /** La instalación como estaba antes de la mejora. @param array<string, mixed> $before */
+    /**
+     * La instalación como estaba antes de la mejora.
+     *
+     * @param  array<string, mixed>  $before
+     */
     private function putBack(?AgencyInstall $install, array $before, Workspace $workspace): void
     {
         if ($install === null) {
@@ -485,7 +493,11 @@ final class RolloutWorker
         return AgencyInstall::query()->where('template_id', $templateId)->where('workspace_id', $row->workspace_id)->where('unit', $row->unit)->lockForUpdate()->first();
     }
 
-    /** La versión que ese cliente recibió. @return array<string, mixed> */
+    /**
+     * La versión que ese cliente recibió.
+     *
+     * @return array<string, mixed>
+     */
     private function received(string $templateId, ?AgencyInstall $install, Row $row): array
     {
         if ($install === null) {

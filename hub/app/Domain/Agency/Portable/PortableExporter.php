@@ -368,7 +368,7 @@ final class PortableExporter
             return false;
         }
         // Un correo o un SMS sin tocar desde que se instaló: puede ser el texto de una versión anterior de la biblioteca.
-        if ($template->channel !== 'whatsapp' && $template->created_at !== null && $template->created_at->equalTo($template->updated_at)) {
+        if ($template->channel !== 'whatsapp' && $template->created_at !== null && $template->updated_at !== null && $template->created_at->equalTo($template->updated_at)) {
             return true;
         }
         $shelf = $this->shelf[$this->source->id.$key] ??= NewMessages::attributes($this->source, $key);

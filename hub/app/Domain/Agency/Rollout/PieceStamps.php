@@ -46,6 +46,7 @@ final class PieceStamps
             }
         }
         $in = array_keys($workspaces);
+        /** @var array<string, array<string, string>> $sums */
         $sums = [];
         foreach ($ids as $table => $list) {
             $sums[$table] = $list === [] ? [] : self::sums($table, $in, array_values(array_unique($list)));

@@ -149,7 +149,11 @@ final class PieceParts
         return $out;
     }
 
-    /** Cómo se llama en ese paquete el paso donde empieza. @param array<string, mixed> $bundle */
+    /**
+     * Cómo se llama en ese paquete el paso donde empieza.
+     *
+     * @param  array<string, mixed>  $bundle
+     */
     public static function triggerId(array $bundle): string
     {
         foreach ((array) ($bundle['item']['graph']['nodes'] ?? []) as $node) {
@@ -244,7 +248,7 @@ final class PieceParts
             $item['content'] = $first['content'] ?? $item['content'] ?? [];
         }
         $item['variants'] = array_column($rows, null, 'key');
-        if ($rows !== []) {
+        if ($first !== null && $rows !== []) {
             $item['variants'] = [$first['key'] => ['key' => $first['key'], 'weight' => $first['weight'] ?? null]] + $item['variants'];
         }
 
@@ -309,7 +313,11 @@ final class PieceParts
         return $out;
     }
 
-    /** Una pregunta por lo que pregunta; un texto, por su título. @param array<array-key, mixed> $source */
+    /**
+     * Una pregunta por lo que pregunta; un texto, por su título.
+     *
+     * @param  array<array-key, mixed>  $source
+     */
     public static function knowledgeKey(array $source): string
     {
         $faq = ($source['kind'] ?? null) === 'faq';

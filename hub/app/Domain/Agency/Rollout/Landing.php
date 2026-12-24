@@ -75,25 +75,44 @@ final readonly class Landing
         return PieceMerge::delta($version, PieceMerge::rebase(PieceParts::hashes($this->received), $this->base, $version, $now, array_values(array_diff($plan['mine'], $plan['take']))));
     }
 
-    /** Lo que cambió él. @param Plan $plan @return list<Row> */
+    /**
+     * Lo que cambió él.
+     *
+     * @param  Plan  $plan
+     * @return list<Row>
+     */
     public function mine(array $plan): array
     {
         return PieceWords::rows($this->received, $this->trace['bundle'], $plan['mine']);
     }
 
-    /** Lo que trae la mejora. @return list<Row> */
+    /**
+     * Lo que trae la mejora.
+     *
+     * @return list<Row>
+     */
     public function brings(): array
     {
         return PieceWords::rows($this->received, $this->new);
     }
 
-    /** Lo que cambiaron los dos: se queda lo suyo. @param Plan $plan @return list<Row> */
+    /**
+     * Lo que cambiaron los dos: se queda lo suyo.
+     *
+     * @param  Plan  $plan
+     * @return list<Row>
+     */
     public function kept(array $plan): array
     {
         return PieceWords::rows($this->trace['bundle'], $this->new, $plan['kept']);
     }
 
-    /** Lo que cambia en su cuenta. @param Plan $plan @return list<Row> */
+    /**
+     * Lo que cambia en su cuenta.
+     *
+     * @param  Plan  $plan
+     * @return list<Row>
+     */
     public function changes(array $plan): array
     {
         return $plan['take'] === [] ? [] : PieceWords::rows($this->trace['bundle'], $this->merged($plan));

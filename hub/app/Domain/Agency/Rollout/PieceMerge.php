@@ -265,7 +265,11 @@ final class PieceMerge
         return $seen;
     }
 
-    /** ¿Da vueltas sin parar? Una que pasa por una espera es de las que se pueden publicar. @param array<string, mixed> $parts */
+    /**
+     * ¿Da vueltas sin parar? Una que pasa por una espera es de las que se pueden publicar.
+     *
+     * @param  array<string, mixed>  $parts
+     */
     private static function loops(array $parts): bool
     {
         $paths = array_filter(self::paths($parts), fn (int|string $from): bool => ! in_array($parts['step/'.$from]['type'] ?? null, NodeTypes::WAITS, true), ARRAY_FILTER_USE_KEY);

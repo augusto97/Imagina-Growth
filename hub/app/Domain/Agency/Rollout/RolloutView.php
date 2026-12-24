@@ -63,7 +63,7 @@ final class RolloutView
         return array_values($rollouts->map(function (AgencyRollout $rollout) use ($counts): array {
             $of = $counts->get($rollout->id, collect());
 
-            return $this->head($rollout) + ['busy' => (int) $of->sum('doing') > 0, 'counts' => $of->mapWithKeys(fn (object $r): array => [(string) $r->status => (int) $r->n])->all()];
+            return $this->head($rollout) + ['busy' => (int) $of->sum('doing') > 0, 'counts' => $of->mapWithKeys(fn (\stdClass $r): array => [(string) $r->status => (int) $r->n])->all()];
         })->all());
     }
 
@@ -187,14 +187,13 @@ final class RolloutView
         }
         $alive = PieceStamps::alive($rows);
         // Lo que ya va en camino, o ya le llegó y espera a que la publiquen, no se pide otra vez.
-        $key = fn (object $r): string => $r->template_id.'|'.$r->workspace_id.'|'.$r->unit;
         $busy = DB::table('agency_rollout_clients as c')->join('agency_rollouts as r', 'r.id', '=', 'c.rollout_id')->join('agency_templates as t', 't.id', '=', 'r.template_id')
             ->whereIn('c.workspace_id', $rows->pluck('workspace_id')->unique()->all())
             ->where(fn ($q) => $q->whereNotNull('c.doing')->orWhere(fn ($w) => $w->whereIn('c.status', [Row::DRAFT, Row::WAITING])->whereColumn('r.version', '>=', 't.version')))
-            ->get(['r.template_id', 'c.workspace_id', 'c.unit'])->mapWithKeys(fn (object $r): array => [$key($r) => true]);
+            ->get(['r.template_id', 'c.workspace_id', 'c.unit'])->mapWithKeys(fn (\stdClass $r): array => [$r->template_id.'|'.$r->workspace_id.'|'.$r->unit => true]);
         $count = fn (Collection $list): int => $list->pluck('workspace_id')->unique()->count();
 
         return $rows->filter(fn (AgencyInstall $i): bool => isset($alive[$i->id]))->groupBy('template_id')->map(fn (Collection $list): array => ['clients' => $count($list),
-            'behind' => $count($list->filter(fn (AgencyInstall $i): bool => $i->version < (int) $i->getAttribute('latest') && ! isset($busy[$key($i)])))])->all();
+            'behind' => $count($list->filter(fn (AgencyInstall $i): bool => $i->version < (int) $i->getAttribute('latest') && ! isset($busy[$i->template_id.'|'.$i->workspace_id.'|'.$i->unit])))])->all();
     }
 }

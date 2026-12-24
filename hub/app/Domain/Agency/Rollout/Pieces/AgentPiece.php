@@ -201,7 +201,12 @@ final class AgentPiece extends Piece
         return Outcome::live(($later['knowledge'] ?? []) === [] ? [] : ['knowledge' => $this->learn($workspace, $later['knowledge'], $user)]);
     }
 
-    /** Lo que el agente lee o dice: ahí no puede quedar un «[teléfono]». @param array<string, mixed> $snapshot @return array<mixed> */
+    /**
+     * Lo que el agente lee o dice: ahí no puede quedar un «[teléfono]».
+     *
+     * @param  array<string, mixed>  $snapshot
+     * @return array<mixed>
+     */
     private function read(array $snapshot): array
     {
         $on = array_filter((array) $snapshot['procedures'], fn (array $p): bool => ($p['status'] ?? null) === 'active');

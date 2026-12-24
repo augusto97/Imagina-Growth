@@ -39,7 +39,9 @@ final class ClientGates
     public function __construct(private readonly PlanResolver $plans) {}
 
     /**
-     * @param  Collection<int|string, Workspace>  $workspaces
+     * @template K of array-key
+     *
+     * @param  Collection<K, Workspace>  $workspaces
      * @param  list<string>  $campaigns  los ULID de las campañas de esos clientes
      */
     public function load(Collection $workspaces, array $campaigns = []): self
