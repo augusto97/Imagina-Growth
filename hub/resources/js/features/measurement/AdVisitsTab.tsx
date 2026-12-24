@@ -42,7 +42,7 @@ export function AdResultsTab({ withoutPlatforms = false }: { withoutPlatforms?: 
     if (report.data !== undefined && !report.data.enabled) {
         return <AdChatsTab withoutPlatforms={withoutPlatforms} />;
     }
-    if (blockedByError(report) || report.data === undefined) {
+    if (blockedByError(report)) {
         return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
     }
     return (

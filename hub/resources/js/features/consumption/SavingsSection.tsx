@@ -25,8 +25,9 @@ export function SavingsSection({ locale }: { locale: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const data = useSavings(workspace.id).data;
+    const tips = data?.tips ?? [];
     // Los consejos completan la página: si no se pudieron calcular, lo demás se ve igual.
-    if (!data?.tips?.length) {
+    if (data === undefined || tips.length === 0) {
         return null;
     }
     return (
@@ -41,7 +42,7 @@ export function SavingsSection({ locale }: { locale: string }) {
                 description={t('savings.description', { days: data.days })}
             />
             <ul className={CARD_ROWS}>
-                {data.tips.map((tip) => (
+                {tips.map((tip) => (
                     <TipRow key={tip.key} tip={tip} data={data} locale={locale} />
                 ))}
             </ul>

@@ -170,7 +170,7 @@ describe('en cada cliente', () => {
 describe('poner y cambiar el precio', () => {
     it('muestra lo que queda mientras se escribe y pregunta por el cobro de este mes que ya pasó', async () => {
         show(filled());
-        const put = vi.spyOn(api, 'put').mockResolvedValue({ accounts: [filled()] } as never);
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ accounts: [filled()] });
         await mine();
         await user.click(screen.getByRole('button', { name: 'Café' }));
         const sheet = await file('Café');
@@ -191,7 +191,7 @@ describe('poner y cambiar el precio', () => {
 
     it('por trimestre pide en qué meses', async () => {
         show(filled());
-        const put = vi.spyOn(api, 'put').mockResolvedValue({ accounts: [filled()] } as never);
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ accounts: [filled()] });
         await mine();
         await user.click(screen.getByRole('button', { name: 'Poner lo que le cobras a Spa' }));
         const sheet = await file('Spa');
@@ -222,7 +222,7 @@ describe('poner y cambiar el precio', () => {
 
     it('«Ponerlos» va de uno en uno y se puede saltar', async () => {
         show(filled({ clients: [cafe, spa, taller] }), { names: ['Café', 'Spa', 'Taller'] });
-        const put = vi.spyOn(api, 'put').mockResolvedValue({ accounts: [filled({ clients: [cafe, spa, taller] })] } as never);
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ accounts: [filled({ clients: [cafe, spa, taller] })] });
         const box = await mine();
         await user.click(within(box).getByRole('button', { name: 'Ponerlos' }));
         expect(within(await file('Spa')).getByText('1 de 2')).toBeInTheDocument();
@@ -237,7 +237,7 @@ describe('poner y cambiar el precio', () => {
 
     it('dejar de cobrarle pregunta antes', async () => {
         show(filled());
-        const stop = vi.spyOn(api, 'delete').mockResolvedValue({ accounts: [filled({ clients: [{ ...cafe, state: 'paused', price: priceOf({ until: '2026-12-10' }) }, spa] })] } as never);
+        const stop = vi.spyOn(api, 'delete').mockResolvedValue({ accounts: [filled({ clients: [{ ...cafe, state: 'paused', price: priceOf({ until: '2026-12-10' }) }, spa] })] });
         await mine();
         await user.click(screen.getByRole('button', { name: 'Café' }));
         const sheet = await file('Café');
@@ -255,7 +255,7 @@ describe('a quién le toca cobrarle', () => {
 
     it('«Ya le cobré» lo quita, con «Deshacer», y el foco sigue en la lista', async () => {
         show(filled({ due: [charge('Café'), charge('Spa', '2026-12-05')] }));
-        const post = vi.spyOn(api, 'post').mockResolvedValue({ accounts: [filled({ due: [charge('Spa', '2026-12-05')] })] } as never);
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ accounts: [filled({ due: [charge('Spa', '2026-12-05')] })] });
         const list = await screen.findByRole('region', { name: 'Hoy te toca cobrarle a…' });
         expect(within(list).getAllByRole('listitem').map((li) => plain(li))).toEqual(['Café$400.000Ya le cobré', 'Spa$400.000 · desde el 5 de diciembreYa le cobré']);
         await user.click(within(list).getByRole('button', { name: 'Ya le cobré a Café' }));
@@ -270,7 +270,7 @@ describe('a quién le toca cobrarle', () => {
     it('muestra tres y el resto con un toque; «Ya les cobré a todos» los marca juntos', async () => {
         const due = ['A', 'B', 'C', 'D', 'E'].map((n) => charge(n));
         show(filled({ due }));
-        const post = vi.spyOn(api, 'post').mockResolvedValue({ accounts: [filled()] } as never);
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ accounts: [filled()] });
         const list = await screen.findByRole('region', { name: 'Hoy te toca cobrarle a…' });
         expect(within(list).getAllByRole('listitem')).toHaveLength(3);
         await user.click(within(list).getByRole('button', { name: 'Ver 2 más' }));
