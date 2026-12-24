@@ -20,7 +20,7 @@ import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { serverProblems } from '@/lib/forms';
-import { formatDateTime, formatMoney } from '@/lib/format';
+import { formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useContactServices } from '@/features/contacts/api';
 import { errorMessage } from '@/features/contacts/errors';
@@ -37,6 +37,7 @@ import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { blockedByError } from '@/lib/staleQuery';
 import { BriefCard } from './BriefCard';
 import { asksFrom, listOf } from './close/asks';
+import { LeadFilesCard } from './close/LeadFilesCard';
 import { LeadNow } from './close/LeadNow';
 import { lostLine } from './close/lost';
 import { LostWhy } from './close/LostWhy';
@@ -268,6 +269,8 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                 {lead.contact ? <ServicesBlock contactId={lead.contact.id} /> : null}
 
                 <TasksCard leadId={lead.id} tasks={lead.tasks} />
+
+                <LeadFilesCard leadId={lead.id} />
 
                 {/* Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi, los pagos de la persona y cuánto falta de este negocio (0.85.0). */}
                 {lead.charges ? (
@@ -550,6 +553,12 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 const next = d.next && d.next !== 'none' ? t(`leadClose.history.next.${str(d.next)}`, { defaultValue: '', when: d.due_at ? formatDateTime(str(d.due_at), workspace.locale, workspace.timezone) : '' }).trim() : '';
                 return [how ? t('leadClose.history.outcome', { title: what, outcome: how }) : what, str(d.note), next].filter(Boolean).join(' · ');
             }
+            case 'file': {
+                const count = Number(d.count ?? 1);
+                return t(d.from === 'chat' ? 'leadClose.history.fileChat' : 'leadClose.history.file', { count, formatted: formatNumber(count, workspace.locale) });
+            }
+            case 'file_removed':
+                return t('leadClose.history.fileRemoved');
             case 'followup':
                 return d.denied ? t('leads.timeline.followupDenied', { step: Number(d.step ?? 1) }) : t('leads.timeline.followup', { step: Number(d.step ?? 1), channel: t(`today.channels.${str(d.channel, 'none')}`) });
             case 'conversion':

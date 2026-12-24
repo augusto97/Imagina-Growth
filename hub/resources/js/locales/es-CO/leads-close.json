@@ -234,6 +234,36 @@
                 "savedOff": "Listo: ya no se pregunta"
             }
         },
+        "files": {
+            "title": "Archivos",
+            "empty": "La foto del sitio, el plano o el comprobante. Lo que guardes aquí no se borra cuando se vencen los archivos del chat.",
+            "upload": "Subir",
+            "uploadFiles": "Subir archivos",
+            "saved_one": "Se guardó {{formatted}} archivo",
+            "saved_other": "Se guardaron {{formatted}} archivos",
+            "already_one": "{{formatted}} ya estaba guardado.",
+            "already_other": "{{formatted}} ya estaban guardados.",
+            "problems": {
+                "heavy": "«{{name}}» pesa más de {{max}} MB.",
+                "many": "Sube hasta {{max}} archivos a la vez.",
+                "full": "En cada venta caben {{max}} archivos y ya hay {{have}}. Borra alguno para guardar otro.",
+                "together": "Juntos pesan más de {{max}} MB. Súbelos en dos partes."
+            },
+            "seeChat": "Ver el chat",
+            "more_one": "Ver {{formatted}} más",
+            "more_other": "Ver {{formatted}} más",
+            "less": "Ver menos",
+            "remove": "Borrar",
+            "removeFor": "Borrar «{{name}}»",
+            "removeTitle": "¿Borrar «{{name}}»?",
+            "removeHelp": "Se borra de esta venta y no se puede recuperar.",
+            "removeHelpChat": "Se borra de esta venta y no se puede recuperar. En el chat sigue hasta que se venza.",
+            "removed": "Archivo borrado",
+            "keep": "Guardar en el negocio",
+            "kept": "Guardado en los archivos de la venta",
+            "keptBefore": "Ya estaba en los archivos de la venta",
+            "see": "Ver"
+        },
         "history": {
             "filled": "Se anotó: {{fields}}",
             "without": "sin {{fields}}",
@@ -246,7 +276,12 @@
                 "call": "volver a llamar {{when}}",
                 "write": "se le escribió",
                 "book": "agendar una cita"
-            }
+            },
+            "file_one": "Se guardó {{formatted}} archivo",
+            "file_other": "Se guardaron {{formatted}} archivos",
+            "fileChat_one": "Se guardó {{formatted}} archivo del chat",
+            "fileChat_other": "Se guardaron {{formatted}} archivos del chat",
+            "fileRemoved": "Se borró un archivo"
         }
     }
 }

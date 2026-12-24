@@ -131,6 +131,13 @@ de motivos se prenden.
 - En un archivo que llegó al chat, **«Guardar en el negocio»**: la foto del sitio, el plano, el comprobante. Aparece en **Archivos** del lead con quién lo guardó y de qué chat viene. También se suben ahí.
 - Se guarda aparte: no se borra cuando se vencen los archivos del chat. Se borra con los datos de la persona.
 
+**Cómo quedó, y por qué:**
+
+- **Del chat se guarda una copia**, no un enlace al archivo del chat. El mismo archivo no se guarda dos veces en una venta, venga de donde venga: dice que ya estaba.
+- Hasta 30 por venta, 10 a la vez y de 10 MB. Una foto se ve en la página; lo demás se baja.
+- Los ve, los sube y los borra quien puede abrir la venta. Del chat, cada quien guarda lo que puede ver.
+- **Si la persona no tiene una venta abierta**, no se guarda en el aire: dice que la agregue al embudo primero.
+
 ## 8. Traer el embudo de otro CRM
 
 - **Embudo → Más acciones → «Traer mi embudo»:** se sube el archivo que baja Kommo, HubSpot, Pipedrive, Clientify, Bitrix24 o una hoja propia. En la pantalla, los pasos para bajarlo de cada uno, tal como están en su documentación.

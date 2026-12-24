@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import type { OutcomeKey, OutcomeNext } from '@/features/outcome/types';
-import { useInvalidate } from '../api';
+import { leadKeys, useInvalidate } from '../api';
 import type { LeadDetail } from '../types';
-import type { AskSettings, LostGroups, LostReasonList, LostReport, OutcomeTold, StageAsk } from './types';
+import type { AskSettings, LeadFiles, LostGroups, LostReasonList, LostReport, OutcomeTold, StageAsk } from './types';
 
 /* El embudo que se llena solo (0.92.0). Las listas del negocio van aparte de `leadKeys.all`: mover una tarjeta no las vuelve a pedir. */
 
@@ -13,6 +13,7 @@ export const closeKeys = {
     reasons: (ws: string) => ['ws', ws, 'lost-reasons'] as const,
     groups: (ws: string) => ['ws', ws, 'lost-reasons', 'groups'] as const,
     lost: (ws: string, days: number, pipeline: string) => ['ws', ws, 'leads', 'lost', days, pipeline] as const,
+    files: (ws: string, lead: string) => ['ws', ws, 'leads', 'files', lead] as const,
 };
 
 /** Lo que pide cada etapa de cada embudo, con lo que se recomienda (GET leads/asks). */
@@ -105,4 +106,34 @@ export function useTellOutcome(ws: string) {
         mutationFn: (body: { key: string; outcome?: OutcomeKey; note?: string; next?: OutcomeNext; at?: string }) => api.post<OutcomeTold>(`${wsPath(ws)}/leads/outcome`, body),
         onSuccess: invalidate,
     });
+}
+
+/** Los archivos de una venta (GET leads/{id}/files). */
+export function useLeadFiles(ws: string, lead: string) {
+    return useQuery({ queryKey: closeKeys.files(ws, lead), queryFn: ({ signal }) => api.get<LeadFiles>(`${wsPath(ws)}/leads/${lead}/files`, signal) });
+}
+
+export function useLeadFileActions(ws: string) {
+    const qc = useQueryClient();
+    const refresh = () => void qc.invalidateQueries({ queryKey: leadKeys.all(ws) });
+    return {
+        upload: useMutation({
+            mutationFn: ({ lead, files }: { lead: string; files: File[] }) => {
+                const form = new FormData();
+                files.forEach((f) => form.append('files[]', f));
+                return api.post<{ saved: number; already: number }>(`${wsPath(ws)}/leads/${lead}/files`, form);
+            },
+            onSettled: refresh,
+        }),
+        fromChat: useMutation({
+            mutationFn: (attachment: string) => api.post<{ lead: string; already: boolean }>(`${wsPath(ws)}/leads/files/from-chat`, { attachment }),
+            onSuccess: refresh,
+        }),
+        remove: useMutation({ mutationFn: (id: string) => api.delete(`${wsPath(ws)}/leads/files/${id}`), onSettled: refresh }),
+    };
+}
+
+/** Para bajarlo, o para verlo si es una foto. */
+export function leadFileUrl(ws: string, id: string, view = false): string {
+    return `${wsPath(ws)}/leads/files/${id}${view ? '?view=1' : ''}`;
 }

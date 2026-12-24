@@ -133,3 +133,21 @@ export interface OutcomeTold {
     task: LeadTask;
     next: LeadTask | null;
 }
+
+/** Un archivo guardado en la venta. */
+export interface LeadFile {
+    id: string;
+    name: string;
+    mime: string;
+    size: number;
+    image: boolean;
+    from: 'chat' | 'upload';
+    conversation: string | null;
+    added_by: string | null;
+    at: string;
+}
+
+export interface LeadFiles {
+    files: LeadFile[];
+    limits: { files: number; fileMb: number; totalMb: number; max: number };
+}

@@ -5,7 +5,9 @@ import { copyText } from '@/components/ui/copy-field';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { AiFix } from '@/features/agent/reply';
 import { cn } from '@/lib/cn';
+import { useCan } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
+import { keepable, SaveToLead } from '@/features/leads/close/SaveToLead';
 import type { AiReplyStart } from './AiReply';
 import { toComposerQuote } from './bubble';
 import { sendQuoteToComposer } from './chatBus';
@@ -71,8 +73,11 @@ export function MessageActions({
     const after = useRef<(() => void) | null>(null);
     const quote = toComposerQuote(m);
     const text = m.type === 'revoked' ? null : m.text;
+    // La foto o el documento se puede guardar en la venta de esa persona (0.92.0).
+    const useLeads = useCan('useLeads');
+    const files = useLeads && m.type !== 'revoked' ? keepable(m.attachments) : [];
     // Con mouse, responder y sugerir ya tienen su botón: el menú sale solo si trae algo más.
-    const more = Boolean(text) || onAiReply !== undefined || onSaveQuestion !== undefined;
+    const more = Boolean(text) || files.length > 0 || onAiReply !== undefined || onSaveQuestion !== undefined;
     if (quote === null && !more && !onSuggest) return null;
     return (
         <div
@@ -142,6 +147,7 @@ export function MessageActions({
                             {t('inbox.chat.copyText')}
                         </DropdownMenuItem>
                     ) : null}
+                    {files.length > 0 ? <SaveToLead attachments={files} /> : null}
                     {onAiReply ? (
                         <>
                             <DropdownMenuItem onSelect={() => (after.current = () => onAiReply('basis'))}>
