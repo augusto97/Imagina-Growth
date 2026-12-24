@@ -16,7 +16,7 @@ import { saidRow, troubleOf } from './model';
 import { Outcome } from './Outcome';
 import { ProblemNote } from './ProblemNote';
 import type { AskedDraft, SheetNote, SheetSearch, Trouble } from './types';
-import { ValueFields, valuesOf } from './Values';
+import { useSamples, ValueFields } from './Values';
 
 /*
  * La prueba de una acción de hojas (0.90.0, docs/diseno/conexiones-abiertas.md §2.3 y §2.4), ahí mismo y con lo que se ve en pantalla, sin guardar
@@ -186,6 +186,7 @@ export function NoteTest({ payload, print, ready, onProven, onFix, onRefused, fi
     const test = useTryNote(workspace.id);
     const unnote = useUnnote(workspace.id);
     const [typed, setTyped] = useState<Record<string, string>>({});
+    const { values } = useSamples(fields, typed);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [seen, setSeen] = useState<{ print: string; result: SheetNote } | null>(null);
     const [gone, setGone] = useState<string | null>(null);
@@ -197,7 +198,7 @@ export function NoteTest({ payload, print, ready, onProven, onFix, onRefused, fi
         setErrors({});
         setGone(null);
         test.mutate(
-            { payload, values: valuesOf(fields, typed), write },
+            { payload, values, write },
             {
                 onSuccess: (result) => {
                     setSeen({ print, result });

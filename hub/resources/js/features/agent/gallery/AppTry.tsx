@@ -12,7 +12,7 @@ import { Outcome } from './Outcome';
 import { ProblemNote } from './ProblemNote';
 import { Steps } from './Rich';
 import type { AppTest, AskedDraft, GalleryApp, Trouble } from './types';
-import { ValueFields, valuesOf } from './Values';
+import { useSamples, ValueFields } from './Values';
 
 /** La prueba de una app de la lista (0.90.0): de verdad, con un cliente de ejemplo, y lo que contestó en palabras. */
 export function AppTry({
@@ -40,6 +40,7 @@ export function AppTry({
     const { workspace } = useWorkspace();
     const test = useTryApp(workspace.id);
     const [typed, setTyped] = useState<Record<string, string>>({});
+    const { values } = useSamples(fields, typed);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [seen, setSeen] = useState<{ print: string; result: AppTest } | null>(null);
     const now = seen?.print === print ? seen.result : null;
@@ -48,7 +49,7 @@ export function AppTry({
         if (!ready()) return;
         setErrors({});
         test.mutate(
-            { payload, values: valuesOf(fields, typed), action },
+            { payload, values, action },
             {
                 onSuccess: (result) => {
                     setSeen({ print, result });

@@ -443,7 +443,10 @@ describe('Anotar en una hoja', () => {
     });
 
     it('en una pestaña vacía se empieza con unas columnas ya pensadas', async () => {
-        hub({ get: { '/sheet-actions/table': { table: { ...orders, empty: true, columns: [], rows: [], total: 0, title_rows: [] } } } });
+        const spies = hub({
+            get: { '/sheet-actions/table': { table: { ...orders, empty: true, columns: [], rows: [], total: 0, title_rows: [] } } },
+            post: { '/sheet-actions/note': { ok: true, row: [{ title: 'Producto', value: 'Prueba' }], asks: '', code: null } },
+        });
         show();
         await open(g('cards.sheet_append.name'));
         await pickSheet();
@@ -452,6 +455,12 @@ describe('Anotar en una hoja', () => {
         await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^${g('start.names.orders')}`) }));
         expect(screen.getAllByDisplayValue(g('start.columns.product')).length).toBeGreaterThan(0);
         expect(screen.getByText(g('fill.asked', { count: 3, max: 8 }))).toBeTruthy();
+        // Sin filas de donde sacar un ejemplo, la prueba ya viene llena: se puede probar de una vez.
+        await press(g('foot.buttons.next'));
+        await press(g('note.look'));
+        await screen.findByText(g('note.rowLook'));
+        const { values } = lastBody(spies.post, '/sheet-actions/note') as { values: Record<string, unknown> };
+        expect(values).toMatchObject({ producto: g('try.sample') });
     });
 });
 

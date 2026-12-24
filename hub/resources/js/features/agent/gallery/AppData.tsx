@@ -221,7 +221,7 @@ function ColumnsPart({ app, draft, setDraft, table, problemAt, onFix }: DataProp
         const chosen = (title: string) => draft.said.find((x) => x.title === title);
         return (
             <>
-                <div className="igr:-mb-2 igr:flex igr:justify-end">{again}</div>
+                <div className="igr:mb-2 igr:flex igr:justify-end">{again}</div>
                 <GoneColumns app={app.app} gone={gone} known={known} onReplace={(c, to) => setSaid(replaceColumn(draft.said, c, to))} onRemove={(c) => setSaid(draft.said.filter((x) => x !== c))} />
                 <SayColumns known={known} said={draft.said} max={1} problem={problemAt('columns')} onChange={setSaid} />
                 {unread.length > 0 ? <p className="igr:text-caption igr:text-muted-foreground">{t('actionGallery.say.unread', { count: unread.length, list: unread.map((c) => c.title).join(', ') })}</p> : null}
@@ -240,7 +240,7 @@ function ColumnsPart({ app, draft, setDraft, table, problemAt, onFix }: DataProp
     const seen = split(draft.filled, known, true);
     return (
         <>
-            {empty ?? <div className="igr:-mb-2 igr:flex igr:justify-end">{again}</div>}
+            {empty ?? <div className="igr:mb-2 igr:flex igr:justify-end">{again}</div>}
             {any ? null : <GoneColumns app={app.app} gone={seen.gone} known={known} onReplace={(c, to) => setFilled(moveColumn(draft.filled, c, to, known))} onRemove={(c) => setFilled(draft.filled.filter((x) => x !== c))} />}
             {known.length > 0 ? <FillColumns known={known} filled={draft.filled} onChange={setFilled} problemAt={problemAt} closed={t('actionGallery.fill.closed')} /> : null}
             {any ? (

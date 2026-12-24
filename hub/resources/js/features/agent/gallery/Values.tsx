@@ -8,15 +8,24 @@ import type { AskedDraft } from './types';
 
 /* Los datos de un cliente de ejemplo con los que se prueba una acción (0.90.0): ya vienen puestos, y se cambian si hace falta. */
 
-/** Lo que se escribió o, si no se ha tocado, el ejemplo de cada dato. */
-export const samplesOf = (fields: readonly AskedDraft[], typed: Record<string, string>): Record<string, string> => Object.fromEntries(fields.map((f) => [f.key, typed[f.key] ?? sampleOf(f)]));
+/**
+ * Lo que se escribió o, si no se ha tocado, el ejemplo de cada dato. Un texto obligatorio sin ejemplo dice «Prueba»: se puede probar de una vez y, en
+ * la otra app, se nota cuál es la de probar.
+ */
+const samplesOf = (fields: readonly AskedDraft[], typed: Record<string, string>, blank: string): Record<string, string> =>
+    Object.fromEntries(fields.map((f) => [f.key, typed[f.key] ?? (f.required && f.type === 'string' && sampleOf(f) === '' ? blank : sampleOf(f))]));
 
-export const valuesOf = (fields: readonly AskedDraft[], typed: Record<string, string>) => sampleValues(fields, samplesOf(fields, typed));
+/** Los datos con los que se prueba: los que se ven en pantalla, cada uno con su tipo. */
+export function useSamples(fields: readonly AskedDraft[], typed: Record<string, string>) {
+    const { t } = useTranslation();
+    const samples = samplesOf(fields, typed, t('actionGallery.try.sample'));
+    return { samples, values: sampleValues(fields, samples) };
+}
 
 export function ValueFields({ fields, typed, onChange, errors, legend }: { fields: readonly AskedDraft[]; typed: Record<string, string>; onChange: (typed: Record<string, string>) => void; errors: Record<string, string>; legend: string }) {
     const { t } = useTranslation();
+    const { samples } = useSamples(fields, typed);
     if (fields.length === 0) return null;
-    const samples = samplesOf(fields, typed);
     return (
         <fieldset className="igr:min-w-0">
             <legend className="igr:mb-2 igr:text-support igr:font-medium igr:text-foreground">{legend}</legend>

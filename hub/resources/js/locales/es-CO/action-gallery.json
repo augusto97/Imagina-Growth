@@ -364,6 +364,7 @@
             "helpRead": "Así ves qué contesta y qué puede decir tu agente.",
             "asks": "Lo que preguntaría un cliente",
             "run": "Probar",
+            "sample": "Prueba",
             "ok": "{{app}} lo recibió bien.",
             "notFound": "{{app}} contestó, pero no encontró eso",
             "notFoundBody": "La conexión sirve. Prueba con algo que sí esté allá, para ver qué diría tu agente.",
