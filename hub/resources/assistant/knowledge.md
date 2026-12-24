@@ -220,7 +220,37 @@ saber dónde quedó cada cosa.
   escribiendo / y el atajo.
   También en los ajustes de la bandeja: «Equipos» (Ventas, Soporte…) con su cola y reglas en orden por canal, número,
   anuncio, horario, lo que pide el cliente o una etiqueta; el tope de chats por persona y «Al mismo asesor de antes»; y el
-  tiempo máximo para responder, la encuesta al cerrar y el cierre de los chats quietos (apagados de fábrica).
+  tiempo máximo para responder, la encuesta al cerrar y el cierre de los chats quietos (apagados de fábrica). El tiempo máximo
+  también cuenta para los chats que pasa la IA, una llamada perdida y los que devuelve otro asistente; tomar un chat no es
+  contestarle: sigue esperando hasta que alguien le escriba.
+  Si atienden dos personas o más, «Disponible» (arriba en la bandeja) es un menú: Disponible, En pausa, Almuerzo, En reunión o
+  No disponible, con la hora de regreso. Fuera de «Disponible» no llegan chats nuevos ni suenan llamadas; los que ya tenías
+  siguen a tu nombre, y a la hora de volver te pregunta. Quien ve todos los chats tiene además «Ahora»: quién espera y desde
+  cuándo, quién atiende y cuántos lleva, qué hace la IA y la cola de cada equipo; cada cifra abre sus chats. Ahí se pasan los
+  chats de una persona («Pasar sus chats», con «Deshacer» por 10 minutos), se reparten los que no tiene nadie, se cambia el
+  estado de quien se fue y se prende «Avísame» para cuando haya muchos esperando.
+  Varios chats a la vez: pasa el mouse por uno y marca la casilla (o presiona X); en el celular, mantén presionado uno y toca
+  los demás. Abajo sale la barra para asignar, etiquetar, posponer, cerrar y, en «Más», usar una respuesta rápida, devolver a
+  la IA o marcar como leídos. Hasta 50, con «Deshacer». Cerrar varios no les escribe a los clientes. «Posponer» deja el chat en
+  espera y lo trae de vuelta a esa hora, o antes si el cliente escribe («Recuérdame» es un aviso solo para ti). Una respuesta
+  rápida a varios les llega solo a quienes esperan respuesta y escribieron en las últimas 24 horas; una promoción va en
+  Campañas [campaigns].
+  Una respuesta rápida también puede hacer algo con el chat: en «Y además», al crearla, se eligen etiquetas, a quién pasa, la
+  etapa del embudo, posponer o cerrar. Se ve antes de enviar en «Al enviar: …» y se quita con la X. Puede no llevar mensaje.
+  En una nota interna, «@» nombra a una persona o a un equipo: le llega el aviso y puede abrir ese chat por 30 días, leerlo,
+  dejar notas y responder; para asignarlo, cerrarlo o cobrar hay que llevarlo. El cliente nunca ve la nota ni el nombre. Los
+  chats donde te nombraron están en la vista «Te nombraron».
+  Al cerrar un chat, la bandeja pregunta cómo terminó (Vendido, Cotizado, Resuelto, Muy caro, No lo tenemos, No respondió) y
+  propone uno. La lista, y si se pregunta, se cambian en los ajustes de la bandeja → «Al cerrar un chat». Las cifras están en
+  «Métricas» → «Cómo terminaron los chats», y con ese dato se arma un grupo [segments]. «Vendido» no suma ventas.
+  Un mensaje escrito en el chat sale a los 5 segundos: mientras diga «Enviando…» se puede «Deshacer» y vuelve a la caja. El
+  tiempo (no esperar, 5 o 10 segundos) lo elige cada persona en los tres puntos del chat → «Apariencia del chat». Ya enviado no
+  se puede quitar. «Buscar en este chat» (tres puntos, o Ctrl/⌘ F) encuentra también lo que dicen los audios y las fotos; una
+  palabra no se puede buscar en todos los chats a la vez. Una foto o un archivo que mandó el cliente (una cédula, una tarjeta)
+  se borra en el menú de ese mensaje, «Borrar este archivo»: se quita del chat y de lo que leyó la IA, no se recupera y en el
+  celular del cliente sigue. El comprobante de un pago por revisar no se borra hasta resolverlo.
+  En «Métricas» → «Calidad» se ve cómo atiende cada persona (desde 5 chats calificados), en qué ayudarle y los comentarios que
+  se le dejan. La ve quien administra la bandeja; cada persona ve la suya solo si el dueño lo prende.
   En el chat, «@» al comienzo o después de un espacio saca un archivo de la biblioteca de los marcados para mandar.
   Una persona puede grabar y mandar notas de voz con el micrófono junto a «Enviar»; la IA nunca manda audios.
   Llamadas de WhatsApp: solo con la API oficial y si el administrador de la plataforma las encendió (están en prueba). El
@@ -245,7 +275,7 @@ saber dónde quedó cada cosa.
   campos del contacto (talla, barrio, fecha del evento…) se crean y cambian en el perfil de una persona [contacts] →
   «Datos» → «Campos del contacto» → «Administrar campos».
   La bandeja tiene atajos (J y K para moverte, R responder, N nota, A asignármelo, T tomar, I devolver a la IA, S en
-  espera, E cerrar, ⌘J sugerir con IA; «?» los muestra) y ⌘K muestra primero las acciones del chat abierto. Cerrar,
+  espera, E cerrar, X elegir varios, ⌘J sugerir con IA; «?» los muestra) y ⌘K muestra primero las acciones del chat abierto. Cerrar,
   asignar y devolver a la IA no piden confirmación: el aviso trae «Deshacer» por 5 segundos. Ves quién más tiene abierto
   un chat o está escribiendo en él. En el celular, desliza un chat a la derecha para cerrarlo o a la izquierda para
   asignártelo y mantén presionado un mensaje para que la IA sugiera la respuesta; los avisos traen «Tomar» y
@@ -347,6 +377,8 @@ saber dónde quedó cada cosa.
   mandarle los chats a otra, por ejemplo a su propio agente de IA. Se cambia en Meta, no aquí: los pasos están en «Cómo
   recuperarlo», en el chat, en Conexiones [connections] y en el Inicio [home]. Los chats que ya tenía el otro vuelven cuando
   pasan 24 horas sin que el cliente escriba.
+- «Un cliente esperó mucho y nadie se dio cuenta»: el aviso se prende en los ajustes de la bandeja [inbox] → «Tiempo máximo para
+  responder»; con dos personas o más, «Ahora» dice quién espera y desde cuándo.
 - «Quité a alguien y todavía entra a mis clientes»: Agencia → Equipo [agency_team]; sale arriba, en ámbar, con «Quitar acceso».
   Lo hace el dueño de la agencia. Al quitar a alguien en Equipo [team], la casilla «Que tampoco entre a los negocios de tus
   clientes» hace las dos cosas. Si un negocio quita de su equipo a alguien de la agencia que lo administra, esa persona sigue
