@@ -36,6 +36,18 @@ return [
             'why' => 'En total, :amount. Un recordatorio a tiempo ayuda a que paguen.',
             'action' => '{1} Ver el cobro|[2,*] Ver los cobros',
         ],
+        // Los casos (0.91.0): lo que se venció sin resolver, y lo que se vence hoy.
+        'cases_late' => [
+            'title' => '{1} 1 caso se venció sin resolver|[2,*] :count casos se vencieron sin resolver',
+            'why' => '{1} El :number era para el :day. Respóndelo hoy o dale más tiempo: tu cliente sigue esperando.|[2,*] El más viejo era para el :day. Respóndelos hoy o dales más tiempo: tus clientes siguen esperando.',
+            'why_today' => '{1} Hoy se vence 1 más.|[2,*] Hoy se vencen :count más.',
+            'action' => '{1} Ver el caso|[2,*] Ver los casos',
+        ],
+        'cases_today' => [
+            'title' => '{1} 1 caso se vence hoy|[2,*] :count casos se vencen hoy',
+            'why' => '{1} Es el :number. Si hoy no alcanzas, dale más tiempo y cuéntale por qué.|[2,*] Si hoy no alcanzas con alguno, dale más tiempo y cuéntale por qué a tu cliente.',
+            'action' => '{1} Ver el caso|[2,*] Ver los casos',
+        ],
         'contact_leads' => [
             'title' => '{1} 1 posible cliente por atender hoy|[2,*] :count posibles clientes por atender hoy',
             'why' => 'Entre más pronto les respondes, más se deciden por ti.',

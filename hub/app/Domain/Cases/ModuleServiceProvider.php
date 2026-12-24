@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Cases;
 
+use App\Domain\Cases\Brief\CaseBriefSource;
 use App\Domain\Cases\Console\CaseMarksCommand;
 use App\Domain\Cases\Console\CasesCommand;
 use App\Domain\Cases\Console\CaseUploadsCommand;
 use App\Domain\Cases\Events\CaseMoved;
 use App\Domain\Cases\Listeners\CaseClaimInbound;
 use App\Domain\Cases\Listeners\CaseToTeam;
+use App\Domain\Home\Brief\BriefSource;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -21,6 +23,11 @@ use Illuminate\Support\ServiceProvider;
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->tag([CaseBriefSource::class], BriefSource::TAG);
+    }
+
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
@@ -52,7 +59,7 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(InboundMessageReceived::class, CaseClaimInbound::class);
     }
 
-    /** Los casos en el resto de la app: sin promociones mientras alguien reclama. */
+    /** Los casos en el resto de la app: sin promociones mientras alguien reclama. Los de «Para hoy» se registran arriba. */
     private function restOfTheApp(): void
     {
         if ($this->app->runningInConsole()) {

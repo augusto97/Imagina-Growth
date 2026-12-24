@@ -117,7 +117,16 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
 - El registro en hoja lleva todos los que entraron en el periodo, también los anulados, y ningún texto se lee como fórmula. Bajar cualquiera de los dos queda en el registro de actividad.
 - El teléfono y el correo salen completos solo para quien puede exportar contactos, igual que en el resto de la app.
 
+### 2.8 En «Para hoy» (0.91.0)
+
+- **Un solo punto por los casos** (`Cases\Brief\CaseBriefSource`), entre lo que hace perder un cliente: después de los pagos por revisar y antes de una automatización detenida. «3 casos se vencieron sin resolver», con la fecha del más viejo. Si además hay de hoy, lo dice ahí mismo
+  («Hoy se vencen 2 más»); si no hay ninguno vencido, el punto es el de hoy («2 casos se vencen hoy»).
+- **La cifra es la de la lista que abre** (`casos?estado=late` o `soon`), con los que ve cada quien. Si es uno solo, lo abre de una vez.
+- No se puede quitar de la lista: se va al responder o al dar más tiempo. Sale también en el resumen de la mañana, con las reglas de siempre (una vez, y otra si empeora o si pasa una semana). Los avisos de cada caso a quien lo tiene (`docs/avisos.md`) no cambian.
+
 ## 3. El agente y los casos
+
+**Se publica en la 0.92.0** (así la 0.91.0, que ya sirve completa sin esto, no lo espera).
 
 - **«Abrir casos» es una habilidad más**, apagada al actualizar. Al prenderla se escribe cuándo («Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado, un servicio mal hecho») y a quién le llega.
 - **Primero intenta ayudar.** Si toca abrirlo, pregunta lo que falte (qué pasó, qué pedido, una foto), dice el resumen y pide un sí. **Nunca dice que lo abrió si no quedó abierto**, y no promete reembolsos, cambios ni compensaciones: dice que el equipo lo revisa y para cuándo.
