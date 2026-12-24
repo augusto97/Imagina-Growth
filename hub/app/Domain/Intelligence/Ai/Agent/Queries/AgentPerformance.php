@@ -41,10 +41,13 @@ use Illuminate\Support\Facades\DB;
  *
  * Desde la 0.73.0, `follow_up` dice si el seguimiento automático está prendido, lo que logró en el periodo y, apagado,
  * cuántos chats se quedaron sin respuesta del cliente (la invitación a prenderlo).
+ *
+ * Desde la 0.87.0, `team_questions` cuenta lo que le preguntó al equipo (`TeamQuestionResults`).
  */
 final class AgentPerformance
 {
-    public function __construct(private readonly AgentBreakdown $breakdown, private readonly MoneyGenerated $money, private readonly FollowUpResults $followUps) {}
+    public function __construct(private readonly AgentBreakdown $breakdown, private readonly MoneyGenerated $money, private readonly FollowUpResults $followUps,
+        private readonly TeamQuestionResults $teamQuestions) {}
 
     /**
      * Los chats que atendió la IA en el periodo (respondió, sugirió o pasó a una persona; sin «Pruébalo»), los que pasó
@@ -171,6 +174,7 @@ final class AgentPerformance
                 'requested' => array_sum($approvals), 'approved' => $approvals['approved'] ?? 0, 'edited' => $approvals['edited'] ?? 0,
                 'discarded' => $approvals['discarded'] ?? 0, 'expired' => $approvals['expired'] ?? 0, 'median_minutes' => self::approvalMinutes($from)],
             'gaps_open' => KnowledgeGap::query()->where('status', 'open')->count(),
+            'team_questions' => $this->teamQuestions->handle($workspace, CarbonImmutable::instance($from), $agentId),
             'learning' => [
                 'active' => AgentLesson::query()->where('status', 'active')->count(),
                 'pending' => AgentLesson::query()->where('status', 'pending')->count(),

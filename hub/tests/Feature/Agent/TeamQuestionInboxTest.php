@@ -1,0 +1,123 @@
+<?php
+
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
+use App\Domain\Intelligence\Ai\Agent\Jobs\TellTeamAnswer;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Intelligence\Ai\Agent\SalesAgent;
+use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Notices\Models\Notice;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Feature\Agent\Support\TeamQuestionFixtures;
+
+/*
+ * Lo que ve el equipo cuando la IA le pregunta algo (0.87.0, docs/diseno/agente-pregunta-equipo.md §2): la marca y el filtro de la
+ * lista, la tarjeta y la historia del chat, el Inicio y los resultados del agente. Los textos no salen de `ai_team_questions`.
+ */
+uses(TeamQuestionFixtures::class);
+
+beforeEach(function () {
+    $this->setUpTeamQuestions();
+    $this->list = fn (string $query = '') => $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations{$query}")->assertOk()->json();
+    $this->detail = fn (): array => $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$this->chat()->publicId()}")->assertOk()->json();
+    $this->asks = function (): TeamQuestion {
+        FakeAiGateway::install()->callTool('ask_team', $this->ask(about: 'Quiere el tenis blanco.', options: ['Sí, quedan', 'No, está agotado'], reusable: true))->reply('Déjame confirmarlo con el equipo y te cuento por aquí.');
+        $this->says('¿Tienen talla 38 en la sede norte?');
+
+        return $this->question();
+    };
+});
+
+it('la lista marca el chat, «Te preguntan» lo trae y «Por atender» lo pone primero', function () {
+    $q = ($this->asks)();
+    // Otro chat, más reciente, que también espera a una persona.
+    $other = ($this->in)(function () {
+        $beto = Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Beto', 'phone' => '+573009998877']);
+
+        return Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $beto->id, 'channel_account_id' => $this->chat()->channel_account_id, 'status' => 'open', 'ai_mode' => 'auto',
+            'ai_hold' => 'handoff', 'last_inbound_at' => now()->addMinute(), 'last_message_at' => now()->addMinute(), 'window_expires_at' => now()->addDay()]);
+    });
+    $mark = ['state' => 'asks', 'count' => 1, 'due_at' => $q->due_at->toIso8601String()];
+    $all = ($this->list)();
+    expect(collect($all['data'])->pluck('ai_question', 'id')->all())->toBe([$other->publicId() => null, $this->chat()->publicId() => $mark])
+        ->and($all['counts']['ai_question'])->toBe(1)->and($all['counts']['needs_person'])->toBe(2);
+    expect(collect(($this->list)('?ai_question=1')['data'])->pluck('id')->all())->toBe([$this->chat()->publicId()])
+        ->and(collect(($this->list)('?view=needs_person')['data'])->pluck('id')->all())->toBe([$this->chat()->publicId(), $other->publicId()]);
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/badge")->assertOk()->assertJsonPath('waiting', 2)->assertJsonPath('needs_person', 1);
+
+    // En el Inicio: cuántas esperan y cuál es.
+    $waiting = $this->actingAs($this->owner)->getJson("{$this->api}/home")->assertOk()->json('conversations.waiting');
+    expect($waiting['count'])->toBe(2)->and($waiting['questions'])->toBe(1)
+        ->and(collect($waiting['top'])->pluck('asks', 'id')->all())->toBe([$this->chat()->publicId() => true, $other->publicId() => false]);
+
+    // Contestada, ya no espera a nadie.
+    FakeAiGateway::install()->reply('Sí, quedan en la sede norte.');
+    $this->answer($q, 'Sí, quedan')->assertOk();
+    $all = ($this->list)();
+    expect($all['counts']['ai_question'])->toBe(0)->and($all['counts']['needs_person'])->toBe(1)->and(collect($all['data'])->pluck('ai_question')->filter()->all())->toBe([])
+        ->and(($this->list)('?ai_question=1')['data'])->toBe([]);
+});
+
+it('la tarjeta del chat trae lo que hace falta para contestar y la historia cuenta qué pasó', function () {
+    $q = ($this->asks)();
+    $detail = ($this->detail)();
+    expect($detail['ai_questions'])->toHaveCount(1)->and($detail['ai_questions'][0])->toMatchArray(['id' => $q->publicId(), 'state' => 'asks', 'question' => '¿Hay talla 38 en la sede norte?',
+        'context' => 'Quiere el tenis blanco.', 'options' => ['Sí, quedan', 'No, está agotado'], 'remember' => true, 'due_at' => $q->due_at->toIso8601String(), 'answer' => null, 'reason' => null]);
+    $asked = collect($detail['events'])->firstWhere('kind', 'team_question');
+    expect($asked['actor']['kind'])->toBe('ai')->and($asked['data'])->toBe(['question' => '¿Hay talla 38 en la sede norte?']);
+
+    // Mientras la IA se lo dice al cliente.
+    Queue::fake([TellTeamAnswer::class]);
+    $this->answer($q, 'Sí, quedan dos')->assertOk()->assertJsonPath('ai_questions.0.state', 'telling')->assertJsonPath('ai_questions.0.answered_by', $this->owner->name);
+    $answered = collect(($this->detail)()['events'])->firstWhere('kind', 'team_answered');
+    expect($answered['actor'])->toBe(['kind' => 'user', 'name' => $this->owner->name])->and($answered['data'])->toBe(['question' => '¿Hay talla 38 en la sede norte?', 'reply' => 'Sí, quedan dos']);
+
+    // Con las 24 horas cerradas le queda a una persona, lista para enviar.
+    ($this->in)(fn () => Conversation::query()->whereKey($q->conversation_id)->update(['window_expires_at' => now()->subMinute()]));
+    ($this->in)(fn () => (new TellTeamAnswer($this->ws->id, $q->id))->handle(app(SalesAgent::class)));
+    $detail = ($this->detail)();
+    expect($detail['ai_questions'][0])->toMatchArray(['state' => 'ready', 'answer' => 'Sí, quedan dos', 'reason' => 'window'])
+        ->and(($this->list)()['data'][0]['ai_question'])->toBe(['state' => 'ready', 'count' => 1, 'due_at' => null]);
+
+    // Ni los eventos ni los turnos guardan los textos en claro.
+    $plain = DB::table('conversation_events')->pluck('data')->implode(' ').DB::table('ai_agent_turns')->pluck('tool_calls')->implode(' ').DB::table('ai_agent_turns')->pluck('validation')->implode(' ');
+    expect($plain)->not->toContain('talla 38')->not->toContain('quedan dos')->not->toContain('tenis blanco');
+});
+
+it('en modo sugerencia no le pregunta a nadie: el asesor ve qué preguntaría', function () {
+    ($this->in)(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['default_mode' => 'assist']));
+    FakeAiGateway::install()->callTool('ask_team', $this->ask())->reply('Déjame confirmarlo con el equipo y te cuento por aquí.');
+    $this->says('¿Tienen talla 38 en la sede norte?');
+    expect(($this->in)(fn () => TeamQuestion::query()->count()))->toBe(0)->and(($this->detail)()['ai_suggestion']['asks'])->toBe(['¿Hay talla 38 en la sede norte?'])
+        ->and((string) DB::table('ai_agent_turns')->latest('id')->value('validation'))->not->toContain('talla 38');
+    FakeAiGateway::install()->callTool('ask_team', $this->ask('¿Abren el domingo?'))->reply('Lo confirmo con el equipo y te cuento por aquí.');
+    $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$this->chat()->publicId()}/suggest")->assertOk()->assertJsonPath('asks', ['¿Abren el domingo?']);
+});
+
+it('los resultados del agente dicen cuántas preguntó, cuántas contestaron, en cuánto y cuántos chats no tuvo que pasar', function () {
+    $q = ($this->asks)();
+    $this->travel(4)->minutes();
+    FakeAiGateway::install()->reply('Sí, quedan en la sede norte.');
+    $this->answer($q, 'Sí, quedan')->assertOk();
+    // Otra que nadie contestó, de un agente que ya no está.
+    ($this->in)(fn () => TeamQuestion::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $q->conversation_id, 'question' => '¿Abren el domingo?', 'reusable' => true, 'status' => 'expired',
+        'turn_id' => AgentTurn::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $q->conversation_id, 'mode' => 'auto', 'is_test' => false, 'status' => 'replied', 'ai_agent_id' => str_repeat('A', 26)])->id]));
+    $results = fn (string $query = '') => $this->actingAs($this->owner)->getJson("{$this->api}/agent/performance?days=7{$query}")->assertOk()->json('team_questions');
+    expect($results())->toBe(['asked' => 2, 'answered' => 1, 'median_minutes' => 4, 'kept' => 1])
+        ->and($results('&agent=main'))->toBe(['asked' => 1, 'answered' => 1, 'median_minutes' => 4, 'kept' => 1]);
+});
+
+it('cuando la IA avisa algo del chat, se entera también el equipo de esa cola', function () {
+    FakeAiGateway::install()->reply('¡Hola! ¿En qué te ayudo?');
+    $this->says('Hola');
+    $luis = $this->teammate(name: 'Luis');
+    $team = ($this->in)(fn () => InboxTeam::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Ventas', 'member_ids' => [$luis->id], 'method' => 'round_robin']));
+    ($this->in)(fn () => Conversation::query()->whereKey($this->chat()->id)->update(['team_id' => $team->id, 'assignee_id' => null]));
+    ($this->in)(fn () => app(NotifyTeamFromChat::class)->handle($this->ws, $this->chat(), 'callback', 'Pide que la llamen.'));
+    expect(($this->in)(fn () => Notice::query()->where('kind', 'agent.notify')->pluck('user_id')->all()))->toBe([$luis->id]);
+});

@@ -58,7 +58,7 @@ final class ClientConversations
         $whatsapp = $this->whatsapp($ids);
         $agents = DB::table('ai_agent_settings')->whereIn('workspace_id', $ids)->get(['workspace_id', 'enabled', 'default_mode'])->keyBy('workspace_id');
         // Quién podría tener a alguien esperando (0.84.0): los demás no preguntan uno por uno.
-        $maybe = array_flip(WaitingChats::unattended(DB::table('conversations')->whereIn('workspace_id', $ids)->where('status', 'open'), now())
+        $maybe = array_flip(WaitingChats::unattended(DB::table('conversations')->whereIn('workspace_id', $ids)->where('status', 'open'), now(), WaitingChats::asking($ids))
             ->distinct()->pluck('workspace_id')->all());
         $out = [];
         foreach ($workspaces as $ws) {

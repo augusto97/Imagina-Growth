@@ -176,22 +176,25 @@ final class HomeConversations
      */
     public static function waitingQuery(string $workspaceId, ?bool $aiAnswers = null): Builder
     {
-        return WaitingChats::waiting(DB::table('conversations')->where('conversations.workspace_id', $workspaceId), WaitingChats::cutoff($workspaceId, $aiAnswers));
+        return WaitingChats::waiting(DB::table('conversations')->where('conversations.workspace_id', $workspaceId), WaitingChats::cutoff($workspaceId, $aiAnswers), WaitingChats::asking([$workspaceId]));
     }
 
-    /** @return array{count: int, oldest_since: string|null, top: list<array<string, mixed>>} */
+    /** @return array{count: int, questions: int, oldest_since: string|null, top: list<array<string, mixed>>} */
     private function waiting(Workspace $workspace, bool $agentOn, bool $seeNames, bool $seeTexts): array
     {
         $count = self::waitingQuery($workspace->id, $agentOn)->count();
         if ($count === 0) {
-            return ['count' => 0, 'oldest_since' => null, 'top' => []];
+            return ['count' => 0, 'questions' => 0, 'oldest_since' => null, 'top' => []];
         }
+        // En cuántos espera la IA que alguien del equipo le conteste algo (0.87.0): los que abre el filtro «Te preguntan».
+        $asking = WaitingChats::asking([$workspace->id]);
+        $questions = $asking === [] ? 0 : self::waitingQuery($workspace->id, $agentOn)->whereIn('conversations.id', $asking)->count();
         $rows = self::waitingQuery($workspace->id, $agentOn)
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')
             ->selectRaw('conversations.id, conversations.contact_id, conversations.ai_hold, a.channel, COALESCE(conversations.awaiting_since, conversations.last_inbound_at) AS since')
             ->orderByRaw('COALESCE(conversations.awaiting_since, conversations.last_inbound_at) ASC')->limit(self::TOP_WAITING)->get();
         if (! $seeNames) {
-            return ['count' => $count, 'oldest_since' => self::iso($rows->first()?->since), 'top' => []];
+            return ['count' => $count, 'questions' => $questions, 'oldest_since' => self::iso($rows->first()?->since), 'top' => []];
         }
         $people = $rows->pluck('contact_id')->filter()->map(fn ($v) => (string) $v)->values()->all();
         $names = self::contactNames($people);
@@ -206,11 +209,12 @@ final class HomeConversations
                 'channel' => $row->channel !== null ? (string) $row->channel : null,
                 'since' => self::iso($row->since),
                 'handoff' => $row->ai_hold === 'handoff',
+                'asks' => is_array($asking) && in_array((string) $row->id, $asking, true),
                 'last' => $last !== null && $last['channel'] === $row->channel ? ['text' => $last['text'], 'type' => $last['type']] : null,
             ];
         }
 
-        return ['count' => $count, 'oldest_since' => $top[0]['since'] ?? null, 'top' => $top];
+        return ['count' => $count, 'questions' => $questions, 'oldest_since' => $top[0]['since'] ?? null, 'top' => $top];
     }
 
     /**

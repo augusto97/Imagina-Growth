@@ -34,6 +34,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestionCards;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
@@ -101,6 +102,8 @@ final class InboxController
             'topic' => ['nullable', 'string', 'max:40'],
             // Las respuestas que esperan la aprobación de una persona (0.22.0).
             'ai_review' => ['nullable', 'boolean'],
+            // Lo que la IA le pregunta al equipo (0.87.0).
+            'ai_question' => ['nullable', 'boolean'],
             // El agente que atiende (0.23.0): una clave o `main`.
             'ai_agent' => ['nullable', 'string', 'regex:'.AgentProfile::KEY],
             // El orden (C8, 0.27.0): lo más reciente primero o quién lleva más esperando.
@@ -616,7 +619,7 @@ final class InboxController
         }
         $turn = $suggestion !== null ? AgentTurn::query()->where('conversation_id', $c->id)->where('status', 'suggested')->where('is_test', false)->latest('id')->first() : null;
 
-        return response()->json(['suggestion' => $suggestion, 'sources' => InboxQuery::sources($turn?->validation)]);
+        return response()->json(['suggestion' => $suggestion, 'sources' => InboxQuery::sources($turn?->validation), 'asks' => TeamQuestionCards::wouldAsk($turn?->validation)]);
     }
 
     /** GET inbox/products?q= (catálogo del hub; el precio y el stock en vivo se consultan al enviar) */
