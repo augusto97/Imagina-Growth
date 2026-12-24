@@ -130,11 +130,11 @@ Lo usa quien administra los leads (`manageServices`). Pantalla: `/w/:ws/leads/im
 - **Los grupos de clientes** se calculan con quienes llegaron sin disparar «entró al grupo». Desde ahí cuentan como cualquiera.
 - **«Hoy» no se llena:** entran sin puntaje y sin tareas vencidas, y no salen como «quietos» hasta que alguien las atienda aquí.
 - **Los contactos del mes del plan** no suben: se cuentan cuando la persona aparece, no por venir en un archivo.
-- **La excepción:** si el negocio conectó Imagina Base, sus personas y leads se copian allá como siempre. Es el espejo de sus datos, no un aviso.
+- **La excepción:** si el negocio conectó Imagina Base, sus personas y leads se copian allá como siempre. Es el espejo de sus datos, no un aviso; al deshacer, lo que ya se copió allá se queda.
 
 ### 8.4 Se corta, se repite y se deshace
 
-- Entra por tandas en la cola y guarda por dónde va en la misma operación que las filas: si se cae, sigue sin repetir ni saltar ninguna. Una a la vez por negocio.
+- Entra por tandas en la cola y guarda por dónde va en la misma operación que las filas: si se cae, sigue sin repetir ni saltar ninguna. Una a la vez por negocio; si el trabajo se perdió con el servidor, a los 45 minutos se suelta y se puede seguir (`Stalled`).
 - El mismo archivo avisa que ya se trajo, y la misma venta (por su identificador en el otro programa o por sus datos) no entra dos veces, aunque haya cambiado de etapa.
 - **Deshacer** quita las ventas y las personas que nadie tocó, y devuelve a quien ya estaba lo que tenía. Se queda la venta que alguien movió, escribió, agendó, cotizó o cobró, y la persona que ya escribió, compró o agendó. La pantalla dice cuál se quedó, de quién es y por qué. Las etapas y los embudos creados se van si quedaron vacíos.
 - El archivo se guarda cifrado y se borra a los 7 días, con lo que servía para deshacer. Quedan las cuentas y qué ventas ya entraron, sin nombres.

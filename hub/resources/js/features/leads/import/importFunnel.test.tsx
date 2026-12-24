@@ -480,6 +480,14 @@ describe('cómo queda', () => {
         expect(screen.getByText('Ya las habías traído')).toBeTruthy();
     });
 
+    it('si no alcanzó a empezar lo dice y deja intentarlo otra vez', async () => {
+        const message = 'No alcanzó a empezar y no entró nada. Inténtalo otra vez.';
+        serve({ ...ready, issues: [{ row: '', kind: 'start', message }] });
+        mount(step('revisar'));
+        expect(await screen.findByText(message)).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Traer mi embudo' })).toBeEnabled();
+    });
+
     it('descartar pide confirmación y vuelve al principio', async () => {
         const server = serve(draft);
         mount(step('columnas'));

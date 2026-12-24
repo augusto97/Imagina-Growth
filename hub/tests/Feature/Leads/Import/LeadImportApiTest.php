@@ -5,6 +5,7 @@ use App\Domain\Services\Leads\Import\Jobs\BringLeads;
 use App\Domain\Services\Leads\Import\Jobs\ReviewImport;
 use App\Domain\Services\Leads\Import\Jobs\UndoImport;
 use App\Domain\Services\Leads\Import\Tally;
+use App\Domain\Services\Leads\Import\UndoLeads;
 use App\Domain\Services\Leads\Models\LeadImport;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\Pipelines;
@@ -241,6 +242,44 @@ it('una que se quedó a medias se puede seguir o deshacer', function () {
     $late = importBring($this, importDraft($this, [['Nombre' => 'Eva', 'Celular' => '3021112233', 'Etapa' => 'Nuevo', 'Fecha' => '25/11/2026']]));
     $this->travel(8)->days();
     $this->postJson($this->url.'/'.$late->publicId().'/undo')->assertConflict()->assertJsonPath('message', 'Ya pasaron los 7 días para deshacerlo, o no trajo nada.');
+});
+
+it('una que se quedó colgada no bloquea a las demás: se suelta sola y se puede seguir', function () {
+    Queue::fake([BringLeads::class, UndoImport::class]);
+    $row = fn (string $name, string $phone): array => ['Nombre' => $name, 'Celular' => $phone, 'Etapa' => 'Nuevo', 'Fecha' => '25/11/2026'];
+    $urls = array_map(fn (array $rows) => $this->url.'/'.apiUpload($this, $rows)->json('id'), [[$row('Ana', '3001234567')], [$row('Luis', '3109876543')]]);
+    foreach ($urls as $url) {
+        $this->postJson($url.'/check')->assertOk();
+    }
+    $lost = LeadImport::findByPublicId(basename($urls[0]));
+
+    // El servidor se reinició y la cola perdió el trabajo antes de empezar: vuelve a quedar lista, con lo decidido.
+    $this->postJson($urls[0].'/start')->assertAccepted();
+    $this->travel(170)->minutes();
+    $this->postJson($urls[1].'/start')->assertConflict();
+    $this->travel(15)->minutes();
+    $this->getJson($urls[0])->assertJsonPath('status', 'ready')->assertJsonPath('issues.0', ['row' => '', 'kind' => 'start', 'message' => 'No alcanzó a empezar y no entró nada. Inténtalo otra vez.']);
+
+    // Se perdió a la mitad: mientras el trabajo pueda volver solo, se espera; después, se suelta sin que nadie abra esa página.
+    $this->postJson($urls[0].'/start')->assertAccepted()->assertJsonPath('issues', []);
+    leadsRun($this, fn () => LeadImport::query()->whereKey($lost->id)->update(['status' => 'running', 'started_at' => now(), 'updated_at' => now()]));
+    $this->travel(40)->minutes();
+    $this->postJson($urls[1].'/start')->assertConflict()->assertJsonPath('error', 'import_running');
+    $this->travel(10)->minutes();
+    $this->postJson($urls[1].'/start')->assertAccepted();
+    $this->getJson($urls[0])->assertJsonPath('status', 'failed')->assertJsonPath('can_resume', true);
+
+    // Igual si lo que se perdió fue el deshacer.
+    leadsRun($this, fn () => LeadImport::query()->whereKey($lost->id)->update(['status' => 'undoing', 'undo' => json_encode(UndoLeads::START), 'updated_at' => now()]));
+    $this->travel(50)->minutes();
+    expect($this->getJson($this->url)->json('data.*.status'))->toEqualCanonicalizing(['queued', 'failed']);
+});
+
+it('si algo falla al subirlo, no queda uno a medio leer', function () {
+    Storage::shouldReceive('disk')->andThrow(new RuntimeException('se acabó el disco'));
+    apiUpload($this, [['Nombre' => 'Ana', 'Celular' => '3001234567']])->assertStatus(500);
+
+    expect(leadsRun($this, fn () => LeadImport::query()->count()))->toBe(0);
 });
 
 it('solo quien administra el embudo la usa, y con la cuenta al día', function () {

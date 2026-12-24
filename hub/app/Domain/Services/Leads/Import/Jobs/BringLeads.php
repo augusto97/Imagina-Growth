@@ -99,20 +99,34 @@ final class BringLeads implements ShouldQueue, WorkspaceAware
         } catch (Throwable $e) {
             self::log($import, $e);
             $import->refresh();
+            if ($import->started_at === null) {
+                $this->failed($e);
+
+                return;
+            }
             $import->status = 'failed';
         }
         $this->finish($import, $workspace, $segments, $audit);
     }
 
-    /** Se acabó el tiempo o la memoria a mitad de un lote: lo que entró se queda y «Seguir» continúa desde ahí. */
+    /**
+     * Se acabó el tiempo o la memoria a mitad de un lote: lo que entró se queda y «Seguir» continúa desde ahí. Si no alcanzó a empezar,
+     * vuelve a quedar lista para traer, con lo que ya se había decidido.
+     */
     public function failed(?Throwable $e = null): void
     {
         $workspace = Workspace::query()->find($this->workspaceIdValue);
         $import = LeadImport::query()->withoutGlobalScopes()->where('workspace_id', $this->workspaceIdValue)->whereKey($this->importId)->whereIn('status', ['queued', 'running'])->first();
-        if ($workspace !== null && $import !== null) {
-            $import->forceFill(['status' => 'failed', 'finished_at' => now(), 'settled_at' => now()])->save();
-            app(ComputeSegmentsQuietly::class)->all($workspace);
+        if ($workspace === null || $import === null) {
+            return;
         }
+        if ($import->started_at === null) {
+            $import->forceFill(['status' => 'ready', 'errors' => [['row' => '', 'kind' => 'start', 'message' => (string) __('No alcanzó a empezar y no entró nada. Inténtalo otra vez.')]]])->save();
+
+            return;
+        }
+        $import->forceFill(['status' => 'failed', 'finished_at' => now(), 'settled_at' => now()])->save();
+        app(ComputeSegmentsQuietly::class)->all($workspace);
     }
 
     /** La hora de llegada y las etapas nuevas, una sola vez. */

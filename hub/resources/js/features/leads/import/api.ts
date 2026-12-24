@@ -109,7 +109,7 @@ export interface PreviewLead {
     next_step_at: string | null;
 }
 
-export type IssueKind = 'joined' | 'kept' | 'repeated' | 'rejected' | 'incomplete' | 'file' | 'check';
+export type IssueKind = 'joined' | 'kept' | 'repeated' | 'rejected' | 'incomplete' | 'file' | 'check' | 'start';
 
 export interface ImportIssue {
     row: string;

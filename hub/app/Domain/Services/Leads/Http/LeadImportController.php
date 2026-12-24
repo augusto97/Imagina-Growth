@@ -22,6 +22,7 @@ use App\Domain\Services\Leads\Import\Jobs\UndoImport;
 use App\Domain\Services\Leads\Import\Moments;
 use App\Domain\Services\Leads\Import\PrepareImport;
 use App\Domain\Services\Leads\Import\SheetFacts;
+use App\Domain\Services\Leads\Import\Stalled;
 use App\Domain\Services\Leads\Import\UndoLeads;
 use App\Domain\Services\Leads\Models\LeadImport;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -38,6 +39,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * «Traer mi embudo» (0.92.0, docs/diseno/venta-en-el-chat.md §8): subir el archivo de otro programa, decir qué es cada cosa, ver cómo queda,
@@ -62,7 +64,7 @@ final class LeadImportController
     public function index(): JsonResponse
     {
         Gate::authorize('ws.manageServices');
-        $imports = LeadImport::query()->orderByDesc('created_at')->orderByDesc('id')->limit(20)->get();
+        $imports = LeadImport::query()->orderByDesc('created_at')->orderByDesc('id')->limit(20)->get()->map(Stalled::release(...));
         $users = User::query()->whereIn('id', $imports->pluck('user_id')->filter()->unique()->all())->get()->keyBy('id');
 
         return response()->json(['data' => $imports->map(fn (LeadImport $i) => LeadImportPresenter::summary($i, $users[$i->user_id] ?? null))->all()]);
@@ -83,10 +85,11 @@ final class LeadImportController
         ]);
         try {
             $this->read($import, $files, fn () => $this->prepare->read($import, array_values(array_map(fn (UploadedFile $f) => ['path' => $f->getPathname(), 'name' => self::name($f)], $files)), $this->current->get()));
-        } catch (UnreadableFile $e) {
-            StoredRows::forget($import, everything: true);
+        } catch (Throwable $e) {
+            // Nada a medio leer en la lista, también si lo que falló fue otra cosa.
             $import->delete();
-            throw ValidationException::withMessages(['file' => $e->text()]);
+            rescue(fn () => StoredRows::forget($import, everything: true));
+            throw self::refused($e);
         }
 
         return $this->reply($import, 201);
@@ -103,9 +106,9 @@ final class LeadImportController
         $model->forceFill(['people_filename' => self::name($file), 'status' => 'reading']);
         try {
             $this->read($model, ['people' => $file], fn () => $this->prepare->addPeople($model, ['path' => $file->getPathname(), 'name' => self::name($file)], $this->current->get()));
-        } catch (UnreadableFile $e) {
+        } catch (Throwable $e) {
             $model->refresh()->forceFill(['people_filename' => $before, 'status' => 'draft'])->save();
-            throw ValidationException::withMessages(['file' => $e->text()]);
+            throw self::refused($e);
         }
 
         return $this->reply($model);
@@ -187,7 +190,7 @@ final class LeadImportController
     {
         $this->allowed();
         $model = $this->find($import);
-        $this->turn($model, fn (LeadImport $i) => $i->status === 'ready' || LeadImportPresenter::summary($i, null)['can_resume'], ['status' => 'queued'], __('Primero mira cómo queda.'));
+        $this->turn($model, fn (LeadImport $i) => $i->status === 'ready' || LeadImportPresenter::summary($i, null)['can_resume'], ['status' => 'queued'] + ($model->started_at === null ? ['errors' => null] : []), __('Primero mira cómo queda.'));
         BringLeads::dispatch($model->workspace_id, $model->id);
 
         return $this->reply($model->refresh(), 202);
@@ -252,7 +255,7 @@ final class LeadImportController
 
     private function find(string $import): LeadImport
     {
-        return LeadImport::findByPublicId($import) ?? abort(404);
+        return Stalled::release(LeadImport::findByPublicId($import) ?? abort(404));
     }
 
     /** Una que todavía se puede cambiar. */
@@ -275,7 +278,7 @@ final class LeadImportController
     private function turn(LeadImport $import, \Closure $ready, array $set, string $why): void
     {
         Cache::lock(RedisKey::for($import->workspace_id, 'leads:import'), 15)->block(5, function () use ($import, $ready, $set, $why): void {
-            $busy = LeadImport::query()->whereIn('status', LeadImport::BUSY)->first();
+            $busy = LeadImport::query()->whereIn('status', LeadImport::BUSY)->get()->map(Stalled::release(...))->first(fn (LeadImport $i) => in_array($i->status, LeadImport::BUSY, true));
             if ($busy !== null) {
                 throw new HttpResponseException(self::conflict('import_running', $busy->id === $import->id ? __('Ya se está haciendo. En un momento ves cómo quedó.')
                     : __('Hay otro embudo entrando («:name»). Cuando termine puedes seguir con este.', ['name' => $busy->filename])));
@@ -286,6 +289,12 @@ final class LeadImportController
             }
             $import->forceFill($set)->save();
         });
+    }
+
+    /** Lo que tiene el archivo se dice en palabras; lo demás es un error de aquí. */
+    private static function refused(Throwable $e): Throwable
+    {
+        return $e instanceof UnreadableFile ? ValidationException::withMessages(['file' => $e->text()]) : $e;
     }
 
     private static function conflict(string $error, string $message): JsonResponse

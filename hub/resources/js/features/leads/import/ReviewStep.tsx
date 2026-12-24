@@ -88,12 +88,15 @@ export function ReviewStep({ job, onBack, onFix }: { job: LeadImport; onBack: ()
         );
     }
 
+    // Se perdió antes de empezar: sigue lista, con todo lo que se había decidido.
+    const lost = job.issues.find((issue) => issue.kind === 'start');
     const count = entering(preview.totals);
     const already = preview.totals.completed + preview.totals.kept;
     const newStages = preview.pipelines.some((pipeline) => pipeline.id === null || pipeline.stages.some((stage) => stage.new));
     const decide = (existing: Match['existing']) => void change.mutateAsync({ existing }).then(() => run.mutate('check'), (error: unknown) => toast.error(errorMessage(error, t)));
     return (
         <>
+            {lost !== undefined && !run.isPending ? <Callout className="igr:mb-4" tone="danger" title={lost.message} /> : null}
             {/* En el celular, primero cómo queda y qué no va a pasar; el detalle, después. */}
             <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="igr:min-w-0 igr:space-y-4">
