@@ -2,6 +2,7 @@
 
 use App\Domain\SalesQuotes\Http\Panel\QuoteController;
 use App\Domain\SalesQuotes\Http\Panel\QuoteItemController;
+use App\Domain\SalesQuotes\Http\Panel\QuoteSendController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -29,6 +30,12 @@ Route::prefix('sales-quotes')->group(function (): void {
             Route::post('accept', 'accept')->middleware('throttle:60,1');
             Route::post('decline', 'decline')->middleware('throttle:60,1');
             Route::post('cancel', 'cancel')->middleware('throttle:60,1');
+        });
+        Route::controller(QuoteSendController::class)->group(function (): void {
+            Route::get('route', 'route');
+            Route::post('send', 'send')->middleware('throttle:60,1');
+            Route::post('remind', 'remind')->middleware('throttle:60,1');
+            Route::post('link', 'link')->middleware('throttle:60,1');
         });
     });
 });

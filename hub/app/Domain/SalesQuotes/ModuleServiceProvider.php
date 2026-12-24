@@ -9,6 +9,10 @@ use App\Domain\SalesQuotes\Console\SalesQuotesCommand;
 use App\Domain\SalesQuotes\Events\QuoteMoved;
 use App\Domain\SalesQuotes\Jobs\AcceptPaidQuote;
 use App\Domain\SalesQuotes\Jobs\TidyQuoteCharges;
+use App\Domain\SalesQuotes\Models\SalesQuote;
+use App\Domain\SalesQuotes\Support\QuoteChatRefresh;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -30,6 +34,18 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(QuoteMoved::class, function (QuoteMoved $event): void {
             if (in_array($event->kind, ['changed', 'accepted', 'declined', 'expired', 'cancelled'], true)) {
                 TidyQuoteCharges::dispatch($event->workspaceId, $event->quoteId);
+            }
+        });
+        // La franja de su chat se mueve sola.
+        Event::listen(QuoteMoved::class, function (QuoteMoved $event): void {
+            $ws = Workspace::query()->find($event->workspaceId);
+            if ($ws !== null) {
+                app(CurrentWorkspace::class)->run($ws, function () use ($event): void {
+                    $quote = SalesQuote::query()->find($event->quoteId);
+                    if ($quote !== null) {
+                        rescue(fn () => QuoteChatRefresh::now($quote));
+                    }
+                });
             }
         });
         if ($this->app->runningInConsole()) {

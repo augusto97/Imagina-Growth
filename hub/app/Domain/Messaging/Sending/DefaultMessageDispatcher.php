@@ -211,6 +211,13 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                         if ($message->channel === Channel::WhatsApp && ($type === WhatsAppInteractive::FLOW ? $caps->forms : $caps->carousel)) {
                             $payload['interactive'] = $type === WhatsAppInteractive::CAROUSEL ? self::trackedCards($interactive, $links) : $interactive;
                         }
+                    } elseif ($type === WhatsAppInteractive::LINK) {
+                        // Un botón que abre un enlace (0.92.0): solo en WhatsApp oficial. Los demás mandan el texto del contexto, que lo lleva escrito.
+                        if ($official && $caps->buttons) {
+                            $url = (string) $interactive['action']['parameters']['url'];
+                            $interactive['action']['parameters']['url'] = trim($links->text($url) ?? $url);
+                            $payload['interactive'] = $interactive;
+                        }
                     } elseif ($message->channel === Channel::WhatsApp && $caps->buttons && ($type !== 'list' || $caps->lists) && ($type !== WhatsAppInteractive::CALL_PERMISSION || $official)) {
                         $payload['interactive'] = $interactive;
                     } elseif (($options = NumberedOptions::fromInteractive($interactive)) !== []) {

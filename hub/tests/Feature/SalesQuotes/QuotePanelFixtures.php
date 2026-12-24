@@ -2,13 +2,17 @@
 
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
+use App\Support\Pii\BlindIndex;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -88,4 +92,50 @@ function sqpSays($test, Conversation $chat, string $direction, string $text, arr
 function sqpAsked(string $title, array ...$items): array
 {
     return ['titulo' => $title, 'pide' => array_map(fn (array $i): array => $i + ['nombre' => '', 'buscar' => $i['nombre'] ?? '', 'cantidad' => 1, 'unidad' => '', 'detalle' => ''], $items)];
+}
+
+/** Se le puede escribir: con los índices ciegos de su correo y su teléfono, como los deja la app. */
+function sqpReach($test, Contact $contact): Contact
+{
+    return sqpIn($test, function () use ($test, $contact): Contact {
+        $contact->forceFill(['email_bidx' => $contact->email !== null ? BlindIndex::email($test->ws->id, $contact->email) : null, 'phone_bidx' => $contact->phone !== null ? BlindIndex::phone($test->ws->id, $contact->phone) : null])->save();
+
+        return $contact;
+    });
+}
+
+/** El correo del negocio conectado. */
+function sqpMail($test): ChannelAccount
+{
+    return sqpIn($test, fn () => ChannelAccount::query()->create(['workspace_id' => $test->ws->id, 'channel' => 'email', 'provider' => 'ses', 'display_name' => 'Correo', 'status' => 'active', 'is_default' => true,
+        'external_id' => 'tienda.co', 'identity' => 'tienda.co', 'config' => ['domain' => 'tienda.co', 'from_email' => 'hola@tienda.co', 'from_name' => 'Pinturas La 14']]));
+}
+
+/** «Tu cotización está lista» en Plantillas, como la tenga Meta en ese número. */
+function sqpTemplate($test, string $status = 'APPROVED', ?ChannelAccount $wa = null): Template
+{
+    return sqpIn($test, function () use ($test, $status, $wa) {
+        $wa ??= ChannelAccount::query()->where('channel', 'whatsapp')->firstOrFail();
+        $meta = WaTemplate::query()->create(['workspace_id' => $test->ws->id, 'channel_account_id' => $wa->id, 'name' => 'igr_quote_ready', 'language' => 'es', 'category' => 'UTILITY', 'status' => $status,
+            'components' => [['type' => 'BODY', 'text' => 'Hola, {{1}}. Tu cotización de {{2}} por {{3}} está lista.'], ['type' => 'BUTTONS', 'buttons' => [['type' => 'URL', 'text' => 'Ver la cotización', 'url' => 'https://go.test/c/{{1}}']]]]]);
+
+        return Template::query()->create(['workspace_id' => $test->ws->id, 'channel' => 'whatsapp', 'name' => 'Tu cotización está lista', 'category' => 'utility', 'status' => 'ready', 'library_key' => 'wa_quote_ready', 'wa_template_id' => $meta->id,
+            'variables' => ['body' => ['1' => '{{ contacto.nombre }}', '2' => '{{ cotizacion.servicio }}', '3' => '{{ cotizacion.valor | moneda: cotizacion.moneda }}'], 'buttons' => ['0' => '{{ cotizacion.enlace }}']]]);
+    });
+}
+
+/** Por dónde saldría: los caminos y lo que falta para tener otro. */
+function sqpWays($test, string $quote, string $for = 'send', ?User $as = null): array
+{
+    $found = sqpCall($test, 'GET', "{$quote}/route?for={$for}", as: $as)->assertOk()->json();
+
+    return [array_column($found['ways'], 'via'), array_column($found['missing'], 'what')];
+}
+
+/** La manda (o la recuerda) por el primer camino, o por el que se diga. */
+function sqpSend($test, string $quote, array $more = [], string $for = 'send', ?User $as = null): TestResponse
+{
+    $way = $more['way'] ?? sqpCall($test, 'GET', "{$quote}/route?for={$for}", as: $as)->json('ways.0.key');
+
+    return sqpCall($test, 'POST', "{$quote}/{$for}", $more + ['way' => $way, 'client_id' => (string) Str::uuid()], $as);
 }
