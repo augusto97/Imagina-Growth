@@ -18,7 +18,7 @@ require_once __DIR__.'/ImportFiles.php';
 beforeEach(fn () => leadsSetUp($this));
 
 /** @param  list<string>  $columns  @param  list<list<string>>  $rows */
-function found(array $columns, array $rows): Findings
+function importFindings(array $columns, array $rows): Findings
 {
     return Findings::in(array_map(fn (array $row) => array_filter($row, fn (string $cell) => $cell !== ''), $rows), Mapping::from($columns), '2026-12-24');
 }
@@ -34,7 +34,7 @@ function stagePlan($test, Choices $choices): StagePlan
 }
 
 it('cuenta las etapas de cada embudo y cuáles tienen ventas abiertas', function () {
-    $found = found(['pipeline', 'stage', 'status', 'owner', 'lost_reason', 'currency', 'created', 'value'], [
+    $found = importFindings(['pipeline', 'stage', 'status', 'owner', 'lost_reason', 'currency', 'created', 'value'], [
         ['Ventas', 'Cotizado', 'Abierto', 'Paola', '', 'COP', '02/11/2026', '1.250.000,00'],
         ['Ventas', ' COTIZADO ', 'Perdido', 'paola', 'Muy caro', 'COP', '24/12/2025', '900.000,50'],
         ['Obras', 'Contrato', 'Ganado', 'Carlos', '', 'USD', '05/11/2026', ''],
@@ -47,7 +47,7 @@ it('cuenta las etapas de cada embudo y cuáles tienen ventas abiertas', function
 });
 
 it('ordena el embudo más grande primero y sus etapas de la que empieza a la que cierra', function () {
-    $found = found(['pipeline', 'stage'], array_map(fn (array $r) => $r, [
+    $found = importFindings(['pipeline', 'stage'], array_map(fn (array $r) => $r, [
         ['Obras', 'Closed - lost'], ['Obras', 'Visita'], ['Ventas', 'Closed - won'], ['Ventas', 'Presupuesto enviado'], ['Ventas', 'A la espera'], ['Ventas', 'Contacto inicial'], ['Ventas', 'Leads entrantes'], ['Ventas', ''], ['Ventas', 'Valoración hecha'],
     ]));
 
@@ -57,7 +57,7 @@ it('ordena el embudo más grande primero y sus etapas de la que empieza a la que
 });
 
 it('las etapas con las que suele nacer cada programa quedan en su orden, vengan como vengan', function (array $stages) {
-    $found = found(['stage'], array_map(fn (string $s) => [$s], array_reverse($stages)));
+    $found = importFindings(['stage'], array_map(fn (string $s) => [$s], array_reverse($stages)));
 
     expect(array_column($found->stages, 'name'))->toBe($stages);
 })->with([
@@ -70,7 +70,7 @@ it('las etapas con las que suele nacer cada programa quedan en su orden, vengan 
 ]);
 
 it('si las fechas se pueden leer de las dos formas, pregunta con un ejemplo', function () {
-    $found = found(['created', 'stage'], [['02/11/2026', 'Nuevo'], ['03/10/2026', 'Nuevo']]);
+    $found = importFindings(['created', 'stage'], [['02/11/2026', 'Nuevo'], ['03/10/2026', 'Nuevo']]);
 
     expect($found->order)->toBeNull()->and($found->example)->toBe('02/11/2026')->and(proposed($this, $found)->order)->toBeNull();
 });
@@ -78,7 +78,7 @@ it('si las fechas se pueden leer de las dos formas, pregunta con un ejemplo', fu
 it('empareja las etapas por su nombre o por lo que dicen, y propone crear las demás', function () {
     $main = leadsRun($this, fn () => Pipelines::default($this->ws->id));
     $keys = collect($main->stages)->pluck('key', 'label');
-    $found = found(['stage'], array_map(fn (string $s) => [$s], ['nuevo', 'Contact made', 'Price Quote', 'Prueba de manejo', 'Logrado con éxito', 'Venta Perdido', '']));
+    $found = importFindings(['stage'], array_map(fn (string $s) => [$s], ['nuevo', 'Contact made', 'Price Quote', 'Prueba de manejo', 'Logrado con éxito', 'Venta Perdido', '']));
     $choices = proposed($this, $found);
 
     expect(array_column($choices->stages, 'to', 'name'))->toBe([
@@ -97,7 +97,7 @@ it('con varios embudos, propone el que se llama igual y crea los demás con sus 
     $here = leadsRun($this, fn () => LeadPipeline::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Obras', 'is_default' => false, 'stages' => [
         ['key' => 'a', 'label' => 'Visita', 'kind' => 'open'], ['key' => 'won', 'label' => 'Ganado', 'kind' => 'won'], ['key' => 'lost', 'label' => 'Perdido', 'kind' => 'lost'],
     ]]));
-    $found = found(['pipeline', 'stage'], [['OBRAS', 'visita'], ['Cursos', 'Negociación'], ['Cursos', 'Interesado'], ['Cursos', 'Propuesta enviada'], ['Cursos', 'Valoración hecha'], ['Cursos', 'Ganado'], ['Cursos', '24 horas']]);
+    $found = importFindings(['pipeline', 'stage'], [['OBRAS', 'visita'], ['Cursos', 'Negociación'], ['Cursos', 'Interesado'], ['Cursos', 'Propuesta enviada'], ['Cursos', 'Valoración hecha'], ['Cursos', 'Ganado'], ['Cursos', '24 horas']]);
     $choices = proposed($this, $found);
 
     expect($choices->pipelines)->toBe([['name' => 'Cursos', 'to' => Choices::NEW], ['name' => 'OBRAS', 'to' => $here->publicId()]])
@@ -112,7 +112,7 @@ it('con varios embudos, propone el que se llama igual y crea los demás con sus 
 it('no propone más etapas de las que caben y dice en cuál embudo no caben', function () {
     $main = leadsRun($this, fn () => Pipelines::default($this->ws->id));
     $names = array_map(fn (int $i) => "Paso {$i}", range(1, 12));
-    $choices = proposed($this, found(['stage'], array_map(fn (string $s) => [$s], $names)));
+    $choices = proposed($this, importFindings(['stage'], array_map(fn (string $s) => [$s], $names)));
     $room = 12 - count($main->stages);
 
     expect(array_count_values(array_column($choices->stages, 'to'))[Choices::CREATE])->toBe($room)->and(stagePlan($this, $choices)->full)->toBe([]);
@@ -121,7 +121,7 @@ it('no propone más etapas de las que caben y dice en cuál embudo no caben', fu
 });
 
 it('lo que la persona eligió se queda, salvo que esa etapa ya no exista', function () {
-    $found = found(['stage'], [['Cotizado'], ['Revisión']]);
+    $found = importFindings(['stage'], [['Cotizado'], ['Revisión']]);
     $choices = proposed($this, $found);
     $choices->stages = [['pipeline' => '', 'name' => 'Cotizado', 'to' => 'contacted'], ['pipeline' => '', 'name' => 'Revisión', 'to' => 'ya_no_esta']];
 
@@ -136,7 +136,7 @@ it('reconoce a los responsables por su correo, su nombre o su primer nombre, y d
     }
     $reader = $this->addMember($this->ws, WorkspaceRole::Viewer);
     $reader->forceFill(['name' => 'Rosa Gil'])->save();
-    $owners = array_column(proposed($this, found(['owner'], [['Paola'], ['PAOLA MEJIA'], ['paola@negocio.co'], ['Paola Andrea Mejía'], ['Carlos'], ['Rosa Gil'], ['Marta León']]))->owners, 'to', 'name');
+    $owners = array_column(proposed($this, importFindings(['owner'], [['Paola'], ['PAOLA MEJIA'], ['paola@negocio.co'], ['Paola Andrea Mejía'], ['Carlos'], ['Rosa Gil'], ['Marta León']]))->owners, 'to', 'name');
 
     expect($owners)->toBe(['Paola' => $paola->id, 'PAOLA MEJIA' => $paola->id, 'paola@negocio.co' => $paola->id, 'Paola Andrea Mejía' => $paola->id, 'Carlos' => null, 'Rosa Gil' => null, 'Marta León' => null]);
 });
@@ -146,7 +146,7 @@ it('entiende los estados y usa el motivo que ya existe aquí', function () {
         $lead = new Lead(['workspace_id' => $this->ws->id, 'contact_id' => leadsContact($this)->id, 'pipeline_id' => Pipelines::default($this->ws->id)->id, 'stage' => 'lost', 'origin' => 'manual', 'lost_reason' => 'Muy caro']);
         $lead->forceFill(['lost_at' => now()])->save();
     });
-    $choices = proposed($this, found(['status', 'lost_reason'], [['Open', ''], ['won', ''], ['Perdido', 'MUY CARO'], ['Deleted', ''], ['En pausa', 'Se mudó']]));
+    $choices = proposed($this, importFindings(['status', 'lost_reason'], [['Open', ''], ['won', ''], ['Perdido', 'MUY CARO'], ['Deleted', ''], ['En pausa', 'Se mudó']]));
 
     expect(array_column($choices->statuses, 'to', 'name'))->toBe(['Open' => 'open', 'won' => 'won', 'Perdido' => 'lost', 'Deleted' => Choices::SKIP, 'En pausa' => 'open'])
         ->and($choices->reasons)->toBe([['name' => 'MUY CARO', 'to' => 'Muy caro'], ['name' => 'Se mudó', 'to' => null]]);
