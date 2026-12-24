@@ -64,25 +64,23 @@ final class KitCatalog
     }
 
     /**
-     * El que más se parece, por el nombre del negocio, su web y lo que ya dice su ficha; null si nada lo dice.
+     * Cuánto se parece cada uno a este negocio: las palabras del oficio que salen en su nombre, su web y lo que ya dice su ficha.
+     * El que más tenga es el sugerido; si todos están en cero, ninguno.
      *
      * @param  list<Kit>  $kits
+     * @return array<string, int> por la clave del oficio
      */
-    public static function suggest(Workspace $workspace, array $kits): ?string
+    public static function scores(Workspace $workspace, array $kits): array
     {
         $draft = AgentConfig::draft($workspace->id)->settings->profileTexts();
         $hosts = DB::table('sites')->where('workspace_id', $workspace->id)->where('status', '!=', 'disconnected')->pluck('host')->all();
         $text = ' '.implode(' ', array_map(self::plainText(...), [$workspace->name, ...array_map(strval(...), $hosts), $draft['about'] ?? '', $draft['offer'] ?? ''])).' ';
-        $best = null;
-        $most = 0;
+        $out = [];
         foreach ($kits as $kit) {
-            $hits = count(array_filter($kit->match, fn (string $word): bool => str_contains($text, ' '.self::plainText($word))));
-            if ($hits > $most) {
-                [$best, $most] = [$kit->key, $hits];
-            }
+            $out[$kit->key] = count(array_filter($kit->match, fn (string $word): bool => str_contains($text, ' '.self::plainText($word))));
         }
 
-        return $best;
+        return $out;
     }
 
     /** Las palabras de un texto separadas por espacios (el punto de una dirección web también las separa). */

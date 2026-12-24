@@ -3,6 +3,7 @@
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Onboarding\Kits\KitCatalog;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
@@ -37,15 +38,26 @@ function kitPart(array $preview, string $key): ?array
 
 it('ofrece los oficios de su tipo de negocio y sugiere el que más se parece', function () {
     $list = $this->actingAs($this->owner)->getJson($this->api)->assertOk()->json();
-    expect($list['suggested'])->toBe('clinica_dental')->and($list['applied'])->toBeNull()
+    expect($list['applied'])->toBeNull()->and(collect($list['kits'])->sortByDesc('score')->first()['key'])->toBe('clinica_dental')
         ->and(collect($list['kits'])->firstWhere('key', 'clinica_dental'))->toMatchArray(['name' => 'Clínica dental', 'icon' => 'toothbrush', 'vertical' => 'health', 'fits' => true])
         ->and(collect($list['kits'])->where('fits', true)->pluck('vertical')->unique()->all())->toBe(['health']);
 
-    // En la primera vez, el tipo se acaba de elegir y todavía no se guarda.
-    $store = $this->actingAs($this->owner)->getJson("{$this->api}?vertical=store&business_type=store")->assertOk()->json('kits');
-    expect(collect($store)->firstWhere('key', 'clinica_dental')['fits'])->toBeFalse();
-    $this->actingAs($this->owner)->getJson("{$this->api}?vertical=nada")->assertUnprocessable();
+    // Con un nombre que no dice nada, no se sugiere ninguno.
+    $this->ws->forceFill(['name' => 'Los Andes'])->save();
+    expect(collect($this->actingAs($this->owner)->getJson($this->api)->json('kits'))->sum('score'))->toBe(0);
 });
+
+it('dice si al terminar se puede probar el agente, y si no, por qué', function (bool $ai, string $plan, array $expected) {
+    if ($ai) {
+        FakeAiGateway::install();
+    }
+    kitPlan($this, $plan);
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/clinica_dental")->json('try'))->toBe($expected);
+})->with([
+    'con la IA conectada' => [true, 'conversaciones', ['included' => true, 'available' => true, 'reason' => null]],
+    'sin la IA' => [false, 'conversaciones', ['included' => true, 'available' => false, 'reason' => 'own_key']],
+    'sin el agente en el plan' => [true, 'diagnostico', ['included' => false, 'available' => false, 'reason' => null]],
+]);
 
 it('muestra qué trae antes de aplicarlo, sin cambiar nada', function () {
     $before = $this->census();

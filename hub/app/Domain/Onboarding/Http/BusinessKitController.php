@@ -12,8 +12,6 @@ use App\Domain\Onboarding\Kits\KitParts;
 use App\Domain\Onboarding\Kits\KitPreview;
 use App\Domain\Onboarding\Kits\UndoKit;
 use App\Domain\Onboarding\Models\BusinessKit;
-use App\Domain\Onboarding\Models\WorkspaceOnboarding;
-use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -25,8 +23,8 @@ use Illuminate\Validation\Rule;
 /**
  * «Negocio listo por oficio» (0.89.0, docs/diseno/se-mantiene-solo.md §5). Para quien administra el negocio (`manageWorkspace`).
  *
- * - `GET onboarding/kits?vertical=&business_type=`: los oficios, cuáles son de su tipo de negocio (`fits`), el que más se parece
- *   (`suggested`) y el que ya aplicó, con los datos que le faltan (`missing`). Los dos parámetros son lo que se acaba de elegir en la primera vez, todavía sin guardar.
+ * - `GET onboarding/kits`: los oficios, cuáles son de su tipo de negocio (`fits`), cuánto se le parecen (`score`) y el que ya aplicó,
+ *   con los datos que le faltan (`missing`). En la primera vez el tipo se elige en la misma pantalla y filtra el panel.
  * - `GET onboarding/kits/{kit}`: lo que trae frente a lo que ya tiene, y los datos por completar. No cambia nada.
  * - `POST onboarding/kits/{kit}/apply {parts?, answers?, shown?}`: agrega lo que falta, todo en borrador o apagado.
  * - `POST onboarding/kits/{kit}/undo`: quita lo que agregó y nadie tocó.
@@ -35,16 +33,13 @@ final class BusinessKitController
 {
     public function __construct(private readonly CurrentWorkspace $current, private readonly KitPreview $preview) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
-        $data = $request->validate(['vertical' => ['sometimes', 'nullable', Rule::in(Verticals::keys())], 'business_type' => ['sometimes', 'nullable', Rule::in(WorkspaceOnboarding::BUSINESS_TYPES)]]);
         $ws = $this->current->get();
         $context = StrategyContext::for($ws);
-        $vertical = (string) ($data['vertical'] ?? $context->vertical());
-        $type = (string) ($data['business_type'] ?? $context->businessType());
         $kits = KitCatalog::all($ws->country);
-        $fits = array_values(array_filter($kits, fn (Kit $kit): bool => KitCatalog::serves($kit, $vertical, $type)));
+        $scores = KitCatalog::scores($ws, $kits);
         $row = BusinessKit::lastApplied();
         $applied = KitPreview::applied($row);
         if ($row !== null && ($kit = KitCatalog::find($row->kit, $ws->country)) !== null) {
@@ -52,8 +47,7 @@ final class BusinessKitController
         }
 
         return response()->json([
-            'kits' => array_map(fn (Kit $kit): array => KitPreview::head($kit) + ['fits' => in_array($kit, $fits, true)], $kits),
-            'suggested' => KitCatalog::suggest($ws, $fits),
+            'kits' => array_map(fn (Kit $kit): array => KitPreview::head($kit) + ['fits' => KitCatalog::serves($kit, $context->vertical(), $context->businessType()), 'score' => $scores[$kit->key]], $kits),
             'applied' => $applied,
         ]);
     }

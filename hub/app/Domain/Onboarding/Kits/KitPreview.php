@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Onboarding\Kits;
 
 use App\Domain\Billing\Http\RequirePlanModule;
+use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Onboarding\Models\BusinessKit;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -15,7 +17,7 @@ use App\Support\Tenancy\CurrentWorkspace;
  */
 final class KitPreview
 {
-    public function __construct(private readonly CurrentWorkspace $current) {}
+    public function __construct(private readonly CurrentWorkspace $current, private readonly AiGateway $ai, private readonly AiAvailability $availability) {}
 
     /** @return array<string, mixed> */
     public function for(Workspace $workspace, Kit $kit, ?string $userId = null): array
@@ -30,8 +32,22 @@ final class KitPreview
                 'other' => $last !== null && $last->kit !== $kit->key ? self::applied($last) : null,
                 'blanks' => array_map(fn (array $b): array => $b + $run->known[$b['key']], $kit->blanks),
                 'parts' => $this->parts($run),
+                'try' => $this->try($run),
             ];
         });
+    }
+
+    /**
+     * ¿Se puede probar el agente al terminar? Con el agente en el plan y la IA respondiendo; si no, por qué (`AiAvailability`).
+     *
+     * @return array{included: bool, available: bool, reason: string|null}
+     */
+    private function try(KitRun $run): array
+    {
+        $included = $run->context->module('ai_agent');
+        $available = $included && $this->ai->available($run->workspace->id);
+
+        return ['included' => $included, 'available' => $available, 'reason' => $included && ! $available ? $this->availability->reason($run->workspace->id) : null];
     }
 
     /** @return array{key: string, name: string, icon: string, summary: string, vertical: string} lo que se ve al elegirlo */
