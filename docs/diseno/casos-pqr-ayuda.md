@@ -1,0 +1,134 @@
+# Casos, PQR y centro de ayuda (0.91.0)
+
+*Aprobado por el dueño el 24 de diciembre de 2026 («sí, haz todo lo que recomiendas»). Sale de `docs/competencia-plataformas-2026-12.md`
+(0.91.0). Los nombres de los archivos son de `hub/`, salvo los del plugin (`connector/`).*
+
+## 1. Qué cambia, en una frase por punto
+
+| | Hoy | Con la 0.91.0 |
+|---|---|---|
+| **Un reclamo que hay que averiguar** | Queda en el chat, en una nota y en la memoria de quien atendió | Se abre un caso con número, responsable y fecha límite; el chat se cierra y el caso sigue |
+| **«¿En qué va mi reclamo?»** | Alguien busca el chat y pregunta | El agente contesta con el estado de verdad, y la persona lo ve en un enlace, sin crear cuenta |
+| **Contestar a tiempo** | Se lleva en una hoja aparte, o no se lleva | La app avisa antes de que se venza y guarda lo que se respondió, con fecha y hora |
+| **Un formulario de PQR en la web** | Hay que hacerlo con otro plugin y leerlo en el correo | Una página lista para enlazar y un bloque para la tienda; cada una llega como un caso |
+| **Promociones a quien está reclamando** | Le llegan igual | Se detienen hasta que el caso se resuelva |
+| **Las mismas preguntas de siempre** | Se contestan una por una | Una página de ayuda con buscador, hecha con lo que el agente ya sabe |
+
+**Reglas de todas:** a quien resuelve todo en el chat no le cambia nada: «Casos» aparece con el primer caso. Nada se publica sin que una persona lo marque. La app **ayuda a cumplir** la ley (número, fecha y hora, seguimiento, plazo), pero
+ningún texto promete que «cumple la ley»: eso lo revisa un abogado (lo que dice cada ley, en `docs/cumplimiento.md`).
+
+## 2. El caso
+
+### 2.1 Qué tiene
+
+- **Un número** seguido por negocio, que empieza en 1001 y se dice fácil por teléfono: «caso 1042». Nunca se repite ni se borra.
+- **De qué es:** solicitud, queja, reclamo, devolución, garantía o sugerencia. El negocio esconde los que no usa (uno de servicios no necesita «devolución»). Cambiarlo después no cambia el número ni la fecha en que entró.
+- **Qué pasó**, el pedido, la cita o el servicio del que habla, las fotos y archivos, y por dónde entró (chat, formulario, agente, o una persona del equipo cuando llamaron o fueron al local).
+- **Un responsable** (una persona o un equipo) y **una fecha límite**.
+- **Cuatro estados:** recibido, en revisión, esperando y resuelto. «Esperando» dice a quién (al cliente o a otra empresa) y puede llevar un día para volver a mirarlo. Si se abrió por error se **anula** con un motivo: queda en el registro y no cuenta.
+- **Su historia:** quién hizo qué y cuándo, las notas del equipo (el cliente no las ve) y todo lo que se le escribió al cliente. No se edita.
+
+### 2.2 El plazo
+
+- Se cuenta en **días hábiles del país** del negocio (`BusinessDays`), desde el día hábil siguiente. Viene en **15 para Colombia**, que es lo que da la Ley 1480 (art. 58, num. 5) para responder un reclamo, y en 10 para México y Venezuela, donde lo decide el negocio.
+  Se cambia por tipo. En Colombia, poner más de 15 avisa lo que dice la ley.
+- **Avisos** a quien lo tiene (o a su equipo): tres días hábiles antes, el día antes y al vencerse. Vencido sale en rojo y de primero en la lista, y en «Para hoy» (0.89.0).
+- **«Esperando» no detiene el plazo**: la ley tampoco. La pantalla lo dice.
+- **Más tiempo** solo se da contándoselo al cliente: se escribe el motivo y la fecha nueva, y le llega. Queda en la historia.
+
+### 2.3 Abrirlo desde el chat
+
+- **Acciones → «Abrir un caso»** (el menú de la 0.79.0). «De qué es» y «Qué pasó» vienen **escritos por la IA** con lo que se habló, y las fotos del cliente ya marcadas; se corrige y se abre. Sin IA, el campo trae el último mensaje del cliente. Menos de 20 segundos.
+- **Al cliente le llega en el mismo chat:** «Abrimos tu caso 1042 el 24 de diciembre a las 3:15 p. m. Te respondemos a más tardar el 19 de enero. Aquí ves en qué va: (enlace)». Antes de abrirlo se ve el mensaje tal como sale, y se puede no mandar.
+- **El chat sigue su camino:** se puede cerrar. Mientras el caso esté abierto, el chat y el perfil llevan una franja: «Caso 1042 · En revisión · hasta el 19 de enero».
+- También se abre desde el perfil y desde «Casos», para quien llamó o fue al local.
+
+### 2.4 Atenderlo
+
+- **Se abre a un lado, sobre el chat o sobre la lista**, sin perder dónde estaba la persona. Arriba, el estado, el plazo y el responsable; en el medio, qué pasó, los archivos, los pasos y la historia; abajo, dónde escribir.
+- **Se escribe para el equipo o para el cliente**, y se distingue de lejos (la nota es ámbar, como en el chat). Lo del cliente sale por donde se le pueda escribir hoy: el chat si está abierto; si no, la plantilla «Novedad de tu caso»; si no, el correo. La pantalla dice
+  por dónde va a salir **antes** de mandarlo, y si no hay por dónde, qué hacer. Siempre queda en la página del caso.
+- **Resolver pide una respuesta**: qué se decidió y por qué. Es lo que lee el cliente. La IA propone el texto con la historia del caso, sin prometer nada que no esté escrito ahí.
+- **Una lista de pasos** para las devoluciones y las garantías: recibir el producto, revisarlo, devolver el dinero o cambiarlo. Viene una propuesta, se cambia en los ajustes y cada paso se marca con un toque. El cliente ve en qué paso va.
+- **Al lado, la política del negocio** sobre cambios y devoluciones (lo que ya está en la ficha del agente), para que todos respondan lo mismo.
+- **Volver a abrirlo:** durante siete días, el cliente puede decir «No quedó resuelto» en su página, y si escribe al chat por lo mismo, la franja y el agente ofrecen reabrirlo. Conserva el número. Después de siete días se abre uno nuevo que dice de cuál viene.
+- **La evidencia:** «Descargar el caso» en PDF y «Descargar el registro» en una hoja (número, fecha y hora de entrada, tipo, plazo, fecha de la respuesta). Es lo que se necesita si alguien pregunta.
+
+### 2.5 La lista
+
+**Conversaciones → Casos.** Primero lo vencido, después lo que se vence antes. Filtros: míos, sin responsable, por vencerse, vencidos, esperando, resueltos; buscador por número, nombre, teléfono o pedido. Arriba, cuatro cifras del periodo: abiertos, resueltos, respondidos a
+tiempo y días que tardan. En el celular, tarjetas. Quién ve qué es igual que en los chats.
+
+### 2.6 Sin promociones mientras reclama
+
+Quien tiene abierta una queja, un reclamo, una devolución o una garantía **no recibe campañas ni automatizaciones de venta** hasta que se resuelva; los avisos de su pedido y de su cita siguen. Viene prendido y se apaga en los ajustes. La revisión de
+una campaña dice cuántas personas quedan por fuera por esto.
+
+## 3. El agente y los casos
+
+- **«Abrir casos» es una habilidad más**, apagada al actualizar. Al prenderla se escribe cuándo («Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado, un servicio mal hecho») y a quién le llega.
+- **Primero intenta ayudar.** Si toca abrirlo, pregunta lo que falte (qué pasó, qué pedido, una foto), dice el resumen y pide un sí. **Nunca dice que lo abrió si no quedó abierto**, y no promete reembolsos, cambios ni compensaciones: dice que el equipo lo revisa y para cuándo.
+- **«¿En qué va mi caso?»** lo contesta con el estado, el paso y la fecha de verdad, nunca con las notas del equipo. En WhatsApp el número dice quién es; en el chat de la web, solo después del código de la 0.90.0. Sin código, manda el enlace al contacto con que se abrió.
+- **Agrega** lo que la persona mande (una foto, un número de guía) al caso abierto, y **lo reabre** si dice que no quedó resuelto dentro de los siete días.
+- **Automatizaciones:** «Se abrió un caso» y «Se resolvió un caso», con su tipo, para arrancar un flujo. Y para los grupos de clientes: «tiene un caso abierto», «abrió un caso en los últimos N días».
+- **Webhooks y API:** abierto, cambió y resuelto; leer y crear casos. El contrato de eventos sube a la versión 25.
+
+## 4. Lo que ve el cliente
+
+- **Una página sin cuenta** con el logo y el color del negocio: número, fecha y hora, para cuándo tendrá respuesta, en qué va (cuatro pasos), lo que se le ha escrito y la respuesta. Puede **agregar información** y hasta cinco fotos o PDF, decir «No quedó resuelto» y,
+  al final, calificar de 1 a 5. Se imprime bien. No muestra su teléfono, su correo ni nada del equipo; el enlace no se puede adivinar y no sale en Google.
+- **¿Perdió el enlace?** En la misma página de PQR escribe el número del caso y su correo o su WhatsApp, y se le manda **al contacto con que se abrió**. La página siempre dice lo mismo, exista o no.
+
+## 5. El formulario de PQR
+
+- **`/p/{clave}/pqr`**, con el nombre que se usa en cada país: «Peticiones, quejas y reclamos» en Colombia, «Quejas y aclaraciones» en México, «Solicitudes y reclamos» en Venezuela. Pide de qué es, qué pasó, el número de pedido si lo tiene, nombre, y correo **o** WhatsApp.
+  Hasta cinco fotos o PDF. En un celular se llena sin acercar la pantalla.
+- **Al enviarlo se ve de una vez** el número, la fecha y la hora, para cuándo tendrá respuesta y el enlace, y le llega una copia al correo. Con WhatsApp hay un botón «Recibirlo por WhatsApp»: la persona nos escribe con su número de caso, así se comprueba que es ella, el
+  chat queda unido al caso y no cuesta un mensaje. **Nunca se le escribe a un número que alguien escribió en un formulario** sin que esa persona escriba primero.
+- **Contra los robots**, lo mismo que protege la solicitud de datos personales (`FormStamp`, `BotSignals`, tope por dirección y por día, la misma respuesta siempre).
+- **Dónde se pone:** en el chat de la web (un enlace al pie: «Peticiones, quejas y reclamos»), en la tienda con un bloque, un shortcode o un widget de Elementor, y con un botón **«Tengo un problema con este pedido»** en «Mi cuenta → Pedidos» de WooCommerce, que ya trae el
+  número. Todo eso va en la versión nueva del plugin, apagado hasta que se elija.
+- **Los datos personales van por su camino de siempre:** quien pide conocer o borrar sus datos usa `CreateDataRequest` (su plazo es otro). El formulario lo dice y lleva allá.
+- En Colombia la página lleva el enlace a la Superintendencia de Industria y Comercio, y los ajustes recuerdan que la tienda también debe tenerlo.
+
+## 6. La página de ayuda
+
+- **`/p/{clave}/ayuda`**: un buscador, los temas y las respuestas, con el logo y el color del negocio. Funciona sin JavaScript y se lee bien en el celular.
+- **Sale de lo que el agente ya sabe:** las preguntas frecuentes, los textos y las políticas de la ficha (envíos, cambios, pagos, horarios). Cada cosa tiene un interruptor **«Mostrar en la página de ayuda»**. Se corrige una vez y cambia para el agente, para el público y para el equipo.
+- **Nada se publica solo.** Para empezar rápido, «Elegir qué mostrar» pone la lista con lo que se puede marcar y **aparta lo que parece interno** (costos, claves, correos o teléfonos del equipo, «no decir al cliente»), diciendo por qué.
+- **El buscador no gasta IA.** Busca por palabras, sin acentos, en lo publicado.
+- **«¿Te sirvió?»** Un «No» queda en «Lo que le falta saber» del agente, con lo que la persona buscaba; una búsqueda sin resultados, también. Debajo, siempre, el botón de WhatsApp, el chat o el formulario de PQR.
+- **El agente manda el enlace** de una respuesta publicada cuando es larga: dice lo principal y «aquí lo ves completo».
+- Puede aparecer en Google (se elige), con los datos que Google pide para preguntas frecuentes. En la tienda: bloque, shortcode y widget de Elementor.
+
+## 7. Lo que no entra
+
+- **Estados propios, prioridades, varios plazos por caso, unir o dividir casos.** Es lo que vuelve pesados a los programas de tickets.
+- **Abrir casos desde el correo que entra:** llega con la 0.96.0.
+- **Calcular si a alguien le toca el derecho de retracto o la garantía legal.** Tiene excepciones y lo decide una persona; se muestra la política del negocio.
+- **Un portal con usuario y contraseña** para ver todos los casos.
+- **Traducir la página de ayuda** y varias páginas por negocio.
+
+## 8. Datos
+
+| Tabla | Para qué |
+|---|---|
+| `support_cases` (`cas_`) | Un caso: número (único por negocio), tipo, estado, a quién espera, asunto y «qué pasó» cifrados, contacto, chat, pedido o cita, por dónde entró, quién lo abrió, responsable y equipo, plazo y si se amplió, fechas de cada estado, respuesta cifrada, calificación, de cuál viene, token de la página |
+| `support_case_events` (`cev_`) | La historia: qué pasó, quién (persona, cliente, agente o la app), si el cliente lo ve, texto cifrado, por dónde salió y si llegó. Solo se agrega |
+| `support_case_files` (`cfi_`) | Un archivo del caso: privado, de quién es y si el cliente lo ve |
+| `help_feedback` | «¿Te sirvió?» y las búsquedas sin resultado, sin datos de la persona |
+
+- `knowledge_sources` suma `public_at`, `public_topic` y `public_slug`; la ficha del agente, qué políticas se muestran. Los ajustes de casos van en `settings.cases` y los de la página en `settings.help_page` del espacio de trabajo.
+- **Entran en la exportación, el borrado y la unión de contactos.** Borrar los datos de una persona deja el número, el tipo y las fechas, sin su nombre ni los textos. Un caso resuelto se guarda lo mismo que los chats, y nunca menos de un año.
+- Los archivos se guardan aparte de los públicos y se bajan como descarga.
+
+## 9. Quién construye qué
+
+Antes de empezar, el contrato común en la rama: las tablas, los modelos, `CaseDesk` (abrir, escribir, cambiar de estado, ampliar, resolver, reabrir y anular, con su historia y sus eventos), `CaseDeadline` y `CaseMessenger` (por dónde sale lo del cliente), con sus pruebas.
+
+| Parte | Qué | Prefijo | Textos |
+|---|---|---|---|
+| **A** | El caso en el panel: abrirlo desde el chat, atenderlo, la lista, las cifras, los ajustes, los avisos del plazo, PDF y hoja (§2) | `9101xx` | `cases.json` |
+| **B** | Lo que ve el cliente: la página del caso, el formulario de PQR, «perdí mi enlace», la plantilla y el correo, el enlace en el chat de la web (§4 y §5) | `9102xx` | `cases-form.json` |
+| **C** | El agente con casos, sin promociones mientras reclama, automatizaciones, grupos, webhooks, API, eventos y «Para hoy» (§2.6 y §3) | `9103xx` | `cases-agent.json` |
+| **D** | La página de ayuda y lo del plugin: bloques, shortcodes, Elementor y «Tengo un problema con este pedido» (§6 y lo del plugin de §5) | `9104xx` | `help-page.json` |
