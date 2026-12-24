@@ -14,6 +14,7 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\OrderItem;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -197,7 +198,7 @@ final class Presenters
             'can_reply' => $open && $account->isConnected() && ! OtherAssistant::holds($c),
             'window_expires_at' => self::date($c->window_expires_at),
             'unread_count' => $c->unread_count,
-            'waiting_since' => self::date($c->awaiting_since),
+            'waiting_since' => self::date(WaitingChats::clock($c)),
             'last_message_at' => self::date($c->last_message_at),
             'last_inbound_at' => self::date($c->last_inbound_at),
             'last_outbound_at' => self::date($c->last_outbound_at),

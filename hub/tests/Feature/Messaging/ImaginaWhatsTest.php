@@ -3,6 +3,7 @@
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSignature;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -558,6 +559,19 @@ it('trae de Imagina Whats lo respondido desde la app que no llegó por webhook: 
     // Sin permiso de lectura en la clave: no rompe nada, queda para la próxima.
     $this->iw['messages_error'] = Http::response(['error' => ['code' => 'missing_ability', 'message' => 'Falta wa.read', 'details' => ['ability' => 'wa.read']]], 403);
     $this->artisan('igr:imagina-whats:sync-replies')->assertSuccessful();
+});
+
+it('lo que alguien contestó desde el celular también se trae en un chat que la IA pasó a una persona y despidió (0.88.0)', function () {
+    $account = iwAccount($this);
+    iwCustomerSays($this, $account, 9001, '¿Me atiende una persona?', '2026-11-17T09:50:00-05:00');
+    $chat = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => Conversation::query()->where('contact_id', $this->contact->id)->sole());
+    // Ella se despidió al pasarlo: nadie le debe un mensaje, pero el cliente sigue esperando a una persona.
+    $chat()->forceFill(['ai_mode' => 'off', 'ai_hold' => 'handoff', 'awaiting_since' => null, 'person_since' => now()->subMinutes(9)])->save();
+    $this->iw['messages'] = [iwOut(802, 'Hola, soy Laura. Dime.', '2026-11-17T09:55:00-05:00')];
+
+    $this->artisan('igr:imagina-whats:sync-replies')->expectsOutputToContain('Chats revisados: 1')->assertSuccessful();
+    expect(WaitingChats::clock($chat()))->toBeNull()->and($chat()->ai_hold)->not->toBe('handoff');
+    $this->artisan('igr:imagina-whats:sync-replies')->expectsOutputToContain('Chats revisados: 0')->assertSuccessful();
 });
 
 it('con la cola atrasada, la vuelta de cada 10 minutos y abrir el chat no apilan revisiones repetidas del mismo chat', function () {

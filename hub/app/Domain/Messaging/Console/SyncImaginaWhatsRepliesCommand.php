@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Console;
 
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -26,7 +27,9 @@ final class SyncImaginaWhatsRepliesCommand extends Command
         $dispatched = 0;
         foreach (ChannelAccount::withoutWorkspaceScope()->where('provider', ChannelAccount::IMAGINA_WHATS)->where('status', '!=', 'disconnected')->get() as $account) {
             $ids = Conversation::withoutWorkspaceScope()->where('workspace_id', $account->workspace_id)->where('channel_account_id', $account->id)
-                ->where('status', '!=', 'closed')->whereNotNull('awaiting_since')
+                ->where('status', '!=', 'closed')
+                // También el que la IA pasó a una persona y despidió (0.88.0): ya no le debe un mensaje, pero lo siguen esperando.
+                ->where(fn ($q) => $q->whereNotNull('awaiting_since')->orWhereIn('ai_hold', WaitingChats::HOLDS))
                 ->where('last_inbound_at', '>=', now()->subDays(SyncImaginaWhatsReplies::DAYS))
                 ->orderByDesc('last_inbound_at')->limit($limit)->pluck('id');
             foreach ($ids as $id) {

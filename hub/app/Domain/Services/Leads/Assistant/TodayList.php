@@ -8,6 +8,7 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Queries\LastInbound;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
@@ -161,8 +162,9 @@ final class TodayList
      */
     private function leads(string $workspaceId, ?string $ownerId, CarbonImmutable $endOfDay, CarbonImmutable $staleBefore, CarbonImmutable $now, array $limits): Collection
     {
-        $waiting = DB::table('conversations')->where('workspace_id', $workspaceId)->where('status', '!=', 'closed')->whereNotNull('awaiting_since')
-            ->groupBy('contact_id')->select('contact_id')->selectRaw('UNIX_TIMESTAMP(MIN(awaiting_since)) AS since');
+        $waiting = DB::table('conversations')->where('workspace_id', $workspaceId)->where('status', '!=', 'closed')
+            ->where(fn (QueryBuilder $q) => $q->whereNotNull('awaiting_since')->orWhere('ai_hold', 'handoff'))
+            ->groupBy('contact_id')->select('contact_id')->selectRaw('UNIX_TIMESTAMP(MIN('.WaitingChats::clockSql().')) AS since');
         $quiet = 'COALESCE(l.stage_changed_at, l.created_at)';
         $open = self::owned(DB::table('leads as l'), 'l.owner_id', $ownerId)->where('l.workspace_id', $workspaceId)->whereNull('l.won_at')->whereNull('l.lost_at')
             ->leftJoinSub($waiting, 'w', 'w.contact_id', '=', 'l.contact_id')

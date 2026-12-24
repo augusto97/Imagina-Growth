@@ -224,7 +224,7 @@ final class InboxQuery
         $rows = $rows->take($limit);
         $tail = $rows->last();
         $next = $more && $tail !== null
-            ? InboxCursor::encode($waitingFirst ? $tail->awaiting_since ?? ($clock ? $tail->last_inbound_at : null) : $tail->last_message_at, $tail->publicId()) : null;
+            ? InboxCursor::encode($clock ? WaitingChats::start($tail) : ($waitingFirst ? $tail->awaiting_since : $tail->last_message_at), $tail->publicId()) : null;
         if ($pending !== null && $pending->isNotEmpty()) {
             $rows = $pending->concat($rows);
         }
@@ -1237,7 +1237,7 @@ final class InboxQuery
             // Desde cuándo espera a una persona, o null (0.88.0): la misma regla de «Esperan» y de «Ahora».
             'waiting_since' => self::iso(WaitingChats::since($c, $contact, $cutoff, $asks)),
             // Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta.
-            'late' => ServiceLevel::isLate($c->getAttribute('awaiting_since'), $c->getAttribute('response_late_at')),
+            'late' => ServiceLevel::isLate(WaitingChats::clock($c), $c->getAttribute('response_late_at')),
             'window_expires_at' => $noWindow ? null : $window?->toIso8601String(),
             'window_open' => $noWindow || ($window !== null && $window->isFuture()),
             // WhatsApp no oficial (Imagina Whats, Zender) y chat de la web: sin ventana de 24 h ni plantillas; se escribe siempre.
