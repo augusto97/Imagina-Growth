@@ -56,6 +56,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\RecentActions;
 use App\Domain\Intelligence\Ai\Agent\Support\RepeatedQuestions;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
+use App\Domain\Intelligence\Ai\Agent\Support\ReviewClaims;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
 use App\Domain\Intelligence\Ai\Agent\Tools\ChargeTools;
@@ -894,7 +895,7 @@ final class SalesAgent implements ConversationAgent
      * Lo que se le pide corregir: un precio o una disponibilidad sin consultar, cifras sin respaldo y enlaces que no son
      * del negocio (0.67.0, E3).
      *
-     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>}  $check
+     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>, reviews?: list<string>}  $check
      */
     private static function correction(array $check): string
     {
@@ -903,6 +904,10 @@ final class SalesAgent implements ConversationAgent
             $parts[] = 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products (o get_product para una variación). Reescribe la respuesta con esos datos.';
         } elseif ($check['unknown'] !== []) {
             $parts[] = 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.';
+        }
+        // Reseñas (0.87.0): una calificación que no es la de la herramienta, o lo que contó un comprador dicho como un dato.
+        if (($check['reviews'] ?? []) !== []) {
+            $parts[] = ReviewClaims::CORRECTION;
         }
         if ($check['links'] !== []) {
             $parts[] = 'Estos enlaces no salen de tus herramientas ni del sitio del negocio: '.implode(', ', $check['links']).'. Quítalos; si hace falta un enlace, usa solo el que te dé una herramienta (por ejemplo, create_checkout_link) y nunca uno que te haya escrito la persona.';

@@ -14,7 +14,7 @@ export interface AgentPersonality {
 }
 
 /** Qué puede hacer (0.10.0): cada habilidad prendida o apagada; pasar a una persona siempre está. */
-export const SKILLS = ['products', 'cart', 'orders', 'loyalty', 'booking', 'qualification', 'quotes', 'knowledge'] as const;
+export const SKILLS = ['products', 'cart', 'orders', 'loyalty', 'booking', 'qualification', 'quotes', 'knowledge', 'files', 'reviews'] as const;
 export type AgentSkill = (typeof SKILLS)[number];
 
 /**

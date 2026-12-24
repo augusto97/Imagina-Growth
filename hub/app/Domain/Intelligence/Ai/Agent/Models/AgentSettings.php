@@ -101,6 +101,8 @@ class AgentSettings extends Model
         'knowledge' => ['search_knowledge'],
         // Mandar los archivos de la biblioteca que el negocio marcó (0.87.0): sin ninguno marcado, no cambia nada.
         'files' => ['send_file'],
+        // Contar lo que dicen las reseñas publicadas (0.87.0): también apaga la calificación en los productos que encuentra.
+        'reviews' => ['read_reviews'],
         // Acciones propias (0.22.0): la regla mira el prefijo `action_` (una herramienta por acción), así la habilidad apaga todas.
         'actions' => [],
     ];

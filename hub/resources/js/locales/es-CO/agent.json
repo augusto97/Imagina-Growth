@@ -1033,6 +1033,14 @@
                     "knowledge": {
                         "title": "Buscar en tus documentos",
                         "help": "Lee tus documentos y páginas cuando la ficha no tiene el dato."
+                    },
+                    "files": {
+                        "title": "Mandar archivos",
+                        "help": "Manda los de tu biblioteca que marcaste para tus clientes: la lista de precios, la carta o una ficha. Si no marcaste ninguno, no manda nada."
+                    },
+                    "reviews": {
+                        "title": "Contar lo que dicen las reseñas",
+                        "help": "Si preguntan qué tal es un producto o qué opinan de tu negocio, cuenta lo que dicen tus reseñas publicadas: lo bueno y lo que critican, sin nombres."
                     }
                 },
                 "handoffTitle": "Pasar el chat a una persona",

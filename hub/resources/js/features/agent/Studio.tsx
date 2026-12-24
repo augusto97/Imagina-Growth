@@ -13,6 +13,7 @@ import {
     Gauge,
     History,
     MessageSquareHeart,
+    MessageSquareQuote,
     MessageSquareWarning,
     Wand2,
     Gift,
@@ -24,6 +25,7 @@ import {
     MessageCircleQuestion,
     MessagesSquare,
     Palette,
+    Paperclip,
     PenLine,
     Plug,
     Repeat,
@@ -718,6 +720,8 @@ const SKILL_ICON: Record<AgentSkill, LucideIcon> = {
     qualification: ListChecks,
     quotes: Calculator,
     knowledge: BookOpen,
+    files: Paperclip,
+    reviews: MessageSquareQuote,
 };
 
 /** «Habilidades» (en «Cómo atiende», 0.14.0): lo que puede hacer en el chat; pasar a una persona siempre está. */
