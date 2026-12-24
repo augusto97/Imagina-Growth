@@ -7,10 +7,10 @@
  */
 export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     account: ['account'],
-    agency: ['agency', 'agency-rollout', 'platform', 'team'],
-    'agency-rollout': ['agency', 'agency-carry', 'agency-rollout', 'agent', 'analytics', 'business', 'campaigns', 'channels', 'flows', 'loyalty', 'onsite', 'reactivation', 'segments'],
-    agenda: ['agenda', 'agenda-payment', 'agenda-rules', 'business', 'connections', 'contacts', 'guides', 'notices', 'packages', 'payments', 'sheets', 'strategy-steps'],
-    agent: ['action-gallery', 'action-permission', 'agenda-payment', 'agent', 'agent-apps', 'agent-frictions', 'agent-moments', 'agent-reply', 'allow-visits', 'analytics', 'assistants', 'business', 'cases-agent', 'chat-verify', 'comments', 'contacts', 'flows-says', 'guides', 'help-page', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'qualification', 'sheets', 'strategy-steps'],
+    agency: ['ad-visits', 'agency', 'agency-rollout', 'platform', 'team'],
+    'agency-rollout': ['agency', 'agency-carry', 'agency-rollout', 'agent', 'analytics', 'business', 'campaigns', 'campaigns-pace', 'channels', 'flows', 'flows-says', 'flows-waiting', 'loyalty', 'onsite', 'reactivation', 'segments'],
+    agenda: ['ad-visits', 'agenda', 'agenda-payment', 'agenda-rules', 'business', 'connections', 'contacts', 'guides', 'notices', 'packages', 'payments', 'sheets', 'strategy-steps'],
+    agent: ['action-gallery', 'action-permission', 'agency-carry', 'agenda-payment', 'agent', 'agent-apps', 'agent-frictions', 'agent-moments', 'agent-reply', 'allow-visits', 'analytics', 'assistants', 'business', 'cases-agent', 'chat-verify', 'comments', 'contacts', 'flows-says', 'guides', 'help-page', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'qualification', 'sheets', 'strategy-steps'],
     'ai-settings': ['ai-settings', 'contacts', 'guides', 'platform-settings'],
     analytics: ['allow-visits', 'analytics', 'contacts', 'home', 'insights', 'regions', 'sheets'],
     approvals: ['analytics', 'approvals', 'campaigns', 'campaigns-pace', 'contacts', 'flows', 'templates'],
@@ -33,7 +33,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     contacts: ['agenda', 'agenda-payment', 'agent', 'business', 'cases', 'channels', 'chat-verify', 'contacts', 'flows-says', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'leads', 'loyalty', 'other-assistant', 'packages', 'privacy', 'qualification', 'regions', 'sales-quotes-strip', 'sheets', 'web-push'],
     copilot: ['copilot', 'flows'],
     discount: ['discount'],
-    flows: ['analytics', 'business', 'campaigns', 'campaigns-pace', 'channels', 'contacts', 'copilot', 'discount', 'flows', 'flows-health', 'flows-says', 'flows-waiting', 'inbox-bulk', 'inbox-labels', 'loyalty', 'reactivation', 'segments', 'strategies', 'strategy-steps', 'templates', 'web-push'],
+    flows: ['agency-carry', 'analytics', 'business', 'campaigns', 'campaigns-pace', 'channels', 'contacts', 'copilot', 'discount', 'flows', 'flows-health', 'flows-says', 'flows-waiting', 'inbox-bulk', 'inbox-labels', 'loyalty', 'reactivation', 'segments', 'strategies', 'strategy-steps', 'templates', 'web-push'],
     gallery: ['templates'],
     guides: ['guides'],
     'help-page': ['agenda-payment', 'agent', 'allow-visits', 'business', 'chat-verify', 'contacts', 'flows-says', 'help-page', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'qualification'],
@@ -74,6 +74,6 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     strategies: ['discount', 'home', 'strategies', 'strategy-steps'],
     survey: ['allow-visits', 'analytics', 'contacts', 'survey'],
     team: ['inbox-now', 'team'],
-    templates: ['channels', 'contacts', 'copilot', 'flows', 'templates'],
+    templates: ['agency-carry', 'channels', 'contacts', 'copilot', 'flows', 'templates'],
     today: ['agenda-payment', 'analytics', 'business', 'contacts', 'leads', 'qualification', 'segments', 'today'],
 };
