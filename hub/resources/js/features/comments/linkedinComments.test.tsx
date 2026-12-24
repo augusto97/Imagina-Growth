@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,15 +7,14 @@ import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
-import type { CommentAiData } from './ai';
 import type { CommentAccount, CommentsPage as CommentsPageData, SocialComment } from './api';
-import CommentAiDialog from './CommentAiDialog';
 import { CommentsPage } from './CommentsPage';
+import { aiPageData, pageAccount } from './fixtures';
 import { canMessagePrivately, COMMENT_NETWORKS, failingAccounts, parseNetwork, privateState, visibleNetworks } from './logic';
 
 /*
  * Los comentarios de la página de LinkedIn (0.66.0): la red en el filtro solo si está conectada, sin mensaje privado ni
- * ocultar (LinkedIn no deja) y la IA solo en público.
+ * ocultar (LinkedIn no deja). Que la IA solo responde en público se prueba en `commentAiPage.test.tsx` (0.86.0).
  */
 
 const workspace = {
@@ -68,24 +67,13 @@ const page = (rows: SocialComment[], accounts: CommentAccount[]): CommentsPageDa
     meta: { next: null, status: 'open', open: { linkedin: rows.length }, review: 0, accounts, private_days: 7 },
 });
 
-const aiData = (over: Partial<CommentAiData> = {}): CommentAiData => ({
-    network: 'linkedin',
-    settings: { enabled: true, public: 'review', private: 'off', private_scope: 'interest', private_intents: [], private_keywords: [], hide_spam: false, instructions: '' },
-    ai_unavailable: null,
-    stats: { days: 30, public: 0, private: 0, review: 0, team: 0, hidden: 0 },
-    limits: { keywords: 10, keyword: 30, instructions: 500, per_hour: 60, reply_days: 7 },
-    intents: ['price', 'buy', 'info', 'availability'],
-    supports: { private: false, hide: false },
-    ...over,
-});
-
-function mockGet(data: CommentsPageData, ai: CommentAiData = aiData()) {
+function mockGet(data: CommentsPageData) {
     return vi.spyOn(api, 'get').mockImplementation((path: string) =>
         Promise.resolve(
             path.includes('/comment-replies')
                 ? { data: { network: 'facebook', enabled: false, rules: [], last_error: null, stats: { days: 30, sent: 0, replied: 0 }, limits: {} } }
-                : path.includes('/comment-ai')
-                  ? { data: ai }
+                : path.endsWith('/inbox/comments/ai')
+                  ? { data: aiPageData({ accounts: [pageAccount({ id: 'cha_9', name: 'Consultores Andinos', network: 'linkedin', settings: { public: 'review' } })] }) }
                   : data,
         ),
     );
@@ -179,28 +167,5 @@ describe('comentarios de LinkedIn: pantalla', () => {
         render(wrap(<CommentsPage />));
         const link = await screen.findByRole('link', { name: /Conectar LinkedIn/ });
         expect(link).toHaveAttribute('href', '/w/ws_1/conexiones?tarjeta=linkedin');
-    });
-
-    it('la IA de una página de LinkedIn solo responde en público', async () => {
-        mockGet(page([], [linkedinAccount]));
-        render(wrap(<CommentAiDialog account={{ id: 'cha_9', name: 'Consultores Andinos', network: 'linkedin' }} onClose={() => {}} />));
-        await screen.findByTestId('ai-public-only');
-        expect(screen.getByText(i18n.t('comments.ai.dialog.description.linkedin'))).toBeInTheDocument();
-        expect(screen.getByText(i18n.t('comments.ai.dialog.publicTitle'))).toBeInTheDocument();
-        expect(screen.queryByText(i18n.t('comments.ai.dialog.privateTitle'))).not.toBeInTheDocument();
-        expect(screen.queryByText(i18n.t('comments.ai.dialog.spam'))).not.toBeInTheDocument();
-    });
-
-    it('guarda los ajustes de LinkedIn sin privado ni spam', async () => {
-        mockGet(page([], [linkedinAccount]));
-        const put = vi.spyOn(api, 'put').mockResolvedValue({ data: aiData() });
-        render(wrap(<CommentAiDialog account={{ id: 'cha_9', name: 'Consultores Andinos', network: 'linkedin' }} onClose={() => {}} />));
-        await screen.findByTestId('ai-public-only');
-        screen.getByRole('button', { name: i18n.t('comments.ai.dialog.save') }).click();
-        await waitFor(() => expect(put).toHaveBeenCalled());
-        const body = put.mock.calls[0]?.[1] as { private: string; hide_spam: boolean; public: string };
-        expect(body.public).toBe('review');
-        expect(body.private).toBe('off');
-        expect(body.hide_spam).toBe(false);
     });
 });

@@ -293,6 +293,31 @@ describe('⌘K con las secciones', () => {
         expect(screen.getByRole('option', { name: /Preguntar a la IA/ })).toHaveAttribute('aria-selected', 'true');
         useUi.setState({ commandOpen: false });
     });
+
+    it('encuentra cómo responde la IA en los comentarios, solo quien usa la bandeja (0.86.0)', async () => {
+        Element.prototype.scrollIntoView = vi.fn();
+        const user = userEvent.setup();
+        for (const [abilities, found] of [
+            [workspace.abilities, true],
+            [workspace.abilities.filter((a) => a !== 'useInbox'), false],
+        ] as const) {
+            useUi.setState({ commandOpen: true });
+            const ws: Workspace = { ...workspace, abilities: [...abilities] };
+            const view = render(
+                <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                    <MemoryRouter initialEntries={['/w/ws_1']}>
+                        <WorkspaceContext.Provider value={{ workspace: ws, me: { ...me, workspaces: [ws] } }}>
+                            <CommandPalette />
+                        </WorkspaceContext.Provider>
+                    </MemoryRouter>
+                </QueryClientProvider>,
+            );
+            await user.type(screen.getByRole('combobox'), 'ia comentarios');
+            expect(screen.queryAllByRole('option', { name: 'La IA en los comentarios' })).toHaveLength(found ? 1 : 0);
+            useUi.setState({ commandOpen: false });
+            view.unmount();
+        }
+    });
 });
 
 function ShortcutsProbe({ onToggle }: { onToggle: () => void }) {

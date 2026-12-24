@@ -91,6 +91,17 @@ export function rebase<T extends object>(base: T, form: T, server: T, grouped: r
     return { base: nextBase as T, form: nextForm as T };
 }
 
+/**
+ * En qué chocan dos personas: las partes que cambié (`base` → `form`) y que en el servidor ya no están como cuando empecé ni como las
+ * dejé. Lo usa quien guarda todo junto y no parte por parte (0.86.0): si no hay ninguna, lo mío se guarda encima de lo nuevo sin preguntar.
+ */
+export function clashes<T extends object>(base: T, form: T, server: T, payload: (v: T) => object, grouped: readonly string[]): string[] {
+    const [was, mine, now] = [payload(base) as Rec, payload(form) as Rec, payload(server) as Rec];
+    return paths(mine, grouped)
+        .filter((path) => !same(read(mine, path), read(was, path)) && !same(read(now, path), read(was, path)) && !same(read(now, path), read(mine, path)))
+        .map(([field, key]) => (key === null ? field : `${field}.${key}`));
+}
+
 export interface DraftForm<T> {
     form: T;
     base: T;

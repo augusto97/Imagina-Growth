@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import type { CommentsPage as CommentsPageData, SocialComment } from './api';
 import { CommentsPage } from './CommentsPage';
+import { aiPageData, pageAccount } from './fixtures';
 import { channelOf, commentsQuery, openTotal, parseAccount, parseNetwork, parseStatus, pendingAccounts, postExcerpt, privateDaysLeft, privateState, textProblem } from './logic';
 
 /* «Comentarios» (0.53.0, modulos.md M11): la lógica de la pantalla y la lista con sus acciones. */
@@ -99,20 +100,11 @@ const page = (rows: SocialComment[], accounts: CommentsPageData['meta']['account
 });
 
 /** La IA de la cuenta apagada (0.65.0), para el panel de la derecha. */
-const aiOff = {
-    data: {
-        network: 'facebook',
-        settings: { enabled: false, public: 'off', private: 'off', private_scope: 'interest', private_intents: [], private_keywords: [], hide_spam: false, instructions: '' },
-        ai_unavailable: null,
-        stats: { days: 30, public: 0, private: 0, review: 0, team: 0, hidden: 0 },
-        limits: { keywords: 10, keyword: 30, instructions: 500, per_hour: 60, reply_days: 7 },
-        intents: ['price', 'buy', 'info', 'availability'],
-    },
-};
+const aiOff = { data: aiPageData({ accounts: [pageAccount({ settings: { enabled: false, public: 'off' } })] }) };
 
 /** El hub de mentira: los comentarios y, para el panel de la derecha, las respuestas automáticas y la IA de la cuenta. */
 function mockGet(data: CommentsPageData, replies: unknown = { data: { network: 'facebook', enabled: false, rules: [], last_error: null, stats: { days: 30, sent: 0, replied: 0 }, limits: {} } }) {
-    return vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/comment-replies') ? replies : path.includes('/comment-ai') ? aiOff : data));
+    return vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/comment-replies') ? replies : path.endsWith('/inbox/comments/ai') ? aiOff : data));
 }
 
 describe('la pantalla de Comentarios', () => {

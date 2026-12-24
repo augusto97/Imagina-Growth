@@ -8,10 +8,11 @@ import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
-import { aiBadge, aiBodyFrom, aiFormFrom, aiFormProblems, aiHasWork, aiProposal, aiSummary, type CommentAiData, type CommentAiSettings, toggleIntent } from './ai';
+import { aiBadge, aiBodyFrom, aiFormFrom, aiFormProblems, aiHasWork, aiProposal, aiSummary, type CommentAiSettings, toggleIntent } from './ai';
+import type { CommentAiPageData } from './aiPage';
 import type { CommentsPage as CommentsPageData, SocialComment } from './api';
-import CommentAiDialog from './CommentAiDialog';
 import { CommentsPage } from './CommentsPage';
+import { aiPageData, pageAccount } from './fixtures';
 import { statusFilters } from './logic';
 
 const workspace = {
@@ -39,15 +40,6 @@ function wrap(node: ReactNode, ws: Workspace = workspace) {
 
 const off: CommentAiSettings = { enabled: false, public: 'off', private: 'off', private_scope: 'interest', private_intents: [], private_keywords: [], hide_spam: false, instructions: '' };
 const limits = { keywords: 10, keyword: 30, instructions: 500, per_hour: 60, reply_days: 7 };
-const aiData = (settings: Partial<CommentAiSettings> = {}, over: Partial<CommentAiData> = {}): CommentAiData => ({
-    network: 'facebook',
-    settings: { ...off, ...settings },
-    ai_unavailable: null,
-    stats: { days: 30, public: 0, private: 0, review: 0, team: 0, hidden: 0 },
-    limits,
-    intents: ['price', 'buy', 'info', 'availability'],
-    ...over,
-});
 
 const comment = (over: Partial<SocialComment> = {}): SocialComment => ({
     id: 'smc_1',
@@ -82,12 +74,12 @@ const page = (rows: SocialComment[], reviewCount = 0, aiOn = true): CommentsPage
     meta: { next: null, status: 'open', open: { facebook: rows.length }, review: reviewCount, accounts: [{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook', active: true, comments_since: '2026-12-01T00:00:00Z', ai: aiOn }], private_days: 7 },
 });
 
-function mockGet(data: CommentsPageData, ai: CommentAiData = aiData({ enabled: true, public: 'review', private: 'auto', hide_spam: true })) {
+function mockGet(data: CommentsPageData, ai: CommentAiPageData = aiPageData({ accounts: [pageAccount({ settings: { enabled: true, public: 'review', private: 'auto', hide_spam: true } })] })) {
     return vi.spyOn(api, 'get').mockImplementation((path: string) =>
         Promise.resolve(
             path.includes('/comment-replies')
                 ? { data: { network: 'facebook', enabled: false, rules: [], last_error: null, stats: { days: 30, sent: 0, replied: 0 }, limits: {} } }
-                : path.includes('/comment-ai')
+                : path.endsWith('/inbox/comments/ai')
                   ? { data: ai }
                   : data,
         ),
@@ -233,89 +225,56 @@ describe('la IA en los comentarios: pantalla', () => {
         expect(within(box).getByRole<HTMLButtonElement>('button', { name: 'Enviar' }).disabled).toBe(false);
     });
 
-    it('a la derecha, lo que hace la IA en cada cuenta y lo que hizo', async () => {
-        const get = mockGet(page([comment()]), aiData({ enabled: true, public: 'auto', private: 'review', hide_spam: true }, { stats: { days: 30, public: 12, private: 4, review: 2, team: 1, hidden: 3 } }));
+    it('a la derecha, lo que hace la IA en cada cuenta, lo que hizo y cómo habla', async () => {
+        const get = mockGet(
+            page([comment()]),
+            aiPageData({
+                accounts: [
+                    pageAccount({ settings: { enabled: true, public: 'auto', private: 'review', hide_spam: true }, stats: { days: 30, public: 12, private: 4, review: 2, team: 1, hidden: 3 } }),
+                    pageAccount({ id: 'cha_2', name: '@pinturas', network: 'instagram', settings: { enabled: false } }),
+                ],
+            }),
+        );
         render(wrap(<CommentsPage />));
 
-        const card = await screen.findByTestId('ai-card');
-        expect(get).toHaveBeenCalledWith('/api/w/ws_1/channels/cha_1/comment-ai', expect.anything());
-        expect(await within(card).findByText('Encendida')).toBeTruthy();
+        const [card, other] = await screen.findAllByTestId('ai-card');
+        if (!card || !other) throw new Error('faltan cuentas');
+        // Una sola petición trae todas las cuentas (0.86.0).
+        expect(get.mock.calls.filter(([url]) => url === '/api/w/ws_1/inbox/comments/ai')).toHaveLength(1);
+        expect(within(card).getByText('Encendida')).toBeTruthy();
         expect(within(card).getByText('Responde sola en público')).toBeTruthy();
         expect(within(card).getByText('Deja el mensaje privado para aprobar a quien pregunta')).toBeTruthy();
         expect(within(card).getByText('Oculta el spam y los insultos')).toBeTruthy();
         expect(within(card).getByText(/12 en público · 4 por privado · 3 ocultos/)).toBeTruthy();
-        expect(within(card).getByText(/2 para revisar/)).toBeTruthy();
+        expect(within(card).getByRole('link', { name: '2 para revisar' })).toHaveAttribute('href', '/w/ws_1/comentarios?estado=review&cuenta=cha_1');
+        expect(within(card).getByRole('link', { name: 'Configurar la IA de Pinturas La 14' })).toHaveAttribute('href', '/w/ws_1/comentarios/ia?cuenta=cha_1');
+        expect(within(other).getByText('Apagada')).toBeTruthy();
+        const how = screen.getByRole('link', { name: /^Cómo responde/ });
+        expect(how).toHaveAttribute('href', '/w/ws_1/comentarios/ia');
+        expect(how).toHaveTextContent('Cercano, una o dos frases, un emoji como mucho');
     });
 
     it('si la IA no está disponible lo dice una vez, aunque haya varias cuentas (0.84.0)', async () => {
-        const base = page([comment()]);
-        const [first] = base.meta.accounts;
-        if (!first) throw new Error('sin cuenta');
-        base.meta.accounts = [first, { ...first, id: 'cha_2', name: '@pinturas', network: 'instagram' }];
-        mockGet(base, aiData({ enabled: true, public: 'auto' }, { ai_unavailable: 'budget' }));
+        const accounts = [pageAccount(), pageAccount({ id: 'cha_2', name: '@pinturas', network: 'instagram' })];
+        mockGet(page([comment()]), aiPageData({ accounts, ai_unavailable: 'budget' }));
         render(wrap(<CommentsPage />));
         expect(await screen.findAllByText('Ya se usó el cupo de IA del mes: los comentarios esperan al equipo hasta el próximo mes.')).toHaveLength(1);
         expect(screen.getAllByTestId('ai-card')).toHaveLength(2);
     });
 
-    it('sin permiso para las conexiones no pide los ajustes de la IA', async () => {
-        const get = mockGet(page([comment()]));
+    it('con la IA apagada en todas las cuentas no avisa que falta: nadie la está esperando', async () => {
+        mockGet(page([comment()]), aiPageData({ accounts: [pageAccount({ settings: { enabled: false } })], ai_unavailable: 'budget' }));
+        render(wrap(<CommentsPage />));
+        await screen.findByTestId('ai-card');
+        expect(screen.queryByText(/Ya se usó el cupo/)).toBeNull();
+    });
+
+    it('quien no administra también ve qué hace la IA, y a dónde ir a verla (0.86.0)', async () => {
+        mockGet(page([comment()]), aiPageData({ can_edit: false }));
         render(wrap(<CommentsPage />, { ...workspace, abilities: ['useInbox'] }));
-        await screen.findByTestId('comment-card');
-        expect(screen.getByText('La IA en los comentarios la configura el dueño o un administrador.')).toBeTruthy();
-        expect(get.mock.calls.some((c) => c[0].includes('comment-ai'))).toBe(false);
-    });
-});
-
-describe('la IA en los comentarios: ajustes', () => {
-    beforeEach(async () => {
-        await i18n.changeLanguage('es-CO');
-    });
-    afterEach(() => {
-        cleanup();
-        vi.restoreAllMocks();
-    });
-
-    it('enciende, elige los casos por privado y guarda', async () => {
-        const user = userEvent.setup();
-        mockGet(page([]), aiData());
-        const put = vi.spyOn(api, 'put').mockImplementation((_path: string, body: unknown) => Promise.resolve({ data: aiData(body as CommentAiSettings) }));
-        const onClose = vi.fn();
-        render(wrap(<CommentAiDialog account={{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook' }} onClose={onClose} />));
-
-        await screen.findByText('Que la IA atienda los comentarios nuevos');
-        await user.click(screen.getByRole('switch', { name: /Que la IA atienda los comentarios nuevos/ }));
-        // Sin nada que hacer no guarda.
-        await user.click(screen.getByRole('button', { name: 'Guardar' }));
-        expect(await screen.findByText('Elige qué hace la IA: responder en público, escribir por privado u ocultar el spam.')).toBeTruthy();
-        expect(put).not.toHaveBeenCalled();
-
-        const privateGroup = screen.getByRole('radiogroup', { name: 'Escribir por privado' });
-        await user.click(within(privateGroup).getByRole('radio', { name: 'Sola' }));
-        await user.click(screen.getByRole('radio', { name: /Solo en los casos que elijas/ }));
-        await user.click(screen.getByRole('checkbox', { name: 'Pregunta el precio' }));
-        await user.type(screen.getByLabelText('O si escribe alguna de estas palabras'), 'catálogo, info');
-        await user.click(screen.getByRole('button', { name: 'Guardar' }));
-
-        await waitFor(() =>
-            expect(put).toHaveBeenCalledWith('/api/w/ws_1/channels/cha_1/comment-ai', {
-                enabled: true,
-                public: 'off',
-                private: 'auto',
-                private_scope: 'some',
-                private_intents: ['price'],
-                private_keywords: ['catálogo', 'info'],
-                hide_spam: false,
-                instructions: '',
-            }),
-        );
-        await waitFor(() => expect(onClose).toHaveBeenCalled());
-    });
-
-    it('avisa cuando la IA de la plataforma no está disponible', async () => {
-        mockGet(page([]), aiData({}, { ai_unavailable: 'budget' }));
-        render(wrap(<CommentAiDialog account={{ id: 'cha_1', name: 'Pinturas La 14', network: 'instagram' }} onClose={() => undefined} />));
-        expect(await screen.findByText('Ya se usó el cupo de IA del mes: los comentarios esperan al equipo hasta el próximo mes.')).toBeTruthy();
-        expect(screen.getByText('Para los comentarios nuevos en las publicaciones de esta página de Facebook.')).toBeTruthy();
+        const card = await screen.findByTestId('ai-card');
+        expect(within(card).getByText('Responde sola en público')).toBeTruthy();
+        expect(within(card).getByRole('link', { name: 'Ver qué hace la IA en Pinturas La 14' })).toHaveAttribute('href', '/w/ws_1/comentarios/ia?cuenta=cha_1');
+        expect(within(card).queryByRole('link', { name: /Configurar/ })).toBeNull();
     });
 });
