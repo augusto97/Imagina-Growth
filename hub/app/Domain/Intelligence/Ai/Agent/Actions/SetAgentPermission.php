@@ -113,8 +113,8 @@ final class SetAgentPermission
             }
             if ($mode !== OwnThings::OFF) {
                 if ($row['needs'] === 'skill') {
-                    throw new PermissionProblem('skill', $key === OwnThings::COUPON ? __('Tu agente no arma carritos. Prende «Vender en el chat» en Agente → Cómo atiende → Habilidades.')
-                        : __('Tu agente no maneja la agenda. Préndela en Agente → Cómo atiende → Habilidades.'));
+                    throw new PermissionProblem('skill', $key === OwnThings::COUPON ? __('Tu agente no arma carritos. Prende «Armar carritos y enlaces de pago» en Agente → Cómo atiende → Habilidades.')
+                        : __('Tu agente no maneja la agenda. Prende «Agendar, mover y cancelar citas» en Agente → Cómo atiende → Habilidades.'));
                 }
                 if ($row['needs'] === 'setup') {
                     throw new PermissionProblem('setup', $key === OwnThings::COUPON ? __('Escribe el cupón y cómo lo ofrece en Agente → Cómo atiende → Habilidades, en «Descuentos».')
