@@ -11,6 +11,7 @@ use App\Domain\Sheets\Support\SheetsError;
 use App\Domain\Sheets\Support\SheetsPicker;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -22,10 +23,10 @@ final class SheetPickerController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    public function store(ConnectionTokens $tokens): JsonResponse
+    public function store(Request $request, ConnectionTokens $tokens): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
-        abort_unless(SheetsPicker::ready(), 404);
+        abort_unless(SheetsPicker::offered($request), 404);
         $error = new SheetsError('auth');
         $connection = SheetsConnection::usable($this->current->id());
         if ($connection !== null) {

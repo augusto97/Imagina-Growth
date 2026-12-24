@@ -5,6 +5,9 @@ use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Settings\PlatformSettingsRegistry;
 use App\Domain\Platform\Settings\SettingDefinition;
 use App\Domain\Platform\Settings\SetupGuideValues;
+use App\Domain\Sheets\Support\SheetsPicker;
+use App\Domain\Sheets\Support\SheetsSetup;
+use Illuminate\Support\Facades\DB;
 
 /*
  * La guía paso a paso de Plataforma → Ajustes (docs/guias-conexiones.md): lo que se copia en la consola de Meta, Google,
@@ -43,10 +46,33 @@ it('da los valores de Meta, Google y TikTok que usan las conexiones', function (
             'https://www.googleapis.com/auth/analytics.edit', 'https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.freebusy',
             // Las copias de seguridad en Google Drive (0.80.0).
             'https://www.googleapis.com/auth/drive.file'])
+        // La clave de API para elegir una hoja (0.90.0) solo sirve en el panel y en la ventana de Google.
+        ->and($google['picker_sites'])->toBe(['https://growth.imagina.cloud/*', 'https://docs.google.com/*'])
         ->and($google)->not->toHaveKey('legacy_callback_url');
 
     expect(guideOf($json, 'tiktok'))->toBe(['callback_url' => 'https://growth.imagina.cloud/oauth/tiktok/callback'])
         ->and(guideOf($json, 'security'))->toBeNull();
+});
+
+it('Google Sheets (0.90.0): dice si los negocios pueden elegir una hoja que ya tienen, con el número del proyecto ya puesto', function () {
+    config(['igr-connections.google.client_id' => '123456789012-abc123.apps.googleusercontent.com']);
+    $info = fn (): array => collect($this->actingAs($this->admin)->getJson('/api/platform/settings')->assertOk()->json('sections'))->firstWhere('key', 'google')['info'];
+    expect($info()['picker'])->toBe(['ready' => false, 'project' => '123456789012'])->and($info()['sheets_off'])->toBeFalse();
+
+    $res = $this->actingAs($this->admin)->putJson('/api/platform/settings/google', ['values' => ['picker_key' => 'AIza-clave-de-prueba-9876']])->assertOk();
+    expect($res->getContent())->not->toContain('clave-de-prueba')->and($info()['picker'])->toBe(['ready' => true, 'project' => '123456789012'])
+        ->and(SheetsPicker::key())->toBe('AIza-clave-de-prueba-9876')->and(DB::table('platform_settings')->where('key', 'google.picker_key')->where('encrypted', true)->exists())->toBeTrue();
+
+    // El ID de cliente de antes no trae el número: se escribe a mano, y solo números.
+    config(['igr-connections.google.client_id' => 'otro-cliente.apps.googleusercontent.com']);
+    expect($info()['picker'])->toBe(['ready' => false, 'project' => null]);
+    $this->actingAs($this->admin)->putJson('/api/platform/settings/google', ['values' => ['project_number' => 'mi-proyecto']])->assertUnprocessable()->assertJsonValidationErrors('values.project_number');
+    $this->actingAs($this->admin)->putJson('/api/platform/settings/google', ['values' => ['project_number' => '999999999999']])->assertOk();
+    expect($info()['picker'])->toBe(['ready' => true, 'project' => '999999999999']);
+
+    // Google dijo que la API no está activada: aquí se dice cuál.
+    SheetsSetup::missing();
+    expect($info()['sheets_off'])->toBeTrue();
 });
 
 it('da el número del proyecto de Google para abrir la consola ahí, solo si el ID de cliente lo trae (0.81.0)', function (string $id, ?string $project) {

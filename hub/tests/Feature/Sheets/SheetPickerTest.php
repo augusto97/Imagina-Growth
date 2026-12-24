@@ -47,6 +47,17 @@ it('sin la clave o sin saber el proyecto no se ofrece, y al negocio no se le hab
     expect(SheetsPicker::ready())->toBeFalse();
 });
 
+it('en el dominio propio de una agencia no se ofrece: la clave solo sirve en las direcciones que puso la plataforma', function () {
+    ($this->connect)();
+    config(['app.url' => 'https://growth.imagina.cloud']);
+    $this->getJson("https://panel.agencia.com{$this->api}")->assertOk()->assertJsonPath('picker', false)->assertJsonPath('connected', true);
+    $this->postJson("https://panel.agencia.com{$this->api}/picker")->assertNotFound();
+    $this->getJson("https://growth.imagina.cloud{$this->api}")->assertOk()->assertJsonPath('picker', true);
+    $this->withoutVite();
+    expect($this->get('https://panel.agencia.com/login')->headers->get('Content-Security-Policy'))->not->toContain('apis.google.com')
+        ->and($this->get('https://growth.imagina.cloud/login')->headers->get('Content-Security-Policy'))->toContain('https://apis.google.com');
+});
+
 it('renueva la ficha vencida y, si Google ya no da permiso, pide volver a conectar', function () {
     $this->postJson("{$this->api}/picker")->assertUnprocessable()->assertJsonPath('reason', 'auth');
 

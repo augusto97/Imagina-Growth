@@ -29,7 +29,7 @@ final class PanelCsp
 
     public static function header(Request $request, string $nonce): string
     {
-        $sources = ["'self'", $request->getSchemeAndHttpHost(), "'nonce-{$nonce}'", ...self::SCRIPT_HOSTS, ...(SheetsPicker::ready() ? [SheetsPicker::SCRIPT_HOST] : []), ...self::configuredHosts(), ...self::viteDevServer()];
+        $sources = ["'self'", $request->getSchemeAndHttpHost(), "'nonce-{$nonce}'", ...self::SCRIPT_HOSTS, ...(SheetsPicker::offered($request) ? [SheetsPicker::SCRIPT_HOST] : []), ...self::configuredHosts(), ...self::viteDevServer()];
         if (self::isHorizon($request)) {
             $sources[] = "'unsafe-eval'";
         }

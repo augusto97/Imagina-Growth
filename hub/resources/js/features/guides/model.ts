@@ -26,6 +26,8 @@ export const GUIDE_LINKS = {
     googleAnalyticsApi: 'https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com',
     googleCalendarApi: 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com',
     googleDriveApi: 'https://console.cloud.google.com/apis/library/drive.googleapis.com',
+    googleSheetsApi: 'https://console.cloud.google.com/apis/library/sheets.googleapis.com',
+    googleCredentials: 'https://console.cloud.google.com/apis/credentials',
     googleBranding: 'https://console.cloud.google.com/auth/branding',
     googleAudience: 'https://console.cloud.google.com/auth/audience',
     googleDataAccess: 'https://console.cloud.google.com/auth/scopes',
@@ -121,6 +123,7 @@ export type GuideValueKey =
     | 'scopes'
     | 'products'
     | 'legacy_callback_url'
+    | 'picker_sites'
     | 'configuration_set'
     | 'iam_policy'
     | 'sns_policy_statement'
@@ -155,6 +158,7 @@ export interface PlatformGuide {
 const accountsConnected: GuideCheck = (s) => (s.info.connected_accounts ?? 0) > 0;
 const sesReady: GuideCheck = (s) => s.info.last_setup?.status === 'ok';
 const sectionOn: GuideCheck = (s) => s.info.configured === true;
+const pickerReady: GuideCheck = (s) => s.info.picker?.ready === true;
 
 export const PLATFORM_GUIDES: Record<GuideSection, PlatformGuide> = {
     mail: {
@@ -200,11 +204,12 @@ export const PLATFORM_GUIDES: Record<GuideSection, PlatformGuide> = {
         section: 'google',
         minutes: 45,
         steps: [
-            { id: 'project', links: ['googleConsole', 'googleAdsApi', 'googleDataManagerApi', 'googleAnalyticsApi', 'googleCalendarApi', 'googleDriveApi'] },
+            { id: 'project', links: ['googleConsole', 'googleAdsApi', 'googleDataManagerApi', 'googleAnalyticsApi', 'googleCalendarApi', 'googleSheetsApi', 'googleDriveApi'] },
             { id: 'branding', links: ['googleBranding', 'googleSearchConsole'], values: ['authorized_domain', 'site_url', 'privacy_url', 'terms_url'] },
             { id: 'audience', links: ['googleAudience'] },
             { id: 'scopes', links: ['googleDataAccess'], values: ['scopes'] },
             { id: 'client', links: ['googleClients'], values: ['callback_url', 'legacy_callback_url'], fields: ['client_id', 'client_secret'] },
+            { id: 'sheets', links: ['googleLibrary', 'googleCredentials'], values: ['picker_sites'], check: pickerReady },
             { id: 'ads', links: ['googleAdsAccess'] },
             { id: 'verification', links: ['googleVerification'] },
         ],

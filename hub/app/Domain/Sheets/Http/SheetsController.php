@@ -37,7 +37,7 @@ final class SheetsController
     public function __construct(private readonly CurrentWorkspace $current, private readonly SheetsApi $sheets) {}
 
     /** GET sheets */
-    public function index(ProviderRegistry $providers): JsonResponse
+    public function index(Request $request, ProviderRegistry $providers): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $workspace = $this->current->get();
@@ -53,7 +53,7 @@ final class SheetsController
                 default => 'expired',
             },
             'configured' => $providers->for(ConnectionProvider::Google)->missing() === [],
-            'picker' => SheetsPicker::ready(),
+            'picker' => SheetsPicker::offered($request),
             'account' => $connection?->account_name,
             // Lo que deja de funcionar al desconectar: las hojas que se están llenando y las acciones del agente que usan una.
             'uses' => ['exports' => $uses['export'] ?? 0, 'actions' => ($uses['lookup'] ?? 0) + ($uses['append'] ?? 0)],
