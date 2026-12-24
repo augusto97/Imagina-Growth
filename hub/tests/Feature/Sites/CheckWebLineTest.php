@@ -152,12 +152,37 @@ it('lleva a otra dirección que no está en la lista: se puede sumar', function 
     cwlCheck($this)->assertJsonPath('check.result', 'moved')->assertJsonPath('check.to', 'tienda-nueva.com')->assertJsonPath('check.can_add', true)->assertJsonPath('site.status', 'pending');
 });
 
-it('con Google Tag Manager no dice que falta: pide abrir la web', function () {
-    Http::fake(['*' => WebPages::fake('a-la-medida', '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-ABC123"></iframe></noscript>')]);
-    cwlCheck($this)->assertJsonPath('check.result', 'absent')->assertJsonPath('check.tag_manager', true);
+const CWL_GTM = '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-ABC123"></iframe></noscript>';
 
+it('con Google Tag Manager no dice que falta: pide la primera visita o publicar, sea la plataforma que sea', function (string $platform, string $page) {
     app(CurrentWorkspace::class)->run($this->ws, fn () => WebInstall::for($this->web)->forceFill(['via' => 'tag_manager'])->save());
-    cwlCheck($this)->assertJsonPath('check.result', 'tag_manager');
+    $this->web->forceFill(['platform' => $platform])->save();
+    Http::fakeSequence('*')->pushResponse(WebPages::fake($page, CWL_GTM))->pushResponse(WebPages::fake($page));
+
+    $there = cwlCheck($this)->assertJsonPath('check.result', 'tag_manager')->assertJsonPath('check.container', true)->assertJsonPath('check.says.tone', 'wait')->assertJsonPath('site.status', 'pending')->json('check.says');
+    expect($there['title'])->toBe('Falta la primera visita')->and($there['text'])->toContain('Ábrela en otra pestaña')->toContain('publicar');
+    // Ni siquiera está Google Tag Manager: se revisa su ID, y tampoco se dice que el código no está.
+    $none = cwlCheck($this)->assertJsonPath('check.result', 'tag_manager')->assertJsonPath('check.container', false)->json('check.says');
+    expect($none['text'])->toContain('GTM-')->and($none['title'].$none['text'])->not->toContain('no está');
+    // En las de adentro tampoco se vería: no las abre.
+    Http::assertSentCount(2);
+})->with(['shopify' => ['shopify', 'shopify'], 'wix' => ['wix', 'wix'], 'a la medida' => ['other', 'a-la-medida']]);
+
+it('en una Tiendanube el código siempre va con Google Tag Manager, aunque nadie lo haya dicho', function () {
+    $this->web->forceFill(['platform' => 'tiendanube'])->save();
+    Http::fakeSequence('*')->pushResponse(WebPages::fake('tiendanube', CWL_GTM))->pushResponse(WebPages::fake('tiendanube'))->pushResponse(WebPages::fake('tiendanube', CWL_GTM));
+
+    cwlCheck($this)->assertJsonPath('check.result', 'tag_manager')->assertJsonPath('check.container', true)->assertJsonPath('site.web.via', 'code')->assertJsonPath('site.web.guides.tiendanube.tag_manager', true);
+    expect(cwlCheck($this)->assertJsonPath('check.container', false)->json('check.says.text'))->toContain('Códigos externos');
+    // La primera visita sí la conecta.
+    $this->web->forceFill(['script_seen_at' => now()])->save();
+    cwlCheck($this)->assertJsonPath('check.result', 'works_visit');
+});
+
+it('si la web usa Google Tag Manager y no se dijo dónde lo pusieron, sirven las dos respuestas', function () {
+    Http::fake(['*' => WebPages::fake('a-la-medida', CWL_GTM)]);
+    $says = cwlCheck($this)->assertJsonPath('check.result', 'absent')->assertJsonPath('check.tag_manager', true)->json('check.says');
+    expect($says['title'])->not->toContain('no está')->and($says['tone'])->toBe('warning')->and($says['text'])->toContain('Google Tag Manager')->toContain('hayas publicado');
 });
 
 it('tiene un tope de intentos por web', function () {

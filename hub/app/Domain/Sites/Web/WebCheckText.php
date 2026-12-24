@@ -41,15 +41,19 @@ final class WebCheckText
             CheckWebLine::ALSO_OTHER => self::says('warning', __('Funciona, pero también está el código de otra web'), self::whose($check, $guest, $host).' '.__('Borra ese y deja el de aquí.')),
             CheckWebLine::INNER_ONLY => self::says('warning', __('Está en una página, pero no en la de inicio'),
                 __('Lo vimos en :page. Para que salga en todas, pégalo en la parte que comparten todas las páginas, como dicen los pasos.', ['page' => (string) ($check['page'] ?? '/')])),
-            CheckWebLine::ABSENT => self::says('error', __('El código no está en esa página'), __('Revisa que hayas publicado los cambios y que lo pegaste en :host.', $host).' '.(($check['tag_manager'] ?? false) === true
-                ? __('Si lo pusiste con Google Tag Manager no se ve en la página: abre tu web en otra pestaña y lo reconocemos con esa visita.')
-                : __('Si tu web lo carga de otra forma, ábrela en otra pestaña: lo reconocemos con esa visita.'))),
+            // La web usa Google Tag Manager, pero nadie dijo que el código vaya por ahí: pueden ser las dos cosas.
+            CheckWebLine::ABSENT => ($check['tag_manager'] ?? false) === true
+                ? self::says('warning', __('No vemos el código en esa página'), __('Si lo pusiste con Google Tag Manager, ahí no se ve: publica los cambios y abre tu web en otra pestaña, y lo reconocemos con esa visita. Si lo pegaste en :host, revisa que hayas publicado los cambios.', $host))
+                : self::says('error', __('El código no está en esa página'), __('Revisa que hayas publicado los cambios y que lo pegaste en :host.', $host).' '.__('Si tu web lo carga de otra forma, ábrela en otra pestaña: lo reconocemos con esa visita.')),
             CheckWebLine::OTHER => self::says('error', __('Está el código de otra web'), self::whose($check, $guest, $host).' '.__('Bórralo y pega el de :host.', $host)),
             CheckWebLine::AS_TEXT => self::says('error', __('El código quedó escrito como un texto'), __('Está en la página, pero así no hace nada. Pégalo en un lugar para código, como dicen los pasos.')),
             CheckWebLine::CSP => self::says('error', __('Está, pero tu web no deja cargar nuestro servidor'),
                 __('Tiene una regla de seguridad, `Content-Security-Policy`, que decide qué se puede cargar. Hay que agregarle estas direcciones, cada una en su parte.'), self::allow($check)),
-            CheckWebLine::TAG_MANAGER => self::says('wait', __('Con Google Tag Manager no se ve en la página'),
-                __('Abre tu web en otra pestaña: lo reconocemos con esa visita. Si no pasa nada en un minuto, revisa que hayas publicado los cambios en Google Tag Manager.')),
+            CheckWebLine::TAG_MANAGER => ($check['container'] ?? true) === true
+                ? self::says('wait', __('Falta la primera visita'), __('Con Google Tag Manager el código no se ve en la página. Ábrela en otra pestaña: lo reconocemos con esa visita. Si no pasa nada en un minuto, falta publicar los cambios en Google Tag Manager.'))
+                : self::says('warning', __('No vemos Google Tag Manager en tu web'), ($site->platform === 'tiendanube'
+                    ? __('Revisa que el ID que empieza por `GTM-` esté guardado en Tiendanube, en Configuración → Códigos externos → Google Tag Manager, y que publicaste los cambios en Google Tag Manager.')
+                    : __('Revisa que tu web tenga el código de Google Tag Manager, con el ID que empieza por `GTM-`, y que publicaste los cambios.')).' '.__('Después abre tu web en otra pestaña: lo reconocemos con esa visita.')),
             CheckWebLine::MOVED => self::says('error', __(':host lleva a :to', $host + ['to' => (string) ($check['to'] ?? '')]), match (true) {
                 ($check['can_add'] ?? false) !== true => __('Ahí no se puede poner el chat. Escribe la dirección donde está tu web.'),
                 $guest => __('Esa dirección no está en la lista y ahí el chat no conversa. Avísale al negocio para que la sume.'),

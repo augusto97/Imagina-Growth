@@ -28,14 +28,22 @@ return [
     ],
     'tiendanube' => [
         'name' => 'Tiendanube',
-        'before' => ['Esta opción puede depender de tu tienda. Si no la ves, escríbele a Tiendanube o usa Google Tag Manager.'],
-        'steps' => [
-            'En tu panel de Tiendanube abre **Configuraciones** y después **Códigos externos**.',
-            'Pega el código en **Para la tienda**. No uses «Para el checkout»: necesita la aprobación de Tiendanube y no hace falta.',
-            'Guarda los cambios.',
+        // Tiendanube quitó en 2024 el campo para pegar un código: ahora solo entra con Google Tag Manager.
+        'before' => [
+            'Hace falta un plan de pago de Tiendanube.',
+            'El código se pone con Google Tag Manager, una herramienta gratis de Google. Entras con tu cuenta de Google de siempre.',
+            'Si tu tienda ya lo usa, entra a ese mismo contenedor y no cambies el ID que ya está en Tiendanube: el último paso ya está hecho.',
         ],
-        'after' => ['En el pago no aparece nada, y está bien así.'],
-        'gone' => 'Alguien pudo borrar el código en Configuraciones → Códigos externos: pégalo otra vez.',
+        'steps' => [
+            'Entra a `tagmanager.google.com`. Si es tu primera vez, crea una cuenta con el nombre del negocio y elige **Web**. Al final salen unos códigos de Google: ciérralos, no los necesitas.',
+            'Abre **Etiquetas** y toca **Nueva**. En **Configuración de la etiqueta** elige **HTML personalizado** y pega ahí el código.',
+            'En el activador elige **All Pages**, que son todas las páginas, y guarda la etiqueta.',
+            'Publica los cambios, con el botón de arriba a la derecha. Hasta entonces no se ve nada en tu tienda.',
+            'Copia el ID que está arriba y empieza por `GTM-`. No es el que empieza por `G-` ni por `AW-`.',
+            'En tu panel de Tiendanube abre **Configuración**, **Códigos externos** y **Google Tag Manager**. Pega el ID en **Google GTM ID** y guarda.',
+        ],
+        'after' => ['Si quien visita tu tienda bloquea Google Tag Manager, tampoco verá el chat.'],
+        'gone' => 'Revisa que el ID siga en Tiendanube, en Configuración → Códigos externos → Google Tag Manager, y que la etiqueta siga publicada.',
     ],
     'wix' => [
         'name' => 'Wix',
@@ -77,7 +85,7 @@ return [
             'Pega el código en **Footer**.',
             'Guarda los cambios.',
         ],
-        'after' => [],
+        'after' => ['Squarespace no deja poner códigos en las páginas de pago: ahí no aparece el chat, y está bien así.'],
         'gone' => 'Alguien pudo borrar el código en Code injection, o el plan cambió: pégalo otra vez.',
     ],
     'wordpress' => [
@@ -106,9 +114,10 @@ return [
         'name' => 'Google Tag Manager',
         'before' => ['Sirve si tu web ya usa Google Tag Manager.'],
         'steps' => [
-            'En Google Tag Manager crea una etiqueta nueva de tipo **HTML personalizado** y pega el código.',
-            'En el activador elige **All Pages**, que son todas las páginas.',
-            'Guarda la etiqueta y publica el contenedor.',
+            'En Google Tag Manager abre **Etiquetas** y toca **Nueva**.',
+            'En **Configuración de la etiqueta** elige **HTML personalizado** y pega el código.',
+            'En el activador elige **All Pages**, que son todas las páginas, y guarda la etiqueta.',
+            'Publica los cambios: hasta entonces no se ve.',
         ],
         'after' => ['Si quien visita tu web bloquea Google Tag Manager, tampoco verá el chat.'],
         'gone' => 'Alguien pudo borrar la etiqueta en Google Tag Manager: créala otra vez y publica el contenedor.',

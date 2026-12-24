@@ -55,7 +55,8 @@ En las pantallas se habla siempre de **«el código»**: ni «la línea», ni «
 | Solo en una página de adentro | Dónde pegarlo para que salga en todas |
 | No está, quedó como texto o es el de otra web | Qué revisar, y pegar el de aquí |
 | La web tiene una regla de seguridad que lo detiene (`Content-Security-Policy`) | Las direcciones exactas y en qué parte van, para copiarlas. Lo dice también si solo se detienen los mensajes y no el archivo |
-| Con Google Tag Manager | Nunca «no está»: ahí no se ve. Pide abrir la web y la reconoce con esa visita |
+| Con Google Tag Manager (Tiendanube siempre; las demás, si se eligió) | Nunca «no está»: ahí no se ve. Si la página trae Google Tag Manager, falta la primera visita o publicar; si no lo trae, pide revisar el ID `GTM-…` |
+| La web usa Google Tag Manager y nadie dijo que el código vaya por ahí | «No vemos el código en esa página», con lo que toca en cada caso |
 | Lleva a otra dirección | «Sumar esa dirección», si se puede |
 | No abre, pide contraseña o un firewall no nos deja | Por qué, y que con una visita se reconoce igual |
 
@@ -63,6 +64,7 @@ En las pantallas se habla siempre de **«el código»**: ni «la línea», ni «
 - **Dos datos distintos:** `sites.script_seen_at` es la última **visita** con el código funcionando; `web_installs.html_seen_at`, la última vez que se vio **escrito** en la página. Con una regla de seguridad puede estar escrito y no funcionar, y con Tag Manager, al revés.
 - **La revisión diaria** (`igr:sites:web-line`, cada web a su hora) solo mira las webs donde el código se vio escrito. Para decir que desapareció hacen falta **dos días seguidos sin verlo y ninguna visita**: un domingo sin gente no es una falla. Que la web no abra o que nuestra propia red esté caída no cuenta. Si no está pero
   siguen llegando visitas, es que ahora se carga de otra forma, y a los tres días se deja de mirar.
+- **Con Google Tag Manager no hay revisión diaria,** sea la plataforma que sea: no verlo escrito no dice nada, así que no se avisa que falta. Si ya se había avisado que el código desapareció y ahora lo ponen por ahí, «ya volvió» espera a la primera visita.
 - **El aviso** (`SiteAlerts`, a dueños y administradores y a su agencia) sale una vez, dice qué suele pasar en esa plataforma («Si cambiaste de tema, el código no viaja») y lleva a los pasos. Solo sale si ahí estaba encendido el chat, el botón o un formulario; si no, se ve en la pantalla. Al volver, avisa otra vez.
 
 ### 2.4 Las direcciones de la web

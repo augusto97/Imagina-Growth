@@ -15,6 +15,8 @@ use App\Domain\Sites\Support\SiteCapabilities;
  * - Que la web no abra, pida una contraseña o tenga un firewall no dice nada del código: tres intentos y se espera a la otra semana.
  * - Una visita después de no verla escrita puede ser una copia guardada de antes: se empieza a contar otra vez. Si a los tres días siguen llegando sin
  *   que se vea, es que ahora se carga de otra forma (Google Tag Manager): ya no se puede dar por perdida y se deja de mirar.
+ * - Donde se sabe que la carga Google Tag Manager (`throughTagManager`) no se mira más. Si ya se había dado por perdida, sigue así hasta una visita: no
+ *   verla en la página tampoco dice que haya vuelto.
  */
 final class ReviewWebLine
 {
@@ -51,8 +53,8 @@ final class ReviewWebLine
     private function missing(Site $site, WebInstall $install, array $check): void
     {
         $visited = $install->missing_since !== null && $site->script_seen_at?->greaterThanOrEqualTo($install->missing_since) === true;
-        if ($install->via === WebInstall::TAG_MANAGER || ($visited && $install->html_seen_at?->lessThan(now()->subDays(self::OTHER_WAY_DAYS)))) {
-            $this->stop($install);
+        if ($install->throughTagManager($site) || ($visited && $install->html_seen_at?->lessThan(now()->subDays(self::OTHER_WAY_DAYS)))) {
+            $this->stop($install, lost: $install->isGone($site));
 
             return;
         }
@@ -60,8 +62,9 @@ final class ReviewWebLine
         $install->forceFill(['checked_at' => now(), 'last_check' => $check, 'fails' => 0, 'missing_since' => $again ? now() : $install->missing_since, 'misses' => $again ? 1 : min(200, $install->misses + 1)])->save();
     }
 
-    private function stop(WebInstall $install): void
+    /** @param  bool  $lost  ya se dio por perdida: eso lo borra una visita, no dejar de mirarla */
+    private function stop(WebInstall $install, bool $lost = false): void
     {
-        $install->forceFill(['html_seen_at' => null, 'html_page' => null, 'missing_since' => null, 'misses' => 0, 'fails' => 0, 'next_check_at' => null])->save();
+        $install->forceFill(['html_seen_at' => null, 'html_page' => null, 'fails' => 0, 'next_check_at' => null] + ($lost ? [] : ['missing_since' => null, 'misses' => 0]))->save();
     }
 }

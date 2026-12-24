@@ -25,9 +25,10 @@ export function lineState(site: Pick<Site, 'status' | 'health_status'>): WebLine
     return site.status === 'pending' || cause === 'line_missing' ? 'pending' : 'ok';
 }
 
-/** Los pasos que tocan: los de esa plataforma o los de Google Tag Manager. WooCommerce es un WordPress. */
+/** Los pasos que tocan: los de esa plataforma o los de Google Tag Manager. WooCommerce es un WordPress, y Tiendanube trae los dos en los suyos. */
 export function guideFor(web: Pick<WebLine, 'guides' | 'via'>, platform: SitePlatform): WebGuide | undefined {
-    return web.guides[web.via === 'tag_manager' ? 'tag_manager' : platform === 'woocommerce' ? 'wordpress' : platform] ?? web.guides.other;
+    const own = web.guides[platform === 'woocommerce' ? 'wordpress' : platform];
+    return (web.via === 'tag_manager' && own?.tag_manager !== true ? web.guides.tag_manager : own) ?? web.guides.other;
 }
 
 /** Mandar el enlace con el mensaje escrito: WhatsApp deja elegir a quién. */

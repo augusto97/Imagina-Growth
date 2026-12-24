@@ -16,6 +16,8 @@ export interface WebGuide {
     help: string | null;
     /** ¿Se puede leer lo que la persona respondió en el aviso de cookies de esa plataforma? */
     reads_consent: boolean;
+    /** Ahí el código solo entra con Google Tag Manager: no se pregunta dónde se va a pegar. */
+    tag_manager: boolean;
 }
 
 export interface WebAbilities {

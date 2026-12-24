@@ -76,6 +76,21 @@ it('comprueba desde ahí y dice qué pasó, con lo que hay que hacer', function 
     Http::assertSentCount(3);
 });
 
+it('Tiendanube va con Google Tag Manager, y comprobar desde esos pasos no dice que el código no está', function () {
+    $path = ipgLink($this);
+    ipgOpen($this, $path.'?web=tiendanube')->assertOk()->assertSee('Google GTM ID')->assertSee('HTML personalizado')->assertSee('tagmanager.google.com')->assertDontSee('Para la tienda')
+        ->assertSee('https://ayuda.tiendanube.com/es_ES/google-ads/como-instalar-google-tag-manager-en-mi-tiendanube');
+
+    // Quien maneja la web dijo que lo puso así: vale aunque el negocio no lo haya elegido en la app.
+    Http::fake(['*' => WebPages::fake('shopify')]);
+    foreach (['tag_manager', 'tiendanube'] as $web) {
+        $this->post($path, ['web' => $web]);
+        ipgOpen($this, $path.'?visto=1&web='.$web)->assertSee('publicaste los cambios')->assertDontSee('El código no está');
+    }
+    $this->post($path, ['web' => 'wix']);
+    ipgOpen($this, $path.'?visto=1&web=wix')->assertSee('El código no está en esa página');
+});
+
 it('no dice de qué otra web es el código', function () {
     $mine = $this->scriptSite($this->ws, 'otra-del-negocio.com', 'wix');
     $path = ipgLink($this);

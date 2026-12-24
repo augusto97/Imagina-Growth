@@ -55,8 +55,9 @@ final class InstallPageController
             if ($wait !== null) {
                 return $this->steps($request, $workspace, $site, $install, 429);
             }
-            PublicCases::run($workspace, fn (): array => $check->handle($site));
             $web = self::chosen($request);
+            // Los pasos que está mirando dicen cómo lo puso; lo que eligió el negocio no cambia.
+            PublicCases::run($workspace, fn (): array => $check->handle($site, $web !== null && ($web === WebInstall::TAG_MANAGER || in_array($web, WebGuide::ONLY_TAG_MANAGER, true))));
 
             return (new RedirectResponse($request->url().'?'.http_build_query(['visto' => 1] + ($web !== null ? ['web' => $web] : [])).'#resultado', 303))->withHeaders(['Cache-Control' => 'no-store, private', 'Referrer-Policy' => 'no-referrer']);
         });
@@ -79,7 +80,7 @@ final class InstallPageController
     private function steps(Request $request, Workspace $workspace, Site $site, WebInstall $install, int $status = 200): Response
     {
         $chosen = self::chosen($request);
-        $platform = $chosen ?? ($install->via === WebInstall::TAG_MANAGER ? WebInstall::TAG_MANAGER : ($site->platform === 'woocommerce' ? 'wordpress' : $site->platform));
+        $platform = $chosen ?? ($install->via === WebInstall::TAG_MANAGER && ! in_array($site->platform, WebGuide::ONLY_TAG_MANAGER, true) ? WebInstall::TAG_MANAGER : ($site->platform === 'woocommerce' ? 'wordpress' : $site->platform));
         // Lo que pasó al comprobar: solo a quien lo acaba de hacer.
         $check = $request->query('visto') !== null && $install->checked_at?->greaterThan(now()->subMinutes(10)) === true ? $install->last_check : null;
 

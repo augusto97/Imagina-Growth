@@ -123,13 +123,13 @@ del menú van como los muestra cada plataforma.
 | Plataforma | Antes de empezar | Dónde se pega | Para que se vea | Qué conviene saber |
 |---|---|---|---|---|
 | **Shopify** | Duplicar el tema, para poder volver atrás | Tienda online → tres puntos del tema → Editar código → Layout → `theme.liquid`, antes de `</body>` | Guardar | Al cambiar o actualizar el tema puede quedarse en el anterior. En el pago no aparece nada |
-| **Tiendanube** | Puede depender de la tienda: si no está la opción, se usa Google Tag Manager | Configuraciones → Códigos externos → «Para la tienda» | Guardar | «Para el checkout» no se usa: pide aprobación |
+| **Tiendanube** (siempre con Google Tag Manager) | Un plan de pago de Tiendanube y una cuenta gratis en `tagmanager.google.com` | La etiqueta «HTML personalizado» en Google Tag Manager y, en Tiendanube, el ID `GTM-…`: Configuración → Códigos externos → Google Tag Manager → «Google GTM ID» | **Publicar** en Google Tag Manager y guardar en Tiendanube | Tiendanube quitó en 2024 el campo para pegar un código. No se ve escrito en la página: lo confirma la primera visita |
 | **Wix** | Sitio publicado y con dominio propio | Settings → Development & integrations → Custom Code → All pages, Body - end, categoría **Essential** | Apply | Con otra categoría, el chat espera a que acepten las cookies. Si cambia el dominio, Wix borra el código |
 | **Webflow** | Un plan de sitio activo o un Workspace de pago | Site settings → Custom code → Footer code | Guardar y **publicar** el sitio | — |
-| **Squarespace** | Planes Core, Plus, Advanced y algunos anteriores | Code injection → Footer | Guardar | Si el plan baja, el código puede dejar de salir |
+| **Squarespace** | Planes Core, Plus, Advanced y algunos anteriores | Code injection → Footer | Guardar | En las páginas de pago no se puede. Si el plan baja, el código puede dejar de salir |
 | **WordPress** | Si se pueden instalar plugins, es mejor el nuestro | `footer.php` del tema, antes de `</body>` | Guardar y vaciar la caché | Al cambiar de tema se queda en el anterior |
 | **A la medida** | Entrar a la plantilla de la web | La plantilla de todas las páginas, antes de `</body>` | Publicar y vaciar la caché | Pedirlo otra vez si rehacen la web |
-| **Google Tag Manager** (en cualquiera) | Que la web ya lo use | Etiqueta «HTML personalizado», activador All Pages | Publicar el contenedor | Quien bloquee Tag Manager no ve el chat |
+| **Google Tag Manager** (en cualquiera) | Que la web ya lo use | Etiquetas → Nueva → Configuración de la etiqueta → «HTML personalizado», activador All Pages | Publicar el contenedor | No se ve escrito en la página: lo confirma la primera visita. Quien bloquee Tag Manager no ve el chat |
 
 - **Una dirección prestada** (`minegocio.wixsite.com`) no deja pegar código: se dice en el primer paso, no después de buscarlo.
 - **El aviso de cookies.** Se lee solo en Shopify, Wix, Webflow y con los avisos más usados. En Squarespace y Tiendanube no: la página de la web lo dice, y ahí
@@ -224,14 +224,18 @@ Revisado el 24 de diciembre de 2026 para conectar una web sin el plugin (0.95.0)
   ([ayuda](https://support.wix.com/en/article/wix-editor-embedding-custom-code-on-your-site)).
 - **Shopify:** Editar código, `theme.liquid`, duplicar el tema antes, y que una actualización puede quitar los cambios
   ([ayuda](https://help.shopify.com/en/manual/online-store/themes/theme-structure/extend/edit-theme-code)).
-- **Squarespace:** los planes que dejan agregar código
+- **Squarespace:** los planes que dejan agregar código (Core, Plus, Advanced y algunos anteriores), y que en las páginas de pago no se puede
   ([ayuda](https://support.squarespace.com/hc/en-us/articles/205815928-Adding-custom-code-to-your-site)).
+- **Tiendanube:** desde 2024 no hay un campo para pegar un código. Se pega el ID del contenedor en Configuración → Códigos externos → Google Tag Manager →
+  «Google GTM ID», en los planes de pago
+  ([ayuda](https://ayuda.tiendanube.com/es_ES/google-ads/como-instalar-google-tag-manager-en-mi-tiendanube)).
+- **Webflow:** Site settings → Custom code → Footer code, y no se ve hasta publicar.
+- **Google Tag Manager en español:** «Etiquetas» → «Nueva», «Configuración de la etiqueta» y «HTML personalizado».
 
 **[verificar]** (no se pudo confirmar con una fuente oficial que cargara):
 
-- (0.95.0) **Webflow** (Site settings → Custom code → Footer code, y el plan que pide) y **Tiendanube** (Configuraciones → Códigos externos): los pasos salen de
-  resultados de búsqueda de sus páginas de ayuda, que no se pudieron abrir. **Squarespace:** la ruta exacta hasta Code injection. **Wix:** si Custom Code pide
-  un plan de pago (su ayuda no lo dice). **Google Tag Manager:** los nombres en español. Por eso los pasos son cortos y llevan el enlace a la ayuda de cada una.
+- (0.95.0) **Webflow:** el plan que pide para agregar código. **Squarespace:** la ruta exacta hasta Code injection. **Google Tag Manager en español:** cómo se
+  llaman el activador «All Pages» y las pantallas para crear la cuenta. Los pasos lo dicen con sus palabras y llevan el enlace a la ayuda oficial.
 - (0.90.0) Los nombres en español de los pasos de la clave en Google Cloud («APIs y servicios» → «Credenciales» → «Crear credenciales» →
   «Clave de API», «Restricciones de aplicaciones» → «Sitios web», «Restricciones de API» → «Restringir clave», «IAM y administración» →
   «Configuración» → «Número del proyecto») y los enlaces directos a la Google Sheets API y a Credenciales. Y que la ventana de Google abra con

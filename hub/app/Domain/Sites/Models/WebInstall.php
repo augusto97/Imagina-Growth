@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sites\Models;
 
 use App\Domain\Sites\Web\CheckWebLine;
+use App\Domain\Sites\Web\WebGuide;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonImmutable;
@@ -59,6 +60,12 @@ class WebInstall extends Model
             'html_seen_at' => 'datetime', 'checked_at' => 'datetime', 'last_check' => 'array', 'missing_since' => 'datetime', 'misses' => 'integer', 'fails' => 'integer',
             'next_check_at' => 'datetime', 'link_expires_at' => 'datetime',
         ];
+    }
+
+    /** La carga Google Tag Manager, porque lo dijeron o porque su plataforma no deja otra forma: no verla en la página no dice que falte. */
+    public function throughTagManager(Site $site): bool
+    {
+        return $this->via === self::TAG_MANAGER || in_array($site->platform, WebGuide::ONLY_TAG_MANAGER, true);
     }
 
     /** Estaba escrita en la página, ya no está en dos revisiones seguidas y nadie ha abierto la web con ella desde entonces. */

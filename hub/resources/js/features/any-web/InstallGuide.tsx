@@ -76,18 +76,20 @@ export function InstallGuide({ site, web, look = false, checks = true }: { site:
                 </>
             ) : (
                 <>
-                    <SegmentedControl<WebVia>
-                        label={t('anyWeb.install.via')}
-                        value={change.isPending ? (change.variables.via ?? web.via) : web.via}
-                        onChange={(via) => {
-                            setChanged(true);
-                            change.mutate({ via }, { onError: (e) => toast.error(t('anyWeb.failed'), said(e, t('errors.generic'))) });
-                        }}
-                        options={[
-                            { value: 'code', label: site.platform === 'other' ? t('anyWeb.install.viaCodeOther') : t('anyWeb.install.viaCode', { platform: t(`anyWeb.names.${site.platform}`) }) },
-                            { value: 'tag_manager', label: t('anyWeb.install.viaTag') },
-                        ]}
-                    />
+                    {guide?.tag_manager ? null : (
+                        <SegmentedControl<WebVia>
+                            label={t('anyWeb.install.via')}
+                            value={change.isPending ? (change.variables.via ?? web.via) : web.via}
+                            onChange={(via) => {
+                                setChanged(true);
+                                change.mutate({ via }, { onError: (e) => toast.error(t('anyWeb.failed'), said(e, t('errors.generic'))) });
+                            }}
+                            options={[
+                                { value: 'code', label: site.platform === 'other' ? t('anyWeb.install.viaCodeOther') : t('anyWeb.install.viaCode', { platform: t(`anyWeb.names.${site.platform}`) }) },
+                                { value: 'tag_manager', label: t('anyWeb.install.viaTag') },
+                            ]}
+                        />
+                    )}
                     {guide && guide.before.length > 0 ? (
                         <div className="igr:space-y-1 igr:rounded-lg igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
                             <p className="igr:font-medium igr:text-foreground">{t('anyWeb.install.before')}</p>

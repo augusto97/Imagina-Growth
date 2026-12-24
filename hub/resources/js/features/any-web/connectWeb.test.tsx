@@ -239,6 +239,15 @@ describe('los pasos', () => {
         expect(screen.queryByText('En Shopify, abre')).toBeNull();
     });
 
+    it('en Tiendanube siempre va con Google Tag Manager: no se pregunta dónde y salen sus pasos', async () => {
+        saved = site({ platform: 'tiendanube', web: webLine({ via: 'tag_manager' }) });
+        server(look({ platform: 'tiendanube' }));
+        await toSteps();
+        expect(screen.getByText('Google GTM ID')).toBeInTheDocument();
+        expect(screen.queryByRole('radio', { name: 'En Google Tag Manager' })).toBeNull();
+        expect(screen.queryByText('HTML personalizado')).toBeNull();
+    });
+
     it('quien no la maneja manda un enlace: se copia, por WhatsApp o por correo, y se puede anular', async () => {
         server(look());
         api.delete.mockImplementation(() => {

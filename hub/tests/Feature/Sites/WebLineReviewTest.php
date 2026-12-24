@@ -132,6 +132,35 @@ it('si alguien la vio funcionar entre las dos, no se perdió: pudo ser una copia
     expect(rwlMails(SiteAlerts::LINE_GONE))->toBe(1);
 });
 
+it('con Google Tag Manager no se ve en la página: nunca se da por perdida ni se avisa', function (string $platform, string $via) {
+    rwlChat($this);
+    // Se había visto escrita antes, y ahora la carga Google Tag Manager.
+    $this->web->forceFill(['platform' => $platform])->save();
+    rwlInstall($this)->forceFill(['via' => $via])->save();
+    $this->page = WebPages::fake($platform, '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-ABC123"></iframe></noscript>');
+    foreach (range(1, 4) as $i) {
+        rwlDay($this);
+    }
+    Queue::assertPushed(ReviewWebLineJob::class, 1);
+    Mail::assertNothingSent();
+    expect($this->web->status)->toBe(Site::STATUS_CONNECTED)->and(rwlInstall($this))->next_check_at->toBeNull()->missing_since->toBeNull();
+})->with(['Tiendanube' => ['tiendanube', 'code'], 'Shopify' => ['shopify', 'tag_manager'], 'Wix' => ['wix', 'tag_manager']]);
+
+it('si ya se había avisado y ahora lo ponen con Google Tag Manager, no dice que volvió hasta que alguien lo ve', function () {
+    rwlChat($this);
+    $this->page = WebPages::fake('shopify');
+    rwlDay($this);
+    rwlDay($this);
+    expect(rwlMails(SiteAlerts::LINE_GONE))->toBe(1);
+    $this->actingAs($this->owner)->putJson('/api/w/'.$this->ws->publicId().'/sites/'.$this->web->publicId().'/web', ['via' => 'tag_manager'])->assertOk();
+    rwlDay($this);
+    rwlDay($this);
+    expect(rwlMails(SiteAlerts::LINE_BACK))->toBe(0);
+    rwlDay($this, visit: true);
+    expect(rwlMails(SiteAlerts::LINE_BACK))->toBe(1)->and($this->web->status)->toBe(Site::STATUS_CONNECTED);
+    Mail::assertSent(SiteAlertMail::class, 2);
+});
+
 it('si la pasaron a Google Tag Manager, las visitas siguen llegando y deja de mirar la página', function () {
     rwlChat($this);
     $this->page = WebPages::fake('shopify');

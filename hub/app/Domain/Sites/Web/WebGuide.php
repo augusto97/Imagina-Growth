@@ -16,7 +16,7 @@ final class WebGuide
 {
     private const HELP = [
         'shopify' => 'https://help.shopify.com/en/manual/online-store/themes/theme-structure/extend/edit-theme-code',
-        'tiendanube' => 'https://ayuda.tiendanube.com/123368-codigos-externos',
+        'tiendanube' => 'https://ayuda.tiendanube.com/es_ES/google-ads/como-instalar-google-tag-manager-en-mi-tiendanube',
         'wix' => 'https://support.wix.com/en/article/wix-editor-embedding-custom-code-on-your-site',
         'webflow' => 'https://help.webflow.com/hc/en-us/articles/33961357265299',
         'squarespace' => 'https://support.squarespace.com/hc/en-us/articles/205815928-Adding-custom-code-to-your-site',
@@ -26,10 +26,13 @@ final class WebGuide
     /** Su aviso de cookies no dice qué respondió la persona: vale lo que el negocio elija en la app. */
     private const MUTE = ['squarespace', 'tiendanube'];
 
+    /** Ahí el código no se puede pegar: siempre lo carga Google Tag Manager, así que nunca se ve en la página (`WebInstall::throughTagManager`). */
+    public const ONLY_TAG_MANAGER = ['tiendanube'];
+
     /** Las que se pueden elegir con la línea: todas y también WordPress, para quien no puede instalar plugins. */
     public const PLATFORMS = [...SiteCapabilities::SCRIPT_PLATFORMS, 'wordpress', 'woocommerce'];
 
-    /** @return array{name: string, before: list<string>, steps: list<string>, after: list<string>, gone: string, help: string|null, reads_consent: bool} */
+    /** @return array{name: string, before: list<string>, steps: list<string>, after: list<string>, gone: string, help: string|null, reads_consent: bool, tag_manager: bool} */
     public static function for(string $platform): array
     {
         $key = self::key($platform);
@@ -42,10 +45,11 @@ final class WebGuide
             'gone' => self::gone($platform),
             'help' => self::HELP[$key] ?? null,
             'reads_consent' => ! in_array($key, self::MUTE, true),
+            'tag_manager' => in_array($key, self::ONLY_TAG_MANAGER, true),
         ];
     }
 
-    /** @return array<string, array{name: string, before: list<string>, steps: list<string>, after: list<string>, gone: string, help: string|null, reads_consent: bool}> todas, con Google Tag Manager */
+    /** @return array<string, array{name: string, before: list<string>, steps: list<string>, after: list<string>, gone: string, help: string|null, reads_consent: bool, tag_manager: bool}> todas, con Google Tag Manager */
     public static function all(): array
     {
         $all = [];

@@ -42,7 +42,7 @@ final class CheckWebLine
     /** Está, pero la web no deja cargar nuestro servidor (`PageRules`). */
     public const CSP = 'csp';
 
-    /** Con Google Tag Manager no se ve escrita: hay que abrir la web y esperar esa visita. */
+    /** Con Google Tag Manager no se ve escrita: falta la primera visita o publicar. `container` dice si la página ya trae Google Tag Manager. */
     public const TAG_MANAGER = 'tag_manager';
 
     /** Lleva a otra dirección que no está en la lista. */
@@ -63,6 +63,9 @@ final class CheckWebLine
     /** No se pudo leer: no dice nada de la línea. */
     public const UNREAD = [self::MOVED, self::CLOSED, self::PASSWORD, self::BLOCKED];
 
+    /** El contenedor, no las medidas de Google (`gtag/js`), que muchas webs cargan sin él. */
+    private const CONTAINER = '~googletagmanager\.com/(?:gtm\.js|ns\.html)|\bGTM-[A-Z0-9]{4,}\b~';
+
     /** `SeeWebLine` anota las visitas cada diez minutos: hasta aquí, una visita es de ahora. */
     private const RECENT_MINUTES = 15;
 
@@ -77,11 +80,14 @@ final class CheckWebLine
 
     public function __construct(private readonly ReadPage $pages, private readonly SeeWebLine $see) {}
 
-    /** @return array{result: string, ...} */
-    public function handle(Site $site): array
+    /**
+     * @param  bool  $tagManager  quien comprueba dice que la puso con Google Tag Manager, aunque el negocio no lo haya elegido
+     * @return array{result: string, ...}
+     */
+    public function handle(Site $site, bool $tagManager = false): array
     {
         $install = WebInstall::for($site);
-        $check = $this->read($site, $install, $install->html_page);
+        $check = $this->read($site, $install, $install->html_page, tagManager: $tagManager);
         $install->forceFill(['checked_at' => now(), 'last_check' => $check]);
         if (in_array($check['result'], self::PRESENT, true)) {
             $install->sawLine($site, (string) ($check['page'] ?? '/'));
@@ -99,7 +105,7 @@ final class CheckWebLine
      * @param  bool  $review  la mirada de cada día: dice lo que hay en la página, aunque alguien acabe de abrir la web
      * @return array{result: string, ...}
      */
-    public function read(Site $site, WebInstall $install, ?string $also = null, bool $review = false): array
+    public function read(Site $site, WebInstall $install, ?string $also = null, bool $review = false, bool $tagManager = false): array
     {
         $until = microtime(true) + self::SECONDS;
         $visited = fn (int $minutes): bool => $site->script_seen_at !== null && $site->script_seen_at->greaterThan(now()->subMinutes($minutes));
@@ -122,8 +128,9 @@ final class CheckWebLine
         if ($wrong !== null) {
             return $wrong;
         }
-        if ($install->via === WebInstall::TAG_MANAGER) {
-            return ['result' => self::TAG_MANAGER];
+        $container = preg_match(self::CONTAINER, $home->html) === 1;
+        if ($tagManager || $install->throughTagManager($site)) {
+            return ['result' => self::TAG_MANAGER, 'container' => $container];
         }
         foreach ($this->inner($site, $home, $also) as $url) {
             $page = $this->pages->get($url, $until);
@@ -133,7 +140,7 @@ final class CheckWebLine
             }
         }
 
-        return ['result' => self::ABSENT, 'tag_manager' => preg_match('~googletagmanager\.com/(?:gtm\.js|ns\.html)|\bGTM-[A-Z0-9]{4,}\b~', $home->html) === 1];
+        return ['result' => self::ABSENT, 'tag_manager' => $container];
     }
 
     /** @return array{result: string, ...}|null por qué no se pudo leer la página */

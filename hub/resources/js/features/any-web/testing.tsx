@@ -66,6 +66,7 @@ const guide = (name: string, extra: Partial<WebGuide> = {}): WebGuide => ({
     gone: `Suele pasar al cambiar de tema en ${name}.`,
     help: `https://ayuda.ejemplo.com/${name.toLowerCase().replace(/\W+/g, '-')}`,
     reads_consent: true,
+    tag_manager: false,
     ...extra,
 });
 
@@ -77,6 +78,7 @@ export const webLine = (extra: Partial<Omit<WebLine, 'line'>> & { line?: Partial
         shopify: guide('Shopify'),
         wix: guide('Wix', { before: ['Tu plan de Wix tiene que ser de pago.'] }),
         wordpress: guide('WordPress'),
+        tiendanube: guide('Tiendanube', { steps: ['Pega el ID en **Google GTM ID**.'], tag_manager: true }),
         other: guide('tu web'),
         tag_manager: guide('Google Tag Manager', { steps: ['Crea una etiqueta de **HTML personalizado**.'] }),
     },
