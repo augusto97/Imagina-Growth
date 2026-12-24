@@ -10,6 +10,7 @@ import { NoAccess } from '@/app/NoAccess';
 import type { Site } from '@/api/types';
 import { StaleLine } from '@/components/StaleLine';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { SitesHealthNotice, trackerMissing } from '@/features/sites/SiteHealth';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
@@ -197,6 +198,8 @@ export function AnalyticsPage() {
     const sites = useSites(workspace.id, canViewSites);
     const base = `/w/${workspace.id}`;
     const fmt = makeFormatters(workspace.locale, result.data?.currency ?? workspace.currency, workspace.timezone);
+    // «Guardar en una hoja» (0.90.0): cada venta, en Ventas.
+    const sheet = useSaveToSheet({ subject: 'sales' });
 
     if (!canView) {
         return <NoAccess />;
@@ -226,10 +229,13 @@ export function AnalyticsPage() {
     // hacia abajo (docs/rendimiento.md §7.1, 4).
     const response = canViewSites && sites.isPending ? undefined : loaded;
     const noTracker = (sites.data ?? []).filter((s) => trackerMissing(s.health_status));
+    // Con tienda, o con ventas a la vista: sin nada de eso no hay ventas que guardar.
+    const sells = slug === 'overview' && (workspace.capabilities?.store === true || (response !== undefined && !isEmpty(slug, response.data)));
 
     return (
         <>
-            <PageHeader title={t(`analytics.dashboards.${slug}`)} description={t(`analytics.descriptions.${slug}`)} />
+            <PageHeader title={t(`analytics.dashboards.${slug}`)} description={t(`analytics.descriptions.${slug}`)} actions={sells ? sheet.button : undefined} />
+            {sheet.dialog}
             <DashboardNav slug={slug} groups={visibleGroups(audience)} base={base} search={search} />
             <FilterBar params={params} update={update} period={result.data?.period} asOf={loaded?.as_of} fmt={fmt} periodOnly={slug === 'messaging'} />
             {TRAFFIC_PARTIAL.includes(slug) && response !== undefined ? <SitesHealthNotice sites={noTracker} base={base} className="igr:mb-4" /> : null}

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Capture\Models\LandingPage;
+use App\Domain\Capture\Models\LandingSubmission;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Capture\Models\SiteForm;
@@ -46,6 +47,9 @@ it('ofrece lo que el negocio usa, con sus palabras, sus embudos y sus formulario
         SiteForm::query()->create(['workspace_id' => $this->ws->id, 'site_id' => '01J00000000000000000000001', 'form_plugin' => 'wpforms', 'form_id' => '12', 'name' => 'Cotización', 'last_at' => now()]);
         LandingPage::query()->create(['workspace_id' => $this->ws->id, 'slug' => 'promo', 'name' => 'Promo de mayo', 'status' => 'published']);
         LandingPage::query()->create(['workspace_id' => $this->ws->id, 'slug' => 'borrador', 'name' => 'Borrador', 'status' => 'draft']);
+        // La que ya se quitó, pero respondieron: lo que hay se puede guardar.
+        $old = LandingPage::query()->create(['workspace_id' => $this->ws->id, 'slug' => 'feria', 'name' => 'Feria pasada', 'status' => 'archived']);
+        LandingSubmission::query()->create(['workspace_id' => $this->ws->id, 'page_id' => $old->id, 'created_at' => now()]);
         OnsiteWidget::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Bienvenida', 'kind' => 'popup', 'status' => 'active']);
         OnsiteWidget::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Botón de WhatsApp', 'kind' => 'wa_widget', 'status' => 'active']);
         $source = LeadAdSource::query()->create(['workspace_id' => $this->ws->id, 'platform' => 'meta', 'external_id' => '99', 'name' => 'Pinturas La 14']);
@@ -58,8 +62,8 @@ it('ofrece lo que el negocio usa, con sus palabras, sus embudos y sus formulario
     // Con un solo embudo, «clientes interesados» se llama como el negocio lo llama.
     expect(array_column($choices['subjects'], 'name', 'subject'))->toBe(['leads' => 'Pacientes', 'sales' => 'Ventas', 'appointments' => 'Citas', 'charges' => 'Cobros por enlace', 'contacts' => 'Clientes nuevos', 'form' => 'Respuestas'])
         ->and($choices['subjects'][0]['pipelines'])->toBe([])
-        ->and(array_map(fn (array $f): array => [$f['form'], $f['name']], $choices['forms']))->toBe([['site', 'Cotización'], ['landing', 'Promo de mayo'], ['widget', 'Bienvenida'], ['ad', 'Pide tu cotización'], ['ad', 'Formulario form_b']])
-        ->and($choices['forms'][3])->toMatchArray(['form_key' => 'form_a', 'where' => 'Pinturas La 14']);
+        ->and(array_map(fn (array $f): array => [$f['form'], $f['name']], $choices['forms']))->toBe([['site', 'Cotización'], ['landing', 'Promo de mayo'], ['landing', 'Feria pasada'], ['widget', 'Bienvenida'], ['ad', 'Pide tu cotización'], ['ad', 'Formulario form_b']])
+        ->and($choices['forms'][4])->toMatchArray(['form_key' => 'form_a', 'where' => 'Pinturas La 14']);
 
     $this->in(fn () => LeadPipeline::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Obras', 'stages' => $this->pipeline()->stages]));
     $leads = $this->getJson("{$this->url}/choices")->json('subjects.0');

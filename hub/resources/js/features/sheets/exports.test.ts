@@ -62,7 +62,14 @@ describe('lo que pide una pantalla', () => {
     it('un formulario tiene que existir y decir cuál', () => {
         const form = { subject: 'form', form: 'ad', form_id: 'las_1', form_key: '998' } as const;
         expect(knownTarget(form, choices)).toEqual(form);
-        expect(knownTarget({ ...form, form_key: '999' }, choices)).toBeNull();
+        expect(knownTarget({ ...form, form_key: '999' }, choices)).toEqual({ subject: 'form' });
+        expect(knownTarget({ subject: 'form' }, choices)).toEqual({ subject: 'form' });
+        // De una lista que junta varios formularios de anuncios: con uno solo, es ese.
+        expect(knownTarget({ subject: 'form', form: 'ad' }, choices)).toEqual(form);
+        const two = { ...choices, forms: [...choices.forms, { form: 'ad' as const, form_id: 'las_1', form_key: '777', name: 'Otro', where: null }] };
+        expect(knownTarget({ subject: 'form', form: 'ad' }, two)).toEqual({ subject: 'form' });
+        // Una página que ya no está no se cambia por otra.
+        expect(knownTarget({ subject: 'form', form: 'landing', form_id: 'lp_borrada' }, choices)).toEqual({ subject: 'form' });
         expect(isComplete(form)).toBe(true);
         expect(isComplete({ subject: 'form' })).toBe(false);
         expect(isComplete({ subject: 'sales' })).toBe(true);

@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { BoxFold } from '@/components/ui/fold';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { errorMessage } from '@/features/contacts/errors';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { toast } from '@/stores/toast';
 import { useSaveSiteForm, useSiteForms } from './api';
 import type { SiteForm } from './types';
@@ -35,6 +36,8 @@ function SiteFormRow({ form }: { form: SiteForm }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveSiteForm(workspace.id);
+    // «Guardar en una hoja» (0.90.0): cada respuesta de este formulario.
+    const sheet = useSaveToSheet({ subject: 'form', form: 'site', form_id: form.id });
     const toggle = (key: string, keep: boolean) =>
         save.mutate(
             { id: form.id, skip: keep ? form.skip.filter((k) => k !== key) : [...form.skip, key] },
@@ -56,6 +59,8 @@ function SiteFormRow({ form }: { form: SiteForm }) {
                     </label>
                 ))}
             </fieldset>
+            {sheet.button ? <div className="igr:mt-3">{sheet.button}</div> : null}
+            {sheet.dialog}
         </BoxFold>
     );
 }

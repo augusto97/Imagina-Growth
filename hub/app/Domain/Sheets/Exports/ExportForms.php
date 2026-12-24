@@ -6,6 +6,7 @@ namespace App\Domain\Sheets\Exports;
 
 use App\Domain\Capture\LeadAds\MetaLeadAds;
 use App\Domain\Capture\Models\LandingPage;
+use App\Domain\Capture\Models\LandingSubmission;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Capture\Models\SiteForm;
@@ -27,7 +28,8 @@ final class ExportForms
         foreach (SiteForm::query()->orderByDesc('last_at')->limit(100)->get() as $form) {
             $out[] = self::row('site', $form->publicId(), null, $form->name ?? $form->form_id, $sites->count() > 1 ? $sites->get($form->site_id) : null);
         }
-        foreach (LandingPage::query()->where('status', 'published')->orderByDesc('published_at')->orderByDesc('id')->limit(100)->get() as $page) {
+        $answered = LandingSubmission::query()->distinct()->pluck('page_id');
+        foreach (LandingPage::query()->where(fn ($q) => $q->where('status', 'published')->orWhereIn('id', $answered))->orderByRaw("status = 'published' DESC")->orderByDesc('published_at')->orderByDesc('id')->limit(100)->get() as $page) {
             $out[] = self::row('landing', $page->publicId(), null, $page->name);
         }
         foreach (OnsiteWidget::query()->whereIn('status', ['active', 'paused'])->orderByDesc('id')->limit(200)->get() as $widget) {

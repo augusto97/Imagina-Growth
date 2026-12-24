@@ -31,6 +31,7 @@
         },
         "save": {
             "open": "Guardar en una hoja",
+            "more": "Más opciones",
             "title": "Guardar en una hoja",
             "description": "Lo nuevo llega solo a una hoja de Google y se corrige si cambia en la app.",
             "steps": {

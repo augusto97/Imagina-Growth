@@ -101,7 +101,12 @@ export const formValue = (form: Pick<SaveTarget, 'form_id' | 'form_key'>): strin
 export function knownTarget(target: SaveTarget | null, choices: ExportChoices): SaveTarget | null {
     const subject = choices.subjects.find((s) => s.subject === target?.subject);
     if (target === null || subject === undefined) return null;
-    if (target.subject === 'form') return choices.forms.some((f) => sameTarget({ subject: 'form', ...f }, target)) ? target : null;
+    if (target.subject === 'form') {
+        if (choices.forms.some((f) => sameTarget({ subject: 'form', ...f }, target))) return target;
+        // Una lista que junta varios («Últimos leads» de los anuncios): si solo hay uno, es ese; si no, se pregunta cuál.
+        const [only, more] = target.form_id ? [] : choices.forms.filter((f) => f.form === target.form);
+        return only && !more ? { subject: 'form', form: only.form, form_id: only.form_id, form_key: only.form_key } : { subject: 'form' };
+    }
     return { subject: target.subject, pipeline_id: subject.pipelines.some((p) => p.id === target.pipeline_id) ? target.pipeline_id : null };
 }
 
