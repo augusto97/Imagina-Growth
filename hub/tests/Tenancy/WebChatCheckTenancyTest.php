@@ -1,9 +1,13 @@
 <?php
 
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WebChatCheck;
 use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 require_once __DIR__.'/../Feature/Messaging/Support/WebChatCheckFixtures.php';
 
@@ -74,4 +78,26 @@ it('nadie pide ni ve la comprobación en un chat de otro negocio', function () {
     $this->actingAs($owner)->getJson("{$api}/inbox/conversations/{$chat}/actions")->assertNotFound();
     $this->actingAs($owner)->postJson("{$this->api}/inbox/conversations/{$chat}/identity")->assertNotFound();
     ($this->in)(fn () => expect(WebChatCheck::query()->count())->toBe(0)->and(ConversationEvent::query()->where('kind', 'identity_check')->count())->toBe(0));
+});
+
+it('nadie crea en Meta el mensaje del código en el número de otro negocio, ni ve sus canales o sus acciones', function () {
+    config(['igr-messaging.meta.graph_url' => 'https://graph.test']);
+    Http::fake(['graph.test/*' => Http::response(['id' => '9001', 'status' => 'PENDING'])]);
+    ($this->use)('a');
+    $number = ($this->in)(function () {
+        AgentAction::query()->create(['workspace_id' => $this->ws->id, 'key' => 'mi_plan', 'name' => 'Consultar el plan', 'kind' => 'read', 'when' => 'x', 'fields' => [],
+            'request' => ['method' => 'GET', 'url' => 'https://erp.test/planes', 'headers' => [], 'body' => null], 'status' => 'active', 'version_hash' => 'v1', 'uses_count' => 0]);
+
+        return ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WhatsApp', 'status' => 'active', 'is_default' => true,
+            'external_id' => '1111', 'identity' => '+57 300 0000000', 'config' => ['waba_id' => '2222', 'phone_number_id' => '1111', 'access_token' => 'EAAB-de-prueba']])->publicId();
+    });
+    $a = $this->api;
+    ($this->use)('b');
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates/check-code", ['account' => $number])->assertNotFound();
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates/check-code")->assertStatus(422);
+    $this->actingAs($this->owner)->postJson("{$a}/wa-templates/check-code", ['account' => $number])->assertNotFound();
+    $mine = $this->actingAs($this->owner)->getJson("{$this->api}/onsite/options")->assertOk()->json('web_chat.check');
+    expect($mine['whatsapp']['state'])->toBe('none')->and($mine['actions'])->toBe([]);
+    Http::assertNothingSent();
+    expect(DB::table('wa_templates')->count())->toBe(0);
 });

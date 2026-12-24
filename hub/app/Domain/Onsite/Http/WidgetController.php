@@ -9,6 +9,7 @@ use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Queries\WebChatStats;
+use App\Domain\Messaging\WebChat\Verify\CheckSetup;
 use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Onsite\Actions\ChangeWidgetStatus;
 use App\Domain\Onsite\Actions\CreateWidget;
@@ -72,7 +73,7 @@ final class WidgetController
     }
 
     /** GET onsite/options: lo que necesita el constructor. */
-    public function options(ConsentTexts $texts): JsonResponse
+    public function options(ConsentTexts $texts, CheckSetup $check): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $ws = $this->current->get();
@@ -124,6 +125,11 @@ final class WidgetController
                 'icons' => array_keys(LauncherStyle::ICONS),
                 'icon_paths' => LauncherStyle::ICONS,
                 'fonts' => LauncherStyle::FONTS,
+                // 0.90.0 (chat-web.md §12): por dónde puede salir el código para comprobar quién es, y las webs que no muestran la tarjeta.
+                'check' => $check->for($ws) + [
+                    'plugin' => PluginRelease::WEB_CHAT_CHECK,
+                    'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::WEB_CHAT_CHECK)),
+                ],
             ],
             // Widgets de la tienda (0.26.1): con un plugin anterior al 0.1.9 el clic en un elemento no abre nada, la barra
             // de arriba tapa el encabezado y la ruleta no usa el color de la marca.
