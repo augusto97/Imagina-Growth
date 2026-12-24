@@ -33,6 +33,7 @@ final class AuditActions
         'inbox.team_saved' => 'settings',
         'inbox.team_deleted' => 'settings',
         'inbox.orders_saved' => 'settings',
+        'inbox.outcomes_saved' => 'settings',
         'shipping.settings_saved' => 'settings',
         // Cobros (0.51.0): conectar la pasarela es de Conexiones; los enlaces son ventas.
         'payments.account_connected' => 'connections',

@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Premium;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Outcomes\ChatOutcome;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Models\Conversation;
@@ -19,8 +20,8 @@ use InvalidArgumentException;
  * «Deshacer» en lugar de confirmar (0.19.0, competencia-experiencia.md §3 #29): cerrar, asignar y devolver a la IA se
  * hacen en el momento y el aviso ofrece deshacer durante 5 segundos. Deshacer vuelve al valor de antes **solo si el chat
  * sigue como lo dejó esa acción** (`expect`): si otra persona ya lo cambió, no pisa su cambio (`UndoConflict`, 409).
- * Deshacer un cierre también devuelve las instrucciones para la IA que el cierre quitó (0.20.0) y lo que la IA le había preguntado
- * al equipo (0.87.0).
+ * Deshacer un cierre también devuelve las instrucciones para la IA que el cierre quitó (0.20.0), lo que la IA le había preguntado
+ * al equipo (0.87.0) y cómo había terminado antes (0.88.0); deshacer un «Reabrir» lo deja cerrado con el resultado que tenía.
  *
  * La revisión y el cambio van en una transacción con el chat bloqueado (`lockForUpdate`), así dos «Deshacer» o un
  * «Deshacer» y otro cambio al mismo tiempo no se cruzan.
@@ -70,8 +71,11 @@ final class UndoInboxAction
             $ids = $close !== null && ($close->data['to'] ?? null) === 'closed' ? ($close->data['ai_notes_cleared'] ?? []) : [];
             $cleared = is_array($ids) ? $ids : [];
             $questions = $close !== null && ($close->data['to'] ?? null) === 'closed' ? ($close->data['questions_closed'] ?? null) : null;
+            if ($close !== null && ($close->data['to'] ?? null) === 'closed') {
+                ChatOutcome::restore($c, (array) $close->data);
+            }
         }
-        $this->update->status($c, $restore, $actor);
+        $this->update->status($c, $restore, $actor, $restore === 'closed' ? [ChatOutcome::UNDO => '1'] : []);
         ChatInstructions::restore($c, $cleared);
         TeamQuestions::reopen($c, $questions);
     }

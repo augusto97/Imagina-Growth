@@ -11,6 +11,7 @@ use App\Domain\Inbox\Jobs\SendChatRating;
 use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Outcomes\ChatOutcome;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPreview;
@@ -56,8 +57,13 @@ final class UpdateConversation
 
     public function __construct(private readonly AssignConversation $assign, private readonly EndChatTask $endTask) {}
 
-    /** @param array<string, string> $extra lo que va además en el evento (0.24.0: `reason`, por qué lo cerró la IA) */
-    public function status(Conversation $c, string $status, string $actor, array $extra = []): Conversation
+    /**
+     * @param  array<string, string>  $extra  lo que va además en el evento (0.24.0: `reason`, por qué lo cerró la IA)
+     * @param  string|null  $outcome  al cerrar (0.88.0), cómo terminó: una clave de `Outcomes\CloseOutcomes`, o null si no se dijo. Lo que elige una
+     *                                persona se revisa antes con `CloseOutcomes::pick` (o `ChatOutcome::chosen`). Un chat que ya estaba cerrado se queda
+     *                                como estaba, también con su resultado: cerrar varios a la vez no pisa el de nadie
+     */
+    public function status(Conversation $c, string $status, string $actor, array $extra = [], ?string $outcome = null): Conversation
     {
         if (! in_array($status, self::STATUSES, true)) {
             throw new InvalidArgumentException(__('Estado no válido.'));
@@ -86,17 +92,40 @@ final class UpdateConversation
             if ($opened !== null) {
                 $data['resolution_seconds'] = (int) now()->diffInSeconds($opened, true);
             }
+            $data += ChatOutcome::close($c, $outcome, $actor, $extra);
         }
         if ($c->status === 'closed') {
             $c->forceFill(['opened_at' => now(), 'resolved_at' => null, 'first_response_seconds' => null, 'ai_routed_at' => null]);
         }
+        // Cómo terminó (0.88.0) también cambia al deshacer un cierre: los grupos «Cómo terminó su último chat» se revisan.
+        $ended = $c->isDirty(['outcome', 'outcome_at']);
         $c->forceFill(['status' => $status])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'status', $actor, $data);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
+        if ($ended) {
+            SegmentSignals::chatChanged($c->workspace_id, $c->contact_id);
+        }
         if ($status === 'closed' && ! $c->isBlocked()) {
             // «¿Cómo te atendimos?» (0.47.0): sale un minuto después si aplica; «Deshacer» la frena.
             SendChatRating::afterClose($c, $actor);
         }
+
+        return $c;
+    }
+
+    /**
+     * Corregir cómo terminó un chat que ya está cerrado (0.88.0), sin reabrirlo: conserva cuándo y quién lo cerró, y deja su línea en la
+     * historia. Uno cerrado antes de la 0.88.0 toma la fecha de su cierre.
+     */
+    public function outcome(Conversation $c, ?string $outcome, string $actor): Conversation
+    {
+        if ($c->status !== 'closed' || $c->outcome === $outcome) {
+            return $c;
+        }
+        $c->forceFill(['outcome' => $outcome] + ($c->outcome_at === null ? ['outcome_at' => $c->resolved_at ?? now(), 'outcome_by' => $actor] : []))->save();
+        ConversationEvent::record($c->workspace_id, $c->id, 'outcome', $actor, ChatOutcome::named($outcome));
+        event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
+        SegmentSignals::chatChanged($c->workspace_id, $c->contact_id);
 
         return $c;
     }

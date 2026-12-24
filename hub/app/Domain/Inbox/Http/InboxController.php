@@ -22,6 +22,9 @@ use App\Domain\Inbox\Actions\StartConversation;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Outcomes\ChatOutcome;
+use App\Domain\Inbox\Outcomes\ClosedChats;
+use App\Domain\Inbox\Outcomes\OutcomeStats;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Inbox\Queries\InboxMetrics;
@@ -122,6 +125,8 @@ final class InboxController
             'assignee' => ['nullable', 'string', 'regex:/^(none|usr_[0-9A-Z]{26})$/'],
             'waited' => ['nullable', 'integer', 'min:1', 'max:1440'],
             'ai_alone' => ['nullable', 'boolean'],
+            // Cómo terminaron (0.88.0): el resultado, quién lo cerró y entre qué días.
+            ...ClosedChats::rules(),
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));
@@ -428,11 +433,21 @@ final class InboxController
             'labels_remove' => ['sometimes', 'array', 'max:20'],
             'labels_remove.*' => ['string', 'max:64'],
             'ai_mode' => ['sometimes', Rule::in(UpdateConversation::AI_MODES)],
+            // Cómo terminó (0.88.0): con `status = closed`, el resultado con el que se cierra; solo, corrige el de un chat ya cerrado.
+            'outcome' => ['sometimes', 'nullable', 'string', 'max:24'],
         ]);
         $actor = $this->userId($request);
+        $status = $data['status'] ?? null;
+        $closing = $status === 'closed' && $c->status !== 'closed';
+        // Si alguien más lo cerró mientras tanto, «Cerrar sin resultado» no borra lo que dijo.
+        $fixing = $c->status === 'closed' && ($status === null ? array_key_exists('outcome', $data) : $status === 'closed' && isset($data['outcome']));
+        $outcome = $closing || $fixing ? ChatOutcome::chosen($c, $data['outcome'] ?? null) : null;
         try {
-            if (isset($data['status'])) {
-                $update->status($c, $data['status'], $actor);
+            if ($fixing) {
+                $update->outcome($c, $outcome, $actor);
+            }
+            if ($status !== null) {
+                $update->status($c, $status, $actor, outcome: $outcome);
             }
             if (array_key_exists('labels', $data)) {
                 $update->labels($c, array_values((array) $data['labels']), $actor);
@@ -769,10 +784,13 @@ final class InboxController
         [$days, $from, $to] = $this->metricsPeriod($request);
         $workspace = $this->current->get();
         $data = $metrics->handle($workspace, $days, $from, $to);
+        [$userId, $seesAll] = [$this->userId($request), $this->seesAll()];
 
-        return response()->streamDownload(fn () => WorkspaceLocale::run($workspace, function () use ($workspace, $data, $days, $from, $to): void {
+        return response()->streamDownload(fn () => WorkspaceLocale::run($workspace, function () use ($workspace, $data, $days, $from, $to, $userId, $seesAll): void {
             $tz = (string) ($workspace->timezone ?: 'America/Bogota');
-            MetricsCsv::write($workspace, $data, ($from ?? CarbonImmutable::now($tz)->subDays($days))->toDateString(), $to !== null ? $to->subDay()->toDateString() : CarbonImmutable::now($tz)->toDateString());
+            [$first, $last] = [($from ?? CarbonImmutable::now($tz)->subDays($days))->toDateString(), $to !== null ? $to->subDay()->toDateString() : CarbonImmutable::now($tz)->toDateString()];
+            // «Cómo terminaron los chats» (0.88.0) va al final, con lo que ve quien descarga.
+            MetricsCsv::write($workspace, $data, $first, $last, app(OutcomeStats::class)->rows($workspace, $userId, $seesAll, $first, $last));
         }), 'atencion-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 

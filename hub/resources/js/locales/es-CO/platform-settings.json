@@ -608,6 +608,14 @@
                 "feature_chat_task_reader_effort": {
                     "label": "Esfuerzo: Respuestas a las acciones del chat",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_close_outcome_model": {
+                    "label": "Modelo: Cómo terminó el chat",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_close_outcome_effort": {
+                    "label": "Esfuerzo: Cómo terminó el chat",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -1257,6 +1265,10 @@
                 "chat_task_reader": {
                     "name": "Respuestas a las acciones del chat",
                     "help": "Cuando tu equipo inicia «Agendar una cita» o «Pedir datos» en un chat, entiende lo que respondió la persona si no está claro («me queda mejor saliendo del trabajo»). No le escribe: solo lee la fecha, la hora o la opción, y se revisan contra la agenda."
+                },
+                "close_outcome": {
+                    "name": "Cómo terminó el chat",
+                    "help": "Al cerrar un chat, propone cómo terminó con uno de los resultados del negocio («Cotizado», «Muy caro»…). Solo lo lee si los datos no lo dicen (un pago, una cotización, un silencio), y la persona puede elegir otro."
                 }
             },
             "advanced": {

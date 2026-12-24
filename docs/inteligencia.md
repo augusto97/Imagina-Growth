@@ -652,7 +652,7 @@ Para confiar en el agente hay que poder medirlo antes y después de cada cambio.
 ### 6.16 Bandeja y perfil premium (0.19.0)
 
 Lo que hace que atender se sienta rápido y sin miedo (competencia-experiencia.md §3 #17 a #30). Hay tres funciones nuevas
-de IA, las tres económicas (grupo `fast`, esfuerzo bajo) y solo cuando alguien las pide o abre el chat: `inbox_rewrite`,
+de IA (y desde la 0.88.0 `close_outcome`, abajo), las tres económicas (grupo `fast`, esfuerzo bajo) y solo cuando alguien las pide o abre el chat: `inbox_rewrite`,
 `inbox_recap` y `contact_fields`. Ninguna guarda ni registra el texto de la conversación. Todo lo demás (atajos, ⌘K,
 gestos, plegado, precarga y medición) es de la SPA y no usa IA.
 
@@ -666,6 +666,12 @@ gestos, plegado, precarga y medición) es de la SPA y no usa IA.
   qué quedó (`status`), solo si vale la pena (`igr-ai.inbox_recap`: 30 mensajes o más, o un chat que se retoma después
   de 6 horas en calma con 10 o más). Hechos = los últimos 60 mensajes sin correos ni teléfonos; toda cifra del resumen
   está en la conversación (`NarrativeWriter`). En caché por el último mensaje. Sin IA no hay resumen.
+- **«¿Cómo terminó?» (0.88.0, `Inbox\Outcomes\OutcomeReader`, función `close_outcome`, `GET …/outcome` y `POST …/outcome/ai`,
+  `docs/diseno/equipo-en-orden.md` §4):** al cerrar un chat la app marca un resultado. Primero los datos (`OutcomeFacts`:
+  pagó, se le cotizó o no ha respondido); solo si no dicen nada, la IA lee lo de esta vez (los últimos 60 mensajes, sin
+  correos ni teléfonos) y elige **uno de la lista del negocio** o ninguno: la salida es un `enum` con esa lista, y un
+  nombre que no esté no vale. Abrir el menú nunca la llama; la pregunta va aparte y nadie la espera. Una vez por último
+  mensaje y por lista (7 días; si falló, no se repite en 10 minutos). No pregunta si el cliente no ha escrito en ese ciclo.
 - **Datos propuestos** (`ContactFieldSuggestions`, función `contact_fields`, `GET|POST …/contact-suggestions`,
   `POST …/contact-suggestions/dismiss {field, value}`): nombre, correo, ciudad, cumpleaños y empresa (atributo
   `empresa`), **solo los que faltan** en el perfil. El correo sale con una expresión regular; los demás, con la IA y solo
@@ -875,7 +881,9 @@ personas queda para cuando existan los equipos.
 - **Cerrar:** solo si la respuesta salió, no pasó el chat al equipo, no espera que el cliente toque una opción, la IA lo
   atiende sola (`ai_mode = auto`, sin `ai_hold`) y no estaba cerrado; si no, queda el motivo (`not_replied`,
   `waiting_choice`, `not_ai`, `already_closed`). El evento `status` lleva `reason` (sin correos ni teléfonos). Si el
-  cliente vuelve a escribir, el chat se abre solo, como siempre.
+  cliente vuelve a escribir, el chat se abre solo, como siempre. Desde la 0.88.0 también dice **cómo terminó**:
+  `close_conversation {reason, outcome?}` con la lista del negocio como `enum`; si el cliente pagó desde el chat queda
+  «Vendido» aunque elija otro, y si no elige ninguno, lo que digan los datos (`OutcomeFacts::whenAiCloses`).
 - **Historia del chat:** cada cosa deja su evento con actor `ai` (`label {added}`, `contact_field {keys, labels}`,
   `note`, `status {to: closed, reason}`) y la bandeja dice «La IA puso las etiquetas…», «La IA guardó en la ficha…» y
   «La IA cerró el chat: …». Las notas de la IA se ven con la marca de la IA.

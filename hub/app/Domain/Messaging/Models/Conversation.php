@@ -54,6 +54,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $blocked_at desde cuándo está bloqueado (0.80.0, `ChatBlock`); null = no lo está
  * @property string|null $blocked_by quién lo bloqueó
  * @property string|null $blocked_scope hasta dónde llega el bloqueo: provider | window | here | failed
+ * @property string|null $outcome cómo terminó la última vez que se cerró (0.88.0): una clave de `Inbox\Outcomes\CloseOutcomes`. Lo escribe solo
+ *                                `UpdateConversation`, al cerrar o al corregirlo, y se conserva si el chat se vuelve a abrir
+ * @property CarbonInterface|null $outcome_at cuándo fue ese cierre; null = nunca se ha cerrado contando su resultado
+ * @property string|null $outcome_by quién lo cerró: una persona, `ai` o `system` (la inactividad)
  * @property CarbonInterface|null $other_assistant_at la última vez que se supo que otro asistente tiene el chat en Meta (0.87.0);
  *                                                    vence: se pregunta con `OtherAssistant::holds`
  */
@@ -90,6 +94,7 @@ class Conversation extends Model
             'idle_reminded_at' => 'datetime',
             'blocked_at' => 'datetime',
             'other_assistant_at' => 'datetime',
+            'outcome_at' => 'datetime',
             'lead_suggested_at' => 'datetime',
             'intent_confidence' => 'float',
             'purchase_intent_at' => 'datetime',

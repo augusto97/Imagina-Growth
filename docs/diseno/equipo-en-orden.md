@@ -104,6 +104,24 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   terminó su último chat» (los de «Muy caro» para una oferta); y la historia del chat: «Laura lo cerró: Cotizado».
 - `conversations.outcome`, `outcome_at`, `outcome_by`; el evento `status` lleva `outcome`. `UpdateConversation::status` sigue siendo la única puerta. «Deshacer» devuelve los dos.
 
+**Cómo quedó** (lo que el diseño no decía):
+
+- **Qué cuenta como un cierre.** El resultado es el del **último** cierre del chat, así que cada chat cuenta una vez. Bloquear, deshacer un «Reabrir» y los chats con familia, amigos, equipo o proveedores ni
+  preguntan ni cuentan. Al reabrirse, el chat conserva el resultado que tenía hasta que se vuelve a cerrar. Los que se cerraron antes de la 0.88.0 no salen en las cifras: nadie dijo cómo terminaron; si a uno se le
+  pone resultado, cuenta el día en que se cerró.
+- **Un chat ya cerrado no cambia porque lo cierren otra vez** (dos personas a la vez, o varios chats de una vez): se queda con el resultado del primero. Para corregirlo hay una puerta aparte
+  (`UpdateConversation::outcome`), que no lo reabre, conserva quién y cuándo lo cerró y deja su línea en la historia.
+- **La propuesta mira lo de esta vez:** desde que se cerró por última vez, y hasta 30 días atrás. Un pago cuenta solo si salió **de este chat** (un enlace que se mandó aquí, un pedido que se le atribuye, el carrito
+  que armó la IA o un comprobante que alguien confirmó aquí); lo que la persona compró por su lado en la página no. Un cobro anulado o devuelto no es una cotización.
+- **Abrir el menú nunca llama a la IA:** responde lo que dicen los datos y si vale la pena preguntarle. La pregunta va en otra petición que nadie espera, y se hace una vez por último mensaje y por lista.
+- **Con la IA y la inactividad, lo que pagó manda:** si el cliente pagó desde el chat queda «Vendido» aunque la IA eligiera otra cosa o el chat se cerrara por quedarse quieto. Los dos dejan resultado también con
+  «Cerrar sin preguntar»: ahí no se le pregunta a nadie, y las cifras quedan completas.
+- **La clave de un resultado no cambia** aunque el negocio le cambie el nombre: de ella cuelgan las cifras, la propuesta y los grupos. La historia del chat guarda además el nombre que tenía ese día.
+  Un resultado propio que nadie usó se borra; uno de fábrica o ya usado se archiva, y volver a escribir su nombre lo trae de vuelta con sus cifras.
+- **Las cifras y la lista salen de la misma consulta** (`Outcomes\ClosedChats`): al tocar un número se abre la lista con esos mismos chats, por resultado, quién cerró, canal y días. Quien solo ve sus chats ve las cifras
+  de los que lleva.
+- **La API pública y el aviso `chat.closed`** llevan `outcome` (la clave) y `outcome_name` (`docs/api-publica.md`).
+
 ## 5. «Ahora»
 
 - Pestaña nueva en Conversaciones para quien ve todos los chats, si atienden dos personas o más.

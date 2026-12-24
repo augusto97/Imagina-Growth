@@ -71,6 +71,7 @@ return [
         'inbox.read_receipts_saved' => 'Cambió si el cliente ve que leyeron sus mensajes',
         'inbox.auto_reply_saved' => 'Cambió la bienvenida y la ausencia automáticas',
         'inbox.service_saved' => 'Cambió el tiempo de respuesta, la encuesta o el cierre por inactividad de la bandeja',
+        'inbox.outcomes_saved' => 'Cambió los resultados al cerrar un chat',
         'inbox.status_changed' => 'Cambió el estado de otra persona del equipo en la bandeja',
         'inbox.chats_transferred' => 'Pasó o repartió varios chats entre el equipo',
         'inbox.chats_returned' => 'Deshizo un cambio de chats entre el equipo',
@@ -663,6 +664,8 @@ return [
         'role' => 'Rol',
         'enabled' => 'Encendido',
         'mode' => 'Modo',
+        'on_close' => 'Al cerrar un chat',
+        'outcomes' => 'Resultados',
         'default_mode' => 'Modo',
         'when' => 'Cuándo atiende',
         'channel' => 'Canal',
@@ -1053,6 +1056,11 @@ return [
                 'period_end' => 'Al terminar el periodo',
                 'whitelist' => 'Solo a quienes elijas',
                 'review' => 'Con revisión',
+            ],
+            'on_close' => [
+                'ask' => 'Preguntar cómo terminó',
+                'skip' => 'Cerrar sin preguntar',
+                'required' => 'Pedir siempre el resultado',
             ],
             'method' => [
                 'cash' => 'Efectivo',

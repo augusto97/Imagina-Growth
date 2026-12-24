@@ -7,6 +7,7 @@ namespace App\Domain\Segments\Definition;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Segments\Models\Segment;
@@ -568,6 +569,16 @@ final class DefinitionValidator
                 $this->fail($this->join($path, 'value'), __('Elige al menos un tema.'));
             } elseif (count($ids) !== count($list) || ConversationTopic::query()->whereKey($ids)->count() !== count($ids)) {
                 $this->fail($this->join($path, 'value'), __('Hay temas que ya no existen.'));
+            }
+
+            return $out + ['operator' => $op, 'value' => $list] + $window;
+        }
+        if ($field === 'outcome') {
+            // Cómo terminó (0.88.0): también los archivados, que algún chat tiene. Uno que el negocio ya no tiene se quita solo.
+            $known = array_map('strval', array_keys(CloseOutcomes::map(app(CurrentWorkspace::class)->get())));
+            $list = array_values(array_intersect($known, array_filter((array) ($c['value'] ?? []), 'is_string')));
+            if ($list === []) {
+                $this->fail($this->join($path, 'value'), __('Elige al menos un resultado.'));
             }
 
             return $out + ['operator' => $op, 'value' => $list] + $window;

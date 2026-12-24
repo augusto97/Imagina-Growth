@@ -49,7 +49,7 @@ it('solo ofrece los canales conectados y lo que ya existe en los chats', functio
     optionsChat($this);
 
     $first = $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk();
-    expect($first->json('available'))->toBe(['channels' => ['whatsapp', 'instagram'], 'intents' => [], 'quality' => false, 'ai' => false, 'personal' => false]);
+    expect($first->json('available'))->toBe(['channels' => ['whatsapp', 'instagram'], 'intents' => [], 'quality' => false, 'ai' => false, 'personal' => false, 'mentioned' => false]);
 
     // Con chats clasificados, calificados, con la IA y de la familia.
     $sale = optionsChat($this, ['intent' => 'complaint', 'ai_mode' => 'auto']);
@@ -60,7 +60,7 @@ it('solo ofrece los canales conectados y lo que ya existe en los chats', functio
     Cache::flush();
 
     $again = $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk();
-    expect($again->json('available'))->toBe(['channels' => ['whatsapp', 'instagram'], 'intents' => ['purchase', 'complaint'], 'quality' => true, 'ai' => true, 'personal' => true]);
+    expect($again->json('available'))->toBe(['channels' => ['whatsapp', 'instagram'], 'intents' => ['purchase', 'complaint'], 'quality' => true, 'ai' => true, 'personal' => true, 'mentioned' => false]);
 
 });
 

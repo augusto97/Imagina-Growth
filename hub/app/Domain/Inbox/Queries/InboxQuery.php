@@ -26,6 +26,8 @@ use App\Domain\Inbox\Models\ConversationMention;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Outcomes\ClosedChats;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\ChatInstructions;
@@ -118,6 +120,9 @@ final class InboxQuery
     /** Chats que se miran para armar la lista de etiquetas del filtro (los más recientes). */
     private const LABEL_SAMPLE = 1000;
 
+    /** @var array<string, array<string, array{key: string, name: string, color: string}>> los resultados de cierre por espacio de trabajo (0.88.0) */
+    private array $outcomeMaps = [];
+
     /** @var array<string, list<InboxTeam>> los equipos por espacio de trabajo, una consulta por petición (0.39.0) */
     private array $teamCache = [];
 
@@ -135,7 +140,7 @@ final class InboxQuery
      * (`ChatAccess`) salen también en «Todas» y al buscar, pero lo que está por atender es de quien lleva el chat: no cuentan en sus
      * números ni salen con esos filtros (`WORK_FILTERS`).
      *
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_question?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null, assignee?: string|null, waited?: int|string|null, ai_alone?: bool|string|null}  $f
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_question?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null, assignee?: string|null, waited?: int|string|null, ai_alone?: bool|string|null, outcome?: string|null, closed_by?: string|null, closed_from?: string|null, closed_to?: string|null}  $f
      * @return array{data: list<array<string, mixed>>, next_before: string|null, counts?: array<string, int>, next_waiting?: string|null, accounts?: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents?: list<array{key: string, name: string, avatar: string|null}>, teams?: list<array{id: string, name: string, mine: bool}>, available?: array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool, mentioned: bool}}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
@@ -147,7 +152,9 @@ final class InboxQuery
         $personal = fn (): Builder => $all()->whereIn('contact_id', ContactRelationship::nonBusinessIds());
         $view = $f['view'] ?? 'all';
         $named = ConversationMention::chatsOf($userId);
-        $browsing = $named !== [] && $view === 'all' && array_filter(array_intersect_key($f, array_flip(self::WORK_FILTERS)), fn ($v): bool => filter_var($v, FILTER_VALIDATE_BOOLEAN) || (int) $v > 0) === [];
+        // Cómo terminaron (0.88.0): solo los que lleva, los mismos de la cifra que abre la lista (`Outcomes\OutcomeStats`).
+        $ended = ClosedChats::asked($f);
+        $browsing = $named !== [] && $view === 'all' && ! $ended && array_filter(array_intersect_key($f, array_flip(self::WORK_FILTERS)), fn ($v): bool => filter_var($v, FILTER_VALIDATE_BOOLEAN) || (int) $v > 0) === [];
         $query = match (true) {
             $view === 'personal' => $personal(),
             $view === 'mentioned' => ChatAccess::named(Conversation::query(), $userId),
@@ -163,10 +170,11 @@ final class InboxQuery
             'needs_person' => WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])),
             default => null,
         };
-        $status = $f['status'] ?? ($view === 'mentioned' ? 'all' : 'open');
+        $status = $f['status'] ?? ($view === 'mentioned' || $ended ? 'all' : 'open');
         if ($status !== 'all') {
             $query->where('status', $status);
         }
+        ClosedChats::filter($workspace, $query, $f);
         if (($f['label'] ?? null) !== null && $f['label'] !== '') {
             $query->whereJsonContains('labels', (string) $f['label']);
         }
@@ -906,8 +914,9 @@ final class InboxQuery
         // Lo que la IA le preguntó al equipo (0.87.0): `team_question`, `team_answered` y `team_question_expired`, con el id de la
         // pregunta; el texto se lee de `ai_team_questions`, donde va cifrado. `order_check {number, waiting_for}`: quedó de avisar de un pedido.
         // Otro asistente en el número (0.87.0): `other_assistant {state, role?}`, con `taken`, `returned` o `passed`.
+        // Cómo terminó (0.88.0): va en `status` al cerrar; `outcome` es alguien corrigiéndolo en un chat ya cerrado.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'order_check', OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'order_check', 'outcome', OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -1018,6 +1027,8 @@ final class InboxQuery
                     'step' => $e->kind === FollowUpPlan::SENT && is_int($data['step'] ?? null) ? $data['step'] : null,
                     'total' => $e->kind === FollowUpPlan::SENT && is_int($data['total'] ?? null) ? $data['total'] : null,
                     'channel' => $e->kind === FollowUpPlan::SENT && ($data['elsewhere'] ?? false) === true && is_string($data['channel'] ?? null) ? $data['channel'] : null,
+                    // 0.88.0: cómo terminó, al cerrarlo (`status`) o al corregirlo (`outcome`; sin esto, se lo quitaron).
+                    'result' => in_array($e->kind, ['status', 'outcome'], true) && is_string($data['outcome'] ?? null) ? $this->outcome($c->workspace_id, $data['outcome'], $data['outcome_name'] ?? null)['name'] : null,
                     // 0.47.0: el tiempo máximo que pasó la espera.
                     'minutes' => $e->kind === 'response_late' && is_int($data['minutes'] ?? null) ? $data['minutes'] : null,
                 ], fn ($v) => $v !== null),
@@ -1060,6 +1071,18 @@ final class InboxQuery
         }
 
         return $this->agentMaps[$workspaceId];
+    }
+
+    /**
+     * Un resultado de cierre con el nombre y el color de hoy (0.88.0); si el negocio ya no lo tiene, el nombre que tenía entonces.
+     *
+     * @return array{key: string, name: string, color: string}
+     */
+    private function outcome(string $workspaceId, string $key, mixed $was = null): array
+    {
+        $this->outcomeMaps[$workspaceId] ??= CloseOutcomes::map(app(CurrentWorkspace::class)->get());
+
+        return $this->outcomeMaps[$workspaceId][$key] ?? ['key' => $key, 'name' => is_string($was) && $was !== '' ? $was : (string) __('Un resultado que ya no existe'), 'color' => 'gray'];
     }
 
     private function workspaceOf(Conversation $c): Workspace
@@ -1257,6 +1280,9 @@ final class InboxQuery
             'ai_resume_at' => self::iso($c->ai_resume_at),
             'handoff_reason' => $c->handoff_reason,
             'unread_count' => (int) $c->unread_count,
+            // Cómo terminó la última vez que se cerró (0.88.0, `Outcomes\ChatOutcome`); `outcome_at` sin `outcome`: se cerró sin decirlo.
+            'outcome' => $c->outcome !== null ? $this->outcome($c->workspace_id, $c->outcome) : null,
+            'outcome_at' => self::iso($c->outcome_at),
             // Bloqueado (0.80.0, `ChatBlock`): desde cuándo y hasta dónde llega.
             'blocked' => $c->isBlocked() ? ['at' => self::iso($c->blocked_at), 'scope' => (string) $c->blocked_scope] : null,
             // Lo atiende otro asistente conectado al número (0.87.0, `OtherAssistant`): desde cuándo se sabe, o null.
