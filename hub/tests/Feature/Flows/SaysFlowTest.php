@@ -136,6 +136,23 @@ it('dos automatizaciones con la misma idea hacen una sola pregunta, y la pausada
     expect($this->asked())->toBe([])->and(sfwRuns($this, $a))->toHaveCount(1);
 });
 
+it('en «Quién va» se ve con qué frase entró cada persona, leída de su mensaje', function () {
+    $flow = sfwFlow($this, sfwSays(self::REFUND));
+    $chat = $this->chatWith();
+    $this->aiHears('devuélvanme  la plata');
+    $message = $this->says($chat, "Llegó roto.\nDevuélvanme  la plata, por favor");
+    $runs = fn () => $this->actingAs($this->owner)->getJson("{$this->api}/flows/{$flow->publicId()}/runs")->assertOk()->json('data');
+    expect($runs()[0])->toMatchArray(['said' => 'Devuélvanme la plata']);
+
+    // El mensaje ya no está: no queda una copia en el recorrido.
+    ($this->in)(fn () => DB::table('messages')->where('id', $message->id)->delete());
+    expect($runs()[0]['said'])->toBeNull();
+    // Y la de una automatización que empieza por otra cosa no trae nada.
+    $other = sfwFlow($this, ['type' => 'manual']);
+    ($this->in)(fn () => app(EnterFlow::class)->handle($other, (string) $chat->contact_id, 'manual:1', ['trigger' => 'manual', 'props' => []]));
+    expect($this->getJson("{$this->api}/flows/{$other->publicId()}/runs")->assertOk()->json('data.0.said'))->toBeNull();
+});
+
 it('la condición usa lo que dijo en el mensaje que empezó el recorrido, sin preguntar otra vez', function () {
     $flow = sfwFlow($this, sfwSays(self::REFUND), sfwAsk(self::WHOLESALE));
     $this->ai->replyJson(['dice' => [['cita' => 'devuélvanme la plata', 'idea' => 'f1'], ['cita' => 'compro por docenas', 'idea' => 'f2']]]);
@@ -205,6 +222,15 @@ it('al probarla con un contacto pregunta ahí mismo por lo último que escribió
     $result = ($this->in)(fn () => app(StartTestRun::class)->handle($flow, $this->owner, Contact::query()->find($chat->contact_id), null));
 
     expect(array_column($result['steps'], 'node_id'))->toContain('yes')->not->toContain('no');
+    $step = fn (array $steps): array => collect($steps)->firstWhere('node_id', 'c')['details'];
+    expect($step($result['steps']))->toMatchArray(['quote' => 'Compro por docenas'])->not->toHaveKey('said');
+
+    // Si no lo dijo, la prueba también dice por qué siguió por «No».
+    $other = $this->chatWith('Rosa');
+    $this->says($other, '¿A qué hora abren mañana?');
+    $this->ai->replyJson(['dice' => []]);
+    $no = ($this->in)(fn () => app(StartTestRun::class)->handle($flow, $this->owner, Contact::query()->find($other->contact_id), null));
+    expect($step($no['steps']))->toMatchArray(['says' => 'no'])->and(array_column($no['steps'], 'node_id'))->toContain('no');
 });
 
 it('caben diez ideas por negocio, contando el reparto; la repetida no suma', function () {

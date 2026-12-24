@@ -26,6 +26,13 @@
             "off": "La IA no está leyendo los mensajes",
             "late": "La IA no alcanzó a leer algunos mensajes"
         },
+        "run": {
+            "said": "Dijo: «{{quote}}»",
+            "no": "No lo dijo en lo último que escribió: sigue por «No».",
+            "nothing": "No ha escrito en los últimos 7 días: sigue por «No».",
+            "no_ai": "La IA no contestó: sigue por «No».",
+            "late": "La IA no contestó: sigue por «No»."
+        },
         "try": {
             "open": "Pruébala con tus chats",
             "title": "Pruébala con tus chats",

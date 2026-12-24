@@ -62,7 +62,7 @@ final class SaysCondition
             return ['ok' => true, 'details' => ['said' => $answer['place']]];
         }
         if ($answer['answer'] === SaysReads::NO || $state->isTest()) {
-            return ['ok' => false, 'details' => $answer['failed'] !== null ? ['says' => 'no_ai', 'ai_reason' => $answer['failed']] : []];
+            return ['ok' => false, 'details' => $answer['failed'] !== null ? ['says' => 'no_ai', 'ai_reason' => $answer['failed']] : ['says' => 'no']];
         }
 
         return $this->wait($state, $burst, $phrase, $answer['answer'] === SaysReads::UNREAD);

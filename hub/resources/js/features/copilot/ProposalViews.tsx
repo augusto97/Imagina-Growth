@@ -229,6 +229,9 @@ export function triggerLabel(trigger: Record<string, unknown>, segmentName?: str
             return ['copilot.trigger.segment', { segment: segmentName ?? str(trigger.segment_id) ?? str(trigger.system_key), on: str(trigger.on) ?? 'entered' }];
         case 'date':
             return ['copilot.trigger.date', { attribute: str(trigger.attribute) }];
+        // «Si el cliente dice…» (0.93.0).
+        case 'says':
+            return ['copilot.trigger.says', { phrase: str(trigger.phrase) }];
         default:
             return ['copilot.trigger.other', { type: str(trigger.type) }];
     }

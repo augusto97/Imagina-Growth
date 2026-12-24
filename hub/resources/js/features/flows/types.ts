@@ -500,6 +500,8 @@ export interface FlowRunRow {
     current_node_id: string | null;
     is_holdout: boolean;
     exit_reason: string | null;
+    /** «Si el cliente dice…» (0.93.0): con qué frase entró. Un hub anterior no lo manda. */
+    said?: string | null;
     next_run_at: string | null;
     started_at: string;
     ended_at: string | null;

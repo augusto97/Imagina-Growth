@@ -154,6 +154,7 @@
                 "exited": "sale de"
             },
             "date": "Por fecha: {{attribute}}",
+            "says": "Cuando un cliente dice «{{phrase}}»",
             "other": "Empieza con: {{type}}"
         },
         "page": {
