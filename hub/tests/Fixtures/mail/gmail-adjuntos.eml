@@ -1,0 +1,58 @@
+MIME-Version: 1.0
+From: Luis Mora <luis@cliente.example>
+Date: Thu, 24 Dec 2026 11:05:00 -0500
+Message-ID: <CAKn7Pq3@mail.gmail.example>
+Subject: =?UTF-8?Q?Documentos_para_la_inscripci=C3=B3n_=F0=9F=93=8E?=
+To: ventas@negocio.example
+Content-Type: multipart/mixed; boundary="000000000000aa11"
+
+--000000000000aa11
+Content-Type: multipart/related; boundary="000000000000bb22"
+
+--000000000000bb22
+Content-Type: multipart/alternative; boundary="000000000000cc33"
+
+--000000000000cc33
+Content-Type: text/plain; charset="UTF-8"
+
+Adjunto lo que me pidieron. Esta es la foto:
+[image: image.png]
+
+--000000000000cc33
+Content-Type: text/html; charset="UTF-8"
+
+<div dir="ltr">Adjunto lo que me pidieron. Esta es la foto:<div><img src="cid:ii_m52k1a0" alt="image.png" width="400" height="300"><br></div></div>
+
+--000000000000cc33--
+--000000000000bb22
+Content-Type: image/png; name="image.png"
+Content-Disposition: inline; filename="image.png"
+Content-Transfer-Encoding: base64
+X-Attachment-Id: ii_m52k1a0
+Content-ID: <ii_m52k1a0>
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9
+awAAAABJRU5ErkJggg==
+
+--000000000000bb22--
+--000000000000aa11
+Content-Type: application/pdf; name="=?UTF-8?Q?Matr=C3=ADcula_2027=2Epdf?="
+Content-Disposition: attachment; filename="=?UTF-8?Q?Matr=C3=ADcula_2027=2Epdf?="
+Content-Transfer-Encoding: base64
+Content-ID: <f_m52k1b1>
+X-Attachment-Id: f_m52k1b1
+
+JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEg
+MCBSPj4KJSVFT0YK
+
+--000000000000aa11
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+Content-Disposition: attachment;
+ filename*0*=UTF-8''Relaci%C3%B3n%20de%20notas%20del%20primer%20;
+ filename*1*=semestre%20de%202026%20(revisi%C3%B3n%20final).xlsx
+Content-Transfer-Encoding: base64
+
+UEsDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5
+Ojs=
+
+--000000000000aa11--

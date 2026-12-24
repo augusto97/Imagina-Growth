@@ -1,0 +1,39 @@
+MIME-Version: 1.0
+From: Marcela Ruiz <marcela@negocio.example>
+Date: Thu, 24 Dec 2026 09:00:00 -0500
+Message-ID: <CAKn7Pq4@mail.gmail.example>
+Subject: Fwd: Presupuesto para una fiesta
+To: Correo del negocio <negocio-7k2m@entra.example>
+Content-Type: multipart/alternative; boundary="000000000000dd44"
+
+--000000000000dd44
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+Este es el cliente que les dije.
+
+---------- Forwarded message ---------
+De: Paola Vega <paola@cliente.example>
+Date: mi=C3=A9, 23 dic 2026 a las 18:02
+Subject: Presupuesto para una fiesta
+To: <marcela@negocio.example>
+
+
+Buenas tardes, somos 40 personas para el 15 de enero.
+=C2=BFQu=C3=A9 incluye el paquete?
+
+--000000000000dd44
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+<div dir=3D"ltr">Este es el cliente que les dije.<br><br><div class=3D"gmai=
+l_quote gmail_quote_container"><div dir=3D"ltr" class=3D"gmail_attr">------=
+---- Forwarded message ---------<br>De: <strong class=3D"gmail_sendername" =
+dir=3D"auto">Paola Vega</strong> <span dir=3D"auto">&lt;<a href=3D"mailto:p=
+aola@cliente.example">paola@cliente.example</a>&gt;</span><br>Date: mi=C3=
+=A9, 23 dic 2026 a las 18:02<br>Subject: Presupuesto para una fiesta<br>To:=
+  &lt;<a href=3D"mailto:marcela@negocio.example">marcela@negocio.example</a=
+>&gt;<br></div><br><br><div dir=3D"ltr">Buenas tardes, somos 40 personas pa=
+ra el 15 de enero.<div>=C2=BFQu=C3=A9 incluye el paquete?</div></div></div>=
+</div>
+--000000000000dd44--

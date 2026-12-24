@@ -81,7 +81,24 @@
 
 ## 9. Quién construye qué
 
-Antes de empezar, el contrato común en la rama: el lector de correos (`InboundMail`) con su colección de pruebas, y `Channel::Email` como canal de conversación.
+Antes de empezar, el contrato común en la rama: el lector de correos con su colección de pruebas (**hecho**, abajo) y `Channel::Email` como canal de conversación (falta: va sobre la 0.95.0 unida, porque toca `Channel` e `InboundHandler`).
+
+**El lector** (`app/Domain/Messaging/Email/Inbound`; pruebas `tests/Unit/Messaging/{InboundMailTest,DkimCheckTest}.php`, colección `tests/Fixtures/mail`):
+
+| Clase | Para qué |
+|---|---|
+| `MimeReader::read($crudo)` → `InboundMail` | El correo entero ya leído: de quién, para quién, asunto, fecha, hilo (`messageId`, `references`), texto, HTML como venía y archivos. Nunca lanza un error ni se demora: tiene topes de partes, de tamaño y de profundidad |
+| `InboundMail::writer($propios)` | **Con quién es la conversación.** Manda «responder a» sobre el remitente: el formulario de la web sale de `wordpress@negocio.co` y se le contesta al cliente, y quien se haga pasar por otro queda con su propia dirección, sin nada de lo que se sabe de la otra persona. `$propios` son los dominios del negocio y sus direcciones; de un correo gratuito va la dirección, **nunca** el dominio |
+| `InboundMail::topic()` | El asunto sin «Re:», «RV:», «Fwd:» |
+| `MailText::body($texto)` → `MailBody` | Lo nuevo (`text`), la firma o el aviso legal (`signature`) y lo citado (`previous`). Si contestó entre lo citado, la pregunta se queda con su respuesta |
+| `MailText::forwarded($correo)` → `ForwardedMail` | De quién era un correo reenviado a mano. Sirve para preguntar «¿es de Ana?», nunca para darlo por cierto |
+| `MailKind::of($correo, $propios)` | `person`, `automatic`, `bulk` o `bounce`. Solo `person` es un chat y **solo a `person` se le contesta**. `ventas@` puede ser un grupo de Google del negocio: con `$propios`, lo que llega por ahí es de una persona |
+| `DkimCheck::senderDomain($crudo)` | El dominio que firmó, si es el de quien dice que lo escribió; null si no se puede confiar. Es lo que exige §5: sin esto, el aviso de un banco no propone nada. Mira el DNS, así que va en la cola |
+| `MailAttachment` | Un archivo sin copiar el correo: `content()`, `size()`, `inline` (sale dentro del texto) y `risky()` (programas, macros, páginas: no se ofrece para abrir) |
+
+- Lo escondido en un correo (letra de tamaño cero, `display:none`) no se lee: ni la persona ni la IA lo ven. El texto pasa igual por `UntrustedText` antes de llegar a la IA.
+- El HTML se guarda como venía y solo se muestra encerrado (§4).
+- Un formato que falte se agrega con su correo en `tests/Fixtures/mail` (personas, negocios y dominios inventados, `.example`).
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|

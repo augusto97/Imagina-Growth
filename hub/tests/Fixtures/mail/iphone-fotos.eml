@@ -1,0 +1,50 @@
+Content-Type: multipart/mixed; boundary=Apple-Mail-FOTOS
+Content-Transfer-Encoding: 7bit
+From: Marta Ospina <marta@cliente.example>
+Mime-Version: 1.0 (1.0)
+Subject: =?utf-8?Q?Da=C3=B1o_en_la_puerta?=
+Date: Thu, 24 Dec 2026 08:30:00 -0500
+Message-Id: <0A1B2C3D-0000-4000-8000-0000000000BB@cliente.example>
+To: ventas@negocio.example
+X-Mailer: iPhone Mail (23B85)
+
+--Apple-Mail-FOTOS
+Content-Type: text/plain;
+	charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+As=C3=AD qued=C3=B3 por fuera:
+--Apple-Mail-FOTOS
+Content-Type: image/jpeg;
+	name=IMG_0412.jpg;
+	x-apple-part-url=1A2B
+Content-Disposition: inline;
+	filename=IMG_0412.jpg
+Content-Transfer-Encoding: base64
+
+/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==
+
+--Apple-Mail-FOTOS
+Content-Type: text/plain;
+	charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Y por dentro:
+--Apple-Mail-FOTOS
+Content-Type: image/heic;
+	name="IMG_0413.HEIC"
+Content-Disposition: inline;
+	filename="IMG_0413.HEIC"
+Content-Transfer-Encoding: base64
+
+Li4uLmZ0eXBoZWljLi4uLg==
+
+--Apple-Mail-FOTOS
+Content-Type: text/plain;
+	charset=us-ascii
+Content-Transfer-Encoding: 7bit
+
+
+
+Enviado desde mi iPhone
+--Apple-Mail-FOTOS--
