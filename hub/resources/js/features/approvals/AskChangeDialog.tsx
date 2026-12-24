@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,7 +14,7 @@ export function AskChangeDialog({ name, who, loading, error, onSend, onClose }: 
     const [text, setText] = useState('');
     const [tried, setTried] = useState(false);
     const missing = text.trim().length < 2;
-    const submit = (e: FormEvent) => {
+    const submit = (e: SyntheticEvent) => {
         e.preventDefault();
         setTried(true);
         if (!missing) onSend(text.trim());

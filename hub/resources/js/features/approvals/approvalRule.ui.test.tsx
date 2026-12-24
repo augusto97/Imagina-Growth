@@ -86,7 +86,7 @@ describe('exigir la aprobación', () => {
 
     it('un equipo grande no llena la pantalla: primero quien aprueba, y el resto al pedirlo', async () => {
         const user = userEvent.setup();
-        rule = { ...rule, required: true, people: [rule.people[0]!, ...Array.from({ length: 12 }, (_, i) => person(`usr_${i + 10}`, `Persona ${i + 1}`, { approves: i === 11 }))] };
+        rule = { ...rule, required: true, people: [rule.people[0] as ApprovalRule['people'][number], ...Array.from({ length: 12 }, (_, i) => person(`usr_${i + 10}`, `Persona ${i + 1}`, { approves: i === 11 }))] };
         show(<ApprovalRuleCard />);
         expect(await screen.findByRole('checkbox', { name: /Persona 12/ })).toBeTruthy();
         expect(screen.queryByRole('checkbox', { name: /Persona 9/ })).toBeNull();

@@ -115,7 +115,7 @@ export function UnmarkedSheet({ onClose }: { onClose: () => void }) {
                                     </ul>
                                 </section>
                             ))}
-                            {(unmarked.data?.total ?? 0) > rows.length ? <p className="igr:text-support igr:text-muted-foreground">{t('unmarkedVisits.limit', { n: formatNumber(rows.length, workspace.locale) })}</p> : null}
+                            {unmarked.data.total > rows.length ? <p className="igr:text-support igr:text-muted-foreground">{t('unmarkedVisits.limit', { n: formatNumber(rows.length, workspace.locale) })}</p> : null}
                         </>
                     )}
                 </SheetBody>

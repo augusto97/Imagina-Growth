@@ -5,7 +5,7 @@ import { api, ApiError } from '@/lib/api';
 import { loadTexts } from '@/lib/i18n';
 import { AskApprovalDialog } from './AskApprovalDialog';
 import { options, request, show } from './testing';
-import type { ApprovalRequest, AskOptions } from './types';
+import type { ApprovalRequest, ApprovalShare, AskCampaign, AskOptions } from './types';
 
 /* Pedir la aprobación de una campaña (0.94.0): a quién, qué pasa cuando la apruebe y con qué se le manda. */
 
@@ -49,9 +49,9 @@ describe('Pedir la aprobación', () => {
     });
 
     it.each([
-        ['la dirección de su panel, donde se ve su sesión', { share: request().share && { ...request().share!, link: `${window.location.origin}/p/wpk_1/aprobar/clave` } }, true],
+        ['la dirección de su panel, donde se ve su sesión', { share: request().share && { ...(request().share as ApprovalShare), link: `${window.location.origin}/p/wpk_1/aprobar/clave` } }, true],
         ['el dominio propio del negocio, donde no se ve', {}, false],
-        ['su panel, y además aprueba en este negocio', { can_answer: true, share: request().share && { ...request().share!, link: `${window.location.origin}/p/wpk_1/aprobar/clave` } }, false],
+        ['su panel, y además aprueba en este negocio', { can_answer: true, share: request().share && { ...(request().share as ApprovalShare), link: `${window.location.origin}/p/wpk_1/aprobar/clave` } }, false],
     ])('dice que quien la pide solo la ve si el enlace es de %s', async (_, over, says) => {
         const user = userEvent.setup();
         post.mockResolvedValue(request(over));
@@ -96,28 +96,28 @@ describe('Pedir la aprobación', () => {
     });
 
     it('avisa si no va a haber recordatorio y si Meta todavía no aprueba el mensaje', async () => {
-        answer = options({ campaigns: [{ ...options().campaigns[0]!, reminder: false, waits_meta: true }] });
+        answer = options({ campaigns: [{ ...(options().campaigns[0] as AskCampaign), reminder: false, waits_meta: true }] });
         open();
         expect(await screen.findByText(/Falta menos de un día para la fecha: no habrá recordatorio/)).toBeTruthy();
         expect(screen.getByText(/Meta todavía está revisando el mensaje de WhatsApp/)).toBeTruthy();
     });
 
     it('sin fecha, al aprobarla empieza a salir', async () => {
-        answer = options({ campaigns: [{ ...options().campaigns[0]!, dated: false }] });
+        answer = options({ campaigns: [{ ...(options().campaigns[0] as AskCampaign), dated: false }] });
         open();
         expect(await screen.findByRole('radio', { name: /Que empiece a salir/ })).toBeTruthy();
         expect(screen.queryByText(/no habrá recordatorio/)).toBeNull();
     });
 
     it('si a la campaña le falta algo, dice qué y no deja pedirla', async () => {
-        answer = options({ campaigns: [{ ...options().campaigns[0]!, problem: 'La fecha ya pasó. Elige otra.' }] });
+        answer = options({ campaigns: [{ ...(options().campaigns[0] as AskCampaign), problem: 'La fecha ya pasó. Elige otra.' }] });
         open();
         expect(await screen.findByText('La fecha ya pasó. Elige otra.')).toBeTruthy();
         expect(send()).toHaveProperty('disabled', true);
     });
 
     it('con la regla prendida solo se le puede pedir a quien aprueba en el negocio', async () => {
-        answer = options({ required: true, only_these: true, guests: [], people: [options().people[0]!] });
+        answer = options({ required: true, only_these: true, guests: [], people: [options().people[0] as AskOptions['people'][number]] });
         open();
         expect(await screen.findByRole('radio', { name: /Pedro Páez/ })).toHaveProperty('checked', true);
         expect(screen.queryByRole('radio', { name: /Otra persona/ })).toBeNull();

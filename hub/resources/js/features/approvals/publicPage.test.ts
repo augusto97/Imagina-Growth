@@ -21,12 +21,12 @@ function page(extra = '') {
     new Function(script)();
 }
 
-const frame = () => document.querySelector('iframe')!;
-const more = () => document.querySelector<HTMLButtonElement>('[data-more]')!;
+const frame = () => document.querySelector('iframe') as HTMLIFrameElement;
+const more = () => document.querySelector('[data-more]') as HTMLButtonElement;
 
 /** El correo terminó de cargar y mide esto. */
 function arrives(height: number) {
-    Object.defineProperty(frame().contentDocument!.body, 'scrollHeight', { value: height, configurable: true });
+    Object.defineProperty((frame().contentDocument as Document).body, 'scrollHeight', { value: height, configurable: true });
     frame().dispatchEvent(new Event('load'));
 }
 
@@ -45,12 +45,12 @@ describe('el correo', () => {
         page();
         arrives(1400);
         expect(frame().style.height).toBe('460px');
-        expect(frame().parentElement!.className).toContain('cut');
+        expect(frame().parentElement?.className).toContain('cut');
         expect(more().hidden).toBe(false);
 
         more().click();
         expect(frame().style.height).toBe('1402px');
-        expect(frame().parentElement!.className).not.toContain('cut');
+        expect(frame().parentElement?.className).not.toContain('cut');
         expect(more().textContent).toBe('Ver menos');
         expect(more().getAttribute('aria-expanded')).toBe('true');
 
@@ -70,14 +70,14 @@ describe('el correo', () => {
 describe('responder', () => {
     it('dos toques seguidos mandan una sola vez', () => {
         page();
-        const form = document.querySelector('form')!;
+        const form = document.querySelector('form') as HTMLFormElement;
         const send = () => {
             const event = new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: document.querySelector<HTMLButtonElement>('.btn') });
             form.dispatchEvent(event);
             return event.defaultPrevented;
         };
         expect(send()).toBe(false);
-        expect(document.querySelector('.btn')!.textContent).toBe('Enviando…');
+        expect(document.querySelector('.btn')?.textContent).toBe('Enviando…');
         expect(send()).toBe(true);
     });
 

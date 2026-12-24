@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useState } from 'react';
+import { type SyntheticEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -90,7 +90,7 @@ function Fields({ options: o, changingFrom, onAsked, onCancel }: { options: AskO
         if (choice.startsWith('user:')) return { user: choice.slice(5) };
         return o.guests[Number(choice.slice(6))] ?? null;
     };
-    const submit = (e: FormEvent) => {
+    const submit = (e: SyntheticEvent) => {
         e.preventDefault();
         const wrong = choice === 'other' ? checkGuest(t, guest) : {};
         setMissing(wrong);

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
@@ -35,7 +36,9 @@ interface World {
 let where = '';
 function Where() {
     const { pathname, search } = useLocation();
-    where = pathname + search;
+    useEffect(() => {
+        where = pathname + search;
+    }, [pathname, search]);
     return null;
 }
 

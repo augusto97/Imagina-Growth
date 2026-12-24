@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
@@ -17,7 +18,10 @@ const known = (over: Partial<CarryTemplate> = {}): CarryTemplate => ({ id: 'atp_
 
 let where = '';
 function Where() {
-    where = useLocation().pathname;
+    const { pathname } = useLocation();
+    useEffect(() => {
+        where = pathname;
+    }, [pathname]);
     return null;
 }
 

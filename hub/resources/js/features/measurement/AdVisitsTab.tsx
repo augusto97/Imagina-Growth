@@ -39,7 +39,7 @@ export function AdResultsTab({ withoutPlatforms = false }: { withoutPlatforms?: 
     if (report.isPending) {
         return <AdVisitsSkeleton />;
     }
-    if (report.data?.enabled === false) {
+    if (report.data !== undefined && !report.data.enabled) {
         return <AdChatsTab withoutPlatforms={withoutPlatforms} />;
     }
     if (blockedByError(report) || report.data === undefined) {

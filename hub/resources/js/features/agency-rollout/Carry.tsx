@@ -42,7 +42,7 @@ function useCarryPiece(piece: Piece) {
 
 /** Una seña corta de cómo quedó guardada: cambia si cambia algo, y con ella se recuerda que ya dijo que no. */
 function markOf(saved: unknown): string {
-    const text = JSON.stringify(saved) ?? '';
+    const text = JSON.stringify(saved ?? null);
     let hash = 5381;
     for (let i = 0; i < text.length; i++) {
         hash = ((hash << 5) + hash) ^ text.charCodeAt(i);
