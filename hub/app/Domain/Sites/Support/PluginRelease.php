@@ -204,7 +204,7 @@ final class PluginRelease
     public const COOKIE_BANNERS = '0.1.30';
 
     /**
-     * El plugin con el enlace a las peticiones, quejas y reclamos al pie del chat de la web (hub 0.91.0, api-connector.md §8.3). Uno anterior no
+     * El plugin con el enlace a las peticiones, quejas y reclamos al pie del chat de la web (hub 0.91.0, api-connector.md §8.4). Uno anterior no
      * lee `cases_url` y el chat sale como antes.
      */
     public const CASES_LINK = '0.1.31';
