@@ -11,9 +11,12 @@ use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Cases\Models\SupportCaseEvent;
 use App\Domain\Cases\Queries\CaseDetail;
 use App\Domain\Cases\Queries\CaseList;
+use App\Domain\Cases\Support\CaseWriter;
 use App\Domain\Commerce\Models\Order;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Premium\InboxAccess;
+use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -46,7 +49,7 @@ final class CaseStepController
             function (CaseDesk $desk, SupportCase $c, array $data, string $me): SupportCase {
                 $values = array_intersect_key($data, ['kind' => 1, 'subject' => 1, 'what' => 1, 'reference' => 1]);
                 if (array_key_exists('order', $data) || array_key_exists('appointment', $data)) {
-                    $values += self::about($c->contact_id, $data['order'] ?? null, $data['appointment'] ?? null);
+                    $values += self::about($c->contact_id !== null ? Contact::query()->find($c->contact_id) : null, $data['order'] ?? null, $data['appointment'] ?? null);
                 }
 
                 return $desk->edit($c, $values, $me);
@@ -125,6 +128,12 @@ final class CaseStepController
             fn (CaseDesk $desk, SupportCase $c, array $data, string $me): SupportCase => $desk->reopen($c, 'team', $data['body'] ?? null, self::files($request), $request->boolean('tell', true), $me, $data['client_id'] ?? null));
     }
 
+    /** POST cases/{case}/answer: la respuesta que propone la IA con lo que hay en el caso. No guarda nada */
+    public function draft(Request $request, string $case, CaseWriter $writer): JsonResponse
+    {
+        return response()->json(['data' => $writer->answer($this->current->get(), $this->find($request, $case))]);
+    }
+
     /** POST cases/{case}/cancel {reason, tell?, since?}: se abrió por error */
     public function cancel(Request $request, string $case): JsonResponse
     {
@@ -185,10 +194,11 @@ final class CaseStepController
      *
      * @return array{order_id: string|null, appointment_id: string|null}
      */
-    public static function about(?string $contactId, ?string $order, ?string $appointment): array
+    public static function about(?Contact $contact, ?string $order, ?string $appointment): array
     {
-        $orderId = $order !== null ? Order::query()->where('contact_id', $contactId ?? '-')->find(self::id(Order::ID_PREFIX, $order))?->id : null;
-        $appointmentId = $appointment !== null ? Appointment::query()->where('contact_id', $contactId ?? '-')->find(self::id(Appointment::ID_PREFIX, $appointment))?->id : null;
+        $ids = $contact !== null && ($order !== null || $appointment !== null) ? ExportContactData::contactIds($contact) : [];
+        $orderId = $order !== null ? Order::query()->whereIn('contact_id', $ids)->find(self::id(Order::ID_PREFIX, $order))?->id : null;
+        $appointmentId = $appointment !== null ? Appointment::query()->whereIn('contact_id', $ids)->find(self::id(Appointment::ID_PREFIX, $appointment))?->id : null;
         if (($order !== null && $orderId === null) || ($appointment !== null && $appointmentId === null)) {
             throw ValidationException::withMessages([$order !== null ? 'order' : 'appointment' => __('Eso no es de esta persona. Elige uno de la lista.')]);
         }

@@ -152,7 +152,7 @@ final class CaseDeadline
         return $day->endOfDay()->startOfSecond()->utc();
     }
 
-    private static function zone(Workspace $ws): string
+    public static function zone(Workspace $ws): string
     {
         return $ws->timezone ?: 'America/Bogota';
     }

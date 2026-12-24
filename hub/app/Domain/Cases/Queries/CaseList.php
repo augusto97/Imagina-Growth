@@ -173,6 +173,30 @@ final class CaseList
         }, $cases);
     }
 
+    /**
+     * Para la franja del chat, el perfil y «ya tiene uno abierto»: las mismas filas. Del que lleva otra persona, solo el número, en qué va, su
+     * fecha y quién lo tiene; `id` null, porque no lo puede abrir.
+     *
+     * @param  list<SupportCase>  $cases
+     * @return list<array<string, mixed>>
+     */
+    public function brief(Workspace $ws, array $cases, string $userId, bool $seesAll): array
+    {
+        if ($cases === []) {
+            return [];
+        }
+        $sees = $seesAll ? null : array_flip($this->visible($userId, false)->whereIn('support_cases.id', array_map(fn (SupportCase $c): string => $c->id, $cases))->pluck('id')->all());
+        $rows = $this->present($ws, $cases);
+        foreach ($cases as $i => $case) {
+            $rows[$i]['reopen_until'] = ($until = CaseDeadline::reopenUntil($ws, $case)) !== null && $until->isFuture() ? CaseDeadline::local($ws, $until)->toDateString() : null;
+            if ($sees !== null && ! isset($sees[$case->id])) {
+                $rows[$i] = array_replace($rows[$i], ['id' => null, 'title' => '', 'contact' => null, 'order' => null, 'rating' => null, 'news' => false, 'steps' => null]);
+            }
+        }
+
+        return $rows;
+    }
+
     /** @return Builder<SupportCase> */
     public function visible(string $userId, bool $seesAll): Builder
     {

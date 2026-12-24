@@ -22,6 +22,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -541,27 +542,56 @@ final class CaseDesk
      */
     private function responsible(Workspace $ws, CaseInput $input, ?string $userId): array
     {
-        $agents = AssignConversation::agents($ws->id);
-        $person = fn (?string $id): ?string => $id !== null && in_array($id, $agents, true) ? $id : null;
-        $team = fn (?string $id): ?string => $id !== null && InboxTeam::query()->whereKey($id)->exists() ? $id : null;
-        if ($input->ownerId !== null || $input->teamId !== null) {
-            $chosen = [$person($input->ownerId), $team($input->teamId)];
-            if ([$input->ownerId, $input->teamId] !== $chosen) {
-                throw CaseRefused::because('owner');
-            }
-
-            return $chosen;
+        if ($input->ownerId === null && $input->teamId === null) {
+            return self::receives($ws, $input->chat, $userId);
         }
-        $settings = CaseSettings::for($ws);
-        $default = [$person($settings['owner']), $team($settings['team'])];
+        if (self::here($ws, $input->ownerId, $input->teamId) !== [$input->ownerId, $input->teamId]) {
+            throw CaseRefused::because('owner');
+        }
 
-        return $default !== [null, null] ? $default : [$person($userId) ?? $person($input->chat?->assignee_id), null];
+        return [$input->ownerId, $input->teamId];
+    }
+
+    /**
+     * A quién le queda si nadie lo elige (la ventana lo dice antes de abrirlo).
+     *
+     * @return array{0: string|null, 1: string|null}
+     */
+    public static function receives(Workspace $ws, ?Conversation $chat, ?string $userId): array
+    {
+        $settings = CaseSettings::for($ws);
+        $default = self::here($ws, $settings['owner'], $settings['team']);
+
+        return $default !== [null, null] ? $default : [self::here($ws, $userId)[0] ?? self::here($ws, $chat?->assignee_id)[0], null];
+    }
+
+    /**
+     * Los que sí: una persona que hoy atiende y un equipo que existe. El otro queda en null.
+     *
+     * @return array{0: string|null, 1: string|null}
+     */
+    private static function here(Workspace $ws, ?string $ownerId, ?string $teamId = null): array
+    {
+        return [
+            $ownerId !== null && in_array($ownerId, AssignConversation::agents($ws->id), true) ? $ownerId : null,
+            $teamId !== null && InboxTeam::query()->whereKey($teamId)->exists() ? $teamId : null,
+        ];
     }
 
     /** El que sigue en el negocio. Con la fila bloqueada: si dos abren al tiempo, el segundo espera. */
     private function number(): int
     {
-        return max(self::FIRST_NUMBER, (int) SupportCase::query()->orderByDesc('number')->lockForUpdate()->value('number') + 1);
+        return self::next(SupportCase::query()->lockForUpdate());
+    }
+
+    /**
+     * El número que le tocaría a uno que se abra ahora: el que muestra la ventana antes de abrirlo.
+     *
+     * @param  Builder<SupportCase>|null  $query
+     */
+    public static function next(?Builder $query = null): int
+    {
+        return max(self::FIRST_NUMBER, (int) ($query ?? SupportCase::query())->orderByDesc('number')->value('number') + 1);
     }
 
     /**

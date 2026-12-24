@@ -1,13 +1,23 @@
 <?php
 
 use App\Domain\Cases\Http\Panel\CaseController;
+use App\Domain\Cases\Http\Panel\CaseNewController;
 use App\Domain\Cases\Http\Panel\CaseStepController;
 use Illuminate\Support\Facades\Route;
 
 /*
  * Los casos en el panel (0.91.0, docs/diseno/casos-pqr-ayuda.md §2). `cases-form.php` va antes: por eso `cases/{case}` exige la forma `case_…`.
  */
-Route::get('cases', [CaseController::class, 'index'])->middleware('throttle:240,1,cases');
+Route::middleware('throttle:240,1,cases')->group(function (): void {
+    Route::get('cases', [CaseController::class, 'index']);
+    Route::get('cases/for', [CaseNewController::class, 'of']);
+    Route::get('cases/new', [CaseNewController::class, 'show']);
+    Route::get('cases/new/dates', [CaseNewController::class, 'dates']);
+});
+Route::middleware('throttle:30,1,cases-new')->group(function (): void {
+    Route::post('cases', [CaseNewController::class, 'store']);
+    Route::post('cases/new/ai', [CaseNewController::class, 'ai']);
+});
 
 Route::prefix('cases/{case}')->where(['case' => 'case_[0-9A-Z]{26}', 'file' => 'cfi_[0-9A-Z]{26}'])->group(function (): void {
     Route::middleware('throttle:240,1,cases')->group(function (): void {
@@ -24,6 +34,7 @@ Route::prefix('cases/{case}')->where(['case' => 'case_[0-9A-Z]{26}', 'file' => '
         Route::post('wait', [CaseStepController::class, 'wait']);
         Route::post('step', [CaseStepController::class, 'check']);
         Route::post('extend', [CaseStepController::class, 'extend']);
+        Route::post('answer', [CaseStepController::class, 'draft']);
         Route::post('resolve', [CaseStepController::class, 'resolve']);
         Route::post('reopen', [CaseStepController::class, 'reopen']);
         Route::post('cancel', [CaseStepController::class, 'cancel']);
