@@ -969,6 +969,8 @@ final class InboxQuery
                         default => null,
                     },
                     'until' => $e->kind === 'call_permission' && is_string($data['expires_at'] ?? null) ? $data['expires_at'] : null,
+                    // «Posponer» (0.88.0): hasta cuándo quedó en espera.
+                    ...($e->kind === 'status' && is_string($data['until'] ?? null) ? ['until' => $data['until']] : []),
                     // Tableros (0.43.0): `board {board, column}` o `{board, removed}`, con los nombres de cuando se movió.
                     'board' => $e->kind === 'board' && is_string($data['board'] ?? null) ? $data['board'] : null,
                     'column' => $e->kind === 'board' && is_string($data['column'] ?? null) ? $data['column'] : null,

@@ -549,26 +549,6 @@ export function createEventBatcher(flush: (batch: InboxEventBatch) => void, wait
  * Acciones sobre una conversación. La que devuelve el chat lo deja en la caché tal cual (sin volver a pedirlo) y
  * refresca la lista; enviar un mensaje o una nota pide de nuevo solo ese chat.
  */
-/** Chats por petición de «Devolver varios a la IA» (el tope del hub). */
-const GIVE_BACK_MAX = 50;
-
-/** «Devolver a la IA» varios chats a la vez (0.77.0): cuántos volvieron y cuántos se quedaron como estaban. */
-export function useGiveBackMany(ws: string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: async (ids: string[]) => {
-            const total = { returned: 0, skipped: 0 };
-            for (let i = 0; i < ids.length; i += GIVE_BACK_MAX) {
-                const done = await api.post<{ returned: number; skipped: number }>(`${wsPath(ws)}/inbox/conversations/give-back`, { conversations: ids.slice(i, i + GIVE_BACK_MAX) });
-                total.returned += done.returned;
-                total.skipped += done.skipped;
-            }
-            return total;
-        },
-        onSettled: () => void qc.invalidateQueries({ queryKey: inboxKeys.all(ws) }),
-    });
-}
-
 export function useConversationActions(ws: string, id: string) {
     const qc = useQueryClient();
     const base = `${wsPath(ws)}/inbox/conversations/${id}`;

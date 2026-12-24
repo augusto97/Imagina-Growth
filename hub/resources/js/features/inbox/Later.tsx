@@ -18,13 +18,13 @@ import {
     customRange,
     editBody,
     hasLater,
-    LATER_PRESETS,
     laterRows,
     type LaterPresetKey,
     type LaterRefusal,
     type LaterReminder,
     type LaterScheduled,
     type LaterWhen,
+    offeredPresets,
     REMINDER_NOTE_MAX,
     refusalOf,
     reminderBody,
@@ -313,7 +313,7 @@ export function LaterDialog({
                     <fieldset className="igr:space-y-1.5">
                         <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('inbox.later.pickWhen')}</legend>
                         <div className="igr:grid igr:grid-cols-2 igr:gap-1.5">
-                            {LATER_PRESETS.map((key) => {
+                            {offeredPresets(data).map((key) => {
                                 const preset = data?.presets.find((p) => p.key === key);
                                 return (
                                     <ChoiceButton key={key} active={choice === key} onClick={() => setChoice(key)}>

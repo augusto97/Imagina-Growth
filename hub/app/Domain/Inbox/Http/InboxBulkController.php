@@ -67,7 +67,7 @@ final class InboxBulkController
                 default => [],
             };
             if (isset($with['until'])) {
-                $extra['until'] = LaterTimes::local($workspace, $with['until']);
+                $extra['until'] = $with['until']->utc()->toIso8601String();
             }
             if ($data['action'] === 'give_back' && ! AgentSettings::current($workspace->id)->enabled) {
                 return response()->json(['message' => __('El agente con IA está apagado. Préndelo y vuelve a intentar.')], 422);

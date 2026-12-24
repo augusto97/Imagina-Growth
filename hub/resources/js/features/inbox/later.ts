@@ -11,8 +11,14 @@ import type { InboxUpload, SendBody, SendResult } from './types';
  * recordatorio es solo de quien lo pide; los mensajes programados los ve todo el que ve el chat.
  */
 
-export const LATER_PRESETS = ['in_1h', 'tomorrow_9', 'monday_9'] as const;
+/** «Esta tarde» (0.88.0) solo se ofrece si el hub la manda: a las 4 ya no queda tarde. */
+export const LATER_PRESETS = ['in_1h', 'this_afternoon', 'tomorrow_9', 'monday_9'] as const;
 export type LaterPresetKey = (typeof LATER_PRESETS)[number];
+
+/** Las horas que se ofrecen: las que mandó el hub y, mientras llegan, las que siempre están. */
+export function offeredPresets(data: Pick<LaterData, 'presets'> | undefined): LaterPresetKey[] {
+    return LATER_PRESETS.filter((key) => (data ? data.presets.some((p) => p.key === key) : key !== 'this_afternoon'));
+}
 
 /** El mismo tope de `ChatReminders::NOTE_MAX`. */
 export const REMINDER_NOTE_MAX = 200;

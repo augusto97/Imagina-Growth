@@ -167,7 +167,7 @@ it('etiquetar varios: pone y quita sin pisar las demás, también en los cerrado
 it('posponer varios los deja en espera y vuelven solos a esa hora a nombre de quien los tiene, con un solo aviso', function () {
     $chats = [bulkChat($this, $this->laura), bulkChat($this, $this->laura), bulkChat($this)];
     $res = bulk($this, $this->owner, 'snooze', $chats, ['preset' => 'tomorrow_9'])->assertOk()->assertJsonPath('done', 3);
-    expect($res->json('until'))->toBe('2026-11-18T09:00');
+    expect($res->json('until'))->toBe('2026-11-18T14:00:00+00:00');
     foreach ($chats as $c) {
         expect(bulkRow($c)['status'])->toBe('pending');
     }
@@ -206,6 +206,8 @@ it('mientras está pospuesto dice cuándo vuelve, no cuenta como atrasado y vuel
     $back = '2026-11-18T14:00:00+00:00';
     expect($this->getJson("{$this->api}/conversations?status=pending")->assertOk()->json('data.0.snoozed_until'))->toBe($back)
         ->and($this->getJson("{$this->api}/conversations/{$c->publicId()}")->assertOk()->json('snoozed_until'))->toBe($back)
+        // Y la historia del chat, hasta cuándo.
+        ->and(collect($this->getJson("{$this->api}/conversations/{$c->publicId()}")->json('events'))->firstWhere('data.to', 'pending')['data']['until'])->toBe($back)
         // No es un recordatorio personal: el chat ya lo dice.
         ->and($this->getJson("{$this->api}/conversations/{$c->publicId()}/later")->assertOk()->json('data.reminders'))->toBe([]);
 

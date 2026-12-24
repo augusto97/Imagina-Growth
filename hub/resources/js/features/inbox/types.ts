@@ -68,6 +68,8 @@ export interface ConversationSummary {
     awaiting_since: string | null;
     /** Desde cuándo espera a una persona; null si no espera a ninguna (0.88.0, `WaitingChats::since`). */
     waiting_since?: string | null;
+    /** Pospuesto (0.88.0): cuándo vuelve a «Abiertas». Cuenta mientras está en espera. */
+    snoozed_until?: string | null;
     /** Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta. */
     late?: boolean;
     window_expires_at: string | null;
@@ -731,6 +733,7 @@ export interface ChatEvent {
         state?: string | null;
         permission?: string | null;
         via?: string | null;
+        /** También 0.88.0 (`status` a `pending`): hasta cuándo lo pospusieron. */
         until?: string | null;
         /** 0.73.0 (`follow_up`): cuál de cuántos y, si salió por otro canal, por cuál. */
         step?: number;

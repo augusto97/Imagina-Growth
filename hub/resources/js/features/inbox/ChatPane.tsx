@@ -64,6 +64,7 @@ import { ChannelBadge } from './ChannelIcon';
 import { ChatAdCard } from './ChatAd';
 import { ChatMessages } from './ChatMessages';
 import { ChatQuality, useTestFromChat } from './ChatQuality';
+import { SnoozedBar } from './bulk/Snoozed';
 import { ChatPremiumBridge } from './ChatPremium';
 import { Composer } from './Composer';
 import { FollowUpBar } from './FollowUpBar';
@@ -211,6 +212,7 @@ export const ChatPane = memo(function ChatPane({
             </div>
             <AiReviewCard c={c} />
             <TeamQuestionCard c={c} />
+            <SnoozedBar c={c} />
             <LaterBar c={c} />
             <FollowUpBar c={c} />
             {/* Bloqueada (0.80.0), no se le puede escribir: en lugar del editor, hasta dónde llega el bloqueo y «Desbloquear». */}
