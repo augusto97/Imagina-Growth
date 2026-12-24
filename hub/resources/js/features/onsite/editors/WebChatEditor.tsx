@@ -15,6 +15,7 @@ import { CHAT_COLOR, CHAT_SUGGESTIONS, CHAT_SWATCHES, chatAvatar, chatColor, cha
 import type { ChatContactMode, ChatMode, ChatProactive, OnsiteOptions, WidgetContent, WidgetDesign, WidgetDraft } from '../types';
 import { callsOffered, shortHour, WA_DEFAULTS, waHours } from '../waButton';
 import { Check, Field, MultiCheck, Section } from './fields';
+import { IdentityPart } from './IdentityPart';
 import { Choice, ColorPick, NumberField, PlacementFields, RuleField, ShadowAndAnimation, ShapeField, SizeField } from './LauncherFields';
 import { CallOption } from './WaButtonEditor';
 
@@ -50,11 +51,12 @@ const CARD_LABEL: Record<(typeof CARD_TEXTS)[number][0], string> = {
 };
 
 /**
- * Editor del chat con tu agente (`web_chat`, docs/diseno/chat-web.md §3.5, §7 y §8) en cinco partes, cada una con su
+ * Editor del chat con tu agente (`web_chat`, docs/diseno/chat-web.md §3.5, §7 y §8) en seis partes, cada una con su
  * momento en la vista previa: Apariencia (color, tema y letra), Botón (forma, ícono o imagen, tamaño, colores, sombra,
  * animación, no leídos y la burbuja de saludo), Ventana (tamaño, cabecera, burbujas, quién atiende y «en línea» según
  * el horario), Textos (todos) y Comportamiento (cuándo aparece, abrir solo, dónde sale, posición por dispositivo y lo
- * que pasa durante la conversación). Sin campos, cupón ni variantes A/B: el chat pide los datos solo.
+ * que pasa durante la conversación) y Comprobar quién es (0.90.0, `IdentityPart`). Sin campos, cupón ni variantes A/B: el
+ * chat pide los datos solo.
  */
 export function WebChatEditor({ draft, variant, options, onChange, section: controlled, onSection }: Props) {
     const { t } = useTranslation();
@@ -88,6 +90,7 @@ export function WebChatEditor({ draft, variant, options, onChange, section: cont
         window: () => <WindowPart c={c} s={s} l={l} color={color} agentName={agentName} avatarRaw={current.design.avatar_url ?? ''} options={options} update={update} />,
         texts: () => <TextsPart c={c} s={s} store={store} options={options} update={update} />,
         behavior: () => <BehaviorPart draft={draft} c={c} s={s} l={l} options={options} update={update} onDraft={onChange} />,
+        who: () => <IdentityPart c={c} options={options} update={update} />,
     };
 
     return (

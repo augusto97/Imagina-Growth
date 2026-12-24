@@ -44,7 +44,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     measurement: ['analytics', 'audiences', 'connections', 'guides', 'measurement', 'strategy-steps'],
     notices: ['notices'],
     onboarding: ['agent', 'analytics', 'business', 'channels', 'connect', 'connections', 'discount', 'guides', 'home', 'kits', 'onboarding', 'other-assistant', 'strategies', 'team'],
-    onsite: ['analytics', 'business', 'contacts', 'onsite', 'onsite-launcher', 'strategy-steps', 'web-push'],
+    onsite: ['analytics', 'business', 'chat-verify', 'contacts', 'onsite', 'onsite-launcher', 'strategy-steps', 'web-push'],
     packages: ['agenda', 'agenda-payment', 'business', 'contacts', 'packages'],
     payments: ['allow-visits', 'analytics', 'business', 'channels', 'connect', 'connections', 'contacts', 'guides', 'other-assistant', 'payments', 'platform-settings', 'sites'],
     phone: ['agent', 'business', 'chat-verify', 'contacts', 'inbox', 'inbox-now', 'other-assistant', 'phone', 'qualification'],

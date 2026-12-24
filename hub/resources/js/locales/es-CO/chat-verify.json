@@ -5,6 +5,7 @@
             "emailYesterday": "Comprobó su correo ayer a las {{time}}",
             "whatsapp": "Comprobó su WhatsApp a las {{time}}",
             "whatsappYesterday": "Comprobó su WhatsApp ayer a las {{time}}",
+            "short": "Ya comprobó",
             "asked": "Está comprobando quién es",
             "nobodyEmail": "Ese correo no es de nadie",
             "nobodyWhatsapp": "Ese WhatsApp no es de nadie",
@@ -40,6 +41,106 @@
             "description": "Le llega un mensaje tuyo y una tarjeta en el chat. Cuando escriba el código, este chat queda a su nombre y te avisamos para que le des sus datos.",
             "submit": "Pedírselo",
             "sent": "Listo: ya le salió la tarjeta. Te avisamos cuando lo compruebe."
+        },
+        "settings": {
+            "on": "Pedir un código antes de dar los datos de un cliente",
+            "changes": {
+                "store": "Para ver o cambiar sus pedidos, citas, sesiones o puntos, tu cliente escribe un código que le llega a su correo o a su WhatsApp. El número del pedido y el correo ya no bastan.",
+                "services": "Para ver o cambiar sus citas, sesiones o cobros, tu cliente escribe un código que le llega a su correo o a su WhatsApp. Decir su nombre o su correo ya no basta."
+            },
+            "same": {
+                "store": "Precios, productos, horarios y agendar siguen igual, sin pedir nada.",
+                "services": "Precios, horarios y agendar siguen igual, sin pedir nada."
+            },
+            "nowhere": {
+                "title": "Todavía no hay por dónde mandar el código",
+                "body": "Mientras tanto, tu agente no da los datos de nadie en el chat de tu web y te pasa esas preguntas."
+            },
+            "ways": {
+                "title": "Por dónde le llega el código",
+                "help": "Vence en {{minutes}} minutos. Después de escribirlo, en ese navegador no se lo pedimos otra vez por {{hours}} horas."
+            },
+            "badge": {
+                "ready": "Listo",
+                "optional": "Opcional",
+                "none": "Falta conectarlo",
+                "missing": "Falta crearlo",
+                "pending": "En revisión",
+                "rejected": "Rechazado",
+                "paused": "Pausado"
+            },
+            "email": {
+                "name": "Correo",
+                "ready": "Sale desde {{from}}.",
+                "none": "Conecta el correo de tu negocio para que el código salga por ahí.",
+                "connect": "Conectar el correo"
+            },
+            "whatsapp": {
+                "name": "WhatsApp",
+                "ready": "Sale desde {{number}}.",
+                "none": "Para mandarlo también por WhatsApp hace falta un número conectado con la API oficial.",
+                "missing": "Para mandarlo desde {{number}}, Meta tiene que aprobar el mensaje con el código. El texto lo pone Meta: no tienes que escribir nada.",
+                "pending": "Meta está revisando el mensaje con el código. Suele tardar de minutos a un día y, cuando lo apruebe, queda listo sin que hagas nada más.",
+                "rejected": "Meta no aprobó el mensaje con el código: {{reason}}.",
+                "paused": "Meta pausó el mensaje con el código porque varias personas lo reportaron.",
+                "cost": "Meta te cobra unos {{amount}} por cada código a un número de {{country}}.",
+                "create": "Crear el mensaje",
+                "again": "Volver a mandarlo",
+                "sent": "Listo: Meta ya está revisando el mensaje",
+                "connect": "Conectar WhatsApp"
+            },
+            "askAdmin": "Pídele a quien administra el negocio que lo conecte en Conexiones.",
+            "actions": {
+                "title": "Acciones que también esperan el código",
+                "help": "Marca las que muestran o cambian algo de una persona, como cancelar su plan.",
+                "always": "Siempre lo espera: usa el correo o el teléfono de tu cliente."
+            }
+        },
+        "preview": {
+            "note": "Así lo ve tu cliente. Toca los botones de la tarjeta para ver los tres pasos.",
+            "store": {
+                "q": "Hola, ¿dónde va mi pedido 1045?",
+                "ask": "Claro. Primero comprueba que eres tú y te cuento cómo va.",
+                "a": "Tu pedido 1045 ya salió y llega mañana. ¿Te ayudo con algo más?"
+            },
+            "services": {
+                "q": "Hola, ¿a qué hora es mi cita?",
+                "ask": "Claro. Primero comprueba que eres tú y te digo la hora.",
+                "a": "Tu cita es el jueves a las 10:00. ¿Te ayudo con algo más?"
+            }
+        },
+        "card": {
+            "to": {
+                "title": "Comprueba que eres tú",
+                "email": "Escribe el correo que usas con nosotros y te mandamos un código.",
+                "whatsapp": "Escribe el WhatsApp que usas con nosotros y te mandamos un código.",
+                "both": "Escribe el correo o el WhatsApp que usas con nosotros y te mandamos un código.",
+                "label": {
+                    "email": "Tu correo",
+                    "whatsapp": "Tu WhatsApp",
+                    "both": "Tu correo o tu WhatsApp"
+                },
+                "submit": "Mandarme el código",
+                "later": "Ahora no"
+            },
+            "code": {
+                "title": "Escribe el código",
+                "email": "Si tenemos tu correo {{to}}, te llegó un código de seis números. Vence en {{minutes}} minutos.",
+                "whatsapp": "Si tenemos tu WhatsApp {{to}}, te llegó un código de seis números. Vence en {{minutes}} minutos.",
+                "submit": "Comprobar",
+                "missingEmail": "¿No te llegó? Revisa el correo no deseado.",
+                "missingWhatsapp": "¿No te llegó? Revisa que el número esté bien.",
+                "again": "Mandar otro",
+                "other": "Usar otro",
+                "changeEmail": "Cambiar el correo",
+                "changeWhatsapp": "Cambiar el WhatsApp"
+            },
+            "done": "Listo, ya comprobamos que eres tú."
+        },
+        "plugin": {
+            "title": "Actualiza el plugin a la {{version}} para que salga la tarjeta",
+            "body_one": "En esta web tu cliente escribe su correo y el código en el mismo chat, sin la tarjeta. Funciona igual y el código queda tapado.",
+            "body_other": "En estas webs tu cliente escribe su correo y el código en el mismo chat, sin la tarjeta. Funciona igual y el código queda tapado."
         }
     }
 }
