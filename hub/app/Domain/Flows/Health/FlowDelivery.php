@@ -44,7 +44,7 @@ final class FlowDelivery
     ];
 
     /** No escribirle fue lo correcto. */
-    private const RIGHT = [PolicyDecision::ALREADY_BOUGHT, PolicyDecision::ORDER_CLOSED, PolicyDecision::QUOTE_CLOSED, PolicyDecision::EXPIRED, PolicyDecision::CANCELLED, PolicyDecision::TOO_LATE, PolicyDecision::OPEN_CASE, 'already_customer', 'no_open_lead'];
+    private const RIGHT = [PolicyDecision::ALREADY_BOUGHT, PolicyDecision::ORDER_CLOSED, PolicyDecision::QUOTE_CLOSED, PolicyDecision::NOT_NEEDED, PolicyDecision::EXPIRED, PolicyDecision::CANCELLED, PolicyDecision::TOO_LATE, PolicyDecision::OPEN_CASE, 'already_customer', 'no_open_lead'];
 
     /** Los motivos juntos según lo que hay que hacer, del que más ayuda arreglar al que menos. */
     private const REASONS = [

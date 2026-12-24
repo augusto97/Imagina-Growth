@@ -8,7 +8,9 @@ use App\Domain\Flows\Graph\Graph;
 use App\Domain\Flows\Graph\GraphValidator;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Support\FlowRules;
+use App\Domain\Flows\Watches\WatchRule;
 use App\Support\EditRevision;
 use App\Support\Tenancy\CurrentWorkspace;
 
@@ -47,7 +49,13 @@ final class SaveFlow
                 'name' => __('Automatización sin nombre'),
                 'status' => Flow::DRAFT,
                 'trigger' => ['type' => null],
-                'reentry_policy' => ['mode' => 'once'],
+                // «Cuando algo no pasa» (0.93.0) vale cada vez: el mismo cliente puede quedar esperando otro día. «Si el cliente dice…», una
+                // vez al día: quien pide su dinero en tres mensajes seguidos lo pidió una vez.
+                'reentry_policy' => match ($settings['trigger']['type'] ?? null) {
+                    WatchRule::TYPE => ['mode' => 'always'],
+                    FlowPhrases::TYPE => ['mode' => 'every_days', 'days' => 1],
+                    default => ['mode' => 'once'],
+                },
                 'holdout_pct' => 0,
                 'created_by' => $userId,
             ]);

@@ -148,8 +148,10 @@ final class DeleteContactData
             $ws = fn (string $table) => DB::table($table)->where('workspace_id', $workspace->id);
             // Los archivos de la bandeja (fotos, audios, documentos, 0.9.0) salen del disco con sus filas.
             $counts['message_attachments'] = 0;
-            $ws('messages')->whereIn('contact_id', $ids)->select('id')->orderBy('id')->chunk(500, function ($rows) use ($workspace, &$counts): void {
-                $counts['message_attachments'] += InboxMedia::purge($workspace->id, array_values(array_map(fn ($r) => (string) $r->id, $rows->all())));
+            $ws('messages')->whereIn('contact_id', $ids)->select('id')->orderBy('id')->chunk(500, function ($rows) use ($workspace, $ws, &$counts): void {
+                $messageIds = array_values(array_map(fn ($r) => (string) $r->id, $rows->all()));
+                $counts['message_attachments'] += InboxMedia::purge($workspace->id, $messageIds);
+                $ws('message_condition_reads')->whereIn('message_id', $messageIds)->delete(); // qué ideas del negocio dijo en cada uno (0.93.0)
             });
             // Agente con IA (0.12.0): lo que recordaba de la persona se borra; sus turnos (con la sugerencia escrita) también,
             // y las lecciones que aprendió de sus chats se quedan (son reglas sin datos suyos) pero pierden el ejemplo.
@@ -224,6 +226,8 @@ final class DeleteContactData
             $counts['order_actions'] = $ws('order_actions')->whereIn('contact_id', $ids)->delete();
             // Envíos (0.49.0): la guía, la historia (con la ciudad de cada paso) y los avisos.
             $counts['order_shipments'] = $ws('order_shipments')->whereIn('contact_id', $ids)->delete();
+            // Sus suscripciones de la tienda (0.93.0): qué paga, cuánto y cuándo se renueva.
+            $counts['store_subscriptions'] = $ws('store_subscriptions')->whereIn('contact_id', $ids)->delete();
             // Ventas que se quedaron en los chats (0.50.0): los mensajes para recuperarlas.
             $counts['chat_recoveries'] = $ws('chat_recoveries')->whereIn('contact_id', $ids)->delete();
             // Formularios de WhatsApp (0.52.0): lo que se le mandó (con los horarios que vio, cifrados).

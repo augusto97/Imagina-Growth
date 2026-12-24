@@ -13,8 +13,7 @@ use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
-use App\Domain\Flows\Support\TriggerOrder;
-use App\Domain\Flows\Support\TriggerQuote;
+use App\Domain\Flows\Support\RunOver;
 use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Inbox\Support\ChatOrder;
@@ -198,8 +197,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
-        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01).
-        $window = $policy->windowAllows($request);
+        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01, ni recordar un pago: 0.93.0).
+        $window = $policy->windowAllows(($payload['reminder'] ?? false) === true ? $request->as(MessageKind::Marketing) : $request);
         if (! $window->allowed()) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $window->until, 'policy_reason' => $window->reason])->save();
             if (! $request->isTest) {
@@ -439,18 +438,16 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 return PolicyDecision::EXPIRED;
             }
         }
-        $blocked = $policy->recheck($request);
+        $blocked = $policy->recheck($request) ?? ((($message->payload ?? [])['reminder'] ?? false) === true ? $policy->recheckReminder($request) : null);
         if ($blocked !== null) {
             return $blocked;
         }
 
-        // El pedido por el que empezó la automatización se canceló o se borró mientras esperaba (0.78.0), sea o no comercial.
-        if (TriggerOrder::silencesMessage($message)) {
-            return PolicyDecision::ORDER_CLOSED;
-        }
-        // La cotización por la que empezó ya tuvo respuesta, venció o la retiraron (0.92.0).
-        if (TriggerQuote::silencesMessage($message)) {
-            return PolicyDecision::QUOTE_CLOSED;
+        // El pedido por el que empezó la automatización se canceló o se borró mientras esperaba (0.78.0), la cotización ya tuvo respuesta,
+        // venció o la retiraron (0.92.0), o ya pasó lo que no pasaba (0.93.0), sea o no comercial.
+        $over = RunOver::silencesMessage($message);
+        if ($over !== null) {
+            return $over;
         }
 
         return $request->kind->isCommercial() && PurchaseSinceTrigger::happened($message) ? PolicyDecision::ALREADY_BOUGHT : null;

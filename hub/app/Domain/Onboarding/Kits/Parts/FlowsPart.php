@@ -10,6 +10,7 @@ use App\Domain\Flows\Library\LibraryCatalog;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Watches\WatchedMoments;
 use App\Domain\Onboarding\Kits\KitRun;
 use App\Domain\Onboarding\Kits\KitText;
 use App\Domain\Strategies\StrategyRegistry;
@@ -155,7 +156,8 @@ final class FlowsPart extends RecordsPart
     {
         $strategy = LibraryCatalog::strategy($key);
         $modules = $strategy !== null ? StrategyRegistry::find($strategy)->modules ?? [] : [];
-        $booking = str_starts_with((string) ($flow['trigger']['event'] ?? ''), 'appointment.');
+        $booking = str_starts_with((string) ($flow['trigger']['event'] ?? ''), 'appointment.')
+            || app(WatchedMoments::class)->get((string) ($flow['trigger']['moment'] ?? ''))?->subject() === 'appointment';
 
         return array_values(array_unique($booking ? [...$modules, 'bookings'] : $modules));
     }

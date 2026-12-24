@@ -432,6 +432,8 @@
             "already_bought": "Ya compró",
             "order_closed": "El pedido se canceló o se borró",
             "quote_closed": "La cotización ya tuvo respuesta o venció",
+            "not_needed": "Ya no hacía falta",
+            "already_today": "Hoy ya se le recordó ese pago: sale mañana",
             "account_cap": "Tope de envíos de la cuenta",
             "workspace_closed": "El negocio está cerrado",
             "template_error": "La plantilla tiene un error",

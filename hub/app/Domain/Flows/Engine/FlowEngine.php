@@ -6,13 +6,14 @@ namespace App\Domain\Flows\Engine;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\FinishRun;
+use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowRunStep;
 use App\Domain\Flows\Models\FlowVersion;
-use App\Domain\Flows\Support\TriggerOrder;
-use App\Domain\Flows\Support\TriggerQuote;
+use App\Domain\Flows\Support\RunOver;
 use App\Domain\Flows\Triggers\TriggerIndex;
+use App\Domain\Flows\Watches\WatchedRun;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -87,9 +88,9 @@ final class FlowEngine
         }
         $now = CarbonImmutable::now();
         if ($run->status !== FlowRun::ACTIVE) {
-            // Terminó la espera y el pedido ya no va (0.78.0), o la cotización ya no espera respuesta (0.92.0): no sigue. Un mensaje
-            // aplazado por el horario lo decide SendHandler.
-            $over = TriggerOrder::closed($run) ? TriggerOrder::REASON : (TriggerQuote::closed($run) ? TriggerQuote::REASON : null);
+            // Terminó la espera y ya no hace falta: el pedido no va (0.78.0), la cotización ya no espera respuesta (0.92.0) o ya pasó lo
+            // que no pasaba (0.93.0). Un mensaje aplazado por el horario lo decide SendHandler.
+            $over = RunOver::reason($run);
             if ($over !== null && FlowRunStep::query()->where('run_id', $run->id)->where('node_id', $run->current_node_id)
                 ->where('attempt', $run->attemptFor((string) $run->current_node_id))->value('outcome') !== 'deferred') {
                 $this->finish->handle($run, FlowRun::EXITED, $over);
@@ -97,6 +98,13 @@ final class FlowEngine
                 return;
             }
             $run->forceFill(['status' => FlowRun::ACTIVE])->save();
+        } elseif (isset(($run->context ?? [])['_woken'])) {
+            // Pasó justo lo que este paso esperaba (0.93.0): lo que sigue es para eso, aunque con ello deje de esperar.
+            WatchedRun::settleIfOver($run);
+        } elseif (WatchedRun::over($run)) {
+            $this->finish->handle($run, FlowRun::EXITED, WatchedRun::REASON); // le contestaron mientras entraba
+
+            return;
         }
 
         for ($i = 0; $i < self::MAX_STEPS; $i++) {
@@ -143,13 +151,16 @@ final class FlowEngine
                     if ($node['type'] === 'wait_event') {
                         $this->consumeWoken($run, $outcome->branch === 'event');
                     }
+                    if ((NodeTypes::TYPES[$node['type']]['category'] ?? null) === 'action') {
+                        WatchedRun::settleIfOver($run); // lo que hizo este paso (cerrar el chat, contestarlo) no le corta el resto del recorrido
+                    }
                     $this->moveTo($run, $graph->next($nodeId, $outcome->branch, $outcome->fallback));
 
                     break;
                 case Outcome::EXIT:
                     $this->record($run, $nodeId, $attempt, 'exit', $outcome->details, $step);
                     $reason = (string) ($outcome->details['reason'] ?? 'exit_node');
-                    $this->finish->handle($run, in_array($reason, ['filter', TriggerOrder::REASON, TriggerQuote::REASON], true) ? FlowRun::EXITED : FlowRun::COMPLETED, $reason);
+                    $this->finish->handle($run, in_array($reason, ['filter', ...RunOver::REASONS], true) ? FlowRun::EXITED : FlowRun::COMPLETED, $reason);
 
                     return;
                 default: // wait, wait_event, deferred

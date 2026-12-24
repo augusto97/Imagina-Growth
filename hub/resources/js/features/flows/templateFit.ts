@@ -6,15 +6,18 @@ import type { FlowOptions, Graph, TemplateOption, Trigger } from './types';
  */
 
 /** Los datos que trae el inicio; null si no se sabe (los manda otro sistema): ahí no se descarta ninguno. */
-export function triggerData(trigger: Trigger | null | undefined, options: Pick<FlowOptions, 'event_data' | 'date_data'>): string[] | null {
+export function triggerData(trigger: Trigger | null | undefined, options: Pick<FlowOptions, 'event_data' | 'date_data' | 'watches'>): string[] | null {
     switch (trigger?.type) {
         case 'event':
             return trigger.event?.startsWith('custom.') ? null : (options.event_data?.[trigger.event ?? ''] ?? []);
         case 'date':
             return options.date_data?.[trigger.attribute ?? ''] ?? [];
+        case 'watch':
+            return options.watches?.find((w) => w.key === trigger.moment)?.data ?? [];
         case 'segment':
         case 'threshold':
         case 'manual':
+        case 'says':
             return [];
         default:
             return null;

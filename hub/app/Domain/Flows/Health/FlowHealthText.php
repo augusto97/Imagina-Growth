@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Health;
 
+use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Says\FlowPhrases;
+use App\Domain\Flows\Watches\WatchedMoments;
+use App\Domain\Flows\Watches\WatchRule;
 use App\Support\Money\NumberStyle;
 use Carbon\CarbonImmutable;
 
@@ -99,12 +103,22 @@ final class FlowHealthText
             'date' => $this->nextDate(),
             'threshold' => __('Espera a que alguien llegue a ese valor.'),
             'manual' => __('Empieza cuando agregas a alguien.'),
+            WatchRule::TYPE => $this->watched(),
+            FlowPhrases::TYPE => __('Todavía nadie lo ha dicho: «:phrase».', ['phrase' => (string) ($this->flow->trigger['phrase'] ?? '')]),
             'webhook' => __('Espera a la primera persona que mande el otro sistema.'),
             'segment' => is_array($this->facts['segment'] ?? null)
                 ? ($event === 'segment.exited' ? __('Espera a que alguien salga del grupo «:name».', ['name' => $this->facts['segment']['name']]) : __('Espera a que alguien nuevo entre al grupo «:name».', ['name' => $this->facts['segment']['name']]))
                 : __('Todavía no ha entrado nadie.'),
             default => self::known($event) ? (self::noun($event)[0] === 'f' ? __('Espera la primera :one.', ['one' => self::noun($event)[1]]) : __('Espera el primer :one.', ['one' => self::noun($event)[1]])) : __('Todavía no ha entrado nadie.'),
         };
+    }
+
+    /** «Cuando algo no pasa» (0.93.0): que nadie haya entrado es buena noticia. */
+    private function watched(): string
+    {
+        $moment = app(WatchedMoments::class)->get((string) ($this->flow->trigger['moment'] ?? ''));
+
+        return $moment === null ? __('Todavía no ha entrado nadie.') : __('Espera a que :moment.', ['moment' => $moment->words(Durations::words($this->flow->trigger['for'] ?? null))]);
     }
 
     /** Las que empiezan en una fecha de cada persona (`NextDate`). */

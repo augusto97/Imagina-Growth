@@ -7,6 +7,8 @@ namespace App\Domain\Flows\Health;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowHealthCheck;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Says\FlowPhrases;
+use App\Domain\Flows\Watches\WatchRule;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Console\KeepGoing;
 use Carbon\CarbonImmutable;
@@ -220,7 +222,8 @@ final class ReviewFlowHealth
     private static function entries(Flow $flow): Builder
     {
         return DB::table('flow_runs')->where('workspace_id', $flow->workspace_id)->where('flow_id', $flow->id)->where('trigger_key', 'like', match ($flow->trigger['type'] ?? null) {
-            'webhook' => 'webhook:%', 'date' => 'date:%', 'threshold' => 'threshold:%', 'manual' => 'manual:%', default => 'event:%',
+            'webhook' => 'webhook:%', 'date' => 'date:%', 'threshold' => 'threshold:%', 'manual' => 'manual:%', WatchRule::TYPE => 'watch:%', FlowPhrases::TYPE => 'says:%',
+            default => 'event:%',
         });
     }
 

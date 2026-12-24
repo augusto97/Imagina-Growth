@@ -449,6 +449,22 @@
                     "label": "Esfuerzo: Renglones de una cotización",
                     "help": "Solo para esta función. Vacío: el de su grupo."
                 },
+                "feature_chat_incidents_model": {
+                    "label": "Modelo: Muchos escriben por lo mismo",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_chat_incidents_effort": {
+                    "label": "Esfuerzo: Muchos escriben por lo mismo",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_chat_says_model": {
+                    "label": "Modelo: Si el cliente dice…",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_chat_says_effort": {
+                    "label": "Esfuerzo: Si el cliente dice…",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
                 "feature_agent_knowledge_review_model": {
                     "label": "Modelo: Orden de lo que sabe el agente",
                     "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
@@ -1256,6 +1272,14 @@
                 "quote_items": {
                     "name": "Renglones de una cotización",
                     "help": "Al abrir «Cotizar», lee el chat y propone qué pidió la persona y cuánto. Los precios salen del catálogo o los pone tu equipo."
+                },
+                "chat_incidents": {
+                    "name": "Muchos escriben por lo mismo",
+                    "help": "Cuando mucha gente escribe por lo mismo en una hora, le pone un nombre corto a lo que está pasando, una vez por problema. A las personas las cuenta el sistema."
+                },
+                "chat_says": {
+                    "name": "Si el cliente dice…",
+                    "help": "Lee cada mensaje una vez y dice cuáles de las ideas del negocio dijo el cliente, con sus palabras. Solo si el negocio usa alguna idea en una automatización o para repartir los chats."
                 },
                 "agent_knowledge_review": {
                     "name": "Orden de lo que sabe el agente",

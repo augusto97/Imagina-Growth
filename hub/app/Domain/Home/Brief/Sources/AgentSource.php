@@ -11,6 +11,7 @@ use App\Domain\Home\Brief\BriefSource;
 use App\Domain\Home\Brief\FindsBriefPoint;
 use App\Domain\Home\Brief\MorningBrief;
 use App\Domain\Home\Queries\HomeConversations;
+use App\Domain\Inbox\Incidents\Brief\IncidentSource;
 use App\Domain\Intelligence\Ai\Agent\Data\FrictionRow;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -55,7 +56,7 @@ final class AgentSource implements BriefSource, FindsBriefPoint
         $told = [];
         $shown = 0;
         foreach ($this->frictions($workspace, $context) as $row) {
-            $point = $this->friction($row, $workspace);
+            $point = $this->friction($row, $workspace, $context);
             // La que esa persona quitó le deja el lugar a la que sigue, y tampoco vuelve como pregunta suelta.
             $hidden = isset(MorningBrief::dismissed($workspace, $context)[$point->key]);
             if (! $hidden && $shown === AgentFrictions::ROWS) {
@@ -91,7 +92,7 @@ final class AgentSource implements BriefSource, FindsBriefPoint
         }
         foreach ($this->frictions($workspace, $context) as $row) {
             if ($row->id === $match[1]) {
-                $point = $this->friction($row, $workspace);
+                $point = $this->friction($row, $workspace, $context);
 
                 return $point->key === $key ? $point : null;
             }
@@ -119,7 +120,7 @@ final class AgentSource implements BriefSource, FindsBriefPoint
         return $context->role->can('manageInbox') && $context->strategies->module('inbox') && $context->strategies->module('ai_agent');
     }
 
-    private function friction(FrictionRow $row, Workspace $workspace): BriefPoint
+    private function friction(FrictionRow $row, Workspace $workspace, BriefContext $context): BriefPoint
     {
         $question = $row->question;
         if ($row->kind === FrictionRow::SLOTS) {
@@ -129,14 +130,16 @@ final class AgentSource implements BriefSource, FindsBriefPoint
                 ['name' => (string) $row->name, 'amount' => Money::format($price, (string) ($workspace->currency ?: 'COP'))], key: 'agent_slots:'.$row->id, variant: $price > 0 ? '_price' : '');
         }
         $theme = (string) $question?->theme;
+        // Si ahora mismo escriben muchos por eso (0.93.0), ya lo dice ese punto y no se repite.
+        $cause = ['cause' => $question !== null ? IncidentSource::causes($workspace, $context, $question->question.'. '.$theme) : []];
         if ($row->kind === FrictionRow::AGAIN) {
-            return OwnPoint::make('agent_friction_again', $this->group(), BriefPoint::GAIN, ['kind' => 'link', 'to' => (string) $row->to], $row->count,
+            return OwnPoint::make('agent_friction_again', $this->group(), BriefPoint::GAIN, ['kind' => 'link', 'to' => (string) $row->to] + ($cause['cause'] !== [] ? ['payload' => $cause] : []), $row->count,
                 ['about' => $theme !== '' ? $theme : (string) __('brief.friction.to_reply', ['question' => $question !== null ? FrictionRow::label($question) : ''])], key: 'agent_friction_again:'.$row->id);
         }
         $replies = $question?->replyGroups() ?? [];
 
         return OwnPoint::make($row->allPassed ? 'agent_friction_passed' : 'agent_friction', $this->group(), BriefPoint::GAIN,
-            ['kind' => 'answer', 'to' => (string) $row->to, 'payload' => ['question' => $row->id]], $row->count,
+            ['kind' => 'answer', 'to' => (string) $row->to, 'payload' => ['question' => $row->id] + array_filter($cause)], $row->count,
             ['about' => $theme !== '' ? $theme : (string) __('brief.friction.reply', ['question' => $question !== null ? FrictionRow::label($question) : ''])], key: self::FRICTION.$row->id,
             why: __('brief.friction.why_'.match (true) {
                 count($replies) > 1 => 'differ', $question?->proposed_answer !== null => 'ready', default => 'plain',

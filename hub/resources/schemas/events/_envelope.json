@@ -40,7 +40,8 @@
         23,
         24,
         25,
-        26
+        26,
+        27
       ],
       "description": "Versión del contrato (eventos.md §8). Cada versión solo agrega eventos o campos opcionales; el hub acepta todas."
     },

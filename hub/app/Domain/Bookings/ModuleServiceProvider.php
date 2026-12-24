@@ -19,6 +19,8 @@ use App\Domain\Bookings\Holds\ConfirmPaidHold;
 use App\Domain\Bookings\Holds\RefundPaidBooking;
 use App\Domain\Bookings\Listeners\AppointmentReply;
 use App\Domain\Bookings\Packages\ApplyPackagePayment;
+use App\Domain\Bookings\Watches\AppointmentUnconfirmed;
+use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Payments\Events\PaymentLinkReversed;
@@ -41,6 +43,7 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->app->bindIf(BookingChatMessages::class, HoldChatMessages::class);
         // Lo que el agente hace con la agenda cuando lo autoriza el equipo o lo hace sin preguntar (0.90.0, `OwnThings`).
         $this->app->tag([CancelAppointmentRunner::class, MoveAppointmentRunner::class, PackageLinkRunner::class], ActionRunner::TAG);
+        $this->app->tag([AppointmentUnconfirmed::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
     }
 
     public function boot(): void

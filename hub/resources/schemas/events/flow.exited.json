@@ -40,7 +40,8 @@
         "failed",
         "flow_paused",
         "order_closed",
-        "quote_closed"
+        "quote_closed",
+        "not_needed"
       ]
     },
     "goal_event": {

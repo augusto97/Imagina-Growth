@@ -226,7 +226,11 @@ function Send({ reply, bulk, onBack, onClose }: { reply: QuickReply; bulk: Picks
     );
 }
 
-function Look({ preview: p, reply }: { preview: SendPreview; reply: QuickReply }) {
+/**
+ * A quién le llega, a quién no y cómo le queda al primero. `reach` y `promo`: «Responderles a todos» los que escriben por lo mismo (0.93.0) lo dice
+ * con sus palabras, porque ahí nadie eligió los chats ni es una promoción.
+ */
+export function Look({ preview: p, reply, reach, promo = true }: { preview: SendPreview; reply: Pick<QuickReply, 'body'>; reach?: string; promo?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canCampaign = useCan('manageMarketing');
@@ -239,7 +243,9 @@ function Look({ preview: p, reply }: { preview: SendPreview; reply: QuickReply }
     return (
         <>
             <div className="igr:space-y-1">
-                <p className="igr:text-body igr:font-semibold">{p.to === 0 ? t('inboxBulk.use.none') : p.to === p.total ? t('inboxBulk.use.all', { count: p.to }) : t('inboxBulk.use.some', { to: p.to, total: p.total })}</p>
+                <p className="igr:text-body igr:font-semibold">
+                    {reach ?? (p.to === 0 ? t('inboxBulk.use.none') : p.to === p.total ? t('inboxBulk.use.all', { count: p.to }) : t('inboxBulk.use.some', { to: p.to, total: p.total }))}
+                </p>
                 {p.skipped.map((group) => (
                     <NotThese key={group.reason} group={group} />
                 ))}
@@ -262,14 +268,16 @@ function Look({ preview: p, reply }: { preview: SendPreview; reply: QuickReply }
                     <span className="igr:min-w-0 igr:break-words">{t('inboxBulk.use.after', { does })}</span>
                 </p>
             ) : null}
-            <p className="igr:text-caption igr:text-muted-foreground">
-                {t('inboxBulk.use.promo')}{' '}
-                {canCampaign ? (
-                    <Link to={`/w/${workspace.id}/campanas`} className={cn('igr:font-medium igr:whitespace-nowrap igr:text-primary igr:underline-offset-4 igr:hover:underline', TOUCH_LINE)}>
-                        {t('inboxBulk.use.campaigns')}
-                    </Link>
-                ) : null}
-            </p>
+            {promo ? (
+                <p className="igr:text-caption igr:text-muted-foreground">
+                    {t('inboxBulk.use.promo')}{' '}
+                    {canCampaign ? (
+                        <Link to={`/w/${workspace.id}/campanas`} className={cn('igr:font-medium igr:whitespace-nowrap igr:text-primary igr:underline-offset-4 igr:hover:underline', TOUCH_LINE)}>
+                            {t('inboxBulk.use.campaigns')}
+                        </Link>
+                    ) : null}
+                </p>
+            ) : null}
         </>
     );
 }

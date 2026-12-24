@@ -22,8 +22,8 @@ use Illuminate\Console\Command;
  */
 final class BookingTickCommand extends Command
 {
-    /** Recién agendada o avisada, la persona no necesita un recordatorio (minutos). */
-    private const JUST_TOLD_MIN = 30;
+    /** Recién agendada o avisada, la persona no necesita un recordatorio (minutos). También en `Watches\AppointmentUnconfirmed` (0.93.0). */
+    public const JUST_TOLD_MIN = 30;
 
     private const TASK = 'bookings.tick';
 

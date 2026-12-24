@@ -7,11 +7,13 @@ namespace App\Domain\Flows\Actions;
 use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
+use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\ThresholdEntry;
 use App\Domain\Flows\Triggers\TriggerIndex;
+use App\Domain\Flows\Watches\WatchList;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -23,7 +25,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Al activar (0.78.0), qué hacer con lo que estaba quieto lo decide la persona: `$waiting` termina (`FINISH`) a quienes
  * quedaron a medias en la pausa, o solo a los que ya debían seguir hace días (`STALE`, las estrategias, que no preguntan);
- * `$onlyNew` deja por fuera a quienes ya cumplen el umbral.
+ * `$onlyNew` deja por fuera a quienes ya cumplen el umbral. Lo que ya llevaba su tiempo «Cuando algo no pasa» (0.93.0) queda por fuera
+ * siempre, salvo con `$onlyNew` en false.
  */
 final class ChangeFlowStatus
 {
@@ -60,6 +63,7 @@ final class ChangeFlowStatus
                 // Una plantilla de WhatsApp que Meta no aprobó (o pausó después de publicar): cada envío fallaba (E4).
                 throw new InvalidFlow($templates);
             }
+            FlowPhrases::mustFit($flow, (array) $flow->trigger, (array) $flow->currentVersion()?->graph); // las diez ideas del negocio (0.93.0)
             if ($flow->status === Flow::PAUSED && $waiting !== null) {
                 $this->finishRuns($flow, 'flow_paused', $waiting === self::STALE ? now()->subDays(self::STALE_DAYS) : null);
             }
@@ -67,6 +71,9 @@ final class ChangeFlowStatus
                 $onlyNew ? ThresholdEntry::skipCurrent($flow) : ThresholdEntry::clear($flow);
             }
             $flow->forceFill(['status' => Flow::ACTIVE, 'activated_at' => $flow->activated_at ?? now(), 'resumed_at' => $flow->isActive() ? $flow->resumed_at ?? now() : now()])->save();
+            if ($onlyNew === false) {
+                WatchList::includeCurrent($flow); // «Cuando algo no pasa» (0.93.0): también lo que ya estaba así
+            }
         } elseif ($status === Flow::PAUSED) {
             // La que esperaba a Meta para activarse no tiene nada publicado que pausar: vuelve a ser un borrador (0.84.0).
             $flow->forceFill(['status' => $flow->current_version_id === null ? Flow::DRAFT : Flow::PAUSED, 'waiting_since' => null, 'waiting_reason' => null])->save();

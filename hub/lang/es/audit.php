@@ -75,6 +75,7 @@ return [
         'inbox.contact_unblocked' => 'Desbloqueó a una persona en un chat',
         'inbox.read_receipts_saved' => 'Cambió si el cliente ve que leyeron sus mensajes',
         'inbox.auto_reply_saved' => 'Cambió la bienvenida y la ausencia automáticas',
+        'inbox.incidents_saved' => 'Cambió si se avisa cuando muchos escriben por lo mismo',
         'inbox.service_saved' => 'Cambió el tiempo de respuesta, la encuesta o el cierre por inactividad de la bandeja',
         'inbox.outcomes_saved' => 'Cambió los resultados al cerrar un chat',
         'inbox.status_changed' => 'Cambió el estado de otra persona del equipo en la bandeja',
@@ -135,6 +136,9 @@ return [
         'agent.config_restored' => 'Recuperó una versión anterior del agente con IA',
         'agent.config_undone' => 'Deshizo la última publicación del agente con IA',
         'agent.config_imported' => 'Recibió el agente con IA de otro cliente de la agencia (en borrador)',
+        'agent.moment_created' => 'Le puso un aviso del momento al agente con IA',
+        'agent.moment_updated' => 'Cambió un aviso del momento del agente con IA',
+        'agent.moment_removed' => 'Quitó un aviso del momento del agente con IA',
         'agent.profile_updated' => 'Cambió la ficha del negocio que lee el agente',
         'agent.profile_drafted' => 'Cambió el borrador de un agente',
         'agent.profile_created' => 'Creó un agente con IA',
@@ -217,6 +221,9 @@ return [
         'campaign.group_missing' => 'Una campaña no salió porque le falta un grupo',
         'campaign.not_prepared' => 'Una campaña volvió a borrador porque no se pudo armar su lista',
         'campaign.message_started' => 'Empezó el mensaje de una campaña',
+        'campaign.pace_changed' => 'Cambió el ritmo de una campaña que ya estaba saliendo',
+        'campaign.pace_ignored_chats' => 'Hizo seguir una campaña aunque había chats sin responder',
+        'campaign.pace_watched_chats' => 'Volvió a poner una campaña a esperar por los chats',
         'flow.published' => 'Publicó una automatización',
         'flow.activated' => 'Activó una automatización',
         'flow.activated_after_approval' => 'Activó una automatización cuando Meta aprobó sus textos',
@@ -736,6 +743,7 @@ return [
         'outcomes' => 'Resultados',
         'permission' => 'Permiso',
         'limit' => 'Hasta cuánto', // lo que el agente puede cotizar sin que el equipo lo vea (0.92.0)
+        'case_when' => 'Cuándo abre un caso', // el agente, con las palabras del negocio (0.93.0)
         // Qué quería hacer la IA, o qué se permitió, cuando no es una acción que creó el negocio (0.90.0).
         'what' => 'Qué',
         'changed' => 'Cambió',

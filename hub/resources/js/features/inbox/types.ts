@@ -816,7 +816,7 @@ export interface ChatEvent {
         | 'identity_check';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
-    actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
+    actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null; /** La automatización que lo hizo (0.93.0), para abrirla; `name` ya la dice. */ flow?: string };
     /**
      * `what` (team_notified): `sale`, `order_details`, `callback` u `other`. `action` (0.22.0): la ejecución, el nombre de
      * la acción, su estado, su clase y el motivo si falló. `review_requested`: el tema y, si es propio, su título.
@@ -850,6 +850,8 @@ export interface ChatEvent {
         topic?: string;
         /** 0.24.0: las etiquetas que puso la IA (`label`) y los nombres de los datos que guardó (`contact_field`), separados por coma. */
         labels?: string;
+        /** Las que quitó una automatización (0.93.0). */
+        labels_removed?: string;
         fields?: string;
         title?: string | null;
         /** Varios agentes (0.23.0): `agent_routed` {to, rule, topic}, `agent_transferred` {from, to, reason}, `agent_changed` {from, to}. */
@@ -889,6 +891,8 @@ export interface ChatEvent {
         state?: string | null;
         permission?: string | null;
         via?: string | null;
+        /** `assigned` y `team` (0.93.0): la idea de «Si el cliente dice…» que lo mandó ahí. */
+        says?: string;
         /** También 0.88.0 (`status` a `pending`): hasta cuándo lo pospusieron. */
         until?: string | null;
         /** 0.73.0 (`follow_up`): cuál de cuántos y, si salió por otro canal, por cuál. */
@@ -1370,6 +1374,8 @@ export interface InboxSettings {
     read_receipts?: boolean;
     /** Si al cerrar un chat se pregunta cómo terminó, y con qué lista (0.88.0). */
     close?: CloseSettings;
+    /** Si avisa cuando muchos escriben por lo mismo (0.93.0). */
+    incidents?: boolean;
 }
 
 export type AutoReplyKind = 'welcome' | 'away';
