@@ -27,6 +27,7 @@
 | Pago repetido (0.79.0) | `ApplyGatewayPayment` | «Mis avisos» → Conversaciones (`payment.duplicate`), a quienes reciben `payment.received` | — | Nuevo: un enlace pagado dos veces, para devolver uno | — |
 | Quedaron enlaces de cobro abiertos al desconectar la pasarela (0.84.0) | `CloseAccountLinks` | «Mis avisos» → Conexiones (`payment.links_open`), a dueños y administradores, una vez por cuenta | — | Nuevo: solo si la pasarela no respondió en unas horas; antes un pago por uno de esos enlaces no lo veía nadie | — |
 | No se pudo crear el enlace de pago de una cita (0.79.0) | `HoldSlot` | «Mis avisos» → Conexiones (`connection.alert`), a dueños y administradores, una vez al día por causa | — | Nuevo: dice el motivo y qué revisar en Conexiones → Cobros, sin datos de la persona | — |
+| Pasó algo con una cotización (0.92.0) | `SalesQuotes\TellQuoteTeam` (de `QuoteMoved`) y `QuoteTeamNotice` | «Mis avisos» → Conversaciones: la abrió (`quote.viewed`, la primera vez y como mucho una al día), la aceptó (`quote.accepted`), dijo que no (`quote.declined`), se vence mañana (`quote.expiring`), pide que la actualicen (`quote.renew`), pagó y no quedó aceptada (`quote.paid_anyway`), quiso pagar y no pudo (`quote.pay_failed`) o el código no le llegó (`quote.no_code`). A quien la mandó y a quien atiende el chat; si ninguno sigue en el equipo, a quien vería un chat sin dueño | — | Nuevo: lleva al chat o a la cotización. Si la aceptó pagando, lo dice `payment.received`. De alguien marcado como familia, equipo o proveedor no se avisa | — |
 | Copias de seguridad, Horizon o colas con problemas (0.77.0) | `PlatformAlerts` (`growth:monitor --ping`) | correo, solo a quienes administran la plataforma | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; sale sin pasar por las colas | — |
 | Clave de IA propia que dejó de servir, o ya funciona (0.77.0) | `ConnectionAlerts::aiKey` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; nunca lleva la clave | — |
 | IA del mes al 80 % y al 100 % (0.77.0) | `UsageAlerts::ai` | correo de la plataforma y campana (aviso `ai.budget`) | correo de la plataforma configurado | Nuevo: una vez por umbral, mes y tope | — |
@@ -183,6 +184,11 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
 | Terminó una acción (0.79.0) | Carlos respondió «Datos para soporte» | Sitio: mitienda.com · Necesita: no carga el pago |
 | Pagó y le falta hora (0.79.0) | Mario pagó y le falta elegir hora | Soporte por horas, $80.000. Su hora se ocupó mientras llegaba el pago. |
 | Pago repetido (0.79.0) | Mario pagó dos veces «Soporte por horas» | $80.000. Devuélvele uno en Mercado Pago: pago 123456790. |
+| Abrió la cotización (0.92.0) | Ana Gómez abrió tu cotización | Pintar la casa, $1.200.000. Es buen momento para escribirle. |
+| La aceptó (0.92.0) | Ana Gómez aceptó tu cotización | Pintar la casa, $1.200.000. Ya puede pagar el anticipo de $600.000 en la misma página; te avisamos cuando entre. |
+| Dijo que no (0.92.0) | Ana Gómez dijo que no por ahora | «Es más de lo que quiero gastar». Pintar la casa, $1.200.000. |
+| Se vence mañana (0.92.0) | Mañana se vence tu cotización para Ana Gómez | Pintar la casa, $1.200.000. La abrió y todavía no contesta. |
+| No le llegó el código (0.92.0) | Ana Gómez quiso aceptar tu cotización y no pudo | No salió el código que le pides para aceptar. Escríbele y, si está de acuerdo, anota tú que la aceptó. |
 | Comentarios por revisar (0.78.0) | Una queja en los comentarios de Facebook | Luz: Me estafaron, no llegó mi pedido |
 | Mensaje programado que no salió | No salió tu mensaje programado para Ana Gómez | El motivo |
 | Cita | Nueva cita: Valoración inicial | Ana Gómez agendó para el viernes 27… |

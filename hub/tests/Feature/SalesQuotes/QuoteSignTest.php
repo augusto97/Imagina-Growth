@@ -159,6 +159,8 @@ it('si todo es opcional y no marca nada, le pide marcar algo', function () {
 
 it('«No por ahora» guarda el motivo si lo dice, y todavía puede cambiar de idea', function () {
     $quote = sqtSent($this);
+    // Las claves de fábrica de la lista del embudo (§4), sin «no volvió a contestar»: al perder el lead ya viene marcado el que dijo.
+    expect(array_keys(DeclineReasons::forClient()))->toBe(['price', 'competitor', 'timing', 'not_offered', 'too_far', 'other']);
     $reason = array_key_first(DeclineReasons::forClient());
     expect(sqpText(sqpOpen($this, $quote)))->toContain('No por ahora')->toContain(DeclineReasons::forClient()[$reason]);
 
