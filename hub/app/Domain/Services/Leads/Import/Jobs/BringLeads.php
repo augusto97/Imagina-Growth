@@ -7,6 +7,7 @@ namespace App\Domain\Services\Leads\Import\Jobs;
 use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
 use App\Domain\Services\Leads\Import\BringRows;
 use App\Domain\Services\Leads\Import\BringStages;
+use App\Domain\Services\Leads\Import\BroughtNote;
 use App\Domain\Services\Leads\Import\DealRow;
 use App\Domain\Services\Leads\Import\Files\StoredRows;
 use App\Domain\Services\Leads\Import\IssueFile;
@@ -120,7 +121,7 @@ final class BringLeads implements ShouldQueue, WorkspaceAware
         DB::transaction(function () use ($import, $workspace, $stages): void {
             if ($import->started_at === null) {
                 IssueFile::forget($import); // las de la revisión: ahora cuentan las de verdad
-                $import->forceFill(['started_at' => now()->startOfSecond(), 'totals' => Tally::ZERO, 'errors' => []]);
+                $import->forceFill(['started_at' => now()->startOfSecond(), 'totals' => Tally::ZERO, 'errors' => [], 'preview' => null]);
                 $stages->handle($import, $workspace);
             }
             $import->forceFill(['status' => 'running', 'finished_at' => null, 'settled_at' => null])->save();
@@ -212,7 +213,8 @@ final class BringLeads implements ShouldQueue, WorkspaceAware
             StoredRows::forget($import);
         }
         Cache::put(RedisKey::for($workspace->id, 'leads:any'), true, 300);
-        $audit->handle('leads.imported', $import, ['totals' => $totals, 'from' => $import->source, 'status' => $import->status], $workspace->id, null, $import->user_id);
+        $audit->handle('leads.imported', $import, ['imported_from' => BroughtNote::program($import->source), 'deals_in' => $totals['open'] + $totals['won'] + $totals['lost'], 'people_in' => $new]
+            + ($import->status === 'failed' ? ['unfinished' => true] : []), $workspace->id, null, $import->user_id);
         // Los grupos con estas personas adentro, ya y sin avisar; mientras tanto `JustBrought` las deja por fuera de los avisos.
         if ($segments->now($workspace)['failed'] > 0) {
             $segments->all($workspace);

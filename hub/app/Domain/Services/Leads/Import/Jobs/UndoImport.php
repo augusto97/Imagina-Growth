@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Import\Jobs;
 
 use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
+use App\Domain\Services\Leads\Import\BroughtNote;
 use App\Domain\Services\Leads\Import\Files\StoredRows;
 use App\Domain\Services\Leads\Import\UndoLeads;
 use App\Domain\Services\Leads\Models\LeadImport;
@@ -81,7 +82,9 @@ final class UndoImport implements ShouldQueue, WorkspaceAware
         StoredRows::forget($import, everything: true);
         $import->forceFill(['status' => 'undone', 'undone_at' => now(), 'issue_parts' => 0])->save();
         Cache::forget(RedisKey::for($workspace->id, 'leads:any'));
-        $audit->handle('leads.import_undone', $import, array_intersect_key($import->undo ?? [], array_flip(['leads', 'kept_leads', 'people', 'kept_people', 'restored', 'stages', 'why'])) + ['from' => $import->source], $workspace->id, null, $this->userId);
+        $done = $import->undo ?? UndoLeads::START;
+        $audit->handle('leads.import_undone', $import, ['imported_from' => BroughtNote::program($import->source), 'deals_removed' => $done['leads'], 'deals_kept' => $done['kept_leads'], 'people_removed' => $done['people'], 'people_kept' => $done['kept_people']],
+            $workspace->id, null, $this->userId);
         if ($segments->now($workspace)['failed'] > 0) {
             $segments->all($workspace);
         }

@@ -228,7 +228,7 @@ final class ExportContactData
     private static function leads(Workspace $workspace, array $ids): array
     {
         $leads = DB::table('leads')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
-            ->get(['id', 'stage', 'service', 'value_ws', 'origin', 'source', 'score', 'temperature', 'brief', 'qualification', 'created_at', 'first_response_at', 'won_at', 'lost_at', 'lost_reason']);
+            ->get(['id', 'stage', 'service', 'value_ws', 'origin', 'source', 'score', 'temperature', 'brief', 'qualification', 'created_at', 'first_response_at', 'won_at', 'lost_at', 'lost_reason', 'imported_at']);
         $activities = DB::table('lead_activities')->where('workspace_id', $workspace->id)->whereIn('lead_id', $leads->pluck('id')->all())->orderBy('created_at')
             ->get(['lead_id', 'kind', 'created_at'])->groupBy('lead_id');
 
@@ -238,6 +238,8 @@ final class ExportContactData
             return [
                 'stage' => $l->stage, 'service' => $l->service, 'value' => $l->value_ws, 'origin' => $l->origin,
                 'source' => array_intersect_key($source, array_flip(['channel', 'utm_source', 'utm_medium', 'utm_campaign', 'page', 'form_name', 'referrer_host'])),
+                // Si vino en un archivo de otro programa (0.92.0): de cuál y cuándo llegó.
+                'brought' => $l->imported_at === null ? null : ['from' => $source['from'] ?? null, 'at' => $l->imported_at],
                 'score' => (int) $l->score, 'temperature' => $l->temperature,
                 // La ficha que se llenó con lo que la persona escribió en el chat (solo los valores).
                 'brief' => self::brief($l->brief),

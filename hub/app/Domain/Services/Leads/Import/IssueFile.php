@@ -65,6 +65,25 @@ final class IssueFile
         }
     }
 
+    /**
+     * Quita unas filas del archivo: las de una persona que pidió borrar sus datos.
+     *
+     * @param  list<int>  $lines
+     */
+    public static function without(LeadImport $import, array $lines): void
+    {
+        $sheet = SheetFacts::from($import->facts['deals'] ?? null);
+        $places = $sheet === null ? [] : array_map($sheet->place(...), $lines);
+        for ($part = 1; $part <= $import->issue_parts; $part++) {
+            $content = self::disk()->get(self::path($import, $part));
+            $rows = $content !== null ? json_decode(Crypt::decryptString($content), true) : null;
+            $rest = array_values(array_filter(is_array($rows) ? $rows : [], fn (array $row) => ! in_array($row[1], $places, true)));
+            if (is_array($rows) && count($rest) < count($rows)) {
+                self::disk()->put(self::path($import, $part), Crypt::encryptString((string) json_encode($rest, JSON_INVALID_UTF8_SUBSTITUTE)));
+            }
+        }
+    }
+
     public static function forget(LeadImport $import): void
     {
         for ($part = 1; $part <= $import->issue_parts; $part++) {

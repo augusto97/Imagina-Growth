@@ -21,7 +21,7 @@ function importTable(array $rows): string
 {
     $headers = array_keys(array_merge(...$rows));
 
-    return importCsv([$headers, ...array_map(fn (array $row) => array_map(fn (string $h) => $row[$h] ?? '', $headers), $rows)]);
+    return sheetCsv([$headers, ...array_map(fn (array $row) => array_map(fn (string $h) => $row[$h] ?? '', $headers), $rows)]);
 }
 
 /**

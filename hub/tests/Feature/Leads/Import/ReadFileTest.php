@@ -19,7 +19,7 @@ function opened($test, string $content, string $name = 'negocios.csv'): array
     return $test->open->sheets();
 }
 
-function refused($test, string $content): string
+function fileRefused($test, string $content): string
 {
     try {
         opened($test, $content);
@@ -38,7 +38,7 @@ afterEach(function () {
 const NEGOCIOS = [['Nombre', 'Teléfono', 'Valor', 'Nota'], ['Ana Ruiz', '3001234567', '1.250.000,50', "Quiere gris;\nmedidas 2x3"], ['Íñigo Muñoz', '3109876543', '900.000', '']];
 
 it('lee un CSV con cualquier separador, en cualquier codificación y con saltos de línea dentro de una celda', function (string $sep, string $from, string $mark) {
-    $text = $mark.($from === 'UTF-8' ? importCsv(NEGOCIOS, $sep) : mb_convert_encoding(importCsv(NEGOCIOS, $sep), $from, 'UTF-8'));
+    $text = $mark.($from === 'UTF-8' ? sheetCsv(NEGOCIOS, $sep) : mb_convert_encoding(sheetCsv(NEGOCIOS, $sep), $from, 'UTF-8'));
     [$sheet] = opened($this, $text);
 
     expect($sheet->headers)->toBe(NEGOCIOS[0])
@@ -49,14 +49,14 @@ it('lee un CSV con cualquier separador, en cualquier codificación y con saltos 
 ]);
 
 it('devuelve a su lugar las tildes de un archivo que alguien abrió y guardó mal', function () {
-    $wrong = mb_convert_encoding(importCsv(NEGOCIOS), 'UTF-8', 'Windows-1252');
+    $wrong = mb_convert_encoding(sheetCsv(NEGOCIOS), 'UTF-8', 'Windows-1252');
     expect($wrong)->toContain('TelÃ©fono');
 
     expect(opened($this, $wrong)[0]->headers)->toBe(NEGOCIOS[0]);
 });
 
 it('salta lo que va antes de los títulos y cuenta las filas como Excel', function () {
-    [$sheet] = opened($this, "sep=;\r\nReporte de ventas;;;\r\n\r\nDesde;01/01/2026;;\r\n".importCsv(NEGOCIOS, ';')."\r\n\r\nLuz;3005556677;;\r\n");
+    [$sheet] = opened($this, "sep=;\r\nReporte de ventas;;;\r\n\r\nDesde;01/01/2026;;\r\n".sheetCsv(NEGOCIOS, ';')."\r\n\r\nLuz;3005556677;;\r\n");
 
     expect($sheet->headers)->toBe(NEGOCIOS[0])
         ->and(array_keys(iterator_to_array($sheet->rows())))->toBe([6, 7, 10]);
@@ -98,7 +98,7 @@ it('lee la tabla web que algunos programas llaman Excel', function () {
 
 it('abre un ZIP con las hojas que traiga y dice lo que no leyó', function () {
     $sheets = opened($this, importZip([
-        'exportación/negocios.csv' => importCsv(NEGOCIOS), 'exportación/contactos.xlsx' => importXlsx(['Hoja1' => [['ID', 'Nombre'], ['1', 'Ana']]]), '../../etc/passwd' => 'x', 'leeme.pdf' => '%PDF-1.7', '__MACOSX/._negocios.csv' => 'x', 'vacia.csv' => '',
+        'exportación/negocios.csv' => sheetCsv(NEGOCIOS), 'exportación/contactos.xlsx' => importXlsx(['Hoja1' => [['ID', 'Nombre'], ['1', 'Ana']]]), '../../etc/passwd' => 'x', 'leeme.pdf' => '%PDF-1.7', '__MACOSX/._negocios.csv' => 'x', 'vacia.csv' => '',
     ]), 'hubspot.zip');
 
     expect(array_map(fn (Sheet $s) => $s->name, $sheets))->toBe(['negocios', 'contactos'])
@@ -106,10 +106,10 @@ it('abre un ZIP con las hojas que traiga y dice lo que no leyó', function () {
 });
 
 it('dice en palabras por qué no puede leer un archivo', function (Closure $content, string $reason) {
-    expect(refused($this, $content()))->toBe($reason)->and((new UnreadableFile($reason))->text())->not->toBe('');
+    expect(fileRefused($this, $content()))->toBe($reason)->and((new UnreadableFile($reason))->text())->not->toBe('');
 })->with([
     'vacío' => [fn () => '', 'empty'], 'solo espacios' => [fn () => " \r\n \r\n", 'empty'], 'un PDF con otro nombre' => [fn () => '%PDF-1.7 …', 'type'], 'una foto' => [fn () => "\xFF\xD8\xFF\xE0".str_repeat("\x01\x02", 50), 'type'],
     'un Excel de los de antes' => [fn () => "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".str_repeat("\0", 600), 'old_excel'], 'un JSON' => [fn () => '{"negocios": [1, 2]}', 'type'], 'una página web' => [fn () => '<html><body>Inicia sesión</body></html>', 'type'],
-    'un ZIP sin hojas' => [fn () => importZip(['foto.jpg' => 'x']), 'zip'], 'un ZIP con clave' => [fn () => importZip(['negocios.csv' => importCsv(NEGOCIOS)], 'secreto'), 'zip_locked'], 'uno de LibreOffice' => [fn () => importZip(['content.xml' => '<x/>', 'mimetype' => 'x']), 'sheet'],
+    'un ZIP sin hojas' => [fn () => importZip(['foto.jpg' => 'x']), 'zip'], 'un ZIP con clave' => [fn () => importZip(['negocios.csv' => sheetCsv(NEGOCIOS)], 'secreto'), 'zip_locked'], 'uno de LibreOffice' => [fn () => importZip(['content.xml' => '<x/>', 'mimetype' => 'x']), 'sheet'],
     'un ZIP dentro de otro' => [fn () => importZip(['dentro.csv' => importZip(['negocios.csv' => 'a,b'])]), 'zip'], 'letras sueltas' => [fn () => random_bytes(4000), 'type'],
 ]);

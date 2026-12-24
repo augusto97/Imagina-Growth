@@ -29,6 +29,8 @@ final class ContactTables
         'leads', 'lead_tasks', 'lead_ad_leads', 'appointments', 'quotes', 'sales_quotes', 'landing_submissions', 'form_submissions',
         // Sus casos (0.91.0): la historia y los archivos van con el caso.
         'support_cases',
+        // Qué fila de un embudo traído de otro programa era suya (0.92.0): sigue sirviendo para deshacerlo y para no contarla como persona nueva.
+        'lead_import_rows',
         // La agenda con reglas y pago (0.79.0): las horas apartadas y los enlaces personales.
         'booking_holds', 'booking_access_links', 'package_purchases',
         // Ventas y fidelización. Las filas del libro de puntos pasan enteras: así no se pierden ni lo pendiente ni el vencimiento.

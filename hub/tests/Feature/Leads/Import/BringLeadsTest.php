@@ -48,7 +48,7 @@ it('trae cada venta con su persona, su etapa, su valor, sus fechas, quién la at
     $paola = $this->addMember($this->ws, WorkspaceRole::Agent);
     $paola->forceFill(['name' => 'Paola Mejía'])->save();
     [$headers, $rows] = importSample('kommo');
-    $import = importBring($this, importDraft($this, importCsv([$headers, ...$rows]), 'kommo'));
+    $import = importBring($this, importDraft($this, sheetCsv([$headers, ...$rows]), 'kommo'));
 
     expect($import->status)->toBe('completed')->and($import->totals)->toMatchArray(['rows' => 3, 'open' => 1, 'won' => 1, 'lost' => 1, 'new_people' => 3, 'known_people' => 0, 'rejected' => 0]);
     $ana = broughtLead($this, '+573001234567');
@@ -80,7 +80,7 @@ it('trae el embudo de cada programa', function (string $from, int $created) {
     DB::table('fx_rates')->insert(['date' => '2026-07-01', 'base' => 'USD', 'quote' => 'BRL', 'rate' => 5, 'source' => 'prueba', 'fetched_at' => now()]);
     [$headers, $rows] = importSample($from);
     $people = in_array($from, ['zoho', 'clientify'], true) ? [['Nombre' => 'Ana Ruiz', 'Teléfono' => '3001234567'], ['Nombre' => 'Luis Díaz', 'Teléfono' => '3109876543']] : null;
-    $import = importBring($this, importDraft($this, importCsv([$headers, ...$rows]), strtok($from, '-'), $people, fn (Choices $c) => $c->order ??= 'dmy'));
+    $import = importBring($this, importDraft($this, sheetCsv([$headers, ...$rows]), strtok($from, '-'), $people, fn (Choices $c) => $c->order ??= 'dmy'));
 
     expect($import->status)->toBe('completed')->and($import->totals['open'] + $import->totals['won'] + $import->totals['lost'])->toBe($created)->and($import->totals['rejected'])->toBe(0)
         ->and(leadsAll($this))->toHaveCount($created);
@@ -228,7 +228,7 @@ it('las filas para revisar salen en un archivo y, al subirlo corregido, solo ent
     ])->and($import->totals)->toMatchArray(['rejected' => 1, 'incomplete' => 1]);
 
     $file[1][1] = '3109876543';
-    $again = importDraft($this, importCsv($file));
+    $again = importDraft($this, sheetCsv($file));
     expect($again->facts['deals']['rows'])->toBe(1)->and(array_slice($again->choices['columns'], 4))->toBe(['ignore', 'ignore', 'ignore']);
     $again = importBring($this, $again);
     expect($again->totals)->toMatchArray(['rows' => 1, 'open' => 1])->and(leadsAll($this))->toHaveCount(3);

@@ -9,6 +9,7 @@ use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Contacts\Support\ImportIssues;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Push\ShopperPush;
+use App\Domain\Services\Leads\Import\ImportPrivacy;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,7 @@ use Throwable;
  * | `inbox_presence_sessions` (las horas conectadas de cada persona en la bandeja, 0.47.0; las métricas miran 90 días) | 400 |
  * | `inbox_transfers` (qué chats se pasaron de una persona a otra desde «Ahora», 0.88.0; se deshacen en los primeros minutos y la historia de cada chat queda) | 30 |
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
+ * | el embudo de otro programa (`lead_imports`, 0.92.0): los archivos, lo que se leyó y lo que se guardó para deshacerlo; las cuentas y qué ventas ya se trajeron quedan | 7 (`LeadImport::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
  * | `agency_alerts` (lo que se le cayó a los clientes de una agencia, 0.87.0), desde que terminó | 90 (`AgencyAlerts::KEEP_DAYS`) |
@@ -136,6 +138,8 @@ final class RetentionPurgeCommand extends Command
             'home_brief_fixes' => $this->purge(DB::table('home_brief_fixes')->where('updated_at', '<', $now->copy()->subDays($days('home_brief', 180)))),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
+            // «Traer mi embudo» (0.92.0): ya no se puede deshacer, así que sobra todo lo que decía de las personas.
+            'lead_imports' => rescue(fn (): int => ImportPrivacy::expire((bool) $this->option('dry-run'))),
             // Casos (0.91.0): la fila se queda, o su número se podría repetir.
             'support_cases' => rescue(fn (): int => CasePrivacy::expire($now->copy()->subDays($days('messages', 730)), (bool) $this->option('dry-run'))),
         ];

@@ -29,6 +29,24 @@ final class PrepareImport
         $import->save();
     }
 
+    /**
+     * El archivo de los contactos, subido después. Lo que ya se había decidido se queda.
+     *
+     * @param  array{path: string, name: string}  $file
+     *
+     * @throws UnreadableFile
+     */
+    public function addPeople(LeadImport $import, array $file, Workspace $workspace): void
+    {
+        $this->reader->addPeople($import, $file, $workspace);
+        $choices = Choices::from($import->choices);
+        if ($choices !== null) {
+            $choices->people = SheetFacts::from($import->facts['people'] ?? null)->guess ?? [];
+            $this->match($import, $choices, $workspace, scan: false);
+        }
+        $import->save();
+    }
+
     /** Con las columnas elegidas, mira qué etapas, responsables y motivos hay, y propone lo que falta por decidir. */
     public function match(LeadImport $import, Choices $choices, Workspace $workspace, bool $scan = true): void
     {
@@ -40,6 +58,6 @@ final class PrepareImport
         if ($found === null) {
             return;
         }
-        $import->forceFill(['status' => 'draft', 'preview' => null, 'facts' => ['found' => $found->toArray()] + (array) $import->facts, 'choices' => $this->proposal->fill($workspace, $found, $choices)->toArray()]);
+        $import->forceFill(['status' => 'draft', 'preview' => null, 'errors' => null, 'facts' => ['found' => $found->toArray()] + (array) $import->facts, 'choices' => $this->proposal->fill($workspace, $found, $choices)->toArray()]);
     }
 }

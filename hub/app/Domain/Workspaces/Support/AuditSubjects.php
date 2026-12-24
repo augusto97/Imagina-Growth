@@ -45,6 +45,7 @@ use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Recommendations\Models\OnsiteBanner;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Models\LeadImport;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Sites\Models\Site;
@@ -111,6 +112,7 @@ final class AuditSubjects
         LoyaltyReward::class => ['name', 'fidelizacion'],
         LeadPipeline::class => ['name', null],
         LeadQualificationSet::class => ['name', null],
+        LeadImport::class => ['filename', 'leads/importar/{id}'],
         Insight::class => ['title', 'hallazgos/{id}'],
         WorkspaceStrategy::class => ['strategy_key', 'estrategias/{key}'],
         AgencyTemplate::class => ['name', null],

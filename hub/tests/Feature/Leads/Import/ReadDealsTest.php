@@ -47,7 +47,7 @@ function sheetOf(LeadImport $import, string $kind = 'deals'): SheetFacts
 
 it('guarda las filas cifradas y sigue desde donde se le diga', function () {
     [$titles, $rows] = importSample('excel');
-    $import = readImport($this, ['clientes.csv' => importCsv([$titles, ...$rows], ';')]);
+    $import = readImport($this, ['clientes.csv' => sheetCsv([$titles, ...$rows], ';')]);
     $sheet = sheetOf($import);
 
     expect($sheet->rows)->toBe(3)->and($sheet->headers())->toBe($titles)->and($sheet->columns[0])->toBe(['name' => 'Nombre', 'filled' => 3, 'examples' => ['Ana Ruiz', 'Luis Díaz', 'Marta León']])
@@ -61,9 +61,9 @@ it('guarda las filas cifradas y sigue desde donde se le diga', function () {
 it('de un ZIP con varias hojas, sabe cuál es la de los negocios y cuál la de los contactos', function () {
     [$titles, $rows] = importSample('hubspot');
     $import = readImport($this, ['hubspot.zip' => importZip([
-        'contactos.csv' => importCsv([['Record ID', 'First Name', 'Last Name', 'Email', 'Phone Number'], ['501', 'Ana', 'Ruiz', 'ana@ejemplo.co', '+573001234567']]),
-        'empresas.csv' => importCsv([['Record ID', 'Company name', 'Company Domain Name'], ['7', 'Casa Ruiz', 'ejemplo.co']]),
-        'negocios.csv' => importCsv([$titles, ...$rows]), 'leeme.pdf' => '%PDF-1.7',
+        'contactos.csv' => sheetCsv([['Record ID', 'First Name', 'Last Name', 'Email', 'Phone Number'], ['501', 'Ana', 'Ruiz', 'ana@ejemplo.co', '+573001234567']]),
+        'empresas.csv' => sheetCsv([['Record ID', 'Company name', 'Company Domain Name'], ['7', 'Casa Ruiz', 'ejemplo.co']]),
+        'negocios.csv' => sheetCsv([$titles, ...$rows]), 'leeme.pdf' => '%PDF-1.7',
     ])]);
 
     expect(sheetOf($import)->name)->toBe('negocios')->and(sheetOf($import, 'people'))->name->toBe('contactos')->guess->toBe(['contact_id', 'first_name', 'last_name', 'email', 'phone'])
@@ -73,7 +73,7 @@ it('de un ZIP con varias hojas, sabe cuál es la de los negocios y cuál la de l
 
 it('recibe los contactos en un segundo archivo', function () {
     [$titles, $rows] = importSample('clientify');
-    $import = readImport($this, ['oportunidades.csv' => importCsv([$titles, ...$rows]), 'contactos.csv' => importCsv([['Nombre', 'Apellidos', 'Teléfono', 'Etapa', 'Valor'], ['Ana', 'Ruiz', '3001234567', 'Cliente', '10']])]);
+    $import = readImport($this, ['oportunidades.csv' => sheetCsv([$titles, ...$rows]), 'contactos.csv' => sheetCsv([['Nombre', 'Apellidos', 'Teléfono', 'Etapa', 'Valor'], ['Ana', 'Ruiz', '3001234567', 'Cliente', '10']])]);
 
     expect(sheetOf($import)->name)->toBe('oportunidades.csv')->and(sheetOf($import, 'people')->name)->toBe('contactos.csv');
 });

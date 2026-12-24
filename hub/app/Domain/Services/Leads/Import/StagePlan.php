@@ -6,7 +6,6 @@ namespace App\Domain\Services\Leads\Import;
 
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\StageRules;
-use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -156,13 +155,6 @@ final class StagePlan
     public static function placed(mixed $saved, Collection $live): ?self
     {
         return is_array($saved) && isset($saved['pipes'], $saved['stages']) ? (new self([], $saved['pipes'], array_column($saved['stages'], 1, 0), []))->on([], $live) : null;
-    }
-
-    /** @return list<array{id: string|null, name: string, stages: list<array{key: string, label: string, kind: string, new: bool}>}> para la pantalla */
-    public function present(): array
-    {
-        return array_values(array_map(fn (array $t) => ['id' => $t['id'] !== null ? PrefixedId::encode(LeadPipeline::ID_PREFIX, $t['id']) : null, 'name' => $t['name'],
-            'stages' => array_map(fn (array $s) => $s + ['new' => $t['id'] === null || in_array($s['key'], $t['created'], true)], $t['stages'])], $this->targets));
     }
 
     /** @return list<Stage> un embudo nuevo solo trae los dos finales */

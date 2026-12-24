@@ -69,6 +69,30 @@ final class ReadFile
     }
 
     /**
+     * El de los contactos cuando se sube después: completa los negocios que no traen el teléfono ni el correo.
+     *
+     * @param  array{path: string, name: string}  $file
+     *
+     * @throws UnreadableFile
+     */
+    public function addPeople(LeadImport $import, array $file, Workspace $workspace): void
+    {
+        $country = (string) ($workspace->setting('default_phone_country', $workspace->country) ?? 'CO');
+        $opened = new OpenFile($file['path'], $file['name']);
+        try {
+            $sheets = array_map(fn (Sheet $sheet) => ['sheet' => $sheet, 'second' => true, ...self::look($sheet, $country)], $opened->sheets());
+            $people = $sheets === [] ? [] : self::people($sheets, []);
+            if ($people === []) {
+                throw new UnreadableFile('no_people');
+            }
+            $facts = $this->store($import, 'people', array_map(fn (int $i) => $sheets[$i]['sheet'], $people), $country)->toArray();
+        } finally {
+            $opened->close();
+        }
+        $import->forceFill(['facts' => ['people' => $facts] + (array) $import->facts]);
+    }
+
+    /**
      * De qué es una hoja, con sus primeras filas.
      *
      * @return array{deal: int, reach: int, filled: int, keys: list<string>}
@@ -112,7 +136,7 @@ final class ReadFile
      * La de los contactos: con teléfono o correo y con quién es. Sirve para completar los negocios que no los traen.
      *
      * @param  non-empty-list<array{sheet: Sheet, second: bool, deal: int, reach: int, filled: int, keys: list<string>}>  $sheets
-     * @param  non-empty-list<int>  $deals
+     * @param  list<int>  $deals
      * @return list<int>
      */
     private static function people(array $sheets, array $deals): array

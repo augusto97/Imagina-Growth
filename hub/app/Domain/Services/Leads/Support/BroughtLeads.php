@@ -44,7 +44,8 @@ final class BroughtLeads
     }
 
     /**
-     * Las personas que llegaron por aquí (tabla `contacts`): las que creó un archivo de otro programa no son personas nuevas de la semana.
+     * Las personas que llegaron por aquí (tabla `contacts`): las que creó un archivo de otro programa no son personas nuevas de la semana. Quien
+     * ya estaba y se unió con una de esas sigue siendo de aquí: por eso se mira que haya nacido con el archivo o después.
      *
      * @template T of Builder
      *
@@ -54,7 +55,7 @@ final class BroughtLeads
     public static function peopleNewHere(Builder $query, string $table = 'contacts'): Builder
     {
         $query->whereNotExists(fn (Builder $q) => $q->from('lead_import_rows as brought')->selectRaw('1')->whereColumn('brought.workspace_id', $table.'.workspace_id')
-            ->whereColumn('brought.contact_id', $table.'.id')->where('brought.new_contact', true));
+            ->whereColumn('brought.contact_id', $table.'.id')->where('brought.new_contact', true)->whereColumn('brought.created_at', '<=', $table.'.created_at'));
 
         return $query;
     }

@@ -35,6 +35,6 @@ final class CheckLeads
             }
             IssueFile::add($import, $issues);
         }
-        $import->forceFill(['status' => 'ready', 'preview' => $preview->toArray($tally, $planner->notices(), $planner->unusedPeople())])->save();
+        $import->forceFill(['status' => 'ready', 'errors' => null, 'preview' => $preview->toArray($tally, $planner->notices(), $planner->unusedPeople())])->save();
     }
 }

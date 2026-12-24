@@ -8,7 +8,7 @@ use Illuminate\Http\UploadedFile;
  */
 
 /** @param  list<list<string|int|float|null>>  $rows */
-function importCsv(array $rows, string $sep = ',', string $eol = "\r\n"): string
+function sheetCsv(array $rows, string $sep = ',', string $eol = "\r\n"): string
 {
     return implode('', array_map(fn (array $row) => implode($sep, array_map(function ($cell) use ($sep) {
         $cell = (string) $cell;
