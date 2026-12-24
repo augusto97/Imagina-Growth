@@ -158,6 +158,8 @@ export interface LeadImport extends ImportSummary {
     issues: ImportIssue[];
     issues_file: boolean;
     undo: UndoResult | null;
+    /** El embudo donde quedó la mayoría; null si es el principal. */
+    board: string | null;
 }
 
 /** Lo que cambió: el servidor conserva lo demás y vuelve a proponer lo que falta. */

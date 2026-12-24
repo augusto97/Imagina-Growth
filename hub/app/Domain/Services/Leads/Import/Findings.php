@@ -113,7 +113,7 @@ final class Findings
             $pipeline = Words::group($stage['pipeline']);
 
             return [-$size[$pipeline], $turn[$pipeline], match (Outcomes::of($stage['name'])) {
-                'won' => 21, 'lost' => 22, default => $stage['name'] === '' ? 0 : (StageNames::moment($stage['name']) ?? 20),
+                'won' => 21, 'lost' => 22, default => $stage['name'] === '' ? 0 : (StageNames::turn($stage['name']) ?? 20),
             }];
         }, $stages);
         uksort($stages, fn (int $a, int $b) => $keys[$a] <=> $keys[$b]);

@@ -104,6 +104,7 @@ const draft: LeadImport = {
     issues: [],
     issues_file: false,
     undo: null,
+    board: null,
 };
 
 const preview: ImportPreview = {
@@ -483,6 +484,12 @@ describe('cómo quedó', () => {
         await userEvent.click(within(dialog).getByRole('button', { name: 'Deshacer' }));
         await waitFor(() => expect(server.post).toHaveBeenCalledWith('/api/w/ws_1/leads/imports/lim_1/undo'));
         expect(await screen.findByRole('heading', { name: 'Estamos quitando lo que entró' })).toBeTruthy();
+    });
+
+    it('si entró en otro embudo, abre ese y no el principal', async () => {
+        serve({ ...brought, board: 'lpl_9' });
+        mount('/w/ws_1/leads/importar/lim_1');
+        expect((await screen.findByRole('link', { name: 'Ver mi embudo' })).getAttribute('href')).toBe('/w/ws_1/leads?pipeline=lpl_9');
     });
 
     it('deshecho: dice qué se quitó, qué se quedó y por qué, con el enlace a cada venta', async () => {

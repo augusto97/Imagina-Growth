@@ -20,6 +20,17 @@ final class StageNames
         7 => '/\b(contratos?|contract|firma|por firmar|pago|por pagar|payment|por cerrar|cierre|closing|aprobad[oa]s?|verbal|commit|separad[oa]s?|reservad[oa]s?)\b/',
     ];
 
+    /** Las que nadie ha atendido todavía. */
+    private const UNTOUCHED = '/\b(incoming|entrantes?|unsorted|sin (contactar|atender|gestionar|asignar)|por contactar|recibid[oa]s?|lead in)\b/';
+
+    /** En qué orden queda: por su momento y, al comienzo, «Leads entrantes» antes que «Contacto inicial». Null si el nombre no lo dice. */
+    public static function turn(string $name): ?int
+    {
+        $moment = self::moment($name);
+
+        return $moment === null ? null : 2 * $moment - ($moment === 1 && preg_match(self::UNTOUCHED, Words::key($name)) === 1 ? 1 : 0);
+    }
+
     /** Del 1 (acaba de llegar) al 7 (por cerrar); null si el nombre no lo dice. */
     public static function moment(string $name): ?int
     {

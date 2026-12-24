@@ -72,7 +72,7 @@ final class BringRows
 
         $row = $step->row;
         $this->log($lead, 'imported', array_filter(['import' => $this->import->publicId(), 'from' => $this->import->source, 'ref' => $row->id, 'pipeline' => $row->pipeline, 'stage' => $row->stage, 'status' => $row->status,
-            'outcome' => $step->outcome === Step::CREATED ? null : $step->outcome], fn (?string $v) => $v !== null && $v !== ''), $this->at);
+            'outcome' => $step->outcome === Step::CREATED ? null : $step->outcome, 'reason' => $step->dated ? null : $step->reason], fn (?string $v) => $v !== null && $v !== ''), $this->at);
         $note = BroughtNote::text($step, $this->import, $this->workspace->currency, $this->workspace->timezone, $need !== null, $contact->phone, $contact->email, $phones, $emails);
         if ($note !== null) {
             $this->log($lead, 'note', ['body' => encrypt($note), 'import' => $this->import->publicId()], $this->at);
@@ -200,7 +200,13 @@ final class BringRows
             'brief' => $need !== null ? LeadBrief::edit(null, ['need' => $need], $step->createdAt->toIso8601String(), (string) $this->import->user_id)[0] : null,
         ]);
         $lead->forceFill(['imported_at' => $this->at, 'import_id' => $this->import->id, 'created_at' => $step->createdAt])->save();
-        $this->log($lead, 'created', array_filter(['origin' => 'import', 'score' => 0, 'temperature' => 'cold', 'channel' => 'import', 'owner_id' => $step->owner], fn (mixed $v) => $v !== null), $step->createdAt);
+        // Lo que pasó allá, con su fecha: solo si el archivo la dice.
+        if ($step->born) {
+            $this->log($lead, 'created', array_filter(['origin' => 'import', 'from' => $this->import->source, 'score' => 0, 'temperature' => 'cold', 'channel' => 'import', 'owner_id' => $step->owner], fn (mixed $v) => $v !== null), $step->createdAt);
+        }
+        if ($step->dated && $step->closedAt !== null) {
+            $this->log($lead, 'imported', array_filter(['import' => $this->import->publicId(), 'from' => $this->import->source, 'outcome' => $step->state, 'reason' => $step->reason], fn (?string $v) => $v !== null), $step->closedAt);
+        }
 
         return $lead;
     }

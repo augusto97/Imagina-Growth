@@ -179,7 +179,7 @@ final class StagePlan
             }
         }
         $key = self::slug($label, array_column($target['stages'], 'key'));
-        $moment = StageNames::moment($label);
+        $turn = StageNames::turn($label);
         $at = null;
         $lastOpen = -1;
         foreach ($target['stages'] as $i => $stage) {
@@ -187,8 +187,8 @@ final class StagePlan
                 continue;
             }
             $lastOpen = $i;
-            $other = StageNames::moment($stage['label']);
-            if ($at === null && $moment !== null && $other !== null && $other > $moment) {
+            $other = StageNames::turn($stage['label']);
+            if ($at === null && $turn !== null && $other !== null && $other > $turn) {
                 $at = $i;
             }
         }

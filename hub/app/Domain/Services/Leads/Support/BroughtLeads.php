@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Support;
 
+use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Models\Lead;
 use Illuminate\Contracts\Database\Query\Builder;
 
 /**
@@ -84,6 +86,15 @@ final class BroughtLeads
     public static function lostHere(Builder $query, string $table = 'leads'): Builder
     {
         return self::since($query, $table, 'lost_at');
+    }
+
+    /**
+     * Cómo se llamaba la venta en el otro programa, si no trae el servicio: por ese nombre la reconoce el equipo en el tablero y en la
+     * lista. Queda en «Qué necesita» de su ficha y ahí se cambia.
+     */
+    public static function name(Lead $lead): ?string
+    {
+        return $lead->import_id !== null && in_array($lead->service, [null, ''], true) ? LeadBrief::value($lead->brief, 'need') : null;
     }
 
     /**

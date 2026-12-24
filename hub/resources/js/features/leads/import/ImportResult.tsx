@@ -101,7 +101,7 @@ export function ImportResult({ job }: { job: LeadImport }) {
                             <Actions note={job.undo_until !== null ? t('leadsImport.result.undoUntil', { date: formatDate(job.undo_until, workspace.locale, workspace.timezone) }) : null}>
                                 {job.undo_until !== null ? undoButton(t('leadsImport.undo.open')) : null}
                                 <Button asChild>
-                                    <Link to={base}>
+                                    <Link to={job.board === null ? base : `${base}?pipeline=${encodeURIComponent(job.board)}`}>
                                         <SquareKanban aria-hidden />
                                         {t('leadsImport.result.see')}
                                     </Link>

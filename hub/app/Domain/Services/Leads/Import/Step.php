@@ -51,8 +51,14 @@ final class Step
 
     public CarbonImmutable $createdAt;
 
+    /** El archivo dice cuándo se creó; si no, `createdAt` es lo más viejo que se le sabe. */
+    public bool $born = false;
+
     /** Cuándo se ganó o se perdió. */
     public ?CarbonImmutable $closedAt = null;
+
+    /** El archivo dice cuándo se cerró; si no, `closedAt` se tomó de otra fecha. */
+    public bool $dated = false;
 
     /** Lo último que pasó con ella allá. */
     public CarbonImmutable $activeAt;

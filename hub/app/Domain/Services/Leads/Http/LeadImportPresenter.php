@@ -14,6 +14,7 @@ use App\Domain\Services\Leads\Import\Proposal;
 use App\Domain\Services\Leads\Import\SheetFacts;
 use App\Domain\Services\Leads\Import\Tally;
 use App\Domain\Services\Leads\Import\Words;
+use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadImport;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Workspaces\Models\User;
@@ -67,7 +68,17 @@ final class LeadImportPresenter
             'issues' => array_values($import->errors ?? []),
             'issues_file' => IssueFile::available($import) && self::canDownload($import),
             'undo' => $import->undo === null ? null : self::undone($import->undo),
+            'board' => $import->status === 'completed' ? self::board($import) : null,
         ];
+    }
+
+    /** El embudo donde quedó la mayoría, para abrir ese; null si es el principal, que es el que se abre solo. */
+    private static function board(LeadImport $import): ?string
+    {
+        $id = Lead::query()->where('import_id', $import->id)->whereNotNull('pipeline_id')->groupBy('pipeline_id')->orderByRaw('sum(won_at is null and lost_at is null) desc, count(*) desc')->value('pipeline_id');
+        $pipeline = $id === null ? null : LeadPipeline::query()->find($id);
+
+        return $pipeline === null || $pipeline->is_default ? null : $pipeline->publicId();
     }
 
     /** Trae datos personales: lo baja quien subió el archivo o quien puede exportar contactos. */

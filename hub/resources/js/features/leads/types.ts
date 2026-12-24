@@ -91,6 +91,8 @@ export interface LeadRow {
     chat?: ContactChat | null;
     /** En el tablero (0.46.0): lleva en su etapa más días que los de «Configurar etapa». */
     stale?: boolean;
+    /** Vino de otro programa sin el servicio (0.92.0): cómo se llamaba allá. */
+    need?: string | null;
 }
 
 export interface ScoreReason {

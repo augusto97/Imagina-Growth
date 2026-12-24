@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Services\Leads\Import\Choices;
 use App\Domain\Services\Leads\Import\Jobs\BringLeads;
 use App\Domain\Services\Leads\Import\Jobs\UndoImport;
@@ -8,7 +9,9 @@ use App\Domain\Services\Leads\Import\PrepareImport;
 use App\Domain\Services\Leads\Import\Proposal;
 use App\Domain\Services\Leads\Import\Step;
 use App\Domain\Services\Leads\Import\UndoLeads;
+use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadImport;
+use App\Support\Pii\BlindIndex;
 use Carbon\CarbonImmutable;
 
 /*
@@ -87,4 +90,14 @@ function importUndo($test, LeadImport $import, int $budget = 1200): LeadImport
     UndoImport::dispatch($test->ws->id, $import->id, $test->owner->id, $budget);
 
     return leadsRun($test, fn () => $import->fresh());
+}
+
+/** La venta más reciente de quien tiene ese teléfono. */
+function broughtLead($test, string $phone): ?Lead
+{
+    return leadsRun($test, function () use ($test, $phone) {
+        $id = ContactIdentity::query()->where('value', BlindIndex::phone($test->ws->id, $phone))->value('contact_id');
+
+        return Lead::query()->where('contact_id', $id)->orderByDesc('created_at')->first();
+    });
 }

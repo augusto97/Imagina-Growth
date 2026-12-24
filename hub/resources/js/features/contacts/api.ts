@@ -441,6 +441,8 @@ export interface ContactServiceLead {
     won_at: string | null;
     lost_at: string | null;
     lost_reason: string | null;
+    /** Vino de otro programa sin el servicio (0.92.0): cómo se llamaba allá. */
+    need?: string | null;
 }
 
 export type ContactAppointmentStatus = 'booked' | 'confirmed' | 'rescheduled' | 'cancelled' | 'completed' | 'no_show';

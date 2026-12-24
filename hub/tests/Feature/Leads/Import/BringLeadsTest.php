@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Import\CheckLeads;
 use App\Domain\Services\Leads\Import\Choices;
@@ -29,15 +28,6 @@ beforeEach(function () {
     Storage::fake('local');
     leadsSetUp($this);
 });
-
-function broughtLead($test, string $phone): ?Lead
-{
-    return leadsRun($test, function () use ($test, $phone) {
-        $id = ContactIdentity::query()->where('value', BlindIndex::phone($test->ws->id, $phone))->value('contact_id');
-
-        return Lead::query()->where('contact_id', $id)->orderByDesc('created_at')->first();
-    });
-}
 
 function broughtNote($test, Lead $lead): ?string
 {
@@ -73,6 +63,27 @@ it('trae cada venta con su persona, su etapa, su valor, sus fechas, quién la at
         ->and(leadsActivities($this, $ana)[1]->data)->toBe(['import' => $import->publicId(), 'from' => 'kommo', 'ref' => '18332001', 'pipeline' => 'Ventas', 'stage' => 'Cotizado']);
     // Al terminar no queda el archivo.
     expect(Storage::disk('local')->allFiles("imports/{$this->ws->id}"))->toBe([]);
+});
+
+it('la historia de cada venta queda con sus fechas de allá, y nunca con una que el archivo no dice', function () {
+    $row = fn (string $name, string $phone, string $state, string $created, string $closed, string $reason = ''): array => ['Nombre' => $name, 'Celular' => $phone, 'Estado' => $state, 'Fecha' => $created, 'Cierre' => $closed, 'Motivo de pérdida' => $reason];
+    $import = importBring($this, importDraft($this, [
+        $row('Ana', '3001234567', 'Ganado', '02/03/2026', '25/03/2026'), $row('Luis', '3109876543', 'Perdido', '04/05/2026', '20/05/2026', 'Muy caro'),
+        $row('Eva', '3021112233', 'Perdido', '', '', 'No respondió'), $row('Rosa', '3042223344', 'Nuevo', '25/11/2026', ''), $row('Iván', '3053334455', 'Nuevo', '', ''),
+    ], 'kommo'));
+    $history = fn (string $phone) => leadsActivities($this, broughtLead($this, $phone))->map(fn (LeadActivity $a) => [$a->created_at->toDateString(), $a->kind, $a->data['outcome'] ?? null, $a->data['reason'] ?? null])->sort()->values()->all();
+
+    expect($history('+573001234567'))->toBe([['2026-03-02', 'created', null, null], ['2026-03-25', 'imported', 'won', null], ['2026-12-24', 'imported', null, null]])
+        ->and($history('+573109876543'))->toBe([['2026-05-04', 'created', null, null], ['2026-05-20', 'imported', 'lost', 'Muy caro'], ['2026-12-24', 'imported', null, null]])
+        // Sin fechas, el motivo queda en la línea del día en que llegó.
+        ->and($history('+573021112233'))->toBe([['2026-12-24', 'imported', null, 'No respondió']])
+        ->and($history('+573042223344'))->toBe([['2026-11-25', 'created', null, null], ['2026-12-24', 'imported', null, null]])
+        ->and($history('+573053334455'))->toBe([['2026-12-24', 'imported', null, null]]);
+    $luis = leadsActivities($this, broughtLead($this, '+573109876543'));
+    expect($luis->firstWhere('kind', 'created')->data)->toMatchArray(['origin' => 'import', 'from' => 'kommo'])->and($luis->firstWhere('data.outcome', 'lost')->data)->toBe(['import' => $import->publicId(), 'from' => 'kommo', 'outcome' => 'lost', 'reason' => 'Muy caro']);
+
+    // Y al deshacer, esa historia no se toma por algo que alguien hizo aquí.
+    expect(importUndo($this, $import)->undo)->toMatchArray(['leads' => 5, 'kept_leads' => 0]);
 });
 
 it('trae el embudo de cada programa', function (string $from, int $created) {

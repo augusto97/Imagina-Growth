@@ -151,7 +151,7 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                     <Avatar name={lead.contact?.name ?? null} seed={lead.contact?.id} size="lg" />
                     <div className="igr:min-w-0">
                         <SheetTitle className="igr:truncate">{lead.contact?.name ?? t('leads.noName')}</SheetTitle>
-                        <SheetDescription>{[lead.service ?? t('leads.noService'), lead.contact?.city].filter(Boolean).join(' · ')}</SheetDescription>
+                        <SheetDescription>{[lead.service ?? lead.need ?? t('leads.noService'), lead.contact?.city].filter(Boolean).join(' · ')}</SheetDescription>
                     </div>
                 </div>
                 {/* La etapa y el valor no se repiten aquí: están abajo, en los campos que los cambian (0.84.0). */}
@@ -276,7 +276,11 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                         items={facts([
                             { label: t('leads.drawer.email'), value: lead.email },
                             { label: t('leads.drawer.phone'), value: lead.phone },
-                            { label: t('leads.drawer.firstResponse'), value: lead.first_response_at ? formatDateTime(lead.first_response_at, workspace.locale, workspace.timezone) : t('leads.noResponse') },
+                            {
+                                label: t('leads.drawer.firstResponse'),
+                                // Del que vino de otro programa (0.92.0) no se sabe cuándo le respondieron allá.
+                                value: lead.origin === 'import' ? null : lead.first_response_at ? formatDateTime(lead.first_response_at, workspace.locale, workspace.timezone) : t('leads.noResponse'),
+                            },
                         ])}
                     />
                 </SideSection>
@@ -483,6 +487,7 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
         const d = a.data;
         switch (a.kind) {
             case 'created':
+                if (d.origin === 'import') return importedLine({ ...d, outcome: 'born' }, t); // 0.92.0: se creó allá
                 return t('leads.timeline.created', { origin: t(`leads.origins.${str(d.origin, 'form')}`), score: Number(d.score ?? 0) });
             case 'intake':
                 return t('leads.timeline.intake', { origin: t(`leads.origins.${str(d.origin, 'form')}`) });

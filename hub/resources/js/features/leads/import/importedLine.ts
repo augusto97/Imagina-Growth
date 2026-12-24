@@ -8,11 +8,13 @@ export function programName(source: unknown, t: TFunction): string {
     return GUIDES[known].name ?? t(`leadsImport.from.${known as 'sheet' | 'other'}`);
 }
 
-/** Lo que dice la historia de un lead que vino de otro programa: de cuál y en qué iba allá. */
+const HAPPENED = ['joined', 'completed', 'born', 'won', 'lost'];
+
+/** Lo que dice la historia de un lead que vino de otro programa: de cuál, en qué iba allá y cuándo se creó, se ganó o se perdió. */
 export function importedLine(data: Record<string, unknown>, t: TFunction): string {
     const word = (key: string): string => (typeof data[key] === 'string' ? data[key].trim() : '');
-    const kind = data.outcome === 'joined' || data.outcome === 'completed' ? data.outcome : 'created';
+    const kind = HAPPENED.includes(word('outcome')) ? word('outcome') : 'created';
     const [stage, pipeline, status] = [word('stage'), word('pipeline'), word('status')];
     const where = stage !== '' ? t(pipeline !== '' ? 'leadsImport.timeline.stageIn' : 'leadsImport.timeline.stage', { stage, pipeline }) : status !== '' ? t('leadsImport.timeline.status', { status }) : null;
-    return [t(`leadsImport.timeline.${kind}`, { from: programName(data.from, t) }), where].filter(Boolean).join(': ');
+    return [[t(`leadsImport.timeline.${kind}`, { from: programName(data.from, t) }), where].filter(Boolean).join(': '), word('reason')].filter(Boolean).join(' · ');
 }

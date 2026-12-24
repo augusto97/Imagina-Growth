@@ -48,11 +48,11 @@ it('cuenta las etapas de cada embudo y cuáles tienen ventas abiertas', function
 
 it('ordena el embudo más grande primero y sus etapas de la que empieza a la que cierra', function () {
     $found = found(['pipeline', 'stage'], array_map(fn (array $r) => $r, [
-        ['Obras', 'Closed - lost'], ['Obras', 'Visita'], ['Ventas', 'Closed - won'], ['Ventas', 'Presupuesto enviado'], ['Ventas', 'A la espera'], ['Ventas', 'Contacto inicial'], ['Ventas', ''], ['Ventas', 'Valoración hecha'],
+        ['Obras', 'Closed - lost'], ['Obras', 'Visita'], ['Ventas', 'Closed - won'], ['Ventas', 'Presupuesto enviado'], ['Ventas', 'A la espera'], ['Ventas', 'Contacto inicial'], ['Ventas', 'Leads entrantes'], ['Ventas', ''], ['Ventas', 'Valoración hecha'],
     ]));
 
     expect(array_map(fn (array $s) => $s['pipeline'].' · '.$s['name'], $found->stages))->toBe([
-        'Ventas · ', 'Ventas · Contacto inicial', 'Ventas · Valoración hecha', 'Ventas · Presupuesto enviado', 'Ventas · A la espera', 'Ventas · Closed - won', 'Obras · Visita', 'Obras · Closed - lost',
+        'Ventas · ', 'Ventas · Leads entrantes', 'Ventas · Contacto inicial', 'Ventas · Valoración hecha', 'Ventas · Presupuesto enviado', 'Ventas · A la espera', 'Ventas · Closed - won', 'Obras · Visita', 'Obras · Closed - lost',
     ])->and($found->pipelines())->toBe(['Ventas', 'Obras']);
 });
 

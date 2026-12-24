@@ -98,5 +98,9 @@ describe('la historia de un lead que vino de otro programa', () => {
         expect(importedLine({ from: 'hubspot', status: 'Ganado' }, t)).toBe('Vino de HubSpot: estaba como «Ganado»');
         expect(importedLine({ from: 'otro', outcome: 'joined' }, t)).toBe('Otra venta suya de otro programa quedó escrita aquí');
         expect(importedLine({ from: 'zoho', outcome: 'completed', stage: 'Demo' }, t)).toBe('Se completó con lo que traía de Zoho CRM: estaba en «Demo»');
+        // Lo que pasó allá va en su fecha, con el motivo.
+        expect(importedLine({ from: 'kommo', outcome: 'won' }, t)).toBe('Se ganó, según Kommo');
+        expect(importedLine({ from: 'sheet', outcome: 'lost', reason: 'Muy caro' }, t)).toBe('Se perdió, según una hoja de cálculo · Muy caro');
+        expect(importedLine({ from: 'kommo', stage: 'Venta Perdido', reason: 'No respondió' }, t)).toBe('Vino de Kommo: estaba en «Venta Perdido» · No respondió');
     });
 });

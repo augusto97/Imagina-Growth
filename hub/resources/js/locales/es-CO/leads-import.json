@@ -342,6 +342,9 @@
             "created": "Vino de {{from}}",
             "joined": "Otra venta suya de {{from}} quedó escrita aquí",
             "completed": "Se completó con lo que traía de {{from}}",
+            "born": "Se creó, según {{from}}",
+            "won": "Se ganó, según {{from}}",
+            "lost": "Se perdió, según {{from}}",
             "stage": "estaba en «{{stage}}»",
             "stageIn": "estaba en «{{stage}}», del embudo «{{pipeline}}»",
             "status": "estaba como «{{status}}»"

@@ -245,7 +245,7 @@ final class ExportContactData
                 'brief' => self::brief($l->brief),
                 // Sus respuestas a las preguntas de calificación del chat (pregunta → respuesta).
                 'qualification' => self::qualification($l->qualification),
-                'created_at' => $l->created_at, 'first_response_at' => $l->first_response_at, 'won_at' => $l->won_at, 'lost_at' => $l->lost_at, 'lost_reason' => $l->lost_reason,
+                'created_at' => $l->created_at, 'first_response_at' => $l->imported_at === null ? $l->first_response_at : null, 'won_at' => $l->won_at, 'lost_at' => $l->lost_at, 'lost_reason' => $l->lost_reason,
                 'history' => ($activities->get($l->id) ?? collect())->map(fn ($a) => ['kind' => $a->kind, 'at' => $a->created_at, 'detail' => $a->kind === 'note' ? '(nota interna del negocio)' : null])->values()->all(),
             ];
         })->all());

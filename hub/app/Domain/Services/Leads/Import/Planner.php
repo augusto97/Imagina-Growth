@@ -306,6 +306,7 @@ final class Planner
     private function dates(Step $step, DealRow $row): void
     {
         $past = fn (?CarbonImmutable $at): ?CarbonImmutable => $at !== null && $at <= $this->before ? $at : null;
+        $step->born = $past($row->created) !== null;
         if ($step->state === 'open') {
             $step->createdAt = $past($row->created) ?? $past($row->updated) ?? $this->before;
             $step->activeAt = $step->createdAt->max($past($row->updated) ?? $step->createdAt);
@@ -320,6 +321,7 @@ final class Planner
             return;
         }
         $said = $past($step->state === 'won' ? $row->won : $row->lost) ?? $past($row->closed);
+        $step->dated = $said !== null;
         $step->closedAt = $said ?? $past($row->updated) ?? $past($row->created) ?? $this->before;
         $step->createdAt = ($past($row->created) ?? $step->closedAt)->min($step->closedAt);
         $step->activeAt = $step->closedAt;

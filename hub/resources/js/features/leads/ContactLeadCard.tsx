@@ -62,7 +62,7 @@ export function ContactLeadCard({ contactId, services, loading }: { contactId: s
                             {open ? <TemperatureTag value={lead.temperature}>{t(`leads.temperature.${lead.temperature}`)}</TemperatureTag> : null}
                         </div>
                         <p className="igr:text-muted-foreground">
-                            {[lead.service, lead.value !== null ? money(lead.value) : null, part ? t('leads.payment.part', { paid: money(part.paid) }) : null].filter(Boolean).join(' · ') || t('leads.noService')}
+                            {[lead.service ?? lead.need, lead.value !== null ? money(lead.value) : null, part ? t('leads.payment.part', { paid: money(part.paid) }) : null].filter(Boolean).join(' · ') || t('leads.noService')}
                         </p>
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:pt-1">
                             <Button asChild size="sm" variant="outline">

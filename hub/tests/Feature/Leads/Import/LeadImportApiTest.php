@@ -152,6 +152,42 @@ it('no acepta lo que no existe: una columna repetida, una etapa o un responsable
     $this->post($this->url, ['source' => 'kommo'], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors(['file']);
 });
 
+it('al terminar dice en qué embudo quedó la mayoría, para abrir ese y no el principal', function () {
+    $row = fn (string $name, string $phone, string $pipeline): array => ['Nombre' => $name, 'Celular' => $phone, 'Embudo' => $pipeline, 'Etapa' => 'Visita', 'Fecha' => '25/11/2026'];
+    $url = $this->url.'/'.apiUpload($this, [$row('Ana', '3001234567', 'Obras'), $row('Luis', '3109876543', 'Cursos'), $row('Eva', '3021112233', 'Cursos')])->json('id');
+    $this->postJson($url.'/check')->assertOk()->assertJsonPath('board', null);
+    $this->postJson($url.'/start')->assertAccepted();
+    $courses = leadsRun($this, fn () => LeadPipeline::query()->where('name', 'Cursos')->sole());
+    $this->getJson($url)->assertJsonPath('board', $courses->publicId());
+
+    // En el principal, que se abre sin decir cuál.
+    $url = $this->url.'/'.apiUpload($this, [['Nombre' => 'Rosa', 'Celular' => '3042223344', 'Etapa' => 'Nuevo', 'Fecha' => '25/11/2026']])->json('id');
+    $this->postJson($url.'/check')->assertOk();
+    $this->postJson($url.'/start')->assertAccepted();
+    $this->getJson($url)->assertJsonPath('status', 'completed')->assertJsonPath('board', null);
+});
+
+it('la venta se reconoce por el nombre que tenía allá: en el tablero, en la lista, en su ficha y en el perfil de la persona', function () {
+    $row = fn (string $name, string $phone, string $title, string $service): array => ['Nombre' => $name, 'Celular' => $phone, 'Negocio' => $title, 'Servicio' => $service, 'Etapa' => 'Nuevo', 'Fecha' => '25/11/2026'];
+    importBring($this, importDraft($this, [$row('Ana', '3001234567', 'Pintura fachada', ''), $row('Luis', '3109876543', 'Pintura del patio', 'Pintura'), $row('Eva', '3021112233', 'Lead #18332', '')]));
+    $names = fn (array $leads): array => collect($leads)->mapWithKeys(fn (array $l) => [$l['contact']['name'] => [$l['service'], $l['need']]])->sortKeys()->all();
+    // Si trae el servicio, ese; si no, cómo se llamaba; y si allá tampoco decía nada, nada.
+    $expected = ['Ana' => [null, 'Pintura fachada'], 'Eva' => [null, null], 'Luis' => ['Pintura', null]];
+    $api = "/api/w/{$this->ws->publicId()}";
+
+    expect($names($this->getJson($api.'/leads')->assertOk()->json('data')))->toBe($expected)
+        ->and($names(collect($this->getJson($api.'/leads/board')->assertOk()->json('columns'))->pluck('leads')->flatten(1)->all()))->toBe($expected);
+    $ana = broughtLead($this, '+573001234567');
+    $this->getJson($api.'/leads/'.$ana->publicId())->assertOk()->assertJsonPath('need', 'Pintura fachada');
+    $this->getJson($api.'/services/contacts/'.leadsRun($this, fn () => $ana->contact->publicId()))->assertOk()->assertJsonPath('leads.0.need', 'Pintura fachada');
+
+    // Quien pone el servicio aquí ya no lo necesita, y a un lead de aquí no se le agrega nada.
+    leadsRun($this, fn () => $ana->update(['service' => 'Fachadas']));
+    $this->getJson($api.'/leads/'.$ana->publicId())->assertJsonPath('service', 'Fachadas')->assertJsonPath('need', null);
+    leadsRun($this, fn () => $ana->forceFill(['service' => null, 'import_id' => null, 'imported_at' => null])->save());
+    $this->getJson($api.'/leads/'.$ana->publicId())->assertJsonPath('need', null);
+});
+
 it('dos a la vez no: la segunda espera a que termine la primera', function () {
     Queue::fake([BringLeads::class, UndoImport::class]);
     $ids = array_map(fn (string $phone) => apiUpload($this, [['Nombre' => 'Ana', 'Celular' => $phone, 'Etapa' => 'Nuevo', 'Fecha' => '25/11/2026']])->json('id'), ['3001234567', '3109876543']);
