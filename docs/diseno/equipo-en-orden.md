@@ -24,43 +24,57 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 ### 2.1 Qué se ve
 
 - **Elegir:** en el computador, la casilla aparece al pasar por el chat (en el sitio de la foto); en el celular, manteniendo presionado. Con Mayús se
-  elige un tramo, la `X` elige el chat señalado y `Esc` sale. «Elegir todos los de esta vista» llega a 50.
+  elige un tramo, la `X` elige el chat señalado, `Mayús X` hasta ese chat y `Esc` sale. «Elegir todos» trae los que falten de esa vista y llega a 50. Lo elegido no se pierde si llega un mensaje, si la lista
+  cambia de orden o si se cambia de vista: la barra dice cuántos no se ven en esa lista. En el computador, tocar una fila sigue abriendo el chat; con el dedo, mientras se elige, la elige, y deslizar no hace nada.
 - **La barra** reemplaza a «Devolver varios a la IA»: **Asignar · Etiquetar · Posponer · Cerrar** y «Más» (Usar una respuesta rápida, Devolver a la IA, Marcar
-  como leídos). En el celular va abajo, al alcance del pulgar.
-- **Al terminar** dice qué pasó y qué no: «Listo: 18 chats. 2 siguen igual: ya estaban cerrados», con «Deshacer» durante 10 segundos.
+  como leídos). Va abajo de la lista, al alcance del pulgar en el celular, y le quita alto en vez de taparla. Con el teclado, mientras hay
+  elegidos las letras de siempre son para ellos: `A` te los asigna, y `T`, `S`, `E` e `I` abren Asignar, Posponer, Cerrar y «Más».
+- **Al terminar** dice qué pasó y qué no: «18 chats cerrados. 2 siguen igual: ya estaban cerrados», con «Deshacer» durante 10 segundos. Después de etiquetar o marcar como leídos los chats siguen elegidos, porque
+  suele venir otra cosa; lo demás los suelta.
 
 ### 2.2 Reglas
 
 1. Es **lo mismo que hacerlo en cada chat** (las mismas clases, los mismos eventos y permisos). Solo entran los chats que la persona ve; asignar a otra persona es de quien ve
    todos los chats.
-2. **Un solo aviso:** a quien le asignan 20 chats le llega «Te asignaron 20 chats», no veinte.
+2. **Un solo aviso:** a quien le asignan 20 chats le llega «Te asignaron 20 chats», no veinte. Con uno solo, el aviso de siempre. Si van a un equipo donde nadie puede recibirlos, uno a cada miembro: «20 chats esperan en
+   Ventas».
 3. **Cerrar varios no manda la encuesta** «¿Cómo te atendimos?» y lo dice antes: quien limpia la bandeja no quiere escribirle a 50 clientes.
-4. **Se queda como está**, con su motivo, el chat cerrado, el que espera que aprueben una respuesta de la IA y el que tomó otra persona mientras se elegía.
-5. **«Deshacer»** devuelve cada chat a como estaba, menos los que alguien ya cambió; dice cuántos no se pudieron.
-6. Posponer usa «Recuérdame»: en 1 hora, esta tarde, mañana, el lunes. El chat vuelve solo a esa hora o si el cliente escribe antes, a nombre de quien lo tiene.
+4. **Se queda como está**, con su motivo, el chat cerrado, el que espera que aprueben una respuesta de la IA y el que tomó otra persona mientras se elegía. Etiquetar y marcar como leído sí valen para los dos primeros: no
+   cambian quién atiende ni le quitan el chat a nadie.
+5. **«Deshacer»** devuelve cada chat a como estaba, menos los que **otra persona** ya cambió; dice cuántos no se pudieron. Que el cliente escriba no lo impide. A quien había recibido los chats se le avisa que ya no los
+   tiene.
+6. **Posponer** usa «Recuérdame»: en 1 hora, esta tarde (a las 3, o a las 5 si ya pasaron las 2; desde las 4 no se ofrece), mañana, el lunes u otra hora. El chat queda «En espera» y vuelve solo a esa hora o si el cliente escribe
+   antes, a nombre de quien lo tiene; sin dueño, el aviso es para quien lo pospuso. Si vuelven varios juntos, un solo aviso. Hay una hora por chat: posponerlo otra vez la cambia. La fila y el chat dicen cuándo
+   vuelve, con «Abrirlo ya». Si alguien ya lo reabrió o lo cerró, a esa hora no pasa nada. Mientras tanto no cuenta como respuesta tarde.
+7. **Dos toques no lo hacen dos veces**, tampoco si se va la señal y se repite: el hub responde lo que ya hizo.
 
 ### 2.3 Respuestas rápidas con pasos
 
-- En «Respuestas rápidas», bajo el texto, **«Y además»**: poner o quitar etiquetas, pasar el chat a una persona o a un equipo, posponerlo, cerrarlo y cambiar la etapa. El texto
-  puede ir vacío: entonces es solo una acción.
+- En «Respuestas rápidas», bajo el texto, **«Y además»**: poner o quitar etiquetas (hasta 5 de cada una), pasar el chat a una persona o a un equipo, posponerlo o cerrarlo y cambiar la etapa del embudo (a una abierta: ganar o
+  perder pide el valor o el motivo, y eso se hace en el lead). El texto puede ir vacío: entonces es solo una acción.
 - **Con «/» en un chat:** con texto, el texto va al editor (como hoy, para revisarlo) y arriba dice lo que pasará al enviar: «Al enviar: etiqueta Demorado · pasa a Logística», con una ✕
   para que esta vez no. Los pasos corren **después** de que el mensaje sale y en la misma petición: si no salió, no se hace nada más y se dice. Sin texto, corren de
-  una vez, con «Deshacer».
-- **Con varios chats:** antes de enviar se ve a quién le llega y a quién no, con el motivo («3 no: pasaron las 24 horas de WhatsApp») y cómo le queda al primero, con su nombre.
-  Solo a chats donde el cliente escribió de último y la ventana está abierta. Hasta 50, a un mensaje por segundo por número, con el avance a la vista y «Parar». Dice que para
-  promociones está Campañas.
+  una vez, con «Deshacer», también con la ventana de 24 horas cerrada. Si el texto se programa para más tarde, corren cuando sale. Lo anotado va con el borrador de ese chat: si se borra el texto, se quita.
+- **Con varios chats:** antes de enviar se ve a quién le llega y a quién no, con el motivo («3 no: pasaron las 24 horas de WhatsApp») y cómo le queda al primero, con su nombre; si a alguno le falta un dato que usa el
+  texto, dice a cuántos. Solo a chats donde el cliente escribió de último y en las últimas 24 horas, también en un WhatsApp no oficial (el chat de la web no tiene ese límite). Hasta 50, a un mensaje por segundo por número, con el avance al pie de la lista y «Parar»; se puede seguir en otra
+  cosa o cerrar la app. Al terminar, «Ver» dice a quién no le llegó y por qué. Una persona tiene un envío a la vez. Dice que para promociones está Campañas.
+- **Si el servidor se cae a la mitad**, sigue donde iba; si pasaron 15 minutos, lo que falta ya no sale (el mensaje no vendría al caso) y a quien lo mandó le llega un aviso. Nunca queda «enviando».
 - **Si un paso ya no se puede** (la persona salió del equipo, se borró la etiqueta), se hace lo demás y se dice; en la lista de respuestas sale «Revisa esta respuesta: Laura ya no está».
-- Las crea quien administra la bandeja; las usa todo el equipo, aunque la respuesta pase el chat a otra persona (para eso la hizo quien administra).
+- Las crea quien administra la bandeja; las usa todo el equipo, aunque la respuesta pase el chat a otra persona (para eso la hizo quien administra). Si con eso el chat deja de verlo quien la usó, vuelve a la lista y se
+  dice.
+- En un chat es como hacerlo a mano (al cerrar sale la encuesta); en varios, como la barra (sin encuesta y con un solo aviso).
 
 ### 2.4 Datos y código
 
 - `quick_replies.steps` (json, `Support\QuickReplySteps` lo valida y lo dice en palabras) y `body` que puede ir vacío si hay pasos. `Actions\RunQuickReplySteps` los corre con
-  `UpdateConversation`, `AssignConversation`, `ChatReminders` y `ChangeLeadStage`.
-- `POST inbox/bulk {conversations[≤50], action, …}` → `{done, skipped: [{reason, count}], undo}` y `POST inbox/bulk/undo {token}` (`Actions\BulkChats`; lo anterior de cada chat queda 2 minutos
-  en caché, por persona). `give-back` pasa por ahí y conserva su ruta.
-- Para el envío a varios: tabla **`inbox_bulk_sends`** (`ibs_`: quién, qué respuesta, los chats, cuántos salieron, cuántos no y por qué, `status`), un trabajo por chat en su cola con
-  la clave `inbox:{chat}:bulk-{id}` (nunca dos veces) y `POST inbox/bulk-sends/{id}/stop`.
-- `TeamNotice` de varios: `conversation.assigned_many` («Te asignaron 20 chats» → «Mis chats»).
+  `UpdateConversation`, `AssignConversation`, `SnoozeChat` y `ChangeLeadStage`: etiquetas, etapa, a quién pasa y, de último, posponer o cerrar. Una vez por mensaje (`client_id`).
+- `POST inbox/bulk {conversations[≤50], action, seen, key, …}` → `{done, skipped: [{reason, count}], missing: [{text, count}], queued, undo}` y `POST inbox/bulk/undo {token}` (`Actions\BulkChats` y `UndoBulkChats`; lo anterior de cada chat, `Support\ChatSnapshot`, queda 2 minutos
+  en caché, por persona). `seen` dice a quién se veía asignado cada chat al elegirlo. `give-back` pasa por ahí y conserva su ruta.
+- Posponer: `Actions\SnoozeChat` = `status` «En espera» + `ChatReminders::snooze` (`inbox_reminders.snooze`). La lista y el detalle traen `snoozed_until`.
+- Para el envío a varios: tabla **`inbox_bulk_sends`** (`ibs_`: quién, qué respuesta, los chats, en qué va cada uno y por qué no salió, `status`; sin datos de los clientes), un trabajo por chat en la cola `messages:live` (`Jobs\SendToNextChat`, una fila por número)
+  con la clave `inbox:{chat}:bulk-{id}` (nunca dos veces), `POST inbox/bulk-sends/preview`, `POST inbox/bulk-sends`, `GET inbox/bulk-sends/{id}` y `POST inbox/bulk-sends/{id}/stop`. Lo que se envía es la respuesta que se vio: si la cambian entre tanto, pide mirarla
+  otra vez (`version`).
+- `TeamNotice` de varios: `conversation.assigned_many` («Te asignaron 20 chats» → «Mis chats»), `Support\ManyChats`.
 
 ## 3. Nombrar a un compañero
 

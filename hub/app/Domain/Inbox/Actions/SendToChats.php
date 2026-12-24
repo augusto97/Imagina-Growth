@@ -46,7 +46,7 @@ use Throwable;
  * - **Si el proceso se cae**, `igr:inbox:later` lo retoma donde iba (`recover`); si pasaron `GIVE_UP_MINUTES`, ya no le escribe a nadie más
  *   y lo dice. `next_at` es hasta cuándo se le espera.
  *
- * En `items` queda en qué va cada chat; quien lo mandó lo ve con `Queries\BulkSendProgress`. Al terminar, un solo aviso a cada persona que
+ * En `items` queda en qué va cada chat; quien lo mandó lo ve con `Queries\BulkSendView`. Al terminar, un solo aviso a cada persona que
  * recibió chats (`ManyChats`).
  */
 final class SendToChats

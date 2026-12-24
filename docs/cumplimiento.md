@@ -162,6 +162,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 **«Recordar» un cobro (0.81.0, `SendPolicy::reminder`):** lo toca una persona en «Cobros», una vez por enlace y por día. Nunca sale a quien se dio de baja, ni fuera del horario legal. Si el cliente escribió en las últimas 24 horas es de servicio; si no, cumple las reglas de un mensaje de marketing (consentimiento y frecuencia), y con la ventana de WhatsApp cerrada no sale **[validar]**.
 
+**Una respuesta rápida a varios chats (0.88.0, `SendToChats`, docs/modulos.md M11):** la manda una persona del equipo y es respuesta a una consulta (servicio), no una promoción, porque solo le llega a quien **escribió de último y en las últimas 24 horas**, y a nadie más. La misma regla vale en un WhatsApp no oficial, que no tiene ventana pero sí cierra los números que le escriben a quien no está conversando; en el chat de la web no hay límite de tiempo, porque el mensaje se lee al volver a la página. Cada mensaje pasa por `SendPolicy` como si se escribiera en ese chat (bajas, bloqueados, horario y límites del número), hasta 50 por vez y uno por segundo por número. Quien quiere mandar una promoción lee que eso va por Campañas, con consentimiento, horario legal y tope de frecuencia. Cerrar varios chats a la vez no le escribe a ningún cliente, tampoco la pregunta de cómo lo atendieron.
+
 ### 4.2 Reglas del motor (`SendPolicy`)
 1. **Ventana legal por país del contacto** (con su zona horaria; Colombia usa `America/Bogota`). Fuera de la ventana, el mensaje se **aplaza** al siguiente momento permitido, que el flujo recalcula; nunca se descarta en silencio.
 2. **Festivos de Colombia:** se calculan por año.
@@ -338,6 +340,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
 | Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
+| Las respuestas rápidas que se mandaron a varios chats (0.88.0: qué chats, si salió y por qué no; sin nada escrito por los clientes) | 30 días |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
