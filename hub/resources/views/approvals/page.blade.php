@@ -2,9 +2,10 @@
 {{-- Aprobar una o varias campañas desde un enlace (0.94.0, docs/diseno/para-la-agencia.md §3). Todo es un solo formulario: funciona sin JavaScript. --}}
 @php
     $many = count($rows) > 1;
-    $only = $many ? null : $rows[0];
+    // Quien la pidió, con su panel abierto en este navegador, la ve sin botones (`LinkVisitor`).
+    $form = $open > 0 && $only === null;
 @endphp
-@section('title', $only !== null && $only['head'] !== '' ? $only['head'] : trans_choice('Aprobar una campaña|Aprobar :count campañas', count($rows), ['count' => count($rows)]))
+@section('title', ! $many && $rows[0]['head'] !== '' ? $rows[0]['head'] : trans_choice('Aprobar una campaña|Aprobar :count campañas', count($rows), ['count' => count($rows)]))
 @section('head')
     @include('approvals._og')
 @endsection
@@ -104,7 +105,10 @@
     </style>
 @endsection
 @section('content')
-    @if ($open > 0)<form method="post" action="{{ $self }}" novalidate data-form data-sending="{{ __('Enviando…') }}">
+    @if ($only !== null)
+        <p class="preview" role="note"><b>{{ __('Así lo ve :name.', ['name' => $only['person']]) }}</b>@if ($open > 0) {{ __('Aquí solo puedes mirar, porque en este navegador está abierta la cuenta de :user. :name responde desde su celular o su computador.', ['user' => $only['account'], 'name' => $only['who']]) }}@endif</p>
+    @endif
+    @if ($form)<form method="post" action="{{ $self }}" novalidate data-form data-sending="{{ __('Enviando…') }}">
         {{-- Enter en «Tu nombre» no puede aprobar nada: el primer botón del formulario está apagado. --}}
         <button type="submit" disabled hidden></button>
     @endif
@@ -128,7 +132,7 @@
                     @endforeach
                 </ol>
             @endif
-            @if ($open > 0)
+            @if ($form)
                 <details class="me" @if ($failed === 'name' || $name !== '') open @endif>
                     <summary>{{ __('Respondes como :name.', ['name' => $person]) }} <u>{{ __('¿No eres tú?') }}</u></summary>
                     <div class="field">
@@ -163,10 +167,10 @@
                     </div></div>
                 @endif
                 @include('approvals._campaign')
-                <input type="hidden" name="seen[{{ $row['id'] }}]" value="{{ $row['fingerprint'] }}">
+                @if ($form)<input type="hidden" name="seen[{{ $row['id'] }}]" value="{{ $row['fingerprint'] }}">@endif
                 <div class="act">
                     <p class="muted" id="{{ $row['anchor'] }}-after">{{ $row['after'] }}</p>
-                    <div class="btns">
+                    @if ($form)<div class="btns">
                         <button type="submit" class="btn yes" name="do" value="approve:{{ $row['id'] }}" aria-describedby="{{ $row['anchor'] }}-after" @if ($many) aria-label="{{ __('Aprobar la :n de :total: :title', ['n' => $loop->iteration, 'total' => count($rows), 'title' => $row['title']]) }}" @endif>@include('cases._icon', ['i' => 'check']){{ __('Aprobar') }}</button>
                         <details class="ask" @if ($failed === $row['id'] || trim($comments[$row['id']] ?? '') !== '') open @endif>
                             <summary class="btn quiet" @if ($many) aria-label="{{ __('Pedir un cambio en la :n de :total: :title', ['n' => $loop->iteration, 'total' => count($rows), 'title' => $row['title']]) }}" @endif>{{ __('Pedir un cambio') }}</summary>
@@ -177,7 +181,7 @@
                             </div>
                             <button type="submit" class="btn" name="do" value="change:{{ $row['id'] }}">{{ __('Enviar') }}</button>
                         </details>
-                    </div>
+                    </div>@endif
                 </div>
             @else
                 @if ($many)
@@ -200,14 +204,14 @@
         </section>
     @endforeach
 
-    @if ($open > 1)
+    @if ($form && $open > 1)
         <div class="card">
             <h2>{{ __('¿Todas están bien?') }}</h2>
             <p class="muted">{{ __('Apruébalas de una vez.') }}</p>
             <button type="submit" class="btn yes" name="do" value="approve_all">@include('cases._icon', ['i' => 'check']){{ $open === count($rows) ? __('Aprobar las :count', ['count' => $open]) : __('Aprobar las :count que faltan', ['count' => $open]) }}</button>
         </div>
     @endif
-    @if ($open > 0)</form>@endif
+    @if ($form)</form>@endif
 @endsection
 @section('scripts')
     @include('approvals._script')

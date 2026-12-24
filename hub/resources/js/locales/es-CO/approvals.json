@@ -93,6 +93,7 @@
             "copyMessage": "Copiar mensaje",
             "copyLink": "Copiar enlace",
             "then": "Cuando responda te avisamos en la app.",
+            "youLook": "Si abres tú el enlace, solo lo ves: quien responde es {{who}}.",
             "done": "Listo"
         },
         "seen": {

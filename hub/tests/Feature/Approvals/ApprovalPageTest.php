@@ -4,6 +4,7 @@ use App\Domain\Approvals\Models\ApprovalItem;
 use App\Domain\Approvals\Models\ApprovalRequest;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -111,6 +112,88 @@ it('quien dijo su nombre en la primera no lo repite en las demás, y vale el nom
     // Laura la tenía abierta desde antes.
     apqTap($this, $request, 'approve:'.$ids[2], ['name' => '', 'as' => 'Laura Gómez']);
     expect(array_map(fn (Campaign $c) => $this->apqState($c)->answered_name, [$one, $two, $three]))->toBe(['Andrés Gómez', 'Andrés Gómez', 'Laura Gómez']);
+});
+
+it('quien la pidió la abre con su panel abierto y solo la ve: no responde por nadie, ni con el botón de otra página', function () {
+    $campaign = $this->apqCampaign(channel: 'whatsapp');
+    $request = $this->apqAsk([$campaign], ['name' => 'Laura Gómez', 'channel' => 'whatsapp', 'contact' => '300 123 4567']);
+    $id = $request->items[0]->publicId();
+    $this->apqPanel($this->owner);
+    $page = apqOpen($this, $request)->assertOk();
+    expect(apqText($page))->toContain('Así lo ve Laura Gómez. Aquí solo puedes mirar, porque en este navegador está abierta la cuenta de Camila Rojas. Laura responde desde su celular o su computador.')
+        ->toContain('¿Apruebas esta campaña?')->toContain('Rebajas de enero')->toContain('Unas 2 personas')->toContain('Al aprobarla, sale sola en esa fecha.')
+        ->not->toContain('Pedir un cambio')->not->toContain('Respondes como')
+        ->and((string) $page->getContent())->not->toContain('<form')->not->toContain('type="submit"')->not->toContain('<textarea');
+
+    foreach (['approve:'.$id, 'approve_all', 'change:'.$id] as $do) {
+        apqTap($this, $request, $do, ['name' => 'Laura Gómez', 'comment' => [$id => 'Otro precio']])->assertStatus(303)->assertRedirect($this->apqLink($request));
+    }
+    expect($this->apqState($campaign)->status)->toBe(ApprovalItem::WAITING)->and($campaign->refresh()->status)->toBe(Campaign::DRAFT)
+        ->and(DB::table('audit_logs')->whereIn('action', ['campaign.approval_approved', 'campaign.approval_changes'])->count())->toBe(0);
+
+    // Laura, desde su celular, responde como siempre.
+    $this->apqPanel(null);
+    expect(apqText(apqOpen($this, $request)))->toContain('Respondes como Laura Gómez.')->not->toContain('Así lo ve');
+    apqTap($this, $request, 'approve:'.$id)->assertRedirect($this->apqLink($request).'?hecho=si');
+    expect($this->apqState($campaign)->status)->toBe(ApprovalItem::APPROVED)->and($this->apqState($campaign)->answered_by)->toBeNull();
+    // Después, quien la pidió ve lo que ve ella, y queda claro que no es quien la aprobó.
+    $this->apqPanel($this->owner);
+    expect(apqText(apqOpen($this, $request)))->toContain('Así lo ve Laura Gómez.')->toContain('La aprobaste')->not->toContain('Aquí solo puedes mirar');
+});
+
+it('con varias campañas, quien las pidió tampoco las puede aprobar de una vez', function () {
+    $request = $this->apqAsk([$this->apqCampaign('Uno'), $this->apqCampaign('Dos')]);
+    $this->apqPanel($this->owner);
+    $page = apqOpen($this, $request)->assertOk();
+    expect(apqText($page))->toContain('¿Apruebas estas 2 campañas?')->not->toContain('Aprobar las')->and((string) $page->getContent())->not->toContain('<form');
+});
+
+it('a quien se le pidió sí responde con su panel abierto, y queda con su cuenta aunque se la pidieran como a alguien sin cuenta', function () {
+    $laura = $this->apqMember('Laura Gómez', WorkspaceRole::Owner);
+    foreach ([['user' => $laura->publicId()], ['name' => 'Doña Laura', 'channel' => 'email', 'contact' => $laura->email], ['name' => 'laura gomez', 'channel' => 'whatsapp', 'contact' => '300 123 4567']] as $n => $to) {
+        $campaign = $this->apqCampaign('Campaña '.$n);
+        $request = $this->apqAsk([$campaign], $to);
+        $this->apqPanel($laura);
+        expect(apqText(apqOpen($this, $request)))->toContain('Respondes como '.($to['name'] ?? 'Laura Gómez').'.')->not->toContain('Así lo ve');
+        apqTap($this, $request, 'approve:'.$request->items[0]->publicId())->assertRedirect($this->apqLink($request).'?hecho=si');
+        $item = $this->apqState($campaign);
+        expect($item->status)->toBe(ApprovalItem::APPROVED)->and($item->answered_by)->toBe($laura->id)->and($item->answered_name)->toBe($to['name'] ?? 'Laura Gómez')
+            ->and(apqText(apqOpen($this, $request)))->toContain('La aprobaste')
+            ->and(DB::table('audit_logs')->where('action', 'campaign.approval_approved')->where('user_id', $laura->id)->count())->toBe($n + 1);
+    }
+    // Si alguien más usa ese navegador y escribe su nombre, no queda como si fuera ella.
+    $campaign = $this->apqCampaign('Otra');
+    $request = $this->apqAsk([$campaign], ['user' => $laura->publicId()]);
+    apqTap($this, $request, 'approve:'.$request->items[0]->publicId(), ['name' => 'Andrés Gómez']);
+    expect($this->apqState($campaign)->answered_name)->toBe('Andrés Gómez')->and($this->apqState($campaign)->answered_by)->toBeNull();
+});
+
+it('con la regla prendida, otra persona que aprueba responde con su nombre; las demás del equipo solo la ven', function () {
+    [$pedro, $ana] = [$this->apqMember('Pedro Páez'), $this->apqMember('Ana Ruiz', WorkspaceRole::Marketing)];
+    $this->apqRule(users: [$pedro], guest: ['name' => 'Laura Gómez', 'channel' => 'email', 'contact' => 'laura@ejemplo.com']);
+    $campaign = $this->apqCampaign();
+    $request = $this->apqAsk([$campaign]);
+    $do = 'approve:'.$request->items[0]->publicId();
+    $this->apqPanel($ana);
+    expect(apqText(apqOpen($this, $request)))->toContain('está abierta la cuenta de Ana Ruiz');
+    apqTap($this, $request, $do);
+    expect($this->apqState($campaign)->status)->toBe(ApprovalItem::WAITING);
+
+    $this->apqPanel($pedro);
+    expect(apqText(apqOpen($this, $request)))->toContain('Respondes como Pedro Páez.');
+    apqTap($this, $request, $do, ['as' => 'Laura Gómez'])->assertRedirect($this->apqLink($request).'?hecho=si');
+    expect($this->apqState($campaign)->answered_name)->toBe('Pedro Páez')->and($this->apqState($campaign)->answered_by)->toBe($pedro->id);
+});
+
+it('quien tiene cuenta en otro negocio responde como cualquiera con el enlace', function () {
+    $other = $this->userWith2fa();
+    $this->workspaceFor($other);
+    $campaign = $this->apqCampaign();
+    $request = $this->apqAsk([$campaign]);
+    $this->apqPanel($other);
+    expect(apqText(apqOpen($this, $request)))->toContain('Respondes como Laura Gómez.')->not->toContain('Así lo ve');
+    apqTap($this, $request, 'approve:'.$request->items[0]->publicId())->assertRedirect($this->apqLink($request).'?hecho=si');
+    expect($this->apqState($campaign)->answered_name)->toBe('Laura Gómez')->and($this->apqState($campaign)->answered_by)->toBeNull();
 });
 
 it('pedir un cambio exige decir cuál, y quien la abre después ve lo que se pidió', function () {

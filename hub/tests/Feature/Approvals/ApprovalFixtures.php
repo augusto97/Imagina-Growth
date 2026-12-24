@@ -13,7 +13,9 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Campaigns\CampaignFixtures;
 
@@ -107,6 +109,17 @@ trait ApprovalFixtures
     public function apqLink(ApprovalRequest $request): string
     {
         return (string) parse_url($this->inWs(fn () => ApprovalLink::url($this->ws->refresh(), $request)), PHP_URL_PATH);
+    }
+
+    /** El panel abierto en este navegador con la cuenta de esa persona; con `null`, un navegador donde nadie ha entrado. */
+    public function apqPanel(?User $user): void
+    {
+        $this->defaultCookies = [];
+        if ($user !== null) {
+            config(['session.serialization' => 'json']);
+            app('session')->driver()->getHandler()->write($id = Str::random(40), json_encode([Auth::guard('web')->getName() => $user->id]));
+            $this->withCookie(config('session.cookie'), $id);
+        }
     }
 
     /** La regla «Toda campaña necesita aprobación». */

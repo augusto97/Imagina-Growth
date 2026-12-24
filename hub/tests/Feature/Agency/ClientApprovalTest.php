@@ -14,14 +14,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Feature\Agency\AgencyWorld;
-use Tests\Feature\Campaigns\CampaignFixtures;
+use Tests\Feature\Approvals\ApprovalFixtures;
 
 /*
  * La agencia arma la campaña y el cliente la aprueba (0.94.0, docs/diseno/para-la-agencia.md §3): a la agencia le llega la respuesta aunque no
  * sea del equipo del cliente, y que apruebe la agencia no es que apruebe el cliente.
  */
 
-uses(CampaignFixtures::class);
+uses(ApprovalFixtures::class);
 
 beforeEach(function () {
     config(['mail.default' => 'array', 'mail.from.address' => 'hola@growth.test']);
@@ -63,6 +63,25 @@ it('la agencia se la pide al dueño del cliente, él la aprueba en la app y a la
     Mail::assertQueued(RequesterMail::class, fn (RequesterMail $m) => $m->hasTo($this->w->member->email) && str_contains($m->url, '/w/'.$this->w->a->publicId().'/campanas/'));
     // La otra persona de la agencia no la pidió: no le llega nada.
     expect(Notice::withoutWorkspaceScope()->where('user_id', $this->w->owner->id)->where('kind', 'like', 'campaign.%')->count())->toBe(0);
+});
+
+it('la agencia abre el enlace para ver cómo quedó y no puede aprobar por su cliente, ni aunque se llame igual', function () {
+    $this->w->member->forceFill(['name' => 'Carla Cliente'])->save();
+    $request = apqClient($this, $this->w->owner, 'POST', 'approvals', ['campaigns' => [$this->campaign->publicId()], 'to' => ['name' => 'Carla', 'channel' => 'whatsapp', 'contact' => '300 123 4567'], 'on_approve' => 'send'])->assertCreated();
+    $item = $request->json('items.0');
+    $link = parse_url($request->json('share.link'), PHP_URL_PATH).'?ver=1';
+    $approve = ['do' => 'approve:'.$item['id'], 'seen' => [$item['id'] => $item['fingerprint']]];
+    foreach ([$this->w->owner, $this->w->member] as $who) {
+        $this->apqPanel($who);
+        $this->get($link)->assertOk()->assertSee('Así lo ve Carla.')->assertDontSee('<form', false);
+        $this->post($link, $approve)->assertStatus(303);
+        expect($this->campaign->refresh()->status)->toBe(Campaign::DRAFT);
+    }
+    // Carla tiene cuenta y se la mandaron por WhatsApp: es ella.
+    $this->apqPanel($this->w->clientOwnerA);
+    $this->get($link)->assertOk()->assertSee('Respondes como Carla.');
+    $this->post($link, $approve)->assertStatus(303);
+    expect($this->campaign->refresh()->status)->toBe(Campaign::SCHEDULED)->and($this->inWs(fn () => CurrentApproval::of($this->campaign))->answered_by)->toBe($this->w->clientOwnerA->id);
 });
 
 it('«Toda campaña necesita aprobación»: la prende la agencia, queda en el registro, y ella no puede aprobarse sola', function () {
