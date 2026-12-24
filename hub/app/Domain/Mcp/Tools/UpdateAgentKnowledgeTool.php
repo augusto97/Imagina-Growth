@@ -18,7 +18,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Title('Cambiar lo que sabe el agente')]
-#[Description('Cambia lo que sabe el agente de ventas con IA: editar o borrar una parte (con su «ref» y su «version» de get_agent_knowledge) o crear una pregunta frecuente (target faq, con question y text), una regla corta (target rule) o una parte de la ficha (target profile con key). Lee primero con get_agent_knowledge, muestra a la persona el antes y el después y pide su confirmación antes de llamar. Es todo o nada: si un cambio no es válido no se aplica ninguno y se dice cuál. Si la persona administra la bandeja se aplica directo (salvo review = true); si no, o con un token sin persona, va a «Por revisar» en el panel. No inventes precios, horarios ni datos del negocio: usa solo lo que te dijo la persona.')]
+#[Description('Cambia lo que sabe el agente de ventas con IA: edita o borra una parte (con su «ref» y su «version», que da get_agent_knowledge) o crea una pregunta frecuente (target faq, con question y text), una regla corta (target rule) o una parte de la ficha (target profile con key). Es todo o nada: si un cambio no es válido no se aplica ninguno y se dice cuál. Si la persona administra la bandeja se aplica directo y el agente ya responde así a los clientes (salvo review = true); si no, o con un token sin persona, va a «Por revisar» en el panel.')]
 #[IsReadOnly(false)]
 #[IsDestructive]
 #[IsOpenWorld(false)]

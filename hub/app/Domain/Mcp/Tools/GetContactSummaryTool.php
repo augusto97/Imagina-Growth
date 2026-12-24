@@ -22,7 +22,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Title('Ver a un cliente')]
-#[Description('Resumen de un contacto: datos (enmascarados salvo que el token tenga contacts:pii), compras, segmento RFM, predicciones, últimos pedidos y leads abiertos. Búscalo por contact_id (ct_…), correo o teléfono exactos.')]
+#[Description('Resumen de un contacto: datos (enmascarados salvo que el token tenga contacts:pii), compras, segmento RFM, predicciones, últimos pedidos y leads abiertos. Se busca por contact_id (ct_…), correo o teléfono exactos.')]
 #[IsReadOnly]
 #[IsDestructive(false)]
 #[IsOpenWorld(false)]

@@ -17,8 +17,8 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Title('Ver los segmentos')]
-#[Description('Lista los segmentos de contactos con su número de miembros y la venta de sus miembros. Sirve para elegir la audiencia de una campaña.')]
+#[Title('Ver los grupos de clientes')]
+#[Description('Lista los grupos de clientes del negocio (segmentos), con cuántas personas tienen y lo que han comprado. Sirve para elegir a quién va una campaña.')]
 #[IsReadOnly]
 #[IsDestructive(false)]
 #[IsOpenWorld(false)]

@@ -17,7 +17,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Title('Revisar qué está conectado')]
-#[Description('Cómo está configurado el negocio: tipo de negocio y plan, la web conectada, cada canal (WhatsApp oficial o no oficial, correo, SMS, Messenger, Instagram) con su estado, anuncios, agenda, el asistente de configuración, las estrategias prendidas y recomendadas con lo que les falta, la lista «missing» de lo que falta en orden de importancia y señales de operación (último trabajo de cola, latido del programador, correo de la plataforma configurado) que explican por qué no salen avisos. Solo hechos: nunca claves ni datos de contactos.')]
+#[Description('Cómo está configurado el negocio: tipo de negocio y funciones que tiene, la web conectada, cada canal (WhatsApp oficial o no oficial, correo, SMS, Messenger, Instagram) con su estado, anuncios, agenda, el asistente de configuración, las estrategias prendidas y recomendadas con lo que les falta, la lista «missing» de lo que falta en orden de importancia y señales de operación (último trabajo de cola, latido del programador, correo de la plataforma configurado) que explican por qué no salen avisos. Solo hechos: nunca claves ni datos de contactos.')]
 #[IsReadOnly]
 #[IsDestructive(false)]
 #[IsOpenWorld(false)]
@@ -31,7 +31,11 @@ final class GetSetupStatusTool extends Tool
             return $denied;
         }
 
-        return Response::json(SetupStatus::for(McpContext::workspace()) + ['panel_url' => McpContext::panelUrl('')]);
+        $status = SetupStatus::for(McpContext::workspace());
+        // Qué funciones tiene, sin el nombre del plan: el directorio de ChatGPT no acepta que un conector muestre planes de pago.
+        $status['plan'] = ['modules' => $status['plan']['modules'] ?? null];
+
+        return Response::json($status + ['panel_url' => McpContext::panelUrl('')]);
     }
 
     public function schema(JsonSchema $schema): array
