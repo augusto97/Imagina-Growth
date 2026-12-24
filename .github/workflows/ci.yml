@@ -7,14 +7,17 @@ on:
   pull_request:
   # Release la llama antes de publicar: una versión solo sale con el CI en verde.
   workflow_call:
+  # A mano en cualquier rama, para revisar todo sin publicar nada.
+  workflow_dispatch:
 
 # Solo lectura (0.67.0, F7): la CI corre composer y npm (código de terceros) y no publica nada; llamada desde Release
 # tampoco recibe más que esto.
 permissions:
   contents: read
 
+# Con el nombre de quien la llama: revisar la rama a mano no cancela la revisión de una versión que se está publicando.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # Las imágenes de los servicios (MariaDB, ClickHouse, Redis) salen del espejo público de Google de Docker Hub
@@ -22,10 +25,14 @@ concurrency:
 # servidores de GitHub («too many failed login attempts») y la publicación de la 0.63.1 se frenó por eso.
 # Son las mismas imágenes oficiales; para volver a Docker Hub basta con quitar el prefijo.
 
-# Tiempos (0.69.4): Pest corría en un solo proceso y tardaba ~15 de los ~19 minutos de una publicación. Ahora se reparte
-# en HUB_SHARDS partes en paralelo (`pest --shard`, cada una con sus servicios) y Pint/Larastan van aparte, igual que
-# TypeScript/ESLint y Vitest/build. Se corren las mismas revisiones; `hub-backend` y `hub-frontend` conservan su nombre
-# y solo quedan en verde si todas sus partes pasaron.
+# Tiempos (0.69.4 y 0.89.0): todo corre a la vez y lo largo va por partes, así que una versión tarda lo que tarda la parte
+# más larga (unos 6 minutos; en la 0.88.0 eran 17). Se corren las mismas revisiones; `hub-backend` y `hub-frontend` solo
+# quedan en verde si todas sus partes pasaron.
+#   - Pest: 8 partes (`pest --shard`, cada una con sus servicios), repartidas por lo que tarda cada archivo según
+#     `hub/tests/.pest/shards.json`. Un archivo nuevo corre aunque no esté ahí. Si se vuelven disparejas: `infra/ci/pest_timings.py`.
+#   - ESLint: 2 partes. En la primera, las carpetas más grandes (`BIG`); en la segunda, TypeScript y todo lo demás, así que
+#     una carpeta nueva entra sola.
+#   - Vitest: 2 partes (`vitest --shard`); la primera además arma la SPA.
 
 jobs:
   hub-static:
@@ -56,13 +63,13 @@ jobs:
         run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
 
   hub-pest:
-    name: Hub · Pest (parte ${{ matrix.shard }} de 4)
+    name: Hub · Pest (parte ${{ matrix.shard }} de 8)
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        # Si cambias cuántas partes son, cambia también el «de 4» del nombre y el total de --shard.
-        shard: [1, 2, 3, 4]
+        # Si cambias cuántas partes son, cambia también el «de 8» del nombre y el total de --shard.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: hub
@@ -108,7 +115,7 @@ jobs:
           key: composer-${{ hashFiles('hub/composer.lock') }}
       - run: composer install --no-interaction --prefer-dist --no-progress
       - name: Pest (unidad, contrato, integración y tenancy)
-        run: vendor/bin/pest --ci --shard=${{ matrix.shard }}/4
+        run: vendor/bin/pest --ci --shard=${{ matrix.shard }}/8
 
   hub-backend:
     name: Hub · Pest, Larastan, Pint
@@ -126,11 +133,19 @@ jobs:
           test "$STATIC" = success && test "$PEST" = success
 
   hub-frontend-lint:
-    name: Hub · SPA (TypeScript y ESLint)
+    name: Hub · SPA (TypeScript y ESLint, parte ${{ matrix.part }} de 2)
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     defaults:
       run:
         working-directory: hub
+    env:
+      # El lint con tipos de toda la SPA llega a unos 6 GB; el tope por defecto de Node en el runner es de unos 4 GB.
+      NODE_OPTIONS: --max-old-space-size=8192
+      BIG: "resources/js/features/{inbox,agent,platform,flows,onsite,agenda,contacts,templates,leads,campaigns,channels,analytics}/**"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -141,17 +156,23 @@ jobs:
           cache: npm
           cache-dependency-path: hub/package-lock.json
       - run: npm ci
+      - name: ESLint de las carpetas más grandes
+        if: matrix.part == 1
+        run: npx eslint "$BIG/*.{ts,tsx}"
       - name: TypeScript strict
+        if: matrix.part == 2
         run: npm run typecheck
-      - name: ESLint
-        # El lint con tipos de toda la SPA llega a unos 6 GB; el tope por defecto de Node en el runner es de unos 4 GB.
-        env:
-          NODE_OPTIONS: --max-old-space-size=8192
-        run: npm run lint
+      - name: ESLint de todo lo demás
+        if: matrix.part == 2
+        run: npm run lint -- --ignore-pattern "$BIG"
 
   hub-frontend-test:
-    name: Hub · SPA (Vitest y build)
+    name: Hub · SPA (Vitest y build, parte ${{ matrix.part }} de 2)
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     defaults:
       run:
         working-directory: hub
@@ -166,8 +187,9 @@ jobs:
           cache-dependency-path: hub/package-lock.json
       - run: npm ci
       - name: Vitest
-        run: npm run test
+        run: npm run test -- --shard=${{ matrix.part }}/2
       - name: Build
+        if: matrix.part == 1
         run: npm run build
 
   hub-frontend:
