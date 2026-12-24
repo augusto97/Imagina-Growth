@@ -217,7 +217,7 @@ describe('subir el archivo', () => {
         serve(draft);
         const sent = upload(draft);
         mount('/w/ws_1/leads/importar');
-        await userEvent.click(screen.getByRole('radio', { name: 'Kommo' }));
+        await userEvent.click(await screen.findByRole('radio', { name: 'Kommo' }));
         expect(screen.getByRole('heading', { name: 'Cómo bajar el archivo de Kommo' })).toBeTruthy();
         expect(screen.getByRole('link', { name: 'Ver la ayuda de Kommo' }).getAttribute('href')).toBe('https://support.kommo.com/docs/data-export');
         expect(screen.getByText(/en tu cuenta pueden estar en español/)).toBeTruthy();
@@ -237,7 +237,7 @@ describe('subir el archivo', () => {
         serve(draft);
         const sent = upload(draft);
         mount('/w/ws_1/leads/importar');
-        await userEvent.click(screen.getByRole('button', { name: 'Leer el archivo' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Leer el archivo' }));
         expect(screen.getByText('Elige primero de dónde vienes.')).toBeTruthy();
         expect(screen.getByText('Elige el archivo que bajaste.')).toBeTruthy();
         const big = csv();
@@ -253,11 +253,19 @@ describe('subir el archivo', () => {
         serve(draft);
         upload({ message: 'El archivo está vacío.', errors: { file: ['El archivo está vacío.'] } }, 422);
         mount('/w/ws_1/leads/importar');
-        await userEvent.click(screen.getByRole('radio', { name: 'Excel o Google Sheets' }));
+        await userEvent.click(await screen.findByRole('radio', { name: 'Excel o Google Sheets' }));
         await userEvent.upload(screen.getByLabelText('El archivo de las ventas', { selector: 'input' }), csv());
         await userEvent.click(screen.getByRole('button', { name: 'Leer el archivo' }));
         expect(await screen.findByText('El archivo está vacío.')).toBeTruthy();
         expect(where()).toBe('/w/ws_1/leads/importar');
+    });
+
+    it('lo que quedó sin terminar sale con la página, no después: nada se corre bajo el dedo', async () => {
+        serve(draft, [draft]);
+        mount('/w/ws_1/leads/importar');
+        expect(screen.queryByRole('radio', { name: 'Kommo' })).toBeNull();
+        await screen.findByRole('radio', { name: 'Kommo' });
+        expect(screen.getByText(`Dejaste «${draft.filename}» sin terminar`)).toBeVisible();
     });
 
     it('muestra lo que ya se trajo para seguirlo, y a quien no administra le dice a quién pedírselo', async () => {

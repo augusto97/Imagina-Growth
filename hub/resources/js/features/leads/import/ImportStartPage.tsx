@@ -11,6 +11,7 @@ import { Stepper } from '@/components/ui/checklist';
 import { Field } from '@/components/ui/field';
 import { FileField } from '@/components/ui/file-field';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
+import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -27,14 +28,29 @@ const MAX_BYTES = 20 * 1024 * 1024;
 export function ImportStartPage() {
     const { t } = useTranslation();
     const can = useCan('manageServices');
-    const [source, setSource] = useState<ImportSource | null>(null);
-    const sourceId = useId();
 
     if (!can) return <EmptyState illustration="customers" title={t('leadsImport.noAccess')} description={t('leadsImport.noAccessHelp')} />;
 
     return (
         <>
             <PageHeader title={t('leadsImport.title')} description={t('leadsImport.description')} />
+            <Start />
+        </>
+    );
+}
+
+function Start() {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    // Se espera la lista: el aviso de lo que quedó sin terminar va arriba, y si llegara después correría todo bajo el dedo.
+    const waiting = useLeadImports(workspace.id).isPending;
+    const [source, setSource] = useState<ImportSource | null>(null);
+    const sourceId = useId();
+
+    if (waiting) return <Skeleton className="igr:h-96" />;
+
+    return (
+        <>
             <Unfinished />
             <Stepper className="igr:mb-6" steps={(['file', ...STEPS] as const).map((key, i) => ({ key, title: t(`leadsImport.steps.${key}`), status: i === 0 ? 'current' : 'todo' }))} />
             <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_340px]">
