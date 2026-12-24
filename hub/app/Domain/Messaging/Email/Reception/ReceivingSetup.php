@@ -82,10 +82,10 @@ class ReceivingSetup
             $this->rule($domain, $bucket, $topic);
             $this->mx($domain, $region, $mx);
         }
+        $steps = [];
         foreach (self::STEPS as $key) {
-            $this->steps[$key] ??= $this->step($key, 'waiting', __('Se revisa cuando lo de arriba esté listo.'));
+            $steps[] = $this->steps[$key] ?? $this->step($key, 'waiting', __('Se revisa cuando lo de arriba esté listo.'));
         }
-        $steps = array_values(array_replace(array_flip(self::STEPS), $this->steps));
         $ready = array_filter($steps, fn (array $s): bool => ! in_array($s['status'], ['ok', 'done'], true)) === [];
         $out = ['status' => $ready ? 'ready' : 'incomplete', 'steps' => $steps, 'permissions' => array_values(array_unique(array_filter(array_column($steps, 'permission')))),
             'domain' => $domain, 'region' => $region, 'changed' => in_array('done', array_column($steps, 'status'), true), 'checked_at' => now()->toIso8601String()];
@@ -248,6 +248,7 @@ class ReceivingSetup
     private function createBucket(string $bucket, string $region, AwsException $looked): bool
     {
         try {
+            // @phpstan-ignore argument.type (la región ya es una de `Reception::REGIONS`)
             $this->clients->storage()->createBucket(['Bucket' => $bucket] + ($region === 'us-east-1' ? [] : ['CreateBucketConfiguration' => ['LocationConstraint' => $region]]));
 
             return true;
@@ -320,6 +321,7 @@ class ReceivingSetup
         });
     }
 
+    /** @phpstan-impure cambia mientras Amazon confirma */
     private function subscribed(SnsClient $client, string $topic, string $url): bool
     {
         $token = null;

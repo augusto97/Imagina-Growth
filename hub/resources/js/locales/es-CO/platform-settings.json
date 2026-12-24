@@ -19,6 +19,10 @@
                 "title": "Amazon SES",
                 "description": "La cuenta de Amazon SES de la plataforma: con ella envían correo los clientes que no tienen su propio servidor, y también puede enviar el correo de la plataforma."
             },
+            "inbound": {
+                "title": "Correo que entra",
+                "description": "Para que lo que la gente le escribe por correo a un negocio entre a su bandeja. La plataforma recibe en un subdominio propio y cada negocio reenvía ahí los suyos, sin dar su clave."
+            },
             "meta": {
                 "title": "Meta (WhatsApp, Facebook e Instagram)",
                 "description": "La app de Meta de la plataforma. Con ella los clientes conectan WhatsApp, sus anuncios, Messenger e Instagram con un clic."
@@ -160,6 +164,26 @@
                 "rate": {
                     "label": "Correos por segundo",
                     "help": "El máximo que permite tu cuenta de SES (en la consola: SES → Panel → Límite de envío)."
+                }
+            },
+            "inbound": {
+                "via": {
+                    "label": "Por dónde llegan",
+                    "help": "Con Amazon SES se prepara desde aquí. Elige otro servicio si tu cuenta de Amazon no recibe correos o si ya los recibes con Cloudflare."
+                },
+                "domain": {
+                    "label": "Subdominio donde se reciben",
+                    "help": "Uno nuevo, que no reciba correo todavía. No uses tu dominio principal: dejarías de recibir los correos que hoy te llegan ahí.",
+                    "placeholder": "entra.tudominio.com"
+                },
+                "region": {
+                    "label": "Región donde se recibe",
+                    "help": "Si no eliges una, se usa la de Amazon SES. Amazon no recibe correos en todas sus regiones: en la lista están las que sí."
+                },
+                "alias": {
+                    "label": "Dirección fija",
+                    "help": "En un subdominio, Cloudflare no recibe cualquier dirección: crea una fija, por ejemplo entra, y escríbela aquí. A cada negocio se le da entra+su-nombre. Déjala vacía si tu servicio recibe todo lo que llega al dominio.",
+                    "placeholder": "entra"
                 }
             },
             "meta": {
@@ -898,6 +922,12 @@
                     "none": "Sin cifrado"
                 }
             },
+            "inbound": {
+                "via": {
+                    "amazon": "Amazon SES",
+                    "door": "Otro servicio (por ejemplo, Cloudflare)"
+                }
+            },
             "ai": {
                 "transcription_provider": {
                     "off": "Apagado",
@@ -988,6 +1018,83 @@
                 "no_topic": "Falta el tema de SNS",
                 "error": "Con problemas"
             }
+        },
+        "inbound": {
+            "title": "Cómo va",
+            "addresses_one": "{{count}} dirección de los negocios recibe aquí.",
+            "addresses_other": "{{count}} direcciones de los negocios reciben aquí.",
+            "startTitle": "Empieza por el subdominio",
+            "start": "Es donde la plataforma va a recibir los correos. Tiene que ser uno nuevo: te proponemos este.",
+            "useSuggested": "Usar {{domain}}",
+            "setup": "Preparar ahora",
+            "setupAgain": "Revisar otra vez",
+            "setupHelp": "«Preparar ahora» crea en tu cuenta de Amazon lo que falta para recibir. Si ya la usas para otras cosas, esas quedan igual.",
+            "setupDone": "Listo: los negocios ya pueden recibir correos.",
+            "setupMore": "Todavía falta algo: está en la lista.",
+            "takes": "Tarda unos segundos.",
+            "saveFirst": "Guarda primero los cambios.",
+            "needsDomain": "Escribe primero el subdominio y guárdalo.",
+            "checkedAt": "Última revisión: {{at}}",
+            "ready": "Los negocios ya pueden recibir correos aquí ({{domain}}).",
+            "seeSteps": "Ver lo que se preparó",
+            "policy": "Permiso para la llave de Amazon",
+            "policyHint": "Se pone una vez, en IAM",
+            "policyHelp": "En IAM abre el usuario de la plataforma y pégalo como política en línea (pestaña JSON). En S3 y en SNS alcanza únicamente lo que crea esta app, que empieza por igr-mail.",
+            "steps": {
+                "keys": "Llave de Amazon",
+                "region": "Región",
+                "domain": "Subdominio",
+                "identity": "Dominio comprobado",
+                "bucket": "Dónde quedan al llegar",
+                "topic": "Aviso de que llegó uno",
+                "subscription": "A dónde avisa Amazon",
+                "rule": "Regla para recibir",
+                "mx": "Registro MX"
+            },
+            "status": {
+                "ok": "Listo",
+                "done": "Listo, recién hecho",
+                "missing": "Falta",
+                "error": "No se pudo",
+                "waiting": "En espera"
+            },
+            "record": {
+                "type": "Tipo",
+                "name": "Nombre",
+                "value": "Valor"
+            },
+            "door": {
+                "none": "Crea la dirección y el secreto y ponlos en el servicio que recibe los correos.",
+                "waiting": "Todavía no llega ninguno. Manda un correo de prueba a {{address}}.",
+                "last": "El último llegó el {{at}}.",
+                "refusedTitle": "No aceptamos un correo que llegó el {{at}}",
+                "refused": {
+                    "signature": "Venía firmado con otro secreto. Pon en tu servicio el que creaste aquí, o crea uno nuevo.",
+                    "time": "Su hora tenía más de cinco minutos de diferencia. Revisa cómo la calcula tu servicio."
+                },
+                "create": "Crear la dirección y el secreto",
+                "change": "Cambiar la dirección y el secreto",
+                "changeTitle": "¿Cambiar la dirección y el secreto?",
+                "changeHelp": "Los de ahora dejan de servir en el momento. No entra ningún correo hasta que pongas los nuevos en tu servicio.",
+                "once": "Cópialos ahora: no se vuelven a mostrar.",
+                "url": "Dirección a la que se entregan",
+                "secret": "Secreto para firmarlos",
+                "cloudflare": "Cómo hacerlo con Cloudflare",
+                "cloudflareHint": "Los pasos y el código listo para copiar",
+                "steps": [
+                    "En tu dominio de Cloudflare abre Email → Email Routing, agrega el subdominio y deja que ponga sus registros.",
+                    "En Workers crea uno con el código de abajo y dos secretos: IGR_URL con la dirección e IGR_SECRET con el secreto.",
+                    "En Email Routing enciende las subdirecciones (+) y crea la dirección entra@ más tu subdominio, con la acción de mandarla a ese Worker.",
+                    "Escribe entra en «Dirección fija» y guarda.",
+                    "Manda un correo de prueba: aquí se ve cuándo llegó."
+                ],
+                "worker": "Código del Worker",
+                "workerHelp": "Firma cada correo y lo entrega. Si la plataforma no responde, quien lo mandó recibe el aviso de intentarlo más tarde."
+            }
+        },
+        "confirm": {
+            "title": "¿Guardar de todas formas?",
+            "go": "Guardar de todas formas"
         },
         "urls": {
             "title": "Direcciones para registrar en la app",

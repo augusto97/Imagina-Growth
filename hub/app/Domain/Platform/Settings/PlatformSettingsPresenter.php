@@ -14,6 +14,10 @@ use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Domain\Intelligence\Ai\Support\AiModels;
+use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Reception\MailDoor;
+use App\Domain\Messaging\Email\Reception\ReceivingSetup;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
@@ -121,6 +125,16 @@ final class PlatformSettingsPresenter
                 'webhook_url' => $panel.'/webhooks/ses',
                 'configuration_set' => SesEventSetup::configurationSet(),
                 'last_setup' => SesEventSetup::lastResult(),
+            ],
+            // El correo que entra (0.96.0): cómo va la preparación, y de la otra puerta, cuándo llegó el último (nunca su clave ni su secreto).
+            'inbound' => [
+                'configured' => Reception::ready(),
+                'via' => Reception::via(),
+                'region' => Reception::region(),
+                'suggested_domain' => Reception::suggestedDomain(),
+                'setup' => ReceivingSetup::lastResult(),
+                'door' => ['configured' => MailDoor::configured()] + MailDoor::state(),
+                'addresses' => $this->count(fn () => Mailboxes::inUse()),
             ],
             'meta' => [
                 'configured' => $this->providers->configured(ConnectionProvider::Meta) && $this->providers->configured(ConnectionProvider::MetaWhatsApp),

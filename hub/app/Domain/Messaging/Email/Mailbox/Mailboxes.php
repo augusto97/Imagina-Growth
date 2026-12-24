@@ -53,6 +53,12 @@ final class Mailboxes
         return ($alias !== null ? $alias.'+' : '').$box->local_part.'@'.(self::domain() ?? 'invalid');
     }
 
+    /** Cuántas direcciones tienen conectadas los negocios: si el dominio cambia, a ellas deja de llegar. */
+    public static function inUse(): int
+    {
+        return ChannelAccount::withoutWorkspaceScope()->where('provider', ChannelAccount::MAILBOX)->where('status', '!=', 'disconnected')->count();
+    }
+
     /**
      * Lo de antes del «+» en todas las direcciones, si quien recibe solo entrega en una fija (Cloudflare en un subdominio):
      * `entra+tu-negocio-7k2m@…`. null con Amazon, que recibe en cualquiera.

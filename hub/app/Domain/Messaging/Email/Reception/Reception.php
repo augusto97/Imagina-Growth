@@ -102,7 +102,7 @@ final class Reception
                 ['domain' => $domain, 'suggested' => self::suggestedDomain() ?? 'entra.'.$domain]);
         }
 
-        return str_contains($domain, '.') ? null : __('Escribe el dominio completo, por ejemplo :suggested.', ['suggested' => self::suggestedDomain() ?? 'entra.tudominio.com']);
+        return str_contains($domain, '.') ? null : (string) __('Escribe el dominio completo, por ejemplo :suggested.', ['suggested' => self::suggestedDomain() ?? 'entra.tudominio.com']);
     }
 
     /** A dónde tiene que apuntar el registro MX del dominio. */

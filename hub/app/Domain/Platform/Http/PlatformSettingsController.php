@@ -11,6 +11,11 @@ use App\Domain\Billing\Gateways\PayPalBilling;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Intelligence\Ai\Support\AiConnectionTest;
 use App\Domain\Intelligence\Ai\Support\AiModels;
+use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Reception\MailDoor;
+use App\Domain\Messaging\Email\Reception\MailExchange;
+use App\Domain\Messaging\Email\Reception\ReceivingSetup;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Settings\PlatformSettings;
 use App\Domain\Platform\Settings\PlatformSettingsPresenter;
@@ -80,6 +85,10 @@ final class PlatformSettingsController
         }
         if ($section === 'ai' && ($problem = $this->effortMismatch($values)) !== null) {
             return response()->json(['message' => $problem['message'], 'errors' => ["values.{$problem['field']}" => [$problem['message']]]], 422);
+        }
+
+        if ($section === 'inbound' && ($refused = $this->inboundRefused($values, $request->boolean('confirm'))) !== null) {
+            return response()->json($refused, 422);
         }
 
         // Otra aplicación u otro modo de PayPal: el webhook anterior no es de esa aplicación.
@@ -228,6 +237,53 @@ final class PlatformSettingsController
         $this->audit->handle('platform.ses_setup', null, ['status' => $result['status'], 'changed' => $result['changed']]);
 
         return response()->json(['result' => $result] + $this->presenter->present(), 200, ['Cache-Control' => 'no-store']);
+    }
+
+    /** POST /api/platform/settings/inbound/setup: deja a Amazon recibiendo correos o dice, paso a paso, qué falta (igr:mail:setup, 0.96.0). */
+    public function inboundSetup(ReceivingSetup $setup): JsonResponse
+    {
+        $result = $setup->ensure();
+        $this->audit->handle('platform.inbound_setup', null, ['status' => $result['status'], 'changed' => $result['changed']]);
+
+        return response()->json(['result' => $result] + $this->presenter->present(), 200, ['Cache-Control' => 'no-store']);
+    }
+
+    /** POST /api/platform/settings/inbound/door: crea (o cambia) la dirección y el secreto de la otra puerta. Es la única vez que se ven. */
+    public function inboundDoor(): JsonResponse
+    {
+        $door = MailDoor::create();
+        $this->audit->handle('platform.inbound_door_created');
+
+        return response()->json(['door' => $door] + $this->presenter->present(), 200, ['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * Lo que no se deja guardar del correo que entra: un dominio que ya recibe en otra parte y, sin confirmarlo, uno que deja sin correos a los
+     * negocios que ya tienen su dirección.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>|null
+     */
+    private function inboundRefused(array $values, bool $confirmed): ?array
+    {
+        $after = fn (string $name): string => strtolower(trim((string) $this->valueAfterSave('inbound.'.$name, $values)));
+        [$domain, $door] = [$after('domain'), $after('via') === Reception::DOOR];
+        $changes = $domain !== (string) Mailboxes::domain() || $door !== (Reception::via() === Reception::DOOR);
+        if ($domain !== '' && ! $door && $changes) {
+            $mx = MailExchange::of($domain, $after('region') !== '' ? $after('region') : (string) config('igr-messaging.ses.region'));
+            if ($mx->state === MailExchange::ELSEWHERE) {
+                $message = ReceivingSetup::takenText($domain, $mx->hosts);
+
+                return ['message' => $message, 'errors' => ['values.domain' => [$message]]];
+            }
+        }
+        // Cómo se ve la dirección de cualquier negocio, antes y después: «…@entra.dominio» o «entra+…@correo.dominio».
+        $shape = fn (string $d, bool $fixed, string $alias): string => ($fixed && $alias !== '' ? $alias.'+' : '').'…@'.$d;
+        $before = $shape((string) Mailboxes::domain(), Reception::via() === Reception::DOOR, strtolower(trim((string) config('igr-messaging.inbound_mail.alias'))));
+        $count = $confirmed || Mailboxes::domain() === null || $before === $shape($domain, $door, $after('alias')) ? 0 : Mailboxes::inUse();
+
+        return $count === 0 ? null : ['needs_confirm' => true, 'message' => trans_choice(':n dirección de los negocios ya recibe con :shape. Si lo cambias, deja de recibir hasta que cada negocio ponga la nueva en su correo.|:n direcciones de los negocios ya reciben con :shape. Si lo cambias, dejan de recibir hasta que cada negocio ponga la nueva en su correo.',
+            $count, ['n' => $count, 'shape' => $before])];
     }
 
     /** @param array<string, mixed> $values */

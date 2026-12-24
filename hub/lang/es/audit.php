@@ -599,6 +599,8 @@ return [
         'platform.settings_generated' => 'Generó las claves de las notificaciones',
         'platform.ai_tested' => 'Probó la conexión con la IA',
         'platform.ses_setup' => 'Configuró el correo de la plataforma (SES)',
+        'platform.inbound_setup' => 'Preparó la recepción de correos',
+        'platform.inbound_door_created' => 'Creó la dirección y el secreto para recibir correos por otro servicio',
         'platform.branding_updated' => 'Cambió la marca de la plataforma',
         'platform.update_requested' => 'Pidió actualizar la plataforma',
         'platform.backups_configured' => 'Configuró las copias de seguridad',

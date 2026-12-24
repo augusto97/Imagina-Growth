@@ -21,6 +21,10 @@ use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
+use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Reception\MailDoor;
+use App\Domain\Messaging\Email\Reception\ReceivingSetup;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
@@ -259,6 +263,7 @@ final class InstallationDoctor
                 : new DoctorCheck('email.sns_topic', 'email', DoctorCheck::OK, __('Eventos de SES desde el tema configurado'));
             $checks[] = $this->sesEvents();
         }
+        $checks[] = $this->inboundMail();
 
         return $checks;
     }
@@ -651,6 +656,52 @@ final class InstallationDoctor
             default => new DoctorCheck('email.ses_events', 'email', DoctorCheck::ERROR, __('No se pudo preparar el configuration set :set', ['set' => $set]),
                 trim((string) ($last['message'] ?? '').' '.__('Última revisión: :at. Corrige y usa «Preparar ahora» en Plataforma → Ajustes → Amazon SES.', ['at' => $when])), [], DoctorCheck::settings('ses')),
         };
+    }
+
+    /**
+     * El correo que entra (0.96.0, docs/diseno/correo-que-entra.md §6). Quien no lo quiere solo lo ve como información. Es un error cuando ya
+     * había negocios recibiendo y dejó de servir (desapareció el registro MX, la regla o el permiso, o el Worker firma con otro secreto).
+     */
+    private function inboundMail(): DoctorCheck
+    {
+        /** @param list<string> $items */
+        $check = fn (string $status, string $title, string $detail = '', array $items = []): DoctorCheck => new DoctorCheck('email.inbound', 'email', $status, $title, $detail, array_values(array_map(strval(...), $items)),
+            $status === DoctorCheck::OK ? null : DoctorCheck::settings('inbound'));
+        $domain = Mailboxes::domain();
+        if ($domain === null) {
+            return $check(DoctorCheck::INFO, __('Los negocios todavía no pueden recibir correos en Conversaciones'),
+                __('Si quieres ofrecerlo, prepara un subdominio para recibir en Plataforma → Ajustes → Correo que entra. Mientras tanto a ellos no se les muestra.'));
+        }
+        $using = $this->count(fn () => Mailboxes::inUse());
+        $door = Reception::via() === Reception::DOOR;
+        $last = $door ? null : ReceivingSetup::lastResult();
+        $items = [];
+        foreach ((array) ($last['steps'] ?? []) as $step) {
+            if (! in_array($step['status'], ['ok', 'done', 'waiting'], true)) {
+                $items[] = (string) $step['detail'];
+            }
+        }
+        $state = MailDoor::state();
+        $broken = $door ? $state['refused'] !== null : $items !== [];
+        if (Reception::ready() && ! $broken) {
+            return $check(DoctorCheck::OK, __('Los negocios pueden recibir correos (:domain)', ['domain' => $domain]));
+        }
+        if ($door) {
+            $detail = match (true) {
+                ! MailDoor::configured() => __('Crea la dirección y el secreto en Plataforma → Ajustes → Correo que entra y ponlos en el servicio que recibe los correos.'),
+                $state['refused'] !== null => $state['refused']['reason'] === 'time'
+                    ? __('El servicio que entrega los correos los manda con la hora mal, y no se aceptan. Revisa cómo la calcula.')
+                    : __('El servicio que entrega los correos firma con otro secreto, y no se aceptan. Pon el de Plataforma → Ajustes → Correo que entra, o crea uno nuevo.'),
+                default => __('Todavía no llega el primero. Manda un correo de prueba a cualquier dirección de :domain.', ['domain' => $domain]),
+            };
+        } else {
+            $detail = $last === null ? __('Usa «Preparar ahora» en Plataforma → Ajustes → Correo que entra.')
+                : __('Corrige lo que falta y usa «Preparar ahora» en Plataforma → Ajustes → Correo que entra. Última revisión: :at.', ['at' => (string) ($last['checked_at'] ?? '')]);
+        }
+
+        return Reception::ready() && $broken && $using > 0
+            ? $check(DoctorCheck::ERROR, trans_choice('La plataforma dejó de recibir correos: hay :n dirección de los negocios esperando|La plataforma dejó de recibir correos: hay :n direcciones de los negocios esperando', $using, ['n' => $using]), $detail, $items)
+            : $check(DoctorCheck::WARNING, __('Falta terminar de preparar el correo que entra (:domain)', ['domain' => $domain]), $detail, $items);
     }
 
     /** F11: tasas de cambio para mostrar el costo de los mensajes en la moneda de cada espacio de trabajo. */

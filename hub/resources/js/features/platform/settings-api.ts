@@ -36,6 +36,25 @@ export interface SesSetupResult {
     checked_at: string;
 }
 
+/** Un paso de «Preparar ahora» del correo que entra (0.96.0): qué pasó, el permiso que falta y los registros para copiar. */
+export interface ReceptionStep {
+    key: string;
+    status: 'ok' | 'done' | 'missing' | 'error' | 'waiting';
+    detail: string;
+    permission: string | null;
+    records: { type: string; name: string; value: string }[];
+}
+
+export interface ReceptionSetup {
+    status: 'ready' | 'incomplete';
+    steps: ReceptionStep[];
+    permissions: string[];
+    domain: string | null;
+    region: string;
+    changed: boolean;
+    checked_at: string;
+}
+
 export interface SettingsSection {
     key: string;
     fields: SettingField[];
@@ -47,6 +66,13 @@ export interface SettingsSection {
         domain?: string;
         configuration_set?: string;
         last_setup?: SesSetupResult | null;
+        /** El correo que entra (0.96.0): por dónde llega, cómo va la preparación, el último por otro servicio y cuántas direcciones lo usan. */
+        via?: 'amazon' | 'door';
+        region?: string;
+        suggested_domain?: string | null;
+        setup?: ReceptionSetup | null;
+        door?: { configured: boolean; last_at: string | null; refused: { reason: 'signature' | 'time'; at: string } | null };
+        addresses?: number | null;
         connected_accounts?: number;
         calendar_legacy?: boolean;
         /** Google Sheets (0.90.0): si los negocios pueden elegir una hoja que ya tienen, el proyecto que rige y si falta activar la API de Sheets. */
@@ -101,7 +127,6 @@ export interface PaymentsTestResult {
 export interface PlatformSettingsData {
     sections: SettingsSection[];
     changed?: { set: string[]; cleared: string[] };
-    result?: SesSetupResult;
 }
 
 const base = '/api/platform';
@@ -129,7 +154,7 @@ function useSettingsSetter() {
 export function useSaveSettings() {
     const set = useSettingsSetter();
     return useMutation({
-        mutationFn: (v: { section: string; values: Record<string, SettingValue> }) => api.put<PlatformSettingsData>(`${base}/settings/${v.section}`, { values: v.values }),
+        mutationFn: ({ section, ...body }: { section: string; values: Record<string, SettingValue>; confirm?: true }) => api.put<PlatformSettingsData>(`${base}/settings/${section}`, body),
         onSuccess: set,
     });
 }
@@ -141,7 +166,19 @@ export function useGenerateVapid() {
 
 export function useSesSetup() {
     const set = useSettingsSetter();
-    return useMutation({ mutationFn: () => api.post<PlatformSettingsData>(`${base}/settings/ses/setup`, {}), onSuccess: set });
+    return useMutation({ mutationFn: () => api.post<PlatformSettingsData & { result?: SesSetupResult }>(`${base}/settings/ses/setup`, {}), onSuccess: set });
+}
+
+/** El correo que entra (0.96.0): deja a Amazon recibiendo o dice, paso a paso, qué falta. */
+export function useInboundSetup() {
+    const set = useSettingsSetter();
+    return useMutation({ mutationFn: () => api.post<PlatformSettingsData & { result: ReceptionSetup }>(`${base}/settings/inbound/setup`, {}), onSuccess: set });
+}
+
+/** Crea (o cambia) la dirección y el secreto para recibir por otro servicio. Vienen en esta respuesta y nunca más. */
+export function useInboundDoor() {
+    const set = useSettingsSetter();
+    return useMutation({ mutationFn: () => api.post<PlatformSettingsData & { door: { url: string; secret: string } }>(`${base}/settings/inbound/door`, {}), onSuccess: set });
 }
 
 export function usePaymentsTest() {
