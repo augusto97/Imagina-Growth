@@ -223,7 +223,7 @@ final class SendInboxMessage
             if ($sell !== null) {
                 self::markSell($result->messageId, $sell);
             }
-            $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']), $upload['library'] ?? null);
+            $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']), $upload['library'] ?? null, empty($input['many']));
             [$stopped, $sent] = $this->parts->handle($conversation, $result->messageId, $more, $actor, $human) ?? [null, 0];
         }
 
@@ -381,8 +381,9 @@ final class SendInboxMessage
     /**
      * @param  bool  $keepAi  «Responder yo» (0.16.0): la persona responde sin apagar la IA en el chat
      * @param  array{source: string, version: string, name: string}|null  $file  el de la biblioteca que eligió con «@» (0.87.0): el agente no lo repite
+     * @param  bool  $answers  responde lo que preguntó el cliente. El mismo mensaje a varios chats (0.88.0, `many`) no: de ahí no se aprende
      */
-    private function record(Conversation $conversation, string $messageId, string $type, string $actor, bool $keepAi = false, ?array $file = null): void
+    private function record(Conversation $conversation, string $messageId, string $type, string $actor, bool $keepAi = false, ?array $file = null, bool $answers = true): void
     {
         $now = now();
         Message::query()->whereKey($messageId)->update(['conversation_id' => $conversation->id]);
@@ -422,7 +423,9 @@ final class SendInboxMessage
                 TeamQuestions::personWrote($conversation, true); // ya le contestó lo que la IA le preguntó al equipo (0.87.0)
                 $this->update->answeredWithAi($conversation);
             }
-            AgentLessons::queueFromTeamReply($conversation);
+            if ($answers) {
+                AgentLessons::queueFromTeamReply($conversation);
+            }
         }
         Undelivered::check($messageId); // pudo fallar antes de llegar aquí (0.84.0)
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));

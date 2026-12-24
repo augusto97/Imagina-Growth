@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Inbox\Http\InboxBulkController;
+use App\Domain\Inbox\Http\InboxBulkSendController;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Http\InboxMediaController;
 use App\Domain\Inbox\Http\InboxNowController;
@@ -100,3 +102,16 @@ Route::post('inbox/now/people/{user}/hand-over', [InboxNowController::class, 'ha
 Route::post('inbox/now/share', [InboxNowController::class, 'share'])->middleware('throttle:30,1');
 Route::post('inbox/now/transfers/{transfer}/undo', [InboxNowController::class, 'undo'])->where('transfer', 'itr_[0-9A-Z]{26}')->middleware('throttle:30,1');
 Route::put('inbox/now/watch', [InboxNowController::class, 'watch'])->middleware('throttle:30,1');
+
+// Varios chats a la vez (0.88.0, §2): asignar, etiquetar, posponer, cerrar, marcar como leídos o devolver a la IA hasta 50, con «Deshacer».
+Route::post('inbox/bulk', [InboxBulkController::class, 'store'])->middleware('throttle:60,1');
+Route::post('inbox/bulk/undo', [InboxBulkController::class, 'undo'])->middleware('throttle:60,1');
+// Una respuesta rápida con mensaje a varios chats (0.88.0, §2.3): verla antes, enviarla, seguirla y pararla.
+Route::get('inbox/bulk-sends', [InboxBulkSendController::class, 'latest']);
+Route::post('inbox/bulk-sends', [InboxBulkSendController::class, 'store'])->middleware('throttle:30,1');
+Route::post('inbox/bulk-sends/preview', [InboxBulkSendController::class, 'preview'])->middleware('throttle:60,1');
+Route::get('inbox/bulk-sends/{send}', [InboxBulkSendController::class, 'show'])->where('send', 'ibs_[0-9A-Z]{26}');
+Route::post('inbox/bulk-sends/{send}/stop', [InboxBulkSendController::class, 'stop'])->where('send', 'ibs_[0-9A-Z]{26}')->middleware('throttle:60,1');
+// Una respuesta rápida sin mensaje (0.88.0, §2.3): lo que dice «Y además», de una vez en ese chat.
+Route::post('inbox/conversations/{conversation}/quick-replies/{reply}/run', [QuickReplyController::class, 'run'])
+    ->where(['conversation' => 'cnv_[0-9A-Z]{26}', 'reply' => 'qr_[0-9A-Z]{26}'])->middleware('throttle:60,1');

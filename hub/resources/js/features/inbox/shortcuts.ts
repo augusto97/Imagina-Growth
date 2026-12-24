@@ -9,11 +9,11 @@ export { isTypingTarget };
  * (0.84.0): esa es de la navegación (`useShortcuts`), y «g e» cerraba el chat en lugar de abrir Equipo.
  */
 
-export type InboxShortcut = 'next' | 'previous' | 'assignMe' | 'take' | 'giveBack' | 'note' | 'reply' | 'close' | 'pending' | 'suggest' | 'help';
+export type InboxShortcut = 'next' | 'previous' | 'assignMe' | 'take' | 'giveBack' | 'note' | 'reply' | 'close' | 'pending' | 'suggest' | 'pick' | 'pickThrough' | 'unpick' | 'help';
 
 export interface ShortcutDef {
     action: InboxShortcut;
-    /** Teclas como se muestran (`mod` = ⌘ en Mac, Ctrl en lo demás). */
+    /** Teclas como se muestran (`mod` = ⌘ en Mac, Ctrl en lo demás; `shift` = Mayús). */
     keys: readonly string[];
 }
 
@@ -29,6 +29,10 @@ export const INBOX_SHORTCUTS: readonly ShortcutDef[] = [
     { action: 'pending', keys: ['S'] },
     { action: 'close', keys: ['E'] },
     { action: 'suggest', keys: ['mod', 'J'] },
+    // Varios chats a la vez (0.88.0, `bulk/`).
+    { action: 'pick', keys: ['X'] },
+    { action: 'pickThrough', keys: ['shift', 'X'] },
+    { action: 'unpick', keys: ['Esc'] },
     { action: 'help', keys: ['?'] },
 ];
 
@@ -42,6 +46,7 @@ const LETTERS: Record<string, InboxShortcut> = {
     i: 'giveBack',
     s: 'pending',
     e: 'close',
+    x: 'pick',
 };
 
 export interface KeyLike {
@@ -58,18 +63,29 @@ export function inboxShortcutFor(e: KeyLike, typing: boolean): InboxShortcut | n
     if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j') return 'suggest';
     if (mod || e.altKey || typing) return null;
     if (e.key === '?') return 'help';
-    if (e.shiftKey) return null;
+    if (e.key === 'Escape') return 'unpick';
+    if (e.shiftKey) return e.key.toLowerCase() === 'x' ? 'pickThrough' : null;
     return LETTERS[e.key.toLowerCase()] ?? null;
+}
+
+/** Una tecla como está escrita en el teclado. */
+export function keyName(key: string, mac: boolean): string {
+    if (key === 'mod') return mac ? '⌘' : 'Ctrl';
+    if (key === 'shift') return mac ? '⇧' : 'Mayús';
+    return key;
 }
 
 /** «⌘ J» o «Ctrl J», para un `title` o un `aria-keyshortcuts`. */
 export function shortcutText(keys: readonly string[], mac: boolean): string {
-    return keys.map((k) => (k === 'mod' ? (mac ? '⌘' : 'Ctrl') : k)).join(mac ? '' : '+');
+    return keys.map((k) => keyName(k, mac)).join(mac ? '' : '+');
 }
+
+/** Cómo le dice `aria-keyshortcuts` a las teclas que aquí se escriben distinto. */
+const ARIA_KEYS: Record<string, string> = { shift: 'Shift', Esc: 'Escape', '?': 'Shift+?' };
 
 /** Para `aria-keyshortcuts` (la forma que piden los lectores de pantalla). */
 export function ariaShortcut(keys: readonly string[], mac: boolean): string {
-    return keys.map((k) => (k === 'mod' ? (mac ? 'Meta' : 'Control') : k === '?' ? 'Shift+?' : k)).join('+');
+    return keys.map((k) => (k === 'mod' ? (mac ? 'Meta' : 'Control') : (ARIA_KEYS[k] ?? k))).join('+');
 }
 
 export function shortcutOf(action: InboxShortcut): readonly string[] {

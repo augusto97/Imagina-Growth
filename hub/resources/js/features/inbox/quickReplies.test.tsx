@@ -9,7 +9,7 @@ import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { toast } from '@/stores/toast';
 import { QuickRepliesCard, useQuickReplyPicker } from './QuickReplies';
-import { blockedKey, canSaveReply, insertVariable, needsServer, parseMapsLink, placeBody, placeLabel, placeReplyText, previewBody, usesVariables } from './quickReplies';
+import { blockedKey, canSaveReply, insertVariable, namedBody, needsServer, parseMapsLink, placeBody, placeLabel, placeReplyText, previewBody, usesVariables } from './quickReplies';
 import type { ConversationDetail, QuickReply } from './types';
 
 /* Respuestas rápidas completas (0.32.0, C6): datos de la persona, archivo y ubicación del local. */
@@ -69,6 +69,8 @@ describe('lógica de las respuestas rápidas', () => {
         expect(previewBody('Hola {{ contacto.nombre }}, te esperamos en {{tienda.direccion}}')).toBe('Hola Laura, te esperamos en Cra. 23 # 45-10');
         expect(previewBody("Hola {{ contacto.nombre | default: 'amigo' }}", {})).toBe('Hola amigo');
         expect(previewBody('Hola {{ contacto.raro }}')).toBe('Hola ');
+        // Para leerlo en una lista: cada dato con su nombre.
+        expect(namedBody("Hola {{ contacto.nombre | default: 'amigo' }}, te esperamos en {{tienda.direccion}} {{ contacto.raro }}", i18n.t)).toBe('Hola [Nombre], te esperamos en [Tu dirección] [raro]');
         expect(usesVariables('Hola {{ contacto.nombre }}')).toBe(true);
         expect(usesVariables('Hola')).toBe(false);
     });

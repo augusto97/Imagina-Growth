@@ -9,18 +9,21 @@ use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\BlockChat;
+use App\Domain\Inbox\Actions\BulkChats;
+use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Actions\RetryInboxMessage;
+use App\Domain\Inbox\Actions\RunQuickReplySteps;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\StartConversation;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
@@ -332,6 +335,8 @@ final class InboxController
             'location.lng' => ['required_with:location', 'numeric', 'between:-180,180'],
             'location.name' => ['nullable', 'string', 'max:200'],
             'location.address' => ['nullable', 'string', 'max:200'],
+            // La respuesta rápida que se usó (0.88.0, docs/diseno/equipo-en-orden.md §2.3): lo que hace con el chat, si el mensaje sale.
+            'quick_reply_id' => ['sometimes', 'nullable', 'string', 'max:40'],
         ]);
         try {
             $result = $send->handle($c, $data, $this->userId($request));
@@ -339,7 +344,23 @@ final class InboxController
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        return $this->sent($c, $result);
+        return $this->sent($c, $result + $this->replySteps($request, $c, $data, $result['status']));
+    }
+
+    /**
+     * «Y además» de la respuesta rápida, después de que el mensaje salió (0.88.0, `RunQuickReplySteps`).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{steps?: array{done: list<string>, missing: list<string>, undo: string|null, gone: bool}} `gone`: el chat ya no le aparece a quien la usó
+     */
+    private function replySteps(Request $request, Conversation $c, array $data, string $status): array
+    {
+        if (! isset($data['quick_reply_id'])) {
+            return [];
+        }
+        $steps = app(RunQuickReplySteps::class)->afterSend($this->current->get(), $c, (string) $data['quick_reply_id'], (string) $data['client_id'], $status, $this->userId($request));
+
+        return $steps === null ? [] : ['steps' => $steps + ['gone' => ! app(InboxAccess::class)->sees($request, $c)]];
     }
 
     /** POST inbox/conversations/{id}/messages/{message}/retry: «Volver a enviar» uno que no salió (0.84.0, `RetryInboxMessage`). */
@@ -410,6 +431,7 @@ final class InboxController
     public function update(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
         $c = $this->find($request, $conversation);
+        $was = $c->status;
         $data = $request->validate([
             'status' => ['sometimes', Rule::in(UpdateConversation::STATUSES)],
             'labels' => ['sometimes', 'array', 'max:10'],
@@ -437,6 +459,9 @@ final class InboxController
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+        if ($was !== 'pending' && $c->status === 'pending') {
+            ChatReminders::endSnooze($c); // en espera a mano es sin hora: la de un «Posponer» que ya se abrió no vuelve a contar (0.88.0)
+        }
 
         return response()->json($this->query->detail($c->refresh()));
     }
@@ -444,9 +469,10 @@ final class InboxController
     /**
      * POST inbox/conversations/give-back {conversations}: «Devolver a la IA» varios chats a la vez (0.77.0), con lo mismo que
      * hacerlo en cada uno: solo los que la persona ve. Los cerrados, los que la IA ya atiende o a quienes no les responde
-     * (familia, equipo, proveedores) y los que esperan que alguien apruebe una respuesta se quedan como están.
+     * (familia, equipo, proveedores) y los que esperan que alguien apruebe una respuesta se quedan como están. Desde la 0.88.0 es
+     * `BulkChats` (el panel pide `POST inbox/bulk`, con «Deshacer»); esta ruta sigue para quien ya la usa.
      */
-    public function giveBack(Request $request, UpdateConversation $update): JsonResponse
+    public function giveBack(Request $request, BulkChats $bulk): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $data = $request->validate([
@@ -456,18 +482,7 @@ final class InboxController
         if (! AgentSettings::current($this->current->id())->enabled) {
             return response()->json(['message' => __('El agente con IA está apagado. Préndelo y vuelve a intentar.')], 422);
         }
-        $ids = array_values(array_unique(array_filter(array_map(fn (string $id) => PrefixedId::decode(Conversation::ID_PREFIX, $id), $data['conversations']))));
-        $userId = $this->userId($request);
-        $returned = 0;
-        $chats = $this->query->visible(Conversation::query(), $userId, $this->seesAll())->whereIn('id', $ids)->where('status', '!=', 'closed')
-            ->orderBy('awaiting_since')->get();
-        foreach ($chats as $c) {
-            if ($c->ai_hold === 'review' || ($c->ai_mode === 'auto' && $c->ai_hold !== 'handoff') || ! ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id))) {
-                continue;
-            }
-            $update->aiMode($c, 'auto', $userId);
-            $returned++;
-        }
+        $returned = $bulk->handle($this->current->get(), $this->userId($request), $this->seesAll(), 'give_back', array_values($data['conversations']))['done'];
 
         return response()->json(['returned' => $returned, 'skipped' => count($data['conversations']) - $returned]);
     }

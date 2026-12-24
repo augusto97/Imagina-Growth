@@ -57,8 +57,11 @@ final class UpdateConversation
 
     public function __construct(private readonly AssignConversation $assign, private readonly EndChatTask $endTask) {}
 
-    /** @param array<string, string> $extra lo que va además en el evento (0.24.0: `reason`, por qué lo cerró la IA) */
-    public function status(Conversation $c, string $status, string $actor, array $extra = []): Conversation
+    /**
+     * @param  array<string, string>  $extra  lo que va además en el evento (0.24.0: `reason`, por qué lo cerró la IA; 0.88.0: `until`, hasta cuándo se pospuso)
+     * @param  bool  $survey  «¿Cómo te atendimos?» al cerrar, si aplica: no cuando se cierran varios a la vez (0.88.0, `BulkChats`)
+     */
+    public function status(Conversation $c, string $status, string $actor, array $extra = [], bool $survey = true): Conversation
     {
         if (! in_array($status, self::STATUSES, true)) {
             throw new InvalidArgumentException(__('Estado no válido.'));
@@ -79,6 +82,9 @@ final class UpdateConversation
             if ($questions !== []) {
                 $data['questions_closed'] = $questions;
             }
+            if (! $survey) {
+                $data['survey'] = false; // varios a la vez (0.88.0): el chat de la web tampoco le pregunta (`ChatRating::unasked`)
+            }
             // Con `resolved_at`, el ciclo de `opened_at` ya se había cerrado y nadie empezó otro (un comentario respondido por
             // privado, un chat de antes de la 0.76.0): el tiempo sería el del ciclo viejo, así que no se mide.
             $opened = $c->resolved_at === null ? $c->opened_at : null;
@@ -94,7 +100,7 @@ final class UpdateConversation
         $c->forceFill(['status' => $status])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'status', $actor, $data);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
-        if ($status === 'closed' && ! $c->isBlocked()) {
+        if ($status === 'closed' && $survey && ! $c->isBlocked()) {
             // «¿Cómo te atendimos?» (0.47.0): sale un minuto después si aplica; «Deshacer» la frena.
             SendChatRating::afterClose($c, $actor);
         }

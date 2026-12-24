@@ -430,6 +430,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             // 0.80.0: bloquear también cierra el chat; la línea de «bloqueó» ya lo dice.
             if (e.data.to === 'closed' && e.data.reason === 'blocked') return null;
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
+            // Pospuesto (0.88.0): con la hora a la que vuelve.
+            if (e.data.to === 'pending' && e.data.until) return { key: 'inboxBulk.event.snoozed', values: { name: who, when: e.data.until } };
             if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };
             // 0.81.0: el recordatorio de alguien del equipo lo devolvió a «Abiertas».
             if (e.data.to === 'open' && e.data.reason === 'reminder') return { key: 'inbox.timeline.reopenedReminder', values: {} };

@@ -100,6 +100,7 @@ export const inboxKeys = {
     list: (ws: string, f: ListFilters) => ['ws', ws, 'inbox', 'list', f] as const,
     details: (ws: string) => ['ws', ws, 'inbox', 'conversation'] as const,
     detail: (ws: string, id: string) => ['ws', ws, 'inbox', 'conversation', id] as const,
+    panels: (ws: string) => ['ws', ws, 'inbox', 'panel'] as const,
     panel: (ws: string, id: string) => ['ws', ws, 'inbox', 'panel', id] as const,
     replies: (ws: string) => ['ws', ws, 'inbox', 'replies'] as const,
     templates: (ws: string, conversationId?: string) => ['ws', ws, 'inbox', 'templates', ...(conversationId ? [conversationId] : [])] as const,
@@ -549,26 +550,6 @@ export function createEventBatcher(flush: (batch: InboxEventBatch) => void, wait
  * Acciones sobre una conversación. La que devuelve el chat lo deja en la caché tal cual (sin volver a pedirlo) y
  * refresca la lista; enviar un mensaje o una nota pide de nuevo solo ese chat.
  */
-/** Chats por petición de «Devolver varios a la IA» (el tope del hub). */
-const GIVE_BACK_MAX = 50;
-
-/** «Devolver a la IA» varios chats a la vez (0.77.0): cuántos volvieron y cuántos se quedaron como estaban. */
-export function useGiveBackMany(ws: string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: async (ids: string[]) => {
-            const total = { returned: 0, skipped: 0 };
-            for (let i = 0; i < ids.length; i += GIVE_BACK_MAX) {
-                const done = await api.post<{ returned: number; skipped: number }>(`${wsPath(ws)}/inbox/conversations/give-back`, { conversations: ids.slice(i, i + GIVE_BACK_MAX) });
-                total.returned += done.returned;
-                total.skipped += done.skipped;
-            }
-            return total;
-        },
-        onSettled: () => void qc.invalidateQueries({ queryKey: inboxKeys.all(ws) }),
-    });
-}
-
 export function useConversationActions(ws: string, id: string) {
     const qc = useQueryClient();
     const base = `${wsPath(ws)}/inbox/conversations/${id}`;
@@ -716,8 +697,8 @@ export function useQuickReplies(ws: string) {
     });
 }
 
-/** Lo que se guarda de una respuesta rápida; el archivo va aparte (`attach`). */
-export type QuickReplyInput = Pick<QuickReply, 'shortcut' | 'title' | 'body'> & { location: QuickReplyPlace | null };
+/** Lo que se guarda de una respuesta rápida; el archivo va aparte (`attach`). Sin `steps` (0.88.0), los que tenía siguen igual. */
+export type QuickReplyInput = Pick<QuickReply, 'shortcut' | 'title' | 'body' | 'steps'> & { location: QuickReplyPlace | null };
 
 export function useQuickReplyActions(ws: string) {
     const qc = useQueryClient();
@@ -737,6 +718,7 @@ export function useQuickReplyActions(ws: string) {
                         if (value !== null && value !== undefined) form.append(`location[${key}]`, String(value));
                     }
                 }
+                if (r.steps) form.append('steps', JSON.stringify(r.steps));
                 form.append('file', file);
                 return api.post<QuickReply>(base, form);
             },

@@ -18,6 +18,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ChatTask;
@@ -242,13 +243,15 @@ final class InboxQuery
         // «Agendando» o «Pidiendo datos» (0.79.0): solo se consulta si algún chat de la página tiene una acción en curso.
         $busy = $rows->where('ai_hold', 'task')->modelKeys();
         $tasks = $busy !== [] ? ChatTask::query()->whereIn('active_conversation_id', $busy)->pluck('kind', 'conversation_id')->all() : [];
+        // «Posponer» (0.88.0): cuándo vuelve cada uno; solo se consulta si en la página hay chats en espera.
+        $back = ChatReminders::backAt($rows->where('status', 'pending')->modelKeys());
         $cutoff = WaitingChats::inboxCutoff($workspace->id);
-        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $authors, $scores, $whatsapp, $reviews, $questions, $tasks, $userId, $cutoff): array {
+        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $authors, $scores, $whatsapp, $reviews, $questions, $tasks, $userId, $cutoff, $back): array {
             $message = $last[$c->id] ?? null;
 
             return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp, $cutoff, isset($questions[$c->id])) + ['preview' => $message !== null ? self::preview($message, $authors[$message->id] ?? null, $users, $userId) : null,
                 'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null,
-                'ai_question' => $questions[$c->id] ?? null, 'task_kind' => $tasks[$c->id] ?? null];
+                'ai_question' => $questions[$c->id] ?? null, 'task_kind' => $tasks[$c->id] ?? null, 'snoozed_until' => $back[$c->id] ?? null];
         })->values()->all();
         // Las páginas siguientes (`before`) solo traen los chats: la SPA toma los conteos, los números, los agentes y los
         // equipos de la primera (`mergeListPages`), así no se recalculan con cada «Ver más».
@@ -416,6 +419,8 @@ final class InboxQuery
             'hold' => ChatHold::for($c, $contact),
             // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció.
             'quality' => $this->quality($c),
+            // «Posponer» (0.88.0): cuándo vuelve.
+            'snoozed_until' => ChatReminders::backAt($c->status === 'pending' ? [$c->id] : [])[$c->id] ?? null,
         ];
     }
 
@@ -960,10 +965,12 @@ final class InboxQuery
                     // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy | late (nadie respondió a tiempo, 0.81.0).
                     'via' => match (true) {
                         $e->kind === 'call_permission' && is_string($data['via'] ?? null) => $data['via'],
-                        $e->kind === 'assigned' && in_array($data['via'] ?? null, ['rule', 'team', 'sticky', 'turns', 'least_busy', 'late'], true) => (string) $data['via'],
+                        $e->kind === 'assigned' && in_array($data['via'] ?? null, ['rule', 'team', 'sticky', 'turns', 'least_busy', 'late', 'shared'], true) => (string) $data['via'],
                         default => null,
                     },
                     'until' => $e->kind === 'call_permission' && is_string($data['expires_at'] ?? null) ? $data['expires_at'] : null,
+                    // «Posponer» (0.88.0): hasta cuándo quedó en espera.
+                    ...($e->kind === 'status' && is_string($data['until'] ?? null) ? ['until' => $data['until']] : []),
                     // Tableros (0.43.0): `board {board, column}` o `{board, removed}`, con los nombres de cuando se movió.
                     'board' => $e->kind === 'board' && is_string($data['board'] ?? null) ? $data['board'] : null,
                     'column' => $e->kind === 'board' && is_string($data['column'] ?? null) ? $data['column'] : null,
