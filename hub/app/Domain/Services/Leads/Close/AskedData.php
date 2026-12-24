@@ -162,7 +162,8 @@ final class AskedData
             case 'service':
                 return $said('need') ?? null;
             case 'next_step':
-                return trim((string) $lead->next_step) !== '' ? ['value' => $lead->next_step, 'at' => null, 'quote' => null, 'from' => null] : null;
+                // Lo que se leyó en el chat, con su día; si no, el que ya estaba y se venció.
+                return (new StatusLine($this->workspace, $this->pending))->nextStep($lead) ?? (trim((string) $lead->next_step) !== '' ? ['value' => $lead->next_step, 'at' => null, 'quote' => null, 'from' => null] : null);
             case 'need':
                 return $said('need') ?? (trim((string) $lead->service) !== '' ? ['value' => $lead->service, 'quote' => null, 'from' => null] : null);
             default:

@@ -49,6 +49,17 @@ final class SaidMoney
         return count($amounts) === 1 && $amounts[0] > 0 && $amounts[0] < 1e12 ? number_format($amounts[0], 2, '.', '') : null;
     }
 
+    /** El rango completo, con sus palabras, si lo que se leyó es solo una parte («3 palos» de «tengo entre 2 y 3 palos»); si no, null. */
+    public static function wholeRange(string $said, string $quote): ?string
+    {
+        if (self::range(self::plain($said)) || ! self::range(self::plain($quote))) {
+            return null;
+        }
+        $number = '\$?\s?\d+(?:[.,]\d+)*(?:\s?(?:'.self::MILLIONS.'|'.self::THOUSANDS.'|millón)\b)?';
+
+        return preg_match('/(?:\bentre\s+(?:los\s+|unos\s+)?)?'.$number.'\s*(?:-|\b(?:a|o|u|y|hasta)\b)\s*(?:los\s+|unos\s+)?'.$number.'/iu', $quote, $m) === 1 ? trim($m[0]) : trim($quote);
+    }
+
     /** Minúsculas, sin tildes, con los números escritos en cifras y un espacio entre palabras. */
     private static function plain(string $text): string
     {

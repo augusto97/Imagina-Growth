@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Close;
 
 use App\Domain\Services\Leads\Models\Lead;
+use Carbon\CarbonImmutable;
 
 /**
  * Lo que la IA leyó en el chat y nadie ha confirmado (0.92.0): **la** forma de `leads.proposals`. Cada cosa lleva la frase del cliente de
@@ -29,6 +30,23 @@ final class LeadProposals
         $item = $lead->proposals['lost'] ?? null;
 
         return is_array($item) && is_string($item['key'] ?? null) && is_string($item['quote'] ?? null) ? ['key' => $item['key'], 'quote' => $item['quote']] : null;
+    }
+
+    /**
+     * Lo que dejó la última lectura del chat. En qué va y el motivo son de **esa** lectura: si ya no se lee nada, se quitan. Los campos propios se
+     * conservan hasta que alguien los confirme. Una lectura más vieja que la guardada (la de otro chat que se demoró) no la pisa.
+     *
+     * @param  array{line: array<string, mixed>|null, lost: array{key: string, quote: string}|null, custom: array<string, array{value: string|int|float|bool, quote: string}>}|null  $reading
+     */
+    public static function remember(Lead $lead, ?array $reading, CarbonImmutable $until): void
+    {
+        $before = is_string($lead->status_line['until'] ?? null) ? CarbonImmutable::parse($lead->status_line['until']) : null;
+        if ($reading === null || ($before !== null && $before->gt($until))) {
+            return;
+        }
+        $lead->status_line = $reading['line'] !== null ? $reading['line'] + ['until' => $until->toIso8601String()] : null;
+        $custom = $reading['custom'] + (array) ($lead->proposals['custom'] ?? []);
+        $lead->proposals = array_filter(['lost' => $reading['lost'], 'custom' => $custom]) ?: null;
     }
 
     /**

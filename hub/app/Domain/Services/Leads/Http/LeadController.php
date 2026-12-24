@@ -13,6 +13,7 @@ use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Actions\UndoLeadMove;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Close\IdleLeads;
 use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Close\StageFill;
 use App\Domain\Services\Leads\Models\Lead;
@@ -351,6 +352,7 @@ final class LeadController
             'contact' => ['nullable', 'string', 'max:40'],
             'q' => ['nullable', 'string', 'max:120'],
             'reason' => ['nullable', 'string', 'max:40'],
+            'idle' => ['nullable', 'boolean'],
         ]);
         $query = Lead::query()->where(fn (Builder $q) => $pipeline->is_default
             ? $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id')
@@ -389,6 +391,10 @@ final class LeadController
         // Por qué se perdió (0.92.0): la clave del motivo, o `none` para los que solo tienen texto o no tienen nada.
         if (isset($f['reason']) && $f['reason'] !== '') {
             $query->whereNotNull('lost_at')->when($f['reason'] === 'none', fn (Builder $q) => $q->whereNull('lost_reason_key'), fn (Builder $q) => $q->where('lost_reason_key', $f['reason']));
+        }
+        // Los que no tienen nada pendiente (0.92.0): la misma señal de la tarjeta.
+        if ($request->boolean('idle')) {
+            IdleLeads::only($query);
         }
         self::closedIn($query, (string) ($f['closed'] ?? 'all'));
         match ($f['status'] ?? 'all') {

@@ -70,3 +70,14 @@ it('otra cifra en la misma frase no la vuelve un rango', function () {
     expect(SaidMoney::amount('2 millones', 'son 3 habitaciones y tengo 2 millones', 'COP'))->toBe('2000000.00')
         ->and(SaidMoney::amount('2 millones', 'el otro me cobra 4 millones, yo tengo 2 millones', 'COP'))->toBe('2000000.00');
 });
+
+it('de un rango leído a medias toma el rango completo', function (string $said, string $quote, ?string $whole) {
+    expect(SaidMoney::wholeRange($said, $quote))->toBe($whole);
+})->with([
+    ['3 palos', 'Tengo entre 2 y 3 palos para eso', 'entre 2 y 3 palos'],
+    ['2 millones', 'unos 2 millones o 3 millones', '2 millones o 3 millones'],
+    ['500', 'de 300-500 mil', '300-500 mil'],
+    ['tres millones', 'dos o tres millones', 'dos o tres millones'],
+    ['2 millones', 'tengo 2 millones', null],
+    ['entre 2 y 3 palos', 'Tengo entre 2 y 3 palos', null],
+]);
