@@ -28,6 +28,7 @@ use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Campaigns\Support\SendSchedule;
 use App\Domain\Campaigns\Support\SendWindowExplainer;
 use App\Domain\Campaigns\Support\WaRateCard;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ChannelHealth;
@@ -213,6 +214,9 @@ final class CampaignController
         if (array_key_exists('coupon', $data)) {
             $data['coupon'] = $this->coupon($data['coupon']);
         }
+        if ((array_key_exists('coupon', $data) && $data['coupon'] === null) || (isset($data['channel']) && $data['channel'] !== $model->channel)) {
+            $data['coupon_need'] = null; // sin cupón no hay a quién dejar de dárselo, y su mensaje era del otro canal (0.93.0)
+        }
         if (array_key_exists('ab_config', $data) && is_array($data['ab_config'])) {
             $data['ab_config'] = ['sample_pct' => (int) ($data['ab_config']['sample_pct'] ?? 20), 'metric' => (string) ($data['ab_config']['metric'] ?? 'clicks'), 'wait_hours' => (int) ($data['ab_config']['wait_hours'] ?? 4)];
         }
@@ -239,6 +243,7 @@ final class CampaignController
             }
             // Cambiar algo invalida la revisión anterior.
             $locked->fill($data)->forceFill(['cost_estimate' => null, 'compliance_check' => null]);
+            $locked->coupon_need = CouponNeed::fresh($locked->coupon_need);
             if ($locked->status === Campaign::AWAITING_META || array_intersect(['channel', 'channel_account_id', 'template_id', 'variants'], array_keys($data)) !== []) {
                 $locked->meta_wait = null; // deja de esperar a Meta, o cambió el contenido que Meta rechazó
             }
@@ -311,7 +316,8 @@ final class CampaignController
         $user = $request->user();
         $copy = DB::transaction(function () use ($model, $user): Campaign {
             $copy = $model->replicate(['status', 'cost_estimate', 'compliance_check', 'stats', 'started_at', 'finished_at', 'winner_variant', 'meta_wait', 'send_until', 'pace_state']);
-            $copy->forceFill(['name' => mb_substr(__('Copia de :name', ['name' => $model->name]), 0, 160), 'status' => Campaign::DRAFT, 'created_by' => $user->id])->save();
+            $copy->forceFill(['name' => mb_substr(__('Copia de :name', ['name' => $model->name]), 0, 160), 'status' => Campaign::DRAFT, 'created_by' => $user->id,
+                'coupon_need' => CouponNeed::fresh($model->coupon_need)])->save();
             // Sus mensajes propios pasan a la copia como mensajes nuevos de ella (0.62.0).
             CampaignMessages::duplicateInto($model, $copy, $user->id);
 
@@ -330,7 +336,8 @@ final class CampaignController
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
         $data = $request->validate([
-            'variant' => ['required', Rule::in(CampaignMessages::VARIANTS)],
+            // `plain`: el mensaje sin cupón (0.93.0).
+            'variant' => ['required', Rule::in([...CampaignMessages::VARIANTS, CouponNeed::PLAIN])],
             'from' => ['required', Rule::in(StartCampaignMessage::FROM)],
             'template_id' => ['required_if:from,template', 'nullable', 'string', 'max:40'],
             'key' => ['required_if:from,design', 'nullable', 'string', 'max:60', 'regex:/^[a-z0-9_]+$/'],
@@ -389,8 +396,8 @@ final class CampaignController
         return response()->json(['cost' => $result['cost'], 'compliance' => CampaignPresenter::compliance($result['compliance']), 'campaign' => CampaignPresenter::make($model->refresh(), true)]);
     }
 
-    /** POST campaigns/{campaign}/schedule: aprueba y programa (o envía ya). */
-    public function schedule(string $campaign, ApproveCampaign $approve): JsonResponse
+    /** POST campaigns/{campaign}/schedule {plain_later?}: aprueba y programa (o envía ya). Con `plain_later`, los del mensaje sin cupón esperan a Meta (0.93.0). */
+    public function schedule(Request $request, string $campaign, ApproveCampaign $approve): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
@@ -398,7 +405,7 @@ final class CampaignController
             throw ValidationException::withMessages(['status' => __('Solo se aprueba una campaña en borrador.')]);
         }
 
-        return response()->json(CampaignPresenter::make($approve->handle($this->current->get(), $model, auth()->id() !== null ? (string) auth()->id() : null), true));
+        return response()->json(CampaignPresenter::make($approve->handle($this->current->get(), $model, auth()->id() !== null ? (string) auth()->id() : null, plainLater: $request->boolean('plain_later')), true));
     }
 
     /**

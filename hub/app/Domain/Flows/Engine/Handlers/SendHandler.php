@@ -42,6 +42,9 @@ use Carbon\CarbonImmutable;
  *
  * Un mensaje que muestra un cupón no sale con el código en blanco (0.84.0): si la tienda no lo creó, o el recorrido no tiene el paso
  * que lo crea, este paso falla con `no_coupon` y el recorrido sigue.
+ *
+ * A quien no llevó cupón porque compra sin descuento (0.93.0, `CouponHandler`) el correo, el SMS y el WhatsApp de solo texto le llegan sin
+ * lo que habla del cupón. Una plantilla de Meta no se puede recortar: ese paso no le escribe y sigue por «falló» o por la salida normal.
  */
 final class SendHandler implements NodeHandler
 {
@@ -75,8 +78,18 @@ final class SendHandler implements NodeHandler
         }
 
         $context = TemplateContext::build($state);
-        if (! isset($context['cupon']) && in_array('cupon', TemplateNeeds::forWorkspace($state->workspace->id, [$templateId])[$templateId]['needs'] ?? [], true)) {
-            return Outcome::next('failed', 'failed', ['reason' => 'no_coupon'], fallback: true);
+        $withoutCoupon = null;
+        if (! isset($context['cupon'])) {
+            $data = TemplateNeeds::forWorkspace($state->workspace->id, [$templateId])[$templateId] ?? ['about' => [], 'needs' => []];
+            $spared = ($state->run->context ?? [])['sin_cupon'] ?? null;
+            if (is_string($spared) && in_array('cupon', $data['about'], true)) {
+                if ($channel === Channel::WhatsApp && ! WhatsAppApproval::textOnly($state->workspace->id)) {
+                    return Outcome::next('failed', 'skipped', ['reason' => CouponHandler::FULL_PRICE, 'channel' => $channel->value], fallback: true);
+                }
+                $withoutCoupon = $spared;
+            } elseif (in_array('cupon', $data['needs'], true)) {
+                return Outcome::next('failed', 'failed', ['reason' => 'no_coupon'], fallback: true);
+            }
         }
 
         $to = null;
@@ -102,6 +115,7 @@ final class SendHandler implements NodeHandler
                 to: $to,
                 isTest: $state->isTest(),
                 channelAccountId: self::number($channel, $config['channel_account_id'] ?? null),
+                withoutCoupon: $withoutCoupon,
             ));
         } catch (TemplateRenderException $e) {
             // La plantilla no sirve: no se arregla reintentando. Cualquier otro error

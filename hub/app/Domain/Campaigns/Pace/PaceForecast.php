@@ -127,7 +127,7 @@ final class PaceForecast
         $tz = BusinessHours::timezone($workspace);
         $people = array_column($groups, 'people'); // los que van quedando de cada grupo
         $left = array_sum($people);
-        $open = array_column(array_filter($groups, fn (array $g): bool => ! $g['held']), 'people');
+        $open = array_column(array_filter($groups, fn (array $g): bool => ! $g['held'] && ! $g['plain']), 'people'); // la muestra de la prueba A/B
         $ab = $run['ab'];
         $needed = $ab === null ? 0 : ($ab['needed'] ?? (int) ceil(array_sum($open) * CampaignSender::AB_SAMPLE_OUT));
         // Cuándo se sueltan los que esperan la versión ganadora: ya, si la prueba terminó; null mientras no le llegue a nadie de la muestra.
@@ -204,8 +204,9 @@ final class PaceForecast
 
                 continue;
             }
-            // Primero a quienes se les acaba antes la hora permitida, como `CampaignPace::firstToClose`.
-            usort($eligible, fn (int $a, int $b): int => [$legal[$a][1], $a] <=> [$legal[$b][1], $b]);
+            // Primero a quienes se les acaba antes la hora permitida, como `CampaignPace::firstToClose`. Los del mensaje sin cupón salen
+            // mezclados con la muestra de la prueba A/B: contarlos primero no adelanta la espera de la prueba.
+            usort($eligible, fn (int $a, int $b): int => [$legal[$a][1], ! $groups[$a]['plain'], $a] <=> [$legal[$b][1], ! $groups[$b]['plain'], $b]);
             $take = min($room, $left);
             // El tope de personas por día del número: 24 horas corridas.
             if ($run['cap'] !== null) {
@@ -237,7 +238,7 @@ final class PaceForecast
                 $n = min($take - $out, $people[$i]);
                 $people[$i] -= $n;
                 $out += $n;
-                $sampleOut += $groups[$i]['held'] ? 0 : $n;
+                $sampleOut += $groups[$i]['held'] || $groups[$i]['plain'] ? 0 : $n;
                 if ($out >= $take) {
                     break;
                 }

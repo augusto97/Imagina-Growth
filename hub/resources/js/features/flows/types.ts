@@ -1,5 +1,6 @@
 import type { FxMeta } from '@/components/ui/fx-note';
 import type { CostMeta } from '@/features/analytics/cost';
+import type { NeedRule } from '@/features/campaigns/coupon-need/need';
 import type { ReplySalesResult, SalesSum } from '@/features/campaigns/money';
 import type { WaNumber } from '@/features/templates/wa/api';
 /* Formas de la API de flujos (hub/app/Domain/Flows/Http, modulos.md M09). */
@@ -331,6 +332,8 @@ export interface FlowOptions {
     date_data?: Record<string, string[]>;
     /** Lo normal en la tienda entre la primera y la segunda compra (`measured` = false: 45 días, pocos datos). */
     second_purchase?: { days: number; measured: boolean };
+    /** Con qué regla empieza un «Cupón» solo para quien lo necesita (0.93.0, `NeedRule`). */
+    coupon_need?: NeedRule;
     threshold_metrics: string[];
     watches?: WatchOption[];
     /** Para asignar, crear tareas y mover la etapa del lead. */

@@ -710,6 +710,8 @@ cupo) la caja no aparece y el constructor funciona igual.
 
 **Cupón que falla (0.78.0):** el paso prueba otra vez a los 5, 15 y 60 minutos y, si no se pudo crear, sale por «falló» en vez de mandar un mensaje sin código.
 
+**Cupón solo para quien lo necesita (0.93.0, `docs/diseno/reglas-y-ritmo.md` §6):** el paso «Cupón» tiene la misma opción de las campañas, apagada hasta que alguien la prende y con la misma regla a la vista (M10, `NeedRule`; se guarda en `only_if_needed` y `need`). Se decide cuando la persona llega al paso, con sus compras de ese momento. A quien compra sin descuento no se le crea cupón y sigue por una salida más, **«Si compra sin descuento»**; sin conectar, sigue por el mismo camino y el correo, el SMS y el WhatsApp de solo texto le llegan sin lo que habla del cupón (`WithoutCoupon`; un mensaje que promociona otra cosa sale igual). El texto de una plantilla de Meta no se puede recortar: si un paso de WhatsApp muestra el cupón y le puede tocar a alguien sin él, no se publica hasta conectar esa salida con otro mensaje (`NoCouponPath`). Lo que un formulario del sitio ya le ofreció a esa persona se cumple siempre. Los resultados del paso dicen a cuántas no se les dio porque compran sin descuento, y no cuentan como fallas en la salud de la automatización.
+
 **Confirmar contraentrega (0.78.0):** entra con todos los métodos de pago que el dueño marcó como contraentrega en los ajustes de pedidos del sitio, no solo con el `cod` de WooCommerce.
 
 **Activar exige el canal:** un flujo cuyos envíos o avisos usan un canal sin cuenta activa (WhatsApp, correo, SMS) no se activa y dice cuál conectar; un reparto por canal necesita al menos uno. Antes de desconectar un canal se ve qué automatizaciones y campañas dejan de enviar, y la automatización activa que se queda sin él dice «Le falta WhatsApp» en la lista (0.78.0). Desde la biblioteca, el flujo queda publicado con ese motivo para activarlo después.
@@ -1053,6 +1055,38 @@ llena los chats y nadie responde a tiempo. En «¿Cuándo?» hay una opción má
   duplicarla, reprogramarla o copiarla a otro negocio de la agencia.
 - `GET campaigns/{id}/pace` (la propuesta, la cuenta y en qué va), `PATCH …/pace`, `POST …/pace/preview` y `POST …/pace/chats` («Seguir ya»).
   Auditoría: `campaign.pace_changed`, `campaign.pace_ignored_chats` y `campaign.pace_watched_chats`.
+
+**El cupón, solo para quien lo necesita (0.93.0, `Campaigns\WithoutCoupon`, `Commerce\Coupons`, `docs/diseno/reglas-y-ritmo.md` §6):** a quien de
+todas formas iba a comprar, el descuento es plata regalada. Está apagado hasta que alguien toca el botón de la revisión; sin él la campaña sale
+igual que siempre.
+- **La regla se lee y se cambia** (`NeedRule`): compra sin descuento quien ha comprado 2 veces o más, pagó sin descuento más de la mitad de
+  las veces y no se está yendo (compró en los últimos meses: por defecto, el doble de lo que los clientes de ese negocio suelen tardar en volver). Se
+  eligen las tres partes: cuántas compras (1, 2 o 3), qué parte sin descuento (más de la mitad, 8 de cada 10 o todas) y hace cuánto (de 30 días a
+  un año). Lleva el cupón quien nunca ha comprado, quien se está yendo, quien suele comprar con descuento y **quien todavía no se sabe**. Sin
+  descuento es sin cupón, sin rebaja y sin productos en oferta; en servicios, una cotización sin descuento o una cita pagada. Lo que no dice si hubo
+  descuento solo cuenta para saber que es cliente, y los pedidos cancelados, devueltos o fallidos no cuentan (`BuyingHabits`).
+- **La cifra** (`CouponSplit`, en `compliance_check.coupon_split`) es el descuento de verdad de esa campaña sobre lo que esas personas suelen pagar en
+  una compra, si todas compraran una vez: por eso dice «hasta», se redondea hacia abajo y con menos de 10 personas con compras no se dice. No la hace la
+  IA. Si casi nadie compra sin descuento (menos de 5 personas o de una de cada cien), la tarjeta no aparece.
+- **«Mandarles el mensaje sin cupón»** guarda la regla en `campaigns.coupon_need` y arma el mensaje a partir del que lleva cupón, sin el código, sin
+  «descuento» y sin la fecha del cupón (`WithoutCoupon`); si después de recortarlo todavía habla de una rebaja, la revisión lo avisa. Es una versión más, con
+  su pestaña «Sin cupón», para leerla y cambiarla antes de aprobar. Después de cambiar la regla la revisión se hace otra vez.
+- **A cada quien le toca lo que dijo la revisión**, aunque compre mientras la campaña sale por tandas: las compras se miran a la hora de la revisión y
+  el grupo queda en `campaign_recipients.coupon_group` (`plain` o `coupon`). El grupo de control se sortea igual en los dos. Los del mensaje sin cupón
+  no entran en la prueba A/B, que compara lo que se le dice a quien sí lo lleva; no se les crea cupón y una tienda caída no los frena.
+- **Por WhatsApp es otra plantilla** (`PlainGroup`): si ya hay una aprobada con ese mismo texto, se usa; si no, se manda a Meta y espera. Mientras tanto se
+  elige entre esperar y enviar todo junto o «Enviar ya a los del cupón»; los demás quedan esperando a la vista y les sale solo cuando Meta la aprueba.
+  Si la rechaza o la pausa, avisa una vez y se decide: mandarles el que lleva cupón, dejarlas por fuera o probar otra vez. A los 3 días (o a la hora
+  límite) quedan por fuera con su motivo y un aviso. Lo que le pase a esa plantilla no detiene a los del cupón.
+- **Se mide de verdad** (`CouponNeedReport`): lo que compró cada grupo contra **su** grupo de control, por persona, en los días de atribución, y cuánto se dejó
+  de regalar sobre lo que sí compraron. Concluye solo con 20 personas por grupo y 10 compradores o más. Si a quienes iban sin cupón la campaña los movió
+  tanto menos que se vendió de menos más de lo que se ahorró, dice «Esta vez no convino» con las dos cifras. Sin grupo de control dice que no se puede
+  saber y cómo saberlo la próxima.
+- Hoy el cupón de una campaña lo crea la tienda conectada, así que un negocio de servicios sin tienda no ve la tarjeta. No va en la copia de la
+  campaña a otro negocio de la agencia: la regla sale de las compras de cada uno.
+- `PUT campaigns/{id}/coupon-need` (`share`, `min_orders`, `days`, `again` propone el texto otra vez), `DELETE …/coupon-need`, `POST …/coupon-need/preview`
+  y `POST …/coupon-need/waiting` (`coupon`, `skip`, `retry`). Auditoría: `campaign.coupon_need_on`, `campaign.coupon_need_off` y
+  `campaign.coupon_need_decided`.
 
 ---
 

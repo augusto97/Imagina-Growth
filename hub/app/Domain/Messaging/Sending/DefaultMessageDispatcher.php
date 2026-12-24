@@ -457,7 +457,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         }
         $vars = $message->context;
         $vars['enlaces'] = array_merge((array) ($vars['enlaces'] ?? []), $links);
-        $rendered = app(TemplateRenderer::class)->render($message->templateId, new RenderContext($workspace, $contact, $vars, $account));
+        $rendered = app(TemplateRenderer::class)->render($message->templateId, new RenderContext($workspace, $contact, $vars, $account, $message->withoutCoupon));
 
         // Un proveedor sin plantillas de Meta (Zender, Imagina Whats): la plantilla se compone como texto con sus
         // parámetros, los botones de enlace escritos y las respuestas rápidas numeradas (WaTemplateText).

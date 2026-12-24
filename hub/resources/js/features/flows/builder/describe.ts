@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import { describe as describeSegment } from '@/features/segments/humanize';
 import { pushNodeConfig, pushNodeProblems } from '@/features/onsite/push/push';
 import type { Group } from '@/features/segments/types';
-import { branchLabel, eventLabel, summarize } from '../catalog';
+import { branchLabel, couponIfNeeded, eventLabel, summarize } from '../catalog';
 import { completeGroup } from '../definition';
 import type { FlowOptions, Goal, GraphNode, Trigger } from '../types';
 import { messageExcerpt, stepTemplate } from './messagePreview';
@@ -111,6 +111,8 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
         }
         case 'channel_split':
             return base(summarize(t, node, ctx.options), false, [t('flows.canvas.details.channelSplit')]);
+        case 'coupon':
+            return base(summarize(t, node, ctx.options), false, couponIfNeeded(node) ? [t('couponNeed.step.label')] : []);
         case 'notify_team': {
             const channel = t(`flows.channels.${str(c.channel) || 'email'}`);
             return base(summarize(t, node, ctx.options), false, [

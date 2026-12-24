@@ -23,6 +23,7 @@ import { CHAT_REPLY_MAX, eventLabel, metaOf } from '../catalog';
 import { groupedEvents } from '../eventGroups';
 import { completeGroup } from '../definition';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
+import { CouponNeedConfig } from './nodes/CouponNeedConfig';
 import { FilterRows } from './FilterRows';
 import { SendingNumber } from '@/features/templates/wa/SendingNumber';
 import { SendPushConfig } from './nodes/SendPushConfig';
@@ -341,6 +342,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                                 <MoneyInput id={id('minimum')} currency={workspace.currency} locale={workspace.locale} value={str(c.minimum_amount)} disabled={readOnly} onValueChange={(v) => set({ minimum_amount: v })} />
                             </Field>
                         </div>
+                        <CouponNeedConfig node={node} options={options} graph={graph} readOnly={readOnly} onChange={set} />
                     </>
                 );
                 break;
