@@ -16,6 +16,7 @@ use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Push\PushEndpoint;
+use App\Domain\Platform\Support\CurrentImpersonation;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
@@ -287,10 +288,15 @@ final class InboxSettingsController
     {
         Gate::authorize('ws.useInbox');
         $endpoint = $request->validate(['endpoint' => ['present', 'nullable', 'string', 'max:1000']])['endpoint'];
+        $here = PushSubscription::query()->where('user_id', (string) $request->user()?->getAuthIdentifier())->where('endpoint_hash', hash('sha256', (string) $endpoint));
+        // Quien entró como otra persona no recibe sus notificaciones (0.85.0). Hasta la 0.84.0 este navegador podía quedar registrado a nombre
+        // de ella y seguían llegando al salir: se quita aquí, que es lo que pregunta la app al abrirse.
+        if (CurrentImpersonation::active()) {
+            $here->delete();
+        }
 
         return response()->json([
-            'active' => $endpoint !== null && PushSubscription::query()->where('user_id', (string) $request->user()?->getAuthIdentifier())
-                ->where('endpoint_hash', hash('sha256', (string) $endpoint))->exists(),
+            'active' => $endpoint !== null && $here->exists(),
             'key' => config('services.webpush.public_key'),
         ]);
     }

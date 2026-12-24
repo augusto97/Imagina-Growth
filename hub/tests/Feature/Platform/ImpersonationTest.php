@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Platform\Models\Impersonation;
 use App\Domain\Platform\Support\Impersonations;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
@@ -170,6 +171,21 @@ it('no se cambia lo delicado de la cuenta ni se crean accesos nuevos', function 
         ->and(DB::table('users')->where('id', $this->owner->id)->value('two_factor_confirmed_at'))->not->toBeNull();
     // Leer sí: la persona ve sus sesiones como las vería ella.
     impSpa($this)->getJson('/api/me/sessions')->assertOk();
+});
+
+it('si este navegador había quedado recibiendo las notificaciones de la persona, dejan de llegar al volver a entrar (0.85.0)', function () {
+    $mine = 'https://fcm.googleapis.com/fcm/send/soporte';
+    $hers = 'https://fcm.googleapis.com/fcm/send/celular-de-laura';
+    foreach ([$mine, $hers] as $endpoint) {
+        PushSubscription::query()->withoutGlobalScopes()->create(['workspace_id' => $this->ws->id, 'user_id' => $this->owner->id,
+            'endpoint' => $endpoint, 'endpoint_hash' => hash('sha256', $endpoint), 'keys' => ['p256dh' => 'p', 'auth' => 'a']]);
+    }
+    impStart($this)->assertCreated();
+
+    impSpa($this)->postJson("{$this->wsUrl}/inbox/push/subscriptions/check", ['endpoint' => $mine])->assertOk()->assertJsonPath('active', false);
+
+    // Las del celular de la persona siguen: solo se quita el navegador de quien entró.
+    expect(PushSubscription::query()->withoutGlobalScopes()->pluck('endpoint_hash')->all())->toBe([hash('sha256', $hers)]);
 });
 
 it('vence a los 30 minutos sin actividad: la sesión vuelve a quien entró', function () {
