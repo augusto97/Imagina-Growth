@@ -215,6 +215,12 @@ final class PluginRelease
      */
     public const CASES_LINK = '0.1.32';
 
+    /**
+     * El plugin trae la página de ayuda y el formulario de peticiones, quejas y reclamos en un bloque, un shortcode y un widget de Elementor, el
+     * botón «Tengo un problema con este pedido» y abre el chat con `#igr-chat` (0.91.0, api-connector.md §7.3).
+     */
+    public const HELP_PAGE = '0.1.32';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

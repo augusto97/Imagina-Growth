@@ -71,10 +71,16 @@
                 <p class="err" id="what-error">{{ $errors['what'] ?? '' }}</p>
             </div>
 
-            <div class="field">
-                <label for="order">{{ __('Número de pedido o de factura') }} <span class="opt">{{ __('(opcional)') }}</span></label>
-                <input type="text" id="order" name="order" maxlength="60" value="{{ $old['order'] ?? '' }}" autocomplete="off">
-            </div>
+            @if (! empty($old['firma']))
+                {{-- Llega desde un pedido de su cuenta en la tienda: el número lo firmó ella. Si la firma vence antes de enviar, queda el número. --}}
+                <input type="hidden" name="firma" value="{{ $old['firma'] }}"><input type="hidden" name="order" value="{{ $old['order'] }}">
+                <p class="field">{{ __('Número de pedido') }}: <b>{{ $old['order'] }}</b></p>
+            @else
+                <div class="field">
+                    <label for="order">{{ __('Número de pedido o de factura') }} <span class="opt">{{ __('(opcional)') }}</span></label>
+                    <input type="text" id="order" name="order" maxlength="60" value="{{ $old['order'] ?? '' }}" autocomplete="off">
+                </div>
+            @endif
 
             @include('cases._files', ['error' => $errors['files'] ?? null])
 

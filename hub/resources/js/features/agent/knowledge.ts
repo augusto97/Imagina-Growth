@@ -3,6 +3,8 @@
  * la biblioteca y las preguntas sin responder. La cuenta de palabras es la misma del hub (`KnowledgeText::wordCount`).
  */
 
+import type { HelpBrief, HelpChange } from '@/features/help-page/types';
+
 export const PROFILE_KEYS = ['about', 'offer', 'shipping', 'hours', 'contact', 'payment_methods', 'returns', 'faq', 'other'] as const;
 export type ProfileKey = (typeof PROFILE_KEYS)[number];
 export type ProfileSections = Record<ProfileKey, string>;
@@ -58,6 +60,8 @@ export interface KnowledgeSource {
     sent_url?: string | null;
     /** Trae un texto que intenta darle órdenes al agente y nadie lo ha revisado (0.87.0): ese pedazo no se usa. */
     hidden_order?: boolean;
+    /** Si está en la página de ayuda (0.91.0); null: no se puede mostrar ahí (un archivo o una página web). */
+    help?: HelpBrief | null;
 }
 
 export interface KnowledgeResponse {
@@ -72,7 +76,12 @@ export interface KnowledgeResponse {
     semantic?: { state: 'off' | 'ready' | 'preparing' | 'unavailable'; ready: number; total: number };
     /** La IP con la que un firewall no dejó leer una página, si hay alguna así. */
     seen_from?: string | null;
+    /** Las políticas de la ficha que alguien eligió mostrar en la página de ayuda (0.91.0); sin ninguna, una lista vacía. */
+    help_profile?: Partial<Record<ProfileKey, HelpBrief>> | [];
 }
+
+/** Cómo está una parte de la ficha en la página de ayuda. */
+export const policyHelp = (data: Pick<KnowledgeResponse, 'help_profile'>, key: ProfileKey): HelpBrief | undefined => (data.help_profile as Partial<Record<ProfileKey, HelpBrief>> | undefined)?.[key];
 
 /**
  * Lo que se dice de la búsqueda por significado (0.7.0): solo mientras se prepara o si está caída. Que funcione no es noticia, y que la
@@ -140,6 +149,8 @@ export interface SourceInput {
     send_name?: string;
     /** Lo que deja de usarse porque esto lo reemplaza (0.14.0). */
     replaces?: string[];
+    /** Si se muestra en la página de ayuda (0.91.0); sin ella, queda como está. */
+    help?: HelpChange;
 }
 
 /** Palabras como las cuenta el hub: letras o números seguidos. */

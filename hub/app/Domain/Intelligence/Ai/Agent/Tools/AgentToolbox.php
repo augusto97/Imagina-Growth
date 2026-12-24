@@ -12,6 +12,7 @@ use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Shipping\ShipmentFacts;
 use App\Domain\Commerce\Support\OrderActionRefused;
 use App\Domain\Commerce\Support\OrderActions;
+use App\Domain\HelpPage\Support\AnswerLinks;
 use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
@@ -716,8 +717,13 @@ final class AgentToolbox
                     $run->knowledgeSources[$hit->sourceId] = $hit->sourceTitle;
                 }
 
-                return ['found' => true, 'results' => array_map(fn (KnowledgeHit $h) => ['source' => $h->sourceTitle, 'section' => $h->heading, 'text' => $h->text], $hits),
-                    'note' => 'Responde solo con lo que dicen estos fragmentos (las cifras tal cual). Si no responden la pregunta, dilo.'.UnfilledBlanks::note(...array_map(fn (KnowledgeHit $h): string => $h->text, $hits))];
+                // La página de ayuda (0.91.0): el enlace de lo que es largo y está a la vista.
+                $links = array_intersect_key(AnswerLinks::all($run->workspace), array_flip(array_map(fn (KnowledgeHit $h): string => $h->sourceId, $hits)));
+
+                return ['found' => true, 'results' => array_map(fn (KnowledgeHit $h) => ['source' => $h->sourceTitle, 'section' => $h->heading]
+                        + (isset($links[$h->sourceId]) ? ['link' => $links[$h->sourceId]] : []) + ['text' => $h->text], $hits),
+                    'note' => 'Responde solo con lo que dicen estos fragmentos (las cifras tal cual). Si no responden la pregunta, dilo.'
+                        .UnfilledBlanks::note(...array_map(fn (KnowledgeHit $h): string => $h->text, $hits)).AnswerLinks::note($links !== [])];
             })];
     }
 

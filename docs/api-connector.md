@@ -328,6 +328,10 @@ Es el único endpoint firmado que también responde a una dirección que no es l
     "public_key": "BNc…",                          // llave pública VAPID del sitio (base64url)
     "sw_version": 1                                // el navegador vuelve a registrar el service worker cuando cambia
   },
+  "help": {                                       // 0.91.0 (plugin 0.1.32): la página de ayuda y el formulario de casos en la tienda (§7.3)
+    "page": { "title": "Ayuda de Velas del Sur", "topics": [{ "key": "envios", "name": "Envíos" }] },  // null: apagada o sin nada publicado
+    "form": { "name": "Peticiones, quejas y reclamos" }                                                // null: apagado
+  },
   "min_plugin_version": "0.1.0",
   "plugin": {                                     // versiones que conoce el hub (connector/CLAUDE.md §15)
     "min_version": "0.1.0",                        // la mínima compatible
@@ -354,6 +358,8 @@ versión nueva (las `answers` de un formulario, por ejemplo) solo si el hub ya l
   - **0.56.0 (plugin 0.1.19), todas `bool`:** `points_checkout` es `true` con el programa de puntos activo y al menos una recompensa activa que no sea de saldo (`wallet`): el checkout muestra «Tienes N puntos» y las recompensas alcanzables con «Canjear» (usa `/p/{public_key}/me` y `/me/redeem`, §8.3). `affiliate_codes` es `true` si al menos un afiliado `active` tiene encendido «Un código distinto por cada visita»: el plugin encola `igr-aff.js`, que pide `POST /p/{public_key}/affiliate/code` (§8.3). El plugin las guarda en `ons` como `pc` y `aff` (y `qa` para `product_qa`); uno anterior las ignora.
 - **`onsite.product_qa`** (0.56.0): `true` si el módulo de reseñas está en el plan y «Preguntas frecuentes en la ficha» está encendido en Reseñas → Ajustes (lo está de fábrica). Con `false` el plugin no muestra la pestaña «Preguntas frecuentes» ni `[igr_preguntas]`, aunque tenga una lista guardada (`product.qa.set`, §6).
 - **`onsite.push` y `push`** (0.57.0, plugin 0.1.20; modulos.md M07, cumplimiento.md §10.8): `onsite.push` es `true` si el sitio es una tienda WooCommerce conectada, el plan trae el módulo `onsite` y el negocio encendió «Avisos del navegador» (`ShopperPush::enabledFor`; apagado de fábrica). El plugin lo guarda en `ons` como `ps` (con su interruptor local) y solo entonces sirve el service worker y encola `igr-push.js`. La raíz `push` trae la llave pública VAPID **del sitio** (cada sitio tiene la suya; la privada nunca sale del hub) y `sw_version`, o `null` con los avisos apagados; el plugin la guarda solo para mostrar el estado. El service worker (`GET /?igr_sw=1`, scope `/igr-push/`) y los paquetes del navegador están en `connector/CLAUDE.md` y `tracker/CLAUDE.md`; lo que el navegador manda al hub, en §8.3.
+
+- **`help`** (0.91.0, plugin 0.1.32; `HelpLinks::forStore`): lo que el plugin necesita para poner la ayuda y el formulario de peticiones, quejas y reclamos en la tienda. `page` solo viene si la página está publicada **y muestra al menos una respuesta**; `topics`, los temas que tienen algo, en su orden. `form.name` es el nombre que tiene en el país del negocio (o el que escribió). Con `null` el plugin no pinta nada: nunca un enlace que no abre. La dirección la arma el plugin (`{hub}/p/{public_key}/ayuda` y `/pqr`). Un cambio llega en minutos (`config.refresh`) y el plugin limpia entonces la caché de las páginas donde están.
 
 - **`measurement.mode = full`:** el connector pasa `pixels` a `igrConfig.pixels` y el tracker carga los píxeles (solo con consentimiento de marketing) y dispara los eventos estándar con `eventID` igual al `event_id` del evento de Imagina Growth (en la compra, `igrOrder.eventId`). La conversión desde el servidor usa el mismo `event_id`: así Meta y TikTok descartan el repetido. GA4 solo lo hace con las compras (`transaction_id`): las vistas (`page_view` y `view_item`) que ya mandó el píxel no salen también desde el servidor (0.76.0).
 - **`with_pixel`:** ya hay otro píxel (p. ej. PixelYourSite); solo se deduplica la compra si ese plugin usa `igrOrder.eventId`. **`server_only`:** sin píxel.
@@ -604,6 +610,7 @@ Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 |---|---|---|
 | `igrUser.token` | `{"typ":"user","ref":"wc:77","site":"st_…","exp":<unix>}` | 1 hora |
 | `igrOrder.token` | `{"typ":"order","order":"1234","site":"st_…","exp":<unix>}` | 24 horas |
+| «Tengo un problema con este pedido» (0.91.0, plugin 0.1.32, §7.3) | `{"typ":"order_help","site":"st_…","order_ref":"1234","customer_ref":"wc:77","exp":<unix>}` | 24 horas |
 
 - **`typ`** (plugin 0.1.23 y hub 0.67.0, G12): dice para qué es el token (`user`, `order` o `cart`, el enlace de §6.1). Quien verifica con un tipo rechaza el token de otro propósito aunque la firma sea buena. Un token sin `typ` (de un plugin o un hub anteriores) se reconoce por su forma: el campo de su tipo (`ref`, `order` o `items`) y ninguno de los otros. El hub ya acepta campos de más, así que un hub anterior sigue leyendo estos tokens.
 
@@ -628,6 +635,21 @@ Lo que pone el plugin en la tienda para el push web a compradores. Los endpoints
 - **`window.igrConfig.pushSw`:** la URL del service worker, solo con `ps` encendido.
 - **`igr-push.js`** (con `ps`, `defer`, después de `igr-tracker`) expone `window.igrPush = {available(source), subscribe(source, text) → Promise<{id, token}|null>}` y pinta la tarjeta del carrito y del pago (`ask.cart`, textos de `prompt`). Pide el permiso solo dentro de un toque de la persona, nunca al cargar, y no hace nada en iPhone o iPad fuera del modo app, con el permiso negado o si `widgets.json` no trae `push` (`tracker/CLAUDE.md` §8).
 - **«Avísame en este navegador»** en el formulario del slot `bis` (con `ask.watch`): `subscribe('watch', …)` y `POST watch` con `push_token` en vez de correo o teléfono.
+
+### 7.3 La ayuda y los casos desde la tienda (plugin 0.1.32, hub 0.91.0)
+
+Todo son enlaces y un formulario `GET` a las páginas del hub (`docs/diseno/casos-pqr-ayuda.md` §5 y §6): HTML del servidor igual para todos (compatible con la caché de página), sin JavaScript, sin llamar al hub al pintar y sin depender del tracker. Con el sitio desconectado, en una copia de prueba o con `help` en `null` (§5.1), no se pinta nada.
+
+| Qué | Cómo se pone | A dónde lleva |
+|---|---|---|
+| **Ayuda** | bloque `imagina-growth/help`, `[igr_ayuda style="search\|button\|link" label="" topics="1\|0" new_tab="0\|1"]` o el widget de Elementor «Ayuda del negocio» | el buscador manda `q` a `/p/{clave}/ayuda`; cada tema, a `/p/{clave}/ayuda/tema/{key}` |
+| **Formulario** | bloque `imagina-growth/case-form`, `[igr_pqr style="button\|link" label="" new_tab="0\|1"]` o el widget de Elementor «Peticiones, quejas y reclamos» | `/p/{clave}/pqr` |
+| **«Tengo un problema con este pedido»** | casilla `order_help` de «En el sitio», apagada de fábrica; sale en Mi cuenta → Pedidos («Tengo un problema», que nombra el pedido al lector de pantalla) y debajo de la tabla dentro de cada pedido | `/p/{clave}/pqr?tipo=claim&pedido={número}&firma={token}` |
+| **Abrir el chat** | cualquier enlace que termine en `#igr-chat` | la página donde está; el chat de la web se abre al llegar, una vez (la dirección queda limpia) |
+
+**La firma del pedido.** El botón solo sale en los pedidos de la cuenta que tiene la sesión abierta (nunca en uno de invitado ni en la página de gracias). `pedido` es el número que ve el cliente; `firma`, el token de §7.1 con `order_ref` (el ID del pedido en WooCommerce, `orders.external_id`) y `customer_ref`, por un día. **El hub nunca cree en `pedido`**: con la firma, `Cases\Support\OrderProof::read($site, $token)` comprueba el secreto del sitio, el `typ`, que no haya vencido y que ese pedido sea de esa persona (por su `customer_ref` o por el contacto que ya tiene esa cuenta), y devuelve el pedido, su número y su contacto. Cambiar el número en la dirección no cambia nada, y sin una firma buena el formulario se abre igual, con el número como un dato escrito a mano y sin enlazarlo. Quien tenga la dirección completa puede abrir un caso de ese pedido durante un día, pero no ve ningún dato de la persona. Los campos se llaman distinto a los de los otros tokens (`ref`, `order`, `items`) a propósito: los demás endpoints aceptan cualquier token bien firmado que traiga el suyo.
+
+**Versiones.** Un plugin anterior ignora `help`; un hub anterior no lo manda y el plugin nuevo no pinta nada. El hub usa `PluginRelease::HELP_PAGE` para decir en el panel qué sitio falta por actualizar y para no ofrecer «Abrir el chat» en una tienda que no sabe abrirlo.
 
 ## 8. Endpoints públicos de widgets (tracker → hub)
 
@@ -898,6 +920,8 @@ Sin tracker ni CORS: páginas Blade del hub, enlazadas desde el sitio con `[igr_
   sirve su logo o su imagen. El slug es único en la plataforma y no lleva la clave del sitio.
 - `/p/w/{código}` (chats de WhatsApp con atribución): cuenta el escaneo o el clic y redirige (`302`) a
   `wa.me/{número}?text={mensaje} (ref: CÓDIGO)`.
+
+- `/p/{public_key}/ayuda` (0.91.0, `docs/diseno/casos-pqr-ayuda.md` §6): la página de ayuda del negocio. `GET …/ayuda?q=` (inicio y buscador), `…/ayuda/tema/{key}?pagina=`, `…/ayuda/{slug}` y `POST …/ayuda/{slug}/sirvio` (`r=si|no`, o `falta` con lo que buscaba): responde `303` a la misma respuesta. Sin sesión, cookies ni JavaScript; `noindex` salvo que el negocio la quiera en Google. Apagada, `404` sin contenido; una respuesta que ya no se muestra, `404` con el buscador. La clave es la pública del sitio o el ID público del espacio de trabajo, y el enlace sigue sirviendo aunque el sitio se desconecte.
 
 #### Referidos y afiliados en el sitio
 El enlace es `https://tienda.co/?ref=CODIGO` (3 a 32 caracteres `[A-Za-z0-9_-]`). El tracker guarda el código en `_igr_src` (`referral_code` en el primer y el último contacto, v4) y lo manda en `context.referral_code` del evento de aterrizaje, también sin consentimiento de analítica: identifica a quien invita, no al visitante. El parámetro `?ref=` se queda en la URL (no es un dato personal y otros plugins de afiliados también lo leen). El plugin lo pasa en `last_touch` del pedido. Si la persona no está identificada, un widget `referral_welcome` le ofrece el regalo del amigo a cambio de su correo o WhatsApp.

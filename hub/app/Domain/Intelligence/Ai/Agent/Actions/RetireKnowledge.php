@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
+use App\Domain\HelpPage\Support\HelpHeir;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Models\KnowledgeSource;
@@ -15,6 +16,8 @@ use App\Support\Ids\PrefixedId;
  * Lo nuevo reemplaza lo de antes (0.14.0): al enseñarle algo que choca o repite, el dueño puede quitar lo que ya sabía.
  * Las preguntas frecuentes y los textos se borran; las reglas dejan de usarse. La ficha y las instrucciones no se tocan
  * aquí (se cambian en su lugar). Devuelve las referencias que retiró.
+ *
+ * Si la que se borra estaba en la página de ayuda, lo que se acaba de guardar queda en su dirección (0.91.0, `HelpHeir`).
  */
 final class RetireKnowledge
 {
@@ -27,7 +30,7 @@ final class RetireKnowledge
      */
     public function handle(Workspace $workspace, array $refs, string $userId, array $keep = []): array
     {
-        $done = [];
+        $done = $places = [];
         foreach (array_values(array_unique($refs)) as $ref) {
             if (in_array($ref, $keep, true)) {
                 continue;
@@ -36,6 +39,7 @@ final class RetireKnowledge
                 $id = PrefixedId::decode(KnowledgeSource::ID_PREFIX, $ref);
                 $source = $id !== null ? KnowledgeSource::query()->where('workspace_id', $workspace->id)->whereKey($id)->whereIn('kind', ['faq', 'text'])->first() : null;
                 if ($source !== null) {
+                    $places[] = HelpHeir::leaving($source);
                     $this->sources->delete($source);
                     $done[] = $ref;
                 }
@@ -47,6 +51,10 @@ final class RetireKnowledge
                     $done[] = $ref;
                 }
             }
+        }
+        $new = $places !== [] && $keep !== [] ? PrefixedId::decode(KnowledgeSource::ID_PREFIX, $keep[0]) : null;
+        if ($new !== null) {
+            HelpHeir::take($places, KnowledgeSource::query()->where('workspace_id', $workspace->id)->whereKey($new)->first());
         }
         if ($done !== []) {
             $this->audit->handle('agent.knowledge_replaced', null, ['refs' => $done], $workspace->id, null, $userId);

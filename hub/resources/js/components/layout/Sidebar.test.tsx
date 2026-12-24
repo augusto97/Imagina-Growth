@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useCallback } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -330,7 +330,44 @@ describe('⌘K con las secciones', () => {
             view.unmount();
         }
     });
+
+    it('encuentra la página de ayuda del negocio, solo quien administra el agente (0.91.0)', async () => {
+        Element.prototype.scrollIntoView = vi.fn();
+        const user = userEvent.setup();
+        const cases: Array<[Workspace['abilities'], boolean]> = [
+            [[...workspace.abilities, 'manageInbox'], true],
+            [workspace.abilities, false],
+        ];
+        for (const [abilities, found] of cases) {
+            useUi.setState({ commandOpen: true });
+            const ws: Workspace = { ...workspace, abilities };
+            const view = render(
+                <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                    <MemoryRouter initialEntries={['/w/ws_1']}>
+                        <WorkspaceContext.Provider value={{ workspace: ws, me: { ...me, workspaces: [ws] } }}>
+                            <CommandPalette />
+                            <PathProbe />
+                        </WorkspaceContext.Provider>
+                    </MemoryRouter>
+                </QueryClientProvider>,
+            );
+            await user.type(screen.getByRole('combobox'), 'preguntas frecuentes');
+            const options = screen.queryAllByRole('option', { name: 'Página de ayuda para tus clientes' });
+            expect(options).toHaveLength(found ? 1 : 0);
+            if (options[0]) {
+                await user.click(options[0]);
+                expect(screen.getByTestId('path').textContent).toBe('/w/ws_1/bandeja/agente?seccion=conocimiento&parte=ayuda');
+            }
+            useUi.setState({ commandOpen: false });
+            view.unmount();
+        }
+    });
 });
+
+function PathProbe() {
+    const location = useLocation();
+    return <span data-testid="path">{location.pathname + location.search}</span>;
+}
 
 function ShortcutsProbe({ onToggle }: { onToggle: () => void }) {
     const noop = useCallback(() => undefined, []);

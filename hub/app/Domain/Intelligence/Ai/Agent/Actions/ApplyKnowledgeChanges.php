@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
+use App\Domain\HelpPage\Support\FromChat;
+use App\Domain\HelpPage\Support\HelpHeir;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
@@ -27,6 +29,9 @@ use Illuminate\Validation\ValidationException;
  * la biblioteca se vuelve a indexar y las reglas se unen como siempre. La ficha y las instrucciones se publican directo
  * y también quedan en el borrador del estudio (AgentConfig::carryToDraft, 0.17.0). Un tope que se pasa (fuentes de la
  * biblioteca o palabras de la ficha) es una ValidationException en `$field` y no cambia nada.
+ *
+ * Lo que trae algo de un chat (0.91.0, `FromChat`) espera a que alguien lo lea antes de verse en la página de ayuda; y si una respuesta que estaba ahí
+ * se junta con otra, la que queda toma su lugar (`HelpHeir`).
  */
 final class ApplyKnowledgeChanges
 {
@@ -49,6 +54,8 @@ final class ApplyKnowledgeChanges
 
         return DB::transaction(function () use ($workspace, $changes, $userId, $lessonSource, $lessonContext, $field) {
             $created = [];
+            $fromChat = FromChat::brings($workspace, $changes, $lessonContext['conversation'] ?? null);
+            $places = $heirs = [];
             $settings = AgentSettings::current($workspace->id);
             $profileBefore = $settings->profileTexts();
             $sectionsBefore = $settings->instructionSections();
@@ -93,7 +100,9 @@ final class ApplyKnowledgeChanges
                         $created[] = 'profile:'.$key;
                         break;
                     case str_starts_with($ref, KnowledgeSource::ID_PREFIX.'_'):
-                        $this->source($workspace, $ref, $c);
+                        [$source, $place] = $this->source($workspace, $ref, $c, $fromChat);
+                        $places[] = $place;
+                        $heirs[] = $c['op'] === 'edit' ? $source : null;
                         break;
                     case str_starts_with($ref, AgentLesson::ID_PREFIX.'_'):
                         $id = PrefixedId::decode(AgentLesson::ID_PREFIX, $ref);
@@ -103,13 +112,19 @@ final class ApplyKnowledgeChanges
                         }
                         break;
                     case $c['op'] === 'create' && ($c['target'] ?? '') === 'faq':
-                        $created[] = $this->sources->create($workspace, 'faq', ['question' => mb_substr((string) ($c['question'] ?? ''), 0, 500), 'body' => $text], null, $userId)->publicId();
+                        $heirs[] = $source = $this->sources->create($workspace, 'faq', ['question' => mb_substr((string) ($c['question'] ?? ''), 0, 500), 'body' => $text, 'from_chat' => $fromChat], null, $userId);
+                        $created[] = $source->publicId();
                         break;
                     case $c['op'] === 'create' && ($c['target'] ?? '') === 'rule':
                         $created[] = $this->lessons->create($workspace->id, $text, 'active', $lessonSource, null, $lessonContext['turn'] ?? null,
                             $lessonContext['conversation'] ?? null, $lessonContext['example'] ?? null, $userId)->publicId();
                         break;
                 }
+            }
+            // Una respuesta de la página de ayuda se juntó con otra (0.91.0): si queda una sola, sigue en su dirección.
+            $heirs = array_values(array_filter($heirs));
+            if (count($heirs) === 1) {
+                HelpHeir::take($places, $heirs[0]);
             }
             if ($settingsChanged) {
                 $words = KnowledgeText::wordCount(implode("\n", $profile));
@@ -123,6 +138,9 @@ final class ApplyKnowledgeChanges
                     $settings->fill(['instruction_sections' => $sections, 'instructions' => $sections !== [] ? $settings->instructionsText($sections) : null]);
                 }
                 AgentConfig::carryToDraft($settings, $profileBefore, $sectionsBefore);
+                if ($fromChat) {
+                    FromChat::policies($settings, $profileBefore);
+                }
                 $settings->save();
             }
 
@@ -130,22 +148,28 @@ final class ApplyKnowledgeChanges
         });
     }
 
-    /** @param array<string, string> $c */
-    private function source(Workspace $workspace, string $ref, array $c): void
+    /**
+     * @param  array<string, string>  $c
+     * @return array{KnowledgeSource|null, array{public_at: string, public_slug: string, public_topic: string|null}|null} la fuente y, si se borró, su lugar en la página de ayuda
+     */
+    private function source(Workspace $workspace, string $ref, array $c, bool $fromChat): array
     {
         $id = PrefixedId::decode(KnowledgeSource::ID_PREFIX, $ref);
         $source = $id !== null ? KnowledgeSource::query()->where('workspace_id', $workspace->id)->whereKey($id)->first() : null;
         if ($source === null) {
-            return;
+            return [null, null];
         }
         if ($c['op'] === 'delete') {
+            $place = HelpHeir::leaving($source);
             $this->sources->delete($source);
 
-            return;
+            return [$source, $place];
         }
         $data = $source->kind === 'faq'
             ? ['question' => trim((string) ($c['question'] ?? '')) ?: $source->question, 'body' => (string) ($c['text'] ?? '')]
             : ['title' => $source->title, 'body' => (string) ($c['text'] ?? '')];
-        $this->sources->update($source, $data, null);
+        $this->sources->update($source, $data + ['from_chat' => $fromChat], null);
+
+        return [$source, null];
     }
 }

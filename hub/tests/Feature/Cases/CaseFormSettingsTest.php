@@ -156,3 +156,12 @@ it('dice si el chat de la web está prendido y qué sitios tienen que actualizar
     casIn($this, fn () => Site::query()->where('host', 'tienda.test')->sole()->forceFill(['plugin_version' => '0.1.32'])->save());
     expect(cfsGet($this)['chat']['old_sites'])->toBe([]);
 });
+
+it('dice si la web del negocio ya puede poner el formulario con un bloque o un código', function () {
+    casIn($this, fn () => Site::query()->where('host', 'tienda.test')->sole()->forceFill(['plugin_version' => '0.1.31'])->save());
+    expect(cfsGet($this)['site'])->toMatchArray(['plugin' => '0.1.31', 'ready' => false, 'needs' => '0.1.32']);
+    casIn($this, fn () => Site::query()->where('host', 'tienda.test')->sole()->forceFill(['plugin_version' => '0.1.32'])->save());
+    expect(cfsGet($this)['site'])->toMatchArray(['ready' => true]);
+    casIn($this, fn () => Site::query()->where('host', 'tienda.test')->sole()->forceFill(['status' => Site::STATUS_DISCONNECTED])->save());
+    expect(cfsGet($this)['site'])->toBeNull();
+});

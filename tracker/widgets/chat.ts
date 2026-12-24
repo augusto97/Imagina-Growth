@@ -1005,6 +1005,8 @@ register({
         greet();
         paint();
         poll();
+        // Llega con `#igr-chat` (0.91.0): tocó «Abrir el chat» en la página de ayuda. Se abre una vez: volver atrás no le tapa la pantalla.
+        const asked = location.hash === '#igr-chat';
         // 0.59.0: el botón aparece al cargar, a los N segundos o al bajar el N % (ya, si hay una conversación), llama la
         // atención si se pidió y, en el computador, el chat se abre solo una vez por sesión.
         bubble.hidden = true;
@@ -1014,6 +1016,10 @@ register({
             () => {
                 bubble.hidden = false;
                 x.stack(0, bubble);
+                if (asked) {
+                    history.replaceState(null, '', location.pathname + location.search);
+                    return toggle(true);
+                }
                 nudge(bubble, d.animation);
                 if (pr.enabled && pr.text && !once && x.pageType !== 'checkout' && types.indexOf(x.pageType) >= 0) {
                     setTimeout(
@@ -1032,7 +1038,7 @@ register({
                         toggle(true, true);
                     });
             },
-            !!S.token,
+            asked || !!S.token,
         );
     },
 });
