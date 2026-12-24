@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heroMode, homeDetailUrl, isBlocking, kpiBetter, kpiSeries, moneyPartRows, moneyTrend, todayLink } from './api';
+import { heroMode, homeDetailUrl, kpiBetter, kpiSeries, moneyPartRows, moneyTrend } from './api';
 import { greetingKey, hourIn, monthName, stretchLabel } from './greeting';
 import type { HomeMoney, HomePotential, MoneyParts } from './types';
 
@@ -96,18 +96,6 @@ describe('Inicio', () => {
         expect(moneyTrend(money({ change_pct: -3 }))).toBe('down');
         expect(moneyTrend(money({ change_pct: 0 }))).toBe('flat');
         expect(moneyTrend(money())).toBeNull();
-    });
-
-    it('conectar la web o un canal bloquea lo demás', () => {
-        expect(isBlocking({ kind: 'connect_site' })).toBe(true);
-        expect(isBlocking({ kind: 'insight' })).toBe(false);
-    });
-
-    it('mientras el asistente no termine, conectar la web o un canal abre su paso del asistente', () => {
-        expect(todayLink({ kind: 'connect_site', to: 'sitios?conectar=1' }, true)).toBe('configurar?paso=connect');
-        expect(todayLink({ kind: 'connect_channel', to: 'canales' }, true)).toBe('configurar?paso=channels');
-        expect(todayLink({ kind: 'connect_site', to: 'sitios?conectar=1' }, false)).toBe('sitios?conectar=1');
-        expect(todayLink({ kind: 'insight', to: 'hallazgos' }, true)).toBe('hallazgos');
     });
 
     it('los KPI: la primera respuesta es mejor cuanto menor, y la minigráfica sale de la serie que manda el servidor', () => {

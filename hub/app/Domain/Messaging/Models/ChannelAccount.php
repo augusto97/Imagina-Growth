@@ -41,6 +41,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $problem qué le pasa a la cuenta (`ChannelFault`); null = funciona
  * @property CarbonInterface|null $problem_since
  * @property array<string, mixed>|null $restriction lo que Meta le prohibió y hasta cuándo (`WhatsAppRestriction`)
+ * @property array<string, mixed>|null $other_assistant otro asistente contesta este número en Meta (0.87.0, `OtherAssistant`)
  * @property CarbonInterface|null $inbound_synced_at hasta cuándo se revisaron los entrantes en Imagina Whats
  * @property string|null $alert_state último estado avisado por correo (expires_7d, expires_1d, expired, disconnected, reconnecting, problem)
  * @property CarbonInterface|null $alert_sent_at
@@ -108,6 +109,7 @@ class ChannelAccount extends Model
             'send_failures' => 'integer',
             'problem_since' => 'datetime',
             'restriction' => 'array',
+            'other_assistant' => 'array',
             'inbound_synced_at' => 'datetime',
         ];
     }
@@ -127,7 +129,17 @@ class ChannelAccount extends Model
                 $account->problem = null;
                 $account->problem_since = null;
             }
+            // Otra conexión, u otra vez conectado (0.87.0): quién contesta el número se vuelve a mirar desde cero.
+            if ($account->exists && $account->other_assistant !== null && $account->isAnotherConnection()) {
+                $account->other_assistant = null;
+            }
         });
+    }
+
+    /** ¿Lo que se está guardando la desconecta, la vuelve a conectar o la pasa a otra conexión? */
+    private function isAnotherConnection(): bool
+    {
+        return $this->isDirty('oauth_connection_id') || ($this->isDirty('status') && in_array('disconnected', [$this->status, $this->getOriginal('status')], true));
     }
 
     /**
@@ -139,7 +151,7 @@ class ChannelAccount extends Model
         if ($this->problem === null && $this->send_failures === 0) {
             return false;
         }
-        if ($this->isDirty('oauth_connection_id') || ($this->isDirty('status') && in_array('disconnected', [$this->status, $this->getOriginal('status')], true))) {
+        if ($this->isAnotherConnection()) {
             return true;
         }
         $only = array_flip(self::SECRETS);

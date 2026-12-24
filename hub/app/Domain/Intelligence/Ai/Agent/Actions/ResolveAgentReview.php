@@ -53,6 +53,7 @@ final class ResolveAgentReview
         private readonly UpdateConversation $update,
         private readonly AiServiceMessage $messages,
         private readonly SalesAgent $agent,
+        private readonly SendTurnFiles $files,
     ) {}
 
     /** La respuesta que espera revisión en el chat, si hay. */
@@ -83,6 +84,8 @@ final class ResolveAgentReview
         ] + ($withText ? [
             'text' => (string) $turn->suggestion,
             'why' => ((array) (((array) ($turn->validation ?? []))['review'] ?? []))['why'] ?? null,
+            // Los archivos que salen con la respuesta al aprobarla (0.87.0).
+            'files' => SendTurnFiles::shown($turn),
         ] : []);
     }
 
@@ -148,6 +151,7 @@ final class ResolveAgentReview
         }
         $this->release($conversation, $turn);
         $this->resolved($conversation, $turn, (string) $turn->approval_status, $userId);
+        $this->files->handle($turn, $conversation, person: $userId);
 
         return $result + ['approval_status' => (string) $turn->approval_status, 'stale' => $stale];
     }
@@ -271,6 +275,7 @@ final class ResolveAgentReview
                 $t->forceFill(['reply_message_id' => $sent])->save();
                 $this->release($c, $t);
                 $this->resolved($c, $t, 'expired', 'ai', ['sent' => true]);
+                $this->files->handle($t, $c);
                 $this->notifyExpired($c, $t, __('Venció la revisión: la IA le respondió a :name (:topic)', ['name' => ChatPreview::name($c), 'topic' => $topic]));
 
                 return 'sent';

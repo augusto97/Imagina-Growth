@@ -67,7 +67,7 @@ it('no repite las activas ni lo que ya está en «Para hoy»: pasa a la siguient
         'title' => 'Sin el cobro de pagos pendientes', 'facts' => json_encode([]), 'estimated_impact_ws' => 300000, 'status' => 'new',
         'recommended_action' => json_encode(['kind' => 'activate_flow', 'payload' => ['library_key' => 'payment_pending'], 'to' => 'flujos']), 'created_at' => now(), 'updated_at' => now()]);
     $today = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('today');
-    expect(array_column($today, 'strategy'))->toContain('payment_pending');
+    expect(array_column(array_column([...$today['points'], ...$today['more']], 'fix'), 'to'))->toContain('estrategias/payment_pending');
     expect(collect(sectionStrategies($this, 'conversations')['data'])->pluck('key', 'slot')->all())->toMatchArray(['collect' => 'abandoned_checkout']);
 
     // Prendida, ya no se sugiere: el puesto queda vacío y no se muestra nada.

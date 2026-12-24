@@ -180,6 +180,17 @@ it('sin IA el agente prendido es urgente y sus chats esperan desde el primer min
     expect(collect($res['clients'])->pluck('name')->all())->toBe(['Pinturas La 14', 'Café Sierra', 'Dulces Ana', 'Estudio Luz']);
 });
 
+it('un número activo que no puede enviar también es una falla de WhatsApp (0.87.0)', function () {
+    $w = $this->w;
+    agnSetupDone($w->a);
+    agnAgentOn($w->a);
+    // Desde antes de actualizar: nadie anotó la caída para la agencia y el estado sale de la cuenta.
+    agnWhatsapp($w->a, 'active', ['problem' => 'billing', 'problem_since' => now()->subWeek()]);
+    $row = agnClientRow(agnOverview($this), $w->a);
+    expect($row['conversations']['whatsapp'])->toBe(['state' => 'problem', 'accounts' => 1, 'active' => 1])
+        ->and($row['state']['signals'])->toContain('whatsapp_problem')->and($row['fallen'])->toBe([]);
+});
+
 it('las ventas desde conversaciones del mes son la misma cifra del Inicio del cliente', function () {
     $w = $this->w;
     agnWhatsapp($w->a);

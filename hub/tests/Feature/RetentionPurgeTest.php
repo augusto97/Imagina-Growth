@@ -81,6 +81,25 @@ it('borra lo vencido de cada tabla y deja lo reciente y lo que sigue en uso', fu
         ->and(DB::table('flow_run_steps')->where('run_id', $this->liveRun)->count())->toBe(1);
 });
 
+it('«Para hoy» (0.89.0): se van los descartes vencidos y lo guardado de puntos que ya nadie toca', function () {
+    $owner = $this->ws->users()->firstOrFail()->id;
+    $row = fn (string $key, array $extra) => ['workspace_id' => $this->ws->id, 'user_id' => $owner, ...$extra, $key => 'viejo'];
+    $both = fn (string $table, string $key, array $old, array $new) => DB::table($table)->insert([$row($key, $old), [...$row($key, $new), $key => 'nuevo']]);
+    $both('home_dismissals', 'item_key', ['reason' => 'later', 'until' => now()->subDays(8)], ['reason' => 'later', 'until' => now()->addDay()]);
+    $both('home_brief_states', 'point_key', ['noticed_at' => now()->subDays(181), 'updated_at' => now()->subDays(181)], ['noticed_at' => now()->subDays(20), 'updated_at' => now()->subDays(20)]);
+    foreach (['viejo' => 181, 'nuevo' => 20] as $key => $days) {
+        DB::table('home_brief_fixes')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'point_key' => $key, 'kind' => 'campaign', 'updated_at' => now()->subDays($days)]);
+    }
+
+    $this->artisan('igr:retention:purge', ['--dry-run' => true])->expectsOutput('home_dismissals: 1')->assertSuccessful();
+    expect(DB::table('home_dismissals')->count())->toBe(2);
+
+    $this->artisan('igr:retention:purge')->expectsOutput('home_brief_states: 1')->expectsOutput('home_brief_fixes: 1')->assertSuccessful();
+    expect(DB::table('home_dismissals')->pluck('item_key')->all())->toBe(['nuevo'])
+        ->and(DB::table('home_brief_states')->pluck('point_key')->all())->toBe(['nuevo'])
+        ->and(DB::table('home_brief_fixes')->pluck('point_key')->all())->toBe(['nuevo']);
+});
+
 it('las entregas de conversiones en ClickHouse vencen a los 90 días', function () {
     $this->useIngestInfrastructure();
     $rows = $this->chRows($this->ws, 'SELECT create_table_query AS q FROM system.tables WHERE database = currentDatabase() AND name = {t:String} AND {workspace_id:UInt32} > 0', ['t' => 'conversion_deliveries']);

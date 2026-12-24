@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence;
 
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
+use App\Domain\Intelligence\Ai\Agent\Runners\HttpRunner;
 use App\Domain\Intelligence\Ai\AnthropicAiGateway;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Console\BuildKpiDailyCommand;
@@ -26,6 +28,8 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         // Fase 4: la única puerta hacia el modelo (hub/CLAUDE.md §12). Las pruebas usan FakeAiGateway::install().
         $this->app->singleton(AiGateway::class, AnthropicAiGateway::class);
+        // Quien sabe hacer cada tipo de acción del agente (0.90.0): la llamada de siempre. Las hojas y las apps suman el suyo.
+        $this->app->tag([HttpRunner::class], ActionRunner::TAG);
         // Fase 4: predicciones (comando y horarios propios).
         $this->app->register(PredictionsServiceProvider::class);
     }

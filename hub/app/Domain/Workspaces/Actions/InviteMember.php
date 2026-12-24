@@ -6,6 +6,7 @@ namespace App\Domain\Workspaces\Actions;
 
 use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Workspaces\Data\IssuedInvitation;
+use App\Domain\Workspaces\Enums\AccountRole;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Mail\InvitationMail;
 use App\Domain\Workspaces\Models\Invitation;
@@ -20,7 +21,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Invita a alguien al equipo desde «Equipo» (respeta el límite de personas del plan, `TeamSeats`) y devuelve el enlace
  * en claro (A9): quien invita lo puede copiar y mandar por WhatsApp si el correo no llega. En la base solo queda el
- * hash del token.
+ * hash del token. Con `$accountRole` (0.87.0, Agencia → Equipo), al aceptar entra además a los negocios de todos los clientes de la
+ * agencia; quien llama ya revisó que invita el dueño de la agencia. Corre con el espacio de trabajo activo.
  */
 final class InviteMember
 {
@@ -28,7 +30,7 @@ final class InviteMember
 
     public function __construct(private RecordAuditLog $audit, private TeamSeats $seats) {}
 
-    public function handle(Workspace $workspace, User $inviter, string $email, WorkspaceRole $role, ?WorkspaceRole $inviterRole): IssuedInvitation
+    public function handle(Workspace $workspace, User $inviter, string $email, WorkspaceRole $role, ?WorkspaceRole $inviterRole, ?AccountRole $accountRole = null): IssuedInvitation
     {
         PlatformSupport::denyNewAccess($inviter, $workspace);
         // 0.67.0 (A16): un tope por día y por negocio, aunque se cancelen y se vuelvan a crear (cada una es un correo).
@@ -64,13 +66,14 @@ final class InviteMember
             'workspace_id' => $workspace->id,
             'email' => $email,
             'role' => $role,
+            'account_role' => $accountRole?->value,
             'token_hash' => hash('sha256', $token),
             'invited_by' => $inviter->id,
             'expires_at' => now()->addDays(self::DAYS),
         ]);
 
-        Mail::to($email)->send(new InvitationMail($workspace, $inviter, $token, $role));
-        $this->audit->handle('member.invited', $invitation, ['email' => $email, 'role' => $role->value], $workspace->id, $workspace->account_id, $inviter->id);
+        Mail::to($email)->send(new InvitationMail($workspace, $inviter, $token, $role, $accountRole !== null));
+        $this->audit->handle('member.invited', $invitation, ['email' => $email, 'role' => $role->value] + ($accountRole !== null ? ['account_role' => $accountRole->value] : []), $workspace->id, $workspace->account_id, $inviter->id);
 
         return new IssuedInvitation($invitation, IssuedInvitation::urlFor($token));
     }

@@ -257,7 +257,7 @@ final class DemoValidationSeeder
             $at = $now->subDay()->setTime(10, 12);
             $this->chat($wa, $person, $at, [
                 ['in', "Hola, ¿cómo va mi pedido {$number}?", 0],
-                ['ai', "¡Hola, Valentina! Tu pedido {$number} ya salió de la bodega y llega en 2 a 4 días hábiles. Te avisamos cuando lo entreguen.", 1],
+                ['ai', "¡Hola, Valentina! Tu pedido {$number} ya salió de la bodega y llega en 2 a 4 días hábiles. Te avisamos cuando lo entreguen.", 1, [['kind' => 'order', 'name' => $number]]],
                 ['in', 'Perfecto, muchas gracias 🙌', 4],
                 ['ai', 'Con gusto. Aquí estoy si necesitas algo más.', 5],
             ]);
@@ -421,7 +421,7 @@ final class DemoValidationSeeder
      * Un chat de WhatsApp: `in` es el cliente, `ai` el agente (con su turno) y `team` la persona dueña del espacio de
      * trabajo. Con `handoff`, la IA lo pasa a una persona en su último mensaje (con el resumen como nota).
      *
-     * @param  list<array{0: string, 1: string, 2: int}>  $lines  quién, texto y minutos desde `$start`
+     * @param  list<array{0: string, 1: string, 2: int, 3?: list<array<string, mixed>>}>  $lines  quién, texto, minutos desde `$start` y, de la IA, en qué se basó además de la ficha
      * @param  array{reason: string, summary: string}|null  $handoff
      * @param  bool  $waiting  con `handoff`: el chat queda esperando a una persona (si no, ya lo atendió y se cerró)
      * @return list<Message> los mensajes, en orden
@@ -430,6 +430,8 @@ final class DemoValidationSeeder
     {
         $waiting = $waiting && $handoff !== null;
         $last = $start->addMinutes($lines[count($lines) - 1][2]);
+        // Se cierra media hora después, nunca en el futuro: recién pasada la medianoche, las métricas contaban esos chats como sin cerrar.
+        $closed = $last->addMinutes(30)->min(CarbonImmutable::now());
         $lastIn = collect($lines)->last(fn (array $l) => $l[0] === 'in');
         $lastOut = collect($lines)->last(fn (array $l) => $l[0] !== 'in');
         $trailingIn = $lines[count($lines) - 1][0] === 'in';
@@ -447,7 +449,7 @@ final class DemoValidationSeeder
             'first_response_seconds' => $teamSeconds,
             'unread_count' => $waiting ? ($trailingIn ? 2 : 1) : 0,
             'awaiting_since' => $waiting ? $start->addMinutes($lastOut[2] ?? 0)->utc() : null,
-            'resolved_at' => $waiting ? null : $last->addMinutes(30)->utc(),
+            'resolved_at' => $waiting ? null : $closed->utc(),
         ]);
         // La línea de tiempo que deja la bandeja de verdad (0.59.0): sin «se abrió», «primera respuesta» y «se cerró», las
         // métricas de la bandeja mostraban «Conversaciones 0» con chats a la vista.
@@ -459,11 +461,12 @@ final class DemoValidationSeeder
             $this->event($conversation, 'first_response', $this->ownerId, ['seconds' => $teamSeconds], $start->addMinutes($lines[$firstTeam][2])->addSeconds(20));
         }
         if (! $waiting) {
-            $this->event($conversation, 'status', 'system', ['from' => 'open', 'to' => 'closed', 'resolution_seconds' => (int) $start->diffInSeconds($last->addMinutes(30), true)], $last->addMinutes(30));
+            $this->event($conversation, 'status', 'system', ['from' => 'open', 'to' => 'closed', 'resolution_seconds' => (int) $start->diffInSeconds($closed, true)], $closed);
         }
         $messages = [];
         $inbound = null;
-        foreach ($lines as $i => [$who, $text, $minute]) {
+        foreach ($lines as $i => $line) {
+            [$who, $text, $minute] = $line;
             $at = $start->addMinutes($minute)->addSeconds($who === 'in' ? 0 : 20);
             $message = $this->message($conversation, $wa, $who === 'in' ? 'in' : 'out', $text, $at);
             $messages[] = $message;
@@ -479,6 +482,7 @@ final class DemoValidationSeeder
                     'workspace_id' => $conversation->workspace_id, 'conversation_id' => $conversation->id, 'inbound_message_id' => $inbound?->id,
                     'mode' => 'auto', 'is_test' => false, 'status' => $isHandoff ? 'handoff' : 'replied', 'handoff_reason' => $isHandoff ? $handoff['reason'] : null,
                     'reply_message_id' => $message->id, 'cart_id' => $cartId, 'tokens_in' => 0, 'tokens_out' => 0, 'tokens_cached' => 0, 'latency_ms' => 2400,
+                    'basis' => ['items' => $line[3] ?? [], 'memory' => [], 'base' => ['profile' => true, 'instructions' => false, 'rules' => 0]],
                 ]);
                 $turn->forceFill(['created_at' => $at->utc(), 'updated_at' => $at->utc()])->save();
                 if ($isHandoff) {
@@ -520,12 +524,15 @@ final class DemoValidationSeeder
         $cart->forceFill(['workspace_id' => $workspace->id, 'site_id' => $site?->id, 'token' => 'demo-'.Str::lower((string) Str::ulid()), 'contact_id' => $contact->id,
             'items' => [['name' => $product, 'qty' => 1]], 'items_count' => 1, 'subtotal' => (string) $order->total_ws, 'subtotal_ws' => (string) $order->total_ws, 'currency' => 'COP',
             'status' => 'converted', 'order_id' => $order->id, 'last_activity_at' => $paid->utc(), 'created_at' => $paid->subHours(2)->utc(), 'updated_at' => $paid->utc()])->save();
+        $made = [['kind' => 'cart', 'name' => $product]];
         $scripts = [
-            [['in', "Hola, ¿tienen {$product}?", 0], ['ai', "¡Hola, {$first}! Sí, tenemos {$product} disponible a {$price}. ¿Te armo el carrito para que pagues en línea?", 1],
-                ['in', 'Sí, por favor', 6], ['ai', "Listo, aquí lo tienes: {$checkout}. Puedes pagar con PSE, Nequi o tarjeta.", 7]],
+            [['in', "Hola, ¿tienen {$product}?", 0],
+                ['ai', "¡Hola, {$first}! Sí, tenemos {$product} disponible a {$price}. ¿Te armo el carrito para que pagues en línea?", 1, [['kind' => 'search', 'name' => $product, 'count' => 1]]],
+                ['in', 'Sí, por favor', 6], ['ai', "Listo, aquí lo tienes: {$checkout}. Puedes pagar con PSE, Nequi o tarjeta.", 7, $made]],
             [['in', 'Buenas, necesito pintar un cuarto de 3 x 4 metros. ¿Qué me recomiendan?', 0],
-                ['ai', "¡Hola, {$first}! Para un cuarto de ese tamaño, con dos manos, te alcanza un galón. Te recomiendo {$product} ({$price}). ¿Te lo agrego al carrito?", 1],
-                ['in', 'Dale', 9], ['ai', "Aquí está tu carrito: {$checkout}. Si pagas hoy, sale mañana.", 10]],
+                ['ai', "¡Hola, {$first}! Para un cuarto de ese tamaño, con dos manos, te alcanza un galón. Te recomiendo {$product} ({$price}). ¿Te lo agrego al carrito?", 1,
+                    [['kind' => 'search', 'name' => 'pintura para interiores', 'count' => 3], ['kind' => 'product', 'name' => $product]]],
+                ['in', 'Dale', 9], ['ai', "Aquí está tu carrito: {$checkout}. Si pagas hoy, sale mañana.", 10, $made]],
         ];
         $this->chat($wa, $contact, $paid->subMinutes(95), $scripts[$this->rng->getInt(0, 1)], null, (string) $cart->id);
     }

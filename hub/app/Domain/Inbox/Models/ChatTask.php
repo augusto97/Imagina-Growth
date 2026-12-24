@@ -52,7 +52,7 @@ class ChatTask extends Model
     /** Con qué motivo puede terminar cada estado (§7.3). */
     public const END_REASONS = [
         'done' => ['booked', 'held', 'answered'],
-        'stopped' => ['team_stopped', 'team_wrote', 'taken', 'asked_person', 'upset', 'not_now', 'other_topic', 'not_understood', 'chat_closed', 'opt_out', 'merged'],
+        'stopped' => ['team_stopped', 'team_wrote', 'taken', 'asked_person', 'upset', 'not_now', 'other_topic', 'not_understood', 'chat_closed', 'opt_out', 'merged', 'other_assistant'],
         'expired' => ['no_answer', 'too_long'],
         'failed' => ['send_failed', 'channel_down'],
     ];

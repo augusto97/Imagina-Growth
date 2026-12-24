@@ -31,11 +31,11 @@ final class HybridRetriever implements KnowledgeRetriever
         $candidates = max($limit, (int) config('igr-ai.knowledge.semantic_candidates', 8));
         $keyword = $this->keywords->rank($workspaceId, $query, $candidates);
         if (! $this->embedder->enabled() || trim($query) === '') {
-            return KeywordRetriever::cap($keyword, $limit);
+            return KeywordRetriever::cap(KnowledgeHits::safe($workspaceId, $keyword), $limit);
         }
         $nearest = $this->nearest($workspaceId, $query, $candidates);
         if ($nearest === null || $nearest === []) {
-            return KeywordRetriever::cap($keyword, $limit);
+            return KeywordRetriever::cap(KnowledgeHits::safe($workspaceId, $keyword), $limit);
         }
 
         $scores = [];
@@ -63,7 +63,7 @@ final class HybridRetriever implements KnowledgeRetriever
             }
         }
 
-        return KeywordRetriever::cap($ordered, $limit);
+        return KeywordRetriever::cap(KnowledgeHits::safe($workspaceId, $ordered), $limit);
     }
 
     /**

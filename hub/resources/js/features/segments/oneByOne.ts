@@ -167,6 +167,8 @@ export const WHY_REASONS = [
     'unofficial_marketing',
     'channel_no_marketing',
     'outside_human_agent_window',
+    // Lo contesta otro asistente conectado al mismo número (0.87.0).
+    'other_assistant',
 ] as const;
 
 /** Por qué no se le puede escribir ahora (o null si sí): la clave del texto. */

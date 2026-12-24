@@ -135,21 +135,44 @@ Se suman ocho herramientas: `list_leads`, `get_lead`, `create_lead`, `update_lea
 
 | Tabla | Para qué |
 |---|---|
-| `sheet_links` (`shl_`) | Una hoja en uso: para qué (`export`, `lookup`, `append`), el archivo y la pestaña (por su número, no por su nombre), columnas con su título, filtros, estado y motivo, última escritura |
+| `sheet_links` (`shl_`) | Una hoja en uso: para qué (`export`, `lookup`, `append`) y de qué, el archivo y la pestaña (por su número, no por su nombre), columnas con su título, filtros, estado (`on`, `off`, `broken`) y qué le pasó, última vez que se usó |
 | `sheet_rows` | Una fila por registro guardado: a quién pertenece, si está pendiente, cuándo se escribió, si la persona la borró. Es la cola: lo pendiente se sabe aunque el proceso se caiga |
 | `agent_apps` (`apg_`) | Una app conectada por enlace: nombre, dirección, cómo entra (nada, clave u OAuth), secretos cifrados, versión del protocolo, estado y última revisión |
-| `ai_agent_actions` (cambia) | `type` (`http`, `sheet_lookup`, `sheet_append`, `mcp`), `permission` (`alone`, `customer`, `team`, `off`), la hoja o la app y el nombre de la herramienta, su huella y si cambió |
+| `ai_agent_actions` (cambia) | `type` (`http`, `sheet_lookup`, `sheet_append`, `mcp`) y `permission` (`alone`, `customer`, `team`). «Apagada» no se guarda ahí: es la acción en pausa (`status`), que así recuerda qué permiso tenía. La hoja o la app de cada una vive en su tabla, con la acción apuntando a ella |
 | `web_chat_checks` (`wcc_`) | Un código enviado: chat, contacto (o nadie), canal, el código en huella, intentos, vencimiento y cuándo se comprobó |
 
 Todas entran en la exportación, la unión y el borrado de una persona donde corresponda (`ContactTables`, `MoveContactData`, `DeleteContactData`), y sus claves nunca salen en una respuesta ni en un registro.
 
 ## 10. Quién construye qué
 
-Antes de repartir, queda en la rama base el contrato común: `type` y `permission` en `ai_agent_actions`, `ActionRunner` (una llamada, un resultado) con el de siempre (`HttpRunner`) y su registro, y la interfaz de la hoja (`SheetsApi`) con uno de mentira para las pruebas.
+El contrato común queda en la rama base antes de repartir, con sus pruebas (`tests/Feature/Agent/ActionRunnersTest.php`, `tests/Feature/Sheets`, `tests/Tenancy/SheetsTenancyTest.php`):
+
+**Acciones** (`Intelligence\Ai\Agent`)
+- `ai_agent_actions.type` y `.permission` (migración `900001`): las que existían quedan `http`, y con el permiso que ya tenían de hecho (la que consulta, `alone`; la que cambia algo, `customer`). `AgentAction::mode()` es el permiso, o `off`
+  si está en pausa.
+- **Un tipo = un `Runners\ActionRunner`** (etiqueta `igr.agent.action_runner`; el de siempre es `HttpRunner`): `type`, `schema` y `values` (qué pide y cómo se lee), `refuses` (un dato que no vale, antes de preguntarle a nadie), `summary` y `preview` (lo que se
+  confirma y lo que se haría), `run` (**nunca lanza**: contesta `ActionOutcome`), `mustBeTested`, `system`, `check` (qué revisar si falla) y `present` (lo propio de su tipo para el panel; sin una consulta por fila). `FieldsRunner` trae
+  hechos los campos de siempre. Un tipo sin quien lo haga no se ofrece ni se enciende.
+- `Data\ActionCall` lleva los datos ya revisados, el chat, el contacto y el id de la ejecución (la clave para no repetir). `ActionOutcome` suma los motivos `auth`, `gone`, `changed`, `busy` y `refused` (este último es un «no con esos datos»: no
+  cuenta como falla) y `note`: qué debe hacer la IA con ese resultado.
+- `Tools\ActionTools` decide por el **permiso**, no por si cambia algo: `customer` pregunta con los botones de siempre (también una que consulta: al confirmar contesta con el dato), `team` pasa por `Support\TeamApproval` (por ahora dice que no se ha hecho;
+  lo construye la parte D) y `alone` la hace. **Una que cambia algo y se hace sola** deja la ejecución `confirmed` antes de empezar, avisa una sola vez en el chat y no se repite con los mismos datos en 24 horas; si se corta, la limpieza de siempre pasa el chat
+  a una persona. En «Pruébalo» nada cambia de verdad.
+- `Actions\SaveAgentAction::store(…)` guarda una de cualquier tipo (tope de 20, nombre corto único con `keyFor`, huella con `AgentAction::fingerprint`, vuelve a borrador si cambió lo que hace, vence las confirmaciones que esperaban, auditoría). `handle` y
+  `PUT agent/actions/{id}` son solo para las llamadas (`http`).
+
+**Hojas** (módulo `Sheets`)
+- `Contracts\SheetsApi` es **la única puerta** a Google Sheets: `connected`, `create`, `open`, `addTab`, `rows`, `columns` y `change`. Por dentro, `Google\GoogleSheetsApi`: cuenta los topes de Google antes de llamar (285 por minuto en toda la plataforma y 55 por
+  cuenta; lo que corre solo usa hasta el 80 %), escribe textos como textos (nunca una fórmula) y una pestaña va por su número.
+- Una falla es `Support\SheetsError` con su motivo, su texto y si hace falta que alguien haga algo (`needsSomeone`); `busy` trae cuántos segundos esperar.
+- La cuenta es la conexión de Google con `subject = sheets` (`Support\SheetsConnection`), aparte de la de los anuncios y de los calendarios.
+- `sheet_links` (migración `900002`, `Models\SheetLink`): `broke()` dice si es la primera vez (solo entonces se avisa) y `works()` la arregla sola, salvo que la haya apagado una persona.
+- `GET sheets`, `GET sheets/files/{id}`, `GET sheets/files/{id}/tabs/{n}` y `POST sheets/files`, con `ws.manageWorkspace`; en el panel, `features/sheets/SheetChooser` (hoja y pestaña) y `useSheetPreview` (títulos y primeras filas).
+- Las pruebas usan `Testing\FakeSheets::install()`: hojas en memoria que se comportan como las de verdad (la persona las ordena, les cambia el nombre, las borra) y fallas a pedido.
 
 | Parte | Qué | Migraciones | Textos |
 |---|---|---|---|
-| **A** | §2.1 y §2.2: conectar Google Sheets, elegir o crear la hoja, «Guardar en una hoja» y sus avisos | `2027_11_21_9001xx` | `sheets.json` |
+| **A** | §2.1 y §2.2: conectar Google Sheets, elegir o crear la hoja, «Guardar en una hoja» y sus avisos | `2027_11_21_9001xx` | `sheets.json` (ya existe: agrega lo tuyo) |
 | **B** | §2.3, §2.4 y §3: el agente con hojas, la lista de acciones y sus plantillas | `2027_11_21_9002xx` | `action-gallery.json` |
 | **C** | §4: el enlace MCP | `2027_11_21_9003xx` | `agent-apps.json` |
 | **D** | §5 y §7: el permiso por cosa, la aprobación del equipo y nuestro conector | `2027_11_21_9004xx` | `action-permission.json` |

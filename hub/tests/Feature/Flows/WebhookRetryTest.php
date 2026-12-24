@@ -51,7 +51,7 @@ beforeEach(function () {
         $this->artisan('igr:flows:tick')->assertSuccessful();
     };
     $this->notices = fn () => Notice::withoutWorkspaceScope()->where('kind', 'flow.webhook_down')->get();
-    $this->attention = fn () => $this->actingAs($this->owner)->getJson($this->api())->assertOk()->json('data.0.attention');
+    $this->health = fn () => $this->actingAs($this->owner)->getJson($this->api())->assertOk()->json('data.0.health');
 });
 
 it('si no responde, lo vuelve a intentar con la misma clave de entrega y sigue cuando responde', function () {
@@ -63,7 +63,7 @@ it('si no responde, lo vuelve a intentar con la misma clave de entrega y sigue c
 
     expect(($this->step)()->details['status'])->toBe(200)->and(($this->sent)())->toHaveCount(3)
         ->and(($this->sent)()->map(fn (array $pair) => $pair[0]->header('X-IGR-Delivery')[0])->unique())->toHaveCount(1)
-        ->and(($this->notices)())->toHaveCount(0)->and(($this->attention)())->toBeNull();
+        ->and(($this->notices)())->toHaveCount(0)->and(($this->health)()['cause'])->toBeNull();
 });
 
 it('si se agotan los intentos, avisa una vez y la lista dice qué pasa hasta que vuelva a responder', function () {
@@ -73,8 +73,8 @@ it('si se agotan los intentos, avisa una vez y la lista dice qué pasa hasta que
     }
     expect(($this->step)()->outcome)->toBe('failed')->and(($this->sent)())->toHaveCount(count(WebhookHandler::RETRY_MINUTES) + 1)
         ->and(($this->notices)()->first()?->body)->toContain('1.1.1.1')->toContain('503');
-    $attention = ($this->attention)();
-    expect($attention['kind'])->toBe('webhook')->and($attention['message'])->toContain('1.1.1.1')->and($attention['path'])->toBe("flujos/{$this->flow->publicId()}?paso=hook");
+    $health = ($this->health)();
+    expect($health['cause'])->toBe('webhook')->and($health['message'])->toContain('1.1.1.1')->and($health['action'])->toBe(['label' => 'Ver el paso', 'path' => "flujos/{$this->flow->publicId()}?paso=hook"]);
 
     // A otra persona le pasa igual: no se repite el aviso. Cuando responde, se quita la marca.
     $this->answer = 404;
@@ -82,7 +82,7 @@ it('si se agotan los intentos, avisa una vez y la lista dice qué pasa hasta que
     expect(($this->notices)())->toHaveCount(1);
     $this->answer = 200;
     ($this->enter)();
-    expect(($this->attention)())->toBeNull();
+    expect(($this->health)()['cause'])->toBeNull();
 });
 
 it('una dirección que no existe no se reintenta: avisa de una', function () {

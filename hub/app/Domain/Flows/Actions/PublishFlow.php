@@ -10,6 +10,7 @@ use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Suggestions\DraftedSuggestion;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
@@ -33,6 +34,7 @@ final class PublishFlow
         private readonly FlowRules $rules,
         private readonly TriggerIndex $index,
         private readonly RecordAuditLog $audit,
+        private readonly DraftedSuggestion $suggestions,
     ) {}
 
     /**
@@ -64,6 +66,7 @@ final class PublishFlow
         $migrated = $migrate ? $this->migrate($flow, $draft) : 0;
         $this->index->forget($flow->workspace_id);
         $this->audit->handle('flow.published', $flow, ['version' => $draft->version, 'migrated' => $migrated], $flow->workspace_id);
+        $this->suggestions->published($flow, $draft, $userId); // si el borrador era una mejora, desde aquí se mide (0.89.0)
 
         return ['version' => $draft, 'migrated' => $migrated];
     }

@@ -27,6 +27,9 @@ final class PaymentClaims
     /** Una parte de la frase que empieza así habla de lo que pasará, no de lo que ya pasó. */
     private const CONDITION = '/^(?:cuando|apenas|una\s+vez(?:\s+que)?|en\s+cuanto|tan\s+pronto(?:\s+como)?|despues\s+de\s+que|si|al)\b/';
 
+    /** Lo que va justo antes de «llegó tu pago» y lo niega. */
+    private const DENIES = '/\b(?:no|aun|todavia|tampoco|nunca)(?:\s+(?:no|nos|me|se|te|lo|la|ha|han|ya))*\s+$/';
+
     public static function confirms(string $reply): bool
     {
         $text = strtolower(Str::ascii($reply));
@@ -36,7 +39,8 @@ final class PaymentClaims
                 continue;
             }
             foreach (self::PATTERNS as $pattern) {
-                if (preg_match($pattern, $part) === 1) {
+                // «Todavía no nos llegó tu pago» no lo da por bueno (0.87.0: una persona puede contestar que no ha llegado).
+                if (preg_match($pattern, $part, $m, PREG_OFFSET_CAPTURE) === 1 && preg_match(self::DENIES, substr($part, 0, $m[0][1])) !== 1) {
                     return true;
                 }
             }

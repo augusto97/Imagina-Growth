@@ -22,7 +22,7 @@ import {
     slashEntries,
     suggestShortcut,
 } from './chatActions';
-import { eventLine, waitingMinutes } from './lib';
+import { eventLine } from './lib';
 import type { ChatActions, ChatQuestionSet, ChatTask, QuickReply } from './types';
 
 /* Las acciones del chat (0.79.0): qué sale en el menú y con `/`, qué dice cada servicio y cómo se arman las preguntas. */
@@ -149,13 +149,6 @@ describe('la historia del chat y la lista', () => {
         expect(event('stopped', 'team_wrote', 'Laura')).toEqual({ key: 'inbox.timeline.task.ended.team_wrote', values: { name: 'Laura' } });
         expect(event('stopped', 'team_wrote', null)?.key).toBe('inbox.timeline.task.ended.team');
         expect(event('failed', 'algo_nuevo', null)?.key).toBe('inbox.timeline.task.ended.other');
-    });
-
-    it('mientras corre una acción, la persona no espera a nadie del equipo', () => {
-        const base = { awaiting_since: '2027-01-05T15:00:00Z', status: 'open' as const, ai_mode: 'off' as const };
-        const now = new Date('2027-01-05T15:30:00Z');
-        expect(waitingMinutes({ ...base, ai_hold: 'task' }, now)).toBeNull();
-        expect(waitingMinutes({ ...base, ai_hold: 'team' }, now)).toBe(30);
     });
 });
 

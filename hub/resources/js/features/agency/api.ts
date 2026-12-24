@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { wsPath } from '@/api/queries';
+import { keys as appKeys, wsPath } from '@/api/queries';
+import type { AgencyRole, WorkspaceRole } from '@/api/types';
 import { postMultipart } from '@/features/contacts/api';
 import type { AccessProfile } from '@/features/platform/accessProfiles';
 import { api } from '@/lib/api';
@@ -13,6 +14,7 @@ export type ClientLevel = 'critical' | 'attention' | 'ok';
 export type ClientSignal =
     | 'whatsapp_down'
     | 'ai_unavailable'
+    | 'fallen'
     | 'waiting_long'
     | 'whatsapp_problem'
     | 'waiting'
@@ -67,6 +69,8 @@ export interface AgencyClient {
     usage: { plan: string | null; metric: 'orders' | 'contacts'; used: number | null; limit: number | null; pct: number | null };
     billing: { status: string | null; trial_ends_at: string | null; grace_ends_at: string | null };
     conversations: ClientConversations;
+    /** Lo que se le cayó, con las palabras del aviso (0.87.0). `covers`: la señal general que ya cuenta con más detalle. */
+    fallen: { text: string; covers: ClientSignal | null }[];
     state: ClientState;
 }
 
@@ -555,5 +559,99 @@ export function usePublicBranding(enabled: boolean) {
         staleTime: Infinity,
         retry: false,
         queryFn: ({ signal }) => api.get<{ branding: PublicBranding }>('/api/public/branding', signal),
+    });
+}
+
+/* ── Agencia → Equipo (0.87.0): quién entra a los negocios de todos los clientes ─────────────────────────────────────────── */
+
+export interface AgencyTeamPerson {
+    id: string;
+    name: string;
+    /** Tapado para quien no lo puede cambiar. */
+    email: string;
+    role: AgencyRole;
+    /** La única persona dueña de la agencia: ni se quita ni cambia de perfil hasta que haya otra. */
+    only_owner: boolean;
+    two_factor_enabled: boolean;
+    last_login_at: string | null;
+    /** Los negocios de la agencia donde además es del equipo: ahí sigue entrando sin este acceso. */
+    teams: { id: string; name: string; role: WorkspaceRole; only_owner: boolean }[];
+    /** Salió del equipo de un negocio y todavía entra a los clientes: lo decide el dueño de la agencia. */
+    removed: { at: string; business: string; by_you: boolean } | null;
+    /** Las claves de la API que creó y todavía sirven, por negocio. */
+    keys: { id: string; business: string; count: number }[];
+}
+
+export interface AgencyTeamInvitation {
+    id: string;
+    email: string;
+    role: AgencyRole;
+    /** El negocio de cuyo equipo va a ser. */
+    business: string;
+    /** Quién la mandó. */
+    by: string | null;
+    expires_at: string;
+    expired: boolean;
+}
+
+export interface AgencyTeamAccount {
+    id: string;
+    name: string;
+    can_manage: boolean;
+    /** Los nombres de sus dueños: a quién pedirle un cambio. */
+    owners: string[];
+    businesses: number;
+    /** A qué negocio va la invitación de alguien nuevo; null si quien mira no es del equipo de ninguno donde pueda invitar. */
+    invite_to: string | null;
+    people: AgencyTeamPerson[];
+    invitations: AgencyTeamInvitation[];
+}
+
+/** Lo que pasó al agregar: ya entra (`added`), le llegó la invitación (`invited`) o solo es del equipo de un cliente y falta confirmar (`confirm`). */
+export type AddAgencyResult = { status: 'added'; name: string } | { status: 'invited'; business: string; invite_url: string } | { status: 'confirm'; name: string; teams: string[] };
+
+export const agencyTeamPath = (ws: string) => `${base(ws)}/team`;
+const teamKey = (ws: string) => ['ws', ws, 'agency', 'team'] as const;
+
+export function useAgencyTeam(ws: string) {
+    return useQuery({ queryKey: teamKey(ws), queryFn: ({ signal }) => api.get<{ accounts: AgencyTeamAccount[] }>(agencyTeamPath(ws), signal) });
+}
+
+/** Lo que cambia con el equipo de la agencia: esta lista y la línea de cada persona en «Equipo»; si fue uno mismo, a dónde entra. */
+export function useAgencyTeamChanged(ws: string) {
+    const qc = useQueryClient();
+    return (self = false) =>
+        Promise.all([
+            // Quien se quitó el acceso ya no puede pedir esta lista: con lo nuevo de `me` sale de la pantalla.
+            qc.invalidateQueries({ queryKey: self ? appKeys.me : teamKey(ws) }),
+            qc.invalidateQueries({ queryKey: appKeys.members(ws) }),
+        ]);
+}
+
+export function useAddAgencyPerson(ws: string) {
+    return useMutation({
+        mutationFn: (body: { account_id: string; email: string; role: AgencyRole; confirm?: boolean }) => api.post<AddAgencyResult>(agencyTeamPath(ws), body),
+    });
+}
+
+export function useChangeAgencyRole(ws: string) {
+    return useMutation({
+        mutationFn: (v: { account: string; person: string; role: AgencyRole }) => api.patch(`${agencyTeamPath(ws)}/${v.person}`, { account_id: v.account, role: v.role }),
+    });
+}
+
+/** Salió de un equipo y el dueño decide que siga entrando a los clientes. */
+export function useKeepAgencyPerson(ws: string) {
+    return useMutation({ mutationFn: (v: { account: string; person: string }) => api.post(`${agencyTeamPath(ws)}/${v.person}/keep`, { account_id: v.account }) });
+}
+
+/** Deja de entrar a los clientes; con `teams` sale también de los equipos donde está, menos de donde es la única persona dueña. */
+export function useRemoveAgencyPerson(ws: string) {
+    const changed = useAgencyTeamChanged(ws);
+    return useMutation({
+        mutationFn: (v: { account: string; person: string; teams: boolean; self: boolean }) =>
+            api.delete<{ left: string[]; stays: { name: string; only_owner: boolean }[] }>(`${agencyTeamPath(ws)}/${v.person}`, { account_id: v.account, teams: v.teams }),
+        // Termina con la lista nueva: así la confirmación se cierra cuando la fila ya no está y el foco no se pierde con ella.
+        onSuccess: (_, v) => (v.self ? undefined : changed()),
     });
 }

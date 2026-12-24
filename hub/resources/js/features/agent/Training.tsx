@@ -1,4 +1,4 @@
-import { ArrowLeft, BotMessageSquare, Check, ListChecks, type LucideIcon, MessageCircleQuestion, Pencil, PenLine, Plus, Send, Undo2, X } from 'lucide-react';
+import { ArrowLeft, BotMessageSquare, Check, ListChecks, type LucideIcon, MessageCircleQuestion, PenLine, Plus, Send } from 'lucide-react';
 import { type KeyboardEvent, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -6,7 +6,7 @@ import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Input, Textarea } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
@@ -14,13 +14,11 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import { ChangeRow } from './Review';
+import { ChangeList } from './ChangeRow';
 import { SectionHeader } from './Studio';
 import {
     canSend,
     type ChangeDrafts,
-    draftedChange,
-    editableQuestion,
     editsPayload,
     emptyEdit,
     hasPendingChanges,
@@ -298,7 +296,6 @@ function ChangesCard({ message: m, canApply }: { message: TrainingMessage; canAp
     const apply = useApplyTraining(workspace.id);
     const dismiss = useDismissTraining(workspace.id);
     const [drafts, setDrafts] = useState<ChangeDrafts>({});
-    const [editing, setEditing] = useState<number | null>(null);
     const pending = m.change_status === 'pending';
     const kept = keptChanges(m.changes, drafts);
     const busy = apply.isPending || dismiss.isPending;
@@ -321,59 +318,7 @@ function ChangesCard({ message: m, canApply }: { message: TrainingMessage; canAp
                 {m.change_status && !pending ? <Badge variant={STATUS_BADGE[m.change_status] ?? 'secondary'}>{t(`agent.train.status.${m.change_status}`)}</Badge> : null}
                 {m.origin === 'rules' && pending ? <Badge variant="outline">{t('agent.train.changes.rules')}</Badge> : null}
             </div>
-            <ul className="igr:space-y-2">
-                {m.changes.map((c, i) => {
-                    const d = drafts[i];
-                    const skipped = Boolean(d?.skip);
-                    return (
-                        <li key={i} className={cn('igr:space-y-1.5', skipped && 'igr:opacity-50')}>
-                            <ChangeRow change={draftedChange(c, d)} />
-                            {pending && editing === i && !skipped ? (
-                                <div className="igr:space-y-1.5 igr:rounded-lg igr:bg-muted/40 igr:p-2">
-                                    {editableQuestion(c) ? (
-                                        <Input
-                                            value={d?.question ?? c.question ?? ''}
-                                            onChange={(e) => setDraft(i, { question: e.target.value })}
-                                            maxLength={500}
-                                            aria-label={t('agent.train.changes.question')}
-                                            placeholder={t('agent.train.changes.question')}
-                                        />
-                                    ) : null}
-                                    {c.after !== null ? (
-                                        <Textarea
-                                            value={d?.text ?? c.after}
-                                            onChange={(e) => setDraft(i, { text: e.target.value })}
-                                            rows={3}
-                                            maxLength={5000}
-                                            aria-label={t('agent.train.changes.text')}
-                                        />
-                                    ) : null}
-                                    <Button type="button" size="sm" variant="outline" onClick={() => setEditing(null)}>
-                                        <Check aria-hidden />
-                                        {t('agent.train.changes.doneEditing')}
-                                    </Button>
-                                </div>
-                            ) : null}
-                            {pending ? (
-                                <div className="igr:flex igr:flex-wrap igr:gap-1">
-                                    {!skipped && c.after !== null && editing !== i ? (
-                                        <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(i)}>
-                                            <Pencil aria-hidden />
-                                            {t('agent.train.changes.edit')}
-                                        </Button>
-                                    ) : null}
-                                    {m.changes.length > 1 ? (
-                                        <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(i, { skip: !skipped })}>
-                                            {skipped ? <Undo2 aria-hidden /> : <X aria-hidden />}
-                                            {skipped ? t('agent.train.changes.keep') : t('agent.train.changes.skip')}
-                                        </Button>
-                                    ) : null}
-                                </div>
-                            ) : null}
-                        </li>
-                    );
-                })}
-            </ul>
+            <ChangeList changes={m.changes} drafts={drafts} editable={pending} onDraft={setDraft} />
             {pending && m.origin === 'rules' ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.train.changes.rulesHint')}</p> : null}
             {pending ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:border-t igr:pt-2">

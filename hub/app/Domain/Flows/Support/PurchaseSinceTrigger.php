@@ -23,7 +23,7 @@ use App\Domain\Messaging\Models\Message;
 final class PurchaseSinceTrigger
 {
     /** Pedidos que no cuentan como compra. */
-    private const NOT_A_PURCHASE = ['cancelled', 'failed', 'refunded', 'trash'];
+    public const NOT_A_PURCHASE = ['cancelled', 'failed', 'refunded', 'trash'];
 
     /** El recorrido que mandó este mensaje (clave de SendHandler: `run:{run}:{nodo}:{intento}`), si lo mandó una automatización. */
     public static function run(Message $message): ?FlowRun

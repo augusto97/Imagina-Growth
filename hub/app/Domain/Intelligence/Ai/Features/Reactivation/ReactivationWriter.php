@@ -13,6 +13,7 @@ use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Services\Leads\Assistant\LeadMessageWriter;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
@@ -88,7 +89,9 @@ final class ReactivationWriter
             foreach ($rows as $m) {
                 $text = trim((string) (((array) $m->payload)['text'] ?? ''));
                 if ($text !== '') {
-                    $messages[] = ['de' => $m->direction === 'in' ? 'cliente' : 'negocio', 'texto' => PiiScrubber::scrub(mb_substr($text, 0, 300))];
+                    // Lo que contestó otro asistente conectado al número (0.87.0) no lo dijo el negocio: sus montos no respaldan nada.
+                    $who = OtherAssistantWords::wrote($m) ? 'otro asistente (no es del negocio)' : ($m->direction === 'in' ? 'cliente' : 'negocio');
+                    $messages[] = ['de' => $who, 'texto' => PiiScrubber::scrub(mb_substr($text, 0, 300))];
                 }
             }
         }

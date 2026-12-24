@@ -213,6 +213,7 @@ final class EndChatTask
             'opt_out' => [__(':name pidió no recibir más mensajes', ['name' => $name]), $stopped],
             'channel_down' => [__('El número no está enviando mensajes', ['name' => $name]), $booking ? __('Detuvimos la agenda con :name.', ['name' => $name]) : __('Detuvimos las preguntas a :name.', ['name' => $name])],
             'send_failed' => [__('No salió el mensaje para :name', ['name' => $name]), $stopped.' '.__('Sigue tú.')],
+            'other_assistant' => [__('Otro asistente atiende ahora a :name', ['name' => $name]), $stopped],
             default => ['', ''],
         };
 

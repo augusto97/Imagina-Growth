@@ -12,9 +12,11 @@
  *
  * Botones (0.19.0): «Tomar» y «Responder» abren el chat con `?accion=tomar` o `?accion=responder`; la bandeja hace la
  * acción con la sesión de la persona (el service worker no llama a la API). Desde la 0.22.0, «Revisar» abre el chat con
- * `?accion=revisar` (la respuesta que espera aprobación).
+ * `?accion=revisar` (la respuesta que espera aprobación). Desde la 0.87.0, `answer` abre el chat para contestar lo que pregunta la
+ * IA (`?accion=contestar`) y `template`, con las plantillas (`?accion=plantilla`). Desde la 0.88.0, «¿Ya volviste?» trae «Sí,
+ * disponible» (`?accion=volver`) y «15 minutos más» (`?accion=mas`): los hace `StatusStrip` en la pantalla en que esté la app.
  */
-const ACTIONS = { take: 'tomar', reply: 'responder', review: 'revisar' };
+const ACTIONS = { take: 'tomar', reply: 'responder', review: 'revisar', answer: 'contestar', template: 'plantilla', back: 'volver', more: 'mas' };
 const ICON = '/inbox-icon-192.png';
 // Si el push llega sin datos o no se puede leer: qué hacer, y a la bandeja del último negocio (`/bandeja` en la SPA).
 const FALLBACK = { title: 'Tienes mensajes sin leer en Conversaciones', url: '/bandeja' };

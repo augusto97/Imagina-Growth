@@ -423,7 +423,7 @@ final class ReviewAgentKnowledge
     /** Las propuestas por ordenar, sin los avisos de páginas que cambiaron (0.78.0). */
     private static function waiting(string $workspaceId): int
     {
-        return AgentProposal::query()->where('workspace_id', $workspaceId)->where('status', 'pending')->where('kind', '!=', 'page')->count();
+        return AgentProposal::query()->where('workspace_id', $workspaceId)->where('status', 'pending')->whereNotIn('kind', AgentProposal::NOTICES)->count();
     }
 
     /** @return list<string> quien administra la bandeja */

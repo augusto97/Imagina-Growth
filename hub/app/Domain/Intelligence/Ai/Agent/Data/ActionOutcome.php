@@ -7,12 +7,16 @@ namespace App\Domain\Intelligence\Ai\Agent\Data;
 /**
  * Lo que pasó al llamar una acción propia (0.22.0, `ActionCaller`): si salió bien (2xx), el código HTTP, cuánto tardó,
  * los valores leídos de la respuesta ({etiqueta: valor}) y, si falló, la clave del motivo. `preview` es el comienzo de la
- * respuesta (solo para la prueba del estudio; nunca va a los logs).
+ * respuesta (solo para la prueba del estudio; nunca va a los logs). `note` es qué debe hacer la IA con ese resultado cuando la
+ * frase de siempre no alcanza (0.90.0: «no hay ninguna igual: no digas la más parecida como si fuera esa»).
  */
 final class ActionOutcome
 {
     /** Las claves de los motivos de una falla. */
-    public const ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection'];
+    public const ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection',
+        // Las que no son una llamada (0.90.0): hay que volver a conectar la cuenta; la hoja o la herramienta ya no está; cambió desde que
+        // se configuró; pide esperar; y contestó que no con esos datos (lo único que no es una falla del sistema, `ActionHealth::faultOf`).
+        'auth', 'gone', 'changed', 'busy', 'refused'];
 
     /** @param  array<string, mixed>  $values */
     public function __construct(
@@ -20,13 +24,14 @@ final class ActionOutcome
         public readonly ?int $httpStatus,
         public readonly int $ms,
         public readonly array $values,
-        public readonly ?string $error,
+        public readonly ?string $error = null,
         public readonly ?string $preview = null,
+        public readonly ?string $note = null,
     ) {}
 
-    public static function failed(string $error, int $ms, ?int $httpStatus = null, ?string $preview = null): self
+    public static function failed(string $error, int $ms, ?int $httpStatus = null, ?string $preview = null, ?string $note = null): self
     {
-        return new self(false, $httpStatus, $ms, [], $error, $preview);
+        return new self(false, $httpStatus, $ms, [], $error, $preview, $note);
     }
 
     /** El motivo en palabras para la persona del equipo (estudio e historial). */
@@ -44,6 +49,11 @@ final class ActionOutcome
             'not_json' => __('La respuesta no es JSON ni un texto corto.'),
             'too_large' => __('La respuesta es demasiado grande.'),
             'connection' => __('No se pudo conectar con el sistema.'),
+            'auth' => __('La cuenta dejó de dar permiso: vuelve a conectarla.'),
+            'gone' => __('Lo que usa esta acción ya no existe o no tenemos permiso de verlo.'),
+            'changed' => __('Lo que usa esta acción cambió desde que la configuraste: revísala.'),
+            'busy' => __('El sistema está recibiendo más de lo que acepta por ahora.'),
+            'refused' => __('El sistema contestó que no con esos datos.'),
             // La pone la limpieza (0.81.0), no la llamada: el cliente confirmó y nunca se supo qué contestó el sistema.
             'no_result' => __('No se supo si quedó hecho: revísalo en tu sistema antes de repetirlo.'),
             default => __('No se pudo completar la llamada.'),

@@ -54,6 +54,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $blocked_at desde cuándo está bloqueado (0.80.0, `ChatBlock`); null = no lo está
  * @property string|null $blocked_by quién lo bloqueó
  * @property string|null $blocked_scope hasta dónde llega el bloqueo: provider | window | here | failed
+ * @property CarbonInterface|null $other_assistant_at la última vez que se supo que otro asistente tiene el chat en Meta (0.87.0);
+ *                                                    vence: se pregunta con `OtherAssistant::holds`
  */
 class Conversation extends Model
 {
@@ -87,6 +89,7 @@ class Conversation extends Model
             'response_late_at' => 'datetime',
             'idle_reminded_at' => 'datetime',
             'blocked_at' => 'datetime',
+            'other_assistant_at' => 'datetime',
             'lead_suggested_at' => 'datetime',
             'intent_confidence' => 'float',
             'purchase_intent_at' => 'datetime',

@@ -56,7 +56,7 @@ final class DraftAgentTestCase
         $rows = $query->orderByDesc('id')->limit(12)->get()->reverse()->values();
         $messages = [];
         foreach ($rows as $m) {
-            $text = trim(SharedContent::describe((array) $m->payload));
+            $text = trim(SharedContent::forAi((array) $m->payload));
             if ($text === '') {
                 continue;
             }
