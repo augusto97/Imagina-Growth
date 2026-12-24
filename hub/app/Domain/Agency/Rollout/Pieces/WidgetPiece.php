@@ -66,9 +66,12 @@ final class WidgetPiece extends Piece
         if ($arrival->touches('quiz') && is_array($quiz = $arrival->item('quiz'))) {
             Quiz::query()->updateOrCreate(['widget_id' => $piece->id], ['workspace_id' => $arrival->workspace->id, 'questions' => $quiz['questions'] ?? [], 'outcomes' => $quiz['outcomes'] ?? []]);
         }
-        if ($piece->status === 'active') {
-            $this->validator->assertActivatable($piece->load('quiz')); // en el sitio no puede quedar uno a medias
-        }
+    }
+
+    public function assertWhole(Workspace $workspace, Model $piece): void
+    {
+        assert($piece instanceof OnsiteWidget);
+        $this->validator->assertActivatable($piece->load('quiz'));
     }
 
     public function restore(Workspace $workspace, Model $piece, User $user, array $before): void

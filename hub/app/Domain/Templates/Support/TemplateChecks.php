@@ -60,10 +60,15 @@ final class TemplateChecks
             'whatsapp' => self::whatsapp($template, $workspace),
             default => [],
         };
-        // Un mensaje que llegó de otro negocio con «[teléfono]» o «[enlace]» sin cambiar no le sale a nadie (0.94.0).
-        $missing = PendingMarks::message([$template->subject, $template->preheader, $template->channel === 'email' ? ($template->body_html ?: $template->body_mjml) : $template->body_text, $template->wa_compose]);
+        $missing = self::missing($template);
 
         return $missing === null ? $out : [self::item('error', 'marks_pending', $missing), ...$out];
+    }
+
+    /** Lo que le falta a un mensaje que llegó de otro negocio: con «[teléfono]» o «[enlace]» sin cambiar no le sale a nadie (0.94.0). */
+    public static function missing(Template $template): ?string
+    {
+        return PendingMarks::message([$template->subject, $template->preheader, $template->channel === 'email' ? ($template->body_html ?: $template->body_mjml) : $template->body_text, $template->wa_compose]);
     }
 
     /** @return list<array{level: string, code: string, message: string}> */

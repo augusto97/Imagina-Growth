@@ -15,6 +15,7 @@ use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Library\WhatsAppLibrary;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -61,6 +62,9 @@ final class SubmitWhatsAppTemplate
         }
         if ($text === '') {
             throw ValidationException::withMessages(['body_text' => __('Escribe el texto del mensaje antes de enviarlo a Meta.')]);
+        }
+        if (($missing = TemplateChecks::missing($template)) !== null) {
+            throw ValidationException::withMessages(['body_text' => $missing]);
         }
         if (str_contains($text, '{%')) {
             throw ValidationException::withMessages(['body_text' => __('Meta no acepta listas en una plantilla (como los productos del carrito): usa datos sueltos, como el total o el enlace del carrito.')]);

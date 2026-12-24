@@ -199,9 +199,18 @@ final class RolloutWorker
     {
         $put = function (array $bundle) use ($landing, $piece, $pieceId, $workspace, $user): Arrival {
             $model = $piece->find($pieceId) ?? throw self::because('piece_gone');
+            $used = $piece->held($workspace, $model);
             $arrival = new Arrival($workspace, $user, $pieceId, $landing->trace, $bundle, $this->importer);
             $piece->write($arrival, $model);
-            if (($open = PendingMarks::words($arrival->missing())) !== '') {
+            $open = PendingMarks::words($arrival->missing());
+            if ($used) {
+                // Le sale a la gente apenas se cambia: si falta algo de ese negocio, sigue como estaba.
+                if ($open !== '') {
+                    throw self::because('held_missing', ['what' => $open]);
+                }
+                $piece->assertWhole($workspace, $piece->find($pieceId) ?? $model);
+            }
+            if ($open !== '') {
                 $arrival->notes[] = __('agency_rollout.notes.missing', ['what' => $open]);
             }
 
@@ -344,8 +353,7 @@ final class RolloutWorker
             }
             $row->after_hash = $this->print($row->kind, $row->piece_id, $install, $workspace);
             $row->published_at = now();
-            // Lo que ya no hace falta decir: que esperaba.
-            $notes = array_values(array_filter($notes, fn (string $n): bool => ! in_array($n, [__('agency_rollout.notes.knowledge_waits')], true) && ! str_starts_with($n, (string) str(__('agency_rollout.notes.held'))->before(':uses'))));
+            $notes = self::settled($notes);
             $this->tell('agency.rollout_published', $row, $model, $workspace, $user, array_filter(['improvement' => $row->after['said'] ?? null]));
         }
         $this->done($row, $outcome->status, $notes, $outcome->status === Row::DRAFT ? $outcome->why : null);
@@ -445,7 +453,7 @@ final class RolloutWorker
                 $this->installs->compare($install, $workspace);
             }
             $row->forceFill(['published_at' => now(), 'after_hash' => $this->print($row->kind, $row->piece_id, $install, $workspace)]);
-            $this->done($row, Row::LIVE, [...array_diff($row->notes ?? [], [__('agency_rollout.notes.knowledge_waits')]), __('agency_rollout.notes.published_there')]);
+            $this->done($row, Row::LIVE, [...self::settled($row->notes ?? []), __('agency_rollout.notes.published_there')]);
         });
     }
 
@@ -536,6 +544,19 @@ final class RolloutWorker
         // El agente no tiene página propia con su nombre: va escrito.
         $subject = $row->kind === 'agent' ? null : $model;
         $this->audit->handle($action, $subject, $changes + ($subject === null ? [AuditSubjects::NAME => $row->piece_name] : []), $workspace->id, (string) $workspace->account_id, $user->id);
+    }
+
+    /**
+     * Las de una que ya se publicó, sin lo que dejó de ser cierto: que esperaba, que estaba en uso o que faltaba completar algo.
+     *
+     * @param  list<string>  $notes
+     * @return list<string>
+     */
+    private static function settled(array $notes): array
+    {
+        $past = array_map(fn (string $key): string => (string) str(__('agency_rollout.notes.'.$key))->before(':'), ['knowledge_waits', 'held', 'missing', 'own_draft']);
+
+        return array_values(array_filter($notes, fn (string $note): bool => ! str($note)->startsWith($past)));
     }
 
     /** «2 campañas y 1 automatización». */
