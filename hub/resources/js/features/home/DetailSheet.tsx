@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/ui/misc';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { websCan } from '@/lib/webs';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { chatLink, useHomeDetail } from './api';
@@ -160,7 +161,7 @@ export function DetailSheet({
         <Sheet open={metric !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
             <SheetContent side="right" className="igr:w-full igr:sm:max-w-md">
                 <SheetHeader>
-                    <SheetTitle>{title ?? (metric ? t(`home.detail.title.${metric}`) : '')}</SheetTitle>
+                    <SheetTitle>{title ?? (metric ? t(`home.detail.title.${metric}`, { context: websCan(workspace, 'orders') ? undefined : 'link' }) : '')}</SheetTitle>
                     <SheetDescription>
                         {when}
                         {data ? ` · ${t('home.detail.count', { count: data.total, total: formatNumber(data.total, workspace.locale) })}` : null}

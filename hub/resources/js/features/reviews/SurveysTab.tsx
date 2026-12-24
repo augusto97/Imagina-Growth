@@ -432,7 +432,7 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
     const problems = surveyProblems({ ...draft, alert_emails: parseEmails(emails) }, kind);
     const set = (patch: Partial<SurveyDraft>) => setDraft({ ...draft, ...patch });
     const templates = settings.data?.options.templates;
-    const audience = useAudience();
+    const { orders, services } = useAudience();
     const needsOrders = draft.after === 'completed' || draft.after === 'paid';
     const initial = surveyDraft(survey);
     const dirty = JSON.stringify({ ...draft, alert_emails: parseEmails(emails) }) !== JSON.stringify(initial);
@@ -492,7 +492,7 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
                             <div>
                                 <Label htmlFor={`sv-a-${kind}`}>{t('reviews.surveys.after')}</Label>
                                 <Select id={`sv-a-${kind}`} className="igr:mt-1.5" value={draft.after} onChange={(e) => set({ after: e.target.value as SurveyAfter })}>
-                                    {surveyMoments(audience, survey.after).map((a) => (
+                                    {surveyMoments({ store: orders, services: services || !orders }, survey.after).map((a) => (
                                         <option key={a} value={a}>
                                             {t(`reviews.surveys.moments.${a}`)}
                                         </option>
@@ -504,7 +504,7 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
                                 <Input id={`sv-d-${kind}`} className="igr:mt-1.5" type="number" min={0} max={120} value={draft.days} onChange={(e) => set({ days: Number(e.target.value) })} />
                             </div>
                         </div>
-                        {needsOrders && !audience.store ? (
+                        {needsOrders && !orders ? (
                             <p className="igr:text-caption igr:text-warning">{t('reviews.surveys.noOrders')}</p>
                         ) : needsOrders ? null : (
                             <p className="igr:text-caption igr:text-muted-foreground">{t(`reviews.surveys.momentHelp.${draft.after === 'appointment' ? 'appointment' : 'lead_won'}`)}</p>

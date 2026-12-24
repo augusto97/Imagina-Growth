@@ -14,6 +14,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
+import { websCan } from '@/lib/webs';
 import { toast } from '@/stores/toast';
 import { type ListFilters, useInboxMetrics } from './api';
 import { CallsMetrics } from './calls/CallsMetrics';
@@ -36,7 +37,8 @@ export function MetricsTab({ onShow }: { onShow: (filters: Partial<ListFilters>)
     const [period, setPeriod] = useMetricsPeriod();
     const m = useInboxMetrics(workspace.id, period);
     const money = (v: string) => formatMoney(v, workspace.currency, workspace.locale);
-    const store = sellsOnline(workspace);
+    // Estas ventas son pedidos: donde no llegan (0.95.0) serían siempre 0, y van las cifras de la IA.
+    const store = sellsOnline(workspace) && websCan(workspace, 'orders');
     const n = (v: number) => formatNumber(v, workspace.locale);
     const phone = useMedia(PHONE_QUERY);
     const canManage = useCan('manageInbox');

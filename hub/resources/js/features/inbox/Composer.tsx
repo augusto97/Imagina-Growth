@@ -18,6 +18,7 @@ import { useComposerReview } from './AiReview';
 import { isReviewSuggestion } from './aiReview';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { blockedByError } from '@/lib/staleQuery';
+import { websCan } from '@/lib/webs';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
 import { afterBody, type AfterSend, readAfterSend, setAfterSend, usedAfterSend, withWaits } from './bulk/afterSend';
 import { AfterSendLine } from './bulk/AfterSendLine';
@@ -218,6 +219,8 @@ export function Composer({
     const open = mode === 'free';
     const canType = note || mode === 'free' || mode === 'human';
     const store = sellsOnline(workspace);
+    // El cupón se crea en la tienda: sin una web que pueda (0.95.0), no se ofrece.
+    const coupons = store && websCan(workspace, 'coupons');
     // Cobros (0.51.0): con Mercado Pago o Wompi conectado, «Cobrar» manda un enlace de pago o anticipo.
     const charges = workspace.connections?.payments === true;
     const mediaTypes = c.account?.media_types ?? [];
@@ -753,10 +756,10 @@ export function Composer({
     const extras: { key: string; icon: typeof Send; label: string; disabled: boolean; run: () => void }[] = [
         ...(c.channel === 'whatsapp' ? [{ key: 'template', icon: FileText, label: t('inbox.composer.template'), disabled: false, run: () => pickTemplate(null) }] : []),
         ...(store
-            ? [
-                  { key: 'product', icon: Package, label: t('inbox.composer.product'), disabled: !canType, run: () => setDialog('product') },
-                  { key: 'coupon', icon: TicketPercent, label: t('inbox.composer.coupon'), disabled: !canType, run: () => setDialog('coupon') },
-              ]
+            ? [{ key: 'product', icon: Package, label: t('inbox.composer.product'), disabled: !canType, run: () => setDialog('product') }]
+            : []),
+        ...(coupons
+            ? [{ key: 'coupon', icon: TicketPercent, label: t('inbox.composer.coupon'), disabled: !canType, run: () => setDialog('coupon') }]
             : []),
         ...(library.offered
             ? [
@@ -978,16 +981,16 @@ export function Composer({
                                     </Button>
                                 ) : null}
                                 {store ? (
-                                    <>
-                                        <Button size="sm" variant="ghost" className={DESKTOP_TOOL} disabled={!canType} onClick={() => setDialog('product')} title={t('inbox.composer.product')}>
-                                            <Package aria-hidden />
-                                            <span className="igr:sr-only">{t('inbox.composer.product')}</span>
-                                        </Button>
-                                        <Button size="sm" variant="ghost" className={DESKTOP_TOOL} disabled={!canType} onClick={() => setDialog('coupon')} title={t('inbox.composer.coupon')}>
-                                            <TicketPercent aria-hidden />
-                                            <span className="igr:sr-only">{t('inbox.composer.coupon')}</span>
-                                        </Button>
-                                    </>
+                                    <Button size="sm" variant="ghost" className={DESKTOP_TOOL} disabled={!canType} onClick={() => setDialog('product')} title={t('inbox.composer.product')}>
+                                        <Package aria-hidden />
+                                        <span className="igr:sr-only">{t('inbox.composer.product')}</span>
+                                    </Button>
+                                ) : null}
+                                {coupons ? (
+                                    <Button size="sm" variant="ghost" className={DESKTOP_TOOL} disabled={!canType} onClick={() => setDialog('coupon')} title={t('inbox.composer.coupon')}>
+                                        <TicketPercent aria-hidden />
+                                        <span className="igr:sr-only">{t('inbox.composer.coupon')}</span>
+                                    </Button>
                                 ) : null}
                                 {/* Formularios de WhatsApp (0.52.0): agendar, cotizar o calificar dentro del chat (número oficial, ventana abierta). */}
                                 {c.account?.forms ? (
@@ -1118,11 +1121,9 @@ export function Composer({
             ) : null}
             <ChatActionDialogs c={c} action={action} onChange={setAction} />
             {store ? (
-                <>
-                    <LazyProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} max={pickMax(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => void send(b, () => setDialog(null))} busy={actions.send.isPending} />
-                    <LazyCouponDialog open={dialog === 'coupon'} onOpenChange={(v) => setDialog(v ? 'coupon' : null)} onSend={(b) => void send(b, () => setDialog(null))} busy={actions.send.isPending} />
-                </>
+                <LazyProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} max={pickMax(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => void send(b, () => setDialog(null))} busy={actions.send.isPending} />
             ) : null}
+            {coupons ? <LazyCouponDialog open={dialog === 'coupon'} onOpenChange={(v) => setDialog(v ? 'coupon' : null)} onSend={(b) => void send(b, () => setDialog(null))} busy={actions.send.isPending} /> : null}
         </div>
     );
 }

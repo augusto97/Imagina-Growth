@@ -131,7 +131,7 @@ function Editor({ info, kindsAction }: { info: CaseFormInfo; kindsAction?: React
                             <ChatNote chat={info.chat} asked={form.chat} />
                         </div>
                         <Switch checked={form.index} onCheckedChange={(on) => set('index', on)} label={t('casesForm.places.google')} description={t('casesForm.places.googleHelp')} />
-                        <InWeb site={info.site} on={saved.on} />
+                        <InWeb site={info.site} url={info.url} on={saved.on} />
                     </Group>
                 </div>
                 <CaseFormPreview values={values} address={info.url} />
@@ -208,12 +208,21 @@ function PageLink({ info }: { info: CaseFormInfo }) {
     );
 }
 
-/** Ponerlo en la web (plugin 0.1.32): el bloque, el widget de Elementor o el código, y el botón de los pedidos. */
-function InWeb({ site, on }: { site: CaseFormInfo['site']; on: boolean }) {
+/** Ponerlo en la web (plugin 0.1.32): el bloque, el widget de Elementor o el código, y el botón de los pedidos. En una web sin plugin (0.95.0), un enlace en su menú. */
+function InWeb({ site, url, on }: { site: CaseFormInfo['site']; url: string; on: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     if (site === null) {
         return null;
+    }
+    if (site.plugin_site === false) {
+        return (
+            <div className="igr:space-y-2.5 igr:border-t igr:pt-4 igr:text-support igr:text-muted-foreground">
+                <h3 className="igr:font-medium igr:text-foreground">{t('casesForm.places.web')}</h3>
+                <p>{t('casesForm.places.webLinkHelp')}</p>
+                <CopyField label={t('casesForm.places.webLink')} value={url} hint={on ? undefined : t('casesForm.places.webLinkWait')} />
+            </div>
+        );
     }
     return (
         <div className="igr:space-y-2.5 igr:border-t igr:pt-4 igr:text-support igr:text-muted-foreground">

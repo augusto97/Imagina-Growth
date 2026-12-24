@@ -19,6 +19,10 @@ describe('Recomendaciones sin nada abierto (0.61.0)', () => {
         expect(watchedCategories({ store: true, services: true })).toHaveLength(6);
     });
 
+    it('sin los pedidos de la tienda no dice que revisa las ventas ni quién vuelve a comprar (0.95.0)', () => {
+        expect(watchedCategories({ store: true, services: true }, false)).toEqual(['conversations', 'messaging', 'measurement', 'services']);
+    });
+
     it('no muestra una fila de ceros: las cifras van cuando hay algo abierto, atendido o pospuesto', () => {
         expect(showSummary(meta(), 'open', 0)).toBe(false);
         expect(showSummary(meta({ actioned_month: 2 }), 'open', 0)).toBe(true);

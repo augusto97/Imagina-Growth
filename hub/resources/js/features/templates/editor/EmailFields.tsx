@@ -120,9 +120,9 @@ export function EmailEditor({
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { store, services } = useBusiness();
+    const { store, services, byChat, products } = useBusiness();
     // Sin datos del tipo de negocio todavía (null), se ofrecen todos los bloques.
-    const business = useMemo(() => ({ store: store || !services, services: services || !store }), [store, services]);
+    const business = useMemo(() => ({ store: store || !services, services: !byChat && (services || !store), products }), [store, services, byChat, products]);
     const phone = useMedia(PHONE_QUERY);
     const onChange = useCallback((out: EmailOutput) => set({ body_mjml: out.mjml, body_html: out.html, editor_state: out.state }), [set]);
     // «Crear con IA» con «Usar también el asunto y el preencabezado».

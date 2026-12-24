@@ -31,7 +31,7 @@ import { useFreshTools, useNavPin } from './navPins';
 
 /** Texto corto del candado de una entrada (para el lector de pantalla y el tooltip nativo). */
 export function lockLabelKey(lock: NavLock): string {
-    return lock.kind === 'plan' ? 'ui.locked.short.plan' : lock.kind === 'site' ? 'ui.locked.short.site' : 'ui.locked.short.channel';
+    return `ui.locked.short.${lock.kind}`;
 }
 
 /** La pestaña «Herramientas» del catálogo de Estrategias (todas, en uso o no), con el grupo abierto si se pide. */

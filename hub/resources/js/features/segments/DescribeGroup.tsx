@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useBusiness } from '@/features/contacts/business';
+import { businessText, useBusiness } from '@/features/contacts/business';
 import { useCopilotStatus } from '@/features/copilot/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -62,7 +62,7 @@ export function DescribeGroup({ onDone }: { onDone: (group: DescribedGroup) => v
                 className="igr:min-h-16"
                 value={text}
                 maxLength={DESCRIBE_MAX}
-                placeholder={t(business.servicesOnly ? 'segments.fromWords.placeholderServices' : 'segments.fromWords.placeholder')}
+                placeholder={t(business.servicesOnly ? `segments.fromWords.placeholder${businessText(business)}` : 'segments.fromWords.placeholder')}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
                     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {

@@ -793,6 +793,7 @@
         "list": {
             "descriptionStore": "Cada persona que te compró o te dejó sus datos: cuánto te ha comprado, en qué grupo está y por dónde puedes escribirle.",
             "descriptionServices": "Cada uno de tus {{many}}: en qué va su proceso, su próxima cita y por dónde puedes escribirle.",
+            "descriptionByChat": "Cada uno de tus {{many}}: qué busca, en qué va su compra y por dónde puedes escribirle.",
             "import": "Importar una lista",
             "more": "Más acciones",
             "filters": "Filtros",
@@ -910,8 +911,9 @@
             "title": "Aquí verás a cada uno de tus {{many}}",
             "descriptionStore": "Cuando conectas tu tienda llegan tus clientes con todo lo que han comprado. También puedes importar una lista que ya tengas.",
             "descriptionServices": "Llegan solos cuando alguien llena un formulario de tu web, te escribe por WhatsApp o agenda una cita. También puedes importar una lista que ya tengas.",
+            "descriptionByChat": "Llegan solos cuando alguien te escribe por WhatsApp o por el chat de tu web, o te deja sus datos en un formulario. También puedes importar una lista que ya tengas.",
             "connect": "Conectar tu web",
-            "step1": "Conecta tu web con el plugin (o importa un archivo).",
+            "step1": "Conecta tu web o importa un archivo.",
             "step2": "Llegan tus {{many}} con su historia: qué vieron, qué pidieron y por dónde escribirles.",
             "step3": "Agrúpalos y escríbeles en el momento justo, con su permiso."
         },
