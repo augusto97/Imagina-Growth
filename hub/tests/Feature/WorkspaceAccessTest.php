@@ -83,7 +83,7 @@ it('invita, acepta, cambia de rol y protege al último dueño', function () {
         return $mail->hasTo('ana@agencia.co');
     });
 
-    $this->getJson("/api/invitations/{$token}")->assertOk()->assertJsonPath('role', 'marketing')->assertJsonPath('workspace', 'Pinturas La 14');
+    $this->getJson("/api/invitations/{$token}")->assertOk()->assertJsonPath('role', 'marketing')->assertJsonPath('agency', false)->assertJsonPath('workspace', 'Pinturas La 14');
 
     $ana = User::factory()->create(['email' => 'ana@agencia.co']);
     $other = User::factory()->create();

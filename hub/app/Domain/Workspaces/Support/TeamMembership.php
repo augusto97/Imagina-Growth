@@ -23,8 +23,8 @@ final class TeamMembership
 
     /**
      * Los destinos escritos a mano (un flujo, los avisos de la encuesta) sin los de quien salió del equipo: su correo, o el
-     * WhatsApp de su ficha de vendedor o de «Mis avisos». Alguien que nunca fue del equipo (un contador, un socio) se queda.
-     * Corre con el espacio de trabajo activo.
+     * WhatsApp de su ficha de vendedor o de «Mis avisos». También el correo de quien entraba por la agencia y ya no (0.87.0).
+     * Alguien que nunca fue del equipo (un contador, un socio) se queda. Corre con el espacio de trabajo activo.
      *
      * @param  list<string>  $recipients  correos o teléfonos
      * @return list<string>
@@ -36,7 +36,8 @@ final class TeamMembership
         $gone = [];
         if ($emails !== []) {
             foreach (User::query()->whereIn('email', $emails)->whereNotIn('id', $members)->get(['id', 'email']) as $user) {
-                if (DB::table('audit_logs')->where('workspace_id', $workspaceId)->whereIn('action', ['member.removed', 'member.left'])->where('subject_id', $user->id)->exists()) {
+                if (DB::table('audit_logs')->where('workspace_id', $workspaceId)->whereIn('action', ['member.removed', 'member.left'])->where('subject_id', $user->id)->exists()
+                    || self::leftAgency($workspaceId, $user->id)) {
                     $gone[mb_strtolower((string) $user->email)] = true;
                 }
             }
@@ -53,6 +54,15 @@ final class TeamMembership
         }
 
         return array_values(array_filter($recipients, fn (string $r) => ! isset($gone[str_contains($r, '@') ? mb_strtolower(trim($r)) : self::digits($r)])));
+    }
+
+    /** ¿Entraba al negocio por su agencia y le quitaron el acceso? (`ChangeAgencyTeam`) */
+    private static function leftAgency(string $workspaceId, string $userId): bool
+    {
+        $accountId = (string) DB::table('workspaces')->where('id', $workspaceId)->value('account_id');
+
+        return DB::table('audit_logs')->where('account_id', $accountId)->where('action', 'account.member_removed')->where('subject_id', $userId)->exists()
+            && ! DB::table('account_user')->where('account_id', $accountId)->where('user_id', $userId)->exists();
     }
 
     private static function digits(string $phone): string

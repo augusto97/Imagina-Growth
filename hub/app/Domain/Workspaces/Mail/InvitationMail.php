@@ -22,12 +22,18 @@ final class InvitationMail extends Mailable implements ShouldBeEncrypted, Should
 {
     use Queueable, RetriesMail;
 
+    /** Al aceptar entra además a los negocios de todos los clientes de la agencia (0.87.0). Con su valor aquí, un correo que ya estaba en la cola sale igual. */
+    public bool $agency = false;
+
     public function __construct(
         public Workspace $workspace,
         public User $inviter,
         public string $token,
         public WorkspaceRole $role,
-    ) {}
+        bool $agency = false,
+    ) {
+        $this->agency = $agency;
+    }
 
     public function envelope(): Envelope
     {

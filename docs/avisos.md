@@ -97,7 +97,8 @@
 ### Lo que se les cae a los clientes de una agencia (0.87.0)
 
 - **A quién:** a la gente de la agencia (`account_user`), como esté en el momento de entregarlo. A quien ya salió no le llega, aunque la caída
-  sea de antes. De su propio negocio cada quien recibe el aviso de siempre; de los clientes donde también es dueño, este en vez de un correo
+  sea de antes; tampoco a quien quitaron de un equipo y todavía conserva el acceso, hasta que el dueño de la agencia decida en Agencia → Equipo
+  que siga entrando. De su propio negocio cada quien recibe el aviso de siempre; de los clientes donde también es dueño, este en vez de un correo
   suelto por cada uno.
 - **Qué es una caída:** un canal que se desconectó, no vuelve, no envía o Meta restringió; otro asistente en el número; un acceso vencido; la
   clave de IA; los leads de anuncios; y la web que dejó de enviar datos. Lo que está por vencer, el poco saldo, una infracción sin castigo, el
