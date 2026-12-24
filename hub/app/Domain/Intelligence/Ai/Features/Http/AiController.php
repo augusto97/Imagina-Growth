@@ -329,7 +329,8 @@ final class AiController
             'status' => $q->status,
             'query' => $q->query,
             'result' => $q->result_meta,
-            'source' => $q->result_meta['source'] ?? (isset($q->validation['fallback_reason']) ? 'fallback' : 'ai'),
+            // `today` (0.89.0): la lista «Para hoy», que sale de los datos.
+            'source' => $q->result_meta['source'] ?? (isset($q->validation['today']) ? 'today' : (isset($q->validation['fallback_reason']) ? 'fallback' : 'ai')),
             'saved_as' => $q->saved_as,
             'pinned' => $q->saved_as === 'dashboard',
             'segment_saved' => $q->saved_id !== null,

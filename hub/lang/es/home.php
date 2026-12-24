@@ -1,8 +1,8 @@
 <?php
 
 /*
- * Textos del Inicio (docs/diseno/rediseno-v2.md §5) que arma el servidor: las acciones de «Para hoy» y los nombres de
- * lo que genera dinero sin ser una estrategia. Español neutro, segunda persona, sin jerga.
+ * Textos del Inicio (docs/diseno/rediseno-v2.md §5) que arma el servidor: los nombres de lo que genera dinero sin ser una
+ * estrategia y las cifras de «Tu negocio» («Para hoy» va en brief.php). Español neutro, segunda persona, sin jerga.
  */
 return [
     'money' => [
@@ -56,61 +56,52 @@ return [
         'other' => 'Otros',
     ],
 
-    'today' => [
-        'connect_site' => [
-            'title' => 'Conecta tu web',
-            'why' => 'Sin tu web conectada no sabemos quién te compra ni podemos vender por ti.',
-            'action' => 'Conectar mi web',
-        ],
-        'import_running' => [
-            'title' => 'Estamos trayendo tu historial (:progress %)',
-            'why' => 'Cuando termine, sabremos quién te compra, quién se fue y a quién escribirle primero.',
-            'action' => 'Ver el avance',
-        ],
-        'import_failed' => [
-            'title' => 'La importación de tu historial se detuvo',
-            'why' => 'Sin tu historial no sabemos quiénes son tus clientes. Revisa qué pasó y retómala.',
-            'action' => 'Revisar la importación',
-        ],
-        'connect_channel' => [
-            'title' => 'Conecta WhatsApp o tu correo',
-            'why' => 'Las estrategias necesitan un canal para escribirles a tus clientes.',
-            'action' => 'Conectar un canal',
-        ],
-        'strategy_attention' => [
-            'title' => '«:name» necesita tu atención',
-            'why' => 'Algo dejó de funcionar.',
-            'action' => 'Revisar',
-        ],
-        'reply_conversations' => [
-            'title' => '{1} 1 cliente espera tu respuesta|[2,*] :count clientes esperan tu respuesta',
-            'why' => 'Responder rápido es la forma más fácil de no perder una venta.',
-            'action' => 'Ir a las conversaciones',
-        ],
-        'contact_leads' => [
-            'title' => '{1} 1 contacto por atender hoy|[2,*] :count contactos por atender hoy',
-            'why' => 'Quien recibe respuesta en minutos tiene muchas más probabilidades de comprarte.',
-            'action' => 'Ver mi lista de hoy',
-        ],
-        'activate_strategy' => [
-            'title' => 'Prende «:name»',
-            'why' => 'Es lo que más dinero puede traerte ahora.',
-            'action' => 'Ver cómo funciona',
-        ],
-        'insight' => [
-            'why' => 'Impacto estimado: :amount.',
-            'why_plain' => 'Lo detectamos en tus datos de esta semana.',
-            'action' => 'Ver la recomendación',
-        ],
+    // «¿Qué hago hoy?» en «Pregúntale a la IA» (AssistantToday, 0.89.0): la frase de arriba; los puntos van debajo con su botón.
+    'ask' => [
+        'list' => 'Esto es lo de hoy, de lo más urgente a lo que puede esperar.',
+        'nothing' => 'Hoy no hay nada por arreglar.',
     ],
 
-    // 0.15.0: el resumen de cada mañana de tus conversaciones (Home\Support\DailySummary), por correo o WhatsApp.
+    // El resumen de cada mañana (Home\Morning, 0.89.0), por correo, celular o WhatsApp: cómo fue ayer y los puntos de «Para hoy» que tocan, que
+    // traen sus propios textos (brief.php).
     'daily' => [
-        'title' => 'Tus conversaciones de ayer a hoy',
-        'text' => 'Buenos días:name. En las últimas 24 horas: :list. Míralo en tu Inicio.',
-        'attended' => '{1} la IA atendió 1 chat (resolvió sola :alone)|[2,*] la IA atendió :n chats y resolvió sola :alone',
-        'sales' => '{1} 1 venta por tus chats, de :amount|[2,*] :n ventas por tus chats, que suman :amount',
+        'title' => 'Tu resumen de la mañana',
+        'greeting' => 'Buenos días:name',
+        'yesterday' => 'ayer',
+        'since' => 'desde el :day',
+        'quiet' => 'Así fue :since',
+        'more' => '{1} :first y 1 cosa más|[2,*] :first y :n cosas más',
+        'attended' => '{1} :Since la IA atendió 1 chat.|[2,*] :Since la IA atendió :n chats.',
+        'attended_some' => ':Since la IA atendió :n chats y resolvió sola :alone.',
+        'attended_all' => '{1} :Since la IA atendió 1 chat y lo resolvió sola.|[2,*] :Since la IA atendió :n chats y los resolvió sola.',
+        'sales' => '{1} Vendiste :amount por tus chats, en 1 venta.|[2,*] Vendiste :amount por tus chats, en :n ventas.',
+        'sales_since' => '{1} :Since vendiste :amount por tus chats, en 1 venta.|[2,*] :Since vendiste :amount por tus chats, en :n ventas.',
         'waiting' => '{1} 1 chat espera a una persona|[2,*] :n chats esperan a una persona',
-        'nobody_waiting' => 'nadie espera respuesta',
+        'todo' => 'Para hoy: :list',
+        'also' => 'También: :list',
+        'others' => '{1} Queda 1 pendiente más en tu Inicio.|[2,*] Quedan :n pendientes más en tu Inicio.',
+        'pending' => '{1} Tienes 1 pendiente en tu Inicio.|[2,*] Tienes :n pendientes en tu Inicio.',
+
+        // Lo que grita en rojo arriba del Inicio (en el panel, `home.alerts`).
+        'alerts' => [
+            'whatsapp_down' => ['title' => 'Tu WhatsApp está desconectado', 'body' => 'Tus clientes escriben y nadie les responde.'],
+            'templates_rejected' => ['title' => '{1} Meta rechazó 1 plantilla de WhatsApp|[2,*] Meta rechazó :n plantillas de WhatsApp', 'body' => 'Los mensajes que las usan no están saliendo.'],
+            'ai_off' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'La IA no está disponible en este momento. Mientras tanto, tu equipo responde todo.'],
+            'ai_plan' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'Tu plan no incluye la IA. Mientras tanto, tu equipo responde todo.'],
+            'ai_budget' => ['title' => 'Tu agente con IA llegó al tope del mes', 'body' => 'Tu equipo responde todo hasta que subas el tope o empiece el mes siguiente.'],
+            'ai_own_key' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'Falta conectar una clave de IA. Mientras tanto, tu equipo responde todo.'],
+            'ai_own_models' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'Falta elegir qué modelo de tu clave usa. Mientras tanto, tu equipo responde todo.'],
+            'ai_own_error' => ['title' => 'Tu agente con IA no puede responder', 'body' => 'Tu clave de IA dejó de funcionar. Mientras tanto, tu equipo responde todo.'],
+            'ai_own_budget' => ['title' => 'Tu agente con IA llegó al tope de tu clave', 'body' => 'Tu equipo responde todo hasta que subas el tope o empiece el mes siguiente.'],
+        ],
+
+        'mail' => [
+            'today' => 'Para hoy',
+            'fix' => 'Arreglarlo',
+            'chats' => 'Ver los chats',
+            'see' => 'Ver tu Inicio',
+            'foot' => 'Recibes este resumen de :workspace a las :hour, cuando hay algo que contarte.',
+            'settings' => 'Cambiar la hora o apagarlo',
+        ],
     ],
 ];

@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Contacts\Support\ImportIssues;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Push\ShopperPush;
 use Illuminate\Console\Command;
@@ -34,7 +35,7 @@ use Throwable;
  * | `ai_contact_memories` que no se tocan hace tanto como dura un mensaje (lo que la IA recuerda de cada persona) | 730 |
  * | el motivo de la nota de cada chat (`ai_conversation_scores.reason`, 0.18.0; la nota, el tema y el resultado quedan para las cifras) | 180 |
  * | el comentario que se le dejó a quien atendió, lo que contestó y por qué pidió revisar la nota (`ai_conversation_scores.comment`, `reply` y `recheck_note`, 0.88.0), desde que se escribieron | 180 |
- * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) | 180 |
+ * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) y los casos sueltos que prueban una respuesta de «Lo que más te frena» (`ai_agent_test_cases` con estado `trial`, 0.89.0) | 180 |
  * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
  * | lo que la IA le preguntó al equipo desde un chat (`ai_team_questions`, 0.87.0: la pregunta y lo que contestaron) | 180 |
  * | los pedidos de los que la IA quedó de avisar (`ai_order_checks`, 0.87.0) | 180 |
@@ -52,6 +53,8 @@ use Throwable;
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
  * | `agency_alerts` (lo que se le cayó a los clientes de una agencia, 0.87.0), desde que terminó | 90 (`AgencyAlerts::KEEP_DAYS`) |
+ * | `home_dismissals` (lo que cada persona quitó de «Para hoy» o de una sección), después de vencer | 7 |
+ * | `home_brief_states` (qué puntos de «Para hoy» vio cada persona y de cuáles se le avisó, 0.89.0) y `home_brief_fixes` (el arreglo que se preparó y qué quedó hecho), desde la última vez que se tocaron | 180 (`igr.retention.home_brief`) |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -105,6 +108,9 @@ final class RetentionPurgeCommand extends Command
             'ai_agent_test_results' => $this->purge(DB::table('ai_agent_test_results')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             'ai_agent_test_runs' => $this->purge(DB::table('ai_agent_test_runs')->whereIn('status', ['done', 'failed'])
                 ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
+            // «¿La probamos con 3 de esos chats?» (0.89.0): un día después que sus resultados, que se borran por el caso si la persona pide borrar sus datos.
+            'ai_agent_trial_cases' => $this->purge(DB::table('ai_agent_test_cases')->where('status', AgentTestCase::TRIAL)
+                ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180) + 1))),
             // Acciones propias (0.22.0): lo que se mandó a los sistemas del negocio y lo que volvió, como los turnos.
             'ai_agent_action_runs' => $this->purge(DB::table('ai_agent_action_runs')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             // Lo que la IA le preguntó al equipo (0.87.0): con textos de sus chats, como los turnos.
@@ -135,6 +141,10 @@ final class RetentionPurgeCommand extends Command
                 ->where('ended_at', '<', $now->copy()->subDays($days('chat_task_data', 90))), ['data' => null]),
             // Agencias (0.87.0): lo que se le cayó a un cliente y ya terminó; lo que sigue caído hace falta para saber cuándo vuelve.
             'agency_alerts' => $this->purge(DB::table('agency_alerts')->whereNotNull('closed_at')->where('closed_at', '<', $now->copy()->subDays($days('agency_alerts', AgencyAlerts::KEEP_DAYS)))),
+            // «Para hoy» (0.89.0): un descarte vencido ya no dice nada; lo guardado de un punto que nadie toca en meses, tampoco.
+            'home_dismissals' => $this->trim(DB::table('home_dismissals')->where('until', '<', $now->copy()->subDays(7))),
+            'home_brief_states' => $this->trim(DB::table('home_brief_states')->where('updated_at', '<', $now->copy()->subDays($days('home_brief', 180)))),
+            'home_brief_fixes' => $this->purge(DB::table('home_brief_fixes')->where('updated_at', '<', $now->copy()->subDays($days('home_brief', 180)))),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
         ];
@@ -169,6 +179,30 @@ final class RetentionPurgeCommand extends Command
                 $updated = $ids === [] ? 0 : DB::table($query->from)->whereIn('id', $ids)->update($values);
                 $total += $updated;
             } while ($updated > 0 && count($ids) === self::BATCH);
+
+            return $total;
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /**
+     * Como `purge`, para las tablas sin un identificador propio (su clave es de varias columnas).
+     *
+     * @param  Builder  $query
+     */
+    private function trim($query): ?int
+    {
+        try {
+            if ($this->option('dry-run')) {
+                return (int) $query->count();
+            }
+            $total = 0;
+            do {
+                $total += $deleted = (clone $query)->limit(self::BATCH)->delete();
+            } while ($deleted === self::BATCH);
 
             return $total;
         } catch (Throwable $e) {

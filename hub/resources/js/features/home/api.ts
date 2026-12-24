@@ -1,7 +1,8 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
+import type { BriefPoint, DismissReason } from '@/features/brief/types';
 import { api } from '@/lib/api';
-import type { AgentNeeds, AgentSales, DetailMetric, DetailPeriod, DetailRange, DismissReason, FirstWeek, Home, HomeAway, HomeConversations, HomeDetail, HomeKpis, HomeMoney, HomeNight, KpiKey, MoneyParts, TodayItem, WaitingChat } from './types';
+import type { AgentSales, DetailMetric, DetailPeriod, DetailRange, FirstWeek, Home, HomeAway, HomeConversations, HomeDetail, HomeKpis, HomeMoney, HomeNight, KpiKey, MoneyParts, WaitingChat } from './types';
 
 /* El Inicio nuevo: GET /api/w/{ws}/home. Lo caro viene en caché del servidor; aquí se refresca cada minuto. */
 
@@ -58,20 +59,21 @@ export function useHomeDetail(ws: string, metric: DetailMetric | null, period: D
 }
 
 /**
- * Descartar una sugerencia de «Para hoy» por 30 días con su motivo (0.15.0). Sale de la lista en el momento y
- * `undo` la devuelve («Deshacer» en el aviso, sin preguntar antes).
+ * Quitar un punto de «Para hoy» con su motivo (0.15.0): sale de la lista en el momento y entra el que sigue. `undo` lo devuelve
+ * («Deshacer» en el aviso, sin preguntar antes). Vuelve a los días que diga el hub (`until`).
  */
 export function useDismissToday(ws: string) {
     const qc = useQueryClient();
     const key = homeKeys.home(ws);
+    const refresh = () => qc.invalidateQueries({ queryKey: key, exact: true });
     const dismiss = useMutation({
-        mutationFn: ({ item, reason }: { item: TodayItem; reason: DismissReason }) =>
-            api.post<{ key: string; until: string }>(`${wsPath(ws)}/home/today/dismiss`, { key: item.key, reason }),
-        onMutate: async ({ item }) => {
+        mutationFn: ({ point, reason }: { point: BriefPoint; reason: DismissReason }) => api.post<{ key: string; until: string }>(`${wsPath(ws)}/home/today/dismiss`, { key: point.key, reason }),
+        onMutate: async ({ point }) => {
             await qc.cancelQueries({ queryKey: key, exact: true });
             const previous = qc.getQueryData<Home>(key);
             if (previous) {
-                qc.setQueryData<Home>(key, { ...previous, today: previous.today.filter((i) => i.key !== item.key) });
+                const without = (points: BriefPoint[]) => points.filter((p) => p.key !== point.key);
+                qc.setQueryData<Home>(key, { ...previous, today: { ...previous.today, points: without(previous.today.points), more: without(previous.today.more) } });
             }
             return { previous };
         },
@@ -80,10 +82,11 @@ export function useDismissToday(ws: string) {
                 qc.setQueryData(key, context.previous);
             }
         },
+        onSuccess: refresh,
     });
     const undo = useMutation({
-        mutationFn: (item: TodayItem) => api.delete<{ key: string }>(`${wsPath(ws)}/home/today/dismiss?key=${encodeURIComponent(item.key)}`),
-        onSettled: () => qc.invalidateQueries({ queryKey: key, exact: true }),
+        mutationFn: (point: BriefPoint) => api.delete<{ key: string }>(`${wsPath(ws)}/home/today/dismiss?key=${encodeURIComponent(point.key)}`),
+        onSettled: refresh,
     });
     return { dismiss, undo };
 }
@@ -117,21 +120,6 @@ export function sameAsNight(away: HomeAway, night: HomeNight | null): boolean {
 /** «Mientras dormías» solo si la IA atendió o vendió algo fuera del horario del equipo. */
 export function nightHasNews(night: HomeNight | null): night is HomeNight {
     return night !== null && night.attended + night.sales.orders > 0;
-}
-
-/** Las partes de «Tu agente necesita» con algo pendiente, cada una con su parte de «Por revisar» (las acciones que fallan, con las acciones). */
-export function agentNeedRows(needs: AgentNeeds | null): { key: Exclude<keyof AgentNeeds, 'total'>; count: number; to: string }[] {
-    if (needs === null || needs.total === 0) {
-        return [];
-    }
-    const parts: Record<Exclude<keyof AgentNeeds, 'total'>, string> = {
-        actions: 'atiende&parte=acciones',
-        questions: 'revisar&parte=preguntas',
-        proposals: 'revisar&parte=orden',
-        lessons: 'revisar&parte=reglas',
-        gaps: 'revisar&parte=vacios',
-    };
-    return (Object.keys(parts) as (keyof typeof parts)[]).map((k) => ({ key: k, count: needs[k] ?? 0, to: `bandeja/agente?seccion=${parts[k]}` })).filter((row) => row.count > 0);
 }
 
 /** «La primera semana de tu agente» se esconde al completarla. */
@@ -223,25 +211,6 @@ export function moneyTrend(money: Pick<HomeMoney, 'change_pct'>): 'up' | 'down' 
         return null;
     }
     return money.change_pct > 0 ? 'up' : money.change_pct < 0 ? 'down' : 'flat';
-}
-
-/** Las acciones de «Para hoy» que bloquean el resto (conectar la web o un canal) van destacadas. */
-export function isBlocking(item: Pick<TodayItem, 'kind'>): boolean {
-    return item.kind === 'connect_site' || item.kind === 'connect_channel' || item.kind === 'import_failed';
-}
-
-/**
- * Adónde lleva una acción de «Para hoy». Mientras el asistente no termine, conectar la web o un canal abre su paso del
- * asistente (con la espera en vivo y lo que desbloquea), no la pantalla de configuración.
- */
-export function todayLink(item: Pick<TodayItem, 'kind' | 'to'>, setupOpen: boolean): string {
-    if (setupOpen && item.kind === 'connect_site') {
-        return 'configurar?paso=connect';
-    }
-    if (setupOpen && item.kind === 'connect_channel') {
-        return 'configurar?paso=channels';
-    }
-    return item.to;
 }
 
 /** Hacia dónde es bueno que se mueva un KPI (la primera respuesta, cuanto menos mejor). */

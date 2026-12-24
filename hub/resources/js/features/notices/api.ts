@@ -24,11 +24,16 @@ export type NoticeGroupSettings = Partial<Record<NoticeChannel, boolean>> & {
     scope?: 'all' | 'mine';
     /** Solo en conversaciones: lo que escribió el cliente sale en el aviso del celular (0.77.0). */
     preview?: boolean;
+    /** Solo en el resumen de cada mañana (0.89.0): a qué hora, en la zona del negocio, y si calla fines de semana y festivos. */
+    hour?: number;
+    business_days?: boolean;
 };
 
 export interface NoticePreferencesData {
     settings: Record<NoticeGroup, NoticeGroupSettings> & { agency?: NoticeGroupSettings };
     channels: Record<NoticeGroup, NoticeChannel[]> & { agency?: NoticeChannel[] };
+    /** Las horas a las que puede llegar el resumen de cada mañana. */
+    hours: number[];
     can_choose_scope: boolean;
     phone: string | null;
     /** El WhatsApp de su ficha de vendedor, enmascarado, si no guardó uno aquí. */

@@ -1,35 +1,21 @@
-import {
-    ArrowRight,
-    BookOpenCheck,
-    CircleCheck,
-    CircleDashed,
-    Coffee,
-    GraduationCap,
-    MessageCircleQuestion,
-    Moon,
-    Plug,
-    ScrollText,
-    Search,
-    type LucideIcon,
-} from 'lucide-react';
+import { ArrowRight, CircleCheck, CircleDashed, Coffee, Moon, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Button } from '@/components/ui/button';
 import { Card, CARD_ROW, CARD_ROW_LINK, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatRelative } from '@/lib/format';
 import { dateTimeFormat } from '@/lib/intlCache';
-import { agentNeedRows, savedTime, sameAsNight } from './api';
+import { savedTime, sameAsNight } from './api';
 import { Figure } from './Figure';
-import type { AgentNeeds, FirstWeek, HomeAway, HomeNight } from './types';
+import type { FirstWeek, HomeAway, HomeNight } from './types';
 
 /*
  * Los bloques del Inicio que acompañan a las conversaciones (0.15.0): lo que pasó sin ti («Mientras dormías», 0.33.0 R10,
- * y «Mientras no estabas», #1; una sola tarjeta desde la v5), «Tu agente necesita» (enfoque v3 §4.2) y «La primera semana
- * de tu agente» (#7). Lo que frena ventas ahora (#16) va en `Notices.tsx`.
+ * y «Mientras no estabas», #1; una sola tarjeta desde la v5) y «La primera semana de tu agente» (#7). Lo que frena ventas ahora (#16)
+ * va en `Notices.tsx`; lo que necesita tu agente es un punto de «Para hoy» (0.89.0).
  */
 
 interface RecapItem {
@@ -204,56 +190,6 @@ export function RecapCard({ night, away, currency, withWaiting = true }: { night
             ) : null}
             {away !== null ? <RecapRow id="home-away" icon={Coffee} title={t('home.away.title')} when={formatRelative(away.from, workspace.locale)} items={awayItems} /> : null}
         </div>
-    );
-}
-
-const NEED_ICON: Record<'actions' | 'questions' | 'proposals' | 'lessons' | 'gaps', LucideIcon> = {
-    actions: Plug,
-    questions: MessageCircleQuestion,
-    proposals: ScrollText,
-    lessons: GraduationCap,
-    gaps: Search,
-};
-
-/** «Tu agente necesita»: lo que espera en «Por revisar», con su número y un botón. No aparece si no hay nada. */
-export function AgentNeedsCard({ needs, base }: { needs: AgentNeeds; base: string }) {
-    const { t } = useTranslation();
-    const rows = agentNeedRows(needs);
-    if (rows.length === 0) {
-        return null;
-    }
-    return (
-        <Card className="igr:overflow-hidden">
-            <CardHeading
-                className="igr:pb-3 igr:sm:pb-3"
-                title={t('home.needs.title')}
-                action={
-                    <span className="igr:rounded-full igr:bg-brand-soft igr:px-2 igr:py-0.5 igr:text-caption igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums">{needs.total}</span>
-                }
-            />
-            <ul className={CARD_ROWS}>
-                {rows.map((row) => {
-                    const Icon = NEED_ICON[row.key];
-                    return (
-                        <li key={row.key}>
-                            <Link to={`${base}/${row.to}`} className={cn('igr:group', CARD_ROW, CARD_ROW_LINK)}>
-                                <Icon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                                <span className="igr:min-w-0 igr:flex-1 igr:text-support igr:text-foreground">{t(`home.needs.${row.key}`, { count: row.count })}</span>
-                                <ArrowRight className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground igr:transition-transform igr:group-hover:translate-x-0.5" aria-hidden />
-                            </Link>
-                        </li>
-                    );
-                })}
-            </ul>
-            <div className="igr:border-t igr:p-3 igr:sm:px-5">
-                <Button asChild size="sm" variant="soft" className="igr:w-full">
-                    <Link to={`${base}/${rows.every((r) => r.key === 'actions') ? 'bandeja/agente?seccion=atiende&parte=acciones' : 'bandeja/agente?seccion=revisar'}`}>
-                        <BookOpenCheck aria-hidden />
-                        {t('home.needs.cta')}
-                    </Link>
-                </Button>
-            </div>
-        </Card>
     );
 }
 

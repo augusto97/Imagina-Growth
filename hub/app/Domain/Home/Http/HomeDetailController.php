@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace App\Domain\Home\Http;
 
 use App\Domain\Home\Actions\DismissTodayItem;
+use App\Domain\Home\Brief\BriefContext;
+use App\Domain\Home\Brief\BriefSources;
 use App\Domain\Home\Queries\HomeDetail;
 use App\Domain\Strategies\StrategyRegistry;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Lo que se abre desde el Inicio (0.15.0):
@@ -20,8 +24,8 @@ use Illuminate\Validation\Rule;
  * - `GET home/detail?metric=…&period=…`: los chats o las ventas que forman una cifra (HomeDetail). Los chats piden la
  *   bandeja (`useInbox`); las ventas, ver los tableros, y el nombre del cliente solo a quien ve todos los contactos.
  *   Desde Resultados (0.33.0, R6), `period=range&from=Y-m-d&to=Y-m-d`: las fechas del tablero.
- * - `POST home/today/dismiss {key, reason}` y `DELETE home/today/dismiss {key}`: «No me sirve» y «Deshacer» en «Para
- *   hoy», por persona.
+ * - `POST home/today/dismiss {key, reason}` y `DELETE home/today/dismiss {key}`: «Más tarde», «Ya lo hice» o «No me interesa» en un
+ *   punto de «Para hoy», y «Deshacer», por persona. El punto dice si se puede quitar (0.89.0).
  */
 final class HomeDetailController
 {
@@ -49,18 +53,17 @@ final class HomeDetailController
             $data['metric'] === 'strategy_sales' ? (string) $data['strategy'] : null));
     }
 
-    public function dismiss(Request $request, CurrentWorkspace $current, DismissTodayItem $dismiss): JsonResponse
+    public function dismiss(Request $request, CurrentWorkspace $current, DismissTodayItem $dismiss, BriefSources $sources): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
-        $data = $request->validate([
-            'key' => ['required', 'string', 'max:120', function (string $attribute, mixed $value, \Closure $fail): void {
-                if (! is_string($value) || ! DismissTodayItem::dismissible($value)) {
-                    $fail(__('Esta sugerencia no se puede descartar.'));
-                }
-            }],
-            'reason' => ['required', Rule::in(DismissTodayItem::REASONS)],
-        ]);
-        $until = $dismiss->handle($current->get(), (string) $request->user()?->getAuthIdentifier(), (string) $data['key'], (string) $data['reason']);
+        $data = $request->validate(['key' => ['required', 'string', 'max:120'], 'reason' => ['required', Rule::in(DismissTodayItem::REASONS)]]);
+        $ws = $current->get();
+        $userId = (string) $request->user()?->getAuthIdentifier();
+        $point = $sources->find($ws, BriefContext::for($ws, $current->role() ?? WorkspaceRole::Viewer, $userId), (string) $data['key']);
+        if ($point?->dismissible !== true) {
+            throw ValidationException::withMessages(['key' => $point === null ? __('Este punto ya no está en tu lista.') : __('Este punto se quita solo cuando se arregla.')]);
+        }
+        $until = $dismiss->handle($ws, $userId, (string) $data['key'], (string) $data['reason']);
 
         return response()->json(['key' => $data['key'], 'until' => $until->toIso8601String()]);
     }

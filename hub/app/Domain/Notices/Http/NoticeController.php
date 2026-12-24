@@ -85,8 +85,8 @@ final class NoticeController extends Controller
     }
 
     /**
-     * PUT notices/preferences {settings: {grupo: {canal: bool, scope?, preview?}}, phone?}. Quien entra por la agencia o como soporte de la
-     * plataforma no es del equipo: los avisos de este negocio no le llegan, así que lo que elija de ellos no se guarda (0.87.0).
+     * PUT notices/preferences {settings: {grupo: {canal: bool, scope?, preview?, hour?, business_days?}}, phone?}. Quien entra por la agencia o
+     * como soporte de la plataforma no es del equipo: los avisos de este negocio no le llegan, así que lo que elija de ellos no se guarda (0.87.0).
      */
     public function savePreferences(Request $request): JsonResponse
     {
@@ -100,6 +100,8 @@ final class NoticeController extends Controller
             'settings.*.push' => ['sometimes', 'boolean'],
             'settings.*.whatsapp' => ['sometimes', 'boolean'],
             'settings.*.preview' => ['sometimes', 'boolean'],
+            'settings.*.hour' => ['sometimes', 'integer', 'between:'.NoticePreferences::FIRST_HOUR.','.NoticePreferences::LAST_HOUR],
+            'settings.*.business_days' => ['sometimes', 'boolean'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ()\-]{7,30}$/'],
         ], ['phone.regex' => __('Escribe el WhatsApp con el código de país, por ejemplo +57 300 123 4567.')]);
         $userId = $this->userId($request);
@@ -166,6 +168,7 @@ final class NoticeController extends Controller
         return [
             'settings' => NoticePreferences::for($userId, $role, $saved) + ($agency !== null ? [AgencyNotices::GROUP => AgencyNotices::for($agency, $userId)] : []),
             'channels' => NoticePreferences::CHANNELS + ($agency !== null ? [AgencyNotices::GROUP => AgencyNotices::CHANNELS] : []),
+            'hours' => range(NoticePreferences::FIRST_HOUR, NoticePreferences::LAST_HOUR),
             'can_choose_scope' => NoticePreferences::manager($role),
             'phone' => $saved?->phone,
             'phone_hint' => $phone !== null && $saved?->phone === null ? Pii::maskPhone($phone) : null,

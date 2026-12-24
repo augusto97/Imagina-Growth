@@ -95,37 +95,12 @@
             "bodyServices": "Aquí verás lo que generen. Los primeros contactos respondidos y las primeras citas suelen llegar en los primeros días.",
             "cta": "Ver tus estrategias"
         },
-        "today": {
-            "title": "Para hoy",
-            "count_one": "{{count}} cosa",
-            "count_other": "{{count}} cosas",
-            "emptyTitle": "Todo al día",
-            "emptyBody": "No hay nada urgente. Tus estrategias siguen trabajando.",
-            "dismiss": {
-                "label": "Descartar «{{title}}»",
-                "title": "Descartar por 30 días",
-                "reasons": {
-                    "done": "Ya lo hice",
-                    "not_relevant": "No aplica a mi negocio",
-                    "later": "Más tarde"
-                },
-                "done": "Lo quitamos de «Para hoy» por 30 días.",
-                "done_done": "Listo: lo quitamos de «Para hoy» por 30 días.",
-                "done_not_relevant": "Entendido: no te lo volvemos a sugerir en 30 días.",
-                "done_later": "Te lo recordamos más adelante, en 30 días como mucho.",
-                "undo": "Deshacer",
-                "failed": "No pudimos descartarlo. Vuelve a intentarlo."
-            }
-        },
         "strategies": {
             "title": "Tus estrategias",
             "noneActive": "Todavía no tienes ninguna prendida.",
             "all": "Ver todas",
             "moreActive_one": "Y {{count}} más prendida.",
             "moreActive_other": "Y {{count}} más prendidas.",
-            "suggested": "Te conviene prender",
-            "activate": "Ver y prender",
-            "fix": "Ver qué necesita",
             "changeUp": "Sube {{pct}} frente al mismo tramo del mes anterior",
             "changeDown": "Baja {{pct}} frente al mismo tramo del mes anterior"
         },
@@ -296,20 +271,6 @@
             "sales_other": "en {{count}} ventas que cerró la IA",
             "saved_one": "ahorrado a tu equipo",
             "saved_other": "ahorrados a tu equipo"
-        },
-        "needs": {
-            "title": "Tu agente necesita",
-            "actions_one": "{{count}} acción con fallas en tu sistema",
-            "actions_other": "{{count}} acciones con fallas en tus sistemas",
-            "questions_one": "{{count}} pregunta para ti",
-            "questions_other": "{{count}} preguntas para ti",
-            "proposals_one": "{{count}} propuesta para ordenar lo que sabe",
-            "proposals_other": "{{count}} propuestas para ordenar lo que sabe",
-            "lessons_one": "{{count}} regla nueva por aprobar",
-            "lessons_other": "{{count}} reglas nuevas por aprobar",
-            "gaps_one": "{{count}} pregunta de clientes que no supo responder",
-            "gaps_other": "{{count}} preguntas de clientes que no supo responder",
-            "cta": "Revisar ahora"
         },
         "firstWeek": {
             "title": "La primera semana de tu agente",

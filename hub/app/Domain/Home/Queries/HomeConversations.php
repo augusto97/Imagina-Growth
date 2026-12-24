@@ -42,7 +42,6 @@ use Illuminate\Support\Facades\DB;
  *   (chats → los atendió la IA → resolvió sola → compraron → dinero); el tiempo que ahorró la IA con su supuesto a la
  *   vista; y, en servicios, los leads nuevos y las citas de hoy.
  * - `away` («Mientras no estabas»): lo mismo desde la visita anterior de la persona al Inicio.
- * - `agent_needs`: lo que espera en «Por revisar» del estudio.
  * - `first_week`: «La primera semana de tu agente» (en un canal, ficha que cubre los temas, 10 chats revisados).
  * - `alerts`: lo que frena ventas (WhatsApp caído, plantillas rechazadas, tope de IA).
  *
@@ -317,9 +316,9 @@ final class HomeConversations
     }
 
     /**
-     * «Tu agente necesita»: lo que espera en «Por revisar» (preguntas al dueño, propuestas para ordenar lo que sabe,
-     * reglas nuevas por aprobar y preguntas sin responder de los clientes) y, desde la 0.87.0, las acciones que fallan
-     * porque el sistema del negocio no contesta bien (`ActionHealth`).
+     * Lo que el agente necesita del equipo, para «Para hoy» (`Brief\Sources\AgentSource`): lo que espera en «Por revisar»
+     * (preguntas al dueño, propuestas para ordenar lo que sabe, reglas nuevas por aprobar y preguntas sin responder de los
+     * clientes) y, desde la 0.87.0, las acciones que fallan porque el sistema del negocio no contesta bien (`ActionHealth`).
      *
      * @return array{actions: int, questions: int, proposals: int, lessons: int, gaps: int, total: int}
      */

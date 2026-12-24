@@ -2523,6 +2523,34 @@
       }
     },
     {
+      "key": "wa_winback",
+      "name": "Recuperar clientes · mensaje por WhatsApp",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Un mensaje para quien dejó de comprar, sin cupón.",
+      "goal": "follow_up",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_winback",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Sí, quiero ver",
+            "payload": "reactivate_yes"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, hace un tiempo no te vemos en {{ tienda.nombre }}. Si necesitas algo, por aquí te ayudamos a encontrarlo. ¿Te mostramos lo que tenemos ahora?"
+        }
+      }
+    },
+    {
       "key": "services_reactivation",
       "name": "Reactivación · te esperamos (correo)",
       "flow": 32,
