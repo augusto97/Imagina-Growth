@@ -172,7 +172,8 @@ final class HomeDetail
         }
         $rows = $query->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')
             ->orderByDesc('conversations.last_message_at')->limit(self::LIMIT)
-            ->get(['conversations.id', 'conversations.contact_id', 'conversations.status', 'conversations.ai_hold', 'conversations.last_message_at', 'conversations.awaiting_since', 'a.channel']);
+            ->select(['conversations.id', 'conversations.contact_id', 'conversations.status', 'conversations.ai_hold', 'conversations.last_message_at', 'a.channel'])
+            ->selectRaw(($metric === 'waiting' ? WaitingChats::sinceSql() : WaitingChats::clockSql()).' AS since')->get();
         $asks = WaitingChats::askingAmong($asking, array_values($rows->map(fn ($r) => (string) $r->id)->all()));
         $names = HomeConversations::contactNames($rows->pluck('contact_id')->filter()->map(fn ($v) => (string) $v)->values()->all());
         $out = [];
@@ -185,7 +186,7 @@ final class HomeDetail
                 'handoff' => $row->ai_hold === 'handoff',
                 'asks' => in_array((string) $row->id, $asks, true),
                 'at' => HomeConversations::iso($row->last_message_at),
-                'waiting_since' => HomeConversations::iso($row->awaiting_since),
+                'waiting_since' => HomeConversations::iso($row->since),
             ];
         }
 

@@ -366,7 +366,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 **Migraciones de los módulos**
 - `2026_11_22_100100` (predicciones): `prediction_runs.status` de 24 caracteres (`insufficient_data` no cabía) e índice por espacio de trabajo, modelo y fecha.
 - `2026_11_22_200100` (hallazgos): `insight_assumptions` (nueva), los supuestos editables del impacto por espacio de trabajo (los valores por defecto viven en `config/igr-insights.php`); `insights.valid_until` (vigencia de 7 días los nocturnos y 14 los semanales) e índice por huella.
-- `2026_11_22_500100` (bandeja): `conversations.opened_at` (inicio del ciclo actual, para la resolución) y `awaiting_since` (el primer entrante sin responder), e índice por persona asignada y estado.
+- `2026_11_22_500100` (bandeja): `conversations.opened_at` (inicio del ciclo actual, para la resolución) y `awaiting_since` (el primer entrante sin responder; en un chat que la IA pasó manda `person_since`, 0.88.0), e índice por persona asignada y estado.
 - `2026_11_22_600100` (agente): `ai_agent_turns.conversation_id` opcional (los turnos de «Probar el agente»), `is_test`, `handoff_reason` y `cart_id` (el carrito que armó el agente, para medir sus ventas).
 - `2026_12_05_100100` (biblioteca, 0.7.0): `knowledge_chunks.embedding` (BLOB, el vector del trozo en float32, 1.536 bytes con el modelo de fábrica) y `embedding_model` (con qué modelo se calculó; los de otro modelo se recalculan), con índice (`workspace_id`, `embedding_model`).
 - `2026_12_04_100100` (agente, 0.6.0): `ai_agent_settings.persona_name` (el nombre con el que se presenta, hasta 40 letras; vacío, «del equipo de …») y en `ai_agent_turns` `tokens_cached` (lo leído de la caché) y `cost_usd` (lo que costó la respuesta con su corrección).
@@ -853,7 +853,8 @@ Migración `2027_04_06_470100_add_attention_tracking` (`modulos.md` M11 «Atenci
 
 | Tabla | Columna | Para qué |
 |---|---|---|
-| `conversations` | `response_late_at` (timestamp, null) | La espera en curso pasó el tiempo máximo de respuesta (`WatchResponseTime`); la marca vale mientras `awaiting_since` sea anterior (`ServiceLevel::isLate`) |
+| `conversations` | `response_late_at` (timestamp, null) | La espera en curso pasó el tiempo máximo de respuesta (`WatchResponseTime`); la marca vale mientras la espera (`WaitingChats::clock`) sea anterior (`ServiceLevel::isLate`) |
+| `conversations` | `person_since` (timestamp, null; 0.88.0, `2027_11_19_880304`) | Con `ai_hold = handoff`: desde cuándo espera a una persona el chat que la IA pasó, aunque ella le siga contestando y quite `awaiting_since`. Fuera de un traspaso no dice nada: se lee con `WaitingChats::clock` (el reloj de la respuesta) o `WaitingChats::sinceSql` (el orden de la bandeja, «Ahora», el Inicio y la agencia) |
 | `conversations` | `idle_reminded_at` (timestamp, null) | Cuándo salió «¿Sigues ahí?» (`CloseIdleChats`); uno posterior al último mensaje del cliente cuenta como ya recordado. Índice `conversations_idle_scan` (`workspace_id`, `status`, `awaiting_since`, `last_outbound_at`) |
 
 Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled, minutes, hours_only, reassign}, rating: {enabled}, idle: {enabled, remind, remind_hours, close_hours, text}}` y `settings.frequency` suma `skip_complaints` y `pause_active_chat` (`ChatGuard`, los dos encendidos si faltan). `conversation_events` suma `response_late` (`{minutes, user?}`, actor `system`) y `rating_asked`; `visitor_rating` suma `user` (a quién se atribuye), `ai` y `via` (`web` en el chat de la web); el cierre por inactividad es `status` con `reason = idle`.

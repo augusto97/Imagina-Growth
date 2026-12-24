@@ -119,7 +119,7 @@ final class JoinChats
             $set += ['opened_at' => $drop->opened_at, 'ai_routed_at' => $drop->ai_routed_at];
         }
         if ($dropLive && $drop->ai_hold !== null && $keep->ai_hold === null) {
-            foreach (['ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'handoff_reason', 'handoff_summary'] as $field) {
+            foreach (['ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'handoff_reason', 'handoff_summary', 'person_since'] as $field) {
                 $set[$field] = $drop->{$field};
             }
         }
