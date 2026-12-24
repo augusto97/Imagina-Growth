@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="{{ $lang }}">
+{{-- La vista previa del panel no corre scripts: se ve igual que en el celular de un cliente. --}}
+<html lang="{{ $lang }}"@if ($preview ?? false) class="js"@endif>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,7 +12,9 @@
     <meta name="format-detection" content="telephone=no">
     <title>@yield('title') · {{ $business }}</title>
     @yield('head')
-    <script nonce="{{ $nonce }}">if (window.FormData && window.JSON && document.querySelector && document.addEventListener) { document.documentElement.className = 'js'; }</script>
+    @unless ($preview ?? false)
+        <script nonce="{{ $nonce }}">if (window.FormData && window.JSON && document.querySelector && document.addEventListener) { document.documentElement.className = 'js'; }</script>
+    @endunless
     {{--
         Lo que ve el cliente de un caso (0.91.0). Un estilo propio y pequeño, sin fuentes ni archivos de afuera: abre en un celular viejo, en oscuro,
         sin JavaScript e impreso. El color del negocio va en los botones y en las marcas; `--edge` y `--mark` se ven sobre la tarjeta aunque su color
