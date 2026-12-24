@@ -13,7 +13,7 @@
 | Lead nuevo / caliente / calificado | `CaptureLead`, `LeadWriter`, `ApplyQualificationRoute` → `AlertSeller` | WhatsApp `team_alert` al vendedor o correo por el canal de correo del negocio | reglas de avisos encendidas y canal | Sin canal de correo no salía; con la regla «lead nuevo» apagada, nada | Además la **campana** (aunque la regla esté apagada); el correo de `AlertSeller` ya tiene el respaldo de la plataforma (es de utilidad). Queda en `notice_log` |
 | Conversación asignada | `AssignConversation` | navegador (Web Push si hay llaves VAPID) | VAPID + suscripción del navegador | Sin VAPID (`LogPushNotifier`) nadie se enteraba | Además la **campana** |
 | Conexión por vencer, vencida o desconectada | `ConnectionAlerts` | correo de la plataforma a dueños y administradores | correo de la plataforma configurado | Bien (ya usaba el correo de la plataforma) | Además la **campana** |
-| Canal que dejó de enviar o que Meta restringió, y cuando ya funciona (0.77.0) | `ConnectionAlerts::channelProblem`, `channelRestricted` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse | — |
+| Canal que dejó de enviar o que Meta restringió, y cuando ya funciona (0.77.0) | `ConnectionAlerts::channelProblem`, `channelRestricted` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse. El mismo problema, como mucho una vez por hora; si vuelve antes y se queda, sale cuando pasa la hora (0.87.0, `igr:connections:pending-alerts` cada 5 minutos) | — |
 | Campaña en pausa porque algo no la deja salir, o ya lista para reanudar (0.77.0) | `HoldCampaign` | campana (`campaign.held`, `campaign.ready`) | — | Nuevo: antes los que faltaban se perdían | — |
 | Meta pausó, rechazó o desactivó la plantilla de una automatización activa (0.84.0) | `WarnTemplateDownJob` | «Mis avisos» → Conexiones (`flow.template_down`), a dueños y administradores, una vez por plantilla y estado al día | — | Nuevo: antes esos mensajes se perdían y la automatización seguía «Activa», sin una marca | — |
 | Otro sistema no recibe los avisos de una automatización (0.84.0) | `WebhookDown` (paso «Avisar a otro sistema») | «Mis avisos» → Conexiones (`flow.webhook_down`), a dueños y administradores, una vez hasta que vuelva a responder | — | Nuevo: antes se intentaba una sola vez y el aviso se perdía sin decirlo | — |
@@ -108,7 +108,8 @@
 ### Lo que se les cae a los clientes de una agencia (0.87.0)
 
 - **A quién:** a la gente de la agencia (`account_user`), como esté en el momento de entregarlo. A quien ya salió no le llega, aunque la caída
-  sea de antes. De su propio negocio cada quien recibe el aviso de siempre; de los clientes donde también es dueño, este en vez de un correo
+  sea de antes; tampoco a quien quitaron de un equipo y todavía conserva el acceso, hasta que el dueño de la agencia decida en Agencia → Equipo
+  que siga entrando. De su propio negocio cada quien recibe el aviso de siempre; de los clientes donde también es dueño, este en vez de un correo
   suelto por cada uno.
 - **Qué es una caída:** un canal que se desconectó, no vuelve, no envía o Meta restringió; otro asistente en el número; un acceso vencido; la
   clave de IA; los leads de anuncios; y la web que dejó de enviar datos. Lo que está por vencer, el poco saldo, una infracción sin castigo, el
@@ -120,6 +121,9 @@
   de clientes de la agencia, que dice lo mismo de cada uno. El correo los trae todos, con lo de cada uno y su enlace.
 - **Por dónde:** la campana, el correo de la plataforma y el celular, los tres de fábrica. Se elige una vez y vale para todos los clientes
   (`account_user.notices`), desde «Mis avisos» de cualquiera de sus negocios. El celular suena de 7 a. m. a 9 p. m. y nunca al volver.
+- **«Mis avisos» dentro de un cliente:** quien entra por la agencia sin ser de su equipo no recibe los avisos de ese negocio, así que ahí ve
+  solo «Clientes de tu agencia», con una línea que lo explica. Lo demás que mande no se guarda. Quien entra como soporte de la plataforma ve
+  que esos avisos le llegan al equipo.
 - **Al negocio no le cambia nada:** sus dueños y administradores reciben lo de siempre, aunque lo de la agencia falle.
 
 ### Lo que dice el aviso del celular (0.77.0)

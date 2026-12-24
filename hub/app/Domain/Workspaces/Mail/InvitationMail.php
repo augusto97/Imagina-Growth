@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Workspaces\Mail;
 
 use App\Domain\Billing\Mail\BrandedMail;
+use App\Domain\Workspaces\Actions\InviteMember;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Data\BrandingData;
 use App\Domain\Workspaces\Data\IssuedInvitation;
@@ -28,12 +29,23 @@ final class InvitationMail extends Mailable implements ShouldBeEncrypted, Should
 {
     use BrandedMail, Queueable, RetriesMail;
 
+    /** Al aceptar entra además a los negocios de todos los clientes de la agencia (0.87.0). Con su valor aquí, un correo que ya estaba en la cola sale igual. */
+    public bool $agency = false;
+
+    /** Cuántos días sirve el enlace: la que manda la plataforma dura más que la de «Equipo» (0.87.0). */
+    public int $days = InviteMember::DAYS;
+
     public function __construct(
         public Workspace $workspace,
         public User $inviter,
         public string $token,
         public WorkspaceRole $role,
-    ) {}
+        bool $agency = false,
+        int $days = InviteMember::DAYS,
+    ) {
+        $this->agency = $agency;
+        $this->days = $days;
+    }
 
     public function envelope(): Envelope
     {

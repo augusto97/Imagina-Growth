@@ -58,6 +58,9 @@ final class AuditActions
         'consent.early_capture_changed' => 'contacts',
         'platform.feature_override' => 'platform',
         'account.member_role_changed' => 'agency',
+        'account.member_added' => 'agency',
+        'account.member_removed' => 'agency',
+        'account.member_kept' => 'agency',
     ];
 
     /** El tipo por lo que está antes del punto. */
