@@ -7,6 +7,7 @@ namespace App\Domain\Agency\Portable;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Models\KnowledgeSource;
@@ -32,7 +33,7 @@ use InvalidArgumentException;
  * - **Importa** en el **borrador** del agente del destino (`AgentConfig::importDraft`): nunca publica ni lo prende. Un
  *   destino con cambios sin publicar no se toca (se pierden). La biblioteca no tiene borrador: sus preguntas y textos se
  *   agregan solo si el agente del destino está apagado (si ya atiende, empezaría a usarlos sin revisión), sin repetir los
- *   que ya tiene y dentro de los topes del plan.
+ *   que ya tiene y dentro de los topes del plan. Los permisos de lo que hace el agente (0.90.0) tampoco: `permissions()`.
  */
 final class PortableAgent
 {
@@ -103,6 +104,10 @@ final class PortableAgent
             'routing' => $this->clean($snapshot['routing'], $found),
             'knowledge' => $this->knowledgeOf($workspace, $found),
         ];
+        $permissions = OwnThings::chosen(AgentSettings::current($workspace->id)->permissions);
+        if ($permissions !== []) {
+            $item['permissions'] = $permissions;
+        }
         if ($found['ids']) {
             $this->warnings[] = __('Se quitaron las personas del equipo y otras referencias del cliente de origen (asignaciones y avisos): elígelas de nuevo en el destino.');
         }
@@ -151,6 +156,7 @@ final class PortableAgent
         if ($changes > 0) {
             $warnings[] = __('El agente quedó en borrador: revísalo y publícalo desde su estudio. No se prendió.');
         }
+        $warnings = [...$warnings, ...$this->permissions($workspace, OwnThings::chosen((array) ($item['permissions'] ?? [])))];
 
         $knowledge = array_values(array_filter((array) ($item['knowledge'] ?? []), 'is_array'));
         if ($knowledge !== []) {
@@ -162,6 +168,35 @@ final class PortableAgent
         }
 
         return ['id' => 'agent', 'name' => $name, 'warnings' => $warnings];
+    }
+
+    /**
+     * Quién autoriza lo que hace el agente (0.90.0, `OwnThings`): dar un cupón, cobrar, cancelar o mover una cita. No pasa por el borrador,
+     * así que solo llega a un agente que todavía no atiende, y nunca deja a ese negocio con menos control del que tenía: «La usa sola» la
+     * elige alguien de ahí.
+     *
+     * @param  array<string, string>  $copied
+     * @return list<string> advertencias
+     */
+    private function permissions(Workspace $workspace, array $copied): array
+    {
+        $settings = AgentSettings::query()->where('workspace_id', $workspace->id)->lockForUpdate()->first() ?? AgentSettings::current($workspace->id);
+        $had = OwnThings::chosen($settings->permissions) + OwnThings::BORN;
+        $other = array_filter($copied, fn (string $mode, string $key): bool => $mode !== $had[$key], ARRAY_FILTER_USE_BOTH);
+        if ($other === []) {
+            return [];
+        }
+        if ($settings->enabled) {
+            return [__('Los permisos de lo que hace el agente no se copiaron porque el de este cliente ya atiende: revísalos en Agente → Acciones.')];
+        }
+        $stricter = array_filter($other, fn (string $mode, string $key): bool => OwnThings::stricter($mode, $had[$key]), ARRAY_FILTER_USE_BOTH);
+        if ($stricter !== []) {
+            $settings->forceFill(['permissions' => $stricter + (array) ($settings->permissions ?? [])])->save();
+        }
+        $kept = array_map(OwnThings::name(...), array_keys(array_diff_key($other, $stricter)));
+
+        return $kept === [] ? [] : [trans_choice('{1} «:names» quedó con el permiso que ya tenía este cliente, que es más estricto: cámbialo en Agente → Acciones.|[2,*] :names quedaron con el permiso que ya tenía este cliente, que es más estricto: cámbialos en Agente → Acciones.',
+            count($kept), ['names' => implode(', ', $kept)])];
     }
 
     /**

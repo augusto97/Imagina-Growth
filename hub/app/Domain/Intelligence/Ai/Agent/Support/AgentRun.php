@@ -211,8 +211,19 @@ final class AgentRun
     /** Con el negocio cerrado, cuándo contesta el equipo («mañana desde las 8:00 a. m.»); abierto o sin horario guardado, null. */
     public ?string $teamBack = null;
 
-    /** @var list<array{question: string, context: string|null, options: list<string>, reusable: bool}> lo que pregunta en este turno (`ask_team`) */
+    /**
+     * Lo que pregunta en este turno (`ask_team`) y lo que pide permiso para hacer (0.90.0, `Support\TeamApproval`): con `proposal` va lo
+     * que quiere hacer y sus datos, y con `replaces`, la petición que reemplaza.
+     *
+     * @var list<array{question: string, context: string|null, options: list<string>, reusable: bool, proposal?: array<string, mixed>, replaces?: string|null}>
+     */
     public array $teamAsks = [];
+
+    /**
+     * Pedirle permiso al equipo para hacer algo (0.90.0): `live` si en este turno le llega a alguien, `preview` si solo se ve qué pediría
+     * y null si no puede (un seguimiento). No depende de «Le pregunta a tu equipo y sigue atendiendo»: lo decide el permiso de cada acción.
+     */
+    public ?string $asksPermission = null;
 
     /** @var list<TeamQuestion> lo que ya preguntó en el chat: sin contestar, sin decirle al cliente o contestado hace poco */
     public array $teamQuestions = [];

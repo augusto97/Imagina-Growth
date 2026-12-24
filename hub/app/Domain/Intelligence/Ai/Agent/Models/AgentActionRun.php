@@ -15,9 +15,12 @@ use Illuminate\Support\Carbon;
  * (pueden llevar datos del cliente) y la salida se recorta a 4 KB. Conserva la clave y el nombre de la acción aunque se
  * borre. Retención: 180 días (`igr:retention:purge`).
  *
+ * Desde la 0.90.0 también lo que el agente ya sabía hacer (un cupón, un cobro, una cita): sin `action_id`, se reconoce por su clave
+ * (`Support\OwnThings`). `decided_by` es la persona del equipo que la autorizó o dijo que no.
+ *
  * @property string $id
  * @property string $workspace_id
- * @property string $action_id
+ * @property string|null $action_id
  * @property string $action_key
  * @property string $action_name
  * @property string $kind read | write
@@ -34,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $confirmed_at
  * @property Carbon|null $executed_at
  * @property string|null $confirmation_message_id
+ * @property string|null $decided_by
  * @property bool $is_test
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -52,7 +56,7 @@ class AgentActionRun extends Model
     protected $table = 'ai_agent_action_runs';
 
     protected $fillable = ['workspace_id', 'action_id', 'action_key', 'action_name', 'kind', 'conversation_id', 'contact_id', 'turn_id', 'status', 'input', 'output',
-        'http_status', 'ms', 'error', 'expires_at', 'confirmed_at', 'executed_at', 'confirmation_message_id', 'is_test'];
+        'http_status', 'ms', 'error', 'expires_at', 'confirmed_at', 'executed_at', 'confirmation_message_id', 'decided_by', 'is_test'];
 
     protected $hidden = ['input', 'output'];
 

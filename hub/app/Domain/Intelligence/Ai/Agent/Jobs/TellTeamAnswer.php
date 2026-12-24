@@ -249,7 +249,7 @@ final class TellTeamAnswer implements ShouldQueue, WorkspaceAware
         $questions = TeamQuestions::unsaid($c->id);
         if (TeamQuestions::leaveToTeam($c, $reason) > 0 && $reason !== 'taken' && ! in_array($c->ai_hold, ['review', 'task'], true)) {
             $people = array_values(array_unique(array_filter(array_map(fn (TeamQuestion $q) => $q->answered_by, $questions))));
-            $summary = __('Falta decirle: :answers', ['answers' => implode(' · ', array_map(fn (TeamQuestion $q) => $q->question.' '.$q->answer, $questions))]);
+            $summary = __('Falta decirle: :answers', ['answers' => implode(' · ', array_map(fn (TeamQuestion $q) => $q->subject().($q->isApproval() ? ' → ' : ' ').$q->answer, $questions))]);
             app(UpdateConversation::class)->handoff($c, self::REASON, 'ai', $summary, $people, keepAi: true);
         }
 

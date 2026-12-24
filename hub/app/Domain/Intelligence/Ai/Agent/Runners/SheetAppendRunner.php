@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Sheets\SheetProblem;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
 use App\Domain\Intelligence\Ai\Agent\Support\AskedSummary;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatLink;
+use App\Domain\Intelligence\Ai\Agent\Support\ProposedAction;
 use App\Domain\Sheets\Contracts\SheetsApi;
 use App\Domain\Sheets\Data\SheetCell;
 use App\Domain\Sheets\Data\SheetChanges;
@@ -39,7 +40,7 @@ use Illuminate\Support\Str;
  * `SheetLink` (`use = append`): `columns` = `[{title, n, of, source}]` (`source` = `field:<clave>`, `date`, `name`, `phone`, `email`, `chat` o
  * `code`) y `options` = `{header_row, code}` (`code`: el título de la columna que agrega la app para el código; null si va en una de la persona).
  */
-final class SheetAppendRunner extends SheetRunner implements DoneOnce
+final class SheetAppendRunner extends SheetRunner implements DoneOnce, ShowsCall
 {
     /** Lo que llena la app. */
     public const PUTS = ['date', 'name', 'phone', 'email', 'chat', 'code'];
@@ -107,6 +108,22 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
         $written = ActionTemplate::text((string) $call->action->confirm_template, $call->vars);
 
         return $written !== '' ? $written : AskedSummary::text(isset($call->values[self::AGAIN]) ? __('Voy a anotar otro igual:') : __('Voy a anotar esto:'), $call);
+    }
+
+    /** Los datos que dio la persona. Que pida otro igual al que ya estaba anotado también lo tiene que saber quien autoriza. */
+    public function fields(ActionCall $call): array
+    {
+        $out = ProposedAction::asked($call->action, parent::schema($call->action), array_diff_key($call->values, [self::AGAIN => true]));
+        if (isset($call->values[self::AGAIN])) {
+            $out[] = ['key' => self::AGAIN, 'label' => __('Otro igual'), 'type' => 'other', 'options' => [], 'value' => true, 'text' => __('Sí, ya había uno anotado'), 'required' => false, 'editable' => false];
+        }
+
+        return $out;
+    }
+
+    public function cannot(ActionCall $call): ?string
+    {
+        return null;
     }
 
     /** La fila como va a quedar, con el título de cada columna. */

@@ -769,7 +769,8 @@ antes de que salga. Diseño completo en `docs/diseno/acciones-revisor.md`; en el
 - **En el chat** (`ActionTools`, habilidad `actions`): una herramienta por acción activa (en «Pruébalo», también las de
   borrador) con un esquema estricto. Un dato «lo dice el cliente» que no aparece en lo que escribió se rechaza sin llamar
   (ejecución `rejected`) y el agente se lo pide. Topes: 10 por chat y hora y `igr-ai.actions.daily_limit` (2.000) por
-  día. Una **consulta** llama y devuelve los datos; una que **cambia algo no llama**: deja la ejecución esperando la
+  día. De fábrica, una **consulta** llama y devuelve los datos y una que **cambia algo no llama** (desde la 0.90.0 el dueño elige qué hace falta
+  para cada una, §6.23): deja la ejecución esperando la
   confirmación (30 min) y el agente manda el resumen con los botones «Sí, confirmar» / «No» (`act1:`; numerados en un
   canal sin botones). En «Pruébalo» queda `simulated` con lo que se habría enviado. Un procedimiento puede nombrar
   `action_<key>` entre sus herramientas (§6.14; `SaveAgentProcedure::toolChoicesFor`, toda acción no borrada).
@@ -992,6 +993,8 @@ agente puede mandar el enlace de Mercado Pago o Wompi de uno de esos cobros (`se
   enlace igual que sigue sin pagar se vuelve a mandar en vez de crear otro.
 - **Paquetes de sesiones (0.83.0):** con esto encendido también vende los que se ofrecen por el chat, con el precio del paquete y los mismos
   topes (`send_package_link`). Si hay alguno en venta, la lista puede quedar vacía.
+- **Con permiso (0.90.0, §6.23):** de fábrica lo manda solo; el dueño puede pedir que lo confirme el cliente o que lo autorice alguien del equipo, que
+  puede corregir el valor. Un cobro autorizado por una persona sale a su nombre y no gasta los topes.
 - **Constancia:** queda en la auditoría (`payments.link_created` con `via: ai`), en la historia de la persona y en la
   burbuja del chat, que dice si ya se pagó. La IA no dice que alguien pagó: eso lo confirma la pasarela.
 
@@ -1043,6 +1046,34 @@ que todavía no sale, no llega o no se paga, el agente le dice que le escribe ap
   pudo revisar: nunca que el pedido no ha salido.
 - **Sin la IA** (sin cupo, caída o si escribe una cifra que nadie dijo) sale `OrderNews::text()`, un texto fijo con los datos de la tienda.
 - **El pago:** «ya recibimos tu pago» se puede decir si la tienda tiene ese pedido como pagado; es la otra excepción a §6.13.
+
+### 6.23 Un permiso por cada cosa que hace (0.90.0)
+
+Hasta la 0.89.0 decidía el tipo de la acción: la que consulta se hacía sola y la que cambia algo la confirmaba el cliente. Dar un cupón, mandar un cobro y cancelar o
+mover una cita no tenían control propio. Ahora cada cosa lleva **su** permiso —la usa sola (`alone`), le pide confirmación al cliente (`customer`), le pregunta a tu equipo (`team`)
+o apagada (`off`)—, y vale igual para una acción propia, una hoja o la herramienta de otra app. Lo que ve cada quien está en `docs/diseno/conexiones-abiertas.md` §5.
+
+- **Quién decide qué pasa** (`Tools\ActionTools`): el permiso, no el tipo. `customer` es la confirmación de §6.17; `team` deja una petición (`Support\TeamApproval`); `alone` la hace, avisa una
+  sola vez en el chat y no la repite con los mismos datos en 24 horas.
+- **Lo que ya sabía hacer** (`Support\OwnThings`: `coupon`, `charge`, `package` —con el permiso de los cobros—, `cancel_appointment` y `reschedule_appointment`) sigue el mismo camino, con una `AgentAction` sin guardar
+  y su `ActionRunner` (`Runners\Own`, `Bookings\Chat`). Sin tocar nada hace lo de siempre (`OwnThings::BORN`): cada archivo de pruebas empieza por ese caso.
+- **Cambiarlo** (`SetAgentPermission`, la única forma cuando la acción ya existe): al instante, fuera del borrador, para todos los agentes del negocio. El cupón y los cobros se prenden y se apagan con su interruptor de siempre, en lo publicado y en
+  el borrador. «La usa sola» en algo que cambia algo pide leer qué significa, una vez por persona. Una acción sin una prueba buena de como está no se prende, y a una que solo consulta no se le ofrece preguntarle al cliente.
+  Al pasar a `team` u `off`, lo que esperaba el «Sí» de un cliente vence, también en los botones de un mensaje de antes.
+- **Pedir permiso** es otra forma de preguntarle al equipo: una fila de `ai_team_questions` con `kind = approval`, con el plazo, el aviso y las garantías de §6.22. Guarda los datos ya revisados y cifrados (`ProposedAction`); la ejecución
+  no existe hasta que alguien decide. El cliente siempre lee que lo están confirmando: si el modelo no lo dice, se le pide otra vez. Con dos cosas esperando en un chat, la tercera la atiende una persona.
+- **Decidir** (`DecideApproval`): «Hacerlo» corre en la misma petición, con lo que se vio y no con lo que la IA vuelva a escribir. «Cambiar algo» pasa por las mismas reglas (`values` y `refuses` de su `ActionRunner`) y deja el antes y el después. Lo que puede
+  contestar, además de 422 con el campo (`invalid`), es 409 con el motivo: `wrote` (el cliente escribió después: se muestra y se toca otra vez), `cannot` (la borraron, la apagaron o cambió: `ShowsCall::cannot`), `failed` (no quedó hecho y nada cambió: sigue
+  esperando), `unsure` (no se sabe: no se repite y el chat pasa a quien lo autorizó) y `resolved` (alguien llegó antes, o ya no hace falta).
+- **Contarlo:** el resultado vuelve por `SalesAgent::comeBack` como un hecho más, con sus cifras. Si no se puede decir, la respuesta queda lista en la tarjeta. Sin motivo en el «No», la IA dice que no se puede y no inventa uno.
+- **No insiste:** lo que alguien negó no se vuelve a pedir igual en 24 horas; con otros datos, la petición nueva reemplaza a la anterior, y si el cliente se arrepiente, la IA la retira (`withdraw_request`).
+- **El dinero del cliente se fija cuando lo pide.** Lo que recupera al cancelar una cita, o si vuelve la sesión de un paquete, es lo que se le dijo en ese momento, aunque el equipo conteste al otro día. Un cupón vuelve a mirar el precio, las existencias y las
+  reglas al autorizarlo, y el enlace sale con el precio de ahora.
+- **Qué no lo pide:** comprar sin descuento, repetir un enlace de pago que ya tenía, pagar lo que falta de su propia cita (`pay_appointment_balance`) y lo que el cliente hace con el enlace de su cita o el botón de su recordatorio.
+- **En una sugerencia, en «Pruébalo» y en las pruebas** no se le pide a nadie ni se hace nada: se ve qué pediría y a quién (`validation.ask_team[]` con `kind = approval`; en un caso de prueba, `transcript[].wants`).
+- **API:** `GET agent/permissions` (`useInbox`) y `PUT agent/permissions/{aga_… | coupon | charge | cancel_appointment | reschedule_appointment} {mode, understood?}` (`manageWorkspace`); `POST inbox/conversations/{cnv}/ai-question/{atq}/allow {changes?, seen?}` y
+  `…/deny {why?}`, con los permisos del chat. En `ai_questions[]`, una petición trae `kind: approval` y `approval` (qué, sus datos, qué lo impide). Prueban todo esto `TeamApprovalTest`, `AgentPermissionsTest`, `CouponPermissionTest`, `ChargePermissionTest`,
+  `AppointmentPermissionTest` y las de `tests/Tenancy`.
 
 ### 6.24 Textos ajenos: son datos, nunca órdenes (0.87.0)
 

@@ -4,22 +4,21 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Http;
 
-use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Queries\ContactSearch;
-use App\Domain\Services\Contracts\LeadIntake;
-use App\Domain\Services\Data\LeadIntakeInput;
-use App\Domain\Services\Leads\Actions\ChangeLeadStage;
+use App\Domain\Services\Leads\Actions\AddLead;
+use App\Domain\Services\Leads\Actions\AddLeadNote;
+use App\Domain\Services\Leads\Actions\EditLead;
+use App\Domain\Services\Leads\Actions\MoveLead;
 use App\Domain\Services\Leads\Actions\UndoLeadMove;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
-use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\LeadTeam;
-use App\Domain\Services\Leads\Support\NextStep;
+use App\Domain\Services\Leads\Support\LeadViewer;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Models\User;
@@ -28,7 +27,6 @@ use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -126,7 +124,7 @@ final class LeadController
         return response()->json(LeadPresenter::detail($this->current->get(), $this->find($lead)));
     }
 
-    public function store(Request $request, LeadIntake $intake): JsonResponse
+    public function store(Request $request, AddLead $add): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $data = $request->validate([
@@ -142,42 +140,13 @@ final class LeadController
         $visible = Contact::query()->whereKey($contactId ?? '-');
         ContactAccess::scope($visible);
         $contact = $visible->first() ?? throw ValidationException::withMessages(['contact_id' => __('El contacto no existe.')]);
-        $userId = (string) $request->user()?->getAuthIdentifier();
-        $seesAll = Gate::allows('ws.viewAllContacts');
-        // La entrada actualiza el lead abierto de la persona (o reabre uno perdido hace poco): si es de otra persona del
-        // equipo, se rechaza antes de tocarlo y sin mostrar su ficha (0.42.0).
-        $existing = $seesAll ? null : Lead::query()->where('contact_id', $contact->id)
-            ->where(fn ($q) => $q->where(fn ($o) => $o->whereNull('won_at')->whereNull('lost_at'))
-                ->orWhere('lost_at', '>=', now()->subDays(LeadDefaults::REOPEN_LOST_DAYS)))
-            ->orderByDesc('created_at')->first();
-        if ($existing !== null && $existing->owner_id !== null && $existing->owner_id !== $userId) {
-            throw ValidationException::withMessages(['contact_id' => __('Esta persona ya está en el embudo a cargo de otra persona del equipo.')]);
-        }
-        // La persona ya tenía un lead abierto: se actualiza ese, en su embudo, y la pantalla lo dice (0.78.0).
-        $already = Lead::query()->where('contact_id', $contact->id)->whereNull('won_at')->whereNull('lost_at')->exists();
-        $id = $intake->capture(new LeadIntakeInput(
-            workspaceId: $this->current->id(), contactId: $contact->id, origin: 'manual', originRef: null,
-            service: $data['service'] ?? null, value: isset($data['value']) ? (string) $data['value'] : null, source: ['channel' => 'manual'],
-            pipelineId: $pipeline?->id, stage: $data['stage'] ?? null,
-        ));
-        if ($id === null) {
-            abort(403, __('El módulo de servicios no está incluido en el plan.'));
-        }
-        $lead = Lead::query()->findOrFail($id);
-        // Quien no ve todos los contactos queda a cargo del lead que agregó (o del que no tenía a nadie): si no, no
-        // podría abrirlo.
-        if (! $seesAll && $lead->owner_id !== $userId && ($existing === null || $lead->owner_id === null)) {
-            LeadActivity::log($lead, 'owner', $userId, ['from' => $lead->owner_id !== null ? 'usr_'.$lead->owner_id : null, 'to' => 'usr_'.$userId, 'to_name' => $request->user()?->name]);
-            $lead->forceFill(['owner_id' => $userId])->save();
-        }
-        if (! self::canOpen($lead, $userId)) {
-            throw ValidationException::withMessages(['contact_id' => __('Esta persona ya está en el embudo a cargo de otra persona del equipo.')]);
-        }
+        $added = $add->handle($this->current->get(), LeadViewer::panel(), $contact, $data['service'] ?? null, isset($data['value']) ? (string) $data['value'] : null, $pipeline, $data['stage'] ?? null)
+            ?? abort(403, __('El módulo de servicios no está incluido en el plan.'));
 
-        return response()->json(LeadPresenter::detail($this->current->get(), $lead) + ['already_open' => $already], 201);
+        return response()->json(LeadPresenter::detail($this->current->get(), $added['lead']) + ['already_open' => $added['already_open']], 201);
     }
 
-    public function update(Request $request, string $lead): JsonResponse
+    public function update(Request $request, string $lead, EditLead $edit): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $l = $this->find($lead);
@@ -188,37 +157,7 @@ final class LeadController
             'next_step' => ['sometimes', 'nullable', 'string', 'max:255'],
             'next_step_at' => ['sometimes', 'nullable', 'date'],
         ]);
-        $actor = (string) $request->user()?->getAuthIdentifier();
-        if (array_key_exists('owner_id', $data)) {
-            if (! Gate::allows('ws.viewAllContacts')) {
-                abort(403, __('Solo un dueño, administrador o mercadeo puede reasignar leads.'));
-            }
-            $owner = $data['owner_id'] !== null ? $this->member($data['owner_id']) : null;
-            if ($owner?->id !== $l->owner_id) {
-                LeadActivity::log($l, 'owner', $actor, ['from' => $l->owner_id !== null ? 'usr_'.$l->owner_id : null, 'to' => $owner?->publicId(), 'to_name' => $owner?->name]);
-                $l->owner_id = $owner?->id;
-            }
-        }
-        if (array_key_exists('value', $data)) {
-            $value = $data['value'] !== null ? number_format((float) $data['value'], 2, '.', '') : null;
-            $paid = LeadMoney::paidOver($l, $value);
-            if ($paid !== null) {
-                throw ValidationException::withMessages(['value' => __('Ya pagó :amount: el valor no puede ser menor.', ['amount' => OrderActions::money($paid, $this->current->get()->currency)])]);
-            }
-            if ($value !== $l->value_ws) {
-                LeadActivity::log($l, 'value', $actor, ['value' => $value]);
-                $l->value_ws = $value;
-            }
-        }
-        foreach (['service', 'next_step'] as $field) {
-            if (array_key_exists($field, $data)) {
-                $l->{$field} = $data[$field] !== null && trim((string) $data[$field]) !== '' ? trim((string) $data[$field]) : null;
-            }
-        }
-        if (array_key_exists('next_step_at', $data)) {
-            $l->next_step_at = $data['next_step_at'] !== null ? NextStep::at($this->current->get(), (string) $data['next_step_at']) : null;
-        }
-        $l->save();
+        $edit->handle($this->current->get(), LeadViewer::panel(), $l, $data);
 
         return response()->json(LeadPresenter::detail($this->current->get(), $l));
     }
@@ -228,7 +167,7 @@ final class LeadController
      * que acaba de entrar y que la pantalla todavía no muestra. `same_order`: vuelve a ganado por el pedido con el que ya se había
      * ganado (`previous_order`) o por otra venta.
      */
-    public function stage(Request $request, string $lead, ChangeLeadStage $change): JsonResponse
+    public function stage(Request $request, string $lead, MoveLead $move): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $l = $this->find($lead);
@@ -241,18 +180,10 @@ final class LeadController
             'same_order' => ['nullable', 'boolean'],
         ]);
         $into = isset($data['pipeline']) ? $this->chosen((string) $data['pipeline']) : null;
-        $l = DB::transaction(function () use ($request, $change, $l, $data, $into): Lead {
-            ChangeLeadStage::reread($l);
-            $stages = Pipelines::for($l);
-            if ($l->won_at !== null && ! $request->boolean('leave_won') && ($into ?? $stages)->kindOf($data['stage']) !== 'won') {
-                throw ValidationException::withMessages(['leave_won' => __('Este lead ya está en «:stage»: puede que acabe de pagar. Si lo quieres sacar de ahí, confírmalo.', ['stage' => $stages->stage($l->stage)['label'] ?? $l->stage])]);
-            }
-
-            return $change->handle(
-                $this->current->get(), $l, $data['stage'], 'user', (string) $request->user()?->getAuthIdentifier(),
-                isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null, into: $into, sameOrder: isset($data['same_order']) ? (bool) $data['same_order'] : null,
-            );
-        });
+        $l = $move->handle(
+            $this->current->get(), LeadViewer::panel(), $l, $data['stage'], isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null,
+            into: $into, sameOrder: isset($data['same_order']) ? (bool) $data['same_order'] : null, leaveWon: $request->boolean('leave_won'),
+        );
 
         return response()->json(LeadPresenter::detail($this->current->get(), $l));
     }
@@ -290,14 +221,12 @@ final class LeadController
         return response()->json(LeadPresenter::detail($this->current->get(), $l));
     }
 
-    public function note(Request $request, string $lead): JsonResponse
+    public function note(Request $request, string $lead, AddLeadNote $add): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $l = $this->find($lead);
-        $data = $request->validate(['body' => ['required', 'string', 'max:5000']]);
-        // La nota puede traer datos personales: se guarda cifrada.
-        LeadActivity::log($l, 'note', (string) $request->user()?->getAuthIdentifier(), ['body' => encrypt(trim($data['body']))]);
-        $l->forceFill(['last_activity_at' => now()])->save();
+        $data = $request->validate(['body' => ['required', 'string', 'max:'.AddLeadNote::MAX]]);
+        $add->handle(LeadViewer::panel(), $l, $data['body']);
 
         return response()->json(LeadPresenter::detail($this->current->get(), $l), 201);
     }

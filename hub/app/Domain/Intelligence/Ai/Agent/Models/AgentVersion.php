@@ -21,7 +21,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed> $snapshot
  * @property list<array<string, mixed>>|null $changes
  * @property string|null $published_by
- * @property string $source publish | restore | undo (0.18.0: de dónde salió)
+ * @property string $source publish | restore | undo (0.18.0: de dónde salió) | switch (0.90.0: algo que se prendió o apagó en el momento)
  * @property int|null $restored_from el número de la versión a la que se volvió
  * @property Carbon $published_at
  * @property Carbon|null $created_at

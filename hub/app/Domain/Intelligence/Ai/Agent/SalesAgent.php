@@ -680,6 +680,10 @@ final class SalesAgent implements ConversationAgent
             if (! $result->refused() && $run->handoffReason === null) {
                 $reply = TeamQuestions::promised($run, $reply);
             }
+            // Lo que autorizó el equipo y dejó un enlace (0.90.0): el mensaje que lo cuenta lo lleva siempre.
+            if (! $result->refused()) {
+                $reply = TeamQuestions::withLinks($run, $reply);
+            }
             if ($run->handoffReason !== null) {
                 $run->handoffSummary = TeamQuestions::forTheTeam($run, $run->handoffSummary);
             }
@@ -698,7 +702,8 @@ final class SalesAgent implements ConversationAgent
                 // Los archivos que eligió mandar (0.87.0): los que van, los que salieron y los que ya no se pudieron.
                 + ($run->files !== [] ? ['files' => array_values($run->files)] : [])
                 // En una sugerencia y en «Pruébalo» no se le pregunta a nadie: se ve qué preguntaría (0.87.0).
-                + ($run->asksTeam === 'preview' && $run->teamAsks !== [] ? ['ask_team' => TeamQuestionCards::pack($run)] : []);
+                // Tampoco se le pide permiso (0.90.0): se ve qué quería hacer.
+                + (($run->asksTeam === 'preview' || $run->asksPermission === 'preview') && $run->teamAsks !== [] ? ['ask_team' => TeamQuestionCards::pack($run)] : []);
             // «En qué se basó» (0.87.0): qué leyó, consultó y recordaba, con nombres y sin resultados; se ve en cada mensaje de la IA.
             $basis = ReplyBasis::of($run, array_values([...$prior, ...$calls]), count($lessons));
             $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'basis' => $basis, 'model' => $model,

@@ -1193,6 +1193,10 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'label') return <Tag className={cls} aria-hidden />;
     if (e.kind === 'contact_field') return <UserPen className={cls} aria-hidden />;
     if (e.kind === 'team_notified' || e.kind === 'order_check') return <BellRing className={cls} aria-hidden />;
+    if (e.kind === 'team_question_withdrawn') return <ShieldQuestionMark className={cls} aria-hidden />;
+    if (e.data.kind === 'approval' && (e.kind === 'team_question' || e.kind === 'team_answered' || e.kind === 'team_question_expired')) {
+        return <ShieldQuestionMark className={cn(cls, e.kind === 'team_question_expired' || e.data.decision === 'unsure' ? 'igr:text-warning-icon' : 'igr:text-ai-icon')} aria-hidden />;
+    }
     if (e.kind === 'team_question' || e.kind === 'team_answered') return <MessageCircleQuestion className={cn(cls, 'igr:text-ai-icon')} aria-hidden />;
     if (e.kind === 'team_question_expired') return <MessageCircleQuestion className={cn(cls, 'igr:text-warning-icon')} aria-hidden />;
     if (e.kind === 'follow_up' || e.kind === 'follow_up_on') return <Repeat className={cls} aria-hidden />;

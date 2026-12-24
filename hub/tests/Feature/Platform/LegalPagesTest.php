@@ -250,6 +250,21 @@ it('la sección «Páginas legales» guarda los datos de la empresa y valida la 
         'OVHcloud: los servidores y las copias de seguridad (Francia).', 'están en la Unión Europea (Francia).');
 });
 
+it('dice qué recibe Claude o ChatGPT cuando una persona lo conecta con su negocio', function () {
+    // Los directorios de los dos rechazan un conector cuyos datos no estén en la política (0.90.0, docs/guia-directorios.md).
+    expect($this->get('/legal/privacidad')->assertOk()->getContent())
+        ->toContain('Si conectas Claude, ChatGPT u otro asistente con tu negocio', 'tus leads con sus notas y sus tareas', 'Los correos y los teléfonos van tapados');
+});
+
+it('el texto con el que OpenAI comprueba el dominio se pega en Ajustes, sin tocar el servidor', function () {
+    $this->get('/.well-known/openai-apps-challenge')->assertNotFound();
+    $admin = $this->userWith2fa(['is_platform_admin' => true]);
+    $this->actingAs($admin)->putJson('/api/platform/settings/legal', ['values' => ['openai_challenge' => 'openai-verif-123']])->assertOk();
+    expect($this->get('/.well-known/openai-apps-challenge')->assertOk()->getContent())->toBe('openai-verif-123');
+
+    $this->actingAs($admin)->putJson('/api/platform/settings/legal', ['values' => ['openai_challenge' => str_repeat('a', 501)]])->assertUnprocessable();
+});
+
 it('nadie más que un administrador de la plataforma cambia la sección legal', function () {
     $this->actingAs($this->owner)->putJson('/api/platform/settings/legal', ['values' => ['company_name' => 'Otra']])->assertForbidden();
 });

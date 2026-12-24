@@ -133,7 +133,7 @@ describe('ConnectProductPage', () => {
         expect(screen.getByRole('radio', { name: /Tienda Sur/ })).toBeDisabled();
         expect(screen.getByText('Su plan no incluye la API')).toBeInTheDocument();
         expect(screen.getByText('Ver y buscar contactos (datos enmascarados)')).toBeInTheDocument();
-        expect(screen.getByText('Crear leads y cambiar su etapa')).toBeInTheDocument();
+        expect(screen.getByText('Crear leads, cambiarlos de etapa y anotarles notas y tareas')).toBeInTheDocument();
         expect(screen.getByText(/Recibir avisos al instante.*que llegarán a crm\.imagina\.cloud/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Aprobar y volver/ })).toBeDisabled();
         expect(screen.getByText('Elige el negocio para seguir')).toBeInTheDocument();

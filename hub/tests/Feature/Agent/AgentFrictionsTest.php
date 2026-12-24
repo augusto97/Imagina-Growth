@@ -8,6 +8,8 @@ use App\Domain\Intelligence\Ai\Agent\Jobs\GroupFrictions;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Intelligence\Ai\Agent\Support\FrictionSignals;
 use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
@@ -109,6 +111,9 @@ it('un turno que sí respondió con el catálogo, que no pudo leer la tienda o q
         $this->turnIn($this->chatOf(), '¿Tengo garantía vigente?', ['status' => 'handoff', 'handoff_reason' => 'needs_person'], [['action_garantia', ['serial' => '1'], ['ok' => false, 'error' => 'timeout']]]);
         // En el chat de la web, faltaba que comprobara quién es (0.90.0): sus citas sí se saben.
         $this->turnIn($this->chatOf(), '¿Cuándo es mi cita?', ['status' => 'handoff', 'handoff_reason' => 'needs_person'], [['find_appointments', [], ['needs_identity' => true, 'message' => 'Pídele que lo compruebe.']]]);
+        // Lo que autoriza el equipo (0.90.0): esperaba el permiso o ya le habían dicho que no. Sí sabía hacerlo.
+        $this->turnIn($this->chatOf(), 'Resérvame un cupo', ['status' => 'handoff', 'handoff_reason' => 'needs_person'], [['send_charge', ['charge' => 'cupo'], ['ok' => false, 'asked' => true, 'approval' => true, 'note' => 'x']]]);
+        $this->turnIn($this->chatOf(), 'Porfa, el cupo', ['status' => 'handoff', 'handoff_reason' => 'needs_person'], [['cancel_appointment', [], ['ok' => false, 'denied' => true, 'note' => 'x']]]);
     }
     $ai = FakeAiGateway::install();
     $this->group();
@@ -277,6 +282,16 @@ it('lo que respondió el equipo llega listo para corregir solo si dijo lo mismo'
         ->and($row['question']['replies'][1]['text'])->toContain('8 días hábiles');
     $point = $this->brief($this->ws, $this->owner)->find('agent_friction:'.$row['id']);
     expect($point?->why)->toBe('Tu equipo lo ha respondido de formas distintas: dile cuál es la correcta y la IA contesta sola.');
+});
+
+it('lo que decidió el equipo sobre algo que quería hacer la IA no es una respuesta para otros clientes', function () {
+    $turn = $this->askedTeam($this->chatOf(), '¿Me reservas el viernes?', 'Reservar un cupo. Día: viernes', 'No: ese día no abrimos');
+    ($this->in)(function () use ($turn) {
+        $q = TeamQuestion::query()->sole();
+        expect(FrictionSignals::team($turn, [$q], []))->toBe('No: ese día no abrimos.');
+        $q->forceFill(['kind' => 'approval'])->save();
+        expect(FrictionSignals::team($turn, [$q], []))->toBe('');
+    });
 });
 
 it('lo que respondió hace más de 30 días deja de contar: manda lo que dice ahora', function () {

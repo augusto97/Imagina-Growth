@@ -191,11 +191,22 @@ final class ReplyBasis
         if (str_starts_with($tool, AgentAction::TOOL_PREFIX)) {
             $state = match (true) {
                 $done && ($out['found'] ?? true) === false => 'missing',   // una búsqueda que contestó y no encontró nada (0.90.0)
-                $done => 'ok', isset($out['needs_confirmation']) => 'confirm', $failed || isset($out['error']) => 'failed', default => null,
+                $done => 'ok', isset($out['needs_confirmation']) => 'confirm', ($out['approval'] ?? false) === true => 'team', $failed || isset($out['error']) => 'failed', default => null,
             };
 
             // Si le faltaba un dato no llegó a consultarla.
             return $state === null ? [] : [self::named('system', $systems[substr($tool, strlen(AgentAction::TOOL_PREFIX))] ?? null, ['state' => $state])];
+        }
+        // Lo que ya sabía hacer, con su permiso (0.90.0): lo pidió en vez de hacerlo, o movió o canceló la cita sin preguntar.
+        $own = OwnThings::TOOLS[$tool] ?? null;
+        if ($own !== null) {
+            $state = match (true) {
+                ($out['approval'] ?? false) === true => 'team', isset($out['needs_confirmation']) => 'confirm',
+                $done && in_array($own, [OwnThings::CANCEL, OwnThings::MOVE], true) && isset($out['values']) => 'ok', default => null,
+            };
+            if ($state !== null) {
+                return [self::named('own', OwnThings::name($own), ['state' => $state])];
+            }
         }
 
         return match ($tool) {
@@ -235,7 +246,7 @@ final class ReplyBasis
             'check_identity' => [($out['verified'] ?? false) === true ? self::item('identity') : null],
             'check_later' => [($out['scheduled'] ?? false) === true ? self::order('later', $in['order_number'] ?? null) : null],
             // Con lo que vuelve al chat sin que lo consulte: lo que contestó el equipo y la novedad de un pedido.
-            'team_answer' => [self::named('team_answer', $in['question'] ?? null)],
+            'team_answer' => [self::named(($in['approval'] ?? false) === true ? 'team_decision' : 'team_answer', $in['question'] ?? null)],
             'order_update' => [self::order('order', $in['order_number'] ?? null)],
             default => [],
         };

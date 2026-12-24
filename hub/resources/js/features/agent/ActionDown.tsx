@@ -4,24 +4,23 @@ import { Callout } from '@/components/ui/callout';
 import { useNow } from '@/hooks/useNow';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatRelative } from '@/lib/format';
-import { type ActionDown, type ActionStatus, type AgentAction, offeredAgain } from './actions';
+import { type ActionDown, type AgentAction, offeredAgain } from './actions';
 
 /*
  * Una acción que se pausó sola porque el sistema del negocio está fallando (0.87.0, docs/diseno/acciones-revisor.md §3.5):
  * su estado en la tarjeta y en el editor, qué revisar y cuándo la vuelve a intentar el agente.
  */
 
-const STATUS_TONE: Record<ActionStatus, 'success' | 'warning' | 'muted'> = { active: 'success', paused: 'warning', draft: 'muted' };
-
-/** Lo que decidió una persona (borrador, activa o pausada) o, si está fallando, eso primero. */
+/** Que está fallando o que todavía es un borrador. Si la usa, y cómo, lo dice su permiso (0.90.0, `permissions/`): no hay otra marca que diga otra cosa. */
 export function ActionStatusBadge({ a }: { a: Pick<AgentAction, 'status' | 'down'> }) {
     const { t } = useTranslation();
     useNow();
     const down = a.down ?? null;
+    if (down === null && a.status !== 'draft') return null;
     return (
         <Badge variant="outline">
-            <StatusDot tone={down ? 'warning' : STATUS_TONE[a.status]} />
-            {t(down ? (offeredAgain(down) ? 'agent.actions.down.badgeAgain' : 'agent.actions.down.badge') : `agent.actions.status.${a.status}`)}
+            <StatusDot tone={down ? 'warning' : 'muted'} />
+            {t(down ? (offeredAgain(down) ? 'agent.actions.down.badgeAgain' : 'agent.actions.down.badge') : 'agent.actions.status.draft')}
         </Badge>
     );
 }

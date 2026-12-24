@@ -6,12 +6,10 @@ namespace App\Domain\Intelligence\Ai\Agent\Tools;
 
 use App\Domain\Bookings\Chat\BookingAgentTools;
 use App\Domain\Commerce\Actions\RequestOrderAction;
-use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Shipping\ShipmentFacts;
-use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Commerce\Support\OrderActionRefused;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Inbox\Support\ProductPhotos;
@@ -19,8 +17,12 @@ use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
+use App\Domain\Intelligence\Ai\Agent\Runners\Own\CouponRunner;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentCart;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
 use App\Domain\Intelligence\Ai\Agent\Support\UnfilledBlanks;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
@@ -39,7 +41,6 @@ use App\Domain\Reviews\Support\ProductReviews;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Support\SiteCommandRejected;
-use App\Support\Money\Decimal;
 use App\Support\Phone\Phone;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -72,6 +73,7 @@ use RuntimeException;
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
  *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
  *   ese contacto que espera pago (Cobranza).
+ * - Retirar lo que pidió permiso para hacer (`TeamApproval::tools`, 0.90.0): `withdraw_request`, solo mientras algo espera al equipo.
  * - Preguntarle al equipo (`TeamQuestionTools`, 0.87.0): `ask_team` con lo que no sabe; el agente sigue atendiendo y vuelve
  *   con la respuesta (`TeamQuestions`).
  * - Quedar de avisar de un pedido (`OrderCheckTools`, 0.87.0): `check_later` después de `get_order_status`; vuelve con la novedad
@@ -120,6 +122,8 @@ final class AgentToolbox
         private readonly OrderCheckTools $orderChecks,
         private readonly IdentityGate $identity,
         private readonly OwnOrders $ownOrders,
+        private readonly TeamApproval $approvals,
+        private readonly AgentCart $cart,
     ) {}
 
     /**
@@ -159,6 +163,8 @@ final class AgentToolbox
             ...$this->organize->for($run),
             // Preguntarle al equipo lo que no sabe y seguir atendiendo (0.87.0), si el dueño no eligió «Te pasa el chat».
             ...$this->teamQuestions->for($run),
+            // Retirar lo que pidió permiso para hacer (0.90.0), mientras el equipo no decide.
+            ...$this->approvals->tools($run),
             // Quedar de avisarle cuando un pedido que consultó cambie (0.87.0).
             ...$this->orderChecks->for($run),
             // Comprobar quién es en el chat de la web (0.90.0), si el negocio lo prendió.
@@ -630,9 +636,14 @@ final class AgentToolbox
     private function createCheckoutLink(AgentRun $run): AiTool
     {
         $rules = (array) ($run->settings->discount_rules ?? []);
-        $discount = ! empty($rules['enabled']) && trim((string) ($rules['coupon_code'] ?? '')) !== ''
-            ? ' Puede llevar el descuento autorizado: '.trim((string) ($rules['description'] ?? $rules['coupon_code'])).'.'
-            : ' No hay descuentos autorizados.';
+        // Dar el cupón tiene su permiso (0.90.0): apagado, el descuento lo está; si antes lo confirma alguien, se pide por `ActionTools::own`.
+        $mode = OwnThings::mode($run->settings, OwnThings::COUPON);
+        $discount = $mode === OwnThings::OFF ? ' No hay descuentos autorizados.'
+            : ' Puede llevar el descuento autorizado: '.trim((string) ($rules['description'] ?? $rules['coupon_code'])).'.'.match ($mode) {
+                'customer' => ' Con el descuento, la persona lo confirma con un botón antes de recibir el enlace.',
+                'team' => ' Con el descuento, lo autoriza una persona del equipo antes de mandar el enlace: no lo prometas todavía.',
+                default => '',
+            };
 
         return new AiTool('create_checkout_link',
             'Arma el carrito con los productos y cantidades y devuelve el enlace para comprar y pagar en la tienda, con los precios en vivo y el subtotal.'.$discount,
@@ -642,7 +653,7 @@ final class AgentToolbox
                 ], 'required' => ['product_id', 'variation_id', 'qty'], 'additionalProperties' => false]],
                 'apply_discount' => ['type' => 'boolean', 'description' => 'Aplicar el descuento autorizado, si lo hay y la compra cumple sus condiciones'],
             ]),
-            function (array $in) use ($run, $rules): array {
+            function (array $in) use ($run, $rules, $mode): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
                 $wanted = [];
                 foreach (array_slice((array) ($in['items'] ?? []), 0, 20) as $item) {
@@ -653,56 +664,22 @@ final class AgentToolbox
                 if ($wanted === []) {
                     throw new InvalidArgumentException('El carrito está vacío.');
                 }
-                $data = $this->command->handle($site, 'product.lookup', ['ids' => array_values(array_unique(array_column($wanted, 'product_id'))), 'limit' => 20], timeout: self::LOOKUP_TIMEOUT);
-                $live = [];
-                foreach ((array) ($data['products'] ?? []) as $p) {
-                    $live[(string) ((array) $p)['id']] = (array) $p;
+                $priced = $this->cart->price($site, $wanted);
+                if (! $priced['ok']) {
+                    return $priced;
                 }
-                $lines = [];
-                $subtotal = '0';
-                foreach ($wanted as $w) {
-                    $p = $live[$w['product_id']] ?? null;
-                    $variation = null;
-                    foreach ((array) ($p['variations'] ?? []) as $v) {
-                        if ((string) (((array) $v)['id'] ?? '') === (string) $w['variation_id']) {
-                            $variation = (array) $v;
-                        }
-                    }
-                    // Un producto con opciones no entra al carrito de la tienda sin la suya (el enlace llevaba al inicio,
-                    // 0.24.2): con una sola disponible va esa; con varias, que la persona elija.
-                    if ($p !== null && $variation === null && (array) ($p['variations'] ?? []) !== []) {
-                        $available = array_values(array_filter(array_map(fn ($v) => (array) $v, (array) $p['variations']), fn (array $v) => ($v['stock_status'] ?? 'instock') !== 'outofstock'));
-                        if (count($available) !== 1) {
-                            return ['ok' => false, 'needs_option' => $w['product_id'], 'name' => (string) ($p['name'] ?? ''),
-                                'options' => array_map(fn (array $v) => ['variation_id' => (string) ($v['id'] ?? ''), 'attributes' => $v['attributes'] ?? [], 'price' => $v['price'] ?? null], array_slice($available, 0, 10)),
-                                'message' => $available === []
-                                    ? 'Ese producto no tiene opciones disponibles para comprar ahora.'
-                                    : 'Ese producto tiene opciones. Pregúntale a la persona cuál quiere (sin elegir por ella) y vuelve a armar el enlace con el variation_id de esa opción.'];
-                        }
-                        $variation = $available[0];
-                        $w['variation_id'] = (string) ($variation['id'] ?? '');
-                    }
-                    $source = $variation ?? $p;
-                    if ($p === null || ($source['stock_status'] ?? 'instock') === 'outofstock' || ! is_numeric($source['price'] ?? null)) {
-                        return ['ok' => false, 'unavailable' => $w['product_id'], 'message' => 'Ese producto no está disponible para comprar ahora.'];
-                    }
-                    $line = Decimal::mul((string) $source['price'], (string) $w['qty']);
-                    $subtotal = Decimal::add($subtotal, $line);
-                    $lines[] = ['product_id' => $w['product_id'], 'variation_id' => $w['variation_id'], 'name' => (string) ($p['name'] ?? ''), 'qty' => $w['qty'], 'unit_price' => (string) $source['price'], 'line_total' => $line];
-                }
+                ['lines' => $lines, 'subtotal' => $subtotal] = $priced;
                 $coupon = null;
                 if (! empty($in['apply_discount']) && ! empty($rules['enabled']) && trim((string) ($rules['coupon_code'] ?? '')) !== ''
                     && (float) $subtotal >= (float) ($rules['min_subtotal'] ?? 0)) {
                     $coupon = trim((string) $rules['coupon_code']);
                 }
-                $cart = Cart::query()->create([
-                    'workspace_id' => $run->workspace->id, 'site_id' => $site->id, 'token' => 'agent_'.Str::lower((string) Str::ulid()),
-                    'contact_id' => $run->contact?->id, 'items' => array_map(fn ($l) => ['product_id' => $l['product_id'], 'variation_id' => $l['variation_id'], 'qty' => $l['qty'], 'name' => $l['name'], 'price' => $l['unit_price']], $lines),
-                    'items_count' => array_sum(array_column($lines, 'qty')), 'subtotal' => $subtotal, 'subtotal_ws' => $subtotal,
-                    'currency' => $site->currency ?: $run->workspace->currency, 'coupons' => $coupon !== null ? [$coupon] : [],
-                    'status' => 'agent', 'last_activity_at' => now(),
-                ]);
-                $url = CartRestoreLink::forItems($site, $cart->items ?? [], $coupon, cartRef: $cart->publicId()) ?? throw new RuntimeException('No se pudo crear el enlace del carrito.');
+                $had = $coupon !== null && $mode !== 'alone' && ! $run->isTest ? $this->cart->had($site, $run->contact, $lines, $coupon) : null;
+                if ($coupon !== null && $mode !== 'alone' && $had === null) {
+                    return $this->actions->own($run, OwnThings::action(OwnThings::COUPON, $mode),
+                        CouponRunner::data($site, $lines, $subtotal, $coupon, trim((string) ($rules['description'] ?? $coupon)) ?: $coupon, $site->currency ?: $run->workspace->currency));
+                }
+                [$cart, $url] = $had ?? $this->cart->create($run->workspace, $site, $run->contact, $lines, $subtotal, $coupon);
                 $run->cartId = $cart->id;
 
                 return array_filter(['ok' => true, 'url' => $url, 'items' => $lines, 'subtotal' => $subtotal, 'currency' => $cart->currency,

@@ -60,6 +60,10 @@ it('cada herramienta se dice con un nombre que se entiende', function (string $t
     'le pidió comprobar quién es: no consultó el pedido' => ['get_order_status', ['order_number' => '1045'], ['needs_identity' => true, 'message' => 'x'], [['kind' => 'identity', 'state' => 'missing']]],
     'le pidió comprobar quién es para lo que no tiene otra herramienta' => ['check_identity', [], ['needs_identity' => true, 'message' => 'x'], [['kind' => 'identity', 'state' => 'missing']]],
     'ya había comprobado quién es' => ['check_identity', [], ['verified' => true, 'message' => 'x'], [['kind' => 'identity']]],
+    'le pidió permiso al equipo para cobrar' => ['send_charge', ['charge' => 'consulta'], ['asked' => true, 'approval' => true, 'note' => 'x'], [['kind' => 'own', 'name' => 'Mandar un cobro', 'state' => 'team']]],
+    'le preguntó al cliente antes de mover su cita' => ['reschedule_appointment', [], ['needs_confirmation' => true, 'summary' => 'x'], [['kind' => 'own', 'name' => 'Mover una cita', 'state' => 'confirm']]],
+    'canceló la cita sin preguntar' => ['cancel_appointment', [], ['ok' => true, 'values' => ['service' => 'Valoración']], [['kind' => 'own', 'name' => 'Cancelar una cita', 'state' => 'ok']]],
+    'vuelve con lo que decidió el equipo' => ['team_answer', ['question' => 'Mandar un cobro', 'approval' => true], ['answer' => 'Lo autorizó'], [['kind' => 'team_decision', 'name' => 'Mandar un cobro']]],
     'ordenar el chat no se dice' => ['add_label', ['label' => 'VIP'], ['ok' => true], []],
     'una herramienta desconocida no se muestra' => ['clave_interna', ['x' => 1], ['ok' => true], []],
 ]);

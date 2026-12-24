@@ -680,7 +680,7 @@ export function useConversationActions(ws: string, id: string) {
         /** Sugerencia de la IA para el último mensaje o, con su id, para uno del cliente (0.16.0), con lo que leyó. */
         suggest: useMutation({
             mutationFn: (messageId?: string) =>
-                api.post<{ suggestion: string | null; sources?: SuggestionSource[]; files?: SuggestedFile[]; asks?: string[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
+                api.post<{ suggestion: string | null; sources?: SuggestionSource[]; files?: SuggestedFile[]; asks?: string[]; wants?: string[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
         }),
         /**
          * «Cambiar de agente» (0.23.0, `main` = el principal). Si la respuesta es el chat, queda en la caché; si no, se

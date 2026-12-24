@@ -22,6 +22,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\LooseSchema;
 use App\Domain\Intelligence\Ai\Agent\Runners\SaysWhyRefused;
+use App\Domain\Intelligence\Ai\Agent\Runners\ShowsCall;
 use App\Domain\Intelligence\Ai\Agent\Runners\TakesFromProfile;
 use App\Domain\Intelligence\Ai\Agent\Support\HiddenOrders;
 use App\Support\Ids\PrefixedId;
@@ -35,7 +36,7 @@ use Throwable;
  * Una falla no apaga la app aquí: pide que la revisen (`AppCheck::soon`). Si también falla la revisión, `AppState` pausa todo lo de esa app y avisa
  * una vez; si contesta, la cuenta de fallas es de esta acción (`ActionHealth`).
  */
-final class McpRunner implements ActionRunner, LooseSchema, SaysWhyRefused, TakesFromProfile
+final class McpRunner implements ActionRunner, LooseSchema, SaysWhyRefused, ShowsCall, TakesFromProfile
 {
     /** Lo que se espera por la lista cuando la app no aceptó la llamada: hay que saber si cambió. */
     private const LOOK_SECONDS = 5;
@@ -93,6 +94,34 @@ final class McpRunner implements ActionRunner, LooseSchema, SaysWhyRefused, Take
         $tool = AppTool::of($call->action);
 
         return ['app' => $tool->appName, 'tool' => (string) ($tool->seen['title'] ?? $tool->name), 'data' => ToolFields::named($tool->fields, $tool->complete($call))];
+    }
+
+    /** Todo lo que le va a llegar a la app, como se lo dirían a una persona. Lo que sale de la ficha se ve y se corrige allá. */
+    public function fields(ActionCall $call): array
+    {
+        $tool = AppTool::of($call->action);
+        $values = $tool->complete($call);
+        $out = [];
+        foreach ($tool->shown() as $f) {
+            $type = match (true) {
+                in_array($f['type'], ['object', 'map', 'list', 'const'], true) => 'other',
+                $f['type'] === 'datetime' => 'string',   // se escribe como la pide la app, con su zona horaria
+                default => $f['type'],
+            };
+            $out[] = [
+                'key' => $f['key'], 'label' => $f['label'], 'type' => $type, 'options' => array_values(array_map(strval(...), $f['options'] ?? [])), 'value' => $values[$f['key']] ?? null,
+                'text' => ToolFields::named([$f], $values)[$f['label']] ?? '', 'required' => $f['required'] && ! ($f['nullable'] ?? false),
+                'editable' => $type !== 'other' && ! isset($tool->fill[$f['key']]),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** Una herramienta que la app cambió ya está en pausa, y eso lo dice `ProposedAction::now`. */
+    public function cannot(ActionCall $call): ?string
+    {
+        return null;
     }
 
     public function run(ActionCall $call): ActionOutcome

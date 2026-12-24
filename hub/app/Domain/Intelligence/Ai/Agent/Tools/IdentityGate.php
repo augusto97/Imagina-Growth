@@ -10,6 +10,7 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\PersonalActions;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -48,7 +49,7 @@ final class IdentityGate
     public const OPEN = ['search_products', 'get_product', 'read_reviews', 'send_product_photos', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'book_appointment',
         'list_packages', 'send_package_link', 'get_qualification', 'save_qualification_answer', 'list_quote_calculators', 'calculate_quote', 'send_charge', 'search_knowledge', 'send_file',
         'notify_team', 'request_review', 'transfer_to_agent', 'add_label', 'save_contact_field', 'add_note', 'close_conversation', 'move_lead_stage', 'ask_team', 'check_later',
-        'handoff_to_human', 'open_procedure', self::TOOL];
+        'handoff_to_human', 'open_procedure', TeamApproval::WITHDRAW, self::TOOL];
 
     /** Lo que sigue a cualquier pedido de comprobar quién es. */
     private const RULES = ' No le pidas tú el código, el número del pedido ni documentos, y no digas si está o no registrada ni si ese dato es suyo. No lo busques de otra manera ni se lo preguntes al equipo con ask_team.'

@@ -136,7 +136,7 @@ export const ChatPane = memo(function ChatPane({
             suggest(messageId, {
                 onSuccess: (r) =>
                     r.suggestion
-                        ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], files: r.files ?? [], message_id: messageId, asks: r.asks })
+                        ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], files: r.files ?? [], message_id: messageId, asks: r.asks, wants: r.wants })
                         : toast.info(t('inbox.composer.noSuggestion')),
                 onError: (e) => toast.error(errorMessage(e, t)),
             }),

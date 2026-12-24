@@ -360,8 +360,8 @@ function ResultView({ result, title }: { result: TestResult; title?: string }) {
                     <li key={i} className={cn('igr:max-w-[90%] igr:rounded-lg igr:px-3 igr:py-2 igr:text-support', m.role === 'user' ? 'igr:bg-muted' : 'igr:ml-auto igr:bg-brand-soft')}>
                         <span className="igr:sr-only">{t(`agent.tests.role.${m.role}`)}: </span>
                         {m.content}
-                        {/* Lo que no sabe y en un chat real le preguntaría al equipo (0.87.0). */}
-                        <WouldAsk asks={m.asks} />
+                        {/* Lo que no sabe y en un chat real le preguntaría al equipo (0.87.0), y lo que le pediría permiso para hacer (0.90.0). */}
+                        <WouldAsk asks={m.asks} wants={m.wants} />
                     </li>
                 ))}
             </ol>

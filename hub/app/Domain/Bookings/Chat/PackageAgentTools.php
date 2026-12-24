@@ -11,18 +11,22 @@ use App\Domain\Bookings\Models\BookingPackage;
 use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Bookings\Packages\PackageCatalog;
 use App\Domain\Bookings\Packages\PackagePresenter;
+use App\Domain\Bookings\Packages\PackagePrices;
 use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Packages\SellPackage;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentPaymentLink;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
+use App\Domain\Intelligence\Ai\Agent\Tools\ActionTools;
+use App\Domain\Intelligence\Ai\Agent\Tools\ChargeTools;
 use App\Domain\Intelligence\Ai\Data\AiTool;
+use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Contracts\Cache\LockTimeoutException;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * Los paquetes de sesiones para el agente (0.83.0, docs/diseno/paquetes-sesiones.md §4), solo si el negocio los usa:
@@ -34,6 +38,9 @@ use Illuminate\Support\Facades\Cache;
  *   mismos topes y cuando la IA atiende sola (`AgentRun::$organizing`). Si no, sigue una persona.
  *
  * El modelo no calcula nada: precios, ahorro, usadas y disponibles salen de `PackagePresenter`, y el enlace lo crea `SellPackage`.
+ *
+ * El enlace de un paquete es un cobro más: si el negocio pidió que los confirme el cliente o los autorice el equipo (0.90.0,
+ * `OwnThings::CHARGE`), aquí no se crea y se pide por `ActionTools::own` (`PackageLinkRunner`).
  */
 final class PackageAgentTools
 {
@@ -57,7 +64,7 @@ final class PackageAgentTools
 
     private const PROCESSING = 'Ya hay un pago en proceso por ese paquete: dile que no pague otra vez y que le avisamos por aquí apenas se apruebe.';
 
-    public function __construct(private readonly PackageCatalog $catalog, private readonly PackagePresenter $present, private readonly SellPackage $sell) {}
+    public function __construct(private readonly PackageCatalog $catalog, private readonly PackagePresenter $present, private readonly SellPackage $sell, private readonly ActionTools $actions) {}
 
     /** @return list<AiTool> vacío si el negocio no usa paquetes: el agente ve lo mismo de siempre */
     public function for(AgentRun $run): array
@@ -119,10 +126,12 @@ final class PackageAgentTools
 
     private function send(AgentRun $run): AiTool
     {
+        $mode = OwnThings::mode($run->settings, OwnThings::PACKAGE);
+
         return new AiTool(self::SEND,
-            'Crea el enlace para que la persona pague un paquete y te lo devuelve para que lo compartas. Úsala solo cuando ya dijo que quiere ese paquete y sabe cuánto vale. El precio es el del paquete: no lo cambies ni ofrezcas otro. Nunca digas que ya pagó: el sistema le avisa cuando el pago entre.',
+            'Crea el enlace para que la persona pague un paquete y te lo devuelve para que lo compartas. Úsala solo cuando ya dijo que quiere ese paquete y sabe cuánto vale. El precio es el del paquete: no lo cambies ni ofrezcas otro. Nunca digas que ya pagó: el sistema le avisa cuando el pago entre.'.ChargeTools::asks($mode),
             self::schema(['package_id' => ['type' => 'string', 'description' => 'ID del paquete (de '.self::FOR_SALE.')']]),
-            function (array $in) use ($run): array {
+            function (array $in) use ($run, $mode): array {
                 $id = is_string($in['package_id'] ?? null) ? $in['package_id'] : '';
                 $package = collect($this->catalog->offered($run->workspace, 'chat'))->first(fn (BookingPackage $p) => $p->publicId() === $id);
                 if ($package === null) {
@@ -131,12 +140,15 @@ final class PackageAgentTools
                 $row = $this->present->package($run->workspace, $package);
                 $about = ['name' => $row['name'], 'sessions' => $row['sessions'], 'price' => $row['price'], 'currency' => $row['currency']];
                 [$contact, $chat] = [$run->contact, $run->conversation];
+                if (($asked = $this->ask($run, $package, $mode)) !== null) {
+                    return $asked;
+                }
                 if ($run->isTest || $contact === null || $chat === null) {
                     return ['ok' => true] + $about + ['note' => 'Es una prueba: no se crea el enlace. En un chat real iría aquí; responde como si lo compartieras, sin inventar una dirección.'];
                 }
                 try {
                     // El mismo candado de los demás cobros de la IA: dos mensajes seguidos no crean dos ni se saltan el tope.
-                    $link = Cache::lock('agent-charge:'.$run->workspace->id, 30)->block(10, fn (): PaymentLink|string => $this->link($run, $package, $contact, $chat));
+                    $link = AgentPaymentLink::locked($run->workspace->id, fn (): PaymentLink|string => $this->link($run, $package, $contact, $chat));
                 } catch (LockTimeoutException) {
                     $link = 'Hay otro cobro en curso. Dile que lo intente de nuevo en un momento.';
                 }
@@ -155,19 +167,12 @@ final class PackageAgentTools
     {
         $web = ! $run->knowsWho();
         $pending = PackagePurchase::query()->where('contact_id', $contact->id)->where('package_id', $package->id)->where('status', 'pending')->orderByDesc('id')->get();
-        if ($web) {
-            // Pudo escribir los datos de otra persona: solo se repite el enlace que nació en este chat.
-            $mine = $pending->map(fn (PackagePurchase $p) => PaymentLink::query()->find($p->payment_link_id))->first(fn (?PaymentLink $l) => $l !== null && $l->conversation_id === $chat->id
-                && $l->isPending() && $l->url !== null && ($l->expires_at === null || $l->expires_at->gt(now()->addHour())) && (float) $l->amount === (float) $package->price);
-            if ($mine !== null) {
-                return $mine->processing_at !== null ? self::PROCESSING : $mine;
-            }
+        if ($web && ($mine = self::bornHere($package, $contact, $chat)) !== null) {
+            return $mine->processing_at !== null ? self::PROCESSING : $mine;
         }
-        $rules = $run->settings->chargeRules();
-        $made = fn (): Builder => PaymentLink::query()->where('workspace_id', $run->workspace->id)->where('created_via', 'ai')->where('created_at', '>', now()->subDay());
         // El que empezó alguien escribiendo sus datos en la página no se repite: sería otro cobro y cuenta para el tope.
-        if (($web || $pending->every(fn (PackagePurchase $p): bool => $p->typed())) && ($made()->where('contact_id', $contact->id)->count() >= $rules['per_person'] || $made()->count() >= $rules['per_day'])) {
-            return 'Se llegó al máximo de cobros que puede mandar la IA hoy. Pasa el chat al equipo para que lo cobre.';
+        if (($web || $pending->every(fn (PackagePurchase $p): bool => $p->typed())) && AgentPaymentLink::limited($contact, $run->settings->chargeRules())) {
+            return ChargeTools::LIMITED;
         }
         try {
             return $this->sell->link($run->workspace, $package, $contact, 'ai', $chat, reuse: ! $web)->link;
@@ -180,6 +185,38 @@ final class PackageAgentTools
 
             return 'No se pudo crear el enlace. Dile a la persona que el equipo le ayuda con el pago y pasa el chat.';
         }
+    }
+
+    /** En el chat de la web pudo escribir los datos de otra persona: solo se repite el enlace que nació en este chat. */
+    private static function bornHere(BookingPackage $package, Contact $contact, Conversation $chat): ?PaymentLink
+    {
+        return PackagePurchase::query()->where('contact_id', $contact->id)->where('package_id', $package->id)->where('status', 'pending')->orderByDesc('id')->get()
+            ->map(fn (PackagePurchase $p) => PaymentLink::query()->find($p->payment_link_id))->first(fn (?PaymentLink $l) => $l !== null && $l->conversation_id === $chat->id
+                && $l->isPending() && $l->url !== null && ($l->expires_at === null || $l->expires_at->gt(now()->addHour())) && (float) $l->amount === (float) $package->price);
+    }
+
+    /**
+     * Si antes lo confirma el cliente o lo autoriza el equipo (0.90.0), lo que recibe la IA: que lo pidió. Null si se manda de una vez,
+     * como siempre o porque la persona ya tiene ese mismo enlace y solo hay que repetírselo.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function ask(AgentRun $run, BookingPackage $package, string $mode): ?array
+    {
+        if ($mode === 'alone') {
+            return null;
+        }
+        if (! $run->isTest && $run->contact !== null && $run->conversation !== null) {
+            if (($run->channel() === Channel::Web ? self::bornHere($package, $run->contact, $run->conversation) : SellPackage::reusable($package, $run->contact)) !== null) {
+                return null;
+            }
+            // Los topes son de lo que la IA cobra sin que una persona lo autorice.
+            if ($mode === 'customer' && AgentPaymentLink::limited($run->contact, $run->settings->chargeRules())) {
+                return ['ok' => false, 'note' => ChargeTools::LIMITED];
+            }
+        }
+
+        return $this->actions->own($run, OwnThings::action(OwnThings::PACKAGE, $mode), PackageLinkRunner::data($package, PackagePrices::currency($run->workspace)));
     }
 
     /** ¿La IA puede mandar el enlace? Lo prendió el negocio en los cobros del agente y atiende sola. */
