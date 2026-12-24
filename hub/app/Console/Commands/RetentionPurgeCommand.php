@@ -34,6 +34,7 @@ use Throwable;
  * | el motivo de la nota de cada chat (`ai_conversation_scores.reason`, 0.18.0; la nota, el tema y el resultado quedan para las cifras) | 180 |
  * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) | 180 |
  * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
+ * | lo que la IA le preguntó al equipo desde un chat (`ai_team_questions`, 0.87.0: la pregunta y lo que contestaron) | 180 |
  * | las conversaciones de «Entrenar» sin actividad (`ai_agent_trainings` y sus `ai_agent_training_messages`, 0.38.0; lo que se aplicó queda en lo que sabe) | 180 |
  * | `ai_conversation_scores` (la calificación de cada chat), igual que los mensajes | 730 |
  * | `send_deferral_days` (cuántos mensajes se aplazaron por día y motivo, 0.34.0; la pantalla mira dos semanas) | 180 |
@@ -94,6 +95,8 @@ final class RetentionPurgeCommand extends Command
                 ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             // Acciones propias (0.22.0): lo que se mandó a los sistemas del negocio y lo que volvió, como los turnos.
             'ai_agent_action_runs' => $this->purge(DB::table('ai_agent_action_runs')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
+            // Lo que la IA le preguntó al equipo (0.87.0): con textos de sus chats, como los turnos.
+            'ai_team_questions' => $this->purge(DB::table('ai_team_questions')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             // «Entrenar» (0.38.0): las conversaciones sin actividad, primero sus mensajes; lo que se aplicó ya está en lo que sabe.
             'ai_agent_training_messages' => $this->purge(DB::table('ai_agent_training_messages')->whereIn('training_id', DB::table('ai_agent_trainings')
                 ->select('id')->where('updated_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))))),
