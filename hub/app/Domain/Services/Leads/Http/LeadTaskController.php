@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Http;
 
+use App\Domain\Services\Leads\Actions\SaveLeadTask;
 use App\Domain\Services\Leads\Models\Lead;
-use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadTask;
 use App\Domain\Services\Leads\Support\LeadTeam;
+use App\Domain\Services\Leads\Support\LeadViewer;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -25,54 +26,40 @@ final class LeadTaskController
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     /** POST leads/{lead}/tasks {title, kind, due_at, note?, owner_id?} */
-    public function store(Request $request, string $lead): JsonResponse
+    public function store(Request $request, string $lead, SaveLeadTask $save): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $l = $this->lead($request, $lead);
         $data = $request->validate([
-            'title' => ['required', 'string', 'max:160'],
+            'title' => ['required', 'string', 'max:'.SaveLeadTask::TITLE_MAX],
             'kind' => ['sometimes', Rule::in(LeadTask::KINDS)],
             'due_at' => ['required', 'date'],
-            'note' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'note' => ['sometimes', 'nullable', 'string', 'max:'.SaveLeadTask::NOTE_MAX],
             'owner_id' => ['sometimes', 'nullable', 'string', 'max:40'],
         ]);
-        $me = (string) $request->user()?->getAuthIdentifier();
-        $owner = $l->owner_id ?? $me;
-        if (isset($data['owner_id'])) {
-            if (! Gate::allows('ws.viewAllContacts')) {
-                abort(403, __('Solo un dueño, administrador o mercadeo puede asignar tareas a otra persona.'));
-            }
-            $owner = LeadTeam::find($this->current->get(), (string) $data['owner_id'])->id;
+        $who = LeadViewer::panel();
+        if (isset($data['owner_id']) && ! $who->seesAll) {
+            abort(403, __('Solo un dueño, administrador o mercadeo puede asignar tareas a otra persona.'));
         }
-        $task = LeadTask::query()->create([
-            'workspace_id' => $this->current->id(), 'lead_id' => $l->id, 'contact_id' => $l->contact_id, 'owner_id' => $owner,
-            'kind' => $data['kind'] ?? 'task', 'title' => trim($data['title']), 'note' => isset($data['note']) && trim((string) $data['note']) !== '' ? trim((string) $data['note']) : null,
-            'due_at' => now()->parse((string) $data['due_at']), 'status' => 'open', 'source' => 'user', 'created_by' => $me,
-        ]);
-        LeadActivity::log($l, 'task', $me, ['task' => $task->publicId(), 'kind' => $task->kind]);
+        $task = $save->create(
+            $who, $l, $data['title'], now()->parse((string) $data['due_at']), $data['kind'] ?? 'task', $data['note'] ?? null,
+            isset($data['owner_id']) ? LeadTeam::find($this->current->get(), (string) $data['owner_id']) : null,
+        );
 
         return response()->json(self::present($task), 201);
     }
 
     /** PATCH leads/tasks/{task} {status?, due_at?} */
-    public function update(Request $request, string $task): JsonResponse
+    public function update(Request $request, string $task, SaveLeadTask $save): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $t = LeadTask::findByPublicId($task) ?? abort(404);
-        $me = (string) $request->user()?->getAuthIdentifier();
-        if (! Gate::allows('ws.viewAllContacts') && $t->owner_id !== $me) {
+        $who = LeadViewer::panel();
+        if (! $who->handles($t)) {
             abort(404);
         }
         $data = $request->validate(['status' => ['sometimes', Rule::in(['open', 'done'])], 'due_at' => ['sometimes', 'date']]);
-        if (isset($data['status'])) {
-            $t->status = $data['status'];
-            $t->done_at = $data['status'] === 'done' ? now() : null;
-            $t->done_by = $data['status'] === 'done' ? $me : null;
-        }
-        if (isset($data['due_at'])) {
-            $t->due_at = now()->parse((string) $data['due_at']);
-        }
-        $t->save();
+        $save->change($who, $t, $data['status'] ?? null, isset($data['due_at']) ? now()->parse((string) $data['due_at']) : null);
 
         return response()->json(self::present($t));
     }
