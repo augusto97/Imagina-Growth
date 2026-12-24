@@ -37,7 +37,7 @@ final class InboxPremiumController
     /** POST inbox/conversations/{id}/improve {text, mode: closer|shorter|fix} */
     public function improve(Request $request, string $conversation, ComposerRewrite $rewrite): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $data = $request->validate([
             'text' => ['required', 'string', 'max:'.ComposerRewrite::MAX_CHARS],
             'mode' => ['required', Rule::in(ComposerRewrite::MODES)],
@@ -57,7 +57,7 @@ final class InboxPremiumController
     /** GET inbox/conversations/{id}/recap: el resumen de dos líneas de un chat largo o retomado */
     public function recap(Request $request, string $conversation, ChatRecap $recap): JsonResponse
     {
-        return response()->json($recap->for($this->access->find($request, $conversation)));
+        return response()->json($recap->for($this->access->open($request, $conversation)));
     }
 
     /** GET inbox/conversations/{id}/contact-suggestions */

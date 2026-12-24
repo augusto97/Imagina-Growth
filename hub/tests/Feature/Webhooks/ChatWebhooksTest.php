@@ -101,13 +101,16 @@ it('avisa cuando un chat se asigna, la IA lo pasa a una persona, se cierra y se 
         app(UpdateConversation::class)->status(($this->chat)(), 'closed', $this->owner->id);
         app(UpdateConversation::class)->status(($this->chat)(), 'open', $this->owner->id);
         app(UpdateConversation::class)->labels(($this->chat)(), ['vip'], $this->owner->id); // esto no avisa
+        app(UpdateConversation::class)->status(($this->chat)(), 'closed', $this->owner->id, outcome: 'expensive');
     });
     expect(array_map(fn (array $g) => [$g['event'], array_diff_key($g['data'], ['conversation_id' => 1, 'channel' => 1])], $this->got))->toBe([
         ['chat.assigned', ['by' => 'system', 'assigned_to' => $this->owner->publicId()]],
         ['chat.handoff', ['by' => 'ai', 'reason' => 'needs_person']],
         ['chat.handoff', ['by' => 'team']],
-        ['chat.closed', ['by' => 'team', 'resolution_seconds' => 0]],
+        ['chat.closed', ['by' => 'team', 'resolution_seconds' => 0, 'outcome' => null, 'outcome_name' => null]],
         ['chat.opened', ['by' => 'team']],
+        // Cómo terminó (0.88.0), con el nombre que le tiene el negocio.
+        ['chat.closed', ['by' => 'team', 'resolution_seconds' => 0, 'outcome' => 'expensive', 'outcome_name' => 'Muy caro']],
     ])->and($this->got[0]['data']['conversation_id'])->toBe($id);
 });
 

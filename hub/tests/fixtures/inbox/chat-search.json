@@ -1,0 +1,32 @@
+{
+    "fold": [
+        ["¡Señorita Ñañez, buenos DÍAS!", "¡senorita nanez, buenos dias!"],
+        ["$ 45.000", "45000"],
+        ["Son $45.000,00 en total", "son 4500000 en total"],
+        ["300 123-4567", "3001234567"],
+        ["Galones: 1, 2 y 3", "galones: 1, 2 y 3"],
+        ["40 m²", "40 m2"],
+        ["𝗢𝗙𝗘𝗥𝗧𝗔 hoy", "oferta hoy"],
+        ["Hola\n\n  mundo", "hola mundo"],
+        ["Listo 👍🏽", "listo 👍🏽"]
+    ],
+    "match": [
+        ["cotizacion", "Te mando la COTIZACIÓN de mayo", ["COTIZACIÓN"]],
+        ["Cotización", "la cotizacion quedó lista", ["cotizacion"]],
+        ["45000", "La tipo 2 está en $ 45.000.", ["45.000"]],
+        ["$45.000", "La tipo 2 está en $ 45.000.", ["45.000"]],
+        ["45.0", "La tipo 2 está en $ 45.000.", ["45.0"]],
+        ["3001234567", "Mi número es 300 123 4567", ["300 123 4567"]],
+        ["azul celeste", "La quiero en azul celeste, por favor", ["azul celeste"]],
+        ["celeste azul", "La quiero en azul celeste, por favor", ["azul", "celeste"]],
+        ["azul celeste", "La quiero en azul", null],
+        ["la", "Hola, la sala es larga", ["la", "la"]],
+        ["¿cuánto vale?", "cuanto vale el galón", ["cuanto vale"]],
+        ["nino", "El cuarto del niño", ["niño"]],
+        ["pint", "Pintura para repintar", ["Pint", "pint"]],
+        ["👍", "Listo 👍", ["👍"]],
+        ["m2", "Son 40 m² de pared", ["m²"]],
+        ["a", "Hola", null],
+        ["?!", "¿Cómo?!", null]
+    ]
+}

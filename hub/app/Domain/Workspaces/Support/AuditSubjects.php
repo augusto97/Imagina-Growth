@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Workspaces\Support;
 
 use App\Domain\Agency\Models\AgencyTemplate;
+use App\Domain\AgentApps\Models\AgentApp;
 use App\Domain\Api\Models\ApiClient;
 use App\Domain\Boards\Models\ContactBoard;
 use App\Domain\Bookings\Models\Appointment;
@@ -106,6 +107,7 @@ final class AuditSubjects
         AgentProfile::class => ['name', 'bandeja/agente'],
         AgentProcedure::class => ['name', 'bandeja/agente'],
         AgentAction::class => ['name', 'bandeja/agente'],
+        AgentApp::class => ['name', 'bandeja/agente'],
         AgentTestCase::class => ['name', 'bandeja/agente'],
         KnowledgeSource::class => ['title', 'bandeja/agente'],
         LoyaltyReward::class => ['name', 'fidelizacion'],

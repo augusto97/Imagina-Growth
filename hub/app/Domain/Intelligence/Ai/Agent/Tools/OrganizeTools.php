@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Tools;
 
 use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Support\ContactFieldValues;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Support\LeadStagePlace;
@@ -36,6 +37,9 @@ final class OrganizeTools
     public const STAGE = 'move_lead_stage';
 
     public const NAMES = [self::LABEL, self::FIELD, self::NOTE, self::CLOSE, self::STAGE];
+
+    /** Cuando ningún resultado del negocio describe cómo terminó el chat. */
+    private const NO_OUTCOME = 'ninguno';
 
     /** Lo que hace el agente al cerrar si el dueño no escribió cuándo. */
     private const CLOSE_WHEN = 'la persona ya tiene lo que necesitaba, no queda nada pendiente y se despide o da las gracias';
@@ -167,14 +171,23 @@ final class OrganizeTools
 
     private function close(AgentRun $run, ?string $when): AiTool
     {
+        // Cómo terminó (0.88.0): uno de los resultados del negocio, por su nombre; el modelo no puede poner otro.
+        $options = CloseOutcomes::active($run->workspace);
+
         return new AiTool(self::CLOSE,
             'Cierra este chat después de tu respuesta porque cumplió su objetivo: '.rtrim($when ?? self::CLOSE_WHEN, '.').'. '
             .'No lo cierres si te preguntó algo que no le respondiste, si le ofreciste opciones o le pediste un dato, si queda un tema abierto o si pasas el chat a una persona. '
             .'Escribe igual tu respuesta (por ejemplo, la despedida) y no le digas que cierras el chat: si vuelve a escribir, se abre solo.',
-            self::schema(['reason' => ['type' => 'string', 'description' => 'En una frase, por qué ya cumplió su objetivo']]),
-            function (array $in) use ($run): array {
+            self::schema([
+                'reason' => ['type' => 'string', 'description' => 'En una frase, por qué ya cumplió su objetivo'],
+                'outcome' => ['type' => 'string', 'enum' => array_values(array_unique([...array_column($options, 'name'), self::NO_OUTCOME])),
+                    'description' => 'Cómo terminó, tal cual está en la lista. Que diga que va a comprar o a pagar no es una venta. «'.self::NO_OUTCOME.'» si ninguno lo describe'],
+            ]),
+            function (array $in) use ($run, $options): array {
+                $outcome = array_values(array_filter($options, fn (array $o) => $o['name'] === ($in['outcome'] ?? null)))[0] ?? null;
                 $run->organize = [...array_values(array_filter($run->organize, fn (array $o) => $o['kind'] !== 'close')),
-                    ['kind' => 'close', 'reason' => mb_substr(trim((string) PiiScrubber::scrub((string) ($in['reason'] ?? ''))), 0, 200)]];
+                    ['kind' => 'close', 'reason' => mb_substr(trim((string) PiiScrubber::scrub((string) ($in['reason'] ?? ''))), 0, 200)]
+                    + ($outcome !== null ? ['outcome' => $outcome['key'], 'result' => $outcome['name']] : [])];
 
                 return ['ok' => true, 'next' => 'Se cierra después de tu respuesta. Escríbela como siempre.'];
             });

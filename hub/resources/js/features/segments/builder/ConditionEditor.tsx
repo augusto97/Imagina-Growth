@@ -665,6 +665,15 @@ function ChatEditor({ c, onChange }: { c: ChatCondition; onChange: (c: Condition
                 )}
             </>
         );
+    } else if (c.field === 'outcome') {
+        // Uno archivado solo sale si el grupo ya lo usaba (0.88.0).
+        const outcomes = (options.chat_outcomes ?? []).filter((o) => !o.archived || values.includes(o.id));
+        body = (
+            <>
+                <SimpleSelect value={c.operator} label={t('segments.builder.operator')} disabled={readOnly} onChange={(operator) => onChange({ ...c, operator })} options={['in', 'not_in'].map((op) => ({ value: op, label: t(`segments.operators.${op}`) }))} />
+                <ToggleChips label={t('segments.builder.value')} disabled={readOnly} values={values} onChange={setValues} options={outcomes.map((o) => ({ value: o.id, label: o.name }))} />
+            </>
+        );
     } else if (c.field === 'label') {
         body = (
             <>

@@ -204,7 +204,8 @@ final class Fields
      * va cifrado): escribió por un canal (`ChatResults::customerMessages`, conteo y ventana), la intención de alguno de
      * sus chats (`conversations.intent`), el tema de su calificación (`ai_conversation_scores`, el tema vivo si se unió
      * a otro), una etiqueta del chat (`conversations.labels`), si lo atendió la IA (los turnos de
-     * `AgentBreakdown::ATTENDED`), la calificación del chat (1 a 5) y «preguntó por comprar y no compró en N días».
+     * `AgentBreakdown::ATTENDED`), la calificación del chat (1 a 5) y «preguntó por comprar y no compró en N días». Desde la 0.88.0,
+     * cómo terminó el último chat que se le cerró (`conversations.outcome`, `Inbox\Outcomes\CloseOutcomes`).
      *
      * @var array<string, array{type: string, operators: list<string>, values?: list<string>}>
      */
@@ -212,6 +213,7 @@ final class Fields
         'wrote' => ['type' => 'count', 'operators' => ['ever', 'never', 'count_gte', 'count_lte', 'count_eq']],
         'intent' => ['type' => 'enum', 'operators' => ['in', 'not_in'], 'values' => InboundClassification::INTENTS],
         'topic' => ['type' => 'topic', 'operators' => ['in', 'not_in']],
+        'outcome' => ['type' => 'outcome', 'operators' => ['in', 'not_in']],
         'label' => ['type' => 'tags', 'operators' => ['contains_any', 'not_contains']],
         'ai_attended' => ['type' => 'bool', 'operators' => ['is_true', 'is_false']],
         'rating' => ['type' => 'number', 'operators' => ['lte', 'gte', 'eq', 'between']],

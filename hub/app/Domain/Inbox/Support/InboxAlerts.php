@@ -126,16 +126,12 @@ final class InboxAlerts
         return $watchers !== [] ? $watchers : $seeAll;
     }
 
-    /** ¿Puede abrir ese chat? (la misma regla de la lista, `InboxQuery::visible`): si no, un aviso nunca le muestra lo que dice. */
+    /** ¿Puede abrir ese chat? (`ChatAccess`, la misma regla de la lista): si no, un aviso nunca le muestra lo que dice. */
     public static function canSee(Workspace $workspace, Conversation $conversation, string $userId): bool
     {
         $role = self::role($workspace, $userId);
-        if ($role?->can('useInbox') !== true) {
-            return false;
-        }
 
-        return $role->can('viewAllContacts') || $conversation->assignee_id === $userId
-            || ($conversation->assignee_id === null && $conversation->team_id !== null && in_array($conversation->team_id, InboxTeam::idsOf($userId), true));
+        return $role !== null && ChatAccess::allows($role, $userId, $conversation);
     }
 
     /** ¿La persona quiere los avisos de chats por ese canal (`in_app`, `push`, `email`, `whatsapp`)? */

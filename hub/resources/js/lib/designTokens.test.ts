@@ -88,6 +88,9 @@ const TEXT: [string, string][] = [
     ['brand-soft-foreground', 'brand-soft'],
     ['secondary-foreground', 'secondary'],
     ['attention-foreground', 'attention'],
+    // Lo que se busca en el chat (0.88.0): con su propio fondo y su propio texto, sobre cualquier burbuja.
+    ['mark-foreground', 'mark'],
+    ['mark-foreground', 'mark-strong'],
     ...FAMILIES.flatMap((f): [string, string][] => [
         [f, 'card'],
         [f, 'background'],

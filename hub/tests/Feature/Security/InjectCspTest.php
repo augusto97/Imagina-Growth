@@ -44,6 +44,17 @@ it('la SPA solo corre guiones del hub, con el nonce de la petición o del SDK de
     expect($other)->not->toBe($nonce)->not->toBe('');
 });
 
+it('el guion de Google para elegir una hoja solo se permite si la plataforma puso su clave (0.90.0)', function () {
+    $this->withoutVite();
+    config(['igr-connections.google.client_id' => '123456789012-abc.apps.googleusercontent.com', 'igr-connections.google.picker_key' => null]);
+    expect(panelCsp($this->get('/login')->assertOk())[0])->not->toContain('apis.google.com');
+
+    config(['igr-connections.google.picker_key' => 'AIza-de-prueba']);
+    expect(panelCsp($this->get('/login')->assertOk())[0])->toContain(' https://apis.google.com')->not->toContain("'unsafe-eval'")
+        // Su ventana es un marco de docs.google.com: el panel no limita los marcos que abre.
+        ->not->toContain('frame-src')->not->toContain('default-src')->not->toContain('child-src');
+});
+
 it('el build de Vite sale con el nonce de la cabecera', function () {
     // Un manifiesto mínimo en una carpeta propia: @vite pone el nonce en el guion y la hoja.
     $dir = 'igr-csp-test-'.bin2hex(random_bytes(4));

@@ -1,0 +1,267 @@
+{
+    "inbox": {
+        "shortcuts": {
+            "actions": {
+                "undoSend": "Deshacer el último envío",
+                "search": "Buscar en este chat"
+            }
+        }
+    },
+    "inboxSend": {
+        "sending": "Enviando…",
+        "undo": "Deshacer",
+        "undoing": "Deshaciendo…",
+        "undone": "lo deshiciste",
+        "tooLate": "Ese mensaje ya había salido",
+        "prefs": {
+            "title": "Tiempo para deshacer un envío",
+            "options": {
+                "s0": "No esperar",
+                "s5": "5 segundos",
+                "s10": "10 segundos"
+            },
+            "help": "Ese rato el mensaje dice «Enviando… Deshacer» y tu cliente todavía no lo recibe. Las plantillas, los cobros y los cupones salen de una vez.",
+            "helpOff": "Tus mensajes salen apenas los envías y no se pueden deshacer."
+        }
+    },
+    "inboxFile": {
+        "menu": "Borrar este archivo",
+        "title": {
+            "image": "Borrar esta foto",
+            "audio": "Borrar esta nota de voz",
+            "video": "Borrar este video",
+            "document": "Borrar este documento",
+            "sticker": "Borrar este sticker",
+            "file": "Borrar este archivo"
+        },
+        "help": "Se quita del chat y de todo lo que la IA leyó o anotó. No se puede recuperar.",
+        "why": "¿Por qué?",
+        "reasons": {
+            "id_document": "Documento de identidad",
+            "card": "Tarjeta o datos del banco",
+            "private_photo": "Foto privada",
+            "mistake": "Llegó por error",
+            "other": "Otro motivo"
+        },
+        "note": "Cuál",
+        "noteHelp": "Se ve en el chat: no escribas aquí el dato que vas a borrar.",
+        "text": "Borrar también lo que escribió",
+        "reviewed": "Ya revisé este pago",
+        "reviewFirst": "Revisa el pago y marca la casilla para poder borrarlo.",
+        "holdTitle": "Primero resuelve el pago",
+        "stays": "En el celular de {{name}} y en {{where}} sigue: tú no lo puedes borrar de allá.",
+        "tells": "A quienes administran la bandeja les llega un aviso.",
+        "pick": "Elige por qué lo borras.",
+        "submit": {
+            "image": "Borrar la foto",
+            "audio": "Borrar la nota de voz",
+            "video": "Borrar el video",
+            "document": "Borrar el documento",
+            "sticker": "Borrar el sticker",
+            "file": "Borrar el archivo"
+        },
+        "done": {
+            "image": "Foto borrada",
+            "audio": "Nota de voz borrada",
+            "video": "Video borrado",
+            "document": "Documento borrado",
+            "sticker": "Sticker borrado",
+            "file": "Archivo borrado"
+        },
+        "someone": "Alguien del equipo",
+        "line": {
+            "image": "{{name}} borró una foto",
+            "audio": "{{name}} borró una nota de voz",
+            "video": "{{name}} borró un video",
+            "document": "{{name}} borró un documento",
+            "sticker": "{{name}} borró un sticker",
+            "file": "{{name}} borró un archivo"
+        },
+        "inLine": {
+            "id_document": "documento de identidad",
+            "card": "tarjeta o datos del banco",
+            "private_photo": "foto privada",
+            "mistake": "llegó por error",
+            "other": "otro motivo"
+        }
+    },
+    "inboxSearch": {
+        "title": "Buscar en este chat",
+        "again": "Con la búsqueda del chat abierta, {{keys}} abre la de tu navegador.",
+        "position": "{{n}} de {{total}}",
+        "said": "Resultado {{n}} de {{total}}: {{text}}",
+        "older": "Resultado más antiguo",
+        "newer": "Resultado más reciente",
+        "close": "Cerrar la búsqueda",
+        "none": "No hay nada con «{{q}}» en este chat",
+        "noneUntil": "No hay nada con «{{q}}» hasta el {{date}}",
+        "until": "Se buscó hasta el {{date}}",
+        "more": "Buscar más atrás",
+        "failed": "No se pudo buscar",
+        "newerShow": "Ver mensajes más nuevos",
+        "newerLoading": "Cargando mensajes más nuevos…"
+    },
+    "inboxQuality": {
+        "views": {
+            "label": "Qué ver en Métricas",
+            "summary": "Resumen",
+            "quality": "Calidad"
+        },
+        "title": "Calidad",
+        "about": "Qué le sale bien a cada persona y en qué ayudarle, según la nota de 1 a 5 que la IA les pone a sus chats. Sirve para ayudar, no para comparar: la IA se puede equivocar.",
+        "person": "Esta persona",
+        "personAbout": "La IA se puede equivocar: si una nota no es justa, quítala de los promedios.",
+        "team": "Todo el equipo",
+        "someone": "Alguien del equipo",
+        "you": "Tú",
+        "undo": "Deshacer",
+        "more": "Ver más",
+        "write": "Escribe algo primero.",
+        "failed": "No se pudo guardar",
+        "naming": "Las notas de antes se están poniendo a nombre de quien atendió cada chat. En un momento ves las cifras completas.",
+        "without": "Sin chats calificados en estos días: {{names}}.",
+        "mine": {
+            "title": "Tu calidad",
+            "about": "Qué te sale bien y en qué mejorar, según la nota de 1 a 5 que la IA les pone a tus chats. Se puede equivocar: si una nota no te parece justa, pide que la revisen.",
+            "comments": "Comentarios para ti",
+            "commentsAbout": "Lo que te escribieron sobre los chats que atendiste. Puedes contestar en una línea.",
+            "open_one": "Te dejaron un comentario",
+            "open_other": "Te dejaron {{count}} comentarios",
+            "read_one": "Leerlo",
+            "read_other": "Leerlos"
+        },
+        "off": {
+            "title": "Califica los chats para saber en qué ayudar",
+            "body": "Con esto prendido, la IA le pone una nota de 1 a 5 a cada chat terminado y dice por qué. Aquí verás qué le sale bien a cada persona y en qué ayudarle.",
+            "still": "La calificación está apagada: estas cifras son de antes.",
+            "go": "Ir a prenderla"
+        },
+        "empty": {
+            "title": "Todavía no hay chats calificados en estos días",
+            "body": "Un chat recibe su nota cuando pasan unas horas sin que nadie escriba. Elige más días o vuelve más tarde."
+        },
+        "none": {
+            "filtered": "No hay chats así en estos días",
+            "all": "Ver todos",
+            "chats": "No hay chats calificados en estos días",
+            "chatsHelp": "Elige más días para ver los de antes.",
+            "comments": "No tienes comentarios",
+            "commentsHelp": "Cuando te dejen uno, te llega un aviso y queda aquí."
+        },
+        "card": {
+            "you": "(tú)",
+            "chats_one": "{{count}} chat calificado",
+            "chats_other": "{{count}} chats calificados",
+            "excluded_one": "{{count}} nota no cuenta",
+            "excluded_other": "{{count}} notas no cuentan",
+            "average": "Promedio {{average}} de 5",
+            "few": "El promedio sale desde {{min}} chats: con menos, uno solo pesaría demasiado.",
+            "even": "Ningún tema se destaca en estos días.",
+            "good": "Le sale bien",
+            "goodMine": "Te sale bien",
+            "help": "En qué ayudarle",
+            "helpMine": "En qué mejorar",
+            "topicChats_one": "{{count}} chat",
+            "topicChats_other": "{{count}} chats",
+            "lowNotes_one": "{{count}} nota baja",
+            "lowNotes_other": "{{count}} notas bajas",
+            "see": "Ver sus chats",
+            "seeMine": "Ver mis chats"
+        },
+        "filters": {
+            "label": "Qué chats ver",
+            "all": "Todos",
+            "low": "Notas bajas",
+            "topic": "Un tema"
+        },
+        "lists": {
+            "label": "Qué ver",
+            "chats": "Mis chats",
+            "comments": "Comentarios",
+            "commentsOpen": "Comentarios ({{count}})"
+        },
+        "rechecks": {
+            "title": "Te piden revisar estas notas",
+            "about": "Lo que decidas le llega a cada persona."
+        },
+        "see": {
+            "label": "Que cada persona vea su calidad",
+            "help": "Cada quien ve sus propias notas, sus temas y sus chats; nunca los de otra persona. Los comentarios que le dejen le llegan siempre.",
+            "owner": "Lo cambia quien es dueño del negocio.",
+            "on": "Cada persona ya puede ver su calidad",
+            "off": "Las notas quedan para quienes administran la bandeja",
+            "failed": "No se pudo cambiar"
+        },
+        "who": {
+            "person": "Alguien del equipo",
+            "customer": "El cliente",
+            "ai": "La IA",
+            "auto": "Mensaje automático"
+        },
+        "item": {
+            "noName": "Un cliente",
+            "gone": "Un chat que ya no tienes",
+            "open": "Ver en el chat",
+            "go": "Ir al mensaje",
+            "see": "Ver el detalle de la nota",
+            "exclude": "Esta nota no cuenta",
+            "include": "Volver a contarla",
+            "off": "No cuenta en los promedios",
+            "excluded": "No cuenta: la quitó {{name}}",
+            "excludedMe": "No cuenta: la quitaste tú"
+        },
+        "comment": {
+            "open": "Dejar un comentario",
+            "label": "Comentario para {{name}}",
+            "hint": "Le llega un aviso, lo lee en el chat y te puede contestar.",
+            "editHint": "No le llega otro aviso.",
+            "send": "Enviar",
+            "edit": "Corregir",
+            "remove": "Quitar",
+            "removeTitle": "¿Quitar este comentario?",
+            "removeHelp": "{{name}} deja de verlo.",
+            "removeBoth": "{{name}} deja de verlo, y se borra también lo que contestó."
+        },
+        "reply": {
+            "open": "Contestar",
+            "label": "Tu respuesta",
+            "send": "Enviar",
+            "ok": "Entendido"
+        },
+        "recheck": {
+            "open": "Pedir que la revisen",
+            "label": "¿Por qué no te parece justa?",
+            "hint": "Les llega un aviso a quienes administran la bandeja.",
+            "send": "Pedir que la revisen",
+            "asked": "Pediste que la revisen. Te avisamos en qué queda.",
+            "askedBy": "{{name}} pide que la revises.",
+            "kept": "La revisó {{name}} y se queda como está.",
+            "removed": "La revisó {{name}} y ya no cuenta.",
+            "drop": "Que no cuente",
+            "keep": "Dejarla como está"
+        },
+        "done": {
+            "comment": "Comentario enviado",
+            "commentHelp": "A {{name}} le llega un aviso.",
+            "edited": "Comentario corregido",
+            "uncomment": "Comentario quitado",
+            "reply": "Respuesta enviada",
+            "recheck": "Pediste que la revisen",
+            "keep": "La nota se queda como está",
+            "excluded": "Esta nota ya no cuenta",
+            "excludedHelp": "Los promedios se calculan sin ella.",
+            "counted": "Esta nota vuelve a contar"
+        },
+        "note": {
+            "region": "Comentario para ti",
+            "from": "{{name}} te dejó un comentario",
+            "fromSomeone": "Te dejaron un comentario",
+            "who": "Lo ven tú, quien te escribió y quienes administran la bandeja."
+        },
+        "dialog": {
+            "title": "La nota de este chat",
+            "about": "La pone la IA al leer el chat, y se puede equivocar.",
+            "comment": "El comentario sobre este chat"
+        }
+    }
+}

@@ -1,16 +1,16 @@
-import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
+import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 
 /*
  * Gestos del celular en la bandeja (0.19.0, competencia-experiencia.md §3 #24): deslizar una fila de la lista a la
- * derecha la cierra y a la izquierda te la asigna (las dos con «Deshacer»); en el chat, los de un mensaje (abajo). Solo
- * con el dedo: con mouse no pasa nada (los clics siguen como siempre).
+ * derecha la cierra y a la izquierda te la asigna (las dos con «Deshacer»), y mantenerla presionada la elige para hacer algo con
+ * varias (0.88.0, `bulk/`); en el chat, los de un mensaje (abajo). Solo con el dedo: con mouse no pasa nada (los clics siguen como siempre).
  */
 
 /** Lo que hay que mover el dedo de lado para que cuente. */
 export const SWIPE_COMMIT_PX = 88;
 /** Lo que hay que mover de lado antes de empezar a mostrar el gesto (para no estorbar el desplazamiento vertical). */
 export const SWIPE_START_PX = 12;
-/** Lo que se mantiene presionado un mensaje para abrir sus opciones. */
+/** Lo que se mantiene presionado un mensaje para abrir sus opciones, o una fila de la lista para elegirla. */
 export const LONG_PRESS_MS = 550;
 /** Si el dedo se mueve más que esto, no es mantener presionado. */
 export const LONG_PRESS_SLOP_PX = 10;
@@ -44,16 +44,31 @@ interface Start {
     swiping: boolean;
 }
 
-/** Deslizar una fila con el dedo. `onSwipe` recibe la acción al soltar pasado el umbral. */
-export function useSwipe(allowed: { close: boolean; assignMe: boolean }, onSwipe: (action: SwipeAction) => void) {
+/**
+ * Deslizar una fila con el dedo. `onSwipe` recibe la acción al soltar pasado el umbral. `onHold` (0.88.0): mantenerla presionada sin
+ * moverla, para elegir varios chats; el toque que sigue al soltar no abre el chat.
+ */
+export function useSwipe(allowed: { close: boolean; assignMe: boolean }, onSwipe: (action: SwipeAction) => void, onHold?: () => void) {
     const start = useRef<Start | null>(null);
-    // Hubo deslizamiento: el clic que sigue al soltar no abre el chat.
+    // Hubo deslizamiento o se mantuvo presionada: el clic que sigue al soltar no abre el chat.
     const moved = useRef(false);
+    const hold = useRef<number | null>(null);
     const [dx, setDx] = useState(0);
+    const release = () => {
+        if (hold.current !== null) window.clearTimeout(hold.current);
+        hold.current = null;
+    };
     const reset = () => {
+        release();
         start.current = null;
         setDx(0);
     };
+    useEffect(
+        () => () => {
+            if (hold.current !== null) window.clearTimeout(hold.current);
+        },
+        [],
+    );
     return {
         offset: swipeOffset(dx, allowed),
         /** Pasó el umbral (para pintar la acción con más fuerza). */
@@ -61,15 +76,25 @@ export function useSwipe(allowed: { close: boolean; assignMe: boolean }, onSwipe
         direction: dx > 0 ? ('close' as const) : dx < 0 ? ('assignMe' as const) : null,
         handlers: {
             onPointerDown: (e: ReactPointerEvent) => {
-                if (e.pointerType !== 'touch') return;
                 moved.current = false;
+                if (e.pointerType !== 'touch') return;
+                release();
                 start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, swiping: false };
+                if (!onHold) return;
+                hold.current = window.setTimeout(() => {
+                    hold.current = null;
+                    start.current = null;
+                    moved.current = true;
+                    if ('vibrate' in navigator) navigator.vibrate(15);
+                    onHold();
+                }, LONG_PRESS_MS);
             },
             onPointerMove: (e: ReactPointerEvent) => {
                 const s = start.current;
                 if (!s || s.id !== e.pointerId) return;
                 const mx = e.clientX - s.x;
                 const my = e.clientY - s.y;
+                if (Math.hypot(mx, my) > LONG_PRESS_SLOP_PX) release();
                 if (!s.swiping) {
                     if (Math.abs(my) > SWIPE_START_PX && !isHorizontal(mx, my)) {
                         // Se está desplazando la lista: el gesto se suelta.
@@ -90,6 +115,10 @@ export function useSwipe(allowed: { close: boolean; assignMe: boolean }, onSwipe
                 if (action) onSwipe(action);
             },
             onPointerCancel: reset,
+            // Mantener presionado abre el menú del sistema en el celular: aquí elige el chat.
+            onContextMenu: (e: ReactMouseEvent) => {
+                if (onHold && (start.current !== null || moved.current)) e.preventDefault();
+            },
             /** Un deslizamiento no cuenta como toque (no abre el chat). */
             onClickCapture: (e: ReactMouseEvent) => {
                 if (moved.current) {

@@ -49,6 +49,9 @@ export interface SettingsSection {
         last_setup?: SesSetupResult | null;
         connected_accounts?: number;
         calendar_legacy?: boolean;
+        /** Google Sheets (0.90.0): si los negocios pueden elegir una hoja que ya tienen, el proyecto que rige y si falta activar la API de Sheets. */
+        picker?: { ready: boolean; project: string | null };
+        sheets_off?: boolean;
         plans?: { id: string; name: string }[];
         signature_v1_accepted?: boolean;
         signature_v1_sites?: string[];

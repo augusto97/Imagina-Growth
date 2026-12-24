@@ -33,6 +33,7 @@ import { useMyStatus } from './myStatus';
 import { NewChatButton, useContactParamChat } from './NewChat';
 import { NobodyAvailable } from './NobodyAvailable';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
+import { METRICS_PARAMS } from './metricsPeriod';
 import { useChatPrefs } from './prefs';
 import { PushLostNotice } from './PushLostNotice';
 import { installPwa } from './pwa';
@@ -41,8 +42,9 @@ import type { InboxAccount } from './types';
 // Llamadas de WhatsApp (0.35.0): solo con las llamadas activadas en un número y el permiso «Contestar llamadas»; se
 // descarga aparte.
 const CallsHost = lazy(() => import('./calls/CallsHost'));
-// Métricas y Ajustes (0.42.0): se bajan al abrir su pestaña; las conversaciones no cargan sus gráficos ni formularios.
-const MetricsTab = lazy(() => import('./MetricsTab').then((m) => ({ default: m.MetricsTab })));
+// Métricas y Ajustes (0.42.0): se bajan al abrir su pestaña; las conversaciones no cargan sus gráficos ni formularios. Desde la 0.88.0,
+// Métricas trae también «Calidad».
+const MetricsTab = lazy(() => import('./quality/MetricsViews').then((m) => ({ default: m.MetricsViews })));
 const SettingsTab = lazy(() => import('./SettingsTab').then((m) => ({ default: m.SettingsTab })));
 const NowTab = lazy(() => import('./now/NowTab').then((m) => ({ default: m.NowTab })));
 
@@ -145,6 +147,7 @@ export function InboxPage() {
         const p = new URLSearchParams(params);
         if (next === 'conversaciones') p.delete('tab');
         else p.set('tab', next);
+        for (const name of METRICS_PARAMS) p.delete(name);
         setParams(p, { replace: true });
     };
     // 0.19.0: J/K y «?», presencia, precarga y gestos de la lista; `open` mide cuánto tarda en verse el chat.
@@ -155,7 +158,7 @@ export function InboxPage() {
     // `bandeja?contacto={id}` (C1, 0.27.0): abre o crea el chat de esa persona.
     const openingContact = useContactParamChat();
     const tabs = TABS.filter((k) => (k === 'ajustes' ? canManage : k === 'ahora' ? canNow || (waitingTeam && tab === 'ahora') : true));
-    // Una cifra de «Ahora» abre esos chats en la lista; con «Atrás» se vuelve a la cifra.
+    // Una cifra de «Ahora» o de «Métricas» abre esos chats en la lista; con «Atrás» se vuelve a la cifra.
     const showChats = (patch: Partial<ListFilters>) => {
         setFilters({ ...DEFAULT_FILTERS, ...patch });
         void navigate(`/w/${workspace.id}/bandeja`);
@@ -288,15 +291,15 @@ export function InboxPage() {
                     </div>
                 </TabsContent>
             ) : null}
-            <TabsContent value="metricas" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
+            <TabsContent value="metricas" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
                 <div className={TAB_PAGE}>
                     <Suspense fallback={<TabLoading />}>
-                        <MetricsTab />
+                        <MetricsTab onShow={showChats} />
                     </Suspense>
                 </div>
             </TabsContent>
             {canManage ? (
-                <TabsContent value="ajustes" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
+                <TabsContent value="ajustes" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
                     <div className={TAB_PAGE}>
                         <Suspense fallback={<TabLoading />}>
                             <SettingsTab />

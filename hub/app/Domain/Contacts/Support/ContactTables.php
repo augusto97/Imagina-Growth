@@ -25,6 +25,8 @@ final class ContactTables
         'ai_team_questions',
         // Los pedidos de los que la IA quedó de avisarle (0.87.0).
         'ai_order_checks',
+        // Lo que el agente anotó en las hojas del negocio (0.90.0): por su código se encuentra allá si pide borrar sus datos.
+        'ai_agent_sheet_rows',
         // Servicios: leads, tareas, citas, cotizaciones y lo que respondió en formularios y páginas.
         'leads', 'lead_tasks', 'lead_ad_leads', 'appointments', 'quotes', 'sales_quotes', 'landing_submissions', 'form_submissions',
         // Sus casos (0.91.0): la historia y los archivos van con el caso.
@@ -37,6 +39,8 @@ final class ContactTables
         'flow_runs', 'whatsapp_link_hits', 'widget_wa_claims', 'shopper_push_subscriptions', 'data_requests',
         // Los avisos enviados a otros sistemas (0.80.0): si la persona pide borrar sus datos, se borran también los del perfil absorbido.
         'webhook_deliveries',
+        // Sus filas en las hojas de Google del negocio (0.90.0); la de «Clientes nuevos» del absorbido la vacía `ExportQueue::merged`.
+        'sheet_rows',
     ];
 
     /**
@@ -81,7 +85,8 @@ final class ContactTables
         'ai_contact_memories' => 'conversation_id', 'ai_conversation_scores' => 'conversation_id',
         'ai_agent_test_cases' => 'source_conversation_id',
         'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'ai_team_questions' => 'conversation_id',
-        'ai_order_checks' => 'conversation_id', 'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id',
+        'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id', 'inbox_held_sends' => 'conversation_id', 'ai_agent_sheet_rows' => 'conversation_id',
+        'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id',
     ];
 
     /**

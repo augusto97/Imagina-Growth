@@ -18,6 +18,8 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Legal\Support\LegalPages;
+use App\Domain\Sheets\Support\SheetsPicker;
+use App\Domain\Sheets\Support\SheetsSetup;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Support\Hmac\RequestSignature;
 use Carbon\CarbonImmutable;
@@ -131,6 +133,10 @@ final class PlatformSettingsPresenter
                 'configured' => $this->providers->configured(ConnectionProvider::Google),
                 'callback_url' => ConnectionProvider::Google->callbackUrl(),
                 'calendar_legacy' => GoogleCalendar::legacyConfigured(),
+                // Google Sheets (0.90.0): si los negocios pueden elegir una hoja que ya tienen, el número de proyecto que rige y si Google
+                // dijo que la API de Sheets no está activada.
+                'picker' => ['ready' => SheetsPicker::ready(), 'project' => SheetsPicker::project()],
+                'sheets_off' => SheetsSetup::isMissing(),
             ],
             'tiktok' => ['configured' => $this->providers->configured(ConnectionProvider::TikTok), 'callback_url' => ConnectionProvider::TikTok->callbackUrl()],
             'linkedin' => ['configured' => $this->providers->configured(ConnectionProvider::LinkedIn), 'callback_url' => ConnectionProvider::LinkedIn->callbackUrl(), 'webhook_url' => $panel.'/webhooks/linkedin/leads'],

@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Support;
 
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Inbox\Jobs\WatchResponseTime;
+use App\Domain\Inbox\Models\BulkSend;
 use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\ChatPulse;
@@ -178,6 +179,17 @@ final class Undelivered
         }
         $users = $person ? [$author] : InboxAlerts::targets($workspace, $chat->assignee_id, $chat->team_id);
         if ($users === []) {
+            return;
+        }
+        // Lo mandó a varios chats a la vez (0.88.0): un solo aviso, y ahí se ve a quién no le llegó.
+        $send = $person ? BulkSend::ofMessage($message) : null;
+        if ($send !== null) {
+            DeliverTeamNotice::for($workspace, new TeamNotice(
+                kind: 'conversation.undelivered', group: 'conversations', title: __('No salió «:title» en todos los chats', ['title' => $send->reply['title']]),
+                body: DeliveryProblem::of($message, ChannelAccount::query()->find($message->channel_account_id))['text'],
+                path: 'bandeja?envio='.$send->publicId(), dedupe: 'inbox-bulk:'.$send->id.':undelivered', userIds: $users,
+            ));
+
             return;
         }
         $name = ChatPreview::name($chat);

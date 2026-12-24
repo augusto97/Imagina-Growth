@@ -44,7 +44,7 @@ final class UntrustedResults
                 }
 
                 return $result;
-            });
+            }, $tool->strict);
         }, $tools);
     }
 

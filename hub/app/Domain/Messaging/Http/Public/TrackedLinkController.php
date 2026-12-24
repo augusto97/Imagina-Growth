@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Http\Public;
 
+use App\Domain\Cases\Support\CaseLink;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\TrackedLink;
@@ -26,6 +27,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Solo salta directo a un destino registrado por el negocio (0.67.0, seguridad E12, `LinkDestinations`); a cualquier
  * otro, una página dice a qué sitio lleva y la persona sigue con un toque. Así el dominio de los enlaces, que es de todos
  * los clientes, no sirve para disfrazar phishing.
+ *
+ * El enlace de un caso (0.91.0) lleva aquí su propia clave (`CaseLink`): no está guardado y no se cuenta el clic.
  */
 final class TrackedLinkController
 {
@@ -33,6 +36,12 @@ final class TrackedLinkController
 
     public function __invoke(Request $request, string $code, CurrentWorkspace $current, MessageEvents $events): Response
     {
+        if (CaseLink::isToken($code)) {
+            $case = CaseLink::follow($code);
+
+            return $case === null ? response()->view('messaging.link-missing', [], 404)
+                : redirect()->away($case)->withHeaders(['Cache-Control' => 'no-store, private', 'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex, nofollow']);
+        }
         $link = TrackedLink::withoutWorkspaceScope()->find($code);
         $workspace = $link !== null ? Workspace::query()->find($link->workspace_id) : null;
         if ($link === null || $workspace === null) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { eventLine } from './lib';
-import { canScheduleDraft, customRange, editBody, hasLater, isLocalDateTime, laterRows, refusalOf, reminderBody, scheduleBody, scheduledWhat, templateScheduleBody, whenBody, zonedLocal } from './later';
+import { canScheduleDraft, customRange, editBody, hasLater, isLocalDateTime, laterRows, offeredPresets, refusalOf, reminderBody, scheduleBody, scheduledWhat, templateScheduleBody, whenBody, zonedLocal } from './later';
 import type { ChatEvent } from './types';
 
 describe('«Recuérdame» y «Enviar más tarde» (0.32.0, C7)', () => {
@@ -11,6 +11,14 @@ describe('«Recuérdame» y «Enviar más tarde» (0.32.0, C7)', () => {
         expect(whenBody('custom', '2026-12-11')).toBeNull();
         expect(isLocalDateTime('2026-12-11T15:30')).toBe(true);
         expect(isLocalDateTime('11/12/2026 15:30')).toBe(false);
+    });
+
+    it('ofrece las horas que manda el hub: «Esta tarde» no sale si ya no queda tarde (0.88.0)', () => {
+        const of = (...keys: string[]) => offeredPresets({ presets: keys.map((key) => ({ key, at: '', local: '' })) as never });
+        expect(of('in_1h', 'this_afternoon', 'tomorrow_9', 'monday_9')).toEqual(['in_1h', 'this_afternoon', 'tomorrow_9', 'monday_9']);
+        expect(of('in_1h', 'tomorrow_9', 'monday_9')).toEqual(['in_1h', 'tomorrow_9', 'monday_9']);
+        // Mientras no se sabe, las que siempre están.
+        expect(offeredPresets(undefined)).toEqual(['in_1h', 'tomorrow_9', 'monday_9']);
     });
 
     it('programa el archivo con su pie o el texto, y nada si el editor está vacío', () => {

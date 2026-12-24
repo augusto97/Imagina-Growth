@@ -29,7 +29,10 @@ import { ShippingSheet } from '@/features/shipping/ShippingSheet';
 import { usePayments } from '@/features/payments/api';
 import { paymentsStatus } from '@/features/payments/status';
 import { PaymentsSheet } from '@/features/payments/PaymentsSheet';
+import { sheetMessage, useConnectSheets, useSheets } from '@/features/sheets/api';
+import { SheetsPanel } from '@/features/sheets/SheetsPanel';
 import { blockedByError } from '@/lib/staleQuery';
+import { ResumeAction } from './ResumeAction';
 import { returnReason } from './returnReason';
 import { ConnectFailure } from './ConnectFailure';
 import { ConnectionAlertsNotice } from './AlertsNotice';
@@ -52,6 +55,7 @@ import {
     IW_AUTHORIZED,
     linkedinStatus,
     nextStep,
+    sheetsStatus,
     summarize,
     webStatus,
 } from './hub';
@@ -83,7 +87,7 @@ const isRedirect = (provider: string): boolean => (['meta', 'google', 'tiktok', 
 
 /**
  * Configuración → Conexiones, el centro único (docs/diseno/rediseno-v2.md §3; absorbe Sitios y Canales): todo lo que se
- * conecta, agrupado (tu web, conversaciones, correo, anuncios y agenda), con el estado de cada cosa en palabras, lo que
+ * conecta, agrupado (tu web, conversaciones, correo, anuncios, agenda y hojas de cálculo), con el estado de cada cosa en palabras, lo que
  * permite y el botón para conectarla; el detalle se abre en la hoja lateral (`?tarjeta=`). Las rutas de antes
  * (`sitios`, `canales`, `conexiones/:tarjeta`) llegan aquí con su tarjeta abierta.
  */
@@ -105,10 +109,14 @@ export function ConnectionsPage() {
     const showPayments = canSeeShipping;
     const payments = usePayments(workspace.id, showPayments);
     const [params, setParams] = useSearchParams();
-    const card = cardFromParam(params.get('tarjeta'));
+    // Google Sheets (0.90.0): la hoja lleva a todos los clientes, así que es solo de quien administra el negocio.
+    const canManage = useCan('manageWorkspace');
+    const sheets = useSheets(workspace.id, canManage);
+    const connectSheets = useConnectSheets(workspace.id);
+    const wanted = cardFromParam(params.get('tarjeta'));
+    const card = wanted === 'sheets' && !canManage ? null : wanted;
     const [chosen, setChosen] = useState<Connection | null>(null);
     const services = itemVisible({ audience: 'services' }, navContext({ ...workspace, abilities: [] }));
-    const canManage = useCan('manageWorkspace');
     const start = useStartConnection(workspace.id);
     // 0.81.0: por qué no se pudo conectar se queda en la hoja de la tarjeta (`?fallo=`) hasta cerrarlo o conectar.
     const failure = failureFor(card, params);
@@ -124,6 +132,7 @@ export function ConnectionsPage() {
                 if (next === null) {
                     p.delete('tarjeta');
                     p.delete('conectar');
+                    p.delete('hoja');
                 } else p.set('tarjeta', next);
                 return p;
             },
@@ -153,7 +162,8 @@ export function ConnectionsPage() {
                 const failed = status !== 'ok' && status !== 'cancelado' && cardFromParam(provider) !== null;
                 ['conexion', 'estado', 'id', 'fallo', ...(failed ? [] : ['motivo', 'detalle'])].forEach((k) => p.delete(k));
                 if (failed) p.set('fallo', provider);
-                if (status === 'ok' && id !== null) p.set('elegir', id);
+                // En Google Sheets no hay cuentas que elegir: su tarjeta sigue con lo que se estaba guardando (0.90.0).
+                if (status === 'ok' && id !== null && provider !== 'sheets') p.set('elegir', id);
                 if (iwAuthorized) p.set('iw', IW_AUTHORIZED);
                 if (!p.has('tarjeta') && cardFromParam(provider) !== null) p.set('tarjeta', cardFromParam(provider) ?? '');
                 return p;
@@ -172,6 +182,8 @@ export function ConnectionsPage() {
         );
     const retry = (key: RedirectProvider) =>
         start.mutate({ provider: key, returnTo: 'conexiones' }, { onError: (e) => toast.error(t('connections.toast.startError'), isApiError(e) ? e.message : undefined) });
+
+    const retrySheets = () => connectSheets.mutate(undefined, { onError: (e) => toast.error(t('connections.toast.startError'), sheetMessage(e)) });
 
     const providers = list.data?.providers;
     const provider = (key: string) => providers?.find((p) => p.key === key);
@@ -205,24 +217,27 @@ export function ConnectionsPage() {
         email: accounts ? emailStatus(accounts) : undefined,
         sms: accounts ? channelStatus(accounts, 'sms') : undefined,
         calendar: list.data ? calendarStatus(list.data.calendar_connections, list.data.calendar_problems) : undefined,
+        sheets: sheetsStatus(sheets.data),
     };
     for (const key of ADS) {
         statuses[key] = providers && (destinations.data || !canSeeDestinations) ? adsStatus(provider(key), destinationFor(dest, key)) : undefined;
     }
     statuses.linkedin = providers && (destinations.data || !canSeeDestinations) ? linkedinStatus(provider('linkedin'), destinationFor(dest, 'linkedin')) : undefined;
-    const groups = GROUPS.filter((g) => g.key !== 'agenda' || services).map((g) => ({ ...g, cards: g.cards.filter((c) => (c !== 'web' || canSeeSites) && (c !== 'shipping' || showShipping) && (c !== 'payments' || showPayments)) }));
+    const groups = GROUPS.filter((g) => g.key !== 'agenda' || services).map((g) => ({ ...g, cards: g.cards.filter((c) => (c !== 'web' || canSeeSites) && (c !== 'shipping' || showShipping) && (c !== 'payments' || showPayments) && (c !== 'sheets' || canManage)) })).filter((g) => g.cards.length > 0);
     // El resumen cuenta lo esencial según el tipo de negocio, WhatsApp primero (0.34.0, A12): un negocio de servicios
     // sin WordPress no necesita la web para llegar a completo. Lo demás es opcional.
     const essentials = essentialsFor({ businessType: workspace.business_type, site: workspace.connections?.site, canSeeSites });
     const summary = summarize(statuses, essentials);
     const loading = channels.isPending || list.isPending;
-    const mode = guideMode(card === null ? undefined : statuses[card], failure !== null || asked !== null);
+    // Google Sheets se conecta con un botón, y lo que falla lo dice cada hoja con el suyo: su guía sale plegada (0.90.0).
+    const mode = guideMode(card === null || card === 'sheets' ? undefined : statuses[card], failure !== null || asked !== null);
     const next = loading ? null : nextStep(statuses, essentials);
 
     return (
         <div>
             <PageHeader title={t('connections.title')} description={t('connections.hub.description')} />
             <ConnectionAlertsNotice className="igr:mb-4" />
+            <ResumeAction className="igr:mb-4" />
             {/* 0.81.0: el enlace de la empresa venció, ya se usó o se abrió con otra sesión: no se sabe de cuál era. */}
             {params.get('conexion') === 'invalida' ? (
                 <Callout
@@ -300,8 +315,8 @@ export function ConnectionsPage() {
                                             key={`${failure.provider}.${failure.motivo ?? ''}.${failure.detalle ?? ''}`}
                                             failure={failure}
                                             name={t(`connections.provider.${failure.provider}.name`, { defaultValue: failure.provider })}
-                                            onRetry={canManage && isRedirect(failure.provider) ? () => retry(failure.provider as RedirectProvider) : undefined}
-                                            retrying={start.isPending}
+                                            onRetry={!canManage ? undefined : failure.provider === 'sheets' ? retrySheets : isRedirect(failure.provider) ? () => retry(failure.provider as RedirectProvider) : undefined}
+                                            retrying={start.isPending || connectSheets.isPending}
                                             onDismiss={clearFailure}
                                             className="igr:mb-4"
                                         />
@@ -345,6 +360,7 @@ export function ConnectionsPage() {
                                         <LinkedInSheet info={provider('linkedin')} destination={destinationFor(dest, 'linkedin')} canSeeDestinations={canSeeDestinations} onPick={setChosen} />
                                     ) : null}
                                     {card === 'calendar' ? <CalendarSheet count={list.data?.calendar_connections ?? 0} problems={list.data?.calendar_problems ?? 0} /> : null}
+                                    {card === 'sheets' ? <SheetsPanel google={provider('google')} highlight={params.get('hoja')} /> : null}
                                 </GuideHelpContext.Provider>
                             </SheetBody>
                         </>
@@ -362,6 +378,7 @@ function CardMark({ cardKey }: { cardKey: CardKey }) {
     if (brand) return <BrandMark brand={brand} />;
     // La web se conecta con el plugin de WordPress: su logo lo dice antes que el texto.
     if (cardKey === 'web') return <ServiceMark service="wordpress" />;
+    if (cardKey === 'sheets') return <ServiceMark service="google_sheets" />;
     const icon = ICONS[cardKey];
     return icon ? <IconTile icon={icon.icon} tone={icon.tone} /> : null;
 }

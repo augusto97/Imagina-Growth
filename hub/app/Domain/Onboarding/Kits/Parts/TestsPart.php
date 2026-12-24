@@ -48,7 +48,7 @@ final class TestsPart extends RecordsPart
 
     protected function existing(KitRun $run): array
     {
-        return array_values(AgentTestCase::query()->orderBy('id')->get()->all());
+        return array_values(AgentTestCase::kept()->orderBy('id')->get()->all());
     }
 
     protected function find(string $id): ?AgentTestCase
@@ -95,6 +95,6 @@ final class TestsPart extends RecordsPart
     {
         $max = (int) config('igr-ai.tests.max_saved', 100);
 
-        return ['left' => $max - AgentTestCase::query()->count(), 'reason' => __('kits.full.tests', ['max' => $max])];
+        return ['left' => $max - AgentTestCase::kept()->count(), 'reason' => __('kits.full.tests', ['max' => $max])];
     }
 }

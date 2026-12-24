@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Support;
 
 use App\Domain\Bookings\Access\BookingAccessLinks;
+use App\Domain\Cases\Support\CaseLink;
 use App\Domain\Messaging\Models\TrackedLink;
 
 /**
  * Cambia cada URL http(s) del contenido por un enlace rastreado
  * `{links_url}/c/{code}` (hub/CLAUDE.md §8). No toca mailto:, tel:, anclas ni
  * los enlaces de baja, de preferencias y el personal de la agenda. La misma URL dentro de un mensaje usa un
- * solo código.
+ * solo código. El de un caso (0.91.0) es una clave: sale por `/c/` con ella misma, sin guardarla ni contar el clic.
  */
 final class LinkRewriter
 {
@@ -54,8 +55,8 @@ final class LinkRewriter
     {
         $size = fn (string $s): int => $bytes ? strlen($s) : mb_strlen($s);
         if ($text !== null && $size($text) <= $max && preg_match_all(self::URLS, $text, $found) > 0) {
-            $tracked = strlen(ContactLinkToken::base().'/c/') + LinkCode::LENGTH;
-            $grows = array_sum(array_map(fn (string $url): int => self::excluded($url) ? 0 : $tracked - $size($url), $found[0]));
+            $base = strlen(ContactLinkToken::base().'/c/');
+            $grows = array_sum(array_map(fn (string $url): int => self::excluded($url) ? 0 : $base + strlen(CaseLink::tokenIn($url) ?? str_repeat('x', LinkCode::LENGTH)) - $size($url), $found[0]));
             if ($size($text) + $grows > $max) {
                 return $text;
             }
@@ -117,6 +118,10 @@ final class LinkRewriter
     {
         if (self::excluded($url)) {
             return $url;
+        }
+        $case = CaseLink::tokenIn($url);
+        if ($case !== null) {
+            return $case;
         }
         if (! isset($this->codes[$url])) {
             for ($i = 0; $i < 5; $i++) {
