@@ -1807,7 +1807,7 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 
 ## 30. Casos, reclamos y página de ayuda (0.91.0)
 
-> El diseño está en `docs/diseno/casos-pqr-ayuda.md` y los detalles, en modulos.md M11, modelo-de-datos.md y cumplimiento.md §10.16. Aquí van solo las reglas que hay que seguir al tocar cada parte. Lo del agente con casos (abrirlos, contar en qué van) es de la 0.92.0.
+> El diseño está en `docs/diseno/casos-pqr-ayuda.md` y los detalles, en modulos.md M11, modelo-de-datos.md y cumplimiento.md §10.16. Aquí van solo las reglas que hay que seguir al tocar cada parte. Lo del agente con casos (abrirlos, contar en qué van) es de la 0.93.0.
 
 ### Un caso y quién lo escribe
 
@@ -1879,3 +1879,85 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 - **Un cobro pendiente no es una promoción:** `reminder()` cumple lo mismo que un seguimiento, con `sells: false`. Un seguimiento de venta (`FollowUpPlan`, `NextFollowUp`) y una reseña (`SendReviewRequests`) sí esperan.
 - Un motivo nuevo de `PolicyDecision` lleva su texto en todos los informes que lo leen (`campaigns`, `contacts`, `inbox`, `onsite-commerce`, `reviews` y `segments.json`, y `lang/es/brief.php`), y `FlowDelivery::RIGHT` si no es una falla de la automatización.
 - **«Para hoy» trae un solo punto por los casos** (`Cases\Brief\CaseBriefSource`, grupo `cases`, entre `money` y `flows` en `MorningBrief::GROUPS`): `cases_late`, con los de hoy en su motivo, o `cases_today` si no hay ninguno vencido. La cifra sale de `CaseList::late` y `CaseList::filtered`, las mismas de la lista que abre y con lo que ve cada quien. No se puede quitar de la lista: se va al responder o al dar más tiempo.
+
+## 31. La venta se cierra en el chat (0.92.0)
+
+> El diseño está en `docs/diseno/venta-en-el-chat.md` y los detalles, en modulos.md M11 y M18, inteligencia.md, modelo-de-datos.md y cumplimiento.md. Aquí van solo las reglas que hay que seguir al tocar cada parte.
+
+### Una cotización y quién la escribe
+
+- **`App\Domain\SalesQuotes` es de las cotizaciones del chat;** `Services\Quotes` sigue siendo el cotizador de la web. `QuoteDesk` es la única puerta de `sales_quotes` (guardar, mandar, aceptar, decir que no, anular, vencer, anotar un pago): cada paso queda en `sales_quote_events` y avisa con `QuoteMoved`. Lo que no se puede sale como `QuoteRefused` con su motivo.
+- **Las cuentas son de `QuoteTotals`** (PHP) y `features/sales-quotes/totals.ts` (panel), con los mismos casos (`tests/fixtures/sales-quotes/totals.json`): si cambia una, cambia la otra. El total del panel, el de la página y el del PDF son el mismo.
+- **Contrato de eventos, versión 26:** `quote.viewed`, `quote.accepted` y `quote.declined`, y `quote.sent` con `source: document`; ninguno lleva lo que escribió la persona. Vencerse no es un evento: la 22 sale con `quote_closed`.
+
+### Armarla, mandarla y verla en el panel
+
+- **Las puertas** están en `SalesQuotes\Http\Panel` (`routes/api/sales-quotes.php`); lo que hacen, en `QuoteDesk`, `QuoteCharge` y `QuoteTotals`. Ninguna otra clase cambia una cotización ni la cobra. Crear pide el módulo `services` (`RequirePlanModule::class.':services,sales_quotes'`); ver, mandar y cobrar las que ya hay, no.
+- **Quién la ve lo dice solo `Panel\QuoteAccess`** (personas que puede ver, chats que lleva y las que hizo o mandó): lista, cifras, detalle y pasos. Una consulta nueva de cotizaciones pasa por ahí.
+- **`QuotePresenter::rows` es la única forma de una fila** (lista, franja, lead, perfil): recibe todas juntas y no consulta por fila. `detail` agrega lo escrito, la cuenta, el catálogo de hoy, los pagos y la historia.
+- **Ningún precio sale de la IA:** `Panel\QuoteProposal` (función `quote_items`) solo devuelve qué buscar y cuánto; el precio lo pone `QuoteCatalog`. Lo que la IA diga y no esté en el chat se descarta. `propose` nunca da error.
+- **Mandar y recordar es `Send\QuoteMessenger`:** `routes` dice antes por dónde sale con las reglas de `SendPolicy`; `send` usa **ese camino o ninguno** (409 `reason: way` con los de ahora). `QuoteDesk::sent` va en la misma transacción que encola el mensaje. `Support\QuoteFunnel::sent` la mete al embudo sin tocar etapa ni valor; también lo llama el agente.
+- **Un borrador del agente que manda una persona** cierra la petición del chat: `TeamApproval::handled`, desde el oyente de `QuoteMoved`. Una habilidad nueva que deje algo por aprobar y se pueda resolver desde otra pantalla hace lo mismo.
+- **La plantilla «Tu cotización está lista»** (`wa_quote_ready`) la pide una persona. `Templates\Actions\RequestNoticeTemplate` y `Templates\Support\NoticeTemplate` sirven para cualquier plantilla de aviso (los casos ya las usan).
+- **`ServicesResults::quotes()`** no cuenta dos veces: un lead con una cotización mandada cuenta por ella y no por la etapa.
+- **PDF** (`Paper\QuotePaper`, dompdf): sin `->margins(0)`, tablas con `thead` para que el encabezado se repita, y las imágenes por `PaperImage`. Se prueba buscando el texto y mirando las páginas.
+- **Un enlace a un archivo del API nunca lleva `noreferrer`:** Sanctum reconoce la sesión por el `Referer`; con él responde 401. Usa `rel="noopener"` o `download`.
+
+**En el panel (`features/sales-quotes`):**
+- **La hoja la abre la dirección** (`open.ts`, `QuoteHost` en `WorkspaceLayout`): `?cotizacion=sqt_…`, `?cotizar=<chat|lead|persona|nueva>` y `?hacer=recordar|cobrar|pago|renovar|enviar`. Desde otra pantalla: `useQuoteSheet` o `QuoteLink`. El editor y sus textos bajan al abrir la primera; la franja y la lista tienen los suyos (`sales-quotes-strip`, `sales-quotes-list`) para que el chat no los espere.
+- **La cuenta es `totals.ts`** y pasa los casos de `tests/fixtures/sales-quotes/totals.json`, los mismos de `QuoteTotals`: una regla nueva empieza por un caso.
+- **`quickActions` (`state.ts`) dice lo que sigue** en la franja, el lead, el perfil y la lista. No se decide en cada pantalla. `amountOf` es null si faltan todos los precios: no se escribe «$0».
+- **Guardar es `useQuoteDraft`:** un borrador, solo; una que el cliente ya tiene, con su botón. Lo que se propone al empezar no cuenta como escrito.
+- **`LineRow` y `LineCard` son `memo`:** `acts`, `handle` y las notas no pueden cambiar de identidad en cada tecla, o con 50 renglones cada tecla vuelve a pintar los 50 (hay prueba).
+- Piezas nuevas para usar en otras pantallas: `useSuggestions({ free, first })` (se puede escribir algo que no está en la lista), `useKeyboardInset` (un cajón de abajo sube con el teclado del celular) y `keepClear`, que ya cuida el pie de un cajón.
+
+### La cotización que ve el cliente, los avisos y el agente que cotiza
+
+- **La página** es `SalesQuotes\Page` (`QuotePage` arma todo; `QuotePayment`, lo que toca pagar; `SignQuote`, aceptar; `StartQuotePayment`, pagar) con `views/sales-quotes/` y `routes/public/sales-quotes.php`. Sin sesión ni CSRF: cada formulario lleva `FormStamp`, los topes por IP están en `QuotePageController` y la CSP va con nonce. **Todo funciona sin JavaScript;** `_script` solo lo hace más cómodo.
+  - Una ruta pública nueva va también en `EdgeRoutingTest`. Un `id` de un `fieldset` no puede llamarse como un campo (`form.elements.X` los junta: así se perdió la firma con el dedo).
+  - Los colores salen de `QuotePalette` (4,5 a 1 en todos los fondos, con cualquier color de marca: `QuotePaletteTest`); nada de `color-mix`, que no existe en los celulares viejos. Fechas y cifras, de `QuoteTexts`.
+  - Quien no comprobó quién es (`ChatIdentity`) no hace que la página diga el nombre de la ficha (`QuotePage::known`).
+- **Aceptar manda `version`, `total` y `firma`.** Si cambió, vuelve a la página con lo que cambió (`QuoteContent::changes`) y no acepta. El nombre va de 2 a 120 letras y el dibujo se rehace con `SignatureImage` (nunca se guarda la imagen que llegó).
+- **El código (`verify`):** firma primero, código después. `AcceptCode` guarda lo firmado y el código **cifrados en caché una hora** (`quote-accept:*`; no hay tabla); 10 minutos, 5 intentos contados antes de mirar, 3 por hora y 6 al día, 30 segundos por canal, y los contadores `chat-check:*` son los del chat de la web. `QuoteCode::ways()` dice a dónde puede llegar: solo a lo que el negocio ya tenía. `QuoteDesk::accept` se niega con `no_code` si falta. El equipo y un pago no lo necesitan.
+- **Abrirla** la cuenta `QuoteVisit` cuando la página avisa que alguien la está viendo, **nunca pedir la página**. El equipo entra con `QuoteVisit::teamUrl` y su navegador deja de contar.
+- **Avisos:** `TellQuoteTeam` (de `QuoteMoved`) y `QuoteTeamNotice`, con las clases `quote.*` de `docs/avisos.md`. `QuoteCopy` manda la copia (chat → número no oficial → otro chat abierto → correo). Lo que anota el equipo no le escribe al cliente. En «Mis avisos» se eligen con las conversaciones.
+- **`QuoteLead`** le pone al lead lo aceptado (la suma, si hay varias) y, con `win_on_accept`, lo gana por `ChangeLeadStage`.
+- **La automatización 22:** `Flows\Support\TriggerQuote` es la única que dice si la cotización de un recorrido sigue esperando respuesta; se mira al llegar el aviso, al retomar, antes de armar cada mensaje y antes de mandarlo. `RunSubject` tipo `quote`: un recorrido por cotización. `Chat\QuoteButtonReply` contesta los botones de sus plantillas (`quote_accept`, `quote_keep`, `quote_decline`): quien agregue otra respuesta automática del chat mira `QuoteButtonReply::handles`.
+- **Los datos `cotizacion.*`** (`servicio`, `valor`, `moneda`, `numero`, `enlace`, `vence`) salen de `QuoteVars::of`. Ninguno queda vacío ni con saltos de línea.
+- **El agente (`SalesQuotes\Chat`):** `prepare_quote` recibe qué y cuánto, **nunca un precio**: los pone `QuoteOrder` con el catálogo y la agenda. `QuoteRunner` (`OwnThings::QUOTE`, permiso `quote`, `off` si no está) manda lo que se guardó al pedirla (`data`), no lo que diga el catálogo después. `permissions.quote_limit` es `{amount, currency}`. `my_quotes` está en `IdentityGate::PERSONAL`.
+  - Una petición con renglones los lleva en `approval.card` (`requestCard`, interfaz `ShowsRequest`); en el panel, `ApprovalCard` pinta `kind: 'quote'` con sus renglones. Quien agregue otra tarjeta usa el mismo camino.
+  - Un dato nuevo que el agente pueda decir (una cifra, un enlace) tiene que salir en la respuesta de la herramienta: `ReplyGuard` lo compara.
+- **Motivos de «No por ahora»:** `DeclineReasons::forClient($workspaceId)` son los de fábrica de `Leads\Close\LostReasons` que el negocio no quitó de su lista, dichos por el cliente; `all()`, para nombrar uno que ya guardó.
+- Pruebas: `tests/Feature/SalesQuotes` (`sqt…`, contrato; `sqp…`, la página; `sqc…`, el código; `sqn…`, avisos; `sqb…`, botones), `tests/Feature/Agent/SalesQuote*Test`, `tests/Feature/Flows/QuoteFollowupTest`, `tests/Tenancy/QuotePageTenancyTest`. **Nunca `form.submit` contra la pasarela de verdad:** `sqtSetup` instala la de mentira.
+
+### El embudo que se llena solo
+
+- **`Services\Leads\Close` (0.92.0):** lo que pide cada etapa (`StageAsks`, en `lead_pipelines.stage_rules.asks.{clave}`, máx. 8, con `since`), quién frena (`StageGate`, llamado solo por `ChangeLeadStage` con `by: user`; nadie más lo llama ni mueve una etapa por fuera de `ChangeLeadStage`), lo que se guarda (`StageFill`: solo lo que la persona cambió o confirmó; en `offered`, lo que confirmó tal como salió, que no pisa lo que otra persona ya escribió) y en lote (`StageBatch`). Un rango o una cifra suelta nunca se vuelve valor (`SaidMoney`).
+- **Motivos:** la clave (`leads.lost_reason_key`) no cambia aunque cambien el nombre; `LostReasons::for($ws)` da `live()` (los que se eligen) y `all()` (con los retirados). Para mostrar un motivo, `LostReasons` (el texto escrito es el detalle). Una clave que no existe: a una persona se le dice (422); de una automatización o la API se ignora. Agrupar es un diccionario (`LostWords`), no IA.
+- **En qué va:** `leads.status_line` guarda el dato (tipo, día, dónde se dijo), cifrado; la frase la escribe `StatusLine` al mostrarla. La IA no saca fechas: copia las palabras y `SaidDay` saca el día. Sale de la lectura de `UpdateLeadBrief`/`LeadBrief`: **sin otra llamada a la IA**. Para leer, el embudo se busca con `Pipelines::existing()`: `Pipelines::default()` lo crea si no hay, y un chat que se lee no debe crearle uno a quien no lo usa. Lo que va en cada tarjeta (también `task`, su próxima tarea) se pide junto en `CardExtras` y `LeadPending` (un tablero de 250 hace las mismas consultas que uno de 5; hay prueba).
+- **«¿Cómo te fue?»:** `Outcomes`; preguntar (`GET leads/outcome`) no guarda nada. Una llamada se vuelve tarea hecha (`source: call`, `source_ref: call:…`) cuando alguien contesta; la que sigue va con `source_ref: after:…` (una sola). En el panel, `features/outcome` va en el arranque: sin textos ni imports del embudo (`types.ts` aparte).
+- **Archivos:** `LeadFiles` en `leads/{espacio}/` del disco privado, 30 por venta, 10 a la vez, 10 MB; copia aparte y `sha256` por venta. Se borran en `DeleteContactData`, al sacar el lead y en `PurgeClosedWorkspace`.
+- **Panel:** `features/leads/close/` (hoja de lo que falta `useAskSheet`, `useStageMove` la abre sola; `LostReasonField`; `LostReportCard`). Mover una etapa en el panel sigue siendo solo `useStageMove`.
+- **Foco:** `useFollowFocus(lo que se ve)` (`hooks/`) lo lleva a lo que sigue cuando lo que se tocó desaparece, solo con el teclado; `backToCard` (`features/leads/cardFocus.ts`) es el `onCloseAutoFocus` de lo que se pregunta al mover en el tablero; `focusInPlace` (`lib/focus.ts`) en vez de `autoFocus` en el botón de un diálogo con lista larga (si no, abre por la mitad). `liftToClear` mira cada 30 px en una ventana alta.
+- `GET leads?closed=7|30|90|365|all` cuenta los días como los indicadores (desde la medianoche del negocio).
+- Pruebas: `tests/Feature/Leads/Close`, `tests/Tenancy/LeadCloseTenancyTest`, `resources/js/features/leads/close`, `resources/js/features/outcome`.
+
+### Traer el embudo de otro programa
+
+- **Lo traído no cuenta (`Services\Leads\Support\BroughtLeads`):** toda fecha del archivo queda antes de `leads.imported_at`. Una cifra que lea leads o personas por fecha pasa por `newHere`, `wonHere`, `lostHere`, `peopleNewHere` o `LeadMoney::entries`; si dice lo que hay ahora, no.
+  `PastSalesInventoryTest::LECTURAS` lista cada archivo que lee leads, cuántas veces y qué hace con los traídos: uno nuevo la hace fallar. `first_response_at` de un traído es una marca interna: no se muestra ni se promedia. Lo que depende de que alguien lo atienda aquí («quieto», «Sin próximo paso») usa `attendedHere`.
+- **Entra en silencio (`Services\Leads\Import`):** `BringRows` escribe filas y nada más; no usa `CaptureLead`, `ChangeLeadStage`, `LeadWriter`, `LeadEvents` ni nada de `SilenceInventoryTest::PROHIBIDO`. Un trabajo por reloj, un escucha de `EventIngested` o un observador nuevo se anotan ahí con lo que
+  harían con alguien traído. Los grupos se calculan con `ComputeSegmentsQuietly`; mientras tanto `JustBrought` deja a los recién llegados por fuera de `segment.entered`.
+- **Una sola decisión, dos usos:** `Planner` decide qué pasa con cada fila; con lo mismo se muestra «cómo queda» (`CheckLeads`) y se trae (`BringLeads`). Lo que se agregue a una fila va en `Step`, nunca solo en uno de los dos.
+- **Orden:** `Files\OpenFile` abre (CSV en cualquier codificación, xlsx, tabla web, ZIP) → `ReadFile` guarda las filas cifradas por partes (`StoredRows`) → `ColumnGuess` propone las columnas (título y `ColumnFacts`, lo que traen) → `Findings` y `Proposal` proponen etapas, responsables, estados y motivos →
+  `ChangeChoices` guarda lo decidido → `Gaps` dice lo que falta. Una etapa de fábrica de un programa nuevo va en `StageNames::PLACED`; una palabra, en sus momentos.
+- **Tandas y cortes:** 200 filas por transacción, con `cursor` adentro. Una a la vez por negocio (`LeadImport::BUSY` y candado). `Stalled` suelta la que se quedó sin trabajo (45 minutos sin avanzar; 3 horas si no había empezado).
+- **Deshacer (`UndoLeads`):** `Marks` dice si alguien tocó un lead o una persona. Una tabla nueva con `lead_id` va en `WITH_LEAD` (se borra con él) o en `WORKED` (se queda por ella): `UndoLeadsTest` lo exige. Las personas miran todo `ContactTables::known()` menos `WITH_PERSON` (lo que tiene cualquiera recién traído: sus grupos, su fila en la hoja de Google). Lo que se quita también se quita de la hoja (`ExportEvents::many`: un borrado en lote no dispara eventos).
+- **Topes:** 20 MB (los dos archivos juntos), 100.000 filas, 12 etapas por embudo, 60 valores distintos en la columna de la etapa. En la petición se leen hasta 6 MB de CSV o 2 MB de xlsx/ZIP y se revisan hasta 3.000 filas; lo demás, en `analytics`.
+  Medido con 20.000 filas: leer 1 s, revisar 8 s y 27 MB, traer 2 min y 36 MB, deshacer 42 s. Matando el proceso dos veces mientras entraba y otra mientras se deshacía, terminó con las cifras exactas de la vista previa y no quedó nada.
+- **Privacidad:** `ImportPrivacy::forget` al borrar a una persona e `expire` en `igr:retention:purge` (`LeadImport::DAYS`, 7). Queda `lead_import_rows.ref`, la huella de la venta: sin ella el mismo archivo traería de vuelta a quien pidió salir.
+- **`XlsxReader`** (el de la importación de personas) ahora lee varias hojas, fechas con hora y enteros largos; lo usan las dos.
+- **Panel:** `features/leads/import/` (`/leads/importar` y `/leads/importar/:id?paso=columnas|etapas|revisar`), textos en `leads-import.json`. `importedLine.ts` escribe la historia de un lead traído.
+- **Pruebas:** `tests/Feature/Leads/Import` (ayudas en `ImportFiles.php`, `ImportRuns.php` e `ImportFigures.php`; `IMPORT_BIG=1` lee 100.000 filas), `tests/Tenancy/LeadImportTenancyTest.php` y `features/leads/import/*.test.*`.
+- **El motivo de la pérdida (con `Leads\Close`):** `LostReasons::brought($label, $text)` da la clave de la lista y, de detalle, lo que decía allá; sin la lista, el texto. Para mostrarlo fuera del panel (hoja, API, MCP), `LostReasons::text($key, $detail)`.
+- **Quitar un lead** (`DismissLead::REFERENCES`): una tabla nueva con `lead_id` que se queda sin él va ahí; `PersonalContactsTest` compara la lista con la base de datos. Un cobro sin lead sigue sumando por su cuenta (`MoneyGenerated::linkCharges`).

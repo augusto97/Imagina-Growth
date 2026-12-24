@@ -89,7 +89,7 @@ export function ReportsTab() {
         return (
             <div className="igr:flex igr:justify-end igr:gap-1.5 igr:max-md:-ml-3 igr:max-md:flex-wrap igr:max-md:justify-start">
                 <Button asChild size="sm" variant="ghost">
-                    <a href={agencyReportPreviewUrl(workspace.id, row.workspace_id, month)} target="_blank" rel="noreferrer">
+                    <a href={agencyReportPreviewUrl(workspace.id, row.workspace_id, month)} target="_blank" rel="noopener">
                         <Eye aria-hidden />
                         {t('agency.monthly.preview')}
                     </a>
@@ -100,7 +100,7 @@ export function ReportsTab() {
                 </Button>
                 {r?.has_pdf ? (
                     <Button asChild size="sm" variant="ghost">
-                        <a href={agencyReportPdfUrl(workspace.id, row.workspace_id, r.id)} target="_blank" rel="noreferrer">
+                        <a href={agencyReportPdfUrl(workspace.id, row.workspace_id, r.id)} target="_blank" rel="noopener">
                             <Download aria-hidden />
                             {t('agency.reports.download')}
                         </a>

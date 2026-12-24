@@ -18,6 +18,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { blockedByError } from '@/lib/staleQuery';
+import { QuoteSettingsCard } from '@/features/sales-quotes/QuoteSettingsCard';
 import { useLeadSettings, usePipelines, useSaveLeadSettings, useSellers, useTeam } from './api';
 import { LostReasonsCard } from './close/LostReasonsCard';
 import { OutcomeSettingsCard } from './close/OutcomeSettingsCard';
@@ -38,6 +39,8 @@ export function SettingsTab() {
             <StaleLine query={settings} />
             <RulesForm key={JSON.stringify([settings.data.scoring, settings.data.alerts, settings.data.assignment, settings.data.chat_leads, settings.data.win_on_order, settings.data.ai_qualify, settings.data.ai_brief])} s={settings.data} />
             <AssistantCard key={JSON.stringify(settings.data.assistant)} s={settings.data} />
+            {/* Impuestos, condiciones y número de las cotizaciones (0.92.0). */}
+            <QuoteSettingsCard />
             <SellersCard s={settings.data} />
             <SiteFormsCard />
             <PipelinesCard pipelines={settings.data.pipelines} />

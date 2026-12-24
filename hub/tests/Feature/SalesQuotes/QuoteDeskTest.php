@@ -362,7 +362,7 @@ it('los ajustes se revisan con lo que ya había, y una nueva empieza con lo de l
     sqtDraft($this, ['terms' => 'Un borrador no cuenta']);
     $start = bookingIn($this->ws, fn () => QuoteSettings::start($this->ws->refresh()));
 
-    expect($start)->toBe(['taxes' => 'added', 'tax_rate' => '19', 'deposit_type' => 'percent', 'deposit' => '50.00', 'terms' => $quote->terms, 'valid_days' => 7, 'verify' => true])
+    expect($start)->toBe(['taxes' => 'added', 'tax_rate' => '19.00', 'deposit_type' => 'percent', 'deposit' => '50.00', 'terms' => $quote->terms, 'valid_days' => 7, 'verify' => true])
         ->and(sqtDraft($this, $start)->only(['tax', 'total', 'verify']))->toBe(['tax' => '228000.00', 'total' => '1428000.00', 'verify' => true]);
 });
 

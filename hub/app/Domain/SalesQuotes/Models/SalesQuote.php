@@ -136,6 +136,17 @@ class SalesQuote extends Model
         return in_array($this->state(), self::WAITING, true);
     }
 
+    /** Por dónde comprobó el código quien la aceptó en su página: `whatsapp` o `email`. Null: no se le pidió. */
+    public function verifiedBy(): ?string
+    {
+        if (! $this->verify || $this->status !== 'accepted' || $this->accepted_by !== 'contact') {
+            return null;
+        }
+        $data = SalesQuoteEvent::query()->where('quote_id', $this->id)->where('kind', 'accepted')->orderByDesc('id')->first()?->data;
+
+        return is_string($data['verified'] ?? null) ? $data['verified'] : null;
+    }
+
     /** Ya no se cambia: se hace otra. */
     public function locked(): bool
     {

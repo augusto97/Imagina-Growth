@@ -169,7 +169,7 @@ function MonthlyTab({ index }: { index: MonthlyReportsIndex }) {
                                 {canManage ? <SendReport report={report} /> : null}
                                 {report.has_pdf ? (
                                     <Button asChild>
-                                        <a href={clientReportPdfUrl(workspace.id, report.id)} target="_blank" rel="noreferrer">
+                                        <a href={clientReportPdfUrl(workspace.id, report.id)} target="_blank" rel="noopener">
                                             <Download aria-hidden />
                                             {t('intelligence.hub.download')}
                                         </a>
@@ -259,7 +259,7 @@ function History({ reports, selectedId }: { reports: ReportSummary[]; selectedId
                                 </Link>
                                 {r.has_pdf ? (
                                     <Button asChild size="icon" variant="ghost" className="igr:mr-2 igr:shrink-0">
-                                        <a href={clientReportPdfUrl(workspace.id, r.id)} target="_blank" rel="noreferrer" aria-label={t('intelligence.hub.downloadMonth', { month })} title={t('intelligence.hub.download')}>
+                                        <a href={clientReportPdfUrl(workspace.id, r.id)} target="_blank" rel="noopener" aria-label={t('intelligence.hub.downloadMonth', { month })} title={t('intelligence.hub.download')}>
                                             <Download aria-hidden />
                                         </a>
                                     </Button>
