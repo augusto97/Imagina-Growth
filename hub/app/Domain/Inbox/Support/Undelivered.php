@@ -11,6 +11,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -95,6 +96,7 @@ final class Undelivered
             return;
         }
         TeamQuestions::undelivered($chat, $message); // la respuesta del equipo que llevaba (0.87.0) le queda a una persona
+        OrderChecks::undelivered($chat, $message); // y la novedad de un pedido que había quedado de avisar
         $streak = $this->streak($chat, $message);
         if ($streak === null) {
             return;

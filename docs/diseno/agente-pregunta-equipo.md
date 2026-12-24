@@ -81,16 +81,29 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
 ## 3. «Te confirmo y vuelvo»
 
 - Solo con pedidos de la tienda (los cobros, las citas y las transferencias ya avisan solos). Herramienta **`check_later`** (`order_number`,
-  `waiting_for`: `shipment | payment | status`), disponible cuando `get_order_status` mostró un pedido de esa persona sin la novedad que espera.
-- Tabla **`ai_order_checks`** (`aoc_`): el pedido, qué espera, cómo estaba al prometerlo, `next_at`, `attempts`, `status` (`pending | told | already_told | expired | canceled | team`).
+  `waiting_for`: `shipment | payment | status`): vale después de que `get_order_status` mostró un pedido de esa persona y si lo que espera todavía no pasó. Va
+  con la habilidad «Pedidos», sin un interruptor aparte.
+- Tabla **`ai_order_checks`** (`aoc_`): el pedido, qué espera, cómo estaba al prometerlo (`seen`), `next_at`, `attempts`, `status` (`pending | told | already_told | expired | canceled | team`)
+  y `reason`.
 - `igr:agent:order-checks` cada 10 minutos: mira primero lo que ya está en el hub (el plugin manda cada cambio); si no cambió, le pregunta a la tienda como mucho a las
   2, 8 y 20 horas de la promesa.
 - **Cambió:** si un flujo o una persona ya se lo contó, se cierra sin escribir. Si la ventana está abierta y es de día (7 a. m. a 9 p. m. de su país), el
-  agente lo escribe (`comeBack`). Si la ventana se cerró, o una persona tiene el chat, le queda al equipo: nota en el chat y aviso «Le prometiste a Ana
-  avisarle de su pedido: ya salió», con el botón para mandar la plantilla.
-- **No cambió** en la última revisión con la ventana abierta: el agente lo dice con honestidad («todavía no sale; ya le pedí al equipo que lo revise») y pasa el chat con el
+  agente lo escribe (`comeBack`). Si la ventana se cerró, o una persona tiene el chat, le queda al equipo: nota en el chat y un solo aviso que dice qué contarle, «Avísale a Ana
+  de su pedido 10683: ya salió», con el botón para mandar la plantilla.
+- **No cambió** en la última revisión con la ventana abierta: el agente lo dice con honestidad («todavía no ha salido; le pedí al equipo que lo revise») y pasa el chat con el
   motivo `promise_pending`. Nunca se queda callado después de prometer.
 - Una promesa por pedido. Si el cliente vuelve a preguntar antes, se responde con lo de ese momento y la promesa sigue.
+
+Lo que se decidió al construirlo (0.87.0):
+
+- **La promesa vale aunque la IA olvide la herramienta.** Si consultó un pedido y escribió «te aviso apenas salga», queda guardada igual: el cliente ya la leyó.
+- **Primero avisa la tienda.** Desde que se sabe la novedad se esperan 5 minutos, y hasta 2 horas si a esa persona le está corriendo un flujo por ese mismo envío. Así no recibe dos veces lo mismo.
+- **Sin la IA la novedad sale igual,** con un texto fijo y los datos de la tienda: ya es cierta y no hace falta que nadie la redacte. Pasa si no hay cupo, si la IA está caída o si no lo escribe bien.
+- **Cerrar el chat no cancela la promesa:** la novedad se cuenta (con el texto fijo) y el chat sigue cerrado. Se cancela si la persona está bloqueada o si se borran sus datos.
+- **La última revisión siempre cae de día y antes de que cierren las 24 horas.** Si la tienda no contestó, el mensaje no dice que el pedido no ha salido: dice que no se pudo revisar.
+- **Si el pedido ya no está en la tienda,** no se le dice nada al cliente: lo revisa una persona.
+- Mientras la espera, la IA no cierra el chat, no sale el seguimiento automático y no se cierra solo. Con tres pedidos pendientes en un chat, contesta cómo va el cuarto sin prometer.
+- **No está** en el chat de la web (quien se va de la página ya no lo lee), en las sugerencias (las manda una persona), en los seguimientos ni en «Pruébalo» (ahí no hay un pedido real que mirar).
 
 ## 4. Archivos que manda el agente
 

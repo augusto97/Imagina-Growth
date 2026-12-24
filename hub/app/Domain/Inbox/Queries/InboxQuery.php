@@ -822,9 +822,9 @@ final class InboxQuery
         // Acciones del chat (0.79.0): `chat_task {kind, status, reason?, name?}` al empezar (`running`) y al terminar.
         // Bloquear (0.80.0): `blocked {scope}` y `unblocked`.
         // Lo que la IA le preguntó al equipo (0.87.0): `team_question`, `team_answered` y `team_question_expired`, con el id de la
-        // pregunta; el texto se lee de `ai_team_questions`, donde va cifrado.
+        // pregunta; el texto se lee de `ai_team_questions`, donde va cifrado. `order_check {number, waiting_for}`: quedó de avisar de un pedido.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'order_check', FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -880,6 +880,8 @@ final class InboxQuery
                     // 0.87.0: qué le preguntó la IA al equipo y qué le contestaron.
                     'question' => $asked['question'] ?? null,
                     'reply' => $e->kind === 'team_answered' ? ($asked['answer'] ?? null) : null,
+                    // Y de qué pedido quedó de avisar, con lo que espera la persona (shipment | payment | status).
+                    'waiting_for' => $e->kind === 'order_check' && is_string($data['waiting_for'] ?? null) ? $data['waiting_for'] : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,
                     // Equipos (0.39.0): `team {team}` y `assigned {user, team?, via?}` con el nombre del equipo.
                     'team' => isset($data['team']) ? ($this->teamOf(PrefixedId::decode(InboxTeam::ID_PREFIX, (string) $data['team']))['name'] ?? null) : null,

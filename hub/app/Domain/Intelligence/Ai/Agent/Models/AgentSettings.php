@@ -92,7 +92,8 @@ class AgentSettings extends Model
         'products' => ['search_products', 'get_product', 'send_product_photos'],
         'cart' => ['create_checkout_link'],
         // Pedidos desde el chat (0.48.0): cancelar o cambiar la dirección, siempre con la confirmación del cliente.
-        'orders' => ['get_order_status', 'request_order_change'],
+        // Y quedar de avisarle cuando su pedido cambie (0.87.0).
+        'orders' => ['get_order_status', 'request_order_change', 'check_later'],
         'loyalty' => ['get_loyalty_balance'],
         'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'pay_appointment_balance', 'my_packages', 'list_packages', 'send_package_link', 'book_appointment'],
         'qualification' => ['get_qualification', 'save_qualification_answer'],

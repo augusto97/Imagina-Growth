@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Bookings\Http\Public\PublicBooking;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\WebChat\WebChatPresence;
@@ -76,6 +77,8 @@ final class AgentContext
         array_push($lines, ...RecentActions::lines($run));
         // Lo que le preguntó al equipo (0.87.0): qué espera, qué le falta decirle a la persona y qué ya le dijo.
         array_push($lines, ...TeamQuestions::lines($run));
+        // Los pedidos de los que quedó de avisar (0.87.0), con la novedad si ya la hay.
+        array_push($lines, ...OrderChecks::lines($run));
         // «Responder a este mensaje» (0.27.0): lo que citó, como dato y entre comillas, para que entienda «ese» o «eso».
         if ($run->quoted !== null) {
             $lines[] = ($run->quoted['from'] === 'business'

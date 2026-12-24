@@ -6,6 +6,8 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpNudge;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderNews;
 
 /**
  * Lo que hay de nuevo cuando el agente vuelve a escribir sin que el cliente haya escrito (0.87.0, `SalesAgent::comeBack`): la
@@ -23,12 +25,14 @@ final class AgentNews
      * @param  list<array{name: string, input: array<string, mixed>, output: array<string, mixed>|null, error: string|null}>  $facts
      * @param  bool  $maySkip  puede contestar `OMITIR` porque ya se lo dijo
      * @param  list<TeamQuestion>  $questions  las respuestas del equipo que tiene que dar
+     * @param  list<OrderNews>  $orders  las novedades de pedidos que quedó de avisar
      */
     public function __construct(
         public readonly array $notes,
         public readonly array $facts,
         public readonly bool $maySkip = false,
         public readonly array $questions = [],
+        public readonly array $orders = [],
     ) {}
 
     /**
@@ -50,6 +54,26 @@ final class AgentNews
         }
 
         return new self($notes, array_values(array_map(TeamQuestions::fact(...), $questions)), $wroteSince, $questions);
+    }
+
+    /**
+     * Hay novedad de un pedido del que quedó de avisar (`Orders\OrderChecks`).
+     *
+     * @param  non-empty-list<OrderNews>  $news
+     * @param  bool  $maySkip  algo que ya le escribimos habla de eso: puede habérselo dicho
+     */
+    public static function orders(array $news, bool $maySkip = false): self
+    {
+        $bad = array_filter($news, fn (OrderNews $n) => $n->isBad()) !== [];
+        $notes = [self::HEAD.'Quedaste de avisarle a esta persona de su pedido y ya hay novedad. Escríbele un mensaje corto para contársela, con tus palabras.'
+            .' Di solo lo que dice la novedad: no le agregues datos, no prometas un día ni una hora y no quedes de avisarle otra vez. Si trae un enlace para seguirlo, compártelo tal cual.'
+            .' No vuelvas a saludar.'.($bad ? ' Es una mala noticia: dila con tacto y ofrécele que una persona del equipo lo revise.' : '')
+            .($maySkip ? ' Si en tus últimos mensajes ya se lo dijiste, responde solo: '.FollowUpNudge::SKIP : '')];
+        foreach ($news as $n) {
+            $notes[] = 'La novedad: '.$n->facts();
+        }
+
+        return new self($notes, array_map(OrderChecks::fact(...), $news), $maySkip, [], $news);
     }
 
     /** En una línea y sin comillas que confundan dónde termina. */

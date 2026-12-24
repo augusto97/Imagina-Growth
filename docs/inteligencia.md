@@ -975,3 +975,19 @@ están en `docs/diseno/agente-pregunta-equipo.md` §2; aquí, cómo se cumplen.
 - **En una sugerencia, en «Pruébalo» y en las pruebas** no se le pregunta a nadie: se ve qué preguntaría (`TeamQuestionCards::pack`, cifrado en un chat real).
 - **Cuánto sirve:** el resumen del agente dice cuántas preguntó, cuántas contestaron, en cuánto tiempo (la mediana, sin las horas cerradas) y en cuántos chats dio la respuesta sin
   pasarlos (`TeamQuestionResults`).
+
+**«Te confirmo y vuelvo» con un pedido** (`docs/diseno/agente-pregunta-equipo.md` §3; `Agent\Orders\OrderChecks`, `OrderCheckTest`). Cuando el cliente pregunta por un pedido
+que todavía no sale, no llega o no se paga, el agente le dice que le escribe apenas haya novedad, y lo cumple.
+
+- **Cuándo puede prometerlo (`check_later`):** después de consultar el pedido con `get_order_status` y si lo que espera no ha pasado. Si escribió «te aviso apenas salga» sin usar la
+  herramienta, la promesa vale igual con los pedidos que consultó. Como mucho tres pedidos por chat. Va con la habilidad «Pedidos».
+- **Qué es novedad (`OrderState::news`):** que salga, que esté en reparto, que llegue, que tenga un problema, que tenga guía, que entre el pago o que cambie de estado, según lo que esperaba. Que
+  se cancele, se reembolse o no se pueda cobrar es novedad para cualquiera. Se compara con cómo estaba al prometerlo.
+- **Cómo se entera:** cada 10 minutos mira lo que el plugin ya mandó al hub (`igr:agent:order-checks`); a las 2, 8 y 20 horas le pregunta a la tienda (`LookAtOrder`), por si algo no llegó.
+- **Una sola vez:** antes de escribir mira si un flujo de la tienda, otra respuesta o una persona ya se lo dijo (`OrderChecks::said`). A los flujos les deja cinco minutos, o hasta dos horas si uno está
+  por escribirle. La novedad queda ligada al turno antes de enviarla, como las respuestas del equipo.
+- **De día y dentro de las 24 horas.** Si no se puede, una persona recibe un solo aviso con lo que hay que decirle y, en WhatsApp, el botón para mandar una plantilla (`HandOverOrderCheck`, motivo `promise_pending`).
+- **Si no hubo novedad** en la última revisión, el cliente recibe un mensaje que lo dice («todavía no ha salido, sigue en «En preparación»») y el chat pasa a una persona. Si la tienda no contestó, dice que no se
+  pudo revisar: nunca que el pedido no ha salido.
+- **Sin la IA** (sin cupo, caída o si escribe una cifra que nadie dijo) sale `OrderNews::text()`, un texto fijo con los datos de la tienda.
+- **El pago:** «ya recibimos tu pago» se puede decir si la tienda tiene ese pedido como pagado; es la otra excepción a §6.13.

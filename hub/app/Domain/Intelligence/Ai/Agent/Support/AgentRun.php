@@ -11,7 +11,10 @@ use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRoute;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Models\OrderCheck;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderNews;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderState;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -194,6 +197,21 @@ final class AgentRun
 
     /** La novedad con la que vuelve al chat sin que el cliente escriba (0.87.0, `SalesAgent::comeBack`). */
     public ?AgentNews $news = null;
+
+    /** Puede quedar de avisar de un pedido de la tienda en este turno (0.87.0, `check_later`, `Orders\OrderChecks::prepare`). */
+    public bool $checksOrders = false;
+
+    /** @var list<OrderState> los pedidos que consultó en este turno, como están ahora */
+    public array $ordersSeen = [];
+
+    /** @var list<array{order: OrderState, waiting_for: string}> los pedidos de los que queda de avisar en este turno */
+    public array $orderPromises = [];
+
+    /** @var list<OrderCheck> los pedidos de los que ya quedó de avisar en el chat, o que revisa el equipo */
+    public array $orderChecks = [];
+
+    /** @var list<OrderNews> lo que ya se sabe de esos pedidos y la persona todavía no */
+    public array $orderNews = [];
 
     /** El último mensaje que leyó el turno (para saber si alguien escribió mientras preparaba la respuesta). */
     public ?string $seenUntil = null;

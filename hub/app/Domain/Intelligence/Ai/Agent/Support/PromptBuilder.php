@@ -8,6 +8,7 @@ use App\Domain\Bookings\Support\AgendaHours;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Tools\OrganizeTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\TeamQuestionTools;
 use App\Domain\Messaging\Enums\Channel;
@@ -226,6 +227,13 @@ final class PromptBuilder
             $missing = 'pregúntaselo al equipo con ask_team y dile a la persona que lo confirmas y le cuentas por aquí. No la pases por eso: sigue atendiendo y contesta lo demás que sepas.';
             $extra .= "\n{$n}. Preguntarle al equipo: ask_team es para un dato del negocio que ya buscaste y no está. Una pregunta por dato, completa y corta, para que la contesten en una línea, y sin el nombre, el teléfono, el correo ni la dirección de la persona. "
                 .'No la uses para quejas, reembolsos o temas delicados, ni si piden hablar con alguien (eso es handoff_to_human), ni para un comprobante de pago: el equipo ya lo vio. Nunca digas que vas a confirmar algo sin haberlo preguntado. Cuando contesten, di solo lo que contestaron.';
+            $n++;
+        }
+
+        // Quedar de avisar de un pedido (0.87.0): solo si el turno trae la herramienta.
+        if (in_array(OrderChecks::TOOL, $tools, true)) {
+            $extra .= "\n{$n}. Avisar de un pedido: si consultaste el pedido y lo que la persona espera todavía no ha pasado (que salga, que llegue o que entre el pago), usa check_later y dile en una frase que le escribes por aquí apenas haya novedad. "
+                .'Nunca digas que le avisas de un pedido sin usarla, y no prometas un día ni una hora de entrega.';
             $n++;
         }
 

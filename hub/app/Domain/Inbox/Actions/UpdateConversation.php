@@ -207,8 +207,9 @@ final class UpdateConversation
      * @param  bool  $keepAi  la IA lo pasó por una falla suya y sigue respondiendo mientras nadie del equipo escribe o toma
      *                        el chat (0.24.1, `SalesAgent::OWN_FAILURES`; también si la IA no estaba, 0.77.0): `ai_mode` no
      *                        cambia y el evento lleva `ai_keeps`
+     * @param  bool  $notify  avisar al equipo; no, si quien llama manda un aviso que ya dice qué hacer (0.87.0, `HandOverOrderCheck`)
      */
-    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false): Conversation
+    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false, bool $notify = true): Conversation
     {
         $reason = mb_substr($reason, 0, 64);
         $summary = $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 600) : null;
@@ -230,7 +231,7 @@ final class UpdateConversation
             TeamQuestions::stop($c, 'taken');
         }
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'handoff', $c->assignee_id));
-        if ($actor === 'ai') {
+        if ($actor === 'ai' && $notify) {
             $this->notifyHandoff($c, $reason);
         }
 

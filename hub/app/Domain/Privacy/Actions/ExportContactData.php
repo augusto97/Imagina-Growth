@@ -23,6 +23,7 @@ use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
+use App\Domain\Intelligence\Ai\Agent\Models\OrderCheck;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Message;
@@ -100,6 +101,11 @@ final class ExportContactData
                 ->orderBy('created_at')->get()
                 ->map(fn (TeamQuestion $q) => ['question' => $q->question, 'context' => $q->context, 'answer' => $q->answer, 'status' => $q->status,
                     'created_at' => $q->created_at?->toIso8601String(), 'answered_at' => $q->answered_at?->toIso8601String()])->all(),
+            // Los pedidos de los que la IA quedó de avisarle (0.87.0) y en qué quedó cada uno.
+            'ai_order_checks' => OrderCheck::query()->where(fn ($q) => $q->whereIn('contact_id', $ids)
+                ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))
+                ->orderBy('created_at')->get()
+                ->map(fn (OrderCheck $o) => ['order_number' => $o->order_number, 'waiting_for' => $o->waiting_for, 'status' => $o->status, 'created_at' => $o->created_at->toIso8601String()])->all(),
             // «Enviar más tarde» (0.32.0, C7): los mensajes que el negocio le programó y aún no salen o no salieron.
             'scheduled_messages' => ScheduledInboxMessage::query()->whereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id'))
                 ->whereIn('status', ['scheduled', 'sending', 'failed'])->orderBy('send_at')->get()

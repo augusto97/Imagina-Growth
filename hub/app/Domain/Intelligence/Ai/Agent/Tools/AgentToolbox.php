@@ -18,6 +18,7 @@ use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Data\AiTool;
@@ -70,6 +71,8 @@ use RuntimeException;
  *   ese contacto que espera pago (Cobranza).
  * - Preguntarle al equipo (`TeamQuestionTools`, 0.87.0): `ask_team` con lo que no sabe; el agente sigue atendiendo y vuelve
  *   con la respuesta (`TeamQuestions`).
+ * - Quedar de avisar de un pedido (`OrderCheckTools`, 0.87.0): `check_later` después de `get_order_status`; vuelve con la novedad
+ *   (`Orders\OrderChecks`).
  * - Preguntas de la ficha (0.56.0): `search_products` y `get_product` traen en `faq` las preguntas y respuestas
  *   publicadas del producto (`ProductQa::forAgent`); sus cifras cuentan como hechos del turno como todo lo de la herramienta.
  */
@@ -102,6 +105,7 @@ final class AgentToolbox
         private readonly RequestOrderAction $orderAction,
         private readonly ChargeTools $charges,
         private readonly TeamQuestionTools $teamQuestions,
+        private readonly OrderCheckTools $orderChecks,
     ) {}
 
     /**
@@ -136,6 +140,8 @@ final class AgentToolbox
             ...$this->organize->for($run),
             // Preguntarle al equipo lo que no sabe y seguir atendiendo (0.87.0), si el dueño no eligió «Te pasa el chat».
             ...$this->teamQuestions->for($run),
+            // Quedar de avisarle cuando un pedido que consultó cambie (0.87.0).
+            ...$this->orderChecks->for($run),
             $this->handoff($run),
         ];
         $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
@@ -466,8 +472,11 @@ final class AgentToolbox
                     return self::orderNotRead($run, $number, $e, 'No encontré ese pedido con el número de este chat.');
                 }
 
+                $shipment = self::shipment($run, $site->id, $number);
+                OrderChecks::saw($run, $site, $number, $data, $shipment['shipment'] ?? null); // para saber si puede quedar de avisar (0.87.0)
+
                 return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']))
-                    + self::payUrl($run, $site->id, $number) + self::shipment($run, $site->id, $number);
+                    + self::payUrl($run, $site->id, $number) + $shipment;
             });
     }
 
