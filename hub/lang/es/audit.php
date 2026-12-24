@@ -314,6 +314,7 @@ return [
         'appointment.confirm' => 'Confirmó una cita',
         'appointment.complete' => 'Marcó una cita como cumplida',
         'appointment.no-show' => 'Marcó que alguien no llegó a su cita',
+        'appointment.mark-undone' => 'Deshizo lo que marcó en una cita',
         'appointment.cancel' => 'Canceló una cita',
         'appointment.reschedule' => 'Movió una cita',
         'appointment.staff' => 'Cambió quién atiende una cita',

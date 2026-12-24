@@ -74,11 +74,12 @@ final class AppointmentEvents
         ], $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, 'confirmed:'.$starts->getTimestamp()));
     }
 
-    public static function status(Workspace $workspace, Appointment $a, string $status): void
+    /** @param  bool  $startsFlows  false (0.94.0): cuenta, pero no empieza automatizaciones ni encuestas (una cita vieja que se marca tarde) */
+    public static function status(Workspace $workspace, Appointment $a, string $status, bool $startsFlows = true): void
     {
         $event = $status === 'no_show' ? 'appointment.no_show' : 'appointment.completed';
         app(HubEvents::class)->emit($workspace, $event, ['appointment_id' => $a->publicId(), 'service_id' => PrefixedId::encode('bs', $a->service_id)],
-            $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, $status));
+            $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, $status), startsFlows: $startsFlows);
     }
 
     /** @return array{package_id?: string, sessions_left?: int} */

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Measurement\AdVisits;
 
+use App\Domain\Bookings\Support\VisitOutcome;
+
 /** Una cita como la necesita el informe de los anuncios (0.94.0): quién, cuándo la pidió y cómo terminó. */
 final readonly class BookedVisit
 {

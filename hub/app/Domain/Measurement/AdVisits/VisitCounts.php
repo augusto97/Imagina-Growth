@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Measurement\AdVisits;
 
+use App\Domain\Bookings\Support\VisitOutcome;
+
 /**
  * Las citas de una fila (0.94.0). `visits` son las que se agendaron y no se cancelaron: siempre es la suma de las que llegaron, las que no,
  * las que están por venir y las que nadie ha marcado. Las canceladas van aparte: quien canceló y volvió a agendar tiene una sola.

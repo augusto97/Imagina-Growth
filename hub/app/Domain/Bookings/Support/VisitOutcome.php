@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\Measurement\AdVisits;
+namespace App\Domain\Bookings\Support;
 
 use App\Domain\Bookings\Models\Appointment;
 use Illuminate\Database\Query\Builder;

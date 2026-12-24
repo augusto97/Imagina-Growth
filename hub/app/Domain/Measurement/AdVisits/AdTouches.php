@@ -87,17 +87,17 @@ final class AdTouches
      */
     private function collect(Workspace $workspace, int $from, int $to, ?array $ids, array $merged, array $people, array &$out): void
     {
-        $rows = fn (string $table, string $at, int $end): Builder => DB::table($table)->where('workspace_id', $workspace->id)->where($at, '>=', gmdate('Y-m-d H:i:s', $from))
+        $rows = fn (Builder $table, string $at, int $end): Builder => $table->where('workspace_id', $workspace->id)->where($at, '>=', gmdate('Y-m-d H:i:s', $from))
             ->where($at, '<=', gmdate('Y-m-d H:i:s', $end))->when($ids !== null, fn (Builder $q) => $q->whereIn('contact_id', $ids))->select('contact_id');
 
-        foreach ($rows('ad_chat_arrivals', 'arrived_at', $to)->addSelect('ad_id')->selectRaw('UNIX_TIMESTAMP(arrived_at) AS at')->cursor() as $r) {
+        foreach ($rows(DB::table('ad_chat_arrivals'), 'arrived_at', $to)->addSelect('ad_id')->selectRaw('UNIX_TIMESTAMP(arrived_at) AS at')->cursor() as $r) {
             $contact = (string) $r->contact_id;
             if (isset($people[$contact])) {
                 $out['people'][$contact][] = new AdTouch((int) $r->at, 'meta', null, self::text($r->ad_id), AdTouch::CHAT);
             }
         }
         // Un formulario de Meta sin campaña ni anuncio lo llenó alguien que lo vio sin que pagaran por mostrárselo.
-        foreach ($rows('lead_ad_leads', 'received_at', $to)->whereNotNull('contact_id')->where('is_test', false)->whereIn('platform', self::PLATFORMS)
+        foreach ($rows(DB::table('lead_ad_leads'), 'received_at', $to)->whereNotNull('contact_id')->where('is_test', false)->whereIn('platform', self::PLATFORMS)
             ->where(fn (Builder $q) => $q->where('platform', '<>', 'meta')->orWhereNotNull('ad_id')->orWhereNotNull('campaign_id'))
             ->addSelect(['platform', 'campaign_id', 'ad_id'])->selectRaw('UNIX_TIMESTAMP(received_at) AS at')->cursor() as $r) {
             $contact = (string) $r->contact_id;
@@ -107,7 +107,7 @@ final class AdTouches
         }
         // Las páginas y los formularios de la app: el enlace del anuncio traía el clic o las etiquetas. El de un anuncio con formulario ya se contó.
         // El lead de una cita nace un instante después de ella, y si apartó la hora y pagó después, con el apartado: por eso el margen.
-        foreach ($rows('leads', 'created_at', $to + self::LEAD_MARGIN)->whereNotIn('origin', ['meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'])
+        foreach ($rows(DB::table('leads'), 'created_at', $to + self::LEAD_MARGIN)->whereNotIn('origin', ['meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'])
             ->whereRaw("source REGEXP '\"(utm_medium|gclid|gbraid|wbraid|ttclid|li_fat_id)\"|paid_(meta|google|tiktok|linkedin)'")
             ->addSelect(['source', 'origin', 'origin_ref'])->selectRaw('UNIX_TIMESTAMP(created_at) AS at')->cursor() as $r) {
             $contact = (string) $r->contact_id;
