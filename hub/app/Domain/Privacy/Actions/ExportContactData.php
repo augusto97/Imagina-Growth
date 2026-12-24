@@ -19,10 +19,13 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Inbox\Models\ChatTask;
+use App\Domain\Inbox\Models\HeldSend;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
+use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
+use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Intelligence\Ai\Agent\Models\OrderCheck;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Messaging\Comments\Support\ContactComments;
@@ -45,6 +48,7 @@ final class ExportContactData
     public function handle(Workspace $workspace, Contact $contact): array
     {
         $ids = self::contactIds($contact);
+        $topics = ConversationTopic::query()->whereIn('id', ConversationScore::query()->whereIn('contact_id', $ids)->select('topic_id'))->pluck('name', 'id')->all();
         $anonymous = array_values(ContactIdentity::query()->whereIn('contact_id', $ids)->where('type', 'anonymous_id')->pluck('value')->map(fn ($v) => (string) $v)->all());
 
         $events = Ch::forWorkspace($workspace)->select(
@@ -95,6 +99,11 @@ final class ExportContactData
                 ->orderBy('created_at')->get()
                 ->map(fn (AgentActionRun $r) => ['action' => $r->action_name, 'status' => $r->status, 'input' => (array) ($r->input ?? []), 'output' => (array) ($r->output ?? []),
                     'created_at' => $r->created_at?->toIso8601String()])->all(),
+            // Cómo calificó la IA la atención de cada chat (0.18.0): de qué fue y cómo quedó la persona. Lo que se dicen por esa nota quien
+            // administra y quien atendió es interno (0.88.0).
+            'chat_quality' => ConversationScore::query()->whereIn('contact_id', $ids)->orderBy('scored_at')->get()
+                ->map(fn (ConversationScore $s) => ['at' => $s->scored_at->toIso8601String(), 'score' => $s->score, 'topic' => $s->topic_id !== null ? ($topics[$s->topic_id] ?? null) : null,
+                    'sentiment' => $s->sentiment, 'reason' => $s->reason, 'comment' => $s->comment !== null ? '(nota interna del negocio)' : null])->all(),
             // Lo que la IA le preguntó al equipo por sus chats (0.87.0) y lo que le contestaron.
             'ai_team_questions' => TeamQuestion::query()->where(fn ($q) => $q->whereIn('contact_id', $ids)
                 ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))
@@ -111,6 +120,12 @@ final class ExportContactData
                 ->whereIn('status', ['scheduled', 'sending', 'failed'])->orderBy('send_at')->get()
                 ->map(fn (ScheduledInboxMessage $s) => ['type' => $s->type, 'status' => $s->status, 'send_at' => $s->send_at->toIso8601String(),
                     'text' => (string) (((array) $s->payload)['text'] ?? ''), 'file' => ((array) $s->payload)['upload']['name'] ?? null])->all(),
+            // «Deshacer un envío» (0.88.0): lo que alguien del equipo le escribió y todavía no sale o no pudo salir. Lo que ya salió está en
+            // los mensajes, y lo que se deshizo nunca fue para la persona.
+            'held_sends' => HeldSend::query()->whereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id'))
+                ->whereIn('status', ['held', 'releasing', 'failed'])->orderBy('clicked_at')->get()
+                ->map(fn (HeldSend $h) => ['status' => $h->status, 'created_at' => $h->clicked_at->toIso8601String(),
+                    'items' => array_map(fn (array $i) => ['type' => $i['type'], 'text' => (string) ($i['text'] ?? ''), 'file' => $i['upload']['name'] ?? null], $h->items ?? [])])->all(),
             // Llamadas de WhatsApp (0.35.0): cuándo llamó, cómo terminó y cuánto duró. No se graban: no hay audio ni texto.
             'calls' => DB::table('calls')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('started_at')
                 ->get(['direction', 'status', 'started_at', 'answered_at', 'ended_at', 'duration_seconds', 'end_reason'])->map(fn ($r) => (array) $r)->all(),

@@ -120,8 +120,10 @@ describe('el chat que lleva otra persona', () => {
         const bar = screen.getByRole('note', { name: 'Te nombraron en este chat' });
         expect(bar).toHaveTextContent(/Carlos Vélez te nombró.*Lo lleva Laura Gómez/);
         expect(within(bar).getByRole('button', { name: 'Qué puedes hacer en este chat' })).toHaveAccessibleDescription(/^Hasta el 23 de ene.* puedes leerlo, dejar notas y responder\./);
+        // La nota está cerca: se ve el recorrido (en estas pruebas nada mide, así que se dice cuánto mide el chat).
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
         await userEvent.click(within(bar).getByRole('button', { name: 'Ver la nota' }));
-        await waitFor(() => expect(jumps).toEqual(['note-cnn_1 smooth']));
+        await waitFor(() => expect(jumps).toEqual(['msg-cnn_1 smooth']));
     });
 
     it('abrirlo no lo deja leído: eso es de quien lo lleva', async () => {
@@ -159,15 +161,15 @@ describe('el chat que lleva otra persona', () => {
         expect(screen.getByRole('textbox', { name: /mensaje/i })).toBeInTheDocument();
     });
 
-    it('en «Más» le queda cómo se ve el chat: recordar, marcar no leído y bloquear son de quien lo lleva', async () => {
+    it('en «Más» le queda buscar y cómo se ve el chat: recordar, marcar no leído y bloquear son de quien lo lleva', async () => {
         await open(null);
         await userEvent.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
         const all = (await screen.findAllByRole('menuitem')).map((x) => x.textContent);
-        expect(all).toEqual(expect.arrayContaining(['Recuérdame', 'Marcar como no leído', 'Bloquear', 'Apariencia del chat']));
+        expect(all).toEqual(expect.arrayContaining([expect.stringMatching(/^Buscar en este chat/), 'Recuérdame', 'Marcar como no leído', 'Bloquear', 'Apariencia del chat']));
         cleanup();
         await open(GUEST);
         await userEvent.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
-        expect((await screen.findAllByRole('menuitem')).map((x) => x.textContent)).toEqual(['Apariencia del chat']);
+        expect((await screen.findAllByRole('menuitem')).map((x) => x.textContent)).toEqual([expect.stringMatching(/^Buscar en este chat/), 'Apariencia del chat']);
     });
 
     it('de las respuestas rápidas usa las que llevan un mensaje, y solo el mensaje: lo que le hacen al chat es de quien lo lleva', async () => {
@@ -199,7 +201,7 @@ describe('el chat que lleva otra persona', () => {
         await userEvent.keyboard('eatsi');
         expect(calls.filter((x) => !x.startsWith('GET'))).toEqual([]);
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        expect(useCommandContext.getState().group?.commands.map((x) => x.id)).toEqual(['reply', 'note', 'suggest']);
+        expect(useCommandContext.getState().group?.commands.map((x) => x.id)).toEqual(['reply', 'note', 'suggest', 'search']);
     });
 
     it('lo que hace la IA se lo dice, sin sus botones', async () => {

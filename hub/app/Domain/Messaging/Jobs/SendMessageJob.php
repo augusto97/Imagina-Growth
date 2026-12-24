@@ -14,6 +14,7 @@ use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\TriggerOrder;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Inbox\Support\ChatOrder;
 use App\Domain\Inbox\Support\TeamStepsIn;
@@ -61,7 +62,8 @@ use Throwable;
  * 1. Revisa otra vez la ventana legal justo antes del proveedor: si la cola se
  *    demoró y ya cerró, el mensaje queda `deferred` hasta la siguiente apertura
  *    (lo vuelve a encolar `igr:messages:requeue`, cada minuto).
- * 2. Lo de un chat sale en orden (0.84.0, `ChatOrder`): si el de antes sigue en la fila, lo espera. Después, los topes de la
+ * 2. Lo de un chat sale en orden (0.84.0, `ChatOrder`): si el de antes sigue en la fila, lo espera. Lo que sale solo también espera lo
+ *    que una persona mandó y todavía puede deshacer (0.88.0, `HeldSends::ahead`, antes de todo lo demás). Después, los topes de la
  *    cuenta: calentamiento del dominio y topes fijos del WhatsApp no oficial.
  * 3. Límite de velocidad por cuenta (Redis).
  * 4. Pasa a `sending` de forma atómica (un reintento nunca envía dos veces) y
@@ -163,6 +165,13 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $payload = $message->payload ?? [];
         $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $account, null, (bool) ($payload['test'] ?? false), $message->contact_id === null,
             to: is_string($payload['to'] ?? null) ? $payload['to'] : null);
+
+        // Alguien del equipo acaba de escribir en ese chat y todavía lo puede deshacer (0.88.0): lo que sale solo espera a saberlo.
+        if (HeldSends::ahead($message)) {
+            $this->release(1);
+
+            return;
+        }
 
         // 0. ¿Todavía debe salir? Primero, así quien se dio de baja no queda aplazado otra noche.
         $reason = $this->stopReason($message, $request, $policy);

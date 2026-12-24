@@ -112,6 +112,7 @@ final class BulkChats
         foreach ($this->order($action, array_values(array_unique($conversations))) as $publicId) {
             $id = PrefixedId::decode(Conversation::ID_PREFIX, $publicId);
             try {
+                $this->sendFirst($id, $action, $with, $userId, $seesAll);
                 $result = $id === null ? ['reason' => 'gone'] : $this->assign->quietly(fn (AssignConversation $assign): array => DB::transaction(
                     fn (): array => $this->one($rules, $id, $publicId, $userId, $seesAll, $action, $with, $assign)));
             } catch (Throwable $e) {
@@ -150,6 +151,24 @@ final class BulkChats
         return ['done' => count($changes), 'skipped' => array_map(fn (string $reason, int $count): array => ['reason' => $reason, 'count' => $count], array_keys($skipped), $skipped),
             'missing' => array_map(fn (string $text, int $count): array => ['text' => $text, 'count' => $count], array_map('strval', array_keys($missing)), $missing),
             'undo' => $this->undo->remember($workspace, $userId, $changes), 'queued' => count($queued)];
+    }
+
+    /**
+     * Cerrar un chat, o devolverlo a la IA, saca antes lo que alguien acaba de escribir ahí y todavía podía deshacer (`HeldSends`). Aquí y no
+     * adentro de la transacción: con el chat bloqueado, quien lo esté enviando en ese momento se quedaría esperándonos.
+     *
+     * @param  With  $with
+     */
+    private function sendFirst(?string $id, string $action, array $with, string $userId, bool $seesAll): void
+    {
+        $closes = $action === 'close' || in_array('close', array_column($with['steps'] ?? [], 'type'), true);
+        if ($id === null || (! $closes && $action !== 'give_back') || ! HeldSends::pending($id)) {
+            return;
+        }
+        $c = $this->query->visible(Conversation::query(), $userId, $seesAll)->find($id);
+        if ($c !== null) {
+            HeldSends::flush($c, $userId, everyone: true);
+        }
     }
 
     /**

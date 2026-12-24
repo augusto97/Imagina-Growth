@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { chatPieces } from '@/features/agent/chatText';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { useToasts } from '@/stores/toast';
 import { QuoteBar, useComposerQuote } from './Bubble';
 import { quoteAuthor, quoteKind, quotePreview, safeHref, toComposerQuote, visibleCards } from './bubble';
 import { ChatMessages } from './ChatMessages';
@@ -196,17 +197,28 @@ describe('a qué mensaje responde (0.79.0)', () => {
         expect(screen.queryByRole('button', { name: /Ir al mensaje citado/ })).toBeNull();
     });
 
-    it('tocarla lleva al mensaje aunque haya que cargar los anteriores', async () => {
+    it('tocarla lleva al mensaje de una vez, aunque sea de hace meses', async () => {
         const scroll = vi.fn();
         Element.prototype.scrollIntoView = scroll;
-        const page = (id: string, next: string | null) => ({ messages: [message({ id, text: 'La cotización de mayo' })], events: [], notes: [], has_more: next !== null, next_before: next });
-        const get = vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve((url.includes('p2') ? page('msg_viejo', null) : page('msg_medio', 'p2')) as never));
+        const page = { messages: [message({ id: 'msg_viejo', text: 'La cotización de mayo' })], events: [], notes: [], has_more: true, next_before: 'p0', joined: false, next_after: 'p0' };
+        const get = vi.spyOn(api, 'get').mockResolvedValue(page);
         show([quoting({ id: 'msg_viejo', direction: 'out', type: 'text', text: 'La cotización de mayo', image: null })], { has_more: true, next_before: 'p1' });
         scroll.mockClear();
         await userEvent.click(screen.getByRole('button', { name: 'Ir al mensaje citado: La cotización de mayo' }));
-        await vi.waitFor(() => expect(document.getElementById('msg-msg_viejo')).not.toBeNull());
         await vi.waitFor(() => expect(scroll.mock.contexts).toContain(document.getElementById('msg-msg_viejo')));
-        expect(get.mock.calls.filter(([url]) => url.includes('/history?before='))).toHaveLength(2);
+        expect(get.mock.calls.map(([url]) => url).filter((url) => /history|stretch/.test(url))).toEqual(['/api/w/ws_1/inbox/conversations/cnv_1/stretch?item=msg_viejo&before=p1']);
+    });
+
+    it('si ya no está, lo dice; si no se pudo traer, también, y se puede volver a tocar', async () => {
+        const get = vi.spyOn(api, 'get').mockRejectedValue(new ApiError(404, 'not_found', ''));
+        show([quoting({ id: 'msg_viejo', direction: 'out', type: 'text', text: 'La cotización de mayo', image: null })], { has_more: true, next_before: 'p1' });
+        const quote = screen.getByRole('button', { name: 'Ir al mensaje citado: La cotización de mayo' });
+        await userEvent.click(quote);
+        await vi.waitFor(() => expect(useToasts.getState().toasts.map((x) => x.title)).toEqual(['No encontramos ese mensaje en este chat']));
+        useToasts.setState({ toasts: [] });
+        get.mockRejectedValue(new ApiError(500, 'server_error', 'Algo falló de nuestro lado'));
+        await userEvent.click(quote);
+        await vi.waitFor(() => expect(useToasts.getState().toasts.map((x) => [x.title, x.description])).toEqual([['No se pudieron cargar los mensajes anteriores', 'Algo falló de nuestro lado']]));
     });
 });
 

@@ -108,6 +108,13 @@
   - `conversation.mentioned`: «Ana te nombró en el chat de Carlos», con el comienzo de la nota, o «Ana nombró a Ventas en el chat de Carlos» a cada miembro del
     equipo. Uno por nota y persona aunque la nombren dos veces, nunca a quien la escribe; abre el chat en esa nota. El texto de la nota no sale en el celular de quien apagó
     «Mostrar el mensaje en el aviso».
+  - `conversation.held_failed`: lo que alguien mandó y todavía podía deshacer no pudo salir, y ya no estaba viendo el chat para notarlo. Solo a esa persona.
+  - `conversation.file_erased`: «Laura borró una foto de Ana Gómez», con el motivo y sin el contenido. A quienes administran la bandeja, si quien la borró no administra.
+  - `conversation.quality_comment`: «Paola te dejó un comentario» sobre un chat que atendió. Queda en su campana aunque haya apagado los avisos de
+    Conversaciones (`TeamNotice::$always`): se lo escribieron a ella. Abre el chat en ese comentario o, si ya no puede abrirlo, Métricas → Calidad.
+    `conversation.quality_reply`: a quien lo escribió, cuando se lo contestan.
+  - `conversation.quality_recheck`: alguien pide que revisen la nota de un chat. A quienes administran la bandeja; lleva a Métricas → Calidad.
+    `conversation.quality_rechecked`: a quien lo pidió, si se quedó como estaba o ya no cuenta. Ninguno dice la nota ni lo que se escribió.
 
 - No se pudo cambiar un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»): el cliente confirmó en el chat cancelar,
   cambiar la dirección o pagar ya y la tienda dijo que no (se despachó mientras tanto, ya estaba pagado, el sitio no

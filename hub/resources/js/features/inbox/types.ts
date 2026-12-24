@@ -5,7 +5,7 @@ import type { OtherAssistantNow } from '@/features/channels/api';
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
-import type { ChatScore } from '@/features/agent/quality';
+import type { ChatScore, Resolution, Sentiment } from '@/features/agent/quality';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
@@ -94,6 +94,8 @@ export interface ConversationSummary {
         type?: string;
         /** Cómo se llama el archivo (0.87.0). */
         file?: string | null;
+        /** Con `type` `erased` (0.88.0): qué era el archivo que alguien borró. */
+        erased?: ErasedKind | null;
         /** `ai` (0.23.2) cuando el último mensaje lo escribió la IA: la lista dice «IA:» en vez de «Tú:». */
         by?: 'ai' | null;
         /** Si no fue la IA, quién lo escribió (0.81.0): `me` es quien mira la lista; `auto`, una campaña o una automatización. */
@@ -400,9 +402,29 @@ export interface ChatMessage {
     ai_turn?: string | null;
     /** Ya la corrigieron (0.87.0): está aplicada o espera revisión. */
     ai_fix?: 'applied' | 'sent' | null;
+    /** El archivo que alguien del equipo borró (0.88.0, `EraseFile.tsx`): `type` es `erased` y `text`, lo que el cliente escribió junto a él. */
+    erased?: ErasedFile | null;
+    /** Solo en pantalla (0.88.0, `held.ts`): la última burbuja de un envío que se puede deshacer o que no salió. */
+    held?: HeldMark;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
+}
+
+/** Qué era el archivo que se borró; `file`, lo que se compartió de otra app. */
+export type ErasedKind = 'image' | 'audio' | 'video' | 'document' | 'sticker' | 'file';
+
+/** La constancia de un archivo borrado (`ErasedFile` del hub): quién, cuándo y por qué, sin el contenido. */
+export interface ErasedFile {
+    what: ErasedKind;
+    /** Uno de `ERASE_REASONS`. */
+    reason: string;
+    /** Con «Otro motivo», lo que escribió quien lo borró. */
+    note?: string;
+    by: string | null;
+    at: string;
+    /** También se borró lo que el cliente escribió junto al archivo. */
+    text?: boolean;
 }
 
 /** Por qué no se entendió un audio, una foto o un PDF (`MediaUnderstanding::REASONS` del hub). */
@@ -525,6 +547,8 @@ export interface ChatAttachment {
     ready?: boolean;
     /** Por qué no se pudo bajar (0.23.4, `InboxMedia::PROBLEMS`): la burbuja lo dice y deja volver a intentar. */
     problem?: MediaProblem | null;
+    /** Todavía no sale (0.88.0, `held.ts`): cómo se ve desde este aparato. */
+    local?: { preview: string | null; voice: boolean };
 }
 
 /** Por qué no se guardó un archivo que mandó el cliente: el código, el HTTP y el servidor que respondió. */
@@ -681,7 +705,9 @@ export interface ChatEvent {
         // Quedó de avisarle de un pedido (0.87.0): `number` y qué espera (`waiting_for` shipment|payment|status).
         | 'order_check'
         // Otro asistente (0.87.0): se quedó con el chat (`state` taken), volvió a llegar aquí (returned) o nos lo pasó (passed).
-        | 'other_assistant';
+        | 'other_assistant'
+        // Un archivo del cliente que se borró (0.88.0): no es una línea, lo usa `withoutErased` con `message`, `what` y `reason`.
+        | 'file_erased';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -707,6 +733,7 @@ export interface ChatEvent {
         to?: string;
         user?: string;
         what?: string;
+        message?: string;
         /** 0.24.1 (`handoff` de la IA): la pasó por una falla suya y sigue respondiendo mientras nadie del equipo lo toma. */
         ai_keeps?: number;
         run?: string;
@@ -809,9 +836,25 @@ export interface ConversationAccount {
     carousel?: boolean;
 }
 
+/**
+ * La nota del último tramo del chat (0.18.0). Desde la 0.88.0, de quién es, si cuenta en los promedios y si quien lo abre puede ver su detalle
+ * (`opens`). Si no puede ver la nota llega sin ella: solo de qué fue el chat.
+ */
+export type ChatQualityNote = Omit<ChatScore, 'score' | 'resolution' | 'sentiment'> & {
+    score: number | null;
+    resolution: Resolution | null;
+    sentiment: Sentiment | null;
+    person?: { name: string | null; me: boolean } | null;
+    counted?: boolean;
+    excluded_by?: string | null;
+    opens?: boolean;
+};
+
 export interface ConversationDetail extends ConversationSummary {
     /** La nota del último tramo del chat con su motivo y su tema (0.18.0). */
-    quality?: ChatScore | null;
+    quality?: ChatQualityNote | null;
+    /** El comentario que le dejaron a quien lo abre y todavía no contesta (0.88.0). */
+    quality_comment?: { id: string; text: string; by: string | null; at: string | null } | null;
     account?: ConversationAccount | null;
     /** El anuncio desde el que escribió (0.80.0). */
     ad?: ChatAd | null;
@@ -833,6 +876,8 @@ export interface ConversationDetail extends ConversationSummary {
     hold?: BookingHold | null;
     /** Lo que la IA le preguntó al equipo y todavía pide algo, lo más antiguo primero (0.87.0). */
     ai_questions?: AiQuestion[];
+    /** Lo que uno mismo mandó y todavía puede deshacer, o no pudo salir (0.88.0). */
+    held?: HeldData[];
 }
 
 /** Una página de mensajes anteriores de un chat con sus notas y eventos (`GET inbox/conversations/{id}/history`, 0.26.1). */
@@ -842,6 +887,23 @@ export interface ChatHistoryPage {
     events: ChatEvent[];
     has_more: boolean;
     next_before: string | null;
+}
+
+/** Un tramo viejo al que se llegó de un salto (0.88.0, `GET …/stretch`). */
+export interface ChatStretchPage extends ChatHistoryPage {
+    /** Llega hasta lo que ya se veía. */
+    joined: boolean;
+    /** Si no, desde dónde seguir hacia lo más nuevo. */
+    next_after: string | null;
+}
+
+/** Lo que se encontró en un chat (0.88.0, `POST …/search`). */
+export interface ChatSearchPage {
+    /** `msg_…` o `cnn_…`, de lo más nuevo a lo más viejo. */
+    hits: string[];
+    /** Si quedó algo más viejo sin leer: hasta qué fecha se buscó y desde dónde seguir. */
+    until: string | null;
+    next: string | null;
 }
 
 export interface AiSuggestion {
@@ -1276,4 +1338,45 @@ export interface ServiceSettings {
 export interface ServiceLevelData extends ServiceSettings {
     default_idle_text: string;
     limits: { minutes: [number, number]; remind_hours: [number, number]; close_hours: [number, number]; text: number };
+}
+
+/* ---- Deshacer un envío (0.88.0, `HeldSends` en el hub y `held.ts` aquí) ---- */
+
+/** Una parte de lo que se mandó con un clic: el texto, un archivo (con su texto) o la ubicación de una respuesta rápida. */
+export interface HeldItem {
+    type: 'text' | 'media' | 'location';
+    client_id: string;
+    text: string | null;
+    reply_to: string | null;
+    location: QuickReplyPlace | null;
+    upload: (InboxUpload & { library?: string }) | null;
+}
+
+/** Cómo va un envío en el hub. `items`: lo que falta por salir (vacío si ya salió). */
+export interface HeldData {
+    client_id: string;
+    status: 'held' | 'releasing' | 'sent' | 'undone' | 'failed';
+    at: string;
+    keep_ai: boolean;
+    /** Los milisegundos que quedan para deshacerlo. */
+    release_in: number;
+    /** La respuesta rápida que se usó: lo que hace con el chat corre cuando salga todo. */
+    quick_reply_id?: string | null;
+    /** Lo que hizo, si ya salió. */
+    steps?: StepsResult;
+    items: HeldItem[];
+    problem: { status: string; reason: string | null; until: string | null; message?: string | null; partly?: boolean } | null;
+}
+
+/**
+ * En qué va en la pantalla: `waiting` todavía se puede deshacer, `undoing` se pidió, `going` ya va saliendo, `sent` salió (falta que el
+ * chat lo traiga) y `failed` no salió.
+ */
+export type HeldState = 'waiting' | 'undoing' | 'going' | 'sent' | 'failed';
+
+export interface HeldMark {
+    /** El `client_id` del envío. */
+    send: string;
+    state: HeldState;
+    reason: string | null;
 }

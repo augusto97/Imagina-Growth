@@ -78,7 +78,8 @@ beforeEach(async () => {
         asked.push(path);
         if (path === '/api/me') return Promise.resolve(me);
         if (path.endsWith('/conversations/cnv_1')) return Promise.resolve(current);
-        if (path.includes('/history')) return Promise.resolve(history);
+        // Va directo a la nota y trae lo que hay en medio (`chatHistory.ts`).
+        if (path.includes('/stretch?item=')) return Promise.resolve({ ...history, next_after: null });
         if (path.endsWith('/inbox/agents')) return Promise.resolve({ data: AGENTS });
         if (path.endsWith('/inbox/teams')) return Promise.resolve({ data: TEAMS });
         if (path.endsWith('/later')) return Promise.resolve({ data: { reminders: [], scheduled: [], presets: [] } });
@@ -114,14 +115,14 @@ describe('La nota donde te nombraron', () => {
     it('al abrir el chat lleva a la nota, sin recorrido, y deja de contar como pendiente', async () => {
         const again = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
         await pane({ mention: NAMED });
-        await waitFor(() => expect(jumps).toContain('note-cnn_1 auto'));
+        await waitFor(() => expect(jumps).toContain('msg-cnn_1 auto'));
         await waitFor(() => expect(seen()).toHaveLength(1));
         // Lo que decía cuántas faltan se vuelve a pedir: la lista y la campana.
         await waitFor(() => expect(again).toHaveBeenCalledWith({ queryKey: ['ws', 'ws_1', 'notices', 'unread'] }));
         expect(again).toHaveBeenCalledWith({ queryKey: expect.arrayContaining(['ws_1', 'inbox']) as unknown });
         await new Promise((done) => setTimeout(done, 20));
         expect(seen()).toHaveLength(1);
-        expect(jumps.filter((j) => j.startsWith('note-'))).toHaveLength(1);
+        expect(jumps.filter((j) => j.startsWith('msg-cnn_'))).toHaveLength(1);
     });
 
     it('si ya la vio, el chat abre al final como siempre', async () => {
@@ -133,14 +134,14 @@ describe('La nota donde te nombraron', () => {
 
     it('desde el aviso abre en esa nota aunque ya la haya visto, y el enlace queda limpio', async () => {
         const { router } = await pane({ mention: { ...NAMED, seen: true } }, '/w/ws_1/bandeja/cnv_1?mencion=cnn_1&x=1');
-        await waitFor(() => expect(jumps).toContain('note-cnn_1 auto'));
+        await waitFor(() => expect(jumps).toContain('msg-cnn_1 auto'));
         expect(router.state.location.search).toBe('?x=1');
     });
 
     it('si es de más arriba, trae lo anterior hasta encontrarla; si no aparece, lo dice', async () => {
         history = { messages: [message('msg_0', '2026-12-20T14:00:00Z', 'Hola')], notes: [{ ...NOTE, id: 'cnn_0', at: '2026-12-20T15:00:00Z' }], events: [], has_more: false, next_before: null } as unknown as ChatHistoryPage;
         await pane({ has_more: true, next_before: 'msg_1' }, '/w/ws_1/bandeja/cnv_1?mencion=cnn_0');
-        await waitFor(() => expect(jumps).toContain('note-cnn_0 auto'));
+        await waitFor(() => expect(jumps).toContain('msg-cnn_0 auto'));
         cleanup();
         jumps.length = 0;
         await pane({}, '/w/ws_1/bandeja/cnv_1?mencion=cnn_7');

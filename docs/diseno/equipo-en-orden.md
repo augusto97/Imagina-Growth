@@ -217,16 +217,86 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - La frase es un mensaje real del chat que la IA señala por su número (nunca la escribe), sin datos personales. `evidence_message_id`, `comment` (cifrado), `commented_by`, `reply` (cifrado), `excluded_by`.
   Las notas viejas se completan por tandas (`igr:quality:people`, cada noche hasta terminar).
 
+### 7.1 Calidad: cómo quedó
+
+- **De quién es la nota:** de la persona que más escribió en ese tramo del chat y, si empatan, de la que escribió de último. **No es de nadie** si solo contestaron la IA o un mensaje automático, y tampoco si el chat salió mal (3 o menos) por un mensaje que no escribió una persona: sería injusto
+  cargarle la nota a quien llegó a arreglar lo que contestó mal la IA.
+- **Las notas de antes se completan sin gastar IA:** de quién son sale de quién escribió cada mensaje, y la frase es el mensaje donde el chat se torció, si la IA ya lo había señalado. Las demás quedan sin frase. Corre de noche y también al abrir «Calidad», para no esperar un día.
+- **Desde 5 chats distintos** en el periodo se dice el promedio, qué le sale bien y en qué ayudarle. Con menos, la tarjeta dice cuántos lleva y deja ver sus chats. «Le sale bien» son temas con dos chats o más, sin notas bajas y con 4 o más; «En qué ayudarle», los que tienen alguna nota baja o
+  un promedio menor a 3,5. Hasta tres de cada lado.
+- **Quién ve la nota cambió, a propósito:** antes, cualquiera que abría un chat veía cómo lo había atendido otra persona. Ahora la ve quien administra la bandeja y, si el dueño lo prende, la persona de la que habla. En el chat, los demás ven de qué fue (el tema), sin la nota. La de lo que atendió solo la IA la sigue
+  viendo quien puede abrir el chat.
+- **El ajuste lo cambia quien es dueño.** Quien administra lo ve y sabe quién lo cambia; si el negocio no tiene dueño, lo decide quien administra.
+- **Un comentario por chat.** Lo corrige quien lo escribió mientras no se lo contesten, y lo puede quitar cualquiera que administre. No se le puede dejar a alguien que ya salió del equipo ni a uno mismo. Queda en la campana de la persona aunque tenga apagados los avisos de Conversaciones: se lo
+  escribieron a ella.
+- **«Esta nota no cuenta» se puede devolver.** No borra la nota ni pide otra, y las ventas y los temas del chat siguen contando: son hechos, no opiniones. Queda en Actividad.
+- **Pedir que la revisen** se puede una vez por nota, con una línea opcional de por qué. A quienes administran les llega un aviso y les queda arriba en «Calidad»; a quien la pidió se le dice en qué quedó.
+- **Si ya no puede abrir el chat** (se lo pasaron a alguien), el aviso la lleva a «Calidad»: lee el comentario y lo contesta ahí, sin la frase del cliente.
+- **Gente de la agencia:** quien entra a un cliente desde el panel de la agencia y no está en el equipo de ese negocio ve «Calidad» si administra, pero no tiene tarjeta propia.
+- **En la pantalla:** Métricas tiene dos vistas con el mismo periodo: «Resumen» (lo de siempre) y «Calidad». La vista, la persona, el filtro y el periodo van en la dirección: «Atrás» funciona y, al volver de un chat, se sigue en la misma fila.
+- **El promedio va sin color y sin destacarse:** no es un semáforo ni un puesto. El color queda para la nota de cada chat.
+- **Cada chat** trae la frase, el motivo, el comentario y lo que se puede hacer. «Ver en el chat» lleva a ese mensaje y lo marca un momento. «Esta nota no cuenta» está a la vista y se puede deshacer.
+- **En el chat,** la nota va al lado del nombre (en el celular, con la relación y las etiquetas) y al tocarla se abre lo mismo. El comentario sin contestar espera arriba de los mensajes, con «Contestar» y «Entendido».
+- **Quien no administra** ve «Calidad» si el dueño lo prendió o si le dejaron un comentario, y ahí ve primero lo que falta por contestar.
+- **Datos y código:** columnas nuevas en `ai_conversation_scores`; `Inbox\Quality` (`ScorePeople`: de quién es; `ScoreSight`: quién la ve; `ScoreCards`: cómo se muestra; `TeamQuality`: las tarjetas; `ScoreFeedback`: comentarios, no cuenta y revisiones; `QualityRules`: el ajuste). `GET inbox/quality` y lo que
+  cuelga de ahí. En el panel, `features/inbox/quality/`: `MetricsViews` (las dos vistas), `QualityTab`, `PersonCard`, `ScoreItem` (una nota, igual en la lista y sobre el chat) y `QualityInChat`.
+
 ## 8. Tres detalles del chat
 
 - **Buscar en este chat** (lupa en «Más» y Ctrl/⌘ F con el chat a la vista; la segunda vez abre la del navegador): mensajes, notas, nombres de archivos y lo que se entendió de audios y fotos, sin importar tildes ni mayúsculas. Salta al mensaje y resalta la
-  palabra, con «3 de 12» y las flechas. El hub lee ese chat (está cifrado) por tandas, hasta 5.000 mensajes; más atrás, lo dice.
+  palabra, con «3 de 12» y las flechas. El hub lee ese chat (está cifrado) por tandas, hasta 5.000 mensajes; más atrás, lo dice. Cómo quedó, en §8.3.
 - **Deshacer un envío:** durante 5 segundos el mensaje dice «Enviando… Deshacer»; al deshacer, el texto y el archivo vuelven al editor. **Lo guarda el hub**, no el navegador: la pantalla lo suelta a los 5
   segundos y, si se cerró la pestaña o se fue la señal, lo suelta el hub unos segundos después. Nunca se pierde ni sale dos veces. Los mensajes conservan su orden, la IA no contesta en ese rato y el tiempo de respuesta cuenta desde el clic. En «Preferencias»: no esperar, 5 o 10 segundos. No aplica a plantillas, cobros, cupones ni
-  llamadas. `Ctrl/⌘ Z` lo deshace con el editor vacío.
+  llamadas. `Ctrl/⌘ Z` lo deshace con el editor vacío. Cómo quedó, en §8.1.
 - **Borrar una foto o un archivo del cliente** (cédula, tarjeta): «Borrar este archivo» pide el motivo, lo quita del disco y de donde la IA lo leyó, y deja en el chat «Laura borró una foto: documento de identidad» y en Actividad
   quién y cuándo. No se recupera, y dice que en el celular del cliente y en WhatsApp sigue. Un comprobante de un pago por revisar no se borra hasta resolver el pago. Puede hacerlo quien ve
-  el chat; si no administra, a quienes administran les llega un aviso.
+  el chat; si no administra, a quienes administran les llega un aviso. Cómo quedó, en §8.2.
+
+### 8.1 Deshacer un envío: cómo quedó
+
+- **La regla:** el chat queda como si el mensaje hubiera salido al hacer clic. Lo único distinto es la hora en que lo recibe el proveedor. Su lugar en el chat, el tiempo de respuesta, quién lo atendió y lo que el cliente alcanzó a escribir después
+  (sigue sin leer y esperando) se cuentan desde el clic.
+- **Todo lo que hay en la caja sale y se deshace junto:** el texto, los archivos, la nota de voz, la ubicación de una respuesta rápida y también la sugerencia de la IA cuando se envía. Primero quedan listos los archivos; si uno no sube, no sale nada y todo sigue
+  en la caja.
+- **Al deshacer, vuelve antes de lo que ya se esté escribiendo**, sin pisarlo, y los archivos no se suben otra vez. Solo vuelve cuando el hub confirma que no salió («Deshaciendo…» mientras tanto). Si había una nota interna a medias, no se mezcla: el mensaje queda en el
+  chat como «No salió: lo deshiciste», con «Reintentar», «Editar» y «Quitar».
+- **Otra cosa que haga una persona en ese chat lo hace salir antes**, para que quede en su orden: mandar una plantilla o un cobro, reintentar otro mensaje, cerrar el chat, marcarlo como no leído o cambiar quién lo atiende (la IA o una persona). Lo que hace la IA o el sistema espera.
+- **Si no puede salir** (se cerró la ventana de 24 horas, bloquearon a la persona), queda en el chat con el motivo. Si ya nadie lo estaba viendo, le llega un aviso a quien lo escribió.
+- **El equipo no ve lo que está por salir.** Solo lo ve quien lo escribió, también si abre el chat en otro aparato.
+- **Dónde no aplica, y por qué:** las plantillas, los cobros, los cupones, los productos, las llamadas y «Aprobar» una respuesta de la IA tienen su propia ventana para revisar antes de enviar. Lo programado ya se puede cancelar. Lo que se manda desde «Hoy», una lista de
+  personas o la ficha sale de una vez, como antes: no hay un chat a la vista donde deshacerlo.
+- **Datos y código:** tabla `inbox_held_sends`, `Actions\HeldSends` (guardar, soltar, deshacer), `Jobs\ReleaseHeldSend` y `igr:inbox:held` cada minuto por si se perdió la cola. Soltar y deshacer toman la fila con un `UPDATE` condicionado: gana uno. En el panel, `held.ts`,
+  `heldSends.ts` y `composerBack.ts`.
+
+### 8.2 Borrar un archivo del cliente: cómo quedó
+
+- **Dónde está:** «Borrar este archivo» en el menú del mensaje y «Borrar esta foto» en la foto ampliada. Sirve para fotos, notas de voz, videos, documentos, stickers y lo que se comparte por Instagram o Messenger; también para uno que nunca se pudo bajar. Solo lo que mandó
+  el cliente: lo del negocio no se borra por aquí.
+- **La ventana pregunta por qué** (documento de identidad, tarjeta o datos del banco, foto privada, llegó por error, otro motivo) y dice lo que no hace: no se recupera, y en el celular del cliente y en su WhatsApp sigue. Lo que escribió junto a la foto se queda, salvo que se marque
+  «Borrar también lo que escribió»; viene marcado si ahí hay un número largo, que casi siempre es el mismo del documento.
+- **Se va de todas partes o no cambia nada:** el archivo del disco (no hay miniaturas ni otra copia; si otro mensaje usa el mismo, ese se queda), la transcripción, lo que «La IA ve» y lo que la IA copió de ahí a la memoria del cliente, los campos y la ficha que llenó sola, sus turnos,
+  las correcciones y pruebas hechas con ese chat, el resumen, las notas y los avisos automáticos. Si el disco falla, se deshace y lo dice.
+- **Se tacha, no se arrasa:** donde el resto del texto sirve, solo se cambia por `•••` lo que venía del archivo. Lo que el cliente escribió aparte o el negocio había dicho antes no se toca. Lo que ya se le mandó al cliente y las notas de una persona se quedan: no son una copia del archivo.
+- **Una respuesta de la IA por aprobar que lo cita se descarta** y el chat queda con quien borró el archivo, para que responda.
+- **Un comprobante:** si coincide con un pago por revisar (un pedido, un enlace de pago, una cita o un paquete), no se borra hasta resolverlo, y la ventana dice cuál es. Si el monto no coincide con nada de lo que debe, pide marcar «Ya revisé este pago»: bloquearlo para siempre dejaría ahí un documento
+  que alguien quiere quitar.
+- **Nadie lo baja después:** el enlace responde que ya no existe, y las fotos del cliente ya no se guardan un día en el navegador (se pregunta cada vez, sin volver a bajarlas si no cambiaron). Quien tenía el chat abierto deja de verlo, también si el mensaje es viejo.
+- **La constancia** queda en el mismo mensaje («Laura borró una foto: documento de identidad»), en la lista, al citarlo y en la API (`type: erased`). La nota de «Otro motivo» solo se ve en el chat: ni en Actividad ni en el aviso, por si alguien escribe ahí el dato.
+- **Datos y código:** sin tabla nueva: `messages.payload.erased`. `Inbox\Erase\EraseClientFile` (la acción), `FileTraces` (dónde buscar), `FileWords` (qué tachar), `ReceiptInReview` (los pagos). En el panel, `EraseFile.tsx` y `erase.ts`.
+
+### 8.3 Buscar en este chat: cómo quedó
+
+- **Dónde está:** «Buscar en este chat» en «Más», en ⌘K y con Ctrl/⌘ F, también mientras se escribe. Abre una barra arriba de los mensajes; Esc la cierra y el cursor vuelve a donde estaba. **Con la barra abierta, Ctrl/⌘ F es la del navegador**, para quien busca en toda la página (la hoja de atajos
+  lo dice). En Mac es solo ⌘F: Ctrl+F ahí mueve el cursor.
+- **Qué encuentra:** lo que se escribió, las notas del equipo, el nombre de los archivos, la transcripción de los audios, lo que «La IA ve» en una foto o un PDF, el banco, la referencia y el monto de un comprobante, las ubicaciones, los contactos y los artículos de un pedido del catálogo. Con varias
+  palabras tienen que estar todas, en cualquier orden. Los números se encuentran como se escriban: «45000» y «$ 45.000», «3001234567» y «300 123 4567». Una palabra de una o dos letras cuenta solo al comienzo de otra: «la» no sale en «hola».
+- **Va del más nuevo al más viejo**, que casi siempre es lo que se busca. Enter o la flecha de arriba van hacia atrás; Mayús + Enter o la de abajo, hacia adelante. En la última, sigue buscando más atrás. Si lo encontrado está en algo que no se ve (una transcripción plegada, el nombre de una foto), se muestra.
+- **Un mensaje de hace meses, de un salto:** se trae ese tramo y no los miles que hay en medio. Desde ahí se sigue con «Ver mensajes anteriores» o «Ver mensajes más nuevos» y, con el botón de siempre, se vuelve a lo último. Si alguien escribe mientras tanto, la pantalla no se mueve y el botón dice cuántos
+  hay. Tocar una cita usa el mismo salto: antes cargaba páginas hasta encontrarla.
+- **No se demora:** cada búsqueda lee hasta 5.000 mensajes o 3 segundos, lo que pase primero; en un chat de 6.400 tarda cerca de medio segundo. Si queda algo más viejo, dice hasta qué fecha buscó y ofrece «Buscar más atrás».
+- **No deja rastro:** lo que se busca va en el cuerpo de la petición y no en la dirección, así que no queda en los registros del servidor; el hub responde solo cuáles mensajes son, y ni el hub ni el navegador lo guardan. Busca quien puede ver ese chat.
+- **Datos y código:** sin tabla ni índice nuevos. `Inbox\Search\ChatSearch` (lee por tandas), `SearchTerm` (qué coincide; `search/fold.ts` resalta con la misma regla y los dos comparten los ejemplos de prueba) y `ChatStretch` (el tramo). `POST …/search` y `GET …/stretch` en `ChatSearchController`. En el
+  panel, `search/` y `chatHistory.ts`.
 
 ## 9. Lo que no entra
 

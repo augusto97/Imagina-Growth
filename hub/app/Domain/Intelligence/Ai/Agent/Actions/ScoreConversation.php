@@ -8,6 +8,7 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Quality\ScorePeople;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Intelligence\Ai\Agent\Support\ConversationTopics;
@@ -34,7 +35,8 @@ use Throwable;
  * cuando el chat se cerró o lleva `igr-ai.quality.quiet_hours` en calma (`igr:agent:score`). La IA lee el tramo sin datos
  * personales (sin correos, teléfonos ni el nombre del cliente) y devuelve una nota de 1 a 5 con su motivo en una línea,
  * si se resolvió (la IA sola, con el equipo o sin resolver), el sentimiento del cliente, el tema (reutiliza los que ya
- * hay) y el mensaje donde se torció. El resultado de negocio (venta, cita o lead) sale de los datos, nunca de la IA.
+ * hay), el mensaje donde se torció y el que mejor explica la nota (0.88.0: su número, nunca la frase escrita por ella). El
+ * resultado de negocio (venta, cita o lead) sale de los datos, nunca de la IA, y de quién es la nota también (`ScorePeople`).
  *
  * Nunca califica a familia, amigos, equipo ni proveedores (`ContactRelationship`), respeta el tope mensual
  * (`agent_scores` del plan o `igr-ai.quality.monthly_scores`) y el gasto va a `ai_usage`. Una nota baja
@@ -123,7 +125,6 @@ final class ScoreConversation
             ->where('created_at', '>=', $rows->first()->created_at ?? Carbon::now())->exists();
 
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
-        $names = array_values(array_filter(array_map(fn ($n) => trim((string) $n), [$contact?->first_name, $contact?->last_name]), fn (string $n) => mb_strlen($n) >= 3));
         $lines = [];
         $numbered = [];
         $aiInvolved = false;
@@ -133,10 +134,7 @@ final class ScoreConversation
             if ($text === '') {
                 continue;
             }
-            $text = (string) PiiScrubber::scrub($text);
-            foreach ($names as $name) {
-                $text = (string) preg_replace('/\b'.preg_quote($name, '/').'\b/iu', '[cliente]', $text);
-            }
+            $text = PiiScrubber::chat($text, $contact);
             $ai = $m->direction === 'out' && isset($byAi[$m->publicId()]);
             $other = OtherAssistantWords::wrote($m);
             $aiInvolved = $aiInvolved || $ai;
@@ -158,6 +156,8 @@ final class ScoreConversation
         $max = (int) config('igr-ai.quality.transcript_chars', 6000);
         while (count($lines) > 2 && mb_strlen(implode("\n", $lines)) > $max) {
             array_shift($lines);
+            // Lo que no lee no lo puede señalar.
+            $numbered = array_slice($numbered, 1, null, true);
         }
         $transcript = implode("\n", $lines).($handoff ? "\n(El asistente IA pasó el chat al equipo.)" : '')
             .($rows->contains(OtherAssistantWords::wrote(...)) ? "\n(Lo de «Otro asistente» lo escribió una herramienta ajena al negocio: no lo califiques.)" : '');
@@ -194,6 +194,9 @@ final class ScoreConversation
             $resolution = 'team';
         }
         $flagged = is_numeric($json['mensaje'] ?? null) ? ($numbered[(int) $json['mensaje']] ?? null) : null;
+        // La frase que explica la nota (0.88.0) es un mensaje de ese chat; lo que escribió otro asistente no dice nada del equipo.
+        $phrase = is_numeric($json['frase'] ?? null) ? ($numbered[(int) $json['frase']] ?? null) : null;
+        $evidence = $phrase !== null && ! OtherAssistantWords::wrote($rows->firstOrFail('id', $phrase)) ? $phrase : null;
         $topic = ConversationTopics::resolve($workspace->id, (string) ($json['tema'] ?? ''));
         $start = $rows->first()->created_at ?? Carbon::now();
         $until = $rows->last()->created_at ?? Carbon::now();
@@ -204,18 +207,21 @@ final class ScoreConversation
         $agentId = AgentTurn::query()->where('conversation_id', $conversation->id)->where('is_test', false)->where('created_at', '>=', $start)
             ->where('status', '!=', 'transferred')->orderByDesc('id')->value('ai_agent_id');
 
-        $saved = DB::transaction(function () use ($workspace, $conversation, $score, $reason, $resolution, $json, $topic, $flagged, $outcome, $value, $aiInvolved, $rows, $start, $until, $agentId): ConversationScore {
+        $saved = DB::transaction(function () use ($workspace, $conversation, $score, $reason, $resolution, $json, $topic, $flagged, $evidence, $outcome, $value, $aiInvolved, $rows, $start, $until, $agentId): ConversationScore {
             ConversationScore::query()->where('conversation_id', $conversation->id)->where('latest', true)->update(['latest' => false]);
 
-            return ConversationScore::query()->create([
+            $new = ConversationScore::query()->create([
                 'workspace_id' => $workspace->id, 'conversation_id' => $conversation->id, 'contact_id' => $conversation->contact_id, 'latest' => true,
                 'score' => $score, 'reason' => $reason !== '' ? $reason : null, 'resolution' => $resolution,
                 'sentiment' => self::SENTIMENTS[(string) ($json['sentimiento'] ?? '')] ?? 'neutral', 'topic_id' => $topic?->id,
-                'flagged_message_id' => $flagged, 'outcome' => $outcome, 'outcome_value_ws' => $value, 'ai_involved' => $aiInvolved,
+                'flagged_message_id' => $flagged, 'evidence_message_id' => $evidence, 'outcome' => $outcome, 'outcome_value_ws' => $value, 'ai_involved' => $aiInvolved,
                 'messages' => $rows->count(), 'window_from' => $start, 'window_until' => $until, 'source' => 'ai',
                 'review_status' => $score <= ConversationScore::LOW ? 'pending' : null, 'scored_at' => Carbon::now(),
                 'ai_agent_id' => $agentId !== null ? (string) $agentId : null,
             ]);
+            ScorePeople::complete($workspace->id, [$new->id]);
+
+            return $new->refresh();
         });
         // La calificación y el tema del chat cambian los grupos según los chats (0.32.0, K5).
         SegmentSignals::chatChanged($workspace->id, $conversation->contact_id);
@@ -271,6 +277,7 @@ Devuelve:
 - sentimiento: cómo terminó el cliente: «positivo», «neutral» o «negativo».
 - tema: de qué se trató, en 2 a 4 palabras del negocio («Costo del envío», «Cambio de talla»). Si uno de los temas que ya usa el negocio encaja, escríbelo igual.
 - mensaje: el número del mensaje donde la atención se torció (una respuesta equivocada, fría o que no ayudó); 0 si no hubo.
+- frase: el número del mensaje que mejor explica la nota, sea buena o mala. Si contestó el equipo, escoge de preferencia uno del equipo; si lo que la explica es lo que dijo el cliente, el del cliente. 0 si ninguno la explica por sí solo.
 
 No inventes cifras: usa solo las que aparecen en la conversación. Juzga lo que está escrito, no lo que se quiso decir.
 TXT;
@@ -288,8 +295,9 @@ TXT;
                 'sentimiento' => ['type' => 'string', 'enum' => array_keys(self::SENTIMENTS)],
                 'tema' => ['type' => 'string'],
                 'mensaje' => ['type' => 'integer'],
+                'frase' => ['type' => 'integer'],
             ],
-            'required' => ['nota', 'motivo', 'resolucion', 'sentimiento', 'tema', 'mensaje'],
+            'required' => ['nota', 'motivo', 'resolucion', 'sentimiento', 'tema', 'mensaje', 'frase'],
             'additionalProperties' => false,
         ];
     }

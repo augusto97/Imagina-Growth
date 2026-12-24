@@ -12,6 +12,7 @@ use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
@@ -21,6 +22,7 @@ use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Inbox\Support\WaitingChats;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Channels\DriverRegistry;
@@ -45,6 +47,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\RedisKey;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -82,6 +85,10 @@ use RuntimeException;
  * Un texto que no cabe en un mensaje del canal, o en el pie del archivo, sale en varios seguidos (0.84.0, `SendTextParts`). Lo
  * que escribe una persona, en 5 como mucho (0.85.0): si son más, no sale nada y dice cuánto recortar.
  *
+ * Lo que alguien escribe en el editor espera unos segundos por si se arrepiente (0.88.0, `HeldSends`): `check` lo revisa sin mandarlo y
+ * `handle` lo manda después con `$clickedAt`, la hora del clic. Todo queda como si hubiera salido en ese momento: su lugar en el chat,
+ * lo que tardó en responder y lo que el cliente escribió mientras tanto, que sigue sin leer.
+ *
  * El enviado queda en la conversación (`conversation_id`), con su autor en
  * `conversation_events` (para las métricas por agente) y, si es la primera
  * respuesta del ciclo, su tiempo.
@@ -105,9 +112,10 @@ final class SendInboxMessage
      * `rest` (0.85.0): el texto que faltó si salieron unos mensajes y otro no; lo que ya llegó no se vuelve a enviar.
      *
      * @param  array<string, mixed>  $input  type, client_id y lo propio de cada tipo
+     * @param  CarbonImmutable|null  $clickedAt  la hora del clic de lo que esperó por si lo deshacían (0.88.0, solo desde `HeldSends`)
      * @return array{status: string, message_id: string|null, until: string|null, reason: string|null, text: string|null, sent?: int, rest?: string}
      */
-    public function handle(Conversation $conversation, array $input, string $actor): array
+    public function handle(Conversation $conversation, array $input, string $actor, ?CarbonImmutable $clickedAt = null): array
     {
         $type = (string) ($input['type'] ?? 'text');
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
@@ -119,17 +127,24 @@ final class SendInboxMessage
         }
         $clientId = (string) ($input['client_id'] ?? Str::uuid());
         $key = 'inbox:'.$conversation->id.':'.$clientId;
+        $human = ! in_array($actor, ['ai', 'system', self::API], true);
+        // Lo que esa persona mandó antes y todavía se podía deshacer va primero (0.88.0). Un programado sale solo: espera en la fila.
+        if ($human && $clickedAt === null && ! str_starts_with($clientId, ScheduledMessages::KEY_PREFIX)) {
+            HeldSends::flush($conversation, $actor);
+        }
         if ($type === 'products') {
             return $this->products($conversation, $account, $channel, $input, $actor, $key);
         }
-        $human = ! in_array($actor, ['ai', 'system', self::API], true);
         $existing = Message::query()->where('idempotency_key', $key)->first();
         if ($existing !== null) {
+            if ($clickedAt !== null && $existing->conversation_id === null) {
+                $this->finish($conversation, $existing, $input, $actor, $clickedAt);
+            }
             // Si aquel envío se cortó a la mitad, faltan las partes que no cupieron en el primero (0.84.0).
             $file = $type === 'media' ? (string) (((array) $existing->payload)['media']['type'] ?? 'document') : null;
             $text = in_array($type, ['text', 'media'], true) ? $this->written($account, $input, $file, $human) : '';
             [$first, $more] = $this->parts->split($account, $text, $file);
-            [$stopped, $sent] = $this->parts->handle($conversation, $existing->id, $more, $actor, $human) ?? [null, 0];
+            [$stopped, $sent] = $this->parts->handle($conversation, $existing->id, $more, $actor, $human, $clickedAt) ?? [null, 0];
 
             return ['status' => $stopped->status ?? DispatchResult::DUPLICATE, 'message_id' => $existing->publicId(), 'until' => $stopped?->until?->toIso8601String(), 'reason' => $stopped?->reason, 'text' => null]
                 + ($stopped !== null ? ['rest' => LongText::after($text, [$first, ...array_slice($more, 0, $sent)])] : []);
@@ -200,17 +215,13 @@ final class SendInboxMessage
             channelAccountId: $conversation->channel_account_id,
             // Una persona del equipo (no la IA, el sistema ni la API): habilita HUMAN_AGENT en Messenger e Instagram hasta 7 días.
             humanAgent: $human,
+            writtenAt: $clickedAt,
         ));
 
         [$stopped, $sent] = [null, 0];
         if ($result->sent() && $result->messageId !== null) {
             if ($upload !== null) {
-                MessageAttachment::query()->create([
-                    'workspace_id' => $conversation->workspace_id, 'message_id' => $result->messageId, 'kind' => $upload['kind'],
-                    'mime' => $upload['mime'], 'size' => $upload['size'], 'disk_path' => $upload['path'],
-                    'caption' => ($context['text'] ?? '') !== '' ? $context['text'] : null, 'created_at' => now(),
-                ]);
-                InboxMedia::forget($conversation->workspace_id, $conversation->id, $upload['id']);
+                self::attach($conversation, $result->messageId, $upload, (string) ($context['text'] ?? ''));
             }
             // Un enlace para comprar o pagar (0.16.0): la burbuja dice si se abrió o se pagó (`SellStatus`).
             $sell = match ($type) {
@@ -223,8 +234,8 @@ final class SendInboxMessage
             if ($sell !== null) {
                 self::markSell($result->messageId, $sell);
             }
-            $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']), $upload['library'] ?? null, empty($input['many']));
-            [$stopped, $sent] = $this->parts->handle($conversation, $result->messageId, $more, $actor, $human) ?? [null, 0];
+            $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']), $upload['library'] ?? null, $clickedAt, empty($input['many']));
+            [$stopped, $sent] = $this->parts->handle($conversation, $result->messageId, $more, $actor, $human, $clickedAt) ?? [null, 0];
         }
 
         return [
@@ -234,6 +245,28 @@ final class SendInboxMessage
             'reason' => ($stopped ?? $result)->reason,
             'text' => $text,
         ] + ($stopped !== null ? ['rest' => LongText::after((string) $text, [$first, ...array_slice($more, 0, $sent)])] : []);
+    }
+
+    /**
+     * Revisa lo que se escribió en el editor sin mandarlo (0.88.0, `HeldSends`): una excepción con el motivo si el texto, el archivo o la
+     * cita no sirven, lo que respondería el envío si ahora no puede salir, o null si puede.
+     *
+     * @param  list<array<string, mixed>>  $items  cada uno como en `handle`: text, media o location
+     * @return array{status: string, message_id: null, until: string|null, reason: string|null, text: null}|null
+     */
+    public function check(Conversation $conversation, array $items, string $actor): ?array
+    {
+        $account = ChannelAccount::query()->find($conversation->channel_account_id);
+        foreach ($items as $item) {
+            $upload = ($item['type'] ?? null) === 'media' ? $this->upload($conversation, $account, (string) ($item['upload_id'] ?? '')) : null;
+            $text = ($item['type'] ?? null) === 'location' ? QuickReplyContent::locationText(self::place($item)) : $this->written($account, $item, $upload['kind'] ?? null, true);
+            if ($text === '' && $upload === null) {
+                throw new InvalidArgumentException(__('Escribe el mensaje.'));
+            }
+            $this->quoteOf($conversation, $item['reply_to'] ?? null);
+        }
+
+        return $this->blocked($conversation, $account, $account->channel ?? Channel::WhatsApp, $actor);
     }
 
     /**
@@ -379,31 +412,96 @@ final class SendInboxMessage
     }
 
     /**
-     * @param  bool  $keepAi  «Responder yo» (0.16.0): la persona responde sin apagar la IA en el chat
-     * @param  array{source: string, version: string, name: string}|null  $file  el de la biblioteca que eligió con «@» (0.87.0): el agente no lo repite
-     * @param  bool  $answers  responde lo que preguntó el cliente. El mismo mensaje a varios chats (0.88.0, `many`) no: de ahí no se aprende
+     * El archivo queda con su mensaje.
+     *
+     * @param  array{id: string, name: string, kind: string, mime: string, size: int, voice: bool, path: string}  $upload
      */
-    private function record(Conversation $conversation, string $messageId, string $type, string $actor, bool $keepAi = false, ?array $file = null, bool $answers = true): void
+    private static function attach(Conversation $conversation, string $messageId, array $upload, string $caption): void
     {
-        $now = now();
-        Message::query()->whereKey($messageId)->update(['conversation_id' => $conversation->id]);
+        MessageAttachment::query()->create([
+            'workspace_id' => $conversation->workspace_id, 'message_id' => $messageId, 'kind' => $upload['kind'],
+            'mime' => $upload['mime'], 'size' => $upload['size'], 'disk_path' => $upload['path'],
+            'caption' => $caption !== '' ? $caption : null, 'created_at' => now(),
+        ]);
+        InboxMedia::forget($conversation->workspace_id, $conversation->id, $upload['id']);
+    }
+
+    /**
+     * El proceso que mandaba algo que se podía deshacer se cayó antes de anotarlo en el chat (0.88.0): ya va en camino, así que se
+     * termina de anotar sin mandarlo otra vez.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function finish(Conversation $conversation, Message $message, array $input, string $actor, CarbonImmutable $clickedAt): void
+    {
+        $type = (string) ($input['type'] ?? 'text');
+        $upload = $type === 'media' ? InboxMedia::pending($conversation->workspace_id, $conversation->id, (string) ($input['upload_id'] ?? '')) : null;
+        if ($upload !== null && ! MessageAttachment::query()->where('message_id', $message->id)->exists()) {
+            self::attach($conversation, $message->id, $upload, (string) (((array) $message->payload)['text'] ?? ''));
+        }
+        $this->record($conversation, $message->id, $type, $actor, ! empty($input['keep_ai']), $upload['library'] ?? null, $clickedAt);
+    }
+
+    /**
+     * El chat después de escribir: ya no espera y no tiene nada sin leer. Con `$clickedAt` queda con esa hora, y lo que el cliente alcanzó
+     * a escribir después del clic sigue sin leer y esperando desde entonces.
+     *
+     * @return array{reopened: bool, first: array{seconds: int, own_seconds?: int}|null, waited: array{waiting?: string}, again: bool} `again`: espera otra vez, desde después del clic
+     */
+    private static function answered(Conversation $conversation, string $messageId, string $actor, bool $human, ?CarbonImmutable $clickedAt): array
+    {
+        $now = $clickedAt ?? now();
         // Escribir en un chat cerrado empieza un ciclo nuevo; la primera respuesta se cuenta desde que el chat empezó a esperar
         // a una persona (0.76.0, `ResponseClock`).
         $reopened = ResponseClock::reopen($conversation, $now);
-        $first = ResponseClock::person($conversation, $actor, $now);
-        $human = ! in_array($actor, ['ai', 'system'], true);
-        // Si no le llega, vuelve a esperar desde cuando esperaba a la persona, no desde el último mensaje (0.88.0).
-        $waited = Undelivered::waited($human ? WaitingChats::clock($conversation) : $conversation->awaiting_since);
-        $conversation->forceFill([
-            'last_outbound_at' => $now,
-            'last_message_at' => $now,
-            'unread_count' => 0,
-            'awaiting_since' => null,
-        ]);
-        if ($first !== null) {
-            $conversation->forceFill(['first_response_seconds' => $first['seconds']]);
+        // Desde cuándo espera (0.88.0): a una persona, también desde que la IA le pasó el chat, aunque ella siga contestando
+        // (`WaitingChats::clock`). A esa hora vuelve si el mensaje no le llega.
+        $asked = $conversation->awaiting_since;
+        $since = $human ? WaitingChats::clock($conversation) : $asked;
+        $later = $clickedAt !== null && $since !== null && $since->greaterThan($clickedAt); // al hacer clic nadie esperaba
+        $first = $later ? null : ResponseClock::person($conversation, $actor, $now);
+        $state = ['last_outbound_at' => $now, 'last_message_at' => $now, 'unread_count' => 0, 'awaiting_since' => null];
+        if ($clickedAt !== null) {
+            $new = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '>', $messageId)->orderBy('id')->pluck('created_at');
+            $state = [
+                'last_outbound_at' => $clickedAt->max($conversation->last_outbound_at ?? $clickedAt),
+                'last_message_at' => $clickedAt->max($conversation->last_message_at ?? $clickedAt),
+                'unread_count' => min((int) $conversation->unread_count, $new->count()),
+                'awaiting_since' => $asked === null || $new->isEmpty() ? null : ($later ? $asked : $new->first()),
+            ];
         }
-        $conversation->save();
+        $conversation->forceFill($state + ($first !== null ? ['first_response_seconds' => $first['seconds']] : []))->save();
+
+        return ['reopened' => $reopened, 'first' => $first, 'waited' => $later ? [] : Undelivered::waited($since), 'again' => ! $later && $state['awaiting_since'] !== null];
+    }
+
+    /**
+     * @param  bool  $keepAi  «Responder yo» (0.16.0): la persona responde sin apagar la IA en el chat
+     * @param  array{source: string, version: string, name: string}|null  $file  el de la biblioteca que eligió con «@» (0.87.0): el agente no lo repite
+     * @param  CarbonImmutable|null  $clickedAt  la hora del clic, si esperó por si lo deshacían (0.88.0)
+     * @param  bool  $answers  responde lo que preguntó el cliente. El mismo mensaje a varios chats (0.88.0, `many`) no: de ahí no se aprende
+     */
+    private function record(Conversation $conversation, string $messageId, string $type, string $actor, bool $keepAi = false, ?array $file = null, ?CarbonImmutable $clickedAt = null, bool $answers = true): void
+    {
+        if ($clickedAt === null) {
+            $this->note($conversation, $messageId, $type, $actor, $keepAi, $file, null, $answers);
+
+            return;
+        }
+        // Todo o nada, para poder terminarlo si el proceso se cae (`finish`), y con el chat como está ahora: el cliente pudo escribir en
+        // estos segundos.
+        DB::transaction(function () use ($conversation, $messageId, $type, $actor, $keepAi, $file, $clickedAt, $answers): void {
+            $conversation->setRawAttributes(Conversation::query()->whereKey($conversation->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
+            $this->note($conversation, $messageId, $type, $actor, $keepAi, $file, $clickedAt, $answers);
+        }, 3);
+    }
+
+    /** @param  array{source: string, version: string, name: string}|null  $file */
+    private function note(Conversation $conversation, string $messageId, string $type, string $actor, bool $keepAi, ?array $file, ?CarbonImmutable $clickedAt, bool $answers): void
+    {
+        Message::query()->whereKey($messageId)->update(['conversation_id' => $conversation->id]);
+        $human = ! in_array($actor, ['ai', 'system'], true);
+        ['reopened' => $reopened, 'first' => $first, 'waited' => $waited, 'again' => $again] = self::answered($conversation, $messageId, $actor, $human, $clickedAt);
         if ($reopened) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'opened', 'system');
         }
@@ -418,7 +516,7 @@ final class SendInboxMessage
             // Si la IA ya había dejado el chat, no hay nada que siga: es una respuesta del equipo como cualquiera (0.88.0).
             $keepAi = $keepAi && ! ($conversation->ai_hold === 'handoff' && $conversation->ai_mode !== 'auto');
             // «Que siga la IA» no deja correr una acción (0.79.0): la persona ya escribió, y a su mensaje responde quien siga.
-            $keepAi ? $this->update->endTaskByTeam($conversation, $actor) : $this->update->pauseForTeam($conversation, $actor);
+            $keepAi ? $this->update->endTaskByTeam($conversation, $actor, at: $clickedAt) : $this->update->pauseForTeam($conversation, $actor, at: $clickedAt);
             if ($keepAi) {
                 TeamQuestions::personWrote($conversation, true); // ya le contestó lo que la IA le preguntó al equipo (0.87.0)
                 $this->update->answeredWithAi($conversation);
@@ -426,6 +524,11 @@ final class SendInboxMessage
             if ($answers) {
                 AgentLessons::queueFromTeamReply($conversation);
             }
+        }
+        if ($again) {
+            // Espera desde un mensaje que llegó mientras el chat todavía contaba la espera de antes: su tiempo máximo empieza ahí. Va después
+            // de pausar la IA: hasta entonces, el reloj todavía dice la hora del traspaso.
+            WatchResponseTime::schedule(Workspace::query()->findOrFail($conversation->workspace_id), $conversation, AgentSettings::current($conversation->workspace_id));
         }
         Undelivered::check($messageId); // pudo fallar antes de llegar aquí (0.84.0)
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));

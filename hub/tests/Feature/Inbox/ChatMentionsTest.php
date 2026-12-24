@@ -9,6 +9,7 @@ use App\Domain\Inbox\Models\InboxReminder;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Push\FakePushNotifier;
+use App\Domain\Inbox\Quality\QualityRules;
 use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Support\NoteMentions;
@@ -221,15 +222,18 @@ it('lo que no le sirve para responder no le llega: ni la nota que sacó el chat 
         $web = Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->chat->contact_id, 'channel_account_id' => $account->id, 'status' => 'open',
             'assignee_id' => $this->ana->id, 'last_message_at' => now(), 'last_inbound_at' => now()]);
         ConversationScore::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $web->id, 'contact_id' => $web->contact_id, 'latest' => true, 'score' => 2, 'resolution' => 'human',
-            'sentiment' => 'neutral', 'ai_involved' => false, 'messages' => 4, 'source' => 'ai', 'scored_at' => now()]);
+            'sentiment' => 'neutral', 'ai_involved' => false, 'messages' => 4, 'source' => 'ai', 'scored_at' => now(),
+            // La nota es de lo que Laura escribió ahí antes: ni así la ve quien solo entra porque la nombraron.
+            'user_id' => $this->laura->id, 'people_at' => now()]);
+        QualityRules::save($this->ws, true);
 
         return $web;
     });
     mentionsNote($this, '@Laura Gómez mira', null, [], $web);
     $url = "{$this->api}/conversations/{$web->publicId()}";
     $row = fn (User $as): array => collect($this->actingAs($as)->getJson("{$this->api}/conversations?status=all")->assertOk()->json('data'))->firstWhere('id', $web->publicId());
-    // Quien lleva el chat ve las dos cosas; quien solo nombraron, ninguna.
-    foreach ([[$this->ana, 2, $this->chat->publicId()], [$this->laura, null, null]] as [$who, $score, $whatsapp]) {
+    // La nota la ve quien administra (docs/diseno/equipo-en-orden.md §7) y el otro chat, quien lleva este; a quien solo nombraron, nada.
+    foreach ([[$this->owner, 2, $this->chat->publicId()], [$this->ana, null, $this->chat->publicId()], [$this->laura, null, null]] as [$who, $score, $whatsapp]) {
         $chat = $this->actingAs($who)->getJson($url)->assertOk()->json();
         expect([$chat['quality']['score'] ?? null, $chat['visitor']['whatsapp_conversation_id']])->toBe([$score, $whatsapp])
             ->and([$row($who)['quality_score'], $row($who)['visitor']['whatsapp_conversation_id']])->toBe([$score, $whatsapp]);

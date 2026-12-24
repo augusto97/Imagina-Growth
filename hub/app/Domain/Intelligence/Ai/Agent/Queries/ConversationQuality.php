@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Queries;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Quality\ScoreSight;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
@@ -24,6 +25,9 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Varios agentes (0.23.0): `overview` acepta `agent` (clave o `main`: las notas del agente del último turno calificado,
  * `ai_agent_id`) y suma `by_agent` (`AgentBreakdown`, vacío sin agentes además del principal).
+ *
+ * «Esta nota no cuenta» (0.88.0): lo que juzgó la IA en ese chat (la nota, si se resolvió y cómo quedó el cliente) sale de todas las cifras;
+ * las ventas y cuántos chats hubo de cada tema son hechos y se quedan.
  */
 final class ConversationQuality
 {
@@ -44,15 +48,15 @@ final class ConversationQuality
         $cur = self::totals($base()->where('scored_at', '>=', $from));
         $prev = self::totals($base()->where('scored_at', '>=', $prevFrom)->where('scored_at', '<', $from));
         $distribution = array_fill(1, 5, 0);
-        foreach ($base()->where('scored_at', '>=', $from)->toBase()->selectRaw('score, COUNT(*) as c')->groupBy('score')->get() as $r) {
+        foreach ($base()->counted()->where('scored_at', '>=', $from)->toBase()->selectRaw('score, COUNT(*) as c')->groupBy('score')->get() as $r) {
             $distribution[(int) $r->score] = (int) $r->c;
         }
-        $daily = $base()->where('scored_at', '>=', $from)->toBase()->selectRaw('DATE(scored_at) as d, AVG(score) as a, COUNT(*) as c')->groupBy('d')->orderBy('d')->get()
+        $daily = $base()->counted()->where('scored_at', '>=', $from)->toBase()->selectRaw('DATE(scored_at) as d, AVG(score) as a, COUNT(*) as c')->groupBy('d')->orderBy('d')->get()
             ->map(fn ($r) => ['date' => (string) $r->d, 'average' => round((float) $r->a, 2), 'chats' => (int) $r->c])->values()->all();
         $daily = array_values($daily);
 
         $visible = $this->inbox->visible(Conversation::query(), $userId, $seesAll)->select('id');
-        $worst = $base()->where('latest', true)->where('scored_at', '>=', $from)->where('score', '<=', 3)->whereIn('conversation_id', $visible)
+        $worst = ScoreSight::current()->apply($base())->counted()->where('latest', true)->where('scored_at', '>=', $from)->where('score', '<=', 3)->whereIn('conversation_id', $visible)
             ->orderBy('score')->orderByDesc('scored_at')->limit(8)->get();
 
         return [
@@ -89,7 +93,8 @@ final class ConversationQuality
         [$start, $end] = self::week($weekStart);
         $prev = $start->subDays(7);
         $rows = ConversationScore::query()->where('workspace_id', $workspaceId)->whereNotNull('topic_id')->where('scored_at', '>=', $prev)->where('scored_at', '<', $end)
-            ->toBase()->selectRaw("topic_id, CASE WHEN scored_at >= ? THEN 1 ELSE 0 END as cur, COUNT(*) as n, AVG(score) as a, SUM(resolution = 'ai') as ai,
+            ->toBase()->selectRaw("topic_id, CASE WHEN scored_at >= ? THEN 1 ELSE 0 END as cur, COUNT(*) as n, SUM(excluded_at IS NULL) as counted,
+                AVG(CASE WHEN excluded_at IS NULL THEN score END) as a, SUM(excluded_at IS NULL AND resolution = 'ai') as ai,
                 SUM(outcome = 'sale') as sales, COALESCE(SUM(CASE WHEN outcome = 'sale' THEN outcome_value_ws END), 0) as revenue", [$start])
             ->groupBy('topic_id', 'cur')->get();
         $by = [];
@@ -106,9 +111,10 @@ final class ConversationQuality
             if ($n === 0 && $before === 0) {
                 continue;
             }
+            $judged = (int) ($c->counted ?? 0);
             $out[] = [
                 'id' => ConversationTopic::ID_PREFIX.'_'.$id, 'name' => (string) ($names[$id] ?? ''), 'chats' => $n, 'previous' => $before, 'change' => $n - $before,
-                'ai_rate' => $c !== null && $n > 0 ? round((int) $c->ai / $n, 4) : null, 'average' => $c !== null && $n > 0 ? round((float) $c->a, 2) : null,
+                'ai_rate' => $c !== null && $judged > 0 ? round((int) $c->ai / $judged, 4) : null, 'average' => $c !== null && $judged > 0 ? round((float) $c->a, 2) : null,
                 'sales' => (int) ($c->sales ?? 0), 'revenue' => number_format((float) ($c->revenue ?? 0), 2, '.', ''),
             ];
         }
@@ -168,8 +174,9 @@ final class ConversationQuality
      */
     private static function totals(Builder $query): array
     {
-        $r = $query->toBase()->selectRaw("COUNT(*) as n, AVG(score) as a, SUM(resolution = 'ai') as ai, SUM(resolution = 'team') as team, SUM(resolution = 'unresolved') as unresolved,
-            SUM(sentiment = 'negative') as negative, SUM(score <= ?) as low, SUM(outcome = 'sale') as sales,
+        $r = $query->toBase()->selectRaw("SUM(excluded_at IS NULL) as n, AVG(CASE WHEN excluded_at IS NULL THEN score END) as a, SUM(excluded_at IS NULL AND resolution = 'ai') as ai,
+            SUM(excluded_at IS NULL AND resolution = 'team') as team, SUM(excluded_at IS NULL AND resolution = 'unresolved') as unresolved,
+            SUM(excluded_at IS NULL AND sentiment = 'negative') as negative, SUM(excluded_at IS NULL AND score <= ?) as low, SUM(outcome = 'sale') as sales,
             COALESCE(SUM(CASE WHEN outcome = 'sale' THEN outcome_value_ws END), 0) as revenue", [ConversationScore::LOW])->first();
         $n = (int) ($r->n ?? 0);
         $rate = fn (mixed $v): ?float => $n > 0 ? round((int) $v / $n, 4) : null;
