@@ -20,14 +20,17 @@ beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-24 09:00:00', 'America/Bogota'));   // martes
 });
 
-/** Una campaña A/B con la muestra ya enviada y el resto en espera. */
+/**
+ * Una campaña A/B con la muestra ya enviada y el resto en espera. La muestra es un sorteo por persona: con 20 personas y el 20 %, una de
+ * cada 87 veces no le tocaba a nadie y la campaña terminaba en la primera vuelta.
+ */
 function winnerCampaign($test, int $people, array $patch = []): Campaign
 {
     $contacts = array_map(fn (int $i) => $test->contact('C'.$i), range(1, $people));
     $campaign = $test->readyCampaign([$test->segmentOf('Todos', $contacts)]);
     $test->actingAs($test->owner)->patchJson($test->api("/{$campaign->publicId()}"), $patch + [
         'variants' => [['key' => 'A', 'template_id' => $test->template('whatsapp', 'A')], ['key' => 'B', 'template_id' => $test->template('whatsapp', 'B')]],
-        'ab_config' => ['sample_pct' => 20, 'metric' => 'clicks', 'wait_hours' => 2],
+        'ab_config' => ['sample_pct' => 40, 'metric' => 'clicks', 'wait_hours' => 2],
     ])->assertOk();
     $test->actingAs($test->owner)->postJson($test->api("/{$campaign->publicId()}/schedule"))->assertOk();
     winnerTick($test);
@@ -64,7 +67,7 @@ it('si el proceso se cortó después de elegir la ganadora, la vuelta siguiente 
 });
 
 it('suelta a los que esperaban por lotes: el número de escrituras no crece con las personas', function () {
-    $campaign = winnerCampaign($this, 40);
+    $campaign = winnerCampaign($this, 60);
     expect(winnerHeld($this, $campaign))->toBeGreaterThan(20);
     $this->travel(26)->hours();
     $updates = 0;
