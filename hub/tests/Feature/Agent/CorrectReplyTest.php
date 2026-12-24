@@ -337,6 +337,21 @@ it('quien no administra el agente la manda a revisión y ve cuándo se aplicó',
     $this->actingAs($viewer)->getJson($this->url)->assertOk()->assertJsonPath('correction.mine', false)->assertJsonPath('correction.changes', []);
 });
 
+it('al deshacer no revive una corrección de antes que ya se había descartado', function () {
+    $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
+    ($this->in)(fn () => $this->chat->forceFill(['assignee_id' => $agent->id])->save());
+    FakeAiGateway::install()->replyJson(correctionPlan(['destino' => 'regla', 'texto' => 'Di que enviamos a Cali.']));
+    ($this->step)(($this->say)('Sí enviamos a Cali.', [], $agent)->assertCreated()->json('message.id'), 'apply', [], $agent)->assertOk();
+    $proposal = ($this->in)(fn () => AgentProposal::query()->sole());
+    $this->actingAs($this->owner)->postJson("{$this->api}/agent/proposals/{$proposal->publicId()}/dismiss")->assertOk();
+
+    FakeAiGateway::install()->replyJson(correctionPlan(['destino' => 'regla', 'texto' => 'Enviamos a Cali por $12.000.']));
+    $mine = ($this->say)('Sí, vale $12.000.')->assertCreated()->json('message.id');
+    ($this->step)($mine, 'apply')->assertOk();
+    ($this->step)($mine, 'undo')->assertOk()->assertJsonPath('fix', null);
+    $this->actingAs($this->owner)->getJson($this->url)->assertOk()->assertJsonPath('correction', null);
+});
+
 it('corregir otra vez la misma respuesta cambia su prueba, no crea otra', function () {
     FakeAiGateway::install()->replyJson(correctionPlan(['destino' => 'faq', 'pregunta' => '¿Hacen envíos a Cali?', 'texto' => 'Sí, vale $12.000.']));
     $first = ($this->say)('Sí, vale $12.000.')->assertCreated()->json('message.id');

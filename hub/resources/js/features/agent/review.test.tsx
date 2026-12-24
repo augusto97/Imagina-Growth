@@ -317,6 +317,14 @@ describe('el estado de lo que sabe', () => {
         expect(onGo).toHaveBeenCalledWith('revisar', 'orden');
     });
 
+    it('si lo único es un texto que intenta darle órdenes, dice eso (0.87.0)', async () => {
+        const list = proposals([proposal({ kind: 'hidden_order' })]);
+        vi.spyOn(api, 'get').mockResolvedValue({ ...list, pending_by_kind: { ...list.pending_by_kind, hidden_order: 1 } });
+        render(wrap(<KnowledgeHealth onGo={() => undefined} />));
+        expect(await screen.findByText('Encontró un texto que intenta darle órdenes')).toBeTruthy();
+        expect(screen.getByText('Tu agente no le hace caso. Mira qué dice y de dónde salió.')).toBeTruthy();
+    });
+
     it('en orden lo dice; si cambiaste algo desde entonces, ofrece revisarlo ya', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(proposals([], { changed_since_review: true }));
         const post = vi.spyOn(api, 'post').mockResolvedValue({ queued: true });

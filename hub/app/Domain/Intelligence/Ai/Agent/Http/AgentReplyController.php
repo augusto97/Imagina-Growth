@@ -52,10 +52,9 @@ final class AgentReplyController
     /** GET agent/turns/{turn}/correction: la corrección de esa respuesta y cómo va su comprobación. */
     public function correction(Request $request, string $turn): JsonResponse
     {
-        $t = $this->turn($request, $turn);
-        $message = ReplyCorrection::of($t);
+        $message = ReplyCorrection::of($this->turn($request, $turn));
 
-        return response()->json(['correction' => $message !== null && in_array($message->change_status, ['applied', 'sent'], true) ? $this->state($request, $message) : null]);
+        return response()->json(['correction' => $message !== null ? $this->state($request, $message) : null]);
     }
 
     /** POST agent/turns/{turn}/correction {text, after?}: qué debió responder. La IA propone el cambio; nada cambia todavía. */

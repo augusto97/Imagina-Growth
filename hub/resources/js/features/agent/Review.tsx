@@ -466,12 +466,14 @@ export function KnowledgeHealth({ onGo }: { onGo: (section: StudioSection, part?
     const when = d.last_review_at ? formatRelative(d.last_review_at, workspace.locale) : null;
     // Lo que hay que decidir lleva su franja; lo demás es una línea.
     if (pending > 0 && !d.reviewing) {
+        // Un texto que intenta darle órdenes no se contradice con nada: se dice qué es (0.87.0).
+        const onlyOrders = d.pending_by_kind.hidden_order === pending;
         return (
             <div role="status" className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:text-support igr:shadow-xs">
                 <Split className="igr:size-4 igr:shrink-0 igr:text-warning-icon" aria-hidden />
                 <div className="igr:min-w-0 igr:flex-1 igr:basis-48">
-                    <p className="igr:font-medium">{t('agent.health.pendingTitle', { count: pending })}</p>
-                    <p className="igr:text-muted-foreground">{t('agent.health.pendingBody')}</p>
+                    <p className="igr:font-medium">{t(onlyOrders ? 'agent.health.ordersTitle' : 'agent.health.pendingTitle', { count: pending })}</p>
+                    <p className="igr:text-muted-foreground">{onlyOrders ? t('agent.health.ordersBody', { count: pending }) : t('agent.health.pendingBody')}</p>
                 </div>
                 <Button type="button" size="sm" variant="outline" onClick={() => onGo('revisar', 'orden')}>
                     {t('agent.health.pendingAction')}

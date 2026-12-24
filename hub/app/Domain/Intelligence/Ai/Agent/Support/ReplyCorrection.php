@@ -30,12 +30,12 @@ use Illuminate\Support\Facades\DB;
  */
 final class ReplyCorrection
 {
-    /** La última corrección de esa respuesta que sigue en pie (aplicada o en revisión). */
+    /** La última corrección de esa respuesta, si sigue en pie: aplicada o en revisión. */
     public static function of(AgentTurn $turn): ?AgentTrainingMessage
     {
         $id = PrefixedId::decode(AgentTrainingMessage::ID_PREFIX, (string) (((array) ($turn->validation ?? []))['taught_training'] ?? ''));
 
-        return $id !== null ? AgentTrainingMessage::query()->where('workspace_id', $turn->workspace_id)->whereKey($id)->first() : null;
+        return $id !== null ? AgentTrainingMessage::query()->where('workspace_id', $turn->workspace_id)->whereKey($id)->whereIn('change_status', ['applied', 'sent'])->first() : null;
     }
 
     /** @return array<string, mixed> */
