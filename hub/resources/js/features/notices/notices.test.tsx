@@ -205,6 +205,7 @@ describe('Avisos: pantallas', () => {
                 appointments: { in_app: true, email: true, push: true, whatsapp: false, scope: 'mine' },
                 leads: { in_app: true, push: false, scope: 'mine' },
                 conversations: { in_app: true },
+                cases: {},
                 connections: { in_app: false },
                 daily_summary: { email: false, whatsapp: false },
             },
@@ -212,6 +213,7 @@ describe('Avisos: pantallas', () => {
                 appointments: ['in_app', 'email', 'push', 'whatsapp'],
                 leads: ['in_app', 'push'],
                 conversations: ['in_app'],
+                cases: [],
                 connections: ['in_app'],
                 daily_summary: ['email', 'push', 'whatsapp'],
             },
@@ -239,16 +241,50 @@ describe('Avisos: pantallas', () => {
         expect(body.phone).toBeNull();
     });
 
+    it('«Mis avisos» → Casos sale solo en un negocio que los usa, y quien administra elige si son los suyos o los de todos (0.91.0)', async () => {
+        const prefs: NoticePreferencesData = {
+            settings: {
+                appointments: { in_app: true, scope: 'all' },
+                leads: { in_app: true, scope: 'all' },
+                conversations: { in_app: true, scope: 'all' },
+                cases: { in_app: true, email: true, push: true, whatsapp: false, scope: 'all' },
+                connections: { in_app: true },
+                daily_summary: {},
+            },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: ['in_app', 'email', 'push', 'whatsapp'], connections: ['in_app'], daily_summary: ['email'] },
+            hours: [7],
+            can_choose_scope: true,
+            phone: null,
+            phone_hint: null,
+            manager: true,
+        };
+        const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(json(prefs)));
+        vi.stubGlobal('fetch', fetchMock);
+        render(wrap(<NoticePreferencesForm />));
+        await screen.findByText('Conversaciones');
+        expect(screen.queryByText('Casos')).toBeNull();
+        cleanup();
+        render(wrap(<NoticePreferencesForm />, false, { connections: { site: 'none', channels: [], cases: true } }));
+        const group = (await screen.findByText('Casos')).closest('fieldset') as HTMLElement;
+        fireEvent.click(within(group).getByRole('radio', { name: 'Solo lo mío' }));
+        fireEvent.click(within(group).getByRole('switch', { name: 'Correo' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+        const body = JSON.parse((fetchMock.mock.calls[2]?.[1] as RequestInit).body as string) as { settings: NoticePreferencesData['settings'] };
+        expect(body.settings.cases).toEqual({ in_app: true, email: false, push: true, whatsapp: false, scope: 'mine' });
+    });
+
     it('«Mis avisos»: dueños y administradores eligen el resumen de cada mañana: por dónde, a qué hora y si es solo en días hábiles (0.15.0, 0.89.0)', async () => {
         const prefs: NoticePreferencesData = {
             settings: {
                 appointments: { in_app: true, scope: 'all' },
                 leads: { in_app: true, scope: 'all' },
                 conversations: { in_app: true, scope: 'all' },
+                cases: {},
                 connections: { in_app: true },
                 daily_summary: { email: true, push: false, whatsapp: false, hour: 7, business_days: false },
             },
-            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email', 'push', 'whatsapp'] },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: [], connections: ['in_app'], daily_summary: ['email', 'push', 'whatsapp'] },
             hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: true,
             phone: null,
@@ -292,10 +328,11 @@ describe('Avisos: pantallas', () => {
                 appointments: { in_app: true, push: true, scope: 'mine' },
                 leads: { in_app: true, scope: 'mine' },
                 conversations: { in_app: true, push: true, scope: 'mine', preview: true },
+                cases: {},
                 connections: { in_app: false },
                 daily_summary: { email: false },
             },
-            channels: { appointments: ['in_app', 'push'], leads: ['in_app'], conversations: ['in_app', 'push'], connections: ['in_app'], daily_summary: ['email'] },
+            channels: { appointments: ['in_app', 'push'], leads: ['in_app'], conversations: ['in_app', 'push'], cases: [], connections: ['in_app'], daily_summary: ['email'] },
             hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: false,
             phone: null,
@@ -322,8 +359,8 @@ describe('Avisos: pantallas', () => {
 
     it('«Mis avisos»: quien es de una agencia elige cómo le llega lo que se les cae a sus clientes (0.87.0)', async () => {
         const base = {
-            settings: { appointments: {}, leads: {}, conversations: {}, connections: {}, daily_summary: {} },
-            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email'] },
+            settings: { appointments: {}, leads: {}, conversations: {}, cases: {}, connections: {}, daily_summary: {} },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: [], connections: ['in_app'], daily_summary: ['email'] },
             hours: [6, 7, 8, 9, 10, 11],
             can_choose_scope: false,
             phone: null,
@@ -362,6 +399,7 @@ describe('Avisos: pantallas', () => {
                 appointments: { in_app: true, email: true, whatsapp: true, scope: 'all' },
                 leads: { in_app: true },
                 conversations: { in_app: true, push: true, preview: true },
+                cases: {},
                 connections: { in_app: true },
                 daily_summary: { email: true },
                 agency: { in_app: true, email: true, push: true },
@@ -370,6 +408,7 @@ describe('Avisos: pantallas', () => {
                 appointments: ['in_app', 'email', 'push', 'whatsapp'],
                 leads: ['in_app'],
                 conversations: ['in_app', 'push'],
+                cases: [],
                 connections: ['in_app'],
                 daily_summary: ['email'],
                 agency: ['in_app', 'email', 'push'],
@@ -399,8 +438,8 @@ describe('Avisos: pantallas', () => {
 
     it('«Mis avisos» de quien entra como soporte de la plataforma: lo explica y no ofrece nada que no sirva', async () => {
         const prefs = {
-            settings: { appointments: {}, leads: {}, conversations: {}, connections: {}, daily_summary: {} },
-            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email'] },
+            settings: { appointments: {}, leads: {}, conversations: {}, cases: {}, connections: {}, daily_summary: {} },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], cases: [], connections: ['in_app'], daily_summary: ['email'] },
             can_choose_scope: true,
             phone: null,
             phone_hint: null,

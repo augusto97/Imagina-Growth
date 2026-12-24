@@ -1,4 +1,4 @@
-import { Bell, BotMessageSquare, Building2, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus, Workflow } from 'lucide-react';
+import { Bell, BotMessageSquare, Building2, CalendarClock, CheckCheck, LifeBuoy, MessagesSquare, PlugZap, UserRoundPlus, Workflow } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -36,7 +36,10 @@ import { useNoticeCenter } from './model';
 
 // «Resumen de cada mañana» (0.15.0): cómo fue ayer y los puntos de «Para hoy», por correo, celular o WhatsApp (solo dueños y administradores).
 // «Clientes de tu agencia» (0.87.0): lo que se les cae a los clientes de la agencia de la persona; quien no es de una no la recibe.
-const GROUPS: NoticeSection[] = ['appointments', 'leads', 'conversations', 'connections', 'agency', 'daily_summary'];
+// «Casos» (0.91.0): solo en un negocio que los usa, para no preguntar por algo que todavía no pasa.
+const GROUPS: NoticeSection[] = ['appointments', 'leads', 'conversations', 'cases', 'connections', 'agency', 'daily_summary'];
+/** Los que se pueden pedir de todo el negocio o solo de lo de uno. */
+const SCOPED: readonly NoticeSection[] = ['appointments', 'leads', 'conversations', 'cases'];
 
 /** Por dónde entra quien no es del equipo de este negocio: los avisos de aquí no le llegan (0.87.0). */
 function visitsVia(workspace: Pick<Workspace, 'support' | 'support_via'>): 'agency' | 'platform' | null {
@@ -47,6 +50,7 @@ function kindIcon(kind: string) {
     if (kind.startsWith('appointment.')) return CalendarClock;
     if (kind.startsWith('lead.')) return UserRoundPlus;
     if (kind.startsWith('conversation.')) return MessagesSquare;
+    if (kind.startsWith('case.')) return LifeBuoy;
     if (kind.startsWith('connection.')) return PlugZap;
     if (kind.startsWith('agent.')) return BotMessageSquare;
     if (kind.startsWith('agency.')) return Building2;
@@ -233,8 +237,9 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
             {groups.map((group) => {
                 const channels = data.channels[group];
                 if (channels === undefined) return null;
-                const scoped = data.can_choose_scope && (group === 'appointments' || group === 'leads' || group === 'conversations');
+                const scope = data.can_choose_scope && SCOPED.includes(group) ? draft[group]?.scope : undefined;
                 if ((group === 'connections' || group === 'daily_summary') && !data.manager) return null;
+                if (group === 'cases' && workspace.connections?.cases !== true) return null;
                 return (
                     <FieldGroup key={group} ref={group === at ? asked : undefined} title={t(`notices.prefs.groups.${group}.title`)} contentClassName="igr:space-y-2">
                         <p className="igr:text-caption igr:text-muted-foreground">{t(`notices.prefs.groups.${group}.help`)}</p>
@@ -261,19 +266,19 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                         {group === 'daily_summary' && channels.some((channel) => draft.daily_summary[channel] === true) ? (
                             <SummaryTime value={draft.daily_summary} hours={data.hours} onChange={(patch) => set('daily_summary', patch)} />
                         ) : null}
-                        {scoped ? (
+                        {scope !== undefined ? (
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:pt-1">
                                 <span className="igr:text-caption igr:text-muted-foreground">{t('notices.prefs.scope.label')}</span>
-                                {(['all', 'mine'] as const).map((scope) => (
-                                    <label key={scope} className="igr:flex igr:items-center igr:gap-1.5 igr:text-support">
+                                {(['all', 'mine'] as const).map((option) => (
+                                    <label key={option} className="igr:flex igr:items-center igr:gap-1.5 igr:text-support">
                                         <input
                                             type="radio"
                                             name={`scope-${group}`}
                                             className="igr:size-4"
-                                            checked={draft[group].scope === scope}
-                                            onChange={() => set(group, { scope })}
+                                            checked={scope === option}
+                                            onChange={() => set(group, { scope: option })}
                                         />
-                                        {t(`notices.prefs.scope.${scope}`)}
+                                        {t(`notices.prefs.scope.${option}`)}
                                     </label>
                                 ))}
                             </div>
