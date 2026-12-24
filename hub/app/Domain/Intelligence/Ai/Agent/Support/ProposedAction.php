@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Runners\ShowsCall;
+use App\Domain\Intelligence\Ai\Agent\Runners\ShowsRequest;
 use App\Domain\Messaging\Models\Conversation;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -20,7 +21,7 @@ use Illuminate\Support\Str;
  * los vuelve a escribir.
  *
  * @phpstan-type Field array{key: string, label: string, type: string, options: list<string>, value: mixed, text: string, required: bool, editable: bool, currency?: string}
- * @phpstan-type Proposal array{action: string|null, key: string, name: string, type: string, kind: string, version: string, system: string, values: array<string, mixed>, fields: list<Field>}
+ * @phpstan-type Proposal array{action: string|null, key: string, name: string, type: string, kind: string, version: string, system: string, values: array<string, mixed>, fields: list<Field>, title?: string}
  */
 final class ProposedAction
 {
@@ -38,7 +39,21 @@ final class ProposedAction
         return [
             'action' => $action->exists ? $action->id : null, 'key' => $action->key, 'name' => $action->name, 'type' => $action->type, 'kind' => $action->kind,
             'version' => (string) $action->version_hash, 'system' => $runner->system($action), 'values' => $call->values, 'fields' => self::fields($call, $runner),
-        ];
+        ] + ($runner instanceof ShowsRequest ? ['title' => $runner->requestTitle($call)] : []);
+    }
+
+    /**
+     * Lo que la tarjeta muestra con su propia forma (0.92.0, una cotización con sus renglones), como quedó guardado; [] si basta con los datos.
+     *
+     * @param  array<string, mixed>  $proposal
+     * @return array<string, mixed>
+     */
+    public static function card(array $proposal, ?Conversation $conversation = null): array
+    {
+        $runner = app(ActionRunners::class)->of((string) ($proposal['type'] ?? ''));
+        $action = (new AgentAction)->forceFill(['key' => (string) ($proposal['key'] ?? ''), 'type' => (string) ($proposal['type'] ?? '')]);
+
+        return $runner instanceof ShowsRequest ? $runner->requestCard(ActionCall::for($action, (array) ($proposal['values'] ?? []), null, $conversation)) : [];
     }
 
     /**

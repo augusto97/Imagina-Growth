@@ -689,6 +689,7 @@ return [
         'enabled' => 'Encendido',
         'mode' => 'Modo',
         'permission' => 'Permiso',
+        'limit' => 'Hasta cuánto', // lo que el agente puede cotizar sin que el equipo lo vea (0.92.0)
         // Qué quería hacer la IA, o qué se permitió, cuando no es una acción que creó el negocio (0.90.0).
         'what' => 'Qué',
         'changed' => 'Cambió',

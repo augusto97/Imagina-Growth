@@ -99,7 +99,7 @@ class AgentSettings extends Model
         'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'pay_appointment_balance', 'my_packages', 'list_packages', 'send_package_link', 'book_appointment'],
         'qualification' => ['get_qualification', 'save_qualification_answer'],
         // Cotizar con el cotizador del negocio (0.33.0, K6).
-        'quotes' => ['list_quote_calculators', 'calculate_quote'],
+        'quotes' => ['list_quote_calculators', 'calculate_quote', 'prepare_quote'],
         'knowledge' => ['search_knowledge'],
         // Mandar los archivos de la biblioteca que el negocio marcó (0.87.0): sin ninguno marcado, no cambia nada.
         'files' => ['send_file'],

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\SalesQuotes;
 
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Payments\Events\PaymentLinkSettled;
+use App\Domain\SalesQuotes\Chat\QuoteRunner;
 use App\Domain\SalesQuotes\Console\SalesQuotesCommand;
 use App\Domain\SalesQuotes\Events\QuoteMoved;
 use App\Domain\SalesQuotes\Jobs\AcceptPaidQuote;
@@ -22,6 +24,12 @@ use Illuminate\Support\ServiceProvider;
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        // Lo que manda el agente cuando la aprueba el equipo o la confirma el cliente (0.92.0).
+        $this->app->tag([QuoteRunner::class], ActionRunner::TAG);
+    }
+
     public function boot(): void
     {
         Event::listen(PaymentLinkSettled::class, function (PaymentLinkSettled $event): void {

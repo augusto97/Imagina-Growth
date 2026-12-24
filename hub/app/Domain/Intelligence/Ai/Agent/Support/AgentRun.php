@@ -20,6 +20,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\SalesQuotes\Chat\ReadyQuote;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 
@@ -52,6 +53,9 @@ final class AgentRun
 
     /** El enlace de cobro que va en la respuesta (0.80.0, `send_charge`): la burbuja dice si ya se pagó. */
     public ?PaymentLink $charge = null;
+
+    /** La cotización que va en la respuesta (0.92.0, `prepare_quote`): se da por mandada justo antes de que salga. */
+    public ?ReadyQuote $quote = null;
 
     /** Lo que pidió el cliente según el agente (elige el juego de preguntas si todavía no hay lead). */
     public ?string $qualificationService = null;
