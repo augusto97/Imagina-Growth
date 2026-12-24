@@ -199,6 +199,17 @@ class Site extends Model
         return $this->isActive() || ($this->install === SiteCapabilities::SCRIPT && $this->status === self::STATUS_PENDING && $this->removed_at === null);
     }
 
+    /**
+     * Las que contestan, como `answers()`.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAnswering(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q->whereIn('status', [self::STATUS_CONNECTED, self::STATUS_DEGRADED])
+            ->orWhere(fn (Builder $q) => $q->where('install', SiteCapabilities::SCRIPT)->where('status', self::STATUS_PENDING)->whereNull('removed_at')));
+    }
+
     public function commandsUrl(): ?string
     {
         return $this->rest_url ? rtrim($this->rest_url, '/').'/commands' : null;

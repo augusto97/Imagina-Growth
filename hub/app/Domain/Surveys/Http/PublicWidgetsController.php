@@ -15,6 +15,7 @@ use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Recommendations\Support\StoreTheme;
 use App\Domain\Referrals\Support\ThanksInvite;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Surveys\Actions\HdyhauSurvey;
 use App\Domain\Surveys\Actions\RecordSurveyAnswer;
 use App\Domain\Surveys\Models\SurveyDefinition;
@@ -59,7 +60,7 @@ final class PublicWidgetsController
         $payload = WidgetsCache::remember($site, $pageType, $path, fn (): array => $this->current->run($workspace, function () use ($hdyhau, $onsite, $invite, $workspace, $site, $pageType, $path): array {
             $widgets = [];
             $referral = null;
-            if ($pageType === 'thankyou') {
+            if ($pageType === 'thankyou' && $site->can(SiteCapabilities::ORDERS)) {
                 $survey = $hdyhau->for($workspace);
                 if ($survey->status === 'active') {
                     $q = $survey->questions;
@@ -81,9 +82,9 @@ final class PublicWidgetsController
             // Textos legales vigentes para los formularios que no son widgets («avísame»), el color de la marca para los
             // espacios de la tienda (W2, StoreTheme), el botón de recompensas (W6, Storefront) y la invitación a referir en
             // la página de gracias (W7, ThanksInvite) y los avisos del navegador (0.57.0, ShopperPush: la llave del sitio,
-            // dónde preguntar y los textos de la tarjeta, con el plugin 0.1.20), estos cuatro si los hay.
+            // dónde preguntar y los textos de la tarjeta, con el plugin 0.1.20), estos cuatro si los hay y si en esa web funcionan (0.95.0).
             return ['widgets' => $widgets, 'consents' => $onsite->legalConsents($workspace)]
-                + array_filter(['theme' => StoreTheme::for($workspace), 'rewards' => Storefront::launcher(), 'referral' => $referral,
+                + array_filter(['theme' => StoreTheme::for($workspace), 'rewards' => $site->can(SiteCapabilities::LOYALTY) ? Storefront::launcher() : null, 'referral' => $referral,
                     'push' => ShopperPush::widget($site, $workspace)]);
         }));
 

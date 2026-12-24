@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Onsite\Http;
 
 use App\Domain\Capture\Support\WhatsAppNumber;
+use App\Domain\Commerce\Support\CouponStore;
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
@@ -20,11 +21,13 @@ use App\Domain\Onsite\Queries\WidgetStats;
 use App\Domain\Onsite\Support\LauncherStyle;
 use App\Domain\Onsite\Support\WidgetImages;
 use App\Domain\Onsite\Support\WidgetSchema;
+use App\Domain\Onsite\Support\WidgetSites;
 use App\Domain\Onsite\Support\WidgetTemplates;
 use App\Domain\Onsite\Support\WidgetValidator;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Support\BrandKit;
@@ -78,7 +81,8 @@ final class WidgetController
         Gate::authorize('ws.viewDashboards');
         $ws = $this->current->get();
         $sites = Site::query()->listed()->orderBy('created_at')->get()
-            ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->getAttribute('name') ?: $s->getAttribute('host')), 'url' => $s->getAttribute('url'), 'status' => $s->getAttribute('status')])->values();
+            ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->getAttribute('name') ?: $s->getAttribute('host')), 'url' => $s->getAttribute('url'), 'status' => $s->getAttribute('status'),
+                'can' => SiteCapabilities::of($s), 'coupons' => CouponStore::for($s) !== null])->values();
         $segments = Segment::query()->orderBy('is_system')->orderBy('name')->get()
             ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'member_count' => $s->member_count])->values();
         $templates = DB::table('templates')->where('workspace_id', $ws->id)->whereNull('campaign_id')->where('channel', 'email')->where('status', '!=', 'archived')
@@ -87,10 +91,15 @@ final class WidgetController
             ->orderBy('name')->limit(500)->get(['external_id', 'name'])->map(fn ($c) => ['id' => (string) $c->external_id, 'name' => (string) $c->name])->values();
         $brands = DB::table('products')->where('workspace_id', $ws->id)->whereNotNull('brand')->where('brand', '!=', '')
             ->distinct()->orderBy('brand')->limit(200)->pluck('brand')->values();
-        $connected = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get();
+        // Las que tienen nuestro plugin: a una con la línea de código (0.95.0) nadie le pide actualizarlo, lo suyo lo sirve el hub al día.
+        $connected = Site::query()->whereCan(SiteCapabilities::COMMANDS)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get();
 
         return response()->json([
             'kinds' => OnsiteWidget::KINDS,
+            // Dónde puede salir cada tipo (0.95.0, `WidgetSites`): lo que necesita, contra lo que puede cada web (`sites.can`, y `sites.coupons` si promete
+            // un cupón); y si el negocio tiene dónde crear cupones, para no ofrecerle las plantillas que los dan.
+            'needs' => WidgetSites::NEEDS,
+            'coupons' => ! CouponStore::missing((string) $ws->id),
             'page_types' => WidgetSchema::PAGE_TYPES,
             'devices' => WidgetSchema::DEVICES,
             'triggers' => WidgetSchema::TRIGGERS,
@@ -211,7 +220,11 @@ final class WidgetController
         }
         /** @var User $user */
         $user = $request->user();
-        $overrides = $template !== null ? WidgetTemplates::overrides($template, $this->current->get()) : [];
+        $overrides = match (true) {
+            $template !== null => WidgetTemplates::overrides($template, $this->current->get()),
+            CouponStore::missing($this->current->id()) => WidgetTemplates::withoutCoupon($kind),
+            default => [],
+        };
         $widget = $create->handle((string) $data['name'], $kind, $siteId, $user->id, $overrides);
 
         return response()->json(WidgetPresenter::make($widget->load('quiz'), true), 201);
@@ -234,21 +247,22 @@ final class WidgetController
             throw ValidationException::withMessages(['status' => __('El widget está archivado. Duplícalo para volver a usarlo.')]);
         }
         $attributes = $validator->validate($model, $request->all());
+        $gave = WidgetSchema::givesCoupon($model);
         $quiz = $attributes['quiz'] ?? null;
         unset($attributes['quiz']);
         if ($request->has('ab_auto_winner')) {
             $attributes['stats'] = array_merge((array) ($model->stats ?? []), ['auto_winner' => $request->boolean('ab_auto_winner')]);
         }
 
-        DB::transaction(function () use ($model, $attributes, $quiz, $validator): void {
+        DB::transaction(function () use ($model, $attributes, $quiz, $validator, $gave): void {
             $model->forceFill($attributes)->save();
             if (is_array($quiz)) {
                 Quiz::query()->updateOrCreate(['widget_id' => $model->id], $quiz);
                 $model->load('quiz');
             }
-            // Un widget activo no puede quedar incompleto en el sitio.
+            // Un widget activo no puede quedar incompleto en el sitio. Al que ya estaba con su cupón se le puede cambiar un texto (0.95.0).
             if ($model->status === 'active') {
-                $validator->assertActivatable($model);
+                $validator->assertActivatable($model, ! $gave);
             }
         });
         $this->audit->handle('onsite_widget.updated', $model, ['fields' => array_keys($attributes)], $this->current->id());

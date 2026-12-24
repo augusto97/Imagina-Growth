@@ -61,6 +61,32 @@ final class WidgetTemplates
     }
 
     /**
+     * Un tipo que de fábrica regala un cupón, sin él (0.95.0): donde nadie los puede crear, los textos invitan a dejar los datos por las novedades y
+     * no prometen un código. Los demás salen como siempre.
+     *
+     * @return array{content?: array<string, mixed>, coupon_config?: array<string, mixed>}
+     */
+    public static function withoutCoupon(string $kind): array
+    {
+        if (! in_array($kind, ['popup', 'bar', 'teaser', 'two_step'], true)) {
+            return [];
+        }
+        $asksEmail = in_array('email', array_column((array) WidgetSchema::defaults($kind)['content']['fields'], 'key'), true);
+        $body = (string) __('strategies.widgets.popup_plain_'.($asksEmail ? 'email_body' : 'body'));
+        $title = (string) __('strategies.widgets.popup_plain_title');
+
+        return [
+            'content' => [
+                'title' => $kind === 'bar' ? $body : $title,
+                'body' => $kind === 'bar' ? '' : $body,
+                'cta' => $kind === 'two_step' ? (string) __('Continuar') : (string) __('strategies.widgets.popup_plain_cta'),
+                'success' => (string) __('strategies.widgets.popup_plain_success'),
+            ] + ($kind === 'teaser' ? ['teaser' => (string) __('Novedades y ofertas')] : []),
+            'coupon_config' => ['enabled' => false],
+        ];
+    }
+
+    /**
      * Lo que cambia frente a los valores por defecto del tipo, para `CreateWidget`.
      *
      * @return array{content?: array<string, mixed>, consent_config?: array<string, mixed>, coupon_config?: array<string, mixed>, targeting?: array<string, mixed>, design?: array<string, mixed>, quiz?: array<string, mixed>}
