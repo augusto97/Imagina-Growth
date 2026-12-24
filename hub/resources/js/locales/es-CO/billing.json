@@ -275,7 +275,7 @@
             "off": "Se apagó el {{cancelled}}. Mientras tanto, pagas cada factura cuando te llega.",
             "pending": "Todavía no autorizas el cobro del plan {{plan}} en {{provider}}. No se ha cobrado nada.",
             "scheduled": "Tu plan {{plan}} queda pagado con {{provider}}. El primer cobro es el {{next}}.",
-            "active": "Tu plan {{plan}} se renueva solo con {{provider}}. El próximo cobro es el {{next}}.",
+            "active": "Tu plan {{plan}} se renueva solo con {{provider}}. El próximo cobro es el {{next}} y te avisamos por correo unos días antes.",
             "retrying": "{{provider}} no pudo cobrar el {{failed}} y lo va a intentar otra vez. Revisa que tu tarjeta tenga cupo o cambia el medio de pago.",
             "failed": "{{provider}} no pudo cobrar el {{failed}}. Cambia el medio de pago o paga la factura pendiente aquí abajo para que tu cuenta siga activa.",
             "reason": "Motivo: {{reason}}.",
@@ -294,7 +294,7 @@
         "subscribe": {
             "title": "Pagar el plan {{plan}} con cobro automático",
             "changeTitle": "Pasar al plan {{plan}}",
-            "intro": "Autorizas el pago una vez y se renueva solo. Lo cancelas aquí cuando quieras.",
+            "intro": "Autorizas el pago una vez y se renueva solo. Te avisamos por correo unos días antes de cada cobro y lo cancelas aquí cuando quieras.",
             "how": "¿Con qué quieres pagar?",
             "with": {
                 "mercadopago": "Tarjeta de crédito o saldo de Mercado Pago",

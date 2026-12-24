@@ -67,6 +67,8 @@ return [
         'payment_check_days' => 15,
         // Días de espera antes de avisar que una suscripción activa no trajo el cobro que le tocaba.
         'missing_days' => 5,
+        // Cuántos días antes de cada cobro automático se avisa por correo (0.87.0). En México la ley pide cinco como mínimo.
+        'notice_days' => 7,
     ],
 
     'plans' => [

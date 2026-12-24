@@ -264,6 +264,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
   - Derechos ARCO (§9).
 - **REPEP (PROFECO):** se importa la lista para excluir números de la publicidad **[validar el alcance y el mecanismo de consulta]**.
 - **Ventana horaria:** no tenemos identificada una ley equivalente a la colombiana para mensajes comerciales. Por defecto: lunes a sábado de 9:00 a 20:00 en la hora local del contacto, configurable **[validar]**. Festivos oficiales de México en el calendario.
+- **Cobros automáticos** ([Ley Federal de Protección al Consumidor](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPC.pdf), art. 76 bis, fracciones VIII y IX, desde el 12 de diciembre de 2025): decir con claridad que el cobro es automático, cada cuánto, de cuánto y cuándo; pedir el consentimiento expreso; avisar **al menos cinco días naturales antes** de una renovación automática, y dejar cancelar de inmediato y sin penalización. En el software: la plataforma avisa siete días antes de cobrar un plan (0.87.0, modulos.md M21) y se cancela en «Plan y facturación». Las suscripciones que vende una tienda con WooCommerce Subscriptions son responsabilidad de la tienda **[validar con abogado el alcance]**.
 
 ---
 
