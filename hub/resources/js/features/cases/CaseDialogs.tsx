@@ -459,7 +459,7 @@ function EditBox({ c, onOpenChange }: DialogProps) {
                 <Field label={t('cases.new.subject')} optional hint={t('cases.new.subjectHint')}>
                     {(field) => <Input {...field} value={subject} maxLength={160} onChange={(e) => setSubject(e.target.value)} />}
                 </Field>
-                <Field label={t('cases.new.what')} hint={c.theirs ? t('cases.edit.theirs') : t('cases.edit.whatHint')}>
+                <Field label={t('cases.new.what')} hint={t(c.theirs ? 'cases.edit.theirs' : c.via === 'agent' ? 'cases.edit.whatHint' : 'cases.new.whatHint')}>
                     {(field) => <Textarea {...field} rows={5} value={what} maxLength={10_000} readOnly={c.theirs} className={c.theirs ? 'igr:bg-muted/50 igr:text-muted-foreground' : undefined} onChange={(e) => setWhat(e.target.value)} />}
                 </Field>
                 {options.length > 0 ? <AboutSelect options={options} value={about} onChange={setAbout} /> : null}

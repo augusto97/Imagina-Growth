@@ -198,6 +198,17 @@ describe('Abrir un caso desde el chat', () => {
         expect(screen.getByRole('button', { name: 'Abrir el caso' })).toBeTruthy();
     });
 
+    it('dice qué ve el cliente: «Qué pasó» es para el equipo y los archivos sí los ve', async () => {
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        data = fresh({ ai: false });
+        show();
+        await box();
+        expect(await screen.findByRole('textbox', { name: 'Qué pasó' })).toHaveAccessibleDescription('Es para tu equipo: no sale en la página que ve tu cliente.');
+        expect(screen.queryByText('Tu cliente ve estos archivos en la página de su caso.')).toBeNull();
+        await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, new File(['%PDF-1.4'], 'factura.pdf', { type: 'application/pdf' }));
+        expect(await screen.findByText('Tu cliente ve estos archivos en la página de su caso.')).toBeTruthy();
+    });
+
     it('mientras carga, el foco queda en la ventana y no en la X', async () => {
         show();
         const dialog = await box();

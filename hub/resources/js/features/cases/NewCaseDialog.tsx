@@ -252,6 +252,8 @@ function Form({ data, source, parent, onOpened, onSee, onClose }: StartProps & {
                             <AttachButton picked={picked} disabled={picked.full} className="igr:-ml-2.5">
                                 {t(data.files.length > 0 ? 'cases.files.more' : 'cases.files.attach')}
                             </AttachButton>
+                            {/* Lo escrito es para el equipo; los archivos, no. */}
+                            {picked.files.length > 0 ? <p className="igr:text-caption igr:text-muted-foreground">{t('cases.new.filesSeen')}</p> : null}
                             <FieldError message={problems.field.files} />
                         </div>
                         {options.length > 0 ? <AboutSelect options={options} value={about} onChange={setAbout} /> : null}

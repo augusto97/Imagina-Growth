@@ -106,7 +106,7 @@ export function RouteNote({ c, className }: { c: Pick<CaseDetail, 'route' | 'lin
                     </>
                 ) : null}
                 {c.link !== null ? (
-                    <CopyButton value={c.link} variant="link" size="sm" className="igr:ml-1.5 igr:h-auto igr:p-0 igr:text-caption">
+                    <CopyButton value={c.link} variant="link" size="sm" className="igr:ml-1.5 igr:h-auto igr:p-0 igr:align-bottom igr:text-caption">
                         {t('cases.route.copy')}
                     </CopyButton>
                 ) : null}
