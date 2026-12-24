@@ -13,7 +13,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Lo que dice cada tarjeta sin abrirla (0.92.0, docs/diseno/venta-en-el-chat.md §3 a §6), para todas a la vez: en qué va, los datos que le faltan a su
- * etapa, si nadie quedó de hacer nada y por qué se perdió (o el motivo que se leyó, para que venga marcado si se pierde).
+ * etapa, la tarea o la llamada que sigue, si nadie quedó de hacer nada y por qué se perdió (o el motivo que se leyó, para que venga marcado si se pierde).
  * Un tablero de 250 tarjetas hace las mismas consultas que uno de cinco.
  */
 final class CardExtras
@@ -41,6 +41,7 @@ final class CardExtras
             $out[$lead->id] = [
                 'missing' => array_map(fn (array $f) => $f['label'], $data->missing($lead, $pipeline)),
                 'status' => $line->for($lead),
+                'task' => ($task = $pending->task($lead)) === null ? null : ['title' => $task->title, 'due_at' => $task->due_at?->toIso8601String()],
                 'idle' => isset($idle[$lead->id]),
                 'lost_label' => $reasons->label($lead->lost_reason_key),
                 'lost_hint' => LostHint::for($workspace, $lead, $reasons, $pending),

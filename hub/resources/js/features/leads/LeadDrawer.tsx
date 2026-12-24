@@ -36,6 +36,11 @@ import { useLeadNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { blockedByError } from '@/lib/staleQuery';
 import { BriefCard } from './BriefCard';
+import { asksFrom, listOf } from './close/asks';
+import { LeadNow } from './close/LeadNow';
+import { lostLine } from './close/lost';
+import { LostWhy } from './close/LostWhy';
+import { useAskSheet } from './close/useAskSheet';
 import { FormAnswers } from './FormAnswers';
 import { MoveFunnelDialog } from './FunnelFields';
 import { QualificationCard } from './QualificationCard';
@@ -96,6 +101,7 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
     const review = useLeadReviewActions(workspace.id);
     const stages = lead.pipeline_stages;
     const stageMove = useStageMove(stages);
+    const { ask, sheet } = useAskSheet();
     const [charging, setCharging] = useState(false);
     const pipelines = useLeadSettings(workspace.id).data?.pipelines ?? [];
     const pipeline = pipelines.find((p) => p.id === lead.pipeline_id) ?? pipelines.find((p) => p.is_default);
@@ -245,6 +251,9 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                             onPick={(owner) => update.mutate({ id: lead.id, owner_id: owner || null }, { onError: fail })}
                         />
                     </div>
+                    {/* En qué quedó y qué le falta de lo que pide su etapa (0.92.0). */}
+                    <LeadNow lead={lead} name={lead.contact?.name ?? null} onComplete={(asks) => stageMove.complete(lead, asks)} />
+                    {lead.lost_at !== null ? <LostWhy lead={lead} /> : null}
                 </div>
 
                 {/* K2 (0.27.0): los últimos mensajes y «Abrir chat», con los permisos de la bandeja. */}
@@ -308,20 +317,26 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                     pipelines={pipelines.filter((p) => p.id !== pipeline?.id)}
                     loading={move.isPending}
                     onCancel={() => setMoving(false)}
-                    onConfirm={(to, stage) =>
-                        move.mutate(
-                            { id: lead.id, stage, pipeline: to.id },
-                            {
-                                onSuccess: () => {
-                                    setMoving(false);
-                                    toast.success(t('leads.funnel.done', { name: to.name }));
-                                },
-                                onError: fail,
+                    onConfirm={(to, stage) => {
+                        const body = { id: lead.id, stage, pipeline: to.id };
+                        const done = () => {
+                            setMoving(false);
+                            toast.success(t('leads.funnel.done', { name: to.name }));
+                        };
+                        move.mutate(body, {
+                            onSuccess: done,
+                            onError: (e) => {
+                                // La etapa de llegada también puede pedir datos (0.92.0).
+                                const asks = asksFrom(e);
+                                if (asks === null) return fail(e);
+                                setMoving(false);
+                                ask({ asks, name: lead.contact?.name ?? null, mode: 'move', send: (answer) => move.mutateAsync({ ...body, ...answer }), done });
                             },
-                        )
-                    }
+                        });
+                    }}
                 />
             ) : null}
+            {sheet}
             {stageMove.dialog}
             {lead.charges?.ready ? (
                 <LazyChargeDialog
@@ -495,7 +510,16 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 const order = d.order === undefined ? '' : ` · ${str(d.order) !== '' ? t('leads.timeline.order', { number: str(d.order) }) : t('leads.timeline.orderPaid')}`;
                 // El porqué (`why`): lo deja la IA cuando lo pasa de etapa (0.46.0) o el pago que lo ganó o que se deshizo.
                 const why = d.why ? ` · ${a.actor === 'ai' ? t('leads.timeline.why', { why: str(d.why) }) : str(d.why)}` : '';
-                return t('leads.timeline.stage', { from: label(d.from), to: label(d.to) }) + (d.reason ? ` · ${str(d.reason)}` : '') + order + why;
+                // 0.92.0: por qué se perdió, y lo que quedó sin anotar al pasarlo.
+                const lost = lostLine({ lost_label: str(d.reason_label), lost_reason: str(d.reason) });
+                const without = Array.isArray(d.without) && d.without.length > 0 ? ` · ${t('leadClose.history.without', { fields: listOf(d.without.map(String), workspace.locale) })}` : '';
+                return t('leads.timeline.stage', { from: label(d.from), to: label(d.to) }) + (lost ? ` · ${lost}` : '') + without + order + why;
+            }
+            case 'filled':
+                return t('leadClose.history.filled', { fields: listOf(Array.isArray(d.fields) ? d.fields.map(String) : [], workspace.locale) });
+            case 'lost_reason': {
+                const reason = lostLine({ lost_label: str(d.reason_label), lost_reason: str(d.reason) });
+                return reason ? t('leadClose.history.lostReason', { reason }) : t('leadClose.history.lostReasonNone');
             }
             case 'score':
                 return d.signal === 'ai' ? t('leads.timeline.ai', { points: Number(d.points ?? 0), reason: str(d.reason) }) : t('leads.timeline.score', { from: Number(d.from ?? 0), to: Number(d.to ?? 0) });

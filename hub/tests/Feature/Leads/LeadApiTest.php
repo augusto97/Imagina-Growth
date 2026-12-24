@@ -55,7 +55,7 @@ it('los ganados y perdidos del tablero son los de los últimos 30 días, con el 
     expect($board())->toBe(['closed' => '30', 'before' => 2, 'new' => 1, 'won' => 1, 'value' => '2000000.00', 'lost' => 0])
         ->and($board('?closed=90'))->toMatchArray(['closed' => '90', 'before' => 1, 'won' => 2, 'value' => '9000000.00', 'lost' => 0])
         ->and($board('?closed=all'))->toMatchArray(['before' => 0, 'won' => 2, 'lost' => 1]);
-    $this->actingAs($this->owner)->getJson($this->base.'/board?closed=7')->assertUnprocessable();
+    $this->actingAs($this->owner)->getJson($this->base.'/board?closed=8')->assertUnprocessable();
 
     // La lista los trae todos, salvo que se le pida el periodo (al llegar desde una columna).
     expect($this->actingAs($this->owner)->getJson($this->base.'?stage=won')->json('meta.total'))->toBe(2)

@@ -592,7 +592,9 @@ function LoyaltyEditor({ c, onChange }: { c: LoyaltyCondition; onChange: (c: Con
 function LeadEditor({ c, onChange }: { c: LeadCondition; onChange: (c: Condition) => void }) {
     const { t } = useTranslation();
     const { options, readOnly } = useBuilder();
-    const option = options.lead_fields.find((f) => f.key === c.field);
+    const found = options.lead_fields.find((f) => f.key === c.field);
+    // Por qué se perdió (0.92.0): se elige de la lista del negocio.
+    const option: FieldOption | undefined = found?.key === 'lost_reason' ? { ...found, type: 'enum', values: (options.lost_reasons ?? []).map((r) => r.key) } : found;
 
     const changeField = (key: string) => {
         const next = options.lead_fields.find((f) => f.key === key);

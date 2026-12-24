@@ -3,6 +3,8 @@
 require_once __DIR__.'/../LeadsHelpers.php';
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Graph\Graph;
+use App\Domain\Flows\Graph\GraphValidator;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\SalesQuotes\Models\SalesQuote;
@@ -12,6 +14,7 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -128,6 +131,17 @@ it('por qué se pierden: cuántos, cuánto dinero, de qué etapa y frente al per
         ->and($by['']['label'])->toBe('Sin clasificar')->and($by['']['texts'])->toBe([['text' => 'Raro', 'count' => 1]]);
 });
 
+it('al abrir un motivo del informe, la lista trae los mismos leads que se contaron', function () {
+    ($this->list)();
+    // Jueves 25 de noviembre a las 10 a. m. en Colombia: los últimos 7 días van del 19 al 25.
+    $this->travelTo(CarbonImmutable::parse('2027-11-25 10:00', 'America/Bogota'));
+    ($this->lost)(null, ['lost_reason_key' => 'price', 'lost_at' => CarbonImmutable::parse('2027-11-18 18:00', 'America/Bogota')->utc()]);
+    $in = ($this->lost)(null, ['lost_reason_key' => 'price', 'lost_at' => CarbonImmutable::parse('2027-11-19 07:00', 'America/Bogota')->utc()]);
+    expect($this->actingAs($this->owner)->getJson("{$this->base}/leads/lost?days=7")->assertOk()->json('reasons.0.count'))->toBe(1)
+        ->and(array_column($this->getJson("{$this->base}/leads?reason=price&closed=7")->assertOk()->json('data'), 'id'))->toBe([$in->publicId()])
+        ->and($this->getJson("{$this->base}/leads?reason=price&closed=30")->assertOk()->json('meta.total'))->toBe(2);
+});
+
 it('sugiere el seguimiento automático solo si pesa «no volvió a contestar» y está apagado', function () {
     ($this->list)();
     foreach (range(1, 4) as $i) {
@@ -157,7 +171,12 @@ it('está en los filtros, la exportación, la API y los grupos con el mismo nomb
 });
 
 it('una automatización pierde el lead con un motivo de la lista', function () {
-    ($this->list)();
+    ($this->list)(['on' => true, 'reasons' => [['key' => 'price', 'label' => 'Es caro'], ['key' => 'no_answer', 'label' => 'No contesta']]]);
+    // El editor ofrece la lista con sus nombres, y no deja guardar uno que nunca existió.
+    expect(array_column($this->actingAs($this->owner)->getJson("{$this->base}/flows/options")->assertOk()->json('lost_reasons'), 'name', 'id'))->toMatchArray(['price' => 'Es caro', 'no_answer' => 'No contesta']);
+    $errors = fn (string $key) => leadsRun($this, fn () => app(GraphValidator::class)->validate(Graph::fromArray(['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 's', 'type' => 'lead_stage', 'config' => ['stage' => 'lost', 'lost_reason_key' => $key]]],
+        'edges' => [['from' => 'trigger', 'to' => 's']]]), $this->ws->id));
+    expect($errors('no_answer'))->toBe([])->and($errors('too_far'))->toBe([])->and($errors('inventado')['s'])->toContain('Ese motivo ya no está en tu lista: elige otro.');
     $lead = leadsRow($this);
     leadsRun($this, fn () => app(ChangeLeadStage::class)->handle($this->ws, $lead, 'lost', 'system', 'system', lostKey: 'no_answer'));
     expect($lead->refresh()->lost_reason_key)->toBe('no_answer');

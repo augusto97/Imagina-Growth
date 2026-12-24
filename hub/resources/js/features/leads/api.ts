@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { once } from '@/lib/attempts';
 import { invalidateRelationship, type NonBusiness } from '@/features/contacts/relationship';
 import { type ChargeResult, type RecordedPayment, salesKeys } from '@/features/payments/api';
+import type { StageFill } from './close/types';
 import { filtersQuery } from './logic';
 import type { rulesBody, StageRules } from './stageRules';
 import type { BoardResponse, BriefKey, Kpis, LeadFunnelWeek, LeadTask, LeadDetail, LeadFilters, LeadReview, LeadSettings, ListResponse, Pipeline, PipelineIntake, Seller, SiteForm, Stage, TeamMember } from './types';
@@ -72,7 +73,7 @@ export function useTeam(ws: string) {
     return useQuery({ queryKey: leadKeys.team(ws), staleTime: 60_000, queryFn: ({ signal }) => api.get<{ data: TeamMember[] }>(`${wsPath(ws)}/leads/team`, signal) });
 }
 
-function useInvalidate(ws: string) {
+export function useInvalidate(ws: string) {
     const qc = useQueryClient();
     return () => {
         void qc.invalidateQueries({ queryKey: leadKeys.all(ws) });
@@ -90,6 +91,12 @@ export interface MoveExtra {
     leave_won?: boolean;
     /** Vuelve a ganado: ¿es la venta del pedido con el que ya se había ganado? (0.84.0) */
     same_order?: boolean;
+    /** El motivo de la lista (0.92.0); `lost_reason` es el detalle. */
+    lost_reason_key?: string | null;
+    /** Lo que se contestó de los datos que pide la etapa (0.92.0). */
+    fill?: StageFill;
+    /** «Moverla sin esto»: le falta un dato y se mueve igual. */
+    anyway?: boolean;
 }
 
 export function useMoveLead(ws: string) {
@@ -120,6 +127,15 @@ export function useRecordLeadPayment(ws: string, lead: string) {
 /** Los leads de un cambio en lote (0.78.0): los elegidos o todos los que cumplen los filtros de la lista. */
 export type LeadSelection = { ids: string[]; pipeline?: string } | { all: true; filters: LeadFilters };
 
+/** Cómo quedó un cambio en lote. `left`: a los que les falta un dato que pide la etapa y no se movieron (0.92.0), hasta 100. */
+export interface BulkResult {
+    changed: number;
+    selected: number;
+    won: number;
+    left?: { id: string; name: string | null; missing: string[] }[];
+    left_count?: number;
+}
+
 /** Los filtros de la lista, sin página ni orden: los comparten el cambio en lote y la exportación. */
 function listFilters(filters: LeadFilters): LeadFilters {
     return { ...filters, page: undefined, sort: undefined };
@@ -128,9 +144,9 @@ function listFilters(filters: LeadFilters): LeadFilters {
 export function useBulkLeads(ws: string) {
     const invalidate = useInvalidate(ws);
     return useMutation({
-        mutationFn: ({ selection, ...change }: { selection: LeadSelection; to_stage?: string; lost_reason?: string | null; owner_id?: string | null }) => {
+        mutationFn: ({ selection, ...change }: { selection: LeadSelection; to_stage?: string; lost_reason?: string | null; lost_reason_key?: string | null; anyway?: boolean; owner_id?: string | null }) => {
             const filters: LeadFilters = 'ids' in selection ? { pipeline: selection.pipeline } : listFilters(selection.filters);
-            return api.post<{ changed: number; selected: number; won: number }>(`${wsPath(ws)}/leads/bulk${filtersQuery(filters)}`, {
+            return api.post<BulkResult>(`${wsPath(ws)}/leads/bulk${filtersQuery(filters)}`, {
                 ...('ids' in selection ? { ids: selection.ids } : { all: true }),
                 ...change,
             });

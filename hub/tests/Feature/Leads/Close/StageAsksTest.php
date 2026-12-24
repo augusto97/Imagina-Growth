@@ -91,6 +91,21 @@ it('viene escrito con lo que dijo el cliente y su frase; al confirmarlo queda de
     ($this->move)($lead, 'qualified')->assertOk();
 });
 
+it('con la misma hoja abierta en dos equipos, confirmar lo propuesto no pisa lo que otra persona ya escribió', function () {
+    ($this->field)(['key' => 'medidas', 'label' => 'Medidas']);
+    ($this->ask)(['proposal' => [['field' => 'value', 'must' => true], ['field' => 'need', 'must' => true], ['field' => 'custom.medidas', 'must' => true]]])->assertOk();
+    $lead = leadsRow($this, ['brief' => asksBrief(['budget' => ['2 millones', 'tengo 2 millones'], 'need' => ['pintar la casa', 'quiero pintar la casa']])]);
+    $values = fn () => [$lead->refresh()->value_ws, $lead->brief['need']['value'], leadsRun($this, fn () => Contact::query()->findOrFail($lead->contact_id))->custom_attributes['medidas'] ?? null];
+
+    ($this->move)($lead, 'proposal', ['fill' => ['value' => 3000000, 'need' => 'pintar la fachada', 'custom' => ['medidas' => '40 m2']]])->assertOk();
+    // La otra solo confirmó lo que le salió escrito.
+    ($this->move)($lead, 'proposal', ['fill' => ['value' => 2000000, 'need' => 'pintar la casa', 'custom' => ['medidas' => '20 m2'], 'offered' => ['value', 'need', 'custom.medidas']]])->assertOk()->assertJsonPath('value', '3000000.00');
+    expect($values())->toBe(['3000000.00', 'pintar la fachada', '40 m2']);
+    // Lo que alguien sí escribe cambia, como en la ficha.
+    ($this->move)($lead, 'proposal', ['fill' => ['value' => 2500000, 'need' => 'pintar la casa', 'offered' => ['need']]])->assertOk();
+    expect($values())->toBe(['2500000.00', 'pintar la fachada', '40 m2']);
+});
+
 it('un rango nunca se vuelve un valor: se muestra la frase y lo escribe la persona', function (string $budget, string $quote) {
     ($this->ask)(['proposal' => [['field' => 'value', 'must' => true]]])->assertOk();
     $lead = leadsRow($this, ['brief' => asksBrief(['budget' => [$budget, $quote]])]);

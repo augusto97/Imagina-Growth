@@ -331,6 +331,18 @@ it('un lead abierto y quieto sin nada pendiente se ve en el tablero, solo donde 
     expect($ids)->toBe([$quiet->publicId()]);
 });
 
+it('la tarjeta dice la tarea o la llamada que sigue, la que toca primero', function () {
+    $lead = leadsRow($this);
+    expect(($this->card)($lead)['task'])->toBeNull();
+    $due = CarbonImmutable::now()->addDay()->startOfSecond();
+    leadsRun($this, function () use ($lead, $due) {
+        foreach ([['Mandar las fotos', $due->addDays(3), 'open'], ['Volver a llamar', $due, 'open'], ['Llamar', now()->subDay(), 'done']] as [$title, $at, $status]) {
+            LeadTask::query()->create(['workspace_id' => $this->ws->id, 'lead_id' => $lead->id, 'contact_id' => $lead->contact_id, 'kind' => 'call', 'title' => $title, 'due_at' => $at, 'status' => $status, 'source' => 'user']);
+        }
+    });
+    expect(($this->card)($lead)['task'])->toBe(['title' => 'Volver a llamar', 'due_at' => $due->toIso8601String()]);
+});
+
 it('con muchas tarjetas hace las mismas consultas que con pocas', function () {
     $count = function (): int {
         DB::enableQueryLog();

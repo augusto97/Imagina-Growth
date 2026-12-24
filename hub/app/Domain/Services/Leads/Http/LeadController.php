@@ -28,6 +28,7 @@ use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ use Illuminate\Validation\ValidationException;
 final class LeadController
 {
     /** Los periodos en los que se ven los ganados y perdidos (0.81.0), en días; `all` son todos. */
-    public const CLOSED_PERIODS = ['30', '90', '365', 'all'];
+    public const CLOSED_PERIODS = ['7', '30', '90', '365', 'all'];
 
     public function __construct(private readonly CurrentWorkspace $current) {}
 
@@ -318,7 +319,8 @@ final class LeadController
     }
 
     /**
-     * Los ganados y perdidos de un periodo; los abiertos siguen saliendo todos.
+     * Los ganados y perdidos de un periodo; los abiertos siguen saliendo todos. Los días son los de los indicadores (0.92.0: hoy y los que faltan
+     * para completar, desde la medianoche del negocio), así abrir un motivo del informe muestra los mismos leads que se contaron.
      *
      * @param  Builder<Lead>  $query
      * @return Builder<Lead>
@@ -328,7 +330,7 @@ final class LeadController
         if ($period === 'all') {
             return $query;
         }
-        $since = now()->subDays((int) $period);
+        $since = CarbonImmutable::now((string) (app(CurrentWorkspace::class)->get()->timezone ?? 'America/Bogota'))->addDay()->startOfDay()->subDays((int) $period)->utc();
 
         return $query->where(fn (Builder $q) => $q->where(fn (Builder $o) => $o->whereNull('won_at')->whereNull('lost_at'))->orWhere('won_at', '>=', $since)->orWhere('lost_at', '>=', $since));
     }

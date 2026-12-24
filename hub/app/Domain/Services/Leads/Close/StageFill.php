@@ -51,6 +51,9 @@ final class StageFill
             'fill.next_step' => ['nullable', 'string', 'max:255'],
             'fill.next_step_at' => ['nullable', 'date'],
             'fill.custom' => ['nullable', 'array', 'max:'.StageAsks::MAX],
+            // Los que confirmó tal como le salieron escritos.
+            'fill.offered' => ['nullable', 'array', 'max:'.StageAsks::MAX],
+            'fill.offered.*' => ['string', 'max:64'],
             'anyway' => ['nullable', 'boolean'],
         ];
     }
@@ -83,7 +86,8 @@ final class StageFill
             $field = $ask['field'];
             $key = StageAsks::customKey($field);
             $state = $data->state($lead, $field);
-            if ($state === AskedData::GONE) {
+            // Confirmar lo propuesto no pisa lo que otra persona escribió mientras la hoja estaba abierta.
+            if ($state === AskedData::GONE || ($state === AskedData::READY && in_array($field, (array) ($values['offered'] ?? []), true))) {
                 continue;
             }
             if ($key !== null) {
