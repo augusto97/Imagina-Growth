@@ -11,14 +11,14 @@ use App\Domain\Messaging\Email\Inbound\MimeReader;
 use App\Domain\Messaging\Email\Inbound\MimeWords;
 
 /*
- * Leer un correo como llega de afuera (0.96.0, docs/diseno/correo-que-entra.md §8). La colección está en tests/Fixtures/mail: la estructura
+ * Leer un correo como llega de afuera (0.96.0, docs/diseno/correo-que-entra.md §8). La colección está en tests/fixtures/mail: la estructura
  * es la de cada programa; las personas, los negocios y los dominios son inventados.
  */
 
 /** Con saltos de Unix (`\n`) o como viajan por la red (`\r\n`): tiene que dar lo mismo. */
 function mailFile(string $name, bool $network = false): InboundMail
 {
-    $raw = (string) file_get_contents(base_path("tests/Fixtures/mail/{$name}.eml"));
+    $raw = (string) file_get_contents(base_path("tests/fixtures/mail/{$name}.eml"));
 
     return MimeReader::read($network ? str_replace("\n", "\r\n", $raw) : $raw);
 }

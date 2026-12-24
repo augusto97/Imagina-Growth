@@ -83,7 +83,7 @@
 
 Antes de empezar, el contrato común en la rama: el lector de correos con su colección de pruebas (**hecho**, abajo) y `Channel::Email` como canal de conversación (falta: va sobre la 0.95.0 unida, porque toca `Channel` e `InboundHandler`).
 
-**El lector** (`app/Domain/Messaging/Email/Inbound`; pruebas `tests/Unit/Messaging/{InboundMailTest,DkimCheckTest}.php`, colección `tests/Fixtures/mail`):
+**El lector** (`app/Domain/Messaging/Email/Inbound`; pruebas `tests/Unit/Messaging/{InboundMailTest,DkimCheckTest}.php`, colección `tests/fixtures/mail`):
 
 | Clase | Para qué |
 |---|---|
@@ -98,7 +98,7 @@ Antes de empezar, el contrato común en la rama: el lector de correos con su col
 
 - Lo escondido en un correo (letra de tamaño cero, `display:none`) no se lee: ni la persona ni la IA lo ven. El texto pasa igual por `UntrustedText` antes de llegar a la IA.
 - El HTML se guarda como venía y solo se muestra encerrado (§4).
-- Un formato que falte se agrega con su correo en `tests/Fixtures/mail` (personas, negocios y dominios inventados, `.example`).
+- Un formato que falte se agrega con su correo en `tests/fixtures/mail` (personas, negocios y dominios inventados, `.example`).
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|
