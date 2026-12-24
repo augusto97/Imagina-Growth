@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { answersInput, chipsOn, countPart, currentValues, fillText, freeText, inList, kitsFor, missingBlanks, partMode, replyWith, segments, suggestedKit, tapChip } from './logic';
+import { answersInput, businessFor, chipsOn, countPart, currentValues, fillText, freeText, inList, kitsFor, missingBlanks, partMode, replyWith, searchKits, segments, suggestedKit, tapChip } from './logic';
 import type { KitBlank, KitItem, KitItemState, KitOption, KitPart, KitPartKey } from './types';
 
-const option = (key: string, vertical: KitOption['vertical'], score = 0): KitOption => ({ key, name: key, icon: 'store', summary: '', vertical, fits: false, score });
+const option = (key: string, vertical: KitOption['vertical'], score = 0): KitOption => ({ key, name: key, icon: 'store', examples: '', summary: '', vertical, fits: false, score, words: [] });
 
 const blank = (key: string, value = '', source: KitBlank['source'] = null): KitBlank => ({ key, label: `Dato ${key}`, question: `¿${key}?`, example: 'x', profile: 'offer', chips: [], value, source, note: null });
 
@@ -35,6 +35,62 @@ describe('elegir el oficio', () => {
         expect(suggestedKit([option('belleza', 'store', 1), option('spa', 'health', 1)])).toBe('spa');
         expect(suggestedKit([option('belleza', 'store', 2), option('spa', 'health', 1)])).toBe('belleza');
         expect(kitsFor([option('belleza', 'store', 1), option('spa', 'health', 1)], 'both', 'health').map((k) => k.key)).toEqual(['spa', 'belleza']);
+    });
+});
+
+describe('buscar el oficio', () => {
+    const kit = (key: string, vertical: KitOption['vertical'], name: string, examples: string, words: string[]): KitOption => ({ ...option(key, vertical), name, examples, words });
+    const kits = [
+        kit('dental', 'health', 'Clínica dental', 'Odontología general, ortodoncia y niños', ['odonto', 'dental', 'Salud y bienestar']),
+        kit('spa', 'health', 'Estética y spa', 'Peluquerías, barberías, uñas y spa', ['estetica', 'spa', 'belleza', 'barber', 'peluquer', 'salon de belleza', 'Salud y bienestar']),
+        kit('veterinaria', 'health', 'Veterinaria', 'Clínicas, baño y peluquería de mascotas', ['veterinari', 'mascota', 'canin', 'peluqueria canina', 'pet', 'Salud y bienestar']),
+        kit('belleza', 'store', 'Belleza y cuidado personal', 'Maquillaje, piel, cabello y perfumes', ['maquillaje', 'belleza', 'Tienda online']),
+        kit('ropa', 'store', 'Tienda de ropa y calzado', 'Ropa, zapatos, bolsos y accesorios', ['ropa', 'zapat', 'Tienda online']),
+        kit('hogar', 'other', 'Servicios para el hogar', 'Plomería, electricidad y limpieza', ['plomer', 'electricista', 'aire acondicionado', 'Otro']),
+    ];
+    const found = (query: string) => searchKits(kits, query)?.map((k) => k.key);
+
+    it('lo encuentra como lo dice cada quien: el oficio, quien lo hace o lo que vende', () => {
+        expect(found('Odontólogo')).toEqual(['dental']);
+        expect(found('barbería')).toEqual(['spa']);
+        expect(found('uñas')).toEqual(['spa']);
+        expect(found('soy plomero')).toEqual(['hogar']);
+        expect(found('zapatería')).toEqual(['ropa']);
+        expect(found('tienda')).toEqual(['belleza', 'ropa']);
+    });
+
+    it('va buscando mientras se escribe', () => {
+        expect(found('plo')).toEqual(['hogar']);
+        expect(found('aire acond')).toEqual(['hogar']);
+        expect(found('p')).toBeUndefined();
+        expect(found('   ')).toBeUndefined();
+    });
+
+    it('con varias palabras, primero el que más tiene', () => {
+        expect(found('salón de belleza')).toEqual(['spa', 'belleza']);
+        expect(found('peluquería canina')).toEqual(['veterinaria', 'spa']);
+        expect(found('una tienda de ropa')).toEqual(['ropa', 'belleza']);
+    });
+
+    it('si no está, no inventa uno; y una palabra corta no se confunde con el comienzo de otra', () => {
+        expect(found('astronauta')).toEqual([]);
+        expect(found('petróleo')).toEqual([]);
+        expect(found('de la')).toBeUndefined();
+    });
+});
+
+describe('el tipo de negocio de un oficio que se buscó', () => {
+    it('lo pone donde va: se vende y además se presta un servicio', () => {
+        expect(businessFor(option('veterinaria', 'health'), 'services', 'other')).toEqual({ type: 'services', vertical: 'health' });
+        expect(businessFor(option('restaurante', 'hospitality'), 'store', null)).toEqual({ type: 'both', vertical: 'hospitality' });
+        expect(businessFor(option('restaurante', 'hospitality'), 'both', 'health')).toEqual({ type: 'both', vertical: 'hospitality' });
+    });
+
+    it('no cambia nada si ya es el suyo, ni le pone tienda en línea a quien dijo que no tiene', () => {
+        expect(businessFor(option('dental', 'health'), 'services', 'health')).toBeNull();
+        expect(businessFor(option('ferreteria', 'store'), 'store', null)).toBeNull();
+        expect(businessFor(option('ferreteria', 'store'), 'both', 'other')).toBeNull();
+        expect(businessFor(option('ferreteria', 'store'), 'services', 'other')).toBeNull();
     });
 });
 

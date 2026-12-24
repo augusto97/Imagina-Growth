@@ -4,6 +4,7 @@
     "vertical": "automotive",
     "position": 130,
     "match": ["mecanic", "automotriz", "taller automotriz", "taller mecanico", "taller de carros", "taller de autos", "frenos", "llanta", "caucher", "lubricentro", "latoneria", "hojalateria", "alineacion", "servicio automotriz"],
+    "examples": "Mecánica, frenos, llantas y latonería",
     "summary": "Pregunta qué carro es y qué le pasa, dice cuándo no moverlo y responde por los que están en el taller.",
     "blanks": [
         {
@@ -463,6 +464,7 @@
             "se varó": "se quedó tirado",
             "se me varó": "se me quedó tirado",
             "pastillas de los frenos": "balatas",
+            "latonería": "hojalatería",
             "parqueadero": "estacionamiento",
             "se demora": "tarda",
             "hágale a": "dele a"

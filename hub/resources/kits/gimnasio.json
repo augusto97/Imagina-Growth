@@ -4,6 +4,7 @@
     "vertical": "health",
     "position": 40,
     "match": ["gimnasio", "gym", "fitness", "crossfit", "entrenador", "pilates", "yoga", "spinning", "boxeo", "musculacion", "artes marciales", "calistenia"],
+    "examples": "Gimnasios, yoga, pilates y entrenadores",
     "summary": "Cuenta los planes, invita a probar un día y ayuda a quien quiere pausar, sin prometer kilos.",
     "blanks": [
         {

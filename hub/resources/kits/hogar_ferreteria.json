@@ -4,6 +4,7 @@
     "vertical": "store",
     "position": 80,
     "match": ["ferreter", "herramienta", "tornill", "tlapaler", "mueble", "decoracion", "articulos para el hogar", "colchon", "iluminacion", "electrodomestic", "pinturas", "materiales de construccion"],
+    "examples": "Herramientas, pinturas, pisos y muebles",
     "summary": "Encuentra la pieza con una foto, calcula sin comprometerse y pasa las listas de obra a quien cotiza.",
     "blanks": [
         {

@@ -26,7 +26,7 @@ final class KitCatalog
     public const COUNTRIES = ['MX', 'VE'];
 
     /** Donde hay texto para personas: lo demás (claves, tipos, herramientas) nunca cambia por país. */
-    private const TEXT_KEYS = ['name', 'summary', 'label', 'question', 'example', 'scope', 'title', 'body', 'trigger', 'steps', 'cautions', 'handoff', 'answer', 'hint',
+    private const TEXT_KEYS = ['name', 'examples', 'summary', 'label', 'question', 'example', 'scope', 'title', 'body', 'trigger', 'steps', 'cautions', 'handoff', 'answer', 'hint',
         'when', 'options', 'ai_hint', 'description', 'offer_when', 'messages', 'text', 'chips'];
 
     /** @var array<string, array<string, mixed>>|null el archivo tal cual, por clave y en su orden */
@@ -188,6 +188,7 @@ final class KitCatalog
             vertical: (string) ($raw['vertical'] ?? Verticals::OTHER),
             position: (int) ($raw['position'] ?? 999),
             match: self::strings($raw['match'] ?? []),
+            examples: (string) ($raw['examples'] ?? ''),
             summary: (string) ($raw['summary'] ?? ''),
             blanks: array_map(fn (array $b): array => ['key' => (string) $b['key'], 'label' => (string) $b['label'], 'question' => (string) $b['question'],
                 'example' => (string) ($b['example'] ?? ''), 'profile' => (string) $b['profile'], 'chips' => self::strings($b['chips'] ?? [])], self::rows($raw, 'blanks')),

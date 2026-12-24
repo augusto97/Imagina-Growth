@@ -3,7 +3,8 @@
     "icon": "utensils",
     "vertical": "hospitality",
     "position": 90,
-    "match": ["restaurante", "pizz", "burger", "hamburgues", "cafeteria", "cocina", "comida", "parrilla", "asado", "sushi", "taqueria", "panaderia"],
+    "match": ["restaurante", "pizz", "burger", "hamburgues", "cafeteria", "cocina", "comida", "parrilla", "asado", "sushi", "taqueria", "panader", "pasteler"],
+    "examples": "Cafeterías, pizzerías y comida rápida",
     "summary": "Toma los pedidos y las reservas con todos los datos, y pasa las quejas a tu equipo de inmediato.",
     "blanks": [
         {

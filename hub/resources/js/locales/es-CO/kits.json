@@ -7,8 +7,20 @@
             "applied": "Ya lo usas",
             "none": "Ninguno de estos",
             "noneHint": "Sigues paso a paso.",
+            "about": "Con «{{name}}», tu agente {{does}}",
+            "moved": "Arriba quedó marcado «{{vertical}}».",
+            "movedBoth": "Arriba quedaron marcados «{{type}}» y «{{vertical}}».",
             "missing": "Elige el que más se parezca o «Ninguno de estos» para seguir.",
             "next": "Ver qué queda listo"
+        },
+        "search": {
+            "label": "Busca tu oficio",
+            "placeholder": "Busca el tuyo: barbería, hostal…",
+            "results_one": "El que más se parece",
+            "results_other": "Los que más se parecen",
+            "found_one": "1 oficio",
+            "found_other": "{{count}} oficios",
+            "none": "Todavía no tenemos «{{query}}». Elige el que más se parezca: después le cambias lo que quieras."
         },
         "review": {
             "title": "Esto queda listo para que lo revises",

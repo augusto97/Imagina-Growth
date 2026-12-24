@@ -4,6 +4,7 @@
     "vertical": "store",
     "position": 70,
     "match": ["cosmetic", "maquillaje", "makeup", "skincare", "skin care", "cuidado de la piel", "cuidado personal", "productos de belleza", "belleza", "perfum", "capilar", "dermocosmetic", "beauty"],
+    "examples": "Maquillaje, piel, cabello y perfumes",
     "summary": "Recomienda según la piel, el tono o el cabello, resuelve si es original y cuida a quien tiene alergias.",
     "blanks": [
         {

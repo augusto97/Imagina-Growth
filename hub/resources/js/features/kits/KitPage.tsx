@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { NoAccess } from '@/app/NoAccess';
@@ -19,7 +19,8 @@ import { blockedByError } from '@/lib/staleQuery';
 import { useKits } from './api';
 import { kitIcon } from './icons';
 import { KitFlow, type KitFrameProps } from './KitFlow';
-import { suggestedKit } from './logic';
+import { KitSearch } from './KitSearch';
+import { closest, searchKits, suggestedKit } from './logic';
 import type { KitOption } from './types';
 import { useLockAt } from './usePlaces';
 
@@ -56,23 +57,24 @@ function Frame({ title, description, onBack, onNext, nextLabel, busy = false, fo
     );
 }
 
-function KitRows({ title, kits, applied, suggested }: { title: string; kits: KitOption[]; applied: string | null; suggested: string | null }) {
+/** Una fila por oficio, con para quién es. `wide`: en dos columnas donde quepan, para los que no son de su tipo de negocio. */
+function KitRows({ title, kits, applied, suggested, wide = false }: { title: string; kits: KitOption[]; applied: string | null; suggested: string | null; wide?: boolean }) {
     const { t } = useTranslation();
     if (kits.length === 0) return null;
     return (
         <Card className="igr:overflow-hidden">
             <CardHeading title={title} />
-            <ul className={CARD_ROWS}>
+            <ul className={wide ? 'igr:sm:grid igr:sm:grid-cols-2' : CARD_ROWS}>
                 {kits.map((kit) => (
-                    <li key={kit.key}>
-                        <Link to={`?oficio=${encodeURIComponent(kit.key)}`} className={cn(CARD_ROW, CARD_ROW_LINK)}>
+                    <li key={kit.key} className={cn(wide && 'igr:border-t igr:sm:even:border-l')}>
+                        <Link to={`?oficio=${encodeURIComponent(kit.key)}`} className={cn(CARD_ROW, CARD_ROW_LINK, wide && 'igr:h-full')}>
                             <IconTile icon={kitIcon(kit.icon)} />
                             <span className="igr:min-w-0 igr:flex-1">
                                 <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-support igr:font-semibold igr:text-foreground">
                                     {kit.name}
                                     {kit.key === applied ? <Badge variant="success">{t('kits.pick.applied')}</Badge> : kit.key === suggested ? <Badge variant="brand">{t('kits.pick.suggested')}</Badge> : null}
                                 </span>
-                                <span className="igr:mt-0.5 igr:block igr:text-support igr:text-muted-foreground">{kit.summary}</span>
+                                <span className="igr:mt-0.5 igr:block igr:text-support igr:text-muted-foreground">{kit.examples}</span>
                             </span>
                             <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                         </Link>
@@ -91,7 +93,7 @@ function finishAt(lock: NavLock | null): { to: string; labelKey: string } {
     return lock.kind === 'channel' ? lockResolution(lock) : { to: 'ajustes#oficio', labelKey: 'kits.done.close' };
 }
 
-/** Configuración → Tu negocio → «Dejar todo listo para mi oficio» (0.89.0): la lista de oficios y, con `?oficio=`, su recorrido. */
+/** Configuración → Tu negocio → «Dejar todo listo para mi oficio» (0.89.0): el buscador, los de su tipo de negocio, los demás y, con `?oficio=`, su recorrido. */
 export function KitPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -101,6 +103,7 @@ export function KitPage() {
     const kits = useKits(workspace.id, canManage);
     const base = `/w/${workspace.id}`;
     const kit = params.get('oficio');
+    const [query, setQuery] = useState('');
     const end = finishAt(useLockAt(base)(STUDIO));
     if (!canManage) return <NoAccess />;
     if (kit !== null) {
@@ -118,7 +121,8 @@ export function KitPage() {
         );
     }
     const all = kits.data?.kits ?? [];
-    const mine = all.filter((k) => k.fits).sort((a, b) => b.score - a.score);
+    const mine = all.filter((k) => k.fits).sort(closest);
+    const found = searchKits(all, query);
     const applied = kits.data?.applied?.kit ?? null;
     const suggested = applied === null ? suggestedKit(mine) : null;
     return (
@@ -131,8 +135,15 @@ export function KitPage() {
                 <Skeleton className="igr:h-72 igr:rounded-xl" />
             ) : (
                 <div className="igr:space-y-5">
-                    <KitRows title={t('kits.page.mine')} kits={mine} applied={applied} suggested={suggested} />
-                    <KitRows title={t(mine.length > 0 ? 'kits.page.others' : 'kits.page.all')} kits={all.filter((k) => !k.fits)} applied={applied} suggested={null} />
+                    <KitSearch value={query} onChange={setQuery} found={found?.length ?? null} />
+                    {found?.length ? (
+                        <KitRows title={t('kits.search.results', { count: found.length })} kits={found} applied={applied} suggested={suggested} />
+                    ) : (
+                        <>
+                            <KitRows title={t('kits.page.mine')} kits={mine} applied={applied} suggested={suggested} />
+                            <KitRows title={t(mine.length > 0 ? 'kits.page.others' : 'kits.page.all')} kits={all.filter((k) => !k.fits)} applied={applied} suggested={null} wide />
+                        </>
+                    )}
                 </div>
             )}
         </div>

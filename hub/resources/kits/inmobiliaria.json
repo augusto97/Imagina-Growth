@@ -4,6 +4,7 @@
     "vertical": "real_estate",
     "position": 120,
     "match": ["inmobili", "inmueble", "bienes raices", "finca raiz", "propiedades", "arriendos", "apartamentos", "vivienda", "constructora", "real estate", "realty"],
+    "examples": "Casas, apartamentos, locales y lotes",
     "summary": "Entiende qué busca cada persona, agenda las visitas y le pasa a un asesor el caso completo.",
     "blanks": [
         {

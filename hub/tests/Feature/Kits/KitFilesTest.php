@@ -103,6 +103,9 @@ it('encuentra lo que está mal y dice dónde', function (Closure $break, string 
     'otro trato' => [function (array &$k) {
         $k['quick_replies'][5]['body'] = 'Hola, ¿pudo revisar su plan de tratamiento?';
     }, 'dice «su» y este agente trata de «tú»'],
+    'para quién es, con un solo ejemplo' => [function (array &$k) {
+        $k['examples'] = 'Consultorios de odontología.';
+    }, 'examples: nombra dos o más negocios de ese oficio'],
     'una palabra nuestra' => [function (array &$k) {
         $k['summary'] = 'Convierte cada lead en un paciente y agenda la cita.';
     }, 'dice «lead»'],

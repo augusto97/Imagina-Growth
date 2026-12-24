@@ -35,7 +35,7 @@ final class KitRules
 {
     /** Lo que puede llevar cada cosa, además de `mx` y `ve`: una clave mal escrita se perdería sin avisar. */
     private const SHAPE = [
-        '' => ['name', 'icon', 'vertical', 'position', 'match', 'summary', 'blanks', 'agent', 'procedures', 'faqs', 'pipeline', 'labels', 'fields', 'flows', 'templates',
+        '' => ['name', 'icon', 'vertical', 'position', 'match', 'examples', 'summary', 'blanks', 'agent', 'procedures', 'faqs', 'pipeline', 'labels', 'fields', 'flows', 'templates',
             'services', 'quick_replies', 'tests'],
         'blanks' => ['key', 'label', 'question', 'example', 'profile', 'chips'],
         'agent' => ['personality', 'scope', 'sections'],
@@ -164,7 +164,10 @@ final class KitRules
     /** @return list<string> */
     private static function head(Kit $kit): array
     {
-        $out = [...self::length('name', $kit->name, 3, 40), ...self::length('summary', $kit->summary, 30, 110)];
+        $out = [...self::length('name', $kit->name, 3, 40), ...self::length('examples', $kit->examples, 15, 42), ...self::length('summary', $kit->summary, 30, 110)];
+        if (preg_match('/, | y /u', $kit->examples) !== 1 || str_ends_with($kit->examples, '.')) {
+            $out[] = 'examples: nombra dos o más negocios de ese oficio, sin punto final';
+        }
         if (! Verticals::valid($kit->vertical)) {
             $out[] = "vertical: «{$kit->vertical}» no existe en config/igr-verticals.php";
         }
@@ -602,7 +605,7 @@ final class KitRules
     /** @return array<string, string> todos los textos del oficio, con el lugar donde están */
     private static function texts(Kit $kit): array
     {
-        $out = ['name' => $kit->name, 'summary' => $kit->summary, 'agent.scope' => (string) $kit->agent['scope'], 'pipeline.name' => (string) ($kit->pipeline['name'] ?? '')];
+        $out = ['name' => $kit->name, 'examples' => $kit->examples, 'summary' => $kit->summary, 'agent.scope' => (string) $kit->agent['scope'], 'pipeline.name' => (string) ($kit->pipeline['name'] ?? '')];
         $rows = ['blanks' => $kit->blanks, 'agent.sections' => $kit->agent['sections'], 'procedures' => $kit->procedures, 'faqs' => $kit->faqs, 'pipeline.stages' => $kit->pipeline['stages'] ?? [],
             'labels' => $kit->labels, 'fields' => $kit->fields, 'services' => $kit->services, 'quick_replies' => $kit->quickReplies, 'tests' => $kit->tests];
         foreach ($rows as $part => $list) {

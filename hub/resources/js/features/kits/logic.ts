@@ -1,10 +1,11 @@
+import { fold } from '@/components/layout/commandSearch';
 import type { BusinessType, Vertical } from '@/features/strategies/types';
 import type { KitApplyInput, KitBlank, KitOption, KitPart, KitPartKey } from './types';
 
 /* Lógica pura de «Negocio listo por oficio» (0.89.0), probada con Vitest. */
 
 /** El que más se parece primero; si dos se parecen igual, antes el de lo que hace que el de lo que además vende. */
-const closest = (a: KitOption, b: KitOption) => b.score - a.score || Number(a.vertical === 'store') - Number(b.vertical === 'store');
+export const closest = (a: KitOption, b: KitOption) => b.score - a.score || Number(a.vertical === 'store') - Number(b.vertical === 'store');
 
 /** Los oficios de ese tipo de negocio, el que más se le parece primero. El tipo se elige en la misma pantalla: no se vuelve a preguntar. */
 export function kitsFor(kits: readonly KitOption[], type: BusinessType, vertical: Vertical | null): KitOption[] {
@@ -16,6 +17,40 @@ export function kitsFor(kits: readonly KitOption[], type: BusinessType, vertical
 export function suggestedKit(kits: readonly KitOption[]): string | null {
     const [best, next] = [...kits].sort(closest);
     return best !== undefined && best.score > 0 && (next === undefined || closest(best, next) < 0) ? best.key : null;
+}
+
+/** Lo que se escribe sin decir a qué se dedica el negocio. */
+const FILLER = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'en', 'para', 'con', 'mi', 'mis', 'un', 'una', 'soy', 'tengo', 'negocio', 'empresa']);
+
+const wordsOf = (text: string) =>
+    fold(text)
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length > 1 && !FILLER.has(w));
+
+/** Cuántas de las palabras escritas encuentra en un oficio, y una más por cada frase suya completa («salón de belleza»). */
+function hits(kit: KitOption, query: string): number {
+    const stems = kit.words.map(fold);
+    const own = wordsOf([kit.name, kit.examples, ...kit.words].join(' '));
+    // Lo escrito puede ser el comienzo de una palabra suya («plo») o tener el suyo («odontólogo» por «odonto»); los cortos, enteros: «pet» no es «petróleo».
+    const found = (word: string) => own.some((w) => w.startsWith(word)) || stems.some((s) => (s.length > 3 ? word.startsWith(s) : word === s));
+    const phrase = fold(query);
+    return wordsOf(query).filter(found).length + stems.filter((s) => s.includes(' ') && phrase.includes(s)).length;
+}
+
+/** Los oficios que tienen algo de lo escrito, primero el que más tiene. Null: todavía no hay nada por buscar. */
+export function searchKits(kits: readonly KitOption[], query: string): KitOption[] | null {
+    if (wordsOf(query).length === 0) return null;
+    const found = kits.map((kit) => ({ kit, hits: hits(kit, query) })).filter((f) => f.hits > 0);
+    return found.sort((a, b) => b.hits - a.hits || closest(a.kit, b.kit)).map((f) => f.kit);
+}
+
+/**
+ * El tipo de negocio que va con un oficio que se buscó fuera de los suyos; null si no hay que cambiar nada. A quien vende en línea se le
+ * suma el servicio. Un oficio de tienda no le pone tienda en línea a quien dijo que presta servicios: puede vender en un local.
+ */
+export function businessFor(kit: Pick<KitOption, 'vertical'>, type: BusinessType, vertical: Vertical | null): { type: BusinessType; vertical: Vertical } | null {
+    if (kit.vertical === 'store' || (type !== 'store' && kit.vertical === vertical)) return null;
+    return { type: type === 'store' ? 'both' : type, vertical: kit.vertical };
 }
 
 export interface PartCount {

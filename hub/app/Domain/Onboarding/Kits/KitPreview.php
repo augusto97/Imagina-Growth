@@ -52,10 +52,10 @@ final class KitPreview
         return ['included' => $included, 'available' => $available, 'reason' => $included && ! $available ? $this->availability->reason($run->workspace->id) : null, 'live' => $included && FaqsPart::live()];
     }
 
-    /** @return array{key: string, name: string, icon: string, summary: string, vertical: string} lo que se ve al elegirlo */
+    /** @return array{key: string, name: string, icon: string, examples: string, summary: string, vertical: string} lo que se ve al elegirlo */
     public static function head(Kit $kit): array
     {
-        return ['key' => $kit->key, 'name' => $kit->name, 'icon' => $kit->icon, 'summary' => $kit->summary, 'vertical' => $kit->vertical];
+        return ['key' => $kit->key, 'name' => $kit->name, 'icon' => $kit->icon, 'examples' => $kit->examples, 'summary' => $kit->summary, 'vertical' => $kit->vertical];
     }
 
     /** @return array{kit: string, name: string, icon: string, applied_at: string|null, undo_until: string|null, can_undo: bool}|null */

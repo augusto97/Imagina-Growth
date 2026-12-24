@@ -4,6 +4,7 @@
     "vertical": "education",
     "position": 110,
     "match": ["academia", "curso", "instituto", "escuela", "escuela de belleza", "idiomas", "ingles", "clases", "capacitacion", "formacion", "aprend"],
+    "examples": "Idiomas, música, baile y cursos en línea",
     "summary": "Ayuda a escoger el curso, agenda la clase de prueba y deja lista la inscripción para tu equipo.",
     "blanks": [
         {

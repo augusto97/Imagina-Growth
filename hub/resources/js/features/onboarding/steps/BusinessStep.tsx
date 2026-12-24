@@ -57,7 +57,10 @@ export function BusinessStep({ state, base, save, busy }: { state: Onboarding; b
     const regionChanged = region.country !== state.workspace.country || region.currency !== state.workspace.currency || region.timezone !== state.workspace.timezone;
 
     const choice = businessChoice(type, vertical);
-    const kit = useKitChoice(workspace.id, type, choice.vertical);
+    const kit = useKitChoice(workspace.id, type, choice.vertical, (to) => {
+        setType(to.type);
+        setVertical(to.vertical);
+    });
 
     /** Guarda lo elegido y abre el oficio aquí mismo o, sin uno, pasa al paso que sigue. */
     const next = async (openKit = kit.opens) => {
@@ -144,7 +147,7 @@ export function BusinessStep({ state, base, save, busy }: { state: Onboarding; b
                 </fieldset>
             ) : null}
 
-            {kit.options.length > 0 ? <KitPicker kits={kit.options} value={kit.value} onChange={kit.choose} applied={kit.applied} missing={kit.missing} onOpen={(key) => void next(key)} /> : null}
+            {kit.options.length > 0 ? <KitPicker choice={kit} vertical={verticals.find((v) => v.key === vertical)?.name ?? ''} onOpen={(key) => void next(key)} /> : null}
 
             <section className="igr:mt-8 igr:rounded-xl igr:border igr:bg-card igr:p-4" aria-labelledby="wizard-region">
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">

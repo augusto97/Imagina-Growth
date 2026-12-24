@@ -14,11 +14,12 @@ Un oficio deja listo un negocio en un toque: quien empieza elige «Clínica dent
 
 | Parte | Qué lleva | Cuántas | Largo |
 |---|---|---|---|
-| `name` · `summary` | Cómo se llama a sí mismo ese negocio · qué hace el agente, en una frase | | 3–40 · 30–110 |
+| `name` · `summary` | Cómo se llama a sí mismo ese negocio · qué hace el agente, en una frase que empieza por el verbo («Orienta…»): se lee «tu agente orienta…» | | 3–40 · 30–110 |
 | `icon` | Uno de `resources/js/features/kits/icons.ts` | | |
 | `vertical` | Su tipo de negocio (`config/igr-verticals.php`) | | |
 | `position` | Su lugar en la lista. En orden de §5.2, de diez en diez: clínica dental 10, estética y spa 20… servicios del hogar 150 | | |
-| `match` | Palabras que delatan ese oficio en el nombre, la web o la ficha del negocio, para sugerirlo (ver «Que se sugiera el que es») | 2–16 | |
+| `match` | Palabras que delatan ese oficio en el nombre, la web o la ficha del negocio, para sugerirlo (ver «Que se sugiera el que es»). También con ellas se busca en la lista | 2–16 | |
+| `examples` | Para quién es, como se lee en la lista: «Peluquerías, barberías, uñas y masajes». Lo que su nombre no dice, para que cada quien reconozca el suyo | | 15–42 |
 | `blanks` | «Completa estos datos»: lo que solo sabe el dueño | 5–8 | pregunta 10–120, ejemplo 10–160 |
 | `agent` | Personalidad, de qué temas habla (`scope` completa «Atiendes solo temas de…») e instrucciones por secciones; `limites` y `casos` son obligatorias | 3–6 secciones | suman hasta 5.000 |
 | `procedures` | Las situaciones: cuándo, qué hace (pasos), cuidado con, cuándo pasa a una persona, un mensaje de ejemplo | 6–10 | pasos 80–1.800 |

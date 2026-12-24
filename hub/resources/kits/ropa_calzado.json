@@ -4,6 +4,7 @@
     "vertical": "store",
     "position": 60,
     "match": ["ropa", "moda", "boutique", "calzado", "zapat", "jean", "vestido", "lenceria", "closet", "outfit", "sandalia"],
+    "examples": "Ropa, zapatos, bolsos y accesorios",
     "summary": "Ayuda a escoger la talla, muestra lo que sí hay y deja la compra lista para pagar.",
     "blanks": [
         {
@@ -397,7 +398,7 @@
         }
     ],
     "mx": {
-        "words": {"al por mayor": "por mayoreo", "el barrio": "la colonia"}
+        "words": {"al por mayor": "por mayoreo", "el barrio": "la colonia", "bolsos": "bolsas"}
     },
     "ve": {
         "words": {"al por mayor": "al mayor", "el barrio": "la urbanización"}

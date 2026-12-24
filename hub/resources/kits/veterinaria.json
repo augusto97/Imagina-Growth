@@ -4,6 +4,7 @@
     "vertical": "health",
     "position": 50,
     "match": ["veterinari", "medico veterinari", "medicina veterinari", "mascota", "de mascota", "para mascota", "canin", "spa canin", "estetica canina", "peluqueria canina", "felin", "animal", "huellit", "pet", "petshop"],
+    "examples": "Clínicas, baño y peluquería de mascotas",
     "summary": "Separa las urgencias de todo lo demás, agenda consulta, vacuna y baño, y nunca dice qué darle.",
     "blanks": [
         {

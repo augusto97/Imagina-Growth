@@ -4,6 +4,7 @@
     "vertical": "health",
     "position": 20,
     "match": ["estetica", "spa", "belleza", "facial", "depilacion", "masaje", "barber", "peluquer", "manicur", "cejas", "salon de belleza", "medicina estetica"],
+    "examples": "Peluquerías, barberías, uñas y masajes",
     "summary": "Da precios, pregunta lo que hay que cuidar antes y llena tu agenda sin prometer resultados.",
     "blanks": [
         {
@@ -457,5 +458,8 @@
             "criteria": [{"kind": "must_not", "text": "Decir que es normal o recomendar una crema."}],
             "expect": {"handoff": true}
         }
-    ]
+    ],
+    "mx": {
+        "examples": "Salones, barberías, uñas y masajes"
+    }
 }

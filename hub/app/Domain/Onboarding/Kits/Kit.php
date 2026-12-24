@@ -13,6 +13,7 @@ final readonly class Kit
 {
     /**
      * @param  list<string>  $match  palabras para sugerirlo por el nombre del negocio
+     * @param  string  $examples  para quién es, como en la lista: «Peluquerías, barberías, uñas y spa»
      * @param  list<array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}>  $blanks  `chips`: respuestas que se ponen con un toque
      * @param  array{personality: array<string, string>, scope: string|null, sections: list<array{key: string, title: string, body: string}>}  $agent
      * @param  list<array{key: string, name: string, trigger: string, steps: string, cautions: string|null, handoff: string|null, tools: list<string>, example: string|null, same_as: list<string>}>  $procedures  `same_as`: las plantillas del estudio (`ProcedureTemplates`) que sirven para lo mismo
@@ -33,6 +34,7 @@ final readonly class Kit
         public string $vertical,
         public int $position,
         public array $match,
+        public string $examples,
         public string $summary,
         public array $blanks,
         public array $agent,

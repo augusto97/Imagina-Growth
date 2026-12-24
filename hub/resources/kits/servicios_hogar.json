@@ -4,6 +4,7 @@
     "vertical": "other",
     "position": 150,
     "match": ["plomer", "fontaner", "electricista", "cerrajer", "remodelacion", "reparaciones", "fumigacion", "impermeabiliz", "jardineria", "servicios para el hogar", "servicio de limpieza", "servicios de limpieza", "aires acondicionados", "aire acondicionado", "pintores"],
+    "examples": "Plomería, electricidad y limpieza",
     "summary": "Pide fotos, agenda la visita, avisa quién va y sabe qué decir si hay una fuga, un corto o gas.",
     "blanks": [
         {

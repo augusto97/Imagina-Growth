@@ -39,15 +39,16 @@ const workspace = {
 } as unknown as Workspace;
 const me = { user: { id: 'usr_1', is_platform_admin: false }, workspaces: [workspace] } as unknown as Me;
 
-const option = (key: string, name: string, vertical: KitOption['vertical'], score = 0, fits = true): KitOption => ({ key, name, icon: 'toothbrush', summary: `Lo de ${name}.`, vertical, fits, score });
+const option = (key: string, name: string, vertical: KitOption['vertical'], score = 0, fits = true): KitOption => ({ key, name, icon: 'toothbrush', examples: `Quien hace ${name}, y más`, summary: `Hace lo de ${name}.`, vertical, fits, score, words: [key] });
 const dental = option('clinica_dental', 'Clínica dental', 'health');
 const spa = option('estetica_spa', 'Estética y spa', 'health');
 const ropa = option('ropa_calzado', 'Ropa y calzado', 'store', 0, false);
+const academia: KitOption = { ...option('academia', 'Academia o cursos', 'education', 0, false), examples: 'Idiomas, música y baile' };
 
 const applied = (patch: Partial<AppliedKit> = {}): AppliedKit => ({ kit: 'clinica_dental', name: 'Clínica dental', icon: 'toothbrush', applied_at: '2026-12-20T15:00:00Z', undo_until: '2026-12-27T15:00:00Z', can_undo: true, ...patch });
 
 const preview = (patch: Partial<KitPreview> = {}): KitPreview => ({
-    kit: { key: 'clinica_dental', name: 'Clínica dental', icon: 'toothbrush', summary: 'Orienta sin diagnosticar.', vertical: 'health', practice: ['¿Cuánto vale ponerse brackets?'], address: 'tu' },
+    kit: { key: 'clinica_dental', name: 'Clínica dental', icon: 'toothbrush', examples: 'Odontología general, ortodoncia y niños', summary: 'Orienta sin diagnosticar.', vertical: 'health', practice: ['¿Cuánto vale ponerse brackets?'], address: 'tu' },
     applied: null,
     other: null,
     blanks: [
@@ -135,7 +136,10 @@ const state = {
     suggested_business_type: 'services',
     vertical: 'health',
     suggested_vertical: 'health',
-    verticals: [{ key: 'health', name: 'Salud y bienestar', examples: 'Consultorios', business_type: 'services' }],
+    verticals: [
+        { key: 'health', name: 'Salud y bienestar', examples: 'Consultorios', business_type: 'services' },
+        { key: 'education', name: 'Educación', examples: 'Colegios', business_type: 'services' },
+    ],
     current_step: 'business',
     steps: [{ key: 'business', done: false }, { key: 'connect', done: false }, { key: 'done', done: false }],
     workspace: { name: 'Sonrisa', country: 'CO', currency: 'COP', timezone: 'America/Bogota' },
@@ -158,6 +162,60 @@ describe('al empezar', () => {
         expect(screen.getByText(/Elige el que más se parezca/)).toBeTruthy();
         expect(document.activeElement).toBe(within(group).getAllByRole('radio')[0]);
         expect(save).not.toHaveBeenCalled();
+    });
+
+    it('quien no ve el suyo lo busca entre todos, y queda marcado también a qué se dedica', async () => {
+        server({ list: { kits: [{ ...dental, score: 1 }, spa, ropa, academia], applied: null } });
+        const save = wizard();
+        const group = await screen.findByRole('group', { name: '¿Cuál se parece más al tuyo?' });
+        expect(within(group).getByText('Con «Clínica dental», tu agente hace lo de Clínica dental.')).toBeTruthy();
+        const search = within(group).getByRole('searchbox', { name: 'Busca tu oficio' });
+        await userEvent.type(search, 'clases de música');
+        expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['academia', 'ninguno']);
+        expect(within(group).getByText('1 oficio')).toBeTruthy();
+
+        await userEvent.click(within(group).getByRole('radio', { name: /Academia o cursos/ }));
+        expect(within(group).getByText(/Arriba quedó marcado «Educación»/)).toBeTruthy();
+        expect(screen.getByRole<HTMLInputElement>('radio', { name: /Educación/ }).checked).toBe(true);
+        await userEvent.clear(search);
+        expect(within(group).getByRole<HTMLInputElement>('radio', { name: /Academia o cursos/ }).checked).toBe(true);
+        await userEvent.click(screen.getByRole('button', { name: /Ver qué queda listo/ }));
+        await waitFor(() => expect(save).toHaveBeenCalledWith({ business_type: 'services', vertical: 'education', current_step: 'business' }));
+    });
+
+    it('uno de tienda que se buscó queda de primero sin decir que vende en línea; al cambiar a qué se dedica, ya no cuenta', async () => {
+        server({ list: { kits: [dental, spa, ropa, academia], applied: null } });
+        wizard();
+        const group = await screen.findByRole('group', { name: '¿Cuál se parece más al tuyo?' });
+        const search = within(group).getByRole('searchbox', { name: 'Busca tu oficio' });
+        await userEvent.type(search, 'ropa');
+        await userEvent.click(within(group).getByRole('radio', { name: /Ropa y calzado/ }));
+        await userEvent.clear(search);
+        expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['ropa_calzado', 'clinica_dental', 'estetica_spa', 'ninguno']);
+        expect(within(group).queryByText(/Arriba quedó/)).toBeNull();
+        await userEvent.click(screen.getByRole('radio', { name: /Educación/ }));
+        expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['academia', 'ninguno']);
+    });
+
+    it('quien solo vendía en línea y busca un servicio hace las dos cosas', async () => {
+        server({ list: { kits: [dental, ropa], applied: null } });
+        const save = vi.fn<(changes: OnboardingUpdate) => Promise<void>>(() => Promise.resolve());
+        wrap(<BusinessStep state={{ ...state, business_type: 'store', vertical: 'store' }} base="/w/ws_1" save={save} busy={false} />);
+        const group = await screen.findByRole('group', { name: '¿Cuál se parece más al tuyo?' });
+        await userEvent.type(within(group).getByRole('searchbox', { name: 'Busca tu oficio' }), 'dental');
+        await userEvent.click(within(group).getByRole('radio', { name: /Clínica dental/ }));
+        expect(within(group).getByText(/Arriba quedaron marcados «Las dos cosas» y «Salud y bienestar»/)).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: /Ver qué queda listo/ }));
+        await waitFor(() => expect(save).toHaveBeenCalledWith({ business_type: 'both', vertical: 'health', current_step: 'business' }));
+    });
+
+    it('si no está, lo dice y deja a la vista los de su tipo de negocio', async () => {
+        server();
+        wizard();
+        const group = await screen.findByRole('group', { name: '¿Cuál se parece más al tuyo?' });
+        await userEvent.type(within(group).getByRole('searchbox', { name: 'Busca tu oficio' }), 'astronauta');
+        expect(within(group).getByText(/Todavía no tenemos «astronauta»/)).toBeTruthy();
+        expect(within(group).getAllByRole('radio')).toHaveLength(3);
     });
 
     it('con «Ninguno de estos» sigue como siempre', async () => {
@@ -258,6 +316,14 @@ describe('en Configuración', () => {
         const mine = (await screen.findByRole('heading', { name: 'De tu tipo de negocio' })).closest('div.igr\\:overflow-hidden') as HTMLElement;
         expect(within(mine).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/w/ws_1/ajustes/oficio?oficio=clinica_dental', '/w/ws_1/ajustes/oficio?oficio=estetica_spa']);
         expect(screen.getByRole('heading', { name: 'Otros oficios' })).toBeTruthy();
+
+        // Buscar los junta todos, sean o no de su tipo de negocio.
+        const search = screen.getByRole('searchbox', { name: 'Busca tu oficio' });
+        await userEvent.type(search, 'calzado');
+        expect(screen.queryByRole('heading', { name: 'De tu tipo de negocio' })).toBeNull();
+        expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/w/ws_1/ajustes/oficio?oficio=ropa_calzado']);
+        await userEvent.clear(search);
+        expect(screen.getByRole('heading', { name: 'De tu tipo de negocio' })).toBeTruthy();
     });
 
     it('sin nada por agregar no ofrece dejar listo', async () => {

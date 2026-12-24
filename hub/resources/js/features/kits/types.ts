@@ -7,6 +7,9 @@ export interface KitHead {
     name: string;
     /** Clave de `kitIcon`. */
     icon: string;
+    /** Para quién es: «Peluquerías, barberías, uñas y spa». */
+    examples: string;
+    /** Qué hace el agente, en una frase que empieza por el verbo. */
     summary: string;
     vertical: Vertical;
 }
@@ -15,6 +18,8 @@ export interface KitHead {
 export interface KitOption extends KitHead {
     fits: boolean;
     score: number;
+    /** Con qué más se busca: el comienzo de sus palabras («odonto») y su tipo de negocio. */
+    words: string[];
 }
 
 /** El oficio que ya se aplicó. */
