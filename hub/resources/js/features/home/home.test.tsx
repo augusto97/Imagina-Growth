@@ -434,6 +434,26 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.getByRole('link', { name: '2 preguntas para ti' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=revisar&parte=preguntas');
     });
 
+    it('si lo que espera es una pregunta de la IA, lo dice y «Responder» deja el cursor en la respuesta (0.87.0)', async () => {
+        const base = conversations();
+        const [laura, ...others] = base.waiting.top.map((c) => ({ ...c, handoff: false }));
+        server(home({ conversations: { ...base, waiting: { ...base.waiting, questions: 1, top: laura ? [{ ...laura, asks: true }, ...others] : [] } } }));
+        const some = render(wrap(<HomePage />));
+        expect(await screen.findByText('· en 1 la IA te pregunta algo')).toBeInTheDocument();
+        expect(screen.getByText('La IA te pregunta')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Responder: Laura Pérez' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1?accion=contestar');
+        expect(screen.getByRole('link', { name: 'Atender: Carlos Ruiz' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_2');
+        // En el celular, el botón de la franja abre el mismo chat igual.
+        expect(screen.getByRole('link', { name: 'Atender el chat de Laura Pérez, el que más espera' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1?accion=contestar');
+        some.unmount();
+
+        // Si todos son preguntas, se dice una vez.
+        server(home({ conversations: { ...base, waiting: { ...base.waiting, count: 1, questions: 1, top: laura ? [{ ...laura, asks: true }] : [] } } }));
+        render(wrap(<HomePage />));
+        expect(await screen.findByText('· la IA te pregunta algo')).toBeInTheDocument();
+        expect(screen.queryByText('La IA te pregunta')).toBeNull();
+    });
+
     it('quien no ve los contactos sabe cuántos esperan y desde cuándo, sin nombres (0.84.0)', async () => {
         const base = conversations();
         server(home({ conversations: { ...base, waiting: { ...base.waiting, top: [] } } }));

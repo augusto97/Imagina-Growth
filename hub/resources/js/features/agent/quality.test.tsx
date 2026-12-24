@@ -35,7 +35,7 @@ import {
     topicTrend,
     undoMinutesLeft,
 } from './quality';
-import { TestCaseDialog, TestCasesPart, expectedText } from './TestCases';
+import { RunDialog, TestCaseDialog, TestCasesPart, expectedText } from './TestCases';
 
 /* Calidad medible (0.18.0): la lógica pura, «Desempeño», «Experiencia», el editor de casos y «Probar antes de publicar». */
 
@@ -381,6 +381,14 @@ describe('casos de prueba', () => {
         render(wrap(<PublishBar draft={{ pending: 1, updated_at: '2026-12-05T14:00:00Z', published_at: null, version: 4 }} dirty={false} />));
         await userEvent.click(await screen.findByRole('button', { name: 'Correr 2 de 3 casos' }));
         expect(await screen.findByText(/Se probaron 2 de 3 casos/)).toBeInTheDocument();
+    });
+
+    it('el resultado de un caso dice qué le preguntaría al equipo (0.87.0)', async () => {
+        const transcript = [{ role: 'user', content: '¿Reciben mascotas?' }, { role: 'assistant', content: 'Déjame confirmarlo con el equipo.', status: 'suggested', asks: ['¿Reciben mascotas en el hotel?'] }];
+        const result = { target: 'draft', status: 'fail', error: null, transcript, verdicts: [], checks: [], summary: {} };
+        vi.spyOn(api, 'get').mockResolvedValue({ run: run({ status: 'done', failed: 1 }), cases: [{ case: { id: 'atc_1', name: 'Mascotas' }, regression: false, results: { draft: result } }] });
+        render(wrap(<RunDialog runId="atr_1" onOpenChange={() => undefined} />));
+        expect(await screen.findByText('Aquí le preguntaría a tu equipo: ¿Reciben mascotas en el hotel?')).toBeInTheDocument();
     });
 
     it('con «Probar siempre antes de publicar», publicar corre los casos y avisa lo que dejó de funcionar', async () => {

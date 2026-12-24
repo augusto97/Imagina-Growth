@@ -25,8 +25,8 @@ import type { AiQuestion, ConversationDetail, ConversationSummary } from './type
 import { putInComposer } from './unsent';
 
 /*
- * La IA le pregunta al equipo (0.87.0, docs/diseno/agente-pregunta-equipo.md §2): la tarjeta sobre el editor, la marca y el filtro de
- * la lista, y lo que dice una sugerencia. La lógica está en `teamQuestion.ts`.
+ * La IA le pregunta al equipo (0.87.0, docs/diseno/agente-pregunta-equipo.md §2): la tarjeta sobre el editor, y la marca y el filtro de
+ * la lista. La lógica está en `teamQuestion.ts`.
  */
 
 /** Tocar un botón de la tarjeta no le quita el cursor a la respuesta: en el celular se cerraría el teclado y los botones se moverían. */
@@ -361,17 +361,5 @@ export function QuestionFilterChip({ active, count, onChange }: { active: boolea
         <Chip pressed={active} icon={MessageCircleQuestion} count={count > 0 ? count : undefined} onClick={() => onChange(!active)} className={cn(!active && 'igr:border-warning-line')}>
             {t('inbox.question.filter')}
         </Chip>
-    );
-}
-
-/** En una sugerencia: lo que la IA no sabe y, si atendiera sola, le preguntaría al equipo. */
-export function WouldAsk({ asks }: { asks: string[] | undefined }) {
-    const { t } = useTranslation();
-    if (!asks || asks.length === 0) return null;
-    return (
-        <p className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-foreground">
-            <MessageCircleQuestion className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
-            <span className="igr:min-w-0 igr:break-words">{t('inbox.question.wouldAsk', { questions: asks.join(' ') })}</span>
-        </p>
     );
 }

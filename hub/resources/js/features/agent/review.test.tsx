@@ -340,6 +340,27 @@ describe('cuándo te avisa y cuándo te pasa el chat', () => {
         expect(screen.queryByRole('group', { name: 'Cuando agenda una cita' })).toBeNull();
     });
 
+    it('cuando no sabe algo: le pregunta al equipo, con cuánto espera, o pasa el chat (0.87.0)', async () => {
+        const onChange = vi.fn();
+        const user = userEvent.setup();
+        // Lo guardado antes de la 0.87.0 no trae la opción: vale la de fábrica.
+        const view = render(wrap(<NotifySection rules={rules} onChange={onChange} store bookings={false} />));
+        const group = screen.getByRole('group', { name: 'Cuando no sabe algo' });
+        expect(within(group).getByRole<HTMLInputElement>('radio', { name: /Le pregunta a tu equipo y sigue atendiendo/ }).checked).toBe(true);
+        const wait = within(group).getByRole<HTMLSelectElement>('combobox', { name: 'Si nadie contesta en' });
+        expect(wait.value).toBe('15');
+        expect([...wait.options].map((o) => o.text)).toEqual(['5 minutos', '15 minutos', '30 minutos', '1 hora', '2 horas']);
+        await user.selectOptions(wait, '60');
+        expect(onChange).toHaveBeenLastCalledWith({ team_wait_minutes: 60 });
+        await user.click(within(group).getByRole('radio', { name: /Te pasa el chat/ }));
+        expect(onChange).toHaveBeenLastCalledWith({ unknown_answer: 'handoff' });
+        view.unmount();
+
+        // Si pasa el chat, no hay respuesta que esperar.
+        render(wrap(<NotifySection rules={{ ...rules, unknown_answer: 'handoff', team_wait_minutes: 30 }} onChange={onChange} store bookings={false} />));
+        expect(screen.queryByRole('combobox', { name: 'Si nadie contesta en' })).toBeNull();
+    });
+
     it('un negocio de servicios con agenda: «contratar» y qué hace al agendar', async () => {
         const onChange = vi.fn();
         const user = userEvent.setup();

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { compactMoney } from '@/lib/format';
-import { mobileStrip } from './api';
+import { chatLink, mobileStrip } from './api';
 import { Figure } from './Figure';
 import type { HomeConversations } from './types';
 
@@ -46,7 +46,7 @@ export function MobileStrip({ conversations, currency, base, canOpen, title }: {
             </p>
             {strip.next ? (
                 <Button asChild size="sm" variant="brand" className="igr:shrink-0">
-                    <Link to={`${base}/bandeja/${strip.next.id}`} aria-label={t('home.strip.attendWho', { name: strip.next.name })}>
+                    <Link to={`${base}/${chatLink(strip.next)}`} aria-label={t('home.strip.attendWho', { name: strip.next.name })}>
                         {t('home.strip.attend')}
                         <ArrowRight aria-hidden />
                     </Link>

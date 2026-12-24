@@ -27,7 +27,7 @@ const PUBLISHED: AgentSettings = {
     tone: null,
     persona_name: 'Sofía',
     policies: { shipping: '', returns: '', payment_methods: '', hours: '', other: '' },
-    handoff_rules: { keywords: ['asesor'], intents: [], on_sale: true, on_booking: true, notify_sale: true, unreadable_media: 'ask' },
+    handoff_rules: { keywords: ['asesor'], intents: [], on_sale: true, on_booking: true, notify_sale: true, unreadable_media: 'ask', unknown_answer: 'ask_team', team_wait_minutes: 15 },
     attention: { when: 'always', wait_minutes: 5, instant_out_of_hours: true, who: 'everyone', resume_hours: null },
     personality: { style: 'warm', address: 'tu', emojis: 'few', length: 'short', greeting: null },
     avatar: null,
@@ -226,6 +226,9 @@ describe('«Ver cambios» con los nombres de la pantalla', () => {
     it('avisos y traspasos, revisión, personalidad, horario y seguimiento', () => {
         expect(side('handoff_rules', { on_sale: false, notify_sale: true, on_booking: false })).toBe('Cuando un cliente decide comprar: Te avisa y sigue atendiendo\nCuando agenda una cita: Agenda sola');
         expect(side('handoff_rules', { on_sale: true, notify_sale: true })).toBe('Cuando un cliente decide comprar: Te pasa el chat');
+        // Cuando no sabe algo (0.87.0): si pasa el chat, cuánto espera no dice nada.
+        expect(side('handoff_rules', { unknown_answer: 'ask_team', team_wait_minutes: 60 })).toBe('Cuando no sabe algo: Le pregunta a tu equipo y sigue atendiendo\nSi nadie contesta en: 1 hora');
+        expect(side('handoff_rules', { unknown_answer: 'handoff', team_wait_minutes: 60 })).toBe('Cuando no sabe algo: Te pasa el chat');
         expect(side('review', { hold_text: null, enabled: true })).toContain('Déjame revisarlo con el equipo y ya te respondo.');
         expect(side('personality', { style: 'direct', emojis: 'none' })).toBe('Forma de hablar: Directo\nEmojis: Ninguno');
         expect(side('attention', { when: 'out_of_hours', resume_hours: null })).not.toMatch(/when|out_of_hours|resume/);

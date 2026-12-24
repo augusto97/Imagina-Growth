@@ -46,6 +46,7 @@ import { Card, CARD_LINK, CARD_ROW, CARD_ROW_LINK, CARD_ROWS, CardHeading } from
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { HelpTip } from '@/components/ui/help-tip';
 import { ScrollArrows } from '@/components/ui/hscroll';
 import { Input } from '@/components/ui/input';
@@ -56,6 +57,7 @@ import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card'
 import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { TOUCH_TALL } from '@/components/ui/touch';
+import { formatDuration } from '@/features/inbox/lib';
 import { exampleFacts, speaksServices } from '@/features/onboarding/flow';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { useRadioGroup } from '@/hooks/useRadioGroup';
@@ -395,6 +397,7 @@ export function Overview({
                     </Card>
                 </div>
             )}
+            {p.team_questions && p.team_questions.asked > 0 ? <TeamQuestions q={p.team_questions} onSetUp={manages ? () => onGo('atiende', 'avisos') : undefined} /> : null}
             {p.procedures && p.procedures.length > 0 ? (
                 <Card className="igr:mt-4 igr:overflow-hidden">
                     <CardHeading
@@ -532,6 +535,36 @@ function HandoffReasons({ reasons, handoffs }: { reasons: { key: string; count: 
                     ))}
                 </ul>
             ) : null}
+        </Card>
+    );
+}
+
+/** Lo que no sabía y le preguntó a tu equipo en vez de pasarte el chat (0.87.0). */
+function TeamQuestions({ q, onSetUp }: { q: NonNullable<AgentPerformance['team_questions']>; onSetUp?: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const title = t('agent.studio.overview.askedTitle');
+    const num = (n: number) => formatNumber(n, workspace.locale);
+    return (
+        <Card role="region" aria-label={title} className="igr:mt-4 igr:overflow-hidden">
+            <CardHeading
+                as="h3"
+                title={title}
+                description={t('agent.studio.overview.askedHelp')}
+                action={
+                    onSetUp ? (
+                        <Button type="button" size="sm" variant="outline" onClick={onSetUp}>
+                            {t('agent.studio.overview.configure')}
+                        </Button>
+                    ) : undefined
+                }
+            />
+            <FigureStrip bleed>
+                <FigureItem label={t('agent.studio.overview.asked')} value={num(q.asked)} />
+                <FigureItem label={t('agent.studio.overview.askedAnswered')} value={num(q.answered)} />
+                <FigureItem label={t('agent.studio.overview.askedTime')} value={formatDuration(q.median_minutes === null ? null : q.median_minutes * 60)} />
+                <FigureItem label={t('agent.studio.overview.askedKept')} value={num(q.kept)} />
+            </FigureStrip>
         </Card>
     );
 }

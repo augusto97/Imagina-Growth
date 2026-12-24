@@ -47,13 +47,13 @@ import { QuickReplyMenu } from './QuickReplyMenu';
 import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazySellDialogs';
 import { pickMax, sendsPhotos } from './sellPhotos';
 import { SendsIn, SendsInStatus } from './SendsIn';
-import { WouldAsk } from './TeamQuestionCard';
 import { sendPlan } from './textParts';
 import type { AiSuggestion, ConversationDetail, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 import { dropUnsent, joinText, keepUnsent, putInComposer, restOf, tellUnsentElsewhere, unsentReason } from './unsent';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
 import { useVoiceRecorder, VoiceButton, VoiceRecordingBar } from './VoiceRecorder';
+import { WouldAsk } from './WouldAsk';
 
 type Dialog = 'template' | 'product' | 'coupon' | null;
 

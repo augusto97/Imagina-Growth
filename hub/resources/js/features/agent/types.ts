@@ -111,6 +111,10 @@ export interface AgentSettings {
         notify_sale: boolean;
         /** Si no pudo escuchar una nota de voz ni ver una foto o un PDF (0.16.0): le pide al cliente que lo escriba o te pasa el chat. */
         unreadable_media?: 'ask' | 'handoff';
+        /** Cuando no sabe algo (0.87.0): se lo pregunta a tu equipo y sigue atendiendo (de fábrica), o te pasa el chat. */
+        unknown_answer?: 'ask_team' | 'handoff';
+        /** Minutos de tu horario que espera esa respuesta antes de pasar el chat (0.87.0): uno de `TEAM_WAITS`. */
+        team_wait_minutes?: number;
     };
     /** Cuándo y a quién responde (0.8.0). */
     attention: AgentAttention;
@@ -172,7 +176,7 @@ export type OrganizeOp =
     | { kind: 'label'; label?: string; labels?: string[] }
     | { kind: 'field'; key: string; label?: string; value?: string | number | boolean; result?: string }
     | { kind: 'note'; text?: string }
-    | { kind: 'close'; reason?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' }
+    | { kind: 'close'; reason?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' | 'waiting_team' | 'waiting_order' }
     | { kind: 'stage'; from: string; to: string; label?: string; reason?: string; skipped?: 'moved' | 'no_lead' };
 
 /** Lo que se guarda desde «Configurar»: sin los temas ni las políticas (son de la ficha, en «Lo que sabe»). */
@@ -243,6 +247,8 @@ export interface AgentPerformance {
     daily: { date: string; replied: number; handoffs: number }[];
     /** Lo que aprendió del equipo (0.12.0): lecciones en uso, por aprobar y aprendidas en el periodo; preguntas que te hizo y esperan respuesta (0.13.0). */
     learning?: { active: number; pending: number; learned: number; questions?: number };
+    /** Lo que le preguntó al equipo (0.87.0): cuántas, contestadas, la mediana en contestar y los chats en los que dio la respuesta sin pasarlos. */
+    team_questions?: { asked: number; answered: number; median_minutes: number | null; kept: number };
     /** Los procedimientos que más usó en el periodo, con sus chats, traspasos y ventas (0.17.0). */
     procedures?: { key: string; name: string; chats: number; handoffs: number; orders: number; revenue: string }[];
     /** El periodo anterior del mismo largo, con las mismas reglas (0.32.0, C5): para comparar cada cifra. */
@@ -468,6 +474,8 @@ export interface TurnDetail extends TurnRow {
         sources?: { id: string; title: string }[];
         /** Esta respuesta esperaría la aprobación de una persona (0.22.0): el tema y, si es propio, su título. */
         review?: { topic: string; title?: string | null } | null;
+        /** «Pruébalo» (0.87.0): lo que no sabe y en un chat real le preguntaría al equipo. */
+        ask_team?: { question: string; context?: string | null; options?: string[]; when?: string | null }[];
     } | null;
     tokens_in: number;
     tokens_out: number;
