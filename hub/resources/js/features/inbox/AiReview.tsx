@@ -10,6 +10,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { AI_REVIEW_ID, dueLabel, reviewText, topicLabel } from './aiReview';
 import { useAiReviewActions } from './aiReviewApi';
 import { sendReviewToComposer, useReviewText } from './chatBus';
+import { WithFiles } from './LibraryFiles';
 import { SendsIn } from './SendsIn';
 import { sendPlan } from './textParts';
 import type { AiReview, ConversationDetail, ConversationSummary } from './types';
@@ -84,6 +85,7 @@ export function AiReviewCard({ c }: { c: ConversationDetail }) {
                 ) : (
                     <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('inbox.review.noText')}</p>
                 )}
+                <WithFiles files={review.files} className="igr:mt-2" />
                 <SendsIn plan={plan} className="igr:mt-1.5 igr:block" />
                 {review.stale ? (
                     <p role="status" className="igr:mt-2 igr:flex igr:items-start igr:gap-1.5 igr:rounded-lg igr:bg-card/80 igr:px-2.5 igr:py-1.5 igr:text-support igr:text-foreground">
