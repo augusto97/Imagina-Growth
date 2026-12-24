@@ -280,7 +280,8 @@ final class CaseClaims
             $given['policy'] = preg_match('/devoluci|reembols|cambios?\b|garant/u', mb_strtolower(implode("\n", $run->settings->profileTexts()).$run->settings->instructionsText())) === 1;
         }
         $given['numbers'] = array_values($given['numbers']);
-        $given['said'] = implode("\n", [...$run->chatInstructions, ...array_map(fn (TeamQuestion $q): string => (string) $q->answer, array_filter([...$run->teamQuestions, ...($run->news->questions ?? [])], fn (TeamQuestion $q): bool => $q->status === 'answered'))]);
+        // Lo que ya dijo el equipo: en este chat o en un aviso del momento, que es para todos («a quienes compraron el martes les devolvemos el dinero»).
+        $given['said'] = implode("\n", [...array_column($run->moments, 'text'), ...$run->chatInstructions, ...array_map(fn (TeamQuestion $q): string => (string) $q->answer, array_filter([...$run->teamQuestions, ...($run->news->questions ?? [])], fn (TeamQuestion $q): bool => $q->status === 'answered'))]);
 
         return $given;
     }

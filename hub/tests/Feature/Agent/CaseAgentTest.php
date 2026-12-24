@@ -15,6 +15,7 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentMoment;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
@@ -479,6 +480,19 @@ describe('lo que dice de un caso', function () {
         $ai = FakeAiGateway::install()->reply('Te respondemos el 3 de febrero, sin falta.');
         $this->says('¿Para cuándo me responden?');
         expect($ai->requests)->toHaveCount(1)->and(last($this->received()))->toContain('3 de febrero');
+    });
+
+    it('lo que dice un aviso del momento también lo dijo el equipo: a quien reclama se lo cuenta, y nada más', function () {
+        ($this->open)();
+        ($this->in)(fn () => AgentMoment::query()->create(['workspace_id' => $this->ws->id, 'text' => 'A quienes compraron la licuadora el martes les devolvemos el dinero.', 'ends_at' => now()->addHours(3)]));
+        $ai = FakeAiGateway::install()->reply('Qué pena. Te devolvemos el dinero de la licuadora.');
+        $this->says('Vengo por mi reclamo de la licuadora');
+        expect($ai->requests)->toHaveCount(1)->and(last($this->received()))->toContain('Te devolvemos el dinero');
+
+        // Lo que el aviso no dice sigue sin poder prometerse.
+        $ai = FakeAiGateway::install()->reply('Y además te enviamos una licuadora nueva gratis, te mandamos otra.')->reply('El equipo lo está revisando.');
+        $this->says('¿Y me mandan otra?');
+        expect($ai->requests)->toHaveCount(2)->and(last($this->received()))->toBe('El equipo lo está revisando.');
     });
 });
 
