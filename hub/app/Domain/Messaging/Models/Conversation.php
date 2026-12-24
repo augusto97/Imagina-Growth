@@ -44,6 +44,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $awaiting_since
  * @property CarbonInterface|null $person_since con `ai_hold = handoff`: desde cuándo espera a una persona, aunque la IA le siga
  *                                              contestando (0.88.0). Fuera de un traspaso no dice nada: se lee con `WaitingChats::clock`
+ * @property CarbonInterface|null $answered_at cuándo le contestó de verdad una persona o el agente (0.93.0): lo que sale solo (la bienvenida, «¿Sigues
+ *                                             ahí?», una automatización) mueve `last_outbound_at` y no esta. Desde ahí el cliente «no ha vuelto a escribir»
+ * @property CarbonInterface|null $pending_since con `status = pending`: desde cuándo está en espera (0.93.0)
  * @property float|null $intent_confidence confianza de la intención con contexto (ClassifyInboundMessage, lote 0.4.2)
  * @property CarbonInterface|null $purchase_intent_at último mensaje con intención de compra clara (0.50.0, LostSales)
  * @property CarbonInterface|null $lead_suggested_at chat por confirmar como lead («Crear leads de los chats» en sugerir)
@@ -70,7 +73,7 @@ class Conversation extends Model
     public const ID_PREFIX = 'cnv';
 
     protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'team_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
-        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'purchase_intent_at', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since', 'person_since',
+        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'purchase_intent_at', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since', 'person_since', 'answered_at', 'pending_since',
         'ai_agent_id', 'ai_transfer', 'ai_routed_at', 'ad_entry_at', 'ad_free_until'];
 
     protected $hidden = ['handoff_summary', 'ai_transfer'];
@@ -89,6 +92,8 @@ class Conversation extends Model
             'opened_at' => 'datetime',
             'awaiting_since' => 'datetime',
             'person_since' => 'datetime',
+            'answered_at' => 'datetime',
+            'pending_since' => 'datetime',
             'ai_resume_at' => 'datetime',
             'handoff_summary' => 'encrypted',
             'ai_transfer' => 'encrypted:array',

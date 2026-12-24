@@ -1301,3 +1301,6 @@ La exportación de una persona incluye las que se le mandaron, con lo que contes
 - `2027_11_24_930002`: `flow_watch_hits` (llave `flow_id` y `thing_id`, el ULID del chat o de la cita): `since`, el comienzo de la espera con la que entró (otra espera del mismo chat tiene otro comienzo y vuelve a contar), `entered_at` (null: no pudo entrar, se intenta hasta
   cinco veces) y `tries`. Se purga a los 90 días de haber entrado; nunca antes de 60, porque la revisión mira hasta 30 días atrás.
 - `flow_runs.context.watch`: con qué espera entró el recorrido (`moment`, `subject`, `thing`, `since`, `settings` y `settled`, cuando fue la propia automatización la que cerró la espera).
+- `2027_11_24_930101`: dos relojes del chat. `conversations.answered_at`, cuándo le contestó de verdad una persona o el agente (`last_outbound_at` también lo mueve lo que sale solo: la bienvenida, «¿Sigues ahí?» o la propia automatización), y
+  `conversations.pending_since`, desde cuándo está en espera (lo escribe `UpdateConversation::status`; fuera de `pending` queda vacío). Quien le conteste a un cliente por un camino nuevo escribe `answered_at` junto con `last_outbound_at` y quita `awaiting_since`. Índice `conversations_answered` (negocio, estado,
+  respuesta). Los abiertos toman lo último que salió y los que están en espera, cuándo los dejaron así.

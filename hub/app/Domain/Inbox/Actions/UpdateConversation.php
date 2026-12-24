@@ -111,7 +111,7 @@ final class UpdateConversation
         }
         // Cómo terminó (0.88.0) también cambia al deshacer un cierre: los grupos «Cómo terminó su último chat» se revisan.
         $ended = $c->isDirty(['outcome', 'outcome_at']);
-        $c->forceFill(['status' => $status])->save();
+        $c->forceFill(['status' => $status, 'pending_since' => $status === 'pending' ? now() : null])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'status', $actor, $data);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
         if ($ended) {

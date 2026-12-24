@@ -485,7 +485,7 @@ final class ChatBookingReply implements ShouldQueue
             $waited = isset($reply['handoff']) ? [] : Undelivered::waited($conversation->awaiting_since);
             $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now()]
                 // Si sigue una persona, el chat sigue esperando respuesta (0.79.0).
-                + (isset($reply['handoff']) ? [] : ['awaiting_since' => null]))->save();
+                + (isset($reply['handoff']) ? [] : ['awaiting_since' => null, 'answered_at' => now()]))->save();
             ConversationEvent::record($workspace->id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text'] + $waited);
             Undelivered::check($result->messageId); // pudo fallar antes de llegar aquí (0.84.0)
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'outbound', $conversation->assignee_id));

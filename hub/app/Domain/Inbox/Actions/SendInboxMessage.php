@@ -460,12 +460,13 @@ final class SendInboxMessage
         $since = $human ? WaitingChats::clock($conversation) : $asked;
         $later = $clickedAt !== null && $since !== null && $since->greaterThan($clickedAt); // al hacer clic nadie esperaba
         $first = $later ? null : ResponseClock::person($conversation, $actor, $now);
-        $state = ['last_outbound_at' => $now, 'last_message_at' => $now, 'unread_count' => 0, 'awaiting_since' => null];
+        $state = ['last_outbound_at' => $now, 'last_message_at' => $now, 'answered_at' => $now, 'unread_count' => 0, 'awaiting_since' => null];
         if ($clickedAt !== null) {
             $new = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '>', $messageId)->orderBy('id')->pluck('created_at');
             $state = [
                 'last_outbound_at' => $clickedAt->max($conversation->last_outbound_at ?? $clickedAt),
                 'last_message_at' => $clickedAt->max($conversation->last_message_at ?? $clickedAt),
+                'answered_at' => $clickedAt->max($conversation->answered_at ?? $clickedAt),
                 'unread_count' => min((int) $conversation->unread_count, $new->count()),
                 'awaiting_since' => $asked === null || $new->isEmpty() ? null : ($later ? $asked : $new->first()),
             ];
