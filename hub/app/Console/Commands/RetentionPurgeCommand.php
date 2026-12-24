@@ -46,6 +46,7 @@ use Throwable;
  * | `shopper_push_subscriptions` vencidas o de baja (avisos del navegador, 0.57.0: el endpoint cifrado ya no sirve), desde `ended_at` | 30 |
  * | `inbox_presence_sessions` (las horas conectadas de cada persona en la bandeja, 0.47.0; las métricas miran 90 días) | 400 |
  * | `inbox_transfers` (qué chats se pasaron de una persona a otra desde «Ahora», 0.88.0; se deshacen en los primeros minutos y la historia de cada chat queda) | 30 |
+ * | `inbox_bulk_sends` (las respuestas rápidas enviadas a varios chats, 0.88.0: qué pasó con cada uno; los mensajes quedan en su chat) | 30 |
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
@@ -122,6 +123,7 @@ final class RetentionPurgeCommand extends Command
             'inbox_presence_sessions' => $this->purge(DB::table('inbox_presence_sessions')->where('last_seen_at', '<', $now->copy()->subDays($days('presence_sessions', 400)))),
             // El equipo en orden (0.88.0): las listas de chats que se pasaron; deshacer dura minutos.
             'inbox_transfers' => $this->purge(DB::table('inbox_transfers')->where('created_at', '<', $now->copy()->subDays($days('inbox_transfers', 30)))),
+            'inbox_bulk_sends' => $this->purge(DB::table('inbox_bulk_sends')->where('created_at', '<', $now->copy()->subDays($days('inbox_bulk_sends', 30)))),
             // Citas con reglas y acciones en el chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §10).
             'booking_access_links' => $this->purge(DB::table('booking_access_links')->where('expires_at', '<', $now->copy()->subDays($days('booking_access_links', 90)))),
             'chat_task_data' => $this->clear(DB::table('chat_tasks')->whereNotNull('data')->whereNotNull('ended_at')

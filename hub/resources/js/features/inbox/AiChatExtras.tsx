@@ -9,6 +9,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useContactPanel, useConversationActions } from './api';
 import { connectionPath } from './lib';
+import { isGuest } from './mentions/guest';
 import type { ConversationDetail, InboxChannel, SuggestionSource } from './types';
 import { headerCart, noReplyFix, sourcesLine, waitingMinutes } from './understanding';
 
@@ -105,24 +106,26 @@ export function ActiveInstructions({ c }: { c: ConversationDetail }) {
                         <span className="igr:font-medium igr:text-muted-foreground">{t('inbox.instructions.label')} </span>
                         {i.body}
                     </p>
-                    <button
-                        type="button"
-                        disabled={actions.clearInstruction.isPending}
-                        onClick={() =>
-                            actions.clearInstruction.mutate(i.id, {
-                                // Se vuelve a dar igual: es la misma nota para la IA.
-                                onSuccess: () =>
-                                    toast.undo(t('inbox.instructions.removed'), t('common.undo'), () =>
-                                        actions.note.mutate({ body: i.body, for_ai: true }, { onError: (e) => toast.error(errorMessage(e, t)) }),
-                                    ),
-                                onError: (e) => toast.error(errorMessage(e, t)),
-                            })
-                        }
-                        className="igr:inline-flex igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-md igr:px-1.5 igr:py-0.5 igr:font-medium igr:text-muted-foreground igr:outline-none igr:hover:bg-muted igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                    >
-                        <X className="igr:size-3" aria-hidden />
-                        {t('inbox.instructions.remove')}
-                    </button>
+                    {isGuest(c) ? null : (
+                        <button
+                            type="button"
+                            disabled={actions.clearInstruction.isPending}
+                            onClick={() =>
+                                actions.clearInstruction.mutate(i.id, {
+                                    // Se vuelve a dar igual: es la misma nota para la IA.
+                                    onSuccess: () =>
+                                        toast.undo(t('inbox.instructions.removed'), t('common.undo'), () =>
+                                            actions.note.mutate({ body: i.body, for_ai: true }, { onError: (e) => toast.error(errorMessage(e, t)) }),
+                                        ),
+                                    onError: (e) => toast.error(errorMessage(e, t)),
+                                })
+                            }
+                            className="igr:inline-flex igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-md igr:px-1.5 igr:py-0.5 igr:font-medium igr:text-muted-foreground igr:outline-none igr:hover:bg-muted igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                        >
+                            <X className="igr:size-3" aria-hidden />
+                            {t('inbox.instructions.remove')}
+                        </button>
+                    )}
                 </li>
             ))}
         </ul>

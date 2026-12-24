@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Actions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Outcomes\OutcomeFacts;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ServiceLevel;
@@ -142,7 +143,7 @@ final class CloseIdleChats
         if ($reference->greaterThan($now->subHours($idle['close_hours']))) {
             return null;
         }
-        $this->update->status($conversation, 'closed', 'system', ['reason' => 'idle']);
+        $this->update->status($conversation, 'closed', 'system', ['reason' => 'idle'], OutcomeFacts::whenIdle($workspace, $conversation));
 
         return 'closed';
     }

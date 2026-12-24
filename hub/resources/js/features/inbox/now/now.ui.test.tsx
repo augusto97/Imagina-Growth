@@ -303,6 +303,16 @@ describe('pasar los chats de alguien', () => {
         expect(within(result).queryByRole('button', { name: 'Deshacer' })).toBeNull();
     });
 
+    it('si solo son algunos, lleva a la lista con los suyos para elegirlos', async () => {
+        const user = userEvent.setup();
+        tab();
+        const dialog = await open(user);
+        await user.click(within(dialog).getByRole('button', { name: 'Elegir cuáles en la lista' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(shown).toHaveBeenLastCalledWith(expect.objectContaining({ assignee: 'usr_2', assigneeName: 'Laura' }));
+        expect(posted.filter(([path]) => path.includes('hand-over'))).toEqual([]);
+    });
+
     it('a una persona: dice con cuántos queda, avisa si pasa de su tope y deja elegir a quien no está', async () => {
         const user = userEvent.setup();
         tab();

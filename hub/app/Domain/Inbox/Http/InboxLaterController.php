@@ -7,11 +7,14 @@ namespace App\Domain\Inbox\Http;
 use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Actions\ScheduledMessages;
 use App\Domain\Inbox\Models\InboxReminder;
+use App\Domain\Inbox\Models\QuickReply;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Inbox\Premium\InboxAccess;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\LaterRefused;
 use App\Domain\Inbox\Support\LaterTimes;
 use App\Domain\Inbox\Support\NotYet;
+use App\Domain\Inbox\Support\QuickReplySteps;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -38,17 +41,23 @@ final class InboxLaterController
     /** GET inbox/conversations/{id}/later */
     public function show(Request $request, string $conversation): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $workspace = $this->workspace();
         $userId = InboxAccess::userId($request);
         $account = ChannelAccount::query()->find($c->channel_account_id);
         $channel = $account->channel ?? Channel::WhatsApp;
         $unofficial = $account?->isUnofficial() ?? false;
-        $reminders = InboxReminder::query()->where('conversation_id', $c->id)->where('user_id', $userId)->where('status', 'pending')->orderBy('remind_at')->get();
+        // El de un chat pospuesto (0.88.0) no va aquí: el chat ya dice cuándo vuelve (`snoozed_until`).
+        $reminders = InboxReminder::query()->where('conversation_id', $c->id)->where('user_id', $userId)->where('status', 'pending')->where('snooze', false)->orderBy('remind_at')->get();
         $scheduled = ScheduledInboxMessage::query()->where('conversation_id', $c->id)->whereIn('status', ['scheduled', 'sending'])->orderBy('send_at')->get();
         $users = User::query()->whereIn('id', $scheduled->pluck('user_id')->unique()->values())->get(['id', 'name'])->keyBy('id');
         $templateIds = $scheduled->where('type', 'template')->map(fn (ScheduledInboxMessage $s) => PrefixedId::decode(Template::ID_PREFIX, (string) (((array) $s->payload)['template_id'] ?? '')))->filter()->unique()->values();
         $templates = Template::query()->whereIn('id', $templateIds)->pluck('name', 'id');
+        // Lo que además se hace cuando sale, si se programó con una respuesta rápida (0.88.0).
+        $replies = QuickReply::query()->whereIn('id', $scheduled->map(fn (ScheduledInboxMessage $s) => PrefixedId::decode(QuickReply::ID_PREFIX, ((array) $s->payload)['quick_reply_id'] ?? null))->filter()->unique()->values())
+            ->get(['id', 'steps'])->keyBy(fn (QuickReply $r): string => $r->publicId());
+        $rules = new QuickReplySteps($workspace);
+        $does = fn (array $payload): array => array_column($rules->describe($replies->get($payload['quick_reply_id'] ?? '')?->steps), 'text');
 
         return response()->json(['data' => [
             'presets' => LaterTimes::presets($workspace),
@@ -61,7 +70,7 @@ final class InboxLaterController
                 'templates' => $channel === Channel::WhatsApp,
             ],
             'reminders' => $reminders->map(fn (InboxReminder $r) => $this->reminder($workspace, $r))->values(),
-            'scheduled' => $scheduled->map(function (ScheduledInboxMessage $s) use ($workspace, $users, $templates, $userId): array {
+            'scheduled' => $scheduled->map(function (ScheduledInboxMessage $s) use ($workspace, $users, $templates, $userId, $does): array {
                 $payload = (array) $s->payload;
                 $upload = is_array($payload['upload'] ?? null) ? $payload['upload'] : null;
                 $templateId = $s->type === 'template' ? PrefixedId::decode(Template::ID_PREFIX, (string) ($payload['template_id'] ?? '')) : null;
@@ -78,6 +87,7 @@ final class InboxLaterController
                     'template' => $templateId !== null ? (string) ($templates[$templateId] ?? '') : null,
                     'keep_ai' => $s->keep_ai,
                     'cancel_on_reply' => $s->cancel_on_reply,
+                    'does' => $does($payload),
                     'by' => ['id' => PrefixedId::encode(User::ID_PREFIX, $s->user_id), 'name' => (string) ($users->get($s->user_id)->name ?? '')],
                     'mine' => $s->user_id === $userId,
                 ];
@@ -109,7 +119,8 @@ final class InboxLaterController
     /** DELETE inbox/conversations/{id}/reminders/{irm_…} */
     public function forget(Request $request, string $conversation, string $reminder, ChatReminders $reminders): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        // Solo toca lo suyo: también vale si ya no lleva el chat y lo nombraron en él (0.88.0).
+        $c = $this->access->open($request, $conversation);
         $id = PrefixedId::decode(InboxReminder::ID_PREFIX, $reminder);
         $row = $id !== null ? InboxReminder::query()->where('conversation_id', $c->id)->where('user_id', InboxAccess::userId($request))->find($id) : null;
         abort_if($row === null, 404);
@@ -125,7 +136,7 @@ final class InboxLaterController
     /** POST inbox/conversations/{id}/scheduled {preset|at, type, text?, upload_id?, template_id?, variables?, keep_ai?, cancel_on_reply?} */
     public function schedule(Request $request, string $conversation, ScheduledMessages $messages): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $data = $request->validate([
             'preset' => ['nullable', Rule::in(LaterTimes::PRESETS)],
             'at' => ['nullable', 'string', 'max:20'],
@@ -136,7 +147,11 @@ final class InboxLaterController
             'variables' => ['nullable', 'array', 'max:20'],
             'keep_ai' => ['sometimes', 'boolean'],
             'cancel_on_reply' => ['sometimes', 'boolean'],
+            'quick_reply_id' => ['sometimes', 'nullable', 'string', 'max:40'], // lo que dice «Y además», cuando salga (0.88.0)
         ]);
+        if (! ChatAccess::carries($c, InboxAccess::userId($request), InboxAccess::seesAll())) {
+            unset($data['quick_reply_id']); // quien solo entró porque lo nombraron responde, y nada más
+        }
         $workspace = $this->workspace();
         try {
             $at = LaterTimes::resolve($workspace, $data['preset'] ?? null, $data['at'] ?? null);
@@ -165,7 +180,7 @@ final class InboxLaterController
         try {
             $at = isset($data['preset']) || isset($data['at']) ? LaterTimes::resolve($workspace, $data['preset'] ?? null, $data['at'] ?? null) : null;
             $text = array_key_exists('text', $data) ? (string) $data['text'] : null;
-            $row = $messages->edit($workspace, $this->access->find($request, $conversation), $row, InboxAccess::userId($request), $at, $text, isset($data['cancel_on_reply']) ? (bool) $data['cancel_on_reply'] : null);
+            $row = $messages->edit($workspace, $this->access->open($request, $conversation), $row, InboxAccess::userId($request), $at, $text, isset($data['cancel_on_reply']) ? (bool) $data['cancel_on_reply'] : null);
         } catch (LaterRefused $e) {
             return $this->refused($e);
         }
@@ -210,12 +225,15 @@ final class InboxLaterController
         return response()->json(['data' => ['status' => $result['status'], 'message' => $message]]);
     }
 
+    /** Quien solo fue nombrado en el chat (0.88.0) cambia los que programó; los de los demás, no. */
     private function scheduled(Request $request, string $conversation, string $scheduled): ScheduledInboxMessage
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $id = PrefixedId::decode(ScheduledInboxMessage::ID_PREFIX, $scheduled);
         $row = $id !== null ? ScheduledInboxMessage::query()->where('conversation_id', $c->id)->find($id) : null;
         abort_if($row === null, 404);
+        $userId = InboxAccess::userId($request);
+        abort_unless($row->user_id === $userId || ChatAccess::carries($c, $userId, InboxAccess::seesAll()), 403, InboxAccess::onlyNamed());
 
         return $row;
     }

@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Calls\Http;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Messaging\Calls\Actions\AnswerCall;
 use App\Domain\Messaging\Calls\Actions\HangUpCall;
 use App\Domain\Messaging\Calls\Actions\RejectCall;
@@ -43,7 +44,6 @@ final class InboxCallController
 
     public function __construct(
         private readonly CurrentWorkspace $current,
-        private readonly InboxQuery $inbox,
         private readonly CallRinging $ringing,
     ) {}
 
@@ -204,7 +204,7 @@ final class InboxCallController
         abort_if($call === null, 404);
         $conversation = null;
         if ($call->conversation_id !== null) {
-            $conversation = $this->inbox->visible(Conversation::query(), InboxAccess::userId($request), InboxAccess::seesAll())->find($call->conversation_id);
+            $conversation = ChatAccess::scope(Conversation::query(), InboxAccess::userId($request), InboxAccess::seesAll())->find($call->conversation_id);
             abort_if($conversation === null, 404);
         }
 

@@ -104,10 +104,13 @@ final class ChatRecap
         return ['recap' => ['wants' => mb_substr($wants, 0, 240), 'status' => mb_substr($status, 0, 240)], 'generated_at' => now()->toIso8601String()];
     }
 
-    /** @return list<string> las líneas de la conversación, sin correos ni teléfonos */
-    public static function transcript(Conversation $conversation): array
+    /**
+     * @param  CarbonInterface|null  $since  solo desde entonces (0.88.0: lo de esta vez, para decir cómo termina)
+     * @return list<string> las líneas de la conversación, sin correos ni teléfonos
+     */
+    public static function transcript(Conversation $conversation, ?CarbonInterface $since = null): array
     {
-        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
+        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->when($since !== null, fn ($q) => $q->where('created_at', '>=', $since))->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $lines = [];
         foreach ($rows as $m) {
             $text = trim(SharedContent::forAi((array) $m->payload));
