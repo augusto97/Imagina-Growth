@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Actions;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Inbox\Support\TeamStatus;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
@@ -14,6 +15,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Workspaces\Models\Workspace;
 
 /**
  * El agente le pregunta al equipo (0.87.0, docs/diseno/agente-pregunta-equipo.md §2): guarda lo que preguntó en el turno con su
@@ -28,7 +30,7 @@ final class AskTeam
     public function handle(AgentRun $run, AgentTurn $turn, Conversation $conversation): void
     {
         $due = TeamQuestions::dueAt($run->workspace, $run->settings->teamQuestionRules()['wait_minutes']);
-        $targets = array_values(InboxAlerts::targets($run->workspace, $conversation->assignee_id, $conversation->team_id));
+        $targets = self::whoAnswers($run->workspace, $conversation);
         $ids = [];
         foreach ($run->teamAsks as $ask) {
             $question = TeamQuestion::query()->create([
@@ -49,5 +51,21 @@ final class AskTeam
         }
         $turn->forceFill(['validation' => [...(array) ($turn->validation ?? []), 'team_questions' => $ids]]);
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'question', $conversation->assignee_id));
+    }
+
+    /**
+     * A quién le llega: a quien lleva el chat. Si está en pausa, almorzando o «No disponible» (0.88.0, `TeamStatus`), también a quienes
+     * se enterarían de un chat sin dueño y lo pueden abrir: el cliente no espera a que vuelva.
+     *
+     * @return list<string>
+     */
+    private static function whoAnswers(Workspace $workspace, Conversation $c): array
+    {
+        $targets = InboxAlerts::targets($workspace, $c->assignee_id, $c->team_id);
+        if ($c->assignee_id !== null && TeamStatus::isOut($workspace->id, $c->assignee_id)) {
+            array_push($targets, ...array_filter(InboxAlerts::targets($workspace, null, $c->team_id), fn (string $user): bool => InboxAlerts::canSee($workspace, $c, $user)));
+        }
+
+        return array_values(array_unique($targets));
     }
 }

@@ -183,7 +183,7 @@ final class HomeConversations
     /** @return array{count: int, questions: int, oldest_since: string|null, top: list<array<string, mixed>>} */
     private function waiting(Workspace $workspace, bool $agentOn, bool $seeNames, bool $seeTexts): array
     {
-        $all = self::waitingQuery($workspace->id, $agentOn)->selectRaw('COUNT(*) AS waiting, MIN(COALESCE(conversations.awaiting_since, conversations.last_inbound_at)) AS oldest')->first();
+        $all = self::waitingQuery($workspace->id, $agentOn)->selectRaw('COUNT(*) AS waiting, MIN('.WaitingChats::sinceSql().') AS oldest')->first();
         $count = (int) ($all->waiting ?? 0);
         $oldest = self::iso($all->oldest ?? null);
         if ($count === 0) {
@@ -197,8 +197,8 @@ final class HomeConversations
         }
         $rows = WaitingChats::askingFirst(self::waitingQuery($workspace->id, $agentOn), $asking)
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')
-            ->selectRaw('conversations.id, conversations.contact_id, conversations.ai_hold, a.channel, COALESCE(conversations.awaiting_since, conversations.last_inbound_at) AS since')
-            ->orderByRaw('COALESCE(conversations.awaiting_since, conversations.last_inbound_at) ASC')->limit(self::TOP_WAITING)->get();
+            ->selectRaw('conversations.id, conversations.contact_id, conversations.ai_hold, a.channel, '.WaitingChats::sinceSql().' AS since')
+            ->orderByRaw(WaitingChats::sinceSql().' ASC')->limit(self::TOP_WAITING)->get();
         $asks = WaitingChats::askingAmong($asking, array_values($rows->map(fn ($r) => (string) $r->id)->all()));
         $people = $rows->pluck('contact_id')->filter()->map(fn ($v) => (string) $v)->values()->all();
         $names = self::contactNames($people);

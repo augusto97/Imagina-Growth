@@ -32,6 +32,11 @@ export function busyInvitation(pending: boolean, variables: { id: string } | und
     return pending && variables?.id === id;
 }
 
+/** Dijo por qué no está o la app la puso en «Ausente» (0.88.0): se lee en vez de su último ingreso, que ahí no dice nada. */
+export function steppedOut(m: Pick<Member, 'status'>): boolean {
+    return m.status === 'pause' || m.status === 'lunch' || m.status === 'meeting' || m.status === 'absent';
+}
+
 export interface TeamSummary {
     people: number;
     online: number;

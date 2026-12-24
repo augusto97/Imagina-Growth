@@ -375,8 +375,11 @@ export interface Member {
     role: WorkspaceRole;
     two_factor_enabled: boolean;
     last_login_at: string | null;
-    /** Atendiendo la bandeja ahora (0.61.0, `InboxPresence`). */
+    /** Atendiendo la bandeja ahora (0.61.0, `InboxPresence`): puede recibir un chat. */
     online?: boolean;
+    /** En qué anda (0.88.0, `features/inbox/teamStatus.ts`) y a qué hora dijo que volvía. */
+    status?: 'available' | 'pause' | 'lunch' | 'meeting' | 'off' | 'absent';
+    back_at?: string | null;
     /** Los nombres de sus equipos de la bandeja (0.61.0). */
     teams?: string[];
     /** Entra además a los negocios de todos los clientes de la agencia (0.87.0). Solo le llega a quien administra el equipo. */

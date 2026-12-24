@@ -1,5 +1,5 @@
-import { AlertTriangle, BarChart3, Bell, BellOff, Bot, MessagesSquare, MoreHorizontal, RefreshCw, Settings2, X } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, AlertTriangle, BarChart3, Bell, BellOff, Bot, MessagesSquare, MoreHorizontal, RefreshCw, Settings2, X } from 'lucide-react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { inboxQualityFilter } from '@/features/agent/quality';
@@ -7,7 +7,6 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { HelpTip } from '@/components/ui/help-tip';
-import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAgentSettings } from '@/features/agent/api';
 import { agentChipState } from '@/features/agent/aiUnavailable';
@@ -20,8 +19,8 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel, useRealtimeBack } from '@/lib/realtime';
 import { applyInboxBatch, createEventBatcher, type ListFilters, useChatGone, useConversations } from './api';
-import { setAvailable, useAvailable } from './available';
 import { CalmCenter } from './Calm';
+import { withoutFigure } from './calm';
 import { sendToComposer } from './chatBus';
 import { ChatPane } from './ChatPane';
 import { useInboxPremium } from './ChatPremium';
@@ -29,9 +28,12 @@ import { ContactPanel } from './ContactPanel';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
 import { accountsNoticeKey, dismissNotice, noticeDismissed, panelColumnShown, useInboxLayout } from './inboxLayout';
 import { accountsNeedingAttention } from './lib';
+import { MyStatusControl } from './MyStatus';
+import { useMyStatus } from './myStatus';
 import { NewChatButton, useContactParamChat } from './NewChat';
 import { NobodyAvailable } from './NobodyAvailable';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
+import { METRICS_PARAMS } from './metricsPeriod';
 import { useChatPrefs } from './prefs';
 import { PushLostNotice } from './PushLostNotice';
 import { installPwa } from './pwa';
@@ -40,12 +42,23 @@ import type { InboxAccount } from './types';
 // Llamadas de WhatsApp (0.35.0): solo con las llamadas activadas en un número y el permiso «Contestar llamadas»; se
 // descarga aparte.
 const CallsHost = lazy(() => import('./calls/CallsHost'));
-// Métricas y Ajustes (0.42.0): se bajan al abrir su pestaña; las conversaciones no cargan sus gráficos ni formularios.
-const MetricsTab = lazy(() => import('./MetricsTab').then((m) => ({ default: m.MetricsTab })));
+// Métricas y Ajustes (0.42.0): se bajan al abrir su pestaña; las conversaciones no cargan sus gráficos ni formularios. Desde la 0.88.0,
+// Métricas trae también «Calidad».
+const MetricsTab = lazy(() => import('./quality/MetricsViews').then((m) => ({ default: m.MetricsViews })));
 const SettingsTab = lazy(() => import('./SettingsTab').then((m) => ({ default: m.SettingsTab })));
+const NowTab = lazy(() => import('./now/NowTab').then((m) => ({ default: m.NowTab })));
 
-const TABS = ['conversaciones', 'metricas', 'ajustes'] as const;
+const TABS = ['conversaciones', 'ahora', 'metricas', 'ajustes'] as const;
 type Tab = (typeof TABS)[number];
+/** «Ahora» (0.88.0) tiene sus textos aparte. */
+const TAB_TEXT: Record<Tab, string> = { conversaciones: 'inbox.tabs.conversaciones', ahora: 'inboxNow.tab', metricas: 'inbox.tabs.metricas', ajustes: 'inbox.tabs.ajustes' };
+
+/** Los filtros que pide el enlace con que se llega («Desempeño», el estudio del agente o un aviso). */
+function linkedFilters(params: URLSearchParams): ListFilters {
+    const { view, status, ...q } = inboxQualityFilter(params);
+    const base: ListFilters = { ...DEFAULT_FILTERS, ...(view ? { view } : {}), ...(status ? { status } : {}) };
+    return q.quality || q.topic ? { ...base, ...q, status: 'all' } : base;
+}
 
 /**
  * Bandeja de WhatsApp, Messenger e Instagram (modulos.md M11): lista, chat y perfil al lado, métricas y ajustes. La lista
@@ -60,14 +73,27 @@ export function InboxPage() {
     const { conversation } = useParams();
     const navigate = useNavigate();
     const raw = params.get('tab');
-    const tab: Tab = raw === 'metricas' || (raw === 'ajustes' && canManage) ? raw : 'conversaciones';
+    // «Ahora» (0.88.0): para quien ve todos los chats, si atienden dos personas o más. Mientras no se sabe, se espera: un enlace a ella no
+    // pasa antes por «Conversaciones».
+    const seesAll = useCan('viewAllContacts');
+    const team = useMyStatus(workspace.id)?.team;
+    const canNow = seesAll && team === true;
+    const waitingTeam = seesAll && team === undefined;
+    const tab: Tab = raw === 'metricas' || (raw === 'ajustes' && canManage) || (raw === 'ahora' && (canNow || waitingTeam)) ? raw : 'conversaciones';
     // «Desempeño» llega con `?nota=baja` o `?tema=act_…` (0.18.0): se abre con ese filtro y todos los estados. Las cifras
     // del estudio del agente (0.32.0) llegan con `?vista=ia|por-atender` y, si piden todos los estados, `?estado=todos`.
-    const [filters, setFilters] = useState<ListFilters>(() => {
-        const { view, status, ...q } = inboxQualityFilter(params);
-        const base: ListFilters = { ...DEFAULT_FILTERS, ...(view ? { view } : {}), ...(status ? { status } : {}) };
-        return q.quality || q.topic ? { ...base, ...q, status: 'all' } : base;
-    });
+    const [filters, setFilters] = useState<ListFilters>(() => linkedFilters(params));
+    // Un aviso que se toca estando ya aquí («Te pasaron 3 chats», 0.88.0) también cambia la lista. Se aplica una vez y se quita de la
+    // dirección: con «Atrás» no vuelve a ponerse encima de lo que la persona eligió después.
+    const linked = params.get('vista');
+    useEffect(() => {
+        if (linked === null) return;
+        startTransition(() => setFilters(linkedFilters(params)));
+        const p = new URLSearchParams(params);
+        p.delete('vista');
+        p.delete('estado');
+        setParams(p, { replace: true });
+    }, [linked, params, setParams]);
     const list = useConversations(workspace.id, filters);
     // El perfil del contacto (0.59.0): desde xl, una columna que se abre y se cierra (abierta por defecto desde 1440 px y
     // recordada al cambiarla); por debajo, una hoja aparte que se abre para la conversación actual.
@@ -121,6 +147,7 @@ export function InboxPage() {
         const p = new URLSearchParams(params);
         if (next === 'conversaciones') p.delete('tab');
         else p.set('tab', next);
+        for (const name of METRICS_PARAMS) p.delete(name);
         setParams(p, { replace: true });
     };
     // 0.19.0: J/K y «?», presencia, precarga y gestos de la lista; `open` mide cuánto tarda en verse el chat.
@@ -130,7 +157,12 @@ export function InboxPage() {
     const attention = accountsNeedingAttention(list.data?.accounts);
     // `bandeja?contacto={id}` (C1, 0.27.0): abre o crea el chat de esa persona.
     const openingContact = useContactParamChat();
-    const tabs = TABS.filter((k) => k !== 'ajustes' || canManage);
+    const tabs = TABS.filter((k) => (k === 'ajustes' ? canManage : k === 'ahora' ? canNow || (waitingTeam && tab === 'ahora') : true));
+    // Una cifra de «Ahora» o de «Métricas» abre esos chats en la lista; con «Atrás» se vuelve a la cifra.
+    const showChats = (patch: Partial<ListFilters>) => {
+        setFilters({ ...DEFAULT_FILTERS, ...patch });
+        void navigate(`/w/${workspace.id}/bandeja`);
+    };
 
     return (
         /*
@@ -150,10 +182,10 @@ export function InboxPage() {
                 // 0.84.0 los avisos y el agente también van en «Más», con su nombre: arriba eran cinco íconos sin texto. Con un
                 // chat abierto, nada: el chat ocupa la pantalla.
                 <div className={cn('igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:gap-1 igr:border-b igr:bg-card igr:px-3', chatOnly && 'igr:hidden')}>
-                    <h1 className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-section igr:font-semibold igr:tracking-tight">{tab === 'conversaciones' ? t('inbox.title') : t(`inbox.tabs.${tab}`)}</h1>
-                    <Availability compact />
+                    <h1 className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-section igr:font-semibold igr:tracking-tight">{tab === 'conversaciones' ? t('inbox.title') : t(TAB_TEXT[tab])}</h1>
+                    <MyStatusControl compact />
                     <NewChatButton accounts={list.data?.accounts} compact />
-                    <InboxMoreMenu canManage={canManage} tab={tab} onTab={setTab} />
+                    <InboxMoreMenu canManage={canManage} canNow={canNow} tab={tab} onTab={setTab} />
                 </div>
             ) : (
                 <div className="igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:gap-3 igr:border-b igr:bg-card igr:pr-3 igr:pl-4 igr:lg:pr-4">
@@ -162,12 +194,12 @@ export function InboxPage() {
                     <TabsList className="igr:h-12 igr:gap-0 igr:shadow-none">
                         {tabs.map((k) => (
                             <TabsTrigger key={k} value={k} className="igr:flex igr:h-12 igr:items-center igr:px-2.5 igr:py-0">
-                                {t(`inbox.tabs.${k}`)}
+                                {t(TAB_TEXT[k])}
                             </TabsTrigger>
                         ))}
                     </TabsList>
                     <div className="igr:ml-auto igr:flex igr:shrink-0 igr:items-center igr:gap-1">
-                        <Availability />
+                        <MyStatusControl />
                         <AlertsButton />
                         <AgentLink />
                         <span aria-hidden className="igr:mx-1 igr:h-5 igr:w-px igr:bg-border" />
@@ -178,13 +210,13 @@ export function InboxPage() {
             {attention.length > 0 ? <AccountsNotice accounts={attention} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
             <PushLostNotice className={cn(chatOnly && 'igr:max-md:hidden')} />
             <PhoneStrip className={cn(chatOnly && 'igr:max-md:hidden')} />
-            {/* Un canal caído va primero: con él abajo no entra nada que repartir. */}
-            {attention.length === 0 ? <NobodyAvailable count={list.data?.counts.nobody ?? 0} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
+            {/* Un canal caído va primero: con él abajo no entra nada que repartir. En «Ahora» ya es una de las líneas de arriba. */}
+            {attention.length === 0 && tab !== 'ahora' ? <NobodyAvailable count={list.data?.counts.nobody ?? 0} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
             {phone && tab !== 'conversaciones' ? (
                 <TabsList className="igr:shrink-0 igr:bg-card igr:px-3">
                     {tabs.map((k) => (
                         <TabsTrigger key={k} value={k}>
-                            {t(`inbox.tabs.${k}`)}
+                            {t(TAB_TEXT[k])}
                         </TabsTrigger>
                     ))}
                 </TabsList>
@@ -221,7 +253,7 @@ export function InboxPage() {
                                 filters={filters}
                                 opening={openingContact}
                                 onOpen={open}
-                                onView={(view) => setFilters((f) => ({ ...f, view, status: 'open' }))}
+                                onView={(view) => setFilters((f) => ({ ...withoutFigure(f), view, status: 'open' }))}
                                 onShortcuts={premium.showShortcuts}
                             />
                         )}
@@ -252,15 +284,22 @@ export function InboxPage() {
                 </Sheet>
                 {premium.sheet}
             </TabsContent>
-            <TabsContent value="metricas" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
+            {tab === 'ahora' ? (
+                <TabsContent value="ahora" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
+                    <div className={TAB_PAGE}>
+                        <Suspense fallback={<TabLoading />}>{canNow ? <NowTab onShow={showChats} /> : <TabLoading />}</Suspense>
+                    </div>
+                </TabsContent>
+            ) : null}
+            <TabsContent value="metricas" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
                 <div className={TAB_PAGE}>
                     <Suspense fallback={<TabLoading />}>
-                        <MetricsTab />
+                        <MetricsTab onShow={showChats} />
                     </Suspense>
                 </div>
             </TabsContent>
             {canManage ? (
-                <TabsContent value="ajustes" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
+                <TabsContent value="ajustes" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
                     <div className={TAB_PAGE}>
                         <Suspense fallback={<TabLoading />}>
                             <SettingsTab />
@@ -406,42 +445,10 @@ function AlertsButton() {
 }
 
 /**
- * «Disponible»: mientras está encendido, la asignación automática puede darle conversaciones. Se le avisa al hub desde
- * cualquier pantalla de la app (`InboxHost`, 0.78.0).
- */
-function Availability({ compact = false }: { compact?: boolean }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const available = useAvailable(workspace.id);
-    const change = (on: boolean) => setAvailable(workspace.id, on);
-    const label = available ? t('inbox.available') : t('inbox.unavailable');
-    if (compact) {
-        // Celular: el interruptor con su texto (0.84.0: solo, no se sabía qué prendía).
-        return (
-            <label className="igr:flex igr:h-8 igr:cursor-pointer igr:items-center igr:gap-1.5 igr:px-1 igr:pointer-coarse:h-10">
-                <span className={cn('igr:text-caption igr:font-medium igr:whitespace-nowrap igr:max-[349px]:sr-only', available ? 'igr:text-success' : 'igr:text-muted-foreground')} aria-hidden>
-                    {t('inbox.available')}
-                </span>
-                <Switch size="sm" checked={available} onCheckedChange={change} aria-label={t('inbox.available')} />
-            </label>
-        );
-    }
-    // Escritorio: el interruptor con un punto y el estado en pocas letras; qué hace, en el tooltip.
-    return (
-        <Tooltip content={t('inbox.availableHelp')} side="bottom">
-            <label className="igr:flex igr:h-8 igr:cursor-pointer igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:transition-colors igr:hover:bg-accent">
-                <Switch size="sm" checked={available} onCheckedChange={change} aria-label={t('inbox.available')} />
-                <span className={cn('igr:whitespace-nowrap igr:max-lg:sr-only', available && 'igr:text-success')}>{label}</span>
-            </label>
-        </Tooltip>
-    );
-}
-
-/**
  * «Más» de la cabecera del celular: el agente con su estado y los avisos, con su nombre (0.84.0), y las pestañas de la
- * bandeja (Conversaciones, Métricas y, con permiso, Ajustes). El punto ámbar: el agente está prendido pero no responde.
+ * bandeja (Conversaciones, Ahora, Métricas y, con permiso, Ajustes). El punto ámbar: el agente está prendido pero no responde.
  */
-function InboxMoreMenu({ canManage, tab, onTab }: { canManage: boolean; tab: Tab; onTab: (tab: Tab) => void }) {
+function InboxMoreMenu({ canManage, canNow, tab, onTab }: { canManage: boolean; canNow: boolean; tab: Tab; onTab: (tab: Tab) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const agent = useAgentSettings(workspace.id);
@@ -475,6 +482,12 @@ function InboxMoreMenu({ canManage, tab, onTab }: { canManage: boolean; tab: Tab
                         <DropdownMenuItem onSelect={() => onTab('conversaciones')}>
                             <MessagesSquare aria-hidden />
                             {t('inbox.tabs.conversaciones')}
+                        </DropdownMenuItem>
+                    ) : null}
+                    {canNow && tab !== 'ahora' ? (
+                        <DropdownMenuItem onSelect={() => onTab('ahora')}>
+                            <Activity aria-hidden />
+                            {t('inboxNow.tab')}
                         </DropdownMenuItem>
                     ) : null}
                     {tab !== 'metricas' ? (

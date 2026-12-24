@@ -1,4 +1,5 @@
 import type { ListFilters } from './api';
+import { dropClosedFigure, endedOnly, showsClosed, statusForClosed } from './outcomes/closedFilter';
 import type { ConversationList, ConversationSummary, FilterAvailability, InboxView } from './types';
 
 /*
@@ -20,8 +21,49 @@ export function narrowed(f: ListFilters): boolean {
         f.ai_question === true ||
         Boolean(f.ai_agent) ||
         Boolean(f.team) ||
-        f.unread === true
+        f.unread === true ||
+        // Los de una cifra de «Ahora» (0.88.0).
+        Boolean(f.assignee) ||
+        Boolean(f.waited) ||
+        f.ai_alone === true ||
+        endedOnly(f)
     );
+}
+
+/**
+ * Lo que elige la persona en los filtros. Una cifra de «Ahora» (0.88.0) es casi una vista: al elegir otra, o un estado en el que ya no se
+ * cumple, se quita, para que nadie busque un chat en una lista recortada sin notarlo. «Mías» y «Sin asignar» ya dicen de quién son.
+ */
+export function chosen(f: ListFilters, patch: Partial<ListFilters>): ListFilters {
+    const next = { ...f, ...patch };
+    if (patch.view !== undefined || patch.status !== undefined) {
+        delete next.waited;
+        delete next.ai_alone;
+        dropClosedFigure(next);
+    }
+    if (patch.view === 'mine' || patch.view === 'unassigned') {
+        delete next.assignee;
+        delete next.assigneeName;
+    }
+    if ('team' in patch) delete next.teamName;
+    if ('outcome' in patch && !('outcomeName' in patch)) delete next.outcomeName;
+    return statusForClosed(f, next);
+}
+
+/** Sin lo que puso una cifra de «Ahora»: «Ver todos los que esperan» son todos, no los de la persona o la cola que se estaba mirando. */
+export function withoutFigure(f: ListFilters): ListFilters {
+    const next = { ...f };
+    if (next.teamName !== undefined) delete next.team;
+    delete next.teamName;
+    delete next.assignee;
+    delete next.assigneeName;
+    delete next.waited;
+    delete next.ai_alone;
+    // Uno que espera no ha terminado (0.88.0).
+    dropClosedFigure(next);
+    delete next.outcome;
+    delete next.outcomeName;
+    return statusForClosed(f, next);
 }
 
 /** ¿Hay algo que quitar además de lo escrito en el buscador? */
@@ -37,7 +79,7 @@ export function withSearch(f: ListFilters, q: string): ListFilters {
     if (f.q === q) return f;
     const { widened, ...rest } = f;
     if (q.trim() !== '' && f.q.trim() === '' && f.status === 'open') return { ...rest, q, status: 'all', widened: true };
-    if (q.trim() === '' && widened) return { ...rest, q, status: 'open' };
+    if (q.trim() === '' && widened && !showsClosed(f)) return { ...rest, q, status: 'open' };
     return { ...f, q };
 }
 
@@ -58,10 +100,17 @@ export function showChannelFilter(choices: readonly string[], selected: string):
     return choices.length > 1 || selected !== '';
 }
 
-/** Las vistas que se ofrecen (0.59.2): «Con IA» sin chats de la IA y «No son clientes» sin chats personales no aparecen, salvo la puesta. */
+/**
+ * Las vistas que se ofrecen (0.59.2): «Con IA» sin chats de la IA y «No son clientes» sin chats personales no aparecen, salvo la puesta.
+ * «Te nombraron» (0.88.0), solo si lo nombraron en algún chat: quien trabaja solo no la ve nunca.
+ */
 export function offeredViews(views: readonly InboxView[], available: FilterAvailability | undefined, current: InboxView): InboxView[] {
-    if (available === undefined) return [...views];
-    return views.filter((v) => v === current || (v === 'ai' ? available.ai : v === 'personal' ? available.personal : true));
+    const offered = (v: InboxView): boolean => {
+        if (v === 'mentioned') return available?.mentioned === true;
+        if (available === undefined) return true;
+        return v === 'ai' ? available.ai : v === 'personal' ? available.personal : true;
+    };
+    return views.filter((v) => v === current || offered(v));
 }
 
 /** El chat abierto mientras se ven solo los no leídos, y en qué lugar de la lista estaba (0.59.1). */
@@ -103,6 +152,7 @@ export function activeFilterCount(f: ListFilters): number {
         (f.quality === 'low' ? 1 : 0) +
         (f.ai_agent ? 1 : 0) +
         (f.team ? 1 : 0) +
+        (f.outcome ? 1 : 0) +
         (f.sort === 'waiting' ? 1 : 0)
     );
 }

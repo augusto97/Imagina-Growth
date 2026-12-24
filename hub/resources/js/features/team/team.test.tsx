@@ -117,6 +117,26 @@ describe('reglas de Equipo', () => {
     });
 });
 
+describe('en qué anda cada persona (0.88.0)', () => {
+    it('dice por qué no está y cuándo vuelve; quien no está disponible muestra su último ingreso', () => {
+        const base = data(undefined);
+        const back = new Date(Date.now() + 40 * 60_000).toISOString();
+        const [laura, pedro] = base.members as [MembersResponse['members'][number], MembersResponse['members'][number]];
+        renderPage({
+            ...base,
+            members: [
+                { ...laura, online: true, status: 'available', back_at: null },
+                { ...pedro, online: false, status: 'lunch', back_at: back },
+                { ...pedro, id: 'usr_3', name: 'Marta Díaz', online: false, status: 'off', back_at: null, last_login_at: new Date(Date.now() - 3 * 3_600_000).toISOString() },
+            ],
+        });
+        expect(screen.getByText('Atendiendo ahora')).toBeInTheDocument();
+        expect(screen.getByText(/^Almuerzo, vuelve (mañana )?a las? \d/)).toBeInTheDocument();
+        expect(screen.getByText('hace 3 horas')).toBeInTheDocument();
+        expect(screen.queryByText('No disponible')).toBeNull();
+    });
+});
+
 describe('resumen del equipo (0.61.0)', () => {
     it('cuenta quién atiende ahora, la verificación en dos pasos y los equipos de la bandeja', () => {
         expect(

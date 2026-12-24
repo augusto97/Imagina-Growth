@@ -103,7 +103,7 @@ final class ClientConversations
     private function waiting(Workspace $ws, bool $aiAnswers): array
     {
         $row = HomeConversations::waitingQuery($ws->id, $aiAnswers)
-            ->selectRaw('COUNT(*) AS total, MIN(COALESCE(conversations.awaiting_since, conversations.last_inbound_at)) AS oldest')->first();
+            ->selectRaw('COUNT(*) AS total, MIN('.WaitingChats::sinceSql().') AS oldest')->first();
         $count = (int) ($row->total ?? 0);
         $oldest = $count > 0 && $row?->oldest !== null ? CarbonImmutable::parse((string) $row->oldest) : null;
 

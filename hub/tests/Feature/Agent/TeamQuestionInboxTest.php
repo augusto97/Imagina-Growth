@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Actions\SetInboxStatus;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\TeamStatus;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Jobs\TellTeamAnswer;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -155,6 +157,26 @@ it('cuando la IA avisa algo del chat, se entera también el equipo de esa cola',
     ($this->in)(fn () => Conversation::query()->whereKey($this->chat()->id)->update(['team_id' => $team->id, 'assignee_id' => null]));
     ($this->in)(fn () => app(NotifyTeamFromChat::class)->handle($this->ws, $this->chat(), 'callback', 'Pide que la llamen.'));
     expect(($this->in)(fn () => Notice::query()->where('kind', 'agent.notify')->pluck('user_id')->all()))->toBe([$luis->id]);
+});
+
+it('si quien lleva el chat está en pausa, la pregunta les llega también a quienes pueden abrirlo', function () {
+    $laura = $this->addMember($this->ws, WorkspaceRole::Agent);
+    $mateo = $this->addMember($this->ws, WorkspaceRole::Agent);
+    $this->says('Hola');
+    ($this->in)(fn () => $this->chat()->forceFill(['assignee_id' => $laura->id])->save());
+    $told = fn (): array => ($this->in)(fn () => Notice::query()->where('kind', 'agent.question')->pluck('user_id')->all());
+
+    ($this->asks)();
+    expect($told())->toBe([$laura->id]);
+
+    ($this->in)(function () use ($laura) {
+        TeamQuestion::query()->update(['status' => 'canceled']);
+        Notice::query()->delete();
+        app(SetInboxStatus::class)->handle($this->ws->id, $laura->id, TeamStatus::LUNCH, CarbonImmutable::now()->addHour(), null);
+    });
+    ($this->asks)();
+    // Mateo no ve los chats de Laura: a él no.
+    expect($told())->toEqualCanonicalizing([$laura->id, $this->owner->id])->and($told())->not->toContain($mateo->id);
 });
 
 it('con la app abierta también se enteran: el aviso trae la pregunta y solo sale cuando la IA pregunta', function () {

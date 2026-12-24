@@ -18,6 +18,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { blockedByError } from '@/lib/staleQuery';
 import { useInboxAgents, useInboxSettings, useSaveInboxSettings } from './api';
 import { SettingsFooter } from './SettingsFooter';
+import { PersonStatusLine } from './StatusMark';
 import {
     CONDITION_KEYS,
     type ConditionKey,
@@ -185,8 +186,10 @@ function TeamDialog({ team, teams, agents, onClose }: { team?: InboxTeam; teams:
                                 <label key={a.id} className="igr:flex igr:cursor-pointer igr:items-center igr:gap-2 igr:rounded-md igr:px-1.5 igr:py-1 igr:hover:bg-accent">
                                     <Checkbox checked={draft.members.includes(a.id)} onChange={() => setDraft({ ...draft, members: toggleMember(draft.members, a.id) })} />
                                     <Avatar name={a.name} seed={a.id} size="xs" />
-                                    <span className="igr:flex-1 igr:truncate">{a.name}</span>
-                                    {a.online ? <span className="igr:size-2 igr:rounded-full igr:bg-success-icon" title={t('inbox.available')} aria-label={t('inbox.available')} /> : null}
+                                    <span className="igr:min-w-0 igr:flex-1">
+                                        <span className="igr:block igr:truncate">{a.name}</span>
+                                        <PersonStatusLine person={a} />
+                                    </span>
                                 </label>
                             ))}
                         </div>

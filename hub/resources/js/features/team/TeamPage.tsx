@@ -17,6 +17,8 @@ import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TOUCH_LINE } from '@/components/ui/touch';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useStatusClock } from '@/features/inbox/statusClock';
+import { statusText } from '@/features/inbox/teamStatus';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -25,7 +27,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { InvitationsCard } from './Invitations';
 import { firstError, InviteDialog, ROLES } from './InviteDialog';
-import { anyOf, listOf, seatsFull, seatsLabel, type TeamSummary, teamSummary } from './logic';
+import { anyOf, listOf, seatsFull, seatsLabel, steppedOut, type TeamSummary, teamSummary } from './logic';
 import { RemoveMemberDialog } from './RemoveMemberDialog';
 
 /** Qué puede hacer cada rol, para consultarlo: al invitar y al cambiar un rol ya sale debajo de cada opción (0.84.0). */
@@ -153,6 +155,7 @@ function AgencyLine({ to }: { to: string | null }) {
 export function TeamPage() {
     const { t } = useTranslation();
     const { workspace, me } = useWorkspace();
+    const clock = useStatusClock();
     const qc = useQueryClient();
     const members = useMembers(workspace.id);
     const canManage = useCan('manageMembers');
@@ -367,7 +370,7 @@ export function TeamPage() {
                                                     )}
                                                 </span>
                                                 <span className={cn('igr:text-caption', m.online ? 'igr:font-medium igr:text-success' : 'igr:text-muted-foreground')}>
-                                                    {m.online ? t('teamPage.online') : formatRelative(m.last_login_at, workspace.locale)}
+                                                    {m.online ? t('teamPage.online') : steppedOut(m) ? statusText({ status: m.status ?? null, back_at: m.back_at ?? null, online: false }, clock) : formatRelative(m.last_login_at, workspace.locale)}
                                                 </span>
                                                 <span className="igr:flex igr:justify-end igr:@max-[44rem]:ml-auto">
                                                     {editable ? (
