@@ -3,6 +3,7 @@
 @section('style')
     <style>
         form > * + * { margin-top: 18px; }
+        .card > h2 { margin-top: 22px; }
         .send .btn { width: 100%; }
     </style>
 @endsection
@@ -23,7 +24,7 @@
         @else
             <div>
                 <h1>{{ __('Pide el enlace de tu caso') }}</h1>
-                <p class="muted">{{ __('Escribe el número y el correo o el WhatsApp con el que lo abriste. Te mandamos el enlace para ver en qué va.') }}</p>
+                <p class="muted intro">{{ __('Escribe el número y el correo o el WhatsApp con el que lo abriste. Te mandamos el enlace para ver en qué va.') }}</p>
             </div>
             @if ($notice)
                 <div class="note warn" role="alert"><p>{{ $notice }}</p>@include('cases._ways', ['ways' => $ways])</div>

@@ -83,6 +83,8 @@ it('una clave sirve en su página y en su negocio, por unas horas y sin tocarla'
 });
 
 it('sin JavaScript van con el formulario, y si falta algo no hay que volver a escogerlos', function () {
+    // Todos viajan juntos: ahí sí hay un total, y con JavaScript no se dice.
+    $this->get(cfoBase($this).'/pqr')->assertSee("<span class=\"nojs\"> Entre todos, hasta 20\u{00A0}MB.</span>", false);
     $back = cfoSend($this, ['name' => '', 'photos' => [cfoPhoto('uno.jpg'), cfoPdf('dos.pdf')]])->assertStatus(422)->assertSee('uno.jpg')->assertSee('dos.pdf')->getContent();
     expect(preg_match_all('/name="files\[\]" value="([^"]+)"/', $back, $m))->toBe(2);
     cfoSend($this, ['files' => $m[1], 'photos' => [cfoPhoto('tres.jpg')]])->assertStatus(303);

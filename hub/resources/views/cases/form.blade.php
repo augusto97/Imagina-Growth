@@ -9,7 +9,6 @@
 @section('style')
     <style>
         form > * + * { margin-top: 22px; }
-        .intro { margin-top: 6px; }
         .kinds { margin-top: 8px; }
         .kind { position: relative; display: block; margin: 0 0 8px; cursor: pointer; }
         .kind input { position: absolute; top: 14px; left: 14px; width: 24px; height: 24px; margin: 0; accent-color: var(--mark); cursor: pointer; }

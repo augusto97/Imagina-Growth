@@ -1,6 +1,7 @@
 {{--
     Fotos y PDF: `$uploads`, los que ya subieron (`CaseUploads::find`); `$limits` (`CaseFiles::limits`), `$error` y, si hay más de un formulario en la
-    página, `$id`. Sin JavaScript se envían con el formulario (`photos[]`); con JavaScript cada uno sube solo y aquí queda su clave (`files[]`).
+    página, `$id`. Sin JavaScript se envían con el formulario (`photos[]`, y entre todos caben 20 MB: `post_max_size`); con JavaScript cada uno sube
+    solo y aquí queda su clave (`files[]`).
 --}}
 @php
     $id ??= 'photos';
@@ -11,7 +12,7 @@
     <div class="drop{{ count($uploads) >= $limits['files'] ? ' full' : '' }}">
         <div class="drop-text">
             @include('cases._icon', ['i' => 'photo'])
-            <span><strong aria-hidden="true">{{ __('Agregar fotos o un PDF') }}</strong><span class="hint" id="{{ $id }}-hint">{{ __('Hasta :files archivos de :mb cada uno.', ['files' => $limits['files'], 'mb' => $limits['fileMb']."\u{00A0}MB"]) }}</span></span>
+            <span><strong aria-hidden="true">{{ __('Agregar fotos o un PDF') }}</strong><span class="hint" id="{{ $id }}-hint">{{ __('Hasta :files archivos de :mb cada uno.', ['files' => $limits['files'], 'mb' => $limits['fileMb']."\u{00A0}MB"]) }}<span class="nojs"> {{ __('Entre todos, hasta :mb.', ['mb' => "20\u{00A0}MB"]) }}</span></span></span>
         </div>
         <input type="file" id="{{ $id }}" name="photos[]" multiple accept="{{ implode(',', $limits['types']) }}" aria-describedby="{{ $id }}-hint {{ $id }}-error">
     </div>

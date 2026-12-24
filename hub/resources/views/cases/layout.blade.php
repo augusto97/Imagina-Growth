@@ -39,6 +39,7 @@
         .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
         .muted { color: var(--muted); }
         .small { font-size: 14px; }
+        .intro { margin-top: 6px; }
         .text { white-space: pre-line; word-break: break-word; overflow-wrap: anywhere; }
 
         .wrap { max-width: 660px; margin: 0 auto; padding: 14px 12px 32px; }
@@ -105,7 +106,7 @@
         .foot li a { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 0; }
         .foot .by { margin-top: 10px; font-size: 13px; }
         .preview { margin: 0 0 12px; padding: 8px 14px; border-radius: 10px; background: #111827; color: #fff; font-size: 14px; text-align: center; }
-        .onlyjs { display: none !important; }
+        .js .nojs, .onlyjs { display: none !important; }
         .js .onlyjs { display: inline-flex !important; }
         .paper { display: none; }
 
