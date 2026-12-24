@@ -1,8 +1,8 @@
 <?php
 
 /*
- * Textos del Inicio (docs/diseno/rediseno-v2.md §5) que arma el servidor: las acciones de «Para hoy» y los nombres de
- * lo que genera dinero sin ser una estrategia. Español neutro, segunda persona, sin jerga.
+ * Textos del Inicio (docs/diseno/rediseno-v2.md §5) que arma el servidor: los nombres de lo que genera dinero sin ser una
+ * estrategia y las cifras de «Tu negocio» («Para hoy» va en brief.php). Español neutro, segunda persona, sin jerga.
  */
 return [
     'money' => [
@@ -54,54 +54,6 @@ return [
         'api' => 'Integraciones',
         'manual' => 'Creados a mano',
         'other' => 'Otros',
-    ],
-
-    'today' => [
-        'connect_site' => [
-            'title' => 'Conecta tu web',
-            'why' => 'Sin tu web conectada no sabemos quién te compra ni podemos vender por ti.',
-            'action' => 'Conectar mi web',
-        ],
-        'import_running' => [
-            'title' => 'Estamos trayendo tu historial (:progress %)',
-            'why' => 'Cuando termine, sabremos quién te compra, quién se fue y a quién escribirle primero.',
-            'action' => 'Ver el avance',
-        ],
-        'import_failed' => [
-            'title' => 'La importación de tu historial se detuvo',
-            'why' => 'Sin tu historial no sabemos quiénes son tus clientes. Revisa qué pasó y retómala.',
-            'action' => 'Revisar la importación',
-        ],
-        'connect_channel' => [
-            'title' => 'Conecta WhatsApp o tu correo',
-            'why' => 'Las estrategias necesitan un canal para escribirles a tus clientes.',
-            'action' => 'Conectar un canal',
-        ],
-        'strategy_attention' => [
-            'title' => '«:name» necesita tu atención',
-            'why' => 'Algo dejó de funcionar.',
-            'action' => 'Revisar',
-        ],
-        'reply_conversations' => [
-            'title' => '{1} 1 cliente espera tu respuesta|[2,*] :count clientes esperan tu respuesta',
-            'why' => 'Responder rápido es la forma más fácil de no perder una venta.',
-            'action' => 'Ir a las conversaciones',
-        ],
-        'contact_leads' => [
-            'title' => '{1} 1 contacto por atender hoy|[2,*] :count contactos por atender hoy',
-            'why' => 'Quien recibe respuesta en minutos tiene muchas más probabilidades de comprarte.',
-            'action' => 'Ver mi lista de hoy',
-        ],
-        'activate_strategy' => [
-            'title' => 'Prende «:name»',
-            'why' => 'Es lo que más dinero puede traerte ahora.',
-            'action' => 'Ver cómo funciona',
-        ],
-        'insight' => [
-            'why' => 'Impacto estimado: :amount.',
-            'why_plain' => 'Lo detectamos en tus datos de esta semana.',
-            'action' => 'Ver la recomendación',
-        ],
     ],
 
     // 0.15.0: el resumen de cada mañana de tus conversaciones (Home\Support\DailySummary), por correo o WhatsApp.

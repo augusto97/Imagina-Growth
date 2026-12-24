@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Home\Brief;
+
+use App\Domain\Flows\Models\Flow;
+use App\Domain\Home\Actions\DismissTodayItem;
+use App\Domain\Home\Queries\HomeConversations;
+use App\Domain\Strategies\StrategyRegistry;
+use App\Domain\Workspaces\Models\Workspace;
+
+/**
+ * «Para hoy», la única lista (0.89.0, docs/diseno/se-mantiene-solo.md §2): el Inicio, el resumen de la mañana y «¿qué hago hoy?» en
+ * «Pregúntale a la IA» la piden aquí, así dicen lo mismo, con las mismas cifras y en el mismo orden.
+ *
+ * - **Orden:** lo que pierde dinero ahora, lo que puede traer más y lo que mejora (`BriefPoint::URGENCIES`), y en cada uno primero lo que
+ *   falta por conectar (sin eso no funciona lo demás). Lo que se está perdiendo va por grupo (`GROUPS`: un pago por revisar o una
+ *   automatización detenida, antes que una recomendación); lo que puede traer más, por el dinero en juego.
+ * - **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo demás queda en «Ver los otros».
+ * - **Nada repetido:** una automatización o una estrategia sale una vez aunque la digan dos fuentes (gana la que va primero), y no sale
+ *   lo que ya dice un aviso rojo de arriba (`fix.payload.cause`: la clave del aviso, `HomeConversations::alerts`).
+ * - Lo que la persona descartó no vuelve hasta su fecha (`DismissTodayItem`).
+ *
+ * Corre con el espacio de trabajo activo. Se arma una vez por petición (va en la memoria del `StrategyContext`).
+ */
+final class MorningBrief
+{
+    public const TOP = 3;
+
+    private const GROUPS = ['setup', 'money', 'flows', 'strategy', 'agent', 'insights'];
+
+    public function __construct(private readonly BriefSources $sources, private readonly HomeConversations $conversations) {}
+
+    public function for(Workspace $workspace, BriefContext $context): Brief
+    {
+        return $context->strategies->remember('home.brief:'.$context->role->value.':'.($context->userId ?? ''), fn (): Brief => $this->build($workspace, $context));
+    }
+
+    private function build(Workspace $workspace, BriefContext $context): Brief
+    {
+        $points = $this->sources->points($workspace, $context);
+        $dismissed = $points === [] ? [] : DismissTodayItem::active($workspace, $context->userId);
+        $points = array_values(array_filter($points, fn (BriefPoint $p) => ! $p->dismissible || ! isset($dismissed[$p->key])));
+        usort($points, self::compare(...));
+        $points = $this->unrepeated($workspace, $context, $points);
+
+        $top = [];
+        $more = [];
+        $groups = [];
+        foreach ($points as $point) {
+            if ($point->noticeOnly) {
+                continue;
+            }
+            if (count($top) < self::TOP && ! isset($groups[$point->group])) {
+                $groups[$point->group] = true;
+                $top[] = $point;
+            } else {
+                $more[] = $point;
+            }
+        }
+
+        return new Brief($top, $more, array_values(array_filter($points, fn (BriefPoint $p) => $p->noticeOnly)));
+    }
+
+    /** El orden de la lista; con todo igual, la clave, para que no baile de una carga a otra. */
+    private static function compare(BriefPoint $a, BriefPoint $b): int
+    {
+        $rank = function (BriefPoint $p): array {
+            $group = self::position(self::GROUPS, $p->group);
+
+            return [self::position(BriefPoint::URGENCIES, $p->urgency), $p->group === 'setup' ? 0 : 1, $p->urgency === BriefPoint::LOSING ? $group : 0, -($p->money ?? 0.0), $group, -($p->magnitude ?? 0.0), $p->key];
+        };
+
+        return $rank($a) <=> $rank($b);
+    }
+
+    /** @param list<string> $list */
+    private static function position(array $list, string $value): int
+    {
+        $at = array_search($value, $list, true);
+
+        return $at === false ? count($list) : (int) $at;
+    }
+
+    /**
+     * Sin lo que ya grita arriba y con cada automatización o estrategia una sola vez.
+     *
+     * @param  list<BriefPoint>  $points  en su orden
+     * @return list<BriefPoint>
+     */
+    private function unrepeated(Workspace $workspace, BriefContext $context, array $points): array
+    {
+        $causes = array_filter($points, fn (BriefPoint $p) => is_string($p->fix['payload']['cause'] ?? null));
+        $above = $causes === [] ? [] : array_column(self::alerts($workspace, $context, $this->conversations), 'key');
+        $seen = [];
+        $out = [];
+        foreach ($points as $point) {
+            [$flows, $strategies] = self::about($point);
+            // Se compara la automatización o, si el punto no es de una, la estrategia (con varias, si ya salieron todas).
+            $own = $flows !== [] ? $flows : $strategies;
+            if (in_array($point->fix['payload']['cause'] ?? null, $above, true) || ($own !== [] && array_diff($own, $seen) === [])) {
+                continue;
+            }
+            array_push($seen, ...$flows, ...$strategies, ...$this->strategiesOf($context, $flows));
+            $out[] = $point;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Los avisos rojos de arriba del Inicio, una vez por petición.
+     *
+     * @return list<array{key: string, to: string, count?: int}>
+     */
+    public static function alerts(Workspace $workspace, BriefContext $context, HomeConversations $conversations): array
+    {
+        return $context->strategies->remember('home.alerts', fn (): array => $conversations->alerts($workspace, $context->strategies));
+    }
+
+    /**
+     * De qué automatizaciones y estrategias habla un punto, por lo que necesita su arreglo o por el lugar al que lleva.
+     *
+     * @return array{0: list<string>, 1: list<string>} automatizaciones (`fl_…`) y estrategias
+     */
+    public static function about(BriefPoint $point): array
+    {
+        $payload = $point->fix['payload'] ?? [];
+        $strings = fn (string ...$keys): array => array_values(array_filter(array_merge(...array_map(fn (string $k) => array_values((array) ($payload[$k] ?? [])), $keys)), is_string(...)));
+        $strategies = $strings('strategy', 'strategies');
+        foreach ($strings('library_key') as $library) {
+            $strategies[] = StrategyRegistry::forFlow($library) ?? 'library:'.$library;
+        }
+        if (preg_match('#(?:^|/)estrategias/([a-z0-9_]+)#', $point->fix['to'], $match) === 1) {
+            $strategies[] = $match[1];
+        }
+        preg_match_all('/fl_[0-9A-Za-z]{26}/', implode(' ', [$point->key, $point->fix['to'], ...$strings('flow', 'flows')]), $flows);
+
+        return [array_values(array_unique($flows[0])), array_values(array_unique($strategies))];
+    }
+
+    /**
+     * Las estrategias de esas automatizaciones, para que «Recupera carritos» no salga otra vez al lado de su automatización detenida.
+     *
+     * @param  list<string>  $flows
+     * @return list<string>
+     */
+    private function strategiesOf(BriefContext $context, array $flows): array
+    {
+        $out = [];
+        foreach ($flows === [] ? [] : $context->strategies->libraryFlows() as $flow) {
+            $strategy = in_array(Flow::ID_PREFIX.'_'.$flow->id, $flows, true) ? StrategyRegistry::forFlow((string) $flow->template_key) : null;
+            if ($strategy !== null) {
+                $out[] = $strategy;
+            }
+        }
+
+        return $out;
+    }
+}

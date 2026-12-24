@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\Home\Brief\BriefPoint;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Feature\Home\Support\BriefFixtures;
+use Tests\Feature\Strategies\Support\StrategyFixtures;
+
+uses(StrategyFixtures::class, BriefFixtures::class);
+
+/*
+ * Lo que pone el Inicio en «Para hoy» (0.89.0, docs/diseno/se-mantiene-solo.md §2.3): configuración, dinero que se pierde, el agente, las
+ * recomendaciones y las estrategias. La cifra de cada punto es la de la pantalla que abre.
+ */
+
+beforeEach(fn () => $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'America/Bogota')));
+
+/** Un cobro por enlace; devuelve su ID interno. */
+function briefCharge($test, string $amount, array $cols = []): void
+{
+    DB::table('payment_links')->insert($cols + ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $test->ws->id, 'provider' => 'mercadopago', 'kind' => 'payment', 'concept' => 'Asesoría',
+        'amount' => $amount, 'currency' => 'COP', 'status' => 'pending', 'created_via' => 'inbox', 'created_at' => now()->subDays(2), 'updated_at' => now()]);
+}
+
+function briefInsight($test, string $detector, string $severity, array $action = [], array $facts = [], ?int $impact = null, string $title = 'Una recomendación'): string
+{
+    DB::table('insights')->insert(['id' => $id = strtoupper((string) Str::ulid()), 'workspace_id' => $test->ws->id, 'detector_key' => $detector, 'severity' => $severity, 'title' => $title,
+        'facts' => json_encode($facts), 'estimated_impact_ws' => $impact, 'status' => 'new', 'recommended_action' => json_encode($action), 'created_at' => now(), 'updated_at' => now()]);
+
+    return 'ins_'.$id;
+}
+
+it('un negocio nuevo empieza por conectar su web, y quien ya atiende por WhatsApp sin tener una lo puede quitar', function () {
+    $this->strategyWorld(site: false, channels: []);
+    $first = $this->brief($this->ws, $this->owner)->top[0];
+    expect([$first->key, $first->urgency, $first->dismissible, $first->fix])->toBe(['connect_site', BriefPoint::LOSING, false, ['kind' => 'link', 'to' => 'sitios?conectar=1']]);
+
+    $this->channel('whatsapp');
+    $first = $this->brief($this->ws, $this->owner)->top[0];
+    expect([$first->key, $first->urgency, $first->dismissible])->toBe(['connect_site', BriefPoint::GAIN, true]);
+
+    // Quien no puede conectar un sitio no lo ve.
+    expect($this->keys($this->brief($this->ws, null, WorkspaceRole::Marketing)->all()))->not->toContain('connect_site');
+});
+
+it('los pagos por revisar y los cobros sin pagar llevan la misma cifra de «Cobros»', function () {
+    $this->strategyWorld(channels: ['whatsapp']);
+    briefCharge($this, '100000.00', ['review_reason' => 'short', 'received_amount' => '60000.00', 'created_at' => now()->subHours(3)]);
+    briefCharge($this, '250000.00');
+    briefCharge($this, '50000.00', ['created_at' => now()->subHour()]);
+
+    $points = collect($this->brief($this->ws, $this->owner)->all())->keyBy('key');
+    $totals = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/payments/links?state=pending")->assertOk()->json('totals');
+    expect($points['payments_review']->title)->toBe('1 pago por revisar')->and($points['payments_review']->money)->toBe(40000.0)
+        ->and($points['payments_unpaid']->title)->toBe($totals['pending']['count'].' cobros sin pagar')
+        ->and($points['payments_unpaid']->money)->toBe((float) $totals['pending']['amounts'][0]['amount'])
+        ->and($points['payments_unpaid']->why)->toContain('$340.000');
+
+    // Con dólares de por medio no se suman: se dicen los dos.
+    briefCharge($this, '20.00', ['currency' => 'USD']);
+    $unpaid = collect($this->brief($this->ws, $this->owner)->all())->keyBy('key')['payments_unpaid'];
+    expect($unpaid->money)->toBeNull()->and($unpaid->why)->toContain('$340.000 COP + $20,00 USD');
+    // Quien solo mira no ve cobros.
+    expect($this->keys($this->brief($this->ws, null, WorkspaceRole::Viewer)->all()))->not->toContain('payments_review', 'payments_unpaid');
+});
+
+it('un cobro de esta mañana todavía no es un problema', function () {
+    $this->strategyWorld(channels: ['whatsapp']);
+    briefCharge($this, '250000.00', ['created_at' => now()->subHours(5)]);
+    expect($this->keys($this->brief($this->ws, $this->owner)->all()))->not->toContain('payments_unpaid');
+});
+
+it('las preguntas del agente se contestan desde el Inicio, y lo que aprendió espera un visto bueno', function () {
+    $this->strategyWorld(channels: ['whatsapp']);
+    $ask = fn (string $text, int $asks) => $this->inWs(fn () => AgentQuestion::query()->create(['workspace_id' => $this->ws->id, 'question' => $text, 'kind' => 'unknown', 'target' => 'faq',
+        'origin' => 'unanswered', 'question_hash' => sha1($text), 'status' => 'pending', 'asks' => $asks]));
+    $ask('¿Abren los domingos?', 1);
+    $top = $ask('¿Hacen envíos a Pasto?', 4);
+    $this->inWs(fn () => AgentLesson::query()->create(['workspace_id' => $this->ws->id, 'lesson' => 'Saluda por el nombre.', 'kind' => 'behavior', 'status' => 'pending', 'source' => 'learned', 'lesson_hash' => sha1('saluda')]));
+
+    $points = collect($this->brief($this->ws, $this->owner)->all())->keyBy('key');
+    expect($points['agent_questions']->title)->toBe('Tu agente tiene 2 preguntas para ti')
+        ->and($points['agent_questions']->why)->toBe('«¿Hacen envíos a Pasto?» Se la hicieron 4 veces.')
+        ->and($points['agent_questions']->fix)->toBe(['kind' => 'answer', 'to' => 'bandeja/agente?seccion=revisar&parte=preguntas', 'payload' => ['question' => $top->publicId()]])
+        ->and($points['agent_review']->title)->toBe('Tu agente aprendió 1 cosa y espera tu visto bueno')
+        ->and($points['agent_review']->fix['to'])->toBe('bandeja/agente?seccion=revisar&parte=reglas');
+    // Solo quien administra al agente puede contestarlas.
+    expect($this->keys($this->brief($this->ws, null, WorkspaceRole::Marketing)->all()))->not->toContain('agent_questions', 'agent_review');
+});
+
+it('cada recomendación trae su arreglo: dejar lista la campaña, prender algo o ir al lugar', function () {
+    $this->strategyWorld(channels: ['email']);
+    $risk = briefInsight($this, 'valuable_customers_at_risk', 'critical', ['kind' => 'create_campaign', 'label' => 'Crear campaña', 'to' => 'campanas', 'payload' => ['system_key' => 'rfm_at_risk']],
+        ['customers' => 49, 'historical_revenue' => 95_981_800], 9_598_180);
+    $flow = briefInsight($this, 'first_purchase_stalled', 'warning', ['kind' => 'activate_flow', 'label' => 'Prender', 'to' => 'flujos', 'payload' => ['library_key' => 'second_purchase']], impact: 1_234_000);
+    $link = briefInsight($this, 'slow_pages', 'info', ['label' => 'Ver las páginas', 'to' => 'web']);
+
+    $points = collect($this->brief($this->ws, $this->owner)->all())->keyBy('key');
+    expect($points['insight:'.$risk]->title)->toBe('49 clientes valiosos llevan más de lo normal sin comprar')
+        ->and($points['insight:'.$risk]->why)->toBe('Han comprado $95.981.800 en total. Un mensaje a tiempo los trae de vuelta.')
+        ->and($points['insight:'.$risk]->action)->toBe('Dejar lista la campaña')
+        ->and($points['insight:'.$risk]->fix['kind'])->toBe('campaign')
+        ->and($points['insight:'.$flow]->fix)->toMatchArray(['kind' => 'flow'])
+        ->and($points['insight:'.$flow]->why)->toBe('Calculamos que hay unos $1.200.000 en juego.')
+        ->and($points['insight:'.$link]->fix)->toMatchArray(['kind' => 'link', 'to' => 'web'])
+        ->and($points['insight:'.$link]->action)->toBe('Ver las páginas');
+    // Quien no puede enviar campañas ve la campaña (la deja para aprobación), pero no lo que se prende.
+    expect($this->keys($this->brief($this->ws, null, WorkspaceRole::Viewer)->all()))->toContain('insight:'.$risk, 'insight:'.$link)->not->toContain('insight:'.$flow);
+});
+
+it('las estrategias con el mismo problema son un solo punto', function () {
+    $this->strategyWorld(channels: ['email', 'whatsapp']);
+    $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk();
+    DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->where('channel', 'email')->update(['status' => 'disconnected']);
+
+    $points = array_values(array_filter($this->brief($this->ws, $this->owner)->all(), fn (BriefPoint $p) => $p->group === 'strategy'));
+    expect($points)->toHaveCount(1)
+        ->and($points[0]->title)->toBe('2 estrategias necesitan tu atención')
+        ->and($points[0]->why)->toContain('desconectado')
+        ->and($points[0]->fix['payload']['strategies'])->toBe(['abandoned_cart', 'back_in_stock']);
+});
+
+it('los chats que esperan salen en la lista solo si su tarjeta de arriba no está', function () {
+    $this->strategyWorld(channels: ['whatsapp']);
+    $account = (string) DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->value('id');
+    DB::table('conversations')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => strtoupper((string) Str::ulid()), 'channel_account_id' => $account,
+        'status' => 'open', 'awaiting_since' => now()->subHours(3), 'last_inbound_at' => now()->subMonths(2), 'created_at' => now()->subMonths(2), 'updated_at' => now()]);
+    expect($this->keys($this->brief($this->ws, $this->owner)->all()))->not->toContain('reply_conversations');
+
+    DB::table('channel_accounts')->where('id', $account)->update(['status' => 'disconnected']);
+    expect($this->keys($this->brief($this->ws, $this->owner)->all()))->toContain('reply_conversations');
+});

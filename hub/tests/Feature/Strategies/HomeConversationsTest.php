@@ -52,6 +52,12 @@ function homeChat($test, string $name, array $cols = []): string
     return $id;
 }
 
+/** Las claves de «Para hoy», en orden. @param array<string, mixed> $home @return list<string> */
+function homePoints(array $home): array
+{
+    return array_column([...$home['today']['points'], ...$home['today']['more']], 'key');
+}
+
 function homeTurn($test, ?string $conversation, string $status, array $cols = []): void
 {
     DB::table('ai_agent_turns')->insert($cols + ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $test->ws->id, 'conversation_id' => $conversation,
@@ -190,7 +196,7 @@ it('«Esperan a una persona» es un solo número: el Inicio, Conversaciones, la 
     $waiting = $home['conversations']['waiting']['count'];
     expect($waiting)->toBe(3)
         // Lo dice el bloque de arriba, con «Atender»: «Para hoy» no lo repite.
-        ->and(collect($home['today'])->pluck('kind')->all())->not->toContain('reply_conversations');
+        ->and(homePoints($home))->not->toContain('reply_conversations');
 
     // La lista de la bandeja abre los mismos, su número es el mismo y «Atender el siguiente» lleva al mismo chat.
     $inbox = "/api/w/{$this->ws->publicId()}/inbox";
@@ -206,7 +212,7 @@ it('«Esperan a una persona» es un solo número: el Inicio, Conversaciones, la 
     expect(collect($section['figures'])->firstWhere('key', 'waiting')['value'])->toBe($waiting);
 });
 
-it('«Para hoy» llena sus 5 lugares: lo que ya dice otro bloque del Inicio no ocupa uno (0.84.0)', function () {
+it('lo que ya dice otro bloque del Inicio no ocupa un lugar en «Para hoy» (0.84.0)', function () {
     homeAgentOn($this);
     config(['igr-ai.monthly_budget_usd' => 0]); // el plan no trae IA: lo dice el aviso rojo de arriba
     homeChat($this, 'Ana', ['awaiting_since' => now()->subHour()]); // espera: lo dice el bloque de conversaciones
@@ -221,9 +227,9 @@ it('«Para hoy» llena sus 5 lugares: lo que ya dice otro bloque del Inicio no o
     $home = homeGet($this);
     expect(collect($home['alerts'])->pluck('key')->all())->toContain('ai_plan')
         ->and($home['conversations']['waiting']['count'])->toBe(1)
-        // Los avisos de stock sin su plantilla sí van: ningún otro bloque lo dice.
-        ->and(collect($home['today'])->map(fn (array $i) => $i['kind'].($i['strategy'] ? ':'.$i['strategy'] : ''))->all())
-        ->toBe(['strategy_attention:back_in_stock', 'import_failed', 'contact_leads', 'insight', 'insight']);
+        // Los avisos de stock sin su plantilla sí van: ningún otro bloque lo dice. Y nunca dos puntos del mismo grupo entre los primeros.
+        ->and(array_column($home['today']['points'], 'key'))->toBe(['import_failed', 'contact_leads', 'strategy_attention:wa_template'])
+        ->and(array_column($home['today']['more'], 'title'))->toBe(['Recomendación 1', 'Recomendación 2', 'Recomendación 3']);
 });
 
 it('sin un canal de conversación invita a conectar WhatsApp y un negocio de servicios ve leads y citas de hoy', function () {
@@ -315,34 +321,37 @@ it('dice lo último que escribió cada persona que espera, solo a quien puede le
         ->and(json_encode($noInbox, JSON_UNESCAPED_UNICODE))->not->toContain('la talla');
 });
 
-it('«No me sirve» descarta una sugerencia por persona durante 30 días y «Deshacer» la devuelve', function () {
+it('«No me interesa» quita un punto por persona durante 90 días y «Deshacer» lo devuelve', function () {
     foreach (range(1, 6) as $i) {
         DB::table('carts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'token' => 'c'.$i,
             'status' => 'abandoned', 'subtotal' => 700000, 'subtotal_ws' => 700000, 'abandoned_at' => now()->subDays(2), 'last_activity_at' => now()->subDays(2),
             'created_at' => now(), 'updated_at' => now()]);
     }
-    $item = collect(homeGet($this)['today'])->firstWhere('key', 'activate_strategy:abandoned_cart');
+    // Va entre «Los otros»: la estrategia que ya está prendida y no puede enviar es del mismo grupo y va primero.
+    $item = collect(homeGet($this)['today']['more'])->firstWhere('key', 'activate_strategy:abandoned_cart');
     expect($item)->not->toBeNull()->and($item['dismissible'])->toBeTrue();
     $api = "/api/w/{$this->ws->publicId()}/home/today/dismiss";
 
     $res = $this->actingAs($this->owner)->postJson($api, ['key' => 'activate_strategy:abandoned_cart', 'reason' => 'not_relevant'])->assertOk();
-    expect(now()->diffInDays(CarbonImmutable::parse($res->json('until'))))->toEqualWithDelta(30, 0.01)
-        ->and(collect(homeGet($this)['today'])->pluck('key'))->not->toContain('activate_strategy:abandoned_cart');
+    expect(now()->diffInDays(CarbonImmutable::parse($res->json('until'))))->toEqualWithDelta(90, 0.01)
+        ->and(homePoints(homeGet($this)))->not->toContain('activate_strategy:abandoned_cart');
     // Otra persona del equipo la sigue viendo.
     $marketing = $this->addMember($this->ws, WorkspaceRole::Marketing);
-    expect(collect(homeGet($this, $marketing)['today'])->pluck('key'))->toContain('activate_strategy:abandoned_cart');
+    expect(homePoints(homeGet($this, $marketing)))->toContain('activate_strategy:abandoned_cart');
 
-    // Lo urgente no se descarta y el motivo es de una lista.
-    $this->actingAs($this->owner)->postJson($api, ['key' => 'connect_site', 'reason' => 'done'])->assertUnprocessable()->assertJsonValidationErrors('key');
+    // Lo que está fallando no se quita, tampoco lo que ya no está en la lista, y el motivo es de una lista.
+    DB::table('sites')->where('id', $this->site->id)->update(['backfill_state' => json_encode(['status' => 'failed', 'entities' => []])]);
+    $this->actingAs($this->owner)->postJson($api, ['key' => 'import_failed', 'reason' => 'done'])->assertUnprocessable()->assertJsonPath('errors.key.0', 'Este punto se quita solo cuando se arregla.');
+    $this->actingAs($this->owner)->postJson($api, ['key' => 'connect_site', 'reason' => 'done'])->assertUnprocessable()->assertJsonPath('errors.key.0', 'Este punto ya no está en tu lista.');
     $this->actingAs($this->owner)->postJson($api, ['key' => 'insight:ins_x', 'reason' => 'odio'])->assertUnprocessable()->assertJsonValidationErrors('reason');
 
     $this->actingAs($this->owner)->deleteJson($api, ['key' => 'activate_strategy:abandoned_cart'])->assertOk();
-    expect(collect(homeGet($this)['today'])->pluck('key'))->toContain('activate_strategy:abandoned_cart');
+    expect(homePoints(homeGet($this)))->toContain('activate_strategy:abandoned_cart');
 
-    // Pasados los 30 días vuelve sola.
+    // Al llegar su fecha vuelve solo.
     $this->actingAs($this->owner)->postJson($api, ['key' => 'activate_strategy:abandoned_cart', 'reason' => 'later'])->assertOk();
     DB::table('home_dismissals')->where('workspace_id', $this->ws->id)->update(['until' => now()->subMinute()]);
-    expect(collect(homeGet($this)['today'])->pluck('key'))->toContain('activate_strategy:abandoned_cart');
+    expect(homePoints(homeGet($this)))->toContain('activate_strategy:abandoned_cart');
 });
 
 it('«Mientras no estabas» cuenta desde la visita anterior; una recarga no lo reinicia y nunca pasa de 7 días', function () {
@@ -380,11 +389,12 @@ it('pasar el puntero por «Inicio» en el menú (la precarga) no cuenta como vis
     expect(CarbonImmutable::parse(homeGet($this)['away']['from'])->equalTo($visit))->toBeTrue();
 });
 
-it('«Tu agente necesita», la primera semana del agente y lo que frena ventas', function () {
+it('lo que el agente pregunta va en «Para hoy», y la primera semana del agente y lo que frena ventas en lo suyo', function () {
     homeAgentOn($this);
     $this->inWs(fn () => AgentQuestion::query()->create(['workspace_id' => $this->ws->id, 'question' => '¿Hacen envíos a Pasto?', 'kind' => 'unknown', 'target' => 'faq', 'origin' => 'unanswered', 'question_hash' => sha1('envios-pasto'), 'status' => 'pending']));
     $res = homeGet($this);
-    expect($res['agent_needs'])->toMatchArray(['questions' => 1, 'total' => 1])
+    expect(collect($res['today']['points'])->firstWhere('key', 'agent_questions'))->toMatchArray(['title' => 'Tu agente tiene 1 pregunta para ti', 'why' => '«¿Hacen envíos a Pasto?»', 'action' => 'Contestar aquí'])
+        ->and($res)->not->toHaveKey('agent_needs')
         ->and($res['first_week'])->toMatchArray(['completed' => 1, 'total' => 3])
         ->and(collect($res['first_week']['steps'])->pluck('done', 'key')->all())->toBe(['channel' => true, 'profile' => false, 'reviews' => false])
         ->and($res['first_week']['steps'][1])->toMatchArray(['count' => 0, 'target' => 5])

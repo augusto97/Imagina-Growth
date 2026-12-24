@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Home\Brief;
+
+/** «Para hoy» de una persona (0.89.0): los tres primeros, los demás en su orden y lo que solo va en el aviso de la mañana. Lo arma `MorningBrief`. */
+final readonly class Brief
+{
+    /**
+     * @param  list<BriefPoint>  $top  hasta tres, de grupos distintos
+     * @param  list<BriefPoint>  $more  «Ver los otros»
+     * @param  list<BriefPoint>  $noticeOnly  en el Inicio ya se ven en otra parte
+     */
+    public function __construct(public array $top, public array $more = [], public array $noticeOnly = []) {}
+
+    /** @return list<BriefPoint> los del Inicio, en orden */
+    public function all(): array
+    {
+        return [...$this->top, ...$this->more];
+    }
+
+    public function find(string $key): ?BriefPoint
+    {
+        foreach ([...$this->all(), ...$this->noticeOnly] as $point) {
+            if ($point->key === $key) {
+                return $point;
+            }
+        }
+
+        return null;
+    }
+}
