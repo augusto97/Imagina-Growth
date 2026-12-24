@@ -18,7 +18,7 @@ use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 require_once __DIR__.'/HelpFixtures.php';
 
 /*
- * El agente manda el enlace de una respuesta de la página de ayuda cuando es larga (0.91.0, inteligencia.md §6): solo el de una que está a la vista,
+ * El agente manda el enlace de una respuesta de la página de ayuda cuando es larga (0.91.0, inteligencia.md §6.8): solo el de una que está a la vista,
  * y nunca uno que se inventó.
  */
 

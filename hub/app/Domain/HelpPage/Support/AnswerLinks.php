@@ -10,7 +10,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 
 /**
- * El enlace que manda el agente cuando la respuesta es larga (0.91.0, inteligencia.md §6): solo el de algo que está a la vista en la página de ayuda
+ * El enlace que manda el agente cuando la respuesta es larga (0.91.0, inteligencia.md §6.8): solo el de algo que está a la vista en la página de ayuda
  * en este momento. Sin la página, o si nada de lo que se muestra es largo, el agente no se entera de que existe: sus instrucciones quedan iguales.
  */
 final class AnswerLinks
