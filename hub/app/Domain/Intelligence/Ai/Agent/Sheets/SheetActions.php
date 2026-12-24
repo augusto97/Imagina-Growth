@@ -108,18 +108,19 @@ final class SheetActions
             throw ValidationException::withMessages(['values.'.$problem['field'] => $problem['message']]);
         }
         $call = ActionCall::sample($action, $typed);
-        $seen = $this->append->preview($call);
-        $out = ['ok' => true, 'row' => array_map(fn (string $title, string $value): array => ['title' => $title, 'value' => $value], array_map(strval(...), array_keys((array) ($seen['fila'] ?? []))), array_values((array) ($seen['fila'] ?? []))),
-            'asks' => $this->append->summary($call), 'code' => null];
+        $out = ['ok' => true, 'row' => $this->append->row($call), 'asks' => $this->append->summary($call), 'code' => null];
         if (! $write) {
             return $out;
         }
         TriedActions::take($workspace->id, 'action-tests', max(1, (int) config('igr-ai.actions.tests_per_hour', 20)));
         $outcome = $this->append->run($call);
         TriedActions::keep($workspace->id, $draft->hash, $outcome);
+        if (! $outcome->ok) {
+            return ['ok' => false, 'problem' => ['reason' => (string) $outcome->hint, 'text' => (string) $outcome->preview, 'fix' => SheetProblem::fix($outcome->hint)]] + $out;
+        }
+        $code = (string) $outcome->values[SheetAppendRunner::codeLabel()];
 
-        return $outcome->ok ? ['code' => $outcome->values[SheetAppendRunner::codeLabel()]] + $out
-            : ['ok' => false, 'problem' => ['reason' => (string) $outcome->hint, 'text' => (string) $outcome->preview, 'fix' => SheetProblem::fix($outcome->hint)]] + $out;
+        return ['code' => $code, 'row' => $this->append->row($call, $code)] + $out;
     }
 
     /** Quita de la hoja una fila de prueba. Solo esas: el código tiene que ser de prueba. */

@@ -113,15 +113,20 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
     public function preview(ActionCall $call): array
     {
         $link = self::link($call->action);
-        if ($link === null) {
-            return [];
-        }
-        $row = [];
-        foreach ($this->filled($link, $call, '') as ['title' => $title, 'value' => $value, 'source' => $source]) {
-            $row[$title] = $source === 'code' ? __('Lo pone la app') : self::seen($value);
-        }
 
-        return ['en' => $link->file_name.' · '.$link->tab_name, 'fila' => $row];
+        return $link === null ? [] : ['en' => $link->file_name.' · '.$link->tab_name, 'fila' => array_column($this->row($call), 'value', 'title')];
+    }
+
+    /**
+     * La misma fila, columna por columna. El código se sabe después de escribirla.
+     *
+     * @return list<array{title: string, value: string}>
+     */
+    public function row(ActionCall $call, ?string $code = null): array
+    {
+        $link = self::link($call->action);
+
+        return $link === null ? [] : array_map(fn (array $c): array => ['title' => $c['title'], 'value' => $c['source'] === 'code' ? ($code ?? __('Lo pone la app')) : self::seen($c['value'])], $this->filled($link, $call, ''));
     }
 
     public function done(ActionCall $call): ?ActionOutcome

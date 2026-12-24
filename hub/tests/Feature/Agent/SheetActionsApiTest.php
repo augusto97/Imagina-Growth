@@ -215,8 +215,11 @@ it('anotar enseña la fila sin escribirla, escribe una de prueba y la quita', fu
     // Verla no es probarla: todavía no se sabe si Google deja escribir.
     $this->postJson("{$this->api}/sheet-actions", saaAppend($file) + ['activate' => true])->assertStatus(422)->assertJsonValidationErrors('tested');
 
-    $code = $this->postJson("{$this->api}/sheet-actions/note", $draft + ['write' => true])->assertOk()->json('code');
-    expect($code)->toMatch('/^PRUEBA-[0-9A-Z]{4}$/')->and($this->sheets->read($file)[2])->toBe(['24/12/2026 10:30', 'Cliente de prueba', 'Cemento gris', '2', $code]);
+    $wrote = $this->postJson("{$this->api}/sheet-actions/note", $draft + ['write' => true])->assertOk();
+    $code = $wrote->json('code');
+    expect($code)->toMatch('/^PRUEBA-[0-9A-Z]{4}$/')->and($this->sheets->read($file)[2])->toBe(['24/12/2026 10:30', 'Cliente de prueba', 'Cemento gris', '2', $code])
+        // La que se enseña es la que quedó, con su código.
+        ->and(array_column($wrote->json('row'), 'value'))->toBe($this->sheets->read($file)[2]);
     $this->postJson("{$this->api}/sheet-actions/unnote", $draft + ['code' => 'ABCD-1234'])->assertStatus(422)->assertJsonValidationErrors('code');
     $this->postJson("{$this->api}/sheet-actions/unnote", $draft + ['code' => $code])->assertOk()->assertJsonPath('removed', true);
     expect(array_filter($this->sheets->read($file)[2] ?? []))->toBe([])->and($this->sheets->read($file)[1])->toBe(['01/12/2026', 'Luis', 'Arena', '3']);
