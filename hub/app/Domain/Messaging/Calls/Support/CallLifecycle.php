@@ -7,9 +7,11 @@ namespace App\Domain\Messaging\Calls\Support;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Jobs\SendAutoReply;
+use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Calls\Models\Call;
 use App\Domain\Messaging\Calls\Realtime\CallSignal;
@@ -75,12 +77,16 @@ final class CallLifecycle
             // A quien está bloqueado (0.80.0) nadie le debe una respuesta.
             if (! $outbound && ! $conversation->isBlocked() && (in_array($call->status, [Call::MISSED, Call::REJECTED], true) || ($call->status === Call::FAILED && $call->answered_at === null))) {
                 // Una llamada perdida deja el chat esperando a una persona (WaitingChats y «Hoy»).
+                $starts = WaitingChats::clock($conversation) === null;
                 $conversation->forceFill([
                     'unread_count' => (int) $conversation->unread_count + 1,
                     'awaiting_since' => $conversation->getAttribute('awaiting_since') ?? $call->started_at,
                     'last_message_at' => now(),
                     'status' => 'open',
                 ])->save();
+                if ($starts) {
+                    WatchResponseTime::begin($conversation);
+                }
             }
             event(new InboxUpdated($call->workspace_id, $conversation->publicId(), 'call', $conversation->assignee_id));
         }

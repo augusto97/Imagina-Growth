@@ -571,9 +571,11 @@ final class TeamQuestions
      */
     public static function stop(Conversation $c, string $status, ?CarbonInterface $before = null, bool $waits = true): void
     {
-        $pending = self::inChat($c->id)->where('status', 'pending')->when($before !== null, fn (Builder $q) => $q->where('created_at', '<=', $before))->update(['status' => $status]);
+        $asking = self::inChat($c->id)->where('status', 'pending')->when($before !== null, fn (Builder $q) => $q->where('created_at', '<=', $before));
+        $asked = $waits ? (clone $asking)->orderBy('id')->first(['id', 'created_at'])?->created_at : null;
+        $pending = $asking->update(['status' => $status]);
         if ($pending > 0 && $waits) {
-            self::waits($c);
+            self::waits($c, $asked);
         }
         $left = self::leaveToTeam($c, 'taken', $waits);
         self::changed($c, $left > 0 ? 0 : $pending);
@@ -684,13 +686,17 @@ final class TeamQuestions
         return $rows->map(fn (Message $m): string => SharedContent::describe((array) $m->payload))->implode("\n");
     }
 
-    /** El cliente quedó esperando a una persona: el chat vuelve a «Por atender» y cuenta el tiempo de respuesta. */
-    public static function waits(Conversation $c): void
+    /**
+     * El cliente quedó esperando a una persona: el chat vuelve a «Por atender» y cuenta el tiempo de respuesta. `$since` (0.88.0): espera
+     * desde que la IA preguntó, no desde ahora; a quien lo recibe se le da el tiempo completo antes de avisarle.
+     */
+    public static function waits(Conversation $c, ?CarbonInterface $since = null): void
     {
         $now = now()->startOfSecond();
-        if (Conversation::query()->whereKey($c->id)->where('status', '!=', 'closed')->whereNull('blocked_at')->whereNull('awaiting_since')->update(['awaiting_since' => $now]) === 1) {
-            $c->forceFill(['awaiting_since' => $now])->syncOriginalAttribute('awaiting_since');
-            WatchResponseTime::schedule(Workspace::query()->findOrFail($c->workspace_id), $c, AgentSettings::current($c->workspace_id));
+        $since = $since !== null && $since->lessThan($now) ? $since : $now;
+        if (Conversation::query()->whereKey($c->id)->where('status', '!=', 'closed')->whereNull('blocked_at')->whereNull('awaiting_since')->update(['awaiting_since' => $since]) === 1) {
+            $c->forceFill(['awaiting_since' => $since])->syncOriginalAttribute('awaiting_since');
+            WatchResponseTime::schedule(Workspace::query()->findOrFail($c->workspace_id), $c, AgentSettings::current($c->workspace_id), $now);
         }
     }
 

@@ -7,8 +7,10 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
+use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
+use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\Conversation;
@@ -22,6 +24,7 @@ use App\Ingest\Events\EventIngested;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -269,10 +272,15 @@ it('una pregunta que falla al vencer no deja sin vencer las demás', function ()
 });
 
 it('si la tienda no puede (ya se despachó), el cliente lo sabe y el equipo recibe el aviso con el chat esperando', function () {
+    ($this->in)(fn () => $this->ws->forceFill(['settings' => array_replace_recursive((array) $this->ws->settings,
+        ['inbox' => ['service' => ServiceLevel::normalize(['response' => ['enabled' => true, 'minutes' => 15, 'hours_only' => false]])]])])->save());
     oacAsk($this, 'cancel')->assertCreated();
     $action = oacAction($this);
     $this->replies['order.cancel'] = [409, ['ok' => false, 'error' => ['code' => 'shipped', 'message' => 'El pedido ya se despachó']]];
+    Bus::fake([WatchResponseTime::class]);
     oacTap($this, 'oac:'.$action->publicId().':y', 'Sí, cancelar');
+    // Desde aquí espera a una persona: también cuenta el tiempo máximo de respuesta (0.88.0).
+    Bus::assertDispatched(WatchResponseTime::class, fn (WatchResponseTime $j) => $j->since === $this->chat->fresh()->awaiting_since->getTimestamp());
     expect($action->fresh()->status)->toBe('failed')->and($action->fresh()->reason)->toBe('shipped')
         ->and(collect(oacSaid($this))->last())->toBe('No pudimos hacerlo desde aquí con tu pedido #1055. Alguien del equipo te escribe enseguida.')
         ->and($this->chat->fresh()->awaiting_since)->not->toBeNull()
