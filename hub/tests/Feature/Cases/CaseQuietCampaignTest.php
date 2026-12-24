@@ -4,6 +4,8 @@ use App\Domain\Campaigns\Actions\ReviewCampaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Segments\Actions\RecomputeSegment;
+use App\Domain\Segments\Models\Segment;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -48,6 +50,15 @@ it('la revisión dice cuántas personas quedan por fuera porque reclaman, y a el
     // El informe lo cuenta con ese motivo.
     $report = $this->getJson($this->api("/{$campaign->publicId()}/report"))->assertOk()->json('report');
     expect(json_encode($report))->toContain('open_case');
+});
+
+it('una promoción para «tiene un caso abierto» (0.94.0) les llega solo a los que no están reclamando, y la revisión dice por qué', function () {
+    casOpen($this, ['kind' => 'claim', 'contact' => $this->people[0], 'tell' => false]);
+    casOpen($this, ['kind' => 'request', 'contact' => $this->people[1], 'tell' => false]);
+    $group = $this->inWs(fn () => tap(Segment::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Con un caso abierto', 'kind' => Segment::KIND_DYNAMIC,
+        'definition' => ['op' => 'and', 'conditions' => [['type' => 'case', 'field' => 'has_open', 'operator' => 'is_true']]]]), fn (Segment $s) => app(RecomputeSegment::class)->handle($s, false)));
+    $review = $this->actingAs($this->owner)->postJson($this->api('/'.$this->readyCampaign([$group], [], 'email')->publicId().'/review'))->assertOk()->json('compliance');
+    expect($review)->toMatchArray(['audience' => 2, 'will_receive' => 1, 'excluded' => [['reason' => 'open_case', 'label' => 'Tiene un reclamo abierto: no recibe promociones hasta que se resuelva', 'count' => 1]]]);
 });
 
 it('mirarlo no hace una consulta por persona: una campaña con más gente no pregunta más por los casos', function () {
