@@ -1,13 +1,12 @@
 <?php
 
 use App\Domain\Cases\Support\OrderProof;
-use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Identity\SiteToken;
 use App\Domain\Sites\Models\Site;
-use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+
+require_once __DIR__.'/OrderProofFixtures.php';
 
 /*
  * «Tengo un problema con este pedido» (0.91.0, docs/api-connector.md §7.1): el botón del plugin manda el pedido con la firma de la tienda, y el hub
@@ -19,28 +18,6 @@ it('el formato es el mismo que firma el plugin', function () {
     expect(SiteToken::sign('sk_TestSecretTestSecretTestSecretTestSecret12', ['typ' => 'order_help', 'site' => 'st_01JD3QG7Y2V8K6N4M5P9R0S1T2', 'order_ref' => '1234', 'customer_ref' => 'wc:77', 'exp' => 1893456000]))
         ->toBe('eyJ0eXAiOiJvcmRlcl9oZWxwIiwic2l0ZSI6InN0XzAxSkQzUUc3WTJWOEs2TjRNNVA5UjBTMVQyIiwib3JkZXJfcmVmIjoiMTIzNCIsImN1c3RvbWVyX3JlZiI6IndjOjc3IiwiZXhwIjoxODkzNDU2MDAwfQ.b4d59dde472b01fcfb95256de82d1474765b16a304f66513d0c8de2594bd065e');
 });
-
-/** Una persona con cuenta en la tienda y un pedido. */
-function oprBuyer(Workspace $ws, Site $site, int $user, string $orderId, array $order = [], bool $identity = true): object
-{
-    return app(CurrentWorkspace::class)->run($ws, function () use ($ws, $site, $user, $orderId, $order, $identity): object {
-        $contact = Contact::query()->create(['workspace_id' => $ws->id, 'first_name' => "Persona {$user}", 'country' => 'CO']);
-        if ($identity) {
-            ContactIdentity::query()->create(['workspace_id' => $ws->id, 'contact_id' => $contact->id, 'type' => 'customer_ref', 'value' => "{$site->id}:wc:{$user}", 'first_seen_at' => now(), 'last_seen_at' => now()]);
-        }
-        $row = (new Order)->forceFill($order + ['workspace_id' => $ws->id, 'site_id' => $site->id, 'external_id' => $orderId, 'number' => "T-{$orderId}", 'contact_id' => $contact->id, 'customer_ref' => "wc:{$user}",
-            'status' => 'completed', 'currency' => 'COP', 'total' => '90000.00', 'created_at' => now(), 'updated_at' => now()]);
-        $row->save();
-
-        return (object) ['contact' => $contact, 'order' => $row];
-    });
-}
-
-/** Lo que firma el plugin 0.1.32. Con `$changes`, lo que alguien cambiaría. */
-function oprToken(Site $site, string $order, string $customer, array $changes = [], ?string $secret = null): string
-{
-    return SiteToken::sign($secret ?? $site->secret, $changes + ['typ' => 'order_help', 'site' => $site->publicId(), 'order_ref' => $order, 'customer_ref' => $customer, 'exp' => time() + 86400]);
-}
 
 beforeEach(function () {
     $this->ws = $this->workspaceFor($this->userWith2fa());
