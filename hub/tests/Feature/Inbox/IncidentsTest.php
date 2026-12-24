@@ -250,6 +250,24 @@ it('cada cinco minutos solo revisa donde escribió gente suficiente o hay un pro
     Queue::assertPushedOn('ai', ReviewIncidentsJob::class);
 });
 
+it('con más gente no hace más consultas', function () {
+    $this->aiNames('el cupón NAVIDAD no funciona');
+    $queries = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->review();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $this->peopleSay(12, self::COUPON);
+    $this->review();
+    $few = $queries();
+    $this->peopleSay(40, self::COUPON, 1);
+    // Dos más: anota juntos los chats que se sumaron y pone al día la cifra.
+    expect($queries())->toBeLessThanOrEqual($few + 2)->and($this->incidents()[0]->people)->toBe(52);
+});
+
 it('los chats de un contacto que se une siguen en su lista, y al borrar un chat no queda nada suyo', function () {
     $this->aiNames('el cupón NAVIDAD no funciona');
     $chats = $this->peopleSay(12, self::COUPON);

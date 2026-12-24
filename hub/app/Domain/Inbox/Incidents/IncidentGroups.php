@@ -28,6 +28,9 @@ final class IncidentGroups
 
     private const MAX_WORDS = 6;
 
+    /** Lo que preguntan muchos se busca entre las palabras que dicen al menos estas personas. */
+    private const OFTEN = 3;
+
     /**
      * @param  array<string, Writer>  $writers  por contacto
      * @return list<IncidentGroup> el más grande primero, lo que falla antes que lo que preguntan
@@ -92,9 +95,11 @@ final class IncidentGroups
     /** @param  array<string, Writer>  $asking */
     private static function asking(array $asking): ?IncidentGroup
     {
+        // Una palabra que casi nadie más dice no junta a nadie: sin ellas las parejas son pocas aunque escriban miles de personas.
+        $often = array_filter(array_count_values(array_merge([], ...array_values(array_map(fn (Writer $w): array => array_values(array_unique($w->words)), $asking)))), fn (int $n): bool => $n >= self::OFTEN);
         $pairs = [];
         foreach ($asking as $writer) {
-            $words = array_values(array_unique($writer->words));
+            $words = array_values(array_filter(array_unique($writer->words), fn (string $w): bool => isset($often[$w])));
             sort($words);
             foreach ($words as $i => $a) {
                 foreach (array_slice($words, $i + 1) as $b) {
@@ -103,7 +108,7 @@ final class IncidentGroups
             }
         }
         $top = self::top($pairs);
-        if ($top === null || $top[1] < 2) {
+        if ($top === null || $top[1] < self::OFTEN) {
             return null;
         }
         $pair = explode(' ', $top[0]);

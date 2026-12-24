@@ -11,7 +11,6 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 
 /**
  * Quiénes escribieron en una hora y de qué hablan (0.93.0). Lee los mensajes, saca las palabras y no guarda nada más. Con el negocio como contexto.
@@ -49,54 +48,54 @@ final class IncidentWindow
         return $this->read($from, $to, false);
     }
 
-    /** @return array<string, Writer> */
-    private function read(CarbonImmutable $from, CarbonImmutable $to, bool $withoutTemplates): array
+    /**
+     * De uno en uno: en un negocio lleno son miles, y de cada mensaje solo se queda lo que dice.
+     *
+     * @param  bool  $now  los de ahora, con sus chats; los de otra hora son solo para contar
+     * @return array<string, Writer>
+     */
+    private function read(CarbonImmutable $from, CarbonImmutable $to, bool $now): array
     {
-        $messages = Message::query()->where('direction', 'in')->where('created_at', '>', $from)->where('created_at', '<=', $to)->whereNotNull('conversation_id')
-            ->orderByDesc('created_at')->limit(self::MESSAGES)->get(['id', 'workspace_id', 'conversation_id', 'direction', 'payload', 'created_at'])->reverse();
-        $contacts = ReadableChats::among(array_values(array_unique(array_map(strval(...), $messages->pluck('conversation_id')->all()))));
-        $texts = [];
-        foreach ($messages as $message) {
-            $text = isset($contacts[(string) $message->conversation_id]) ? SaidText::of($message) : '';
+        $rows = [];
+        foreach (Message::query()->where('direction', 'in')->where('created_at', '>', $from)->where('created_at', '<=', $to)->whereNotNull('conversation_id')
+            ->orderByDesc('created_at')->limit(self::MESSAGES)->select(['id', 'workspace_id', 'conversation_id', 'direction', 'payload', 'created_at'])->cursor() as $message) {
+            $text = SaidText::of($message);
             if (Worth::says($text)) {
-                $texts[$message->id] = $text;
+                $rows[] = ['id' => $message->id, 'chat' => (string) $message->conversation_id, 'at' => $message->created_at?->getTimestamp() ?? 0, 'text' => $text];
             }
         }
-        $written = $withoutTemplates ? self::templates($messages, $texts, $contacts) : [];
+        $contacts = ReadableChats::among(array_values(array_unique(array_column($rows, 'chat'))));
+        $rows = array_filter(array_reverse($rows), fn (array $row): bool => isset($contacts[$row['chat']]));
+        $written = $now ? self::templates($rows, $contacts) : [];
         $writers = [];
-        foreach ($messages as $message) {
-            $text = $texts[$message->id] ?? null;
-            if ($text === null) {
+        foreach ($rows as $row) {
+            $words = IncidentWords::of($row['text']);
+            if (isset($written[$row['text']]) && ! in_array(IncidentWords::FAILS, $words, true)) {
                 continue;
             }
-            $words = IncidentWords::of($text);
-            if (isset($written[$text]) && ! in_array(IncidentWords::FAILS, $words, true)) {
-                continue;
-            }
-            $contact = $contacts[(string) $message->conversation_id];
-            $at = $message->created_at?->getTimestamp() ?? 0;
-            $writer = $writers[$contact] ??= new Writer($contact, [], first: $at);
+            $contact = $contacts[$row['chat']];
+            $writer = $writers[$contact] ??= new Writer($contact, [], first: $row['at']);
             $writer->words = array_values(array_unique([...$writer->words, ...$words]));
-            $writer->chats[(string) $message->conversation_id] = $at;
-            $writer->messages[] = $message->id;
+            if ($now) {
+                $writer->chats[$row['chat']] = $row['at'];
+                $writer->messages[] = $row['id'];
+            }
         }
 
         return $writers;
     }
 
     /**
-     * @param  Collection<int, Message>  $messages
-     * @param  array<string, string>  $texts
+     * @param  array<int, array{id: string, chat: string, at: int, text: string}>  $rows
      * @param  array<string, string>  $contacts
      * @return array<string, true>
      */
-    private static function templates(Collection $messages, array $texts, array $contacts): array
+    private static function templates(array $rows, array $contacts): array
     {
         $people = [];
-        foreach ($messages as $message) {
-            $text = $texts[$message->id] ?? null;
-            if ($text !== null && preg_match_all('/[\p{L}\p{N}]+/u', $text) >= self::SAME_TEXT_WORDS) {
-                $people[$text][$contacts[(string) $message->conversation_id]] = true;
+        foreach ($rows as $row) {
+            if (preg_match_all('/[\p{L}\p{N}]+/u', $row['text']) >= self::SAME_TEXT_WORDS) {
+                $people[$row['text']][$contacts[$row['chat']]] = true;
             }
         }
 
