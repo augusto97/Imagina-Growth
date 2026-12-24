@@ -85,3 +85,27 @@
 | **A** | Mejorar una vez y llevarlo a todos (§2) | `9401xx` | `agency-rollout.json` |
 | **B** | Aprobar con un enlace (§3) | `9402xx` | `approvals.json` |
 | **C** | Cuánto costó cada cita (§4) y cuánto gana la agencia (§5) | `9403xx` | `ad-visits.json` |
+
+### Parte A: lo que se construyó
+
+- **La página** (`/w/…/agencia/plantillas/{plantilla}`, `features/agency-rollout`), de arriba a abajo: el envío en curso o con algo pendiente, la mejora por guardar, las copias de antes que son iguales, «Qué cambia», la tabla de clientes con «Llevar a N clientes» y lo que ya se llevó. Se llega desde cada plantilla y cada kit, desde el editor de la propia pieza, desde el aviso de Agencia → Clientes y desde la ficha de cada cliente.
+- **El motor** (`app/Domain/Agency/Rollout`): cada pieza se parte en trozos con nombre (un paso, una pregunta, el saludo), se compara la versión que el cliente recibió, la que tiene hoy y la nueva, y se arma cómo quedaría. Los seis tipos de pieza y los kits pasan por lo mismo; `Pieces\*` sabe cómo se pone, se publica y se devuelve cada uno.
+- **Lo propio de cada negocio** (`Portable\AgentTravel`, `OwnData` y `OwnAmounts`): qué viaja y qué no, con sus pruebas (`docs/cumplimiento.md` §10.18).
+
+**Lo que se decidió al construir**
+
+- **La ficha del agente deja de viajar**, también en los kits y al copiar: el diseño lo pide, y antes sí salía. Lo mismo las páginas de un popup y lo que cada negocio descuenta, regala o cobra.
+- **Cuándo responde el agente, su seguimiento, el descuento, si una persona aprueba antes y los permisos** no los cambia una mejora: deciden quién le escribe a alguien o cuestan dinero. Los permisos solo viajan con una copia nueva, y nunca más sueltos de lo que ese cliente ya tenía.
+- **Un grupo, un mensaje o una ventana no tienen borrador.** Si nadie los usa, cambian de una vez; si están en uso, la mejora queda «Por publicar» del lado de la agencia y en la cuenta del cliente no cambia nada hasta que alguien la publique. Si trae algo que ese negocio no tiene (un enlace, un precio), publicarla no la pone a medias: la suya sigue saliendo como estaba, se dice qué falta y el cambio se hace desde su cuenta.
+- **A Meta no se manda nada incompleto:** un WhatsApp con «[enlace]» no pasa a revisión, porque Meta no deja corregirlo mientras lo revisa. Vale también al enviarlo a mano desde el editor.
+- **Con cambios a medias de su equipo,** la mejora se suma a ese borrador y la agencia no lo publica: saldría algo que su equipo no ha terminado.
+- **Un paso nuevo que cuesta dinero** (cupón, puntos o saldo) no se publica solo, ni en los que están igual: llega sin valor y alguien lo pone.
+- **Las campañas se llevan mientras son borrador.** Con fecha o ya enviada, sale «No se puede» y por qué.
+- **Una pieza que se parece nunca se une ni se duplica sola.** Si es igual a alguna versión de la plantilla, se propone; si solo se llama igual, se señala en ese cliente y ahí se decide. Al unirla, lo que tiene distinto cuenta como del cliente.
+- **La que el cliente borró no se le vuelve a poner** al actualizar ni con un kit: solo si alguien lo marca. Y deshacer la deja otra vez como borrada.
+- **Dos mejoras seguidas sin publicar se deshacen juntas:** en la cuenta del cliente hay un solo borrador.
+- **Lo que ya llegó y espera a que lo publiquen no cuenta como versión anterior** en los avisos.
+- **Se guarda una mejora desde cualquier cliente que tenga la última versión.** Desde uno atrasado se perdería lo que ya se había mejorado en los demás.
+- **Copiar entre clientes** también deja la pieza en las plantillas: así se sabe de dónde salió y se le puede llevar lo que siga. «Aplicar a clientes» pasó a ser «Llevar a mis clientes».
+- **El nombre de un cliente en Agencia → Clientes abre su ficha**, con lo que tiene de la agencia; la parte C agrega ahí «Lo que le cobras». «Entrar» sigue en cada fila y en el pie de la ficha.
+- **El aviso del editor** («¿Lo llevas también a tus otros 12 clientes?») sale cuando la pieza tiene algo que su plantilla todavía no, o cuando se acaba de guardar una que no está en ninguna. Al cerrarlo no insiste con lo mismo. En el agente cuenta lo publicado, no el borrador.
