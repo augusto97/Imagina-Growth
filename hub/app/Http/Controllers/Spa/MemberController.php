@@ -187,8 +187,13 @@ final class MemberController
         /** @var User $actor */
         $actor = $request->user();
         // 0.67.0 (D6): desde el soporte de la plataforma no se cambian roles (un acceso que dura más que la entrada).
-        PlatformSupport::denyNewAccess($actor, $this->current->get());
-        $change->handle($this->current->get(), $user, WorkspaceRole::from($data['role']), $this->current->role());
+        $ws = $this->current->get();
+        PlatformSupport::denyNewAccess($actor, $ws);
+        DB::transaction(function () use ($ws, $user, $data, $change): void {
+            // Dos dueños que se bajan el rol a la vez: el segundo espera aquí y ya cuenta con lo que hizo el primero (0.87.0).
+            Workspace::query()->whereKey($ws->id)->lockForUpdate()->first();
+            $change->handle($ws, $user, WorkspaceRole::from((string) $data['role']), $this->current->role());
+        });
 
         return response()->json(['ok' => true]);
     }

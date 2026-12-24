@@ -22,6 +22,9 @@ use Illuminate\Validation\ValidationException;
  */
 final class InviteToWorkspace
 {
+    /** Cuántos días sirve: más que la de «Equipo», porque quien la recibe todavía no conoce la plataforma. */
+    public const DAYS = 14;
+
     public function __construct(private readonly RecordAuditLog $audit) {}
 
     public function handle(Workspace $workspace, User $inviter, string $email, WorkspaceRole $role, ?AccountRole $accountRole = null): IssuedInvitation
@@ -40,10 +43,10 @@ final class InviteToWorkspace
             'account_role' => $accountRole?->value,
             'token_hash' => hash('sha256', $token),
             'invited_by' => $inviter->id,
-            'expires_at' => now()->addDays(14),
+            'expires_at' => now()->addDays(self::DAYS),
         ]);
 
-        Mail::to($email)->send(new InvitationMail($workspace, $inviter, $token, $role, $accountRole !== null));
+        Mail::to($email)->send(new InvitationMail($workspace, $inviter, $token, $role, $accountRole !== null, self::DAYS));
         $this->audit->handle('member.invited', $invitation, ['email' => $email, 'role' => $role->value, 'account_role' => $accountRole?->value], $workspace->id, $workspace->account_id, $inviter->id);
 
         return new IssuedInvitation($invitation, IssuedInvitation::urlFor($token));

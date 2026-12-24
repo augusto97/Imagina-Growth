@@ -263,15 +263,35 @@ class ConnectionAlerts
             $code !== null ? AiKeyMessages::for($key->provider, $code, $model) : null, 'ia', $key->publicId().':'.now()->getTimestamp());
     }
 
-    /** Los formularios de anuncios de una página o cuenta dejaron de traer leads (0.80.0): un aviso, como mucho uno por hora. */
+    /**
+     * Los formularios de anuncios de una página o cuenta dejaron de traer leads (0.80.0): un aviso, como mucho uno por hora. El que se queda
+     * por eso sin salir queda anotado y sale con la primera falla después de la hora, si sigue sin funcionar (0.87.0).
+     */
     public function leadSource(LeadAdSource $source): void
     {
         $workspace = Workspace::query()->find($source->workspace_id);
         // Con la conexión caída ya salió su propio aviso («Vuelve a conectar…») o la desconectaron a propósito.
-        if ($workspace === null || self::connectionDown($source) || ! Cache::add(RedisKey::for($workspace->id, 'lead_source_alert:'.$source->id), 1, now()->addHour())) {
+        if ($workspace === null || self::connectionDown($source)) {
             return;
         }
+        if (! Cache::add(RedisKey::for($workspace->id, 'lead_source_alert:'.$source->id), 1, now()->addHour())) {
+            Cache::put(self::heldKey($source), 1, now()->addDay());
+
+            return;
+        }
+        Cache::forget(self::heldKey($source));
         $this->send($workspace, self::LEADS, self::adsPlatform($source), $source->name, null, $source->last_error, 'leads', $source->publicId().':'.now()->getTimestamp());
+    }
+
+    /** ¿Quedó un aviso de esta fuente sin salir? Cuando vuelve a funcionar ya no hace falta (`$working`). */
+    public function leadSourceHeld(LeadAdSource $source, bool $working = false): bool
+    {
+        return $working ? Cache::forget(self::heldKey($source)) : Cache::has(self::heldKey($source));
+    }
+
+    private static function heldKey(LeadAdSource $source): string
+    {
+        return RedisKey::for($source->workspace_id, 'lead_source_alert_held:'.$source->id);
     }
 
     private static function connectionDown(LeadAdSource $source): bool

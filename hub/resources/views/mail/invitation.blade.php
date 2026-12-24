@@ -11,5 +11,5 @@
 {{ __('Aceptar la invitación') }}
 </x-mail::button>
 
-{{ __('La invitación vence en 7 días. Si no esperabas este correo, puedes ignorarlo.') }}
+{{ __('La invitación vence en :days días. Si no esperabas este correo, puedes ignorarlo.', ['days' => $days]) }}
 </x-mail::message>

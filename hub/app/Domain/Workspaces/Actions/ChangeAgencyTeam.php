@@ -12,11 +12,14 @@ use App\Domain\Api\Models\ApiClient;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Workspaces\Enums\AccountRole;
 use App\Domain\Workspaces\Enums\AccountType;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Jobs\ReleaseAgencyMember;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -26,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  * de un negocio (`workspace_user`) y la agencia son dos listas y nada tocaba la segunda.
  *
  * - Solo en cuentas de agencia. Lo hace el **dueño de la agencia** (`agency_owner`); la plataforma, por `byPlatform`; y una invitación que lo
- *   trae, al aceptarse (`fromInvitation`).
+ *   trae, al aceptarse (`fromInvitation`). Si la plataforma la vuelve un negocio normal, se le quita a todos (`closeByPlatform`).
  * - **Nunca queda sin dueño**, tampoco si dos dueños se quitan a la vez: todo pasa con la cuenta bloqueada y con los perfiles leídos dentro
  *   de ese bloqueo. La plataforma sí la puede dejar sin dueño: ella la creó y la cobra.
  * - **Quitar es quitar**: se va el acceso, sus avisos del celular y del navegador en los negocios donde entraba sin ser del equipo, sus
@@ -141,6 +144,31 @@ final class ChangeAgencyTeam
             }
             $this->write($account, $person, ['role' => $role->value]);
             $this->audit->handle('account.member_role_changed', $person, ['email' => $person->email, 'from' => $current, 'to' => $role->value, 'by' => 'platform'], null, $account->id, $actor->id);
+        });
+    }
+
+    /**
+     * Plataforma → Clientes: la cuenta pasa de «Agencia» a «Negocio», así que ya nadie entra por la agencia. Se llama en la transacción que
+     * cambia el tipo y antes de cambiarlo: después ninguna pantalla mostraría ese acceso. Ningún negocio puede quedar sin quien lo maneje.
+     */
+    public function closeByPlatform(Account $account, User $actor): void
+    {
+        DB::transaction(function () use ($account, $actor): void {
+            $roles = $this->lock($account->id) ?? [];
+            if ($roles === []) {
+                return;
+            }
+            $alone = Workspace::query()->where('account_id', $account->id)->whereNull('closed_at')
+                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('workspace_user')->whereColumn('workspace_user.workspace_id', 'workspaces.id')
+                    ->whereIn('workspace_user.role', [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value]))
+                ->orderBy('name')->pluck('name')->map(fn ($name) => (string) $name)->all();
+            if ($alone !== []) {
+                $names = [...array_slice($alone, 0, 3), ...(count($alone) > 3 ? [__(':n más', ['n' => count($alone) - 3])] : [])];
+                throw ValidationException::withMessages(['type' => __('Hoy a :names solo se entra por la agencia. Antes de cambiar el tipo, invita ahí a alguien como dueño o administrador.', ['names' => Arr::join($names, ', ', ' '.__('y').' ')])]);
+            }
+            foreach (User::query()->whereKey(array_map('strval', array_keys($roles)))->orderBy('id')->get() as $person) {
+                $this->byPlatform($account, $person, null, $actor);
+            }
         });
     }
 

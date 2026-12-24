@@ -256,7 +256,7 @@ describe('Equipo de un negocio de una agencia (0.87.0)', () => {
     const openRemove = async (name: string) => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         await user.click(within(row(name)).getByRole('button', { name: 'Quitar del equipo' }));
-        return { user, dialog: screen.getByRole('alertdialog', { name: `¿Quitar a ${name} del espacio de trabajo?` }) };
+        return { user, dialog: screen.getByRole('alertdialog', { name: `¿Quitar a ${name} del equipo?` }) };
     };
     const lastToast = () => useToasts.getState().toasts.at(-1);
 

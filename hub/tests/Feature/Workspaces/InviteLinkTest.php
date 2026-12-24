@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Billing\Plans\PlanResolver;
+use App\Domain\Workspaces\Actions\InviteToWorkspace;
 use App\Domain\Workspaces\Actions\ResendInvitation;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Mail\InvitationMail;
@@ -37,6 +38,16 @@ it('devuelve el enlace al invitar y es el mismo del correo', function () {
 
     Mail::assertQueued(InvitationMail::class, fn (InvitationMail $m) => $m->token === agnInviteToken($url));
     $this->getJson('/api/invitations/'.agnInviteToken($url))->assertOk()->assertJsonPath('role', 'agent');
+});
+
+it('el correo dice los días que de verdad sirve: 7 desde «Equipo» y 14 desde la plataforma', function () {
+    $this->actingAs($this->owner)->postJson($this->url.'/invitations', ['email' => 'ana@cafe.co', 'role' => 'agent'])->assertCreated();
+    app(InviteToWorkspace::class)->handle($this->ws, $this->owner, 'luis@cafe.co', WorkspaceRole::Admin);
+    foreach (['ana@cafe.co' => 7, 'luis@cafe.co' => 14] as $email => $days) {
+        $invitation = Invitation::withoutWorkspaceScope()->where('email', $email)->sole();
+        expect((int) round(now()->diffInDays($invitation->expires_at)))->toBe($days);
+        Mail::assertQueued(InvitationMail::class, fn (InvitationMail $m) => $m->hasTo($email) && str_contains($m->render(), "La invitación vence en {$days} días."));
+    }
 });
 
 it('«Copiar enlace» da un enlace nuevo sin correo y el anterior deja de servir', function () {

@@ -556,6 +556,26 @@ it('Plataforma sigue pudiendo dejar la agencia sin dueño, y quitar por ahí tam
     expect(agteList($this, $w->member))->toMatchArray(['can_manage' => false, 'owners' => []]);
 });
 
+it('si la plataforma vuelve la agencia un negocio normal, nadie sigue entrando por ella', function () {
+    $w = $this->w;
+    $admin = $this->userWith2fa(['is_platform_admin' => true]);
+    $save = fn (string $type) => $this->actingAs($admin)->patchJson('/api/platform/accounts/'.$w->agency->publicId(), ['name' => 'Imagina La Web', 'type' => $type]);
+    // Un cliente al que solo se entra por la agencia: nadie lo podría manejar después.
+    $w->b->users()->detach();
+    $save('direct')->assertUnprocessable()->assertJsonPath('errors.type.0', "Hoy a {$w->b->name} solo se entra por la agencia. Antes de cambiar el tipo, invita ahí a alguien como dueño o administrador.");
+    expect(agteRole($this, $w->owner))->toBe('agency_owner')->and($w->agency->refresh()->type->value)->toBe('agency');
+
+    $w->b->users()->attach($w->clientOwnerB->id, ['role' => 'owner']);
+    $save('direct')->assertOk()->assertJsonPath('account.type', 'direct')->assertJsonPath('account.account_users', []);
+    expect(agteRole($this, $w->owner))->toBeNull()->and(agteRole($this, $w->member))->toBeNull()
+        ->and(DB::table('audit_logs')->where('action', 'account.member_removed')->where('account_id', $w->agency->id)->where('user_id', $admin->id)->count())->toBe(2);
+    $this->actingAs($w->owner)->getJson('/api/w/'.$w->a->publicId().'/members')->assertNotFound();
+    $this->getJson('/api/w/'.$this->own->publicId().'/members')->assertOk(); // de su negocio sigue siendo dueña
+
+    // Volverla agencia otra vez no le devuelve el acceso a nadie.
+    $save('agency')->assertOk()->assertJsonPath('account.account_users', []);
+});
+
 it('como otra persona no se da ni se cambia el acceso', function () {
     $w = $this->w;
     $spa = $this->withHeaders(['Referer' => 'http://localhost/']);
