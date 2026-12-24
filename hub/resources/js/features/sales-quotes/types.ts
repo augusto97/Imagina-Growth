@@ -111,6 +111,8 @@ export interface QuoteDetail extends QuoteRow {
     url: string | null;
     /** `verified`: por dónde confirmó el código, si se le pidió («whatsapp» o «email»). */
     accepted: { by: string | null; name: string | null; signed: boolean; verified: string | null } | null;
+    /** Lo que ha pagado, el último primero; lo devuelto también está, y ya no suma. */
+    payments: PaymentLink[];
     history: QuoteEvent[];
 }
 

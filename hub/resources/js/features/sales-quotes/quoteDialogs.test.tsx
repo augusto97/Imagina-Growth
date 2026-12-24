@@ -96,6 +96,27 @@ describe('cobrar', () => {
     });
 });
 
+describe('lo que ya pagó', () => {
+    const paid = { ...link, id: 'pyl_9', status: 'paid', url: null, provider: 'manual', paid_amount: '600000.00', payment_method: 'transferencia', paid_at: '2027-01-04T15:00:00Z', note: 'Comprobante 123', can_undo: true } as never;
+    const back = { ...link, id: 'pyl_8', status: 'refunded', url: null, provider: 'wompi', paid_amount: '600000.00', payment_method: 'PSE', paid_at: '2027-01-04T14:00:00Z', can_undo: false } as never;
+
+    it('cada pago dice con qué y cuándo; el que se anotó por error se deshace ahí mismo', async () => {
+        const hub = open('', sent({ state: 'accepted', money: due({ paid: '600000.00', left: '1400000.00', kind: 'payment', next: '1400000.00' }), payments: [paid, back] }), { 'POST payments/links/pyl_9/undo': () => ({ link: paid, links: [] }) });
+        const user = userEvent.setup();
+        await screen.findByRole('dialog', { name: 'Cocina · María López' });
+        const [first, second] = within(screen.getByRole('list', { name: 'Pagos' })).getAllByRole('listitem');
+        expect(first?.textContent).toMatch(/Pagó \$600\.000 con transferencia el .*Nota: Comprobante 123/);
+        expect(second?.textContent).toMatch(/Pagó \$600\.000 con PSE el .*Devuelto/);
+        // Lo que entró por la pasarela no se deshace: se devuelve allá.
+        expect(within(second as HTMLElement).queryByRole('button')).toBeNull();
+        await user.click(within(first as HTMLElement).getByRole('button', { name: 'Deshacer' }));
+        await user.click(await screen.findByRole('button', { name: 'Deshacer el pago' }));
+        await waitFor(() => expect(hub.of('POST payments/links/pyl_9/undo')).toHaveLength(1));
+        // La cotización se vuelve a pedir: ya no cuenta como pagada.
+        await waitFor(() => expect(hub.of('GET sales-quotes/sqt_1').length).toBeGreaterThan(1));
+    });
+});
+
 describe('renovarla', () => {
     it('otra fecha y el mismo enlace vuelve a servir', async () => {
         const hub = open('renovar', sent({ state: 'expired' }), { 'POST sales-quotes/sqt_1/renew': () => ({ quote: sent() }) });

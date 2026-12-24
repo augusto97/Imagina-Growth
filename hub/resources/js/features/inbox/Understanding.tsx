@@ -185,11 +185,12 @@ export function SellBadge({ sell }: { sell: SellInfo }) {
                 )}
             </span>
             <ol className="igr:flex igr:flex-wrap igr:items-center igr:gap-1" aria-label={t('inbox.sell.progress', { status: t(`${words}.${sell.status}`) })}>
-                {sellSteps(sell).map((s, i) => (
+                {sellSteps(sell).map((s, i, all) => (
                     <li key={s} className={cn('igr:inline-flex igr:items-center igr:gap-1', i > step && 'igr:opacity-45')} aria-current={i === step ? 'step' : undefined}>
-                        {i > 0 ? <span className="igr:h-px igr:w-2.5 igr:bg-current igr:opacity-40" aria-hidden /> : null}
                         <span className={cn('igr:size-1.5 igr:rounded-full igr:bg-current', i === step && paid && 'igr:bg-success-icon')} aria-hidden />
                         <span className={cn(i === step && 'igr:font-medium')}>{t(`${words}.${s}`)}</span>
+                        {/* Va con el de antes: si no caben en una línea, la segunda empieza por un paso y no por una raya. */}
+                        {i < all.length - 1 ? <span className="igr:h-px igr:w-2.5 igr:bg-current igr:opacity-40" aria-hidden /> : null}
                     </li>
                 ))}
             </ol>

@@ -58,6 +58,21 @@ it('anota lo que pagaron en efectivo o por transferencia, una sola vez, y al pag
     expect(sqpCall($this, 'POST', $quote->publicId().'/payments', ['amount' => 600000, 'method' => 'cash', 'client_id' => (string) Str::uuid()])->assertCreated()->json('quote.money.kind'))->toBeNull();
 });
 
+it('en el detalle se ve cada pago, con qué lo hizo, y el que se anotó mal se deshace', function () {
+    $quote = sqtSent($this);
+    expect(sqpCall($this, 'GET', $quote->publicId())->assertOk()->json('quote.payments'))->toBe([]);
+    foreach ([['amount' => 600000, 'method' => 'transfer', 'note' => 'Comprobante 123'], ['amount' => 100000, 'method' => 'cash']] as $body) {
+        sqpCall($this, 'POST', $quote->publicId().'/payments', $body + ['client_id' => (string) Str::uuid()])->assertCreated();
+    }
+    $payments = sqpCall($this, 'GET', $quote->publicId())->assertOk()->json('quote.payments');
+    expect(array_column($payments, 'paid_amount'))->toBe(['100000.00', '600000.00'])
+        ->and($payments[1])->toMatchArray(['payment_method' => 'transferencia', 'note' => 'Comprobante 123', 'can_undo' => true, 'status' => 'paid']);
+
+    sqpCall($this, 'POST', '/payments/links/'.$payments[0]['id'].'/undo')->assertOk();
+    $now = sqpCall($this, 'GET', $quote->publicId())->assertOk()->json('quote');
+    expect(array_column($now['payments'], 'id'))->toBe([$payments[1]['id']])->and($now['money'])->toMatchArray(['paid' => '600000.00', 'left' => '600000.00']);
+});
+
 it('quien atiende cobra las suyas, y no manda nada por el chat que lleva otra persona', function () {
     $quote = sqtSent($this);
     $agent = sqpAgent($this);

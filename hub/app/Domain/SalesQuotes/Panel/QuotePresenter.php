@@ -11,6 +11,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Payments\Models\PaymentAccount;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Models\SalesQuoteEvent;
@@ -29,6 +30,7 @@ use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Cómo ve el panel una cotización (0.92.0; `QuoteRow` y `QuoteDetail` en features/sales-quotes/types.ts). `rows` sirve para la lista, el chat, el
@@ -119,8 +121,18 @@ final class QuotePresenter
                 'balance' => $totals->balance, 'missing' => $totals->missing],
             'url' => $q->sent_at !== null && $q->status !== 'cancelled' && $q->contact_id !== null ? QuoteLink::url($ws, $q) : null,
             'accepted' => $q->status === 'accepted' ? ['by' => $q->accepted_by, 'name' => $q->accepted_name, 'signed' => $q->signature_kind !== null, 'verified' => $q->verifiedBy()] : null,
+            'payments' => $q->sent_at !== null ? self::payments($q) : [],
             'history' => $q->sent_at !== null ? self::history($q) : [],
         ];
+    }
+
+    /** @return list<array<string, mixed>> cada pago, el último primero; el que se devolvió también se ve, y ya no suma */
+    private static function payments(SalesQuote $q): array
+    {
+        $links = PaymentLink::query()->where('sales_quote_id', $q->id)->whereIn('status', ['paid', 'refunded'])->orderByDesc('paid_at')->orderByDesc('id')->limit(20)->get()->all();
+        $manages = Gate::allows('ws.manageServices');
+
+        return array_map(fn (PaymentLink $l): array => PaymentLinks::present($l, $manages), array_values($links));
     }
 
     /**

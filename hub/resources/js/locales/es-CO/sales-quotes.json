@@ -359,6 +359,7 @@
             },
             "optionalIn": "Opcional, lo lleva",
             "optionalOut": "Opcional, no lo lleva",
+            "payments": "Pagos",
             "history": "Lo que ha pasado",
             "seeHelp": "Así se ve en su celular. Mirarla desde aquí no cuenta como abrirla.",
             "chat": "Abrir su chat",

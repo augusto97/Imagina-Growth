@@ -29,6 +29,6 @@ export const detail = (more: Partial<QuoteDetail> = {}): QuoteDetail => {
     const data = more.input ?? input();
     return {
         ...row(more), input: data, lines: data.lines.map(() => ({ now: null, moved: false, gone: false })),
-        totals: { subtotal: '100000.00', saved: '0.00', tax: '0.00', total: '100000.00', deposit: '0.00', balance: '100000.00', missing: 0 }, url: null, accepted: null, history: [], ...more,
+        totals: { subtotal: '100000.00', saved: '0.00', tax: '0.00', total: '100000.00', deposit: '0.00', balance: '100000.00', missing: 0 }, url: null, accepted: null, payments: [], history: [], ...more,
     };
 };

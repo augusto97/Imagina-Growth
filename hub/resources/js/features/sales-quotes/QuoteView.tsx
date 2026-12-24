@@ -22,6 +22,7 @@ import { fromData, totalsOf } from './form';
 import { isNumber, shown } from './numbers';
 import { PdfItem } from './PdfItem';
 import type { QuoteDialog } from './QuoteActions';
+import { QuotePayments } from './QuotePayments';
 import { QuotePreview } from './SendStep';
 import { chargeKey, timeToRemind } from './state';
 import { StateBadge } from './StateText';
@@ -73,6 +74,7 @@ export function QuoteView({ quote, onDialog, onEdit, onSend, onCopy }: { quote: 
                             ) : null}
                         </dl>
                     ) : null}
+                    <QuotePayments payments={quote.payments} />
                     {due?.processing ? <Callout tone="info">{t('salesQuotes.view.processing')}</Callout> : null}
                     <div className="igr:flex igr:flex-wrap igr:gap-2">
                         {quote.state === 'expired' && can.renew ? (
