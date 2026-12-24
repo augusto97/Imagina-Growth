@@ -124,8 +124,8 @@ export interface ServiceCondition {
     value?: Scalar | Scalar[] | null;
 }
 
-/** Chats (0.32.0, K5): escribió por un canal, intención, tema, etiqueta, si lo atendió la IA, calificación y «preguntó y no compró». */
-export type ChatField = 'wrote' | 'intent' | 'topic' | 'label' | 'ai_attended' | 'rating' | 'asked_no_purchase';
+/** Chats (0.32.0, K5): escribió por un canal, intención, tema, etiqueta, si lo atendió la IA, calificación, «preguntó y no compró» y cómo terminó su último chat (0.88.0). */
+export type ChatField = 'wrote' | 'intent' | 'topic' | 'label' | 'ai_attended' | 'rating' | 'asked_no_purchase' | 'outcome';
 
 export interface ChatCondition {
     type: 'chat';
@@ -230,7 +230,7 @@ export interface Preview {
 
 export interface FieldOption {
     key: string;
-    type: 'string' | 'enum' | 'number' | 'date' | 'tags' | 'birthday' | 'bool' | 'tier' | 'expiring' | 'relationship' | 'reach' | 'count' | 'topic' | 'days';
+    type: 'string' | 'enum' | 'number' | 'date' | 'tags' | 'birthday' | 'bool' | 'tier' | 'expiring' | 'relationship' | 'reach' | 'count' | 'topic' | 'days' | 'outcome';
     operators: string[];
     values: string[] | null;
     label?: string;
@@ -267,6 +267,8 @@ export interface SegmentOptions {
     chat_channels?: string[];
     chat_asked_max_days?: number;
     chat_topics?: { id: string; name: string }[];
+    /** Los resultados de «Al cerrar un chat» (0.88.0), también los archivados: algún chat pudo terminar así. */
+    chat_outcomes?: { id: string; name: string; archived: boolean }[];
     chat_labels?: string[];
     /** «¿Quién es?»: las de fábrica (`name` null) y los tipos propios. */
     relationships?: { key: string; name: string | null }[];

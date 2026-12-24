@@ -965,7 +965,7 @@ function EventIcon({ e }: { e: ChatEvent }) {
     const cls = 'igr:mt-0.5 igr:size-3 igr:shrink-0';
     if (e.kind === 'handoff') return <Hand className={cn(cls, 'igr:text-warning-icon')} aria-hidden />;
     if (e.kind === 'ai_mode') return e.data.reason === 'team' ? <Pause className={cls} aria-hidden /> : <Bot className={cn(cls, 'igr:text-ai-icon')} aria-hidden />;
-    if (e.kind === 'status') return <CheckCircle2 className={cn(cls, 'igr:text-success-icon')} aria-hidden />;
+    if (e.kind === 'status' || e.kind === 'outcome') return <CheckCircle2 className={cn(cls, 'igr:text-success-icon')} aria-hidden />;
     if (e.kind === 'label') return <Tag className={cls} aria-hidden />;
     if (e.kind === 'contact_field') return <UserPen className={cls} aria-hidden />;
     if (e.kind === 'team_notified' || e.kind === 'order_check') return <BellRing className={cls} aria-hidden />;

@@ -31,6 +31,8 @@ import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { heldByOther, INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
 import { FigureChips } from './now/FigureChips';
+import { OutcomeFilter } from './outcomes/OutcomeFilter';
+import { OutcomeTag } from './outcomes/OutcomeTag';
 import type { ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 import { useUnsent } from './unsent';
 
@@ -387,6 +389,7 @@ export function ConversationListPane({
                 </Select>
             ) : null}
             <LabelFilter value={filters.label} onChange={(label) => set({ label })} enabled={showFilters || sheet || filters.label !== ''} />
+            <OutcomeFilter value={filters.outcome} available={available?.outcomes} onChange={(outcome) => set({ outcome })} />
             <Select
                 value={filters.sort ?? ''}
                 onChange={(e) => set({ sort: e.target.value === 'waiting' ? 'waiting' : undefined })}
@@ -691,7 +694,9 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
     const handoff = c.ai_hold === 'handoff' && c.ai_question?.state !== 'ready';
     // Lo contesta otro asistente (0.87.0): tu IA no atiende, así que no sale su robot.
     const other = heldByOther(c);
-    const badge = showStatus && (c.status === 'closed' || c.status === 'pending') ? c.status : null;
+    // Cómo terminó, si se dijo (0.88.0): eso ya dice que está cerrado, así que no va «Cerrada» al lado.
+    const ended = c.status === 'closed' ? (c.outcome ?? null) : null;
+    const badge = ended === null && showStatus && (c.status === 'closed' || c.status === 'pending') ? c.status : null;
     // La nota baja (1–2) del chat ya calificado (0.18.0).
     const lowScore = typeof c.quality_score === 'number' && c.quality_score <= 2;
     return (
@@ -772,12 +777,13 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                         </span>
                     ) : null}
                 </span>
-                {badge || other || c.task_kind || c.ai_question || c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
+                {badge || ended || other || c.task_kind || c.ai_question || c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
                     // Una sola línea (0.59.0): lo que no cabe baja a una segunda línea que queda oculta (alto fijo), en el orden
                     // de importancia: la acción en curso (0.79.0), nota baja, relación, la espera, la intención, las etiquetas y
                     // a quién está asignado.
                     <span className="igr:mt-0.5 igr:flex igr:h-[22px] igr:flex-wrap igr:items-center igr:gap-1.5 igr:overflow-hidden">
                         {badge ? <Badge variant="secondary">{t(`inbox.list.rowStatus.${badge}`)}</Badge> : null}
+                        {ended ? <OutcomeTag outcome={ended} /> : null}
                         {other ? (
                             <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-muted-foreground">
                                 <Bot className="igr:size-3.5" aria-hidden />

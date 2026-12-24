@@ -1,0 +1,119 @@
+{
+    "closeChat": {
+        "title": "¿Cómo terminó?",
+        "titleOf": "¿Cómo terminó el chat de {{name}}?",
+        "menuTitle": "Cerrar: ¿cómo terminó?",
+        "button": "Cerrar",
+        "buttonHelp": "Cerrar el chat",
+        "none": "Cerrar sin resultado",
+        "noResult": "Sin resultado",
+        "proposed": "Propuesto",
+        "current": "Así terminó",
+        "reading": "La IA está leyendo el chat…",
+        "pick": "Elige uno para cerrar el chat.",
+        "why": {
+            "paid": "Propuesto: ya pagó desde este chat.",
+            "quoted": "Propuesto: tiene una cotización o un cobro sin pagar.",
+            "silent": "Propuesto: lleva más de un día sin responder.",
+            "ai": "Lo propone la IA, que leyó el chat."
+        },
+        "done": "Chat cerrado: {{result}}",
+        "fixed": "Ahora dice que terminó así: {{result}}",
+        "cleared": "El chat quedó sin resultado",
+        "change": "Cambiar cómo terminó",
+        "stopAsking": "No preguntar más",
+        "stopped": "Los chats se cierran sin preguntar",
+        "stoppedClosed": "Chat cerrado. Ya no se pregunta cómo terminan",
+        "stoppedWhere": "Lo cambias cuando quieras en Conversaciones → Ajustes → «Al cerrar un chat».",
+        "askAgain": "Volver a preguntar",
+        "askingAgain": "Se vuelve a preguntar cómo termina cada chat.",
+        "editList": "Cambiar esta lista",
+        "filter": {
+            "label": "Cómo terminó",
+            "any": "Cualquier resultado",
+            "archived": "Archivados",
+            "ended": "Terminaron así: {{name}}",
+            "by": "Los cerró {{name}}",
+            "by_ai": "Los cerró la IA",
+            "by_system": "Se cerraron por inactividad",
+            "bySomeone": "Los cerró una persona",
+            "day": "Cerrados el {{day}}",
+            "days": "Cerrados del {{from}} al {{to}}"
+        },
+        "settings": {
+            "title": "Al cerrar un chat",
+            "help": "Decir cómo terminó cada chat te muestra en qué quedan las conversaciones y por qué se pierden las ventas.",
+            "mode": {
+                "ask": "Preguntar cómo terminó",
+                "skip": "Cerrar sin preguntar",
+                "required": "Obligatorio"
+            },
+            "modeHelp": {
+                "ask": "Se elige con un toque, y siempre se puede cerrar sin resultado.",
+                "skip": "El chat se cierra de una vez. La IA y el cierre por inactividad siguen anotando cómo terminaron los suyos.",
+                "required": "Nadie del equipo cierra un chat sin decir cómo terminó."
+            },
+            "list": "Cómo puede terminar",
+            "name": "Nombre del resultado {{n}}",
+            "newName": "el nuevo",
+            "namePlaceholder": "Ej.: Agendó una cita",
+            "color": "Color de {{name}}: {{color}}",
+            "up": "Subir {{name}}",
+            "down": "Bajar {{name}}",
+            "remove": "Quitar {{name}}",
+            "moved": "{{name}}: {{n}} de {{total}}",
+            "removed": "Quitaste {{name}}",
+            "nowArchived": "{{name}} pasa a los archivados",
+            "about": {
+                "sold": "La app lo propone cuando el cliente paga desde el chat.",
+                "quoted": "Lo propone cuando le mandaste una cotización o un cobro y no ha pagado.",
+                "no_reply": "Lo propone si el cliente lleva más de un día sin responder. También queda así al cerrar por inactividad."
+            },
+            "add": "Agregar resultado",
+            "full": "Ya tienes {{max}}, el máximo. Quita uno para agregar otro.",
+            "notSales": "«{{name}}» no suma ventas: esas salen de tus pedidos y tus cobros.",
+            "archived_one": "{{count}} archivado",
+            "archived_other": "{{count}} archivados",
+            "archivedHelp": "No se ofrecen al cerrar. Sus cifras siguen en Métricas.",
+            "restore": "Volver a usar",
+            "restoreOf": "Volver a usar {{name}}",
+            "restored": "{{name}} vuelve a la lista",
+            "saved": "Guardado"
+        },
+        "stats": {
+            "title": "Cómo terminaron los chats",
+            "help": "Los que se cerraron en estas fechas, cada uno con su último cierre. Toca una cifra para ver esos chats.",
+            "view": "Ver cómo terminaron",
+            "by": {
+                "all": "Todos",
+                "people": "Por persona",
+                "channels": "Por canal"
+            },
+            "ai": "La IA",
+            "system": "Por inactividad",
+            "gone": "Alguien que ya no está",
+            "chats_one": "{{formatted}} chat",
+            "chats_other": "{{formatted}} chats",
+            "see_one": "{{what}}: {{formatted}} chat, {{share}}. Verlo",
+            "see_other": "{{what}}: {{formatted}} chats, {{share}}. Verlos",
+            "seeAll_one": "{{what}}: {{formatted}} chat. Verlo",
+            "seeAll_other": "{{what}}: {{formatted}} chats. Verlos",
+            "mine": "De los chats que llevas.",
+            "peopleHelp": "Cada chat cuenta para quien lo cerró.",
+            "notSales": "Es lo que dijo quien cerró cada chat. No suma ventas: esas salen de tus pedidos y tus cobros.",
+            "skipped": "Hoy tu equipo cierra sin que se le pregunte.",
+            "skippedLink": "Preguntar cómo terminan",
+            "since": "Se cuenta desde el {{day}}: los que se cerraron antes no dicen cómo terminaron.",
+            "starting": "Cuando tu equipo o la IA cierren un chat, aquí ves cómo terminó: cuántos compraron, a cuántos les pareció caro y cuántos no respondieron.",
+            "empty": "En estas fechas no se cerró ningún chat."
+        },
+        "history": {
+            "closed": "{{name}} cerró el chat: {{result}}",
+            "ai": "La IA cerró el chat como «{{result}}»",
+            "aiWhy": "La IA cerró el chat como «{{result}}»: {{why}}",
+            "idle": "Se cerró por inactividad: {{result}}",
+            "changed": "{{name}} cambió cómo terminó: {{result}}",
+            "cleared": "{{name}} dejó el chat sin resultado"
+        }
+    }
+}

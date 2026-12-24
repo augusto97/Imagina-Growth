@@ -42,6 +42,7 @@ import { LaterDialog } from './Later';
 import { useLibrary, WithFiles } from './LibraryFiles';
 import { canScheduleDraft, type LaterWhen, type NotYet, notYetOf, refusalOf, templateScheduleBody, useLaterActions } from './later';
 import { useChatPrefs } from './prefs';
+import { CloseButton } from './outcomes/CloseButton';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { PendingPlace, useQuickReplyPicker } from './QuickReplies';
 import { QuickReplyMenu } from './QuickReplyMenu';
@@ -545,12 +546,18 @@ export function Composer({
             ) : null}
         </div>
     );
+    // Cerrar al alcance del pulgar, solo en el celular (0.88.0). Con el texto partido en varios, ese sitio dice en cuántos sale; y en una
+    // nota, «Para la IA» lo necesita entero.
+    const closeButton = (plan?.split && !recording) || (note && agentOn) ? null : <CloseButton c={c} className="igr:mt-1.5 igr:mr-1.5" />;
 
     if (mode === 'template' && !note) {
         const list = templates.data?.data ?? [];
         return (
             <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-1.5 igr:pb-2.5 igr:md:px-4">
-                <div className="igr:-mx-1.5 igr:mb-1.5">{tabs}</div>
+                <div className="igr:-mx-1.5 igr:mb-1.5 igr:flex igr:items-center">
+                    {tabs}
+                    {closeButton}
+                </div>
                 {/* Ventana cerrada (0.59.0): una sola línea con qué pasa, el porqué en el «?» y las plantillas a un clic; antes,
                     un recuadro de tres renglones que le quitaba unos 150 px a los mensajes. */}
                 <div className="igr:flex igr:min-h-11 igr:items-center igr:gap-2 igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft igr:py-1.5 igr:pr-1.5 igr:pl-3">
@@ -711,6 +718,7 @@ export function Composer({
                 <div className="igr:flex igr:items-center">
                     {tabs}
                     {recording ? null : <SendsIn plan={plan} id={planId} short={phone} className="igr:min-w-0 igr:flex-1 igr:pt-1.5 igr:pr-3 igr:text-right" />}
+                    {closeButton}
                 </div>
                 <SendsInStatus plan={recording ? null : plan} />
                 {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}

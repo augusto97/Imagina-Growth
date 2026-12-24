@@ -420,6 +420,12 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'team_notified':
             return { key: `inbox.timeline.notified_${e.data.what === 'sale' || e.data.what === 'order_details' || e.data.what === 'callback' ? e.data.what : 'other'}`, values: {} };
         case 'status':
+            // 0.88.0: con cómo terminó, si se dijo.
+            if (e.data.to === 'closed' && e.data.result) {
+                const why = (e.data.reason ?? '').trim();
+                if (e.actor.kind === 'ai') return { key: why !== '' ? 'closeChat.history.aiWhy' : 'closeChat.history.ai', values: { result: e.data.result, why } };
+                return { key: why === 'idle' ? 'closeChat.history.idle' : 'closeChat.history.closed', values: { name: who, result: e.data.result } };
+            }
             if (e.data.to === 'closed' && e.actor.kind === 'ai') {
                 // 0.24.0: la IA cierra el chat cuando cumplió su objetivo, con el motivo en sus palabras.
                 const why = (e.data.reason ?? '').trim();
@@ -438,6 +444,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
                 return { key: e.data.from === 'closed' ? 'inbox.timeline.reopened' : 'inbox.timeline.backToOpen', values: { name: who } };
             }
             return null;
+        // 0.88.0: alguien cambió cómo terminó un chat cerrado, o le quitó el resultado.
+        case 'outcome':
+            return e.data.result ? { key: 'closeChat.history.changed', values: { name: who, result: e.data.result } } : { key: 'closeChat.history.cleared', values: { name: who } };
         // Ordenar el chat (0.24.0): solo llegan las de la IA.
         case 'label':
             return e.data.labels ? { key: 'inbox.timeline.aiLabels', values: { list: e.data.labels } } : null;

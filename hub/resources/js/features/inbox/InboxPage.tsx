@@ -155,7 +155,7 @@ export function InboxPage() {
     // `bandeja?contacto={id}` (C1, 0.27.0): abre o crea el chat de esa persona.
     const openingContact = useContactParamChat();
     const tabs = TABS.filter((k) => (k === 'ajustes' ? canManage : k === 'ahora' ? canNow || (waitingTeam && tab === 'ahora') : true));
-    // Una cifra de «Ahora» abre esos chats en la lista; con «Atrás» se vuelve a la cifra.
+    // Una cifra de «Ahora» o de «Métricas» abre esos chats en la lista; con «Atrás» se vuelve a la cifra.
     const showChats = (patch: Partial<ListFilters>) => {
         setFilters({ ...DEFAULT_FILTERS, ...patch });
         void navigate(`/w/${workspace.id}/bandeja`);
@@ -291,12 +291,12 @@ export function InboxPage() {
             <TabsContent value="metricas" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
                 <div className={TAB_PAGE}>
                     <Suspense fallback={<TabLoading />}>
-                        <MetricsTab />
+                        <MetricsTab onShow={showChats} />
                     </Suspense>
                 </div>
             </TabsContent>
             {canManage ? (
-                <TabsContent value="ajustes" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
+                <TabsContent value="ajustes" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
                     <div className={TAB_PAGE}>
                         <Suspense fallback={<TabLoading />}>
                             <SettingsTab />

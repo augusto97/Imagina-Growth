@@ -2,7 +2,6 @@
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\MentionInNote;
-use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -121,10 +120,18 @@ it('quien ve todo ve a todos; quien solo ve los suyos, solo los suyos', function
     // Que la hayan nombrado en un chat de otro no lo vuelve suyo: ni en la cifra ni en la lista que abre.
     ($this->in)(function () {
         $chat = Conversation::query()->where('assignee_id', $this->mateo->id)->where('outcome', 'expensive')->sole();
-        $note = ConversationNote::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $chat->id, 'user_id' => $this->mateo->id, 'body' => '@Laura Gómez mira']);
-        app(MentionInNote::class)->handle($chat, $note, $this->mateo->id, [$this->laura->publicId()]);
+        app(MentionInNote::class)->handle($chat, '@Laura Gómez mira', $this->mateo->id);
     });
     expect(endedStats($this, $this->laura, 'days=30')['total'])->toBe(3)->and(endedList($this, $this->laura, ['outcome' => 'expensive']))->toHaveCount(1);
+});
+
+it('dice desde cuándo se cuenta: lo que se cerró antes no dice cómo terminó', function () {
+    expect(endedStats($this, $this->owner, 'days=30')['since'])->toBeNull();
+    endedChat($this, 'Primero', 'sold', $this->laura->id, 12, [], '23:30'); // en UTC ya es el día siguiente
+    endedChat($this, 'Segundo', null, $this->mateo->id, 3);
+    foreach ([$this->owner, $this->mateo] as $who) {
+        expect(endedStats($this, $who, 'days=7')['since'])->toBe('2026-11-05');
+    }
 });
 
 it('el periodo va por días del negocio, con el último incluido', function () {

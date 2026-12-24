@@ -106,6 +106,9 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 
 **Cómo quedó** (lo que el diseño no decía):
 
+- **Dónde se pregunta.** En el computador, en el menú del estado: con `E` o desde ⌘K se abre ya con la pregunta; con un clic, los resultados van debajo de «Abierta» y «En espera». En el celular, «Cerrar» va al final de las
+  pestañas del editor y los resultados salen en una hoja desde abajo; desde la lista, igual. Son dos toques en los dos.
+- **Un `Enter` antes de tiempo no elige por nadie:** si la propuesta no ha llegado, se cumple cuando llega; si nada la dice, cierra sin resultado. En *Obligatorio*, sin propuesta no queda ninguno marcado.
 - **Qué cuenta como un cierre.** El resultado es el del **último** cierre del chat, así que cada chat cuenta una vez. Bloquear, deshacer un «Reabrir» y los chats con familia, amigos, equipo o proveedores ni
   preguntan ni cuentan. Al reabrirse, el chat conserva el resultado que tenía hasta que se vuelve a cerrar. Los que se cerraron antes de la 0.88.0 no salen en las cifras: nadie dijo cómo terminaron; si a uno se le
   pone resultado, cuenta el día en que se cerró.
@@ -119,7 +122,8 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - **La clave de un resultado no cambia** aunque el negocio le cambie el nombre: de ella cuelgan las cifras, la propuesta y los grupos. La historia del chat guarda además el nombre que tenía ese día.
   Un resultado propio que nadie usó se borra; uno de fábrica o ya usado se archiva, y volver a escribir su nombre lo trae de vuelta con sus cifras.
 - **Las cifras y la lista salen de la misma consulta** (`Outcomes\ClosedChats`): al tocar un número se abre la lista con esos mismos chats, por resultado, quién cerró, canal y días. Quien solo ve sus chats ve las cifras
-  de los que lleva.
+  de los que lleva. Si el periodo empieza antes del primer cierre que cuenta, se dice desde qué día se cuenta.
+- **El filtro «Cómo terminó»** ofrece solo los resultados que ya tiene algún chat (más «Sin resultado» si lo hay). Al elegir uno, la lista pasa de «Abiertas» a «Todas», y vuelve sola al quitarlo.
 - **La API pública y el aviso `chat.closed`** llevan `outcome` (la clave) y `outcome_name` (`docs/api-publica.md`).
 
 ## 5. «Ahora»

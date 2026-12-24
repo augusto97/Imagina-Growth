@@ -1,4 +1,5 @@
 import type { ListFilters } from './api';
+import { dropClosedFigure, endedOnly, statusForClosed } from './outcomes/closedFilter';
 import type { ConversationList, ConversationSummary, FilterAvailability, InboxView } from './types';
 
 /*
@@ -24,7 +25,8 @@ export function narrowed(f: ListFilters): boolean {
         // Los de una cifra de «Ahora» (0.88.0).
         Boolean(f.assignee) ||
         Boolean(f.waited) ||
-        f.ai_alone === true
+        f.ai_alone === true ||
+        endedOnly(f)
     );
 }
 
@@ -37,13 +39,15 @@ export function chosen(f: ListFilters, patch: Partial<ListFilters>): ListFilters
     if (patch.view !== undefined || patch.status !== undefined) {
         delete next.waited;
         delete next.ai_alone;
+        dropClosedFigure(next);
     }
     if (patch.view === 'mine' || patch.view === 'unassigned') {
         delete next.assignee;
         delete next.assigneeName;
     }
     if ('team' in patch) delete next.teamName;
-    return next;
+    if ('outcome' in patch && !('outcomeName' in patch)) delete next.outcomeName;
+    return statusForClosed(f, next);
 }
 
 /** Sin lo que puso una cifra de «Ahora»: «Ver todos los que esperan» son todos, no los de la persona o la cola que se estaba mirando. */
@@ -55,7 +59,11 @@ export function withoutFigure(f: ListFilters): ListFilters {
     delete next.assigneeName;
     delete next.waited;
     delete next.ai_alone;
-    return next;
+    // Uno que espera no ha terminado (0.88.0).
+    dropClosedFigure(next);
+    delete next.outcome;
+    delete next.outcomeName;
+    return statusForClosed(f, next);
 }
 
 /** ¿Hay algo que quitar además de lo escrito en el buscador? */
@@ -71,7 +79,7 @@ export function withSearch(f: ListFilters, q: string): ListFilters {
     if (f.q === q) return f;
     const { widened, ...rest } = f;
     if (q.trim() !== '' && f.q.trim() === '' && f.status === 'open') return { ...rest, q, status: 'all', widened: true };
-    if (q.trim() === '' && widened) return { ...rest, q, status: 'open' };
+    if (q.trim() === '' && widened && !endedOnly(f)) return { ...rest, q, status: 'open' };
     return { ...f, q };
 }
 
@@ -137,6 +145,7 @@ export function activeFilterCount(f: ListFilters): number {
         (f.quality === 'low' ? 1 : 0) +
         (f.ai_agent ? 1 : 0) +
         (f.team ? 1 : 0) +
+        (f.outcome ? 1 : 0) +
         (f.sort === 'waiting' ? 1 : 0)
     );
 }

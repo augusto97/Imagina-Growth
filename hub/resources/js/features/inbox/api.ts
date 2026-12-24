@@ -81,7 +81,7 @@ export interface ListFilters {
     team?: string;
     /** «No leídos» (0.59.1): solo los chats con mensajes sin leer, con cualquier vista y filtro. */
     unread?: boolean;
-    /** Buscar pasó el estado de «Abiertas» a «Todas» (0.78.0): al borrar la búsqueda vuelve, y no cuenta como un filtro puesto. */
+    /** Buscar, o pedir cómo terminaron (0.88.0), pasó el estado de «Abiertas» a «Todas» (0.78.0): al quitarlo vuelve, y no cuenta como un filtro puesto. */
     widened?: boolean;
     /** De una cifra de «Ahora» (0.88.0): los de una persona (`usr_…`; `assigneeName` es para mostrarlo) o los que no tiene nadie (`none`). */
     assignee?: string;
@@ -92,6 +92,14 @@ export interface ListFilters {
     waited?: number;
     /** Los que la IA atiende sola en este momento. */
     ai_alone?: boolean;
+    /** «Cómo terminó» (0.88.0): la clave de un resultado, o `none` los que se cerraron sin decirlo (`outcomeName` es para mostrarlo). */
+    outcome?: string;
+    outcomeName?: string;
+    /** De una cifra de «Cómo terminaron los chats»: quién los cerró (`usr_…`, `ai` o `system`) y entre qué días, con los dos incluidos. */
+    closed_by?: string;
+    closedByName?: string;
+    closed_from?: string;
+    closed_to?: string;
 }
 
 export const inboxKeys = {
@@ -186,6 +194,10 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.assignee) p.set('assignee', f.assignee);
     if (f.waited) p.set('waited', String(f.waited));
     if (f.ai_alone) p.set('ai_alone', '1');
+    if (f.outcome) p.set('outcome', f.outcome);
+    if (f.closed_by) p.set('closed_by', f.closed_by);
+    if (f.closed_from) p.set('closed_from', f.closed_from);
+    if (f.closed_to) p.set('closed_to', f.closed_to);
     if (before) p.set('before', before);
     return `?${p.toString()}`;
 }

@@ -11,6 +11,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Carbon\CarbonImmutable;
 
 /**
  * «Cómo terminaron los chats» (0.88.0, docs/diseno/equipo-en-orden.md §4): cuántos chats se cerraron en el periodo y con qué resultado, por
@@ -24,7 +25,7 @@ final class OutcomeStats
      *
      * @param  string  $from  el primer día (`Y-m-d`, en la hora del negocio)
      * @param  string  $to  el último, incluido
-     * @return array{from: string, to: string, total: int, outcomes: list<array{key: string, name: string, color: string, archived: bool}>, people: list<array{id: string, name: string|null}>, channels: list<string>, cells: list<array{outcome: string|null, by: string, channel: string, chats: int}>}
+     * @return array{from: string, to: string, since: string|null, total: int, outcomes: list<array{key: string, name: string, color: string, archived: bool}>, people: list<array{id: string, name: string|null}>, channels: list<string>, cells: list<array{outcome: string|null, by: string, channel: string, chats: int}>}
      */
     public function handle(Workspace $workspace, string $userId, bool $seesAll, string $from, string $to): array
     {
@@ -41,8 +42,16 @@ final class OutcomeStats
         }
         $cells = array_values($cells);
 
-        return ['from' => $from, 'to' => $to, 'total' => array_sum(array_column($cells, 'chats')), 'outcomes' => $this->outcomes($workspace, $cells), 'people' => $this->people($cells),
+        return ['from' => $from, 'to' => $to, 'since' => $this->since($workspace), 'total' => array_sum(array_column($cells, 'chats')), 'outcomes' => $this->outcomes($workspace, $cells), 'people' => $this->people($cells),
             'channels' => array_values(array_unique(array_column($this->sorted($cells, 'channel'), 'channel'))), 'cells' => $cells];
+    }
+
+    /** El día en que se cerró el primero que cuenta: los de antes no dicen cómo terminaron, y la pantalla lo aclara. */
+    private function since(Workspace $workspace): ?string
+    {
+        $first = Conversation::query()->whereNotNull('outcome_at')->min('outcome_at');
+
+        return $first !== null ? CarbonImmutable::parse((string) $first, 'UTC')->setTimezone(ClosedChats::timezone($workspace))->toDateString() : null;
     }
 
     /**

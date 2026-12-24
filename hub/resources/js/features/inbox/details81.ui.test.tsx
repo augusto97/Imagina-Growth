@@ -18,6 +18,7 @@ import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
 import { LabelsMenu } from './LabelsMenu';
 import { eventLine } from './lib';
 import { MetricsTab } from './MetricsTab';
+import { NO_CLOSED_CHATS } from './outcomes/outcomes.fixtures';
 import { lastDays, metricsExportUrl, metricsQuery, rangeProblem } from './metricsPeriod';
 import { NewChatButton } from './NewChat';
 import { OrderActionsNote } from './OrderActions';
@@ -260,6 +261,7 @@ describe('métricas con fechas propias', () => {
 
     it('elegir fechas pide ese periodo, descarga lo mismo y marca a quien ya no está', async () => {
         const seconds = { avg: null, median: null };
+        replies['/inbox/outcomes/stats'] = () => Promise.resolve(NO_CLOSED_CHATS);
         replies['/inbox/metrics'] = () =>
             Promise.resolve({
                 opened: 4,
@@ -270,7 +272,7 @@ describe('métricas con fechas propias', () => {
                 ai: { turns: 0, replied: 0, messages: 0, handoffs: 0, handoff_rate: null, first_response: seconds },
                 agents: [{ id: 'usr_9', name: 'Pedro Lara', gone: true, conversations: 3, messages: 8, resolved: 1, first_response: seconds, orders: 0, revenue: '0' }],
             });
-        mount(<MetricsTab />);
+        mount(<MetricsTab onShow={() => undefined} />);
         expect(await screen.findByText('Fuera del equipo')).toBeInTheDocument();
         await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Periodo' }), 'custom');
         const from = screen.getByLabelText('Desde');

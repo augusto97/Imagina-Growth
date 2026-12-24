@@ -20,6 +20,7 @@ import {
     Palette,
     PanelRight,
     Pause,
+    PencilLine,
     Settings2,
     Sparkles,
     Tag,
@@ -73,6 +74,9 @@ import { LabelsMenu } from './LabelsMenu';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, heldByOther, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
 import { OtherAssistantNotice } from './OtherAssistantNotice';
+import { useCloseChat } from './outcomes/closing';
+import { OutcomeDot } from './outcomes/OutcomeDot';
+import { StatusMenu } from './outcomes/StatusMenu';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
@@ -256,6 +260,7 @@ export function ChatHeader({
     const { workspace } = useWorkspace();
     const me = useMe().data?.user.id;
     const undoable = useUndoableActions(c, me);
+    const closer = useCloseChat(me);
     // Si el perfil del contacto ya se cargó, se sabe si tiene un lead abierto (marcarlo como personal lo saca del embudo).
     const panel = useQueryClient().getQueryData<ContactPanelData>(inboxKeys.panel(workspace.id, c.id));
     // Celular: la relación, las etiquetas y las notas van plegadas para dejarle la pantalla a los mensajes; se abren desde «Más».
@@ -341,8 +346,16 @@ export function ChatHeader({
                 <ChatViewers conversationId={c.id} me={me} />
                 {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
                 <AssigneeMenu c={c} onGone={onBack} />
-                <StatusMenu value={c.status} onChange={undoable.setStatus} />
-                <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} onLeave={onBack} onStatus={undoable.setStatus} tools={{ shown: tools, toggle: () => setTools((v) => !v) }} ai={ai} />
+                <StatusMenu c={c} me={me} onStatus={undoable.setStatus} />
+                <ChatMoreMenu
+                    c={c}
+                    onOpenPrefs={onOpenPrefs}
+                    onLeave={onBack}
+                    onStatus={(to) => (to === 'closed' ? closer.start(c) : undoable.setStatus(to))}
+                    onOutcome={c.status === 'closed' && closer.settings && closer.counts(c) ? () => closer.reopen(c) : undefined}
+                    tools={{ shown: tools, toggle: () => setTools((v) => !v) }}
+                    ai={ai}
+                />
                 {/* El perfil siempre tiene su botón, también en el celular (0.63.1: en la 0.59.0 se quitó y el perfil quedó
                     escondido detrás de la foto). Para no quitarle espacio al nombre, «Relación, etiquetas y notas» pasó al
                     menú «Más» en el celular. */}
@@ -368,6 +381,7 @@ export function ChatMoreMenu({
     onOpenPrefs,
     onLeave,
     onStatus,
+    onOutcome,
     tools,
     ai = false,
 }: {
@@ -377,6 +391,8 @@ export function ChatMoreMenu({
     onLeave?: () => void;
     /** Cambiar el estado, con «Deshacer» (celular). */
     onStatus?: (status: ConversationStatus) => void;
+    /** «Cambiar cómo terminó» un chat cerrado (celular, 0.88.0); en el computador va en el menú del estado. */
+    onOutcome?: () => void;
     tools?: { shown: boolean; toggle: () => void };
     ai?: boolean;
 }) {
@@ -407,6 +423,12 @@ export function ChatMoreMenu({
                                     {t(key)}
                                 </DropdownMenuItem>
                             ))}
+                            {onOutcome ? (
+                                <DropdownMenuItem onSelect={onOutcome}>
+                                    <PencilLine aria-hidden />
+                                    {t('closeChat.change')}
+                                </DropdownMenuItem>
+                            ) : null}
                             <DropdownMenuSeparator />
                         </div>
                     ) : null}
@@ -606,55 +628,12 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
     );
 }
 
-const STATUS_ICON = { open: Circle, pending: Clock, closed: CheckCircle2 } as const;
-
 /** Lo que se hace con el estado, en palabras (el menú «Más» del celular). Cerrar va primero: es lo que más se usa. */
 const STATUS_ACTIONS = [
     { to: 'closed', key: 'inbox.chat.statusDo.close', Icon: CheckCircle2 },
     { to: 'pending', key: 'inbox.chat.statusDo.hold', Icon: Clock },
     { to: 'open', key: 'inbox.chat.statusDo.open', Icon: Circle },
 ] as const;
-
-/**
- * El estado del chat: abierta, en espera o cerrada (al cerrarla se mide cuánto tardó en resolverse). Siempre con su nombre;
- * en el celular va en «Más» (`STATUS_ACTIONS`), que le deja el sitio al nombre de la persona.
- */
-function StatusMenu({ value, onChange }: { value: ConversationStatus; onChange: (status: ConversationStatus) => void }) {
-    const { t } = useTranslation();
-    const Icon = STATUS_ICON[value];
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button
-                    size="sm"
-                    variant={value === 'closed' ? 'secondary' : 'ghost'}
-                    className="igr:h-8 igr:gap-1.5 igr:px-2 igr:text-foreground igr:max-md:hidden igr:pointer-coarse:h-10"
-                    aria-label={`${t('inbox.chat.status')}: ${t(`inbox.chat.statusValue.${value}`)}`}
-                    title={`${t('inbox.chat.status')}: ${t(`inbox.chat.statusValue.${value}`)}`}
-                >
-                    <Icon className={cn(value === 'closed' && 'igr:text-success-icon', value === 'pending' && 'igr:text-warning-icon')} aria-hidden />
-                    <span>{t(`inbox.chat.statusValue.${value}`)}</span>
-                    <ChevronDown className="igr:size-3.5 igr:opacity-60 igr:@max-md:hidden" aria-hidden />
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="igr:w-60">
-                {(['open', 'pending', 'closed'] as const).map((s) => {
-                    const ItemIcon = STATUS_ICON[s];
-                    return (
-                        <DropdownMenuItem key={s} onSelect={() => onChange(s)} className="igr:items-start">
-                            <ItemIcon className="igr:mt-0.5" aria-hidden />
-                            <span className="igr:flex-1">
-                                <span className="igr:block igr:font-medium">{t(`inbox.chat.statusValue.${s}`)}</span>
-                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`inbox.chat.statusHelp.${s}`)}</span>
-                            </span>
-                            {value === s ? <Check className="igr:mt-0.5 igr:text-primary" aria-hidden /> : s === 'open' ? null : <MenuKbd keys={shortcutOf(s === 'closed' ? 'close' : 'pending')} />}
-                        </DropdownMenuItem>
-                    );
-                })}
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-}
 
 /**
  * Un chat de familia, amigos, equipo o proveedores (lote 0.4.2): qué deja de pasar (lead, IA, marketing, métricas) y
@@ -810,6 +789,13 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                     <CheckCircle2 className="igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                     <p className="igr:min-w-0 igr:flex-1">
                         <span className="igr:font-medium igr:text-foreground">{t('inbox.aiBar.closed')}</span>
+                        {c.outcome ? (
+                            <span className="igr:font-medium igr:whitespace-nowrap igr:text-foreground">
+                                <span className="igr:font-normal igr:text-muted-foreground"> · </span>
+                                <OutcomeDot color={c.outcome.color} className="igr:mr-1.5 igr:inline-block igr:align-middle" />
+                                {c.outcome.name}
+                            </span>
+                        ) : null}
                         <span className="igr:text-muted-foreground"> · {t('inbox.aiBar.closedHelp')}</span>
                     </p>
                     <Button size="sm" variant="ghost" className={BAR_BUTTON} disabled={busy} onClick={() => undoable.setStatus('open')}>

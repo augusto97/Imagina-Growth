@@ -49,7 +49,7 @@ it('solo ofrece los canales conectados y lo que ya existe en los chats', functio
     optionsChat($this);
 
     $first = $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk();
-    expect($first->json('available'))->toBe(['channels' => ['whatsapp', 'instagram'], 'intents' => [], 'quality' => false, 'ai' => false, 'personal' => false, 'mentioned' => false]);
+    expect($first->json('available'))->toBe(['channels' => ['whatsapp', 'instagram'], 'intents' => [], 'quality' => false, 'ai' => false, 'personal' => false, 'outcomes' => [], 'mentioned' => false]);
 
     // Con chats clasificados, calificados, con la IA y de la familia.
     $sale = optionsChat($this, ['intent' => 'complaint', 'ai_mode' => 'auto']);
@@ -60,8 +60,23 @@ it('solo ofrece los canales conectados y lo que ya existe en los chats', functio
     Cache::flush();
 
     $again = $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk();
-    expect($again->json('available'))->toBe(['channels' => ['whatsapp', 'instagram'], 'intents' => ['purchase', 'complaint'], 'quality' => true, 'ai' => true, 'personal' => true, 'mentioned' => false]);
+    expect($again->json('available'))->toBe(['channels' => ['whatsapp', 'instagram'], 'intents' => ['purchase', 'complaint'], 'quality' => true, 'ai' => true, 'personal' => true, 'outcomes' => [], 'mentioned' => false]);
 
+});
+
+it('ofrece solo los resultados con los que ya terminó algún chat, y «sin resultado» si alguno se cerró así (0.88.0)', function () {
+    $ended = fn (Conversation $c, ?string $outcome) => ($this->in)(fn () => $c->forceFill(['outcome' => $outcome, 'outcome_at' => $this->now])->save());
+    $ended(optionsChat($this, ['status' => 'closed']), 'quoted');
+    // El que se volvió a abrir conserva cómo terminó la última vez.
+    $ended(optionsChat($this), 'sold');
+    // Cerrado antes de la 0.88.0: nadie dijo cómo terminó, y no cuenta como «sin resultado».
+    optionsChat($this, ['status' => 'closed']);
+    $offered = fn (): array => $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk()->json('available.outcomes');
+    expect($offered())->toEqualCanonicalizing(['quoted', 'sold']);
+
+    $ended(optionsChat($this, ['status' => 'closed']), null);
+    Cache::flush();
+    expect($offered())->toEqualCanonicalizing(['quoted', 'sold', 'none']);
 });
 
 it('se guarda un minuto y nunca mezcla los canales de otro negocio', function () {

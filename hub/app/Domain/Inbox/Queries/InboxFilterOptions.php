@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Queries;
 
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Outcomes\ClosedChats;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -21,6 +23,7 @@ use Illuminate\Support\Facades\Cache;
  * - `quality`: hay chats calificados (la «Nota baja» sirve).
  * - `ai`: algún chat lo atiende o lo atendió la IA (la vista «Con IA»).
  * - `personal`: hay chats de familia, amigos, equipo o proveedores (la vista «No son clientes»).
+ * - `outcomes` (0.88.0): cómo terminó ya algún chat, con `none` si alguno se cerró sin decirlo.
  *
  * Es de todo el negocio, no de lo que ve cada persona: solo dice si una opción puede traer algo. En caché `TTL` segundos.
  */
@@ -33,18 +36,18 @@ final class InboxFilterOptions
     public const TTL = 60;
 
     /**
-     * @return array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool}
+     * @return array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool, outcomes: list<string>}
      */
     public function for(Workspace $workspace): array
     {
-        /** @var array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool} */
-        return Cache::remember("ws:{$workspace->id}:inbox:filter-options", self::TTL, fn (): array => $this->compute());
+        /** @var array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool, outcomes: list<string>} */
+        return Cache::remember("ws:{$workspace->id}:inbox:filter-options", self::TTL, fn (): array => $this->compute($workspace));
     }
 
     /**
-     * @return array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool}
+     * @return array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool, outcomes: list<string>}
      */
-    private function compute(): array
+    private function compute(Workspace $workspace): array
     {
         $values = array_map(fn (Channel $c): string => $c->value, self::CHANNELS);
         $connected = ChannelAccount::query()->whereIn('channel', $values)->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error'])
@@ -57,6 +60,7 @@ final class InboxFilterOptions
             'quality' => ConversationScore::query()->where('latest', true)->exists(),
             'ai' => Conversation::query()->whereIn('ai_mode', ['assist', 'auto'])->exists(),
             'personal' => Conversation::query()->whereIn('contact_id', ContactRelationship::nonBusinessIds())->exists(),
+            'outcomes' => [...CloseOutcomes::used($workspace->id), ...(Conversation::query()->whereNotNull('outcome_at')->whereNull('outcome')->exists() ? [ClosedChats::NONE] : [])],
         ];
     }
 }
