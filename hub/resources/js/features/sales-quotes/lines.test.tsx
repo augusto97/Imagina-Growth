@@ -22,7 +22,7 @@ const of = (lines: Partial<LineDraft>[], more: Partial<QuoteForm> = {}): QuoteFo
 const item = (more: Partial<FoundItem> = {}): FoundItem => ({ kind: 'product', id: 'prd_1', name: 'Camiseta básica', option: null, price: '45000.00', was: null, from: null, image: null, in_stock: true, options: false, ...more });
 const hub = (found: FoundItem[] = []) => fakeHub({ 'GET sales-quotes/items': () => ({ data: found }) });
 const cell = (label: string, n: number) => screen.getByLabelText<HTMLInputElement>(`${label}, renglón ${n}`);
-const text = (node: HTMLElement) => node.textContent ?? '';
+const text = (node: HTMLElement | undefined) => node?.textContent ?? '';
 const rows = () => screen.getAllByRole('listitem').filter((li) => li.hasAttribute('data-line'));
 
 afterEach(() => {
@@ -52,7 +52,7 @@ describe('con el teclado', () => {
         // Al salir, cada número con el formato del país y lo que suma.
         expect(cell('Cantidad', 1)).toHaveValue('2,5');
         expect(cell('Precio', 1)).toHaveValue('1.250.000');
-        expect(text(rows()[0]!)).toContain('$3.125.000');
+        expect(text(rows()[0])).toContain('$3.125.000');
         // En el último vacío, Enter no deja una fila de renglones en blanco.
         await user.keyboard('{Enter}{Enter}');
         expect(rows()).toHaveLength(2);
@@ -135,16 +135,16 @@ describe('lo que hay que mirar', () => {
     it('un descuento mayor que el precio deja el renglón en cero y lo dice', () => {
         hub();
         show(<Editor start={of([{ name: 'Uno', price: '10000', discount: '15000', discount_type: 'amount' }])} />);
-        expect(text(rows()[0]!)).toContain('El descuento es mayor que el precio: este renglón queda en cero.');
-        expect(text(rows()[0]!)).toContain('$0');
+        expect(text(rows()[0])).toContain('El descuento es mayor que el precio: este renglón queda en cero.');
+        expect(text(rows()[0])).toContain('$0');
     });
 
     it('un producto que cambió de precio ofrece el de hoy; uno que ya no está, lo dice', async () => {
         hub();
         const user = userEvent.setup();
         show(<Editor start={of([{ name: 'Lámpara', price: '100000', now: '120000', moved: true, product_id: 'prd_1' }, { name: 'Mesa', price: '50000', gone: true, product_id: 'prd_2' }])} />);
-        expect(text(rows()[0]!)).toContain('Hoy cuesta $120.000.');
-        expect(text(rows()[1]!)).toContain('Ya no está en tu catálogo. Revisa si todavía lo vendes.');
+        expect(text(rows()[0])).toContain('Hoy cuesta $120.000.');
+        expect(text(rows()[1])).toContain('Ya no está en tu catálogo. Revisa si todavía lo vendes.');
         await user.click(screen.getByRole('button', { name: 'Usar ese precio' }));
         expect(form.lines[0]?.price).toBe('120000');
         expect(screen.queryByText(/Hoy cuesta/)).toBeNull();
@@ -156,7 +156,7 @@ describe('lo que hay que mirar', () => {
         const first = show(<Editor start={start} />);
         expect(screen.queryByText('Falta el precio.')).toBeNull();
         first.unmount();
-        show(<Editor start={start} point={{ key: start.lines[1]!.key, col: 'price' }} />);
+        show(<Editor start={start} point={{ key: start.lines[1]?.key ?? '', col: 'price' }} />);
         expect(screen.getByText('Falta el precio.')).toBeInTheDocument();
         await waitFor(() => expect(cell('Precio', 2)).toHaveFocus());
     });
@@ -170,7 +170,7 @@ describe('lo que hay que mirar', () => {
         expect(await screen.findByRole('menuitem', { name: 'El de la cotización (19 %)' })).toBeInTheDocument();
         await user.click(screen.getByRole('menuitem', { name: 'No lleva' }));
         expect(totalsOf(form, 'COP')).toMatchObject({ total: '219000.00', tax: '19000.00' });
-        expect(text(rows()[1]!)).toContain('Sin impuesto');
+        expect(text(rows()[1])).toContain('Sin impuesto');
         // Y otro porcentaje se escribe ahí mismo.
         await user.click(screen.getByRole('button', { name: 'Más del renglón 2' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Otro porcentaje' }));
@@ -231,8 +231,8 @@ describe('del catálogo', () => {
         await user.click(cell('Qué es', 1));
         await user.keyboard('cami');
         const [found] = await screen.findAllByRole('option');
-        expect(text(found!)).toContain('Desde $45.000');
-        await user.click(found!);
+        expect(text(found)).toContain('Desde $45.000');
+        await user.click(found as HTMLElement);
         expect(await screen.findByRole('listbox', { name: '¿Cuál Camiseta básica?' })).toBeInTheDocument();
         const blue = await screen.findByRole('option', { name: /Azul, L/ });
         expect(text(blue)).toContain('Sin existencias');
@@ -272,7 +272,7 @@ describe('en el celular', () => {
         const first = show(<Editor start={start} />);
         expect(screen.getByRole('button', { name: /Dos/ })).toHaveAccessibleDescription('No está en tu catálogo: escribe su precio.');
         first.unmount();
-        show(<Editor start={start} point={{ key: start.lines[1]!.key, col: 'price' }} />);
+        show(<Editor start={start} point={{ key: start.lines[1]?.key ?? '', col: 'price' }} />);
         expect(await screen.findByRole('dialog', { name: 'Renglón 2 de 2' })).toBeInTheDocument();
     });
 

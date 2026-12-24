@@ -52,7 +52,7 @@ describe('en qué va, en una frase', () => {
         expect(stateLine(row({ state: 'sent', sent_at: '2027-01-04T11:00:00Z' }))).toEqual({ key: 'sent', ago: '2027-01-04T11:00:00Z' });
         expect(stateLine(waiting())).toEqual({ key: 'viewed', ago: '2027-01-04T12:50:00Z' });
         expect(stateLine(row({ state: 'expired', valid_until: '2027-01-03' }))).toEqual({ key: 'expired', day: '2027-01-03' });
-        expect(stateLine(row({ state: 'declined', decline: { reason: 'price', note: null, at: '2027-01-04T10:00:00Z' } }))).toEqual({ key: 'declined', ago: '2027-01-04T10:00:00Z' });
+        expect(stateLine(row({ state: 'declined', decline: { reason: 'price', label: 'Es caro', note: null, at: '2027-01-04T10:00:00Z' } }))).toEqual({ key: 'declined', ago: '2027-01-04T10:00:00Z' });
         expect(stateLine(row({ state: 'cancelled' }))).toEqual({ key: 'cancelled' });
     });
 

@@ -339,6 +339,7 @@
             "now": "En qué va",
             "help": "Lo que ve tu cliente y en qué va",
             "whyNot": "Por qué no",
+            "whyNotReason": "Por qué no: {{reason}}",
             "paid": "Ya pagó",
             "left": "Falta",
             "processing": "Hay un pago en camino. Apenas se confirme queda anotado aquí.",
@@ -352,14 +353,6 @@
             "seeHelp": "Así se ve en su celular. Mirarla desde aquí no cuenta como abrirla.",
             "chat": "Abrir su chat",
             "profile": "Ver su perfil"
-        },
-        "reason": {
-            "price": "Es más de lo que quiere gastar",
-            "elsewhere": "Ya lo consiguió en otro lado",
-            "timing": "Ahora no es el momento",
-            "not_offered": "No es lo que busca",
-            "far": "Le queda lejos",
-            "other": "Otro motivo"
         },
         "history": {
             "created": "Se creó",
@@ -441,8 +434,7 @@
         "decline": {
             "title": "Anotar que dijo que no",
             "help": "El motivo te ayuda a ver por qué se pierden. Si después la cambias, vuelve a quedar abierta.",
-            "reason": "Motivo",
-            "unknown": "No lo dijo",
+            "reason": "¿Por qué?",
             "note": "Nota",
             "go": "Guardar",
             "done": "Anotamos que no la aceptó"

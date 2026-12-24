@@ -87,7 +87,7 @@ export function useRowDrag(onMove: (key: string, to: number) => void) {
                 ev.preventDefault();
                 stop(false);
             };
-            handle.setPointerCapture?.(e.pointerId);
+            handle.setPointerCapture(e.pointerId);
             handle.addEventListener('pointermove', move);
             handle.addEventListener('pointerup', drop);
             handle.addEventListener('pointercancel', cancel);

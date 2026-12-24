@@ -146,7 +146,7 @@ final class AgentReviewController
         if (! $limits->canAddSources($ws)) {
             throw ValidationException::withMessages(['answer' => KnowledgeController::sourcesLimitMessage($limits->maxSources($ws))]);
         }
-        $source = $save->create($ws, 'faq', ['question' => mb_substr($question, 0, 500), 'body' => trim((string) $data['answer'])], null, (string) $request->user()?->getAuthIdentifier());
+        $source = $save->create($ws, 'faq', ['question' => mb_substr($question, 0, 500), 'body' => trim((string) $data['answer']), 'from_chat' => true], null, (string) $request->user()?->getAuthIdentifier());
         $validation = (array) ($t->validation ?? []);
         $validation['taught_source'] = $source->publicId();
         $t->forceFill(['review_status' => 'wrong', 'flagged' => true, 'reviewed_by' => $request->user()?->getAuthIdentifier(), 'validation' => $validation])->save();

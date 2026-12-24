@@ -22,6 +22,7 @@ import { HighlightsCard } from '@/features/contacts/HighlightsCard';
 import { type HighlightKey, shownHighlightKeys } from '@/features/contacts/highlights';
 import { useHighlights } from '@/features/contacts/highlightsApi';
 import { ChargesCard } from '@/features/payments/ChargesCard';
+import { ContactCases } from '@/features/cases/ContactCases';
 import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
 import { QuotesHistory } from '@/features/sales-quotes/QuotesSection';
 import { OptInAsk } from '@/features/contacts/OptInAsk';
@@ -149,7 +150,7 @@ function FullPanel({ id, d }: { id: string; d: ContactPanelData }) {
                 </Link>
             </div>
             {/* 0.80.0: la etapa y los tableros juntos, arriba y siempre a la vista. */}
-            <ProgressCard conversationId={id} lead={d.lead ?? null} offer={d.lead_offer === true} />
+            <ProgressCard conversationId={id} lead={d.lead ?? null} offer={d.lead_offer === true} person={{ id: c.id, name: c.name }} />
             {conversation.data?.channel === 'web' ? <WebVisitorSection visitor={conversation.data.visitor ?? null} phone={c.phone} /> : null}
             {/* 0.19.0: lo que la persona contó en el chat para guardar en su ficha, y los destacados del perfil. */}
             <ContactSuggestions conversationId={id} />
@@ -161,6 +162,8 @@ function FullPanel({ id, d }: { id: string; d: ContactPanelData }) {
             <QuotesHistory quotes={d.sales_quotes} target={{ chat: id }} />
             {/* Sus paquetes de sesiones (0.83.0): no sale si el negocio no los usa. */}
             <ContactPackagesCard key={c.id} contact={c} />
+            {/* Sus casos (0.91.0), también los que ya se cerraron: solo si ha tenido alguno. */}
+            <ContactCases key={`cases:${c.id}`} contact={c.id} />
             {/* 0.32.0, K12: pedir permiso de promociones con dos botones mientras la ventana de 24 h está abierta. Va después de lo que
                 sirve para atenderlo ahora (0.84.0). */}
             {conversation.data?.channel === 'whatsapp' ? <OptInAsk source={{ kind: 'conversation', id }} where="inbox" /> : null}

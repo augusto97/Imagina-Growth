@@ -13,11 +13,13 @@ use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactFieldValues;
+use App\Domain\Inbox\Actions\AskIdentity;
 use App\Domain\Inbox\Models\ChatQuestionSet;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Forms\Support\ChatForms;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -60,9 +62,17 @@ final class ChatActions
             ...($contact !== null && $this->packages->offered($workspace, 'chat') !== [] ? [self::action('package', $written)] : []),
             self::action('access_link', $written ?? (! $this->entitlements->allows($workspace, 'bookings') ? 'plan' : ($services === [] ? 'no_services' : null))),
         ];
+        // «Comprobar quién es» (0.90.0): solo en el chat de la web; en los demás canales ya se sabe quién escribe.
+        if (AskIdentity::here($account)) {
+            $actions[] = self::action('identity', AskIdentity::blocked($workspace, $conversation, $account));
+        }
         // Sin formularios de WhatsApp en ese número, la acción no aparece.
         if ($this->forms->accountReady($account)) {
             $actions[] = self::action('form', $this->forms->blocked($conversation, $account) !== null ? 'window_closed' : null);
+        }
+        // «Abrir un caso» (0.91.0): también si ya no se le puede escribir por aquí. La ventana dice por dónde le llega.
+        if ($contact !== null) {
+            $actions[] = self::action('case', null);
         }
 
         return [
@@ -72,6 +82,11 @@ final class ChatActions
                 + ['preview' => $contact !== null && $row['decision']->allowed ? self::servicePreview($contact, $row) : null], $services),
             'pick_preview' => $contact !== null ? self::pickPreview($contact, $services) : null,
             'question_sets' => $contact !== null ? $this->sets($conversation, $contact) : [],
+            // El mensaje que le va a llegar y el chat donde se prende.
+            'identity' => ! AskIdentity::here($account) ? null : [
+                'preview' => AskIdentity::text($workspace, $conversation),
+                'widget' => ChatIdentity::widget($workspace->id, (string) $account?->external_id)?->publicId(),
+            ],
         ];
     }
 

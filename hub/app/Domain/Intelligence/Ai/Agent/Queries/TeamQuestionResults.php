@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Lo que la IA le preguntó al equipo en un periodo (0.87.0, docs/diseno/agente-pregunta-equipo.md §2): cuántas preguntas, cuántas
  * contestaron, en cuánto tiempo (la mediana, sin las horas en que el negocio está cerrado) y en cuántos chats la IA dio la respuesta
- * sin tener que pasarlos.
+ * sin tener que pasarlos. Pedir permiso para hacer algo (0.90.0) no es una pregunta: no cuenta aquí.
  */
 final class TeamQuestionResults
 {
@@ -27,7 +27,7 @@ final class TeamQuestionResults
      */
     public function handle(Workspace $workspace, CarbonImmutable $from, string|false|null $agentId = false): array
     {
-        $rows = fn (): Builder => TeamQuestion::query()->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())
+        $rows = fn (): Builder => TeamQuestion::query()->where('workspace_id', $workspace->id)->where('kind', 'question')->where('created_at', '>=', $from->utc())
             ->when($agentId !== false, fn (Builder $q) => $q->whereIn('turn_id', AgentBreakdown::filter(AgentTurn::query()->where('created_at', '>=', $from->utc()), $agentId)->select('id')));
         $row = $rows()->toBase()->selectRaw("COUNT(*) AS asked, SUM(status = 'answered') AS answered, COUNT(DISTINCT CASE WHEN outcome = 'told' THEN conversation_id END) AS kept")->first();
         $answered = (int) ($row->answered ?? 0);

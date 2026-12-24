@@ -1,9 +1,8 @@
-{{-- Una cotización en papel (0.92.0, `QuotePaper`): el PDF y, con `screen`, la vista previa del equipo. Las tablas y los tamaños en px son para dompdf. --}}
+{{-- Una cotización en papel (0.92.0, `QuotePaper`). Las tablas y los tamaños en px son para dompdf. --}}
 <!DOCTYPE html>
 <html lang="{{ $lang }}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>{{ $number }}{{ $title ? ' · '.$title : '' }}</title>
 <style>
@@ -54,21 +53,10 @@
     .foot { position: fixed; left: 0; right: 0; bottom: -42px; height: 22px; border-top: 1px solid #d1d5db; font-size: 10px; color: #4b5563; }
     .foot td { padding-top: 6px; }
     .foot .page:after { content: counter(page); }
-@if ($screen)
-    body { padding: 20px 18px 28px; font-family: Inter, Arial, sans-serif; font-size: 15px; }
-    .business { font-size: 19px; } .doc { font-size: 17px; } h1 { font-size: 22px; } h2 { font-size: 16px; }
-    .tag { font-size: 13px; } .detail, .extra, .sum .notes, .legal { font-size: 14px; }
-    .head tr, .head td { display: block; } .head td { padding-bottom: 12px; text-align: left; white-space: normal; }
-    .lines thead { display: none; } .lines tr { display: flex; flex-wrap: wrap; gap: 2px 12px; border-bottom: 1px solid #d1d5db; padding: 12px 0; } .lines td { border: 0; padding: 0; }
-    .lines .what { width: 100%; padding: 0; } .lines .num + .num { margin-left: auto; font-weight: bold; }
-    .sum .pad { display: none; } .sum .total td { font-size: 20px; } .stamp td:first-child { width: 40%; } .box { width: 14px; height: 14px; line-height: 14px; font-size: 12px; }
-@endif
 </style>
 </head>
 <body>
-@unless ($screen)
-    <div class="foot"><table><tr><td>{{ $business }}@if ($reach !== []) · {{ implode(' · ', $reach) }}@endif</td><td class="num">{{ $number }} · {{ __('Página') }} <span class="page"></span></td></tr></table></div>
-@endunless
+<div class="foot"><table><tr><td>{{ $business }}@if ($reach !== []) · {{ implode(' · ', $reach) }}@endif</td><td class="num">{{ $number }} · {{ __('Página') }} <span class="page"></span></td></tr></table></div>
 
 <table class="head">
     <tr>
@@ -156,7 +144,7 @@
     </div>
 @endif
 
-@if ($qr && ! $screen)
+@if ($qr)
     <table class="open"><tr><td style="width: 98px"><img src="{{ $qr }}" alt=""></td><td><strong>{{ __('Ábrela en tu celular') }}</strong><br>{{ __('Ahí la aceptas, eliges lo que quieras agregar o haces una pregunta.') }}</td></tr></table>
 @endif
 

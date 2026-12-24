@@ -16,11 +16,17 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[Title('Ver lo que sabe el agente')]
 #[Description('Lo que sabe el agente de ventas con IA del negocio (el que atiende WhatsApp y el chat de la web): la ficha del negocio por partes, las secciones de las instrucciones, los procedimientos, las preguntas frecuentes, los textos y las reglas aprendidas. Cada parte trae su «ref» y su «version» para cambiarla con update_agent_knowledge, y «editable» dice si se puede cambiar desde aquí. También dice si el agente está prendido, en qué modo, los topes de largo y si tus cambios se aplican directo o van a revisión. Sin datos de clientes.')]
 #[IsReadOnly]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 final class GetAgentKnowledgeTool extends Tool
 {
     protected string $name = 'get_agent_knowledge';

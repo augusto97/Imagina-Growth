@@ -176,6 +176,25 @@ describe('chat a la medida', () => {
         expect($(again, '.p').hidden).toBe(true);
     });
 
+    it('quien llega con #igr-chat (el enlace de la página de ayuda) lo encuentra abierto, también en el celular, y una sola vez', async () => {
+        const pushed = fakeTracker(true);
+        hubFetch({});
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('600'), media: q, addEventListener() {}, removeEventListener() {} }));
+        setUrl('https://tienda.co/?utm_source=ayuda#igr-chat');
+        const cfg = chatCfg({ appear: { mode: 'time', value: 30 } }, { proactive: { enabled: true, text: '¿Te ayudo?', page_types: ['home'], delay: 1 } });
+        const { root } = await mount(cfg);
+        expect($(root, 'button.b').hidden).toBe(false); // lo pidió: no espera a que toque aparecer
+        expect($(root, '.p').hidden).toBe(false);
+        expect(root.activeElement?.tagName).toBe('TEXTAREA');
+        expect(pushed.filter((c) => c[1] === 'cta.clicked')).toHaveLength(1);
+        // La dirección queda limpia: volver atrás desde un producto no le tapa otra vez la pantalla.
+        expect(location.href).toBe('https://tienda.co/?utm_source=ayuda');
+        document.body.innerHTML = '';
+        vi.resetModules();
+        const { root: again } = await mount(chatCfg());
+        expect($(again, '.p').hidden).toBe(true);
+    });
+
     it('en el celular no se abre solo', async () => {
         fakeTracker(true);
         hubFetch({});

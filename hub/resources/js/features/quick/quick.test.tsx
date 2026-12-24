@@ -49,6 +49,13 @@ describe('qué se puede crear desde ⌘K', () => {
         expect(options({ connections: { site: 'connected', channels: [], payments: true } as unknown as Workspace['connections'] })).toEqual(['contact', 'booking', 'quote', 'campaign']);
     });
 
+    it('«Abrir un caso» sale en un negocio que ya los usa (0.91.0)', () => {
+        const cases = { site: 'connected', channels: ['whatsapp'], payments: true, charges: true, cases: true } as Workspace['connections'];
+        expect(options({ connections: cases })).toEqual(['contact', 'booking', 'chat', 'charge', 'case', 'campaign']);
+        expect(options({ connections: cases, modules: ['services', 'bookings'] })).not.toContain('case');
+        expect(options({ connections: cases, abilities: ['viewWorkspace', 'viewDashboards'] })).toEqual([]);
+    });
+
     it('cada rol ve lo que puede hacer', () => {
         expect(options({ abilities: ['useInbox', 'viewAssignedContacts'] })).toEqual(['chat', 'charge']);
         expect(options({ abilities: ['viewWorkspace', 'viewDashboards'] })).toEqual([]);
@@ -173,6 +180,27 @@ describe('⌘K crea', () => {
         // Sin una lista a la vista, Escape cierra el diálogo a la primera.
         await user.keyboard('{Escape}');
         expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('los casos se encuentran antes de que salgan en el menú, por como cada quien los llama; sus ajustes, solo quien administra (0.91.0)', async () => {
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        mount();
+        await type(user, 'pqr');
+        expect(where()).toBe('/w/ws_1/casos');
+        cleanup();
+        useUi.setState({ commandOpen: true });
+        mount(clinic({ abilities: [...OWNER, 'manageInbox'] }));
+        await type(user, 'ajustes de los casos');
+        expect(where()).toBe('/w/ws_1/casos/ajustes');
+    });
+
+    it('«abrir un caso» pregunta de quién es, encima de la pantalla donde estás (0.91.0)', async () => {
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        mount(clinic({ connections: { site: 'connected', channels: ['whatsapp'], cases: true } }));
+        await type(user, 'abrir un caso');
+        expect(await screen.findByRole('dialog', { name: 'Abrir un caso' })).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByLabelText('¿De quién es?')).toHaveFocus());
+        expect(where()).toBe('/w/ws_1/hoy');
     });
 
     it('sin una pasarela, «cobrar» lleva a conectarla a quien puede; a los demás no les sale', async () => {

@@ -21,6 +21,7 @@ use App\Domain\SalesQuotes\Support\QuoteInput;
 use App\Domain\SalesQuotes\Support\QuoteLines;
 use App\Domain\SalesQuotes\Support\QuoteLink;
 use App\Domain\SalesQuotes\Support\QuoteMoney;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -56,12 +57,13 @@ final class QuotePresenter
         $chats = array_flip(ChatAccess::own(Conversation::query()->whereIn('id', $ids('conversation_id')), $user, $all)->pluck('id')->all());
         $leads = Lead::query()->whereIn('id', $ids('lead_id'))->when(! $all, fn ($q) => $q->where('owner_id', $user))->pluck('id')->flip()->all();
         $money = QuoteMoney::many($quotes);
+        $reasons = array_any($quotes, fn (SalesQuote $q): bool => $q->decline_reason !== null) ? LostReasons::for($quotes[0]->workspace_id) : null;
         $account = $money !== [] ? PaymentAccount::preferred() : null;
         $account = $account?->isActive() === true ? $account : null;
         $blank = SalesQuoteItem::query()->whereIn('quote_id', array_map(fn (SalesQuote $q) => $q->id, array_filter($quotes, fn (SalesQuote $q) => $q->sent_at === null)))
             ->groupBy('quote_id')->selectRaw('quote_id, COUNT(*) AS n, SUM(price IS NULL) AS missing')->toBase()->get()->keyBy('quote_id');
 
-        return array_map(function (SalesQuote $q) use ($people, $open, $users, $chats, $leads, $money, $account, $blank): array {
+        return array_map(function (SalesQuote $q) use ($people, $open, $users, $chats, $leads, $money, $reasons, $account, $blank): array {
             $contact = $people->get($q->contact_id);
             $owner = $q->owner_id ?? $q->created_by;
             $m = $money[$q->id] ?? null;
@@ -93,7 +95,7 @@ final class QuotePresenter
                 'views' => $q->views,
                 'reminded_at' => self::iso($q->reminded_at),
                 'accepted_at' => self::iso($q->accepted_at),
-                'decline' => $q->status === 'declined' ? ['reason' => $q->decline_reason, 'note' => $q->decline_note, 'at' => self::iso($q->declined_at)] : null,
+                'decline' => $q->status === 'declined' ? ['reason' => $q->decline_reason, 'label' => $reasons?->label($q->decline_reason), 'note' => $q->decline_note, 'at' => self::iso($q->declined_at)] : null,
                 'updated_at' => self::iso($q->updated_at),
                 'money' => $m !== null ? ['paid' => $m->paid, 'left' => $m->left, 'kind' => $m->kind, 'next' => $m->next, 'processing' => $m->pending?->processing_at !== null, 'paid_at' => self::iso($m->lastAt),
                     'link' => $m->pending !== null ? PaymentLinks::present($m->pending) : null,

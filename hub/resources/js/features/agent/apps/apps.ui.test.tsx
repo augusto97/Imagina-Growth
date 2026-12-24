@@ -52,6 +52,8 @@ function show(at = '', abilities = ['viewWorkspace', 'useInbox', 'manageWorkspac
 const address = () => screen.getByTestId('address').textContent;
 const refused = (field: string, text: string, reason = 'auth') => new ApiError(422, 'validation', text, { [field]: text }, { message: text, reason, errors: { [field]: [text] } });
 const rowOf = async (name: string) => (await screen.findByText(name)).closest('li') as HTMLElement;
+/** El selector del permiso en el formulario de una herramienta: el mismo de las demás acciones. */
+const permission = () => screen.getByRole('button', { name: /^Cómo la usa / });
 
 beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
@@ -316,9 +318,12 @@ describe('una app', () => {
 
         expect(await screen.findByRole('dialog', { name: 'Crear factura' })).toBeInTheDocument();
         expect(screen.getByLabelText('Cuándo la usa')).toHaveValue('Cuando haga falta crear factura y ya tengas los datos.');
-        expect(screen.getByRole('radio', { name: /Le pregunta a tu equipo/ })).toBeChecked();
+        expect(permission()).toHaveTextContent('Le pregunta a tu equipo');
         expect(screen.queryByText('Nadie lo revisa antes')).toBeNull();
-        await user.click(screen.getByRole('radio', { name: /La usa sola/ }));
+        await user.click(permission());
+        // Apagarla es no prenderla: no se ofrece aquí.
+        expect(screen.queryByRole('menuitemradio', { name: /^Apagada/ })).toBeNull();
+        await user.click(await screen.findByRole('menuitemradio', { name: /^La usa sola/ }));
         expect(screen.getByText('Nadie lo revisa antes')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Prender' }));
         await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
@@ -337,11 +342,30 @@ describe('una app', () => {
         hub({ apps: [appSummary()], detail: appDetail() });
         const user = show('&app=apg_1');
         await user.click(await screen.findByRole('button', { name: 'Prender «Buscar pedidos»' }));
-        expect(screen.getByRole('radio', { name: /La usa sola/ })).toBeChecked();
-        expect(screen.queryByRole('radio', { name: /confirmación al cliente/ })).toBeNull();
+        expect(permission()).toHaveTextContent('La usa sola');
+        await user.click(permission());
+        expect((await screen.findAllByRole('menuitemradio')).map((o) => o.querySelector('span > span')?.textContent)).toEqual(['La usa sola', 'Le pregunta a tu equipo']);
+        await user.keyboard('{Escape}');
         await user.click(screen.getByRole('radio', { name: 'Cambia algo' }));
-        expect(screen.getByRole('radio', { name: /Le pregunta a tu equipo/ })).toBeChecked();
-        expect(screen.getByRole('radio', { name: /confirmación al cliente/ })).toBeInTheDocument();
+        expect(permission()).toHaveTextContent('Le pregunta a tu equipo');
+        await user.click(permission());
+        expect(await screen.findByRole('menuitemradio', { name: /^Le pide confirmación al cliente/ })).toBeInTheDocument();
+    });
+
+    it('en una prendida, el permiso se cambia en la lista con el mismo selector', async () => {
+        const detail = appDetail([appTool({ action: toolAction() })]);
+        const get = hub({ apps: [appSummary({ on: 1 })], detail });
+        const send = vi.spyOn(api, 'put').mockResolvedValue({ items: [], alone_understood: true, can_manage: true, action: { id: 'aga_1', name: 'Buscar pedidos' } });
+        const user = show('&app=apg_1');
+        const row = await rowOf('Buscar pedidos');
+        expect(within(row).getByText('Solo consulta · 4 usos en 30 días')).toBeInTheDocument();
+        const asked = get.mock.calls.filter(([path]) => path.endsWith('/agent/apps/apg_1')).length;
+        await user.click(within(row).getByRole('button', { name: 'Cómo usa «Buscar pedidos»: La usa sola' }));
+        await user.click(await screen.findByRole('menuitemradio', { name: /^Le pregunta a tu equipo/ }));
+        await waitFor(() => expect(send).toHaveBeenCalledWith('/api/w/ws_1/agent/permissions/aga_1', { mode: 'team' }));
+        expect(useToasts.getState().toasts.at(-1)?.title).toBe('«Buscar pedidos»: Le pregunta a tu equipo');
+        // Lo que se ve de la app se pone al día.
+        await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/agent/apps/apg_1')).length).toBeGreaterThan(asked));
     });
 
     it('quién pone cada dato: el agente, la ficha o siempre lo mismo', async () => {

@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { useOutcome } from '@/features/outcome/store';
 import { callPermissionLine, eventLine } from '../lib';
 import type { ChatEvent } from '../types';
 import CallDialog from './CallDialog';
@@ -147,13 +148,13 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function wrap(children: React.ReactNode) {
+function wrap(children: React.ReactNode, ws: Workspace = workspace) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createMemoryRouter([{ path: '/w/ws_1/bandeja/:conversation', element: children }], { initialEntries: ['/w/ws_1/bandeja/cnv_1'] });
     return render(
         <QueryClientProvider client={client}>
             <TooltipProvider>
-                <WorkspaceContext.Provider value={{ workspace, me }}>
+                <WorkspaceContext.Provider value={{ workspace: ws, me }}>
                     <RouterProvider router={router} />
                 </WorkspaceContext.Provider>
             </TooltipProvider>
@@ -290,6 +291,31 @@ describe('la llamada que hace el navegador', () => {
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/calls/call_9/hangup', {}));
         expect(await screen.findByText('Llamada con Laura Gómez terminada')).toBeTruthy();
     });
+
+    it('al terminar pregunta cómo te fue, solo a quien usa el embudo (0.92.0)', async () => {
+        const ended = { data: { ...outCall, status: 'completed', duration_seconds: 65 } };
+        const get = vi.spyOn(api, 'get').mockImplementation((url: string) =>
+            Promise.resolve(url.includes('/leads/outcome') ? { ask: { key: 'call:call_9' } } : url.endsWith('/inbox/calls/call_9') ? { data: { ...outCall, status: 'answered', answer: ANSWER } } : { data: [] }),
+        );
+        const post = vi.spyOn(api, 'post').mockImplementation((url: string) => Promise.resolve(url.endsWith('/hangup') ? ended : { data: outCall }));
+        const asked = () => get.mock.calls.filter(([url]) => url.includes('/leads/outcome')).map(([url]) => url);
+        useOutcome.setState({ open: null, busy: false });
+        const call = async () => {
+            useDialer.getState().request({ conversationId: 'cnv_1', name: 'Laura Gómez' });
+            await screen.findByText('En llamada con Laura Gómez', {}, { timeout: 4_000 });
+            fireEvent.click(screen.getByRole('button', { name: 'Colgar' }));
+            await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/calls/call_9/hangup', {}));
+            await screen.findByText('Llamada con Laura Gómez terminada');
+        };
+        wrap(<CallsHost />);
+        await call();
+        expect(asked()).toEqual([]);
+        cleanup();
+        wrap(<CallsHost />, { ...workspace, abilities: [...workspace.abilities, 'useLeads'] });
+        await call();
+        await waitFor(() => expect(asked()).toEqual(['/api/w/ws_1/leads/outcome?call=call_9']));
+        await waitFor(() => expect(useOutcome.getState().open?.ask.key).toBe('call:call_9'));
+    }, 15_000);
 
     it('si el hub no deja (sin permiso), lo dice en palabras y suelta el micrófono', async () => {
         vi.spyOn(api, 'post').mockRejectedValue(new ApiError(409, 'conflict', 'Para llamarle necesitas su permiso.', {}, { message: 'Para llamarle necesitas su permiso.', reason: 'no_permission' }));

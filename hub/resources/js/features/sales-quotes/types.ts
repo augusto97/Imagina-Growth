@@ -58,7 +58,8 @@ export interface QuoteRow {
     views: number;
     reminded_at: string | null;
     accepted_at: string | null;
-    decline: { reason: string | null; note: string | null; at: string | null } | null;
+    /** Por qué dijo que no: `label` es el motivo como lo tiene el negocio en su lista. */
+    decline: { reason: string | null; label: string | null; note: string | null; at: string | null } | null;
     updated_at: string | null;
     money: QuoteMoneyNow | null;
     can: QuoteCan;

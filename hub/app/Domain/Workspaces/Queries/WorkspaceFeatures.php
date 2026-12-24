@@ -41,7 +41,8 @@ use Throwable;
  *   desconectada, su historial sigue y la bandeja se abre con el aviso para reconectarlo.
  * - `connections.payments`: hay una pasarela activa (0.51.0); `connections.charges`: el negocio usa cobros, porque conectó
  *   una pasarela o ya tiene enlaces de pago (0.81.0); `connections.sheets`: la plataforma ya puede conectar cuentas de
- *   Google, así que las listas ofrecen «Guardar en una hoja» (0.90.0).
+ *   Google, así que las listas ofrecen «Guardar en una hoja» (0.90.0); `connections.cases`: ya se abrió un caso, el formulario
+ *   público está prendido o el negocio pidió ver «Casos» en el menú (0.91.0).
  * - `upgrade_plans`: para cada módulo fuera del plan, el nombre del plan público más barato que lo incluye (del
  *   mismo tipo, tienda o servicios, cuando lo hay), para decir «disponible en el plan X».
  * - `business_type`: `store`, `services` o `both` para que el menú oculte lo que no aplica (rediseño v2 §11.1): lo
@@ -52,7 +53,7 @@ use Throwable;
  *
  * Calcula todo en pocas consultas para cualquier cantidad de espacios de trabajo (una agencia ve decenas en /api/me).
  *
- * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>, payments: bool, charges: bool, sheets: bool}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}
+ * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>, payments: bool, charges: bool, sheets: bool, cases: bool}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}
  */
 final class WorkspaceFeatures
 {
@@ -119,6 +120,8 @@ final class WorkspaceFeatures
             }
         }
         $sheets = $this->providers->configured(ConnectionProvider::Google);
+        // Casos (0.91.0): desde el primero, también si se anuló, porque alguien lo va a buscar ahí.
+        $cases = array_flip(array_map('strval', DB::table('support_cases')->whereIn('workspace_id', $ids)->distinct()->pluck('workspace_id')->all()));
         $catalog = null;
         $declared = $this->declaredBusinessTypes($ids);
         $inUse = NavTools::inUse($workspaces);
@@ -164,6 +167,7 @@ final class WorkspaceFeatures
                     'payments' => isset($payments[(string) $ws->id]),
                     'charges' => isset($charges[(string) $ws->id]),
                     'sheets' => $sheets,
+                    'cases' => isset($cases[(string) $ws->id]) || $ws->setting('cases.menu') === true || $ws->setting('cases.form.on') === true,
                 ],
                 'upgrade_plans' => $missing === [] ? [] : $this->upgradePlans($missing, $catalog ?? [], $planMetric[(string) $ws->account_id] ?? null),
                 'in_use' => $inUse[$ws->id] ?? [],

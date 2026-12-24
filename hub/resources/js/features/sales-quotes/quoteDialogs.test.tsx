@@ -126,17 +126,22 @@ describe('lo que dijo por fuera de la página', () => {
     });
 
     it('dijo que no, con el motivo', async () => {
-        const hub = open('', sent(), { 'POST sales-quotes/sqt_1/decline': () => ({ quote: sent({ state: 'declined', decline: { reason: 'price', note: null, at: null } }) }) });
+        const hub = open('', sent(), {
+            'GET leads/lost-reasons': () => ({ on: false, reasons: [{ key: 'price', label: 'Es caro', off: false }, { key: 'x7', label: 'No tenemos cupo', off: false }, { key: 'too_far', label: 'Estamos lejos', off: true }] }),
+            'POST sales-quotes/sqt_1/decline': () => ({ quote: sent({ state: 'declined', decline: { reason: 'x7', label: 'No tenemos cupo', note: null, at: null } }) }),
+        });
         const user = userEvent.setup();
         await user.click(await screen.findByRole('button', { name: 'Más opciones' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Anotar que dijo que no' }));
         const dialog = within(await screen.findByRole('dialog', { name: 'Anotar que dijo que no' }));
-        await user.selectOptions(dialog.getByLabelText(/Motivo/), 'price');
+        // La lista del negocio, sin los que quitó.
+        await user.click(await dialog.findByRole('button', { name: 'No tenemos cupo' }));
+        expect(dialog.queryByRole('button', { name: 'Estamos lejos' })).toBeNull();
         await user.click(dialog.getByRole('button', { name: 'Guardar' }));
         await waitFor(() => expect(said()[0]?.[0]).toBe('Anotamos que no la aceptó'));
-        expect(hub.of('POST sales-quotes/sqt_1/decline')[0]?.body).toEqual({ reason: 'price', note: null });
+        expect(hub.of('POST sales-quotes/sqt_1/decline')[0]?.body).toEqual({ reason: 'x7', note: null });
         // Y queda dicho por qué, con lo que sigue.
-        expect(await screen.findByText('Es más de lo que quiere gastar')).toBeInTheDocument();
+        expect(await screen.findByText('Por qué no: No tenemos cupo')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Cambiarla y mandarla otra vez' })).toBeInTheDocument();
     });
 

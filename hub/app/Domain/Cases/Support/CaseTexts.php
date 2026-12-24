@@ -16,6 +16,9 @@ use Carbon\CarbonInterface;
  */
 final class CaseTexts
 {
+    /** Desde cuántos minutos antes de abrirlo cuenta como que la persona lo dijo en otro momento. */
+    private const SAID_BEFORE_MINUTES = 60;
+
     /** «la solicitud», «la queja»… para una frase. */
     public static function kind(string $kind): string
     {
@@ -69,12 +72,16 @@ final class CaseTexts
         $body = $body !== '' ? $body : null;
 
         return match ($event->kind) {
-            // El punto de «p. m.» ya cierra la frase.
-            'opened' => [(string) __('Abrimos tu caso :number el :moment. :due', $number + ['moment' => rtrim(self::moment($ws, $case->received_at), '.'), 'due' => $due]), null, $see],
+            // El punto de «p. m.» ya cierra la frase. Si lo dijo antes de que alguien lo abriera (llamó ayer), el mensaje no dice que se abrió ese día.
+            'opened' => [(string) __($case->received_at->diffInMinutes($case->created_at ?? now()) > self::SAID_BEFORE_MINUTES ? 'Abrimos tu caso :number con lo que nos dijiste el :moment. :due' : 'Abrimos tu caso :number el :moment. :due',
+                $number + ['moment' => rtrim(self::moment($ws, $case->received_at), '.'), 'due' => $due]), null, $see],
             'extended' => [(string) __('Necesitamos más tiempo para tu caso :number.', $number), $body, $due.' '.$see],
             'resolved' => [(string) __('Ya tenemos la respuesta de tu caso :number:', $number), $body,
                 (string) __('Si no quedó resuelto, dilo aquí hasta el :day:', ['day' => self::day($ws, CaseDeadline::reopenUntil($ws, $case) ?? now())])],
-            'reopened' => [(string) __('Volvimos a abrir tu caso :number. :due', $number + ['due' => $due]), null, $see],
+            // Lo que escribió el equipo le llega; lo que dijo la persona no se le repite.
+            'reopened' => $event->actor === 'team' && $body !== null
+                ? [(string) __('Volvimos a abrir tu caso :number.', $number), $body, $due.' '.$see]
+                : [(string) __('Volvimos a abrir tu caso :number. :due', $number + ['due' => $due]), null, $see],
             'cancelled' => [(string) __('Anulamos tu caso :number:', $number), $body, (string) __('Aquí queda el registro:')],
             // La persona perdió el enlace y lo pidió.
             'link' => [(string) __('Nos pediste el enlace de tu caso :number.', $number), null, $see],

@@ -296,6 +296,14 @@ it('una acción borrada deja su hoja apagada, no perdida', function () {
     $this->postJson("{$this->api}/actions/{$id}/refresh")->assertNotFound();
 });
 
+it('una acción que se quedó sin su hoja dice que elijan otra, no que Google no contesta', function () {
+    $this->postJson("{$this->api}/sheet-actions", saaLookup($this))->assertCreated();
+    ($this->in)(fn () => SheetLink::query()->delete());
+
+    expect($this->getJson("{$this->api}/actions")->assertOk()->json('actions.0.detail.problem'))
+        ->toBe(['reason' => 'gone', 'text' => 'No encontramos esa hoja: se borró, o ya no tenemos permiso de abrirla. Elige otra o vuelve a elegirla.', 'fix' => 'sheet']);
+});
+
 it('las demás acciones no se guardan ni se leen por aquí', function () {
     $http = ($this->in)(fn () => AgentAction::query()->create(['workspace_id' => $this->ws->id, 'key' => 'guia', 'name' => 'Guía', 'kind' => 'read', 'when' => 'x', 'fields' => [], 'request' => ['method' => 'GET', 'url' => 'https://erp.test/x'], 'status' => 'draft', 'version_hash' => 'v1', 'uses_count' => 0]));
     $this->putJson("{$this->api}/sheet-actions/{$http->publicId()}", saaLookup($this))->assertStatus(422)->assertJsonValidationErrors('type');

@@ -379,7 +379,7 @@ Asuntos, textos de WhatsApp (respetando las reglas de plantillas), variantes A/B
 - **Respuestas a las acciones del chat (0.79.0, `docs/diseno/acciones-chat-citas-pago.md` §8.6):** cuando el equipo inicia «Agendar una cita» o «Pedir datos», primero se entiende por reglas (`SpokenMoment`, palabras claras); solo si no alcanza, la función `chat_task_reader` (económica) devuelve la intención, la fecha, la hora o la opción, sin escribirle a la persona. Una fecha que no existe o una opción que no estaba no pasa. Sin IA, repite la pregunta una vez y sigue una persona.
 
 ### 6.7 Agente de ventas (bandeja)
-- **Herramientas:** `search_products`, `get_product` (stock y precio en vivo por comando firmado), `get_order_status`, `create_checkout_link`, `get_loyalty_balance` (solo para el contacto verificado del chat), `search_knowledge` (la biblioteca del negocio, §6.8), las de la agenda (`list_booking_services`, `offer_appointment_slots`, `my_appointments`, `reschedule_appointment`, `cancel_appointment`), las de calificación (`get_qualification`, `save_qualification_answer`), las del cotizador (`list_quote_calculators`, `calculate_quote`, 0.33.0), `request_order_change` (0.48.0) y `handoff_to_human`.
+- **Herramientas:** `search_products`, `get_product` (stock y precio en vivo por comando firmado), `get_order_status`, `create_checkout_link`, `get_loyalty_balance` (solo para el contacto verificado del chat), `search_knowledge` (la biblioteca del negocio, §6.8), las de la agenda (`list_booking_services`, `offer_appointment_slots`, `my_appointments`, `reschedule_appointment`, `cancel_appointment`), las de calificación (`get_qualification`, `save_qualification_answer`), las del cotizador (`list_quote_calculators`, `calculate_quote`, 0.33.0), las de la cotización con renglones (`prepare_quote`, `my_quotes`, 0.92.0, §6.28), `request_order_change` (0.48.0) y `handoff_to_human`.
 - **El envío del pedido (0.49.0, modulos.md M11 «Envíos»):** si el pedido ya tiene envío, `get_order_status` trae `shipment` (`ShipmentFacts`: `status`, `status_label` en palabras, `carrier`, `tracking_number`, `tracking_page` —la página pública del envío—, `carrier_url`, `detail` solo con una novedad, `updated_at` y `delivered_at`). La descripción de la herramienta le pide compartir `tracking_page` tal cual y no inventar fechas de entrega; sin envío, la respuesta no cambia.
 - **Cancelar o cambiar la dirección de un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»):** `request_order_change {order_number, change: cancel|address, address_1?, address_2?, city?, state?}` va con la habilidad «Pedidos» (`orders`, junto a `get_order_status`). Solo busca entre los pedidos de la persona del chat (y los de sus contactos unidos) y no existe en el chat de la web, donde el número no está verificado. No cambia nada: al cliente le llega la pregunta con dos botones y la tienda lo hace solo si toca «Sí» (`RequestOrderAction` con `requested_by = ai`). Si no se puede (despachado, pagado, ventana cerrada, plugin viejo…) devuelve el motivo en palabras para que el agente lo explique y ofrezca pasar con el equipo. Las instrucciones le dicen que nunca diga que ya quedó cancelado o cambiado antes de la confirmación. En «Pruébalo en vivo» revisa lo mismo sin enviar la pregunta. El pago anticipado lo ofrece el negocio (ajustes), nunca el agente.
 - **Instrucciones de sistema** con el alcance del negocio, el tono de la marca y la ficha del negocio (§6.8; antes, las políticas). Prohibido: temas fuera del negocio, inventar datos y prometer descuentos fuera de las reglas.
@@ -430,6 +430,9 @@ Asuntos, textos de WhatsApp (respetando las reglas de plantillas), variantes A/B
     - **Lo revisa el código (`ReviewClaims`, que usa `ReplyGuard`).** La calificación solo puede ser la que dio la herramienta, escrita como sea («4,7 de 5», «4,7 estrellas»): «5 estrellas» con 4,7 se corrige, aunque una reseña lo diga o la persona lo pregunte así. Vale también la que escribió el negocio («hotel 4 estrellas»). Una cifra que solo está en una reseña («me duró 8 meses») vale si la respuesta la cuenta como de ellos, no si la afirma. Una reseña nunca respalda un precio, una promoción ni un enlace. El turno guarda en `validation.attempts` lo que se corrigió, como con las demás cifras.
     - Sin reseñas publicadas, o con la habilidad «Contar lo que dicen las reseñas» apagada, no cambia nada: ni herramienta, ni regla, ni una consulta por producto.
   - **El chat de la web (0.21.0, docs/diseno/chat-web.md §3.4).** El mismo agente atiende el canal «Web» (`Channel::Web`), disparado como siempre por el mensaje entrante. Las instrucciones nombran el canal («el chat de la web del negocio»), le recuerdan que no es un asistente de propósito general y, como no tiene el teléfono del visitante, que para un pedido pida el número del pedido y el correo o el teléfono (`get_order_status` en la web acepta `order_number` con `email` o `phone`; el sitio compara como siempre) y que puede pedir el WhatsApp o el correo para seguir la conversación. El contexto del turno (`AgentContext`, nunca en el system) dice la página que la persona está mirando: la más reciente entre la última consulta del navegador y la que llegó con su mensaje, con título, URL sin consulta, tipo y, en la ficha de un producto, su id para buscarlo con `get_product`; va como dato del navegador, no como instrucción. Formato como WhatsApp (`ReplyStyle`). Sin ventana de 24 horas (responde siempre), sin seguimientos automáticos y sin ficha de lead desde el chat. Además del tope de 30 respuestas enviadas por hora en cada chat (0.81.0; los turnos descartados o en silencio no cuentan, con un freno aparte de 90 intentos, y al llegar al tope el cliente recibe la despedida una vez), como máximo 60 respuestas de la IA por hora en cada conversación de la web (lo demás pasa a una persona con el motivo `rate_limit`). Los procedimientos y las secciones pueden aplicar solo a la web (`AgentConditions::CHANNELS` suma `web`). «Escribiendo…» llega al widget por la consulta del navegador (`WebChatDriver` implementa `ShowsTyping`).
+    - **Comprobar quién es (0.90.0, docs/diseno/chat-web.md §10).** Con esa opción prendida en el chat de la web, el número del pedido y el correo ya no bastan. Todas las herramientas del turno pasan por `Tools\IdentityGate`: mientras falte comprobarlo, las que dicen o cambian algo de una persona (`PERSONAL`: pedidos, puntos, citas, paquetes y lo que falta por pagar) y las acciones propias que lo hacen (`Support\PersonalActions`) no se ejecutan; en su lugar aparece la tarjeta y la IA recibe qué escribirle, nunca si esa persona está registrada. Lo de todos (`OPEN`) sigue igual, y lo que nació en ese mismo chat también. **Una herramienta nueva se anota en una de las dos listas;** si falta, espera el código y lo dice una prueba. `check_identity` es para cuando pide algo suyo que no tiene otra herramienta («ya soy cliente», «mi plan»).
+    - **Qué deja de recibir la IA mientras falta.** Lo que recuerda de esa persona, lo que respondió en formularios, su nombre y sus compras, si el sistema cree saber quién es por un enlace de un correo o por la cuenta de la tienda (`AgentRun::hidesProfile`). El código y el correo que escriba en el mensaje no le llegan nunca: se resuelven antes (`TypedCheck`) y el código queda tapado.
+    - **Cuando lo comprueba**, `AnswerAfterCheck` hace un turno que no espera un mensaje nuevo (`AgentNews::verified`): contesta lo que había preguntado, ya con sus datos. «En qué se basó» y los motivos por los que pasa un chat dicen cuándo faltaba comprobarlo.
 ### 6.8 Base de conocimiento del agente (0.5.0)
 
 Lo que el agente sabe del negocio, sin pagar por leerlo todo en cada respuesta (`App\Domain\Knowledge`, M11 «Lo que sabe»).
@@ -446,6 +449,9 @@ Lo que el agente sabe del negocio, sin pagar por leerlo todo en cada respuesta (
   - **Una sola vez.** Cada envío lleva la clave del mensaje del cliente y del archivo, y `validation.files` guarda cuáles van y cómo van (`pending`, `sent`, `skipped`, `failed`): si el proceso se cae a mitad, sale solo lo que faltaba. El mismo archivo no se repite en 24 horas, lo haya mandado la IA o una persona con «@» (`SentFiles`, por el evento del chat), salvo que el cliente diga que no le llegó o lo pida otra vez, y nunca más de tres veces en un día. Uno que reemplazaron cuenta como otro.
   - **Donde el canal no recibe archivos**, sale su nombre y un enlace firmado que abre solo ese archivo, en su última versión y mientras siga marcado (`GET /m/archivo/{fuente}/{nombre}`). Cambiar la dirección no lleva a otro archivo.
   - **No dice que lo manda sin mandarlo.** Si la respuesta afirma que manda un archivo de la lista y no llamó la herramienta, se le pide corregirlo una vez (`SendFileTools::claims`); si insiste, pide ayuda al equipo como con una respuesta a medias. Si solo mandó el archivo, sale con una frase corta.
+- **El enlace de una respuesta larga (0.91.0, `docs/diseno/casos-pqr-ayuda.md` §6.4).** Una pregunta, un texto o una política que está **a la vista** en la página de ayuda y pasa de 120 palabras llega al agente con su enlace: en los trozos de `search_knowledge` (`link`) y, si es de la ficha, en el bloque de la ficha. La regla le
+  dice que cuente lo principal y cierre con «Aquí lo ves completo:»; si le preguntaron algo puntual, lo contesta sin enlace. Sin la página, o si nada de lo que se muestra es largo, sus instrucciones quedan iguales (y la caché también). **Nunca uno que no abre:** `ReplyGuard` revisa cada enlace a una página de
+  ayuda (`AnswerLinks::broken`), le pide corregirlo una vez y, si insiste, lo quita.
 
 ### 6.9 Memoria y aprendizaje del agente (0.12.0)
 
@@ -684,6 +690,16 @@ gestos, plegado, precarga y medición) es de la SPA y no usa IA.
   correos ni teléfonos) y elige **uno de la lista del negocio** o ninguno: la salida es un `enum` con esa lista, y un
   nombre que no esté no vale. Abrir el menú nunca la llama; la pregunta va aparte y nadie la espera. Una vez por último
   mensaje y por lista (7 días; si falló, no se repite en 10 minutos). No pregunta si el cliente no ha escrito en ese ciclo.
+- **Casos (0.91.0, `Cases\Support\CaseWriter`, `docs/diseno/casos-pqr-ayuda.md` §2):** dos propuestas, solo cuando alguien abre esa
+  ventana y **siempre para que una persona las revise**. Al abrir uno desde un chat (función `case_intake`, `POST cases/new/ai`): de
+  qué es (un `enum` con los tipos que usa el negocio), un título, qué pasó en 1 a 3 frases y de cuál de **sus** pedidos habla; se lee
+  una vez por último mensaje. Al responderlo (`case_answer`, `POST cases/{id}/answer`): la respuesta, con la historia del caso y la
+  política del negocio; una vez por paso de la historia. Toda cifra está en lo que se habló y un monto de la respuesta, en lo que
+  escribió el equipo (`NarrativeWriter` exacto). **La respuesta no decide nada:** si nadie del equipo escribió qué se decidió, queda
+  vacía, y si ofrece una devolución del dinero, un cambio, un descuento, algo gratis o una compensación que el equipo no escribió, se
+  descarta (`promises()`): lo que pidió el cliente no cuenta. Va sin correos, teléfonos ni el nombre del cliente. Lo que salió queda
+  7 días (si falló, no se repite en 10 minutos). Sin IA, «Qué pasó» trae los mensajes seguidos del cliente, sin el saludo, y la
+  respuesta, una frase para empezar que no se puede mandar sola.
 - **Datos propuestos** (`ContactFieldSuggestions`, función `contact_fields`, `GET|POST …/contact-suggestions`,
   `POST …/contact-suggestions/dismiss {field, value}`): nombre, correo, ciudad, cumpleaños y empresa (atributo
   `empresa`), **solo los que faltan** en el perfil. El correo sale con una expresión regular; los demás, con la IA y solo
@@ -766,7 +782,8 @@ antes de que salga. Diseño completo en `docs/diseno/acciones-revisor.md`; en el
 - **En el chat** (`ActionTools`, habilidad `actions`): una herramienta por acción activa (en «Pruébalo», también las de
   borrador) con un esquema estricto. Un dato «lo dice el cliente» que no aparece en lo que escribió se rechaza sin llamar
   (ejecución `rejected`) y el agente se lo pide. Topes: 10 por chat y hora y `igr-ai.actions.daily_limit` (2.000) por
-  día. Una **consulta** llama y devuelve los datos; una que **cambia algo no llama**: deja la ejecución esperando la
+  día. De fábrica, una **consulta** llama y devuelve los datos y una que **cambia algo no llama** (desde la 0.90.0 el dueño elige qué hace falta
+  para cada una, §6.23): deja la ejecución esperando la
   confirmación (30 min) y el agente manda el resumen con los botones «Sí, confirmar» / «No» (`act1:`; numerados en un
   canal sin botones). En «Pruébalo» queda `simulated` con lo que se habría enviado. Un procedimiento puede nombrar
   `action_<key>` entre sus herramientas (§6.14; `SaveAgentProcedure::toolChoicesFor`, toda acción no borrada).
@@ -989,6 +1006,8 @@ agente puede mandar el enlace de Mercado Pago o Wompi de uno de esos cobros (`se
   enlace igual que sigue sin pagar se vuelve a mandar en vez de crear otro.
 - **Paquetes de sesiones (0.83.0):** con esto encendido también vende los que se ofrecen por el chat, con el precio del paquete y los mismos
   topes (`send_package_link`). Si hay alguno en venta, la lista puede quedar vacía.
+- **Con permiso (0.90.0, §6.23):** de fábrica lo manda solo; el dueño puede pedir que lo confirme el cliente o que lo autorice alguien del equipo, que
+  puede corregir el valor. Un cobro autorizado por una persona sale a su nombre y no gasta los topes.
 - **Constancia:** queda en la auditoría (`payments.link_created` con `via: ai`), en la historia de la persona y en la
   burbuja del chat, que dice si ya se pagó. La IA no dice que alguien pagó: eso lo confirma la pasarela.
 
@@ -1040,6 +1059,34 @@ que todavía no sale, no llega o no se paga, el agente le dice que le escribe ap
   pudo revisar: nunca que el pedido no ha salido.
 - **Sin la IA** (sin cupo, caída o si escribe una cifra que nadie dijo) sale `OrderNews::text()`, un texto fijo con los datos de la tienda.
 - **El pago:** «ya recibimos tu pago» se puede decir si la tienda tiene ese pedido como pagado; es la otra excepción a §6.13.
+
+### 6.23 Un permiso por cada cosa que hace (0.90.0)
+
+Hasta la 0.89.0 decidía el tipo de la acción: la que consulta se hacía sola y la que cambia algo la confirmaba el cliente. Dar un cupón, mandar un cobro y cancelar o
+mover una cita no tenían control propio. Ahora cada cosa lleva **su** permiso —la usa sola (`alone`), le pide confirmación al cliente (`customer`), le pregunta a tu equipo (`team`)
+o apagada (`off`)—, y vale igual para una acción propia, una hoja o la herramienta de otra app. Lo que ve cada quien está en `docs/diseno/conexiones-abiertas.md` §5.
+
+- **Quién decide qué pasa** (`Tools\ActionTools`): el permiso, no el tipo. `customer` es la confirmación de §6.17; `team` deja una petición (`Support\TeamApproval`); `alone` la hace, avisa una
+  sola vez en el chat y no la repite con los mismos datos en 24 horas.
+- **Lo que ya sabía hacer** (`Support\OwnThings`: `coupon`, `charge`, `package` —con el permiso de los cobros—, `cancel_appointment` y `reschedule_appointment`) sigue el mismo camino, con una `AgentAction` sin guardar
+  y su `ActionRunner` (`Runners\Own`, `Bookings\Chat`). Desde la 0.92.0 está también `quote` (§6.28), que nace apagada. Sin tocar nada hace lo de siempre (`OwnThings::BORN`): cada archivo de pruebas empieza por ese caso.
+- **Cambiarlo** (`SetAgentPermission`, la única forma cuando la acción ya existe): al instante, fuera del borrador, para todos los agentes del negocio. El cupón y los cobros se prenden y se apagan con su interruptor de siempre, en lo publicado y en
+  el borrador. «La usa sola» en algo que cambia algo pide leer qué significa, una vez por persona. Una acción sin una prueba buena de como está no se prende, y a una que solo consulta no se le ofrece preguntarle al cliente.
+  Al pasar a `team` u `off`, lo que esperaba el «Sí» de un cliente vence, también en los botones de un mensaje de antes.
+- **Pedir permiso** es otra forma de preguntarle al equipo: una fila de `ai_team_questions` con `kind = approval`, con el plazo, el aviso y las garantías de §6.22. Guarda los datos ya revisados y cifrados (`ProposedAction`); la ejecución
+  no existe hasta que alguien decide. El cliente siempre lee que lo están confirmando: si el modelo no lo dice, se le pide otra vez. Con dos cosas esperando en un chat, la tercera la atiende una persona.
+- **Decidir** (`DecideApproval`): «Hacerlo» corre en la misma petición, con lo que se vio y no con lo que la IA vuelva a escribir. «Cambiar algo» pasa por las mismas reglas (`values` y `refuses` de su `ActionRunner`) y deja el antes y el después. Lo que puede
+  contestar, además de 422 con el campo (`invalid`), es 409 con el motivo: `wrote` (el cliente escribió después: se muestra y se toca otra vez), `cannot` (la borraron, la apagaron o cambió: `ShowsCall::cannot`), `failed` (no quedó hecho y nada cambió: sigue
+  esperando), `unsure` (no se sabe: no se repite y el chat pasa a quien lo autorizó) y `resolved` (alguien llegó antes, o ya no hace falta).
+- **Contarlo:** el resultado vuelve por `SalesAgent::comeBack` como un hecho más, con sus cifras. Si no se puede decir, la respuesta queda lista en la tarjeta. Sin motivo en el «No», la IA dice que no se puede y no inventa uno.
+- **No insiste:** lo que alguien negó no se vuelve a pedir igual en 24 horas; con otros datos, la petición nueva reemplaza a la anterior, y si el cliente se arrepiente, la IA la retira (`withdraw_request`).
+- **El dinero del cliente se fija cuando lo pide.** Lo que recupera al cancelar una cita, o si vuelve la sesión de un paquete, es lo que se le dijo en ese momento, aunque el equipo conteste al otro día. Un cupón vuelve a mirar el precio, las existencias y las
+  reglas al autorizarlo, y el enlace sale con el precio de ahora.
+- **Qué no lo pide:** comprar sin descuento, repetir un enlace de pago que ya tenía, pagar lo que falta de su propia cita (`pay_appointment_balance`) y lo que el cliente hace con el enlace de su cita o el botón de su recordatorio.
+- **En una sugerencia, en «Pruébalo» y en las pruebas** no se le pide a nadie ni se hace nada: se ve qué pediría y a quién (`validation.ask_team[]` con `kind = approval`; en un caso de prueba, `transcript[].wants`).
+- **API:** `GET agent/permissions` (`useInbox`) y `PUT agent/permissions/{aga_… | coupon | charge | cancel_appointment | reschedule_appointment | quote} {mode, understood?, limit?}` (`manageWorkspace`; `limit`, hasta cuánto cotiza sola: obligatorio con `quote` y `alone`, `422` si falta); `POST inbox/conversations/{cnv}/ai-question/{atq}/allow {changes?, seen?}` y
+  `…/deny {why?}`, con los permisos del chat. En `ai_questions[]`, una petición trae `kind: approval` y `approval` (qué, sus datos, qué lo impide). Prueban todo esto `TeamApprovalTest`, `AgentPermissionsTest`, `CouponPermissionTest`, `ChargePermissionTest`,
+  `AppointmentPermissionTest` y las de `tests/Tenancy`.
 
 ### 6.24 Textos ajenos: son datos, nunca órdenes (0.87.0)
 
@@ -1211,3 +1258,40 @@ corregir lo que se le enseñó.
 - **Privacidad:** lo que se guarda de los chats (cómo lo preguntaron, lo que respondió el equipo) va cifrado, sin datos de la persona y con el turno del que salió: al
   borrar a alguien se va lo suyo y la sugerencia se arma otra vez con lo de los demás.
 - **Pruebas:** `AgentFrictionsTest`, `AgentFrictionFixesTest`, `FrictionTextsTest`, `Tenancy/AgentFrictionsTenancyTest`; en el panel, `frictions.test.tsx`.
+
+### 6.27 En qué va cada venta (0.92.0)
+
+La lectura del chat que llena la ficha del lead (`lead_brief`, `modulos.md` M18) dice además, **en la misma llamada**, tres cosas que le ahorran a quien vende abrir la conversación
+(`Close\ChatReading`). No hay otra función de IA ni otro costo: se suma lo que tarda en escribirlas (`max_tokens` pasa de 900 a 1.500, que es un tope y no lo que se gasta).
+
+| Qué | Cómo se comprueba | Qué se hace con eso |
+|---|---|---|
+| `sigue`: en qué quedó (quién manda qué, hablar otro día, pasa, paga, lo consulta, lo piensa, compara) | La frase tiene que estar en el chat. Si es algo que hace o pide el cliente, la tuvo que escribir el cliente. Lo que contestó otro asistente no cuenta | La línea de la tarjeta (`Close\StatusLine`) y el próximo paso ya escrito |
+| `no_compra`: el motivo, de la lista del negocio y solo si está prendida | La frase es del cliente y el motivo existe. «No volvió a contestar» y «Otro» no se leen: el primero lo dice el silencio | Viene marcado al perderlo (`Close\LostHint`) |
+| `otros`: los campos propios que pide alguna etapa y que la persona no tiene | La misma comprobación del agente (`ContactFieldValues::fromCustomer`). Los delicados no se le piden a la IA | Vienen escritos al mover la tarjeta |
+
+- **La IA no pone fechas.** Copia las palabras («el lunes», «en ocho días») y el día lo saca el código (`Close\SaidDay`), contando desde el día en que se dijeron. Si se puede entender de dos
+  maneras («el otro lunes», «en la quincena») no hay día. «La próxima semana» o «en enero» se quedan así de anchos: no se vuelven un día exacto.
+- **Un rango es un rango.** Si leyó «3 palos» de «entre 2 y 3 palos», la ficha guarda lo que dijo completo y ningún valor sale de ahí (`Close\SaidMoney`).
+- **Propone, no escribe.** Lo del motivo y los campos propios queda en `leads.proposals` con su frase hasta que una persona lo confirma; confirmado, se borra de ahí. Nunca pisa lo que alguien escribió.
+- Si la IA falla o se apagó en Ajustes, queda lo que había y todo se hace a mano.
+
+### 6.28 El agente cotiza (0.92.0)
+
+Cuando alguien pide el precio de varias cosas, el agente arma una cotización con renglones y la deja lista para aprobar, o la manda sola si el negocio lo eligió. Lo que ve cada
+quien está en `docs/diseno/venta-en-el-chat.md` §2.5; esto es lo de adentro (`SalesQuotes\Chat`).
+
+- **`prepare_quote`** recibe qué y cuánto (`product_id`, `variation_id`, `service_id` o `name`, y `quantity`; hasta 20 renglones) y `note`, lo especial que pidió la persona. **No recibe precios ni descuentos**: los pone
+  `QuoteOrder` con el catálogo del hub (con la oferta de hoy) y con la agenda. Algo que no está en el catálogo queda sin precio, para que lo escriba el equipo. Un producto con variaciones devuelve las opciones para
+  preguntar cuál. `note` solo la lee el equipo, y pasa por `UntrustedText`.
+- **El permiso** es `quote` en `OwnThings` (§6.23): nace `off`. Con `alone` hace falta `permissions.quote_limit`. **Diga lo que diga el permiso, la ve el equipo** (`QuoteOrder::review`, `SalesQuoteTools::prepare`) si falta un
+  precio, si algo está agotado, si pasa del valor máximo, si la moneda del valor ya no es la del negocio o si hay `note`.
+- **La petición** es la de siempre (`ai_team_questions`, `kind = approval`), con los renglones completos en `approval.card` (`kind = quote`, `QuoteRunner::requestCard`) para verla y cambiarla ahí. «Hacerlo» manda lo que se vio, por el chat
+  y con su enlace. Al pedirla queda además el borrador: si nadie la aprueba a tiempo, quien reciba el chat la encuentra hecha. Una sola espera por chat; si pide otra cosa sin nada en común, van juntas.
+- **Cambiar una:** si la persona ya tiene abierta una que hizo la IA y tiene algo en común con lo nuevo, se cambia esa (otra versión, el mismo enlace). Una que hizo una persona, o un borrador que alguien ya tocó, no: el agente le
+  pasa al equipo lo que quiere cambiar.
+- **`my_quotes`** da las cinco últimas de **esa** persona con lo que de verdad pasó: en qué va, si la abrió, hasta cuándo vale, cuánto ha pagado, qué falta y cómo se paga. Una que se retiró se dice sin enlace. En el chat de la web
+  pasa por `Tools\IdentityGate`: todas si comprobó quién es; si no, solo las que se mandaron en ese mismo chat.
+- **Sus cifras son hechos del turno** (`ReplyGuard`): el total, el anticipo y lo que falta se pueden escribir porque los calculó el hub. Un «te la dejo en la mitad» no está en los hechos y se corrige.
+- **No se ofrece** en las sugerencias al asesor ni en el seguimiento automático: solo cuando la IA atiende sola. En «Pruébalo» y en los casos de prueba dice qué pediría, sin crear nada.
+- Prueban esto `SalesQuoteAgentTest`, `SalesQuoteWebChatTest` y `AgentPermissionsTest`.

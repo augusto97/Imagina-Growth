@@ -39,7 +39,16 @@
             "chatSetup": "Prender el chat",
             "chatOld": "Para que salga, actualiza el plugin a la {{version}} en {{sites}}.",
             "google": "Que salga en Google",
-            "googleHelp": "Solo esta página. Los casos de tus clientes nunca salen."
+            "googleHelp": "Solo esta página. Los casos de tus clientes nunca salen.",
+            "web": "En tu web",
+            "webPlugin": "Abrir el plugin",
+            "webBlock": "En el editor de WordPress agrega el bloque «Peticiones, quejas y reclamos»; en Elementor, el widget con el mismo nombre. Si usas otro editor, pega esto:",
+            "webCode": "Código para pegar en tu web",
+            "webWait": "Se verá allá cuando prendas esta página y guardes.",
+            "webCache": "Si no aparece, vacía la caché de tu web.",
+            "webOrders": "También puedes poner «Tengo un problema con este pedido» en los pedidos de Mi cuenta: el caso llega con el pedido y el cliente ya puestos. Se prende en el plugin.",
+            "webUpdate": "Actualiza el plugin de tu web a la {{version}} para poner ahí el formulario.",
+            "webNow": "Tienes la {{current}}."
         },
         "news": {
             "title": "Cómo se entera tu cliente",

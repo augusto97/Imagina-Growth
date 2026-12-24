@@ -659,7 +659,7 @@ final class TrainAgent
         }
         $chat = fn () => Message::query()->where('workspace_id', $turn->workspace_id)->where('conversation_id', $turn->conversation_id);
         $before = (string) $chat()->where('direction', 'out')->where('id', '<', $turn->inbound_message_id)->max('id');
-        $said = $chat()->where('direction', 'in')->where('id', '>', $before)->where('id', '<=', $turn->inbound_message_id)->orderByDesc('id')->limit(5)->get()
+        $said = $chat()->asked()->where('id', '>', $before)->where('id', '<=', $turn->inbound_message_id)->orderByDesc('id')->limit(5)->get()
             ->reverse()->map(fn (Message $m): string => SharedContent::forAi((array) $m->payload))->filter()->implode("\n");
 
         return $said !== '' ? $said : null;

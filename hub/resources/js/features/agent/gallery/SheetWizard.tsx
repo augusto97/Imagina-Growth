@@ -153,12 +153,13 @@ export function SheetWizard({ type, action, startAt, variables, onBack, onDone, 
                 <>
                     <StepTitle title={t(lookup ? 'actionGallery.search.title' : 'actionGallery.note.title')} help={t(lookup ? 'actionGallery.search.help' : 'actionGallery.note.intro')} />
                     {lookup ? <SearchTest {...test} example={example.slice(0, 80)} by={by} /> : <NoteTest {...test} fields={asked} url={url} />}
-                    <NameFields draft={draft} set={set} problemAt={wizard.problemAt} permission={wizard.current?.permission ?? (lookup ? 'alone' : 'customer')} />
+                    <NameFields draft={draft} set={set} problemAt={wizard.problemAt} wizard={wizard} kind={lookup ? 'read' : 'write'} />
                     {lookup ? null : (
                         <CustomerTexts
                             draft={draft}
                             set={set}
                             problemAt={wizard.problemAt}
+                            wizard={wizard}
                             confirmWords={[...data, ...chat]}
                             doneWords={[{ key: CODE_NAME, label: t('actionGallery.words.code'), sample: 'AB12-CD34' }, ...data, ...chat]}
                         />

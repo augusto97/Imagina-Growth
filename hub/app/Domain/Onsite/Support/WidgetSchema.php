@@ -236,7 +236,7 @@ final class WidgetSchema
             'design' => ['mode' => 'light', 'launcher' => 'icon', 'avatar_url' => null,
                 'offset_bottom' => self::WEB_CHAT_OFFSET['default'], 'offset_side' => self::WEB_CHAT_OFFSET['default']],
             'content' => ['launcher_text' => __('¿Te ayudamos?'), 'suggestions' => self::webChatSuggestions(),
-                'contact' => 'handoff', 'rating' => true, 'sound' => true],
+                'contact' => 'handoff', 'rating' => true, 'sound' => true, 'verify' => false, 'verify_actions' => []],
         ];
     }
 

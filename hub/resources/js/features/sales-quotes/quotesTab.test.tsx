@@ -118,7 +118,7 @@ describe('las plantillas', () => {
         const dialog = within(await screen.findByRole('dialog', { name: 'Plantillas' }));
         expect(await dialog.findByText(/4 renglones · \$900\.000/)).toBeInTheDocument();
         expect(dialog.queryByRole('button', { name: 'Más opciones de «Reja»' })).toBeNull();
-        await user.click(dialog.getAllByRole('button', { name: 'Usar' })[1]!);
+        await user.click(dialog.getAllByRole('button', { name: 'Usar' })[1] as HTMLElement);
         // Lo único que falta es para quién.
         const use = within(await screen.findByRole('dialog', { name: 'Cotizar con «Reja»' }));
         await user.click(use.getByRole('button', { name: 'Crear' }));

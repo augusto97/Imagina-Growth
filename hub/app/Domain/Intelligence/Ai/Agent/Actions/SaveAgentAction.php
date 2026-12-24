@@ -120,13 +120,13 @@ final class SaveAgentAction
      * El sitio nuevo al que iría la clave guardada, o null. Una clave solo viaja al sitio para el que alguien la escribió: quien puede cambiar la
      * dirección de una acción no tiene por qué conocer su clave, ni poder llevársela a otra parte.
      *
-     * @param  array{url: string, test_url: string|null, ...}  $request
+     * @param  array<string, mixed>  $request
      */
     private static function newPlace(AgentAction $action, array $request): ?string
     {
         $before = $action->requestSpec();
         $known = array_map(AgentAction::hostOnly(...), array_filter([$before['url'], $before['test_url']], is_string(...)));
-        foreach (array_filter([$request['url'], $request['test_url']], is_string(...)) as $url) {
+        foreach (array_filter([$request['url'] ?? null, $request['test_url'] ?? null], is_string(...)) as $url) {
             if (! in_array(AgentAction::hostOnly($url), $known, true)) {
                 $parts = parse_url($url);
 

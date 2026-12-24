@@ -103,7 +103,8 @@ generadas de los commits. Si el release ya existe no hace nada y, si `VERSION` e
 falla. También corre al publicar a mano un release con tag `vX.Y.Z` (falla si no coincide con `VERSION`). Arma el
 paquete con `infra/release/build.sh <versión>` mientras corre la CI completa (`ci.yml`), y no firma ni publica nada hasta que
 está en verde. Desde la 0.89.0, las pruebas van en partes que tardan lo mismo (`hub/tests/.pest/shards.json`, que se actualiza
-con `infra/ci/pest_timings.py`): una publicación toma unos 8 minutos, no 20. Si un commit cambia algo de `.github/workflows`, no lo
+con `infra/ci/pest_timings.py`): una publicación toma unos 8 minutos, no 20. Para revisar todo sin publicar nada, el mismo workflow se
+corre a mano con «solo_revisar» (0.91.0): corre la CI completa del commit, en su propia fila, y termina ahí. Si un commit cambia algo de `.github/workflows`, no lo
 subas mientras otra versión se publica: GitHub no deja crear la etiqueta en un commit cuyos workflows ya no son los de la rama («403,
 Resource not accessible by integration»), y esa versión se queda sin publicar (así la 0.88.0 salió dentro de la 0.89.0). Sube estos
 assets:
@@ -786,6 +787,7 @@ el actualizador (`GROWTH_*`) y los proxies de confianza. Tampoco se editan en el
 | Registro y seguridad | registro abierto, 2FA obligatoria, plan de una cuenta nueva, token de `/health` («Generar»), aceptar la firma v1 del plugin (con los sitios que faltan), negocios gratis que una persona crea sola (2) e invitaciones por día en cada negocio (50) (0.67.0) | `IGR_OPEN_REGISTRATION`, `IGR_REQUIRE_2FA`, `IGR_DEFAULT_PLAN`, `IGR_HEALTH_TOKEN`, `IGR_SIGNATURE_ACCEPT_V1`, `IGR_SELF_SERVICE_ACCOUNTS`, `IGR_INVITATIONS_PER_DAY` |
 | Avisos en el celular | llaves VAPID («Generar llaves»; la privada nunca se muestra) y contacto | `IGR_PUSH_VAPID_*` |
 | Facturación | correo de facturación, prefijo de las facturas, enlace de pago (`{number}`, `{total}`, `{currency}`) | `IGR_PLATFORM_BILLING_EMAIL`, `IGR_INVOICE_PREFIX`, `IGR_PAYMENT_MANUAL_URL` |
+| Páginas legales | nombre, correo, dirección y país de la empresa, vigencia, dónde están los servidores, política y términos propios, y el texto con el que OpenAI comprueba el dominio para el directorio de ChatGPT (0.90.0, `docs/guia-directorios.md`) | `IGR_LEGAL_*`, `IGR_MCP_OPENAI_CHALLENGE` |
 | Monitoreo | heartbeats de salud, streams y colas de Better Stack y los umbrales de `growth:monitor` | `BETTERSTACK_HEARTBEAT_*`, `GROWTH_MONITOR_*` |
 | Retención | días de mensajes (desde 90), trabajos fallidos, pasos de los flujos y turnos del agente | `IGR_RETENTION_*` |
 | Tasas de cambio | dirección de la fuente | `IGR_FX_URL` |

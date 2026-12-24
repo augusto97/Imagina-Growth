@@ -358,6 +358,22 @@ export function useContactPanel(ws: string, id: string | undefined) {
 }
 
 /**
+ * El chat pasó a otra persona (comprobó quién es en el chat de la web o se unieron dos perfiles, 0.90.0): el perfil de al lado, sus
+ * destacados y sus tableros todavía son de quien estaba antes y se piden otra vez. Se nota en el chat mismo: también sin avisos en vivo.
+ */
+export function useFollowPerson(ws: string, chat: ConversationDetail | undefined): void {
+    const qc = useQueryClient();
+    const id = chat?.id;
+    const who = chat?.contact?.id;
+    useEffect(() => {
+        if (id === undefined || who === undefined) return;
+        const beside = qc.getQueryData<Partial<ContactPanelData>>(inboxKeys.panel(ws, id))?.contact;
+        if (!beside || beside.id === who) return;
+        void qc.invalidateQueries({ predicate: ({ queryKey: k }) => k[1] === ws && k.includes(id) && k[3] !== 'conversation' });
+    }, [qc, ws, id, who]);
+}
+
+/**
  * Lo que cambia con un evento de la bandeja en tiempo real (solo trae IDs): las listas y ese chat. Un cambio de estado de
  * un mensaje (`delivery`, 0.10.3) solo pide de nuevo ese chat. Desde la 0.42.0 un evento con conversación pide de nuevo
  * solo ese chat (antes, todos los chats guardados); sin conversación, todos.
@@ -664,7 +680,7 @@ export function useConversationActions(ws: string, id: string) {
         /** Sugerencia de la IA para el último mensaje o, con su id, para uno del cliente (0.16.0), con lo que leyó. */
         suggest: useMutation({
             mutationFn: (messageId?: string) =>
-                api.post<{ suggestion: string | null; sources?: SuggestionSource[]; files?: SuggestedFile[]; asks?: string[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
+                api.post<{ suggestion: string | null; sources?: SuggestionSource[]; files?: SuggestedFile[]; asks?: string[]; wants?: string[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
         }),
         /**
          * «Cambiar de agente» (0.23.0, `main` = el principal). Si la respuesta es el chat, queda en la caché; si no, se
@@ -954,6 +970,8 @@ export function useChatTaskActions(ws: string, id: string) {
             mutationFn: ({ holdId, ...body }: { holdId: string; start: string; staff_id: string | null; other_time?: boolean }) => api.post<unknown>(`${hold(holdId)}/place`, body),
             onSettled,
         }),
+        /** «Comprobar quién es» en el chat de la web (0.90.0): le llega un mensaje y le sale la tarjeta. */
+        identity: useMutation({ mutationFn: (clientId: string) => api.post<unknown>(`${wsPath(ws)}/inbox/conversations/${id}/identity`, { client_id: clientId }), onSettled }),
         accessLink: useMutation({
             mutationFn: (contact: string) => api.post<AccessLink>(`${wsPath(ws)}/bookings/access-links`, { contact, via: 'chat', conversation: id }),
             onSettled,

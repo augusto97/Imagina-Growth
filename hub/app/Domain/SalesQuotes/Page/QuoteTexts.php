@@ -41,6 +41,12 @@ final class QuoteTexts
         return trim(NumberStyle::format((float) (string) $value, max(0, $value->getScale())).' '.($unit ?? ''));
     }
 
+    /** «2», «2.5» o «189900»: para un campo que se escribe, sin ceros de más. */
+    public static function plain(string $value): string
+    {
+        return (string) BigDecimal::of($value)->strippedOfTrailingZeros();
+    }
+
     /** «19 %», «7,5 %». */
     public static function percent(string $rate): string
     {

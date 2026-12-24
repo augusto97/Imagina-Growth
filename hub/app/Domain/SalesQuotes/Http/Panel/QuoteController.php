@@ -15,11 +15,13 @@ use App\Domain\SalesQuotes\QuoteDesk;
 use App\Domain\SalesQuotes\Support\QuoteContent;
 use App\Domain\SalesQuotes\Support\QuoteInput;
 use App\Domain\SalesQuotes\Support\QuoteSettings;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Hacer y cambiar una cotización desde el panel (0.92.0, docs/diseno/venta-en-el-chat.md §2.1). El editor guarda solo mientras es un borrador;
@@ -156,6 +158,10 @@ final class QuoteController
     public function decline(Request $request, string $quote): JsonResponse
     {
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:40'], 'note' => ['nullable', 'string', 'max:500']]);
+        // La lista del embudo: la que ya usa el equipo al perder un lead.
+        if (isset($data['reason']) && ! isset(LostReasons::for($this->current->id())->live()[$data['reason']])) {
+            throw ValidationException::withMessages(['reason' => __('Ese motivo ya no está en tu lista: elige otro.')]);
+        }
 
         return $this->answer(fn (): SalesQuote => $this->desk->decline(QuoteAccess::find($quote), 'staff', $data['reason'] ?? null, $data['note'] ?? null, QuoteAccess::userId()));
     }

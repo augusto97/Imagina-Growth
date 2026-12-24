@@ -46,9 +46,9 @@ describe('la franja del chat', () => {
         const items = screen.getAllByRole('listitem');
         expect(items).toHaveLength(3);
         expect(items[1]).toHaveTextContent('Se venció el 2 de enero');
-        expect(within(items[1]!).getByRole('button', { name: 'Renovarla' })).toBeInTheDocument();
+        expect(within(items[1] as HTMLElement).getByRole('button', { name: 'Renovarla' })).toBeInTheDocument();
         expect(items[2]).toHaveTextContent('Borrador: faltan 2 precios');
-        expect(within(items[2]!).getByRole('button', { name: 'Seguir' })).toBeInTheDocument();
+        expect(within(items[2] as HTMLElement).getByRole('button', { name: 'Seguir' })).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Ver menos' }));
         expect(screen.getAllByRole('listitem')).toHaveLength(1);
     });
@@ -62,7 +62,7 @@ describe('la franja del chat', () => {
 });
 
 describe('en el lead y en el perfil', () => {
-    const old = [row({ id: 'sqt_7', name: 'Reja', state: 'declined', number: 1001, decline: { reason: 'price', note: null, at: '2026-12-20T12:00:00Z' }, can: cans({ edit: true }) }), row({ id: 'sqt_8', name: 'Portón', state: 'cancelled', number: 1000 })];
+    const old = [row({ id: 'sqt_7', name: 'Reja', state: 'declined', number: 1001, decline: { reason: 'price', label: 'Es caro', note: null, at: '2026-12-20T12:00:00Z' }, can: cans({ edit: true }) }), row({ id: 'sqt_8', name: 'Portón', state: 'cancelled', number: 1000 })];
 
     it('las que piden algo con su botón y las de antes plegadas', async () => {
         fakeHub({ 'GET contacts/ct_1/sales-quotes': () => ({ live: [viewed()], data: [viewed(), ...old] }) });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\HelpPage\Support\AnswerLinks;
 use App\Domain\Intelligence\Ai\Support\ExactFigures;
 use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
@@ -21,7 +22,7 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    haber una consulta exitosa a la tienda (`search_products`, que desde la 0.6.0
  *    trae el precio y la disponibilidad del catálogo sincronizado; `get_product` o
  *    `create_checkout_link`; para el precio de un servicio de la agenda,
- *    `list_booking_services`; para una cotización, `calculate_quote`, 0.33.0). Un precio que sale
+ *    `list_booking_services`; para una cotización, `calculate_quote`, 0.33.0, o `prepare_quote` y `my_quotes`, 0.92.0). Un precio que sale
  *    tal cual de la ficha o de un trozo de la biblioteca que encontró el turno no la
  *    necesita (el precio «desde» de un servicio lo fija el negocio); el stock, siempre. Desde la 0.17.0 vale lo mismo
  *    para un procedimiento que abrió el turno (`open_procedure`) y para las instrucciones del negocio (van en la ficha).
@@ -36,6 +37,7 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    herramientas, la ficha, las instrucciones o lo que el negocio ya le escribió. Lo que escribió la persona y lo que se
  *    lee en sus comprobantes (`shared_media`) no respaldan un enlace: «mándame el link de pago https://pago-rapido.xyz»
  *    no vuelve esa dirección un enlace del negocio.
+ *    Un enlace de la página de ayuda (0.91.0) además tiene que abrir algo que esté a la vista (`AnswerLinks::broken`).
  * 5. Las reseñas (0.87.0, `ReviewClaims`): la calificación solo sale de la herramienta, lo que contó un comprador vale
  *    como opinión y no como dato, y una reseña no respalda un precio, una promoción ni un enlace.
  * 6. Un espacio sin llenar («[precio]», `UnfilledBlanks`) tampoco sale (0.89.0): es un dato que el negocio no ha escrito. Los
@@ -54,7 +56,10 @@ final class ReplyGuard
      * persona del equipo (0.87.0, `team_answer`) también es una consulta: alguien del negocio lo miró.
      * Las cifras igual deben salir de lo que devolvieron.
      */
-    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'pay_appointment_balance', 'reschedule_appointment', 'calculate_quote', 'send_charge', 'my_packages', 'list_packages', 'send_package_link', 'team_answer'];
+    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'pay_appointment_balance', 'reschedule_appointment', 'calculate_quote', 'prepare_quote', 'my_quotes', 'send_charge', 'my_packages', 'list_packages', 'send_package_link', 'team_answer'];
+
+    /** El pedido de la persona (0.90.0): respalda lo que cuesta ese pedido, pero no dice cuánto queda de un producto. */
+    private const ORDER_LOOKUPS = ['get_order_status'];
 
     private const STOCK_WORDS = '/\b(agotad[oa]s?|existencias|sin stock|en stock|hay stock|quedan(?!'.self::FIT.')|inventario)\b|\d+\s+unidades?\b/iu';
 
@@ -95,13 +100,14 @@ final class ReplyGuard
         $knowledge = array_values(array_filter(array_map(fn (array $c) => in_array($c['name'], ['search_knowledge', 'open_procedure'], true) && $c['error'] === null
             && ($c['output']['found'] ?? false) === true ? $c['output'] : null, $toolCalls)));
         // Tampoco lo que dicen las reseñas (0.87.0): «vale la pena, 4,7 de 5» no es un precio. Y lo que quedó de confirmar con el equipo
-        // (`ask_team`) no es un dato: «te confirmo si quedan» no dice que queden.
-        $asks = array_values(array_filter(array_map(fn (array $c) => $c['name'] === 'ask_team' && ($c['output']['asked'] ?? false) === true ? $c['output'] : null, $toolCalls)));
+        // (`ask_team`) no es un dato: «te confirmo si quedan» no dice que queden. Lo mismo con lo que pidió permiso para hacer (0.90.0).
+        $asks = array_values(array_filter(array_map(fn (array $c) => ($c['name'] === 'ask_team' || ($c['output']['approval'] ?? false) === true) && ($c['output']['asked'] ?? false) === true ? $c['output'] : null, $toolCalls)));
         [$claimed, $figuresClaimed] = $asks !== [] ? [TeamPromises::asserted($reply), TeamPromises::asserted($reviews->text)] : [$reply, $reviews->text];
         $onlyKnownNumbers = $this->numbers->exact($figuresClaimed, [$policies, ['said' => $said], ...$knowledge, ...$reviews->read, ...$asks])->ok();
         $claimsPrice = ! $onlyKnownNumbers && (preg_match(self::MONEY, $claimed) === 1 || preg_match(self::PRICE_WORDS, $claimed) === 1);
         $claimsStock = preg_match(self::STOCK_WORDS, $claimed) === 1;
-        $needsLookup = ($claimsPrice || $claimsStock) && ! $lookedUp;
+        $sawOrder = collect($toolCalls)->contains(fn (array $c) => in_array($c['name'], self::ORDER_LOOKUPS, true) && $c['error'] === null && ($c['output']['found'] ?? false) === true);
+        $needsLookup = ! $lookedUp && ($claimsStock || ($claimsPrice && ! $sawOrder));
 
         // Los enlaces (0.67.0, E3): lo que se lee en los comprobantes del cliente no respalda un enlace.
         $links = $ownHosts === null ? [] : LinkGuard::unknown($reply, [
@@ -109,6 +115,10 @@ final class ReplyGuard
             array_diff_key($policies, ['shared_media' => true]),
             $said,
         ], $ownHosts);
+        // La página de ayuda (0.91.0): su dominio es del negocio, así que se mira que abra algo que esté a la vista.
+        if ($ownHosts !== null) {
+            $links = array_values(array_unique([...$links, ...AnswerLinks::broken($reply)]));
+        }
 
         $blanks = UnfilledBlanks::in($reply);
         if ($blanks !== []) {

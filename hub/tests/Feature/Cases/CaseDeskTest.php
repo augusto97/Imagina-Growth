@@ -229,6 +229,16 @@ it('se responde, y si no quedó resuelto se vuelve a abrir con el mismo número 
     expect(casRefused(fn () => casDo($this, fn (CaseDesk $d) => $d->reopen($case, 'customer'))))->toBe('open');
 });
 
+it('si lo vuelve a abrir el equipo, al cliente le llega lo que le escribieron; lo que dijo él no se le repite', function () {
+    $case = casDo($this, fn (CaseDesk $d) => $d->resolve(casOpen($this), 'Listo.', [], true, $this->owner->id));
+    $case = casDo($this, fn (CaseDesk $d) => $d->reopen($case, 'team', 'La correa que te mandamos no era.', [], true, $this->owner->id));
+    expect(casTexts($this)[2])->toStartWith("Volvimos a abrir tu caso 1001.\n\nLa correa que te mandamos no era.\n\nTe respondemos a más tardar el 26 de enero. Aquí ves en qué va: http");
+
+    $case = casDo($this, fn (CaseDesk $d) => $d->resolve($case, 'Listo.', [], true, $this->owner->id));
+    casDo($this, fn (CaseDesk $d) => $d->reopen($case, 'customer', 'Sigue igual.'));
+    expect(casTexts($this)[4])->toStartWith('Volvimos a abrir tu caso 1001. Te respondemos')->not->toContain('Sigue igual');
+});
+
 it('pasados siete días de la respuesta no se vuelve a abrir: se abre otro que dice de cuál viene', function () {
     $case = casDo($this, fn (CaseDesk $d) => $d->resolve(casOpen($this), 'Listo.', [], true, $this->owner->id));
     $this->travelTo('2027-01-12 04:59:59'); // el último segundo del lunes 11 en Bogotá

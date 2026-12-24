@@ -3,12 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { Chip, ChipGroup } from '@/components/ui/chip';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
-import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
+import { Checkbox, Input, Textarea } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
+import { useLostReasons } from '@/features/leads/close/api';
+import { pickable } from '@/features/leads/close/lost';
 import { RecordPaymentDialog } from '@/features/payments/RecordPaymentDialog';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -28,8 +32,6 @@ import { WayPicker } from './WayPicker';
 
 export type QuoteDialog = 'remind' | 'charge' | 'pay' | 'accept' | 'decline' | 'renew' | 'cancel' | 'template' | 'delete';
 
-/** Los motivos de `DeclineReasons` del hub, en su orden. */
-export const DECLINE_REASONS = ['price', 'elsewhere', 'timing', 'not_offered', 'far', 'other'] as const;
 
 interface Props {
     quote: QuoteDetail;
@@ -275,12 +277,15 @@ function DeclineDialog({ quote, onClose }: Props) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const move = useMoveQuote(workspace.id, quote.id);
-    const [reason, setReason] = useState('');
+    // La lista del embudo (0.92.0): por qué se pierde una venta se dice igual en el lead, en la cotización y en los informes.
+    const list = useLostReasons(workspace.id);
+    const reasons = pickable(list.data);
+    const [reason, setReason] = useState<string | null>(null);
     const [note, setNote] = useState('');
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
         move.mutate(
-            { act: 'decline', reason: reason === '' ? null : reason, note: note.trim() || null },
+            { act: 'decline', reason, note: note.trim() || null },
             {
                 onSuccess: () => {
                     toast.success(t('salesQuotes.decline.done'));
@@ -297,18 +302,19 @@ function DeclineDialog({ quote, onClose }: Props) {
                     <DialogDescription>{t('salesQuotes.decline.help')}</DialogDescription>
                 </DialogHeader>
                 <form className="igr:space-y-4" onSubmit={submit}>
-                    <Field label={t('salesQuotes.decline.reason')} optional>
-                        {(field) => (
-                            <Select {...field} value={reason} onChange={(e) => setReason(e.target.value)}>
-                                <option value="">{t('salesQuotes.decline.unknown')}</option>
-                                {DECLINE_REASONS.map((r) => (
-                                    <option key={r} value={r}>
-                                        {t(`salesQuotes.reason.${r}`)}
-                                    </option>
+                    {list.isPending ? <Skeleton className="igr:h-16" /> : null}
+                    {reasons.length > 0 ? (
+                        <div className="igr:space-y-1.5">
+                            <p className="igr:text-support igr:font-medium">{t('salesQuotes.decline.reason')}</p>
+                            <ChipGroup label={t('salesQuotes.decline.reason')}>
+                                {reasons.map((r) => (
+                                    <Chip key={r.key} pressed={r.key === reason} onClick={() => setReason(r.key === reason ? null : r.key)}>
+                                        {r.label}
+                                    </Chip>
                                 ))}
-                            </Select>
-                        )}
-                    </Field>
+                            </ChipGroup>
+                        </div>
+                    ) : null}
                     <Field label={t('salesQuotes.decline.note')} optional>
                         {(field) => <Textarea {...field} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
                     </Field>

@@ -119,7 +119,7 @@
                     "help": "En automatizaciones de solicitudes: lo que pidió la persona en su formulario o chat."
                 },
                 "cotizacion": {
-                    "help": "Cuando le enviaste una cotización o propuesta."
+                    "help": "Cuando le mandaste una cotización. El enlace, el número y hasta cuándo vale están en las que mandas por el chat."
                 },
                 "cobro": {
                     "help": "En automatizaciones de «Pagó un cobro» y «Se venció un cobro»."
@@ -136,6 +136,7 @@
             },
             "hints": {
                 "cita_enlace": "Para que la persona reprograme o cancele sola.",
+                "cotizacion_enlace": "La página donde la persona la ve, la acepta y paga.",
                 "caso_novedad": "Por ejemplo, «lo recibimos», «necesitamos más tiempo» o «ya tiene respuesta».",
                 "caso_enlace": "La página donde la persona ve en qué va su caso, sin crear una cuenta.",
                 "envio_url": "La página con el estado y la historia del envío, con tu marca.",
@@ -444,6 +445,7 @@
                 "empty": "Tu número todavía no tiene plantillas en Meta.",
                 "use": "Usar",
                 "asksCallPermission": "Pide permiso para llamar: úsala para pedirlo con la ventana cerrada.",
+                "byMeta": "Su texto lo pone Meta",
                 "more": "Más acciones de «{{name}}»"
             },
             "newRoute": {
@@ -607,6 +609,9 @@
                 "leadStage": "Etapa",
                 "quoteService": "Qué se cotizó",
                 "quoteValue": "Valor cotizado",
+                "quoteLink": "Enlace de la cotización",
+                "quoteNumber": "Número de la cotización",
+                "quoteUntil": "Hasta cuándo vale",
                 "chargeConcept": "Qué se cobró",
                 "chargeValue": "Valor del cobro",
                 "caseNumber": "Número del caso",
@@ -691,6 +696,7 @@
             "quoteFallback": "Tu cotización",
             "quoteValue": "Valor estimado",
             "quoteCta": "Hablar con nosotros",
+            "quoteSee": "Ver mi cotización",
             "eventTitle": "Te esperamos",
             "eventFallback": "Nuestro evento",
             "eventCta": "Entrar al evento",

@@ -152,8 +152,10 @@ it('el equipo la renueva, la retira, y anota el sí o el no que le dijeron por f
     sqpCall($this, 'GET', $quote->publicId())->assertOk()->assertJsonPath('quote.state', 'expired')->assertJsonPath('quote.can.remind', false)->assertJsonPath('quote.can.renew', true);
     sqpCall($this, 'POST', $quote->publicId().'/renew', ['until' => '2027-01-20'])->assertOk()->assertJsonPath('quote.state', 'sent')->assertJsonPath('quote.valid_until', '2027-01-20');
     sqpCall($this, 'POST', $quote->publicId().'/renew', ['until' => '2026-12-01'])->assertStatus(422)->assertJsonPath('reason', 'date');
+    // El motivo es de la lista del embudo, y se dice como la tiene el negocio.
+    sqpCall($this, 'POST', $quote->publicId().'/decline', ['reason' => 'inventado'])->assertStatus(422)->assertJsonPath('errors.reason.0', 'Ese motivo ya no está en tu lista: elige otro.');
     sqpCall($this, 'POST', $quote->publicId().'/decline', ['reason' => 'price', 'note' => 'Le salió más barato'])->assertOk()
-        ->assertJsonPath('quote.state', 'declined')->assertJsonPath('quote.decline.reason', 'price')->assertJsonPath('quote.decline.note', 'Le salió más barato');
+        ->assertJsonPath('quote.state', 'declined')->assertJsonPath('quote.decline.reason', 'price')->assertJsonPath('quote.decline.label', 'Es caro')->assertJsonPath('quote.decline.note', 'Le salió más barato');
     sqpCall($this, 'POST', $quote->publicId().'/accept', ['chosen' => [sqtNow($this, $quote)->items[1]->publicId()]])->assertOk()
         ->assertJsonPath('quote.state', 'accepted')->assertJsonPath('quote.accepted.by', 'staff')->assertJsonPath('quote.totals.total', '1500000.00')->assertJsonPath('quote.can.edit', false);
     sqpCall($this, 'POST', $quote->publicId().'/cancel')->assertOk()->assertJsonPath('quote.state', 'cancelled');

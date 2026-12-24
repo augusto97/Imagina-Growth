@@ -3,11 +3,11 @@ import type { Ability } from '@/api/types';
 import { itemLock, type NavContext, visibleSections } from '@/components/layout/nav';
 
 /*
- * Crear desde ⌘K (0.84.0): una persona, una cita, un chat, un cobro o una campaña sin buscar primero su pantalla. La cita y la campaña
- * van a la suya, con su diálogo abierto; las otras tres se abren encima de donde esté la persona (`QuickHost`).
+ * Crear desde ⌘K (0.84.0): una persona, una cita, un chat, un cobro, un caso (0.91.0) o una campaña sin buscar primero su pantalla. La cita y
+ * la campaña van a la suya, con su diálogo abierto; las demás se abren encima de donde esté la persona (`QuickHost`).
  */
 
-export type QuickDialog = 'contact' | 'chat' | 'charge';
+export type QuickDialog = 'contact' | 'chat' | 'charge' | 'case';
 export type CreateKey = QuickDialog | 'booking' | 'quote' | 'campaign';
 
 interface QuickState {
@@ -37,6 +37,7 @@ export function createOptions(ctx: NavContext): CreateKey[] {
         charge: ready('inbox') && ctx.connections?.payments === true,
         // Cotizar (0.92.0): su hoja pregunta para quién y se abre encima de donde estás.
         quote: ready('leads') && can('useLeads'),
+        case: ready('cases'),
         campaign: ready('campaigns') && can('manageMarketing'),
     };
     return (Object.keys(options) as CreateKey[]).filter((key) => options[key]);

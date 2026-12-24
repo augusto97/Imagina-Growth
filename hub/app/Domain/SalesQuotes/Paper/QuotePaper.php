@@ -24,9 +24,9 @@ use Illuminate\Support\Str;
 use Spatie\LaravelPdf\Facades\Pdf;
 
 /**
- * Una cotización en papel (0.92.0, docs/diseno/venta-en-el-chat.md §2.3): el PDF que descarga el cliente desde su página y el equipo desde el panel, y la
- * vista previa del equipo mientras la hace. Sale de `QuoteContent`, con la cuenta de la página. Se lee impresa en blanco y negro: el color del negocio solo
- * adorna. Tamaño carta, el de las impresoras de Colombia, México y Venezuela.
+ * Una cotización en papel (0.92.0, docs/diseno/venta-en-el-chat.md §2.3): el PDF que descarga el cliente desde su página y el equipo desde el panel.
+ * Sale de `QuoteContent`, con la cuenta de la página. Se lee impresa en blanco y negro: el color del negocio solo adorna. Tamaño carta, el de las
+ * impresoras de Colombia, México y Venezuela.
  *
  * Corre con el espacio de trabajo activo.
  *
@@ -36,13 +36,13 @@ final class QuotePaper
 {
     public static function pdf(Workspace $ws, SalesQuote $quote): string
     {
-        return WorkspaceLocale::run($ws, fn (): string => Pdf::view('sales-quotes.paper', self::data($ws, $quote) + ['screen' => false])->format('letter')->generatePdfContent());
+        return WorkspaceLocale::run($ws, fn (): string => Pdf::view('sales-quotes.paper', self::data($ws, $quote))->format('letter')->generatePdfContent());
     }
 
-    /** Lo mismo para mirarlo en pantalla, a lo ancho de un celular. */
+    /** Lo que se vuelve PDF. */
     public static function html(Workspace $ws, SalesQuote $quote): string
     {
-        return WorkspaceLocale::run($ws, fn (): string => view('sales-quotes.paper', self::data($ws, $quote) + ['screen' => true])->render());
+        return WorkspaceLocale::run($ws, fn (): string => view('sales-quotes.paper', self::data($ws, $quote))->render());
     }
 
     public static function file(SalesQuote $quote): string

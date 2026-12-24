@@ -1,4 +1,5 @@
 import { addDays, localDate } from '@/features/agenda/model';
+import { dateTimeFormat } from '@/lib/intlCache';
 import { BRIEF_KEYS, type BoardColumn, type Brief, type BriefKey, type LeadFilters, type LeadRow, type Stage, type Temperature } from './types';
 
 /* Lógica pura de la pantalla de leads (probada en leads.test.ts). */
@@ -62,7 +63,7 @@ export function leadSearchTerm(text: string): string | null {
  * embudo queda a la vista junto a la búsqueda (0.59.0) y no cuenta: `withPipeline` en falso.
  */
 export function activeLeadFilters(f: LeadFilters, withPipeline = true): number {
-    return ([...(withPipeline ? (['pipeline'] as const) : []), 'owner', 'temperature', 'source', 'service'] as const).filter((k) => (f[k] ?? '') !== '').length;
+    return ([...(withPipeline ? (['pipeline'] as const) : []), 'owner', 'temperature', 'source', 'service', 'reason', 'idle'] as const).filter((k) => (f[k] ?? '') !== '').length;
 }
 
 /**
@@ -91,6 +92,26 @@ export function waitingFor(lead: Pick<LeadRow, 'first_response_at' | 'won_at' | 
  */
 export function nextStepOverdue(at: string | null, now: number, tz: string): boolean {
     return at !== null && localDate(at, tz) < localDate(new Date(now).toISOString(), tz);
+}
+
+/** Lo que sigue con un lead (0.92.0): su próximo paso o su próxima tarea, lo que toque antes. Un próximo paso es de un día; una tarea tiene su hora. */
+export function upNext(lead: Pick<LeadRow, 'next_step' | 'next_step_at' | 'task'>): { step: string; at: string | null; hour: boolean } | null {
+    const step = lead.next_step ? { step: lead.next_step, at: lead.next_step_at, hour: false } : null;
+    const task = lead.task ? { step: lead.task.title, at: lead.task.due_at, hour: true } : null;
+    if (step === null || task === null) return step ?? task;
+    return task.at !== null && (step.at === null || Date.parse(task.at) < Date.parse(step.at)) ? task : step;
+}
+
+/** El día en corto para la tarjeta («25 dic»), donde no cabe entero (0.92.0): el año sale solo si es otro. */
+export function shortDay(at: string, locale: string, tz: string, now: number): string {
+    const other = localDate(at, tz).slice(0, 4) !== localDate(new Date(now).toISOString(), tz).slice(0, 4);
+    return dateTimeFormat(locale, { day: 'numeric', month: 'short', ...(other ? { year: 'numeric' } : {}), timeZone: tz }).format(new Date(at));
+}
+
+/** Cuándo toca, en corto (0.92.0): de lo que es hoy a una hora, la hora; de lo demás, el día. */
+export function shortWhen(at: string, hour: boolean, locale: string, tz: string, now: number): string {
+    if (!hour || localDate(at, tz) !== localDate(new Date(now).toISOString(), tz)) return shortDay(at, locale, tz, now);
+    return dateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(at));
 }
 
 /** Mañana (YYYY-MM-DD) en la zona del negocio: la fecha que propone una tarea nueva. */
@@ -232,4 +253,4 @@ export function scoreExample(points: Record<string, number>, thresholds: { warm:
 }
 
 /** Los periodos de los ganados y perdidos (0.81.0), los del hub (`LeadController::CLOSED_PERIODS`). */
-export const CLOSED_PERIODS = ['30', '90', '365', 'all'] as const;
+export const CLOSED_PERIODS = ['7', '30', '90', '365', 'all'] as const;

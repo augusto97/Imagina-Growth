@@ -13,6 +13,7 @@ use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\TemplateContext;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\TriggerOrder;
+use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -57,6 +58,10 @@ final class SendHandler implements NodeHandler
         // Cualquier otra que empezó por un pedido cancelado, reembolsado o borrado desde entonces (0.78.0).
         if (TriggerOrder::silences($state->run)) {
             return Outcome::exit(TriggerOrder::REASON);
+        }
+        // O por una cotización que ya aceptó, rechazó o venció (0.92.0).
+        if (TriggerQuote::closed($state->run)) {
+            return Outcome::exit(TriggerQuote::REASON);
         }
         $channel = Channel::from((string) NodeTypes::channelOf($node['type']));
         $config = $node['config'];

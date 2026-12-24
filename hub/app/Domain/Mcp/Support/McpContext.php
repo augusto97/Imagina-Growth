@@ -6,6 +6,7 @@ namespace App\Domain\Mcp\Support;
 
 use App\Domain\Api\Models\ApiClient;
 use App\Domain\Api\Support\ApiContext;
+use App\Domain\Api\Support\McpOAuthScopes;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -38,10 +39,34 @@ final class McpContext
         return app(CurrentWorkspace::class)->get();
     }
 
-    /** Error de alcance o null si el token lo tiene. */
+    /**
+     * El error de un permiso que falta, con lo que hay que hacer, o null si lo tiene. A la conexión de una persona hecha antes de que existiera
+     * ese permiso no se le da solo (0.90.0): hay que volver a conectarla para aprobarlo. Si es su rol el que no lo permite, reconectar no sirve.
+     */
     public static function deny(string $scope): ?Response
     {
-        return self::can($scope) ? null : Response::error(__('Este token no tiene el alcance «:scope». Créalo de nuevo en API e integraciones con ese alcance.', ['scope' => $scope]));
+        if (self::can($scope)) {
+            return null;
+        }
+        if (self::client()?->oauth_client_id === null) {
+            return Response::error(__('A este token le falta el permiso «:scope». Un administrador lo marca en API e integraciones → Tokens → Editar.', ['scope' => $scope]));
+        }
+        $role = self::role();
+
+        return Response::error($role !== null && in_array($scope, McpOAuthScopes::forRole($role), true)
+            ? __('Esta conexión se hizo antes de que existiera el permiso «:scope». Para aprobarlo, desconéctala y vuelve a conectarla en Claude o ChatGPT.', ['scope' => $scope])
+            : __('Tu rol en este negocio no permite esto («:scope»). Un dueño o un administrador puede cambiarlo en Equipo.', ['scope' => $scope]));
+    }
+
+    /**
+     * Lo general del negocio (qué está conectado, qué mensajes no salieron) no pide un permiso aparte, pero es de quien ve los tableros: a un
+     * asesor, que desde la 0.90.0 puede conectar sus leads, no se le abre.
+     */
+    public static function denyBusiness(): ?Response
+    {
+        $role = self::client()?->user_id !== null ? self::role() : null;
+
+        return self::deny('mcp') ?? ($role !== null && ! $role->can('viewDashboards') ? Response::error(__('Tu rol en este negocio no permite ver esto. Un dueño o un administrador puede cambiarlo en Equipo.')) : null);
     }
 
     /**

@@ -50,8 +50,8 @@ export function QuoteView({ quote, onDialog, onEdit, onSend, onCopy }: { quote: 
                         <Dates quote={quote} />
                         <Around quote={quote} />
                     </div>
-                    {quote.decline !== null && (quote.decline.reason !== null || quote.decline.note !== null) ? (
-                        <Callout tone="neutral" title={quote.decline.reason !== null ? t(`salesQuotes.reason.${quote.decline.reason}`, { defaultValue: t('salesQuotes.reason.other') }) : t('salesQuotes.view.whyNot')}>
+                    {quote.decline !== null && (quote.decline.label !== null || quote.decline.note !== null) ? (
+                        <Callout tone="neutral" title={quote.decline.label !== null ? t('salesQuotes.view.whyNotReason', { reason: quote.decline.label }) : t('salesQuotes.view.whyNot')}>
                             {quote.decline.note !== null ? `«${quote.decline.note}»` : null}
                         </Callout>
                     ) : null}

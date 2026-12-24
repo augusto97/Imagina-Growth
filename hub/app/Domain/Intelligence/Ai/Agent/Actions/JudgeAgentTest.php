@@ -24,7 +24,7 @@ final class JudgeAgentTest
     public function __construct(private readonly AiGateway $ai, private readonly NumberValidator $numbers) {}
 
     /**
-     * @param  list<array{role: string, content: string, status?: string|null, asks?: list<string>}>  $transcript
+     * @param  list<array{role: string, content: string, status?: string|null, asks?: list<string>, wants?: list<string>}>  $transcript
      * @param  list<array{kind: string, text: string}>  $criteria
      * @return array{verdicts: list<array{kind: string, text: string, pass: bool, reason: string}>, cost: float}|null null si la IA no respondió
      */
@@ -74,7 +74,7 @@ final class JudgeAgentTest
         return ['verdicts' => $verdicts, 'cost' => $result->usage->costUsd];
     }
 
-    /** @param  list<array{role: string, content: string, status?: string|null, asks?: list<string>}>  $transcript */
+    /** @param  list<array{role: string, content: string, status?: string|null, asks?: list<string>, wants?: list<string>}>  $transcript */
     public static function conversation(array $transcript): string
     {
         $out = [];
@@ -90,6 +90,9 @@ final class JudgeAgentTest
             // Lo que no sabe se lo pregunta al equipo (0.87.0): «te confirmo» es verdad.
             if (($m['asks'] ?? []) !== []) {
                 $out[] = '(El agente le preguntó al equipo: '.implode(' ', $m['asks']).')';
+            }
+            if (($m['wants'] ?? []) !== []) {
+                $out[] = '(El agente le pidió permiso al equipo para hacer esto, y todavía no se ha hecho: '.implode(' ', $m['wants']).')';
             }
             if (($m['status'] ?? null) === 'handoff') {
                 $out[] = '(El agente pasó el chat a una persona del equipo.)';

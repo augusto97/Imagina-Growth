@@ -30,7 +30,7 @@ import type { ChatActions, ChatQuestionSet, ChatTask, QuickReply } from './types
 const local = { charges: true, forms: false, task: null };
 const reply = (shortcut: string, title = shortcut): QuickReply => ({ id: `qr_${shortcut}`, shortcut, title, body: 'Hola' });
 const set = (shortcut: string, name: string, active = true): ChatQuestionSet => ({ id: `qs_${shortcut}`, shortcut, name, intro: null, outro: null, questions: [], active });
-const NAMES: Record<string, string> = { booking: 'Agendar una cita', questions: 'Pedir datos', charge: 'Cobrar', package: 'Vender un paquete', access_link: 'Enviar su enlace para agendar', form: 'Formulario de WhatsApp' };
+const NAMES: Record<string, string> = { booking: 'Agendar una cita', questions: 'Pedir datos', charge: 'Cobrar', package: 'Vender un paquete', access_link: 'Enviar su enlace para agendar', form: 'Formulario de WhatsApp', case: 'Abrir un caso' };
 const label = (i: { key: string; set: { name: string } | null }) => i.set?.name ?? NAMES[i.key] ?? '';
 
 describe('el menú de acciones', () => {
@@ -40,6 +40,7 @@ describe('el menú de acciones', () => {
             ['questions', 'pedir-datos', true],
             ['charge', 'cobrar', true],
             ['access_link', 'enlace-agenda', true],
+            ['case', 'caso', true],
         ]);
         const data = { actions: [{ key: 'booking', available: false, reason: 'no_services' }] } as unknown as ChatActions;
         expect(actionItems(data, local)).toEqual([{ key: 'booking', command: 'agendar', available: false, reason: 'no_services', by: null, set: null }]);
@@ -52,7 +53,7 @@ describe('el menú de acciones', () => {
     });
 
     it('«Cotizar» sale enseguida si se sabe con quién se habla (0.92.0) y, sin el plan, dice qué falta sin hablar de la agenda', () => {
-        expect(actionItems(undefined, { ...local, quotes: true }).map((i) => `${i.key}:${i.command}`)).toEqual(['booking:agendar', 'questions:pedir-datos', 'charge:cobrar', 'quote:cotizar', 'access_link:enlace-agenda']);
+        expect(actionItems(undefined, { ...local, quotes: true }).map((i) => `${i.key}:${i.command}`)).toEqual(['booking:agendar', 'questions:pedir-datos', 'charge:cobrar', 'quote:cotizar', 'access_link:enlace-agenda', 'case:caso']);
         const data = (reason: string | null) => ({ actions: [{ key: 'quote', available: reason === null, reason }] }) as unknown as ChatActions;
         expect(actionItems(data(null), { ...local, quotes: true }).map((i) => i.available)).toEqual([true]);
         // Quien no usa el embudo no la ve, aunque el hub la mande.
@@ -69,6 +70,7 @@ describe('el menú de acciones', () => {
             ['questions', false],
             ['charge', true],
             ['access_link', true],
+            ['case', true],
         ]);
         expect(blockKey(items[0] as (typeof items)[number])).toBe('chatActions.reasons.runningBy');
         expect(blockKey({ reason: 'running', by: null })).toBe('chatActions.reasons.running');
@@ -89,7 +91,7 @@ describe('«/» en el editor', () => {
 
     it('busca por el comando o el nombre, y los juegos de preguntas por su atajo', () => {
         const sets = setItems([set('datos-soporte', 'Datos para soporte'), set('datos-viejos', 'Datos viejos', false)], items);
-        expect(matchActions(items, sets, '', label).map((i) => i.command)).toEqual(['agendar', 'pedir-datos', 'cobrar', 'enlace-agenda']);
+        expect(matchActions(items, sets, '', label).map((i) => i.command)).toEqual(['agendar', 'pedir-datos', 'cobrar', 'enlace-agenda', 'caso']);
         expect(matchActions(items, sets, 'cita', label).map((i) => i.command)).toEqual(['agendar']);
         expect(matchActions(items, sets, 'datos', label).map((i) => i.command)).toEqual(['pedir-datos', 'datos-soporte']);
         expect(matchActions(items, sets, 'datos-s', label).map((i) => i.set?.id)).toEqual(['qs_datos-soporte']);

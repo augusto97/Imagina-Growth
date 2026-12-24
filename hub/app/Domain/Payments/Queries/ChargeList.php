@@ -18,6 +18,8 @@ use App\Domain\Payments\Actions\RemindPaymentLink;
 use App\Domain\Payments\Actions\ReportShortPayment;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentLinks;
+use App\Domain\SalesQuotes\Models\SalesQuote;
+use App\Domain\SalesQuotes\Support\QuotePath;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -31,7 +33,7 @@ use Illuminate\Support\Facades\Gate;
 /**
  * «Cobros» (0.81.0, modulos.md M11): todos los enlaces de pago del negocio, los del chat, los de un lead, los de las citas,
  * los del agente con IA y los de otro sistema. Quien no ve todos los contactos ve solo los suyos: los que creó, los de un
- * chat que puede abrir y los de sus leads. Los totales van **por moneda**: nunca se suman pesos con dólares.
+ * chat que puede abrir, los de sus leads y los de las cotizaciones que mandó (0.92.0). Los totales van **por moneda**: nunca se suman pesos con dólares.
  *
  * El periodo es para mirar hacia atrás (los pagados, por la fecha del pago); lo que está por hacer, pendiente, por revisar o por
  * devolver, sale siempre completo.
@@ -141,11 +143,12 @@ final class ChargeList
         $dates = $bookings === [] ? [] : BookingHold::query()->whereIn('id', $bookings)->pluck('starts_at', 'id')->all();
         $booked = $bookings === [] ? [] : Appointment::query()->whereIn('id', $bookings)->pluck('starts_at', 'id')->all();
         $due = self::due($links);
+        $quotes = SalesQuote::query()->whereIn('id', $ids('sales_quote_id'))->get(['id', 'number'])->keyBy('id');
         $leads = Lead::query()->whereIn('id', $ids('lead_id'))->when(! $seesAll, fn (Builder $q) => $q->where('owner_id', $userId))->pluck('id')->flip()->all();
 
         $manages = Gate::allows('ws.manageServices');
 
-        return array_map(function (PaymentLink $l) use ($people, $openIds, $users, $chats, $dates, $booked, $due, $leads, $timezone, $userId, $seesAll, $manages): array {
+        return array_map(function (PaymentLink $l) use ($people, $openIds, $users, $chats, $dates, $booked, $due, $leads, $quotes, $timezone, $userId, $seesAll, $manages): array {
             $contact = $people->get($l->contact_id);
             $chat = $chats[$l->id] ?? null;
             $booking = $l->booking_id ?? $l->balance_for;
@@ -183,6 +186,10 @@ final class ChargeList
                 'can_cancel' => $l->isPending() && ! $l->overdue() && ($seesAll || $l->created_by === $userId),
             ];
 
+            $quote = $quotes->get($l->sales_quote_id);
+            // De qué cotización es (0.92.0).
+            $row['quote'] = $quote instanceof SalesQuote ? ['id' => $quote->publicId(), 'number' => $quote->number, 'path' => QuotePath::panel($quote)] : null;
+
             return PaymentLinks::present($l, $manages) + self::package($l) + $row;
         }, $links);
     }
@@ -198,7 +205,7 @@ final class ChargeList
     }
 
     /**
-     * Quién lo mandó: una persona del equipo, el agente con IA, otro sistema o la agenda (la persona reservó sola).
+     * Quién lo mandó: una persona del equipo, el agente con IA, otro sistema, la agenda (la persona reservó sola) o la persona desde su cotización.
      *
      * @param  array<string, string>  $users
      * @return array{kind: string, name: string|null}
@@ -210,6 +217,7 @@ final class ChargeList
             $link->created_via === 'ai' => ['kind' => 'ai', 'name' => null],
             $link->created_via === 'api' => ['kind' => 'api', 'name' => null],
             $link->created_via === 'booking' => ['kind' => $link->conversation_id !== null ? 'chat_booking' : 'booking', 'name' => null],
+            $link->created_via === 'quote' => ['kind' => 'quote', 'name' => null], // lo abrió el cliente desde su cotización (0.92.0)
             default => ['kind' => 'team', 'name' => null],
         };
     }
@@ -328,11 +336,12 @@ final class ChargeList
 
         return $query->where(fn (Builder $w) => $w->where('created_by', $userId)
             ->orWhereIn('conversation_id', $this->inbox->visible(Conversation::query(), $userId, false)->select('id'))
-            ->orWhereIn('lead_id', Lead::query()->where('owner_id', $userId)->select('id')));
+            ->orWhereIn('lead_id', Lead::query()->where('owner_id', $userId)->select('id'))
+            ->orWhereIn('sales_quote_id', SalesQuote::query()->where('owner_id', $userId)->select('id')));
     }
 
     /**
-     * Por persona (nombre, correo o teléfono), por lo que se cobra o por el valor («150.000», «150000»).
+     * Por persona (nombre, correo o teléfono), por lo que se cobra, por el valor («150.000», «150000») o por la cotización («cotización 1042»).
      *
      * @param  Builder<PaymentLink>  $query
      */
@@ -345,8 +354,10 @@ final class ChargeList
         $contacts = Contact::query()->select('id');
         ContactSearch::apply($contacts, $workspace, $q);
         $amount = self::amount($q);
+        $quote = preg_match('/^cotizaci[oó]n\s*#?\s*(\d{1,9})$/iu', $q, $m) === 1 ? (int) $m[1] : null;
         $query->where(fn (Builder $w) => $w->whereIn('contact_id', $contacts)
             ->orWhere('concept', 'like', '%'.addcslashes($q, '%_\\').'%')
+            ->when($quote !== null, fn (Builder $x) => $x->orWhereIn('sales_quote_id', SalesQuote::query()->where('number', $quote)->select('id')))
             ->when($amount !== null, fn (Builder $x) => $x->orWhere('amount', $amount)->orWhere('received_amount', $amount)->orWhere('paid_amount', $amount)));
     }
 

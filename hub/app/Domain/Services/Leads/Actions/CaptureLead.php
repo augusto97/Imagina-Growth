@@ -184,6 +184,8 @@ final class CaptureLead implements LeadIntake
         $lead->stage_changed_at = now();
         $lead->lost_at = null;
         $lead->lost_reason = null;
+        $lead->lost_reason_key = null;
+        $lead->lost_reason_batch = null;
         $lead->last_activity_at = now();
         $lead->service ??= self::service($input->service);
         $lead->source = self::mergeSource($lead->source, $input->source);

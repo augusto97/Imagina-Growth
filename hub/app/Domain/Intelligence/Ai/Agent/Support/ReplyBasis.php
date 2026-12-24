@@ -183,15 +183,30 @@ final class ReplyBasis
     {
         $down = $failed ? ['state' => 'failed'] : [];
         $done = ($out['ok'] ?? false) === true;
+        // En el chat de la web todavía no sabía quién era (0.90.0, `IdentityGate`): no consultó nada, le pidió comprobarlo.
+        if (($out['needs_identity'] ?? false) === true) {
+            return [self::item('identity', ['state' => 'missing'])];
+        }
         $names = fn (string $list): array => array_values(array_filter(array_map(fn (mixed $row): string => is_array($row) ? (string) ($row['name'] ?? '') : '', (array) ($out[$list] ?? []))));
         if (str_starts_with($tool, AgentAction::TOOL_PREFIX)) {
             $state = match (true) {
                 $done && ($out['found'] ?? true) === false => 'missing',   // una búsqueda que contestó y no encontró nada (0.90.0)
-                $done => 'ok', isset($out['needs_confirmation']) => 'confirm', $failed || isset($out['error']) => 'failed', default => null,
+                $done => 'ok', isset($out['needs_confirmation']) => 'confirm', ($out['approval'] ?? false) === true => 'team', $failed || isset($out['error']) => 'failed', default => null,
             };
 
             // Si le faltaba un dato no llegó a consultarla.
             return $state === null ? [] : [self::named('system', $systems[substr($tool, strlen(AgentAction::TOOL_PREFIX))] ?? null, ['state' => $state])];
+        }
+        // Lo que ya sabía hacer, con su permiso (0.90.0): lo pidió en vez de hacerlo, o movió o canceló la cita sin preguntar.
+        $own = OwnThings::TOOLS[$tool] ?? null;
+        if ($own !== null) {
+            $state = match (true) {
+                ($out['approval'] ?? false) === true => 'team', isset($out['needs_confirmation']) => 'confirm',
+                $done && in_array($own, [OwnThings::CANCEL, OwnThings::MOVE], true) && isset($out['values']) => 'ok', default => null,
+            };
+            if ($state !== null) {
+                return [self::named('own', OwnThings::name($own), ['state' => $state])];
+            }
         }
 
         return match ($tool) {
@@ -218,6 +233,9 @@ final class ReplyBasis
             'list_packages' => [self::item('packages_for_sale')],
             'send_package_link' => [$done ? self::named('package_link', $out['name'] ?? null) : null],
             'calculate_quote' => [$done ? self::named('quote', $out['calculator'] ?? null) : null],
+            // Cotizar (0.92.0): la que armó, y las que ya tiene la persona.
+            'prepare_quote' => [$done ? self::item(($out['already_sent'] ?? false) === true ? 'sales_quotes' : 'sales_quote') : null],
+            'my_quotes' => [self::item('sales_quotes')],
             'send_charge' => [$done ? self::named('charge', $out['concept'] ?? null) : null],
             'get_qualification', 'save_qualification_answer' => [self::item('qualification')],
             // Las de la misma versión: qué opinan los compradores, el archivo que mandó, lo que le preguntó al equipo y de qué quedó de avisar.
@@ -228,9 +246,10 @@ final class ReplyBasis
                 ($out['answered'] ?? false) === true => self::named('team_answer', $in['question'] ?? null),
                 default => null,
             }],
+            'check_identity' => [($out['verified'] ?? false) === true ? self::item('identity') : null],
             'check_later' => [($out['scheduled'] ?? false) === true ? self::order('later', $in['order_number'] ?? null) : null],
             // Con lo que vuelve al chat sin que lo consulte: lo que contestó el equipo y la novedad de un pedido.
-            'team_answer' => [self::named('team_answer', $in['question'] ?? null)],
+            'team_answer' => [self::named(($in['approval'] ?? false) === true ? 'team_decision' : 'team_answer', $in['question'] ?? null)],
             'order_update' => [self::order('order', $in['order_number'] ?? null)],
             default => [],
         };

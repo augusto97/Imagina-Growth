@@ -52,8 +52,8 @@ final class AgentConfig
     /** Versión de la forma de `snapshot()`: súbela si cambia lo que guarda. 2 (0.23.0): con `agents` y `routing`. */
     public const SNAPSHOT_SCHEMA = 2;
 
-    /** De dónde sale una versión: «Publicar», «Volver a esta versión» y publicar, o «Deshacer». */
-    public const SOURCES = ['publish', 'restore', 'undo'];
+    /** De dónde sale una versión: «Publicar», «Volver a esta versión» y publicar, «Deshacer» o un interruptor que vale en el momento (0.90.0). */
+    public const SOURCES = ['publish', 'restore', 'undo', 'switch'];
 
     /** Minutos en los que «Deshacer» sigue a la mano después de publicar. */
     public const UNDO_MINUTES = 15;
@@ -370,8 +370,7 @@ final class AgentConfig
             }
             $version = AgentVersion::query()->create([
                 'workspace_id' => $workspace->id, 'number' => (int) $last + 1, 'snapshot' => self::snapshot($workspace->id),
-                'changes' => array_map(fn (array $c) => ['kind' => $c['kind'], 'key' => $c['key'], 'name' => $c['name'], 'change' => $c['change'],
-                    'fields' => $c['fields'] ?? null], $changes),
+                'changes' => self::brief($changes),
                 'published_by' => $userId, 'published_at' => Carbon::now(),
                 'source' => in_array($source, self::SOURCES, true) ? $source : 'publish', 'restored_from' => $source === 'publish' ? null : $restoredFrom,
             ]);
@@ -413,10 +412,41 @@ final class AgentConfig
         });
     }
 
-    /** ¿Se puede «Deshacer» esta publicación? Solo la última, con algo antes y en los minutos de `UNDO_MINUTES`. */
+    /**
+     * Un interruptor que vale en el momento (0.90.0, `SetAgentPermission`: el cupón y los cobros desde Agente → Acciones) deja su versión con
+     * solo eso. Sin ella, «Deshacer» una publicación de después lo volvería a prender. Null si lo publicado no cambió o si nunca se ha
+     * publicado: la foto de antes de la primera publicación ya lo trae.
+     *
+     * @param  array<string, mixed>  $before  la foto de antes del cambio (`snapshot()`)
+     */
+    public function switched(Workspace $workspace, array $before, ?string $userId): ?AgentVersion
+    {
+        $last = AgentVersion::query()->where('workspace_id', $workspace->id)->lockForUpdate()->max('number');
+        $now = self::snapshot($workspace->id);
+        $changes = $last !== null ? self::diff($before, $now) : [];
+        if ($changes === []) {
+            return null;
+        }
+
+        return AgentVersion::query()->create(['workspace_id' => $workspace->id, 'number' => (int) $last + 1, 'snapshot' => $now, 'changes' => self::brief($changes),
+            'published_by' => $userId, 'published_at' => Carbon::now(), 'source' => 'switch', 'restored_from' => null]);
+    }
+
+    /**
+     * Lo que guarda una versión de cada cambio: qué fue, no los textos.
+     *
+     * @param  list<array{kind: string, key: string, name: string|null, change: string, before: mixed, after: mixed, fields?: list<string>}>  $changes
+     * @return list<array{kind: string, key: string, name: string|null, change: string, fields: list<string>|null}>
+     */
+    private static function brief(array $changes): array
+    {
+        return array_map(fn (array $c): array => ['kind' => $c['kind'], 'key' => $c['key'], 'name' => $c['name'], 'change' => $c['change'], 'fields' => $c['fields'] ?? null], $changes);
+    }
+
+    /** ¿Se puede «Deshacer» esta publicación? Solo la última, con algo antes y en los minutos de `UNDO_MINUTES`. Un interruptor se mueve otra vez. */
     public static function canUndo(AgentVersion $version): bool
     {
-        if ($version->number < 1 || $version->published_at->lt(Carbon::now()->subMinutes(self::UNDO_MINUTES))) {
+        if ($version->source === 'switch' || $version->number < 1 || $version->published_at->lt(Carbon::now()->subMinutes(self::UNDO_MINUTES))) {
             return false;
         }
 

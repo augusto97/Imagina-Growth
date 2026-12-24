@@ -101,8 +101,9 @@ export function useQuoteDraft({ ws, target, quote: opened, initial, explicit, me
         setSaved(sig);
     }, []);
 
+    /** Una ida al hub. `again`: quedó guardado algo de antes y falta mandar lo de ahora. */
     const attempt = useCallback(
-        async (keepalive: boolean): Promise<QuoteDetail | null> => {
+        async (keepalive: boolean): Promise<QuoteDetail | null | 'again'> => {
             const a = at.current;
             const lines = filled(a.form);
             const sig = signature(a.form);
@@ -141,7 +142,7 @@ export function useQuoteDraft({ ws, target, quote: opened, initial, explicit, me
                 // La primera pudo haber llegado antes con otra cosa escrita (se perdió la respuesta): lo de ahora se manda enseguida.
                 const other = was === null && signature(fromData(next.input)) !== sig;
                 settled(other ? '' : sig);
-                if (other) return await attempt(keepalive);
+                if (other) return 'again';
                 if (signature(at.current.form) === sig) remember(memo, null);
                 setState({ kind: 'saved' });
                 return next;
@@ -155,7 +156,7 @@ export function useQuoteDraft({ ws, target, quote: opened, initial, explicit, me
                         // Era nuestro: se guardó y la respuesta no llegó.
                         took(reply.quote, ours);
                         settled(theirs);
-                        return await attempt(keepalive);
+                        return 'again';
                     }
                     setConflict({ quote: reply.quote, changes: reply.changes ?? [] });
                     setState({ kind: 'blocked' });
@@ -178,7 +179,12 @@ export function useQuoteDraft({ ws, target, quote: opened, initial, explicit, me
     const save = useCallback(
         async (keepalive = false): Promise<QuoteDetail | null> => {
             while (running.current !== null) await running.current;
-            const mine = attempt(keepalive);
+            const all = async () => {
+                let done = await attempt(keepalive);
+                while (done === 'again') done = await attempt(keepalive);
+                return done;
+            };
+            const mine = all();
             running.current = mine;
             try {
                 return await mine;
