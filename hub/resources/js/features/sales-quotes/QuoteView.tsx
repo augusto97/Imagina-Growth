@@ -1,4 +1,4 @@
-import { BadgeCheck, Ban, BellRing, CalendarClock, Copy, Eye, FileDown, FileText, Link2, Pencil, Send, ThumbsDown, ThumbsUp, Wallet } from 'lucide-react';
+import { BadgeCheck, Ban, BellRing, CalendarClock, Copy, Eye, FileText, Link2, Pencil, Send, ThumbsDown, ThumbsUp, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -16,10 +16,11 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatMoney, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { quotePdfUrl, useQuoteLink } from './api';
+import { useQuoteLink } from './api';
 import { dayName, daysTo } from './dates';
 import { fromData, totalsOf } from './form';
 import { isNumber, shown } from './numbers';
+import { PdfItem } from './PdfItem';
 import type { QuoteDialog } from './QuoteActions';
 import { QuotePreview } from './SendStep';
 import { chargeKey, timeToRemind } from './state';
@@ -249,12 +250,7 @@ function ViewMenu({ quote, onDialog, onSend, onCopy }: { quote: QuoteDetail; onD
                     {t('salesQuotes.link.copy')}
                 </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem asChild>
-                <a href={quotePdfUrl(workspace.id, quote.id)} target="_blank" rel="noreferrer">
-                    <FileDown aria-hidden />
-                    {t('salesQuotes.do.pdf')}
-                </a>
-            </DropdownMenuItem>
+            <PdfItem quote={quote.id} />
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onCopy}>
                 <Copy aria-hidden />

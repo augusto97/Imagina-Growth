@@ -308,6 +308,17 @@ describe('la que el cliente ya tiene', () => {
         expect(screen.queryByRole('menuitem', { name: 'Retirarla' })).toBeNull();
     });
 
+    it.each([['que ya tiene el cliente', 'sent'], ['que se está escribiendo', 'draft']] as const)('el PDF de una %s se abre con la sesión del panel', async (_, state) => {
+        desk({}, detail({ state, can: cans({ delete: state === 'draft' }) }));
+        const user = userEvent.setup();
+        show(<QuoteHost />, { at: '/w/ws_1/leads?cotizacion=sqt_1' });
+        await user.click((await screen.findAllByRole('button', { name: 'Más opciones' })).at(-1) as HTMLElement);
+        const pdf = await screen.findByRole('menuitem', { name: 'Ver el PDF' });
+        expect(pdf).toHaveAttribute('href', '/api/w/ws_1/sales-quotes/sqt_1/pdf');
+        // El hub reconoce la sesión por la página desde donde se abre: con `noreferrer` respondería 401.
+        expect(pdf).toHaveAttribute('rel', 'noopener');
+    });
+
     it('una en dólares se ve en dólares aunque el negocio venda en pesos', async () => {
         desk({}, sent({ currency: 'USD', total: '1250.50', input: input({ lines: [lineData({ price: '1250.50' })] }) }));
         show(<QuoteHost />, { at: `${CHAT}?cotizacion=sqt_1` });

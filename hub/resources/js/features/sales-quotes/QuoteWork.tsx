@@ -1,4 +1,4 @@
-import { FileDown, FileText, LoaderCircle, Sparkles, Trash2 } from 'lucide-react';
+import { FileText, LoaderCircle, Sparkles, Trash2 } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -12,9 +12,10 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { compareQuote, quotePdfUrl } from './api';
+import { compareQuote } from './api';
 import { ChangeList, ConflictDialog } from './ConflictDialog';
 import { emptyForm, filled, fromData, type LinePoint, pending, toData, totalsOf } from './form';
+import { PdfItem } from './PdfItem';
 import { DeleteDialog, TemplateDialog } from './QuoteActions';
 import { QuoteEditor } from './QuoteEditor';
 import { SaveLine } from './SaveLine';
@@ -283,7 +284,6 @@ export function QuoteWork({ target, start, quote: opened, memo, guard, onRisk, o
 
 function DraftMenu({ quote, clean, template, onTemplate, onDelete }: { quote: QuoteDetail; clean: boolean; template: boolean; onTemplate: () => void; onDelete: () => void }) {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
     return (
         <MoreMenu label={t('salesQuotes.do.more')}>
             {template ? null : (
@@ -292,14 +292,7 @@ function DraftMenu({ quote, clean, template, onTemplate, onDelete }: { quote: Qu
                     {t('salesQuotes.do.template')}
                 </DropdownMenuItem>
             )}
-            {template || !clean ? null : (
-                <DropdownMenuItem asChild>
-                    <a href={quotePdfUrl(workspace.id, quote.id)} target="_blank" rel="noreferrer">
-                        <FileDown aria-hidden />
-                        {t('salesQuotes.do.pdf')}
-                    </a>
-                </DropdownMenuItem>
-            )}
+            {template || !clean ? null : <PdfItem quote={quote.id} />}
             {quote.can.delete ? (
                 <>
                     {template ? null : <DropdownMenuSeparator />}
