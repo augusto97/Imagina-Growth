@@ -142,7 +142,9 @@ function Actions({ note, children }: { note: string | null; children: ReactNode 
     );
 }
 
-/** Lo que se quitó y lo que se dejó, con el porqué y las ventas que se quedan. */
+const NOTE = 'igr:border-t igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground igr:sm:px-5';
+
+/** Lo que se quitó y lo que se dejó: de quién es cada venta que se queda y por qué. */
 function Undone({ undo }: { undo: UndoResult }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -156,23 +158,23 @@ function Undone({ undo }: { undo: UndoResult }) {
                     <FigureItem key={key} label={t(`leadsImport.undo.${key}`)} value={n(undo[key])} />
                 ))}
             </FigureStrip>
-            {undo.kept_leads > 0 || undo.kept_stages.length > 0 ? (
-                <div className="igr:space-y-1.5 igr:border-t igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground igr:sm:px-5">
-                    {(['moved', 'worked'] as const).map((why) => (undo.why[why] ? <p key={why}>{t(`leadsImport.undo.${why}`, { count: undo.why[why], formatted: n(undo.why[why] ?? 0) })}</p> : null))}
-                    {undo.kept_stages.length > 0 ? <p>{t('leadsImport.undo.keptStages', { names: undo.kept_stages.join(', ') })}</p> : null}
-                </div>
-            ) : null}
+            {undo.kept_stages.length > 0 ? <p className={NOTE}>{t('leadsImport.undo.keptStages', { names: undo.kept_stages.map((name) => `«${name}»`).join(', ') })}</p> : null}
             {undo.left.length > 0 ? (
-                <ul className={`${CARD_ROWS} igr:max-h-72 igr:overflow-y-auto`} aria-label={t('leadsImport.undo.left')}>
-                    {undo.left.map((item, i) => (
-                        <li key={item.lead}>
-                            <Link to={`/w/${workspace.id}/leads?lead=${item.lead}`} className="igr:flex igr:min-h-10 igr:items-center igr:px-4 igr:py-2 igr:text-support igr:font-medium igr:text-primary igr:hover:underline igr:sm:px-5">
-                                {t('leadsImport.undo.leftOpen', { n: i + 1 })}
+                <ul className={CARD_ROWS} aria-label={t('leadsImport.undo.left')}>
+                    {undo.left.map((item) => (
+                        <li key={item.lead} className="igr:relative igr:flex igr:min-h-10 igr:flex-wrap igr:items-baseline igr:justify-between igr:gap-x-4 igr:px-4 igr:py-2.5 igr:text-support igr:hover:bg-muted/40 igr:sm:px-5">
+                            <Link
+                                to={`/w/${workspace.id}/leads?lead=${item.lead}`}
+                                className="igr:font-medium igr:outline-none igr:after:absolute igr:after:inset-0 igr:hover:underline igr:focus-visible:after:ring-3 igr:focus-visible:after:ring-ring/30 igr:focus-visible:after:ring-inset"
+                            >
+                                {item.name ?? t('leads.noName')}
                             </Link>
+                            <span className="igr:text-muted-foreground">{[item.about, t(`leadsImport.undo.${item.why}`)].filter(Boolean).join(' · ')}</span>
                         </li>
                     ))}
                 </ul>
             ) : null}
+            {undo.kept_leads > undo.left.length ? <p className={NOTE}>{t('leadsImport.undo.leftFirst', { shown: n(undo.left.length) })}</p> : null}
         </Card>
     );
 }

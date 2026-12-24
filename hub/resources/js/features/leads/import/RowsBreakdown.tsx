@@ -10,7 +10,7 @@ import { formatNumber } from '@/lib/format';
 import { type ImportIssue, type ImportTotals, leadIssuesUrl } from './api';
 import { ROW_KINDS } from './logic';
 
-/** Lo que entra distinto o se queda por fuera: cuántas de cada clase, por qué y, al abrirla, cada fila con lo que pasó. */
+/** Lo que queda distinto o por fuera: cuántas de cada clase, por qué y, al abrirla, cada fila con lo que pasó. */
 export function RowsBreakdown({ id, totals, issues, download }: { id: string; totals: ImportTotals; issues: ImportIssue[]; download: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();

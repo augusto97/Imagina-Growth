@@ -202,6 +202,29 @@ it('dos a la vez no: la segunda espera a que termine la primera', function () {
     Queue::assertNotPushed(UndoImport::class);
 });
 
+it('deshecha, dice de quién es cada venta que se queda y por qué', function () {
+    $row = fn (string $name, string $phone, string $title): array => ['Nombre' => $name, 'Celular' => $phone, 'Negocio' => $title, 'Etapa' => 'Nuevo', 'Fecha' => '25/11/2026'];
+    $url = $this->url.'/'.apiUpload($this, [$row('Ana Ruiz', '3001234567', 'Pintura fachada'), $row('Luis Díaz', '3109876543', ''), $row('Eva Mora', '3021112233', 'Reja'), $row('Rosa Gil', '3042223344', 'Portón')])->json('id');
+    $this->postJson($url.'/check')->assertOk();
+    $this->postJson($url.'/start')->assertAccepted();
+    [$ana, $luis, $eva] = array_map(fn (string $phone) => broughtLead($this, $phone), ['+573001234567', '+573109876543', '+573021112233']);
+    $api = "/api/w/{$this->ws->publicId()}/leads/";
+    $this->postJson($api.$ana->publicId().'/stage', ['stage' => 'contacted'])->assertOk();
+    $this->postJson($api.$luis->publicId().'/tasks', ['title' => 'Llamar', 'kind' => 'call', 'due_at' => '2026-12-28T15:00:00Z'])->assertCreated();
+    $this->postJson($api.$eva->publicId().'/notes', ['body' => 'Quedamos en vernos'])->assertCreated();
+    $this->postJson($url.'/undo')->assertAccepted();
+
+    expect($this->getJson($url)->assertOk()->json('undo'))->toMatchArray(['leads' => 1, 'kept_leads' => 3, 'why' => ['moved' => 2, 'worked' => 1], 'left' => [
+        ['lead' => $ana->publicId(), 'why' => 'moved', 'name' => 'Ana Ruiz', 'about' => 'Pintura fachada'],
+        ['lead' => $luis->publicId(), 'why' => 'worked', 'name' => 'Luis Díaz', 'about' => null],
+        ['lead' => $eva->publicId(), 'why' => 'moved', 'name' => 'Eva Mora', 'about' => 'Reja'],
+    ]]);
+    // En la base no queda el nombre de nadie, y la que alguien borró después ya no sale.
+    expect(leadsRun($this, fn () => LeadImport::query()->sole()->getRawOriginal('undo')))->not->toContain('Ana');
+    leadsRun($this, fn () => $ana->delete());
+    expect(array_column($this->getJson($url)->json('undo.left'), 'name'))->toBe(['Luis Díaz', 'Eva Mora']);
+});
+
 it('una que se quedó a medias se puede seguir o deshacer', function () {
     $import = importDraft($this, [['Nombre' => 'Ana', 'Celular' => '3001234567', 'Etapa' => 'Nuevo', 'Fecha' => '25/11/2026']]);
     leadsRun($this, fn () => $import->forceFill(['status' => 'failed', 'started_at' => now(), 'finished_at' => now(), 'totals' => Tally::ZERO])->save()); // se cayó antes del primer lote

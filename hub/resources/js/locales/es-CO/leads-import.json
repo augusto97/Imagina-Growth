@@ -292,16 +292,16 @@
         },
         "rows": {
             "title": "Fila por fila",
-            "help": "Lo que entra distinto o se queda por fuera, y por qué.",
+            "help": "Lo que queda distinto o por fuera, y por qué.",
             "row": "Fila",
-            "what": "Qué pasa",
+            "what": "Por qué",
             "first": "Aquí ves las primeras {{shown}}: en el archivo para descargar están todas.",
             "download": "Descargar esas filas",
             "downloadHelp": "Como venían en tu archivo, con lo que pasó en cada una. Corrígelas y súbelas: lo que ya entró no se repite.",
             "kinds": {
-                "rejected": "No entran",
+                "rejected": "Se quedan por fuera",
                 "rejectedHelp": "No hay un teléfono ni un correo para contactar a la persona.",
-                "incomplete": "Entran con algo por revisar",
+                "incomplete": "Con algo por revisar",
                 "incompleteHelp": "Un dato que no se entendió: por ejemplo un teléfono, un valor o una fecha.",
                 "joined": "Otra venta abierta de la misma persona",
                 "joinedHelp": "Cada persona lleva una sola venta abierta: sigue la más reciente y esta queda escrita en ella.",
@@ -312,7 +312,7 @@
                 "repeated": "Repetidas en el archivo",
                 "repeatedHelp": "La misma venta en dos filas entra una vez.",
                 "known": "Ya las habías traído",
-                "knownHelp": "No entran otra vez.",
+                "knownHelp": "No se repiten.",
                 "skipped": "Las que elegiste no traer",
                 "skippedHelp": "Por su etapa o por su estado."
             }
@@ -365,14 +365,12 @@
             "people": "Personas que se quitaron",
             "kept_people": "Personas que se quedan",
             "restored": "Personas que volvieron a como estaban",
-            "stages": "Etapas que se quitaron",
+            "stages": "Embudos y etapas que se quitaron",
             "left": "Las ventas que se quedan",
-            "moved_one": "{{formatted}} porque alguien ya la cambió.",
-            "moved_other": "{{formatted}} porque alguien ya las cambió.",
-            "worked_one": "{{formatted}} porque ya tiene tareas, citas, cotizaciones o cobros.",
-            "worked_other": "{{formatted}} porque ya tienen tareas, citas, cotizaciones o cobros.",
-            "leftOpen": "Ver venta {{n}}",
-            "keptStages": "Estas etapas se quedan, porque ya tienen ventas o alguien las cambió: {{names}}."
+            "leftFirst": "Aquí ves las primeras {{shown}}. Las demás están en tu embudo.",
+            "moved": "Alguien ya la cambió",
+            "worked": "Ya tiene una tarea, una cita, una cotización o un cobro",
+            "keptStages": "Estos embudos o etapas se quedan, porque ya tienen ventas o alguien los cambió: {{names}}."
         }
     }
 }

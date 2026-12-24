@@ -419,9 +419,9 @@ describe('cómo queda', () => {
     it('dice cuántas se quedan por fuera, por qué y da el archivo para corregirlas', async () => {
         serve(ready);
         mount(step('revisar'));
-        const rejected = await screen.findByRole('table', { name: 'No entran', hidden: true });
+        const rejected = await screen.findByRole('table', { name: 'Se quedan por fuera', hidden: true });
         expect(rejected.textContent).toContain('No hay un teléfono ni un correo.');
-        expect(rejected.closest('details')?.querySelector('summary')?.textContent).toContain('No entran2');
+        expect(rejected.closest('details')?.querySelector('summary')?.textContent).toContain('Se quedan por fuera2');
         // Las que se completan no traen un renglón por fila: se dice cuántas y qué se les hace.
         expect(screen.getByText('Completan una venta que ya estaba aquí')).toBeTruthy();
         expect(screen.getByText(/Aquí ves las primeras 1/)).toBeTruthy();
@@ -493,13 +493,17 @@ describe('cómo quedó', () => {
     });
 
     it('deshecho: dice qué se quitó, qué se quedó y por qué, con el enlace a cada venta', async () => {
-        serve({ ...brought, status: 'undone', undo_until: null, undo: { leads: 33, kept_leads: 3, people: 28, kept_people: 2, restored: 4, stages: 1, kept_stages: ['Medición'], why: { moved: 2, worked: 1 }, left: [{ lead: 'ld_7', why: 'moved' }] } });
+        serve({ ...brought, status: 'undone', undo_until: null, undo: { leads: 33, kept_leads: 3, people: 28, kept_people: 2, restored: 4, stages: 1, kept_stages: ['Medición'], why: { moved: 2, worked: 1 }, left: [{ lead: 'ld_7', why: 'moved', name: 'Ana Ruiz', about: 'Cocina integral' }, { lead: 'ld_8', why: 'worked', name: null, about: null }] } });
         mount('/w/ws_1/leads/importar/lim_1');
         expect(await screen.findByRole('heading', { name: 'Quitamos lo que nadie había tocado' })).toBeTruthy();
-        expect(screen.getByText('2 porque alguien ya las cambió.')).toBeTruthy();
-        expect(screen.getByText('1 porque ya tiene tareas, citas, cotizaciones o cobros.')).toBeTruthy();
-        expect(screen.getByText(/Estas etapas se quedan.*Medición/)).toBeTruthy();
-        expect(within(screen.getByRole('list', { name: 'Las ventas que se quedan' })).getByRole('link').getAttribute('href')).toBe('/w/ws_1/leads?lead=ld_7');
+        expect(screen.getByText(/se quedan, porque ya tienen ventas.*«Medición»/)).toBeTruthy();
+        const [ana, nobody] = within(screen.getByRole('list', { name: 'Las ventas que se quedan' })).getAllByRole('listitem');
+        expect(within(ana as HTMLElement).getByRole('link', { name: 'Ana Ruiz' }).getAttribute('href')).toBe('/w/ws_1/leads?lead=ld_7');
+        expect(ana?.textContent).toContain('Cocina integral · Alguien ya la cambió');
+        expect(within(nobody as HTMLElement).getByRole('link', { name: 'Sin nombre' }).getAttribute('href')).toBe('/w/ws_1/leads?lead=ld_8');
+        expect(nobody?.textContent).toContain('Ya tiene una tarea, una cita, una cotización o un cobro');
+        // Son tres y solo se listan dos: se dice cuántas de cada una.
+        expect(screen.getByText('Aquí ves las primeras 2. Las demás están en tu embudo.')).toBeTruthy();
     });
 
     it('si se detuvo, sigue desde donde iba', async () => {

@@ -136,7 +136,8 @@ export interface UndoResult {
     stages: number;
     kept_stages: string[];
     why: { moved?: number; worked?: number };
-    left: { lead: string; why: 'moved' | 'worked' }[];
+    /** Las primeras, con de quién es cada una y qué es. */
+    left: { lead: string; why: 'moved' | 'worked'; name: string | null; about: string | null }[];
 }
 
 export interface LeadImport extends ImportSummary {

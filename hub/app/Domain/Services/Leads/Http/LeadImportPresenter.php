@@ -17,6 +17,7 @@ use App\Domain\Services\Leads\Import\Words;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadImport;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -163,6 +164,25 @@ final class LeadImportPresenter
      */
     private static function undone(array $undo): array
     {
-        return array_intersect_key($undo, array_flip(['leads', 'kept_leads', 'people', 'kept_people', 'restored', 'stages', 'kept_stages', 'why', 'left']));
+        return ['left' => self::left($undo['left'] ?? [])] + array_intersect_key($undo, array_flip(['leads', 'kept_leads', 'people', 'kept_people', 'restored', 'stages', 'kept_stages', 'why']));
+    }
+
+    /**
+     * Las ventas que se quedaron: de quién es cada una, qué es y por qué. Se miran ahora: la que alguien borró después ya no sale.
+     *
+     * @param  list<array{lead: string, why: string}>  $left
+     * @return list<array{lead: string, why: string, name: string|null, about: string|null}>
+     */
+    private static function left(array $left): array
+    {
+        $ids = array_filter(array_map(fn (array $kept) => PrefixedId::decode(Lead::ID_PREFIX, $kept['lead']), $left));
+        $leads = $ids === [] ? collect() : Lead::query()->with('contact')->whereIn('id', $ids)->get()->keyBy(fn (Lead $lead) => $lead->publicId());
+
+        return array_values(array_filter(array_map(function (array $kept) use ($leads): ?array {
+            $lead = $leads->get($kept['lead']);
+            $name = $lead?->contact?->displayName() ?? '';
+
+            return $lead === null ? null : ['lead' => $kept['lead'], 'why' => $kept['why'], 'name' => $name !== '' ? $name : null, 'about' => $lead->service ?? BroughtLeads::name($lead)];
+        }, $left)));
     }
 }
