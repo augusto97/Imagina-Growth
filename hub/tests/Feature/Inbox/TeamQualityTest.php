@@ -191,7 +191,7 @@ it('una tarjeta por persona en orden alfabético y sin puestos, con el promedio 
 
     $data = tqOverview($this);
     expect(array_column($data['people'], 'name'))->toBe(['Ángela Díaz', 'Mateo Cano', 'Sofía Martínez'])
-        ->and($data['without'])->toBe(['nora Peña', 'Paola Ruiz'])
+        ->and(array_column($data['without'], 'name'))->toBe(['nora Peña', 'Paola Ruiz'])->and($data['without'][0]['id'])->toStartWith('usr_')
         // Con cuatro chats no se dice un promedio ni en qué le va bien.
         ->and($data['people'][1])->toMatchArray(['chats' => 4, 'average' => null, 'good' => [], 'help' => [], 'me' => false])
         ->and($data['people'][0])->not->toHaveKeys(['rank', 'position']);
@@ -516,13 +516,14 @@ it('dos personas a la vez no se pisan: la segunda ve lo que ya decidió la prime
     expect($score->refresh()->comment)->toBe('Primero');
 });
 
-it('la cuenta de quién escribió usa el índice de los mensajes de cada chat', function () {
+it('la cuenta de quién escribió va de cada chat a sus mensajes, sin recorrer los de todo el negocio', function () {
     $score = $this->attended($this->mateo, 4);
     $sql = [];
     DB::listen(function ($q) use (&$sql): void {
         $sql[] = $q->sql;
     });
     ScorePeople::complete($this->ws->id, [$score->id]);
-    expect($sql[0])->toContain('`m`.`workspace_id` = `s`.`workspace_id`')->toContain('`e`.`workspace_id` = `m`.`workspace_id`')->and(count($sql))->toBeLessThanOrEqual(4);
+    expect($sql[0])->toContain('`e`.`conversation_id` = `s`.`conversation_id`')->toContain('`e`.`workspace_id` = `s`.`workspace_id`')->toContain('`m`.`workspace_id` = `s`.`workspace_id`')
+        ->and(count($sql))->toBeLessThanOrEqual(4);
     expect(($this->in)(fn () => Message::query()->count()))->toBe(2);
 });

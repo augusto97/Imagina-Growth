@@ -83,12 +83,13 @@ final class ScorePeople
     private static function owners(string $workspaceId, array $ids): array
     {
         $best = [];
-        // `message_id` es la columna del evento con el ID público del mensaje (índice `(workspace_id, message_id)`).
+        // De la nota a los eventos de ese chat y de ahí al mensaje por su ID (`message_id` es el público): así nunca recorre los de todo el
+        // negocio. La hora del evento solo acota: la que cuenta es la del mensaje.
         $rows = DB::table('ai_conversation_scores as s')
-            ->join('messages as m', fn (JoinClause $j) => $j->on('m.workspace_id', '=', 's.workspace_id')->on('m.conversation_id', '=', 's.conversation_id')
-                ->on('m.created_at', '>=', 's.window_from')->on('m.created_at', '<=', 's.window_until')->where('m.direction', 'out'))
-            ->join('conversation_events as e', fn (JoinClause $j) => $j->on('e.workspace_id', '=', 'm.workspace_id')
-                ->on('e.message_id', '=', DB::raw("CONCAT('".Message::ID_PREFIX."_', m.id)"))->where('e.kind', 'message'))
+            ->join('conversation_events as e', fn (JoinClause $j) => $j->on('e.conversation_id', '=', 's.conversation_id')->on('e.workspace_id', '=', 's.workspace_id')->where('e.kind', 'message')
+                ->on('e.created_at', '>=', DB::raw('s.window_from - INTERVAL 1 HOUR'))->on('e.created_at', '<=', DB::raw('s.window_until + INTERVAL 1 HOUR')))
+            ->join('messages as m', fn (JoinClause $j) => $j->on('m.id', '=', DB::raw('SUBSTRING(e.message_id, '.(strlen(Message::ID_PREFIX) + 2).')'))->on('m.workspace_id', '=', 's.workspace_id')
+                ->on('m.conversation_id', '=', 's.conversation_id')->on('m.created_at', '>=', 's.window_from')->on('m.created_at', '<=', 's.window_until')->where('m.direction', 'out'))
             ->where('s.workspace_id', $workspaceId)->whereIn('s.id', $ids)->groupBy('s.id', 'e.actor')
             ->get(['s.id', 'e.actor', DB::raw('COUNT(DISTINCT m.id) AS n'), DB::raw('MAX(m.id) AS last_id')]);
         foreach ($rows as $r) {

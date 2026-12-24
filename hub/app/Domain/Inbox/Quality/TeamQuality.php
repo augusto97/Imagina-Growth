@@ -103,7 +103,7 @@ final class TeamQuality
     }
 
     /**
-     * @return array{cards: list<array<string, mixed>>, without: list<string>} `without`: quienes atienden y no tienen notas en el periodo
+     * @return array{cards: list<array<string, mixed>>, without: list<array{id: string, name: string}>} `without`: quienes atienden y no tienen notas en el periodo
      */
     private function people(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, ScoreSight $sight): array
     {
@@ -120,7 +120,7 @@ final class TeamQuality
             $t = $totals->get($user->id);
             if ($t === null) {
                 if ($sight->manages && WorkspaceRole::tryFrom((string) $user->pivot?->getAttribute('role'))?->can('useInbox') === true) {
-                    $without[] = (string) $user->name;
+                    $without[] = ['id' => $user->publicId(), 'name' => (string) $user->name];
                 }
 
                 continue;
@@ -140,8 +140,9 @@ final class TeamQuality
             ];
         }
         $order = new Collator('es');
-        usort($cards, fn (array $a, array $b): int => (int) $order->compare($a['name'], $b['name']) ?: strcmp($a['id'], $b['id']));
-        usort($without, fn (string $a, string $b): int => (int) $order->compare($a, $b));
+        $byName = fn (array $a, array $b): int => (int) $order->compare($a['name'], $b['name']) ?: strcmp($a['id'], $b['id']);
+        usort($cards, $byName);
+        usort($without, $byName);
 
         return ['cards' => $cards, 'without' => $without];
     }
