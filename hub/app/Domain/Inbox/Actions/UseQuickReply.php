@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\QuickReply;
 use App\Domain\Inbox\Support\QuickReplyContent;
+use App\Domain\Inbox\Support\QuickReplySteps;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -22,6 +23,7 @@ use App\Domain\Workspaces\Models\Workspace;
  *   manda, `attachment_blocked = channel`, y si ya no está, `missing`.
  * - La ubicación: si el proveedor la manda (`ChannelCapabilities::$location`), aparte para enviarla después del texto
  *   (`SendInboxMessage` con `type = location`); si no, al final del texto con el enlace de mapas.
+ * - Lo que va a pasar al enviarla (`does`, 0.88.0): los pasos corren cuando el mensaje sale (`RunQuickReplySteps::afterSend`).
  */
 final class UseQuickReply
 {
@@ -31,7 +33,7 @@ final class UseQuickReply
     ) {}
 
     /**
-     * @return array{text: string, upload: array{id: string, name: string, kind: string, mime: string, size: int}|null, attachment_blocked: string|null, location: array{lat: float, lng: float, name?: string, address?: string}|null}
+     * @return array{text: string, upload: array{id: string, name: string, kind: string, mime: string, size: int}|null, attachment_blocked: string|null, location: array{lat: float, lng: float, name?: string, address?: string}|null, does: list<array{type: string, text: string, problem: string|null}>}
      */
     public function handle(Workspace $workspace, Conversation $conversation, QuickReply $reply): array
     {
@@ -59,6 +61,6 @@ final class UseQuickReply
             $text = trim($text."\n\n".QuickReplyContent::locationText($place));
         }
 
-        return ['text' => $text, 'upload' => $upload, 'attachment_blocked' => $blocked, 'location' => $location];
+        return ['text' => $text, 'upload' => $upload, 'attachment_blocked' => $blocked, 'location' => $location, 'does' => (new QuickReplySteps($workspace))->describe($reply->steps)];
     }
 }

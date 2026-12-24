@@ -11,6 +11,7 @@ use App\Domain\Inbox\Queries\InboxNow;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Support\ChatSnapshot;
 use App\Domain\Inbox\Support\ManyChats;
+use App\Domain\Inbox\Support\QuickReplySteps;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -25,26 +26,30 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Varios chats a la vez (0.88.0, docs/diseno/equipo-en-orden.md §2): asignar, etiquetar, posponer, cerrar, marcar como leídos y devolver a la
- * IA hasta `MAX` chats. Es lo mismo que hacerlo en cada uno, por las mismas puertas (`UpdateConversation`, `AssignConversation` y
- * `SnoozeChat`) y con su línea en la historia de cada chat, con tres diferencias: quien recibe varios tiene un solo aviso (`ManyChats`),
- * cerrar varios no manda «¿Cómo te atendimos?» y queda una línea en el registro de actividad.
+ * Varios chats a la vez (0.88.0, docs/diseno/equipo-en-orden.md §2): asignar, etiquetar, posponer, cerrar, marcar como leídos, devolver a la
+ * IA y usar una respuesta rápida sin mensaje (`RunQuickReplySteps`), hasta en `MAX` chats. Es lo mismo que hacerlo en cada uno, por las
+ * mismas puertas (`UpdateConversation`, `AssignConversation` y `SnoozeChat`) y con su línea en la historia de cada chat, con tres
+ * diferencias: quien recibe varios tiene un solo aviso (`ManyChats`), cerrar varios no manda «¿Cómo te atendimos?» y queda una línea en el
+ * registro de actividad.
  *
  * Cada chat va en su transacción, con su fila bloqueada: se vuelve a mirar quién lo ve, si está cerrado, si espera que alguien apruebe una
  * respuesta de la IA y si otra persona lo tomó mientras se elegía (`seen`: a quién veía asignado). El que no aplica se queda como está y
  * se dice por qué (`REASONS`). Lo de antes se guarda para «Deshacer» (`UndoBulkChats`).
+ *
+ * @phpstan-type With array{user?: string|null, team?: InboxTeam|null, add?: list<string>, remove?: list<string>, until?: CarbonImmutable, steps?: list<array<string, mixed>>, seen?: array<string, string|null>}
  */
 final class BulkChats
 {
     public const MAX = 50;
 
-    public const ACTIONS = ['assign', 'labels', 'snooze', 'close', 'read', 'give_back'];
+    public const ACTIONS = ['assign', 'labels', 'snooze', 'close', 'read', 'give_back', 'quick_reply'];
 
     /**
      * Por qué un chat se quedó como estaba: ya estaba así, cerrado, espera que aprueben una respuesta de la IA, lo tomó otra persona, ya no
-     * lo ve quien lo pide, no le caben más etiquetas, lo lee quien lo tiene, la IA ya lo atiende, la IA no le responde a esa persona o falló.
+     * lo ve quien lo pide, no le caben más etiquetas, lo lee quien lo tiene, la IA ya lo atiende, la IA no le responde a esa persona, no se
+     * pudo nada de lo que dice la respuesta rápida (`missing` dice qué) o falló.
      */
-    public const REASONS = ['same', 'closed', 'review', 'taken', 'gone', 'labels_full', 'someone_elses', 'ai_on', 'no_ai', 'failed'];
+    public const REASONS = ['same', 'closed', 'review', 'taken', 'gone', 'labels_full', 'someone_elses', 'ai_on', 'no_ai', 'steps', 'failed'];
 
     /** Lo que dura la respuesta de una clave: dos toques, o una señal que se fue y volvió, responden lo mismo. */
     private const REMEMBER_SECONDS = 600;
@@ -59,18 +64,20 @@ final class BulkChats
         private readonly AssignConversation $assign,
         private readonly SnoozeChat $snooze,
         private readonly UndoBulkChats $undo,
+        private readonly RunQuickReplySteps $steps,
         private readonly InboxQuery $query,
         private readonly RecordAuditLog $audit,
     ) {}
 
     /**
+     * `$with` lleva lo de cada acción y `seen`: a quién veía asignado cada chat (`usr_…` o null) quien los eligió.
+     *
      * @param  string  $userId  quien lo hace
      * @param  bool  $seesAll  ve todos los chats (`InboxAccess::seesAll`)
      * @param  list<string>  $conversations  ids públicos (`cnv_…`); uno que ya no existe cuenta como `gone`
-     * @param  array{user?: string|null, team?: InboxTeam, add?: list<string>, remove?: list<string>, until?: CarbonImmutable, seen?: array<string, string|null>}  $with
-     *                                                                                                                                                                    lo de cada acción; `seen` lleva a quién veía asignado cada chat (`usr_…` o null)
+     * @param  With  $with
      * @param  string|null  $key  la clave del panel: con la misma, no se hace dos veces
-     * @return array{done: int, skipped: list<array{reason: string, count: int}>, undo: string|null, queued: int}
+     * @return array{done: int, skipped: list<array{reason: string, count: int}>, missing: list<array{text: string, count: int}>, undo: string|null, queued: int}
      *
      * @throws LockTimeoutException si la primera vez con esa clave todavía no termina
      */
@@ -95,30 +102,36 @@ final class BulkChats
 
     /**
      * @param  list<string>  $conversations
-     * @param  array{user?: string|null, team?: InboxTeam, add?: list<string>, remove?: list<string>, until?: CarbonImmutable, seen?: array<string, string|null>}  $with
-     * @return array{done: int, skipped: list<array{reason: string, count: int}>, undo: string|null, queued: int}
+     * @param  With  $with
+     * @return array{done: int, skipped: list<array{reason: string, count: int}>, missing: list<array{text: string, count: int}>, undo: string|null, queued: int}
      */
     private function run(Workspace $workspace, string $userId, bool $seesAll, string $action, array $conversations, array $with): array
     {
-        [$changes, $skipped, $given, $queued] = [[], [], [], []];
+        [$changes, $skipped, $missing, $given, $queued] = [[], [], [], [], []];
+        $rules = new QuickReplySteps($workspace);
         foreach ($this->order($action, array_values(array_unique($conversations))) as $publicId) {
             $id = PrefixedId::decode(Conversation::ID_PREFIX, $publicId);
             try {
-                $result = $id === null ? 'gone' : $this->assign->quietly(fn (AssignConversation $assign): string|array => DB::transaction(
-                    fn (): string|array => $this->one($id, $publicId, $userId, $seesAll, $action, $with, $assign)));
+                $result = $id === null ? ['reason' => 'gone'] : $this->assign->quietly(fn (AssignConversation $assign): array => DB::transaction(
+                    fn (): array => $this->one($rules, $id, $publicId, $userId, $seesAll, $action, $with, $assign)));
             } catch (Throwable $e) {
                 report($e);
-                $result = 'failed';
+                $result = ['reason' => 'failed'];
             }
-            if (is_string($result)) {
-                $skipped[$result] = ($skipped[$result] ?? 0) + 1;
+            foreach ($result['missing'] ?? [] as $why) {
+                $missing[$why] = ($missing[$why] ?? 0) + 1;
+            }
+            if (! isset($result['change'])) {
+                $reason = $result['reason'] ?? 'same';
+                $skipped[$reason] = ($skipped[$reason] ?? 0) + 1;
 
                 continue;
             }
-            [$changes[(string) $id], $owner] = $result;
-            if ($owner !== null && isset($changes[(string) $id]['after']['assignee_id'])) {
+            $changes[(string) $id] = $result['change'];
+            [$owner, $after] = [$result['owner'] ?? null, $result['change']['after'] ?? []];
+            if ($owner !== null && isset($after['assignee_id'])) {
                 $given[$owner][] = (string) $id;
-            } elseif ($owner === null && isset($with['team'])) {
+            } elseif ($owner === null && isset($with['team']) && (array_key_exists('assignee_id', $after) || array_key_exists('team_id', $after))) {
                 $queued[] = (string) $id;
             }
         }
@@ -135,22 +148,25 @@ final class BulkChats
         }
 
         return ['done' => count($changes), 'skipped' => array_map(fn (string $reason, int $count): array => ['reason' => $reason, 'count' => $count], array_keys($skipped), $skipped),
+            'missing' => array_map(fn (string $text, int $count): array => ['text' => $text, 'count' => $count], array_map('strval', array_keys($missing)), $missing),
             'undo' => $this->undo->remember($workspace, $userId, $changes), 'queued' => count($queued)];
     }
 
     /**
-     * Un chat, con su fila bloqueada. Devuelve cómo estaba y cómo quedó, con quién lo tiene ahora, o por qué se quedó igual.
+     * Un chat, con su fila bloqueada: lo que cambió y quién lo tiene ahora, o por qué se quedó igual (`reason`). `missing`: lo que no se pudo
+     * de una respuesta rápida.
      *
-     * @param  array{user?: string|null, team?: InboxTeam, add?: list<string>, remove?: list<string>, until?: CarbonImmutable, seen?: array<string, string|null>}  $with
-     * @return array{array<string, mixed>, string|null}|string
+     * @param  With  $with
+     * @return array{reason?: string, change?: array<string, mixed>, owner?: string|null, missing?: list<string>}
      */
-    private function one(string $id, string $publicId, string $userId, bool $seesAll, string $action, array $with, AssignConversation $assign): array|string
+    private function one(QuickReplySteps $rules, string $id, string $publicId, string $userId, bool $seesAll, string $action, array $with, AssignConversation $assign): array
     {
         $c = $this->query->visible(Conversation::query(), $userId, $seesAll)->whereKey($id)->lockForUpdate()->first();
         if ($c === null) {
-            return $this->query->takenFromQueue($publicId, $userId, $seesAll) ? 'taken' : 'gone';
+            return ['reason' => $this->query->takenFromQueue($publicId, $userId, $seesAll) ? 'taken' : 'gone'];
         }
-        if (! in_array($action, self::ALWAYS, true)) {
+        $steps = $action === 'quick_reply' ? $with['steps'] ?? [] : [];
+        if (! in_array($action, self::ALWAYS, true) && ! ($steps !== [] && QuickReplySteps::onlyNotes($steps))) {
             $reason = match (true) {
                 $c->status === 'closed' => 'closed',
                 $c->ai_hold === 'review' => 'review',
@@ -159,21 +175,24 @@ final class BulkChats
                 default => null,
             };
             if ($reason !== null) {
-                return $reason;
+                return ['reason' => $reason];
             }
         }
         $before = ChatSnapshot::before($c);
-        $reason = $this->apply($c, $action, $with, $userId, $assign);
-        if ($reason !== null) {
-            return $reason;
+        [$lead, $missing] = [null, []];
+        if ($action === 'quick_reply') {
+            $result = $this->steps->handle($rules, $c, $steps, $userId, $assign);
+            [$lead, $missing, $reason] = [$result['lead'], $result['missing'], $result['done'] === [] ? 'steps' : null];
+        } else {
+            $reason = $this->apply($c, $action, $with, $userId, $assign);
         }
-        $change = ChatSnapshot::change($c, $before);
+        $change = $reason === null ? ChatSnapshot::change($c, $before, $lead) : null;
 
-        return $change === null ? 'same' : [$change, $c->assignee_id];
+        return ['missing' => $missing] + ($change === null ? ['reason' => $reason ?? 'same'] : ['change' => $change, 'owner' => $c->assignee_id]);
     }
 
     /**
-     * @param  array{user?: string|null, team?: InboxTeam, add?: list<string>, remove?: list<string>, until?: CarbonImmutable, seen?: array<string, string|null>}  $with
+     * @param  With  $with
      * @return string|null por qué no se pudo
      */
     private function apply(Conversation $c, string $action, array $with, string $actor, AssignConversation $assign): ?string

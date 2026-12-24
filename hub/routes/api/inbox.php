@@ -105,3 +105,6 @@ Route::put('inbox/now/watch', [InboxNowController::class, 'watch'])->middleware(
 // Varios chats a la vez (0.88.0, §2): asignar, etiquetar, posponer, cerrar, marcar como leídos o devolver a la IA hasta 50, con «Deshacer».
 Route::post('inbox/bulk', [InboxBulkController::class, 'store'])->middleware('throttle:60,1');
 Route::post('inbox/bulk/undo', [InboxBulkController::class, 'undo'])->middleware('throttle:60,1');
+// Una respuesta rápida sin mensaje (0.88.0, §2.3): lo que dice «Y además», de una vez en ese chat.
+Route::post('inbox/conversations/{conversation}/quick-replies/{reply}/run', [QuickReplyController::class, 'run'])
+    ->where(['conversation' => 'cnv_[0-9A-Z]{26}', 'reply' => 'qr_[0-9A-Z]{26}'])->middleware('throttle:60,1');

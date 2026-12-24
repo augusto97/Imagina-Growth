@@ -8,9 +8,11 @@ use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\BulkChats;
 use App\Domain\Inbox\Actions\UndoBulkChats;
 use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Inbox\Models\QuickReply;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Support\LaterRefused;
 use App\Domain\Inbox\Support\LaterTimes;
+use App\Domain\Inbox\Support\QuickReplySteps;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
@@ -31,7 +33,8 @@ final class InboxBulkController
 
     /**
      * POST inbox/bulk {action, conversations[≤50], seen?, key?} y lo de cada acción: `user_id` o `team_id` (assign), `labels_add` y
-     * `labels_remove` (labels), `preset` o `at` (snooze). Devuelve `{done, skipped: [{reason, count}], undo, queued, until?}`.
+     * `labels_remove` (labels), `preset` o `at` (snooze), `quick_reply_id` (quick_reply: una que no lleva mensaje). Devuelve
+     * `{done, skipped: [{reason, count}], missing: [{text, count}], undo, queued, until?}`.
      */
     public function store(Request $request, BulkChats $bulk): JsonResponse
     {
@@ -51,6 +54,7 @@ final class InboxBulkController
             'labels_remove.*' => ['string', 'max:64'],
             'preset' => ['nullable', Rule::in(LaterTimes::PRESETS)],
             'at' => ['nullable', 'string', 'max:20'],
+            'quick_reply_id' => ['required_if:action,quick_reply', 'nullable', 'string', 'max:40'],
         ]);
         $workspace = $this->current->get();
         $extra = [];
@@ -59,6 +63,7 @@ final class InboxBulkController
                 'assign' => $this->assignee($request, $data),
                 'labels' => self::labels($data),
                 'snooze' => ['until' => LaterTimes::resolve($workspace, $data['preset'] ?? null, $data['at'] ?? null)],
+                'quick_reply' => self::steps((string) $data['quick_reply_id']),
                 default => [],
             };
             if (isset($with['until'])) {
@@ -119,6 +124,18 @@ final class InboxBulkController
         }
 
         return ['user' => $user];
+    }
+
+    /** @return array{steps: list<array<string, mixed>>, team: InboxTeam|null} */
+    private static function steps(string $replyId): array
+    {
+        $reply = QuickReply::findByPublicId($replyId)
+            ?? throw ValidationException::withMessages(['quick_reply_id' => __('Esa respuesta rápida ya no existe. Actualiza la página y elige otra.')]);
+        if ($reply->hasMessage()) {
+            throw ValidationException::withMessages(['quick_reply_id' => __('Esa respuesta lleva un mensaje: elige a quién enviárselo.')]);
+        }
+
+        return ['steps' => $reply->steps ?? [], 'team' => QuickReplySteps::team($reply->steps ?? [])];
     }
 
     /**

@@ -28,6 +28,12 @@ final class InboxAccess
         return $c;
     }
 
+    /** ¿Todavía le aparece este chat a quien lo pide? Pudo pasárselo a otra persona con lo que acaba de hacer (0.88.0). */
+    public function sees(Request $request, Conversation $c): bool
+    {
+        return $this->query->visible(Conversation::query(), self::userId($request), self::seesAll())->whereKey($c->id)->exists();
+    }
+
     public static function userId(Request $request): string
     {
         return (string) $request->user()?->getAuthIdentifier();

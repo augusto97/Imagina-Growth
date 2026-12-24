@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Http;
 
+use App\Domain\Inbox\Actions\RunQuickReplySteps;
 use App\Domain\Inbox\Actions\SaveQuickReply;
 use App\Domain\Inbox\Actions\UseQuickReply;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\QuickReply;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Support\QuickReplyContent;
+use App\Domain\Inbox\Support\QuickReplySteps;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -24,7 +27,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Respuestas rápidas de la bandeja: todos las usan; las administra `manageInbox`. Desde la 0.32.0 (C6) llevan datos del
  * contacto, un archivo (`POST|DELETE …/file`, en el disco privado) y la ubicación del local, y se usan en un chat con
- * `POST inbox/conversations/{id}/quick-replies/{qr}/use` (`UseQuickReply`, con la puerta del chat).
+ * `POST inbox/conversations/{id}/quick-replies/{qr}/use` (`UseQuickReply`, con la puerta del chat). Desde la 0.88.0, `steps`: lo que
+ * se hace con el chat después («Y además», `QuickReplySteps`), y `does`: lo mismo en palabras, con lo que ya no se puede.
  */
 final class QuickReplyController
 {
@@ -37,8 +41,10 @@ final class QuickReplyController
     {
         Gate::authorize('ws.useInbox');
 
+        $steps = new QuickReplySteps($this->workspace());
+
         return response()->json([
-            'data' => QuickReply::query()->orderBy('shortcut')->get()->map(fn (QuickReply $r) => self::present($r))->all(),
+            'data' => QuickReply::query()->orderBy('shortcut')->get()->map(fn (QuickReply $r) => $this->present($r, $steps))->all(),
             'meta' => ['variables' => QuickReplyContent::VARIABLES, 'max_bytes' => InboxMedia::MAX_BYTES],
         ]);
     }
@@ -52,7 +58,7 @@ final class QuickReplyController
         $file = $request->file('file');
         $reply = $this->save->save($this->workspace(), null, $data, (string) $request->user()?->getAuthIdentifier(), $file instanceof UploadedFile ? $file : null);
 
-        return response()->json(self::present($reply), 201);
+        return response()->json($this->present($reply), 201);
     }
 
     public function update(Request $request, string $reply): JsonResponse
@@ -60,7 +66,7 @@ final class QuickReplyController
         Gate::authorize('ws.manageInbox');
         $model = $this->find($reply);
 
-        return response()->json(self::present($this->save->save($this->workspace(), $model, $this->validated($request, $model->id), (string) $request->user()?->getAuthIdentifier())));
+        return response()->json($this->present($this->save->save($this->workspace(), $model, $this->validated($request, $model->id), (string) $request->user()?->getAuthIdentifier())));
     }
 
     public function destroy(string $reply): JsonResponse
@@ -80,7 +86,7 @@ final class QuickReplyController
         $file = $request->file('file');
         abort_if(! $file instanceof UploadedFile, 422);
 
-        return response()->json(self::present($this->save->attach($this->workspace(), $model, $file)));
+        return response()->json($this->present($this->save->attach($this->workspace(), $model, $file)));
     }
 
     /** DELETE inbox/quick-replies/{qr}/file */
@@ -88,7 +94,7 @@ final class QuickReplyController
     {
         Gate::authorize('ws.manageInbox');
 
-        return response()->json(self::present($this->save->detach($this->workspace(), $this->find($reply))));
+        return response()->json($this->present($this->save->detach($this->workspace(), $this->find($reply))));
     }
 
     /** GET inbox/quick-replies/{qr}/file: ver el archivo (quien usa la bandeja). */
@@ -119,9 +125,34 @@ final class QuickReplyController
         return response()->json(['data' => $data]);
     }
 
-    /** @return array{shortcut: string, title: string, body: string, location: mixed} */
+    /**
+     * POST inbox/conversations/{id}/quick-replies/{qr}/run {client_id}: la que no lleva mensaje se usa así, de una vez (0.88.0). Devuelve
+     * `{steps: {done, missing, undo, gone}}`, lo mismo que un envío con pasos.
+     */
+    public function run(Request $request, string $conversation, string $reply, InboxAccess $access, RunQuickReplySteps $run): JsonResponse
+    {
+        $chat = $access->find($request, $conversation);
+        $data = $request->validate(['client_id' => ['required', 'uuid']]);
+        $model = $this->find($reply);
+        if ($model->hasMessage()) {
+            return response()->json(['message' => __('Esa respuesta ahora lleva un mensaje: vuelve a elegirla.')], 422);
+        }
+        try {
+            $steps = $run->once($this->workspace(), $chat, $model->steps ?? [], $data['client_id'], InboxAccess::userId($request));
+        } catch (LockTimeoutException) {
+            return response()->json(['message' => __('Todavía estamos en eso. Espera unos segundos y mira la lista.')], 409);
+        }
+
+        return response()->json(['steps' => $steps + ['gone' => ! $access->sees($request, $chat)]]);
+    }
+
+    /** @return array{shortcut: string, title: string, body: string, location: mixed, steps?: mixed} */
     private function validated(Request $request, ?string $ignore = null): array
     {
+        if (is_string($request->input('steps'))) {
+            // Con el archivo va en un formulario: los pasos llegan escritos en JSON.
+            $request->merge(['steps' => json_decode((string) $request->input('steps'), true)]);
+        }
         $data = $request->validate([
             'shortcut' => ['required', 'string', 'max:32', 'regex:/^[a-z0-9_-]+$/',
                 Rule::unique('quick_replies', 'shortcut')->where('workspace_id', $this->current->id())->ignore($ignore)],
@@ -132,9 +163,11 @@ final class QuickReplyController
             'location.lng' => ['required_with:location', 'numeric', 'between:-180,180'],
             'location.name' => ['nullable', 'string', 'max:200'],
             'location.address' => ['nullable', 'string', 'max:200'],
+            'steps' => ['sometimes', 'nullable', 'array', 'max:'.count(QuickReplySteps::TYPES)], // lo que lleva cada uno lo mira `QuickReplySteps`
         ], ['shortcut.regex' => __('El atajo solo lleva minúsculas, números, guiones o guion bajo.'), 'shortcut.unique' => __('Ya hay una respuesta con ese atajo.')]);
 
-        return ['shortcut' => (string) $data['shortcut'], 'title' => (string) $data['title'], 'body' => (string) ($data['body'] ?? ''), 'location' => $data['location'] ?? null];
+        return ['shortcut' => (string) $data['shortcut'], 'title' => (string) $data['title'], 'body' => (string) ($data['body'] ?? ''), 'location' => $data['location'] ?? null]
+            + ($request->has('steps') ? ['steps' => $data['steps'] ?? null] : []);
     }
 
     private function find(string $publicId): QuickReply
@@ -152,7 +185,7 @@ final class QuickReplyController
     }
 
     /** @return array<string, mixed> */
-    private static function present(QuickReply $r): array
+    private function present(QuickReply $r, ?QuickReplySteps $steps = null): array
     {
         $file = is_array($r->attachment) ? $r->attachment : null;
 
@@ -160,6 +193,7 @@ final class QuickReplyController
             'id' => $r->publicId(), 'shortcut' => $r->shortcut, 'title' => $r->title, 'body' => $r->body,
             'attachment' => $file !== null ? ['name' => (string) ($file['name'] ?? 'archivo'), 'kind' => (string) ($file['kind'] ?? 'document'), 'size' => (int) ($file['size'] ?? 0)] : null,
             'location' => QuickReplyContent::location($r->location),
+            'steps' => QuickReplySteps::present($r->steps), 'does' => ($steps ?? new QuickReplySteps($this->workspace()))->describe($r->steps),
         ];
     }
 }

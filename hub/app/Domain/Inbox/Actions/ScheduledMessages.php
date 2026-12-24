@@ -52,6 +52,8 @@ use Throwable;
  * - **Si el cliente escribe antes** (`cancel_on_reply`, 0.84.0, desde `OnInboundMessage`): no sale y la historia del chat lo dice.
  * - **Un texto largo** sale en varios mensajes, 5 como mucho (0.85.0, `SendTextParts`): lo que no cabe no se programa. Si salió una
  *   parte y lo demás quedó para después, lo programado pasa a ser lo que falta (`payload.part`, con su propia clave).
+ * - **Con una respuesta rápida** (0.88.0, `payload.quick_reply_id`): lo que dice «Y además» se hace cuando el mensaje sale
+ *   (`RunQuickReplySteps::afterSend`); si algo de eso ya no se puede, quien lo programó recibe el aviso con lo que faltó.
  * - Si no sale (negado, la plantilla o el archivo ya no están), queda `failed` con el motivo y quien lo programó recibe
  *   el aviso `conversation.scheduled_failed`; si salió una parte, dice qué texto faltó.
  */
@@ -68,10 +70,11 @@ final class ScheduledMessages
         private readonly SendTextParts $parts,
         private readonly DriverRegistry $drivers,
         private readonly RecordAuditLog $audit,
+        private readonly RunQuickReplySteps $steps,
     ) {}
 
     /**
-     * @param  array<string, mixed>  $input  type (text|media|template), text, upload_id, template_id, variables, keep_ai, cancel_on_reply
+     * @param  array<string, mixed>  $input  type (text|media|template), text, upload_id, template_id, variables, keep_ai, cancel_on_reply, quick_reply_id
      */
     public function schedule(Workspace $workspace, Conversation $conversation, string $userId, CarbonImmutable $at, array $input): ScheduledInboxMessage
     {
@@ -115,6 +118,9 @@ final class ScheduledMessages
             $payload['text'] = $text;
         } else {
             throw new LaterRefused('invalid', __('Tipo de envío desconocido.'));
+        }
+        if (is_string($input['quick_reply_id'] ?? null)) {
+            $payload['quick_reply_id'] = $input['quick_reply_id'];
         }
 
         $scheduled = ScheduledInboxMessage::query()->create([
@@ -288,6 +294,7 @@ final class ScheduledMessages
                 'message_id' => $result['message_id'] !== null ? PrefixedId::decode(Message::ID_PREFIX, $result['message_id']) : null,
             ])->save();
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
+            $this->afterSend($workspace, $conversation, $scheduled, $clientId, $result['status']);
 
             return $out;
         }
@@ -295,7 +302,7 @@ final class ScheduledMessages
             // Fuera del horario legal (marketing) o un tope del proveedor: espera hasta esa hora con la misma clave.
             if (isset($result['rest'])) {
                 // Ya salió una parte: editar o cancelar lo que falta no toca lo que el cliente recibió, ni el archivo.
-                $scheduled->forceFill(['type' => 'text', 'payload' => ['text' => $result['rest'], 'part' => (int) ($payload['part'] ?? 1) + 1]]);
+                $scheduled->forceFill(['type' => 'text', 'payload' => ['text' => $result['rest'], 'part' => (int) ($payload['part'] ?? 1) + 1] + array_intersect_key($payload, ['quick_reply_id' => 0])]);
             }
             $scheduled->forceFill(['status' => 'scheduled', 'send_at' => CarbonImmutable::parse($result['until']), 'locked_until' => null, 'reason' => (string) $result['reason']])->save();
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
@@ -306,6 +313,21 @@ final class ScheduledMessages
         $this->fail($workspace, $conversation, $scheduled, mb_substr($reason, 0, 64), InboxController::denied($reason, ChannelAccount::query()->find($conversation->channel_account_id)?->channel), $result['rest'] ?? null);
 
         return $out;
+    }
+
+    /** «Y además» de la respuesta rápida (0.88.0): quien lo programó no está mirando, así que lo que faltó le llega en un aviso. */
+    private function afterSend(Workspace $workspace, Conversation $conversation, ScheduledInboxMessage $scheduled, string $clientId, string $status): void
+    {
+        $steps = $this->steps->afterSend($workspace, $conversation, ((array) $scheduled->payload)['quick_reply_id'] ?? null, $clientId, $status, $scheduled->user_id);
+        if ($steps === null || $steps['missing'] === []) {
+            return;
+        }
+        DeliverTeamNotice::for($workspace, new TeamNotice(
+            kind: 'conversation.scheduled_failed', group: 'conversations', title: __('Salió tu mensaje programado para :name, pero faltó algo', ['name' => ChatPreview::name($conversation)]),
+            body: implode('. ', $steps['missing']).'.', path: 'bandeja/'.$conversation->publicId(),
+            dedupe: 'scheduled:'.$scheduled->id.':steps', subjectType: 'conversation', subjectId: $conversation->id,
+            userIds: [$scheduled->user_id], contactId: $conversation->contact_id,
+        ));
     }
 
     /** El motivo de un mensaje que no salió, en palabras (lo que guarda `payload.error`). */
