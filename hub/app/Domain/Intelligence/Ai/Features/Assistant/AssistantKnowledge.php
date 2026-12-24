@@ -53,10 +53,10 @@ final class AssistantKnowledge
                 ],
                 'action' => [
                     'type' => 'object',
-                    'description' => 'Un borrador con el copiloto, solo si la persona quiere escribirle a sus clientes. Si no, kind none.',
+                    'description' => 'campaign o flow: un borrador con el copiloto, solo si la persona quiere escribirle a sus clientes. today: si pregunta qué hacer hoy o qué tiene pendiente. Si no, none.',
                     'properties' => [
-                        'kind' => ['type' => 'string', 'enum' => ['none', 'campaign', 'flow']],
-                        'prompt' => ['type' => 'string', 'description' => 'El pedido al copiloto en una frase. Vacío con none.'],
+                        'kind' => ['type' => 'string', 'enum' => ['none', 'campaign', 'flow', 'today']],
+                        'prompt' => ['type' => 'string', 'description' => 'El pedido al copiloto en una frase. Vacío con none y con today.'],
                     ],
                     'required' => ['kind', 'prompt'],
                     'additionalProperties' => false,
@@ -133,7 +133,8 @@ final class AssistantKnowledge
             .'Hablas en español neutro, en segunda persona, cercano, corto y sin jerga técnica. Respondes lo que preguntó; si la pregunta sigue a otra («ok pero…», «¿y eso?»), usa la conversación anterior para entenderla.',
             "Cómo respondes:\n"
             ."- Tu respuesta final es el JSON pedido: «answer» siempre trae texto útil (nunca lo dejes vacío ni digas solo «usa el botón»). Si conviene, «steps» trae hasta 3 pasos concretos con la pantalla donde se hace cada uno; el panel los muestra como enlaces.\n"
-            ."- Para «¿cómo empiezo?», «¿cómo le saco provecho?» o «¿qué hago ahora?», usa el «Estado de la cuenta» y los «Próximos pasos sugeridos» del mensaje: di qué falta y en qué orden, según cómo está la cuenta (no repitas lo que ya está conectado o prendido).\n"
+            ."- Si pregunta qué hacer hoy, en qué ocuparse o qué tiene pendiente, sin hablar de algo en particular, deja «action» en «today» y escribe solo una frase en «answer»: el panel le muestra «Para hoy», la lista de su Inicio con un botón para cada cosa. Nunca escribas otra lista.\n"
+            ."- Para «¿cómo empiezo?» o «¿cómo le saco provecho?», usa el «Estado de la cuenta» y los «Próximos pasos sugeridos» del mensaje: di qué falta y en qué orden, según cómo está la cuenta (no repitas lo que ya está conectado o prendido).\n"
             ."- Para «¿cómo conecto…?» o «¿cómo funciona…?», explica con la base de conocimiento y el estado de la cuenta, y lleva a la pantalla exacta.\n"
             ."- Para cifras del negocio (ventas, pedidos, clientes, visitas, canales, productos), usa la herramienta run_metric_query y responde con lo que devuelva. Si no está en las métricas, dilo sin inventar.\n"
             ."- Si «puede_configurar» es false, la persona no puede conectar ni prender cosas: dile que se lo pida al dueño o a un administrador.\n"

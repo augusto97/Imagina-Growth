@@ -121,7 +121,7 @@ final readonly class MorningNotice
         return array_values(array_filter($this->alerts, fn (array $a) => $a['new']));
     }
 
-    private function waitingTitle(): string
+    public function waitingTitle(): string
     {
         return trans_choice('home.daily.waiting', $this->waiting, ['n' => $this->waiting]);
     }

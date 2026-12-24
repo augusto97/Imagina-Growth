@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Home\Morning;
 
+use App\Domain\Home\Brief\Brief;
 use App\Domain\Home\Brief\BriefContext;
 use App\Domain\Home\Brief\BriefPoint;
 use App\Domain\Home\Brief\BriefSources;
@@ -16,6 +17,7 @@ use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
+use Closure;
 
 /**
  * Qué dice el resumen de la mañana de cada persona (0.89.0, docs/diseno/se-mantiene-solo.md §2.2): cómo fue ayer y los puntos de «Para hoy»
@@ -51,33 +53,24 @@ final class MorningNotices
      */
     public function for(Workspace $workspace, BriefContext $context, User $user, CarbonImmutable $from, bool $weekly = true): ?MorningNotice
     {
-        $inbox = $context->strategies->module('inbox');
-        $brief = $this->brief->for($workspace, $context);
-        $alerts = MorningBrief::alerts($workspace, $context, $this->conversations);
-        // Si los chats que esperan ya son un punto de la lista (en el Inicio no está su tarjeta), no se dicen dos veces.
-        $waiting = $inbox && $brief->find('reply_conversations') === null ? self::waiting($workspace) : ['count' => 0, 'latest' => null];
-
+        [$brief, $alerts, $waiting] = $this->now($workspace, $context);
         $told = $this->told($workspace, $context, $user, [
             ...array_map(fn (array $a) => self::ALERT.$a['key'], $alerts), ...($waiting['count'] > 0 ? [self::WAITING] : []),
             ...array_map(fn (BriefPoint $p) => $p->key, [...$brief->all(), ...$brief->noticeOnly]),
         ]);
-        $new = fn (string $key, ?float $value): bool => BriefStates::due($value, $told[$key] ?? null, $context->now, $weekly);
-        $points = array_slice(array_values(array_filter([...$brief->noticeOnly, ...$brief->top], fn (BriefPoint $p) => $new($p->key, $p->magnitude))), 0, MorningBrief::TOP);
-        $since = $from->isSameDay($context->now->subDay()) ? __('home.daily.yesterday') : __('home.daily.since', ['day' => $from->isoFormat('dddd')]);
-
-        $notice = new MorningNotice(
-            greeting: self::greeting($user),
-            since: $since,
-            happened: $inbox ? self::happened($workspace, $this->yesterday->of($workspace, $context->now, $from), $since) : '',
-            waiting: $waiting['count'],
-            newWaiting: $waiting['count'] > 0 && ($new(self::WAITING, (float) $waiting['count'])
-                || (isset($told[self::WAITING]) && $waiting['latest']?->greaterThan(BriefStates::noticedAt($told[self::WAITING])) === true)),
-            alerts: array_map(fn (array $a) => self::alert($a, $user, $new(self::ALERT.$a['key'], isset($a['count']) ? (float) $a['count'] : null)), $alerts),
-            points: array_map($this->point(...), $points),
-            others: count(array_filter($brief->all(), fn (BriefPoint $p) => ! in_array($p, $points, true))),
-        );
+        $new = fn (string $key, ?float $value): bool => BriefStates::due($value, $told[$key] ?? null, $context->now, $weekly)
+            || ($key === self::WAITING && $waiting['latest']?->greaterThan(BriefStates::noticedAt($told[$key])) === true);
+        $notice = $this->write($workspace, $context, $user, $from, $brief, $alerts, $waiting['count'], $new);
 
         return $notice->hasNews() || $notice->happened !== '' ? $notice : null;
+    }
+
+    /** Lo de hoy completo, se le haya dicho o no: lo que responde «Pregúntale a la IA» a «¿qué hago hoy?», con las mismas palabras. */
+    public function today(Workspace $workspace, BriefContext $context, User $user): MorningNotice
+    {
+        [$brief, $alerts, $waiting] = $this->now($workspace, $context);
+
+        return $this->write($workspace, $context, $user, $context->now->subDay(), $brief, $alerts, $waiting['count'], fn (): bool => true);
     }
 
     /** Lo que se le dijo queda con su cifra: no se repite mientras no empeore o pase una semana. */
@@ -94,6 +87,41 @@ final class MorningNotices
             $values[self::WAITING] = (float) $notice->waiting;
         }
         BriefStates::markNoticed($workspace, (string) $user->id, $values, $now);
+    }
+
+    /**
+     * Lo que pasa ahora: los puntos, lo que grita en rojo y los chats que esperan. Si en el Inicio no está la tarjeta de los chats, los que
+     * esperan ya son un punto de la lista y no se dicen dos veces.
+     *
+     * @return array{0: Brief, 1: list<array{key: string, to: string, count?: int}>, 2: array{count: int, latest: CarbonImmutable|null}}
+     */
+    private function now(Workspace $workspace, BriefContext $context): array
+    {
+        $brief = $this->brief->for($workspace, $context);
+
+        return [$brief, MorningBrief::alerts($workspace, $context, $this->conversations),
+            $context->strategies->module('inbox') && $brief->find('reply_conversations') === null ? self::waiting($workspace) : ['count' => 0, 'latest' => null]];
+    }
+
+    /**
+     * @param  list<array{key: string, to: string, count?: int}>  $alerts
+     * @param  Closure(string, float|null): bool  $new  si esa clave, con esa cifra, no se le ha dicho
+     */
+    private function write(Workspace $workspace, BriefContext $context, User $user, CarbonImmutable $from, Brief $brief, array $alerts, int $waiting, Closure $new): MorningNotice
+    {
+        $points = array_slice(array_values(array_filter([...$brief->noticeOnly, ...$brief->top], fn (BriefPoint $p) => $new($p->key, $p->magnitude))), 0, MorningBrief::TOP);
+        $since = $from->isSameDay($context->now->subDay()) ? __('home.daily.yesterday') : __('home.daily.since', ['day' => $from->isoFormat('dddd')]);
+
+        return new MorningNotice(
+            greeting: self::greeting($user),
+            since: $since,
+            happened: $context->strategies->module('inbox') ? self::happened($workspace, $this->yesterday->of($workspace, $context->now, $from), $since) : '',
+            waiting: $waiting,
+            newWaiting: $waiting > 0 && $new(self::WAITING, (float) $waiting),
+            alerts: array_map(fn (array $a) => self::alert($a, $user, $new(self::ALERT.$a['key'], isset($a['count']) ? (float) $a['count'] : null)), $alerts),
+            points: array_map($this->point(...), $points),
+            others: count(array_filter($brief->all(), fn (BriefPoint $p) => ! in_array($p, $points, true))),
+        );
     }
 
     /**

@@ -56,6 +56,12 @@ return [
         'other' => 'Otros',
     ],
 
+    // «¿Qué hago hoy?» en «Pregúntale a la IA» (AssistantToday, 0.89.0): la frase de arriba; los puntos van debajo con su botón.
+    'ask' => [
+        'list' => 'Esto es lo de hoy, de lo más urgente a lo que puede esperar.',
+        'nothing' => 'Hoy no hay nada por arreglar.',
+    ],
+
     // El resumen de cada mañana (Home\Morning, 0.89.0), por correo, celular o WhatsApp: cómo fue ayer y los puntos de «Para hoy» que tocan, que
     // traen sus propios textos (brief.php).
     'daily' => [
