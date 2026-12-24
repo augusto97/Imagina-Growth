@@ -224,7 +224,7 @@ final class Presenters
                 default => 'automation',
             },
             'type' => $revoked ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text')),
-            'text' => $revoked ? null : $show(SharedContent::describe($payload)),
+            'text' => $revoked ? null : $show(SharedContent::words($payload)),
             'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
             'status' => $m->shownStatus(),
             'failed_reason' => $m->failed_reason !== null ? Pii::scrub($m->failed_reason) : null,

@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Tools\OrganizeTools;
+use App\Domain\Intelligence\Ai\Agent\Tools\SendFileTools;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
@@ -203,6 +204,12 @@ final class PromptBuilder
         if ($team !== null && $team['targets'] !== [] && in_array('transfer_to_agent', $tools, true)) {
             $extra .= "\n{$n}. Otros agentes del equipo: si lo que necesita la persona es de lo que atiende uno de ellos y no de tu función, pásale el chat con transfer_to_agent (con el motivo y un resumen) y no le escribas tú. "
                 .'Si es algo que también puedes resolver, resuélvelo tú; si hace falta una persona, usa handoff_to_human.'.self::teamTargets($team['targets']);
+            $n++;
+        }
+        // Archivos de la biblioteca (0.87.0): solo si el negocio marcó alguno.
+        if (in_array(SendFileTools::NAME, $tools, true)) {
+            $extra .= "\n{$n}. Archivos: con send_file mandas los archivos del negocio que están en su lista. Salen justo después de tu respuesta, sin que escribas un enlace. Nunca digas que mandas un archivo sin llamar antes a send_file, ni prometas uno que no está en la lista. "
+                .'El archivo acompaña tu respuesta, no la reemplaza: si preguntaron algo puntual, contéstalo también.';
             $n++;
         }
         // Biblioteca: solo si el negocio tiene fuentes listas (la herramienta no se ofrece sin ellas).

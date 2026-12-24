@@ -65,6 +65,7 @@ use RuntimeException;
  * - Productos con foto (`send_product_photos`, 0.27.0): solo si el canal manda imágenes y la IA atiende sola (o en
  *   «Pruébalo»); los deja en `AgentRun::$productPhotos` y `SalesAgent` los manda después de la respuesta.
  * - Cobros (`ChargeTools`, 0.80.0): `send_charge` con la lista de conceptos y valores que cargó el negocio.
+ * - Archivos (`SendFileTools`, 0.87.0): `send_file` con los de la biblioteca que el negocio marcó; salen después de la respuesta.
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
  *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
  *   ese contacto que espera pago (Cobranza).
@@ -99,6 +100,7 @@ final class AgentToolbox
         private readonly QuoteAgentTools $quotes,
         private readonly RequestOrderAction $orderAction,
         private readonly ChargeTools $charges,
+        private readonly SendFileTools $files,
     ) {}
 
     /**
@@ -123,6 +125,8 @@ final class AgentToolbox
             // Cobrar de la lista del negocio (0.80.0): apagado de fábrica.
             ...$this->charges->for($run),
             ...$this->searchKnowledge($run),
+            // Archivos de la biblioteca (0.87.0): solo los que el negocio marcó.
+            ...$this->files->for($run),
             ...$this->notifyTeam($run),
             // Acciones propias y revisor (0.22.0): una herramienta por acción activa y `request_review` con el revisor encendido.
             ...$this->actions->for($run),

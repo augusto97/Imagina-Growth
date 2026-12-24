@@ -99,6 +99,20 @@ final class SendableFiles
         return URL::signedRoute('knowledge.file.public', ['source' => $file->id, 'name' => InboxMedia::urlName($file->name)]);
     }
 
+    /** Lo mismo que abre el cliente, para que el negocio lo revise en la biblioteca. Null si no se puede mandar. */
+    public static function linkOf(KnowledgeSource $source): ?string
+    {
+        $file = self::of($source);
+
+        return $file !== null ? self::link($file) : null;
+    }
+
+    /** «Lista de precios 2027: https://…», lo que se escribe en un canal que no recibe archivos. */
+    public static function text(SendableFile $file): string
+    {
+        return $file->label.': '.self::link($file);
+    }
+
     /** El archivo de un enlace, sin sesión: la firma ya se revisó. */
     public static function shared(string $publicId): ?SendableFile
     {
