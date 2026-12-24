@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Workspaces\Actions;
 
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Inbox\Models\InboxStatus;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Inbox\Support\InboxRouting;
@@ -30,6 +31,7 @@ final class ReleaseMember
         $this->current->run($workspace, function () use ($workspace, $member): void {
             LeadSeller::query()->where('user_id', $member->id)->update(['active' => false]);
             PushSubscription::query()->where('user_id', $member->id)->delete();
+            InboxStatus::query()->where('user_id', $member->id)->delete();
             foreach (InboxTeam::query()->whereJsonContains('member_ids', $member->id)->get() as $team) {
                 $team->forceFill(['member_ids' => array_values(array_diff($team->members(), [$member->id]))])->save();
             }

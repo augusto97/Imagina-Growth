@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  *  - `label`: una etiqueta del chat
  *  - `from_ad`: el chat llegó de un anuncio en este ciclo (`ad_chat_arrivals`)
  *  - `hours`: in | out, dentro o fuera del horario de Tu negocio
- * y va (`to`) a una persona (`user`, `usr_…`, esté o no disponible: lo pidió el dueño) o a un equipo (`team`, `itm_…`,
+ * y va (`to`) a una persona (`user`, `usr_…`, aunque tenga la app cerrada: lo pidió el dueño; si está en pausa, en el almuerzo,
+ * en reunión o «No disponible», la regla no aplica y sigue la siguiente, 0.88.0, `TeamStatus`) o a un equipo (`team`, `itm_…`,
  * que reparte entre sus miembros disponibles; si no hay nadie, el chat queda en la cola del equipo). Las reglas de antes
  * de la 0.39.0 (`{intent?, label?, user}`) se leen igual (`upgrade`).
  *

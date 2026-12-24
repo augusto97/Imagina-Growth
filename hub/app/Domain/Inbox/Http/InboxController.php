@@ -715,24 +715,15 @@ final class InboxController
             'variables' => self::freeVariables((array) ($t->variables ?? []))])->all()]);
     }
 
-    /** GET inbox/agents: quién atiende la bandeja y si está disponible */
+    /** GET inbox/agents: quién atiende la bandeja y en qué anda (0.88.0: su estado y a qué hora vuelve) */
     public function agents(InboxPresence $presence): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $ids = AssignConversation::agents($this->current->id());
+        $people = $presence->people($this->current->id(), $ids);
         $users = User::query()->whereIn('id', $ids)->orderBy('name')->get(['id', 'name']);
 
-        return response()->json(['data' => $users->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name, 'online' => $presence->isOnline($this->current->id(), $u->id)])->all()]);
-    }
-
-    /** POST inbox/presence {available} */
-    public function presence(Request $request, InboxPresence $presence): JsonResponse
-    {
-        Gate::authorize('ws.useInbox');
-        $data = $request->validate(['available' => ['required', 'boolean']]);
-        $presence->heartbeat($this->current->id(), $this->userId($request), (bool) $data['available']);
-
-        return response()->json(['ok' => true]);
+        return response()->json(['data' => $users->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name] + $people[$u->id])->all()]);
     }
 
     /** GET inbox/metrics?days= o ?from=Y-m-d&to=Y-m-d (0.81.0: fechas propias, con el día final incluido) */

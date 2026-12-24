@@ -10,6 +10,7 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxRouting;
+use App\Domain\Inbox\Support\TeamStatus;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
@@ -33,6 +34,10 @@ use InvalidArgumentException;
  *
  * Un chat que vuelve y cuya persona no está (`routing.reopen_offline`) busca a otra **sin quitárselo antes** (0.85.0): pasa
  * directo de una a otra y, si nadie lo toma, sigue a su nombre. Antes se le quitaba primero y podía quedar sin dueño.
+ *
+ * Fuera de «Disponible» (0.88.0, `Support\TeamStatus`) **nada automático** le pasa chats a una persona: ni el reparto, ni una regla
+ * o una automatización que la nombra (`toPerson`), ni la IA. Los que ya tiene siguen a su nombre, y una persona del equipo sí le
+ * puede asignar uno (`assign`): ve por qué no está y hasta cuándo.
  */
 final class AssignConversation
 {
@@ -66,6 +71,18 @@ final class AssignConversation
         }
 
         return $conversation;
+    }
+
+    /**
+     * Pasa el chat a una persona que eligió el negocio en una automatización o en la calificación de la IA. Si está fuera de
+     * «Disponible» (0.88.0) no le llega: sigue con quien lo tenga o va al reparto de siempre, donde lo toma quien sí está. Devuelve
+     * a quién quedó.
+     *
+     * @throws InvalidArgumentException si esa persona no atiende la bandeja
+     */
+    public function toPerson(Conversation $conversation, string $userId, string $actor): ?string
+    {
+        return TeamStatus::isOut($conversation->workspace_id, $userId) ? $this->auto($conversation) : $this->assign($conversation, $userId, $actor)->assignee_id;
     }
 
     /**
@@ -159,7 +176,7 @@ final class AssignConversation
             return null;
         }
         if ($among !== []) {
-            $chosen = array_values(array_filter(array_intersect($agents, $among), fn (string $u) => $this->presence->isOnline($workspace->id, $u)));
+            $chosen = $this->presence->online($workspace->id, array_values(array_intersect($agents, $among)));
             if ($chosen !== []) {
                 sort($chosen);
                 // Turnos propios del grupo (la clave lleva el grupo): no corren los de toda la bandeja.
@@ -192,7 +209,9 @@ final class AssignConversation
                 return $this->toTeam($conversation, $team, 'system', $away);
             }
             $user = PrefixedId::decode(User::ID_PREFIX, (string) ($rule['to']['user'] ?? ''));
-            if ($user !== null && in_array($user, $agents, true)) {
+            // Con la app cerrada se lo pasa igual, como siempre: lo pidió el dueño y lo ve al volver. En pausa, en el almuerzo o «No
+            // disponible» (0.88.0) no: el cliente espera ahora, así que decide la regla que siga o el reparto.
+            if ($user !== null && in_array($user, $agents, true) && ! TeamStatus::isOut($workspace->id, $user)) {
                 $this->assign($conversation, $user, 'system', ['via' => 'rule']);
 
                 return $user;
@@ -283,7 +302,7 @@ final class AssignConversation
      */
     private function pick(Workspace $workspace, array $candidates, string $method, ?int $maxOpen, string $turnKey): ?string
     {
-        $online = array_values(array_filter($candidates, fn (string $u) => $this->presence->isOnline($workspace->id, $u)));
+        $online = $this->presence->online($workspace->id, $candidates);
         if ($online === []) {
             return null;
         }

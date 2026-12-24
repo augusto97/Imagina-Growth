@@ -855,6 +855,19 @@ Migración `2027_04_06_470100_add_attention_tracking` (`modulos.md` M11 «Atenci
 
 Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled, minutes, hours_only, reassign}, rating: {enabled}, idle: {enabled, remind, remind_hours, close_hours, text}}` y `settings.frequency` suma `skip_complaints` y `pause_active_chat` (`ChatGuard`, los dos encendidos si faltan). `conversation_events` suma `response_late` (`{minutes, user?}`, actor `system`) y `rating_asked`; `visitor_rating` suma `user` (a quién se atribuye), `ai` y `via` (`web` en el chat de la web); el cierre por inactividad es `status` con `reason = idle`.
 
+### El equipo en orden (0.88.0)
+
+`inbox_statuses` (migración `2027_11_19_880301`): en qué anda cada persona que atiende (`Support\TeamStatus`). Una fila por persona y negocio que **se reemplaza** con cada cambio: no hay historial ni duración de las pausas (docs/cumplimiento.md §10.10). Sin fila, manda el latido de la app. Se borra cuando la persona sale del equipo (`ReleaseMember`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | — |
+| `workspace_id`, `user_id` | char 26 | Única `inbox_statuses_person` |
+| `status` | varchar 16 | `available`, `pause`, `lunch`, `meeting`, `off` o `absent` («Ausente», que solo pone la app) |
+| `back_at` | timestamp, null | A qué hora dijo que volvía (`pause`, `lunch` y `meeting`) |
+| `set_by` | char 26, null | Quién lo puso: ella, alguien que administra, o null si fue la app |
+| `since` | timestamp | Desde cuándo vale lo de ahora: con `status` y `back_at` da la versión que evita pisar un cambio que no se había visto |
+
 ### Imagina Base de ida y vuelta (0.64.0)
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.

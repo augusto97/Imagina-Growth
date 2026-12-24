@@ -71,6 +71,7 @@ return [
         'inbox.read_receipts_saved' => 'Cambió si el cliente ve que leyeron sus mensajes',
         'inbox.auto_reply_saved' => 'Cambió la bienvenida y la ausencia automáticas',
         'inbox.service_saved' => 'Cambió el tiempo de respuesta, la encuesta o el cierre por inactividad de la bandeja',
+        'inbox.status_changed' => 'Cambió el estado de otra persona del equipo en la bandeja',
         'inbox.message_scheduled' => 'Programó un mensaje para enviar más tarde',
         'inbox.message_rescheduled' => 'Cambió un mensaje programado',
         'inbox.message_unscheduled' => 'Canceló un mensaje programado',

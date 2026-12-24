@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Jobs;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Actions\MarkAbsent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatPreview;
@@ -32,7 +33,8 @@ use Illuminate\Queue\InteractsWithQueue;
  * para la hora en que vence (`ServiceLevel::dueAt`, con el horario del equipo si así se pidió). Si a esa hora el chat
  * sigue esperando **la misma** espera (`awaiting_since` igual) y no se cerró, queda marcado (`response_late_at`), deja el
  * evento `response_late` en la historia, avisa a quien lo tiene (o a quienes ven los chats sin dueño,
- * `conversation.response_late`) y, con `reassign`, lo pasa a otra persona disponible (`AssignConversation::reassignLate`).
+ * `conversation.response_late`) y, con `reassign`, lo pasa a otra persona disponible (`AssignConversation::reassignLate`). Con
+ * `away` (0.88.0), quien deja pasar varios sin hacer nada queda «Ausente» (`MarkAbsent`).
  *
  * Si la IA o una persona respondió antes, `awaiting_since` ya cambió y no hace nada. Familia, amigos y los tipos de
  * contacto sin avisos (`ContactRelationship::alerts`) no cuentan.
@@ -117,5 +119,9 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
             ));
         }
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'late', $conversation->assignee_id));
+        // «Ausente si deja de responder» (0.88.0): varios de sus chats tarde sin que haga nada.
+        if ($response['away'] && $before !== null) {
+            app(MarkAbsent::class)->handle($workspace, $before, $response['minutes']);
+        }
     }
 }

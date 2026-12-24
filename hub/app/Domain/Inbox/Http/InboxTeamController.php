@@ -31,7 +31,7 @@ final class InboxTeamController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    /** GET inbox/teams: los equipos con sus miembros (nombre, disponible y chats abiertos). */
+    /** GET inbox/teams: los equipos con sus miembros (nombre, en qué anda cada uno y chats abiertos). */
     public function index(Request $request, InboxPresence $presence): JsonResponse
     {
         Gate::authorize('ws.useInbox');
@@ -44,6 +44,7 @@ final class InboxTeamController
         $queued = DB::table('conversations')->where('workspace_id', $ws)->whereNull('assignee_id')->where('status', 'open')
             ->whereIn('team_id', $teams->modelKeys())->groupBy('team_id')->selectRaw('team_id, COUNT(*) AS n')->pluck('n', 'team_id')->all();
         $me = (string) $request->user()?->getAuthIdentifier();
+        $people = $presence->people($ws, array_values(array_intersect($ids, $agents)));
 
         return response()->json(['data' => $teams->map(fn (InboxTeam $t): array => [
             'id' => $t->publicId(),
@@ -53,9 +54,8 @@ final class InboxTeamController
             'waiting' => (int) ($queued[$t->id] ?? 0),
             // Quien salió del espacio de trabajo o ya no atiende la bandeja no aparece.
             'members' => array_values(array_map(fn (string $u): array => [
-                'id' => PrefixedId::encode(User::ID_PREFIX, $u), 'name' => (string) ($names[$u] ?? ''),
-                'online' => $presence->isOnline($ws, $u), 'open' => (int) ($open[$u] ?? 0),
-            ], array_values(array_intersect($t->members(), $agents)))),
+                'id' => PrefixedId::encode(User::ID_PREFIX, $u), 'name' => (string) ($names[$u] ?? ''), 'open' => (int) ($open[$u] ?? 0),
+            ] + $people[$u], array_values(array_intersect($t->members(), $agents)))),
         ])->values()->all(), 'max' => InboxTeam::MAX_PER_WORKSPACE]);
     }
 

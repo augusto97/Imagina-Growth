@@ -87,6 +87,7 @@ final class InboxSettingsController
             'response.minutes' => ['required', 'integer', 'min:'.ServiceLevel::MINUTES_MIN, 'max:'.ServiceLevel::MINUTES_MAX],
             'response.hours_only' => ['required', 'boolean'],
             'response.reassign' => ['required', 'boolean'],
+            'response.away' => ['sometimes', 'boolean'],
             'rating.enabled' => ['required', 'boolean'],
             'idle.enabled' => ['required', 'boolean'],
             'idle.remind' => ['required', 'boolean'],
@@ -96,6 +97,8 @@ final class InboxSettingsController
         ], [
             'idle.remind_hours.max' => __('El recordatorio sale antes de 24 horas: después, WhatsApp ya no deja escribirle sin una plantilla.'),
         ]);
+        // Una pestaña abierta desde antes de la 0.88.0 no manda «Ausente»: queda como estaba.
+        $data['response']['away'] ??= ServiceLevel::of($this->current->get())['response']['away'];
         $value = ServiceLevel::normalize($data);
         // El texto de fábrica no se guarda: así cambia con el idioma y con las versiones.
         if ($value['idle']['text'] === ServiceLevel::defaultIdleText()) {

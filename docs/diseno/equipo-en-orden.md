@@ -105,10 +105,14 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - El interruptor «Disponible» pasa a un menú: **Disponible · En pausa · Almuerzo · En reunión · No disponible**. Los tres del medio piden hasta cuándo: 15 o 30 minutos, 1 hora o una hora
   propia; con un toque basta (el almuerzo propone una hora).
 - **Fuera de «Disponible»** no le llegan chats nuevos ni le suenan llamadas. Los suyos siguen a su nombre. El equipo ve por qué y hasta cuándo al asignarle uno: «Laura · Almuerzo, vuelve a las 2:00».
+  Nada automático le pasa uno, tampoco una regla, una automatización o la calificación de leads que la nombran: decide la regla que sigue o el reparto, porque el cliente espera ahora (el lead sí queda a
+  su nombre). Una persona del equipo sí puede asignárselo.
 - **A la hora de volver** la app pregunta: «¿Ya volviste?» (Sí, disponible · 15 minutos más), y le llega al celular. No se pone disponible sola: llegarían chats a quien sigue en la reunión.
-- **Vale para todos sus aparatos.** El estado se guarda en el hub: una pausa en el computador también apaga el celular que quedó abierto.
+- **Vale para todos sus aparatos.** El estado se guarda en el hub: una pausa en el computador también apaga el celular que quedó abierto. El latido de un aparato nunca lo cambia, y un botón viejo no pisa
+  un cambio más nuevo (cada estado tiene su versión). Quien administra puede cambiar el de otra persona; se le avisa, y si ella lo cambió primero gana ella.
 - **Ausente si deja de responder** (apagado de fábrica, junto al tiempo máximo de respuesta): si 3 chats seguidos de una persona pasan el tiempo máximo sin que escriba en ninguno, queda «Ausente» y
-  deja de recibir. Se le avisa a ella y a quienes administran. Vuelve con un toque.
+  deja de recibir. Se le avisa a ella y a quienes administran. Vuelve con un toque. Además tiene que llevar ese mismo tiempo sin hacer nada en la bandeja: quien atiende bien a un cliente mientras se le
+  acumulan otros tres está trabajando. No cuentan los chats que le pasaron ya tarde ni el tiempo antes de volver a «Disponible».
 - **No se guarda cuánto dura cada pausa** ni hay un informe de eso: el estado se reemplaza. Lo único que se mide es lo de siempre, las horas conectadas.
 - Tabla **`inbox_statuses`** (una fila por persona y negocio: `status`, `back_at`, `set_by`, `since`). `InboxPresence` la mira antes de dar a alguien por disponible; el latido la devuelve y cada
   aparato se pone al día.
