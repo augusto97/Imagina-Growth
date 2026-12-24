@@ -168,6 +168,6 @@ final class AgentQuestionSignals
             ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', (string) $turn->inbound_message_id)
             ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))
             ->orderBy('id')->limit(3)->get()
-            ->map(fn (Message $m) => trim(SharedContent::words((array) $m->payload)))->filter()->implode(' / ');
+            ->map(fn (Message $m) => trim(SharedContent::withoutSentFiles((array) $m->payload)))->filter()->implode(' / ');
     }
 }

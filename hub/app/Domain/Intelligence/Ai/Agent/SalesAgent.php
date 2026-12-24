@@ -352,7 +352,7 @@ final class SalesAgent implements ConversationAgent
         $seenUntil = $rows->max('id');
         $history = [];
         foreach ($rows as $m) {
-            $text = SharedContent::words((array) $m->payload);
+            $text = SharedContent::withoutSentFiles((array) $m->payload);
             if ($text !== '') {
                 $history[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }
@@ -1370,7 +1370,7 @@ final class SalesAgent implements ConversationAgent
         $out = [];
         foreach ($rows as $m) {
             // Los archivos que ya mandó (0.87.0) van en el contexto (`SentFiles::lines`), no como algo que escribió.
-            $text = SharedContent::words((array) $m->payload);
+            $text = SharedContent::withoutSentFiles((array) $m->payload);
             if ($text !== '') {
                 $out[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }

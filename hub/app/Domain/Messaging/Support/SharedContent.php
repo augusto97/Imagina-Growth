@@ -228,7 +228,7 @@ final class SharedContent
      *
      * @param  array<string, mixed>  $payload
      */
-    public static function words(array $payload): string
+    public static function withoutSentFiles(array $payload): string
     {
         return self::sentFile($payload) === null ? self::describe($payload) : '';
     }
