@@ -103,6 +103,7 @@ use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\SalesQuotes\Chat\QuoteButtonReply;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
@@ -224,8 +225,9 @@ final class SalesAgent implements ConversationAgent
         if (is_string($text) && WidgetClaimCode::claim($text) !== null) {
             return;
         }
-        // «Recibirlo por WhatsApp» de la página de un caso (0.91.0): le contesta CaseClaimInbound.
-        if (CaseClaimInbound::handles($conversation, $inbound)) {
+        // «Recibirlo por WhatsApp» de la página de un caso (0.91.0): le contesta CaseClaimInbound. Y los botones del recordatorio de una
+        // cotización (0.92.0), QuoteButtonReply.
+        if (CaseClaimInbound::handles($conversation, $inbound) || QuoteButtonReply::handles($inbound)) {
             return;
         }
         // Acciones y revisor (0.22.0): la confirmación de una acción la atiende ActionConfirmationReply, y con una respuesta

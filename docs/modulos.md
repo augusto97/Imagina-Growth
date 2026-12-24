@@ -763,7 +763,7 @@ cupo) la caja no aparece y el constructor funciona igual.
 | 19 | Recordatorio de cita | `appointment.booked` | 24 h y 2 h antes, con reprogramación por botón |
 | 20 | Renovación | fecha de renovación − 15 días | recordatorio, oferta y aviso al equipo si no renueva |
 | 21 | Nutrición de leads (`lead_nurture`) | `lead.created` frío o tibio (no de agenda ni cotizador) | 4 correos de valor en 3 semanas (días 1, 6, 12 y 20); sale al agendar, cotizar o avanzar de etapa |
-| 22 | Cotización sin respuesta (`quote_followup`) | `quote.sent` (v8; las del chat, 0.92.0) | WhatsApp al día 2 (o correo), correo al 5, último aviso al 10 y una llamada en «Hoy»; sale si responde, si la acepta o dice que no, o si se gana/pierde |
+| 22 | Cotización sin respuesta (`quote_followup`) | `quote.sent` (v8; las del chat, 0.92.0) | WhatsApp al día 2 (o correo), correo al 5, último aviso al 10 y una llamada en «Hoy»; sale si responde, si la acepta o dice que no, o si se gana/pierde. En las del chat, «Quiero seguir» y «Mantenerla» le mandan el enlace enseguida, y «Por ahora no» queda como dicho en su página |
 | 23 | Confirmación de cita (`appointment_confirmation`) | `appointment.booked` | 48 h antes, «Confirmo»/«Reprogramar» (utilidad); si no confirma en un día, aviso al equipo |
 | 24 | No asistió (`no_show_recovery`) | `appointment.no_show` | el mismo día, enlace para reagendar; a los 2 días, llamada en «Hoy» |
 | 25 | Después del servicio (`post_service`) | `appointment.completed` | al día siguiente: cómo te fue, reseña en Google y enlace de referido |

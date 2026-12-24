@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\SalesQuotes;
 
+use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Payments\Events\PaymentLinkSettled;
+use App\Domain\SalesQuotes\Chat\QuoteButtonReply;
 use App\Domain\SalesQuotes\Chat\QuoteRunner;
 use App\Domain\SalesQuotes\Console\SalesQuotesCommand;
 use App\Domain\SalesQuotes\Events\QuoteMoved;
@@ -55,6 +57,8 @@ final class ModuleServiceProvider extends ServiceProvider
                 TellQuoteTeam::dispatch($event->workspaceId, $event->quoteId, $event->kind, $event->userId);
             }
         });
+        // «Quiero seguir», «Mantenerla» y «Por ahora no» de los recordatorios (0.92.0).
+        Event::listen(InboundMessageReceived::class, QuoteButtonReply::class);
         if ($this->app->runningInConsole()) {
             $this->commands([SalesQuotesCommand::class]);
         }

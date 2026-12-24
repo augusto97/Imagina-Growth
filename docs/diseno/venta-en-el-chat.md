@@ -79,6 +79,7 @@ de motivos se prenden.
 - **También avisa lo que se atora:** quiso pagar y la pasarela no abrió, quiso aceptar y el código no salió, pidió que la actualicen, o pagó una que ya habían cambiado y no quedó aceptada.
 - **El lead** toma el valor de la cotización al aceptarla y lo vendido es lo que de verdad pagó. Pasar solo a ganado al aceptarla se elige en los ajustes.
 - **La 22** cuenta una vez por cotización aunque diga «una vez cada 30 días», respeta «una sola vez por persona» y ocupa el lugar del seguimiento que venía por la etapa o el cotizador: la persona recibe uno solo, el de lo último que le mandaron.
+- **Los botones de sus recordatorios contestan solos** (`Chat\QuoteButtonReply`). El mensaje de WhatsApp es la plantilla que Meta ya aprobó y no lleva el enlace: quien toca «Quiero seguir» o «Mantenerla» lo recibe enseguida en ese chat, y «Por ahora no» queda como dicho en la página. «Tengo una pregunta» la atiende el agente o el equipo.
 
 ### 2.5 El agente la prepara
 

@@ -220,6 +220,17 @@ it('si la confirma el cliente, le llega con su «Sí»', function () {
     expect(($this->quotes)())->toHaveCount(1)->and(($this->quotes)()[0]->number)->toBe(1);
 });
 
+it('si el negocio baja el valor antes de su «Sí», no se manda sola: el chat pasa al equipo sin decirle por qué', function () {
+    ($this->permit)('customer', '500000');
+    ($this->asks)(reply: 'Te muestro lo que llevaría.');
+    ($this->permit)('customer', '100000');
+    FakeAiGateway::install()->reply('Le paso tu pedido al equipo para que te la mande.');
+    $before = count($this->received());
+    $this->says('Sí');
+    $said = implode(' ', array_slice($this->received(), $before));
+    expect(array_filter(($this->quotes)(), fn ($q) => $q->sent_at !== null))->toBe([])->and($said)->not->toBe('')->not->toContain('tu agente')->not->toContain('Aquí está tu cotización');
+});
+
 it('si la persona cambia algo es la misma cotización con lo nuevo: el mismo enlace, y lo que sigue conserva su precio', function () {
     ($this->permit)('alone', '900000');
     ($this->asks)(reply: 'Son $454.500. La abres aquí.');
