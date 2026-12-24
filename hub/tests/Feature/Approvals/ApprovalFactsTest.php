@@ -95,11 +95,11 @@ it('con el cupón solo para quien lo necesita, quien aprueba ve también el mens
 it('el mensaje sin cupón también se manda a Meta antes de pedir la aprobación', function () {
     $this->connectedSite($this->ws);
     $campaign = $this->apqCampaign(patch: ['coupon' => ['kind' => 'percent', 'amount' => '15', 'expires_in_days' => 7]], channel: 'whatsapp');
-    $this->apqMeta($campaign, 'Hola {{1}}, tu código es {{2}}');
-    DB::table('templates')->where('campaign_id', $campaign->id)->update(['variables' => json_encode(['body' => ['1' => '{{ contacto.nombre }}', '2' => '{{ cupon.codigo }}']]), 'body_text' => 'Hola {{ contacto.nombre }}, tu código es {{ cupon.codigo }}']);
+    $this->apqMeta($campaign, 'Hola {{1}}, esto es para ti: {{2}}');
+    DB::table('templates')->where('campaign_id', $campaign->id)->update(['variables' => json_encode(['body' => ['1' => '{{ contacto.nombre }}', '2' => '{{ cupon.codigo }}']]), 'body_text' => 'Hola {{ contacto.nombre }}, esto es para ti: {{ cupon.codigo }}']);
     $plain = substr($this->template('whatsapp', 'Sin cupón'), 4);
     $meta = DB::table('templates')->where('campaign_id', $campaign->id)->first();
-    DB::table('templates')->where('id', $plain)->update(['campaign_id' => $campaign->id, 'wa_template_id' => $meta->wa_template_id, 'variables' => $meta->variables, 'wa_compose' => $meta->wa_compose, 'body_text' => $meta->body_text]);
+    DB::table('templates')->where('id', $plain)->update(['campaign_id' => $campaign->id, 'wa_template_id' => $meta->wa_template_id, 'variables' => str_replace('cupon.codigo', 'tienda.nombre', $meta->variables), 'wa_compose' => $meta->wa_compose, 'body_text' => str_replace('cupon.codigo', 'tienda.nombre', $meta->body_text)]);
     $problem = fn (): ?string => $this->inWs(fn () => RequestApproval::problem($this->ws, apqWith($campaign, ['coupon_need' => ['share' => 50, 'min_orders' => 2, 'days' => 180, 'template_id' => $plain]])));
 
     expect($problem())->toBeNull();

@@ -32,7 +32,7 @@ const campaign = (over: Partial<CampaignDetail> = {}): CampaignDetail =>
     ({
         id: 'cmp_1', name: 'Rebajas de enero', channel: 'email', status: 'draft', send_mode: 'scheduled', send_at: '2027-01-07T15:00:00Z', started_at: null, finished_at: null, holdout_pct: 0, is_ab: false, winner_variant: null, recipients_estimate: 40, cost_estimate_usd: 0.01, created_at: null, updated_at: null,
         audience: { all_contacts: true, segments_include: [], segments_exclude: [], rules_include: [], rules_exclude: [] }, template_id: 'tpl_1', variants: [], messages: [{ variant: 'A', id: 'tpl_1', owned: true, name: 'Rebajas', channel: 'email', updated_at: null }], ab_config: null, cost_estimate: cost, compliance_check: compliance, editable: true, coupon: null, approval: null, approval_need: null, ...over,
-    }) as CampaignDetail;
+    });
 const campaignOptions = { segments: [], templates: [], active_channels: ['email'], rules: [], workspace: { timezone: 'America/Bogota', country: 'CO', currency: 'COP' }, coupons: { available: false, max_days: 90, prefix_max: 12 }, wa_rates: { effective_from: null, stale: false, source_url: '' } } as unknown as CampaignOptions;
 const sendWindow = { country: 'CO', timezone: 'America/Bogota', requested_at: '2027-01-07T15:00:00Z', sends_at: '2027-01-07T15:00:00Z', moved: false, reason: null, requested_window: null, skipped: [], holiday: null, per_contact: false, windows: {} } as unknown as SendWindow;
 

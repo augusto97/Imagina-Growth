@@ -23,8 +23,8 @@ const list = (over: Partial<UnmarkedList> = {}): UnmarkedList => ({
 });
 
 function show(data: UnmarkedList, at = '/w/ws_1/agenda?sin-marcar=1') {
-    const get = vi.spyOn(api, 'get').mockResolvedValue(data as never);
-    const post = vi.spyOn(api, 'post').mockImplementation((url: string) => Promise.resolve(url.endsWith('/undo') ? { undone: 2 } : { marked: 2, skipped: 0, undo: 'sello' }) as never);
+    const get = vi.spyOn(api, 'get').mockResolvedValue(data);
+    const post = vi.spyOn(api, 'post').mockImplementation((url: string) => Promise.resolve(url.endsWith('/undo') ? { undone: 2 } : { marked: 2, skipped: 0, undo: 'sello' }));
     const workspace = { id: 'ws_1', name: 'Clínica Sonrisa', locale: 'es-CO', currency: 'COP', timezone: 'America/Bogota', abilities: ['useLeads'] } as unknown as Workspace;
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

@@ -419,6 +419,7 @@ export const SECTIONS: NavSection[] = [
             {
                 key: 'campaigns',
                 to: 'campanas',
+                also: ['aprobar'],
                 icon: Megaphone,
                 tone: 'orange',
                 ability: 'viewDashboards',

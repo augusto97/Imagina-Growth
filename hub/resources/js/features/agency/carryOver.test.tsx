@@ -40,7 +40,7 @@ const template = (over: Partial<AgencyTemplate> = {}): AgencyTemplate => ({
     clients: 5,
     behind: 2,
     ...over,
-}) as AgencyTemplate;
+});
 
 const piece = (over: Partial<ClientPiece>): ClientPiece => ({
     template: { id: 'atp_1', name: 'Recordatorio de cita', kind: 'flow', version: 3 },

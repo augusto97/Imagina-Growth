@@ -45,7 +45,7 @@ const report: AdVisitsReport = {
 };
 
 function show(data: AdVisitsResponse, { abilities = ['viewDashboards', 'manageWorkspace', 'useLeads'], chats }: { abilities?: string[]; chats?: unknown } = {}) {
-    vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('ad-visits') ? data : chats) as never);
+    vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('ad-visits') ? data : chats));
     const workspace = { id: 'ws_1', name: 'Clínica Sonrisa', locale: 'es-CO', currency: 'COP', timezone: 'America/Bogota', abilities } as unknown as Workspace;
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

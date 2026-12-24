@@ -277,7 +277,7 @@ final class PaceForecast
             'left_out' => $tooLong ? 0 : $left,
             'because' => array_keys($because),
             'waits_for' => $firstWaits,
-            'closed_days' => $first === null || $last === null ? [] : self::closedDays($workspace, $now->getTimestamp(), $last),
+            'closed_days' => $first === null || $last === null ? [] : self::closedDays($workspace, max($now->getTimestamp(), min(array_map(fn (array $g): int => $g['at']->getTimestamp(), $groups))), $last),
             'too_long' => $tooLong,
         ];
     }
@@ -312,7 +312,8 @@ final class PaceForecast
     }
 
     /**
-     * Los domingos y festivos del país del negocio que caen entre el inicio y el final, para decirlos (como mucho seis).
+     * Los domingos y festivos del país del negocio que caen entre el inicio y el final, para decirlos (como mucho seis). El inicio es la fecha
+     * elegida, no hoy (0.94.0): una campaña programada para enero no nombra la Navidad.
      *
      * @return list<array{date: string, holiday: string|null}>
      */

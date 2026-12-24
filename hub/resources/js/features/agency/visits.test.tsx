@@ -16,7 +16,7 @@ const visits = (over: Partial<ClientVisits> = {}): ClientVisits => ({ currency: 
 
 function show(clients: AgencyClient[]) {
     const data = { accounts: [{ id: 'acc_1', name: 'Agencia', billing_status: null, can_manage: false }], clients, totals: { clients: clients.length, money_by_currency: { COP: 0 }, critical_insights: 0, disconnected: 0, over_limit: 0, needs_attention: 0, waiting: 0, pending: 0 }, refreshing: false } satisfies AgencyOverview;
-    vi.spyOn(api, 'get').mockResolvedValue(data as never);
+    vi.spyOn(api, 'get').mockResolvedValue(data);
     const workspace = { id: 'ws_agency', name: 'Agencia', locale: 'es-CO', currency: 'COP', timezone: 'America/Bogota', abilities: [] } as unknown as Workspace;
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
