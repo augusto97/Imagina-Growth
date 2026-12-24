@@ -1510,6 +1510,55 @@
                     }
                 ]
             },
+            "sheets": {
+                "need": [
+                    "La cuenta de Google donde quieres tener las hojas. Puede ser la tuya o la de tu negocio."
+                ],
+                "steps": [
+                    "Pulsa «Conectar con Google» y elige esa cuenta.",
+                    "Acepta el permiso para crear hojas y escribir en ellas. Si Google muestra una casilla, márcala.",
+                    "Elige qué guardar y en qué hoja. Lo nuevo empieza a llegar en un minuto."
+                ],
+                "notes": [
+                    "Puedes ordenar, filtrar, colorear, renombrar y mover la hoja, y agregar tus propias columnas: la seguimos."
+                ],
+                "problems": [
+                    {
+                        "id": "sheets_scopes",
+                        "problem": "Dice que faltó aceptar un permiso",
+                        "fix": "La casilla puede llegar sin marcar. Vuelve a conectar y márcala. Si no la ves, quita la app en «Apps vinculadas» → «Ver detalles» → «Quitar acceso» y conecta otra vez.",
+                        "links": [
+                            "googleLinkedApps"
+                        ]
+                    },
+                    {
+                        "id": "no_refresh_token",
+                        "problem": "Google no entregó el acceso permanente",
+                        "fix": "Quita la app en «Apps vinculadas» → «Ver detalles» → «Quitar acceso» y vuelve a conectar.",
+                        "links": [
+                            "googleLinkedApps"
+                        ]
+                    },
+                    {
+                        "id": "admin_policy_enforced",
+                        "problem": "Tu empresa no deja conectar esta app",
+                        "fix": "Lo cambia quien administra el Google Workspace de tu empresa: Consola de administración → «Seguridad» → «Control de acceso y datos» → «Controles de API» → «Administrar el acceso a las apps», busca la app y márcala «De confianza». Después vuelve a conectar.",
+                        "links": [
+                            "googleAdmin"
+                        ]
+                    },
+                    {
+                        "id": "sheets_stopped",
+                        "problem": "Una hoja dejó de llenarse",
+                        "fix": "En «Lo que guardas», esa hoja dice qué pasó y tiene el botón que lo arregla. Lo nuevo espera mientras tanto: no se pierde ni llega dos veces."
+                    },
+                    {
+                        "id": "sheets_missing",
+                        "problem": "Una hoja que ya tengo no aparece para elegirla",
+                        "fix": "Solo vemos las hojas que tú elijas. Las que hiciste en Google las buscas con «Elegir en tu Google», cuando ese botón aparece. Si no aparece, usa una hoja nueva."
+                    }
+                ]
+            },
             "linkedin": {
                 "need": [
                     "Para los leads: un rol en la cuenta publicitaria (cualquiera) y en la página vinculada a ella: Administrador, Gestor de formularios de leads, Curador, Administrador de contenido o Analista.",

@@ -41,6 +41,10 @@
             "linkedin": {
                 "name": "LinkedIn",
                 "description": "Recibe los leads de tus formularios de LinkedIn, envía tus ventas y leads a LinkedIn Ads y deja lista tu página para los comentarios."
+            },
+            "sheets": {
+                "name": "Google Sheets",
+                "description": "Una copia de tus clientes, ventas y citas en una hoja de Google que se pone al día sola."
             }
         },
         "uses": {
@@ -260,7 +264,8 @@
                 "restricted": "Meta restringió tu {{provider}} {{name}}",
                 "lead_ads": "Dejaron de llegar los leads de {{provider}} ({{name}})",
                 "low_balance": "Te queda poco saldo de {{provider}}",
-                "other_assistant": "Otro asistente está contestando en tu {{provider}} {{name}}"
+                "other_assistant": "Otro asistente está contestando en tu {{provider}} {{name}}",
+                "sheet": "{{name}}: dejó de guardarse en tu hoja de Google"
             },
             "leadsOf": {
                 "meta": "Facebook e Instagram",
@@ -277,7 +282,8 @@
                 "restricted": "Entra a la tarjeta del canal para ver qué no puede hacer por ahora.",
                 "lead_ads": "Entra a Leads de anuncios para ver qué pasó y volver a recibirlos.",
                 "low_balance": "Recárgalo en tu proveedor para que tus SMS no se detengan.",
-                "other_assistant": "Tu agente y tus automatizaciones no responden los chats que atiende."
+                "other_assistant": "Tu agente y tus automatizaciones no responden los chats que atiende.",
+                "sheet": "Lo nuevo espera y no se pierde: al arreglarla llega todo."
             },
             "fix": "Revisar",
             "several": "{{count}} conexiones necesitan atención"
@@ -316,6 +322,10 @@
                 "agenda": {
                     "title": "Agenda",
                     "description": "Las citas no se cruzan con el calendario de cada persona de tu equipo."
+                },
+                "sheets": {
+                    "title": "Hojas de cálculo",
+                    "description": "Una copia de tus clientes, tus ventas y tus citas que se pone al día sola, para trabajarla o compartirla."
                 }
             },
             "cards": {
@@ -454,6 +464,16 @@
                         "Cada persona conecta el suyo; nadie ve el calendario de otro."
                     ]
                 },
+                "sheets": {
+                    "name": "Google Sheets",
+                    "row": "Clientes, ventas, citas o formularios en una hoja que se llena sola.",
+                    "allows": "Lo que pasa en la app llega solo a una hoja de Google: una fila por cada cliente, venta, cita, cobro o formulario, y se corrige si cambia.",
+                    "bullets": [
+                        "Lo nuevo aparece en la hoja en un minuto, sin descargar nada.",
+                        "Si algo cambia en la app, su fila se corrige; lo que tú escribas en otras columnas no se toca.",
+                        "Es una copia: cambiar la hoja no cambia nada en la app."
+                    ]
+                },
                 "linkedin": {
                     "name": "LinkedIn",
                     "row": "Leads de tus formularios, ventas a LinkedIn Ads y comentarios de tu página.",
@@ -509,7 +529,11 @@
                 "spendOnly": "Trae el gasto, sin enviar ventas",
                 "problem": "Con problemas: no está enviando",
                 "restricted": "Meta le puso una restricción",
-                "otherAssistant": "Contesta otro asistente"
+                "otherAssistant": "Contesta otro asistente",
+                "sheetsOn_one": "Llenando {{count}} hoja",
+                "sheetsOn_other": "Llenando {{count}} hojas",
+                "sheetsBroken_one": "{{count}} hoja necesita atención",
+                "sheetsBroken_other": "{{count}} hojas necesitan atención"
             },
             "actions": {
                 "connect": "Conectar",
@@ -724,7 +748,8 @@
             "admin_consent_required": "Tu empresa exige que un administrador de Microsoft apruebe la app antes de conectar el calendario. Abajo está el enlace para mandárselo; cuando lo apruebe, vuelve a conectar.",
             "no_mailbox": "Esa cuenta de Microsoft no tiene un buzón de Outlook en la nube (Exchange Online), así que no tiene un calendario que se pueda usar. Conecta la cuenta de trabajo con licencia de Microsoft 365 o una cuenta de Outlook.com.",
             "calendar_scopes": "A Google le faltan permisos del calendario. Son dos casillas: ver tu disponibilidad y ver y editar los eventos de tus calendarios. Vuelve a conectar y marca las dos.",
-            "ads_scopes": "No quedó marcado ningún permiso de Google. Vuelve a conectar y marca las casillas de Google Ads (ver y administrar tus cuentas), de los datos de clientes y de Google Analytics."
+            "ads_scopes": "No quedó marcado ningún permiso de Google. Vuelve a conectar y marca las casillas de Google Ads (ver y administrar tus cuentas), de los datos de clientes y de Google Analytics.",
+            "sheets_scopes": "Faltó el permiso para crear tus hojas y escribir en ellas. Vuelve a conectar y, si Google muestra una casilla, márcala: solo vemos las hojas que tú elijas."
         },
         "detailBy": {
             "microsoft": {

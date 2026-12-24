@@ -196,21 +196,27 @@ export interface SaveBody extends SaveTarget {
     file_id: string | null;
 }
 
-/** Empezar, cambiar, arreglar y dejar de guardar. Al terminar se ponen al día la lista y la tarjeta. */
+/** Empezar, cambiar, arreglar y dejar de guardar. Después se ponen al día la lista y la tarjeta. */
 export function useExportActions(ws: string) {
     const qc = useQueryClient();
-    const onSettled = () => qc.invalidateQueries({ queryKey: sheetsKey(ws) });
+    const refresh = () => qc.invalidateQueries({ queryKey: sheetsKey(ws) });
     return {
         save: useMutation({
             mutationFn: ({ days, columns, file_id, ...target }: SaveBody) =>
                 api.post<{ data: SheetExport }>(root(ws), { ...targetParams(target), days, columns, ...(file_id === null ? {} : { file_id }) }).then((r) => r.data),
-            onSettled,
+            onSettled: () => void refresh(),
         }),
-        change: useMutation({ mutationFn: ({ id, ...body }: { id: string } & ({ columns: string[] } | { status: 'on' | 'off' })) => api.patch<{ data: SheetExport }>(`${root(ws)}/${id}`, body), onSettled }),
+        // Estas esperan la lista nueva: el botón sigue trabajando hasta que la fila se ve arreglada.
+        change: useMutation({
+            mutationFn: ({ id, ...body }: { id: string } & ({ columns: string[] } | { status: 'on' | 'off' })) => api.patch<{ data: SheetExport }>(`${root(ws)}/${id}`, body),
+            onSettled: refresh,
+        }),
         fix: useMutation({
-            mutationFn: ({ id, ...body }: { id: string; fix: Exclude<SheetFix, 'connect'>; file_id?: string }) => api.post<{ data: SheetExport; done: Exclude<SheetFix, 'connect'> }>(`${root(ws)}/${id}/fix`, body),
-            onSettled,
+            mutationFn: ({ id, ...body }: { id: string; fix: Exclude<SheetFix, 'connect'>; file_id?: string }) =>
+                api.post<{ data: SheetExport; done: Exclude<SheetFix, 'connect'> }>(`${root(ws)}/${id}/fix`, body),
+            onSettled: refresh,
         }),
-        stop: useMutation({ mutationFn: (id: string) => api.delete<{ left: string[] }>(`${root(ws)}/${id}`), onSettled }),
+        // Esta no: con la lista nueva la fila ya no está, y no habría quién dijera qué falta borrar a mano.
+        stop: useMutation({ mutationFn: (id: string) => api.delete<{ left: string[] }>(`${root(ws)}/${id}`), onSettled: () => void refresh() }),
     };
 }

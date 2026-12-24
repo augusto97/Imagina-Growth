@@ -364,6 +364,8 @@ export const CONNECTION_GUIDES = [
     'linkedin',
     'calendar',
     'payments',
+    // Google Sheets (0.90.0).
+    'sheets',
     // Fuera de Conexiones (0.81.0): la clave propia en Ajustes → IA, los webhooks y el servidor MCP, y las acciones del agente.
     'aiKey',
     'webhooks',

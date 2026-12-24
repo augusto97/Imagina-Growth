@@ -86,4 +86,19 @@ describe('aviso de conexiones por vencer o caídas', () => {
         expect(isUrgent(page)).toBe(true);
         expect(reconnectAction(page)).toEqual({ kind: 'link', path: 'leads-de-anuncios' });
     });
+
+    it('una hoja de Google que se detuvo (0.90.0): qué pasó, en amarillo, y a su fila; la cuenta se vuelve a conectar aquí mismo', () => {
+        const sheet: ConnectionAlert = { ...base, kind: 'sheet', id: 'shl_9', provider: 'google', subject: 'sheets', state: 'sheet', name: 'Pacientes', message: 'Falta la columna «Teléfono»: la borraron o le cambiaron el título.' };
+        expect(alertTitle(t, sheet)).toBe('Pacientes: dejó de guardarse en tu hoja de Google');
+        expect(alertBody(t, sheet)).toBe('Falta la columna «Teléfono»: la borraron o le cambiaron el título.');
+        expect(alertBody(t, { ...sheet, message: null })).toContain('no se pierde');
+        expect(isUrgent(sheet)).toBe(false);
+        expect(reconnectAction(sheet)).toEqual({ kind: 'link', path: 'conexiones?tarjeta=sheets&hoja=shl_9' });
+
+        const account: ConnectionAlert = { ...base, provider: 'google', subject: 'sheets', state: 'expired', name: 'clinica@gmail.com' };
+        expect(alertTitle(t, account)).toBe('Hay que volver a conectar Google Sheets');
+        expect(isUrgent(account)).toBe(false);
+        // No es la conexión de los anuncios: abrir esa pediría otros permisos.
+        expect(reconnectAction(account)).toEqual({ kind: 'sheets' });
+    });
 });

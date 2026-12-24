@@ -22,7 +22,12 @@ export const KNOWN_DETAILS = [
     // Google (0.69.8): desmarcó uno de los dos permisos del calendario. Los de anuncios y Analytics, 0.81.0.
     'calendar_scopes',
     'ads_scopes',
+    // Google Sheets (0.90.0): el permiso de crear hojas y escribir en ellas.
+    'sheets_scopes',
 ] as const;
+
+/** De quién es la app con la que se conecta: Google Sheets usa la misma app de Google que los anuncios (0.90.0). */
+export const companyOf = (provider: string): string => (provider === 'sheets' ? 'google' : provider);
 
 /** Códigos con un texto propio de esa empresa (`connections.detailBy.<empresa>.<código>`, 0.69.7); los demás, el común. */
 export const PROVIDER_DETAILS: Record<string, readonly string[]> = {
@@ -46,8 +51,9 @@ export function safeDetail(value: string | null): string | null {
     return value !== null && /^[a-z][a-z_]{1,39}$/.test(value) ? value : null;
 }
 
-/** El motivo en palabras y, si llegó, qué revisar según el código de la empresa (`provider`: google, microsoft…). */
-export function returnReason(t: TFunction, motivo: string | null, detalle: string | null, provider?: string | null): string {
+/** El motivo en palabras y, si llegó, qué revisar según el código de la empresa (`card`: google, microsoft, sheets…). */
+export function returnReason(t: TFunction, motivo: string | null, detalle: string | null, card?: string | null): string {
+    const provider = card ? companyOf(card) : card;
     const reason =
         provider && motivo !== null && PROVIDER_REASONS[provider]?.includes(motivo)
             ? t(`connections.reasonBy.${provider}.${motivo}`)
@@ -76,7 +82,8 @@ export interface FailureHelp {
 }
 
 /** Qué hacer con una conexión que falló (0.81.0): quién lo arregla, el enlace al lugar exacto y qué explica la guía. */
-export function failureHelp(provider: string, motivo: string | null, detalle: string | null): FailureHelp {
+export function failureHelp(card: string, motivo: string | null, detalle: string | null): FailureHelp {
+    const provider = companyOf(card);
     const code = safeDetail(detalle);
     const problems = [code, motivo].filter((v): v is string => v !== null);
     if (motivo === 'forbidden') return { who: 'workspace', links: [], problems };

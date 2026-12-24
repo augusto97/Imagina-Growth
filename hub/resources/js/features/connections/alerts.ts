@@ -6,7 +6,7 @@ import type { ConnectionAlert, RedirectProvider } from './api';
 /* Textos y acción del aviso de conexiones por vencer o caídas (lote 4; hub: ConnectionAlerts). */
 
 /** Qué hace «Reconectar»: abrir el consentimiento del proveedor o llevar a la pantalla donde se vuelve a conectar. */
-export type ReconnectAction = { kind: 'oauth'; provider: RedirectProvider } | { kind: 'link'; path: string };
+export type ReconnectAction = { kind: 'oauth'; provider: RedirectProvider } | { kind: 'sheets' } | { kind: 'link'; path: string };
 
 /** Los que se vuelven a conectar en la página del proveedor. */
 const REDIRECT: readonly RedirectProvider[] = ['meta', 'google', 'tiktok', 'linkedin'];
@@ -14,6 +14,10 @@ const REDIRECT: readonly RedirectProvider[] = ['meta', 'google', 'tiktok', 'link
 export function reconnectAction(alert: ConnectionAlert): ReconnectAction {
     if (alert.subject === 'calendar') {
         return { kind: 'link', path: 'agenda?pestana=personas' };
+    }
+    // Google Sheets (0.90.0): su cuenta se vuelve a conectar aquí mismo; una hoja que se detuvo se arregla en su fila.
+    if (alert.subject === 'sheets') {
+        return alert.kind === 'sheet' ? { kind: 'link', path: `conexiones?tarjeta=sheets&hoja=${alert.id}` } : { kind: 'sheets' };
     }
     if (alert.kind === 'ai') {
         return { kind: 'link', path: AI_SETTINGS_PATH };
@@ -38,14 +42,14 @@ export function isChannelTrouble(alert: ConnectionAlert): boolean {
     return alert.state === 'problem' || alert.state === 'restricted';
 }
 
-/** Lo urgente (vencido o desconectado) va en rojo; lo que está por vencer, en amarillo. */
+/** Lo urgente (vencido o desconectado) va en rojo; lo que está por vencer, en amarillo. En una hoja de Google nada se pierde: amarillo. */
 export function isUrgent(alert: ConnectionAlert): boolean {
-    return alert.state !== 'low_balance' && alert.state !== 'other_assistant' && (alert.state === 'expired' || alert.state === 'disconnected' || alert.state === 'ai_key' || needsReview(alert));
+    return alert.state !== 'low_balance' && alert.state !== 'other_assistant' && alert.subject !== 'sheets' && (alert.state === 'expired' || alert.state === 'disconnected' || alert.state === 'ai_key' || needsReview(alert));
 }
 
 /** No se arregla volviendo a conectar: el botón dice «Revisar» y lleva a donde se arregla. */
 export function needsReview(alert: ConnectionAlert): boolean {
-    return isChannelTrouble(alert) || alert.kind === 'leads' || alert.state === 'low_balance' || alert.state === 'other_assistant';
+    return isChannelTrouble(alert) || alert.kind === 'leads' || alert.kind === 'sheet' || alert.state === 'low_balance' || alert.state === 'other_assistant';
 }
 
 function providerName(t: TFunction, alert: ConnectionAlert): string {
@@ -54,6 +58,9 @@ function providerName(t: TFunction, alert: ConnectionAlert): string {
     }
     if (alert.kind === 'ai') {
         return alert.name ?? alert.provider;
+    }
+    if (alert.subject === 'sheets') {
+        return t('connections.provider.sheets.name');
     }
     if (alert.kind === 'channel') {
         return t(`connections.usedBy.${alert.subject}`, { defaultValue: alert.subject });
@@ -84,6 +91,8 @@ export function alertTitle(t: TFunction, alert: ConnectionAlert, locale?: string
             return t('connections.alerts.title.low_balance', { provider });
         case 'other_assistant':
             return t('connections.alerts.title.other_assistant', { provider, name: alert.name ?? '' });
+        case 'sheet':
+            return t('connections.alerts.title.sheet', { name: alert.name ?? '' });
         default:
             return t('connections.alerts.title.expired', { provider });
     }

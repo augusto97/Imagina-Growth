@@ -250,16 +250,21 @@ export type AlertState =
     | 'lead_ads'
     | 'low_balance'
     /** 0.87.0: otro asistente (por ejemplo, el agente de IA de Meta) contesta los chats del número; se cambia en Meta. */
-    | 'other_assistant';
+    | 'other_assistant'
+    /** 0.90.0: una hoja de Google dejó de llenarse; `message` dice por qué y el botón que la arregla está en su tarjeta. */
+    | 'sheet';
 
 export interface ConnectionAlert {
-    /** `ai` (0.77.0): la clave de IA del negocio dejó de servir; se arregla en Ajustes → IA. `leads` (0.80.0): una página o cuenta de anuncios dejó de traer leads. */
-    kind: 'connection' | 'channel' | 'ai' | 'leads';
+    /**
+     * `ai` (0.77.0): la clave de IA del negocio dejó de servir; se arregla en Ajustes → IA. `leads` (0.80.0): una página o cuenta de
+     * anuncios dejó de traer leads. `sheet` (0.90.0): una hoja de Google que se detuvo (`id` es la hoja).
+     */
+    kind: 'connection' | 'channel' | 'ai' | 'leads' | 'sheet';
     id: string;
     /** `microsoft` solo en el calendario de una persona de la agenda (0.60.0); los de IA, en `kind = ai`. */
     provider: ProviderKey | 'microsoft' | 'anthropic' | 'openai' | 'gemini' | 'openrouter' | ChannelProvider;
     /** De la conexión: del espacio de trabajo, de WhatsApp o del calendario de una persona; de una cuenta: su canal. */
-    subject: 'workspace' | 'whatsapp' | 'calendar' | 'messenger' | 'instagram' | 'email' | 'sms' | 'ai' | 'leads';
+    subject: 'workspace' | 'whatsapp' | 'calendar' | 'messenger' | 'instagram' | 'email' | 'sms' | 'ai' | 'leads' | 'sheets';
     state: AlertState;
     name: string | null;
     expires_at: string | null;
