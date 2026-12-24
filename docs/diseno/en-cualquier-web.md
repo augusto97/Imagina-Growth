@@ -1,0 +1,83 @@
+# En cualquier web (0.95.0)
+
+*Aprobado por el dueño el 24 de diciembre de 2026 («sí, haz todo lo que recomiendas»). Sale de `docs/competencia-plataformas-2026-12.md`
+(0.95.0). Los nombres de los archivos son de `hub/`, salvo los de `tracker/`.*
+
+## 1. Qué cambia, en una frase por punto
+
+| | Hoy | Con la 0.95.0 |
+|---|---|---|
+| **El chat y los formularios** | Solo en WordPress, con el plugin | En Shopify, Wix, Webflow, Squarespace, Tiendanube o una web a la medida, con **una línea** que se pega una vez |
+| **Saber dónde pegarla** | — | Se escribe la dirección de la web y la app dice con qué está hecha y los pasos, con el código listo para copiar |
+| **Los productos** | Solo los de WooCommerce | Los del archivo que la tienda ya le manda a Google, al día dos veces por día |
+| **Un precio que cambió** | — | El agente dice de cuándo es el dato y, si importa, lo confirma antes de prometerlo |
+
+**Reglas de todas:** la web nunca se pone lenta por nosotros: la línea carga sin detener la página y, si nuestro servidor no responde, la web sigue igual. Todo lo que ya existe para WordPress sigue igual, y quien tiene WordPress sigue con el plugin, que hace más.
+
+## 2. Una línea y listo
+
+- **Conexiones → Tu web → «Conectar una web».** Se escribe la dirección. La app la mira y dice: «Tu tienda está en Shopify». Si es WordPress, lleva al plugin de siempre. Si no la reconoce, se elige de una lista.
+- **Los pasos de esa plataforma,** cortos, con el botón para copiar el código y el enlace a la ayuda oficial. Lo que esa plataforma pide va antes de empezar: «En Wix tu sitio debe estar publicado y con un dominio propio».
+- **«Mandárselo a quien maneja mi web»:** un enlace con esas mismas instrucciones y el código, sin cuenta. Muchos dueños no entran al panel de su web.
+- **«Ya la pegué»** la revisa y contesta en palabras: «Funciona: ya la vimos en tu página de inicio», «El código no está en esa página: revisa que hayas publicado los cambios» o «Está, pero tu web no deja cargar nuestro servidor», con qué pedirle a quien la maneja. También se da cuenta sola con la primera visita.
+- **Después no hay que tocarla más.** Lo que se cambia en la app (textos, colores, widgets nuevos, apagar el chat) se ve en la web sin volver a pegar nada.
+
+## 3. Qué funciona y qué no
+
+La pantalla lo dice antes de empezar y cada función que no aplica no aparece, o explica por qué:
+
+| Con la línea de código | Solo con WordPress y WooCommerce |
+|---|---|
+| Chat con el agente, con lo que la persona está mirando | Pedidos, carritos y su recuperación |
+| Botón de WhatsApp, y de qué campaña vino cada chat | Cupones creados por la app |
+| Formularios, popups, barras, quiz y calculadora | Puntos, saldo y referidos en la tienda |
+| Páginas vistas, campañas y clics | Reseñas y preguntas en la ficha del producto |
+| El botón de la agenda y sus citas | Avisos del navegador y «Avísame cuando llegue» |
+| Los productos del archivo, en el chat, los correos y el quiz | Existencias al momento y estado del pedido |
+
+- **Las ventas de una tienda que no es WooCommerce** entran como hasta hoy: los cobros por enlace, los leads ganados y la API. No se promete leer los pedidos de Shopify.
+- **En el pago nunca aparece nada nuestro,** igual que en WordPress.
+
+## 4. Los productos, desde el archivo de Google
+
+- **«¿Dónde están tus productos?»** Se pega el enlace del archivo, o se sube. Por plataforma dice dónde encontrarlo. Sirven el XML y el de texto que piden Google, Meta y TikTok, y el de las colecciones de Shopify.
+- **Antes de usarlo, una muestra:** «842 productos. Así se ven», con foto, nombre y precio, y lo que no se entendió. Si falta el precio o la moneda, se pregunta una vez.
+- **Se actualiza solo dos veces al día** y con «Actualizar ahora». La pantalla dice cuándo fue la última y qué cambió.
+- **Nunca se queda sin catálogo por un archivo malo.** Si no abre, trae errores o de repente trae menos de la mitad de los productos, se queda el anterior, se avisa y se pregunta antes de quitar nada.
+- **Un producto que ya no viene** deja de ofrecerse en la siguiente actualización buena; lo que ya se conversó o se envió no cambia.
+- **El agente dice de cuándo es el dato** solo cuando importa: si le preguntan si hay, si el archivo tiene más de un día o si van a pagar. «Según nuestro catálogo de hoy sí hay en talla M. ¿Te lo confirmo?». Para confirmarlo le pregunta al equipo (0.87.0).
+- **No cobra solo con esos precios.** Deja el enlace de pago listo para que una persona lo mande con un toque.
+
+## 5. Por dentro, lo que no puede fallar
+
+- **Una web sin plugin no es una web caída.** Nadie le pide la versión del plugin ni le manda comandos. Que no haya visitas un domingo no es una falla: se avisa solo si la línea **desapareció** de la página (se revisa una vez al día) y el chat o un formulario estaban funcionando ahí.
+- **Una sola regla dice qué puede cada web** (`SiteCapabilities`), y todas las pantallas, las estrategias, los requisitos y las herramientas del agente la usan. Hoy hay lugares que miran `platform`: se pasan a esta regla.
+- **Webs que cambian de página sin recargar** (Wix y las hechas a la medida): cada página cuenta, y los formularios siguen sus reglas de página.
+- **La misma privacidad:** respeta el aviso de cookies que reconoce, y si no hay uno, usa lo que se eligió en la app (sin permiso no se guarda nada en el navegador). No se lee lo que la persona escribe en otros formularios de la web.
+- **El dominio manda:** la línea solo funciona en las direcciones que el negocio escribió; se pueden sumar otras.
+- **Con la marca de la agencia,** la línea sale de su dominio.
+- **Peso:** la línea trae un archivo de menos de 2 KB comprimido; lo demás se carga después de la página y solo si se usa. Con pruebas que lo miden, como las del script de hoy.
+
+## 6. Lo que no entra
+
+- **Una app en la tienda de Shopify o de Wix.** Pide otra revisión y otro mantenimiento: se decide cuando haya clientes que la pidan.
+- **Pedidos y clientes de esas tiendas.** La API ya los recibe si alguien los quiere mandar.
+- **Leer los formularios que ya tiene la web.** Zapier o Make los mandan a la app (0.90.0).
+- **Reemplazar el inventario en vivo** de WooCommerce.
+
+## 7. Datos
+
+- `sites` suma `install` (`plugin` o `script`), las plataformas nuevas y la última vez que se vio la línea. No hay clave secreta: con la línea nada se firma, así que nada de lo que llega por ahí se cree como una venta.
+- `product_feeds` (`pfd_`): el enlace del archivo (cifrado: a veces trae una clave), cada cuánto, la última actualización buena, el último error y cuántos productos trae.
+- `products` guarda de cuándo es el dato. Los del archivo usan la misma tabla y el mismo camino que los de WooCommerce.
+- `GET /p/{clave}/web.js` es la línea: igual para todos, con caché corta.
+
+## 8. Quién construye qué
+
+Antes de empezar, el contrato común en la rama: `SiteCapabilities` con sus pruebas y las columnas de `sites`.
+
+| Parte | Qué | Prefijo | Textos |
+|---|---|---|---|
+| **A** | La línea, las webs sin recarga, las páginas y los productos que mira la persona, y todos los lugares que hoy suponen el plugin (§2, §3 y §5) | `9501xx` | — |
+| **B** | Conectar una web: reconocerla, los pasos, mandarlos, revisarla y avisar si desaparece (§2 y §3) | `9502xx` | `any-web.json` |
+| **C** | Los productos desde el archivo y lo que dice el agente (§4) | `9503xx` | `product-feed.json` |
