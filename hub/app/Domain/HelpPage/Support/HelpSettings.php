@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\HelpPage\Support;
 
+use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 
@@ -27,10 +28,13 @@ final class HelpSettings
         return ['on' => false, 'title' => null, 'intro' => null, 'index' => false, 'topics' => HelpTopics::defaults()];
     }
 
-    /** ¿Está publicada? Sin mirar nada más: lo pregunta el agente en cada respuesta. */
+    /**
+     * ¿Está publicada? Sin mirar qué muestra: lo pregunta el agente en cada respuesta. Sin el agente en el plan (M21) no se ve, porque nadie podría
+     * corregirla ni quitarla; lo elegido no se toca y vuelve con él.
+     */
     public static function on(Workspace $workspace): bool
     {
-        return (bool) (((array) (($workspace->settings ?? [])['help_page'] ?? []))['on'] ?? false);
+        return (bool) (((array) (($workspace->settings ?? [])['help_page'] ?? []))['on'] ?? false) && app(Entitlements::class)->allows($workspace, 'ai_agent');
     }
 
     /** @return Settings */

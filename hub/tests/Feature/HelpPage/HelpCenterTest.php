@@ -1,10 +1,13 @@
 <?php
 
+use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\HelpPage\Models\HelpFeedback;
+use App\Domain\HelpPage\Support\HelpLinks;
 use App\Domain\HelpPage\Support\HelpSettings;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\CloseWorkspace;
+use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -132,6 +135,32 @@ it('apagada, cerrada o con una clave inventada no dice nada de adentro', functio
     $this->get('/p/ws_01MAMAMAMAMAMAMAMAMAMAMAMA/ayuda')->assertNotFound()->assertSee('Esta página no está disponible')->assertDontSee('Velas');
     app(CloseWorkspace::class)->handle($this->ws, $this->owner, $this->ws->name);
     hlpVisit($this)->assertNotFound()->assertDontSee('Velas del Sur')->assertDontSee('wa.me');
+});
+
+it('sin el agente en el plan no se ve, porque nadie podría corregirla ni quitarla; al volver, sigue como estaba', function () {
+    $plan = app(Entitlements::class);
+    app()->instance(Entitlements::class, new class implements Entitlements
+    {
+        public function allows(Workspace $workspace, string $module): bool
+        {
+            return $module !== 'ai_agent';
+        }
+
+        public function limit(Workspace $workspace, string $key): ?int
+        {
+            return null;
+        }
+
+        public function planFor(Workspace $workspace): ?string
+        {
+            return 'basico';
+        }
+    });
+    hlpVisit($this)->assertNotFound()->assertSee('Escribir por WhatsApp')->assertDontSee('talla');
+    hlpVisit($this, '/puedo-cambiar-la-talla')->assertNotFound()->assertDontSee('30 días');
+    expect(hlpIn($this, fn () => [HelpLinks::open($this->ws->refresh()), HelpLinks::forStore($this->ws)['page']]))->toBe([null, null]);
+    app()->instance(Entitlements::class, $plan);
+    hlpVisit($this, '/puedo-cambiar-la-talla')->assertOk()->assertSee('30 días');
 });
 
 it('el enlace compartido sigue sirviendo aunque el negocio desconecte su sitio', function () {

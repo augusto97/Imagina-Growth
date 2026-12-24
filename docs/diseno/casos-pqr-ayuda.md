@@ -124,7 +124,7 @@ una campaña dice cuántas personas quedan por fuera por esto.
 
 - **La dirección de una respuesta no cambia:** se pone la primera vez que se muestra, sale del título de ese momento y se conserva si le cambian el título, si la quitan y la vuelven a poner, o si otra la reemplaza. La de una política cambia si el negocio pasa de tienda a
   servicios, y la de antes lleva a la nueva.
-- **Sirve con la clave del sitio o la del negocio**, y el enlace sigue abriendo aunque el sitio se desconecte. Apagada o con el negocio cerrado no dice nada (404); publicada y sin respuestas dice que se está preparando y cómo escribir; una respuesta que ya no se muestra, lo
+- **Sirve con la clave del sitio o la del negocio**, y el enlace sigue abriendo aunque el sitio se desconecte. Apagada, sin el agente en el plan (nadie podría corregirla) o con el negocio cerrado no dice nada (404); publicada y sin respuestas dice que se está preparando y cómo escribir; una respuesta que ya no se muestra, lo
   mismo con el buscador. **El panel, el agente y la tienda nunca dan un enlace que no abre.**
 - **El buscador** (`HelpSearch`) ignora tildes, mayúsculas y plurales, y si una palabra no está en ninguna respuesta prueba con otra terminación («cambiar» y «cambio»), con otra forma de decirlo («domicilio» y «envío») y con un error al escribir.
 - **El texto pasa por el Markdown seguro de la app** (`HelpMarkdown`), hecho para quien no sabe qué es Markdown: cada renglón es un renglón, las viñetas pegadas de otro programa son una lista y `*algo*` es negrilla, como en WhatsApp. El HTML se ve como texto, un enlace solo va a la
