@@ -19,6 +19,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     calendar: ['analytics', 'campaigns', 'contacts', 'flows', 'templates'],
     campaigns: ['analytics', 'campaigns', 'channels', 'contacts', 'copilot', 'flows', 'templates'],
     capture: ['analytics', 'capture', 'contacts', 'guides', 'sheets'],
+    cases: ['cases-form', 'contacts', 'templates'],
     channels: ['analytics', 'business', 'channels', 'connections', 'guides', 'other-assistant'],
     charges: ['charge-list', 'contacts', 'payments', 'sheets'],
     comments: ['agenda-payment', 'agent', 'business', 'channels', 'comments', 'contacts', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'qualification'],
