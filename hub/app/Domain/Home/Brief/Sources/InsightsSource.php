@@ -8,6 +8,7 @@ use App\Domain\Home\Brief\BriefContext;
 use App\Domain\Home\Brief\BriefPoint;
 use App\Domain\Home\Brief\BriefSource;
 use App\Domain\Home\Brief\FindsBriefPoint;
+use App\Domain\Home\Brief\MorningBrief;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Queries\OpenInsights;
 use App\Domain\Intelligence\Insights\Support\InsightActions;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Lang;
  */
 final class InsightsSource implements BriefSource, FindsBriefPoint
 {
+    /** Cuántas salen a la vez; las demás están en Recomendaciones. */
     public const LIMIT = 3;
 
     /** Las letras que caben en el botón de un punto, también en un celular. */
@@ -39,8 +41,20 @@ final class InsightsSource implements BriefSource, FindsBriefPoint
     public function points(Workspace $workspace, BriefContext $context): array
     {
         $currency = (string) ($workspace->currency ?: 'COP');
+        $out = [];
+        foreach ($this->insights->get($workspace, $context->strategies) as $insight) {
+            $point = $this->point($insight, $currency);
+            // La que esa persona quitó, o la que su rol no puede atender, le deja el lugar a la que sigue.
+            if (isset(MorningBrief::dismissed($workspace, $context)[$point->key]) || ($point->ability !== null && ! $context->role->can($point->ability))) {
+                continue;
+            }
+            $out[] = $point;
+            if (count($out) === self::LIMIT) {
+                break;
+            }
+        }
 
-        return array_values($this->insights->get($workspace, $context->strategies)->take(self::LIMIT)->map(fn (Insight $insight) => $this->point($insight, $currency))->all());
+        return $out;
     }
 
     public function find(Workspace $workspace, BriefContext $context, string $key): ?BriefPoint

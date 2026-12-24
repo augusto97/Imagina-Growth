@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Workspace } from '@/api/types';
+import type { Ability, Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { NoticeSetupCard } from '@/features/agenda/NoticeSetupCard';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
@@ -37,7 +37,7 @@ const me = {
     require_two_factor: false,
 };
 
-function wrap(node: ReactNode, platformAdmin = false, at = '/w/ws_1/agenda', abilities: string[] = workspace.abilities) {
+function wrap(node: ReactNode, platformAdmin = false, at = '/w/ws_1/agenda', abilities: Ability[] = workspace.abilities) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const who = { ...me, user: { ...me.user, is_platform_admin: platformAdmin } };
     return (
@@ -173,7 +173,7 @@ describe('Avisos: pantallas', () => {
     it('«Cambiar la hora o apagarlo», en el resumen de la mañana, abre «Mis avisos» en el resumen y limpia la dirección (0.89.0)', async () => {
         vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
         const Where = () => <output data-testid="where">{useLocation().pathname + useLocation().search}</output>;
-        const arrive = (abilities: string[]) =>
+        const arrive = (abilities: Ability[]) =>
             render(
                 wrap(
                     <>

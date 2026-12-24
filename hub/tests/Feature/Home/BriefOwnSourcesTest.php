@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\Home\Actions\DismissTodayItem;
 use App\Domain\Home\Brief\BriefPoint;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
@@ -127,6 +128,21 @@ it('cada recomendación trae su arreglo: dejar lista la campaña, prender algo o
         ->and($points['insight:'.$link]->action)->toBe('Ver las páginas');
     // Quien no puede enviar campañas ve la campaña (la deja para aprobación), pero no lo que se prende.
     expect($this->keys($this->brief($this->ws, null, WorkspaceRole::Viewer)->all()))->toContain('insight:'.$risk, 'insight:'.$link)->not->toContain('insight:'.$flow);
+});
+
+it('la recomendación que una persona quitó, o que su rol no puede atender, le deja el lugar a la que sigue', function () {
+    $this->strategyWorld(channels: ['email']);
+    $flow = briefInsight($this, 'first_purchase_stalled', 'critical', ['kind' => 'activate_flow', 'label' => 'Prender', 'to' => 'flujos', 'payload' => ['library_key' => 'second_purchase']], impact: 9_000_000);
+    [$a, $b, $c, $d] = array_map(fn (int $n) => briefInsight($this, 'slow_pages', 'warning', ['label' => 'Ver '.$n, 'to' => 'web'], impact: 5_000_000 - $n * 1_000_000), [1, 2, 3, 4]);
+    $shown = fn (WorkspaceRole $role = WorkspaceRole::Owner) => array_values(array_filter($this->keys($this->brief($this->ws, $this->owner, $role)->all()), fn (string $key) => str_starts_with($key, 'insight:')));
+
+    expect($shown())->toBe(['insight:'.$flow, 'insight:'.$a, 'insight:'.$b])
+        ->and($shown(WorkspaceRole::Viewer))->toBe(['insight:'.$a, 'insight:'.$b, 'insight:'.$c]);
+
+    app(DismissTodayItem::class)->handle($this->ws, $this->owner->id, 'insight:'.$a, 'not_relevant');
+    expect($shown())->toBe(['insight:'.$flow, 'insight:'.$b, 'insight:'.$c]);
+    app(DismissTodayItem::class)->handle($this->ws, $this->owner->id, 'insight:'.$b, 'not_relevant');
+    expect($shown())->toBe(['insight:'.$flow, 'insight:'.$c, 'insight:'.$d]);
 });
 
 it('el botón de una recomendación dice lo que hace: lo que se arregla fuera de la app, o no cabe en un botón, abre la recomendación', function () {

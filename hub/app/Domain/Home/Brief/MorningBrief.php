@@ -42,7 +42,7 @@ final class MorningBrief
     private function build(Workspace $workspace, BriefContext $context): Brief
     {
         $points = $this->sources->points($workspace, $context);
-        $dismissed = $points === [] ? [] : DismissTodayItem::active($workspace, $context->userId);
+        $dismissed = $points === [] ? [] : self::dismissed($workspace, $context);
         $fixes = $points === [] ? collect() : HomeBriefFix::query()->whereIn('status', [HomeBriefFix::DONE, HomeBriefFix::REQUESTED])
             ->whereIn('point_key', array_map(fn (BriefPoint $p) => $p->key, $points))->get()->keyBy('point_key');
         $points = array_values(array_filter($points, fn (BriefPoint $p) => (! $p->dismissible || ! isset($dismissed[$p->key])) && $fixes->get($p->key)?->hides($p) !== true));
@@ -113,6 +113,16 @@ final class MorningBrief
         }
 
         return $out;
+    }
+
+    /**
+     * Lo que esa persona quitó de su lista, una vez por petición. Una fuente que solo trae sus primeros puntos lo salta para no gastar un lugar en ello.
+     *
+     * @return array<string, true>
+     */
+    public static function dismissed(Workspace $workspace, BriefContext $context): array
+    {
+        return $context->strategies->remember('home.dismissed:'.($context->userId ?? ''), fn (): array => DismissTodayItem::active($workspace, $context->userId));
     }
 
     /**

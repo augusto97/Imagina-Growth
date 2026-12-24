@@ -68,6 +68,9 @@ que una recomendación); lo que puede traer más, por el dinero en juego. **Un p
 debe (`fix.payload.cause`, la clave del aviso rojo). Una automatización o una estrategia sale una sola vez aunque la digan dos fuentes. Y un aviso o un enlace siempre abre su punto, aunque la persona ya lo haya quitado o hoy no esté entre los
 primeros de su fuente (`FindsBriefPoint`).
 
+**A cada quien, lo que puede arreglar:** una estrategia con un problema le sale a quien la puede arreglar; quien solo mira la ve en «Tus estrategias», con lo que pasa. Y la recomendación que esa persona quitó, o que su rol no puede atender, le deja su
+lugar a la que sigue: quitar tres no la deja sin ninguna.
+
 ### 2.4 El arreglo listo
 
 `fix.kind`: `campaign` (deja lista la campaña con el grupo, el texto y la hora), `answer` (campo para contestar ahí mismo), `flow` (prende una estrategia o una automatización de la biblioteca, mostrando sus mensajes y el descuento), `flow_change` (§4),
@@ -85,7 +88,8 @@ opciones, notas, lo que la bloquea con su salida y los botones que esa persona p
   - **WhatsApp:** solo con una plantilla que Meta ya aprobó. Si falta, la hoja muestra las cifras y el mensaje y ofrece «Enviárselo a Meta»; cuando la aprueba, se aprueba ahí mismo. Con los dos canales se elige por dónde.
   - «Cambiar» deja el borrador y abre el editor en el mensaje. «Deshacer» la quita mientras no haya empezado a salir.
 - **Contestar:** guarda lo que sabe el agente donde esa pregunta va (preguntas frecuentes, reglas o ficha) y ofrece la siguiente. «Que lo atienda mi equipo» lo deja como regla.
-- **Prender:** hace lo mismo que la pantalla de Estrategias (`ActivateStrategy`), con el cupón a la vista. Antes de prender dice si le va a mandar mensajes a Meta. «Deshacer» la deja en pausa.
+- **Prender:** hace lo mismo que la pantalla de Estrategias (`ActivateStrategy`), con el cupón a la vista. Lo que podría traer va redondeado y dice de dónde sale («Unos $6.300.000», «Contamos con que compre el 18 %»), igual en el punto y en la hoja. Antes de prender dice si le
+  va a mandar mensajes a Meta. «Deshacer» la deja en pausa.
 - **Quien no puede aprobar** ve «Dejarla para aprobación»: le llega a quien administra, en la campana, con el enlace que la abre; y quien aprueba ve quién se la dejó.
 - **Lo que no se entera:** si el punto viene de una fuente que no sabe que ya quedó hecho, no vuelve a salir en 30 días (salvo que cambie lo que propone).
 
