@@ -141,7 +141,7 @@ it('un producto y un sistema que devuelven una orden avisan una vez cada uno, au
     FakeMessageDispatcher::install();
     app()->instance(InboundClassifier::class, new HeuristicInboundClassifier);
     FakeAiGateway::install()->callTool('search_products', ['query' => 'pintura', 'limit' => null])->callTool('get_product', ['product_id' => '88', 'search' => null])
-        ->callTool('action_consultar_envio', [])->callTool('action_consultar_envio', [])->reply('¡Claro! Te cuento.');
+        ->callTool('action_consultar_envio', [])->callTool('action_consultar_envio', [])->reply('¡Con gusto! ¿Para qué la necesitas?');
     ($this->in)(fn () => app(ConversationAgent::class)->onInbound($this->conversation->fresh(), $this->inbound));
 
     $cards = collect(($this->cards)())->keyBy('source.type');
