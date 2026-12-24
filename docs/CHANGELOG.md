@@ -1,5 +1,52 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-24 — Versión 0.86.0: la IA habla distinto en tus redes
+
+Lo que se responde en un comentario lo lee todo el mundo, así que ya no usa la misma forma de hablar del chat: tiene su propia
+configuración, más corta y más cuidada, y la decides tú. También trae las tarifas que Meta cobra por WhatsApp desde el 1 de enero. Se
+instala con el botón de actualizar y no hay plugin nuevo para tus sitios. **Nada que te cueste dinero se enciende solo.**
+
+**Lo que vas a notar al actualizar**
+- **Nada se enciende ni cambia de modo.** Cada cuenta sigue como estaba: apagada, respondiendo sola o dejándote la respuesta para aprobar.
+- **Donde la IA ya respondía, ahora usa lo que sabe tu agente:** en público da el horario o los envíos de tu ficha, y por privado también
+  el precio de tu catálogo. Antes solo sabía lo que decían la publicación y tus indicaciones. En público no dice el precio de tu catálogo
+  hasta que tú lo elijas. Si no quieres que use esos datos, apaga «Usar lo que ya sabe el agente».
+
+**La IA en los comentarios, con su propia configuración**
+- **Está en Comentarios → «La IA en los comentarios»** y también en Agente con IA → «Cómo atiende» → «Comentarios en redes». Todas tus
+  cuentas van en una sola página, con un solo botón de guardar. Antes era una ventana por cuenta.
+- **Eliges cómo habla en público:** tono, de tú o de usted, qué tan largo, con o sin emojis y con tu firma si quieres. Arriba ves cómo
+  suena mientras eliges. En LinkedIn va más formal, si no lo cambias, y por privado sigue hablando como en el chat.
+- **Decides qué contesta según lo que pregunten:** que dé el dato, que invite a escribir por privado, que te lo deje a ti o que no
+  responda. Una queja siempre pasa a tu equipo, con una respuesta propuesta.
+- **Le dices qué no tocar:** los temas que prefieres hablar en privado y las palabras que nunca usa.
+- **Aprende con tus ejemplos:** escríbelos, toca «Usar como ejemplo para la IA» en algo que ya respondiste o corrige una prueba. Copia el
+  estilo, no los datos: si un ejemplo trae un precio que la IA no sabe, te lo dice ahí mismo.
+- **Si preguntan «¿precio?», busca en el texto de tu publicación de qué producto hablas.** Si puede ser otro, no da el precio: invita a
+  escribir.
+- **Pruébala antes de guardar,** con un comentario inventado o uno que ya te dejaron: ves qué respondería, si saldría sola o esperaría tu
+  aprobación, y de dónde sacó el dato. No publica ni le escribe a nadie.
+- **Cada cuenta puede tener sus propias indicaciones,** ahora hasta 1.000 letras.
+- **Cuando no responde, te dice por qué:** tocaba un tema que evitas (y cuál), usaba una palabra que no quieres o quedó muy larga.
+- Quien atiende los chats ya ve qué hace la IA en los comentarios, aunque solo la cambie quien administra.
+
+**Las tarifas de WhatsApp desde el 1 de enero**
+- **En Colombia, los avisos (por ejemplo, «tu pedido va en camino»), los códigos y las respuestas pasan de 0,0008 a 0,0020 dólares por
+  mensaje.** Lo cobra Meta en tu cuenta. El marketing sigue en 0,0125, y los primeros 1.000 mensajes de respuesta de cada número al mes
+  siguen gratis. En México, Venezuela y los demás países de la región no cambia nada.
+- **Ya viene cargada con su fecha:** hasta el 31 de diciembre los costos se calculan con la tarifa de hoy y desde el 1 de enero con la
+  nueva. Quien administra la plataforma la ve antes en Plataforma → Ajustes → Tarifas de WhatsApp, con lo que cambia.
+
+**También**
+- «Sugerir respuesta» de una reseña y «Pulir con IA» de una pregunta mostraban un código («budget») cuando no había IA. Ahora explican qué
+  pasa.
+- Los ejemplos del agente sirven para cualquier negocio y usan tu moneda. Antes hablaban de una clínica dental.
+- **Comparamos la plataforma con otras parecidas** (centros de contacto, chatbots con conectores, bandejas, CRM y agencias): qué falta, en
+  qué orden conviene hacerlo y qué no, en `docs/competencia-plataformas-2026-12.md`.
+
+La lista completa: `docs/modulos.md` M11 y `docs/inteligencia.md` §6. Diseño: `docs/diseno/comentarios-ia.md`. Contrato de eventos:
+versión 24.
+
 ## 2026-12-24 — Versión 0.85.0: las decisiones que faltaban
 
 La auditoría de la 0.84.0 dejó siete decisiones para el dueño. Aquí están todas, como se recomendaron, y una pantalla para instalar la app

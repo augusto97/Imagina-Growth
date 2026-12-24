@@ -236,7 +236,10 @@ saber dónde quedó cada cosa.
   (todos los enlaces de pago, con cuánto te deben por moneda, quién mandó cada uno, los que llegaron por menos en «Por
   revisar», «Recordar» y descarga; sale en el menú cuando conectas una cuenta de cobros [connections_payments]) y Comentarios
   [comments] (los de tus publicaciones de Instagram y Facebook: se responden en público, por privado o se ocultan; la IA
-  puede hacerlo sola o dejarlo para aprobar, y viene apagada).
+  puede hacerlo sola o dejarlo para aprobar, y viene apagada). En «La IA en los comentarios», a la derecha de esa pantalla
+  (en el celular, «Automatizar»), se elige en qué cuentas atiende y cómo habla en público, aparte de como habla en el chat:
+  tono, largo, emojis y firma, qué contesta si preguntan el precio o si hay, los temas y las palabras que evita, y ejemplos.
+  «Pruébala» muestra qué respondería sin publicar nada. Usa lo que ya sabe el agente, y una queja siempre pasa al equipo.
 - Dentro de Estrategias, mensajes automáticos y campañas: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar; el WhatsApp de la
   campaña se elige entre los aprobados o se escribe ahí mismo, se envía a Meta sin salir y con «Programar cuando Meta la

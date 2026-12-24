@@ -784,8 +784,8 @@ el actualizador (`GROWTH_*`) y los proxies de confianza. Tampoco se editan en el
 
 Y lo que antes eran comandos: **Administradores** (agregar o quitar, con la contraseña de quien lo hace; antes
 `igr:admin:create`), **Festivos** (agregar uno decretado o quitar uno de la ley por país y año; antes `igr:holidays`),
-**Tarifas de WhatsApp** (la tabla de Meta por mercado y tipo, con su fecha de vigencia, y «Cargar las tarifas
-incluidas»; antes `igr:wa-rates --seed` y editar el código) y, en Plataforma → Planes, **«Agregar los planes incluidos
+**Tarifas de WhatsApp** (la tabla de Meta por mercado y tipo, con su fecha de vigencia; si ya está cargada la que
+viene, se ve aparte; y «Cargar las tarifas incluidas»; antes `igr:wa-rates --seed` y editar el código) y, en Plataforma → Planes, **«Agregar los planes incluidos
 que falten»** (antes `igr:plans:sync --missing`). Los comandos siguen existiendo.
 
 **Cómo funciona:**
