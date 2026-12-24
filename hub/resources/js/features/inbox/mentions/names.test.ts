@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Mate, matchMates, nameQuery, namesIn, pickedIn, withAt, withName, withoutNames } from './names';
+import { markNames, type Mate, matchMates, nameQuery, namesIn, pickedIn, withAt, withName, withoutNames } from './names';
 
 /* Nombrar con «@» en una nota (0.88.0): el nombre es texto, y se reconoce igual que en el hub (`tests/Feature/Inbox/ChatMentionsTest`). */
 
@@ -102,6 +102,22 @@ describe('quitar los nombres de lo que va para el cliente', () => {
         ['  sin nombres  ', '  sin nombres  '],
     ])('%s', (text, expected) => {
         expect(withoutNames(text, MATES)).toBe(expected);
+    });
+});
+
+describe('los nombres de una nota, para resaltarlos', () => {
+    const said = (text: string, ...labels: string[]) => markNames(text, labels.map((label) => ({ label, me: label === 'Ana Ruiz' }))).map((p) => (p.mention ? `[${p.text}${p.mention.me ? '!' : ''}]` : p.text));
+
+    it('como los guardó el hub: el más largo que calce, tal cual quedó escrito', () => {
+        expect(said('@Ana Ruiz, mira con @Ventas.', 'Ana Ruiz', 'Ventas')).toEqual(['[@Ana Ruiz!]', ', mira con ', '[@Ventas]', '.']);
+        expect(said('Oye @Ana y @Ana Ruiz', 'Ana', 'Ana Ruiz')).toEqual(['Oye ', '[@Ana]', ' y ', '[@Ana Ruiz!]']);
+    });
+
+    it('no resalta el usuario de una red, un correo ni una nota sin nombres', () => {
+        expect(said('@anabel y ventas@Ventas.co', 'Ana', 'Ventas')).toEqual(['@anabel y ventas@Ventas.co']);
+        expect(said('@Anabel', 'Ana')).toEqual(['@Anabel']);
+        expect(markNames('@Ana mira', undefined)).toEqual([{ text: '@Ana mira' }]);
+        expect(markNames('', [{ label: 'Ana', me: false }])).toEqual([]);
     });
 });
 

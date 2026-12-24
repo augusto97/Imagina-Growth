@@ -73,6 +73,7 @@ import { LaterBar, useRemindDialog } from './Later';
 import { LabelsMenu } from './LabelsMenu';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, heldByOther, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
+import { useNamedHere } from './mentions/useNamedHere';
 import { OtherAssistantNotice } from './OtherAssistantNotice';
 import { useCloseChat } from './outcomes/closing';
 import { OutcomeDot } from './outcomes/OutcomeDot';
@@ -138,6 +139,9 @@ export const ChatPane = memo(function ChatPane({
     useEffect(() => {
         if (unread > 0 && visible) markRead();
     }, [unread, visible, markRead]);
+    // A quien nombraron (0.88.0): abre en la nota y, al verla, deja de contar.
+    const { mutate: seenByMe } = actions.named;
+    useNamedHere(query.data, { fresh: query.isFetchedAfterMount, refetch: query.refetch, visible, onSeen: seenByMe });
 
     if (blockedByError(query)) {
         // El chat pasó a otra persona, se borró o el enlace es viejo: no es una falla ni hay nada que reintentar.

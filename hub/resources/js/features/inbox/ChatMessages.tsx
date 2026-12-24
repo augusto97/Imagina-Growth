@@ -50,6 +50,8 @@ import {
     withHistory,
 } from './lib';
 import { BubbleCards, BubbleText, OrderCard, QuotedBlock } from './Bubble';
+import { NoteText } from './mentions/NoteText';
+import { useShowNote } from './mentions/noteBus';
 import { MessageActions } from './MessageActions';
 import { useChatPrefs } from './prefs';
 import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, MediaProblem, SharedContact, SharedLocation } from './types';
@@ -73,6 +75,8 @@ function authorKey(m: ChatMessage): string {
 
 type Zoom = { src: string; download: string };
 
+/** Con qué empieza el id de una nota. */
+const NOTE_PREFIX = 'cnn_';
 /** Cuántas páginas de mensajes anteriores se cargan, como mucho, para llegar al mensaje de una cita. */
 const SEEK_PAGES = 15;
 /** Hasta dónde se está «al final» del chat (sigue bajando solo) y desde dónde sale el botón para volver (0.84.0). */
@@ -219,17 +223,25 @@ export function ChatMessages({
     /** La página que ya se pidió para esta búsqueda y cuántas van. */
     const asked = useRef<{ cursor: string | null; pages: number }>({ cursor: null, pages: 0 });
     const [found, setFound] = useState<string | null>(null);
-    const openQuoted = useCallback((id: string) => {
+    /** Al abrir el chat en una nota (0.88.0) se llega de una vez, sin el recorrido. */
+    const jump = useRef(false);
+    const seek = useCallback((id: string, now: boolean) => {
         asked.current = { cursor: null, pages: 0 };
+        jump.current = now;
         setSeeking(id);
     }, []);
+    const openQuoted = useCallback((id: string) => seek(id, false), [seek]);
+    useShowNote(c.id, seek);
     useEffect(() => {
         if (seeking === null || older.loading) return undefined;
         const timer = window.setTimeout(() => {
-            const el = document.getElementById(`msg-${seeking}`);
+            const el = document.getElementById(`msg-${seeking}`) ?? document.getElementById(`note-${seeking}`);
             if (el !== null) {
                 atBottom.current = false;
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.scrollIntoView(jump.current ? { block: 'center' } : { behavior: 'smooth', block: 'center' });
+                const box = scroller.current;
+                // Sin recorrido no hay quién avise si quedó al final: un chat corto sigue bajando solo con lo que llegue.
+                if (jump.current && box) atBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_END_PX;
                 setFound(seeking);
                 setSeeking(null);
             } else if (older.canLoad && asked.current.cursor !== older.cursor && asked.current.pages < SEEK_PAGES) {
@@ -237,7 +249,7 @@ export function ChatMessages({
                 loadOlder();
             } else if (!older.canLoad || older.error || asked.current.pages >= SEEK_PAGES) {
                 setSeeking(null);
-                if (!older.error) toast.info(t('inbox.bubble.quotedNotLoaded'));
+                if (!older.error) toast.info(t(seeking.startsWith(NOTE_PREFIX) ? 'named.noteNotLoaded' : 'inbox.bubble.quotedNotLoaded'));
             }
         }, 0);
         return () => window.clearTimeout(timer);
@@ -245,7 +257,8 @@ export function ChatMessages({
     }, [seeking, older.loading, older.cursor, older.error]);
     useEffect(() => {
         if (found === null) return undefined;
-        const timer = window.setTimeout(() => setFound(null), 1800);
+        // La nota donde lo nombraron se ve un poco más: es lo primero que se busca al abrir el chat.
+        const timer = window.setTimeout(() => setFound(null), found.startsWith(NOTE_PREFIX) ? 4000 : 1800);
         return () => window.clearTimeout(timer);
     }, [found]);
     // Al final, el chat se queda al final aunque cambie lo de adentro (una foto que termina de cargar) o el alto que se ve
@@ -352,7 +365,7 @@ export function ChatMessages({
                         return (
                             <Fragment key={`n${item.note.id}`}>
                                 {dayLine}
-                                <NoteBubble n={item.note} time={time(item.at)} />
+                                <NoteBubble n={item.note} time={time(item.at)} found={found === item.note.id} />
                             </Fragment>
                         );
                     }
@@ -889,13 +902,17 @@ function FailedAttachment({ label, id, problem, conversationId }: { label: strin
 }
 
 /** Una nota interna entre los mensajes: solo la ve el equipo (el cliente nunca). */
-function NoteBubble({ n, time }: { n: ConversationNote; time: string }) {
+function NoteBubble({ n, time, found }: { n: ConversationNote; time: string; found: boolean }) {
     const { t } = useTranslation();
     const text = messageTextStyle(useChatPrefs());
     if (n.for_ai) return <InstructionBubble n={n} time={time} />;
     return (
         <div className="igr:my-1.5 igr:flex igr:justify-center">
-            <div style={text} className="igr:w-full igr:max-w-[85%] igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft igr:px-3.5 igr:py-2 igr:text-foreground igr:sm:max-w-[72%]">
+            <div
+                id={`note-${n.id}`}
+                style={text}
+                className={cn('igr:w-full igr:max-w-[85%] igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft igr:px-3.5 igr:py-2 igr:text-foreground igr:sm:max-w-[72%]', found && 'igr:ring-2 igr:ring-primary/60')}
+            >
                 <p className="igr:mb-0.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption">
                     {n.by_ai ? <Bot className="igr:size-3.5 igr:text-warning-icon" aria-hidden /> : <StickyNote className="igr:size-3.5 igr:text-warning-icon" aria-hidden />}
                     <span className="igr:font-medium igr:text-warning">{n.by_ai ? t('inbox.notes.byAi') : (n.author ?? t('inbox.notes.team'))}</span>
@@ -904,7 +921,7 @@ function NoteBubble({ n, time }: { n: ConversationNote; time: string }) {
                         {t('inbox.notes.private')}
                     </span>
                 </p>
-                <BubbleText text={n.body} meta={<span className="igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">{time}</span>} />
+                <NoteText n={n} meta={<span className="igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">{time}</span>} />
             </div>
         </div>
     );

@@ -4,6 +4,8 @@
  * para que un nombre no salga en un mensaje para el cliente.
  */
 
+import type { NoteMention } from './types';
+
 /** A quién se puede nombrar: quien atiende la bandeja (`usr_…`) o un equipo (`itm_…`). */
 export interface Mate {
     id: string;
@@ -133,6 +135,24 @@ export function withoutNames(text: string, mates: readonly Mate[]): string {
         from = end + eaten.length;
     }
     return `${out}${text.slice(from)}`.trim();
+}
+
+/** Una nota en pedazos, con los nombres que el hub reconoció al guardarla (`mentions`) aparte, para resaltarlos. */
+export function markNames(text: string, mentions: readonly NoteMention[] | undefined): { text: string; mention?: NoteMention }[] {
+    const labels = [...(mentions ?? [])].sort((a, b) => b.label.length - a.label.length);
+    const out: { text: string; mention?: NoteMention }[] = [];
+    let from = 0;
+    for (let at = text.indexOf('@'); at >= 0 && labels.length > 0; at = text.indexOf('@', at + 1)) {
+        if (at < from || (at > 0 && GLUED.test(text.charAt(at - 1)))) continue;
+        const rest = text.slice(at + 1);
+        const mention = labels.find((m) => rest.startsWith(m.label) && !GOES_ON.test(rest.slice(m.label.length)));
+        if (!mention) continue;
+        if (at > from) out.push({ text: text.slice(from, at) });
+        from = at + 1 + mention.label.length;
+        out.push({ text: text.slice(at, from), mention });
+    }
+    if (from < text.length) out.push({ text: text.slice(from) });
+    return out;
 }
 
 /** De los que se eligieron en la lista, los que siguen en la nota: con eso el hub sabe cuál de dos que se llaman igual. */

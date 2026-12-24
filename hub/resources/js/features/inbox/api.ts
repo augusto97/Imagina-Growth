@@ -10,6 +10,7 @@ import type { AutoReplyBody } from './autoReply';
 import type { ConfirmPaymentBody, ConfirmPaymentResult } from './chatPayment';
 import type { SavedNote } from './mentions/types';
 import type { AccessLink } from '@/features/agenda/types';
+import { noticeKeys } from '@/features/notices/api';
 import type {
     AiMode,
     AiMemory,
@@ -687,6 +688,16 @@ export function useConversationActions(ws: string, id: string) {
             // Lo decide el hub: si el chat es de otra persona, sigue sin leer para ella (0.78.0).
             mutationFn: () => api.post<{ ok: boolean; read?: boolean }>(`${base}/read`),
             onSuccess: (r) => (r.read === false ? undefined : lists()),
+        }),
+        /** A quien nombraron en una nota (0.88.0) ya tiene el chat a la vista: deja de contar en «Te nombraron» y su aviso de la campana queda leído. */
+        named: useMutation({
+            mutationFn: () => api.post<{ ok: boolean }>(`${base}/mentions/seen`),
+            onSuccess: () => {
+                qc.setQueryData<ConversationDetail>(inboxKeys.detail(ws, id), (now) => (now?.mention ? { ...now, mention: { ...now.mention, seen: true } } : now));
+                lists();
+                void qc.invalidateQueries({ queryKey: noticeKeys.list(ws) });
+                void qc.invalidateQueries({ queryKey: noticeKeys.unread(ws) });
+            },
         }),
         /** «Marcar como no leído» (0.78.0). */
         unread: useMutation({

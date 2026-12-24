@@ -20,6 +20,9 @@ export const TEAMS: InboxTeam[] = [
     { id: 'itm_gerencia', name: 'Gerencia', method: 'round_robin', mine: true, waiting: 0, members: [member('usr_ana')] },
 ];
 
+/** La nombraron y todavía no lo ve; el chat es suyo o ve todos. */
+export const NAMED: ChatMention = { note: 'cnn_1', by: 'Carlos Vélez', at: '2026-12-24T15:00:00Z', until: '2027-01-23T15:00:00Z', seen: false, guest: false };
+
 /** Entra al chat solo porque la nombraron: lo lleva otra persona. */
 export const GUEST: ChatMention = { note: 'cnn_1', by: 'Carlos Vélez', at: '2026-12-24T15:00:00Z', until: '2027-01-23T15:00:00Z', seen: true, guest: true };
 

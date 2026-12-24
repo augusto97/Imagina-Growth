@@ -156,7 +156,7 @@
         "row": "{{name}} te nombró",
         "someone": "Te nombraron",
         "goToNote": "Ver la nota",
-        "noteNotLoaded": "Esa nota es de hace tiempo: búscala más arriba en el chat.",
+        "noteNotLoaded": "No encontramos esa nota en este chat.",
         "guest": {
             "label": "Te nombraron en este chat",
             "carries": "Lo lleva {{name}}",
