@@ -63,6 +63,8 @@ use Throwable;
  * | `home_brief_states` (qué puntos de «Para hoy» vio cada persona y de cuáles se le avisó, 0.89.0) y `home_brief_fixes` (el arreglo que se preparó y qué quedó hecho), desde la última vez que se tocaron | 180 (`igr.retention.home_brief`) |
  * | `help_feedback` (lo que buscaron y no encontraron en la página de ayuda y si cada respuesta sirvió, 0.91.0; sumado por día y sin nada de la persona) | 180 |
  * | `flow_watch_hits` (con qué espera entró cada chat o cita a una automatización «Cuando algo no pasa», 0.93.0), desde que entró. Nunca menos de los 30 días que esas reglas miran hacia atrás, o lo viejo volvería a entrar | 90 (`igr.retention.flow_watch_hits`) |
+ * | el correo o el WhatsApp de quien aprueba una campaña con un enlace (`approval_requests.approver_contact`, 0.94.0; el nombre queda con la prueba), desde que vence el enlace | 90 (`igr.retention.approval_contacts`) |
+ * | la prueba de cada aprobación (`approval_items` y su `approval_requests`, 0.94.0: quién, cuándo y qué vio), igual que los mensajes | 730 |
  * | lo que dicen los casos cerrados (`support_cases`, 0.91.0: textos, historia, archivos y de quién era; el número, el tipo y las fechas quedan), igual que los mensajes y nunca menos de un año | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
@@ -167,6 +169,14 @@ final class RetentionPurgeCommand extends Command
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
             // La página de ayuda (0.91.0): la lista mira dos meses y el orden de las respuestas, tres.
             'help_feedback' => $this->purge(DB::table('help_feedback')->where('day', '<', $now->copy()->subDays($days('help_feedback', 180))->toDateString())),
+            // Aprobar con un enlace (0.94.0): cómo escribirle a quien aprueba, lo justo para volver a pedirle; la prueba, lo que duran los
+            // mensajes. Una campaña que todavía no llega a su fecha se queda, aunque la hayan pedido hace mucho.
+            'approval_contacts' => $this->clear(DB::table('approval_requests')->whereNotNull('approver_contact')
+                ->where('expires_at', '<', $now->copy()->subDays($days('approval_contacts', 90))), ['approver_contact' => null]),
+            'approval_items' => $this->purge(DB::table('approval_items')->where('created_at', '<', $now->copy()->subDays($days('messages', 730)))
+                ->where(fn ($q) => $q->whereNull('due_at')->orWhere('due_at', '<', $now))),
+            'approval_requests' => $this->purge(DB::table('approval_requests')->where('created_at', '<', $now->copy()->subDays($days('messages', 730)))
+                ->whereNotIn('id', DB::table('approval_items')->select('request_id'))),
             // Casos (0.91.0): la fila se queda, o su número se podría repetir.
             'support_cases' => rescue(fn (): int => CasePrivacy::expire($now->copy()->subDays($days('messages', 730)), (bool) $this->option('dry-run'))),
         ];

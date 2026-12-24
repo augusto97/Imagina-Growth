@@ -265,7 +265,7 @@ return [
         'insight.seen' => 'Marcó una recomendación como vista',
         'insight.snoozed' => 'Pospuso una recomendación',
         'insight.assumption_changed' => 'Cambió un supuesto de las recomendaciones',
-        'brief.requested' => 'Dejó algo de «Para hoy» para aprobación',
+        'brief.requested' => 'Le dejó algo de «Para hoy» a quien administra',
         'predictions.run' => 'Volvió a calcular las predicciones',
 
         // Contactos y privacidad
