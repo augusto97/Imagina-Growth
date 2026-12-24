@@ -18,6 +18,7 @@ use App\Domain\Inbox\Listeners\OnInboundMessage;
 use App\Domain\Inbox\Push\LogPushNotifier;
 use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Push\WebPushNotifier;
+use App\Domain\Inbox\Quality\Console\ScorePeopleCommand;
 use App\Domain\Inbox\Support\NullConversationAgent;
 use App\Domain\Inbox\Tasks\ChatTaskInbound;
 use App\Domain\Inbox\Tasks\ExpireChatTasksCommand;
@@ -51,7 +52,7 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(InboundMessageReceived::class, ChatTaskInbound::class);
         if ($this->app->runningInConsole()) {
             $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class, InboxFinishInboundCommand::class, WatchQueueCommand::class,
-                ReleaseHeldSendsCommand::class]);
+                ReleaseHeldSendsCommand::class, ScorePeopleCommand::class]);
         }
         // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -68,6 +69,8 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:inbox:queue-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // «Deshacer un envío» (0.88.0, `HeldSends`): lo que nadie soltó a su hora.
             $schedule->command('igr:inbox:held')->everyMinute()->withoutOverlapping()->onOneServer();
+            // De quién es la nota de los chats que se calificaron antes de la 0.88.0 (`ScorePeople`, sin IA).
+            $schedule->command('igr:quality:people')->dailyAt('03:40')->withoutOverlapping()->onOneServer();
         });
     }
 }

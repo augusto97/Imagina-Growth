@@ -685,7 +685,8 @@ final class SegmentCompiler
                 return;
             case 'rating':
                 $q->whereIn('c.id', function (Builder $s) use ($scores, $c, $ctx, $range): void {
-                    $scores($s);
+                    // Sin las que alguien marcó «Esta nota no cuenta» (0.88.0).
+                    $scores($s)->whereNull('sc.excluded_at');
                     $this->column($s, 'sc.score', 'number', $c, $ctx);
                     $range($s, 'sc.scored_at');
                 });

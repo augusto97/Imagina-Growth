@@ -33,6 +33,7 @@ use Throwable;
  * | las propuestas ya resueltas del agente para ordenar lo que sabe (`ai_agent_proposals` aplicadas, descartadas o que ya no aplican, 0.14.0) | 180 |
  * | `ai_contact_memories` que no se tocan hace tanto como dura un mensaje (lo que la IA recuerda de cada persona) | 730 |
  * | el motivo de la nota de cada chat (`ai_conversation_scores.reason`, 0.18.0; la nota, el tema y el resultado quedan para las cifras) | 180 |
+ * | el comentario que se le dejó a quien atendió, lo que contestó y por qué pidió revisar la nota (`ai_conversation_scores.comment`, `reply` y `recheck_note`, 0.88.0), desde que se escribieron | 180 |
  * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) | 180 |
  * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
  * | lo que la IA le preguntó al equipo desde un chat (`ai_team_questions`, 0.87.0: la pregunta y lo que contestaron) | 180 |
@@ -94,6 +95,11 @@ final class RetentionPurgeCommand extends Command
             // Calidad medible (0.18.0): el motivo de la nota y las conversaciones simuladas son textos; las cifras se quedan.
             'ai_conversation_score_reasons' => $this->clear(DB::table('ai_conversation_scores')->whereNotNull('reason')
                 ->where('scored_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['reason' => null]),
+            // Calidad por asesor (0.88.0): lo que se dijeron quien administra y quien atendió.
+            'ai_conversation_score_comments' => $this->clear(DB::table('ai_conversation_scores')->whereNotNull('comment')
+                ->where('commented_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['comment' => null, 'reply' => null]),
+            'ai_conversation_score_rechecks' => $this->clear(DB::table('ai_conversation_scores')->whereNotNull('recheck_note')
+                ->where('recheck_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['recheck_note' => null]),
             'ai_conversation_scores' => $this->purge(DB::table('ai_conversation_scores')->where('scored_at', '<', $now->copy()->subDays($days('messages', 730)))),
             'ai_agent_test_results' => $this->purge(DB::table('ai_agent_test_results')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             'ai_agent_test_runs' => $this->purge(DB::table('ai_agent_test_runs')->whereIn('status', ['done', 'failed'])

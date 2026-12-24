@@ -887,6 +887,17 @@ Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled,
 
 `inbox_queue_watches` (migración `2027_11_19_880303`): quién pidió «Avísame» en «Ahora». Una fila por persona y negocio (`inbox_queue_watches_person`): `chats` (5), `minutes` (15) y `notified_at` (como mucho un aviso por hora). Sin fila no hay aviso. Se borra al apagarlo, cuando la persona deja de ver todos los chats o sale del equipo.
 
+`ai_conversation_scores`, desde la 0.88.0 (migración `2027_11_19_880402`, `Inbox\Quality`): de quién es la nota de cada chat y lo que se conversó sobre ella. Va en la exportación (la nota y su motivo; del comentario, solo que existe) y se borra con los datos de la persona.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `user_id`, `people_at` | char 26, null; timestamp, null | A nombre de quién queda (`ScorePeople`) y cuándo se supo. Con `people_at` y sin `user_id`, no es de nadie; sin `people_at`, es de antes de la 0.88.0 y la completa `igr:quality:people` |
+| `evidence_message_id` | char 26, null | El mensaje que explica la nota. Nunca una copia de lo que dice |
+| `comment`, `commented_by`, `commented_at` | text cifrado; char 26; timestamp | Lo que le escribió quien administra. Se borra a los 180 días |
+| `reply`, `replied_at` | text cifrado; timestamp | Lo que contestó la persona. Se borra con el comentario |
+| `recheck`, `recheck_note`, `recheck_at`, `rechecked_by`, `rechecked_at` | varchar 8; text cifrado; timestamp; char 26; timestamp | Si pidió que la revisaran: `asked`, `kept` (se queda) o `removed` (ya no cuenta). La nota de texto se borra a los 180 días |
+| `excluded_by`, `excluded_at` | char 26; timestamp | «Esta nota no cuenta»: fuera de todo promedio (`ConversationScore::counted()`) |
+
 `inbox_held_sends` (migración `2027_11_19_880401`): lo que alguien mandó desde el editor y todavía puede deshacer (`Actions\HeldSends`). Va en la unión de contactos, la exportación y el borrado de los datos de la persona. Se borra al día siguiente de salir o deshacerse y a la semana si no pudo salir, con su archivo si ningún mensaje lo usa (`igr:inbox:held`).
 
 | Columna | Tipo | Para qué |

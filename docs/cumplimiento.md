@@ -337,6 +337,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
 | Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
 | Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
+| Lo que se dijo sobre la nota de un chat: el comentario, la respuesta y por qué pidió revisarla (0.88.0, cifrado) | 180 días |
 | Lo que el equipo escribió y todavía podía deshacer (0.88.0, cifrado) | 1 día después de salir o deshacerse; 7 días si no pudo salir, con su archivo |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Pasos de flujos | 6 meses |
@@ -463,6 +464,17 @@ La gente manda por el chat lo que no se le pidió: su cédula, una tarjeta, una 
 
 Los mensajes están cifrados, así que para buscar en un chat el hub lo lee, compara y olvida: **no hay un índice con lo que dijo la gente**. Lo que se busca puede ser un nombre, un teléfono o una cédula, y por eso viaja en el cuerpo de la petición (no en la dirección, que queda en los registros del servidor), no se
 guarda en ninguna parte y la respuesta trae solo cuáles mensajes son. Solo busca en un chat quien puede verlo, y no hay una búsqueda de texto en todos los chats a la vez.
+
+### 10.13 Calidad por persona (0.88.0)
+
+La nota de un chat habla de cómo atendió alguien del equipo: es un dato personal de esa persona, puesto por una IA que se puede equivocar. Sirve para ayudarle, no para vigilarla ni para compararla:
+
+- **Ninguna decisión sale sola de una nota.** No hay puestos, medallas ni avisos por nota baja. El promedio se muestra desde 5 chats, con lo que le sale bien al lado de en qué ayudarle, y la pantalla dice que la IA se puede equivocar.
+- **Quién la ve:** quien administra la bandeja. Los compañeros no la ven en ninguna parte (antes de la 0.88.0, cualquiera que abría el chat veía la nota). La persona ve la suya si el dueño lo prende; el comentario que le dejan lo ve siempre.
+- **Puede contestar y pedir que la revisen.** La decisión la toma una persona, queda con su nombre y a quien la pidió se le avisa.
+- **La frase no lleva datos del cliente:** el mensaje que explica la nota sale sin su nombre, correos ni teléfonos, y solo a quien puede abrir ese chat.
+- **Conviene avisarle al equipo** que sus chats de trabajo se califican con IA, como se le avisa que las conversaciones quedan guardadas. **[validar con el abogado]** el aviso y si en el país del negocio hace falta que lo firmen.
+- El comentario, la respuesta y el motivo de una revisión van cifrados y se borran a los 180 días. Si el cliente pide sus datos, la copia dice que hay una nota interna sin mostrarla.
 
 ## 11. Documentos legales a preparar (con abogado)
 

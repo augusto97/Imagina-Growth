@@ -68,7 +68,9 @@ final class AgentQualityController
     public function review(ConversationQuality $quality): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
-        $scores = ConversationScore::query()->where('review_status', 'pending')->where('latest', true)->orderByDesc('scored_at')->limit(30)->get();
+        // Una nota que no cuenta (0.88.0) no deja nada que enseñar.
+        $pending = fn () => ConversationScore::query()->counted()->where('review_status', 'pending')->where('latest', true);
+        $scores = $pending()->orderByDesc('scored_at')->limit(30)->get();
         $flagged = Message::query()->whereIn('id', $scores->pluck('flagged_message_id')->filter()->all())->get()->keyBy('id');
         $rows = $quality->present(array_values($scores->all()));
         foreach ($scores->values() as $i => $s) {
@@ -80,7 +82,7 @@ final class AgentQualityController
             ] : null;
         }
 
-        return response()->json(['items' => $rows, 'counts' => ['pending' => ConversationScore::query()->where('review_status', 'pending')->where('latest', true)->count()]]);
+        return response()->json(['items' => $rows, 'counts' => ['pending' => $pending()->count()]]);
     }
 
     /**

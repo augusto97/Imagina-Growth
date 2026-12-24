@@ -74,7 +74,7 @@ final class AgentBreakdown
             $add($to === AgentProfile::MAIN || in_array($to, $keys, true) ? $to : null, 'transfers_in');
         }
         $scores = [];
-        foreach (ConversationScore::query()->where('workspace_id', $workspace->id)->where('scored_at', '>=', $from->utc())->toBase()
+        foreach (ConversationScore::query()->counted()->where('workspace_id', $workspace->id)->where('scored_at', '>=', $from->utc())->toBase()
             ->selectRaw('ai_agent_id, AVG(score) AS a')->groupBy('ai_agent_id')->get() as $r) {
             if (($k = $key($r->ai_agent_id)) !== null) {
                 $scores[$k] = round((float) $r->a, 2);

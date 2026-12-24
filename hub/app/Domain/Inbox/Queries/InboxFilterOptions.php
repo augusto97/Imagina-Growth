@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Queries;
 
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Quality\ScoreSight;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -35,14 +36,18 @@ final class InboxFilterOptions
     /**
      * @return array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool}
      */
-    public function for(Workspace $workspace): array
+    public function for(Workspace $workspace, ScoreSight $sight): array
     {
-        /** @var array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool} */
-        return Cache::remember("ws:{$workspace->id}:inbox:filter-options", self::TTL, fn (): array => $this->compute());
+        /** @var array{channels: list<string>, intents: list<string>, quality: bool, open_quality: bool, ai: bool, personal: bool} $options */
+        $options = Cache::remember("ws:{$workspace->id}:inbox:filters", self::TTL, fn (): array => $this->compute());
+        // «Nota baja» (0.88.0): quien no ve las notas de su equipo la tiene si hay chats que no atendió nadie del equipo.
+        $quality = $options['quality'] && ($sight->manages || $sight->own || $options['open_quality']);
+
+        return ['channels' => $options['channels'], 'intents' => $options['intents'], 'quality' => $quality, 'ai' => $options['ai'], 'personal' => $options['personal']];
     }
 
     /**
-     * @return array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool}
+     * @return array{channels: list<string>, intents: list<string>, quality: bool, open_quality: bool, ai: bool, personal: bool}
      */
     private function compute(): array
     {
@@ -54,7 +59,8 @@ final class InboxFilterOptions
         return [
             'channels' => array_values(array_intersect($values, $connected)),
             'intents' => array_values(array_intersect(self::INTENTS, $intents)),
-            'quality' => ConversationScore::query()->where('latest', true)->exists(),
+            'quality' => ConversationScore::query()->counted()->where('latest', true)->exists(),
+            'open_quality' => ConversationScore::query()->counted()->where('latest', true)->whereNotNull('people_at')->whereNull('user_id')->exists(),
             'ai' => Conversation::query()->whereIn('ai_mode', ['assist', 'auto'])->exists(),
             'personal' => Conversation::query()->whereIn('contact_id', ContactRelationship::nonBusinessIds())->exists(),
         ];

@@ -27,6 +27,8 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Quality\ScoreCards;
+use App\Domain\Inbox\Quality\ScoreSight;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPayments;
@@ -48,7 +50,6 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
-use App\Domain\Intelligence\Ai\Agent\Queries\ConversationQuality;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
@@ -161,7 +162,7 @@ final class InboxQuery
         }
         // La calidad (0.18.0): «Nota baja» (la última calificación del chat) y los chats de un tema.
         if (($f['quality'] ?? null) === 'low') {
-            $query->whereIn('id', ConversationScore::query()->where('latest', true)->where('score', '<=', ConversationScore::LOW)->select('conversation_id'));
+            $query->whereIn('id', $this->scores($workspace, $userId)->where('score', '<=', ConversationScore::LOW)->select('conversation_id'));
         }
         $topic = PrefixedId::decode(ConversationTopic::ID_PREFIX, isset($f['topic']) ? (string) $f['topic'] : null);
         if ($topic !== null) {
@@ -237,7 +238,7 @@ final class InboxQuery
         $authors = $this->writtenBy($last);
         $users = $this->userNames(array_values(array_unique([...array_map('strval', $rows->pluck('assignee_id')->filter()->all()),
             ...array_filter(array_values($authors), PrefixedId::isUlid(...))])));
-        $scores = ConversationScore::query()->whereIn('conversation_id', $rows->modelKeys())->where('latest', true)->pluck('score', 'conversation_id')->all();
+        $scores = $this->scores($workspace, $userId)->whereIn('conversation_id', $rows->modelKeys())->orderBy('scored_at')->pluck('score', 'conversation_id')->all();
         $whatsapp = $this->whatsappConversations($workspace->id, $rows);
         $reviews = $this->reviews($rows->all());
         $questions = TeamQuestionCards::marks($rows->modelKeys());
@@ -270,7 +271,7 @@ final class InboxQuery
         return ['data' => $data, 'next_before' => $next, 'counts' => $counts,
             'next_waiting' => $counts['needs_person'] > 0 ? $this->nextWaiting($base(), $workspace->id) : null,
             'accounts' => $this->accounts(), 'ai_agents' => $this->agentMap($workspace->id)['list'] ?? [], 'teams' => $this->teams($userId),
-            'available' => app(InboxFilterOptions::class)->for($workspace)];
+            'available' => app(InboxFilterOptions::class)->for($workspace, ScoreSight::for($workspace, $userId))];
     }
 
     /**
@@ -416,9 +417,21 @@ final class InboxQuery
             // La acción que corre en el chat y la hora apartada de la persona (0.79.0).
             'task' => ($task = $c->ai_hold === 'task' ? ChatTasks::live($c->id) : null) !== null ? ChatTasks::present($task) : null,
             'hold' => ChatHold::for($c, $contact),
-            // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció.
-            'quality' => $this->quality($c),
+            // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció; desde la 0.88.0, si la puede ver
+            // (`ScoreSight`), y el comentario que le dejaron a quien lo abre.
+            'quality' => ScoreCards::ofChat($c, ScoreSight::current()),
+            'quality_comment' => ScoreCards::commentFor($c, (string) auth()->id()),
         ];
+    }
+
+    /**
+     * La última nota de cada chat, la que muestra la lista: solo las que cuentan y las que puede ver quien la mira (0.88.0, §7).
+     *
+     * @return Builder<ConversationScore>
+     */
+    private function scores(Workspace $workspace, string $userId): Builder
+    {
+        return ScoreSight::for($workspace, $userId)->apply(ConversationScore::query())->counted()->where('latest', true);
     }
 
     /**
@@ -754,18 +767,6 @@ final class InboxQuery
             'by_ai' => $n->user_id === null, 'at' => $n->created_at?->toIso8601String(),
             // Instrucción para la IA (0.16.0): vale mientras no la quiten ni se cierre el chat.
             'for_ai' => (bool) $n->for_ai, 'active' => (bool) $n->for_ai && $n->ai_cleared_at === null])->all());
-    }
-
-    /** @return array<string, mixed>|null */
-    private function quality(Conversation $c): ?array
-    {
-        $score = ConversationScore::query()->where('conversation_id', $c->id)->where('latest', true)->first();
-        if ($score === null) {
-            return null;
-        }
-        $topic = $score->topic_id !== null ? ConversationTopic::query()->whereKey($score->topic_id)->value('name') : null;
-
-        return ConversationQuality::row($score, is_string($topic) ? $topic : null);
     }
 
     /**

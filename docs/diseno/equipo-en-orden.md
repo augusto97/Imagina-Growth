@@ -147,6 +147,25 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - La frase es un mensaje real del chat que la IA señala por su número (nunca la escribe), sin datos personales. `evidence_message_id`, `comment` (cifrado), `commented_by`, `reply` (cifrado), `excluded_by`.
   Las notas viejas se completan por tandas (`igr:quality:people`, cada noche hasta terminar).
 
+### 7.1 Calidad: cómo quedó
+
+- **De quién es la nota:** de la persona que más escribió en ese tramo del chat y, si empatan, de la que escribió de último. **No es de nadie** si solo contestaron la IA o un mensaje automático, y tampoco si el chat salió mal (3 o menos) por un mensaje que no escribió una persona: sería injusto
+  cargarle la nota a quien llegó a arreglar lo que contestó mal la IA.
+- **Las notas de antes se completan sin gastar IA:** de quién son sale de quién escribió cada mensaje, y la frase es el mensaje donde el chat se torció, si la IA ya lo había señalado. Las demás quedan sin frase. Corre de noche y también al abrir «Calidad», para no esperar un día.
+- **Desde 5 chats distintos** en el periodo se dice el promedio, qué le sale bien y en qué ayudarle. Con menos, la tarjeta dice cuántos lleva y deja ver sus chats. «Le sale bien» son temas con dos chats o más, sin notas bajas y con 4 o más; «En qué ayudarle», los que tienen alguna nota baja o
+  un promedio menor a 3,5. Hasta tres de cada lado.
+- **Quién ve la nota cambió, a propósito:** antes, cualquiera que abría un chat veía cómo lo había atendido otra persona. Ahora la ve quien administra la bandeja y, si el dueño lo prende, la persona de la que habla. En el chat, los demás ven de qué fue (el tema), sin la nota. La de lo que atendió solo la IA la sigue
+  viendo quien puede abrir el chat.
+- **El ajuste lo cambia quien es dueño.** Quien administra lo ve y sabe quién lo cambia; si el negocio no tiene dueño, lo decide quien administra.
+- **Un comentario por chat.** Lo corrige quien lo escribió mientras no se lo contesten, y lo puede quitar cualquiera que administre. No se le puede dejar a alguien que ya salió del equipo ni a uno mismo. Queda en la campana de la persona aunque tenga apagados los avisos de Conversaciones: se lo
+  escribieron a ella.
+- **«Esta nota no cuenta» se puede devolver.** No borra la nota ni pide otra, y las ventas y los temas del chat siguen contando: son hechos, no opiniones. Queda en Actividad.
+- **Pedir que la revisen** se puede una vez por nota, con una línea opcional de por qué. A quienes administran les llega un aviso y les queda arriba en «Calidad»; a quien la pidió se le dice en qué quedó.
+- **Si ya no puede abrir el chat** (se lo pasaron a alguien), el aviso la lleva a «Calidad»: lee el comentario y lo contesta ahí, sin la frase del cliente.
+- **Gente de la agencia:** quien entra a un cliente desde el panel de la agencia y no está en el equipo de ese negocio ve «Calidad» si administra, pero no tiene tarjeta propia.
+- **Datos y código:** columnas nuevas en `ai_conversation_scores`; `Inbox\Quality` (`ScorePeople`: de quién es; `ScoreSight`: quién la ve; `ScoreCards`: cómo se muestra; `TeamQuality`: las tarjetas; `ScoreFeedback`: comentarios, no cuenta y revisiones; `QualityRules`: el ajuste). `GET inbox/quality` y lo que
+  cuelga de ahí.
+
 ## 8. Tres detalles del chat
 
 - **Buscar en este chat** (lupa en «Más» y Ctrl/⌘ F con el chat a la vista; la segunda vez abre la del navegador): mensajes, notas, nombres de archivos y lo que se entendió de audios y fotos, sin importar tildes ni mayúsculas. Salta al mensaje y resalta la

@@ -73,13 +73,13 @@ final class ChatPreview
      *
      * @param  array<string, mixed>  $payload
      */
-    public static function line(array $payload): string
+    public static function line(array $payload, int $max = PushMessage::QUOTE_MAX): string
     {
         $text = self::text($payload['text'] ?? null);
         $type = self::text($payload['type'] ?? null);
         // El archivo que el equipo borró (0.88.0): lo que escribió o, si no hay nada, que ya no está.
         if (($erased = ErasedFile::of($payload)) !== null) {
-            return PushMessage::clip($text !== '' ? $text : __('Mandó :what que el equipo borró', ['what' => ErasedFile::what($erased['what'])]), PushMessage::QUOTE_MAX);
+            return PushMessage::clip($text !== '' ? $text : __('Mandó :what que el equipo borró', ['what' => ErasedFile::what($erased['what'])]), $max);
         }
         [$what, $detail] = match ($type) {
             'image' => [__('Foto'), $text],
@@ -97,7 +97,7 @@ final class ChatPreview
             default => [$text !== '' ? $text : __('Mensaje que solo se ve en la app'), ''],
         };
 
-        return PushMessage::clip($detail !== '' ? $what.': '.$detail : $what, PushMessage::QUOTE_MAX);
+        return PushMessage::clip($detail !== '' ? $what.': '.$detail : $what, $max);
     }
 
     /** @param array<string, mixed> $payload */

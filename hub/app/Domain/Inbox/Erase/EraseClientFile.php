@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Erase;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
@@ -18,13 +19,11 @@ use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
-use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use stdClass;
 use Throwable;
 
 /**
@@ -208,17 +207,16 @@ final class EraseClientFile
     /** Si lo borró alguien que no administra la bandeja, quienes la administran se enteran: no se puede recuperar. */
     private function tell(Workspace $workspace, Conversation $chat, Message $message, string $userId): void
     {
-        $team = DB::table('workspace_user')->where('workspace_id', $workspace->id)->get(['user_id', 'role'])
-            ->filter(fn (stdClass $m): bool => WorkspaceRole::tryFrom((string) $m->role)?->can('manageInbox') === true)->map(fn (stdClass $m): string => (string) $m->user_id);
+        $team = AssignConversation::managers($workspace->id);
         $erased = ErasedFile::of((array) $message->payload);
-        if ($erased === null || $team->contains($userId) || $team->isEmpty()) {
+        if ($erased === null || $team === [] || in_array($userId, $team, true)) {
             return;
         }
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'conversation.file_erased', group: 'conversations',
             title: (string) __(':name borró :what del chat de :contact', ['name' => (string) User::query()->whereKey($userId)->value('name'), 'what' => ErasedFile::what($erased['what']), 'contact' => ChatPreview::name($chat)]),
             body: (string) __('Motivo: :reason. No se puede recuperar.', ['reason' => ErasedFile::reason($erased['reason'])]),
-            path: 'bandeja/'.$chat->publicId(), dedupe: 'message:'.$message->id.':erased', subjectType: 'conversation', subjectId: $chat->id, userIds: array_values($team->all()),
+            path: 'bandeja/'.$chat->publicId(), dedupe: 'message:'.$message->id.':erased', subjectType: 'conversation', subjectId: $chat->id, userIds: $team,
         ));
     }
 }
