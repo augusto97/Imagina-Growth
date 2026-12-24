@@ -9,7 +9,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     account: ['account'],
     agency: ['agency', 'platform', 'team'],
     agenda: ['agenda', 'agenda-payment', 'agenda-rules', 'business', 'connections', 'contacts', 'guides', 'notices', 'packages', 'payments', 'sheets', 'strategy-steps'],
-    agent: ['action-gallery', 'action-permission', 'agenda-payment', 'agent', 'agent-apps', 'agent-frictions', 'agent-moments', 'agent-reply', 'allow-visits', 'analytics', 'assistants', 'business', 'chat-verify', 'comments', 'contacts', 'flows-says', 'guides', 'help-page', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'qualification', 'sheets', 'strategy-steps'],
+    agent: ['action-gallery', 'action-permission', 'agenda-payment', 'agent', 'agent-apps', 'agent-frictions', 'agent-moments', 'agent-reply', 'allow-visits', 'analytics', 'assistants', 'business', 'cases-agent', 'chat-verify', 'comments', 'contacts', 'flows-says', 'guides', 'help-page', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'qualification', 'sheets', 'strategy-steps'],
     'ai-settings': ['ai-settings', 'contacts', 'guides', 'platform-settings'],
     analytics: ['allow-visits', 'analytics', 'contacts', 'home', 'insights', 'regions', 'sheets'],
     assistant: ['agent', 'analytics', 'assistant', 'contacts', 'copilot', 'home-brief', 'intelligence'],
