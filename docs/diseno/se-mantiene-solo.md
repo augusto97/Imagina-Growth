@@ -33,7 +33,8 @@ Lo que no tiene nada que decir, no aparece.
 - **En el correo, en WhatsApp y en el celular** llegan los mismos puntos en el resumen de cada mañana, después de lo de ayer. Al tocar uno se abre el Inicio en ese punto; en el correo, que trae el botón de cada uno, lo que se
   arregla en su propia pantalla va directo.
 - **«Pregúntale a la IA»** abre con esos puntos y sus botones, encima de las preguntas de siempre, si esa persona no los ha visto hoy (en el Inicio o ahí mismo); a quien llega con una pregunta escrita le responde
-  sin ponerle nada delante. «¿Qué hago hoy?» es la primera pregunta sugerida del Inicio y responde lo mismo, nunca otra lista: cada punto con su porqué y su botón, sin pasar por la IA.
+  sin ponerle nada delante. «Ver los otros 2» lleva al Inicio con la lista abierta. «¿Qué hago hoy?» es la primera pregunta sugerida del Inicio y responde lo mismo, nunca otra lista: cada punto con su porqué y su
+  botón, sin pasar por la IA.
 - «Tu agente necesita» y «Te conviene prender» dejan de ser tarjetas del Inicio: entran como puntos. La tarjeta de estrategias queda con las que están prendidas.
 
 ### 2.2 Cuándo calla

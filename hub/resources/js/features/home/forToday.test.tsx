@@ -39,7 +39,7 @@ function Live({ setupOpen }: { setupOpen: boolean }) {
 }
 
 /** El hub devuelve la lista sin lo que se quitó, con el siguiente punto en su lugar. */
-function show(answer: Home['today'], { setupOpen = false, next = answer, fails = false }: { setupOpen?: boolean; next?: Home['today']; fails?: boolean } = {}) {
+function show(answer: Home['today'], { setupOpen = false, next = answer, fails = false, at = '/w/ws_1' }: { setupOpen?: boolean; next?: Home['today']; fails?: boolean; at?: string } = {}) {
     const calls: { url: string; method: string; body?: unknown }[] = [];
     let current = answer;
     vi.stubGlobal(
@@ -63,7 +63,7 @@ function show(answer: Home['today'], { setupOpen = false, next = answer, fails =
     render(
         <QueryClientProvider client={client}>
             <TooltipProvider>
-                <MemoryRouter initialEntries={['/w/ws_1']}>
+                <MemoryRouter initialEntries={[at]}>
                     <WorkspaceContext.Provider value={{ workspace, me: {} as never }}>
                         <Live setupOpen={setupOpen} />
                         <Toaster />
@@ -118,6 +118,14 @@ describe('«Para hoy» en el Inicio', () => {
         expect(more).toHaveAttribute('aria-expanded', 'false');
         await user.click(more);
         expect(screen.getAllByRole('listitem')).toHaveLength(5);
+        await user.click(screen.getByRole('button', { name: 'Ver menos' }));
+        expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    });
+
+    it('quien toca «Ver los otros 2» en «Pregúntale a la IA» llega a la lista ya abierta, y la puede plegar', async () => {
+        const { user } = show(today({ points: ['a', 'b', 'c'].map((k) => point(k)), more: ['d', 'e'].map((k) => point(k)) }), { at: '/w/ws_1#para-hoy' });
+        expect(await screen.findAllByRole('listitem')).toHaveLength(5);
+        expect(document.getElementById('para-hoy')).toContainElement(screen.getByRole('heading', { name: 'Para hoy' }));
         await user.click(screen.getByRole('button', { name: 'Ver menos' }));
         expect(screen.getAllByRole('listitem')).toHaveLength(3);
     });

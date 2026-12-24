@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CARD_ROWS, CardHeading } from '@/components/ui/card';
+import { WHOLE_LIST } from '@/features/brief/api';
 import { PointButton, PointRow } from '@/features/brief/PointRow';
 import type { BriefPoint } from '@/features/brief/types';
 import type { AssistantStep } from './api';
@@ -26,7 +27,7 @@ export function TodayFirst({ points, more, base, onOpen }: { points: BriefPoint[
             {more > 0 ? (
                 <div className="igr:border-t igr:px-2 igr:py-1.5">
                     <Button asChild variant="ghost" size="sm" className="igr:w-full igr:text-muted-foreground">
-                        <Link to={base} onClick={onOpen}>
+                        <Link to={`${base}#${WHOLE_LIST}`} onClick={onOpen}>
                             {t('brief.more', { count: more })}
                         </Link>
                     </Button>

@@ -256,7 +256,7 @@ describe('Pregúntale a la IA: pantalla', () => {
             ['Ver los pagos', '/w/ws_1/cobros?estado=revisar'],
             ['Dejar lista la campaña', '/w/ws_1?punto=insight%3Ains_1'],
         ]);
-        expect(screen.getByRole('link', { name: 'Ver los otros 2' })).toHaveAttribute('href', '/w/ws_1');
+        expect(screen.getByRole('link', { name: 'Ver los otros 2' })).toHaveAttribute('href', '/w/ws_1#para-hoy');
         // Las preguntas de esa pantalla siguen ahí, debajo.
         expect(screen.getByRole('button', { name: /Qué le ofrezco a este cliente/ })).toBeInTheDocument();
         await waitFor(() => expect(calls.find((c) => c.url.endsWith('/home/brief/seen'))?.body).toEqual({ keys: ['payments_review', 'insight:ins_1'] }));

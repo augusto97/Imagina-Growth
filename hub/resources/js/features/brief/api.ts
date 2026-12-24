@@ -21,6 +21,9 @@ export function markBriefSeen(ws: string, keys: string[]): void {
     if (keys.length > 0) api.post(`${wsPath(ws)}/home/brief/seen`, { keys }).catch(() => undefined);
 }
 
+/** El ancla de «Para hoy» en el Inicio: quien llega con ella encuentra la lista abierta, no plegada. */
+export const WHOLE_LIST = 'para-hoy';
+
 /** Lo que abre el arreglo de un punto: el Inicio con la hoja encima (`FixHost`). */
 const POINT = '?punto=';
 

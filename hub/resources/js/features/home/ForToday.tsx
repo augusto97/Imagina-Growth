@@ -1,10 +1,11 @@
 import { CircleCheck, Hourglass, MoreHorizontal } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { WHOLE_LIST } from '@/features/brief/api';
 import { PointRow } from '@/features/brief/PointRow';
 import { type BriefPoint, DISMISS_REASONS, type DismissReason } from '@/features/brief/types';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -52,6 +53,13 @@ export function ForToday({ home, base, className }: { home: Pick<Home, 'today' |
     const { workspace } = useWorkspace();
     const { dismiss, undo } = useDismissToday(workspace.id);
     const [all, setAll] = useState(false);
+    // «Ver los otros 4», desde «Pregúntale a la IA», llega con la lista abierta (`Arrival` la deja a la vista).
+    const { hash, key: visit } = useLocation();
+    const [arrived, setArrived] = useState('');
+    if (hash === `#${WHOLE_LIST}` && arrived !== visit) {
+        setArrived(visit);
+        setAll(true);
+    }
     const list = useId();
     const { points, more, quiet, importing } = home.today;
     if (points.length === 0 && importing === null && home.setup.visible && !quiet?.text) {
@@ -66,7 +74,7 @@ export function ForToday({ home, base, className }: { home: Pick<Home, 'today' |
             },
         );
     return (
-        <Card className={cn('igr:@container igr:flex igr:flex-col igr:overflow-hidden', className)}>
+        <Card id={WHOLE_LIST} className={cn('igr:@container igr:flex igr:scroll-mt-4 igr:flex-col igr:overflow-hidden', className)}>
             <CardHeading className="igr:pb-3 igr:sm:pb-3" title={t('brief.title')} />
             {points.length === 0 ? (
                 <div className="igr:flex igr:flex-1 igr:items-center igr:gap-3.5 igr:border-t igr:px-4 igr:py-5 igr:sm:px-5">
