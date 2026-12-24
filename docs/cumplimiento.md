@@ -471,7 +471,7 @@ La app ayuda a recibirlos con número, fecha y hora, a contestarlos a tiempo y a
 - **A un teléfono escrito ahí no se le escribe primero:** puede ser de otra persona. Quien quiere las novedades por WhatsApp escribe desde el suyo con «Recibirlo por WhatsApp». Al correo sí le llegan, y el que confirma que se recibió lleva el número, la fecha, el plazo y el enlace, **no lo que se contó**.
 - **La página del caso** no muestra el nombre, el teléfono, el correo ni nada del equipo. El enlace no se adivina, no sale en Google ni en los registros del servidor, no se guarda como enlace rastreado, y deja de abrir si la persona pide borrar sus datos.
 - **«Perdí mi enlace»** lo manda al contacto con que se abrió, nunca al que se escriba ahí, y contesta lo mismo, igual de rápido, exista o no.
-- **Los archivos** se reciben por lo que tienen adentro (fotos y PDF), se guardan aparte de los públicos y se bajan como descarga. Lo que se subió y no se envió se borra a las 6 horas.
+- **Los archivos** se reciben por lo que tienen adentro (fotos y PDF), se guardan fuera de la carpeta pública y solo se abren con el enlace de ese caso, sin poder ejecutar nada. Lo que se subió y no se envió se borra a las 6 horas.
 - **Contra los abusos** hay topes por red, por persona y por negocio (`config/igr-public.php`); de la red solo se usa una huella, nunca la dirección completa.
 - **Conocer, corregir o borrar los datos** es otro trámite, con su propio plazo (§9): la página lo dice y lleva allá.
 
