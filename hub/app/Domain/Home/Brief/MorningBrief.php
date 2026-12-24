@@ -90,29 +90,46 @@ final class MorningBrief
     }
 
     /**
-     * Sin lo que ya grita arriba y con cada automatización o estrategia una sola vez.
+     * Sin lo que ya grita arriba, con cada causa una sola vez (un correo desconectado frena la automatización y sus estrategias, y se arregla
+     * conectándolo) y con cada automatización o estrategia una sola vez.
      *
      * @param  list<BriefPoint>  $points  en su orden
      * @return list<BriefPoint>
      */
     private function unrepeated(Workspace $workspace, BriefContext $context, array $points): array
     {
-        $causes = array_filter($points, fn (BriefPoint $p) => is_string($p->fix['payload']['cause'] ?? null));
-        $above = $causes === [] ? [] : array_column(self::alerts($workspace, $context, $this->conversations), 'key');
+        $causes = array_map(self::causes(...), $points);
+        $told = array_filter($causes) === [] ? [] : array_column(self::alerts($workspace, $context, $this->conversations), 'key');
+        // Lo que dice la lista del Inicio, el aviso no lo cuenta además con otro punto.
+        $listed = array_merge([], ...array_map(fn (BriefPoint $p, array $own) => $p->noticeOnly ? [] : $own, $points, $causes));
         $seen = [];
         $out = [];
-        foreach ($points as $point) {
+        foreach ($points as $i => $point) {
             [$flows, $strategies] = self::about($point);
             // Se compara la automatización o, si el punto no es de una, la estrategia (con varias, si ya salieron todas).
             $own = $flows !== [] ? $flows : $strategies;
-            if (in_array($point->fix['payload']['cause'] ?? null, $above, true) || ($own !== [] && array_diff($own, $seen) === [])) {
+            if (array_intersect($causes[$i], $point->noticeOnly ? [...$told, ...$listed] : $told) !== [] || ($own !== [] && array_diff($own, $seen) === [])) {
                 continue;
             }
+            array_push($told, ...$causes[$i]);
             array_push($seen, ...$flows, ...$strategies, ...$this->strategiesOf($context, $flows));
             $out[] = $point;
         }
 
         return $out;
+    }
+
+    /**
+     * Por qué pasa lo que dice un punto, para no contar dos veces lo que se arregla con una sola cosa: la clave del aviso rojo que ya lo dice
+     * arriba o la causa que comparte con otros (`channel:email`). Va en `payload.cause` (una o varias) o al final de la clave (`flow_stopped:channel:email`).
+     *
+     * @return list<string>
+     */
+    private static function causes(BriefPoint $point): array
+    {
+        $causes = array_filter((array) ($point->fix['payload']['cause'] ?? []), is_string(...));
+
+        return array_values(preg_match('/:(channel:[a-z]+)$/', $point->key, $match) === 1 ? [...$causes, $match[1]] : $causes);
     }
 
     /**

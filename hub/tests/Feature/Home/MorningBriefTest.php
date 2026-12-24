@@ -97,6 +97,23 @@ it('lo que ya dice un aviso de arriba del Inicio no se repite', function () {
     expect($this->keys($this->brief($this->ws, $this->owner)->all()))->toBe(['flow:2']);
 });
 
+it('lo que se arregla con una sola cosa sale una vez, aunque la cuenten varias fuentes', function () {
+    $connect = fn (bool $noticeOnly) => $this->point('connect_channel', 'setup', BriefPoint::LOSING, payload: ['cause' => ['whatsapp_down', 'channel:whatsapp', 'channel:email']], noticeOnly: $noticeOnly);
+    $rest = [
+        $this->point('strategy_attention:channel_down', 'strategy', BriefPoint::LOSING, payload: ['strategies' => ['abandoned_cart', 'back_in_stock'], 'cause' => 'channel:email'], to: 'estrategias'),
+        // Las automatizaciones llevan la causa en la clave.
+        $this->point('flow_stopped:channel:email', 'flows', BriefPoint::LOSING, to: 'conexiones'),
+        $this->point('flow_stopped:channel:sms', 'flows', BriefPoint::LOSING, to: 'conexiones'),
+    ];
+    $this->onlyPoints([$connect(false), ...$rest]);
+    expect($this->keys($this->brief($this->ws, $this->owner)->all()))->toBe(['connect_channel', 'flow_stopped:channel:sms']);
+
+    // El que solo va en el aviso no le quita el lugar en el Inicio a otro: allí nadie más lo dice.
+    $this->onlyPoints([$connect(true), ...$rest]);
+    $brief = $this->brief($this->ws, $this->owner);
+    expect($this->keys($brief->all()))->toBe(['flow_stopped:channel:email', 'flow_stopped:channel:sms'])->and($brief->noticeOnly)->toBe([]);
+});
+
 it('lo que solo va en el aviso de la mañana no ocupa un lugar en el Inicio', function () {
     $this->onlyPoints([$this->point('solo_aviso', 'money', BriefPoint::LOSING, noticeOnly: true), $this->point('uno', 'agent')]);
 

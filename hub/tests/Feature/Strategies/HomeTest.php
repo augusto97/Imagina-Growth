@@ -121,11 +121,12 @@ it('«Para hoy» trae tres puntos como mucho, uno por grupo, y los demás aparte
 
     $res = strategyHome($this);
     $today = $res['today'];
-    // El correo caído afecta al carrito abandonado y a los avisos de stock: es una sola cosa por arreglar.
-    expect(array_column($today['points'], 'title'))->toBe(['2 estrategias necesitan tu atención', 'Hallazgo critical'])
+    // El correo caído frena al carrito abandonado y a los avisos de stock: es una sola cosa por arreglar, la cuente la automatización o las estrategias.
+    expect($today['points'])->toHaveCount(2)
+        ->and($today['points'][0]['group'])->toBeIn(['flows', 'strategy'])
+        ->and($today['points'][0])->toMatchArray(['urgency' => 'losing', 'dismissible' => false])
+        ->and($today['points'][1]['title'])->toBe('Hallazgo critical')
         ->and(array_column($today['more'], 'title'))->toBe(['Hallazgo opportunity', 'Hallazgo warning'])
-        ->and($today['points'][0])->toMatchArray(['key' => 'strategy_attention:channel_down', 'fix' => ['kind' => 'link', 'to' => 'estrategias'], 'dismissible' => false])
-        ->and($today['points'][0]['why'])->toContain('desconectado')
         ->and($today['points'][1]['why'])->toBe('Calculamos que hay unos $100.000 en juego.')
         // Quién espera va en su bloque, con «Atender»; aquí no ocupa un lugar (0.84.0).
         ->and($res['conversations']['waiting']['count'])->toBe(2);

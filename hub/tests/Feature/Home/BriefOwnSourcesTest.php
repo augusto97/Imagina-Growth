@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Domain\Home\Actions\DismissTodayItem;
+use App\Domain\Home\Brief\BriefContext;
 use App\Domain\Home\Brief\BriefPoint;
+use App\Domain\Home\Brief\Sources\StrategySource;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
@@ -171,13 +173,32 @@ it('las estrategias con el mismo problema son un solo punto', function () {
     $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk();
     DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->where('channel', 'email')->update(['status' => 'disconnected']);
 
-    $points = array_values(array_filter($this->brief($this->ws, $this->owner)->all(), fn (BriefPoint $p) => $p->group === 'strategy'));
+    // La fuente sola: en la lista, el correo desconectado lo puede decir antes la automatización que se detuvo por lo mismo.
+    $points = $this->inWs(fn () => app(StrategySource::class)->points($this->ws, BriefContext::for($this->ws, WorkspaceRole::Owner)));
+    $points = array_values(array_filter($points, fn (BriefPoint $p) => str_starts_with($p->key, 'strategy_attention:')));
     expect($points)->toHaveCount(1)
         ->and($points[0]->title)->toBe('2 estrategias necesitan tu atención')
         ->and($points[0]->why)->toContain('desconectado')
         ->and($points[0]->fix['payload']['strategies'])->toBe(['abandoned_cart', 'back_in_stock']);
     // A quien solo mira no se le pide algo que no puede arreglar: lo ve en «Tus estrategias».
     expect(implode(' ', $this->keys($this->brief($this->ws, null, WorkspaceRole::Viewer)->all())))->not->toContain('strategy_attention');
+});
+
+it('con el único canal desconectado hay una sola cosa por arreglar: conectar y «2 estrategias necesitan tu atención» no salen las dos', function () {
+    $this->strategyWorld(channels: ['email']);
+    $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk();
+    $this->inWs(fn () => WorkspaceOnboarding::query()->create(['completed_at' => now()]));
+    DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->where('channel', 'email')->update(['status' => 'disconnected']);
+
+    $about = function (): array {
+        $brief = $this->brief($this->ws, $this->owner);
+
+        return array_values(array_intersect($this->keys([...$brief->all(), ...$brief->noticeOnly]), ['connect_channel', 'strategy_attention:channel_down', 'strategy_attention:no_channel']));
+    };
+    expect($about())->toHaveCount(1);
+
+    DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->delete();
+    expect($about())->toHaveCount(1);
 });
 
 it('los chats que esperan salen en la lista solo si su tarjeta de arriba no está', function () {

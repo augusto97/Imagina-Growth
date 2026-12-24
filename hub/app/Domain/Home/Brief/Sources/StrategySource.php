@@ -12,6 +12,7 @@ use App\Domain\Home\Queries\HomeMoney;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
 
 /**
@@ -21,9 +22,6 @@ use App\Domain\Workspaces\Models\Workspace;
 final class StrategySource implements BriefSource, FindsBriefPoint
 {
     private const ACTIVATE = 'activate_strategy';
-
-    /** Problemas que ya dice un aviso rojo de arriba del Inicio, con la clave de ese aviso (`HomeConversations::alerts`). */
-    private const ABOVE = ['template_rejected' => 'templates_rejected'];
 
     public function __construct(private readonly StrategyCatalog $catalog, private readonly HomeMoney $money) {}
 
@@ -39,16 +37,15 @@ final class StrategySource implements BriefSource, FindsBriefPoint
         foreach (StrategyRegistry::all() as $definition) {
             $eval = $this->catalog->evaluate($definition, $known);
             $problem = $eval['status'] === 'attention' ? ($eval['state']->problems[0] ?? 'channel_down') : null;
-            // Lo de la IA lo dice el aviso rojo de arriba; lo de la web sin conectar, su propio punto.
-            if ($problem !== null && $problem !== 'ai_unavailable' && ! ($problem === 'site_down' && ! $known->hasSite())) {
+            // Lo de la IA lo dice el aviso rojo de arriba; lo de la web o el canal sin conectar, su propio punto (`SetupSource`).
+            if ($problem !== null && $problem !== 'ai_unavailable' && ! ($problem === 'site_down' && ! $known->hasSite()) && ! ($problem === 'no_channel' && ! $known->hasChannel('whatsapp', 'email'))) {
                 $broken[$problem][] = $definition->key;
             }
         }
         $points = [];
         foreach ($broken as $problem => $strategies) {
-            $cause = $problem === 'channel_down' && $known->channelDown('whatsapp') && ! $known->channelDown('email') ? 'whatsapp_down' : (self::ABOVE[$problem] ?? null);
             $points[] = OwnPoint::make('strategy_attention', $this->group(), BriefPoint::LOSING,
-                ['kind' => 'link', 'to' => count($strategies) === 1 ? 'estrategias/'.$strategies[0] : 'estrategias', 'payload' => array_filter(['strategies' => $strategies, 'cause' => $cause])],
+                ['kind' => 'link', 'to' => count($strategies) === 1 ? 'estrategias/'.$strategies[0] : 'estrategias', 'payload' => ['strategies' => $strategies, 'cause' => self::causes($problem, $known)]],
                 count($strategies), ['name' => $this->catalog->texts($strategies[0], $known)['name']], 'strategy_attention:'.$problem, __('strategies.problems.'.$problem), ability: 'manageMarketing', dismissible: false);
         }
         if ($known->hasSite() && $this->money->low($workspace, $known) && ($top = $this->money->topPotential($workspace, $known)) !== null) {
@@ -56,6 +53,22 @@ final class StrategySource implements BriefSource, FindsBriefPoint
         }
 
         return $points;
+    }
+
+    /**
+     * Qué lo arregla, para no decirlo dos veces (`MorningBrief`): el aviso rojo que ya lo cuenta arriba (la clave de `HomeConversations::alerts`)
+     * o el canal que hay que conectar, que también frena sus automatizaciones.
+     *
+     * @return list<string>
+     */
+    private static function causes(string $problem, StrategyContext $known): array
+    {
+        return match ($problem) {
+            'template_rejected' => ['templates_rejected'],
+            'channel_down' => $known->channelDown('email') ? ['channel:email'] : ($known->channelDown('whatsapp') ? ['whatsapp_down'] : []),
+            'no_channel' => array_values(array_map(fn (string $channel) => 'channel:'.$channel, array_filter(['whatsapp', 'email'], fn (string $channel) => ! $known->hasChannel($channel)))),
+            default => [],
+        };
     }
 
     /** La de ayer sigue sirviendo aunque hoy otra traiga más: se abre desde su aviso mientras no se prenda. */

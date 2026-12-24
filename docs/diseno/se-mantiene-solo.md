@@ -65,8 +65,9 @@ motivo, cifra (`magnitude`, para saber si empeoró), dinero si lo hay, el arregl
 
 **Orden:** primero lo que está perdiendo dinero ahora, después lo que puede traer más, después lo que mejora; y en cada uno, antes lo que falta conectar. Lo que se está perdiendo va por grupo (un pago por revisar o una automatización detenida, antes
 que una recomendación); lo que puede traer más, por el dinero en juego. **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo que ya grita arriba en rojo (canal caído, IA sin saldo) no se repite: la fuente dice a cuál se
-debe (`fix.payload.cause`, la clave del aviso rojo). Una automatización o una estrategia sale una sola vez aunque la digan dos fuentes. Y un aviso o un enlace siempre abre su punto, aunque la persona ya lo haya quitado o hoy no esté entre los
-primeros de su fuente (`FindsBriefPoint`).
+debe (`fix.payload.cause`, la clave del aviso rojo). **Lo que se arregla con una sola cosa sale una vez:** con el correo desconectado no salen «Conecta tu correo», «2 automatizaciones no están enviando» y «2 estrategias necesitan tu atención», sino el primero (la causa que
+comparten, `channel:email`, va en `payload.cause` o al final de la clave). Una automatización o una estrategia sale una sola vez aunque la digan dos fuentes. Y un aviso o un enlace siempre abre su punto, aunque la persona ya lo haya quitado o hoy no esté
+entre los primeros de su fuente (`FindsBriefPoint`).
 
 **A cada quien, lo que puede arreglar:** una estrategia con un problema le sale a quien la puede arreglar; quien solo mira la ve en «Tus estrategias», con lo que pasa. Y la recomendación que esa persona quitó, o que su rol no puede atender, le deja su
 lugar a la que sigue: quitar tres no la deja sin ninguna.

@@ -18,7 +18,7 @@ return [
         ],
         'connect_channel' => [
             'title' => 'Conecta WhatsApp o tu correo',
-            'why' => 'Todavía no hay por dónde escribirles a tus clientes.',
+            'why' => 'Ahora no hay por dónde escribirles a tus clientes.',
             'action' => 'Conectar',
         ],
         'reply_conversations' => [
