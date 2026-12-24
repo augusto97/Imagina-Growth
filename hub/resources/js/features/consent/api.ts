@@ -175,20 +175,43 @@ export interface CookieSite {
     host: string;
     /** El aviso que tiene, o null si no vemos ninguno o es el nuestro. */
     banner: string | null;
-    /** Si se puede leer lo que responden: sí, no, el aviso es el nuestro (`own`) o no hay (`none`). */
-    reads: 'yes' | 'no' | 'own' | 'none';
+    /**
+     * Si se puede leer lo que responden: sí, no, el aviso es el nuestro (`own`) o no hay (`none`). En una web con la línea de código (0.95.0), `asks`: se
+     * espera la respuesta de la plataforma (`banner`) o del aviso que tenga la web.
+     */
+    reads: 'yes' | 'no' | 'own' | 'none' | 'asks';
     mode: 'strict' | 'informed';
     /** Parte de las páginas vistas que se mide (0 a 1), o null si hay muy pocas. */
     measured: number | null;
+    /** Nuestro aviso está encendido para esa web (0.95.0). */
+    own: boolean;
+    /** Se enciende aquí; con el plugin se enciende en su WordPress. */
+    can_own: boolean;
     /** No vemos un aviso, pero su plugin es de antes y reconoce menos. */
     old_plugin: boolean;
 }
 
+export interface CookieBanners {
+    days: number;
+    sites: CookieSite[];
+}
+
 /** Bajo `consent-texts`: al cambiar el modo se vuelve a pedir, porque cambia a quién se mide. */
+const bannersKey = (ws: string) => [...key(ws), 'banners'] as const;
+
 export function useCookieBanners(ws: string) {
     return useQuery({
-        queryKey: [...key(ws), 'banners'] as const,
-        queryFn: ({ signal }) => api.get<{ days: number; sites: CookieSite[] }>(`${wsPath(ws)}/consent/banners`, signal),
+        queryKey: bannersKey(ws),
+        queryFn: ({ signal }) => api.get<CookieBanners>(`${wsPath(ws)}/consent/banners`, signal),
+    });
+}
+
+/** Nuestro aviso en una web con la línea de código (0.95.0). */
+export function useOwnBanner(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ site, own }: { site: string; own: boolean }) => api.put<CookieBanners>(`${wsPath(ws)}/consent/banners/${site}`, { own }),
+        onSuccess: (banners) => qc.setQueryData(bannersKey(ws), banners),
     });
 }
 

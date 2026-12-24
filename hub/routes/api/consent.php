@@ -17,6 +17,8 @@ Route::put('consent/sending-rules', [SendingRulesController::class, 'update']);
 
 // Qué aviso de cookies tiene cada sitio y cuánto se mide (0.84.0, S20).
 Route::get('consent/banners', [CookieBannersController::class, 'show']);
+// Nuestro aviso en una web con la línea de código (0.95.0); en WordPress se enciende en el plugin.
+Route::put('consent/banners/{site}', [CookieBannersController::class, 'update']);
 
 // «Cuántos te dejan escribirles» (0.34.0, M11).
 Route::get('consent/reach', [ConsentReachController::class, 'show']);

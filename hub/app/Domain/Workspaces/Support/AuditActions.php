@@ -63,6 +63,7 @@ final class AuditActions
         'agent.app_disconnected' => 'connections',
         'consent.mode_changed' => 'contacts',
         'consent.early_capture_changed' => 'contacts',
+        'consent.own_banner_changed' => 'contacts',
         'platform.feature_override' => 'platform',
         'account.member_role_changed' => 'agency',
         'account.member_added' => 'agency',

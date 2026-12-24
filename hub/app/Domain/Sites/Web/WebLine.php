@@ -17,7 +17,32 @@ final class WebLine
     /** El archivo que carga la línea. */
     public static function url(Site $site): string
     {
-        return BookingSettings::origin(Workspace::query()->findOrFail($site->workspace_id)).self::path($site);
+        return self::origin(Workspace::query()->findOrFail($site->workspace_id)).self::path($site);
+    }
+
+    /** De dónde sale todo lo de la línea: el dominio de la agencia o, si no tiene, el del hub. */
+    public static function origin(Workspace $workspace): string
+    {
+        return BookingSettings::origin($workspace);
+    }
+
+    /** A dónde llegan los eventos: a la misma dirección, salvo que la ingesta tenga su propio dominio (`IGR_INGEST_URL`). */
+    public static function endpoint(Workspace $workspace): string
+    {
+        $ingest = rtrim((string) config('igr.urls.ingest'), '/');
+        $same = parse_url($ingest, PHP_URL_HOST) === parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        return ($same ? self::origin($workspace) : $ingest).'/v1/b';
+    }
+
+    /**
+     * Las direcciones que una web con política de contenido (CSP) tiene que permitir en `script-src` y `connect-src`.
+     *
+     * @return list<string>
+     */
+    public static function origins(Workspace $workspace): array
+    {
+        return array_values(array_unique([self::origin($workspace), substr(self::endpoint($workspace), 0, -strlen('/v1/b'))]));
     }
 
     /** Lo que se copia y se pega. */

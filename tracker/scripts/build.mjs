@@ -39,12 +39,14 @@ console.log('Compilado en ' + out);
 /*
  * Una web sin nuestro plugin (0.95.0, docs/diseno/en-cualquier-web.md): las mismas fuentes con `__WEB__` en `true`. `igr-web.js` es el tracker
  * que además reconoce la página, sigue a la web que cambia sin recargar y lee el permiso de cookies de cada plataforma. Los sirve el hub
- * (`Onsite\Preview\WidgetBundles`), no el plugin: por eso no van en `connector/assets`, que viaja entero en el zip de WordPress. Solo están las
- * familias que ahí funcionan (`SiteCapabilities`).
+ * (`Sites\Web\WebBundles`, en `/p/js/{versión}/`), no el plugin: por eso no van en `connector/assets`, que viaja entero en el zip de WordPress. Solo están las
+ * familias que ahí funcionan (`SiteCapabilities`). `igr-line.js` es la plantilla de `web.js`, lo que carga la línea que se pega: el hub le pone la
+ * configuración de cada web.
  */
 const web = new URL('../../hub/resources/web-bundles/', import.meta.url).pathname;
 const only = { ...common, define: { ...common.define, __WEB__: 'true' } };
 mkdirSync(web, { recursive: true });
+await build({ ...only, entryPoints: ['src/line.ts'], outfile: web + 'igr-line.js' });
 await build({ ...only, entryPoints: ['src/index.ts'], outfile: web + 'igr-web.js' });
 await build({ ...only, entryPoints: ['src/pixels.ts'], outfile: web + 'igr-pixels.js' });
 await build({ ...only, entryPoints: ['src/banner.ts'], outfile: web + 'igr-banner.js' });

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
@@ -14,14 +15,14 @@ import { CookieSites } from './CookieSites';
  */
 
 const workspace = { id: 'ws_1', name: 'Café Andino', locale: 'es-CO', timezone: 'America/Bogota' } as unknown as Workspace;
-const site = (extra: Partial<CookieSite>): CookieSite => ({ id: 'st_1', host: 'tienda.co', banner: null, reads: 'none', mode: 'informed', measured: null, old_plugin: false, ...extra });
+const site = (extra: Partial<CookieSite>): CookieSite => ({ id: 'st_1', host: 'tienda.co', banner: null, reads: 'none', mode: 'informed', measured: null, own: false, can_own: false, old_plugin: false, ...extra });
 
-function mount(sites: CookieSite[]) {
+function mount(sites: CookieSite[], canManage = true) {
     const get = vi.spyOn(api, 'get').mockResolvedValue({ days: 30, sites });
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <WorkspaceContext.Provider value={{ workspace, me: {} as never }}>
-                <CookieSites />
+                <CookieSites canManage={canManage} />
             </WorkspaceContext.Provider>
         </QueryClientProvider>,
     );
@@ -72,4 +73,44 @@ it('sin sitios no ocupa lugar', async () => {
     const get = mount([]);
     await waitFor(() => expect(get).toHaveBeenCalledWith('/api/w/ws_1/consent/banners', expect.anything()));
     expect(screen.queryByText('En tus sitios')).toBeNull();
+});
+
+/* Una web con la línea de código (0.95.0): el aviso se busca en su página, y el nuestro se enciende aquí. */
+
+it('dice a quién se le espera la respuesta, sin hablar de un plugin', async () => {
+    mount([
+        site({ id: 'st_1', host: 'mitienda.com', banner: 'Shopify', reads: 'asks', can_own: true, measured: 0.8 }),
+        site({ id: 'st_2', host: 'blog.com', reads: 'asks', can_own: true }),
+    ]);
+    const [shop, blog] = await screen.findAllByRole('listitem');
+    expect(shop).toHaveTextContent(/Si Shopify pregunta por las cookies, esperamos la respuesta; si no pregunta, medimos desde la primera visita\. En 30 días fue el 80\s?%/);
+    expect(blog).toHaveTextContent('Si la web tiene un aviso de cookies que conocemos, esperamos la respuesta; si no, medimos desde la primera visita.');
+    expect(document.body).not.toHaveTextContent('plugin');
+});
+
+it('nuestro aviso se enciende en cada web y se guarda en el momento', async () => {
+    const user = userEvent.setup();
+    mount([site({ host: 'mitienda.com', reads: 'asks', can_own: true })]);
+    const put = vi.spyOn(api, 'put').mockResolvedValue({ days: 30, sites: [site({ host: 'mitienda.com', reads: 'own', mode: 'strict', own: true, can_own: true })] });
+
+    await user.click(await screen.findByRole('switch', { name: 'Mostrar nuestro aviso de cookies en mitienda.com' }));
+    expect(put).toHaveBeenCalledWith('/api/w/ws_1/consent/banners/st_1', { own: true });
+    expect(await screen.findByRole('switch')).toBeChecked();
+    expect(screen.getByRole('listitem')).toHaveTextContent('Muestra nuestro aviso: medimos solo a quien acepta.');
+});
+
+it('con «Estricto» siempre sale, y quien solo mira no lo cambia', async () => {
+    mount([site({ host: 'mitienda.com', reads: 'own', mode: 'strict', can_own: true })]);
+    expect(await screen.findByRole('switch')).toBeChecked();
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByRole('listitem')).toHaveTextContent('Con «Estricto» sale siempre.');
+
+    cleanup();
+    mount([site({ host: 'mitienda.com', reads: 'asks', can_own: true })], false);
+    expect(await screen.findByRole('switch')).toBeDisabled();
+    // Con el plugin se enciende en su WordPress: aquí no hay interruptor.
+    cleanup();
+    mount([site({ host: 'tienda.co' })]);
+    await screen.findByRole('listitem');
+    expect(screen.queryByRole('switch')).toBeNull();
 });

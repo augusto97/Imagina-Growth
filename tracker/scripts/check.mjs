@@ -71,9 +71,10 @@ const wordpress = {
 };
 /*
  * Los mismos, para una web sin nuestro plugin (0.95.0, hub/resources/web-bundles; los sirve el hub en `/p/js/{versión}/`). Un WordPress nunca los carga.
- * La línea que se pega (`web.js`, menos de 2 KB) la escribe el hub y tiene su prueba allá.
+ * `igr-line.js` es `web.js` sin la configuración de cada web, que le pone el hub: con ella no pasa de 2 KB (`WebLineFileTest`).
  */
 const web = {
+    'igr-line.js': 384,
     // El tracker más lo que en WordPress ya resuelve el plugin en PHP: reconocer la página y el producto (~1,8 KB), seguir a la web que cambia de
     // página sin recargar (~0,5 KB) y preguntarle el permiso a Shopify, Wix, Webflow o al aviso de cookies que haya (~1,3 KB, con la lista de avisos).
     // La meta eran 8 KB. Partirlo en dos archivos le sumaba otra descarga a cada página de producto, que es donde menos conviene.
