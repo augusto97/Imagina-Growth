@@ -110,6 +110,10 @@ final class JoinChats
             'lead_suggested_at' => $keep->lead_suggested_at ?? $drop->lead_suggested_at,
             'ai_agent_id' => $keep->ai_agent_id ?? $drop->ai_agent_id,
         ];
+        // Cómo terminó (0.88.0): el resultado del que se cerró de último, con su fecha y quién lo cerró.
+        if ($drop->outcome_at !== null && ($keep->outcome_at === null || $drop->outcome_at > $keep->outcome_at)) {
+            $set += ['outcome' => $drop->outcome, 'outcome_at' => $drop->outcome_at, 'outcome_by' => $drop->outcome_by];
+        }
         if ($keep->assignee_id === null && $drop->assignee_id !== null) {
             $set += ['assignee_id' => $drop->assignee_id, 'team_id' => $drop->team_id ?? $keep->team_id];
         } else {
@@ -119,7 +123,7 @@ final class JoinChats
             $set += ['opened_at' => $drop->opened_at, 'ai_routed_at' => $drop->ai_routed_at];
         }
         if ($dropLive && $drop->ai_hold !== null && $keep->ai_hold === null) {
-            foreach (['ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'handoff_reason', 'handoff_summary'] as $field) {
+            foreach (['ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'handoff_reason', 'handoff_summary', 'person_since'] as $field) {
                 $set[$field] = $drop->{$field};
             }
         }

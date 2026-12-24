@@ -423,6 +423,14 @@ $config['features'] += [
     'chat_task_reader' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 300],
 ];
 
+/*
+ * Cerrar un chat con un resultado (0.88.0, docs/diseno/equipo-en-orden.md §4): si los datos no dicen cómo terminó, lee el chat y propone
+ * uno de la lista del negocio (`close_outcome`, económica, salida estructurada con esa lista). Una vez por último mensaje.
+ */
+$config['features'] += [
+    'close_outcome' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 200],
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

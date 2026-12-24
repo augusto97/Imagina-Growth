@@ -176,7 +176,8 @@ export type OrganizeOp =
     | { kind: 'label'; label?: string; labels?: string[] }
     | { kind: 'field'; key: string; label?: string; value?: string | number | boolean; result?: string }
     | { kind: 'note'; text?: string }
-    | { kind: 'close'; reason?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' | 'waiting_team' | 'waiting_order' }
+    /** `result` (0.88.0): cómo terminó, con el nombre que le puso el negocio. */
+    | { kind: 'close'; reason?: string; result?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' | 'waiting_team' | 'waiting_order' }
     | { kind: 'stage'; from: string; to: string; label?: string; reason?: string; skipped?: 'moved' | 'no_lead' };
 
 /** Lo que se guarda desde «Configurar»: sin los temas ni las políticas (son de la ficha, en «Lo que sabe»). */

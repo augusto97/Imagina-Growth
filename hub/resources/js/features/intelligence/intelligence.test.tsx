@@ -55,6 +55,7 @@ const FEATURES = [
     'review_reply',
     'qa_polish',
     'chat_task_reader',
+    'close_outcome',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

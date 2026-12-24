@@ -13,6 +13,7 @@ use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -20,6 +21,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Templates\Models\Template;
 use App\Support\Ids\PrefixedId;
+use App\Support\Tenancy\CurrentWorkspace;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -66,20 +68,23 @@ final class ConversationsController
             $query->where('last_message_at', '>=', $since);
         }
 
-        return $this->paginate($query, $request, fn (Conversation $c) => Presenters::conversation($c, $accounts->get($c->channel_account_id)));
+        $outcomes = self::outcomes();
+
+        return $this->paginate($query, $request, fn (Conversation $c) => Presenters::conversation($c, $accounts->get($c->channel_account_id), $outcomes));
     }
 
     /**
      * Ver una conversación
      *
      * `can_reply` dice si ahora se le puede escribir un texto libre: el número está conectado y el cliente escribió en las
-     * últimas 24 horas. Requiere `conversations:read`.
+     * últimas 24 horas. `outcome` y `outcome_name` dicen cómo terminó la última vez que se cerró (`closed_at`), si alguien lo dijo.
+     * Requiere `conversations:read`.
      */
     public function show(string $conversation): JsonResponse
     {
         $c = $this->find($conversation);
 
-        return $c === null ? self::missing() : new JsonResponse(['data' => Presenters::conversation($c, ChannelAccount::query()->find($c->channel_account_id))]);
+        return $c === null ? self::missing() : new JsonResponse(['data' => Presenters::conversation($c, ChannelAccount::query()->find($c->channel_account_id), self::outcomes())]);
     }
 
     /**
@@ -177,6 +182,12 @@ final class ConversationsController
     private function business(): Builder
     {
         return ContactRelationship::onlyBusiness(Conversation::query());
+    }
+
+    /** @return array<string, array{key: string, name: string, color: string}> cómo se llaman los resultados de este negocio */
+    private static function outcomes(): array
+    {
+        return CloseOutcomes::map(app(CurrentWorkspace::class)->get());
     }
 
     private static function missing(): JsonResponse

@@ -13,7 +13,9 @@ use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\OrderItem;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -179,8 +181,11 @@ final class Presenters
         ];
     }
 
-    /** @return array<string, mixed> */
-    public static function conversation(Conversation $c, ?ChannelAccount $account): array
+    /**
+     * @param  array<string, array{name: string}>  $outcomes  los resultados del negocio por su clave (`CloseOutcomes::map`)
+     * @return array<string, mixed>
+     */
+    public static function conversation(Conversation $c, ?ChannelAccount $account, array $outcomes): array
     {
         // Para otro sistema la ventana son 24 horas: los 7 días de Messenger e Instagram son solo de una persona del equipo.
         $open = $account !== null && ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, unofficial: $account->isUnofficial()) === ConversationWindow::OPEN;
@@ -197,10 +202,14 @@ final class Presenters
             'can_reply' => $open && $account->isConnected() && ! OtherAssistant::holds($c),
             'window_expires_at' => self::date($c->window_expires_at),
             'unread_count' => $c->unread_count,
-            'waiting_since' => self::date($c->awaiting_since),
+            'waiting_since' => self::date(WaitingChats::clock($c)),
             'last_message_at' => self::date($c->last_message_at),
             'last_inbound_at' => self::date($c->last_inbound_at),
             'last_outbound_at' => self::date($c->last_outbound_at),
+            // Cómo terminó la última vez que se cerró (0.88.0); sigue aquí si se vuelve a abrir, hasta el próximo cierre.
+            'outcome' => $c->outcome,
+            'outcome_name' => $c->outcome !== null ? ($outcomes[$c->outcome]['name'] ?? $c->outcome) : null,
+            'closed_at' => self::date($c->outcome_at),
             'created_at' => self::date($c->getAttribute('created_at')),
         ];
     }
@@ -213,7 +222,8 @@ final class Presenters
     public static function message(Message $m, ?string $author, ?Collection $files, bool $pii): array
     {
         $payload = (array) $m->payload;
-        $revoked = ! empty($payload['revoked']);
+        $erased = ErasedFile::of($payload) !== null; // el equipo borró el archivo (0.88.0): sale lo que escribió junto a él, si quedó
+        $revoked = ! $erased && ! empty($payload['revoked']);
         $show = fn (?string $v): ?string => $v === null || $v === '' ? null : ($pii ? $v : Pii::scrub($v));
 
         return [
@@ -226,8 +236,8 @@ final class Presenters
                 $author === null ? in_array($m->source_type, BusinessAppMessages::SOURCES, true) : ! in_array($author, ['system', 'flow', 'auto'], true) => 'team',
                 default => 'automation',
             },
-            'type' => $revoked ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text')),
-            'text' => $revoked ? null : $show(SharedContent::withoutSentFiles($payload)),
+            'type' => $revoked ? 'revoked' : ($erased ? 'erased' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text'))),
+            'text' => $revoked ? null : $show($erased ? SharedContent::words($payload) : SharedContent::withoutSentFiles($payload)),
             'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
             'status' => $m->shownStatus(),
             'failed_reason' => $m->failed_reason !== null ? Pii::scrub($m->failed_reason) : null,
