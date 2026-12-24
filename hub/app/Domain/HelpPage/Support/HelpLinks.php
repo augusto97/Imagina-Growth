@@ -11,10 +11,13 @@ use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\WorkspaceLocale;
 
 /**
  * Las direcciones de la página de ayuda y por dónde seguir si algo no sirvió (0.91.0): el WhatsApp del negocio, el chat de su web o el formulario
  * de peticiones, quejas y reclamos, el que tenga. Corre dentro del contexto del espacio de trabajo.
+ *
+ * @phpstan-import-type Topic from HelpTopics
  *
  * @phpstan-type Way array{key: string, label: string, url: string}
  */
@@ -53,6 +56,29 @@ final class HelpLinks
         }
 
         return $ways;
+    }
+
+    /**
+     * Lo que el plugin necesita para poner la ayuda y el formulario en la tienda (`/v1/s/config`, api-connector.md §5.1): la dirección la arma él.
+     * null lo que no abre nada, también una página prendida que todavía no muestra ninguna respuesta. Sale igual mientras nadie cambie nada.
+     *
+     * @return array{page: array{title: string, topics: list<Topic>}|null, form: array{name: string}|null}
+     */
+    public static function forStore(Workspace $workspace): array
+    {
+        // En el idioma del negocio, lo pida quien lo pida: si no, la comparación con lo que ya leyó la tienda cambiaría sola.
+        return WorkspaceLocale::run($workspace, function () use ($workspace): array {
+            $settings = HelpSettings::for($workspace);
+            $rows = $settings['on'] ? HelpCache::rows($workspace) : [];
+            $used = array_flip(array_filter(array_column($rows, 'topic')));
+            $form = self::caseForm($workspace);
+
+            return [
+                'page' => $rows === [] ? null : ['title' => $settings['title'] ?? HelpPagePreview::title($workspace),
+                    'topics' => array_values(array_filter($settings['topics'], fn (array $topic): bool => isset($used[$topic['key']])))],
+                'form' => $form === null ? null : ['name' => $form['name']],
+            ];
+        });
     }
 
     /** Sin nada conectado: cómo contactarlo, como lo escribió en sus datos. */
