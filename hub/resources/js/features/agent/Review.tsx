@@ -476,7 +476,7 @@ export function KnowledgeHealth({ onGo }: { onGo: (section: StudioSection, part?
                     <p className="igr:text-muted-foreground">{onlyOrders ? t('agent.health.ordersBody', { count: pending }) : t('agent.health.pendingBody')}</p>
                 </div>
                 <Button type="button" size="sm" variant="outline" onClick={() => onGo('revisar', 'orden')}>
-                    {t('agent.health.pendingAction')}
+                    {t(onlyOrders ? 'agent.health.ordersAction' : 'agent.health.pendingAction', { count: pending })}
                 </Button>
             </div>
         );
