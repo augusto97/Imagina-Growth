@@ -6,6 +6,7 @@ namespace App\Domain\Sheets\Exports\Sources;
 
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Commerce\Models\Order;
+use App\Domain\Commerce\Support\OrderStatusWords;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Services\Leads\Models\Lead;
@@ -62,6 +63,7 @@ final class SalesSource extends ExportSource
         $items = self::items($scope, $ids['order'] ?? []);
         $counts = $this->counting($scope, $ids);
         $currency = $scope->currency();
+        $status = OrderStatusWords::for($orders);
         $out = [];
         foreach ($orders as $order) {
             $counted = isset($counts[$order->id]);
@@ -78,8 +80,7 @@ final class SalesSource extends ExportSource
                 'value' => $counted ? $worth : 0,
                 'charged' => $total,
                 'currency' => strtoupper((string) $order->getAttribute('currency')),
-                // `trash`: la tienda lo borró, o es de una tienda que el negocio quitó de sus ventas (`RecountSiteSales`).
-                'status' => $order->status === 'trash' ? (string) __($order->getAttribute('excluded_status') === null ? 'sheets.sale.deleted' : 'sheets.sale.excluded') : self::word('imagina_base.order_status', $order->status),
+                'status' => $status->of($order),
                 'refunded' => (float) $refunded > 0 ? self::money((string) round($refunded * $rate, 2)) : null,
                 'method' => $order->getAttribute('payment_method_title'),
                 'coupon' => implode(', ', (array) $order->coupon_codes) ?: null,

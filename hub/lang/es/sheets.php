@@ -84,8 +84,6 @@ return [
         'in_lead' => 'Cuenta en el cliente ganado',
         'reopened' => 'Se volvió a abrir',
         'uncounted' => 'Ya no cuenta',
-        'deleted' => 'Borrado en la tienda',
-        'excluded' => 'No cuenta en tus ventas',
     ],
     'appointment' => [
         'booked' => 'Pendiente',
