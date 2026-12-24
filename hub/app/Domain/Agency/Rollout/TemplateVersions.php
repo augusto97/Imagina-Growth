@@ -142,11 +142,16 @@ final class TemplateVersions
         return $this->exporter->export($source, $template->kind, $piece);
     }
 
+    /** Cuántos clientes más tiene la agencia: «¿La llevas también a los otros 12?». */
+    public function others(Workspace $workspace): int
+    {
+        return Workspace::query()->where('account_id', $workspace->account_id)->where('status', '!=', WorkspaceClosure::STATUS)->whereKeyNot($workspace->id)->count();
+    }
+
     /**
-     * De qué plantillas de la agencia es esta pieza, a cuántos clientes más les serviría y si tiene algo que la plantilla no: con eso se ofrece
-     * «¿La llevas también a los otros 12?» al guardarla.
+     * De qué plantillas de la agencia es esta pieza y si tiene algo que la plantilla no: con eso se ofrece llevarla a los demás al guardarla.
      *
-     * @return list<array{id: string, name: string, kind: string, version: int, installed: int, others: int, news: bool, behind: bool}>
+     * @return list<array{id: string, name: string, kind: string, version: int, installed: int, news: bool, behind: bool}>
      */
     public function having(Workspace $workspace, string $kind, string $pieceId): array
     {
@@ -155,7 +160,6 @@ final class TemplateVersions
         if ($installs->isEmpty()) {
             return [];
         }
-        $others = Workspace::query()->where('account_id', $account)->where('status', '!=', WorkspaceClosure::STATUS)->whereKeyNot($workspace->id)->count();
         $print = PieceParts::print(PieceParts::hashes($this->exporter->export($workspace, $kind, $pieceId)));
         $out = [];
         foreach ($installs as $install) {
@@ -164,7 +168,7 @@ final class TemplateVersions
                 continue; // un kit se mejora completo, desde Agencia
             }
             $behind = $install->version < $template->version;
-            $out[] = ['id' => $template->publicId(), 'name' => $template->name, 'kind' => $template->kind, 'version' => $template->version, 'others' => $others, 'behind' => $behind,
+            $out[] = ['id' => $template->publicId(), 'name' => $template->name, 'kind' => $template->kind, 'version' => $template->version, 'behind' => $behind,
                 'installed' => AgencyInstall::query()->ofAccount($account)->where('template_id', $template->id)->where('workspace_id', '!=', $workspace->id)->whereNull('detached_at')->count(),
                 'news' => ! $behind && PieceParts::print($this->current($template)->parts[TemplateUnits::MAIN] ?? []) !== $print];
         }

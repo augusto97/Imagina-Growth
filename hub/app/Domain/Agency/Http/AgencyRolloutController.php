@@ -177,14 +177,14 @@ final class AgencyRolloutController
         return response()->json(['templates' => $view->outdated($this->agencyAccountIds($this->agencyUser($request)))]);
     }
 
-    /** GET agency/pieces?workspace=&kind=&id= — de qué plantilla es esta pieza, a cuántos más les serviría y si tiene algo nuevo. */
+    /** GET agency/pieces?workspace=&kind=&id= — de qué plantilla es esta pieza, si tiene algo nuevo y cuántos clientes más hay. */
     public function piece(Request $request, TemplateVersions $versions): JsonResponse
     {
         $user = $this->agencyUser($request);
         $data = $request->validate(['workspace' => ['required', 'string', 'max:40'], 'kind' => ['required', 'string', 'max:16'], 'id' => ['required', 'string', 'max:40']]);
         $workspace = $this->clientWorkspace($user, $data['workspace']);
 
-        return response()->json(['templates' => $versions->having($workspace, $data['kind'], $data['id'])]);
+        return response()->json(['others' => $versions->others($workspace), 'templates' => $versions->having($workspace, $data['kind'], $data['id'])]);
     }
 
     /** @param  callable(AgencyRollout, list<string>|null, User): int  $do */

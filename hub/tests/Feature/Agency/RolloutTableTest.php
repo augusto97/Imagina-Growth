@@ -204,8 +204,8 @@ it('una mejora se guarda también desde otro cliente que la tenga al día, y as�
     $p = $r->give($template, ['uno', 'dos']);
     RolloutEdits::setOne('flow', $r->c['uno'], $p['uno'], $r->w->owner, 'Mejor aquí');
     // Al abrir esa pieza se ofrece llevarla a los demás.
-    $offer = $this->getJson($r->url("pieces?workspace={$r->c['uno']->publicId()}&kind=flow&id={$p['uno']}"))->assertOk()->json('templates');
-    expect($offer)->toHaveCount(1)->and($offer[0])->toMatchArray(['id' => $template, 'news' => true, 'behind' => false, 'installed' => 2, 'others' => 3]);
+    $offer = $this->getJson($r->url("pieces?workspace={$r->c['uno']->publicId()}&kind=flow&id={$p['uno']}"))->assertOk()->assertJsonPath('others', 3)->json('templates');
+    expect($offer)->toHaveCount(1)->and($offer[0])->toMatchArray(['id' => $template, 'news' => true, 'behind' => false, 'installed' => 2]);
     $this->postJson($r->url("templates/{$template}/versions"), ['source_workspace' => $r->c['uno']->publicId(), 'id' => $p['uno']])->assertCreated()->assertJsonPath('template.source.name', 'Zapatos Uno');
     expect($r->table($template)['a']['state'])->toBe('update')->and($r->states($template))->toBe(['uno' => 'current', 'dos' => 'update'])
         ->and($this->getJson($r->url("pieces?workspace={$r->c['uno']->publicId()}&kind=flow&id={$p['uno']}"))->json('templates.0.news'))->toBeFalse();

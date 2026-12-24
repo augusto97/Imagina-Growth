@@ -70,7 +70,7 @@ final class RolloutWorker
                 if ($row->action !== Row::ADD) {
                     throw self::because('piece_gone');
                 }
-                $this->add($row, $version, $new, $workspace, $user);
+                $this->add($row, $version, $new, $install, $workspace, $user);
 
                 return;
             }
@@ -79,19 +79,20 @@ final class RolloutWorker
     }
 
     /**
-     * Una que no tenía: llega como siempre, en borrador y apagada.
+     * Una que no tenía, o que borró: llega como siempre, en borrador y apagada.
      *
      * @param  array<string, mixed>  $new
      */
-    private function add(Row $row, AgencyTemplateVersion $version, array $new, Workspace $workspace, User $user): void
+    private function add(Row $row, AgencyTemplateVersion $version, array $new, ?AgencyInstall $gone, Workspace $workspace, User $user): void
     {
+        $before = ['install' => $gone?->only(self::INSTALL)]; // si la había borrado, deshacer lo deja otra vez así
         $result = $this->importer->import($workspace, $new, $user);
         $created = $this->importer->left()['created'];
         $install = $this->installs->record($version, $workspace, $row->unit, $row->kind, $result['id']);
         $piece = Piece::of($row->kind);
         $model = $piece->find($result['id']);
         $open = $model !== null && $piece->unpublished($workspace, $model);
-        $row->forceFill(['piece_id' => $result['id'], 'piece_name' => $result['name'], 'before' => ['install' => null], 'after' => array_filter(['created' => $created, 'added' => true, 'drafted' => $open]),
+        $row->forceFill(['piece_id' => $result['id'], 'piece_name' => $result['name'], 'before' => $before, 'after' => array_filter(['created' => $created, 'added' => true, 'drafted' => $open]),
             'after_hash' => $this->print($row->kind, $result['id'], $install, $workspace)]);
         $this->done($row, $open ? Row::DRAFT : Row::LIVE, [...($open ? [] : [__('agency_rollout.notes.arrived_off')]), ...array_values(array_unique($result['warnings']))]);
         StrategyCache::bump($workspace->id);
@@ -397,11 +398,10 @@ final class RolloutWorker
             $this->tell('agency.rollout_undone', $row, $model, $workspace, $user);
             if ($added) {
                 $piece->remove($workspace, $model, $user);
-                $install?->delete();
             } else {
                 $piece->restore($workspace, $model, $user, (array) ($before['piece'] ?? []));
-                $this->putBack($install, $before, $workspace);
             }
+            $this->putBack($install, $before, $workspace);
             Piece::discard($workspace, (array) ($after['created'] ?? []));
             $this->undone($row, $sent > 0 ? [trans_choice('agency_rollout.notes.sent', $sent, ['count' => $sent])] : []);
             StrategyCache::bump($workspace->id);

@@ -81,7 +81,9 @@ it('la lleva a cinco clientes, cada uno en lo suyo, y la devuelve igual', functi
     expect($one('igual'))->toBe($theirs['igual'])->and($one('otra'))->toBe($theirs['otra'])->and($other('otra'))->toBe($mineOther)
         ->and(AgencyRolloutClient::query()->where('status', 'undone')->count())->toBe(4)
         // Al que se le quedó lo suyo no se le puso nada: no hay qué devolverle y ya está al día.
-        ->and($r->states($template))->toBe(['igual' => 'update', 'otra' => 'changed', 'misma' => 'current', 'borrada' => 'missing', 'nunca' => 'missing']);
+        ->and($r->states($template))->toBe(['igual' => 'update', 'otra' => 'changed', 'misma' => 'current', 'borrada' => 'missing', 'nunca' => 'missing'])
+        // Quien la había borrado vuelve a quedar así: en un kit, no se le agrega otra vez sola.
+        ->and($r->table($template)['borrada']['units'][0]['deleted'])->toBe($kind !== 'agent');
 
     // Y se puede volver a llevar.
     $again = $r->take($template, ['igual' => 'update', 'otra' => 'replace']);
