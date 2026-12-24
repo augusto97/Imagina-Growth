@@ -34,7 +34,7 @@ const workspace = {
     locale: 'es-CO',
     settings: {},
     role: 'owner',
-    abilities: ['viewWorkspace', 'viewDashboards', 'manageWorkspace', 'manageInbox'],
+    abilities: ['viewWorkspace', 'viewDashboards', 'manageWorkspace', 'manageInbox', 'useInbox'],
     business_type: 'services',
 } as unknown as Workspace;
 const me = { user: { id: 'usr_1', is_platform_admin: false }, workspaces: [workspace] } as unknown as Me;
@@ -109,14 +109,15 @@ function server({ list = { kits: [dental, spa, ropa], applied: null }, one = pre
     return calls;
 }
 
-function wrap(node: ReactNode, at = '/w/ws_1/ajustes/oficio') {
+function wrap(node: ReactNode, at = '/w/ws_1/ajustes/oficio', about: Partial<Workspace> = {}) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     return render(
         <QueryClientProvider client={client}>
             <MemoryRouter initialEntries={[at]}>
-                <WorkspaceContext.Provider value={{ workspace, me }}>
+                <WorkspaceContext.Provider value={{ workspace: { ...workspace, ...about }, me }}>
                     <Routes>
                         <Route path="/w/ws_1/bandeja/agente" element={<p>El estudio del agente</p>} />
+                        <Route path="/w/ws_1/conexiones" element={<p>Tus conexiones</p>} />
                         <Route path="*" element={node} />
                     </Routes>
                     <Toaster />
@@ -267,6 +268,13 @@ describe('en Configuración', () => {
         expect(await screen.findByText('El estudio del agente')).toBeTruthy();
     });
 
+    it('si a lo que falta solo le falta un dato, dice eso y no que se agrega', async () => {
+        const have = preview({ applied: applied() });
+        server({ one: { ...have, parts: have.parts.filter((p) => p.key === 'faqs').map((p) => ({ ...p, items: p.items.map((i) => (i.state === 'ask' ? { ...i, state: 'asked' as const } : i)) })) } });
+        wrap(<KitPage />, '/w/ws_1/ajustes/oficio?oficio=clinica_dental');
+        expect(await screen.findByText('Ya tienes 1 de 2; 1 espera un dato tuyo.')).toBeTruthy();
+    });
+
     it('«Completar mis datos» abre derecho en los datos, y con otro oficio aplicado lo dice', async () => {
         server({ one: preview({ other: applied({ kit: 'restaurante', name: 'Restaurante' }) }) });
         wrap(<KitPage />, '/w/ws_1/ajustes/oficio?oficio=clinica_dental&paso=datos');
@@ -274,6 +282,25 @@ describe('en Configuración', () => {
         await userEvent.click(screen.getByRole('button', { name: /Volver/ }));
         expect(await screen.findByText('Ya dejaste listo «Restaurante»')).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Deshacer «Restaurante»' })).toBeTruthy();
+    });
+
+    it('sin un canal conectado no lleva a una pantalla cerrada: ofrece conectarlo', async () => {
+        server({ one: preview({ blanks: [] }) });
+        wrap(<KitPage />, '/w/ws_1/ajustes/oficio?oficio=clinica_dental', { connections: { site: 'none', channels: [] } });
+        await userEvent.click(await screen.findByRole('button', { name: /Dejar todo listo/ }));
+        await screen.findByRole('heading', { name: 'Lo que quedó' });
+        expect(screen.queryByRole('link', { name: /Situaciones que sabe manejar/ })).toBeNull();
+        expect(screen.getByText(/Lo de tu agente se abre cuando conectes WhatsApp, Messenger o Instagram/)).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: /Conectar un canal/ }));
+        expect(await screen.findByText('Tus conexiones')).toBeTruthy();
+    });
+
+    it('con un canal conectado, cada cosa lleva a donde se revisa', async () => {
+        server({ one: preview({ blanks: [] }) });
+        wrap(<KitPage />, '/w/ws_1/ajustes/oficio?oficio=clinica_dental', { connections: { site: 'none', channels: ['whatsapp'] } });
+        await userEvent.click(await screen.findByRole('button', { name: /Dejar todo listo/ }));
+        expect((await screen.findByRole('link', { name: /Situaciones que sabe manejar/ })).getAttribute('href')).toBe('/w/ws_1/bandeja/agente?seccion=conocimiento&parte=procedimientos');
+        expect(screen.queryByText(/se abre cuando conectes/)).toBeNull();
     });
 
     it('si algo no se pudo guardar, dice qué y reintenta solo eso', async () => {

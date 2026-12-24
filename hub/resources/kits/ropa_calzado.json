@@ -26,7 +26,7 @@
             "key": "envios",
             "label": "Envíos",
             "question": "¿A dónde envías, cuánto cuesta y cuánto tarda?",
-            "example": "A todo el país. El envío cuesta… y es gratis desde…. A las ciudades principales llega en… días",
+            "example": "A todo el país. El envío cuesta… y es gratis desde… A las ciudades principales llega en… días",
             "profile": "shipping"
         },
         {

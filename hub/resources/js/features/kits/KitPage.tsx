@@ -3,6 +3,8 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { NoAccess } from '@/app/NoAccess';
+import { lockResolution } from '@/components/layout/LockedPage';
+import type { NavLock } from '@/components/layout/nav';
 import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,6 +21,7 @@ import { kitIcon } from './icons';
 import { KitFlow, type KitFrameProps } from './KitFlow';
 import { suggestedKit } from './logic';
 import type { KitOption } from './types';
+import { useLockAt } from './usePlaces';
 
 /** Cada pantalla del recorrido dentro de la página: al cambiar, arriba del todo y el foco en su título. */
 function Frame({ title, description, onBack, onNext, nextLabel, busy = false, footerNote, children }: KitFrameProps) {
@@ -80,6 +83,14 @@ function KitRows({ title, kits, applied, suggested }: { title: string; kits: Kit
     );
 }
 
+const STUDIO = 'bandeja/agente?seccion=conocimiento&parte=instrucciones';
+
+/** El último botón: el agente si ya se puede abrir; sin un canal, conectarlo; y sin agente en el plan, de vuelta a «Tu negocio». */
+function finishAt(lock: NavLock | null): { to: string; labelKey: string } {
+    if (lock === null) return { to: STUDIO, labelKey: 'kits.done.studio' };
+    return lock.kind === 'channel' ? lockResolution(lock) : { to: 'ajustes#oficio', labelKey: 'kits.done.close' };
+}
+
 /** Configuración → Tu negocio → «Dejar todo listo para mi oficio» (0.89.0): la lista de oficios y, con `?oficio=`, su recorrido. */
 export function KitPage() {
     const { t } = useTranslation();
@@ -90,6 +101,7 @@ export function KitPage() {
     const kits = useKits(workspace.id, canManage);
     const base = `/w/${workspace.id}`;
     const kit = params.get('oficio');
+    const end = finishAt(useLockAt(base)(STUDIO));
     if (!canManage) return <NoAccess />;
     if (kit !== null) {
         return (
@@ -100,8 +112,8 @@ export function KitPage() {
                 base={base}
                 frame={({ view, ...frame }) => <Frame key={view} view={view} {...frame} />}
                 onBack={() => leaveFor(() => { dropUnsaved(); setParams({}); })}
-                onFinish={() => void navigate(`${base}/bandeja/agente?seccion=conocimiento&parte=instrucciones`)}
-                finishLabel={t('kits.done.studio')}
+                onFinish={() => void navigate(`${base}/${end.to}`)}
+                finishLabel={t(end.labelKey)}
             />
         );
     }

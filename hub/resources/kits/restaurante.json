@@ -10,7 +10,7 @@
             "key": "menu",
             "label": "El menú",
             "question": "¿Qué preparas, desde qué precio y dónde se puede ver el menú?",
-            "example": "Comida casera y carnes a la parrilla. Platos desde…. El menú completo está en este enlace: …",
+            "example": "Comida casera y carnes a la parrilla. Platos desde… El menú completo está en nuestra página",
             "profile": "offer"
         },
         {
@@ -19,7 +19,7 @@
             "question": "¿Llevas a domicilio? ¿A qué barrios y cuánto cuesta?",
             "example": "Sí, a los barrios cercanos. El domicilio cuesta… y también puedes recoger",
             "profile": "shipping",
-            "chips": ["llevamos a los barrios cercanos", "puedes recoger tu pedido en el local", "también estamos en las aplicaciones de entregas", "por ahora no llevamos a domicilio"]
+            "chips": ["llevamos a los barrios cercanos", "puedes recoger tu pedido en el local", "estamos en las aplicaciones de entregas", "por ahora no llevamos a domicilio"]
         },
         {
             "key": "reservas",

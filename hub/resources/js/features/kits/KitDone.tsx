@@ -9,6 +9,7 @@ import { AgentUnavailable, NoAi } from '@/features/onboarding/steps/AgentStep';
 import { Practice } from '@/features/onboarding/steps/Practice';
 import { cn } from '@/lib/cn';
 import type { KitApplied, KitPartKey } from './types';
+import { useLockAt } from './usePlaces';
 
 /** Las que son una sola cosa: contarlas no dice nada. */
 const WHOLE: readonly KitPartKey[] = ['agent', 'pipeline'];
@@ -30,12 +31,14 @@ const WHERE: Record<KitPartKey, string> = {
 
 /**
  * Lo último (0.89.0): el agente para probarlo con preguntas de verdad de ese oficio, y lo que quedó, con el enlace para revisarlo. En
- * la configuración inicial va sin enlaces: cada uno sacaría del recorrido. Lo que no se pudo guardar se dice con su nombre y se
+ * la configuración inicial va sin enlaces: cada uno sacaría del recorrido. Lo que todavía no se abre (la bandeja sin un canal
+ * conectado) va sin enlace y dice qué falta. Lo que no se pudo guardar se dice con su nombre y se
  * reintenta solo eso.
  */
 export function KitDone({ result, base, links, onRetry, retrying }: { result: KitApplied; base: string; links: boolean; onRetry: () => void; retrying: boolean }) {
     const { t } = useTranslation();
     const { preview, done, failed } = result;
+    const lockAt = useLockAt(base);
     const changed = preview.parts.flatMap((part) => {
         const n = done[part.key];
         return n !== undefined && n.added + n.updated + n.asked > 0 ? [{ key: part.key, ...n }] : [];
@@ -77,7 +80,7 @@ export function KitDone({ result, base, links, onRetry, retrying }: { result: Ki
                             );
                             return (
                                 <li key={c.key}>
-                                    {links ? (
+                                    {links && lockAt(WHERE[c.key]) === null ? (
                                         <Link to={`${base}/${WHERE[c.key]}`} className={cn(CARD_ROW, CARD_ROW_LINK, 'igr:min-h-11 igr:py-2.5 igr:text-support')}>
                                             {row}
                                             <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
@@ -91,6 +94,7 @@ export function KitDone({ result, base, links, onRetry, retrying }: { result: Ki
                     </ul>
                 </Card>
             ) : null}
+            {links && changed.some((c) => lockAt(WHERE[c.key])?.kind === 'channel') ? <p className="igr:px-1 igr:text-support igr:text-muted-foreground">{t('kits.done.needsChannel')}</p> : null}
             {preview.blanks.some((b) => b.value === '') ? <p className="igr:px-1 igr:text-support igr:text-muted-foreground">{t('kits.done.questions')}</p> : null}
         </div>
     );

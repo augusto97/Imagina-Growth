@@ -42,7 +42,7 @@
             "question": "¿Cómo se agendan las visitas y qué hay que llevar?",
             "example": "Se agendan por aquí, las acompaña un asesor y al llegar se muestra el documento de identidad",
             "profile": "other",
-            "chips": ["se agendan por aquí", "las acompaña un asesor", "al llegar se muestra el documento de identidad", "también las hacemos por videollamada"]
+            "chips": ["se agendan por aquí", "las acompaña un asesor", "se muestra el documento al llegar", "también las hacemos por videollamada"]
         },
         {
             "key": "separar",

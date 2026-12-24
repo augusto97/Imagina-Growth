@@ -47,11 +47,14 @@ function partLine(t: TFunction, part: KitPart, summary: string): string {
     if (mode === 'none') return t('kits.line.none');
     const c = countPart(part);
     if (c.has + c.asked + c.out + c.updates === 0) return contents(t, part, summary);
+    const has = c.has + c.asked;
     const adds = c.adds + c.asks + c.waiting;
+    // Si a todo lo que falta le falta un dato, no se promete que se agrega: se dice qué espera.
+    const onlyWaiting = c.waiting > 0 && adds === c.waiting;
     return [
-        adds > 0 && c.has + c.asked > 0 ? t('kits.line.have', { have: c.has + c.asked, total: c.total, count: adds }) : null,
+        adds > 0 && has > 0 ? t(onlyWaiting ? 'kits.line.haveWaiting' : 'kits.line.have', { have: has, total: c.total, count: adds }) : null,
         c.updates > 0 ? t('kits.line.updates', { count: c.updates }) : null,
-        c.waiting > 0 && adds !== c.waiting ? t('kits.line.waiting', { count: c.waiting }) : null,
+        c.waiting > 0 && !(onlyWaiting && has > 0) ? t('kits.line.waiting', { count: c.waiting }) : null,
         c.out > 0 ? t('kits.line.out', { count: c.out }) : null,
     ]
         .filter(Boolean)
@@ -150,7 +153,7 @@ function PartRow({ part, on, onToggle, words, base, summary }: { part: KitPart; 
                         {count !== null ? <span className="igr:font-normal igr:text-muted-foreground igr:tabular-nums"> · {count}</span> : null}
                     </span>
                 }
-                hint={<span className="igr:ml-7 igr:line-clamp-2">{partLine(t, part, summary)}</span>}
+                hint={<span className="igr:ml-7 igr:block igr:text-pretty">{partLine(t, part, summary)}</span>}
             >
                 {/* En el celular, lo que trae empieza debajo de la casilla: el renglón queda más ancho. */}
                 <div className="igr:px-4 igr:pb-3 igr:sm:pr-5 igr:sm:pl-12">

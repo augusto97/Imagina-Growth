@@ -45,7 +45,7 @@ function Taps({ blank, value, onTap }: { blank: KitBlank; value: string; onTap: 
     return (
         <ChipGroup label={t('kits.blanks.taps', { question: blank.question })}>
             {shown.map((chip) => (
-                <Chip key={chip} pressed={on.includes(chip)} icon={on.includes(chip) ? Check : Plus} onClick={() => onTap(tapChip(value, chip, blank.chips, locale))} className="igr:max-w-full igr:text-left igr:whitespace-normal">
+                <Chip key={chip} pressed={on.includes(chip)} icon={on.includes(chip) ? Check : Plus} onClick={() => onTap(tapChip(value, chip, blank.chips, locale))} className="igr:h-auto igr:min-h-8 igr:max-w-full igr:py-1 igr:text-left igr:whitespace-normal igr:max-md:min-h-10">
                     {capital(chip)}
                 </Chip>
             ))}
