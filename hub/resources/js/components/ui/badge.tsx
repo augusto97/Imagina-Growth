@@ -33,12 +33,13 @@ export function Badge({ className, variant, ...props }: BadgeProps) {
 }
 
 /** Punto de estado con un halo tenue del mismo color. Decorativo: el texto de al lado dice el estado. */
-export function StatusDot({ tone }: { tone: 'success' | 'warning' | 'destructive' | 'muted' | 'info' }) {
+export function StatusDot({ tone }: { tone: 'success' | 'warning' | 'destructive' | 'muted' | 'info' | 'brand' }) {
     const color = {
         success: 'igr:bg-success-icon igr:ring-success-icon/20',
         warning: 'igr:bg-warning-icon igr:ring-warning-icon/20',
         destructive: 'igr:bg-destructive-icon igr:ring-destructive-icon/20',
         info: 'igr:bg-info-icon igr:ring-info-icon/20',
+        brand: 'igr:bg-primary igr:ring-primary/20',
         muted: 'igr:bg-muted-foreground/60 igr:ring-muted-foreground/15',
     }[tone];
     return <span aria-hidden className={cn('igr:inline-block igr:size-1.5 igr:shrink-0 igr:rounded-full igr:ring-3', color)} />;

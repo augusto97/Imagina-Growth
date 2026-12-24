@@ -17,6 +17,7 @@ use App\Domain\Messaging\Push\PushPayload;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Segments\Definition\DefinitionValidator;
 use App\Domain\Segments\Definition\InvalidDefinition;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Templates\Liquid\LiquidSandbox;
@@ -414,6 +415,11 @@ final class GraphValidator
         }
         if (mb_strlen((string) ($c['lost_reason'] ?? '')) > 120) {
             $this->add($id, __('El motivo de pérdida tiene máximo 120 caracteres.'));
+        }
+        // Un motivo que se quitó de la lista sigue valiendo (el lead queda con él); uno que nunca existió, no.
+        $key = $c['lost_reason_key'] ?? null;
+        if ($key !== null && $key !== '' && (! is_string($key) || ! LostReasons::for($workspaceId)->has($key))) {
+            $this->add($id, __('Ese motivo ya no está en tu lista: elige otro.'));
         }
     }
 

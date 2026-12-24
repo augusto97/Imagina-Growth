@@ -1,5 +1,187 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-24 — Versión 0.91.0: casos, reclamos y página de ayuda
+
+Lo que no se resuelve en el momento ya no se pierde en un chat: cada queja, devolución o garantía queda con un número, alguien que la
+responde y una fecha. Tus clientes las dejan en una página con tu logo, ven en qué van sin crear una cuenta, y encuentran solos las
+respuestas que ya le enseñaste a tu agente. Se instala con el botón de actualizar. El plugin 0.1.32 solo hace falta para poner el formulario
+y la ayuda dentro de tu tienda. **Nada se enciende ni se publica solo.**
+
+**Lo que vas a notar al actualizar**
+- **Si no usas casos, nada cambia.** «Casos» sale en el menú de Conversaciones con el primero que abras. Para verlo antes, préndelo en
+  Conversaciones → Ajustes → «Casos».
+- **En «Acciones» del chat hay una más:** «Abrir un caso» (también escribiendo `/caso`).
+- **En «Mis avisos» sale «Casos»** cuando tu negocio los usa. Llegan en la app, al celular y al correo, y eliges por dónde.
+- **A quien tenga un reclamo abierto no le llegan promociones** hasta que se resuelva. Viene prendido y se apaga en los ajustes de los
+  casos.
+- Para poner la ayuda o el formulario en tu tienda, actualiza el plugin a la 0.1.32.
+
+**Un reclamo queda con número, responsable y fecha**
+- **Cierras el chat tranquilo:** el caso sigue abierto hasta que alguien lo responda.
+- **Se abre sin salir del chat.** La IA ya leyó lo que hablaron: trae de qué es, qué pasó, el pedido y las fotos. Tú revisas y listo. Si la
+  persona llamó o fue a tu local, lo abres desde su ficha o desde «Casos».
+- **Ves el mensaje antes de que salga:** «Abrimos tu caso 1042 el 24 de diciembre a las 3:15 p. m. Te respondemos a más tardar el 19 de
+  enero», con el enlace para que vea en qué va. También puedes no mandarlo.
+- **La fecha se cuenta sola,** en días hábiles y con los festivos de tu país: 15 en Colombia y 10 en los demás, y la cambias por tipo. Te
+  avisa tres días antes, el día antes y cuando se vence.
+- **Las devoluciones y las garantías traen sus pasos** (recibir el producto, revisarlo, devolver el dinero…). Los marcas con un toque y tu
+  cliente ve en cuál va.
+- **Quien está reclamando no recibe tus campañas ni tus mensajes automáticos de venta.** Lo de su pedido, su cita y su caso sí le llega. La
+  revisión de una campaña dice a cuántas personas no les va a llegar por esto.
+
+**Responderlo sin equivocarse**
+- **«Escribirle a Ana» y «Nota para el equipo» son dos cosas distintas,** con su color y su botón, y arriba dice por dónde le llega: el
+  chat, WhatsApp, el correo o la página de su caso.
+- **Si tu cliente agrega algo mientras escribes, te lo muestra antes de mandar.** Y si otra persona del equipo está en el mismo caso,
+  ninguna pisa a la otra.
+- **Resolverlo es responderlo:** la IA propone la respuesta con lo que ya decidió tu equipo. No ofrece devolver dinero, cambios ni
+  descuentos que nadie escribió.
+- **«Casos» pone primero lo que se vence,** con buscador, filtros y cuatro cifras: abiertos, resueltos, a tiempo y lo que tardan. Los
+  vencidos y los de hoy salen también en «Para hoy».
+- **La prueba de que respondiste:** baja un caso en PDF con tu marca (para entregar, sin las notas del equipo, o completo) o el registro de
+  todos en una hoja de Excel.
+
+**Una página para que tus clientes los dejen**
+- **Se llena en un minuto desde el celular:** de qué se trata, qué pasó, hasta cinco fotos o PDF, y un correo o un teléfono. Al enviarla ven
+  de una vez su número, para cuándo les respondes y un enlace para seguirla.
+- **No se pierde nada con mala señal.** Lo escrito queda guardado, las fotos se reintentan solas y tocar dos veces no abre dos casos.
+- **Cada caso tiene su página:** en qué va, lo que le has escrito y tu respuesta. Desde ahí agregan una foto, dicen «No quedó resuelto»
+  (hasta siete días después), te califican o la imprimen. No muestra su teléfono, su correo ni nada de tu equipo.
+- **«Recibirlo por WhatsApp»:** la persona te escribe con un toque, su chat queda unido al caso y ahí mismo se le contesta en qué va.
+- **¿Perdió el enlace?** Lo pide con el número del caso y le llega por donde ya le avisas, nunca a un correo que escriba otra persona.
+- **Se llama como en tu país:** «Peticiones, quejas y reclamos» en Colombia, «Quejas y aclaraciones» en México y «Solicitudes y reclamos» en
+  Venezuela.
+- **La prendes en una sola pantalla,** con la vista previa al lado, el enlace y su código QR. Te dice cómo se entera tu cliente de cada
+  novedad y qué falta; el mensaje de WhatsApp «Novedad de tu caso» ya viene escrito y pides la aprobación de Meta con un botón.
+
+**Una página de ayuda hecha con lo que ya sabe tu agente**
+- **Tú eliges qué se ve.** En «Lo que sabe» → «Página de ayuda» marcas tus preguntas, tus textos y lo que escribiste de envíos, cambios,
+  pagos y horario. Lo corriges en un lugar y cambia para tu agente y para tus clientes.
+- **Lo que parece de tu equipo queda aparte** (un costo, una clave, «no se lo digas al cliente»), con el motivo, hasta que alguien lo lea.
+  También lo que tu agente aprendió en un chat.
+- **Tus clientes encuentran la respuesta con sus palabras:** el buscador entiende sin tildes, en plural, con otra forma de decirlo y con un
+  error al escribir. Si no les sirvió, ahí están tu WhatsApp, el chat de tu web o el formulario.
+- **«Lo que buscaron y no encontraron»** te muestra qué falta y cuántas veces lo buscaron. Lo respondes ahí mismo y queda para tu agente y
+  para la página.
+- **Tu agente manda el enlace** cuando la respuesta es larga: dice lo principal y «Aquí lo ves completo».
+
+**Dentro de tu tienda (plugin 0.1.32)**
+- **«Ayuda del negocio» y «Peticiones, quejas y reclamos»** se ponen con un bloque de WordPress, con un widget de Elementor (sirve la
+  versión gratis) o pegando un código. No hacen más lenta tu tienda y funcionan con la caché.
+- **«Tengo un problema con este pedido»** en «Mi cuenta → Pedidos»: el formulario abre con el pedido ya puesto, y el caso queda unido a ese
+  pedido y a ese cliente. Cambiar el número en la dirección no sirve para reclamar por el pedido de otra persona.
+
+Ayuda a registrar, a contestar a tiempo y a mostrarlo; lo legal lo revisa tu abogado (`docs/cumplimiento.md` §10.16). El agente que abre
+casos y contesta «¿en qué va mi caso?» llega en la 0.92.0. La lista completa: `docs/modulos.md` M11. Diseño:
+`docs/diseno/casos-pqr-ayuda.md`. Contrato de eventos: versión 25.
+
+## 2026-12-24 — Versión 0.90.0: se conecta con lo que ya usas
+
+Tu negocio guarda solo lo que pasa en una hoja de Google, tu agente contesta con lo que dicen tus hojas y las otras apps que ya usas, y tú
+decides cuáles cosas hace solo, cuáles le pregunta al cliente y cuáles a tu equipo. Además, el chat de tu web puede comprobar quién es
+alguien antes de darle sus datos, y tus leads y tareas se manejan también desde Claude o ChatGPT. Se instala con el botón de actualizar. El
+plugin 0.1.31 solo hace falta para la tarjeta de «Comprobar quién es»; lo demás funciona con el que tengas. **Nada se enciende solo.**
+
+**Lo que vas a notar al actualizar**
+- **Tu agente hace lo mismo que ayer.** Ningún permiso cambia hasta que lo toques.
+- **En Agente con IA → Cómo atiende → Acciones hay más cosas:** arriba, lo que tu agente ya sabía hacer (cupones, cobros y citas), y en cada
+  una el mismo selector. «Activar» y «Apagar» ahora son ese selector.
+- **«Nueva acción» abre una lista para elegir.** El editor de siempre se llama «Tu propio sistema».
+- **En Conexiones aparece «Google Sheets»** y, al lado de cada descarga, «Guardar en una hoja».
+- **Si ya tenías Claude conectado, sigue igual.** Para tener los leads y las tareas, desconéctalo y vuelve a conectarlo: la pantalla te
+  marca lo nuevo. «Claude y otras IA», en API e integraciones, ahora se llama «Claude y ChatGPT».
+- La política de privacidad nombra Google Sheets y dice qué recibe Claude, ChatGPT u otro asistente cuando tú lo conectas.
+
+**Guarda lo que pasa en tu negocio en una hoja de Google**
+- **Tus clientes interesados, ventas, citas, cobros, clientes nuevos y formularios llegan solos,** una fila por cada uno, en un minuto. Si
+  la cita se mueve, el cliente pasa a «Ganado» o devuelves un pedido, se corrige esa misma fila. Se acabó descargar un archivo que ya llega
+  viejo.
+- **Se prende en menos de un minuto:** qué guardar, en qué hoja y cómo queda, con tus últimas cinco filas de verdad a la vista. Puedes verlo
+  antes de conectar tu cuenta.
+- **Está donde lo buscas:** en Conexiones y al lado de la descarga en Leads, Clientes, Cobros, Agenda, Ventas, tus formularios, tus páginas
+  de captura, tus ventanas y los leads de tus anuncios.
+- **La hoja es tuya:** ordénala, fíltrala, ponle colores, cambia los títulos o agrega tus columnas. Lo que escribes en ellas no se toca, y
+  una fila que borras no vuelve. En un archivo que ya tienes agregamos una pestaña aparte.
+- **«Traer también lo anterior»:** 30 días, 90 días o un año, por detrás y sin tapar lo nuevo.
+- **Si algo falla, lo nuevo espera y no se pierde.** La tarjeta dice qué pasó, con el botón que lo arregla, y te llega un solo aviso por
+  problema.
+- **Con cuidado de los datos:** solo vemos las hojas que creamos o que tú elijas, nunca el resto de tu Google. Lo prenden el dueño y los
+  administradores, y si borras los datos de alguien, su fila también se vacía.
+
+**Tu agente contesta con lo que dice tu hoja**
+- **«Buscar en una hoja»:** eliges la hoja, por cuál columna busca y qué puede decir, y lo pruebas ahí mismo: «cemento gris» → qué encontró
+  y cómo quedaría en el chat.
+- **Lo que no marcas no lo ve.** El costo, el margen o el proveedor salen tachados: ni el agente, ni la prueba, ni el historial los tienen.
+- **Entiende cómo escribe la gente:** sin tildes, en plural, «cem. gris 50kg». Si hay varios, pregunta cuál; si no está, lo dice y pregunta
+  si será uno parecido.
+- **Una lista de precios de verdad sirve como está:** títulos en otra fila, celdas unidas, precios como «Consultar». Un cambio en la hoja se
+  ve en cinco minutos, o al tocar «Leer ahora».
+- **«Anotar en una hoja»** agrega los pedidos, las reservas o los reclamos: una sola vez, aunque el cliente repita, y con un código para
+  ubicar la fila.
+
+**Y usa las otras apps que ya tienes**
+- **Acciones listas para elegir:** avisar en Slack; mandar datos a Zapier, Make o n8n; buscar y anotar en Airtable; anotar en Notion; crear
+  una tarjeta en Trello; guardar el contacto o abrir un caso en HubSpot. Cada una trae los pasos para sacar su clave, con el nombre de cada
+  botón, y todo lo demás ya armado.
+- **«Conectar otra app» con un enlace.** Sirve con Zapier, Make, n8n, Notion y cualquiera que te dé un enlace «MCP». Ves lo que esa app sabe
+  hacer, con nombres en español, y prendes de a una; todo llega apagado.
+- **Tú dices quién pone cada dato:** tu agente en el chat, la ficha del cliente (así nadie consulta con el teléfono de otra persona) o
+  siempre lo mismo.
+- **Si la app cambia algo que tenías prendido, tu agente deja de usarlo** y te muestra el antes y el después. Si se cae, te avisamos una vez
+  y vuelve sola.
+- **Si la prueba falla, te dice qué revisar:** «El Zap está apagado o lo borraron. Enciéndelo en Zapier». Y si algo se rompe después, la
+  acción se pausa a la primera, con lo que pasó y el botón que lo arregla.
+- **Las claves y los enlaces se guardan cifrados** y no se vuelven a mostrar.
+
+**Tú decides qué hace solo y qué no**
+- **Cada cosa que tu agente puede hacer lleva el mismo selector:** «La usa sola», «Le pide confirmación al cliente», «Le pregunta a tu
+  equipo» o «Apagada». También lo que ya hacía: dar un cupón, mandar un cobro, cancelar una cita y moverla. Cada una dice qué hace hoy con
+  lo tuyo («Da el cupón VUELVE10 en compras desde $100.000») y, si le falta algo, te lleva a donde se arregla. El cambio vale en el momento,
+  sin publicar.
+- **Cuando te pide permiso, decides en dos toques.** Llega el aviso «La IA pide permiso en el chat de Ana» y, en el chat, una tarjeta con el
+  valor del cobro, el día de la cita o los productos: **«Hacerlo»**, **«Cambiar algo»** o **«No»**, con el motivo si quieres.
+- **Se hace exactamente lo que viste,** una sola vez, aunque dos personas toquen a la vez. Si el cliente escribió algo mientras decidías, te
+  lo mostramos antes.
+- **El cliente siempre sabe en qué va:** primero lee que lo están confirmando, la IA le sigue contestando lo demás y después le cuenta cómo
+  quedó. Si nadie contesta a tiempo, el chat pasa a una persona.
+
+**El chat de tu web comprueba quién es antes de dar sus datos**
+- **Un código antes de contar lo de alguien.** Si preguntan por su pedido, su cita, sus sesiones o sus puntos, sale una tarjeta corta: la
+  persona escribe su correo o su WhatsApp, le llega un código de seis números y sigue. Tu agente contesta lo que ya había preguntado, sin
+  que lo repita.
+- **Lo que es de todos sigue igual:** precios, productos, horarios, comprar y agendar no piden nada.
+- **Viene apagado.** Se prende en el chat de tu web → «Comprobar quién es», donde ves los tres pasos como los ve tu cliente y por dónde le
+  llega el código: el correo casi siempre queda listo de una vez; para WhatsApp hace falta un número con la API oficial, que Meta apruebe el
+  mensaje, y Meta cobra cada código.
+- **Tu equipo ve «Comprobó su correo a las 10:42» y de quién es.** El chat contesta lo mismo si ese correo es de un cliente o de nadie, así
+  que nadie averigua quién te compra.
+
+**Tus leads y tus tareas, desde Claude o ChatGPT**
+- **«Muéstrame los leads nuevos de hoy», «pasa a Ana a Propuesta y ponle una tarea para el lunes».** Queda hecho igual que en el panel, con
+  tu nombre en la historia, y arranca las mismas automatizaciones.
+- **Se conecta en Agente con IA → Claude y ChatGPT,** con los pasos de cada uno. Tus asesores también lo conectan y ven lo suyo: sus leads y
+  sus tareas, nada más.
+
+**Si administras la plataforma**
+- **Activa «Google Sheets API» en tu proyecto de Google** (Plataforma → Ajustes → Google trae el botón). Sin eso ningún negocio puede usar
+  sus hojas; si falta, te llega una alerta y lo pendiente se escribe solo cuando la activas.
+- **Opcional:** con una clave de API, los negocios pueden elegir también una hoja que ya tienen. El paso «Google Sheets: que también puedan
+  elegir una hoja que ya tienen» trae las direcciones para copiar. Mientras no la pongas, se les ofrece crear una nueva.
+
+**También**
+- **La historia del chat cuenta lo que hizo la IA con tus acciones:** «La IA le pidió al cliente confirmar «Mandar un cobro»», «La IA hizo
+  «Crear una garantía»: quedó listo» o por qué falló, y cuándo una respuesta esperó tu aprobación. Antes solo se veía en Acciones →
+  Historial.
+- **El seguimiento automático de un lead ya no se queda en el chat de la web.** Si lo último que escribió fue ahí, ahora le llega por su
+  WhatsApp; antes ese intento se perdía y, si tenía correo, le llegaba solo por ahí.
+- **Al preguntar por un pedido, la IA dice cuánto costó a la primera.** Antes, después de mirarlo, gastaba un intento de más revisando el
+  catálogo.
+- **En Imagina Base, un pedido que borraste en la tienda dice «Borrado en la tienda»,** no «trash», y un estado propio de tu tienda aparece
+  con su nombre.
+
+La lista completa: `docs/modulos.md` M07, M11, M12 y M19 y `docs/inteligencia.md` §6.23. Diseño: `docs/diseno/conexiones-abiertas.md`.
+Contrato de eventos: versión 24.
+
 ## 2026-12-24 — Versión 0.89.0: se entiende y se mantiene sola
 
 Cada mañana sabes qué hacer, y ya está listo para aprobar. Tus automatizaciones dicen cómo están y te avisan si una deja de enviar. Tu

@@ -41,13 +41,15 @@ export interface Charge extends PaymentLink {
     /** Cuánto hay que devolver de este pago (0.85.0): todo lo que queda o, si se acordó al cancelar, una parte. */
     refund_amount?: string | null;
     contact: { id: string; name: string | null; phone: string | null; can_open: boolean } | null;
-    sent_by: { kind: 'user' | 'ai' | 'api' | 'booking' | 'chat_booking' | 'team'; name: string | null };
-    origin: 'inbox' | 'lead' | 'booking' | 'api' | 'ai';
+    sent_by: { kind: 'user' | 'ai' | 'api' | 'booking' | 'chat_booking' | 'quote' | 'team'; name: string | null };
+    origin: 'inbox' | 'lead' | 'booking' | 'api' | 'ai' | 'quote';
     /** Se pagó en el negocio y lo registró una persona (0.82.0): no pasó por una pasarela. */
     manual?: boolean;
     booking: { appointment_id: string | null; starts_at: string; date: string } | null;
     /** El paquete de sesiones que se pagó con este enlace (0.83.0). */
     package?: { purchase_id: string } | null;
+    /** La cotización que paga (0.92.0) y dónde se abre en el panel. */
+    quote?: { id: string; number: number; path: string } | null;
     lead_id: string | null;
     conversation_id: string | null;
     reminded_at: string | null;

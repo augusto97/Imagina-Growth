@@ -10,8 +10,10 @@ use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Quotes\Models\QuoteCalculator;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Support\Ids\PrefixedId;
@@ -58,9 +60,11 @@ final class ContactServicesController
         $quotes = Quote::query()->where('contact_id', $person->id)->orderByDesc('created_at')->limit(self::LIMIT)->get();
         $calculators = QuoteCalculator::query()->whereIn('id', $quotes->pluck('calculator_id')->unique()->values()->all())->pluck('name', 'id');
 
+        $reasons = LostReasons::for($workspace->id);
+
         return response()->json([
             'currency' => $workspace->currency,
-            'leads' => $leads->map(function (Lead $l) use ($pipelines, $default, $paid): array {
+            'leads' => $leads->map(function (Lead $l) use ($pipelines, $default, $paid, $reasons): array {
                 $pipeline = $pipelines->get((string) $l->pipeline_id) ?? $default;
                 $stage = $pipeline?->stage($l->stage);
 
@@ -83,6 +87,9 @@ final class ContactServicesController
                     'won_at' => $l->won_at?->toIso8601String(),
                     'lost_at' => $l->lost_at?->toIso8601String(),
                     'lost_reason' => $l->lost_reason,
+                    'lost_label' => $reasons->label($l->lost_reason_key),
+                    // 0.92.0: vino de otro programa sin el servicio; así se llamaba allá.
+                    'need' => BroughtLeads::name($l),
                 ];
             })->values(),
             'appointments' => $appointments->map(fn (Appointment $a) => [

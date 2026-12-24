@@ -30,6 +30,8 @@ export interface CaseFormInfo {
     /** La autoridad que protege a los consumidores en ese país, si la página la enlaza. */
     authority: { name: string; url: string } | null;
     chat: { live: boolean; plugin: string; old_sites: string[] };
+    /** La web donde se puede poner con un bloque o un código; null sin una conectada. */
+    site: { url: string; plugin: string | null; ready: boolean; needs: string } | null;
     news: CaseNews;
 }
 

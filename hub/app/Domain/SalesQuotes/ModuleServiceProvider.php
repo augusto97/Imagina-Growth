@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace App\Domain\SalesQuotes;
 
 use App\Domain\Flows\Watches\WatchedMoment;
+use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Payments\Events\PaymentLinkSettled;
+use App\Domain\SalesQuotes\Chat\QuoteButtonReply;
+use App\Domain\SalesQuotes\Chat\QuoteRunner;
 use App\Domain\SalesQuotes\Console\SalesQuotesCommand;
 use App\Domain\SalesQuotes\Events\QuoteMoved;
 use App\Domain\SalesQuotes\Jobs\AcceptPaidQuote;
+use App\Domain\SalesQuotes\Jobs\FinishAcceptedQuote;
+use App\Domain\SalesQuotes\Jobs\StopQuoteFlows;
+use App\Domain\SalesQuotes\Jobs\TellQuoteTeam;
 use App\Domain\SalesQuotes\Jobs\TidyQuoteCharges;
 use App\Domain\SalesQuotes\Watches\QuoteUnanswered;
 use Illuminate\Console\Scheduling\Schedule;
@@ -23,6 +30,8 @@ final class ModuleServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Lo que manda el agente cuando la aprueba el equipo o la confirma el cliente (0.92.0).
+        $this->app->tag([QuoteRunner::class], ActionRunner::TAG);
         $this->app->tag([QuoteUnanswered::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
     }
 
@@ -39,6 +48,20 @@ final class ModuleServiceProvider extends ServiceProvider
                 TidyQuoteCharges::dispatch($event->workspaceId, $event->quoteId);
             }
         });
+        // Lo que ve el cliente y lo que se le cuenta al equipo (0.92.0).
+        Event::listen(QuoteMoved::class, function (QuoteMoved $event): void {
+            if ($event->kind === 'accepted') {
+                FinishAcceptedQuote::dispatch($event->workspaceId, $event->quoteId);
+            }
+            if (in_array($event->kind, StopQuoteFlows::KINDS, true)) {
+                StopQuoteFlows::dispatch($event->workspaceId, $event->quoteId, $event->kind);
+            }
+            if ($event->tell && in_array($event->kind, TellQuoteTeam::KINDS, true)) {
+                TellQuoteTeam::dispatch($event->workspaceId, $event->quoteId, $event->kind, $event->userId);
+            }
+        });
+        // «Quiero seguir», «Mantenerla» y «Por ahora no» de los recordatorios (0.92.0).
+        Event::listen(InboundMessageReceived::class, QuoteButtonReply::class);
         if ($this->app->runningInConsole()) {
             $this->commands([SalesQuotesCommand::class]);
         }

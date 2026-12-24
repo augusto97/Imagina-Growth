@@ -9,6 +9,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Support\RunSubject;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\SalesQuotes\Support\QuotePath;
 use App\Domain\Templates\Liquid\TemplateFilters;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -116,8 +117,8 @@ final class AlreadyWaiting
     }
 
     /**
-     * La pantalla donde se atiende lo que espera: el chat, la cita, el lead o, si no tiene una propia, la persona. También es a donde lleva el
-     * aviso al equipo de una automatización que empezó por eso (`NotifyTeamHandler`).
+     * La pantalla donde se atiende lo que espera: el chat, la cita, el lead, el caso, la cotización o, si no tiene una propia, la persona. También es
+     * a donde lleva el aviso al equipo de una automatización que empezó por eso (`NotifyTeamHandler`).
      *
      * @param  array<string, mixed>  $props
      */
@@ -127,6 +128,8 @@ final class AlreadyWaiting
             $subject === 'chat' && isset($props['conversation_id']) => 'bandeja/'.$props['conversation_id'],
             $subject === 'appointment' && isset($props['appointment_id']) => 'agenda?cita='.$props['appointment_id'],
             $subject === 'lead' && isset($props['lead_id']) => 'leads?lead='.$props['lead_id'],
+            $subject === 'case' && isset($props['case_id']) => 'casos?caso='.$props['case_id'],
+            $subject === 'quote' && isset($props['quote_id']) => QuotePath::of((string) $props['quote_id']),
             default => $contact !== null ? 'contactos/'.$contact->publicId() : null,
         };
     }

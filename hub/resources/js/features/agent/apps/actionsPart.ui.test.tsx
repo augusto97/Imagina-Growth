@@ -17,7 +17,7 @@ import { appDetail, appSummary, appTool, toolAction } from './fixtures';
 
 /* Las apps dentro de «Acciones» y de «Pruébalo» (0.90.0): lo que se prende de una app es una acción más del agente. */
 
-const own = { id: 'aga_9', key: 'rastreo', type: 'http', name: 'Consultar mi envío', kind: 'read', permission: 'alone', status: 'active', detail: {}, when: 'Cuando pregunte por su envío.', fields: [], uses_30d: 2, tested_at: null, test_result: null } as unknown as AgentAction;
+const own = { id: 'aga_9', key: 'rastreo', type: 'http', name: 'Consultar mi envío', kind: 'read', permission: 'alone', mode: 'alone', status: 'active', detail: {}, when: 'Cuando pregunte por su envío.', fields: [], uses_30d: 2, tested_at: null, test_result: null } as unknown as AgentAction;
 const ofApp = {
     ...own,
     id: 'aga_1',
@@ -26,12 +26,14 @@ const ofApp = {
     name: 'Crear factura',
     kind: 'write',
     permission: 'team',
+    mode: 'team',
     detail: { app: { id: 'apg_1', name: 'Zapier', service: 'zapier' }, tool: 'create_invoice' },
 } as unknown as AgentAction;
 
 function hub({ actions = [], apps = [], detail }: { actions?: AgentAction[]; apps?: AgentAppSummary[]; detail?: AgentAppDetail } = {}) {
     return vi.spyOn(api, 'get').mockImplementation((path: string) => {
         if (path.endsWith('/agent/apps')) return Promise.resolve({ apps, limits: { apps: 10, connected: apps.length, tools: 15, on: 1 }, loose: false });
+        if (path.endsWith('/agent/permissions')) return Promise.resolve({ items: [], alone_understood: true, can_manage: true });
         if (path.endsWith('/agent/actions')) return Promise.resolve({ actions, limits: { max: 20, used: actions.length }, variables: [] });
         if (detail && path.endsWith(`/agent/apps/${detail.id}`)) return Promise.resolve({ app: detail });
         return Promise.reject(new ApiError(404, 'not_found', 'No existe'));

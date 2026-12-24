@@ -203,6 +203,8 @@ describe('el estudio con varios agentes', () => {
         expect(partScope('conocimiento', 'instrucciones')).toBe('agent');
         expect(partScope('conocimiento', 'procedimientos')).toBe('agent');
         expect(partScope('conocimiento', 'biblioteca')).toBe('shared');
+        // La página de ayuda es una por negocio, no por agente (0.91.0).
+        expect(partScope('conocimiento', 'ayuda')).toBe('shared');
         expect(partScope('atiende', 'personalidad')).toBe('agent');
         expect(partScope('atiende', 'horario')).toBe('shared');
         expect(partScope('atiende', 'avisos')).toBe('shared');

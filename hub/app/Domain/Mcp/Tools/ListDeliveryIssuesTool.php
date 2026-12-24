@@ -12,11 +12,17 @@ use Illuminate\Support\Carbon;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[Title('Ver los mensajes que no salieron')]
 #[Description('Los mensajes salientes que no llegaron en los últimos días (fallidos, rebotados, negados por la política de envío o aplazados), agrupados por canal, origen (flujo, campaña, bandeja, sistema) y motivo, con cuántos y cuándo fue el último, más el total por estado para comparar. Sirve para responder «¿por qué no le llegó el aviso al cliente?». Sin destinatarios ni datos de contactos; el detalle del proveedor va sin correos ni teléfonos.')]
 #[IsReadOnly]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 final class ListDeliveryIssuesTool extends Tool
 {
     protected string $name = 'list_delivery_issues';
@@ -27,8 +33,8 @@ final class ListDeliveryIssuesTool extends Tool
 
     public function handle(Request $request): Response
     {
-        // Cualquier token del servidor MCP: son metadatos de envío, sin destinatarios ni contenido.
-        if (($denied = McpContext::deny('mcp')) !== null) {
+        // Son metadatos de envío, sin destinatarios ni contenido: no piden un permiso aparte.
+        if (($denied = McpContext::denyBusiness()) !== null) {
             return $denied;
         }
         $days = max(1, min(30, (int) ($request->get('days') ?? 7)));

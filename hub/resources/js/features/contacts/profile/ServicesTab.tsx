@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { lostLine } from '@/features/leads/close/lost';
 import { TemperatureTag } from '@/features/leads/TemperatureTag';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -68,14 +69,14 @@ export function ServicesTab({ data, error, onRetry }: { data: ContactServices | 
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                                         <Badge variant={lead.stage_kind === 'won' ? 'success' : lead.stage_kind === 'lost' ? 'outline' : 'brand'}>{lead.stage_label}</Badge>
-                                        <span className="igr:truncate igr:font-medium">{lead.service ?? t('contacts.header.noService')}</span>
+                                        <span className="igr:truncate igr:font-medium">{lead.service ?? lead.need ?? t('contacts.header.noService')}</span>
                                         {lead.stage_kind === 'open' ? <TemperatureTag value={lead.temperature}>{t(`contacts.temperature.${lead.temperature}`)}</TemperatureTag> : null}
                                     </div>
                                     <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
                                         {[
                                             t(`contacts.services.origin.${lead.origin}`, { defaultValue: lead.origin }),
                                             lead.created_at ? t('contacts.services.since', { date: formatDate(lead.created_at, workspace.locale, workspace.timezone) }) : null,
-                                            lead.lost_reason ? t('contacts.services.lostReason', { reason: lead.lost_reason }) : null,
+                                            lostLine(lead) ? t('contacts.services.lostReason', { reason: lostLine(lead) }) : null,
                                         ]
                                             .filter(Boolean)
                                             .join(' · ')}

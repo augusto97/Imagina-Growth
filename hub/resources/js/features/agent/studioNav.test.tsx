@@ -9,10 +9,10 @@ import { StudioNav } from './Studio';
  * fila se quedaba en el principio y no se veía ninguna marcada.
  */
 
-/** jsdom no mide: se ven 320 px de ocho botones de 100. */
+/** jsdom no mide: se ven 320 px de nueve botones de 100. */
 function measured(row: HTMLElement) {
     let left = 0;
-    Object.defineProperty(row, 'scrollWidth', { configurable: true, get: () => 800 });
+    Object.defineProperty(row, 'scrollWidth', { configurable: true, get: () => 900 });
     Object.defineProperty(row, 'clientWidth', { configurable: true, get: () => 320 });
     Object.defineProperty(row, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => (left = v) });
 }
@@ -39,10 +39,10 @@ describe('la fila de secciones del agente', () => {
         const { rerender } = render(nav('resumen'));
         const row = screen.getByRole('list');
         measured(row);
-        rerender(nav('probar'));
-        // La última de ocho: la fila llega al final.
-        expect(screen.getByRole('button', { name: 'Pruébalo' })).toHaveAttribute('aria-current', 'page');
-        expect(row.scrollLeft).toBe(480);
+        rerender(nav('conectar'));
+        // La última de nueve: la fila llega al final.
+        expect(screen.getByRole('button', { name: 'Claude y ChatGPT' })).toHaveAttribute('aria-current', 'page');
+        expect(row.scrollLeft).toBe(580);
         // «Lo que sabe» es la cuarta (300–400): sus dos vecinas no caben con ella y va en el centro.
         rerender(nav('conocimiento'));
         expect(row.scrollLeft).toBe(190);

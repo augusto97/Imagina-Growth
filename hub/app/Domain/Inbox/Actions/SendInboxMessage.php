@@ -462,7 +462,7 @@ final class SendInboxMessage
         $first = $later ? null : ResponseClock::person($conversation, $actor, $now);
         $state = ['last_outbound_at' => $now, 'last_message_at' => $now, 'answered_at' => $now, 'unread_count' => 0, 'awaiting_since' => null];
         if ($clickedAt !== null) {
-            $new = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '>', $messageId)->orderBy('id')->pluck('created_at');
+            $new = Message::query()->where('conversation_id', $conversation->id)->asked()->where('id', '>', $messageId)->orderBy('id')->pluck('created_at');
             $state = [
                 'last_outbound_at' => $clickedAt->max($conversation->last_outbound_at ?? $clickedAt),
                 'last_message_at' => $clickedAt->max($conversation->last_message_at ?? $clickedAt),

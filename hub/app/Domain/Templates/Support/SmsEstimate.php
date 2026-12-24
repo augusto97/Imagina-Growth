@@ -31,7 +31,7 @@ final class SmsEstimate
         'cita.servicio' => 30, 'cita.fecha' => 28, 'cita.hora' => 8, 'cita.lugar' => 20, 'cita.duracion' => 10, 'cita.saldo' => 14, 'cita.paquete' => 32,
         'paquete.sesiones' => 3, 'paquete.quedan' => 3, 'paquete.vence' => 22,
         'caso.numero' => 6, 'caso.novedad' => 28, 'caso.fecha' => 16,
-        'lead.servicio' => 30, 'lead.etapa' => 20, 'cotizacion.servicio' => 30, 'cotizacion.valor' => 14, 'cotizacion.vence' => 22, 'cobro.concepto' => 40,
+        'lead.servicio' => 30, 'lead.etapa' => 20, 'cotizacion.servicio' => 30, 'cotizacion.valor' => 14, 'cotizacion.numero' => 6, 'cotizacion.vence' => 22, 'cobro.concepto' => 40,
         'suscripcion.fecha' => 22,
         'evento.nombre' => 30, 'evento.fecha' => 28, 'evento.hora' => 8,
         'envio.estado' => 16, 'envio.transportadora' => 20, 'envio.guia' => 20, 'envio.novedad' => 60,

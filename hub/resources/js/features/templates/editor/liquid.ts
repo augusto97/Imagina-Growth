@@ -191,6 +191,7 @@ const VAR_KEYS: Record<string, string> = {
     'cotizacion.servicio': 'quoteService',
     'cotizacion.valor': 'quoteValue',
     'cotizacion.enlace': 'quoteLink',
+    'cotizacion.numero': 'quoteNumber',
     'cotizacion.vence': 'quoteUntil',
     'cobro.concepto': 'chargeConcept',
     'cobro.valor': 'chargeValue',

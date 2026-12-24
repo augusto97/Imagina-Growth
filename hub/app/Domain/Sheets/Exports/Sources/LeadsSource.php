@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Sheets\Exports\Sources;
 
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Sheets\Exports\ExportRecord;
@@ -49,6 +50,7 @@ final class LeadsSource extends ExportSource
         $people = self::people($leads->pluck('contact_id'));
         $pipelines = LeadPipeline::query()->get()->keyBy('id');
         $main = $pipelines->firstWhere('is_default', true);
+        $reasons = LostReasons::for($scope->workspace->id);
         $team = User::query()->whereIn('id', $leads->pluck('owner_id')->filter()->unique()->values()->all())->pluck('name', 'id')->all();
         $out = [];
         foreach ($leads as $lead) {
@@ -71,7 +73,7 @@ final class LeadsSource extends ExportSource
                 'next_step_at' => self::time($scope, $lead->next_step_at),
                 'won_at' => self::time($scope, $lead->won_at),
                 'lost_at' => self::time($scope, $lead->lost_at),
-                'lost_reason' => $lead->lost_reason,
+                'lost_reason' => $reasons->text($lead->lost_reason_key, $lead->lost_reason),
                 'url' => $scope->url('leads?lead='.$lead->publicId()),
             ], $lead->contact_id, $scope->reaches($lead->created_at) && ($scope->pipelineId === null || $scope->pipelineId === ($lead->pipeline_id ?? $main?->id)));
         }

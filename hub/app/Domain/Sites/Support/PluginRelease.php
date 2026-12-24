@@ -204,10 +204,22 @@ final class PluginRelease
     public const COOKIE_BANNERS = '0.1.30';
 
     /**
+     * El plugin con la tarjeta para comprobar quién es en el chat de la web (hub 0.90.0, chat-web.md §10). Con uno anterior el
+     * código también se pide, y la persona lo escribe en el mensaje.
+     */
+    public const WEB_CHAT_CHECK = '0.1.31';
+
+    /**
      * El plugin con el enlace a las peticiones, quejas y reclamos al pie del chat de la web (hub 0.91.0, api-connector.md §8.4). Uno anterior no
      * lee `cases_url` y el chat sale como antes.
      */
-    public const CASES_LINK = '0.1.31';
+    public const CASES_LINK = '0.1.32';
+
+    /**
+     * El plugin trae la página de ayuda y el formulario de peticiones, quejas y reclamos en un bloque, un shortcode y un widget de Elementor, el
+     * botón «Tengo un problema con este pedido» y abre el chat con `#igr-chat` (0.91.0, api-connector.md §7.3).
+     */
+    public const HELP_PAGE = '0.1.32';
 
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool

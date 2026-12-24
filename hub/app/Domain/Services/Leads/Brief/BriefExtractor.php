@@ -10,6 +10,9 @@ use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
+use App\Domain\Services\Leads\Close\ChatReading;
+use App\Domain\Services\Leads\Close\SaidMoney;
+use Carbon\CarbonImmutable;
 use Throwable;
 
 /**
@@ -19,6 +22,9 @@ use Throwable;
  * con su razón y la frase que la respalda. Los correos y teléfonos se quitan antes
  * de enviar el texto al modelo. Sin IA, o si falla, devuelve null (no se inventa
  * nada para llenar el hueco).
+ *
+ * Desde la 0.92.0 la misma llamada dice además en qué quedó la conversación, por qué no compró y los campos propios que pide una etapa
+ * (`Close\ChatReading`): no se le pregunta otra vez a la IA.
  */
 final class BriefExtractor
 {
@@ -32,10 +38,10 @@ final class BriefExtractor
     public function __construct(private readonly AiGateway $ai, private readonly NumberValidator $numbers) {}
 
     /**
-     * @param  list<array{role: 'customer'|'business'|'other', text: string}>  $transcript  del más viejo al más nuevo
-     * @return array{purchase: bool, fields: array<string, array{value: string, quote: string, reason?: string, index: int}>, discarded: list<string>}|null
+     * @param  list<array{role: 'customer'|'business'|'other', text: string, at?: CarbonImmutable}>  $transcript  del más viejo al más nuevo
+     * @return array{purchase: bool, fields: array<string, array{value: string, quote: string, reason?: string, index: int}>, discarded: list<string>, reading: array{line: array<string, mixed>|null, lost: array{key: string, quote: string}|null, custom: array<string, array{value: string|int|float|bool, quote: string}>}|null}|null
      */
-    public function extract(string $workspaceId, array $transcript, ?string $business = null): ?array
+    public function extract(string $workspaceId, array $transcript, ?string $business = null, ?ChatReading $reading = null): ?array
     {
         $customer = array_values(array_map(fn (array $m) => $m['text'], array_filter($transcript, fn (array $m) => $m['role'] === 'customer' && trim($m['text']) !== '')));
         if ($customer === [] || ! $this->ai->available($workspaceId)) {
@@ -53,7 +59,7 @@ final class BriefExtractor
         $prompt = ($business !== null ? 'Negocio: '.mb_substr($business, 0, 120)."\n" : '')
             ."Conversación (la última línea es el mensaje más reciente):\n".mb_substr(implode("\n", $lines), -8000);
         try {
-            $result = $this->ai->generate(AiRequest::ask($workspaceId, self::FEATURE, self::system(), $prompt, self::schema()));
+            $result = $this->ai->generate(AiRequest::ask($workspaceId, self::FEATURE, self::system($reading), $prompt, self::schema($reading)));
         } catch (AiUnavailable) {
             return null;
         } catch (Throwable $e) {
@@ -82,7 +88,9 @@ final class BriefExtractor
 
                 continue;
             }
-            $fields[$to] = ['value' => $value, 'quote' => $grounded['quote'], 'index' => $grounded['index']];
+            // «Entre 2 y 3 palos» leído como «3 palos» no es lo que dijo (0.92.0).
+            $value = $to === 'budget' ? (SaidMoney::wholeRange($value, $grounded['quote']) ?? $value) : $value;
+            $fields[$to] = ['value' => mb_substr($value, 0, LeadBrief::TEXT_FIELDS[$to]), 'quote' => $grounded['quote'], 'index' => $grounded['index']];
         }
 
         $t = is_array($json['temperatura'] ?? null) ? $json['temperatura'] : [];
@@ -107,10 +115,10 @@ final class BriefExtractor
             }
         }
 
-        return ['purchase' => (bool) ($json['intencion_compra'] ?? false), 'fields' => $fields, 'discarded' => $discarded];
+        return ['purchase' => (bool) ($json['intencion_compra'] ?? false), 'fields' => $fields, 'discarded' => $discarded, 'reading' => $reading?->read($json, $transcript)];
     }
 
-    public static function system(): string
+    public static function system(?ChatReading $reading = null): string
     {
         return 'Lees la conversación entre un cliente y un negocio de Latinoamérica (tienda o servicios) y llenas la ficha del cliente. '
             .'Usa solo lo que escribió el Cliente, nunca lo que dijo el Negocio ni Otro asistente. Copia cada valor con las mismas palabras del cliente; '
@@ -121,11 +129,11 @@ final class BriefExtractor
             .'temperatura: caliente si quiere comprar o contratar pronto o pide precio, disponibilidad o cómo pagar; tibia si está comparando o pide información; '
             .'fria si no muestra interés o dice que más adelante; vacía si no se sabe. razon: una frase corta en español que la explique, sin nombres, correos ni teléfonos; '
             .'frase de la temperatura: el fragmento exacto del cliente que la respalda. '
-            .'intencion_compra: true si el cliente quiere comprar o contratar algo.';
+            .'intencion_compra: true si el cliente quiere comprar o contratar algo.'.($reading?->system() ?? '');
     }
 
     /** @return array<string, mixed> */
-    public static function schema(): array
+    public static function schema(?ChatReading $reading = null): array
     {
         $field = [
             'type' => 'object',
@@ -137,6 +145,8 @@ final class BriefExtractor
         foreach (array_keys(self::KEYS) as $key) {
             $fields[$key] = $field;
         }
+
+        $more = $reading?->schema() ?? [];
 
         return [
             'type' => 'object',
@@ -153,8 +163,8 @@ final class BriefExtractor
                     'required' => ['valor', 'razon', 'frase'],
                     'additionalProperties' => false,
                 ],
-            ],
-            'required' => ['intencion_compra', 'campos', 'temperatura'],
+            ] + $more,
+            'required' => ['intencion_compra', 'campos', 'temperatura', ...array_keys($more)],
             'additionalProperties' => false,
         ];
     }

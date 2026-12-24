@@ -16,6 +16,7 @@ use App\Domain\Cases\Support\CaseLimits;
 use App\Domain\Cases\Support\CaseLink;
 use App\Domain\Cases\Support\CaseSettings;
 use App\Domain\Cases\Support\CaseUploads;
+use App\Domain\Cases\Support\OrderProof;
 use App\Domain\Contacts\Actions\ChangeContactAddress;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -46,20 +47,25 @@ final class CaseFormController
 
     public function __construct(private readonly PublicCases $public, private readonly OpenCaseFromForm $open) {}
 
-    /** GET p/{publicKey}/pqr[?tipo=claim&pedido=1234] */
+    /** GET p/{publicKey}/pqr[?tipo=claim&pedido=1234[&firma=…]]: con la firma de la tienda, el número lo dice ella (`OrderProof`). */
     public function show(Request $request, string $publicKey): Response
     {
-        return $this->with($request, $publicKey, 'page', 90, fn (Workspace $workspace, ?Site $site, bool $preview): Response => $this->page($workspace, $publicKey, [
-            'kind' => $request->query('tipo'), 'order' => self::order($request->query('pedido')),
-        ], preview: $preview));
+        return $this->with($request, $publicKey, 'page', 90, function (Workspace $workspace, ?Site $site, bool $preview) use ($request, $publicKey): Response {
+            $proof = OrderProof::read($site, $request->query(OrderProof::FIELD));
+
+            return $this->page($workspace, $publicKey, ['kind' => $request->query('tipo'), 'order' => $proof->number ?? self::order($request->query('pedido')),
+                OrderProof::FIELD => $proof !== null ? $request->query(OrderProof::FIELD) : null], preview: $preview);
+        });
     }
 
-    /** POST p/{publicKey}/pqr {kind, what, order?, name, email?, phone?, files[]?, photos[]?, t} */
+    /** POST p/{publicKey}/pqr {kind, what, order?, firma?, name, email?, phone?, files[]?, photos[]?, t} */
     public function store(Request $request, string $publicKey): Response
     {
         return $this->with($request, $publicKey, 'send', 15, function (Workspace $workspace, ?Site $site, bool $preview) use ($request, $publicKey): Response {
             $old = array_map(fn (string $field): ?string => BookingContactForm::clean($request->input($field)), array_combine(self::FIELDS, self::FIELDS));
-            $old['order'] = self::order($old['order']);
+            $proof = OrderProof::read($site, $request->input(OrderProof::FIELD));
+            $old['order'] = $proof->number ?? self::order($old['order']);
+            $old[OrderProof::FIELD] = $proof !== null ? (string) $request->input(OrderProof::FIELD) : null;
             ['uploads' => $uploads, 'error' => $fileError, 'locked' => $locked] = CaseFilesField::take($request, $workspace, 'form');
             $again = fn (array $errors, ?string $notice = null, int $status = 422): Response => $this->again($request, $workspace, $publicKey, $old, $errors, $notice, $status, $uploads);
 
@@ -84,7 +90,7 @@ final class CaseFormController
             }
             try {
                 $case = $this->open->handle($workspace, $site, ['kind' => (string) $old['kind'], 'what' => (string) $old['what'], 'order' => $old['order'], 'name' => (string) $old['name'], 'email' => $old['email'], 'phone' => $phone],
-                    $uploads, (string) $request->input('t'), $request->ip());
+                    $uploads, (string) $request->input('t'), $request->ip(), $proof);
             } catch (CaseFormFull) {
                 return $again([], (string) __('Hoy recibimos muchos casos y este no se guardó. Lo que escribiste sigue aquí: envíalo mañana o escríbenos por otro lado.'), 429);
             } catch (CaseRefused $e) {

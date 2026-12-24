@@ -44,10 +44,16 @@ use Illuminate\Support\Carbon;
  * @property array{at: string, left: string, value?: string, order?: string, by_payment?: bool}|null $last_win la venta con la que se había ganado antes de salir de ganado (0.84.0, `PastSale`)
  * @property Carbon|null $offline_conversion_at
  * @property Carbon|null $lost_at
- * @property string|null $lost_reason
+ * @property string|null $lost_reason lo que se escribió: el detalle del motivo (0.92.0) o, sin lista de motivos, el motivo
+ * @property string|null $lost_reason_key el motivo de la lista del negocio (0.92.0, `Close\LostReasons`)
+ * @property string|null $lost_reason_batch la vez en que se agruparon los textos viejos que le puso ese motivo
  * @property string|null $next_step
  * @property Carbon|null $next_step_at
+ * @property array<string, mixed>|null $status_line en qué quedó la conversación, como dato y con su fecha (0.92.0, `Close\StatusLine`), cifrada
+ * @property array<string, mixed>|null $proposals lo que la IA leyó y nadie ha confirmado (0.92.0, `Close\LeadProposals`), cifrado
  * @property string|null $external_crm_id
+ * @property Carbon|null $imported_at cuándo llegó en un archivo de otro programa (0.92.0): lo que pasó antes no suma en ninguna cifra (`BroughtLeads`)
+ * @property string|null $import_id la importación que lo trajo (`LeadImport`)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -62,15 +68,19 @@ class Lead extends Model
     /**
      * De dónde entró el lead (`lead.created.origin`, eventos.md §4.6; Messenger e Instagram desde la v7; la página de
      * captura del hub y los formularios de anuncios de Meta y de Google desde la v8; el chat de la web desde la v18).
+     * `import` (0.92.0) es el que vino en un archivo de otro programa: entra en silencio, así que nunca sale en un evento.
      */
-    public const ORIGINS = ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
+    public const ORIGINS = [...self::ENTRY_ORIGINS, 'import'];
 
-    protected $hidden = ['brief', 'qualification'];
+    /** Por dónde puede entrar un lead nuevo: los que se eligen en una automatización o en la regla de un embudo. */
+    public const ENTRY_ORIGINS = ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
+
+    protected $hidden = ['brief', 'qualification', 'status_line', 'proposals'];
 
     protected $fillable = [
         'workspace_id', 'pipeline_id', 'contact_id', 'site_id', 'stage', 'stage_changed_at', 'service', 'value_ws', 'owner_id', 'source', 'score',
         'temperature', 'score_reasons', 'brief', 'brief_updated_at', 'qualification', 'qualified_at', 'origin', 'origin_ref', 'first_response_at', 'last_activity_at', 'won_at', 'won_order_id', 'won_by_payment', 'last_win', 'offline_conversion_at',
-        'lost_at', 'lost_reason', 'next_step', 'next_step_at', 'external_crm_id',
+        'lost_at', 'lost_reason', 'lost_reason_key', 'lost_reason_batch', 'next_step', 'next_step_at', 'status_line', 'proposals', 'external_crm_id',
     ];
 
     protected static function booted(): void
@@ -105,6 +115,9 @@ class Lead extends Model
             'offline_conversion_at' => 'datetime',
             'lost_at' => 'datetime',
             'next_step_at' => 'datetime',
+            'status_line' => 'encrypted:array',
+            'proposals' => 'encrypted:array',
+            'imported_at' => 'datetime',
         ];
     }
 

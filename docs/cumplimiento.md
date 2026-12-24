@@ -154,11 +154,13 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 | Tipo | Ejemplos | ¿Aplica la ventana? |
 |---|---|---|
-| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0) | No (art. 8) **[validar el caso de la cita]** |
+| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0), el código para comprobar quién es en el chat de la web (0.90.0), la copia de la cotización que aceptó y el código para aceptarla (0.92.0) | No (art. 8) **[validar el caso de la cita]** |
 | `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, la copia del cupón que la persona ya vio en un formulario del sitio (0.78.0) | **Sí** |
 | Ambiguo → **marketing por defecto** | recordatorio de pago pendiente, aviso de stock solicitado por la persona | Sí por defecto; el cliente puede reclasificarlo con una justificación (auditoría) **[validar]** |
 
 **El cupón que no se alcanzó a ver (0.84.0, `SendAskedCoupon`):** quien llena un formulario del sitio ve su cupón en la pantalla, y la copia que se le manda es marketing. Pero si la tienda tarda más de 3 segundos en crearlo, la pantalla le dice que se lo enviamos: ese único mensaje responde a lo que acaba de pedir, así que sale aunque no haya aceptado publicidad. Lleva solo el código, qué descuenta, hasta cuándo sirve y dónde usarlo; va una sola vez por cupón, por el canal que dejó en ese formulario y como mucho tres veces al día al mismo número o correo; no sale si ya lo vio en la pantalla y no cuenta como consentimiento para nada más. Por WhatsApp oficial solo con la conversación abierta (24 horas) **[validar]**.
+
+**El código para comprobar quién es (0.90.0, `CheckMessage`, tipo `authentication`):** lo pide la persona en ese momento, desde el chat de la web, así que sale a cualquier hora y sin consentimiento de marketing. Lleva solo el código, el nombre del negocio, cuánto dura y qué hacer si no lo pidió: ninguna oferta. **Solo sale a un correo o un número que ya es de un contacto del negocio;** si no es de nadie no se manda nada, para que nadie use el chat para molestar a otra persona, y tampoco sale a un correo que rebotó o se quejó. Como mucho tres por hora y cinco al día al mismo destino. Por WhatsApp, con una plantilla de autenticación aprobada por Meta que el dueño crea con un clic (cada código cuesta) **[verificar con Meta]**. Recibirlo no cuenta como consentimiento ni abre un chat.
 
 **«Recordar» un cobro (0.81.0, `SendPolicy::reminder`):** lo toca una persona en «Cobros», una vez por enlace y por día. Nunca sale a quien se dio de baja, ni fuera del horario legal. Si el cliente escribió en las últimas 24 horas es de servicio; si no, cumple las reglas de un mensaje de marketing (consentimiento y frecuencia), y con la ventana de WhatsApp cerrada no sale **[validar]**.
 
@@ -188,6 +190,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
    **Llamadas de WhatsApp (0.36.0):** una llamada que hace el negocio para vender cuenta como un mensaje comercial: la misma ventana, los mismos festivos y el mismo cupo de frecuencia (`SendPolicy::call`, §5.1.2). Devolver la llamada de quien acaba de llamar no gasta el cupo, pero tampoco sale fuera de la ventana.
 
    **Las quejas y los chats en curso (0.47.0, `ChatGuard`, paso 5c del motor):** a quien se quejó en un chat en los últimos 7 días (la intención `complaint` del chat) no le sale ninguna promoción (`open_complaint`, no se aplaza); a quien está conversando —un chat abierto en el que escribió en las últimas 12 horas— la promoción se aplaza hasta 12 horas después de su último mensaje (`active_chat`). Las dos reglas vienen encendidas y se apagan en «Reglas de envío» (`frequency.skip_complaints` y `frequency.pause_active_chat`). Solo marketing: el servicio y las respuestas del chat no cambian.
+
+   **Quien está reclamando (0.91.0, `CaseMark`, paso 4c del motor):** con un caso abierto por una queja, un reclamo, una devolución o una garantía no sale ninguna promoción hasta que se resuelva (`open_case`, no se aplaza), tampoco lo que ya esperaba en la fila, un aviso del navegador de promoción ni una llamada para vender. Lo de su pedido, su cita, un cobro pendiente y la novedad de su caso sigue. Viene encendida y se apaga en los ajustes de los casos (`cases.quiet`). Detalle en [`diseno/casos-pqr-ayuda.md`](diseno/casos-pqr-ayuda.md) §2.6.
 
    **Personas bloqueadas (0.80.0, `ChatBlock`):** a quien el equipo bloqueó en un chat no le sale nada por esa cuenta, tampoco un aviso transaccional (`contact_blocked`, no se aplaza); por otro canal, las reglas de siempre. Lo que escriba se guarda con la misma retención que los demás mensajes y pedir la baja se cumple igual.
 
@@ -326,13 +330,23 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   repetir no serviría: el equipo recibe un aviso con los códigos de las filas que debe borrar (`privacy.sheet_rows`, sin decir
   de quién eran) y la solicitud lo deja escrito (`sheet_rows_by_hand`). Vale también para la hoja que una acción usaba antes
   y para una acción borrada.
+- **Comprobar quién es en el chat de la web (0.90.0):** la exportación dice cuándo se le pidió, por dónde y cuándo lo comprobó (`identity_checks`), sin el código y sin decir si otro correo que haya escrito es de un cliente. La supresión borra sus
+  comprobaciones y las de sus chats, con el correo o el número guardado para «Mandar otro», y el navegador donde lo comprobó ya no abre ese chat.
 - **Casos y reclamos (0.91.0):** la exportación y su PDF incluyen los suyos: lo que contó, lo que se le escribió, la respuesta y el nombre de sus
   archivos, sin las notas del equipo. Al borrarla, de cada caso quedan el número, el tipo y las fechas, que es lo que el negocio necesita para
   mostrar que contestó; se van a quién era, los textos, los archivos y con qué chat, pedido o cita iba. El que seguía abierto se anula y su enlace
   deja de abrir.
 - **Cotizaciones (0.92.0):** la exportación y su PDF incluyen las que se le mandaron (renglones, valores, condiciones, cuándo las abrió, qué contestó y si la firmó, sin la
   imagen de la firma). Al borrarla, de cada una quedan el número, las fechas y los totales, para que las cuentas del negocio no cambien; se van a quién era, los textos, el nombre
-  con el que aceptó, su firma, su huella y la copia de lo que vio. La que seguía abierta se retira y su enlace de pago se cierra.
+  con el que aceptó, su firma, su huella y la copia de lo que vio. La que seguía abierta se retira y su enlace de pago se cierra. Lo que hubiera firmado sin escribir el código
+  se borra solo en una hora y ya no sirve.
+- **Aceptar una cotización (0.92.0)** es una aceptación electrónica sencilla: queda qué aceptó, con su huella, la fecha, la hora, su nombre, su firma y, si el negocio lo pide, por dónde
+  comprobó un código. Ningún texto la llama «certificada» ni promete validez legal (Decreto 2364 de 2012). El código llega al dato que el negocio ya tenía, nunca a uno que se escriba en la página.
+- **Lo que se guarda de una venta (0.92.0):** la exportación incluye en cada solicitud lo que la IA leyó de lo que escribió, con su frase (en qué quedó, por qué no compró), cómo
+  salió cada llamada y el nombre de los archivos que se guardaron en ella, sin las notas del equipo. La supresión borra los archivos del disco y todo lo demás con el lead.
+- **Un embudo traído de otro programa (0.92.0):** las personas llegan **sin permiso** para promociones en ningún canal, aunque el archivo diga que lo dieron: sin la evidencia no
+  sirve (§3.1), y se les puede escribir solo lo que ya permite la política. La exportación dice de qué programa vino cada venta y cuándo llegó. Al borrar a una persona se va su fila de la
+  importación y su línea del archivo por corregir; queda la huella de la venta, que no dice de quién era, para que volver a subir el mismo archivo no la traiga otra vez.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Datos de la cita en el calendario (0.80.0):** el evento en Google Calendar u Outlook lleva el nombre, el teléfono y el correo del cliente, para que quien atiende sepa con quién se reúne, y lo invita (solo si dejó su correo al agendar). El calendario es la cuenta que el negocio conectó; los invitados no se ven entre sí. El negocio elige en Agenda → Personas y horarios: con el cliente invitado, con sus datos sin invitarlo o solo el servicio. Al borrar a la persona se quitan los eventos de todas sus citas, también las pasadas; la copia que quedó en el calendario del propio cliente es suya.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
@@ -345,6 +359,8 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 - **Accesos:** 2FA obligatoria para los administradores, roles mínimos, sesiones revocables, acceso de soporte de la agencia auditado y datos enmascarados según el rol.
 - **Conexión de sitios:** HMAC con marca de tiempo (±300 s) y nonce contra repetición, rotación de secretos, IPs del hub publicadas para listas blancas.
 - **Los formularios del sitio no revelan quién es cliente (0.78.0):** cualquiera puede escribir el correo o el WhatsApp de otra persona, así que la respuesta es la misma haya comprado o no; las compras de alguien solo se usan o se mencionan si su navegador ya estaba unido a esa persona o si escribe por WhatsApp.
+- **El chat de la web no da los datos de otra persona (0.90.0, apagado de fábrica):** con «Comprobar quién es», ver o cambiar un pedido, una cita o un cobro pide un código que llega al correo o al WhatsApp de esa persona; ni el número del pedido, ni el correo, ni una cuenta
+  en la tienda bastan. El chat contesta lo mismo si ese dato es de un cliente o de nadie. El código nunca se guarda: solo su huella, y en los mensajes queda tapado.
 - **Retención por defecto (configurable):**
 
 | Dato | Retención |
@@ -352,19 +368,23 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Vistas de página crudas | 25 meses |
 | Mensajes | 24 meses (después, archivo agregado: `message_archive_daily`, sin datos personales; `igr:retention:purge`, `IGR_RETENTION_MESSAGES_DAYS`) |
 | Filas para corregir de una importación (0.78.0, cifradas) | 7 días |
+| El archivo de un embudo traído de otro programa, lo que se leyó de él y lo que sirve para deshacerlo (0.92.0, cifrado) | 7 días desde que termina, se deshace o se deja sin terminar; quedan las cuentas y la huella de cada venta |
 | Enlaces personales para agendar (0.79.0: solo su huella) | 90 días después de vencer |
 | Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
 | Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
 | Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
 | Lo que se dijo sobre la nota de un chat: el comentario, la respuesta y por qué pidió revisarla (0.88.0, cifrado) | 180 días |
 | Lo que el equipo escribió y todavía podía deshacer (0.88.0, cifrado) | 1 día después de salir o deshacerse; 7 días si no pudo salir, con su archivo |
+| Comprobar quién es en el chat de la web (0.90.0: el código en huella y el correo o el número tapado) | 31 días las que nadie terminó; las comprobadas, 24 meses, como los mensajes de ese chat |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Las respuestas rápidas que se mandaron a varios chats (0.88.0: qué chats, si salió y por qué no; sin nada escrito por los clientes) | 30 días |
+| Los archivos que alguien guardó en una venta (0.92.0: la foto del sitio, el plano, el comprobante) | No se vencen con los mensajes: alguien decidió guardarlos. Se van con la persona, con la venta que se saca del embudo o cuando alguien los borra |
 | Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
+| Lo que buscaron en la página de ayuda y si cada respuesta sirvió (0.91.0: sumado por día y sin nada de la persona; el texto, cifrado y sin correos ni teléfonos) | 180 días |
 | Pasos de flujos | 6 meses |
 | Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
-| Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
+| Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, ventas, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
 
 - **Incidentes:** procedimiento documentado de notificación al cliente (Responsable) para que notifique a la autoridad en los plazos de ley **[validar los plazos]**.
 
@@ -550,6 +570,15 @@ La app ayuda a recibirlos con número, fecha y hora, a contestarlos a tiempo y a
 - **Los archivos** se reciben por lo que tienen adentro (fotos y PDF), se guardan fuera de la carpeta pública y solo se abren con el enlace de ese caso, sin poder ejecutar nada. Lo que se subió y no se envió se borra a las 6 horas.
 - **Contra los abusos** hay topes por red, por persona y por negocio (`config/igr-public.php`); de la red solo se usa una huella, nunca la dirección completa.
 - **Conocer, corregir o borrar los datos** es otro trámite, con su propio plazo (§9): la página lo dice y lleva allá.
+
+### 10.17 Los casos por dentro: quién los ve, qué se descarga y qué lee la IA (0.91.0)
+
+- **Quién los ve:** lo mismo que en los chats. Quien solo atiende ve los suyos, los que abrió, los de su equipo que nadie ha tomado y los del chat que lleva. De uno que tiene otra persona, solo el número, en qué va y quién lo tiene.
+- **El teléfono y el correo** salen completos, también en el PDF, solo para quien puede exportar contactos; a los demás, tapados.
+- **Las notas del equipo** no salen en la página del cliente ni en el PDF «Para entregar». El PDF «Completo» las lleva y dice arriba que es de uso interno.
+- **El registro en hoja** lleva nombres, correos, teléfonos y lo que se escribió: lo baja solo quien puede exportar contactos. En Actividad queda quién bajó un PDF o el registro, de qué periodo y cuántos casos eran, sin ningún dato de las personas.
+- **La IA** lee el chat o la historia del caso solo cuando alguien abre esa ventana, sin correos, teléfonos ni el nombre del cliente. Las notas del equipo le llegan para que entienda qué se decidió, con la orden de no contarlas, y una persona revisa el texto antes de enviarlo.
+- **Nadie borra un caso desde el panel:** se anula con un motivo y queda en el registro. Se borra lo que dice cuando la persona lo pide (§9) o cuando pasa su tiempo de guardado (§10).
 
 ## 11. Documentos legales a preparar (con abogado)
 

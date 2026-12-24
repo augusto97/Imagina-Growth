@@ -422,9 +422,24 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                             </Select>
                         </Field>
                         {stages.find((st) => st.key === c.stage)?.kind === 'lost' ? (
-                            <Field label={t('flows.config.lostReason')} htmlFor={id('reason')}>
-                                <Input id={id('reason')} maxLength={120} value={str(c.lost_reason)} disabled={readOnly} onChange={(e) => set({ lost_reason: e.target.value })} />
-                            </Field>
+                            <>
+                                {/* El motivo de la lista del negocio (0.92.0) y, aparte, el detalle. */}
+                                <Field label={t('flows.config.lostReason')} htmlFor={id('reason-key')}>
+                                    <Select id={id('reason-key')} value={str(c.lost_reason_key)} disabled={readOnly} onChange={(e) => set({ lost_reason_key: e.target.value })}>
+                                        <option value="">{t('flows.config.lostReasonNone')}</option>
+                                        {(options.lost_reasons ?? [])
+                                            .filter((r) => !r.off || r.id === c.lost_reason_key)
+                                            .map((r) => (
+                                                <option key={r.id} value={r.id}>
+                                                    {r.name}
+                                                </option>
+                                            ))}
+                                    </Select>
+                                </Field>
+                                <Field label={t('flows.config.lostDetail')} htmlFor={id('reason')}>
+                                    <Input id={id('reason')} maxLength={120} value={str(c.lost_reason)} disabled={readOnly} onChange={(e) => set({ lost_reason: e.target.value })} />
+                                </Field>
+                            </>
                         ) : null}
                     </>
                 );
@@ -455,7 +470,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                                 <DurationInput id={id('due')} value={c.due_in} disabled={readOnly} onChange={(due_in) => set({ due_in })} />
                             </Field>
                         ) : null}
-                        <Field label={t('flows.config.taskAssign')} htmlFor={id('assign')}>
+                        <Field label={t('flows.config.taskAssign')} htmlFor={id('assign')} help={assign === 'user' ? undefined : t('flows.config.taskLeadOwnerHelp')}>
                             <Select id={id('assign')} value={assign} disabled={readOnly} onChange={(e) => set({ assign: e.target.value, user_id: e.target.value === 'user' ? (c.user_id ?? null) : null })}>
                                 <option value="lead_owner">{t('flows.config.taskLeadOwner')}</option>
                                 <option value="user">{t('flows.config.assignUser')}</option>

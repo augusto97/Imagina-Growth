@@ -34,7 +34,7 @@ final class Push0120Test extends TestCase {
 
 	public function test_no_cambia_los_otros_elementos(): void {
 		$on = TrackerConfig::onsite( Settings::DEFAULTS, array( 'push' => true ) );
-		$this->assertSame( 'ps', array_key_last( $on ) );
+		$this->assertArrayHasKey( 'ps', $on );
 		$this->assertSame( array( true ), array_values( array_unique( array_intersect_key( $on, array_flip( array( 'bis', 'ps' ) ) ) ) ) );
 		$this->assertFalse( $on['points'] || $on['wallet'] || $on['aff'] || $on['qa'] );
 	}

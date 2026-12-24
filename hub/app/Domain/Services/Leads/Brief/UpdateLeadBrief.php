@@ -13,12 +13,16 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
+use App\Domain\Services\Leads\Close\ChatReading;
+use App\Domain\Services\Leads\Close\LeadProposals;
 use App\Domain\Services\Leads\Listeners\ChatLeadListener;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * «La ficha se completa sola» (M18): con lo que el cliente escribe en la bandeja
@@ -31,6 +35,8 @@ use App\Support\Ids\PrefixedId;
  * Nunca pisa lo que editó una persona (LeadBrief::merge) y solo guarda valores que
  * aparecen en lo que escribió el cliente. Corre en la cola `ai` con el espacio de
  * trabajo activo; la historia del lead guarda qué campos cambió, no los valores.
+ *
+ * Con la misma lectura (0.92.0) quedan en qué va el lead y lo que se propone para cerrarlo (`Close\LeadProposals::remember`).
  */
 final class UpdateLeadBrief
 {
@@ -67,7 +73,8 @@ final class UpdateLeadBrief
         if ($lead === null && ($chatMode === null || in_array($conversation->intent, ['support', 'complaint', 'optout', 'personal'], true))) {
             return [];
         }
-        $result = $this->extractor->extract($workspace->id, $transcript, $workspace->name);
+        $contact = Contact::query()->find($conversation->contact_id);
+        $result = $this->extractor->extract($workspace->id, $transcript, $workspace->name, ChatReading::for($workspace, $lead, $contact));
         if ($result === null) {
             return [];
         }
@@ -94,9 +101,42 @@ final class UpdateLeadBrief
             $found[$key] = array_filter(['value' => $item['value'], 'quote' => $item['quote'], 'reason' => $item['reason'] ?? null], fn ($v) => $v !== null);
         }
         /** @var array<string, array{value: string, quote: string, reason?: string}> $found */
+        // Hasta dónde se leyó: un mensaje posterior deja vieja la línea de «en qué va».
+        $until = CarbonImmutable::instance($transcript[count($transcript) - 1]['at'])->max($conversation->last_inbound_at ?? $transcript[0]['at']);
+
+        return DB::transaction(function () use ($lead, $found, $result, $lastInbound, $until): array {
+            // La IA tardó: mientras tanto alguien pudo editar la ficha o mover el lead.
+            $fresh = Lead::query()->lockForUpdate()->find($lead->id);
+            if ($fresh === null || ! $fresh->isOpen()) {
+                return [];
+            }
+            LeadProposals::remember($fresh, $result['reading'] ?? null, $until);
+
+            return $this->save($fresh, $found, $result['discarded'], $lastInbound);
+        });
+    }
+
+    /**
+     * @param  array<string, array{value: string, quote: string, reason?: string}>  $found
+     * @param  list<string>  $discarded
+     * @return list<string>
+     */
+    private function save(Lead $lead, array $found, array $discarded, Message $lastInbound): array
+    {
         [$brief, $changed] = LeadBrief::merge($lead->brief, $found, now()->toIso8601String(), PrefixedId::encode(Message::ID_PREFIX, $lastInbound->id));
         if ($changed === []) {
+            $lead->isDirty() && $lead->save();
+
             return [];
+        }
+        $city = in_array('city', $changed, true) ? LeadBrief::value($brief, 'city') : null;
+        if ($city !== null) {
+            $contact = Contact::query()->find($lead->contact_id);
+            $current = $contact?->getAttribute('city');
+            if ($contact !== null && (! is_string($current) || trim($current) === '')) {
+                $contact->forceFill(['city' => mb_substr($city, 0, 80)])->save();
+                $brief['city']['contact'] = true; // la puso la IA: en los datos de la etapa se confirma (0.92.0)
+            }
         }
         $lead->brief = $brief;
         $lead->brief_updated_at = now();
@@ -104,15 +144,7 @@ final class UpdateLeadBrief
             $lead->service = mb_substr((string) LeadBrief::value($brief, 'need'), 0, 160);
         }
         $lead->save();
-        LeadActivity::log($lead, 'brief', 'ai', ['fields' => $changed, 'discarded' => $result['discarded']]);
-        $city = LeadBrief::value($brief, 'city');
-        if ($city !== null && in_array('city', $changed, true)) {
-            $contact = Contact::query()->find($lead->contact_id);
-            $current = $contact?->getAttribute('city');
-            if ($contact !== null && (! is_string($current) || trim($current) === '')) {
-                $contact->forceFill(['city' => mb_substr($city, 0, 80)])->save();
-            }
-        }
+        LeadActivity::log($lead, 'brief', 'ai', ['fields' => $changed, 'discarded' => $discarded]);
 
         return $changed;
     }
@@ -127,7 +159,7 @@ final class UpdateLeadBrief
      * La conversación en texto, del mensaje más viejo al más nuevo, y el último entrante. Lo que contestó otro asistente
      * conectado al número (0.87.0) va aparte: no lo dijo el negocio.
      *
-     * @return array{0: list<array{role: 'customer'|'business'|'other', text: string}>, 1: Message|null}
+     * @return array{0: list<array{role: 'customer'|'business'|'other', text: string, at: CarbonImmutable}>, 1: Message|null}
      */
     public function transcript(Conversation $conversation): array
     {
@@ -141,7 +173,7 @@ final class UpdateLeadBrief
                 continue;
             }
             $inbound = $m->direction === 'in';
-            $out[] = ['role' => $inbound ? 'customer' : (OtherAssistantWords::wrote($m) ? 'other' : 'business'), 'text' => $text];
+            $out[] = ['role' => $inbound ? 'customer' : (OtherAssistantWords::wrote($m) ? 'other' : 'business'), 'text' => $text, 'at' => CarbonImmutable::instance($m->created_at ?? now())];
             if ($inbound) {
                 $last = $m;
             }

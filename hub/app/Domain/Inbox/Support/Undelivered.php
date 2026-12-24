@@ -14,6 +14,7 @@ use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
+use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -68,14 +69,16 @@ final class Undelivered
     }
 
     /**
-     * Solo lo que la persona pudo leer: lo que no salió no cuenta como dicho (lo que leen la IA y sus resúmenes).
+     * Solo lo que la persona pudo leer: lo que no salió no cuenta como dicho (lo que leen la IA y sus resúmenes). Tampoco el código con
+     * que comprobó quién es en el chat de la web (0.90.0, `Message::asked`).
      *
      * @param  Builder<Message>  $query
      * @return Builder<Message>
      */
     public static function said(Builder $query): Builder
     {
-        return $query->where(fn (Builder $q) => $q->where('direction', 'in')->orWhereNotIn('status', self::STATUSES));
+        return $query->where('kind', '!=', MessageKind::Authentication->value)
+            ->where(fn (Builder $q) => $q->where('direction', 'in')->orWhereNotIn('status', self::STATUSES));
     }
 
     /** Quien anotó el mensaje en el chat pregunta si ya falló mientras tanto. */

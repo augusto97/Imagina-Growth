@@ -269,8 +269,8 @@ it('el aviso al equipo de cualquiera que espera dice de qué habla y abre donde 
     ['appointment_unconfirmed', 1, 'days', 'Valoración · el 19 de noviembre a las 6:00 a. m.', 'agenda?cita=ap_'],
     ['lead_in_stage', 3, 'days', 'Nuevo · desde el 13 de noviembre a las 10:00 a. m.', 'leads?lead=ld_'],
     ['payment_link_unpaid', 1, 'days', '$ 150.000 · desde el 15 de noviembre a las 10:00 a. m.', 'contactos/ct_'],
-    ['quote_unanswered', 2, 'days', '$ 900.000 · desde el 15 de noviembre a las 10:00 a. m.', 'contactos/ct_'],
-    ['case_due_soon', 2, 'days', 'Caso 1000 · el 19 de noviembre', 'contactos/ct_'],
+    ['quote_unanswered', 2, 'days', '$ 900.000 · desde el 15 de noviembre a las 10:00 a. m.', 'leads?tab=cotizaciones&cotizacion=sqt_'],
+    ['case_due_soon', 2, 'days', 'Caso 1000 · el 19 de noviembre', 'casos?caso=case_'],
     ['order_not_shipped', 2, 'days', 'Pedido 1001 · $ 90.000 · desde el 15 de noviembre a las 10:00 a. m.', 'contactos/ct_'],
     ['subscription_renews', 5, 'days', '$ 89.000 · el 21 de noviembre', 'contactos/ct_'],
 ]);

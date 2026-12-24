@@ -6,7 +6,9 @@ import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
 import { recall, remember } from '@/lib/tabMemory';
 import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
+import { approvalEventLine } from './approval';
 import { chatFormLine } from './chatForms';
+import { identityEventLine } from './chatIdentity';
 import type {
     ConversationAccount,
     ChatEvent,
@@ -293,6 +295,8 @@ const HANDOFF_REASONS = [
     'no_team_answer',
     'answer_not_sent',
     'promise_pending',
+    // 0.90.0: en el chat de la web comprobó quién es y la IA no pudo contestarle lo que había preguntado.
+    'identity_answer',
 ] as const;
 
 /** La clave del motivo de un traspaso (`intent:complaint` → `complaint`; uno desconocido → `other`). */
@@ -483,6 +487,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Otro asistente en el número (0.87.0): se quedó con el chat, volvió a llegar aquí o nos lo pasó.
         case 'other_assistant':
             return e.data.state === 'taken' || e.data.state === 'returned' || e.data.state === 'passed' ? { key: `otherAssistant.timeline.${e.data.state}`, values: {} } : null;
+        // Comprobar quién es en el chat de la web (0.90.0).
+        case 'identity_check':
+            return identityEventLine(e);
         // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
         case 'follow_up':
             return {
@@ -530,12 +537,18 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return (e.data.reason ?? '').trim() !== ''
                 ? { key: 'inbox.timeline.leadStageAi', values: { stage: e.data.stage, reason: (e.data.reason ?? '').trim() } }
                 : { key: 'inbox.timeline.leadStageAiNoReason', values: { stage: e.data.stage } };
-        // La IA le pregunta al equipo (0.87.0). Sin el texto (se borró por antiguo) la historia sigue diciendo qué pasó.
+        // La IA le pregunta al equipo (0.87.0) o le pide permiso para hacer algo (0.90.0, approval.ts). Sin el texto (se borró por
+        // antiguo) la historia sigue diciendo qué pasó.
         case 'team_question':
+            if (e.data.kind === 'approval') return approvalEventLine(e, who);
             return e.data.question ? { key: 'inbox.timeline.asked', values: { question: e.data.question } } : { key: 'inbox.timeline.askedPlain', values: {} };
         case 'team_answered':
+            if (e.data.kind === 'approval') return approvalEventLine(e, who);
             return { key: `inbox.timeline.askedAnswer${who === '' ? 'Team' : ''}${e.data.reply ? '' : 'Plain'}`, values: { name: who, reply: e.data.reply ?? '' } };
+        case 'team_question_withdrawn':
+            return approvalEventLine(e, who);
         case 'team_question_expired':
+            if (e.data.kind === 'approval') return approvalEventLine(e, who);
             return e.data.question ? { key: 'inbox.timeline.askedExpired', values: { question: e.data.question } } : { key: 'inbox.timeline.askedExpiredPlain', values: {} };
         // «Te confirmo y vuelvo» (0.87.0): de qué pedido quedó de avisarle y qué espera.
         case 'order_check': {

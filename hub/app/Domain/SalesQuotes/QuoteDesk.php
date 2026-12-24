@@ -210,6 +210,9 @@ final class QuoteDesk
                 return;
             }
             $state = $q->state();
+            if ($by->by === 'contact' && $q->lapsed() && $q->sent_at !== null && $state !== 'cancelled') {
+                $state = 'expired'; // la que rechazó tampoco se acepta después de su día
+            }
             if ($state === 'draft' || $state === 'cancelled' || ($state === 'expired' && $by->by === 'contact')) {
                 throw QuoteRefused::because($state);
             }
@@ -217,14 +220,15 @@ final class QuoteDesk
                 $seen = QuoteContent::atVersion($q, $by->version);
                 throw QuoteRefused::because('changed', $seen !== null ? QuoteContent::changes($seen, QuoteContent::of($q)) : []);
             }
-            if ($by->by === 'contact' && $q->verify && $by->verified === null) {
-                throw QuoteRefused::because('no_code');
-            }
             if (($chosen = $by->chosen) !== null) {
                 $q->items->where('optional', true)->each(fn (SalesQuoteItem $i): bool => $i->fill(['chosen' => in_array($i->publicId(), $chosen, true)])->save() || true);
             }
             if (! $q->items->contains(fn (SalesQuoteItem $i): bool => $i->line()->counts())) {
                 throw QuoteRefused::because('empty');
+            }
+            // De último: el código se le pide cuando lo demás ya está bien.
+            if ($by->by === 'contact' && $q->verify && $by->verified === null) {
+                throw QuoteRefused::because('no_code');
             }
             $this->total($q);
             $at = now()->startOfSecond();

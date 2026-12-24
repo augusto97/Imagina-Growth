@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Support;
 
 use App\Domain\Flows\Models\FlowRun;
+use App\Domain\SalesQuotes\Models\SalesQuote;
 
 /**
- * De qué es un recorrido (0.84.0): la cita, el pedido, el envío, la suscripción o el caso por el que empezó.
+ * De qué es un recorrido (0.84.0): la cita, el pedido, el envío, la suscripción, el caso o la cotización por la que empezó.
  *
  * «Una persona nunca va dos veces a la vez por la misma automatización» también dejaba sin mensaje a lo que era distinto: la
  * segunda cita, el segundo pedido contraentrega, la segunda guía. Con uno de esos disparadores la regla es por la cosa y no
@@ -24,19 +25,22 @@ final readonly class RunSubject
         'order' => ['order.order_id', 'order_id'],
         // Dos reclamos de la misma persona son dos cosas (0.91.0).
         'case' => ['case_id'],
+        // Dos cotizaciones del chat son dos cosas (0.92.0). La del cotizador y la de una etapa siguen siendo de la persona (`named`).
+        'quote' => ['quote_id'],
     ];
 
     /**
      * Lo mismo para lo que empieza «Cuando algo no pasa» (0.93.0): cada chat, cada lead y cada cobro tiene su recorrido. Los eventos de un
      * lead siguen siendo de la persona, como siempre: por eso van aparte y no en `IDS`.
      */
-    private const WATCHED = ['chat' => ['conversation_id'], 'lead' => ['lead_id'], 'payment_link' => ['payment_link_id'], 'quote' => ['quote_id']];
+    private const WATCHED = ['chat' => ['conversation_id'], 'lead' => ['lead_id'], 'payment_link' => ['payment_link_id']];
 
     /** Con estos avisos la cosa ya terminó: lo que venga después de ese tipo es de otra (volvió a agendar, volvió a comprar). */
-    private const ENDED = ['appointment.completed', 'appointment.no_show', 'appointment.cancelled', 'order.completed', 'order.cancelled', 'order.refunded', 'case.resolved'];
+    private const ENDED = ['appointment.completed', 'appointment.no_show', 'appointment.cancelled', 'order.completed', 'order.cancelled', 'order.refunded', 'case.resolved',
+        'quote.accepted', 'quote.declined'];
 
     /** Avisos de una cosa nueva: puede ser lo que el recorrido esperaba («que vuelva a comprar») aunque no sea la suya. */
-    private const FRESH = ['appointment.booked', 'order.created', 'order.paid', 'order.completed', 'subscription.created', 'case.opened'];
+    private const FRESH = ['appointment.booked', 'order.created', 'order.paid', 'order.completed', 'subscription.created', 'case.opened', 'quote.sent'];
 
     private function __construct(public string $type, public string $id, public ?string $site) {}
 
@@ -124,7 +128,7 @@ final readonly class RunSubject
     {
         foreach (self::IDS[$type] ?? self::WATCHED[$type] ?? [] as $path) {
             $id = data_get($props, $path);
-            if (is_scalar($id) && (string) $id !== '') {
+            if (is_scalar($id) && (string) $id !== '' && ($type !== 'quote' || str_starts_with((string) $id, SalesQuote::ID_PREFIX.'_'))) {
                 return new self($type, (string) $id, $type === 'order' ? $site : null);
             }
         }

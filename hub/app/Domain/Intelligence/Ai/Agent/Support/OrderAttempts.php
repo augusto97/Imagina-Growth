@@ -47,7 +47,7 @@ final class OrderAttempts
         $since = Carbon::now()->subHours(self::HOURS);
         $paused = AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('handoff_reason', self::REASON)->where('created_at', '>=', $since)->max('created_at');
         $count = 0;
-        foreach (Message::query()->where('conversation_id', $run->conversation->id)->where('direction', 'in')->where('id', '<=', $inbound->id)
+        foreach (Message::query()->where('conversation_id', $run->conversation->id)->asked()->where('id', '<=', $inbound->id)
             ->where('created_at', '>', $paused ?? $since)->orderByDesc('id')->limit(self::LOOK_BACK)->get(['id', 'payload']) as $message) {
             if (self::isAttempt($message) && ++$count >= self::LIMIT) {
                 return true;

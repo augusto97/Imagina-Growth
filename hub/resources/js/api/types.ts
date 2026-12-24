@@ -117,6 +117,8 @@ export interface WorkspaceConnections {
     charges?: boolean;
     /** La plataforma ya puede conectar cuentas de Google (0.90.0): las listas ofrecen «Guardar en una hoja». */
     sheets?: boolean;
+    /** Usa casos (0.91.0): ya hubo uno, su página los recibe o los pidió en los ajustes. Con eso sale «Casos» en el menú. */
+    cases?: boolean;
 }
 
 /** Módulos del plan (config/igr-plans.php). */

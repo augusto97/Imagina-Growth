@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Consent\Policy;
 
+use App\Domain\Cases\Support\CaseMark;
+use App\Domain\Cases\Watches\CaseDueSoon;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Flows\Models\Flow;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -44,6 +47,10 @@ use Illuminate\Support\Facades\Redis;
  *    si el chat lo tiene otro asistente en Meta (0.87.0, `OtherAssistant`) solo lo intenta una persona (deny `other_assistant`).
  *    Messenger e Instagram (Fase 5): nunca marketing; todo mensaje dentro de la
  *    ventana de 24 h, y una persona hasta 7 días con HUMAN_AGENT (Instagram desde la 0.69.9).
+ * 4c. Marketing y los casos (0.91.0, docs/diseno/casos-pqr-ayuda.md §2.6, `CaseMark`): con una queja, un reclamo, una devolución o una
+ *    garantía sin resolver no sale (deny `open_case`; nunca se aplaza). Lo de su pedido, su cita, un cobro pendiente y la novedad de su caso
+ *    sigue, y también la automatización que empieza porque se abrió o cambió un caso, o porque le falta poco para vencerse (0.93.0). Va también justo antes del proveedor (`recheck`), en los avisos del navegador y en las llamadas para vender. Se apaga en los
+ *    ajustes de los casos (`cases.quiet`).
  * 5. Marketing: ventana legal del país del contacto (LegalWindow) → se aplaza.
  * 5b. Marketing por WhatsApp: si Meta no le entregó uno hace poco por su tope por persona (131049,
  *    `MetaMarketingLimit`), se aplaza hasta que pase la espera.
@@ -165,7 +172,8 @@ final class SendPolicy
             return $chat;
         }
         if (! $answering) {
-            return $this->followUp($request, $reserve);
+            // Cumple lo mismo que un seguimiento, menos la espera de quien reclama (0.91.0): un cobro pendiente no es una promoción.
+            return $this->evaluate($request->as(MessageKind::Marketing), $reserve, ownChat: true, sells: false);
         }
         $blocked = $this->recheckReminder($request);
         if ($blocked !== null) {
@@ -293,7 +301,8 @@ final class SendPolicy
             return PolicyDecision::UNSUBSCRIBED;
         }
 
-        return $blocked;
+        // Abrió un caso mientras el mensaje esperaba (0.91.0).
+        return $blocked ?? ($this->claiming($request) ? PolicyDecision::OPEN_CASE : null);
     }
 
     /**
@@ -348,6 +357,9 @@ final class SendPolicy
             if (! ContactRelationship::contactAllowsMarketing($contact)) {
                 return PolicyDecision::deny(PolicyDecision::NOT_CUSTOMER);
             }
+            if ($this->claiming($request)) {
+                return PolicyDecision::deny(PolicyDecision::OPEN_CASE);
+            }
         }
         [$country, $tz] = $this->locale($request);
         $at = $request->at();
@@ -367,7 +379,8 @@ final class SendPolicy
         return $quality === 'RED' || ($quality === 'YELLOW' && $sourceType === 'campaign');
     }
 
-    private function evaluate(PolicyRequest $request, bool $reserve, bool $ownChat = false): PolicyDecision
+    /** `$sells` falso: cumple las reglas del marketing, pero no es una promoción (recordar un cobro). */
+    private function evaluate(PolicyRequest $request, bool $reserve, bool $ownChat = false, bool $sells = true): PolicyDecision
     {
         if (WorkspaceClosure::isClosed($request->workspace)) {
             return PolicyDecision::deny(PolicyDecision::WORKSPACE_CLOSED);
@@ -459,6 +472,11 @@ final class SendPolicy
 
         if (! $commercial) {
             return PolicyDecision::allow();
+        }
+
+        // 4c. Está reclamando (0.91.0): antes que el horario, para que no quede esperando.
+        if ($sells && $this->claiming($request)) {
+            return PolicyDecision::deny(PolicyDecision::OPEN_CASE);
         }
 
         // 5. Ventana legal.
@@ -575,8 +593,26 @@ final class SendPolicy
             $contact->trashed() || $contact->getAttribute('merged_into_id') !== null => PolicyDecision::NO_ADDRESS,
             $this->pushRevokedAfter($contact, $sub) => PolicyDecision::PUSH_NOT_SUBSCRIBED,
             ! ContactRelationship::contactAllowsMarketing($contact) => PolicyDecision::NOT_CUSTOMER,
+            // Un aviso de su pedido («va en camino») le llega aunque reclame; una promoción, no (0.91.0).
+            $request->kind->isCommercial() && $this->claiming($request) => PolicyDecision::OPEN_CASE,
             default => null,
         };
+    }
+
+    /**
+     * 4c. ¿Está reclamando y por eso no le llega una promoción? Sale de su ficha: no cuesta una consulta. Solo con quien reclama se mira la automatización:
+     * la que empieza porque se abrió o cambió un caso le habla de ese caso, y sin esto nunca saldría.
+     */
+    private function claiming(PolicyRequest $request): bool
+    {
+        if ($request->contact === null || ! CaseMark::quiet($request->workspace, $request->contact)) {
+            return false;
+        }
+
+        $trigger = $request->flowId !== null ? Flow::query()->find($request->flowId, ['id', 'workspace_id', 'trigger'])?->trigger : null;
+
+        // También la que empieza porque a su caso le falta poco para vencerse (0.93.0).
+        return ! in_array($trigger['event'] ?? $trigger['moment'] ?? null, ['case.opened', 'case.updated', CaseDueSoon::KEY], true);
     }
 
     /** ¿La persona revocó `push` después de que este navegador aceptó? (Una baja más vieja la deja atrás el permiso.) */

@@ -82,7 +82,7 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                     <span className="igr:min-w-0 igr:flex-1">
                                         <span className="igr:block igr:truncate igr:font-medium">{l.contact?.name ?? t('leads.noName')}</span>
                                         <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">
-                                            {[stageLabel(l.stage), paidPart(l), l.service ?? t('leads.noService')].filter(Boolean).join(' · ')}
+                                            {[stageLabel(l.stage), paidPart(l), l.service ?? l.need ?? t('leads.noService')].filter(Boolean).join(' · ')}
                                         </span>
                                     </span>
                                     {/* El valor va aparte (0.85.0): al final de la línea salía cortado. */}
@@ -137,7 +137,7 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                                     {l.contact?.name ?? t('leads.noName')}
                                                 </button>
                                                 <p className="igr:truncate igr:text-caption igr:text-muted-foreground">
-                                                    {[l.service ?? t('leads.noService'), l.contact?.city].filter(Boolean).join(' · ')}
+                                                    {[l.service ?? l.need ?? t('leads.noService'), l.contact?.city].filter(Boolean).join(' · ')}
                                                 </p>
                                             </div>
                                         </div>
@@ -158,7 +158,8 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                     </TD>
                                     <TD className="igr:text-support">
                                         <span className="igr:block igr:whitespace-nowrap">{t(`leads.originsShort.${l.origin}`, { defaultValue: t(`leads.origins.${l.origin}`) })}</span>
-                                        {l.channel ? (
+                                        {/* La que vino de otro programa (0.92.0) diría lo mismo dos veces. */}
+                                        {l.channel && l.channel !== 'import' ? (
                                             <span className="igr:block igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">
                                                 {t(`leads.channels.${l.channel}`, { defaultValue: l.channel_label ?? l.channel })}
                                             </span>

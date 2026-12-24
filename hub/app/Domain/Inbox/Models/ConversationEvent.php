@@ -19,8 +19,13 @@ use Illuminate\Database\Eloquent\Model;
  * la primera de la IA), `note`,
  * `sale` y `optin_asked`/`optin_answered` («Pedir permiso», 0.32.0: `TeamOptIn`). `actor` es el ID del usuario, `ai` o `system`. Sin datos personales.
  * `team_question`, `team_answered` y `team_question_expired` (0.87.0): lo que la IA le preguntó al equipo; `data.question` es solo el
- * id (`atq_…`) y el texto se lee, descifrado, al abrir el chat (`TeamQuestionCards::texts`). `order_check` (0.87.0): la IA quedó de
+ * id (`atq_…`) y el texto se lee, descifrado, al abrir el chat (`TeamQuestionCards::texts`). También lo que pidió permiso para hacer
+ * (0.90.0), con `team_question_withdrawn` si el cliente ya no lo quiso antes de que alguien decidiera. `order_check` (0.87.0): la IA quedó de
  * avisarle de un pedido (`{number, waiting_for}`, `Agent\Orders\OrderChecks`).
+ * `identity_check` (0.90.0, `WebChat\Verify`): comprobar quién es en el chat de la web. `data.state`: `asked` (se lo pidió la IA o alguien del equipo),
+ * `verified` (`{channel, to, from?}`; `from`: el chat que dejó), `moved` (`{chat}`, pasó al chat de quien comprobó ser), `shared` (`{channel, to}`, ese dato es de
+ * varias personas), `unsent` (`{channel, to, reason}`, no salió el código), `declined`, `left` (`{channel}`, cerró su sesión) o `account` (`{contact}`, entró en la
+ * tienda con esa cuenta, que no basta). `to` va tapado («a•••@correo.co»): nunca el correo, el número ni el código.
  * `other_assistant` (0.87.0, `OtherAssistant`): otra herramienta conectada al número tomó el chat, volvió a llegar aquí o nos lo pasaron; con ese
  * mismo actor, un `message` es lo que ella contestó.
  * Lo que hace una automatización (0.93.0) tiene el actor `flow` y cuál fue en `data.flow` (`fl_…`, `ChatActor`). `rule_move` no es una línea:

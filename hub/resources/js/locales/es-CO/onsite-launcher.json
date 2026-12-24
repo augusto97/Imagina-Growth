@@ -6,14 +6,16 @@
             "button": "Botón",
             "window": "Ventana",
             "texts": "Textos",
-            "behavior": "Comportamiento"
+            "behavior": "Comportamiento",
+            "who": "Comprobar quién es"
         },
         "sectionHelp": {
             "look": "El color, el tema y la letra de todo el chat.",
             "button": "Cómo se ve el botón de la esquina y cómo llama la atención.",
             "window": "El tamaño de la ventana, la cabecera, las burbujas y quién atiende.",
             "texts": "Todo lo que lee el visitante. Vacío, va el texto de siempre.",
-            "behavior": "Cuándo aparece, dónde y qué hace mientras atiende tu agente."
+            "behavior": "Cuándo aparece, dónde y qué hace mientras atiende tu agente.",
+            "who": "Que nadie vea en el chat los datos de otra persona."
         },
         "font": {
             "label": "Letra",

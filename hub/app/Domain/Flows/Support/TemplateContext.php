@@ -23,7 +23,7 @@ use App\Domain\Quotes\Models\Quote;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Quotes\Support\QuotePage;
 use App\Domain\SalesQuotes\Models\SalesQuote;
-use App\Domain\SalesQuotes\Support\QuoteLink;
+use App\Domain\SalesQuotes\Support\QuoteVars;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Sites\Models\Site;
@@ -105,12 +105,15 @@ final class TemplateContext
                 $vars['lead'] = $lead;
             }
         }
-        if (isset($props['quote_id']) || ($context['trigger'] ?? null) === 'quote.sent' || ($context['trigger'] ?? null) === 'quote.requested') {
-            $vars['cotizacion'] = self::quote($state, $props['quote_id'] ?? null) + array_filter([
-                'servicio' => (string) ($props['service'] ?? $props['calculator_name'] ?? ($vars['lead']['servicio'] ?? '')),
-                'valor' => (string) ($props['value'] ?? $props['estimate_max'] ?? ($vars['lead']['valor'] ?? '')),
-                'moneda' => (string) ($props['currency'] ?? ''),
-            ], fn ($v) => $v !== '');
+        if (isset($props['quote_id']) || str_starts_with((string) ($context['trigger'] ?? ''), 'quote.')) {
+            // Una mandada por el chat (0.92.0), con lo que dice hoy. `quote_id` viene también en la que lleva días sin respuesta (0.93.0).
+            $sent = is_string($props['quote_id'] ?? null) ? SalesQuote::findByPublicId($props['quote_id']) : null;
+            $vars['cotizacion'] = $sent !== null ? QuoteVars::of($state->workspace, $sent) + ['rango' => TemplateFilters::money((float) $sent->total, $sent->currency, str_replace('-', '_', $state->workspace->locale ?: 'es_CO'))]
+                : array_filter([
+                    'servicio' => (string) ($props['service'] ?? $props['calculator_name'] ?? ($vars['lead']['servicio'] ?? '')),
+                    'valor' => (string) ($props['value'] ?? $props['estimate_max'] ?? ($vars['lead']['valor'] ?? '')),
+                    'moneda' => (string) ($props['currency'] ?? ''),
+                ], fn ($v) => $v !== '') + self::quote($state, $props['quote_id'] ?? null);
         }
         if (is_string($props['payment_link_id'] ?? null) && ($link = PaymentLink::findByPublicId($props['payment_link_id'])) !== null) {
             // Un cobro por enlace (0.80.0): qué se cobró, tal como lo escribió el equipo, y el valor.
@@ -137,17 +140,9 @@ final class TemplateContext
         return $vars;
     }
 
-    /** @return array<string, string> lo de esa cotización: de una con renglones, como está hoy (0.93.0); de una del cotizador, el rango y el enlace (0.78.0) */
+    /** @return array<string, string> el rango y el enlace de una cotización del cotizador (0.78.0) */
     private static function quote(RunState $state, mixed $id): array
     {
-        $document = is_string($id) ? SalesQuote::findByPublicId($id) : null;
-        if ($document !== null) {
-            $money = TemplateFilters::money((float) $document->total, $document->currency, str_replace('-', '_', (string) ($state->workspace->locale ?: 'es_CO')));
-
-            return array_filter(['servicio' => (string) $document->title, 'valor' => (string) $document->total, 'moneda' => $document->currency, 'rango' => $money,
-                'vence' => $document->expires_at !== null ? PackageTexts::date($state->workspace, $document->expires_at) : '',
-                'enlace' => $document->sent_at !== null ? QuoteLink::url($state->workspace, $document) : ''], fn ($v) => $v !== '');
-        }
         $quote = is_string($id) ? Quote::findByPublicId($id) : null;
         $calculator = $quote !== null ? QuoteCalculator::query()->find($quote->calculator_id) : null;
 

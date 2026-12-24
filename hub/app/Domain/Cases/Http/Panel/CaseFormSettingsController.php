@@ -9,6 +9,7 @@ use App\Domain\Cases\Actions\PrepareCaseTemplate;
 use App\Domain\Cases\Support\CaseForm;
 use App\Domain\Cases\Support\CaseFormPreview;
 use App\Domain\Cases\Support\CaseNews;
+use App\Domain\HelpPage\Support\HelpLinks;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
@@ -94,6 +95,7 @@ final class CaseFormSettingsController
             'qr' => 'data:image/svg+xml;base64,'.base64_encode($qr),
             'authority' => CaseForm::authority($workspace),
             'chat' => self::chat(),
+            'site' => HelpLinks::inStore($workspace),
             'news' => CaseNews::for($workspace),
         ];
     }

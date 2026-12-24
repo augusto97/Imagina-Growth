@@ -57,7 +57,8 @@ final class SendHandler implements NodeHandler
         if (! $state->isTest() && PurchaseSinceTrigger::orderClosed($state->run)) {
             return Outcome::exit();
         }
-        // Cualquier otra que ya no hace falta: el pedido por el que empezó se cerró (0.78.0) o ya pasó lo que no pasaba (0.93.0).
+        // Cualquier otra que ya no hace falta: el pedido por el que empezó se cerró (0.78.0), la cotización ya tuvo respuesta (0.92.0) o ya
+        // pasó lo que no pasaba (0.93.0).
         $over = RunOver::silences($state->run);
         if ($over !== null) {
             return Outcome::exit($over);

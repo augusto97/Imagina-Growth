@@ -42,7 +42,8 @@ final class LeadStageHandler implements NodeHandler
         }
         $from = $lead->stage;
         $reason = is_string($c['lost_reason'] ?? null) ? $c['lost_reason'] : null;
-        DB::transaction(fn () => $this->change->handle($state->workspace, $lead, $stage, 'system', null, null, $reason));
+        $key = is_string($c['lost_reason_key'] ?? null) ? $c['lost_reason_key'] : null;
+        DB::transaction(fn () => $this->change->handle($state->workspace, $lead, $stage, 'system', null, null, $reason, lostKey: $key));
 
         return Outcome::next(details: ['lead_id' => $lead->publicId(), 'from' => $from, 'to' => $stage]);
     }

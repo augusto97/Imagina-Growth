@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel } from '@/lib/realtime';
+import { askHowItWent } from '@/features/outcome/store';
 import { useImAvailable } from '../myStatus';
 import { useChatPrefs } from '../prefs';
 import { unlockSound } from '../sound';
@@ -178,6 +179,12 @@ export default function CallsHost() {
         const timer = window.setTimeout(() => dispatch({ type: 'clear' }), 5_000);
         return () => window.clearTimeout(timer);
     }, [active?.phase]);
+
+    // «¿Cómo te fue?» (0.92.0): qué sigue con esa persona, si tiene una venta abierta y quien llamó usa el embudo.
+    const endedId = active?.phase === 'ended' && active.id !== '' && workspace.abilities.includes('useLeads') ? active.id : null;
+    useEffect(() => {
+        if (endedId !== null) void askHowItWent(ws, `call=${endedId}`);
+    }, [endedId, ws]);
 
     // El timbre: mientras suena una llamada que no silencié y no estoy hablando.
     const ringId = first !== null && !silenced.includes(first.id) && !talking ? first.id : null;

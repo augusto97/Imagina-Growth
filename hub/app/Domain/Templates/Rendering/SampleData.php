@@ -90,7 +90,7 @@ final class SampleData
             'paquete' => ['nombre' => '10 clases de yoga', 'sesiones' => '10', 'quedan' => '1', 'vence' => '21 de marzo'],
             'lead' => ['servicio' => 'Valoración inicial', 'valor' => (string) (10 * $price['pintura']), 'etapa' => 'Contactado'],
             'envio' => ['estado' => __('Despachado'), 'transportadora' => 'Servientrega', 'guia' => '2154876932', 'url' => $base.'/envio/ejemplo', 'url_transportadora' => 'https://www.servientrega.com/', 'novedad' => ''],
-            'cotizacion' => ['servicio' => 'Plan de tratamiento', 'valor' => (string) (15 * $price['pintura']), 'moneda' => $currency, 'rango' => '$'.number_format(14 * $price['pintura'], 0, ',', '.').' – $'.number_format(16 * $price['pintura'], 0, ',', '.').' '.$currency, 'enlace' => $base.'/cotizacion/ejemplo', 'vence' => '19 de enero'],
+            'cotizacion' => ['servicio' => 'Plan de tratamiento', 'valor' => (string) (15 * $price['pintura']), 'moneda' => $currency, 'rango' => '$'.number_format(14 * $price['pintura'], 0, ',', '.').' – $'.number_format(16 * $price['pintura'], 0, ',', '.').' '.$currency, 'enlace' => $base.'/cotizacion/ejemplo', 'numero' => '1042', 'vence' => '19 de enero'],
             'cobro' => ['concepto' => 'Consulta inicial', 'valor' => (string) $price['pintura'], 'moneda' => $currency, 'enlace' => $base.'/pagar/ejemplo'],
             'suscripcion' => ['fecha' => '29 de diciembre', 'valor' => (string) $price['pintura'], 'moneda' => $currency],
             'caso' => ['numero' => '1042', 'novedad' => __('ya tiene respuesta'), 'fecha' => '19 de enero', 'enlace' => $base.'/caso/ejemplo'],

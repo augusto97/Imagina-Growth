@@ -140,7 +140,7 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   "consent": { "email": { "label": "…", "version": "v2" } | null, "whatsapp": { "label": "…", "version": "v3" } | null } }`
   (la misma forma `{label, version}` de las demás casillas). `agent_name` es el nombre con el que se presenta el agente,
   o el del negocio; `whatsapp_number`, el del canal de WhatsApp del negocio (o el de su perfil) si el widget lo ofrece.
-  Desde la 0.91.0 (plugin 0.1.31), `cases_url` y `cases_label` ponen al pie, junto a la política, el enlace a la página de
+  Desde la 0.91.0 (plugin 0.1.32), `cases_url` y `cases_label` ponen al pie, junto a la política, el enlace a la página de
   peticiones, quejas y reclamos, si el dueño la prendió y marcó que saliera en el chat (`casos-pqr-ayuda.md` §5).
 - `design` en `widgets.json`: las llaves de siempre (`layout`, `position`, `display`, `bg`, `text`, `accent`,
   `accent_text`, `image`, `image_layout`) más `color`; `accent` es el mismo `color`. Se guarda solo `{color, position}`.
@@ -185,6 +185,8 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
   vencido, alterado, de otro sitio o de una conversación borrada: `401 {"error":"chat_expired"}` (también al enviar con
   ese token) y el navegador empieza un chat nuevo. Forma: `base64url(JSON)` "." `hex(HMAC-SHA256)`; la clave es
   `HMAC(APP_KEY, "igr-webchat:" + id del sitio)` (`Messaging\WebChat\ChatToken`).
+- **Con `chk` (0.90.0, §10):** el token del navegador donde la persona comprobó quién es lleva además esa comprobación
+  (`wcc_…`). Desde ese momento, uno sin `chk` ya no abre ese chat.
 - Las notas internas, los eventos del sistema, las instrucciones para la IA y lo que escribió el equipo como borrador
   **nunca** salen por estos endpoints: solo los mensajes enviados al visitante y los suyos.
 
@@ -207,6 +209,8 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
   24 horas (`429`). `widget_id` debe ser un `web_chat` activo del sitio (`404 {"error":"unknown_widget"}` si no).
 - **Muchas personas en una misma red (0.84.0):** 100 chats nuevos al día por red y sitio; pasado ese tope no se cierra el
   chat: el `429` trae `verify` y, con un toque de la persona, el mensaje entra (`docs/api-connector.md` §8.4).
+- **`v: 5` (0.90.0, §10):** el chat sabe mostrar la tarjeta para comprobar quién es; la respuesta trae `check`. Un código
+  escrito en el mensaje se guarda tapado y así vuelve en `message.text`.
 - **Un mensaje a la vez (0.84.0):** el navegador manda el siguiente cuando el anterior tiene respuesta. Antes, «Hola» y
   enseguida la pregunta salían los dos sin `chat_token` y el hub abría dos conversaciones y dos contactos.
 
@@ -233,6 +237,7 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
   `Referer` solo trae el dominio). El hub guarda la URL sin consulta ni fragmento.
 - Límites: 120 por minuto por IP y 40 por minuto por navegador. Responde `Cache-Control: no-store`.
 - Desde la 0.72.0 (§9) una consulta sin novedades no toca la base y el navegador puede dejar una conexión abierta.
+- Con `v=5` (0.90.0, §10) trae `check`: null o lo que la tarjeta para comprobar quién es tiene que mostrar.
 
 ### 4.4 `POST /p/{public_key}/chat/contact` — dejar WhatsApp o correo
 
@@ -547,3 +552,100 @@ base. Con 1.000 chats abiertos eran entre 125 y 500 peticiones por segundo casi 
 - **Navegador (`chat.test.ts`):** abrir, avisar, un aviso durante una consulta, pestaña oculta, cortes y rechazos.
 - **Servidor (`infra/tests/system`):** encendida solo en `growth-app` y apagada con un FrankenPHP que no la entiende.
 - **Carga:** docs/rendimiento.md §9.
+
+---
+
+## 10. Comprobar quién es (0.90.0, plugin 0.1.31)
+
+Antes de dar o cambiar algo de una persona, el chat le pide un código que le llega a su correo o a su WhatsApp. Qué se
+decidió y por qué está en `docs/diseno/conexiones-abiertas.md` §6; aquí, cómo funciona. Viene apagado y, apagado, el
+agente contesta igual que antes.
+
+### 10.1 Una sola regla
+- `WebChat\Verify\ChatIdentity::of($chat)` responde null (otro canal o apagado: no se pide nada), `asks` (falta) o
+  `proven` (lo comprobó y todavía vale). La preguntan las herramientas del agente, lo que la IA sabe de la persona, la
+  bandeja y el navegador: ninguno lo decide por su cuenta. Se prende con `content.verify` del widget `web_chat`; manda el
+  chat prendido de ese sitio. No sale en `widgets.json`: el navegador se entera cuando el hub le pide algo.
+- **Las herramientas del agente** pasan todas por `Agent\Tools\IdentityGate` (`AgentToolbox::for`). `PERSONAL` son las que
+  dicen o cambian algo de alguien; `OPEN`, las de todos. Una que no está en ninguna espera el código y hace fallar una
+  prueba. En `asks` no se ejecutan: el chat muestra la tarjeta y la IA recibe qué escribirle, nunca si esa persona está
+  registrada. Lo que nació en ese mismo chat (la cita que agendó, el paquete que compró) sigue abierto. `my_quotes` (0.92.0) va en `PERSONAL` con la misma excepción: sin comprobarlo, solo las cotizaciones
+  que se mandaron en ese chat; `prepare_quote`, en `OPEN`. Y la página de una cotización mandada por ahí no saluda por su nombre a quien no ha dejado sus datos en ese chat (`QuotePage::known`).
+- **Las acciones propias** (`Agent\Support\PersonalActions`): la que consulta con el correo o el teléfono de la ficha
+  espera siempre; las que el dueño marcó (`content.verify_actions`), también; y cualquiera que tome algo de la ficha,
+  cuando esa ficha ya era de alguien antes de este chat. Un tipo de acción que toma datos de la ficha lo declara con
+  `Runners\TakesFromProfile`; si lo olvida, los recibe vacíos (`ActionCall::for(profile: false)`).
+
+### 10.2 El código
+- `web_chat_checks`: una fila sin canal es la tarjeta abierta, esperando el dato (60 minutos). Al escribirlo, esa fila es
+  el primer código; cada uno que pida después es otra. `ChatChecks` tiene los cinco pasos: `ask`, `request`, `verify`,
+  `close` («Ahora no») y `leave` («Salir»).
+- Seis números. Se guarda su huella (HMAC con la clave de la app, atada a la fila: el mismo número en otro chat no sirve),
+  se compara en tiempo constante con todos los que ese chat pidió y siguen vivos, porque los correos llegan en desorden, y
+  uno equivocado les cuenta un intento a todos. Cinco intentos, diez minutos, una vez.
+- **La misma respuesta exista o no ese dato.** La petición no busca a nadie: guarda la fila, cuenta los topes y contesta.
+  `SendCheckCode` (cola `messages:live`, cifrado) busca después de quién es (`CheckPerson`). Si no es de nadie guarda una
+  huella cualquiera y no manda nada; ni acertando ese número se entra.
+- **Topes** (`config/igr-public.php` → `chat_check`): 30 segundos entre un código y otro, 3 por hora desde un chat, 3 por
+  hora y 5 al día al mismo correo o número, 20 por hora desde una red y 200 por hora en un negocio; y 60 códigos probados
+  por hora desde una red, en cualquier chat. Con los tres de su chat ya usados, el agente lo pasa a una persona.
+- **El mensaje** (`CheckMessage`) es de servicio (`authentication`, cumplimiento.md §4.1). En `messages` el código queda
+  tapado (`••••••`): el de verdad espera cifrado en la caché lo que vale (`Support\SecretText`) y se pone al salir. Si la
+  cola se demoró y venció, no sale. Por WhatsApp, con la plantilla de autenticación del número oficial (`CheckTemplate`).
+- **Escrito en el mensaje** (`TypedCheck`): mientras se lo están pidiendo, su correo, su WhatsApp o el código también
+  sirven en la caja de siempre. El código se tapa antes de guardar el mensaje y la IA no recibe ni uno ni otro. Si venía
+  con algo más («es 482 913, y quiero cancelarla»), eso sí lo contesta el agente. Es lo que hace funcionar un plugin
+  anterior, que no muestra la tarjeta.
+
+### 10.3 El chat pasa a su dueño
+- `HandOver`, en la misma transacción: pasa **esta visita** (lo escrito sin una pausa de más de 30 minutos; lo que el
+  equipo tardó en contestar no cuenta) con lo que se agendó, se compró o se pidió en ella. Los perfiles no se unen.
+  - Todo el chat es de esta visita: pasa entero. Si ella ya tenía uno en ese sitio se juntan (`JoinChats`): queda el de
+    actividad más reciente, con los mensajes de los dos.
+  - Trae mensajes de otro día: se quedan con el visitante y lo de hoy va al chat de ella, el que tenía o uno nuevo.
+  - En ese navegador ya lo había comprobado **otra** persona: no pasa nada de lo escrito; ella empieza en su chat.
+- `ChatPass` dice qué abre cada `chat_token`. En un chat que ya es de alguien solo entra el navegador que lo comprobó
+  (`chk`), y ve desde donde empezó esa visita (`from_message_id`), no lo que esa persona habló otro día en otro lugar. A
+  las 24 horas queda `locked`: no lee ni escribe hasta que lo compruebe otra vez, y entonces sigue donde iba. Con el
+  interruptor apagado de nuevo, todos entran como siempre.
+- **Contesta lo que ya había preguntado:** `Agent\Jobs\AnswerAfterCheck` (cola `ai:live`) vuelve con la respuesta. Si
+  mientras tanto escribió otra cosa, le contesta el turno de ese mensaje. Si atiende una persona se le avisa
+  (`conversation.identity_verified`), y si la IA no puede, el chat le queda a alguien con lo que falta.
+
+### 10.4 Endpoints
+`POST /p/{clave}/chat/check` (su correo o su WhatsApp, u otro código), `POST …/chat/check/code` (el código: devuelve el
+`chat_token` con el que sigue) y `POST …/chat/check/end` («Ahora no» o «Salir»). La forma exacta, en
+`docs/api-connector.md` §8.4. Todos responden con `check`, el paso en el que va: `to`, `code`, `done`, `locked` o null.
+
+### 10.5 Navegador y plugin
+- `igr-w-verify.js` (2,7 KB gzip) baja solo cuando el hub pide comprobar; quien nunca lo necesita no lo descarga. En
+  `igr-w-chat.js` queda lo que toca la conversación: cambiar el `chat_token` sin perder un mensaje, y cerrar la vista
+  cuando vence (`tracker/CLAUDE.md` §8).
+- La casilla del código abre el teclado de números, acepta «482 913» o el mensaje completo pegado y el que sugiere el
+  celular (`one-time-code`), y se manda sola con los seis números. «Mandar otro» tiene cuenta regresiva y «Cambiar el
+  correo» vuelve al primer paso. Con lector de pantalla, los errores se anuncian y la cuenta regresiva no.
+- Dos pestañas: una deja el código nuevo en `localStorage` y las demás lo toman. Sin almacenamiento funciona mientras la
+  página esté abierta.
+
+### 10.6 Bandeja y configuración (API de la SPA)
+- `GET inbox/conversations/{id}` trae `identity`: null o `{state: asked|proven, channel, to, at, until, problem}`, con el
+  correo o el número tapado (`CheckForTeam`). `problem` (`nobody`, `failed`) solo lo ve el equipo. En la conversación,
+  el evento `identity_check` cuenta cada paso; el de quien ya lo comprobó no se pliega con los demás.
+- `POST inbox/conversations/{id}/identity` («Acciones» → «Comprobar quién es», `AskIdentity`): primero sale un mensaje de
+  quien atiende y después la tarjeta. Sin poder pedirlo, `422` con el motivo (`identity_off`, `identity_done`,
+  `identity_no_channel`, `identity_gone`, `identity_spent`).
+- `GET onsite/options` → `web_chat.check` (`CheckSetup`): cómo va cada camino, lo que cobra Meta por código, las acciones
+  propias y las webs con un plugin anterior. `POST wa-templates/check-code` crea en Meta el mensaje con el código, solo
+  con el clic de quien administra lo que se envía.
+
+### 10.7 Pruebas
+- **Hub:** `WebChatCheckTest` (recorrido, adivinar, topes, vencido, repetido, de otro chat, dos chats con un correo, un
+  correo en dos fichas, otra persona en el mismo computador, sin correo pero con WhatsApp), `WebChatIdentityTest` (el
+  agente y sus herramientas, el chat tomado por una persona, la IA apagada, todo igual con el interruptor apagado),
+  `SecretMessageTest`, `WebChatCheckSetupTest`, `WebChatCheckPrivacyTest`, `ChatIdentityTest` (bandeja),
+  `WebChatCheckTenancyTest` y el contrato en `PublicEndpointsContractTest`.
+- **Navegador (`verify.test.ts`):** la tarjeta contra un hub simulado: teclado, pegar, lector de pantalla, dos pestañas,
+  sin almacenamiento, sin red y vencida.
+- **De punta a punta (manual, 0.90.0):** una página local con el plugin compilado y el hub, en computador, celular y
+  oscuro, con la bandeja abierta al lado: pedirlo desde «Acciones», correo mal escrito, código equivocado, el bueno
+  pegado, la respuesta, las 24 horas y «Salir de este chat».

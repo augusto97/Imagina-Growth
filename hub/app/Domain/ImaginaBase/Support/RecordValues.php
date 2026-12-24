@@ -9,6 +9,7 @@ use App\Domain\Commerce\Support\OrderStatusWords;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\ImaginaBase\Models\BaseRecord;
 use App\Domain\ImaginaBase\Models\BaseSync;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Workspaces\Models\User;
@@ -182,6 +183,7 @@ final class RecordValues
             ? Contact::query()->whereIn('id', $contactIds)->get()->keyBy('id') : collect();
         $links = isset($want['contact']) ? self::contactLinks($sync, $contactIds) : [];
         $pipelines = LeadPipeline::query()->get()->keyBy('id');
+        $reasons = isset($want['lost_reason']) ? LostReasons::for($workspace->id) : null;
         $owners = isset($want['owner']) ? User::query()->whereIn('id', $leads->pluck('owner_id')->filter()->unique()->values()->all())->pluck('name', 'id')->all() : [];
         $out = [];
         foreach ($leads as $l) {
@@ -208,7 +210,7 @@ final class RecordValues
                 'fbclid' => is_string($source['fbclid'] ?? null) ? $source['fbclid'] : null,
                 'next_step' => $l->next_step,
                 'next_step_at' => $l->next_step_at,
-                'lost_reason' => $l->lost_reason,
+                'lost_reason' => $reasons?->text($l->lost_reason_key, $l->lost_reason),
                 'won_at' => $l->won_at,
                 'created_at' => $l->created_at,
                 'url' => rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/leads?lead=ld_'.$l->id,

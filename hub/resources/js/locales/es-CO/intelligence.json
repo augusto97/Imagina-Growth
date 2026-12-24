@@ -55,7 +55,9 @@
             "review_reply": "Respuestas a reseñas",
             "qa_polish": "Preguntas de la ficha",
             "chat_task_reader": "Respuestas a las acciones del chat",
-            "close_outcome": "Cómo terminó el chat"
+            "close_outcome": "Cómo terminó el chat",
+            "case_intake": "Abrir un caso desde un chat",
+            "case_answer": "Respuesta de un caso"
         },
         "usage": {
             "title": "Uso de IA este mes",

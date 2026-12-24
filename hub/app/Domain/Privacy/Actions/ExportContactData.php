@@ -33,8 +33,12 @@ use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\Messaging\WebChat\Verify\CheckRecords;
 use App\Domain\SalesQuotes\Support\QuotePrivacy;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Close\LeadProposals;
+use App\Domain\Services\Leads\Close\LostReasons;
+use App\Domain\Services\Leads\Models\LeadFile;
 use App\Domain\Services\Leads\Qualification\Qualification;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\Crypt;
@@ -117,12 +121,16 @@ final class ExportContactData
                 ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))
                 ->orderBy('created_at')->get()
                 ->map(fn (TeamQuestion $q) => ['question' => $q->question, 'context' => $q->context, 'answer' => $q->answer, 'status' => $q->status,
-                    'created_at' => $q->created_at?->toIso8601String(), 'answered_at' => $q->answered_at?->toIso8601String()])->all(),
+                    'created_at' => $q->created_at?->toIso8601String(), 'answered_at' => $q->answered_at?->toIso8601String()]
+                    // Lo que la IA pidió permiso para hacer (0.90.0): con qué datos y qué decidieron.
+                    + ($q->isApproval() ? ['wanted_to_do' => $q->proposal['name'] ?? null, 'data' => (array) ($q->proposal['values'] ?? []), 'decision' => $q->decision()] : []))->all(),
             // Los pedidos de los que la IA quedó de avisarle (0.87.0) y en qué quedó cada uno.
             'ai_order_checks' => OrderCheck::query()->where(fn ($q) => $q->whereIn('contact_id', $ids)
                 ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))
                 ->orderBy('created_at')->get()
                 ->map(fn (OrderCheck $o) => ['order_number' => $o->order_number, 'waiting_for' => $o->waiting_for, 'status' => $o->status, 'created_at' => $o->created_at->toIso8601String()])->all(),
+            // Cuándo comprobó quién es en el chat de la web y con qué correo o WhatsApp (0.90.0), nunca el código.
+            'identity_checks' => CheckRecords::export($workspace->id, $ids),
             // «Enviar más tarde» (0.32.0, C7): los mensajes que el negocio le programó y aún no salen o no salieron.
             'scheduled_messages' => ScheduledInboxMessage::query()->whereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id'))
                 ->whereIn('status', ['scheduled', 'sending', 'failed'])->orderBy('send_at')->get()
@@ -256,23 +264,38 @@ final class ExportContactData
     private static function leads(Workspace $workspace, array $ids): array
     {
         $leads = DB::table('leads')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
-            ->get(['id', 'stage', 'service', 'value_ws', 'origin', 'source', 'score', 'temperature', 'brief', 'qualification', 'created_at', 'first_response_at', 'won_at', 'lost_at', 'lost_reason']);
+            ->get(['id', 'stage', 'service', 'value_ws', 'origin', 'source', 'score', 'temperature', 'brief', 'qualification', 'created_at', 'first_response_at', 'won_at', 'lost_at', 'lost_reason', 'lost_reason_key', 'status_line', 'proposals', 'imported_at']);
+        $reasons = LostReasons::for($workspace->id);
+        // Los archivos que se guardaron en cada venta (0.92.0): qué hay y desde cuándo. El archivo se pide al negocio, como los del chat.
+        $files = LeadFile::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')->get()->groupBy('lead_id');
         $activities = DB::table('lead_activities')->where('workspace_id', $workspace->id)->whereIn('lead_id', $leads->pluck('id')->all())->orderBy('created_at')
-            ->get(['lead_id', 'kind', 'created_at'])->groupBy('lead_id');
+            ->get(['lead_id', 'kind', 'data', 'created_at'])->groupBy('lead_id');
 
-        return array_values($leads->map(function ($l) use ($activities): array {
+        return array_values($leads->map(function ($l) use ($activities, $reasons, $files): array {
             $source = (array) (json_decode((string) $l->source, true) ?: []);
 
             return [
                 'stage' => $l->stage, 'service' => $l->service, 'value' => $l->value_ws, 'origin' => $l->origin,
                 'source' => array_intersect_key($source, array_flip(['channel', 'utm_source', 'utm_medium', 'utm_campaign', 'page', 'form_name', 'referrer_host'])),
+                // Si vino en un archivo de otro programa (0.92.0): de cuál y cuándo llegó.
+                'brought' => $l->imported_at === null ? null : ['from' => $source['from'] ?? null, 'at' => $l->imported_at],
                 'score' => (int) $l->score, 'temperature' => $l->temperature,
                 // La ficha que se llenó con lo que la persona escribió en el chat (solo los valores).
                 'brief' => self::brief($l->brief),
                 // Sus respuestas a las preguntas de calificación del chat (pregunta → respuesta).
                 'qualification' => self::qualification($l->qualification),
-                'created_at' => $l->created_at, 'first_response_at' => $l->first_response_at, 'won_at' => $l->won_at, 'lost_at' => $l->lost_at, 'lost_reason' => $l->lost_reason,
-                'history' => ($activities->get($l->id) ?? collect())->map(fn ($a) => ['kind' => $a->kind, 'at' => $a->created_at, 'detail' => $a->kind === 'note' ? '(nota interna del negocio)' : null])->values()->all(),
+                'created_at' => $l->created_at, 'first_response_at' => $l->imported_at === null ? $l->first_response_at : null, 'won_at' => $l->won_at, 'lost_at' => $l->lost_at, 'lost_reason' => $reasons->text($l->lost_reason_key, $l->lost_reason),
+                // Lo que la IA leyó de lo que escribió: en qué quedó y lo que propuso, con su frase (0.92.0).
+                'read_from_chat' => LeadProposals::export(self::decrypted($l->status_line), self::decrypted($l->proposals), $reasons),
+                'files' => ($files->get($l->id) ?? collect())->map(fn (LeadFile $f) => ['name' => $f->name, 'mime' => $f->mime, 'size' => $f->size, 'saved_at' => $f->created_at?->toIso8601String()])->values()->all(),
+                'history' => ($activities->get($l->id) ?? collect())->map(fn ($a) => [
+                    'kind' => $a->kind, 'at' => $a->created_at, 'detail' => match ($a->kind) {
+                        'note' => '(nota interna del negocio)',
+                        // «¿Cómo te fue?» con esa persona (0.92.0): contestó, no contestó…; lo que anotó el equipo es suyo.
+                        'outcome' => ((array) json_decode((string) $a->data, true))['outcome'] ?? null,
+                        default => null,
+                    },
+                ])->values()->all(),
             ];
         })->all());
     }

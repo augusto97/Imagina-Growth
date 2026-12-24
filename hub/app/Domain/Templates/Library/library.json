@@ -1535,8 +1535,8 @@
           "preheader": "Si tienes dudas, te ayudamos a ajustarla.",
           "headline": "{{ contacto.nombre | default: 'Hola' }}, ¿pudiste revisar tu cotización?",
           "intro": "Te enviamos la cotización de {{ cotizacion.servicio | default: 'tu solicitud' }}. Si quieres ajustar algo o tienes una pregunta, responde este correo.",
-          "cta": "Hablar con nosotros",
-          "cta_url": "{{ tienda.whatsapp_url | default: tienda.url }}"
+          "cta": "{% if cotizacion.enlace %}Ver mi cotización{% else %}Hablar con nosotros{% endif %}",
+          "cta_url": "{{ cotizacion.enlace | default: tienda.whatsapp_url | default: tienda.url }}"
         }
       }
     },
@@ -1568,10 +1568,10 @@
           "subject": "Tu cotización sigue vigente",
           "preheader": "Resolvemos tus dudas sobre precio, tiempos y formas de pago.",
           "headline": "Tu cotización sigue vigente",
-          "intro": "{{ contacto.nombre | default: 'Hola' }}, guardamos tu cotización de {{ cotizacion.servicio | default: 'tu solicitud' }}.",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, guardamos tu cotización de {{ cotizacion.servicio | default: 'tu solicitud' }}{% if cotizacion.vence %} hasta el {{ cotizacion.vence }}{% endif %}.",
           "body": "Podemos ajustarla a tu presupuesto, dividirla por etapas o explicarte cada punto en una llamada corta. Dinos qué prefieres.",
-          "cta": "Agendar una llamada",
-          "cta_url": "{{ enlaces.agendar | default: tienda.url }}"
+          "cta": "{% if cotizacion.enlace %}Ver mi cotización{% else %}Agendar una llamada{% endif %}",
+          "cta_url": "{{ cotizacion.enlace | default: enlaces.agendar | default: tienda.url }}"
         }
       }
     },
@@ -1643,8 +1643,8 @@
           "preheader": "Es nuestro último recordatorio: tú decides.",
           "headline": "¿Mantenemos tu cotización?",
           "intro": "{{ contacto.nombre | default: 'Hola' }}, no queremos insistir: dinos si mantenemos tu cotización de {{ cotizacion.servicio | default: 'tu solicitud' }} o la cerramos por ahora.",
-          "cta": "Responder",
-          "cta_url": "{{ tienda.whatsapp_url | default: tienda.url }}"
+          "cta": "{% if cotizacion.enlace %}Ver mi cotización{% else %}Responder{% endif %}",
+          "cta_url": "{{ cotizacion.enlace | default: tienda.whatsapp_url | default: tienda.url }}"
         }
       }
     },
