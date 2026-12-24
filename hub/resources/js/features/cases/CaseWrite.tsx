@@ -65,8 +65,11 @@ export function WhileWriting({ c, news, stopped, className }: { c: CaseDetail; n
 
 const ROUTE_ICONS: Partial<Record<RouteKey, LucideIcon>> = { chat: MessageCircle, away: Globe, whatsapp: MessageCircle, template: MessageCircle, email: Mail };
 
-/** Por dónde le llega al cliente lo que se le escriba, dicho antes de mandarlo. Si no hay cómo: por qué, dónde se arregla y el enlace para dárselo. */
-export function RouteNote({ c, className }: { c: Pick<CaseDetail, 'route' | 'link' | 'contact' | 'email'>; className?: string }) {
+/**
+ * Por dónde le llega al cliente lo que se le escriba, dicho antes de mandarlo. Si no hay cómo: por qué, dónde se arregla y el enlace para dárselo.
+ * `stays`: qué pasa entonces con lo escrito, si no queda en la página de su caso (al abrir uno es para el equipo).
+ */
+export function RouteNote({ c, stays, className }: { c: Pick<CaseDetail, 'route' | 'link' | 'contact' | 'email'>; stays?: string; className?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canConnect = useCan('manageWorkspace');
@@ -96,7 +99,7 @@ export function RouteNote({ c, className }: { c: Pick<CaseDetail, 'route' | 'lin
         <div className={cn('igr:flex igr:items-start igr:gap-1.5 igr:text-caption', className)}>
             <CircleAlert className="igr:mt-px igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
             <p className="igr:min-w-0 igr:text-warning">
-                {t(`cases.route.${key}`)} {key === 'erased' ? null : <span className="igr:text-muted-foreground">{t('cases.route.stays')}</span>}
+                {t(`cases.route.${key}`)} {key === 'erased' ? null : <span className="igr:text-muted-foreground">{stays ?? t('cases.route.stays')}</span>}
                 {fix !== null ? (
                     <>
                         {' '}

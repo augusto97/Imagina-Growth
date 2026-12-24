@@ -275,7 +275,7 @@ function Form({ data, source, parent, onOpened, onSee, onClose }: StartProps & {
                         </InlineFold>
                     </div>
                     <Preview message={message} tell={tell} onTell={setTell} who={who} lands={lands}>
-                        <RouteNote c={{ route, link: null, contact: { id: data.contact.id, name: data.contact.name, phone: data.contact.phone, can_open: true }, email: null }} />
+                        <RouteNote c={{ route, link: null, contact: { id: data.contact.id, name: data.contact.name, phone: data.contact.phone, can_open: true }, email: null }} stays={t('cases.new.untold')} />
                     </Preview>
                 </div>
                 {problems.general !== undefined ? <Callout tone="danger">{problems.general}</Callout> : null}

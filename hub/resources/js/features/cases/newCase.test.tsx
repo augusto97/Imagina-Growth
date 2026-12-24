@@ -194,7 +194,10 @@ describe('Abrir un caso desde el chat', () => {
         show();
         await box();
         await waitFor(() => expect(what()).not.toHaveValue(''));
-        expect(screen.getByText(/No dejó un teléfono ni un correo/)).toBeTruthy();
+        const cannot = screen.getByText(/No dejó un teléfono ni un correo/);
+        // Lo que se escribe aquí es para el equipo: no puede decir que queda en la página del cliente.
+        expect(cannot.textContent).toContain('No le mandamos nada. Puedes darle el enlace de su caso cuando quieras.');
+        expect(cannot.textContent).not.toContain('queda en la página de su caso');
         expect(screen.getByRole('button', { name: 'Abrir el caso' })).toBeTruthy();
     });
 
