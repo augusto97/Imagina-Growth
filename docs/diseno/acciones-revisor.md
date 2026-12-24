@@ -268,6 +268,9 @@ el agente seguía llamándolo en cada chat y nadie se enteraba.
   contestó la primera). Si no se supo el resultado, la IA no puede decir que quedó hecho ni intentarlo otra vez, y `igr:agent:actions-expire`
   le pasa el chat a una persona, como siempre.
 - **Quién la hace** es un `Runners\ActionRunner` por `type`. `HttpRunner` es la llamada de siempre; las hojas y las otras apps traen el suyo.
+- **Las de otra app** (`mcp`, `conexiones-abiertas.md` §4) no piden prueba antes de prenderlas y su cuenta de fallas es de la app: si no contesta o ya no
+  nos deja entrar, descansan todas las suyas con un solo aviso y vuelven juntas (`ActionHealth::rest` y `wake`). La que falla sola, con la app bien,
+  sigue la regla de §3.5. Una apagada no cuenta para el tope de 20.
 
 ## 4. Pruebas (criterios de «listo»)
 

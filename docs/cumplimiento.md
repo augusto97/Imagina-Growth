@@ -369,7 +369,14 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   los 180 días (`igr:retention:purge`); entran en la exportación y el borrado de los datos de un contacto (§9). Los logs
   no llevan la URL con valores, el cuerpo ni la respuesta.
 - **Cambios con confirmación:** una acción que cambia algo en el sistema del negocio nunca se ejecuta sin que el cliente
-  la confirme en el chat; la confirmación queda registrada con el mensaje que la dio.
+  la confirme en el chat; la confirmación queda registrada con el mensaje que la dio. Desde la 0.90.0 el dueño puede dejar
+  una en «La usa sola», eligiéndolo él y con el aviso de que nadie la revisa antes (`docs/diseno/conexiones-abiertas.md` §5).
+- **Otras apps con su enlace (0.90.0, `docs/diseno/conexiones-abiertas.md` §4):** la cuenta en Zapier, Make, n8n, Notion u otra app es del
+  propio negocio (Responsable), que la conecta y prende una por una las cosas que el agente puede hacer con ella; no son un subencargado
+  nuestro. A cada app solo le llegan los datos que pide la que se usó, y antes de prenderla se ven cuáles son y de dónde sale cada
+  uno. El enlace, la clave y el permiso de la cuenta van cifrados y no vuelven a la API, a la auditoría ni a los registros. Al desconectarla se
+  borran, y si se entró con la cuenta se le avisa a la app para que ese permiso deje de servir. Lo que se guarda de cada uso sigue lo de arriba:
+  cifrado, 180 días, y dentro de la exportación y el borrado de la persona.
 
 ### 10.3 Cobros con Mercado Pago y Wompi (0.51.0)
 

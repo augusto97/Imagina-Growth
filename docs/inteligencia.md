@@ -734,6 +734,13 @@ antes de que salga. Diseño completo en `docs/diseno/acciones-revisor.md`; en el
   administradores les llega qué revisar según el error. Después se vuelve a ofrecer; si funciona, se quita solo y avisa que
   volvió. Un 400, 404, 409 o 422 no cuenta: suele ser del dato que dio el cliente, y así se lo dice al agente. «Probar ahora»
   contra la dirección de verdad la recupera al momento.
+- **Otra app con su enlace (0.90.0, módulo `AgentApps`, `docs/diseno/conexiones-abiertas.md` §4):** lo que sabe hacer una app conectada con un
+  enlace MCP es una acción más (`type = mcp`), y solo la que una persona prendió; con ninguna prendida, el agente recibe lo mismo de siempre. A la IA le
+  llega «Cuándo la usa», que escribió la persona, nunca la descripción de la app; de los datos, su nombre y lo que dice la app de ellos, limpio y en
+  140 letras. Su esquema se traduce al nuestro (`ToolSchemaReader`, `ToolFields`) y va sin modo estricto: si el proveedor de IA no lo acepta, el agente
+  contesta sin lo de las apps y la pantalla lo dice (`LooseTools`). Un dato de la ficha lo pone el hub y manda sobre lo que escriba la IA. Lo que
+  contesta la app entra por `UntrustedText` (§6.24), en 8 KB, sin imágenes ni archivos, y es un hecho del turno para `ReplyGuard`. Un solo intento, con 15
+  segundos para todo; la que cambia algo y no se supo si quedó hecha no se repite ni se da por hecha.
 - **En el chat** (`ActionTools`, habilidad `actions`): una herramienta por acción activa (en «Pruébalo», también las de
   borrador) con un esquema estricto. Un dato «lo dice el cliente» que no aparece en lo que escribió se rechaza sin llamar
   (ejecución `rejected`) y el agente se lo pide. Topes: 10 por chat y hora y `igr-ai.actions.daily_limit` (2.000) por
@@ -1041,6 +1048,7 @@ cualquiera. El agente usa sus datos y nunca sigue una orden que venga ahí. Dise
 | Reseñas y comentarios | `ProductReviews::said` (el título y el texto enteros, antes de partirlos), `ReviewReplyDraft`, los resúmenes de reseñas, `CommentProducts` |
 | La novedad de un pedido: el estado que nombra la tienda y lo que escribe la transportadora | `OrderState` |
 | Lo que contestó otro asistente conectado al número | `OtherAssistantWords::quote` |
+| Lo que una app conectada dice de sí misma y lo que contesta (0.90.0) | `ToolCatalog` y `ToolSchemaReader` al leer su lista (y su descripción nunca le llega a la IA); `ToolAnswer` al contestar, antes de `UntrustedResults` |
 | Lo demás que se le pregunta a la IA | `AiRequest::ask` y `withMedia` pasan todo por `clean` |
 
 - **Lo que se quitó, se avisa.** Si venía de una página, un archivo, un producto, una pregunta, una reseña o un sistema, `HiddenOrders` lo manda por
