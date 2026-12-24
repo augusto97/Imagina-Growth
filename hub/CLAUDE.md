@@ -1801,5 +1801,6 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 
 - **`Commerce\Support\OrderStatusWords` es cómo se dice el estado de un pedido** (también uno propio de la tienda o uno borrado allá). Lo usan las hojas, Imagina Base y el agente.
 - **`LeadReach::for(…, marketing: true)`** salta también el chat de la web: por ahí solo se contesta. Un canal nuevo sin ventana de 24 horas (`Channel::hasNoWindow`) queda igual.
+- **`ReplyGuard::ORDER_LOOKUPS`** (`get_order_status`): un pedido encontrado en el turno respalda lo que cuesta, pero no lo que queda de un producto (`STOCK_WORDS` sigue pidiendo mirar la tienda). Una herramienta nueva que devuelva precios va en `LIVE_LOOKUPS`.
 - **Diario:** `igr:sheets:write` (cada minuto; `--sweep`, 04:37) y `igr:agent:apps-check` (cada 10 minutos). Ninguno les escribe a clientes.
 - **Las pruebas del panel esperan hasta 20 s y cada `findBy…` hasta 5 s** (`vite.config.ts`, `test/setup.ts`): en una máquina con varias suites a la vez fallaban sin motivo.

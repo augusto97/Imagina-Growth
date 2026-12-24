@@ -99,6 +99,8 @@ plugin 0.1.31 solo hace falta para la tarjeta de «Comprobar quién es»; lo dem
   Historial.
 - **El seguimiento automático de un lead ya no se queda en el chat de la web.** Si lo último que escribió fue ahí, ahora le llega por su
   WhatsApp; antes ese intento se perdía y, si tenía correo, le llegaba solo por ahí.
+- **Al preguntar por un pedido, la IA dice cuánto costó a la primera.** Antes, después de mirarlo, gastaba un intento de más revisando el
+  catálogo.
 - **En Imagina Base, un pedido que borraste en la tienda dice «Borrado en la tienda»,** no «trash», y un estado propio de tu tienda aparece
   con su nombre.
 
