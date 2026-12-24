@@ -77,6 +77,7 @@ return [
         'inbox.contact_unblocked' => 'Desbloqueó a una persona en un chat',
         'inbox.read_receipts_saved' => 'Cambió si el cliente ve que leyeron sus mensajes',
         'inbox.auto_reply_saved' => 'Cambió la bienvenida y la ausencia automáticas',
+        'inbox.incidents_saved' => 'Cambió si se avisa cuando muchos escriben por lo mismo',
         'inbox.service_saved' => 'Cambió el tiempo de respuesta, la encuesta o el cierre por inactividad de la bandeja',
         'inbox.outcomes_saved' => 'Cambió los resultados al cerrar un chat',
         'inbox.status_changed' => 'Cambió el estado de otra persona del equipo en la bandeja',
@@ -137,6 +138,9 @@ return [
         'agent.config_restored' => 'Recuperó una versión anterior del agente con IA',
         'agent.config_undone' => 'Deshizo la última publicación del agente con IA',
         'agent.config_imported' => 'Recibió el agente con IA de otro cliente de la agencia (en borrador)',
+        'agent.moment_created' => 'Le puso un aviso del momento al agente con IA',
+        'agent.moment_updated' => 'Cambió un aviso del momento del agente con IA',
+        'agent.moment_removed' => 'Quitó un aviso del momento del agente con IA',
         'agent.profile_updated' => 'Cambió la ficha del negocio que lee el agente',
         'agent.profile_drafted' => 'Cambió el borrador de un agente',
         'agent.profile_created' => 'Creó un agente con IA',
@@ -226,6 +230,9 @@ return [
         'campaign.approval_changes' => 'Pidieron un cambio en una campaña que esperaba respuesta',
         'campaign.approval_expired' => 'Una campaña no salió porque nadie alcanzó a aprobarla',
         'campaign.approval_outdated' => 'Una campaña necesita aprobación otra vez porque cambió',
+        'campaign.pace_changed' => 'Cambió el ritmo de una campaña que ya estaba saliendo',
+        'campaign.pace_ignored_chats' => 'Hizo seguir una campaña aunque había chats sin responder',
+        'campaign.pace_watched_chats' => 'Volvió a poner una campaña a esperar por los chats',
         'flow.published' => 'Publicó una automatización',
         'flow.activated' => 'Activó una automatización',
         'flow.activated_after_approval' => 'Activó una automatización cuando Meta aprobó sus textos',
@@ -308,6 +315,9 @@ return [
         // Leads y agenda
         'leads.exported' => 'Descargó la lista de leads',
         'leads.bulk_updated' => 'Cambió varios leads a la vez',
+        'leads.imported' => 'Trajo el embudo de otro programa',
+        'leads.import_undone' => 'Deshizo un embudo traído de otro programa',
+        'leads.import_issues_downloaded' => 'Descargó las filas para revisar de un embudo traído',
         'lead.dismissed' => 'Sacó un lead del embudo',
         'lead.stage_rules_saved' => 'Cambió lo que hace la IA en una etapa del embudo',
         'lead.stage_asks_saved' => 'Cambió los datos que piden las etapas del embudo',
@@ -360,6 +370,11 @@ return [
         // Cotizaciones con renglones (0.92.0).
         'sales_quote.accepted_by_team' => 'Anotó que un cliente aceptó una cotización',
         'sales_quote.cancelled' => 'Retiró una cotización',
+        'sales_quote.sent' => 'Mandó una cotización',
+        'sales_quote.changed' => 'Cambió una cotización que ya se había mandado',
+        'sales_quote.renewed' => 'Le dio más días a una cotización',
+        'sales_quote.declined_by_team' => 'Anotó que un cliente no aceptó una cotización',
+        'sales_quote.settings_updated' => 'Cambió los ajustes de las cotizaciones',
         'sales_quote.template_deleted' => 'Borró una plantilla de cotización',
         'booking_service.created' => 'Creó un servicio de la agenda',
         'booking_service.updated' => 'Cambió un servicio de la agenda',
@@ -670,6 +685,12 @@ return [
         'appointment.refunded.left' => 'Falta por devolver',
         'payments.link_refunded.amount' => 'Devuelto',
         'payments.link_refunded.kept' => 'Sigue contando como venta',
+        'sales_quote.sent.total' => 'Valor',
+        'sales_quote.changed.total' => 'Valor',
+        'sales_quote.cancelled.total' => 'Valor',
+        'sales_quote.accepted_by_team.total' => 'Valor',
+        'sales_quote.declined_by_team.total' => 'Valor',
+        'sales_quote.renewed.total' => 'Valor',
     ],
 
     'fields' => [
@@ -730,6 +751,8 @@ return [
         'on_close' => 'Al cerrar un chat',
         'outcomes' => 'Resultados',
         'permission' => 'Permiso',
+        'limit' => 'Hasta cuánto', // lo que el agente puede cotizar sin que el equipo lo vea (0.92.0)
+        'case_when' => 'Cuándo abre un caso', // el agente, con las palabras del negocio (0.93.0)
         // Qué quería hacer la IA, o qué se permitió, cuando no es una acción que creó el negocio (0.90.0).
         'what' => 'Qué',
         'changed' => 'Cambió',
@@ -799,6 +822,12 @@ return [
         'reminder_hours' => 'Recordatorios (horas antes)',
         'price' => 'Precio',
         'number' => 'Número',
+        // Los ajustes de las cotizaciones (0.92.0).
+        'taxes' => 'Impuestos',
+        'tax_rate' => 'Impuesto (%)',
+        'first_number' => 'Primer número',
+        'verify' => 'Código antes de aceptar',
+        'win_on_accept' => 'Ganar el lead al aceptarla',
         'until' => 'Hasta',
         'sent_to' => 'Correos a los que salió',
         'paid_at' => 'Fecha del pago',
@@ -845,6 +874,15 @@ return [
         'batch' => 'Lote del mes',
         'sent' => 'Enviadas por correo',
         'dismissed_leads' => 'Leads que salieron del embudo',
+        // Un embudo traído de otro programa (0.92.0).
+        'imported_from' => 'De dónde vino',
+        'deals_in' => 'Ventas que entraron',
+        'people_in' => 'Personas nuevas',
+        'unfinished' => 'Quedó a medias',
+        'deals_removed' => 'Ventas que se quitaron',
+        'deals_kept' => 'Ventas que se dejaron',
+        'people_removed' => 'Personas que se quitaron',
+        'people_kept' => 'Personas que se dejaron',
         'request' => 'Solicitud',
         'agent' => 'Agente',
         'attention' => 'Quién atiende',
@@ -917,6 +955,9 @@ return [
         'comment_banned' => 'Palabras que nunca usa',
         'comment_examples' => 'Ejemplos de cómo responder',
         'comment_knowledge' => 'Usar lo que ya sabe el agente',
+        // Los textos de los ajustes de las cotizaciones (0.92.0).
+        'pay_by_hand' => 'Cómo te pagan sin un enlace',
+        'terms' => 'Condiciones',
     ],
     'values' => [
         'true' => 'Sí',
@@ -944,6 +985,11 @@ return [
                 'store' => 'Tienda online',
                 'services' => 'Servicios',
                 'both' => 'Tienda y servicios',
+            ],
+            'taxes' => [
+                'none' => 'No se cobran',
+                'included' => 'Ya van en el precio',
+                'added' => 'Se suman aparte',
             ],
             'ended' => [
                 'left' => 'Volvió a su cuenta',

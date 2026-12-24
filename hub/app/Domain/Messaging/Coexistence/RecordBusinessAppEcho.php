@@ -144,7 +144,7 @@ final class RecordBusinessAppEcho
             'last_message_at' => $c->last_message_at !== null && $c->last_message_at->greaterThan($m->at) ? $c->last_message_at : $m->at,
         ]);
         if ($answers) {
-            $c->forceFill(['unread_count' => 0, 'awaiting_since' => null]);
+            $c->forceFill(['unread_count' => 0, 'awaiting_since' => null, 'answered_at' => $c->answered_at !== null && $c->answered_at->greaterThan($m->at) ? $c->answered_at : $m->at]);
         }
         if ($first !== null) {
             $c->forceFill(['first_response_seconds' => $first['seconds']]);

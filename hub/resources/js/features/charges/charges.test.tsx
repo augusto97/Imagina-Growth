@@ -412,4 +412,24 @@ describe('«Nuevo cobro» (0.84.0)', () => {
         expect(screen.queryByRole('button', { name: 'Nuevo cobro' })).toBeNull();
         expect(screen.getByRole('link', { name: 'Conectar una pasarela' }).getAttribute('href')).toBe('/w/ws_1/conexiones?tarjeta=cobros');
     });
+
+    it('dice de qué cotización es un pago y la abre (0.92.0)', async () => {
+        const quote = { id: 'sqt_1', number: 1042, path: 'leads?tab=cotizaciones&cotizacion=sqt_1' };
+        reply = () => [
+            200,
+            page([
+                charge({ id: 'pyl_1', kind: 'deposit', concept: 'Anticipo · Pintar la casa', sent_by: { kind: 'quote', name: null }, origin: 'quote', quote }),
+                charge({ id: 'pyl_2', concept: 'Cotización 1043', quote: { ...quote, id: 'sqt_2', number: 1043 } }),
+            ]),
+        ];
+        show();
+        const row = await screen.findByTestId('charge-pyl_1');
+        expect(row).toHaveTextContent('Anticipo · Pintar la casa');
+        expect(row).toHaveTextContent('Abrió el pago desde su cotización');
+        expect(row).toHaveTextContent('Cotización 1042');
+        // Sin nombre propio, el número va una sola vez.
+        expect(screen.getByTestId('charge-pyl_2').textContent.match(/Cotización 1043/g)).toHaveLength(1);
+        await userEvent.click(within(row).getByRole('button', { name: 'Más acciones' }));
+        expect(await screen.findByRole('menuitem', { name: 'Ver la cotización' })).toHaveAttribute('href', '/w/ws_1/leads?tab=cotizaciones&cotizacion=sqt_1');
+    });
 });

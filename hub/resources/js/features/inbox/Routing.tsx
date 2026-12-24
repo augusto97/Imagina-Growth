@@ -15,6 +15,8 @@ import { Switch } from '@/components/ui/switch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { SaysField } from '@/features/says/SaysField';
+import { isApiError } from '@/lib/api';
 import { blockedByError } from '@/lib/staleQuery';
 import { useInboxAgents, useInboxSettings, useSaveInboxSettings } from './api';
 import { SettingsFooter } from './SettingsFooter';
@@ -37,6 +39,7 @@ import {
     type RoutingRule,
     routingBody,
     ruleProblem,
+    shownConditions,
     targetValue,
     teamAvailability,
     type TeamDraft,
@@ -46,10 +49,12 @@ import {
     useDeleteTeam,
     useInboxTeams,
     useSaveTeam,
-    usedConditions,
     withoutCondition,
 } from './routing';
 import type { InboxAgent, InboxSettings } from './types';
+
+/** Dónde está el reparto, como lo dice el hub (`RoutingPhrases::PATH`). */
+const ROUTING_PATH = 'ajustes?seccion=bandeja';
 
 /*
  * Equipos y reparto de chats en Ajustes de la bandeja (0.39.0, modulos.md M11). La lógica está en `routing.ts`.
@@ -263,7 +268,12 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
     const max = parseMaxOpen(maxText, limits.max_open);
     const problems = draft.rules.map(ruleProblem);
     const blocked = max === 'invalid' || problems.some((p) => p !== null);
-    const setRules = (rules: RoutingRule[]) => setDraft({ ...draft, rules });
+    // Lo que dijo el hub de cada idea al guardar (0.93.0); al cambiar las reglas ya no vale.
+    const [saysErrors, setSaysErrors] = useState<Record<string, string>>({});
+    const setRules = (rules: RoutingRule[]) => {
+        setSaysErrors({});
+        setDraft({ ...draft, rules });
+    };
     const setRule = (i: number, rule: RoutingRule) => setRules(draft.rules.map((r, k) => (k === i ? rule : r)));
     const setRouting = (patch: Partial<RoutingDraft['routing']>) => setDraft({ ...draft, routing: { ...draft.routing, ...patch } });
 
@@ -293,6 +303,7 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
                             count={draft.rules.length}
                             rule={rule}
                             problem={problems[i] ?? null}
+                            saysError={saysErrors[`rules.${i}.when.says`]}
                             people={people}
                             teams={teamList}
                             accounts={settings.accounts}
@@ -374,7 +385,11 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
                 onSave={() =>
                     save.mutate(routingBody(draft), {
                         onSuccess: () => toast.success(t('inbox.settings.saved')),
-                        onError: (e) => toast.error(errorMessage(e, t)),
+                        onError: (e) => {
+                            const errors = isApiError(e, 'validation') ? Object.fromEntries(Object.entries(e.fieldErrors).filter(([key]) => key.endsWith('.when.says'))) : {};
+                            setSaysErrors(errors);
+                            if (Object.keys(errors).length === 0) toast.error(errorMessage(e, t));
+                        },
                     })
                 }
             />
@@ -387,6 +402,7 @@ function RuleRow({
     count,
     rule,
     problem,
+    saysError,
     people,
     teams,
     accounts,
@@ -400,6 +416,7 @@ function RuleRow({
     count: number;
     rule: RoutingRule;
     problem: ReturnType<typeof ruleProblem>;
+    saysError: string | undefined;
     people: InboxAgent[];
     teams: InboxTeam[];
     accounts: RoutingAccount[];
@@ -410,7 +427,7 @@ function RuleRow({
     onRemove: () => void;
 }) {
     const { t } = useTranslation();
-    const used = usedConditions(rule.when);
+    const used = shownConditions(rule.when);
     const next = nextCondition(rule.when);
     const setWhen = (patch: RoutingRule['when']) => onChange({ ...rule, when: { ...rule.when, ...patch } });
 
@@ -435,7 +452,7 @@ function RuleRow({
             </div>
             <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.routing.when')}</p>
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                {used.map((key) => (
+                {used.filter((key) => key !== 'says').map((key) => (
                     <span key={key} className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:bg-card igr:py-0.5 igr:pr-0.5 igr:pl-2">
                         <span className="igr:text-caption">{t(`inbox.routing.condition.${key}`)}</span>
                         <ConditionValue condKey={key} rule={rule} accounts={accounts} labelMax={labelMax} disabled={disabled} onChange={setWhen} />
@@ -467,6 +484,18 @@ function RuleRow({
                     </Select>
                 ) : null}
             </div>
+            {rule.when.says !== undefined ? (
+                <div className="igr:flex igr:items-start igr:gap-1.5">
+                    <div className="igr:min-w-0 igr:flex-1">
+                        <SaysField id={`rule-says-${index}`} value={rule.when.says} path={ROUTING_PATH} readOnly={disabled} error={saysError} hint={`${t('says.hint')} ${t('inbox.routing.saysHelp')}`} onChange={(says) => setWhen({ says })} />
+                    </div>
+                    {!disabled ? (
+                        <Button size="icon" variant="ghost" className="igr:size-6" aria-label={t('inbox.routing.removeCondition')} onClick={() => onChange({ ...rule, when: withoutCondition(rule.when, 'says') })}>
+                            <X aria-hidden />
+                        </Button>
+                    ) : null}
+                </div>
+            ) : null}
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                 <span className="igr:text-caption igr:text-muted-foreground">{t('inbox.routing.goesTo')}</span>
                 <Select aria-label={t('inbox.routing.goesTo')} className="igr:h-8 igr:w-auto igr:min-w-44" disabled={disabled} value={targetValue(rule.to)} onChange={(e) => onChange({ ...rule, to: parseTarget(e.target.value) })}>
@@ -555,6 +584,7 @@ function ConditionValue({
                 />
             );
         case 'from_ad':
+        case 'says':
             return null;
         case 'hours':
             return (

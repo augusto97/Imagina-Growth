@@ -15,6 +15,7 @@ final class LeadIntakeInput
      * @param  string|null  $stage  la etapa abierta de ese embudo donde entra; sin ella, la primera
      * @param  CarbonImmutable|null  $recoveredAt  cuándo llegó de verdad uno que se trajo después (0.80.0): entra con esa fecha y en
      *                                             silencio, sin automatizaciones, avisos ni IA
+     * @param  string|null  $ownerId  quien ya lo está atendiendo (0.92.0): si es nuevo queda a su cargo, sin turnos y sin avisarle a nadie
      */
     public function __construct(
         public readonly string $workspaceId,
@@ -29,5 +30,6 @@ final class LeadIntakeInput
         public readonly ?string $pipelineId = null,
         public readonly ?string $stage = null,
         public readonly ?CarbonImmutable $recoveredAt = null,
+        public readonly ?string $ownerId = null,
     ) {}
 }

@@ -246,6 +246,12 @@ it('respeta el horario legal de Colombia, los domingos y los festivos, también 
         ->and(Message::query()->withoutGlobalScopes()->count())->toBe(0);
 });
 
+it('a quien está reclamando no le sale un aviso de promoción; el de su pedido sí (0.91.0)', function () {
+    DB::table('contacts')->where('id', $this->ana->id)->update(['case_open' => 2]);
+    expect(pushPolicy($this, '2026-11-17 10:00:00')->reason)->toBe(PolicyDecision::OPEN_CASE)
+        ->and(pushPolicy($this, '2026-11-17 10:00:00', ['kind' => MessageKind::Utility])->allowed())->toBeTrue();
+});
+
 it('sin contacto usa el país y la zona del negocio', function () {
     $anon = $this->pushSubscription(['aid' => 'anon-sin-nadie-1']);
     expect($anon->contact_id)->toBeNull()

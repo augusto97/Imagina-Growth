@@ -60,9 +60,6 @@ final class ChatRating
     /** La clave del mensaje empieza como la de las respuestas automáticas: el agente y el aprendizaje no la cuentan. */
     public const KEY_PREFIX = 'auto:rating:';
 
-    /** Actores que no son una persona del equipo. */
-    private const NOT_PEOPLE = ['ai', 'auto', 'system', 'contact', 'api'];
-
     /** ¿Se pregunta al cerrar este chat? `actor` es quien lo cerró. */
     public static function due(Workspace $workspace, Conversation $conversation, string $actor): bool
     {
@@ -94,11 +91,11 @@ final class ChatRating
     public static function attribution(Conversation $conversation, ?string $closer = null): array
     {
         $actors = self::actors($conversation);
-        $people = array_values(array_diff($actors, self::NOT_PEOPLE));
+        $people = array_values(array_diff($actors, ChatActor::NOT_PEOPLE));
         if ($people === []) {
             return ['ai' => in_array('ai', $actors, true)];
         }
-        $user = $closer !== null && ! in_array($closer, self::NOT_PEOPLE, true) && preg_match('/^[0-9A-Za-z]{26}$/', $closer) === 1
+        $user = $closer !== null && ! in_array($closer, ChatActor::NOT_PEOPLE, true) && preg_match('/^[0-9A-Za-z]{26}$/', $closer) === 1
             ? $closer : $conversation->assignee_id;
 
         return array_filter(['user' => $user !== null ? PrefixedId::encode(User::ID_PREFIX, $user) : null], fn ($v) => $v !== null) + ['ai' => false];
@@ -218,7 +215,7 @@ final class ChatRating
 
     /**
      * Quiénes escribieron en el ciclo en curso (los actores de los eventos `message` después del último `opened`; un chat
-     * de antes sin ese evento, desde `opened_at`), sin las respuestas automáticas. Por el ID del evento y no por la hora:
+     * de antes sin ese evento, desde `opened_at`), sin las respuestas automáticas ni las automatizaciones. Por el ID del evento y no por la hora:
      * una respuesta del ciclo anterior en el mismo segundo no cuenta.
      *
      * @return list<string>
@@ -229,7 +226,7 @@ final class ChatRating
         $openedId = $events()->where('kind', 'opened')->max('id');
         $opened = $conversation->getAttribute('opened_at');
 
-        $actors = $events()->where('kind', 'message')->where('actor', '!=', 'auto')
+        $actors = $events()->where('kind', 'message')->whereNotIn('actor', [AutoReply::ACTOR, ChatActor::FLOW])
             ->when($openedId !== null, fn ($q) => $q->where('id', '>', $openedId), fn ($q) => $q->when($opened !== null, fn ($q) => $q->where('created_at', '>=', $opened)))
             ->distinct()->pluck('actor')->map(fn ($a) => (string) $a)->all();
 

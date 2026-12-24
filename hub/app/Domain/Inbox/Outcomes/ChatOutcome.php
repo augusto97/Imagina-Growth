@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Outcomes;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Messaging\Models\Conversation;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -72,7 +73,7 @@ final class ChatOutcome
         $before = ['outcome' => $c->outcome, 'at' => $c->outcome_at?->toIso8601String(), 'by' => $c->outcome_by];
         $map = CloseOutcomes::map(app(CurrentWorkspace::class)->get());
         $outcome = $outcome !== null && isset($map[$outcome]) ? $outcome : null;
-        $c->forceFill(['outcome' => $outcome, 'outcome_at' => now(), 'outcome_by' => $actor]);
+        $c->forceFill(['outcome' => $outcome, 'outcome_at' => now(), 'outcome_by' => ChatActor::stored($actor)]);
 
         return self::named($outcome) + ['outcome_before' => $before];
     }

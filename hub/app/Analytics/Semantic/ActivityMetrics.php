@@ -6,6 +6,7 @@ namespace App\Analytics\Semantic;
 
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Reports\Queries\ChatResults;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
@@ -55,12 +56,12 @@ final class ActivityMetrics
 
         $leads = fn () => DB::table('leads')->where('workspace_id', $workspace->id);
         if (in_array('leads_new', $metrics, true)) {
-            foreach ($this->grouped($this->between($leads(), 'created_at', $period), 'created_at', $period, $byDate, 'COUNT(*)') as $bucket => $n) {
+            foreach ($this->grouped($this->between(BroughtLeads::newHere($leads()), 'created_at', $period), 'created_at', $period, $byDate, 'COUNT(*)') as $bucket => $n) {
                 $put($bucket, 'leads_new', (int) $n);
             }
         }
         if (in_array('leads_won', $metrics, true)) {
-            foreach ($this->grouped($this->between($leads()->whereNotNull('won_at'), 'won_at', $period), 'won_at', $period, $byDate, 'COUNT(*)') as $bucket => $n) {
+            foreach ($this->grouped($this->between(BroughtLeads::wonHere($leads()->whereNotNull('won_at')), 'won_at', $period), 'won_at', $period, $byDate, 'COUNT(*)') as $bucket => $n) {
                 $put($bucket, 'leads_won', (int) $n);
             }
         }

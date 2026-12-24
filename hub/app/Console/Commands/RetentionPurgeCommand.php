@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Messaging\WebChat\Verify\CheckRecords;
+use App\Domain\Services\Leads\Import\ImportPrivacy;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,7 @@ use Throwable;
  * | `inbox_transfers` (qué chats se pasaron de una persona a otra desde «Ahora», 0.88.0; se deshacen en los primeros minutos y la historia de cada chat queda) | 30 |
  * | `inbox_bulk_sends` (las respuestas rápidas enviadas a varios chats, 0.88.0: qué pasó con cada uno; los mensajes quedan en su chat) | 30 |
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
+ * | el embudo de otro programa (`lead_imports`, 0.92.0): los archivos, lo que se leyó y lo que se guardó para deshacerlo; las cuentas y qué ventas ya se trajeron quedan | 7 (`LeadImport::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
  * | `agency_alerts` (lo que se le cayó a los clientes de una agencia, 0.87.0), desde que terminó | 90 (`AgencyAlerts::KEEP_DAYS`) |
@@ -63,6 +65,9 @@ use Throwable;
  * | `home_brief_states` (qué puntos de «Para hoy» vio cada persona y de cuáles se le avisó, 0.89.0) y `home_brief_fixes` (el arreglo que se preparó y qué quedó hecho), desde la última vez que se tocaron | 180 (`igr.retention.home_brief`) |
  * | `help_feedback` (lo que buscaron y no encontraron en la página de ayuda y si cada respuesta sirvió, 0.91.0; sumado por día y sin nada de la persona) | 180 |
  * | `flow_watch_hits` (con qué espera entró cada chat o cita a una automatización «Cuando algo no pasa», 0.93.0), desde que entró. Nunca menos de los 30 días que esas reglas miran hacia atrás, o lo viejo volvería a entrar | 90 (`igr.retention.flow_watch_hits`) |
+ * | `message_condition_reads` (qué ideas de «Si el cliente dice…» se leyeron en cada mensaje, 0.93.0: cuáles y en qué parte, sin el texto), desde que se leyó | 90 (`igr.retention.message_condition_reads`) |
+ * | `chat_incidents` (por qué problema escribieron varias personas y qué chats fueron, 0.93.0: sin mensajes), desde que empezó | 180 (`igr.retention.chat_incidents`) |
+ * | `agent_moments` (los avisos del momento del agente, 0.93.0), después de vencer | 90 (`igr.retention.agent_moments`) |
  * | el correo o el WhatsApp de quien aprueba una campaña con un enlace (`approval_requests.approver_contact`, 0.94.0; el nombre queda con la prueba), desde que vence el enlace | 90 (`igr.retention.approval_contacts`) |
  * | la prueba de cada aprobación (`approval_items` y su `approval_requests`, 0.94.0: quién, cuándo y qué vio), igual que los mensajes | 730 |
  * | lo que dicen los casos cerrados (`support_cases`, 0.91.0: textos, historia, archivos y de quién era; el número, el tipo y las fechas quedan), igual que los mensajes y nunca menos de un año | 730 |
@@ -165,10 +170,17 @@ final class RetentionPurgeCommand extends Command
             'home_brief_fixes' => $this->purge(DB::table('home_brief_fixes')->where('updated_at', '<', $now->copy()->subDays($days('home_brief', 180)))),
             // «Cuando algo no pasa» (0.93.0): más días de los que la revisión mira hacia atrás.
             'flow_watch_hits' => $this->trim(DB::table('flow_watch_hits')->where('entered_at', '<', $now->copy()->subDays(max(2 * WatchList::LOOK_BACK_DAYS, $days('flow_watch_hits', 90))))),
+            // «Si el cliente dice…» (0.93.0): lo que se leyó de cada mensaje; las cifras de cada idea quedan en `message_conditions`.
+            'message_condition_reads' => $this->purge(DB::table('message_condition_reads')->where('created_at', '<', $now->copy()->subDays($days('message_condition_reads', 90))), 'message_id'),
+            // «Muchos escriben por lo mismo» (0.93.0; los chats se van en cascada) y los avisos del momento que ya vencieron.
+            'chat_incidents' => $this->purge(DB::table('chat_incidents')->where('started_at', '<', $now->copy()->subDays($days('chat_incidents', 180)))),
+            'agent_moments' => $this->purge(DB::table('agent_moments')->where('ends_at', '<', $now->copy()->subDays($days('agent_moments', 90)))),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
             // La página de ayuda (0.91.0): la lista mira dos meses y el orden de las respuestas, tres.
             'help_feedback' => $this->purge(DB::table('help_feedback')->where('day', '<', $now->copy()->subDays($days('help_feedback', 180))->toDateString())),
+            // «Traer mi embudo» (0.92.0): ya no se puede deshacer, así que sobra todo lo que decía de las personas.
+            'lead_imports' => rescue(fn (): int => ImportPrivacy::expire((bool) $this->option('dry-run'))),
             // Aprobar con un enlace (0.94.0): cómo escribirle a quien aprueba, lo justo para volver a pedirle; la prueba, lo que duran los
             // mensajes. Una campaña que todavía no llega a su fecha se queda, aunque la hayan pedido hace mucho.
             'approval_contacts' => $this->clear(DB::table('approval_requests')->whereNotNull('approver_contact')

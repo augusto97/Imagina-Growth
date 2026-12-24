@@ -7,9 +7,9 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { useVariableCatalog, type VariableGroup } from '../api';
 import { AUTOMATION_DATA, type MessageScope, useMessageScope } from '../scope';
 
-/** Grupos que solo tienen datos en una tienda o en un negocio de servicios (nunca «carrito» ni «pedido» sin tienda). */
+/** Grupos que solo tienen datos en una tienda o en un negocio de servicios (nunca «carrito» ni «pedido» sin tienda). Cotizar es de todos (0.92.0). */
 const STORE_GROUPS = ['carrito', 'cupon', 'pedido', 'envio', 'producto', 'recomendaciones', 'catalogo'];
-const SERVICE_GROUPS = ['cita', 'lead', 'cotizacion', 'evento'];
+const SERVICE_GROUPS = ['cita', 'lead', 'evento'];
 
 /**
  * Los grupos que aplican al negocio, los de servicios primero en un negocio de servicios. En una campaña (0.84.0) no van el

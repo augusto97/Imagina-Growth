@@ -183,6 +183,8 @@
                 "unsubscribed": "se dio de baja",
                 "contact_blocked": "la bloqueaste en ese canal",
                 "not_customer": "es familia, del equipo o proveedor",
+                "open_complaint": "tiene una queja sin resolver en un chat",
+                "open_case": "tiene un reclamo abierto",
                 "excluded_registry": "en el registro de exclusión (RNE o REPEP)",
                 "outside_24h_window": "pasaron más de 24 horas desde su último mensaje",
                 "unofficial_marketing": "ese número de WhatsApp no permite este envío",

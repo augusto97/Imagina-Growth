@@ -36,7 +36,7 @@ final class TeamPush
     }
 
     /**
-     * Lo del mismo chat, cita, lead o caso se reemplaza (la cita movida tapa la nueva); lo demás (un pago, un comprobante) queda
+     * Lo del mismo chat, cita, lead, caso o cotización se reemplaza (la cita movida tapa la nueva); lo demás (un pago, un comprobante) queda
      * cada uno por su lado, para que un mensaje nuevo no lo borre.
      */
     private static function tag(TeamNotice $notice): string
@@ -48,7 +48,7 @@ final class TeamPush
             return InboxAlerts::questionTag($notice->subjectId);
         }
 
-        return in_array($notice->subjectType, ['appointment', 'lead', 'case'], true) && $notice->subjectId !== null
+        return in_array($notice->subjectType, ['appointment', 'lead', 'case', 'sales_quote'], true) && $notice->subjectId !== null
             ? $notice->subjectType.'-'.$notice->subjectId : 'aviso-'.substr(sha1($notice->dedupe), 0, 24);
     }
 }

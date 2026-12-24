@@ -62,6 +62,15 @@ final class LibraryPreview
 
                 continue;
             }
+            // La respuesta en el chat (0.93.0) también lleva su texto en el paso.
+            if (($node['type'] ?? null) === 'chat_reply') {
+                $out[] = [
+                    'node_id' => (string) $node['id'], 'channel' => 'chat', 'template_key' => '', 'name' => __('Respuesta en el chat'), 'kind' => 'service', 'subject' => null, 'preheader' => null,
+                    'text' => $this->fill(is_string($node['config']['text'] ?? null) ? $node['config']['text'] : null, $data, $register), 'buttons' => [], 'in_library' => true, 'coupon' => false,
+                ];
+
+                continue;
+            }
             $channel = match ($node['type'] ?? null) {
                 'send_whatsapp' => 'whatsapp',
                 'send_email' => 'email',

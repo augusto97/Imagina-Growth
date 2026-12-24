@@ -23,7 +23,9 @@ final class ActionConfirmationIds
     public const PREFIX = 'act1:';
 
     /** Lo que confirma escrito (sin tildes, signos ni cortesías). */
-    private const YES = ['si', 'sii', 'siii', 'confirmo', 'si confirmo', 'si confirmar', 'confirmar', 'dale', 'de acuerdo', 'hagale', 'correcto', 'ok', 'okay', 'oki', 'si dale', 'si de acuerdo', 'si correcto'];
+    private const YES = ['si', 'sii', 'siii', 'confirmo', 'si confirmo', 'si confirmar', 'confirmar', 'dale', 'de acuerdo', 'hagale', 'correcto', 'ok', 'okay', 'oki', 'si dale', 'si de acuerdo', 'si correcto',
+        // Lo que se le contesta a «¿Abro el caso?» o a un resumen (0.93.0).
+        'abrelo', 'si abrelo', 'abre el caso', 'si abre el caso', 'registralo', 'si registralo', 'hazlo', 'si hazlo', 'adelante', 'si adelante', 'claro', 'si claro', 'claro que si', 'esta bien', 'si esta bien'];
 
     /** Lo que rechaza escrito. */
     private const NO = ['no', 'nop', 'cancelar', 'cancela', 'mejor no', 'no confirmo', 'no mejor no'];

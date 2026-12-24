@@ -105,6 +105,18 @@ final class LegalWindow
         return $local->addDays(22)->utc();
     }
 
+    /** A qué hora se cierra la franja que está abierta en ese momento (0.93.0), en UTC; null si está cerrada. */
+    public static function closing(string $country, CarbonImmutable $at, ?string $timezone = null): ?CarbonImmutable
+    {
+        if (! self::isOpen($country, $at, $timezone)) {
+            return null;
+        }
+        $local = $at->setTimezone(self::timezoneFor($country, $timezone));
+        $window = self::windowsFor($country)[$local->dayOfWeekIso] ?? null;
+
+        return $window === null ? null : $local->setTimeFromTimeString($window[1])->utc();
+    }
+
     /** Inicio de la franja del día siguiente (local) o el siguiente día permitido, para «ya recibió hoy». */
     public static function nextDayOpen(string $country, CarbonImmutable $at, ?string $timezone = null): CarbonImmutable
     {

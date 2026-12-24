@@ -15,6 +15,7 @@ use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\ThresholdEntry;
 use App\Domain\Flows\Support\WaitingForMeta;
+use App\Domain\Flows\Watches\AlreadyWaiting;
 use App\Domain\Flows\Watches\WatchList;
 use App\Domain\Workspaces\Models\User;
 use App\Support\EditRevision;
@@ -81,7 +82,8 @@ final class FlowPublishController
     /**
      * GET flows/{flow}/entry (0.78.0): lo que hay que saber antes de activarla o publicarla: `waiting`, quienes quedaron a
      * medias en la pausa y desde cuándo; `threshold`, quienes ya cumplen el umbral y entrarían de una vez, con su costo; `watch`
-     * (0.93.0), lo que ya lleva su tiempo «Cuando algo no pasa»: no entra, salvo que la persona lo pida (`only_new` en false).
+     * (0.93.0), lo que ya lleva su tiempo «Cuando algo no pasa»: no entra, salvo que la persona lo pida (`only_new` en false); y
+     * `watch.dropped`, lo que miraba en el negocio de donde se copió y aquí quedó mirando todo (`WatchCopy`).
      */
     public function entry(string $flow, ThresholdEntry $threshold, WatchList $watches): JsonResponse
     {
@@ -92,12 +94,24 @@ final class FlowPublishController
         $changes = ! $model->isActive() || $trigger != $model->trigger;
         $draft = $model->isActive() || $model->current_version_id === null ? $model->draftVersion() : null;
         $graph = (array) ($draft ?? $model->currentVersion())?->graph;
+        $already = $changes ? $watches->already($this->current->get(), $model->id, $trigger) : 0;
+        $dropped = $changes ? array_values((array) ($trigger['dropped'] ?? [])) : [];
 
         return response()->json([
             'waiting' => ChangeFlowStatus::waiting($model),
             'threshold' => $changes ? $threshold->estimate($this->current->get(), $model, $trigger, $graph) : null,
-            'watch' => $changes && ($already = $watches->already($this->current->get(), $model->id, $trigger)) > 0 ? ['already' => $already] : null,
+            'watch' => $already > 0 || $dropped !== [] ? ['already' => $already] + ($dropped !== [] ? ['dropped' => $dropped] : []) : null,
         ]);
+    }
+
+    /** GET flows/{flow}/already?page= (0.93.0): lo que ya está así, uno por uno, para decidir si también entra (`entry.watch.already`). */
+    public function already(Request $request, string $flow, AlreadyWaiting $waiting): JsonResponse
+    {
+        Gate::authorize('ws.viewDashboards');
+        Gate::authorize('ws.viewAssignedContacts');
+        $model = $this->find($flow);
+
+        return response()->json($waiting->handle($this->current->get(), $model->id, (array) ($model->isActive() ? $model->editing()['trigger'] : $model->trigger), (int) $request->query('page', '1')));
     }
 
     /** POST flows/{flow}/{activate|pause|archive|unarchive} {waiting: finish, only_new} */

@@ -19,6 +19,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
 });
 
 function screenWithField() {
@@ -134,6 +135,27 @@ describe('los avisos', () => {
         expect(within(list()).queryByText('F8')).toBeNull();
         fireEvent.keyDown(field, { key: 'Tab' });
         expect(within(list()).getByText('F8')).toBeInTheDocument();
+    });
+
+    it('uno que sale al elegir en un menú sube cuando el menú termina de cerrarse', () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+        render(<Toaster />);
+        const button = document.createElement('button');
+        button.style.position = 'fixed';
+        button.getBoundingClientRect = () => new DOMRect(1300, 850, 120, 36);
+        document.body.append(button);
+        const box = list();
+        box.getBoundingClientRect = () => new DOMRect(1060, 830, 360, 50);
+        // Con un menú abierto, lo de atrás no recibe el puntero: la página parece vacía.
+        document.elementsFromPoint = () => [document.body];
+        act(() => void toast.undo('Lo quitaste', 'Deshacer', () => undefined));
+        expect(box.style.getPropertyValue('--igr-lift')).toBe('0px');
+        const at = (y: number) => y >= 850 && y <= 886;
+        document.elementsFromPoint = (_, y) => (at(y) ? [button, document.body] : [document.body]);
+        wait(400);
+        expect(box.style.getPropertyValue('--igr-lift')).toBe('38px');
+        button.remove();
+        delete (document as Partial<Document>).elementsFromPoint;
     });
 
     it('se anuncian una vez, desde una zona que siempre está en la página', () => {

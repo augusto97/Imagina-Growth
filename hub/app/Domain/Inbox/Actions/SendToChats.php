@@ -46,6 +46,8 @@ use Throwable;
  * - **Si el proceso se cae**, `igr:inbox:later` lo retoma donde iba (`recover`); si pasaron `GIVE_UP_MINUTES`, ya no le escribe a nadie más
  *   y lo dice. `next_at` es hasta cuándo se le espera.
  *
+ * - **«Responderles a todos»** los que escriben por lo mismo (0.93.0, `Incidents`): igual, con un mensaje escrito en el momento.
+ *
  * En `items` queda en qué va cada chat; quien lo mandó lo ve con `Queries\BulkSendView`. Al terminar, un solo aviso a cada persona que
  * recibió chats (`ManyChats`).
  */
@@ -113,8 +115,9 @@ final class SendToChats
             if ($count === 0) {
                 throw new BulkSendRefused('nobody', __('A ninguno de esos chats se le puede escribir ahora: solo a quien está esperando y escribió en las últimas 24 horas.'));
             }
-            $send = BulkSend::query()->create(['workspace_id' => $workspace->id, 'user_id' => $userId, 'quick_reply_id' => $reply->id, 'request_key' => $key,
-                'reply' => ['title' => $reply->title, 'body' => $reply->body, 'attachment' => $reply->attachment, 'location' => $reply->location, 'steps' => $reply->steps],
+            $send = BulkSend::query()->create(['workspace_id' => $workspace->id, 'user_id' => $userId, 'quick_reply_id' => $reply->getKey(), 'request_key' => $key,
+                'reply' => ['title' => $reply->title, 'body' => $reply->body, 'attachment' => $reply->attachment, 'location' => $reply->location, 'steps' => $reply->steps]
+                    + ($reply->incident !== null ? ['incident' => $reply->incident] : []),
                 'status' => BulkSend::RUNNING, 'items' => $items, 'total' => count($items), 'next_at' => now()->addSeconds(self::LEASE_SECONDS)]);
             $this->audit->handle('inbox.chats_message', $send, ['reply' => $reply->title, 'count' => $count], $workspace->id, null, $userId);
             $this->launch($send);

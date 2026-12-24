@@ -52,6 +52,15 @@ describe('que un aviso no tape lo que se toca', () => {
         expect(liftToClear(box)).toBe(68);
     });
 
+    it('sube encima del pie de un cajón, que es fijo de arriba abajo', () => {
+        const { box } = screen();
+        const sheet = put(document.body, 'div', [416, 0, 1024, 900], 'position: fixed');
+        const foot = put(sheet, 'div', [416, 836, 1024, 64]);
+        foot.setAttribute('data-igr-footer', '');
+        put(foot, 'button', [1294, 850, 126, 36]);
+        expect(liftToClear(box)).toBe(880 - 836 + 8);
+    });
+
     it('sube encima de «Enviar» y del cuadro de texto de un chat', () => {
         const { page, box } = screen();
         put(page, 'textarea', [400, 790, 1000, 44]);

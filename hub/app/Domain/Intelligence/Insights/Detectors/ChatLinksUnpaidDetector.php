@@ -53,7 +53,8 @@ final class ChatLinksUnpaidDetector implements Detector
             if (++$scanned > self::MAX_SCANNED) {
                 break;
             }
-            if (is_array(((array) $message->payload)['sell'] ?? null)) {
+            $sell = ((array) $message->payload)['sell'] ?? null;
+            if (is_array($sell) && ($sell['kind'] ?? null) !== 'quote') { // una cotización espera un sí, no un pago (0.92.0)
                 $links[$message->id] = $message;
             }
         }

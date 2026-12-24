@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Watches;
 
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -61,6 +62,22 @@ interface WatchedMoment
     public function settings(Workspace $workspace, array $raw, array &$errors): array;
 
     /**
+     * Lo que se puede elegir hoy en cada campo de `settings` que es una lista, con su nombre: con esto se arma la pantalla, se dice la regla en
+     * palabras (`WatchWords`) y se sabe si algo que alguien eligió ya no existe (`FlowGone`). Lo que es de sí o no no va aquí.
+     *
+     * @return array<string, list<array{value: string, label: string}>>
+     */
+    public function choices(Workspace $workspace): array;
+
+    /**
+     * Lo que la app ya hace sola por lo mismo en este negocio, si está encendido: se lee al armar la regla, con el sitio donde se cambia, para no
+     * repetir. No prohíbe nada.
+     *
+     * @return list<array{text: string, action: string|null, path: string|null}>
+     */
+    public function alongside(Workspace $workspace): array;
+
+    /**
      * Los datos que trae para los mensajes, con los nombres de `TemplateNeeds::DATA` (`cita`, `cobro`…).
      *
      * @return list<string>
@@ -97,4 +114,15 @@ interface WatchedMoment
 
     /** Lo que espera, en palabras, para los avisos y la revisión de la automatización: «nadie de tu equipo conteste un chat en 30 minutos». */
     public function words(string $time): string;
+
+    /** Por qué entró alguien, dicho en su recorrido: «Llevaba 32 minutos sin respuesta». */
+    public function why(string $time): string;
+
+    /**
+     * Qué pasó con esa cosa para que ya no espere, y cuándo si se sabe: una clave de `WatchWords::ended` y la hora. Se pregunta una sola vez,
+     * cuando un recorrido termina porque ya no hacía falta. null: no se sabe (la borraron, o cambió algo que no se puede decir).
+     *
+     * @return array{0: string, 1: string|null}|null la hora, como la guarda la base (UTC)
+     */
+    public function ended(Workspace $workspace, string $thing, CarbonImmutable $since): ?array;
 }

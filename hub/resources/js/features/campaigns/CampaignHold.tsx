@@ -4,6 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import type { CampaignDetail } from './types';
 
+/** Lo que ya salió cayó mal (0.93.0, `Pace\FirstBatch`): lo decide una persona, no hay nada que conectar. */
+const FIRST_BATCH = 'first_batch';
+
 /** Dónde se arregla lo que detiene la campaña. */
 function fixPath(campaign: Pick<CampaignDetail, 'channel'>, reason: string): { path: string; label: 'goTemplates' | 'goBilling' | 'goChannel' } {
     if (reason === 'template') return { path: 'canales/plantillas-whatsapp', label: 'goTemplates' };
@@ -19,6 +22,13 @@ export function CampaignHoldNotice({ campaign, workspaceId }: { campaign: Campai
     const { t } = useTranslation();
     const hold = campaign.hold;
     if (campaign.status !== 'paused' || !hold) return null;
+    if (hold.reason === FIRST_BATCH) {
+        return (
+            <Callout tone="warning" title={t('campaignPace.hold.title')}>
+                {`${hold.message} ${t('campaignPace.hold.help')}`}
+            </Callout>
+        );
+    }
     const fix = fixPath(campaign, hold.reason);
     return (
         <Callout

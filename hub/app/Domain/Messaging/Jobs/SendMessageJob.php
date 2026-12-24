@@ -166,7 +166,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $contact = $message->contact_id !== null ? self::person($message->contact_id) : null;
         $payload = $message->payload ?? [];
         $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $account, null, (bool) ($payload['test'] ?? false), $message->contact_id === null,
-            to: is_string($payload['to'] ?? null) ? $payload['to'] : null);
+            to: is_string($payload['to'] ?? null) ? $payload['to'] : null, flowId: $message->flow_id);
 
         // Alguien del equipo acaba de escribir en ese chat y todavía lo puede deshacer (0.88.0): lo que sale solo espera a saberlo.
         if (HeldSends::ahead($message)) {
@@ -197,8 +197,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
-        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01).
-        $window = $policy->windowAllows($request);
+        // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01, ni recordar un pago: 0.93.0).
+        $window = $policy->windowAllows(($payload['reminder'] ?? false) === true ? $request->as(MessageKind::Marketing) : $request);
         if (! $window->allowed()) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $window->until, 'policy_reason' => $window->reason])->save();
             if (! $request->isTest) {
@@ -438,13 +438,13 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 return PolicyDecision::EXPIRED;
             }
         }
-        $blocked = $policy->recheck($request);
+        $blocked = $policy->recheck($request) ?? ((($message->payload ?? [])['reminder'] ?? false) === true ? $policy->recheckReminder($request) : null);
         if ($blocked !== null) {
             return $blocked;
         }
 
-        // El pedido por el que empezó la automatización se canceló o se borró mientras esperaba (0.78.0), o ya pasó lo que no pasaba
-        // (0.93.0), sea o no comercial.
+        // El pedido por el que empezó la automatización se canceló o se borró mientras esperaba (0.78.0), la cotización ya tuvo respuesta,
+        // venció o la retiraron (0.92.0), o ya pasó lo que no pasaba (0.93.0), sea o no comercial.
         $over = RunOver::silencesMessage($message);
         if ($over !== null) {
             return $over;

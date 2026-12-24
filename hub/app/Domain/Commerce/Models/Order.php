@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $status
  * @property bool $is_paid
  * @property bool $is_cod
+ * @property bool|null $needs_shipping se le lleva al cliente (0.93.0); null: no se sabe
  * @property string $total
  * @property string $refunded
  * @property string|null $total_ws
@@ -50,6 +51,7 @@ class Order extends Model
         return [
             'is_paid' => 'boolean',
             'is_cod' => 'boolean',
+            'needs_shipping' => 'boolean',
             'is_offline_payment' => 'boolean',
             'is_first_order' => 'boolean',
             'coupon_codes' => 'array',

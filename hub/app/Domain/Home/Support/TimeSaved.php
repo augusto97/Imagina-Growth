@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Home\Support;
 
-use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Messaging\Models\Message;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
@@ -40,9 +40,6 @@ final class TimeSaved
     private const MAX_ROWS = 2000;
 
     private const CACHE_HOURS = 6;
-
-    /** Quienes firman mensajes de la bandeja sin ser una persona del equipo. */
-    private const NOT_A_PERSON = ['ai', 'system', 'api', AutoReply::ACTOR];
 
     /**
      * Minutos por respuesta y de dónde salen (`measured`: con las respuestas del equipo; si no, el supuesto).
@@ -88,7 +85,7 @@ final class TimeSaved
         $since = CarbonImmutable::now()->subDays(self::WINDOW_DAYS)->utc();
         $ids = [];
         foreach (DB::table('conversation_events')->where('workspace_id', $workspaceId)->where('kind', 'message')
-            ->whereNotIn('actor', self::NOT_A_PERSON)->where('created_at', '>=', $since)
+            ->whereNotIn('actor', ChatActor::NOT_PEOPLE)->where('created_at', '>=', $since)
             ->orderByDesc('created_at')->limit(self::MAX_ROWS)->pluck('data') as $data) {
             $id = PrefixedId::decode(Message::ID_PREFIX, (string) (json_decode((string) $data, true)['message'] ?? ''));
             if ($id !== null) {

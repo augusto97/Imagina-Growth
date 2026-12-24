@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { isApiError } from '@/lib/api';
 import { parseMoney, parseNumber } from '@/lib/money';
-import type { ApprovalField, ChatEvent } from './types';
+import type { AiApproval, ApprovalField, ChatEvent } from './types';
 
 /*
  * Lo que la IA pide permiso para hacer (0.90.0, docs/diseno/conexiones-abiertas.md §5). Aquí va la lógica, con pruebas en
@@ -10,6 +10,11 @@ import type { ApprovalField, ChatEvent } from './types';
 
 /** El tope del motivo al decir que no (`DecideApproval::WHY_MAX`). */
 export const WHY_MAX = 300;
+
+/** Las palabras de la tarjeta: las de una cotización (0.92.0) son otras, «Mandarla» y no «Hacerlo». */
+export function approvalWords(approval: Pick<AiApproval, 'card'>, key: string): string {
+    return `inbox.approval.${approval.card?.kind === 'quote' ? 'quote.' : ''}${key}`;
+}
 
 /** Lo que va en el campo de un dato antes de tocarlo. */
 export function fieldText(field: Pick<ApprovalField, 'value'>): string {

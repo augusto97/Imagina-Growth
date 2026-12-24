@@ -42,7 +42,7 @@ it('dice qué se puede hacer con esa persona, con lo que ya se sabe y el primer 
     $set = chatTaskQuestions($this->ws, ['questions' => [['id' => 'q1', 'field' => 'sitio_web'] + $this->question, ['id' => 'q2', 'text' => '¿Qué necesitas?'] + $this->question]]);
     chatTaskQuestions($this->ws, ['active' => false]);
     $data = ($this->actions)();
-    expect(array_column($data['actions'], 'available', 'key'))->toBe(['booking' => true, 'questions' => true, 'charge' => true, 'access_link' => true, 'form' => true, 'case' => true])
+    expect(array_column($data['actions'], 'available', 'key'))->toBe(['booking' => true, 'questions' => true, 'charge' => true, 'quote' => true, 'access_link' => true, 'form' => true, 'case' => true])
         ->and($data['ai'])->toBeTrue()->and($data['pick_preview'])->toContain('¿Qué necesitas agendar?');
     $services = collect($data['services'])->keyBy('service.name');
     expect($services['Soporte de tu plan'])->decision->toMatchArray(['allowed' => false, 'reason' => 'restricted'])->preview->toBeNull()
@@ -57,25 +57,26 @@ it('cada acción dice por qué no se puede, y «Cobrar» sigue en Messenger desp
     $reasons = fn () => array_column(($this->actions)()['actions'], 'reason', 'key');
     ($this->in)(fn () => PaymentAccount::query()->delete());
     ($this->in)(fn () => BookingService::query()->update(['active' => false]));
-    expect($reasons())->toBe(['booking' => 'no_services', 'questions' => null, 'charge' => 'no_payments', 'access_link' => 'no_services', 'form' => null, 'case' => null]);
+    expect($reasons())->toBe(['booking' => 'no_services', 'questions' => null, 'charge' => 'no_payments', 'quote' => null, 'access_link' => 'no_services', 'form' => null, 'case' => null]);
     ($this->in)(fn () => $this->chat->forceFill(['last_inbound_at' => now()->subHours(30), 'window_expires_at' => now()->subHours(6)])->save());
-    expect($reasons())->toBe(array_fill_keys(['booking', 'questions', 'charge', 'access_link', 'form'], 'window_closed') + ['case' => null]);
+    // «Cotizar» se puede igual: con el chat cerrado sale con su plantilla o por correo (0.92.0).
+    expect($reasons())->toEqual(['quote' => null, 'case' => null] + array_fill_keys(['booking', 'questions', 'charge', 'access_link', 'form'], 'window_closed'));
 
     ($this->in)(fn () => BookingService::query()->update(['active' => true]));
     ($this->in)(fn () => PaymentAccount::query()->create(['workspace_id' => $this->ws->id, 'provider' => 'mercadopago', 'mode' => 'production', 'currency' => 'COP', 'country' => 'CO',
         'is_default' => true, 'status' => 'active', 'config' => ['access_token' => 'token-de-prueba']]));
     $this->chat = ctaChat($this, 'messenger', 'meta_messenger');
     ($this->in)(fn () => $this->chat->forceFill(['last_inbound_at' => now()->subHours(30), 'window_expires_at' => now()->subHours(6)])->save());
-    expect($reasons())->toBe(['booking' => 'human_agent', 'questions' => 'human_agent', 'charge' => null, 'access_link' => null, 'case' => null]);
+    expect($reasons())->toBe(['booking' => 'human_agent', 'questions' => 'human_agent', 'charge' => null, 'quote' => null, 'access_link' => null, 'case' => null]);
 });
 
 it('«Vender un paquete» solo sale si hay alguno en venta por el chat, y se lo manda por ese chat', function () {
     $keys = fn (): array => array_column(($this->actions)()['actions'], 'key');
     $before = $keys();
     $pack = ($this->in)(fn () => BookingPackage::query()->create(['workspace_id' => $this->ws->id, 'name' => '5 horas de soporte', 'service_ids' => [$this->hours->id], 'sessions' => 5, 'price' => '350000', 'on_chat' => false]));
-    expect($before)->toBe(['booking', 'questions', 'charge', 'access_link', 'form', 'case'])->and($keys())->toBe($before);
+    expect($before)->toBe(['booking', 'questions', 'charge', 'quote', 'access_link', 'form', 'case'])->and($keys())->toBe($before);
     $pack->forceFill(['on_chat' => true])->save();
-    expect($keys())->toBe(['booking', 'questions', 'charge', 'package', 'access_link', 'form', 'case']);
+    expect($keys())->toBe(['booking', 'questions', 'charge', 'quote', 'package', 'access_link', 'form', 'case']);
 
     // Con dos chats abiertos sale por el que tiene abierto el asesor, no por el más reciente.
     $other = ctaChat($this, 'whatsapp', 'imagina_whats');

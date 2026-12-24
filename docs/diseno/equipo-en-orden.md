@@ -62,6 +62,9 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - **Con varios chats:** antes de enviar se ve a quién le llega y a quién no, con el motivo («3 no: pasaron las 24 horas de WhatsApp») y cómo le queda al primero, con su nombre; si a alguno le falta un dato que usa el
   texto, dice a cuántos. Solo a quien **está esperando** (escribió de último, o la IA lo pasó a una persona o le preguntó algo al equipo y nadie le ha contestado) y escribió en las últimas 24 horas, también en un WhatsApp no oficial (el chat de la web no tiene ese límite). Hasta 50, a un mensaje por segundo por número, con el avance al pie de la lista y «Parar»; se puede seguir en otra
   cosa o cerrar la app. Al terminar, «Ver» dice a quién no le llegó y por qué. Una persona tiene un envío a la vez. Dice que para promociones está Campañas.
+- **«Responderles a todos» los que escriben por lo mismo (0.93.0, `reglas-y-ritmo.md` §4.1):** la misma barra y las mismas reglas, con cuatro diferencias, porque aquí todos esperan lo mismo y es urgente: el mensaje se escribe en el momento (hasta
+  1.000 letras, sin guardarlo como respuesta rápida ni «Y además»); no se eligen los chats, los pone el problema (los que puede ver quien manda); son hasta 200; y también le llega a quien solo le contestó la IA. No le llega a quien ya le escribió una persona desde que escribió por
+  eso, y si vuelve a escribir por lo mismo, espera otra vez. Un mensaje libre a chats elegidos a mano sigue sin existir: para eso están las respuestas rápidas y Campañas.
 - **Si el servidor se cae a la mitad**, sigue donde iba; si pasaron 15 minutos, lo que falta ya no sale (el mensaje no vendría al caso) y a quien lo mandó le llega un aviso. Nunca queda «enviando».
 - **Si un paso ya no se puede** (la persona salió del equipo, se borró el equipo o la etapa), se hace lo demás y se dice; en la lista de respuestas sale «Revisa esta respuesta: Laura ya no está». Una etiqueta que ya nadie usa se pone otra vez: no hay una lista de la que se borren.
 - Las crea quien administra la bandeja; las usa todo el equipo, aunque la respuesta pase el chat a otra persona (para eso la hizo quien administra). Si con eso el chat deja de verlo quien la usó, vuelve a la lista y se
@@ -78,6 +81,7 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - Para el envío a varios: tabla **`inbox_bulk_sends`** (`ibs_`: quién, qué respuesta, los chats, en qué va cada uno y por qué no salió, `status`; sin datos de los clientes), un trabajo por chat en la cola `messages:live` (`Jobs\SendToNextChat`, una fila por número)
   con la clave `inbox:{chat}:bulk-{id}` (nunca dos veces), `POST inbox/bulk-sends/preview`, `POST inbox/bulk-sends`, `GET inbox/bulk-sends/{id}` y `POST inbox/bulk-sends/{id}/stop`. Lo que se envía es la respuesta que se vio: si la cambian entre tanto, pide mirarla
   otra vez (`version`).
+- Desde un problema (0.93.0): `{incident, text}` en lugar de `{quick_reply, conversations}` en las mismas rutas. `inbox_bulk_sends.quick_reply_id` va vacío y el texto queda en `reply`, con el problema.
 - `TeamNotice` de varios: `conversation.assigned_many` («Te asignaron 20 chats» → «Mis chats»), `Support\ManyChats`.
 
 ## 3. Nombrar a un compañero

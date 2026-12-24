@@ -39,12 +39,23 @@ final class PaymentLinkEvents
         self::emit($workspace, $link, 'payment_link.expired', (string) $link->amount, []);
     }
 
+    /**
+     * Lo que se dice de un enlace, sin el concepto. También lo lleva una automatización «Cuando algo no pasa» (0.93.0).
+     *
+     * @return array<string, mixed>
+     */
+    public static function props(PaymentLink $link, ?string $amount = null): array
+    {
+        return [
+            'payment_link_id' => $link->publicId(), 'kind' => $link->kind, 'amount' => $amount ?? (string) $link->amount, 'currency' => $link->currency,
+            'provider' => $link->provider, 'source' => $link->created_via,
+        ];
+    }
+
     /** @param  array<string, mixed>  $more */
     private static function emit(Workspace $workspace, PaymentLink $link, string $event, string $amount, array $more): void
     {
-        app(HubEvents::class)->emit($workspace, $event, [
-            'payment_link_id' => $link->publicId(), 'kind' => $link->kind, 'amount' => $amount, 'currency' => $link->currency,
-            'provider' => $link->provider, 'source' => $link->created_via,
-        ] + $more, $link->contact_id, eventId: Uuid::uuid5(Uuid::NAMESPACE_URL, 'igr:'.$event.':'.$link->id)->toString());
+        app(HubEvents::class)->emit($workspace, $event, self::props($link, $amount) + $more, $link->contact_id,
+            eventId: Uuid::uuid5(Uuid::NAMESPACE_URL, 'igr:'.$event.':'.$link->id)->toString());
     }
 }

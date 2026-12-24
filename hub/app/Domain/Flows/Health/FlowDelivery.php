@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\DB;
  * - `not_reached`: la mitad o más de quienes llegaron a un mensaje no recibió ninguno. Dice por qué a la mayoría.
  * - `failing`: uno de cada cinco mensajes que salieron no llegó.
  *
- * Con menos de 20 no se dice nada. Quien ya había comprado o cuyo pedido se cerró no cuenta: a esa persona no había que escribirle.
+ * Con menos de 20 no se dice nada. Quien ya había comprado, cuyo pedido se cerró o que está reclamando no cuenta: a esa persona no había que
+ * escribirle.
  */
 final class FlowDelivery
 {
@@ -43,7 +44,7 @@ final class FlowDelivery
     ];
 
     /** No escribirle fue lo correcto. */
-    private const RIGHT = [PolicyDecision::ALREADY_BOUGHT, PolicyDecision::ORDER_CLOSED, PolicyDecision::NOT_NEEDED, PolicyDecision::EXPIRED, PolicyDecision::CANCELLED, PolicyDecision::TOO_LATE, 'already_customer', 'no_open_lead'];
+    private const RIGHT = [PolicyDecision::ALREADY_BOUGHT, PolicyDecision::ORDER_CLOSED, PolicyDecision::QUOTE_CLOSED, PolicyDecision::NOT_NEEDED, PolicyDecision::EXPIRED, PolicyDecision::CANCELLED, PolicyDecision::TOO_LATE, PolicyDecision::OPEN_CASE, 'already_customer', 'no_open_lead'];
 
     /** Los motivos juntos según lo que hay que hacer, del que más ayuda arreglar al que menos. */
     private const REASONS = [

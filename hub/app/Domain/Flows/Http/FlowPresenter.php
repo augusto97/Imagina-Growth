@@ -36,7 +36,7 @@ final class FlowPresenter
             // Prendida desde una estrategia, espera que Meta apruebe sus textos de WhatsApp (0.28.0, revisión M1).
             'waiting' => $flow->waiting_since !== null ? ['since' => $flow->waiting_since->toIso8601String(), 'reason' => $flow->waiting_reason] : null,
             'updated_at' => $flow->updated_at?->toIso8601String(),
-            'stats' => $stats + ['entered' => 0, 'live' => 0, 'converted' => 0],
+            'stats' => $stats + ['entered' => 0, 'live' => 0, 'converted' => 0, 'not_needed' => 0],
         ];
     }
 

@@ -8,6 +8,7 @@ use App\Domain\Approvals\ApprovalGate;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Pace\PaceForecast;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -52,6 +53,7 @@ final class ApproveCampaign
             throw ValidationException::withMessages(['send_at' => __('Elige una fecha de envío en el futuro.')]);
         }
         self::assertDeadline($model);
+        self::assertPace($workspace, $model);
         // Lo que frenaría el envío se mira siempre en este momento; las cifras son de la revisión que la persona acaba de ver.
         self::assertChannel($model);
         $issues = ReviewCampaign::templateIssues($model);
@@ -114,6 +116,14 @@ final class ApproveCampaign
         $from = $campaign->send_mode !== 'now' && $campaign->send_at !== null ? CarbonImmutable::instance($campaign->send_at)->max(CarbonImmutable::now()) : CarbonImmutable::now();
         if (! $campaign->send_until->greaterThan($from)) {
             throw ValidationException::withMessages(['send_until' => __('La hora límite ya pasó o es antes del envío: cámbiala o quítala en el paso «Cuándo».')]);
+        }
+    }
+
+    /** Un ritmo con el que no termina nunca no sirve (0.93.0): se dice antes de aprobar, con qué se arregla. */
+    public static function assertPace(Workspace $workspace, Campaign $campaign): void
+    {
+        if ($campaign->pace !== null && (app(PaceForecast::class)->handle($workspace, $campaign)['too_long'] ?? false)) {
+            throw ValidationException::withMessages(['pace' => __('Con este ritmo la campaña tarda más de cuatro meses. Haz las tandas más grandes o más seguidas en el paso «Cuándo».')]);
         }
     }
 

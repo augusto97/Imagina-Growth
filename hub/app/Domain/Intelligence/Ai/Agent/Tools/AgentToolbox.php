@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Tools;
 
 use App\Domain\Bookings\Chat\BookingAgentTools;
+use App\Domain\Cases\Chat\CaseAgentTools;
 use App\Domain\Commerce\Actions\RequestOrderAction;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\Product;
@@ -39,6 +40,7 @@ use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Quotes\Chat\QuoteAgentTools;
 use App\Domain\Reviews\Support\ProductQa;
 use App\Domain\Reviews\Support\ProductReviews;
+use App\Domain\SalesQuotes\Chat\SalesQuoteTools;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Support\SiteCommandRejected;
@@ -70,6 +72,10 @@ use RuntimeException;
  * - Productos con foto (`send_product_photos`, 0.27.0): solo si el canal manda imágenes y la IA atiende sola (o en
  *   «Pruébalo»); los deja en `AgentRun::$productPhotos` y `SalesAgent` los manda después de la respuesta.
  * - Cobros (`ChargeTools`, 0.80.0): `send_charge` con la lista de conceptos y valores que cargó el negocio.
+ * - Cotizar (`SalesQuoteTools`, 0.92.0): `prepare_quote` arma una cotización con los precios del catálogo y la agenda, y `my_quotes` dice
+ *   en qué van las de esa persona. No es el cotizador (`QuoteAgentTools`), que calcula un estimado con preguntas.
+ * - Casos (`CaseAgentTools`, 0.93.0): `open_case` deja un reclamo o una solicitud con número y fecha, `my_cases` dice en qué va el suyo y
+ *   `add_to_case` le suma lo que mande o lo vuelve a abrir. Apagado hasta que el negocio lo prende.
  * - Archivos (`SendFileTools`, 0.87.0): `send_file` con los de la biblioteca que el negocio marcó; salen después de la respuesta.
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
  *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
@@ -125,6 +131,8 @@ final class AgentToolbox
         private readonly OwnOrders $ownOrders,
         private readonly TeamApproval $approvals,
         private readonly AgentCart $cart,
+        private readonly SalesQuoteTools $salesQuotes,
+        private readonly CaseAgentTools $cases,
     ) {}
 
     /**
@@ -151,6 +159,10 @@ final class AgentToolbox
             ...$this->quotes->for($run),
             // Cobrar de la lista del negocio (0.80.0): apagado de fábrica.
             ...$this->charges->for($run),
+            // Cotizar varias cosas y contestar por las que ya tiene (0.92.0): apagado hasta que alguien elige quién las aprueba.
+            ...$this->salesQuotes->for($run),
+            // Abrir un caso, contestar en qué va y sumarle lo que mande (0.93.0): apagado de fábrica.
+            ...$this->cases->for($run),
             ...$this->searchKnowledge($run),
             // Archivos de la biblioteca (0.87.0): solo los que el negocio marcó.
             ...$this->files->for($run),

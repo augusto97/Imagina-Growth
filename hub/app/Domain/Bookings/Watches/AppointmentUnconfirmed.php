@@ -8,10 +8,14 @@ use App\Domain\Bookings\Console\BookingTickCommand;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Support\AppointmentEvents;
+use App\Domain\Bookings\Support\BookingNoticeSetup;
 use App\Domain\Bookings\Support\BookingSettings;
+use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Watches\WatchedMoment;
+use App\Domain\Flows\Watches\WatchWords;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -76,6 +80,22 @@ final class AppointmentUnconfirmed implements WatchedMoment
         return ['services' => array_values(array_unique($services))];
     }
 
+    public function choices(Workspace $workspace): array
+    {
+        return ['services' => array_values(BookingService::query()->orderBy('name')->get(['id', 'name'])->map(fn (BookingService $s): array => ['value' => $s->publicId(), 'label' => $s->name])->all())];
+    }
+
+    public function alongside(Workspace $workspace): array
+    {
+        $hours = array_reverse(BookingSettings::reminderHours($workspace));
+        if ($hours === [] || in_array('nothing_reaches', BookingNoticeSetup::for($workspace)['fixes'], true)) {
+            return [];
+        }
+        $before = WatchWords::list(array_map(fn (int $h): string => Durations::words(Durations::of($h * 3600)), $hours), (string) __('y'));
+
+        return [['text' => __('La agenda ya le recuerda la cita a cada persona :time antes.', ['time' => $before]), 'action' => __('Ver los recordatorios'), 'path' => 'agenda?pestana=pagina']];
+    }
+
     public function data(): array
     {
         return ['cita'];
@@ -123,5 +143,25 @@ final class AppointmentUnconfirmed implements WatchedMoment
     public function words(string $time): string
     {
         return __('una cita siga sin confirmar a :time de empezar', ['time' => $time]);
+    }
+
+    public function why(string $time): string
+    {
+        return __('A :time de la cita, seguía sin confirmar', ['time' => $time]);
+    }
+
+    public function ended(Workspace $workspace, string $thing, CarbonImmutable $since): ?array
+    {
+        $row = DB::table('appointments')->where('workspace_id', $workspace->id)->where('id', $thing)->first(['status', 'starts_at']);
+        if ($row === null) {
+            return null;
+        }
+
+        return match (true) {
+            $row->status === 'cancelled' => ['appointment_cancelled', null],
+            $row->status === 'confirmed' => ['confirmed', null],
+            (string) $row->starts_at !== $since->utc()->toDateTimeString() => ['appointment_moved', null],
+            default => ['started', (string) $row->starts_at],
+        };
     }
 }

@@ -7,6 +7,7 @@ namespace App\Domain\Segments\Actions;
 use App\Domain\Segments\Compiler\CompileContext;
 use App\Domain\Segments\Compiler\SegmentCompiler;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Services\Leads\Support\JustBrought;
 use App\Ingest\HubEvents;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
@@ -73,7 +74,7 @@ final class EvaluateContactSegments
         } finally {
             $ctx->cleanup();
         }
-        if ($emit !== []) {
+        if ($emit !== [] && ! JustBrought::includes($workspace->id, $contactId)) {
             $this->events->emitMany($workspace, $emit);
         }
 

@@ -1,0 +1,146 @@
+{
+    "campaignPace": {
+        "mode": "Al ritmo de tu equipo",
+        "modeHelp": "Sale de a pocos. Si se llenan los chats se detiene sola y sigue sola, para que nadie quede sin respuesta.",
+        "modeFixed": "Por tandas",
+        "modeFixedHelp": "Sale de a pocos, cada cierto tiempo, en vez de toda de una vez.",
+        "start": {
+            "label": "Cuándo empieza",
+            "now": "Al aprobar",
+            "scheduled": "En una fecha y hora"
+        },
+        "size": "Personas por tanda",
+        "sizeValue": "{{n}} personas por tanda",
+        "slower": "Más despacio",
+        "faster": "Más rápido",
+        "every": "Cada cuánto",
+        "everyOption": {
+            "5": "5 minutos",
+            "10": "10 minutos",
+            "15": "15 minutos",
+            "20": "20 minutos",
+            "30": "30 minutos",
+            "60": "hora",
+            "120": "2 horas",
+            "240": "4 horas",
+            "1440": "día"
+        },
+        "everyPrefix": "Cada {{every}}",
+        "hours": {
+            "label": "En qué horario",
+            "legal": "Todo el permitido",
+            "team": "El de tu equipo",
+            "between": "Una franja",
+            "from": "Desde",
+            "to": "Hasta",
+            "legalHelp": "Desde que se puede enviar hasta que se cierra, según el país de cada persona.",
+            "teamHelp": "Tu equipo atiende: {{hours}}",
+            "teamNone": "Tu equipo todavía no tiene un horario de atención: mientras tanto vale todo el permitido.",
+            "betweenHelp": "Todos los días en que se puede enviar.",
+            "problem": "La hora de cierre va después de la de inicio."
+        },
+        "chats": {
+            "on": "Detenerse si se llenan los chats",
+            "pauseAt": "Con más de cuántos chats sin responder se detiene",
+            "resumeAt": "Con cuántos sigue",
+            "before": "Se detiene con más de",
+            "middle": "chats sin responder y sigue sola cuando quedan",
+            "now_one": "Ahora mismo espera {{n}} chat.",
+            "now_other": "Ahora mismo esperan {{n}} chats.",
+            "none": "Ahora mismo no espera ninguno."
+        },
+        "summary": {
+            "legal": "{{n}} personas cada {{every}}",
+            "team": "{{n}} personas cada {{every}}, en el horario de tu equipo",
+            "between": "{{n}} personas cada {{every}}, de {{from}} a {{to}}",
+            "short": "{{n}} cada {{every}}"
+        },
+        "startsAt": "Empieza {{when}}.",
+        "headline": {
+            "ends": "{{summary}}: terminas {{when}}",
+            "one": "Alcanza con una sola tanda: sale {{when}}",
+            "nobody": "{{summary}}",
+            "tooLong": "{{summary}}: tarda más de cuatro meses"
+        },
+        "tooLongHelp": "Haz las tandas más grandes o más seguidas.",
+        "counts": "Ya cuenta {{list}}.",
+        "because": {
+            "hours": "el horario que elegiste",
+            "legal": "la hora en que la ley deja escribir en el país de cada persona",
+            "limit": "que tu número puede escribirle a {{perDay}} personas por día",
+            "warmup": "que tu dominio de correo es nuevo y sube de a poco",
+            "ab": "la espera de la prueba A/B"
+        },
+        "closedHoliday": "El {{day}} no sale nadie: es festivo ({{name}}).",
+        "byDay": "Por día: {{list}}.",
+        "byDayItem": "{{n}} el {{day}}",
+        "estimated": "Es un aproximado: la revisión cuenta a quiénes les llega de verdad.",
+        "ifChats": "Si se detiene por los chats, termina más tarde.",
+        "trial": "La primera tanda es una prueba: si a muchas personas no les llega, se dan de baja o la reportan, se detiene y te avisa.",
+        "leftOut_one": "A {{n}} persona no le alcanza a salir antes de la hora límite.",
+        "leftOut_other": "A {{n}} personas no les alcanza a salir antes de la hora límite.",
+        "fitsWith": "Con {{n}} por tanda alcanzan todas.",
+        "fitsNever": "Con este horario no alcanzan todas: dale más tiempo o amplía el horario.",
+        "useSize": "Usar {{n}} por tanda",
+        "basis": {
+            "both": "Sale de tus cifras: de cada 100 personas que recibieron tus campañas te respondieron {{rate}}, y tu equipo atiende unos {{perHour}} chats en una hora buena. Así te llegan cerca de {{chats}} chats nuevos por hora.",
+            "rate": "De cada 100 personas que recibieron tus campañas te respondieron {{rate}}. Todavía no sabemos cuántos chats atiende tu equipo en una hora, así que empezamos con poco.",
+            "team": "Tu equipo atiende unos {{perHour}} chats en una hora buena. Todavía no sabemos cuánta gente responde tus campañas, así que empezamos con poco.",
+            "none": "Todavía no tienes campañas de WhatsApp con qué calcularlo: empezamos con poco y lo cambias cuando quieras.",
+            "ai": "La IA resuelve la mayoría: a tu equipo le tocan {{pct}} de los chats.",
+            "restore": "Volver a lo que te proponemos"
+        },
+        "review": {
+            "chats": "Se detiene sola con más de {{pause}} chats sin responder y sigue cuando quedan {{resume}}."
+        },
+        "page": {
+            "starts": "Empieza a salir {{when}}",
+            "sending": "Está saliendo una tanda.",
+            "between": "La siguiente tanda sale {{when}}.",
+            "chats_one": "En pausa: {{n}} chat espera respuesta",
+            "chats_other": "En pausa: {{n}} chats esperan respuesta",
+            "chatsHelp": "Sigue sola cuando queden {{resume}}. Nadie se queda sin recibirla.",
+            "hours": "No es el horario que elegiste. Sigue {{when}}.",
+            "legal": "A esta hora no se puede enviar. Sigue {{when}}.",
+            "limit": "Hoy ya salieron las que tu número permite por día. Sigue {{when}}.",
+            "warmup": "Hoy ya salieron las que tu dominio de correo permite. Sigue {{when}}.",
+            "ab": "Espera el resultado de la prueba A/B. Sigue {{when}}.",
+            "alsoChats_one": "Además, {{n}} chat espera respuesta: aunque la reanudes, espera a que queden {{resume}}.",
+            "alsoChats_other": "Además, {{n}} chats esperan respuesta: aunque la reanudes, espera a que queden {{resume}}.",
+            "ends": "Termina {{when}}, si no se detiene.",
+            "endsFixed": "Termina {{when}}.",
+            "endsNow": "Si sigue ahora, termina {{when}}.",
+            "batch": "Tanda {{n}}: van {{sent}} de {{size}}",
+            "paused_one": "Se detuvo {{count}} vez por los chats.",
+            "paused_other": "Se detuvo {{count}} veces por los chats.",
+            "goNow": "Seguir ya",
+            "goNowToast": "La campaña sigue, aunque haya chats esperando",
+            "ignoring": "Sigue aunque haya chats esperando, porque alguien del equipo lo pidió.",
+            "watch": "Volver a cuidar los chats",
+            "watchToast": "La campaña vuelve a esperar si se llenan los chats",
+            "seeChats": "Ver los chats",
+            "change": "Cambiar el ritmo",
+            "leftOutDone_one": "Se acabó el tiempo: a {{n}} persona no le alcanzó a salir.",
+            "leftOutDone_other": "Se acabó el tiempo: a {{n}} personas no les alcanzó a salir.",
+            "row": "Ritmo"
+        },
+        "edit": {
+            "title": "Cambiar el ritmo",
+            "help": "Vale desde la tanda que está saliendo. Quienes ya la recibieron no la vuelven a recibir.",
+            "save": "Guardar el ritmo",
+            "saved": "Listo: la campaña sigue con el ritmo nuevo",
+            "drop": "Enviar todo lo que falta ya",
+            "dropTitle": "¿Enviar de una vez lo que falta?",
+            "dropHelp_one": "Le sale ya a la persona que falta, sin tandas y sin mirar cuántos chats esperan.",
+            "dropHelp_other": "Les sale ya a las {{n}} personas que faltan, sin tandas y sin mirar cuántos chats esperan.",
+            "dropped": "Listo: sale todo lo que falta"
+        },
+        "list": {
+            "chats": "Espera a los chats"
+        },
+        "hold": {
+            "title": "Se detuvo para que la revises",
+            "help": "A quienes faltan no les ha llegado. Si todo está bien, reanúdala: no te volvemos a preguntar. Si es el mensaje o la lista, cancélala y haz otra."
+        }
+    }
+}

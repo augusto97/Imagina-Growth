@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Cases\Models;
 
+use App\Domain\Cases\Support\CaseMark;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -88,6 +90,23 @@ class SupportCase extends Model
         'parent_id', 'created_via', 'created_by', 'owner_id', 'team_id', 'received_at', 'days', 'due_at', 'steps', 'client_id'];
 
     protected $hidden = ['subject', 'what', 'answer', 'cancel_reason', 'sender'];
+
+    /**
+     * La ficha de la persona sabe si tiene uno abierto (`CaseMark`): se vuelve a contar cuando uno se abre, cambia de estado o de tipo, o pasa a otra
+     * persona. Después de guardar, para no quedarse con la ficha tomada mientras tanto.
+     */
+    protected static function booted(): void
+    {
+        $count = function (self $case, ?string ...$contactIds): void {
+            DB::afterCommit(fn () => rescue(fn () => CaseMark::refresh($case->workspace_id, $contactIds)));
+        };
+        static::created(fn (self $case) => $count($case, $case->contact_id));
+        static::updated(function (self $case) use ($count): void {
+            if ($case->wasChanged(['status', 'kind', 'contact_id'])) {
+                $count($case, $case->contact_id, $case->getOriginal('contact_id'));
+            }
+        });
+    }
 
     protected function casts(): array
     {

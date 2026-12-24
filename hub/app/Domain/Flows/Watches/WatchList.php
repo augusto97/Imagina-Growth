@@ -46,12 +46,13 @@ final class WatchList
             ->leftJoin('flow_watch_hits as h', fn (JoinClause $join) => $join->on('h.thing_id', '=', 'w.thing_id')->where('h.flow_id', '=', $flowId));
 
         if ($moment->direction() === WatchedMoment::BEFORE) {
-            $query->where('w.since', '>', $now)->where('w.since', '<=', $now->addSeconds($rule->seconds))
+            $until = fn (CarbonImmutable $at): CarbonImmutable => $moment instanceof WatchedHorizon ? $moment->horizon($workspace, $rule->seconds, $at)->utc() : $at->addSeconds($rule->seconds);
+            $query->where('w.since', '>', $now)->where('w.since', '<=', $until($now))
                 // Se puso cuando ya faltaba menos: a esta regla nunca le llegó su hora.
                 ->where(fn (Builder $q) => $q->whereNull('w.born')->orWhereRaw('w.born <= DATE_SUB(w.since, INTERVAL ? SECOND)', [$rule->seconds]))
                 ->where(fn (Builder $q) => $q->whereNull('h.entered_at')->orWhereColumn('h.since', '<>', 'w.since'));
             if ($from !== null) {
-                $query->where('w.since', '>', $from->addSeconds($rule->seconds));
+                $query->where('w.since', '>', $until($from));
             }
         } else {
             $oldest = $now->subDays(self::LOOK_BACK_DAYS);

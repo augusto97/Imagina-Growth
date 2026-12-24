@@ -960,6 +960,7 @@
             "noShows_one": "No asistió a {{count}} cita",
             "noShows_other": "No asistió a {{count}} citas",
             "canReceive": "Puede recibir",
+            "promosPaused": "Por ahora sin promociones: tiene un reclamo abierto",
             "actions": "Acciones con {{name}}"
         },
         "appointmentStatus": {
@@ -976,9 +977,8 @@
             "appointments": "Citas",
             "noAppointments": "Todavía no ha agendado citas.",
             "due": "Falta por cobrar {{amount}}",
-            "quotes": "Cotizaciones",
-            "noQuotes": "Todavía no ha pedido una cotización.",
-            "quote": "Cotización",
+            "quotes": "Del cotizador de tu página",
+            "quote": "Cotizador",
             "since": "desde el {{date}}",
             "with": "con {{name}}",
             "lostReason": "no continuó: {{reason}}",
@@ -988,14 +988,15 @@
                 "messenger": "Messenger",
                 "instagram": "Instagram",
                 "web_chat": "Chat de la web",
-                "quote": "Cotizador",
+                "quote": "Cotización",
                 "booking": "Agenda",
                 "manual": "Creado a mano",
                 "api": "Integración",
                 "landing": "Página de captura",
                 "meta_lead_ads": "Formulario de Facebook o Instagram",
                 "google_lead_form": "Formulario de Google Ads",
-                "linkedin_lead_form": "Formulario de LinkedIn"
+                "linkedin_lead_form": "Formulario de LinkedIn",
+                "import": "Traído de otro programa"
             },
             "kpi": {
                 "won": "Valor ganado",

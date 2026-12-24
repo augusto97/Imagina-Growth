@@ -4,6 +4,7 @@ import type { ApprovalNeed, CampaignApproval } from '@/features/approvals/types'
 import type { WaNumber } from '@/features/templates/wa/api';
 import type { StatusGroup } from './list';
 import type { CampaignMoney, MonthMoney, ReplySalesResult } from './money';
+import type { Pace } from './pace/pace';
 /* Formas JSON de la API de campañas (hub/routes/api/campaigns.php, modulos.md M10). */
 
 export type CampaignChannel = 'email' | 'whatsapp' | 'sms';
@@ -192,6 +193,8 @@ export interface CampaignSummary {
     send_until?: string | null;
     /** A cuántas personas por día (0.78.0); null o ausente: a todas de una vez. */
     daily_cap?: number | null;
+    /** Por tandas, al ritmo del equipo (0.93.0); null o ausente: de una vez. */
+    pace?: Pace | null;
     started_at: string | null;
     finished_at: string | null;
     holdout_pct: number;

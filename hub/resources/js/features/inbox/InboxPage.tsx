@@ -26,6 +26,7 @@ import { ChatPane } from './ChatPane';
 import { useInboxPremium } from './ChatPremium';
 import { ContactPanel } from './ContactPanel';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
+import { incidentFilters, IncidentStrip } from './incidents/IncidentStrip';
 import { accountsNoticeKey, dismissNotice, noticeDismissed, panelColumnShown, useInboxLayout } from './inboxLayout';
 import { accountsNeedingAttention } from './lib';
 import { MyStatusControl } from './MyStatus';
@@ -94,6 +95,15 @@ export function InboxPage() {
         p.delete('estado');
         setParams(p, { replace: true });
     }, [linked, params, setParams]);
+    // «Ver los chats» de un aviso o de «Para hoy» (0.93.0, `?problema=inc_…`): justo los que escriben por eso, una vez y sin dejarlo en la dirección.
+    const problem = params.get('problema');
+    useEffect(() => {
+        if (problem === null) return;
+        startTransition(() => setFilters({ ...DEFAULT_FILTERS, ...incidentFilters({ id: problem }) }));
+        const p = new URLSearchParams(params);
+        p.delete('problema');
+        setParams(p, { replace: true });
+    }, [problem, params, setParams]);
     const list = useConversations(workspace.id, filters);
     // El perfil del contacto (0.59.0): desde xl, una columna que se abre y se cierra (abierta por defecto desde 1440 px y
     // recordada al cambiarla); por debajo, una hoja aparte que se abre para la conversación actual.
@@ -212,6 +222,8 @@ export function InboxPage() {
             <PhoneStrip className={cn(chatOnly && 'igr:max-md:hidden')} />
             {/* Un canal caído va primero: con él abajo no entra nada que repartir. En «Ahora» ya es una de las líneas de arriba. */}
             {attention.length === 0 && tab !== 'ahora' ? <NobodyAvailable count={list.data?.counts.nobody ?? 0} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
+            {/* Muchos escriben por lo mismo (0.93.0), donde se atiende: en «Ahora» va en su tarjeta y, si ya se están viendo esos chats, encima de la lista. */}
+            {tab === 'conversaciones' ? <IncidentStrip showing={filters.incident} onShow={showChats} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
             {phone && tab !== 'conversaciones' ? (
                 <TabsList className="igr:shrink-0 igr:bg-card igr:px-3">
                     {tabs.map((k) => (

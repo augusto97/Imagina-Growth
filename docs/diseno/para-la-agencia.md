@@ -96,7 +96,7 @@
 | `agency_client_prices` | Lo que la agencia le cobra a cada cliente |
 
 - Las copias que ya existen no se enlazan solas: la primera vez, la app compara y dice cuáles son iguales a la plantilla.
-- El nombre y el contacto de quien aprueba van cifrados y se borran con la campaña. El contacto, además, a los 90 días de vencer el enlace; la prueba dura lo que los mensajes (`cumplimiento.md` §10.18).
+- El nombre y el contacto de quien aprueba van cifrados y se borran con la campaña. El contacto, además, a los 90 días de vencer el enlace; la prueba dura lo que los mensajes (`cumplimiento.md` §10.19).
 - La atribución de una cita no guarda nada nuevo: se calcula con lo que ya hay, en la caché de los tableros.
 
 ## 8. Quién construye qué
