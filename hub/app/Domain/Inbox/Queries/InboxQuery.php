@@ -118,7 +118,7 @@ final class InboxQuery
      * `counts.unread_view` dice cuántos quedarían con lo que está puesto (la vista, el estado y los filtros, sin `unread`),
      * el número del botón.
      *
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null}  $f
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null, assignee?: string|null, waited?: int|string|null, ai_alone?: bool|string|null}  $f
      * @return array{data: list<array<string, mixed>>, next_before: string|null, counts?: array<string, int>, next_waiting?: string|null, accounts?: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents?: list<array{key: string, name: string, avatar: string|null}>, teams?: list<array{id: string, name: string, mine: bool}>, available?: array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool}}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
@@ -176,6 +176,7 @@ final class InboxQuery
         if ($team !== null) {
             $query->where('team_id', $team);
         }
+        $this->nowFilters($workspace, $query, $f);
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
             $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
@@ -184,7 +185,9 @@ final class InboxQuery
         // ascendente, los que no esperan al final). La página siguiente (E1, 0.26.1) sigue ese orden: fecha + id de
         // desempate (`InboxCursor`).
         $waitingFirst = ($f['sort'] ?? null) === 'waiting';
-        $column = $waitingFirst ? 'awaiting_since' : 'last_message_at';
+        // En «Necesitan a una persona» esperan todos, también los que la IA pasó y respondió después: el mismo reloj de «Ahora» (0.88.0).
+        $clock = $waitingFirst && $view === 'needs_person';
+        $column = $clock ? InboxCursor::WAITING_SINCE : ($waitingFirst ? 'awaiting_since' : 'last_message_at');
         $before = (string) ($f['before'] ?? '');
         $cursor = InboxCursor::decode($before, Conversation::ID_PREFIX);
         // «No leídos» (0.59.1): el número del botón sale de lo que se ve sin ese filtro, solo en la primera página.
@@ -209,7 +212,8 @@ final class InboxQuery
         $more = $rows->count() > $limit;
         $rows = $rows->take($limit);
         $tail = $rows->last();
-        $next = $more && $tail !== null ? InboxCursor::encode($waitingFirst ? $tail->awaiting_since : $tail->last_message_at, $tail->publicId()) : null;
+        $next = $more && $tail !== null
+            ? InboxCursor::encode($waitingFirst ? $tail->awaiting_since ?? ($clock ? $tail->last_inbound_at : null) : $tail->last_message_at, $tail->publicId()) : null;
         if ($pending !== null && $pending->isNotEmpty()) {
             $rows = $pending->concat($rows);
         }
@@ -255,6 +259,31 @@ final class InboxQuery
     }
 
     /**
+     * Los filtros con los que «Ahora» abre la lista (0.88.0, `InboxNow`), con sus mismas reglas para que la cifra y la lista digan lo
+     * mismo: de quién es el chat (`assignee`: `usr_…` o `none`), los que esperan a una persona hace más de tantos minutos (`waited`) y
+     * los que la IA atiende sola (`ai_alone`).
+     *
+     * @param  Builder<Conversation>  $query
+     * @param  array<string, mixed>  $f
+     */
+    private function nowFilters(Workspace $workspace, Builder $query, array $f): void
+    {
+        $assignee = (string) ($f['assignee'] ?? '');
+        if ($assignee === 'none') {
+            $query->whereNull('assignee_id');
+        } elseif ($assignee !== '') {
+            $query->where('assignee_id', PrefixedId::decode(User::ID_PREFIX, $assignee) ?? '-');
+        }
+        $waited = (int) ($f['waited'] ?? 0);
+        if ($waited > 0) {
+            WaitingChats::longerThan(WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id)), CarbonImmutable::now()->subMinutes($waited));
+        }
+        if (filter_var($f['ai_alone'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            WaitingChats::aiAlone($query, WaitingChats::inboxCutoff($workspace->id));
+        }
+    }
+
+    /**
      * «Atender el siguiente» (C8, 0.27.0): de los chats que esperan a una persona (`WaitingChats`, los del número), el que
      * lleva más esperando; los que no tienen hora de espera, después, por su último mensaje.
      *
@@ -262,7 +291,8 @@ final class InboxQuery
      */
     private function nextWaiting(Builder $base, CarbonInterface $cutoff): ?string
     {
-        $next = WaitingChats::unattended($base->where('status', 'open'), $cutoff)->orderByRaw('awaiting_since IS NULL')->orderBy('awaiting_since')
+        $since = WaitingChats::sinceSql();
+        $next = WaitingChats::unattended($base->where('status', 'open'), $cutoff)->orderByRaw("{$since} IS NULL")->orderByRaw($since)
             ->orderBy('last_message_at')->orderBy('id')->first(['id']);
 
         return $next?->publicId();

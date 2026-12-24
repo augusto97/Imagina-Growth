@@ -8,6 +8,7 @@ use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Inbox\Models\InboxStatus;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
+use App\Domain\Inbox\Models\QueueWatch;
 use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Services\Leads\Models\LeadSeller;
 use App\Domain\Workspaces\Jobs\HandOverMemberWork;
@@ -32,6 +33,7 @@ final class ReleaseMember
             LeadSeller::query()->where('user_id', $member->id)->update(['active' => false]);
             PushSubscription::query()->where('user_id', $member->id)->delete();
             InboxStatus::query()->where('user_id', $member->id)->delete();
+            QueueWatch::query()->where('user_id', $member->id)->delete();
             foreach (InboxTeam::query()->whereJsonContains('member_ids', $member->id)->get() as $team) {
                 $team->forceFill(['member_ids' => array_values(array_diff($team->members(), [$member->id]))])->save();
             }

@@ -89,16 +89,23 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 
 ## 5. «Ahora»
 
-- Pestaña nueva en Conversaciones para quien ve todos los chats, si atienden dos personas o más. Arriba, lo que pide actuar: «5 clientes llevan más de 15 minutos», con «Verlos».
-- **Quién espera:** cuántos, desde cuándo el que más, y los diez que más llevan, con quién los tiene. **La regla es `WaitingChats`**: la cifra nunca difiere de la lista.
+- Pestaña nueva en Conversaciones para quien ve todos los chats, si atienden dos personas o más. Arriba, lo que pide actuar: «5 clientes llevan más de 15 minutos», con «Verlos». Si no hay nada,
+  lo dice en verde. **«Llevan mucho» es el tiempo máximo de respuesta del negocio** si lo tiene prendido, o 15 minutos: dos números distintos para lo mismo confunden.
+- **Quién espera:** cuántos, desde cuándo el que más, y los diez que más llevan, con quién los tiene. **La regla es `WaitingChats`**: la cifra nunca difiere de la lista. Desde cuándo espera cada uno
+  también es una sola regla (`WaitingChats::sinceSql`): los que la IA pasó a una persona y siguió contestando no tenían reloj y quedaban al final de «Quién lleva más esperando»; ahora van en su lugar.
 - **Quién atiende:** cada persona con su estado, sus chats abiertos y el tope («7 de 10», «Lleno»), cuántos le esperan y desde cuándo. Al tocarla: «Ver sus chats», «Pasar sus chats a otra persona»
-  y «Cambiar su estado» (para quien dejó la app en «Disponible» y se fue).
-- **La IA:** cuántos chats atiende sola ahora, y si está apagada, pausada o sin saldo, se dice con su enlace. **Los equipos:** cuántos esperan en la cola de cada uno, con «Repartir ahora».
-- Se actualiza sola (los avisos en vivo de la bandeja, y cada 30 segundos con la pestaña a la vista).
+  y «Cambiar su estado» (quien administra la bandeja, para quien dejó la app en «Disponible» y se fue). Quien ya no atiende sale mientras le queden chats: nadie más los está mirando.
+- **La IA:** cuántos chats atiende sola ahora, y si está apagada, solo sugiere, no puede responder (sin saldo, sin conexión) o a esta hora le toca al equipo, se dice con su enlace. **Los equipos:**
+  cuántos esperan en la cola de cada uno, con «Repartir ahora» (con las reglas de siempre, y también si el reparto automático está apagado: lo pidió una persona).
+- **Pasar los chats de alguien:** los abiertos o solo los que esperan, a una persona (aunque pase de su tope: se dice con cuántos queda) o entre quienes están disponibles y tienen cupo. Los que dejó en
+  espera siguen a su nombre. La primera tanda (50) sale en la misma petición, así lo de todos los días se ve al instante; las demás, en la cola. Cada tanda se hace completa o no se hace. A quien los
+  recibe y a quien los tenía les llega un solo aviso. **Deshacer** dura 10 minutos y lo ven todos los que ven «Ahora»: vuelven los que nadie ha tocado, y se dice cuántos fueron.
+- Se actualiza sola (los avisos en vivo de la bandeja, y cada 30 segundos con la pestaña a la vista; oculta no pide nada).
 - **«Avísame»:** cada quien puede pedir un aviso cuando haya *tantos* clientes esperando más de *tantos* minutos (5 y 15), en el horario de atención y como mucho uno por hora. Apagado
   de fábrica.
-- `GET inbox/now` (`Queries\InboxNow`: consultas agrupadas, sin una por persona; el resultado se recuerda 5 segundos), `POST inbox/now/people/{u}/hand-over {to}` por tandas en la cola, y el
-  filtro `assignee` en la lista de chats. `igr:inbox:queue-watch` cada 5 minutos solo mira los negocios donde alguien pidió el aviso.
+- `GET inbox/now` (`Queries\InboxNow`: consultas agrupadas, sin una por persona; el resultado se recuerda 5 segundos), `POST inbox/now/people/{usr}/hand-over {to?, only?: waiting}`,
+  `POST inbox/now/share {team?}`, `POST inbox/now/transfers/{itr}/undo` (`Actions\TransferChats`, tabla `inbox_transfers`), `PUT inbox/now/watch {on, chats, minutes}` (tabla `inbox_queue_watches`), y los
+  filtros `assignee`, `waited` y `ai_alone` en la lista de chats. `igr:inbox:queue-watch` cada 5 minutos solo mira los negocios donde alguien pidió el aviso.
 
 ## 6. Estados con motivo y hora de regreso
 

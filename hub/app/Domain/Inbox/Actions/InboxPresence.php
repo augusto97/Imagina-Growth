@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Actions;
 
+use App\Domain\Inbox\Models\InboxStatus;
 use App\Domain\Inbox\Support\TeamStatus;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\RedisKey;
@@ -64,10 +65,11 @@ final class InboxPresence
 
     /**
      * En qué anda cada una, para que lo vea el equipo (`InboxStatus`): el estado, a qué hora vuelve y si puede recibir ahora. Quien
-     * no ha elegido ninguno está «Disponible» con la app abierta y «No disponible» sin ella, como antes de la 0.88.0.
+     * no ha elegido ninguno está «Disponible» con la app abierta y «No disponible» sin ella, como antes de la 0.88.0. `version` es lo
+     * que manda quien administra para no pisar un cambio que no vio (`SetInboxStatus`, `$seen`).
      *
      * @param  list<string>  $userIds
-     * @return array<string, array{status: string, back_at: string|null, online: bool}>
+     * @return array<string, array{status: string, back_at: string|null, online: bool, version: string}>
      */
     public function people(string $workspaceId, array $userIds): array
     {
@@ -75,15 +77,16 @@ final class InboxPresence
             return [];
         }
         $open = array_flip($this->withAppOpen($workspaceId, $userIds));
-        $rows = DB::table('inbox_statuses')->where('workspace_id', $workspaceId)->whereIn('user_id', $userIds)->get(['user_id', 'status', 'back_at'])->keyBy('user_id');
+        $rows = InboxStatus::query()->withoutGlobalScopes()->where('workspace_id', $workspaceId)->whereIn('user_id', $userIds)->get()->keyBy('user_id');
         $out = [];
         foreach ($userIds as $id) {
             $row = $rows->get($id);
-            $status = $row !== null ? (string) $row->status : (isset($open[$id]) ? TeamStatus::AVAILABLE : TeamStatus::OFF);
+            $status = $row !== null ? $row->status : (isset($open[$id]) ? TeamStatus::AVAILABLE : TeamStatus::OFF);
             $out[$id] = [
                 'status' => $status,
-                'back_at' => $row !== null && $row->back_at !== null ? Carbon::parse((string) $row->back_at)->toIso8601String() : null,
+                'back_at' => $row?->back_at?->toIso8601String(),
                 'online' => isset($open[$id]) && $status === TeamStatus::AVAILABLE,
+                'version' => TeamStatus::version($row),
             ];
         }
 

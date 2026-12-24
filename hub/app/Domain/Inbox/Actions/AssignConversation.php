@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Actions;
 
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -41,7 +42,30 @@ use InvalidArgumentException;
  */
 final class AssignConversation
 {
+    /** Sin un aviso por cada chat (`quietly`, 0.88.0). */
+    private bool $quiet = false;
+
     public function __construct(private readonly InboxPresence $presence) {}
+
+    /**
+     * Mueve muchos chats sin mandar un aviso por cada uno (ni a la cola de cada equipo): quien lo llama manda uno solo al final, con
+     * cuántos fueron (0.88.0, `TransferChats`).
+     *
+     * @template T
+     *
+     * @param  callable(self): T  $move
+     * @return T
+     */
+    public function quietly(callable $move): mixed
+    {
+        $before = $this->quiet;
+        $this->quiet = true;
+        try {
+            return $move($this);
+        } finally {
+            $this->quiet = $before;
+        }
+    }
 
     /**
      * @param  array<string, string>  $extra  datos del evento: `team` (`itm_…`) y `via` (rule | team | sticky | turns | least_busy)
@@ -58,7 +82,7 @@ final class AssignConversation
         ConversationEvent::record($conversation->workspace_id, $conversation->id, $userId === null ? 'unassigned' : 'assigned', $actor,
             $userId === null ? [] : ['user' => PrefixedId::encode(User::ID_PREFIX, $userId)] + $extra);
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'assigned', $userId));
-        if ($userId !== null && $userId !== $actor) {
+        if ($userId !== null && $userId !== $actor && ! $this->quiet) {
             // Centro de avisos y, según «Mis avisos» → Chats, push, correo o WhatsApp (0.9.0; antes el push iba aparte).
             $workspace = Workspace::query()->find($conversation->workspace_id);
             if ($workspace !== null) {
@@ -151,15 +175,16 @@ final class AssignConversation
      * @param  list<string>  $among  varios agentes (0.23.0, `handoff_assignees` del agente que pasa el chat): primero entre
      *                               estas personas disponibles, por turnos; si ninguna está, las reglas de siempre
      * @param  bool  $reopened  el chat estaba cerrado y el cliente volvió a escribir (para `routing.reopen_offline`)
+     * @param  bool  $asked  alguien lo pidió («Repartir ahora», 0.88.0): también con el reparto automático apagado
      */
-    public function auto(Conversation $conversation, array $among = [], bool $reopened = false): ?string
+    public function auto(Conversation $conversation, array $among = [], bool $reopened = false, bool $asked = false): ?string
     {
         $workspace = Workspace::query()->find($conversation->workspace_id);
         if ($workspace === null) {
             return $conversation->assignee_id;
         }
         $agents = self::agents($workspace->id);
-        $shares = $workspace->setting('inbox.auto_assign', true) !== false;
+        $shares = $asked || $workspace->setting('inbox.auto_assign', true) !== false;
         $options = InboxRouting::options($workspace);
         $away = false;
         if ($conversation->assignee_id !== null && ! in_array($conversation->assignee_id, $agents, true)) {
@@ -239,6 +264,16 @@ final class AssignConversation
      */
     public function reassignLate(Conversation $conversation): ?string
     {
+        return $this->toSomeoneElse($conversation, 'late');
+    }
+
+    /**
+     * El chat va a otra persona disponible y bajo el tope: de su equipo si está en uno, si no de toda la bandeja. `$via` es el motivo
+     * que queda en la historia: `late` (pasó el tiempo máximo) o `shared` (alguien repartió los chats de una persona, 0.88.0,
+     * `TransferChats`). null si no hay nadie más.
+     */
+    public function toSomeoneElse(Conversation $conversation, string $via): ?string
+    {
         $workspace = Workspace::query()->find($conversation->workspace_id);
         if ($workspace === null) {
             return null;
@@ -247,11 +282,11 @@ final class AssignConversation
         $team = $conversation->team_id !== null ? InboxTeam::query()->where('workspace_id', $workspace->id)->find($conversation->team_id) : null;
         $pool = $team !== null ? $this->teamMembers($team) : self::agents($workspace->id);
         $others = array_values(array_filter($pool, fn (string $u) => $u !== $conversation->assignee_id));
-        $user = $this->pick($workspace, $others, $team !== null ? $team->method : $options['method'], $options['max_open'], 'inbox:rr:late');
+        $user = $this->pick($workspace, $others, $team !== null ? $team->method : $options['method'], $options['max_open'], 'inbox:rr:'.$via);
         if ($user === null) {
             return null;
         }
-        $this->assign($conversation, $user, 'system', ['via' => 'late'] + ($team !== null ? ['team' => $team->publicId()] : []));
+        $this->assign($conversation, $user, 'system', ['via' => $via] + ($team !== null ? ['team' => $team->publicId()] : []));
 
         return $user;
     }
@@ -265,19 +300,21 @@ final class AssignConversation
     }
 
     /**
-     * Los chats abiertos de cada persona (para el tope y «a quien tiene menos»).
+     * Los chats abiertos de cada persona (para el tope y «a quien tiene menos»). Desde la 0.88.0 solo cuentan los de contactos del
+     * negocio, los mismos que se ven al abrir su lista: un chat con un familiar ya no le ocupa un cupo a nadie.
      *
-     * @param  list<string>  $userIds
+     * @param  list<string>|null  $userIds  null: los de todas
      * @return array<string, int>
      */
-    public static function openCounts(string $workspaceId, array $userIds): array
+    public static function openCounts(string $workspaceId, ?array $userIds = null): array
     {
         if ($userIds === []) {
             return [];
         }
+        $open = DB::table('conversations')->where('workspace_id', $workspaceId)->where('status', 'open')
+            ->when($userIds === null, fn ($q) => $q->whereNotNull('assignee_id'), fn ($q) => $q->whereIn('assignee_id', $userIds));
 
-        return DB::table('conversations')->where('workspace_id', $workspaceId)->whereIn('assignee_id', $userIds)->where('status', 'open')
-            ->groupBy('assignee_id')->selectRaw('assignee_id, COUNT(*) AS n')->pluck('n', 'assignee_id')
+        return ContactRelationship::onlyBusiness($open)->groupBy('assignee_id')->selectRaw('assignee_id, COUNT(*) AS n')->pluck('n', 'assignee_id')
             ->map(fn ($n) => (int) $n)->all();
     }
 
@@ -351,7 +388,7 @@ final class AssignConversation
     private function alertQueue(Workspace $workspace, Conversation $conversation, InboxTeam $team): void
     {
         $members = $this->teamMembers($team);
-        if ($members === []) {
+        if ($members === [] || $this->quiet) {
             return;
         }
         DeliverTeamNotice::for($workspace, new TeamNotice(

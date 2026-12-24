@@ -35,6 +35,9 @@ final class WaitingChats
     /** Con la IA respondiendo sola, un mensaje de hace menos de estos minutos todavía le toca a ella. */
     public const AI_GRACE_MINUTES = 2;
 
+    /** Desde hace cuántas horas escribió el cliente para decir que la IA lo está atendiendo «ahora» (0.88.0). */
+    private const AI_NOW_HOURS = 24;
+
     /** La bandeja pide sus números todo el tiempo: si la IA responde sola se recuerda este rato (siete consultas menos). */
     private const REMEMBER_SECONDS = 60;
 
@@ -65,6 +68,52 @@ final class WaitingChats
     public static function unattended(Builder|QueryBuilder $query, CarbonInterface $cutoff, string $table = 'conversations'): Builder|QueryBuilder
     {
         $query->where(fn ($q) => $q->whereIn($table.'.ai_hold', self::HOLDS)->orWhere($table.'.awaiting_since', '<=', $cutoff));
+
+        return $query;
+    }
+
+    /**
+     * Desde cuándo espera cada uno (0.88.0, en SQL): el primer mensaje sin respuesta o, si la IA que lo pasó respondió después, lo
+     * último que escribió. La única definición: la usan el Inicio, la agencia, «Ahora» y el orden y el filtro de la bandeja.
+     *
+     * @return literal-string
+     */
+    public static function sinceSql(): string
+    {
+        return 'COALESCE(conversations.awaiting_since, conversations.last_inbound_at)';
+    }
+
+    /**
+     * De los que esperan a una persona, los que llevan más de ese tiempo (0.88.0): «5 clientes llevan más de 15 minutos» de «Ahora»,
+     * la lista que abre y «Avísame».
+     *
+     * @template TQuery of Builder<*>|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function longerThan(Builder|QueryBuilder $query, CarbonInterface $before): Builder|QueryBuilder
+    {
+        $query->whereRaw(self::sinceSql().' <= ?', [$before]);
+
+        return $query;
+    }
+
+    /**
+     * Lo contrario (0.88.0, «Ahora»): los que la IA atiende sola en este momento. Responde ella en ese chat (por los ajustes o porque
+     * alguien se lo dio, `person`), nadie la pausó ni lo pasó a una persona, el cliente escribió en las últimas 24 horas y no está
+     * esperando. Sin el estado ni la relación, como `unattended`.
+     *
+     * @template TQuery of Builder<*>|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function aiAlone(Builder|QueryBuilder $query, CarbonInterface $cutoff, string $table = 'conversations'): Builder|QueryBuilder
+    {
+        $query->where($table.'.ai_mode', 'auto')->where(fn ($q) => $q->whereNull($table.'.ai_hold')->orWhere($table.'.ai_hold', 'person'))
+            ->where($table.'.last_inbound_at', '>=', CarbonImmutable::now()->subHours(self::AI_NOW_HOURS))
+            ->where(fn ($q) => $q->whereNull($table.'.awaiting_since')->orWhere($table.'.awaiting_since', '>', $cutoff));
 
         return $query;
     }

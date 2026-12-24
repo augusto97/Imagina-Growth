@@ -109,6 +109,10 @@ final class InboxController
             'team' => ['nullable', 'string', 'max:40'],
             // Solo los chats con mensajes sin leer (0.59.1), con cualquier vista y filtro.
             'unread' => ['nullable', 'boolean'],
+            // Lo que abre «Ahora» (0.88.0): de quién es, los que esperan hace más de tantos minutos y los que la IA atiende sola.
+            'assignee' => ['nullable', 'string', 'regex:/^(none|usr_[0-9A-Z]{26})$/'],
+            'waited' => ['nullable', 'integer', 'min:1', 'max:1440'],
+            'ai_alone' => ['nullable', 'boolean'],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));

@@ -188,8 +188,8 @@ final class HomeConversations
         }
         $rows = self::waitingQuery($workspace->id, $agentOn)
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')
-            ->selectRaw('conversations.id, conversations.contact_id, conversations.ai_hold, a.channel, COALESCE(conversations.awaiting_since, conversations.last_inbound_at) AS since')
-            ->orderByRaw('COALESCE(conversations.awaiting_since, conversations.last_inbound_at) ASC')->limit(self::TOP_WAITING)->get();
+            ->selectRaw('conversations.id, conversations.contact_id, conversations.ai_hold, a.channel, '.WaitingChats::sinceSql().' AS since')
+            ->orderByRaw(WaitingChats::sinceSql().' ASC')->limit(self::TOP_WAITING)->get();
         if (! $seeNames) {
             return ['count' => $count, 'oldest_since' => self::iso($rows->first()?->since), 'top' => []];
         }

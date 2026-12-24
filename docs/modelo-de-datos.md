@@ -868,6 +868,22 @@ Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled,
 | `set_by` | char 26, null | Quién lo puso: ella, alguien que administra, o null si fue la app |
 | `since` | timestamp | Desde cuándo vale lo de ahora: con `status` y `back_at` da la versión que evita pisar un cambio que no se había visto |
 
+`inbox_transfers` (migración `2027_11_19_880302`): cada vez que en «Ahora» se pasan los chats de una persona o se reparte la cola (`Actions\TransferChats`). Guarda la lista para hacerlo por tandas y poder deshacerlo; solo identificadores. Se borra a los 30 días (`igr:retention:purge`): la historia de cada chat ya dice quién lo pasó.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Público `itr_…` |
+| `workspace_id` | char 26 | Índice `inbox_transfers_recent (workspace_id, created_at)` |
+| `from_user_id`, `team_id` | char 26, null | De quién eran, o de la cola de qué equipo; los dos vacíos: de los que esperaban sin asignar |
+| `to_user_id` | char 26, null | A quién se le pasan; vacío: se reparten |
+| `status` | varchar 12 | `running`, `done`, `failed` (se cortó: los que faltaban siguen como estaban), `undoing` o `undone` |
+| `conversation_ids`, `total`, `position` | json, int, int | Los chats, fijos desde que se pide, y por cuál va |
+| `moved`, `moved_count` | json, int | Con quién quedó cada uno y su línea en la historia: con eso se sabe si alguien lo tocó antes de deshacer |
+| `unplaced`, `undone` | int | Los que no cupieron con nadie y los que volvieron al deshacer |
+| `requested_by`, `finished_at` | char 26; timestamp, null | Quién lo pidió y cuándo terminó |
+
+`inbox_queue_watches` (migración `2027_11_19_880303`): quién pidió «Avísame» en «Ahora». Una fila por persona y negocio (`inbox_queue_watches_person`): `chats` (5), `minutes` (15) y `notified_at` (como mucho un aviso por hora). Sin fila no hay aviso. Se borra al apagarlo, cuando la persona deja de ver todos los chats o sale del equipo.
+
 ### Imagina Base de ida y vuelta (0.64.0)
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.

@@ -10,6 +10,7 @@ use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Support\InboxRouting;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
@@ -41,7 +42,8 @@ final class InboxTeamController
         $ids = array_values(array_unique(array_merge([], ...array_map(fn (InboxTeam $t) => $t->members(), $teams->all()))));
         $names = User::query()->whereIn('id', $ids)->pluck('name', 'id')->all();
         $open = AssignConversation::openCounts($ws, array_values(array_intersect($ids, $agents)));
-        $queued = DB::table('conversations')->where('workspace_id', $ws)->whereNull('assignee_id')->where('status', 'open')
+        // Los que esperan en su cola, con la regla de siempre (0.88.0, `WaitingChats`): el mismo número de «Ahora».
+        $queued = WaitingChats::waiting(DB::table('conversations')->where('conversations.workspace_id', $ws)->whereNull('assignee_id'), WaitingChats::inboxCutoff($ws))
             ->whereIn('team_id', $teams->modelKeys())->groupBy('team_id')->selectRaw('team_id, COUNT(*) AS n')->pluck('n', 'team_id')->all();
         $me = (string) $request->user()?->getAuthIdentifier();
         $people = $presence->people($ws, array_values(array_intersect($ids, $agents)));
