@@ -230,10 +230,11 @@ final class InboxQuery
         // «Agendando» o «Pidiendo datos» (0.79.0): solo se consulta si algún chat de la página tiene una acción en curso.
         $busy = $rows->where('ai_hold', 'task')->modelKeys();
         $tasks = $busy !== [] ? ChatTask::query()->whereIn('active_conversation_id', $busy)->pluck('kind', 'conversation_id')->all() : [];
-        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $authors, $scores, $whatsapp, $reviews, $tasks, $userId): array {
+        $cutoff = WaitingChats::inboxCutoff($workspace->id);
+        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $authors, $scores, $whatsapp, $reviews, $tasks, $userId, $cutoff): array {
             $message = $last[$c->id] ?? null;
 
-            return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message, $authors[$message->id] ?? null, $users, $userId) : null,
+            return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp, $cutoff) + ['preview' => $message !== null ? self::preview($message, $authors[$message->id] ?? null, $users, $userId) : null,
                 'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null,
                 'task_kind' => $tasks[$c->id] ?? null];
         })->values()->all();
@@ -355,7 +356,7 @@ final class InboxQuery
         $account = ChannelAccount::query()->find($c->channel_account_id);
         $caps = $account !== null ? app(DriverRegistry::class)->capabilitiesOf($account) : null;
 
-        return $this->summary($c, $contact, $this->userNames(array_filter([$c->assignee_id])), $this->whatsappConversations($c->workspace_id, [$c])) + [
+        return $this->summary($c, $contact, $this->userNames(array_filter([$c->assignee_id])), $this->whatsappConversations($c->workspace_id, [$c]), WaitingChats::inboxCutoff($c->workspace_id)) + [
             // Qué puede mandar el número de esta conversación: sin botones las opciones salen numeradas; sin plantillas de
             // Meta, la plantilla sale como texto (ChannelCapabilities).
             'account' => $account === null || $caps === null ? null : [
@@ -1131,9 +1132,10 @@ final class InboxQuery
     /**
      * @param  array<string, string>  $users
      * @param  array<string, string>  $whatsapp  contacto → su conversación de WhatsApp (solo los de conversaciones web)
+     * @param  CarbonInterface  $cutoff  desde cuándo un mensaje sin respuesta ya espera a una persona (`WaitingChats::cutoff`)
      * @return array<string, mixed>
      */
-    private function summary(Conversation $c, ?Contact $contact, array $users, array $whatsapp = []): array
+    private function summary(Conversation $c, ?Contact $contact, array $users, array $whatsapp, CarbonInterface $cutoff): array
     {
         $window = $c->window_expires_at;
         $channel = $this->accountChannel($c->channel_account_id);
@@ -1163,7 +1165,7 @@ final class InboxQuery
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'awaiting_since' => self::iso($c->getAttribute('awaiting_since')),
             // Desde cuándo espera a una persona, o null (0.88.0): la misma regla de «Esperan» y de «Ahora».
-            'waiting_since' => self::iso(WaitingChats::since($c, $contact, $this->cutoffs[$c->workspace_id] ??= WaitingChats::inboxCutoff($c->workspace_id))),
+            'waiting_since' => self::iso(WaitingChats::since($c, $contact, $cutoff)),
             // Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta.
             'late' => ServiceLevel::isLate($c->getAttribute('awaiting_since'), $c->getAttribute('response_late_at')),
             'window_expires_at' => $noWindow ? null : $window?->toIso8601String(),
@@ -1456,9 +1458,6 @@ final class InboxQuery
 
     /** @var array<string, bool> */
     private array $unofficial = [];
-
-    /** @var array<string, CarbonImmutable> desde cuándo un mensaje sin respuesta ya espera a una persona, una vez por petición (0.88.0) */
-    private array $cutoffs = [];
 
     /** Canal de la cuenta de la conversación (WhatsApp, Messenger o Instagram), con caché por consulta. */
     private function accountChannel(string $accountId): Channel

@@ -157,6 +157,11 @@ it('cada fila de la lista dice el mismo tiempo que «Ahora», y nada si el clien
     expect($said)->toEqual(['Ana' => $ago(40), 'Beto' => $ago(25), 'Caro' => $ago(20), 'Dani' => null, 'Eva' => null, 'Fabio' => null, 'Mamá' => null])
         ->and(collect(nowGet($this)['waiting']['rows'])->pluck('since', 'name')->all())->toEqual(array_filter($said))
         ->and($this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$caro->publicId()}")->assertOk()->json('waiting_since'))->toBe($ago(20));
+
+    // Dos minutos después la IA sigue sin responderle a Dani: ya espera a una persona.
+    $this->travel(2)->minutes();
+    $dani = collect($this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk()->json('data'))->firstWhere('contact.name', 'Dani');
+    expect($dani['waiting_since'])->toBe($ago(3))->and(collect(nowGet($this)['waiting']['rows'])->pluck('since', 'name')->all())->toHaveKey('Dani', $ago(3));
 });
 
 it('muestra los diez que más llevan y la lista sigue el mismo orden por páginas, con los que la IA pasó en su lugar', function () {
