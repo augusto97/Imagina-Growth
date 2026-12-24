@@ -59,7 +59,7 @@ final class HandOverOrderCheck
             : __('Avísale a :name de su pedido :number: :news', ['name' => $name, 'number' => $first->order->number, 'news' => $first->brief(false)]);
         $body = match ($reason) {
             'window' => self::byTemplate($c) ? __('La IA quedó de avisarle y ya pasaron 24 horas desde su último mensaje. Envíale una plantilla.')
-                : __('La IA quedó de avisarle y ya pasaron 24 horas desde su último mensaje: ella no le puede escribir.'),
+                : __('La IA quedó de avisarle, pero ya pasaron 24 horas desde su último mensaje y no le puede escribir.'),
             'gone' => __('La IA quedó de avisarle y ese pedido ya no aparece en la tienda.'),
             'channel' => __('La IA quedó de avisarle y el mensaje no salió.'),
             default => __('La IA quedó de avisarle y el chat lo atiende una persona.'),

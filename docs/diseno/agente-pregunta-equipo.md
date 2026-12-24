@@ -55,7 +55,7 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
 9. En «Pruébalo», en las pruebas y en las sugerencias no se le pregunta a nadie: se ve «Aquí le preguntaría a tu equipo: …».
 10. Agregadas al construirlo (0.87.0): lo que solo vale por hoy se puede volver a preguntar a las dos horas, si el cliente lo pide otra vez; los comprobantes de pago
     no se preguntan (el equipo ya recibe ese aviso), pero un «ya te pagué» sin comprobante sí; al vencer el plazo, si la IA ya no atendía ese chat, la pregunta se cierra
-    sin escribirle al cliente.
+    sin escribirle al cliente. Si alguien contesta de noche o en un festivo, la IA se lo dice al cliente en ese momento, como si la persona le escribiera.
 
 ### 2.3 Datos y código
 
