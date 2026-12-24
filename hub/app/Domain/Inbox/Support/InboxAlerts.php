@@ -149,7 +149,7 @@ final class InboxAlerts
         return (string) (self::prefs($workspace, $userId)['scope'] ?? 'mine');
     }
 
-    /** @return array<string, bool|string> */
+    /** @return array<string, bool|int|string> */
     private static function prefs(Workspace $workspace, string $userId): array
     {
         $saved = NoticePreference::query()->where('user_id', $userId)->first();
