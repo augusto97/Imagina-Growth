@@ -147,7 +147,7 @@ it('ver lo que agregó el cliente quita la marca para todos', function () {
     $case = casOpen($this, ['tell' => false]);
     casDo($this, fn (CaseDesk $d) => $d->add($case, 'customer', 'Aquí va la foto.'));
     expect(cpnShow($this, $case)['news'])->toBeTrue()->and(cpnShow($this, $case)['news_at'])->not->toBeNull();
-    cpnDo($this, $case, 'seen')->assertNoContent();
+    cpnDo($this, $case, 'seen')->assertOk();
     expect(cpnShow($this, $case)['news'])->toBeFalse();
 });
 

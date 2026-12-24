@@ -16,6 +16,7 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Premium\InboxAccess;
+use App\Domain\Notices\Models\Notice;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
@@ -23,7 +24,6 @@ use App\Support\Tenancy\CurrentWorkspace;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -56,12 +56,14 @@ final class CaseStepController
             });
     }
 
-    /** POST cases/{case}/seen: alguien vio lo que agregó el cliente */
-    public function seen(Request $request, string $case): Response
+    /** POST cases/{case}/seen: lo abrió. Lo que agregó el cliente deja de ser nuevo, y sus avisos de ese caso quedan leídos (`read`, cuántos) */
+    public function seen(Request $request, string $case): JsonResponse
     {
-        $this->desk->seen($this->find($request, $case), InboxAccess::userId($request));
+        $me = InboxAccess::userId($request);
+        $model = $this->desk->seen($this->find($request, $case), $me);
 
-        return response()->noContent();
+        return response()->json(['read' => Notice::query()->where('user_id', $me)->whereNull('read_at')->where('subject_type', 'case')->where('subject_id', $model->id)
+            ->update(['read_at' => now(), 'updated_at' => now()])]);
     }
 
     /** POST cases/{case}/note {body?, files[]?, client_id?}: para el equipo */
