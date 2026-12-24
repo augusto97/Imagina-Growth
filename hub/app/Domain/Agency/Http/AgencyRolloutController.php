@@ -248,8 +248,9 @@ final class AgencyRolloutController
     private static function head(AgencyTemplate $template, TemplateVersions $versions): array
     {
         $version = $versions->current($template);
+        $source = $versions->source($template);
 
         return ['id' => $template->publicId(), 'name' => $template->name, 'kind' => $template->kind, 'version' => $template->version, 'saved_at' => $version->created_at?->toIso8601String(),
-            'source' => $versions->source($template)?->only(['name']) === null ? null : ['id' => (string) $versions->source($template)?->publicId(), 'name' => (string) $versions->source($template)?->name]];
+            'source' => $source === null ? null : ['id' => $source->publicId(), 'name' => $source->name]];
     }
 }

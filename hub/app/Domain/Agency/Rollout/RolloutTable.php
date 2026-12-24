@@ -10,6 +10,8 @@ use App\Domain\Agency\Models\AgencyRolloutClient as Row;
 use App\Domain\Agency\Models\AgencyTemplate;
 use App\Domain\Agency\Models\AgencyTemplateVersion;
 use App\Domain\Agency\Rollout\Pieces\Piece;
+use App\Domain\Segments\Models\Segment;
+use App\Domain\Segments\Queries\SegmentUsage;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Support\Ids\PrefixedId;
@@ -23,7 +25,7 @@ use Illuminate\Support\Collection;
  *
  * @phpstan-import-type Found from Lookalikes
  *
- * @phpstan-type Unit array{unit: string, kind: string, name: string, state: string, why: string|null, version: int|null, changed: bool, own: bool, deleted: bool, piece: string|null, maybe: array{id: string, name: string}|null, rollout: string|null}
+ * @phpstan-type Unit array{unit: string, kind: string, name: string, state: string, why: string|null, version: int|null, changed: bool, own: bool, deleted: bool, piece: string|null, maybe: array{id: string, name: string}|null, rollout: string|null, uses: string|null}
  */
 final class RolloutTable
 {
@@ -96,6 +98,7 @@ final class RolloutTable
                 $out[$workspace->id][] = $this->unit($unit, $bundle, $workspace, $version->number, $install, $checks[$install->id ?? ''] ?? null, $rows[$workspace->id.'|'.$unit] ?? [], $found, array_key_exists($workspace->id, $found));
             }
         }
+        $out = self::inUse($out);
         $clients = [];
         foreach ($workspaces as $workspace) {
             $clients[] = self::client($workspace, $template, $out[$workspace->id] ?? []);
@@ -151,7 +154,7 @@ final class RolloutTable
     private function unit(string $unit, array $bundle, Workspace $workspace, int $current, ?AgencyInstall $install, ?string $check, array $rows, array $found, bool $unread): array
     {
         $out = ['unit' => $unit, 'kind' => (string) $bundle['kind'], 'name' => (string) ($bundle['name'] ?? ''), 'state' => self::MISSING, 'why' => null, 'version' => $install?->version,
-            'changed' => $check === Installs::CHANGED, 'own' => false, 'deleted' => false, 'piece' => $install?->piece_id, 'maybe' => null, 'rollout' => null];
+            'changed' => $check === Installs::CHANGED, 'own' => false, 'deleted' => false, 'piece' => $install?->piece_id, 'maybe' => null, 'rollout' => null, 'uses' => null];
         if (isset($rows['running'])) {
             return ['state' => self::RUNNING, 'rollout' => AgencyRollout::ID_PREFIX.'_'.$rows['running']] + $out;
         }
@@ -204,7 +207,29 @@ final class RolloutTable
     }
 
     /**
-     * Un cliente con sus piezas. A quien ya tiene el kit, una pieza nueva le falta: también es algo por llevar.
+     * Un grupo se usa en otras cosas: publicarlo les cambia a quién le llegan, y hay que verlo antes de hacerlo en varios de una vez.
+     *
+     * @param  array<string, list<Unit>>  $out
+     * @return array<string, list<Unit>>
+     */
+    private static function inUse(array $out): array
+    {
+        $ids = [];
+        foreach ($out as $units) {
+            foreach ($units as $u) {
+                if ($u['kind'] === 'segment' && $u['piece'] !== null && in_array($u['state'], [self::UPDATE, self::CHANGED, self::DRAFT], true)) {
+                    $ids[$u['piece']] = PrefixedId::decode(Segment::ID_PREFIX, $u['piece']);
+                }
+            }
+        }
+        $counts = SegmentUsage::counts(array_values(array_filter($ids, 'is_string')));
+
+        return array_map(fn (array $units): array => array_map(fn (array $u): array => isset($counts[$ids[$u['piece']] ?? '']) ? ['uses' => RolloutWorker::counted($counts[$ids[$u['piece']]])] + $u : $u, $units), $out);
+    }
+
+    /**
+     * Un cliente con sus piezas. A quien ya tiene el kit, una pieza nueva le falta: también es algo por llevar. La que borró, o la que se parece a
+     * otra que ya tiene, no: esa la decide una persona.
      *
      * @param  list<Unit>  $units
      * @return array<string, mixed>
@@ -212,7 +237,7 @@ final class RolloutTable
     private static function client(Workspace $workspace, AgencyTemplate $template, array $units): array
     {
         $has = array_any($units, fn (array $u): bool => ! in_array($u['state'], [self::MISSING, self::BLOCKED, self::LOOKALIKE, self::CHECKING], true) && ! $u['own']);
-        $states = array_map(fn (array $u): string => $u['state'] === self::MISSING && $has ? ($u['deleted'] ? self::CURRENT : self::UPDATE) : $u['state'], $units);
+        $states = array_map(fn (array $u): string => $u['state'] === self::MISSING && $has ? ($u['deleted'] || $u['maybe'] !== null ? self::CURRENT : self::UPDATE) : $u['state'], $units);
 
         return [
             'id' => $workspace->publicId(),

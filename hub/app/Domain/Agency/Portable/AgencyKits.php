@@ -127,6 +127,7 @@ final class AgencyKits
             'strategies' => array_values(array_map(fn ($s) => (string) ((array) $s)['name'], array_filter((array) ($payload['strategies'] ?? []), fn ($s) => is_array($s) && isset($s['name'])))),
             'warnings' => array_values(array_filter((array) ($payload['warnings'] ?? []), 'is_string')),
             'source_workspace' => $sourceName,
+            'version' => $kit->version,
             'created_at' => $kit->created_at?->toIso8601String(),
         ];
     }

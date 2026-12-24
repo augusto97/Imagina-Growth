@@ -236,7 +236,7 @@ final class RolloutWorker
      * Cómo quedaría, sin dejar nada puesto: lo que cambia en su cuenta, lo que falta completar y si se puede.
      *
      * @param  array<string, mixed>  $new
-     * @return array{landing: Landing, plan: array{take: list<string>, kept: list<string>, mine: list<string>, brings: list<string>}, ok: bool, why: string|null, notes: list<string>}
+     * @return array{landing: Landing, plan: array{take: list<string>, kept: list<string>, mine: list<string>, brings: list<string>}, ok: bool, why: string|null, notes: list<string>}|null null si ese negocio no la tiene
      */
     public function rehearse(Row $row, AgencyTemplateVersion $version, array $new, ?AgencyInstall $install, Workspace $workspace, User $user): ?array
     {
@@ -529,7 +529,12 @@ final class RolloutWorker
     /** «2 campañas y 1 automatización». */
     public static function uses(Model $model): string
     {
-        $count = $model instanceof Segment ? array_count_values(array_column(SegmentUsage::of($model), 'kind')) : [];
+        return self::counted($model instanceof Segment ? array_count_values(array_column(SegmentUsage::of($model), 'kind')) : []);
+    }
+
+    /** @param array<string, int> $count lugar => cuántas */
+    public static function counted(array $count): string
+    {
         $list = array_map(fn (int $n, string $kind): string => trans_choice('agency_rollout.uses.'.$kind, $n, ['count' => $n]), $count, array_keys($count));
         if ($list === []) {
             return (string) __('agency_rollout.uses.somewhere');

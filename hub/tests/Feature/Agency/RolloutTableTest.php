@@ -69,7 +69,9 @@ it('«que siga por su lado»: no se vuelve a preguntar por ese cliente hasta que
     RolloutEdits::setOne('flow', $r->w->a, $flow->publicId(), $r->w->owner, 'La mejora');
     $r->improve($template);
     expect($r->states($template))->toBe(['uno' => 'detached', 'dos' => 'update'])->and($this->getJson($r->url('rollouts/outdated'))->assertOk()->json('templates'))->toHaveCount(1)
-        ->and($this->getJson($r->url('rollouts/outdated'))->json('templates.0.clients'))->toBe(1);
+        ->and($this->getJson($r->url('rollouts/outdated'))->json('templates.0.clients'))->toBe(1)
+        // La biblioteca dice en cuántos clientes está (el de donde salió y «dos») y a cuántos les falta la última.
+        ->and($this->getJson($r->url('templates'))->assertOk()->json('templates.0'))->toMatchArray(['version' => 2, 'clients' => 2, 'behind' => 1]);
     // Aunque alguien lo pida con la tabla vieja abierta, no se le lleva.
     $rollout = $r->take($template, ['uno' => 'merge', 'dos' => 'update']);
     expect($r->piece($rollout['id'], 'uno'))->toMatchArray(['status' => 'skipped', 'notes' => [__('agency_rollout.notes.detached')]])->and(RolloutEdits::one('flow', $r->c['uno'], $p['uno']))->toBe('Cómo aprovecharlo');
@@ -121,19 +123,21 @@ it('un grupo que se usa no cambia hasta que alguien lo publique, viendo en qué 
     $r->improve($template);
     $look = $r->detail($template, 'usa');
     expect($look['uses'])->toBe('2 campañas y 1 automatización')->and(collect($look['used_in'])->pluck('name')->all())->toContain('Fin de mes', 'Bienvenida al club')
-        ->and($look['people'])->toBe(['now' => 4, 'merge' => 1, 'replace' => null]);
+        ->and($look['people'])->toBe(['now' => 4, 'merge' => 1, 'replace' => null])
+        // La tabla también lo dice, para verlo antes de publicarla de una vez en varios.
+        ->and(array_map(fn (array $c): ?string => $c['units'][0]['uses'], array_intersect_key($r->table($template), $r->c)))->toBe(['usa' => '2 campañas y 1 automatización', 'libre' => null]);
 
     $rollout = $r->take($template, ['usa' => 'update', 'libre' => 'update']);
     $r->clean();
     expect(RolloutEdits::one('segment', $ws, $p['usa']))->toBe(3)->and(RolloutEdits::one('segment', $r->c['libre'], $p['libre']))->toBe(5)
         ->and($r->piece($rollout['id'], 'usa'))->toMatchArray(['status' => 'draft', 'can_publish' => true, 'notes' => ['Se está usando (2 campañas y 1 automatización): espera a que la publiques.']])
-        ->and($r->states($template))->toBe(['usa' => 'draft', 'libre' => 'current']);
+        ->and($r->states($template))->toBe(['usa' => 'draft', 'libre' => 'current'])->and($this->getJson($r->url('rollouts/outdated'))->assertOk()->json('templates'))->toBe([]);
     $r->act($rollout['id'], 'publish', ['usa'])->assertStatus(202);
     $r->clean();
     expect(RolloutEdits::one('segment', $ws, $p['usa']))->toBe(5)->and($r->piece($rollout['id'], 'usa'))->toMatchArray(['status' => 'live', 'notes' => []])->and($r->states($template))->toBe(['usa' => 'current', 'libre' => 'current']);
     $r->act($rollout['id'], 'undo', ['usa'])->assertStatus(202);
     $r->clean();
-    expect(RolloutEdits::one('segment', $ws, $p['usa']))->toBe(3)->and($r->states($template))->toBe(['usa' => 'update', 'libre' => 'current']);
+    expect(RolloutEdits::one('segment', $ws, $p['usa']))->toBe(3)->and($r->states($template))->toBe(['usa' => 'update', 'libre' => 'current'])->and($this->getJson($r->url('rollouts/outdated'))->json('templates.0.clients'))->toBe(1);
 });
 
 it('un popup que se está viendo y un mensaje en uso esperan igual; apagados, cambian y siguen apagados', function () {
@@ -282,7 +286,15 @@ it('un kit se lleva completo: cada pieza en lo suyo, sin repetir lo que no cambi
     $all = array_map(fn (array $u): array => ['id' => $r->c['uno']->publicId(), 'unit' => $u['unit'], 'action' => 'add'], $sheet['units']);
     $this->postJson($r->url("templates/{$kit}/rollouts"), ['publish' => false, 'clients' => $all])->assertStatus(202);
     $r->clean();
-    expect(array_diff($units('uno'), ['current', 'draft']))->toBe([])->and(DB::table('audit_logs')->where('workspace_id', $r->c['nuevo']->id)->pluck('changes')->implode(' '))->not->toContain('Pinturas')->not->toContain('Base');
+    expect(array_diff($units('uno'), ['current', 'draft']))->toBe([])->and(DB::table('audit_logs')->where('workspace_id', $r->c['nuevo']->id)->pluck('changes')->implode(' '))->not->toContain('Pinturas')->not->toContain('Base')
+        ->and($this->getJson($r->url('kits'))->assertOk()->json('kits.0'))->toMatchArray(['version' => 2, 'clients' => 3, 'behind' => 0]);
+    // Una pieza del kit que se parece a una que el cliente ya tiene no se lleva sola: quedaría repetida.
+    $row = $r->table($kit)['uno'];
+    $own = collect($row['units'])->firstWhere('kind', 'widget');
+    AgencyInstall::query()->where('workspace_id', $r->c['uno']->id)->where('kind', 'widget')->delete();
+    RolloutPieces::in($r->c['uno'], fn () => OnsiteWidget::findByPublicId($own['piece'])->update(['priority' => 77]));
+    $row = $r->table($kit)['uno'];
+    expect(collect($row['units'])->firstWhere('kind', 'widget'))->toMatchArray(['state' => 'missing', 'maybe' => ['id' => $own['piece'], 'name' => $own['name']]])->and($row['state'])->not->toBe('update');
 });
 
 it('con doscientos clientes sale en pocas consultas y sin comparar ninguna que no se haya movido', function () {
@@ -313,6 +325,10 @@ it('con doscientos clientes sale en pocas consultas y sin comparar ninguna que n
     }
     RolloutPieces::in($r->w->a, fn () => $segment->update(['definition' => array_replace_recursive($segment->definition, ['conditions' => [0 => ['value' => 5]]])]));
     $r->improve($template);
+    foreach (array_slice($segments, 0, 60) as $s) {
+        DB::table('campaigns')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $s['workspace_id'], 'name' => 'Fin de mes', 'channel' => 'email', 'status' => 'draft', 'send_mode' => 'now',
+            'audience' => json_encode(['segments_include' => ['sg_'.$s['id']]]), 'created_at' => now(), 'updated_at' => now()]);
+    }
     $r->sheet($template); // la primera vez revisa los sellos
     DB::flushQueryLog();
     DB::enableQueryLog();
@@ -320,6 +336,7 @@ it('con doscientos clientes sale en pocas consultas y sin comparar ninguna que n
     $queries = count(DB::getQueryLog());
     DB::disableQueryLog();
     expect(count($sheet['clients']))->toBeGreaterThan(200)->and(collect($sheet['clients'])->where('state', 'update')->count())->toBeGreaterThanOrEqual(200)->and($sheet['checking'])->toBeFalse()->and($queries)->toBeLessThan(60)
+        ->and(collect($sheet['clients'])->pluck('units.0.uses')->countBy(fn (?string $u): string => (string) $u)->all())->toHaveKey('1 campaña', 60)
         ->and(app(Installs::class)->check(AgencyInstall::query()->get(), Workspace::query()->get()->keyBy('id'), 0.0))->not->toContain('checking');
     expect(Template::query()->withoutGlobalScopes()->count())->toBe(0)->and(AgencyTemplate::query()->count())->toBe(1);
 });

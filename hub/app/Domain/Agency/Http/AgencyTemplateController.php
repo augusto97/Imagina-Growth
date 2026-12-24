@@ -8,6 +8,7 @@ use App\Domain\Agency\Http\Concerns\ResolvesAgency;
 use App\Domain\Agency\Models\AgencyTemplate;
 use App\Domain\Agency\Portable\PortableExporter;
 use App\Domain\Agency\Portable\PortableImporter;
+use App\Domain\Agency\Rollout\RolloutView;
 use App\Domain\Agency\Rollout\TemplateShelf;
 use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -29,16 +30,19 @@ final class AgencyTemplateController
     use ResolvesAgency;
 
     /** GET agency/templates?kind= */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, RolloutView $view): JsonResponse
     {
         $user = $this->agencyUser($request);
         $kind = $request->query('kind');
-        $templates = AgencyTemplate::query()->whereIn('account_id', $this->agencyAccountIds($user))->whereIn('kind', PortableExporter::KINDS)
+        $accounts = $this->agencyAccountIds($user);
+        $templates = AgencyTemplate::query()->whereIn('account_id', $accounts)->whereIn('kind', PortableExporter::KINDS)
             ->when(is_string($kind) && in_array($kind, PortableExporter::KINDS, true), fn ($q) => $q->where('kind', $kind))
             ->orderByDesc('updated_at')->limit(500)->get();
         $names = Workspace::query()->whereIn('id', $templates->pluck('source_workspace_id')->filter()->unique())->pluck('name', 'id');
 
-        return response()->json(['templates' => $templates->map(fn (AgencyTemplate $t) => self::present($t, $names->get((string) $t->source_workspace_id)))->values()]);
+        $standing = $templates->isEmpty() ? [] : $view->standing($accounts);
+
+        return response()->json(['templates' => $templates->map(fn (AgencyTemplate $t) => self::present($t, $names->get((string) $t->source_workspace_id)) + ($standing[$t->id] ?? ['clients' => 0, 'behind' => 0]))->values()]);
     }
 
     /** POST agency/templates {source_workspace, kind, id, name?, description?} — guarda en la biblioteca. */
@@ -179,6 +183,7 @@ final class AgencyTemplateController
             'source_workspace' => $sourceName,
             'includes' => ['templates' => count((array) ($payload['templates'] ?? [])), 'segments' => count((array) ($payload['segments'] ?? []))],
             'warnings' => array_values((array) ($payload['warnings'] ?? [])),
+            'version' => $t->version,
             'created_at' => $t->created_at?->toIso8601String(),
             'updated_at' => $t->updated_at?->toIso8601String(),
         ];

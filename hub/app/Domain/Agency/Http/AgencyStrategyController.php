@@ -8,6 +8,7 @@ use App\Domain\Agency\Http\Concerns\ResolvesAgency;
 use App\Domain\Agency\Models\AgencyTemplate;
 use App\Domain\Agency\Portable\AgencyKits;
 use App\Domain\Agency\Portable\PortableStrategy;
+use App\Domain\Agency\Rollout\RolloutView;
 use App\Domain\Agency\Rollout\TemplateShelf;
 use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -73,14 +74,17 @@ final class AgencyStrategyController
     }
 
     /** GET agency/kits */
-    public function kits(Request $request): JsonResponse
+    public function kits(Request $request, RolloutView $view): JsonResponse
     {
         $user = $this->agencyUser($request);
-        $kits = AgencyTemplate::query()->whereIn('account_id', $this->agencyAccountIds($user))->where('kind', AgencyKits::KIND)
+        $accounts = $this->agencyAccountIds($user);
+        $kits = AgencyTemplate::query()->whereIn('account_id', $accounts)->where('kind', AgencyKits::KIND)
             ->orderBy('name')->limit(200)->get();
         $names = Workspace::query()->whereIn('id', $kits->pluck('source_workspace_id')->filter()->unique())->pluck('name', 'id');
 
-        return response()->json(['kits' => $kits->map(fn (AgencyTemplate $k) => AgencyKits::present($k, $names->get((string) $k->source_workspace_id)))->values()]);
+        $standing = $kits->isEmpty() ? [] : $view->standing($accounts);
+
+        return response()->json(['kits' => $kits->map(fn (AgencyTemplate $k) => AgencyKits::present($k, $names->get((string) $k->source_workspace_id)) + ($standing[$k->id] ?? ['clients' => 0, 'behind' => 0]))->values()]);
     }
 
     /** POST agency/kits {source_workspace, name, description?, business, agent, strategies: [clave]} — «Guardar como kit». */

@@ -164,24 +164,37 @@ final class RolloutView
      */
     public function outdated(array $accountIds): array
     {
-        $rows = AgencyInstall::query()->select('agency_installs.*')->join('agency_templates as t', 't.id', '=', 'agency_installs.template_id')
+        $behind = array_filter(array_map(fn (array $at): int => $at['behind'], $this->standing($accountIds, onlyBehind: true)));
+        $templates = AgencyTemplate::query()->whereKey(array_keys($behind))->orderBy('name')->get(['id', 'name', 'kind', 'version']);
+
+        return array_values($templates->map(fn (AgencyTemplate $t): array => ['id' => $t->publicId(), 'name' => $t->name, 'kind' => $t->kind, 'version' => $t->version, 'clients' => $behind[$t->id]])->sortByDesc('clients')->all());
+    }
+
+    /**
+     * En cuántos clientes está cada plantilla y a cuántos les falta la última versión. No cuentan los que siguen por su lado ni los que la borraron.
+     *
+     * @param  list<string>  $accountIds
+     * @return array<string, array{clients: int, behind: int}> plantilla => sus cuentas
+     */
+    public function standing(array $accountIds, bool $onlyBehind = false): array
+    {
+        $rows = AgencyInstall::query()->select('agency_installs.*', 't.version as latest')->join('agency_templates as t', 't.id', '=', 'agency_installs.template_id')
             ->join('workspaces as w', fn ($j) => $j->on('w.id', 'agency_installs.workspace_id')->on('w.account_id', 'agency_installs.account_id'))
-            ->whereIn('agency_installs.account_id', $accountIds)->where('w.status', '!=', 'closed')->whereNull('agency_installs.detached_at')->whereColumn('agency_installs.version', '<', 't.version')->limit(2000)->get();
+            ->whereIn('agency_installs.account_id', $accountIds)->where('w.status', '!=', 'closed')->whereNull('agency_installs.detached_at')
+            ->when($onlyBehind, fn ($q) => $q->whereColumn('agency_installs.version', '<', 't.version'))->limit(5000)->get();
         if ($rows->isEmpty()) {
             return [];
         }
-        $alive = array_filter(PieceStamps::of($rows), fn (?string $stamp): bool => $stamp !== null);
-        // Lo que ya va en camino no se pide otra vez.
-        $moving = Row::query()->whereNotNull('doing')->whereIn('workspace_id', $rows->pluck('workspace_id')->unique()->all())->get(['rollout_id', 'workspace_id'])->map(fn (Row $r): string => $r->rollout_id.'|'.$r->workspace_id)->all();
-        $of = AgencyRollout::query()->whereKey(array_unique(array_map(fn (string $k): string => explode('|', $k)[0], $moving)))->pluck('template_id', 'id');
-        $busy = array_flip(array_map(fn (string $k): string => $of->get(explode('|', $k)[0]).'|'.explode('|', $k)[1], $moving));
-        $left = $rows->filter(fn (AgencyInstall $i): bool => isset($alive[$i->id]) && ! isset($busy[$i->template_id.'|'.$i->workspace_id]));
-        $templates = AgencyTemplate::query()->whereKey($left->pluck('template_id')->unique()->all())->get(['id', 'name', 'kind', 'version'])->keyBy('id');
+        $alive = PieceStamps::alive($rows);
+        // Lo que ya va en camino, o ya le llegó y espera a que la publiquen, no se pide otra vez.
+        $key = fn (object $r): string => $r->template_id.'|'.$r->workspace_id.'|'.$r->unit;
+        $busy = DB::table('agency_rollout_clients as c')->join('agency_rollouts as r', 'r.id', '=', 'c.rollout_id')->join('agency_templates as t', 't.id', '=', 'r.template_id')
+            ->whereIn('c.workspace_id', $rows->pluck('workspace_id')->unique()->all())
+            ->where(fn ($q) => $q->whereNotNull('c.doing')->orWhere(fn ($w) => $w->whereIn('c.status', [Row::DRAFT, Row::WAITING])->whereColumn('r.version', '>=', 't.version')))
+            ->get(['r.template_id', 'c.workspace_id', 'c.unit'])->mapWithKeys(fn (object $r): array => [$key($r) => true]);
+        $count = fn (Collection $list): int => $list->pluck('workspace_id')->unique()->count();
 
-        return array_values($left->groupBy('template_id')->map(function (Collection $list, string $id) use ($templates): ?array {
-            $template = $templates->get($id);
-
-            return $template === null ? null : ['id' => $template->publicId(), 'name' => $template->name, 'kind' => $template->kind, 'version' => $template->version, 'clients' => $list->pluck('workspace_id')->unique()->count()];
-        })->filter()->sortByDesc('clients')->values()->all());
+        return $rows->filter(fn (AgencyInstall $i): bool => isset($alive[$i->id]))->groupBy('template_id')->map(fn (Collection $list): array => ['clients' => $count($list),
+            'behind' => $count($list->filter(fn (AgencyInstall $i): bool => $i->version < (int) $i->getAttribute('latest') && ! isset($busy[$key($i)])))])->all();
     }
 }

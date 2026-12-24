@@ -73,6 +73,40 @@ final class PieceStamps
     }
 
     /**
+     * Las que siguen en la cuenta de su cliente. Solo mira si están: para contar muchas de una vez.
+     *
+     * @param  Collection<int, AgencyInstall>  $installs
+     * @return array<string, true> por el ID de la instalación
+     */
+    public static function alive(Collection $installs): array
+    {
+        $out = [];
+        foreach ($installs->groupBy('kind') as $kind => $list) {
+            if ($kind === 'agent') {
+                $out += array_fill_keys($list->pluck('id')->all(), true); // cada negocio tiene el suyo
+
+                continue;
+            }
+            $ids = array_filter($list->mapWithKeys(fn (AgencyInstall $i): array => [$i->id => PrefixedId::decode(Piece::PREFIXES[$kind] ?? '', (string) $i->piece_id)])->all());
+            $table = self::TABLES[$kind];
+            $found = self::living(DB::table($table.' as t')->whereIn('t.workspace_id', $list->pluck('workspace_id')->unique()->all())->whereIn('t.id', array_values($ids)), $table)->pluck('t.id')->flip();
+            $out += array_map(fn (): bool => true, array_filter($ids, fn (string $id): bool => $found->has($id)));
+        }
+
+        return $out;
+    }
+
+    /** Sin las que borraron o archivaron. */
+    private static function living(Builder $query, string $table): Builder
+    {
+        return match ($table) {
+            'segments' => $query->whereNull('t.deleted_at'),
+            'campaigns' => $query->where('t.status', '!=', 'cancelled'),
+            default => $query->where('t.status', '!=', 'archived'),
+        };
+    }
+
+    /**
      * @param  list<string>  $workspaces
      * @param  list<string>  $ids
      * @return array<string, string>
@@ -91,13 +125,8 @@ final class PieceStamps
             $query->leftJoin('quizzes as q', fn ($j) => $j->on('q.widget_id', 't.id')->on('q.workspace_id', 't.workspace_id'));
             array_push($columns, "COALESCE(q.questions, '')", "COALESCE(q.outcomes, '')");
         }
-        match ($table) {
-            'segments' => $query->whereNull('t.deleted_at'),
-            'campaigns' => $query->where('t.status', '!=', 'cancelled'),
-            default => $query->where('t.status', '!=', 'archived'),
-        };
 
-        return $query->selectRaw('t.id, SHA1(CONCAT_WS(CHAR(31), '.implode(', ', $columns).')) as stamp')->pluck('stamp', 'id')->map(strval(...))->all();
+        return self::living($query, $table)->selectRaw('t.id, SHA1(CONCAT_WS(CHAR(31), '.implode(', ', $columns).')) as stamp')->pluck('stamp', 'id')->map(strval(...))->all();
     }
 
     /**
