@@ -19,6 +19,8 @@ use App\Domain\Sheets\Support\SheetsError;
  *     $sheets->connect($ws->id);
  *     $file = $sheets->file('Precios', ['Lista' => [['Producto', 'Precio'], ['Cemento gris', '$ 32.000']]]);
  *     $sheets->fail('gone');                    // la siguiente llamada falla; fail('busy', 3), las tres siguientes
+ *     $sheets->failOn('change', 'rejected');    // la siguiente escritura; failOn('rows', 'connection', after: 1), la de después
+ *     $sheets->loseAnswer();                    // la siguiente escritura queda, pero su respuesta se pierde
  *     $sheets->read($file, 'Lista');            // lo que quedó escrito
  */
 final class FakeSheets implements SheetsApi
@@ -82,6 +84,27 @@ final class FakeSheets implements SheetsApi
     public function fail(string $reason, int $times = 1): self
     {
         $this->failure = ['reason' => $reason, 'times' => $times];
+
+        return $this;
+    }
+
+    /** @var array<string, array{reason: string, after: int}> por método */
+    private array $failures = [];
+
+    private bool $lost = false;
+
+    /** Falla la próxima llamada de ese método; con `after`, deja pasar antes esas. */
+    public function failOn(string $method, string $reason, int $after = 0): self
+    {
+        $this->failures[$method] = ['reason' => $reason, 'after' => $after];
+
+        return $this;
+    }
+
+    /** La próxima escritura queda en la hoja, pero Google «no contesta». */
+    public function loseAnswer(): self
+    {
+        $this->lost = true;
 
         return $this;
     }
@@ -200,6 +223,11 @@ final class FakeSheets implements SheetsApi
         }
         $this->files[$fileId]['tabs'][$tabId]['rows'] = array_values(array_map(array_values(...), $rows));
         $this->written[] = ['file' => $fileId, 'tab' => $tabId, 'changes' => $changes];
+        if ($this->lost) {
+            $this->lost = false;
+
+            throw new SheetsError('connection');
+        }
     }
 
     /** @return list<list<string>> */
@@ -216,6 +244,12 @@ final class FakeSheets implements SheetsApi
             throw new SheetsError('auth');
         }
         $this->calls[] = [$method, $fileId];
+        if (isset($this->failures[$method]) && $this->failures[$method]['after']-- <= 0) {
+            $reason = $this->failures[$method]['reason'];
+            unset($this->failures[$method]);
+
+            throw new SheetsError($reason);
+        }
         if ($this->failure !== null) {
             $reason = $this->failure['reason'];
             $this->failure = $this->failure['times'] > 1 ? ['reason' => $reason, 'times' => $this->failure['times'] - 1] : null;

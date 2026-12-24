@@ -15,6 +15,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTestController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTrainingController;
 use App\Domain\Intelligence\Ai\Agent\Http\FollowUpController;
+use App\Domain\Intelligence\Ai\Agent\Http\SheetActionController;
 use App\Domain\Intelligence\Ai\Agent\Http\TeamQuestionController;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use Illuminate\Support\Facades\Route;
@@ -145,6 +146,16 @@ Route::post('agent/actions/{action}/test', [AgentActionController::class, 'test'
 Route::post('agent/actions/{action}/activate', [AgentActionController::class, 'activate'])->where('action', $aga);
 Route::post('agent/actions/{action}/pause', [AgentActionController::class, 'pause'])->where('action', $aga);
 Route::get('agent/actions/{action}/runs', [AgentActionController::class, 'runs'])->where('action', $aga);
+
+// Las que usan una hoja del negocio (0.90.0, docs/diseno/conexiones-abiertas.md §2.3 y §2.4): `ws.manageWorkspace`.
+Route::get('agent/sheet-actions/table', [SheetActionController::class, 'table'])->middleware('throttle:60,1');
+Route::post('agent/sheet-actions/search', [SheetActionController::class, 'search'])->middleware('throttle:60,1');
+Route::post('agent/sheet-actions/note', [SheetActionController::class, 'note'])->middleware('throttle:60,1');
+Route::post('agent/sheet-actions/unnote', [SheetActionController::class, 'unnote'])->middleware('throttle:30,1');
+Route::post('agent/sheet-actions', [SheetActionController::class, 'store'])->middleware('throttle:60,1');
+Route::put('agent/sheet-actions/{action}', [SheetActionController::class, 'update'])->where('action', $aga);
+Route::post('agent/actions/{action}/refresh', [SheetActionController::class, 'refresh'])->where('action', $aga)->middleware('throttle:20,1');
+
 // El revisor en el chat: aprobar, descartar o preparar otra respuesta (permisos del chat, InboxAccess).
 $cnv = 'cnv_[0-9A-Z]{26}';
 Route::post('inbox/conversations/{conversation}/ai-review/approve', [AgentApprovalController::class, 'approve'])->where('conversation', $cnv)->middleware('throttle:60,1');

@@ -361,6 +361,7 @@ $config['actions'] = [
     'max_response_bytes' => 256 * 1024,
     'daily_limit' => (int) env('IGR_AGENT_ACTIONS_DAILY_LIMIT', 2000),
     'per_conversation_hour' => 10,
+    'lookups_per_conversation_hour' => 60,   // las que contestan con una copia, como buscar en una hoja (0.90.0)
     'confirm_minutes' => 30,
     'tests_per_hour' => 20,
 ];

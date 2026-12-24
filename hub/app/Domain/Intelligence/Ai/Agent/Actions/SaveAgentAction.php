@@ -10,9 +10,11 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
+use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\SafeUrl;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -87,11 +89,13 @@ final class SaveAgentAction
      * fallas de antes, las confirmaciones que esperaban y la auditoría.
      *
      * @param  array<string, mixed>  $data  ya revisado: `key`, `name`, `kind`, `when` y lo propio de su tipo. `permission`, solo si lo eligió una persona
-     * @param  string  $hash  la huella de lo que hace (`AgentAction::fingerprint`): si cambia, vuelve a borrador hasta revisarla
+     * @param  string  $hash  la huella de lo que hace (`AgentAction::fingerprint`): si cambia, vuelve a borrador hasta revisarla. Si ya se probó
+     *                        así antes de guardar (`tested_hash` y `test_result` en `$data`), una encendida sigue encendida
+     * @param  (Closure(AgentAction): void)|null  $alongside  lo que se guarda con ella (su hoja): o queda todo o no queda nada
      */
-    public function store(Workspace $workspace, ?AgentAction $action, string $type, array $data, string $hash, ?string $userId): AgentAction
+    public function store(Workspace $workspace, ?AgentAction $action, string $type, array $data, string $hash, ?string $userId, ?Closure $alongside = null): AgentAction
     {
-        return Cache::lock('igr-agent:actions:'.$workspace->id, 10)->block(5, function () use ($workspace, $action, $type, $data, $hash, $userId): AgentAction {
+        return Cache::lock('igr-agent:actions:'.$workspace->id, 10)->block(5, function () use ($workspace, $action, $type, $data, $hash, $userId, $alongside): AgentAction {
             if ($action === null && $this->used($workspace) >= $this->max($workspace)) {
                 throw ValidationException::withMessages(['key' => __('Llegaste al tope de :max acciones. Borra las que no uses.', ['max' => $this->max($workspace)])]);
             }
@@ -109,14 +113,17 @@ final class SaveAgentAction
             if ($model->version_hash !== $hash) {
                 $model->version_hash = $hash;
                 // Lo que hace cambió: lo probado ya no vale y, si estaba activa, vuelve a borrador hasta probarla.
-                if ($model->status === 'active') {
+                if ($model->status === 'active' && ! $model->testedCurrent()) {
                     $model->status = 'draft';
                 }
                 // Y las fallas que llevaba eran de lo anterior (0.87.0).
                 $model->forceFill(ActionHealth::CLEAN);
             }
-            DB::transaction(function () use ($model): void {
+            DB::transaction(function () use ($model, $alongside): void {
                 $model->save();
+                if ($alongside !== null) {
+                    $alongside($model);
+                }
                 // Cambió lo que hace: las confirmaciones que esperaban con la versión de antes ya no valen.
                 if ($model->wasChanged('version_hash')) {
                     self::expirePending($model);
@@ -149,6 +156,8 @@ final class SaveAgentAction
         DB::transaction(function () use ($action): void {
             self::expirePending($action);
             $action->forceFill(['status' => 'paused'])->save();
+            // Su hoja se deja de usar, pero no se olvida: hace falta para vaciar en ella los datos de quien lo pida (0.90.0).
+            SheetLink::query()->where('workspace_id', $action->workspace_id)->where('subject', AgentAction::SHEET_SUBJECT)->where('subject_id', $action->id)->update(['status' => 'off', 'updated_at' => now()]);
             $action->delete();
         });
         $this->audit->handle('agent.action_deleted', $action, ['before' => self::auditView($action)], $workspace->id, null, $userId);

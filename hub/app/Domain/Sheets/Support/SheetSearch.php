@@ -48,6 +48,18 @@ final class SheetSearch
         return $pieces !== [] && (count($pieces) > 1 || strlen((string) reset($pieces)) > 1 || SheetText::isNumber((string) reset($pieces)));
     }
 
+    /** Lo que dice un texto sin cómo se escribió: «2 bultos de Cemento gris» y «2 bulto cementos grises» son lo mismo. */
+    public static function gist(string $text): string
+    {
+        $words = array_map(function (string $p): string {
+            $root = SheetText::isNumber($p) ? $p : rtrim(rtrim($p, '~'), 'es');
+
+            return $root === '' ? $p : (str_ends_with($root, 'c') ? substr($root, 0, -1).'z' : $root);
+        }, array_diff(self::pieces($text), self::STOP));
+
+        return implode(' ', $words);
+    }
+
     /** @param list<int> $columns dónde busca */
     public static function find(SheetTable $table, string $query, array $columns, int $limit = self::LIMIT): SheetMatches
     {

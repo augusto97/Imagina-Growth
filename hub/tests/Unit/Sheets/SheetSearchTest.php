@@ -200,3 +200,10 @@ it('busca en cinco mil filas sin demora', function () {
 
     expect($found->total)->toBe(1)->and($table->items[$found->items[0]]['cells'][1])->toBe('R-14999')->and(microtime(true) - $started)->toBeLessThan(1.5);
 });
+
+it('dos formas de escribir lo mismo tienen el mismo sentido; dos cosas distintas no', function () {
+    foreach ([['2 bultos de Cemento gris', '2 bulto cementos GRISES'], ['Clase de inglés', 'clases ingles'], ['1/2" codo', 'codo'], ['luz led', 'luces LED'], ['50 kg de arena', 'arena 50kg']] as $i => [$a, $b]) {
+        expect(SheetSearch::gist($a) === SheetSearch::gist($b))->toBe(! in_array($i, [2, 4], true));
+    }
+    expect(SheetSearch::gist('2 cemento 3 arena'))->not->toBe(SheetSearch::gist('3 cemento 2 arena'));
+});

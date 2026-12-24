@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Models;
 
+use App\Domain\Sheets\Models\SheetLink;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -19,16 +21,21 @@ use Illuminate\Support\Carbon;
  * Desde la 0.90.0 no toda acción es una llamada: `type` dice quién la hace (`Runners\ActionRunner`) y `permission`, qué hace falta
  * para hacerla. Que cambie algo (`kind = write`) ya no decide si pregunta: eso lo dice el permiso, que nace preguntando.
  *
+ * Una hecha desde la lista (0.90.0, `Gallery\ActionGallery`) dice de cuál salió (`template`). Si la dirección es la clave (Slack, Zapier),
+ * va cifrada en `hidden_url` y en `request.url` queda solo de quién es: la completa la da `callUrl()` y nunca sale por la API.
+ *
  * @property string $id
  * @property string $workspace_id
  * @property string $key
  * @property string $type http | sheet_lookup | sheet_append | mcp (0.90.0)
+ * @property string|null $template de qué acción de la lista salió (0.90.0)
  * @property string $name
  * @property string $kind read | write
  * @property string $permission alone | customer | team (0.90.0). Apagada no es un permiso: es `status` (`mode()`)
  * @property string $when
  * @property list<array{key: string, label: string, type: string, required: bool, description: string|null, options: list<string>, from_customer: bool}> $fields
  * @property array{method: string, url: string, headers: array<string, string>, body: string|null, test_url: string|null} $request
+ * @property string|null $hidden_url la dirección completa cuando ella es la clave (0.90.0)
  * @property string $auth_type none | bearer | header | basic
  * @property string|null $auth_header
  * @property string|null $auth_secret
@@ -42,9 +49,10 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $test_result
  * @property int $uses_count
  * @property Carbon|null $last_used_at
- * @property int $fail_streak fallas seguidas del sistema del negocio (0.87.0, `ActionHealth`: solo ahí se escriben estas seis)
+ * @property int $fail_streak fallas seguidas del sistema del negocio (0.87.0, `ActionHealth`: solo ahí se escriben estas siete)
  * @property string|null $fail_error
  * @property int|null $fail_status
+ * @property string|null $fail_hint por qué falló, dicho por quien la hace (0.90.0, `ActionOutcome::$hint`)
  * @property Carbon|null $failed_at
  * @property Carbon|null $down_since pausada porque falló, desde esta hora
  * @property Carbon|null $down_until no se ofrece hasta esta hora
@@ -53,6 +61,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
+ * @property-read SheetLink|null $sheetLink la hoja que usa, si es de hojas
  */
 class AgentAction extends Model
 {
@@ -71,6 +80,9 @@ class AgentAction extends Model
 
     /** Qué hace falta para hacerla: nada (la usa sola), que el cliente confirme o que el equipo la autorice. */
     public const PERMISSIONS = ['alone', 'customer', 'team'];
+
+    /** Cómo la nombra su hoja (`sheet_links.subject`). */
+    public const SHEET_SUBJECT = 'action';
 
     public const STATUSES = ['draft', 'active', 'paused'];
 
@@ -100,10 +112,10 @@ class AgentAction extends Model
 
     protected $table = 'ai_agent_actions';
 
-    protected $fillable = ['workspace_id', 'key', 'type', 'name', 'kind', 'permission', 'when', 'fields', 'request', 'auth_type', 'auth_header', 'auth_secret', 'response_fields',
+    protected $fillable = ['workspace_id', 'key', 'type', 'template', 'name', 'kind', 'permission', 'when', 'fields', 'request', 'hidden_url', 'auth_type', 'auth_header', 'auth_secret', 'response_fields',
         'confirm_template', 'done_template', 'status', 'version_hash', 'tested_hash', 'tested_at', 'test_result', 'uses_count', 'last_used_at', 'created_by', 'updated_by'];
 
-    protected $hidden = ['auth_secret'];
+    protected $hidden = ['auth_secret', 'hidden_url'];
 
     /** @var array<string, mixed> */
     protected $attributes = ['type' => 'http'];
@@ -121,6 +133,7 @@ class AgentAction extends Model
             'fields' => 'array',
             'request' => 'array',
             'auth_secret' => 'encrypted',
+            'hidden_url' => 'encrypted',
             'response_fields' => 'array',
             'test_result' => 'array',
             'tested_at' => 'datetime',
@@ -132,6 +145,22 @@ class AgentAction extends Model
             'down_since' => 'datetime',
             'down_until' => 'datetime',
         ];
+    }
+
+    /**
+     * La hoja que usa (0.90.0). Quien muestra varias acciones la trae con ellas (`with('sheetLink')`).
+     *
+     * @return HasOne<SheetLink, $this>
+     */
+    public function sheetLink(): HasOne
+    {
+        return $this->hasOne(SheetLink::class, 'subject_id')->where('subject', self::SHEET_SUBJECT);
+    }
+
+    /** A dónde se llama de verdad: la dirección oculta, si la tiene. Nunca sale por la API ni en un registro. */
+    public function callUrl(): string
+    {
+        return (string) ($this->hidden_url ?? '') !== '' ? (string) $this->hidden_url : $this->requestSpec()['url'];
     }
 
     public function toolName(): string

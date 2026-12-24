@@ -22,6 +22,8 @@ use Throwable;
  *   sistema la acción se pausa sola: el agente deja de ofrecerla `REST_MINUTES` minutos y a quien administra le llega qué
  *   revisar, una vez. Después se vuelve a ofrecer: si falla, otra espera sin otro aviso; si funciona, se quita solo y se
  *   avisa que volvió.
+ * - Una que no se arregla esperando (`ActionOutcome::$sure`, 0.90.0: la columna ya no está, la clave se venció) la pausa a la primera: otras
+ *   dos no dirían nada nuevo y cada una es un cliente sin respuesta.
  * - Solo cuenta lo que es del sistema (`faultOf`). Un 404 o un 422 suele ser del dato que dio el cliente: rompe la cuenta
  *   (el sistema contestó), pero no da por arreglada una que estaba pausada.
  * - `proven`: una persona la probó contra el sistema de verdad y salió bien. Las pruebas que fallan, «Pruébalo» y las
@@ -41,7 +43,7 @@ final class ActionHealth
     public const STREAK_DAYS = 7;
 
     /** Sin fallas anotadas. */
-    public const CLEAN = ['fail_streak' => 0, 'fail_error' => null, 'fail_status' => null, 'failed_at' => null, 'down_since' => null, 'down_until' => null];
+    public const CLEAN = ['fail_streak' => 0, 'fail_error' => null, 'fail_status' => null, 'fail_hint' => null, 'failed_at' => null, 'down_since' => null, 'down_until' => null];
 
     /**
      * El motivo cuando la falla es del sistema del negocio; null si salió bien o si es del dato que dio el cliente (400, 404,
@@ -86,7 +88,7 @@ final class ActionHealth
             [$change, $row] = $this->note($action, $outcome);
             if ($change !== null && $row !== null) {
                 Log::info('igr.agent.action_'.$change, ['action' => $row->id, 'fault' => $row->fail_error, 'http_status' => $row->fail_status]);
-                $this->tell($row, $change);
+                $this->tell($row, $change, sure: $outcome->sure);
             }
         } catch (Throwable $e) {
             report($e);
@@ -124,10 +126,10 @@ final class ActionHealth
             }
             $recent = $row->failed_at !== null && $row->failed_at->greaterThan(now()->subDays(self::STREAK_DAYS));
             $streak = min(($recent ? $row->fail_streak : 0) + 1, 1000);
-            $down = $row->down_since !== null || $streak >= self::STREAK;
+            $down = $row->down_since !== null || $outcome->sure || $streak >= self::STREAK;
             $first = $down && $row->down_since === null;
             self::write($row, [
-                'fail_streak' => $streak, 'fail_error' => $fault, 'fail_status' => $outcome->httpStatus, 'failed_at' => now(),
+                'fail_streak' => $streak, 'fail_error' => $fault, 'fail_status' => $outcome->httpStatus, 'fail_hint' => $outcome->hint, 'failed_at' => now(),
                 'down_since' => $down ? $row->down_since ?? now() : null, 'down_until' => $down ? now()->addMinutes(self::REST_MINUTES) : null,
             ]);
 
@@ -190,7 +192,7 @@ final class ActionHealth
     }
 
     /** Un aviso al pausarse y uno al volver, a dueños y administradores («Mis avisos» → Conexiones). */
-    private function tell(AgentAction $action, string $change, ?string $excludeUserId = null): void
+    private function tell(AgentAction $action, string $change, ?string $excludeUserId = null, bool $sure = false): void
     {
         $workspace = Workspace::query()->find($action->workspace_id);
         if ($workspace === null) {
@@ -199,7 +201,11 @@ final class ActionHealth
         $back = $change === 'back';
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'agent.action_'.$change, group: 'connections',
-            title: $back ? __('«:name» volvió a funcionar', ['name' => $action->name]) : __('Pausamos «:name»: su sistema está fallando', ['name' => $action->name]),
+            title: match (true) {
+                $back => __('«:name» volvió a funcionar', ['name' => $action->name]),
+                $sure => __('Pausamos «:name»: hay que revisarla', ['name' => $action->name]),
+                default => __('Pausamos «:name»: su sistema está fallando', ['name' => $action->name]),
+            },
             body: $back ? __('Tu agente ya la ofrece otra vez en los chats.') : self::check($action).' '.__('Tu agente dejó de ofrecerla y la vuelve a intentar cada media hora.'),
             path: 'bandeja/agente?seccion=atiende&parte=acciones&accion='.$action->publicId(),
             dedupe: 'agent.action_'.$change.':'.$action->id.':'.now()->format('U.u'),

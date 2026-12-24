@@ -11,6 +11,8 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
+use App\Domain\Intelligence\Ai\Agent\Runners\AnswersFromCopy;
+use App\Domain\Intelligence\Ai\Agent\Runners\DoneOnce;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
@@ -52,7 +54,7 @@ final class ActionTools
     /** @return list<AiTool> */
     public function for(AgentRun $run): array
     {
-        $actions = AgentAction::query()->where('workspace_id', $run->workspace->id)
+        $actions = AgentAction::query()->with('sheetLink')->where('workspace_id', $run->workspace->id)
             ->whereIn('status', $run->isTest ? ['active', 'draft'] : ['active'])->orderBy('created_at')->limit(50)->get();
         $tools = [];
         $run->restingActions = [];
@@ -102,7 +104,7 @@ final class ActionTools
 
             return ['ok' => false, 'note' => 'Pídele ese dato al cliente'];
         }
-        if (($limited = $this->limited($run)) !== null) {
+        if (($limited = $this->limited($run, $runner instanceof AnswersFromCopy)) !== null) {
             return ['ok' => false, 'note' => $limited];
         }
         $call = $run->isTest ? ActionCall::sample($action, $values) : ActionCall::for($action, $values, $run->contact, $run->conversation);
@@ -111,12 +113,30 @@ final class ActionTools
 
             return ['ok' => false, 'note' => 'Un dato no tiene un valor válido. Pídele el dato correcto al cliente.'];
         }
+        if ($runner instanceof DoneOnce && ! $run->isTest && ($done = $runner->done($call)) !== null) {
+            return $this->before($run, $call, $done);
+        }
 
         return match ($action->permission) {
             'customer' => $this->askCustomer($run, $runner, $call),
             'team' => $this->approval->ask($run, $call, $runner),
             default => $action->kind === 'write' ? $this->change($run, $runner, $call) : $this->read($run, $runner, $call),
         };
+    }
+
+    /**
+     * Lo mismo ya se hizo para esa persona (`DoneOnce`): ni se le pregunta otra vez ni se repite.
+     *
+     * @return array<string, mixed>
+     */
+    private function before(AgentRun $run, ActionCall $call, ActionOutcome $done): array
+    {
+        // Al historial de la acción, no al chat: ahí ya está lo que el agente le contestó.
+        $this->record($run, $call->action, 'rejected', $call->values, ['error' => $done->ok ? 'already_done' : (string) $done->error], announce: false);
+
+        return $done->ok
+            ? ['ok' => true, 'already_done' => true, 'values' => $done->values, 'note' => $done->note ?? 'Esto mismo ya quedó hecho antes: no se repitió. Díselo así.']
+            : ['ok' => false, 'error' => $done->error, 'note' => $done->note ?? 'Esto mismo ya se pidió y todavía no se sabe si quedó hecho. No lo intentes otra vez: pásale el chat a una persona (action_failed).'];
     }
 
     /**
@@ -140,7 +160,9 @@ final class ActionTools
                 'note' => 'El sistema del negocio no respondió ahora. Díselo al cliente con honestidad, sin inventar el dato, y ofrécele intentarlo más tarde o pasarle con una persona.'];
         }
 
-        return ['ok' => true, 'values' => $outcome->values, 'note' => $outcome->note ?? 'Son los datos del sistema del negocio en este momento: úsalos tal cual, sin agregar cifras.'];
+        // `found`: una búsqueda que contestó y no encontró nada no respalda ninguna cifra (`ReplyGuard`, 0.90.0).
+        return ['ok' => true] + ($outcome->found === null ? [] : ['found' => $outcome->found])
+            + ['values' => $outcome->values, 'note' => $outcome->note ?? 'Son los datos del sistema del negocio en este momento: úsalos tal cual, sin agregar cifras.'];
     }
 
     /**
@@ -157,7 +179,8 @@ final class ActionTools
 
             return ['ok' => true, 'simulated' => true, 'note' => 'Es una prueba: no se cambió nada en el sistema del negocio. Responde como si hubiera quedado hecho y di que es una prueba.'];
         }
-        if (($before = self::alreadyDone($run, $call)) !== null) {
+        // Quien sabe si lo mismo ya se hizo ya lo miró (`DoneOnce`): «otro igual» puede ir más de una vez.
+        if (! $runner instanceof DoneOnce && ($before = self::alreadyDone($run, $call)) !== null) {
             return $before->status === 'succeeded'
                 ? ['ok' => true, 'already_done' => true, 'values' => (array) ($before->output ?? []), 'note' => 'Esto mismo ya quedó hecho antes en este chat: no se repitió. Díselo así; si de verdad quiere otro igual, pásale el chat a una persona.']
                 : ['ok' => false, 'note' => 'Esto mismo ya se pidió y todavía no se sabe si quedó hecho. No lo intentes otra vez: pásale el chat a una persona (action_failed).'];
@@ -260,15 +283,23 @@ final class ActionTools
         ]);
     }
 
-    /** Un tope alcanzado (con la nota para el modelo) o null. */
-    private function limited(AgentRun $run): ?string
+    /**
+     * Un tope alcanzado (con la nota para el modelo) o null. Las que contestan con una copia (`$copy`, 0.90.0) tienen el suyo y no gastan el de
+     * las que llaman a otro sistema.
+     */
+    private function limited(AgentRun $run, bool $copy = false): ?string
     {
         if ($run->conversation !== null) {
+            $copies = AgentAction::withTrashed()->where('workspace_id', $run->workspace->id)->whereIn('type', $this->runners->fromCopy())->select('id');
             $recent = AgentActionRun::query()->where('workspace_id', $run->workspace->id)->where('conversation_id', $run->conversation->id)
-                ->where('status', '!=', 'rejected')->where('created_at', '>=', now()->subHour())->count();
-            if ($recent >= max(1, (int) config('igr-ai.actions.per_conversation_hour', 10))) {
+                ->where('status', '!=', 'rejected')->where('created_at', '>=', now()->subHour())
+                ->{$copy ? 'whereIn' : 'whereNotIn'}('action_id', $copies)->count();
+            if ($recent >= max(1, (int) ($copy ? config('igr-ai.actions.lookups_per_conversation_hour', 60) : config('igr-ai.actions.per_conversation_hour', 10)))) {
                 return 'Ya usaste muchas acciones en esta conversación en la última hora. No la uses otra vez ahora: ofrécele pasarle con una persona.';
             }
+        }
+        if ($copy) {
+            return null;
         }
         $key = 'ws:'.$run->workspace->id.':actions:'.now()->format('Ymd');
         Cache::add($key, 0, now()->addDays(2));

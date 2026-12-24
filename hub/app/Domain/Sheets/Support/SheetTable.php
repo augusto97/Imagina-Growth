@@ -14,8 +14,9 @@ namespace App\Domain\Sheets\Support;
  * - **Una sección** («CEMENTOS», sola en su fila) no es un producto, pero dice de qué son los que siguen.
  * - **Celdas unidas, o un nombre que se escribió una sola vez**: Google da el texto solo en la primera fila. Las de abajo recuerdan el de
  *   arriba (`above`), y solo vale para encontrarlas y nombrarlas: un precio vacío es un precio que no está.
- * - Dos columnas con el mismo título se distinguen por cuál es (`n`) y por su letra. Una sin título no se puede elegir: no hay con qué
- *   nombrarla, ni para la persona ni para el agente.
+ * - Dos columnas con el mismo título se distinguen por cuál es (`n` de `of`) y por su letra. Si cambia cuántas hay, ya no se sabe cuál era la
+ *   elegida y no se adivina: podría ser una que la persona dejó por fuera. Una sin título no se puede elegir: no hay con qué nombrarla, ni para
+ *   la persona ni para el agente.
  */
 final class SheetTable
 {
@@ -33,7 +34,7 @@ final class SheetTable
     /**
      * @param  int  $header  la fila de los títulos, desde cero
      * @param  bool  $titled  ¿parece de títulos? Si no, la primera fila ya es un dato
-     * @param  list<array{index: int, letter: string, title: string, n: int, repeated: bool, filled: int}>  $columns  las que tienen algo
+     * @param  list<array{index: int, letter: string, title: string, n: int, of: int, filled: int}>  $columns  las que tienen algo
      * @param  list<array{row: int, cells: list<string>, above: array<int, string>, section: array{text: string, column: int}|null, maybe: bool}>  $items
      *                                                                                                                                                     `maybe`: está sola en su fila y puede ser una sección
      */
@@ -67,7 +68,7 @@ final class SheetTable
     }
 
     /** La posición de una columna por su título y, si hay varias iguales, por cuál es. */
-    public function column(string $title, int $n): ?int
+    public function column(string $title, int $n = 1): ?int
     {
         $wanted = SheetText::title($title);
         foreach ($this->columns as $c) {
@@ -80,14 +81,26 @@ final class SheetTable
     }
 
     /**
-     * Los títulos que ya no están.
+     * Dónde están las columnas elegidas, en su orden; o el título de la primera que ya no está (`column`) o de la que ahora hay más o menos
+     * que antes (`repeated`).
      *
-     * @param  list<array{title: string, n: int}>  $needed
-     * @return list<string>
+     * @param  list<array{title: string, n: int, of: int}>  $needed
+     * @return array{at: list<int>, problem: 'column'|'repeated'|null, title: string}
      */
-    public function missing(array $needed): array
+    public function place(array $needed): array
     {
-        return array_values(array_map(fn (array $c): string => $c['title'], array_filter($needed, fn (array $c): bool => $this->column($c['title'], $c['n']) === null)));
+        $at = [];
+        foreach ($needed as $c) {
+            $title = SheetText::title($c['title']);
+            $count = count(array_filter($this->columns, fn (array $o): bool => $o['title'] !== '' && SheetText::title($o['title']) === $title));
+            $index = $this->column($c['title'], $c['n']);
+            if ($count !== $c['of'] || $index === null) {
+                return ['at' => [], 'problem' => $count === 0 ? 'column' : 'repeated', 'title' => $c['title']];
+            }
+            $at[] = $index;
+        }
+
+        return ['at' => $at, 'problem' => null, 'title' => ''];
     }
 
     /** El nombre de una fila en esa columna: lo escrito en ella o, si está vacía, lo de arriba. */
@@ -191,7 +204,7 @@ final class SheetTable
 
     /**
      * @param  list<list<string>>  $rows
-     * @return list<array{index: int, letter: string, title: string, n: int, repeated: bool, filled: int}>
+     * @return list<array{index: int, letter: string, title: string, n: int, of: int, filled: int}>
      */
     private static function columnsOf(array $rows, int $header): array
     {
@@ -212,7 +225,7 @@ final class SheetTable
             }
             $key = SheetText::title($title);
             $seen[$key] = ($seen[$key] ?? 0) + 1;
-            $out[] = ['index' => $i, 'letter' => self::letter($i), 'title' => $title, 'n' => $title === '' ? 1 : $seen[$key], 'repeated' => $title !== '' && ($times[$key] ?? 0) > 1, 'filled' => $filled[$i]];
+            $out[] = ['index' => $i, 'letter' => self::letter($i), 'title' => $title, 'n' => $title === '' ? 1 : $seen[$key], 'of' => $title === '' ? 1 : ($times[$key] ?? 1), 'filled' => $filled[$i]];
         }
 
         return $out;

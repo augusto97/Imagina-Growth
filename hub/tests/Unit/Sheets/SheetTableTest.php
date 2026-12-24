@@ -58,8 +58,8 @@ it('una hoja vacía no tiene columnas ni filas', function (array $rows) {
 it('dos columnas con el mismo título se distinguen por su letra, y una sin título se puede ver pero no elegir', function () {
     $table = shtRead([['Producto', 'Precio', '', 'Precio'], ['Cemento', '32000', 'Bodega 2', '30000']]);
 
-    expect(array_map(fn (array $c): array => [$c['title'], $c['n'], $c['letter'], $c['repeated'], $c['filled']], $table->columns))->toBe([
-        ['Producto', 1, 'A', false, 1], ['Precio', 1, 'B', true, 1], ['', 1, 'C', false, 1], ['Precio', 2, 'D', true, 1],
+    expect(array_map(fn (array $c): array => [$c['title'], $c['n'], $c['letter'], $c['of'], $c['filled']], $table->columns))->toBe([
+        ['Producto', 1, 'A', 1, 1], ['Precio', 1, 'B', 2, 1], ['', 1, 'C', 1, 1], ['Precio', 2, 'D', 2, 1],
     ])->and($table->column('Precio', 2))->toBe(3)->and($table->column('precio', 1))->toBe(1)->and($table->column('Costo', 1))->toBeNull();
 });
 
@@ -68,18 +68,27 @@ it('una columna vacía y sin título no aparece', function () {
 });
 
 it('si alguien pone filas encima o cambia el orden de las columnas, las encuentra por su título', function () {
-    $needed = [['title' => 'Producto', 'n' => 1], ['title' => 'Precio', 'n' => 1]];
+    $needed = [['title' => 'Producto', 'n' => 1, 'of' => 1], ['title' => 'Precio', 'n' => 1, 'of' => 1]];
     $moved = shtRead([['Actualizada hoy', '', ''], ['PRECIO ', 'Notas', 'producto'], ['$ 32.000', '', 'Cemento']], 0, $needed);
 
-    expect($moved->header)->toBe(1)->and($moved->missing($needed))->toBe([])->and($moved->column('Producto', 1))->toBe(2)->and($moved->column('Precio', 1))->toBe(0);
+    expect($moved->header)->toBe(1)->and($moved->place($needed))->toBe(['at' => [2, 0], 'problem' => null, 'title' => '']);
 });
 
 it('si cambió el título de una columna, dice cuál falta', function () {
-    $needed = [['title' => 'Producto', 'n' => 1], ['title' => 'Precio', 'n' => 1], ['title' => 'Precio', 'n' => 2]];
-    $table = shtRead([['Producto', 'Precio 2026', 'Precio'], ['Cemento', '32000', '30000']], 0, $needed);
+    $needed = [['title' => 'Producto', 'n' => 1, 'of' => 1], ['title' => 'Precio', 'n' => 1, 'of' => 1]];
+    $table = shtRead([['Producto', 'Precio 2026', 'Costo'], ['Cemento', '32000', '30000']], 0, $needed);
 
-    expect($table->header)->toBe(0)->and($table->missing($needed))->toBe(['Precio']);
+    expect($table->header)->toBe(0)->and($table->place($needed))->toBe(['at' => [], 'problem' => 'column', 'title' => 'Precio']);
 });
+
+it('si ahora hay más o menos columnas con ese título, no adivina cuál era: podría ser la que se dejó por fuera', function (array $titles, int $n, int $of) {
+    $needed = [['title' => 'Precio', 'n' => $n, 'of' => $of]];
+
+    expect(shtRead([$titles, ['Cemento', '32000', '30000', '1']], 0, $needed)->place($needed))->toBe(['at' => [], 'problem' => 'repeated', 'title' => 'Precio']);
+})->with([
+    'pusieron otra' => [['Producto', 'Precio', 'Precio', 'Notas'], 1, 1], 'quitaron una' => [['Producto', 'Precio', 'Costo', 'Notas'], 2, 2],
+    'pusieron una en medio' => [['Producto', 'Precio', 'Precio', 'Precio'], 2, 2],
+]);
 
 it('no toma una sección, una fila vacía ni los títulos repetidos como un producto', function () {
     $table = shtRead([

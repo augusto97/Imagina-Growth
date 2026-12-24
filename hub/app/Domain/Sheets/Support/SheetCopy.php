@@ -38,6 +38,9 @@ final class SheetCopy
 
     public const MAX_BYTES = 512 * 1024;
 
+    /** Una lectura de hace menos segundos que estos es la de ahora: otra diría lo mismo. */
+    private const JUST_READ = 5;
+
     /** Segundos sin insistirle a Google después de una falla. */
     private const REST = 60;
 
@@ -73,6 +76,21 @@ final class SheetCopy
         $key = self::key($workspaceId, $fileId, $tabId);
 
         return $this->once($key, fn (): SheetSnapshot => $this->fetch($key, $workspaceId, $fileId, $tabId));
+    }
+
+    /** Una lectura más nueva que esa: la de otro chat, si ya la hizo, o una de ahora. @throws SheetsError */
+    public function newer(string $workspaceId, string $fileId, int $tabId, SheetSnapshot $than): SheetSnapshot
+    {
+        $key = self::key($workspaceId, $fileId, $tabId);
+
+        return $this->once($key, function () use ($key, $workspaceId, $fileId, $tabId, $than): SheetSnapshot {
+            $copy = self::stored($key);
+            if ($copy !== null && $copy->at->greaterThan($than->at)) {
+                return $copy;
+            }
+
+            return $than->at->greaterThan(CarbonImmutable::now()->subSeconds(self::JUST_READ)) ? $than : $this->fetch($key, $workspaceId, $fileId, $tabId);
+        });
     }
 
     /** Cambió algo en la hoja o se dejó de usar. */
