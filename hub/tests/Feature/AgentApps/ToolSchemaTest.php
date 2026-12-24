@@ -197,4 +197,6 @@ it('la que dice que puede borrar cambia algo, aunque no diga más; en una que so
 it('dice los nombres en palabras de aquí, y el que no conoce lo deja como está', function (string $tool, string $name) {
     expect(ToolWords::name($tool, null))->toBe($name);
 })->with([['create_invoice', 'Crear factura'], ['getOrderStatus', 'Consultar estado de pedido'], ['gmail_send_email', 'Enviar correo (Gmail)'], ['consultar_inventario', 'Consultar inventario'],
-    ['frobnicate-widget', 'Frobnicate widget'], ['Crear pedido', 'Crear pedido'], [str_repeat('x', 90), 'X'.str_repeat('x', 59)]]);
+    ['frobnicate-widget', 'Frobnicate widget'], ['Crear pedido', 'Crear pedido'], [str_repeat('x', 90), 'X'.str_repeat('x', 59)],
+    ['get_available_slots', 'Consultar horas libres'], ['list_images', 'Ver imágenes'], ['list_countries', 'Ver países'], ['get_months', 'Consultar meses'], ['list_menus', 'Ver menús'], ['list_timezones', 'Ver zonas horarias'],
+    ['list_leads', 'Ver posibles clientes'], ['list_summaries', 'Ver resúmenes'], ['list_spreadsheets', 'Ver hojas de cálculo'], ['list_reviews', 'Ver reseñas'], ['get_order_details', 'Consultar detalles de pedido']]);

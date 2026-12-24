@@ -63,10 +63,13 @@ final class ToolWords
         'start time' => 'hora de inicio', 'end time' => 'hora de fin', 'instructions' => 'indicaciones', 'to' => 'para', 'cc' => 'con copia a', 'bcc' => 'con copia oculta a', 'from' => 'desde',
     ];
 
+    /** Los plurales que no siguen la regla de `plural`. */
+    private const MANY = ['imagen' => 'imágenes', 'menú' => 'menús', 'mes' => 'meses', 'país' => 'países', 'resumen' => 'resúmenes'];
+
     private const LINKS = ['by' => 'por', 'for' => 'para', 'with' => 'con', 'to' => 'a', 'from' => 'de', 'in' => 'en', 'of' => 'de', 'on' => 'en', 'and' => 'y', 'or' => 'o'];
 
     /** No dicen nada que haga falta. */
-    private const FILLER = ['a', 'an', 'the', 'all', 'any', 'new', 'existing', 'your', 'my', 'multiple', 'single', 'simple'];
+    private const FILLER = ['a', 'an', 'the', 'all', 'any', 'new', 'existing', 'available', 'your', 'my', 'multiple', 'single', 'simple'];
 
     /** Los nombres de otras apps que algunas ponen adelante («gmail_send_email» en Zapier): se dicen al final. */
     private const APPS = [
@@ -205,19 +208,18 @@ final class ToolWords
         return $noun === null ? null : self::plural($noun);
     }
 
-    /** «hoja de cálculo» → «hojas de cálculo». */
+    /** «hoja de cálculo» → «hojas de cálculo»; «hora libre» → «horas libres». */
     private static function plural(string $noun): string
     {
-        $words = explode(' ', $noun, 2);
-        [$first, $rest] = [$words[0], $words[1] ?? null];
-        $many = match (true) {
+        [$first, $rest] = [...explode(' ', $noun, 2), ''];
+        $many = self::MANY[$first] ?? match (true) {
             str_ends_with($first, 's') => $first,
             preg_match('/[aeiouáéó]$/u', $first) === 1 => $first.'s',
             str_ends_with($first, 'z') => substr($first, 0, -1).'ces',
-            default => strtr($first, ['ión' => 'ion', 'ón' => 'on', 'és' => 'es']).'es',
+            default => strtr($first, ['ión' => 'ion', 'ón' => 'on']).'es',
         };
 
-        return $rest === null ? $many : $many.' '.($noun === 'posible cliente' ? 'clientes' : $rest);
+        return $many.($rest === '' ? '' : ' '.(str_starts_with($rest, 'de ') ? $rest : $rest.'s'));
     }
 
     /**
