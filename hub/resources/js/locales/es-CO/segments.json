@@ -715,7 +715,7 @@
             "subscription_reactivated": "Reactivó una suscripción",
             "subscription_cancelled": "Canceló una suscripción",
             "subscription_expired": "Venció una suscripción",
-            "payment_link_paid": "Pagó un cobro por enlace",
+            "payment_link_paid": "Pagó un cobro",
             "payment_link_expired": "Se le venció un cobro sin pagar",
             "segment_entered": "Entró a un grupo",
             "segment_exited": "Salió de un grupo",

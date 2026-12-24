@@ -1,5 +1,5 @@
-import { CreditCard } from 'lucide-react';
-import { useState } from 'react';
+import { Banknote, CreditCard, Undo2 } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -14,14 +14,30 @@ import { formatDateTime, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type Charges, type ChargeSource, type PaymentLink, useCancelCharge } from './api';
 import { LazyChargeDialog } from './LazyChargeDialog';
-import { conceptOf, linkTone } from './payments';
+import { conceptOf, linkTone, paidInAll } from './payments';
+import { UndoRecordedDialog } from './UndoRecordedDialog';
 
 /**
  * «Cobros» en el perfil del chat y en el lead (0.51.0): «Cobrar» con la pasarela conectada y los últimos enlaces de la
  * persona con su estado (pendiente con copiar y anular, pagado con el medio y la fecha). Lo que no se usa no aparece
  * (0.15.0): sin pasarela ni enlaces no se muestra; sin pasarela pero con enlaces viejos, el camino a Conexiones → Cobros.
+ * Con `onRecord` (la ficha del lead, 0.85.0) también se anota aquí lo que pagó por fuera; `children` va antes de la lista.
  */
-export function ChargesCard({ source, charges, hasChat = true, className }: { source: ChargeSource; charges: Charges | undefined; hasChat?: boolean; className?: string }) {
+export function ChargesCard({
+    source,
+    charges,
+    hasChat = true,
+    className,
+    onRecord,
+    children,
+}: {
+    source: ChargeSource;
+    charges: Charges | undefined;
+    hasChat?: boolean;
+    className?: string;
+    onRecord?: () => void;
+    children?: ReactNode;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canSeeConnections = useCan('viewWorkspace');
@@ -35,15 +51,27 @@ export function ChargesCard({ source, charges, hasChat = true, className }: { so
             className={className}
             data-testid="charges-card"
             action={
-                charges.ready ? (
-                    <Button size="sm" variant="outline" className="igr:pointer-coarse:h-10" onClick={() => setOpen(true)}>
-                        <CreditCard aria-hidden />
-                        {t('payments.card.charge')}
-                    </Button>
+                charges.ready || onRecord ? (
+                    <div className="igr:flex igr:items-center igr:gap-1.5">
+                        {onRecord ? (
+                            <Button size="sm" variant="outline" className="igr:pointer-coarse:h-10" onClick={onRecord}>
+                                <Banknote aria-hidden />
+                                {t('payments.record.open')}
+                            </Button>
+                        ) : null}
+                        {charges.ready ? (
+                            <Button size="sm" variant="outline" className="igr:pointer-coarse:h-10" onClick={() => setOpen(true)}>
+                                <CreditCard aria-hidden />
+                                {t('payments.card.charge')}
+                            </Button>
+                        ) : null}
+                    </div>
                 ) : null
             }
         >
-            {!charges.ready ? (
+            {children}
+            {/* Quien solo anota pagos a mano no necesita una pasarela: no se le insiste (0.85.0). */}
+            {!charges.ready && links.some((l) => l.provider !== 'manual') ? (
                 <p className="igr:text-support igr:text-muted-foreground">
                     {t('payments.card.notReady')}{' '}
                     {canSeeConnections ? (
@@ -77,10 +105,14 @@ function LinkRow({ link, source }: { link: PaymentLink; source: ChargeSource }) 
     const { workspace } = useWorkspace();
     const cancel = useCancelCharge(workspace.id, source);
     const [confirming, setConfirming] = useState(false);
+    const [undoing, setUndoing] = useState(false);
     const money = (v: string) => formatMoney(v, link.currency, workspace.locale);
     // Con la hora del negocio, no la del computador de quien mira.
     const when = (iso: string | null) => formatDateTime(iso, workspace.locale, workspace.timezone);
     const concept = conceptOf(link.kind, link.concept);
+    // Si le devolvieron una parte (0.85.0), `paid_amount` es lo que queda: se dice lo que pagó y, aparte, lo devuelto.
+    const left = link.paid_amount ?? link.amount;
+    const paid = money(paidInAll(left, link.refunded_amount));
     return (
         <li className="igr:space-y-1 igr:py-2.5 igr:text-support igr:first:pt-1 igr:last:pb-0">
             <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
@@ -95,12 +127,26 @@ function LinkRow({ link, source }: { link: PaymentLink; source: ChargeSource }) 
             <p className="igr:text-muted-foreground igr:tabular-nums">
                 {money(link.amount)} · {link.provider === 'manual' ? t('payments.card.here') : link.provider_label}
             </p>
-            {link.status === 'paid' ? (
+            {link.status === 'paid' && link.provider === 'manual' ? (
+                // El valor ya está arriba: aquí solo con qué pagó y cuándo.
+                <p className="igr:text-caption igr:text-muted-foreground">{t(link.payment_method ? 'payments.card.hereWith' : 'payments.card.hereOn', { method: link.payment_method ?? '', when: when(link.paid_at) })}</p>
+            ) : link.status === 'paid' ? (
                 <p className="igr:text-caption igr:text-muted-foreground">
                     {link.payment_method
-                        ? t('payments.card.paidWith', { amount: money(link.paid_amount ?? link.amount), method: link.payment_method, when: when(link.paid_at) })
-                        : t('payments.card.paid', { amount: money(link.paid_amount ?? link.amount), when: when(link.paid_at) })}
+                        ? t('payments.card.paidWith', { amount: paid, method: link.payment_method, when: when(link.paid_at) })
+                        : t('payments.card.paid', { amount: paid, when: when(link.paid_at) })}
                 </p>
+            ) : null}
+            {link.status === 'paid' && Number(link.refunded_amount ?? 0) > 0 ? <p className="igr:text-caption">{t('payments.card.refundedPart', { amount: money(link.refunded_amount ?? '0'), left: money(left) })}</p> : null}
+            {link.note ? <p className="igr:text-caption igr:break-words igr:text-muted-foreground">{t('payments.record.noted', { note: link.note })}</p> : null}
+            {link.can_undo ? (
+                <>
+                    <Button size="sm" variant="ghost" className="igr:-ml-2 igr:pointer-coarse:h-10" onClick={() => setUndoing(true)}>
+                        <Undo2 aria-hidden />
+                        {t('payments.undo.open')}
+                    </Button>
+                    <UndoRecordedDialog open={undoing} link={link} onClose={() => setUndoing(false)} />
+                </>
             ) : null}
             {link.status === 'pending' && link.url ? (
                 <>

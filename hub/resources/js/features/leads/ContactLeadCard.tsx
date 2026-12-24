@@ -14,6 +14,7 @@ import { type ContactServices, contactKeys } from '@/features/contacts/api';
 import { errorMessage } from '@/features/contacts/errors';
 import { currentLead } from '@/features/contacts/profile/insights';
 import { leadKeys } from './api';
+import { partlyPaid } from './logic';
 import { TemperatureTag } from './TemperatureTag';
 import type { LeadDetail } from './types';
 
@@ -45,6 +46,8 @@ export function ContactLeadCard({ contactId, services, loading }: { contactId: s
     if (!canUse) return null;
     const lead = currentLead(services);
     const open = lead !== null && lead.stage_kind === 'open';
+    const part = lead !== null ? partlyPaid(lead) : null;
+    const money = (v: string) => formatMoney(v, services?.currency ?? workspace.currency, workspace.locale);
 
     return (
         <Card>
@@ -59,8 +62,7 @@ export function ContactLeadCard({ contactId, services, loading }: { contactId: s
                             {open ? <TemperatureTag value={lead.temperature}>{t(`leads.temperature.${lead.temperature}`)}</TemperatureTag> : null}
                         </div>
                         <p className="igr:text-muted-foreground">
-                            {[lead.service, lead.value !== null ? formatMoney(lead.value, services?.currency ?? workspace.currency, workspace.locale) : null].filter(Boolean).join(' · ') ||
-                                t('leads.noService')}
+                            {[lead.service, lead.value !== null ? money(lead.value) : null, part ? t('leads.payment.part', { paid: money(part.paid) }) : null].filter(Boolean).join(' · ') || t('leads.noService')}
                         </p>
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:pt-1">
                             <Button asChild size="sm" variant="outline">

@@ -23,6 +23,7 @@ use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\PastSale;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -40,9 +41,10 @@ use Illuminate\Support\Facades\DB;
  *
  * - El enlace queda `refunded`, con lo que se había pagado (monto, medio y fecha) para la historia. Deja de contar en
  *   «Dinero generado» (`MoneyGenerated` solo cuenta los `paid`).
- * - Si el cobro contaba en el lead (`counts_in = lead`) y el valor del lead era lo pagado (no uno mayor que puso el
- *   equipo): con otros enlaces pagados, el valor baja a lo que sigue pagado; sin ninguno, el lead vuelve a la etapa abierta
- *   de antes (o a la primera) y deja de ser una venta. Un lead que ganó un pedido o que ya no está ganado no se toca.
+ * - Si el cobro contaba en el lead (`counts_in = lead`) y no queda ninguno pagado, el lead vuelve a la etapa abierta de antes (o
+ *   a la primera) y deja de ser una venta. Si quedan otros, sigue ganado, y si su valor era lo pagado (no uno mayor que puso el
+ *   equipo) baja a lo que sigue pagado. El que ganó el equipo a mano con un valor mayor no se toca (0.85.0: antes tampoco el que
+ *   ganó este pago, y seguía contando completo). Uno que ganó un pedido o que ya no está ganado, tampoco.
  * - El chat recibe el evento `payment_link` con `status = refunded` (al cliente no se le escribe) y el equipo, el aviso
  *   `payment.refunded`. Auditoría `payments.link_refunded` con el motivo de la pasarela.
  * - Si era de una cita (0.79.0), `PaymentLinkReversed` se lo dice a la agenda. `byTeam` es «Ya la devolví»: el equipo la
@@ -256,13 +258,16 @@ final class ReversePaymentLink
         if ($lead->won_at === null || $lead->won_order_id !== null) {
             return null;
         }
-        $left = Decimal::of((string) PaymentLink::query()->where('lead_id', $lead->id)->where('status', 'paid')->where('counts_in', 'lead')->sum('paid_amount'));
-        $before = Decimal::add($left, $back);
-        // El valor lo puso el equipo (mayor que lo pagado): se queda como está.
-        if ((float) Decimal::of((string) ($lead->value_ws ?? '0')) > (float) Decimal::add($before, ApplyGatewayPayment::TOLERANCE)) {
+        $left = PastSale::paidByLinks($lead);
+        // El valor lo puso el equipo (mayor que lo pagado): se queda como está, y si además lo ganó el equipo, sigue ganado.
+        $typed = (float) ($lead->value_ws ?? 0) > (float) Decimal::add(Decimal::add($left ?? '0.00', $back), ApplyGatewayPayment::TOLERANCE);
+        if ($left !== null || ($typed && ! $lead->won_by_payment)) {
+            LeadActivity::log($lead, 'payment', 'system', ['back' => $back, 'undone' => $link->status === 'cancelled']); // sigue ganado: queda en su historia (0.85.0)
+        }
+        if ($typed && ($left !== null || ! $lead->won_by_payment)) {
             return null;
         }
-        if ((float) $left > 0) {
+        if ($left !== null) {
             $lead->value_ws = $left;
             $lead->save();
             LeadActivity::log($lead, 'value', 'system', ['value' => $left]);
@@ -272,7 +277,7 @@ final class ReversePaymentLink
         $pipeline = Pipelines::for($lead);
         $to = self::stageBefore($lead, $pipeline) ?? Pipelines::firstOpen($pipeline);
         $this->stage->handle($workspace, $lead, $to, 'system', 'system', null, null, null,
-            (string) __('Devolvieron el pago «:concept»', ['concept' => $link->concept]));
+            (string) ($link->status === 'cancelled' ? __('Se deshizo el pago que se había anotado') : __('Devolvieron el pago «:concept»', ['concept' => $link->concept])));
         $lead->forceFill(['last_win' => null])->save(); // esa venta no existió: la próxima es otra (0.84.0)
 
         return $to;
@@ -294,7 +299,8 @@ final class ReversePaymentLink
         if ($conversation !== null) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'payment_link', 'system', [
                 'link' => $link->publicId(), 'status' => 'refunded', 'amount' => $amount, 'currency' => $link->currency,
-                'kind' => $link->kind, 'provider' => PaymentTexts::provider($link->provider), 'concept' => $link->concept,
+                // La línea dice «en :provider»: lo que se pagó en persona se devuelve «en el negocio» (0.85.0).
+                'kind' => $link->kind, 'provider' => $link->provider === PaymentLink::MANUAL ? __('el negocio') : PaymentTexts::provider($link->provider), 'concept' => $link->concept,
             ] + ($left !== null ? ['left' => $left] : []));
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
         }

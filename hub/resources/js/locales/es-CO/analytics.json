@@ -161,8 +161,8 @@
         "metric": {
             "revenue": "Ventas",
             "orders_revenue": "Vendido en pedidos",
-            "links_revenue": "Cobrado por enlace",
-            "won_revenue": "Clientes ganados sin pedido",
+            "links_revenue": "Cobros pagados",
+            "won_revenue": "Clientes marcados como ganados",
             "orders": "Pedidos",
             "aov": "Ticket promedio",
             "new_customers": "Clientes nuevos",
@@ -692,8 +692,8 @@
                 "none": ""
             },
             "help": {
-                "revenue": "Todo lo que te pagaron en el periodo: pedidos (por la fecha en que se pagaron, no en la que se hicieron), cobros por enlace y clientes ganados sin pedido. No cuenta lo cancelado ni lo reembolsado completo; una devolución parcial no se descuenta aquí. Tócala para ver de qué está hecha.",
-                "aov": "Lo vendido en pedidos ÷ pedidos pagados. No incluye los cobros por enlace.",
+                "revenue": "Todo lo que te pagaron en el periodo: pedidos (por la fecha en que se pagaron, no en la que se hicieron), cobros y clientes que marcaste como ganados. De lo que se paga por partes cuenta cada pago. No cuenta lo cancelado ni lo reembolsado completo; una devolución parcial no se descuenta aquí. Tócala para ver de qué está hecha.",
+                "aov": "Lo vendido en pedidos ÷ pedidos pagados. No incluye los cobros.",
                 "newCustomers": "Personas cuya primera compra pagada fue en el periodo."
             },
             "byStrategy": "Por estrategia",
@@ -808,7 +808,7 @@
                     "appointments_booked": "Citas que se agendaron en el periodo.",
                     "appointments_attended": "Citas del periodo a las que la persona llegó.",
                     "close_rate": "De los contactos que se cerraron en el periodo, cuántos se ganaron.",
-                    "won_value": "Lo que suman los contactos ganados en el periodo."
+                    "won_value": "Lo vendido a tus contactos en el periodo: el valor de los que marcaste como ganados y lo que van pagando los que pagan por partes."
                 },
                 "minutes_one": "{{formatted}} min",
                 "minutes_other": "{{formatted}} min",

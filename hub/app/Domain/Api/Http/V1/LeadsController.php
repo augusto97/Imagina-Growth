@@ -6,11 +6,13 @@ namespace App\Domain\Api\Http\V1;
 
 use App\Domain\Api\Actions\ResolveApiContact;
 use App\Domain\Api\Support\ApiError;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\NextStep;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -33,7 +35,8 @@ final class LeadsController
     /**
      * Listar leads
      *
-     * Filtros: `stage`, `contact_id`, `temperature` y `updated_since`. Requiere `leads:read`.
+     * Filtros: `stage`, `contact_id`, `temperature` y `updated_since`. `paid` es lo que ha pagado: si lo ganó un pago
+     * (`won_by_payment`), en las ventas cuenta eso y no `value`. Requiere `leads:read`.
      */
     public function index(Request $request): JsonResponse
     {
@@ -57,7 +60,7 @@ final class LeadsController
             $query->where('updated_at', '>=', $since);
         }
 
-        return $this->paginate($query, $request, fn (Lead $l) => Presenters::lead($l));
+        return $this->paginateMany($query, $request, fn (array $leads): array => Presenters::leads($this->current->get()->id, $leads));
     }
 
     /**
@@ -69,7 +72,7 @@ final class LeadsController
     {
         $model = Lead::findByPublicId($lead);
 
-        return $model === null ? ApiError::make(404, 'not_found', __('No existe ese lead.')) : new JsonResponse(['data' => Presenters::lead($model)]);
+        return $model === null ? ApiError::make(404, 'not_found', __('No existe ese lead.')) : new JsonResponse(['data' => $this->present($model)]);
     }
 
     /**
@@ -142,13 +145,13 @@ final class LeadsController
 
         $created = ! in_array($lead->id, $before, true);
 
-        return new JsonResponse(['data' => Presenters::lead($lead), 'created' => $created], $created ? 201 : 200);
+        return new JsonResponse(['data' => $this->present($lead), 'created' => $created], $created ? 201 : 200);
     }
 
     /**
      * Actualizar un lead
      *
-     * Cambia la etapa (`stage`, con `lost_reason` si se pierde), el valor, el próximo paso o la
+     * Cambia la etapa (`stage`, con `lost_reason` si se pierde), el valor (nunca menos de lo que ya pagó), el próximo paso o la
      * referencia en tu CRM (`external_crm_id`). Requiere `leads:write`.
      */
     public function update(Request $request, string $lead, ChangeLeadStage $change): JsonResponse
@@ -168,6 +171,10 @@ final class LeadsController
         $fields = [];
         if (array_key_exists('value', $data)) {
             $fields['value_ws'] = $data['value'] !== null ? number_format((float) $data['value'], 2, '.', '') : null;
+            $paid = LeadMoney::paidOver($model, $fields['value_ws']);
+            if ($paid !== null) {
+                return ApiError::make(422, 'validation_failed', ApiError::defaultMessage(422), ['value' => [(string) __('Ya pagó :amount: el valor no puede ser menor.', ['amount' => OrderActions::money($paid, $this->current->get()->currency)])]]);
+            }
         }
         foreach (['next_step', 'next_step_at', 'external_crm_id'] as $field) {
             if (array_key_exists($field, $data)) {
@@ -188,6 +195,12 @@ final class LeadsController
             }
         }
 
-        return new JsonResponse(['data' => Presenters::lead($model->refresh())]);
+        return new JsonResponse(['data' => $this->present($model->refresh())]);
+    }
+
+    /** @return array<string, mixed> */
+    private function present(Lead $lead): array
+    {
+        return Presenters::leads($this->current->get()->id, [$lead])[0];
     }
 }

@@ -16,6 +16,8 @@ use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadTask;
 use App\Domain\Services\Leads\Qualification\Qualification;
 use App\Domain\Services\Leads\Support\LeadFacts;
+use App\Domain\Services\Leads\Support\LeadMoney;
+use App\Domain\Services\Leads\Support\PastSale;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -36,8 +38,9 @@ final class LeadPresenter
         // K2 (0.27.0): la tarjeta dice el último mensaje del chat y lleva «Abrir chat», con los permisos de la bandeja.
         $chats = app(ContactChats::class)->forViewer($list->pluck('contact_id')->map(fn ($id) => (string) $id)->unique()->values()->all(), 1);
         $orders = self::previousOrders($list->all());
+        $paid = LeadMoney::paid($workspace->id, array_values($list->map(fn (Lead $l) => $l->id)->all()));
 
-        return array_values($list->map(fn (Lead $l) => self::row($workspace, $l, $contacts->get($l->contact_id), $l->owner_id !== null ? $users->get($l->owner_id) : null)
+        return array_values($list->map(fn (Lead $l) => self::row($workspace, $l, $contacts->get($l->contact_id), $l->owner_id !== null ? $users->get($l->owner_id) : null, $paid[$l->id] ?? null)
             + ['previous_order' => $orders[$l->id] ?? null, 'chat' => $chats[(string) $l->contact_id] ?? null])->all());
     }
 
@@ -62,8 +65,11 @@ final class LeadPresenter
         return array_filter(array_map(fn (string $id): ?array => $orders->has($id) ? ['number' => $orders[$id]->number !== null ? (string) $orders[$id]->number : null, 'amount' => Decimal::of((string) ($orders[$id]->total_ws ?? '0'))] : null, $ids));
     }
 
-    /** @return array<string, mixed> */
-    public static function row(Workspace $workspace, Lead $l, ?Contact $contact, ?User $owner): array
+    /**
+     * @param  string|null  $paid  lo que ha pagado por los cobros que cuentan en él (`LeadMoney::paid`)
+     * @return array<string, mixed>
+     */
+    public static function row(Workspace $workspace, Lead $l, ?Contact $contact, ?User $owner, ?string $paid): array
     {
         $name = $contact?->displayName() ?? '';
 
@@ -78,6 +84,9 @@ final class LeadPresenter
             ] : null,
             'service' => $l->service,
             'value' => $l->value_ws,
+            // 0.85.0: lo pagado y si lo ganó un pago: entonces en las ventas cuenta lo pagado, no el valor.
+            'paid' => $paid,
+            'won_by_payment' => (bool) $l->won_by_payment,
             'currency' => $workspace->currency,
             'owner' => $owner !== null ? ['id' => $owner->publicId(), 'name' => $owner->name] : null,
             'score' => $l->score,
@@ -126,6 +135,8 @@ final class LeadPresenter
             // 0.41.0: las etapas para moverlo desde el chat (Ganado y Perdido piden el valor o el motivo).
             'stages' => array_values(array_map(fn (array $s) => ['key' => (string) $s['key'], 'label' => (string) $s['label'], 'kind' => (string) $s['kind']], $pipeline->stages)),
             'value' => $l->value_ws,
+            'paid' => PastSale::paidByLinks($l),
+            'won_by_payment' => (bool) $l->won_by_payment,
             'won_at' => $l->won_at?->toIso8601String(),
             'won_order' => $l->won_order_id !== null,
             'previous_order' => self::previousOrders([$l])[$l->id] ?? null,
@@ -141,7 +152,7 @@ final class LeadPresenter
         $actors = User::query()->whereIn('id', $activities->pluck('actor')->filter(fn ($a) => ! in_array($a, ['system', 'ai', 'user', 'api'], true))->unique()->values()->all())->get(['id', 'name'])->keyBy('id');
         $source = (array) ($l->source ?? []);
 
-        return self::row($workspace, $l, $contact, $owner) + [
+        return self::row($workspace, $l, $contact, $owner, PastSale::paidByLinks($l)) + [
             'previous_order' => self::previousOrders([$l])[$l->id] ?? null,
             // K2 (0.27.0): «Abrir chat» y los últimos mensajes en el panel del lead (null sin la bandeja).
             'chat' => app(ContactChats::class)->forViewer([(string) $l->contact_id])[(string) $l->contact_id] ?? null,

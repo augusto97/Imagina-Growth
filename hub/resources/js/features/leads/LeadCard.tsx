@@ -28,7 +28,7 @@ import { canOpenChat, lastLine, lineText } from '@/features/inbox/chatPeek';
 import { chatWithContactPath } from '@/features/inbox/newChat';
 import { cn } from '@/lib/cn';
 import { formatDate, formatMoney, formatRelative } from '@/lib/format';
-import { nextStepOverdue, waitingFor } from './logic';
+import { nextStepOverdue, partlyPaid, waitingFor } from './logic';
 import { quietDays } from './stageRules';
 import { TemperatureTag } from './TemperatureTag';
 import type { LeadRow, Origin, Stage } from './types';
@@ -81,6 +81,7 @@ export function LeadCard({
     const open = lead.won_at === null && lead.lost_at === null;
     // K2 (0.27.0): el último mensaje del chat y «Abrir chat» (con los permisos de la bandeja; sin ella, nada).
     const last = lastLine(lead.chat);
+    const part = partlyPaid(lead);
 
     return (
         <div
@@ -99,7 +100,11 @@ export function LeadCard({
                 </button>
                 {lead.value !== null ? <span className="igr:shrink-0 igr:text-support igr:font-medium igr:tabular-nums">{formatMoney(lead.value, lead.currency, workspace.locale)}</span> : null}
             </div>
-            <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground">{[lead.service, lead.contact?.city].filter(Boolean).join(' · ') || t('leads.noService')}</p>
+            <p className="igr:mt-0.5 igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-caption igr:text-muted-foreground">
+                <span className="igr:min-w-0 igr:truncate">{[lead.service, lead.contact?.city].filter(Boolean).join(' · ') || t('leads.noService')}</span>
+                {/* Debajo de lo que vale, lo que va pagado (0.85.0). */}
+                {part ? <span className="igr:shrink-0 igr:tabular-nums">{t('leads.payment.part', { paid: formatMoney(part.paid, lead.currency, workspace.locale) })}</span> : null}
+            </p>
             <p className="igr:mt-1 igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                 <OriginIcon className="igr:size-3.5 igr:shrink-0" aria-hidden />
                 <span className="igr:truncate" title={t('leads.card.origin')}>

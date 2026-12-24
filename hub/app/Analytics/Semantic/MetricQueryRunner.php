@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Ejecuta una MetricQuery (hub/CLAUDE.md §10):
  * - métricas de ventas desde MariaDB por **fecha de pago** (0.76.0): los pedidos pagados y, en «Ventas», también los
- *   cobros por enlace y los clientes ganados sin pedido, con las consultas de `MoneyGenerated` (la misma cifra del
+ *   cobros y los clientes que el equipo marcó como ganados, con las consultas de `MoneyGenerated` (la misma cifra del
  *   dinero generado y sus porcentajes);
  * - tráfico desde `kpi_daily` cuando alcanza (fecha, canal, dispositivo) y si no desde `sessions`;
  * - chats, leads y citas con `ActivityMetrics` (solo por fecha; las cifras del Inicio y los informes);

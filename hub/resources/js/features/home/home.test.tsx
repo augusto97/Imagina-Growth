@@ -499,7 +499,7 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(await within(sheet).findByRole('link', { name: /Pedro Lara/ })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_9');
     });
 
-    it('«Ventas» de «Tu negocio» se abre y dice de qué está hecha: pedidos y cobros por enlace (0.76.0)', async () => {
+    it('«Ventas» de «Tu negocio» se abre y dice de qué está hecha: pedidos y cobros (0.76.0)', async () => {
         const user = userEvent.setup();
         const calls = server(
             home({
@@ -517,7 +517,7 @@ describe('el Inicio (enfoque v3 §4)', () => {
         const sheet = await screen.findByRole('dialog', { name: 'Tus ventas' });
         expect(calls.some((c) => c.url.includes('/home/detail?metric=sales&period=month'))).toBe(true);
         expect((await within(sheet).findByText('2 pedidos')).closest('div')).toHaveTextContent('300.000');
-        expect(within(sheet).getByText('1 cobro por enlace').closest('div')).toHaveTextContent('80.000');
+        expect(within(sheet).getByText('1 cobro').closest('div')).toHaveTextContent('80.000');
         expect(within(sheet).getByText('Directa')).toBeInTheDocument();
     });
 

@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
+import { once } from '@/lib/attempts';
 import { invalidateRelationship, type NonBusiness } from '@/features/contacts/relationship';
+import { type ChargeResult, type RecordedPayment, salesKeys } from '@/features/payments/api';
 import { filtersQuery } from './logic';
 import type { rulesBody, StageRules } from './stageRules';
 import type { BoardResponse, BriefKey, Kpis, LeadFunnelWeek, LeadTask, LeadDetail, LeadFilters, LeadReview, LeadSettings, ListResponse, Pipeline, PipelineIntake, Seller, SiteForm, Stage, TeamMember } from './types';
@@ -103,6 +105,16 @@ export function useMoveLead(ws: string) {
 export function useUndoMove(ws: string) {
     const invalidate = useInvalidate(ws);
     return useMutation({ mutationFn: (id: string) => api.post<LeadDetail>(`${wsPath(ws)}/leads/${id}/stage/undo`), onSettled: invalidate });
+}
+
+/** POST leads/{id}/payments (0.85.0): un pago que se recibió por fuera. Repetirlo sin cambiar los datos es el mismo pago (`once`). */
+export function useRecordLeadPayment(ws: string, lead: string) {
+    const qc = useQueryClient();
+    const url = `${wsPath(ws)}/leads/${lead}/payments`;
+    return useMutation({
+        mutationFn: (body: RecordedPayment & { value?: string }) => once(url, body, (data) => api.post<ChargeResult>(url, data)),
+        onSettled: () => salesKeys(ws).forEach((queryKey) => void qc.invalidateQueries({ queryKey })),
+    });
 }
 
 /** Los leads de un cambio en lote (0.78.0): los elegidos o todos los que cumplen los filtros de la lista. */

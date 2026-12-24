@@ -15,11 +15,13 @@ import { inboxKeys } from '@/features/inbox/api';
 import { eventLine } from '@/features/inbox/lib';
 import type { ChatEvent } from '@/features/inbox/types';
 import { leadKeys } from '@/features/leads/api';
+import { highlightKeys } from '@/features/contacts/highlightsApi';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { ApiError } from '@/lib/api';
+import i18n from '@/lib/i18n';
 import { parseAmount } from '@/lib/money';
 import { useToasts } from '@/stores/toast';
-import { type Charges, type PaymentAccount, type PaymentLink, type PaymentsData, refreshKeys } from './api';
+import { type Charges, type PaymentAccount, type PaymentLink, type PaymentsData, refreshKeys, salesKeys } from './api';
 import { ChargeDialog } from './ChargeDialog';
 import { ChargesCard } from './ChargesCard';
 import { chargeProblem, chargeTotals, linkTone, unsentLink } from './payments';
@@ -171,6 +173,23 @@ describe('lógica de cobros', () => {
         expect(refreshKeys('ws_1', { kind: 'contact', id: 'ct_1' })).toEqual([chargesKey('ws_1'), ['ws', 'ws_1', 'payments', 'contact', 'ct_1']]);
     });
 
+    it('un pago anotado en un lead vuelve a pedir los leads, lo que va al lado del chat, los destacados y «Cobros» (0.85.0)', () => {
+        const keys = salesKeys('ws_1');
+        const covered = (key: readonly unknown[]) => keys.some((k) => k.every((part, i) => part === key[i]));
+        for (const key of [
+            chargesKey('ws_1'),
+            leadKeys.all('ws_1'),
+            leadKeys.detail('ws_1', 'ld_1'),
+            inboxKeys.panel('ws_1', 'cnv_1'),
+            highlightKeys.highlights('ws_1', { kind: 'contact', id: 'ct_1' }),
+            ...refreshKeys('ws_1', { kind: 'contact', id: 'ct_1' }),
+        ]) {
+            expect(covered(key), key.join('/')).toBe(true);
+        }
+        // Las conversaciones abiertas no se vuelven a bajar por esto.
+        expect(covered(inboxKeys.detail('ws_1', 'cnv_1'))).toBe(false);
+    });
+
     it('Conexiones: «Cobros» va junto a las conversaciones y se abre con ?tarjeta=cobros', () => {
         expect(GROUPS.map((g) => g.key).slice(0, 2)).toEqual(['conversations', 'payments']);
         expect(cardFromParam('cobros')).toBe('payments');
@@ -210,6 +229,9 @@ describe('la historia del chat', () => {
         expect(line?.key).toBe('inbox.timeline.charge.refundedPart');
         expect(line?.values.amount).toMatch(/^\$50\.000/);
         expect(line?.values.left).toMatch(/^\$100\.000/);
+        // Lo que se pagó en persona (0.85.0) se lee «en el negocio».
+        const here = eventLine(event({ status: 'refunded', kind: 'balance', amount: '4000.00', left: '16000.00', currency: 'COP', concept: 'Saldo · Clase por horas', provider: 'el negocio' }));
+        expect(i18n.t(here?.key ?? '', here?.values ?? {})).toBe('Se devolvieron $4.000 de Saldo · Clase por horas en el negocio: quedan cobrados $16.000');
     });
 });
 
@@ -280,6 +302,13 @@ describe('«Cobros» en el perfil', () => {
         // 03:30 en UTC del 15 = 10:30 p. m. del 14 en Bogotá, la zona del negocio de la prueba.
         show(<ChargesCard source={{ kind: 'chat', id: 'cnv_1' }} charges={charges({ links: [link({ status: 'paid', paid_amount: '80000.00', payment_method: 'Nequi', paid_at: '2026-12-15T03:30:00Z', url: null })] })} />);
         expect(screen.getByText(/Pagó .*con Nequi.*14 de dic/)).toBeTruthy();
+    });
+
+    it('si le devolvieron una parte, dice lo que pagó, lo que se le devolvió y lo que queda', () => {
+        show(<ChargesCard source={{ kind: 'chat', id: 'cnv_1' }} charges={charges({ links: [link({ amount: '60000.00', status: 'paid', paid_amount: '15000.00', refunded_amount: '45000.00', payment_method: 'PSE', paid_at: '2026-12-15T03:30:00Z', url: null })] })} />);
+        expect(screen.getByText(/^Pagó \$60\.000 con PSE el/)).toBeTruthy();
+        expect(screen.getByText('Se le devolvieron $45.000: quedan $15.000.')).toBeTruthy();
+        expect(screen.queryByText(/Pagó \$15\.000/)).toBeNull();
     });
 });
 

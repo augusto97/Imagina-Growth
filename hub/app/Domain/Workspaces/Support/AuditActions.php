@@ -45,6 +45,8 @@ final class AuditActions
         'payments.link_refunded' => 'sales',
         'payments.duplicate' => 'sales',
         'payments.link_reminded' => 'sales',
+        'payments.recorded' => 'sales',
+        'payments.record_undone' => 'sales',
         'payments.link_reviewed' => 'sales',
         'payments.links_exported' => 'exports_deletions',
         'bookings.settings_updated' => 'settings',

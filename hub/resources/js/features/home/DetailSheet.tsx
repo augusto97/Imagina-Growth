@@ -96,7 +96,7 @@ function SaleRow({ row, base, currency, can }: { row: DetailSaleRow; base: strin
     );
 }
 
-/** De qué está hecha la cifra «Ventas» (0.76.0): pedidos, cobros por enlace y clientes ganados, cada uno con su total. */
+/** De qué está hecha la cifra «Ventas» (0.76.0): pedidos, cobros y clientes marcados como ganados, cada uno con su total. */
 function SaleParts({ parts, currency }: { parts: DetailSalePart[]; currency: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();

@@ -77,7 +77,7 @@ final class ContactDataPdf
                 self::plain($o['number'] ?? ''), $day($o['created_at'] ?? null), self::label('order_status', $o['status'] ?? ''),
                 implode("\n", array_map(fn (array $i) => (float) ($i['qty'] ?? 0).' × '.self::plain($i['name'] ?? ''), self::rows($o['items'] ?? []))), $money($o['total'] ?? null, $o['currency'] ?? null),
             ], $list('orders'))),
-            self::section(__('Pagos por enlace'), [__('Fecha'), __('Concepto'), __('Valor'), __('Pagado el')], array_map(fn (array $p) => [
+            self::section(__('Pagos'), [__('Fecha'), __('Concepto'), __('Valor'), __('Pagado el')], array_map(fn (array $p) => [
                 $day($p['created_at'] ?? null), self::plain($p['concept'] ?? ''), $money($p['amount'] ?? null, $p['currency'] ?? null), $day($p['paid_at'] ?? null) ?: (string) __('Sin pagar'),
             ], $list('payment_links'))),
             self::section(__('Citas'), [__('Fecha'), __('Servicio'), __('Estado'), __('Lo que respondiste')], array_map(fn (array $a) => [

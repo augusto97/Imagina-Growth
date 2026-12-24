@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  * cada contacto», Estrategias decía $0 aunque el agente hubiera ganado al cliente.
  *
  * @phpstan-type Stretches array<string, list<array{0: CarbonImmutable|null, 1: CarbonImmutable|null}>>
- * @phpstan-type Sale array{kind: string, id: string, at: string|null, amount: string, module: string, source: string|null, conversation: string|null, contact_id: string|null}
+ * @phpstan-type Sale array{kind: string, id: string, at: string|null, amount: string, module: string, source: string|null, conversation: string|null, contact_id: string|null, count: int}
  */
 final class StrategyResults
 {
@@ -89,7 +89,7 @@ final class StrategyResults
      * lo mismo que la cifra. De la más reciente a la más vieja, hasta `limit`, con el total real.
      *
      * @param  Stretches  $on
-     * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null, message: string|null, module: string|null, source: string|null}>, total: int}
+     * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null, message: string|null, module: string|null, source: string|null, deal: string, count: int}>, total: int}
      */
     public function salesOf(Workspace $workspace, string $strategy, CarbonImmutable $from, CarbonImmutable $to, array $on, bool $afterHoursOwnsAgent = false, int $limit = 100): array
     {
@@ -99,12 +99,9 @@ final class StrategyResults
                 $mine[$sale['kind'].':'.$sale['id']] = true;
             }
         }
-        $rows = $mine === [] ? [] : array_values(array_filter(
-            $this->money->listSales($workspace, $from, $to, 'generated', PHP_INT_MAX)['rows'],
-            fn (array $row) => isset($mine[$row['kind'].':'.$row['id']]),
-        ));
 
-        return ['rows' => array_slice($rows, 0, max(1, $limit)), 'total' => count($rows)];
+        return $mine === [] ? ['rows' => [], 'total' => 0]
+            : $this->money->listSales($workspace, $from, $to, 'generated', $limit, fn (array $row): bool => isset($mine[$row['kind'].':'.$row['id']]));
     }
 
     /**
@@ -244,7 +241,7 @@ final class StrategyResults
         $money = [];
         $breakdown = [];
         foreach ($this->owned($workspace, $from, $to, $on, $afterHoursOwnsAgent) as [$strategy, $sale]) {
-            $sum = ['revenue' => $sale['amount'], 'orders' => 1];
+            $sum = ['revenue' => $sale['amount'], 'orders' => $sale['count']];
             $bucket = match ($sale['module']) {
                 'flows' => 'other_flows', 'widgets' => 'other_widgets', default => $sale['module'],
             };

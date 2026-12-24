@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Queries;
 
 use App\Domain\Inbox\Queries\InboxMetrics;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * «Tu ritmo» (0.54.0, modulos.md M18 «Equipo de ventas»): cómo va una persona en el mes frente al mismo tramo del mes pasado
  * (del día 1 a la misma hora de hoy; si el mes pasado fue más corto, hasta su último día), en la zona del negocio:
  *
- * - **Dinero ganado y ganados:** sus leads con `won_at` en el tramo (`value_ws`), sin importar el embudo.
+ * - **Ganados:** sus leads con `won_at` en el tramo, sin importar el embudo.
+ * - **Dinero ganado:** lo de sus leads ganados (`LeadMoney`): el que ganó un pago cuenta lo que ha pagado, en su fecha.
  * - **Tasa de cierre:** ganados ÷ (ganados + perdidos) en el tramo; null si no cerró ninguno.
  * - **Atendidos:** sus leads con la primera respuesta en el tramo.
  * - **Tareas hechas:** las que marcó hechas en el tramo (`done_by`).
@@ -27,7 +30,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class SalesPace
 {
-    /** Tope de leads ganados para la línea del día a día (dos meses de una persona). */
+    /** Tope de ventas para la línea del día a día (dos meses de una persona). */
     private const TREND_MAX = 5000;
 
     public function __construct(private readonly InboxMetrics $inbox) {}
@@ -76,14 +79,13 @@ final class SalesPace
         $ws = $workspace->id;
         $between = fn (string $column) => fn ($q) => $q->where($column, '>=', $from->utc())->where($column, '<', $to->utc());
         $leads = fn () => DB::table('leads')->where('workspace_id', $ws)->where('owner_id', $userId);
-        $won = $leads()->whereNotNull('won_at')->where($between('won_at'))->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->first();
-        $wonCount = (int) ($won->n ?? 0);
+        $wonCount = $leads()->whereNotNull('won_at')->where($between('won_at'))->count();
         $lostCount = $leads()->whereNotNull('lost_at')->where($between('lost_at'))->count();
         $sales = $this->inbox->salesByPerson($workspace, $from, $to)['by'][$userId] ?? ['orders' => 0, 'revenue' => '0.00'];
 
         return [
             'won' => $wonCount,
-            'won_value' => Decimal::of((string) ($won->v ?? '0')),
+            'won_value' => Decimal::of((string) $this->money($ws, $userId, $from, $to)->sum('money.amount')),
             'lost' => $lostCount,
             'close_rate' => $wonCount + $lostCount > 0 ? round($wonCount / ($wonCount + $lostCount), 4) : null,
             'attended' => $leads()->whereNotNull('first_response_at')->where($between('first_response_at'))->count(),
@@ -91,6 +93,11 @@ final class SalesPace
                 ->where($between('done_at'))->count(),
             'chat_sales' => ['orders' => (int) $sales['orders'], 'revenue' => (string) $sales['revenue']],
         ];
+    }
+
+    private function money(string $workspaceId, string $userId, CarbonImmutable $from, CarbonImmutable $to): Builder
+    {
+        return LeadMoney::entries($workspaceId, $from, $to, fn (Builder $q): Builder => $q->where('leads.owner_id', $userId));
     }
 
     /**
@@ -103,16 +110,14 @@ final class SalesPace
     {
         $current = [];
         $previous = [];
-        $rows = DB::table('leads')->where('workspace_id', $workspaceId)->where('owner_id', $userId)->whereNotNull('won_at')
-            ->where('won_at', '>=', $prevFrom->utc())->where('won_at', '<', $local->addSecond()->utc())->orderBy('won_at')->limit(self::TREND_MAX)
-            ->get(['won_at', 'value_ws']);
+        $rows = $this->money($workspaceId, $userId, $prevFrom, $local->addSecond())->orderBy('money.at')->limit(self::TREND_MAX)->get(['money.at', 'money.amount']);
         foreach ($rows as $r) {
-            $at = CarbonImmutable::parse((string) $r->won_at, 'UTC')->setTimezone($tz);
+            $at = CarbonImmutable::parse((string) $r->at, 'UTC')->setTimezone($tz);
             $day = (int) $at->day;
             if ($at->greaterThanOrEqualTo($from)) {
-                $current[$day] = Decimal::add($current[$day] ?? '0.00', Decimal::of((string) ($r->value_ws ?? '0')));
+                $current[$day] = Decimal::add($current[$day] ?? '0.00', Decimal::of((string) $r->amount));
             } else {
-                $previous[$day] = Decimal::add($previous[$day] ?? '0.00', Decimal::of((string) ($r->value_ws ?? '0')));
+                $previous[$day] = Decimal::add($previous[$day] ?? '0.00', Decimal::of((string) $r->amount));
             }
         }
 

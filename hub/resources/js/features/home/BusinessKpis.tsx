@@ -116,7 +116,7 @@ export function BusinessKpis({ home, base }: { home: Pick<Home, 'kpis' | 'worksp
                                     key={key}
                                     label={def.label}
                                     help={def.help}
-                                    // «Ventas» se abre: pedidos, cobros por enlace y clientes ganados (0.76.0).
+                                    // «Ventas» se abre: pedidos, cobros y clientes marcados como ganados (0.76.0).
                                     value={
                                         key === 'revenue' && (metric?.value ?? 0) > 0 ? (
                                             <Figure metric="sales" period="month" label={t('home.detail.open.sales')}>

@@ -11,9 +11,11 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Queries\LeadKpis;
 use App\Domain\Services\Leads\Support\LeadDefaults;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -82,10 +84,10 @@ final class ServicesResults
     /** @return array{count: int, value: string} */
     private function won(string $ws, Period $period): array
     {
-        $row = DB::table('leads')->where('workspace_id', $ws)->whereBetween('won_at', [$period->from->utc(), $period->to->utc()])
-            ->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->first();
-
-        return ['count' => (int) ($row->n ?? 0), 'value' => number_format((float) ($row->v ?? 0), 2, '.', '')];
+        return [
+            'count' => DB::table('leads')->where('workspace_id', $ws)->where('won_at', '>=', $period->from->utc())->where('won_at', '<', $period->to->utc())->count(),
+            'value' => number_format((float) LeadMoney::entries($ws, $period->from, $period->to)->sum('money.amount'), 2, '.', ''),
+        ];
     }
 
     /** @return list<array{date: string, leads: int, won: int, won_value: string}> por día, semana o mes según el periodo */
@@ -93,32 +95,19 @@ final class ServicesResults
     {
         $offset = (int) $period->offsetSeconds();
         // El inicio de cada día, semana (lunes) o mes en la zona del negocio, como Period::buckets().
-        [$created, $won, $marks] = match ($period->granularity) {
-            'week' => [
-                'DATE_SUB(DATE(DATE_ADD(created_at, INTERVAL ? SECOND)), INTERVAL WEEKDAY(DATE_ADD(created_at, INTERVAL ? SECOND)) DAY) AS d, COUNT(*) AS n',
-                'DATE_SUB(DATE(DATE_ADD(won_at, INTERVAL ? SECOND)), INTERVAL WEEKDAY(DATE_ADD(won_at, INTERVAL ? SECOND)) DAY) AS d, COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v',
-                2,
-            ],
-            'month' => [
-                "DATE_FORMAT(DATE_ADD(created_at, INTERVAL ? SECOND), '%Y-%m-01') AS d, COUNT(*) AS n",
-                "DATE_FORMAT(DATE_ADD(won_at, INTERVAL ? SECOND), '%Y-%m-01') AS d, COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v",
-                1,
-            ],
-            default => [
-                'DATE(DATE_ADD(created_at, INTERVAL ? SECOND)) AS d, COUNT(*) AS n',
-                'DATE(DATE_ADD(won_at, INTERVAL ? SECOND)) AS d, COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v',
-                1,
-            ],
+        [$bucket, $marks] = match ($period->granularity) {
+            'week' => ['DATE_SUB(DATE(DATE_ADD(at, INTERVAL ? SECOND)), INTERVAL WEEKDAY(DATE_ADD(at, INTERVAL ? SECOND)) DAY)', 2],
+            'month' => ["DATE_FORMAT(DATE_ADD(at, INTERVAL ? SECOND), '%Y-%m-01')", 1],
+            default => ['DATE(DATE_ADD(at, INTERVAL ? SECOND))', 1],
         };
         $bindings = array_fill(0, $marks, $offset);
         $range = [$period->from->utc(), $period->to->utc()];
+        $leads = fn (string $column) => DB::table('leads')->where('workspace_id', $ws)->where($column, '>=', $range[0])->where($column, '<', $range[1])->select($column.' as at');
         $rows = [];
-        foreach (DB::table('leads')->where('workspace_id', $ws)->whereBetween('created_at', $range)->selectRaw($created, $bindings)->groupBy('d')->get() as $r) {
-            $rows[substr((string) $r->d, 0, 10)]['leads'] = (int) $r->n;
-        }
-        foreach (DB::table('leads')->where('workspace_id', $ws)->whereBetween('won_at', $range)->selectRaw($won, $bindings)->groupBy('d')->get() as $r) {
-            $rows[substr((string) $r->d, 0, 10)]['won'] = (int) $r->n;
-            $rows[substr((string) $r->d, 0, 10)]['won_value'] = (float) $r->v;
+        foreach (['leads' => $leads('created_at'), 'won' => $leads('won_at'), 'won_value' => LeadMoney::entries($ws, $period->from, $period->to)->select(['money.at', 'money.amount'])] as $key => $query) {
+            foreach (DB::query()->fromSub($query, 'x')->selectRaw($bucket.' AS d, '.($key === 'won_value' ? 'SUM(amount)' : 'COUNT(*)').' AS v', $bindings)->groupBy('d')->get() as $r) {
+                $rows[substr((string) $r->d, 0, 10)][$key] = (float) $r->v;
+            }
         }
         $out = [];
         foreach ($period->buckets() as $date) {
@@ -163,6 +152,7 @@ final class ServicesResults
             ->whereIn(DB::raw("JSON_UNQUOTE(JSON_EXTRACT(la.data, '$.to'))"), LeadDefaults::QUOTE_STAGES)
             ->distinct()->pluck('la.lead_id')->map(fn ($v) => (string) $v)->all();
         $leadIds = array_values(array_unique([...array_map('strval', (clone $calculator)->whereNotNull('lead_id')->pluck('lead_id')->all()), ...$proposals]));
+        // Lo que se acordó, no lo que han pagado: es de cuánto fueron las cotizaciones que aceptaron.
         $accepted = $leadIds === [] ? null : DB::table('leads')->where('workspace_id', $ws)->whereIn('id', $leadIds)->whereNotNull('won_at')
             ->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->first();
         $sent = $calculatorCount + count($proposals);
@@ -196,14 +186,14 @@ final class ServicesResults
               AND COALESCE(m.clicked_at, m.replied_at) IS NOT NULL
               AND COALESCE(m.clicked_at, m.replied_at) BETWEEN DATE_SUB(leads.won_at, INTERVAL {$days} DAY) AND leads.won_at
             ORDER BY COALESCE(m.clicked_at, m.replied_at) DESC LIMIT 1";
-        // Los que creó una persona o la API no cuentan aquí: la plataforma no los trajo.
-        $rows = MoneyGenerated::wonLeads($ws, $period->from, $period->to)->whereIn('leads.origin', array_keys(MoneyGenerated::LEAD_ORIGINS))
-            ->selectRaw("leads.value_ws, ({$touch}) AS touch")->get();
+        // Los que creó una persona o la API no cuentan aquí: la plataforma no los trajo. El que ganó un pago, con lo que pagó en el periodo.
+        $rows = LeadMoney::entries($ws, $period->from, $period->to, fn (Builder $q): Builder => $q->whereNull('leads.won_order_id')->whereIn('leads.origin', array_keys(MoneyGenerated::LEAD_ORIGINS)))
+            ->selectRaw("SUM(money.amount) AS amount, ({$touch}) AS touch")->groupBy('leads.id', 'leads.workspace_id', 'leads.contact_id', 'leads.won_at')->get();
         $helped = ['flow' => [], 'campaign' => []];
         foreach ($rows as $r) {
             [$kind, $id] = array_pad(is_string($r->touch) ? explode(':', $r->touch, 2) : [], 2, '');
             if (isset($helped[$kind]) && $id !== '') {
-                $helped[$kind][$id] = ['count' => ($helped[$kind][$id]['count'] ?? 0) + 1, 'value' => ($helped[$kind][$id]['value'] ?? 0.0) + (float) ($r->value_ws ?? 0)];
+                $helped[$kind][$id] = ['count' => ($helped[$kind][$id]['count'] ?? 0) + 1, 'value' => ($helped[$kind][$id]['value'] ?? 0.0) + (float) $r->amount];
             }
         }
 

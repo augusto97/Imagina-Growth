@@ -32,8 +32,8 @@ use Illuminate\Support\Facades\DB;
  * - Ventas: `conversation_sales`, `ai_sales`, `team_sales` y `lead_sales` (desde conversaciones) y `generated` (todo el
  *   dinero que generó la plataforma). `strategy_sales` con `strategy` (0.34.0, A7): las que forman el dinero de una
  *   estrategia («Ver los pedidos» de «Tus estrategias»), con la misma regla de dueño que su cifra.
- *   `sales` (0.76.0): todas las ventas del negocio, las de la cifra «Ventas», con cuánto vino de pedidos, de cobros por
- *   enlace y de clientes ganados sin pedido (`parts`).
+ *   `sales` (0.76.0): todas las ventas del negocio, las de la cifra «Ventas», con cuánto vino de pedidos, de cobros (por
+ *   enlace o anotados, también los pagos de un lead que ganó un pago, 0.85.0) y de clientes que el equipo marcó como ganados (`parts`).
  * - Periodo: `month` (el mes en curso), `today`, `away` («Mientras no estabas», desde la visita anterior), `night`
  *   («Mientras dormías», el último tramo fuera del horario del equipo, 0.33.0, R10) o `range` (0.33.0, R6: las fechas de
  *   Resultados, `from` y `to` en Y-m-d con el día final incluido). Con `range` los chats salen del embudo de Resultados
@@ -97,7 +97,7 @@ final class HomeDetail
     }
 
     /**
-     * De qué está hecha la cifra «Ventas»: pedidos, cobros por enlace y clientes ganados sin pedido (solo lo que hubo).
+     * De qué está hecha la cifra «Ventas»: pedidos, cobros y clientes que el equipo marcó como ganados (solo lo que hubo).
      *
      * @param  list<array<string, mixed>>  $rows
      * @return list<array{kind: string, total: string, count: int}>

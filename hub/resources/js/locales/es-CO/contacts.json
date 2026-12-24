@@ -183,8 +183,8 @@
                 "lastOrder": "Última compra",
                 "refunds": "Reembolsos",
                 "coupons": "Pedidos con cupón",
-                "charges": "Pagado por enlace",
-                "chargesHelp": "Lo que pagó con enlaces de Mercado Pago o Wompi, aparte de sus pedidos en la tienda.",
+                "charges": "Cobros pagados",
+                "chargesHelp": "Lo que pagó con un enlace y lo que tu equipo anotó a mano. Los pedidos de la tienda no van aquí.",
                 "chargesCount_one": "en {{count}} cobro",
                 "chargesCount_other": "en {{count}} cobros"
             },
@@ -368,7 +368,7 @@
             "appointment_no_show": "No asistió a su cita",
             "quote_requested": "Pidió una cotización",
             "quote_sent": "Le enviaron una cotización",
-            "payment_link_paid": "Pagó un cobro por enlace",
+            "payment_link_paid": "Pagó un cobro",
             "payment_link_expired": "Se le venció un cobro sin pagar",
             "package_purchased": "Compró un paquete",
             "package_used": "Usó una sesión de su paquete",
@@ -971,7 +971,7 @@
             },
             "kpi": {
                 "won": "Valor ganado",
-                "wonHelp": "La suma de sus procesos ganados.",
+                "wonHelp": "La suma de sus procesos ganados. De los que paga por partes, lo que ya pagó.",
                 "attended": "Citas cumplidas",
                 "noShow": "No asistió",
                 "quotes": "Cotizaciones"

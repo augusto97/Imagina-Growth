@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Queries;
 
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  *   últimos 90 días (una cohorte con tiempo de madurar, no solo la semana).
  * - `lost`: perdidos en la semana, sus motivos y de qué etapa salieron.
  * - `stalled`: leads abiertos que llevan más de N días en su etapa, por antigüedad.
- * - `first_response` y `won`: tiempo de primera respuesta y ganados, frente a la anterior.
+ * - `first_response` y `won`: tiempo de primera respuesta y ganados con su dinero (`LeadMoney`), frente a la anterior.
  *
  * Todo sale de MariaDB (`leads` y su historia), filtrado por espacio de trabajo y, para
  * el rol agente, por vendedor.
@@ -44,9 +45,14 @@ final class LeadFunnel
             $index[$s['key']] = $i;
         }
         $first = Pipelines::firstOpen($pipeline);
-        $leads = fn () => DB::table('leads')->where('leads.workspace_id', $workspaceId)
+        $only = fn (Builder $q): Builder => $q
             ->where(fn ($q) => $pipeline->is_default ? $q->where('leads.pipeline_id', $pipeline->id)->orWhereNull('leads.pipeline_id') : $q->where('leads.pipeline_id', $pipeline->id))
             ->when($ownerId !== null, fn ($q) => $q->where('leads.owner_id', $ownerId));
+        $leads = fn () => $only(DB::table('leads')->where('leads.workspace_id', $workspaceId));
+        $won = fn (CarbonImmutable $from, CarbonImmutable $to): array => [
+            'count' => $leads()->where('leads.won_at', '>=', $from->utc())->where('leads.won_at', '<', $to->utc())->count(),
+            'value' => number_format((float) LeadMoney::entries($workspaceId, $from, $to, $only)->sum('money.amount'), 2, '.', ''),
+        ];
 
         $now = $this->reached($leads, $index, $first, $from, $to);
         $before = $this->reached($leads, $index, $first, $prevFrom, $from);
@@ -76,7 +82,7 @@ final class LeadFunnel
                 'week' => $this->firstResponse($leads, $from, $to),
                 'previous' => $this->firstResponse($leads, $prevFrom, $from),
             ],
-            'won' => ['week' => $this->won($leads, $from, $to), 'previous' => $this->won($leads, $prevFrom, $from)],
+            'won' => ['week' => $won($from, $to), 'previous' => $won($prevFrom, $from)],
         ];
     }
 
@@ -268,18 +274,6 @@ final class LeadFunnel
         $median = $n > 0 ? ($n % 2 === 1 ? $seconds[intdiv($n, 2)] : intdiv($seconds[$n / 2 - 1] + $seconds[$n / 2], 2)) : null;
 
         return ['leads' => $total, 'answered' => $n, 'median_seconds' => $median, 'within_15m_rate' => $total > 0 ? round(count(array_filter($seconds, fn (int $s) => $s <= 900)) / $total, 4) : null];
-    }
-
-    /**
-     * @param  Closure(): Builder  $leads
-     * @return array{count: int, value: string}
-     */
-    private function won(Closure $leads, CarbonImmutable $from, CarbonImmutable $to): array
-    {
-        $row = $leads()->whereNotNull('leads.won_at')->where('leads.won_at', '>=', $from->utc())->where('leads.won_at', '<', $to->utc())
-            ->selectRaw('COUNT(*) AS n, COALESCE(SUM(leads.value_ws), 0) AS v')->first();
-
-        return ['count' => (int) ($row->n ?? 0), 'value' => number_format((float) ($row->v ?? 0), 2, '.', '')];
     }
 
     private static function ratio(int $num, int $den): ?float

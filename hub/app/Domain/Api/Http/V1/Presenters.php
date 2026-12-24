@@ -23,6 +23,7 @@ use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
 use Carbon\CarbonInterface;
@@ -134,8 +135,21 @@ final class Presenters
         ];
     }
 
+    /**
+     * Varios leads con lo que ha pagado cada uno, en una sola consulta.
+     *
+     * @param  list<Lead>  $leads
+     * @return list<array<string, mixed>>
+     */
+    public static function leads(string $workspaceId, array $leads): array
+    {
+        $paid = LeadMoney::paid($workspaceId, array_map(fn (Lead $l): string => $l->id, $leads));
+
+        return array_map(fn (Lead $l): array => self::lead($l, $paid[$l->id] ?? null), $leads);
+    }
+
     /** @return array<string, mixed> */
-    public static function lead(Lead $l): array
+    public static function lead(Lead $l, ?string $paid = null): array
     {
         return [
             'id' => $l->publicId(),
@@ -144,6 +158,9 @@ final class Presenters
             'stage' => $l->stage,
             'service' => $l->service,
             'value' => self::money($l->value_ws),
+            // Lo que ha pagado (0.85.0): si lo ganó un pago, en las ventas cuenta esto y no el valor.
+            'paid' => self::money($paid),
+            'won_by_payment' => (bool) $l->won_by_payment,
             'score' => (int) $l->score,
             'temperature' => $l->temperature,
             'origin' => $l->origin,

@@ -56,6 +56,18 @@ describe('la tarjeta del embudo (v5)', () => {
         expect(container.textContent.match(/hace |ayer|anteayer/g)).toHaveLength(1);
     });
 
+    it('si pagó una parte lo dice debajo de lo que vale; si no ha pagado o pagó todo, no (0.85.0)', () => {
+        show({ paid: '500000.00' });
+        expect(screen.getByText('$1.710.000')).toBeInTheDocument();
+        expect(screen.getByText('Pagó $500.000')).toBeInTheDocument();
+        cleanup();
+        show({ paid: '1710000.00' });
+        expect(screen.queryByText(/^Pagó/)).toBeNull();
+        cleanup();
+        show({ paid: null });
+        expect(screen.queryByText(/^Pagó/)).toBeNull();
+    });
+
     it('sin quien lo atienda lo dice, y cerrado ya no muestra el interés', () => {
         const { container } = show({ owner: null, won_at: '2026-12-20T10:00:00Z' });
         expect(screen.getByText(i18n.t('leads.unassigned'))).toBeInTheDocument();

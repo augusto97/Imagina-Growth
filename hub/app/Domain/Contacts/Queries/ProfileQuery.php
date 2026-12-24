@@ -162,7 +162,7 @@ final class ProfileQuery
                 'avg_days_between_orders' => $contact->getAttribute('avg_days_between_orders'),
                 'refunds_count' => (int) $contact->getAttribute('refunds_count'),
                 'coupon_orders_ratio' => $contact->getAttribute('coupon_orders_ratio'),
-                // Lo que pagó por enlaces de Mercado Pago o Wompi (0.80.0): aparte de sus pedidos.
+                // Lo que pagó por enlaces (0.80.0) o anotó el equipo a mano (0.85.0): aparte de sus pedidos.
                 'charges_count' => (int) ($charges->n ?? 0),
                 'charges_total' => (string) ($charges->total ?? '0'),
             ],

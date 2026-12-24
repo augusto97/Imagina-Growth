@@ -11,7 +11,7 @@ return [
         'chats' => 'Chats (WhatsApp, Messenger, Instagram y la web)',
         'bookings' => 'Página de reservas',
         'quotes' => 'Cotizador',
-        'charges' => 'Cobros por enlace',
+        'charges' => 'Cobros',
         'other' => 'Otros (los anotó tu equipo o llegaron por la API)',
     ],
 ];

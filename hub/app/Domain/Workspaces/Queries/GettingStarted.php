@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Workspaces\Queries;
 
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -113,14 +114,14 @@ final class GettingStarted
     {
         $base = DB::table('leads')->where('workspace_id', $ws)->whereNotNull('won_at')->whereNull('won_order_id')
             ->whereIn('origin', self::PLATFORM_LEAD_ORIGINS);
-        $totals = (clone $base)->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS revenue')->first();
-        $first = (clone $base)->orderBy('won_at')->first(['won_at', 'value_ws']);
+        $totals = (clone $base)->selectRaw('COUNT(*) AS n, COALESCE(SUM('.LeadMoney::SOLD.'), 0) AS revenue')->first();
+        $first = (clone $base)->orderBy('won_at')->selectRaw('won_at, '.LeadMoney::SOLD.' AS sold')->first();
 
         return [
             'count' => (int) ($totals->n ?? 0),
             'revenue' => number_format((float) ($totals->revenue ?? 0), 2, '.', ''),
             'first_at' => $first !== null ? self::iso($first->won_at) : null,
-            'first_revenue' => $first !== null ? number_format((float) ($first->value_ws ?? 0), 2, '.', '') : null,
+            'first_revenue' => $first !== null ? number_format((float) $first->sold, 2, '.', '') : null,
         ];
     }
 
