@@ -1406,13 +1406,21 @@
                 "cart": "Carrito listo",
                 "payment": "Enlace de pago",
                 "pending_payment": "Pago del pedido",
-                "charge": "Cobro"
+                "charge": "Cobro",
+                "quote": "Cotización"
             },
             "status": {
                 "sent": "Enviado",
                 "opened": "Lo abrió",
                 "paid": "Pagado"
             },
+            "quoteStatus": {
+                "sent": "Enviada",
+                "opened": "La abrió",
+                "accepted": "Aceptada",
+                "paid": "Pagada"
+            },
+            "open": "Ver la cotización",
             "progress": "Estado del enlace: {{status}}"
         },
         "noReply": {

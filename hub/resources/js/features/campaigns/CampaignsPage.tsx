@@ -464,6 +464,7 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
                         <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
                             <StatusBadge status={c.status} progress={c.progress} />
                             <WhenLine campaign={c} />
+                            {c.progress?.reason === 'chats' ? <span className="igr:text-warning">{t('campaignPace.list.chats')}</span> : null}
                             {progress ? (
                                 <span className="igr:md:hidden">{progress}</span>
                             ) : sent !== null && sent > 0 ? (

@@ -7,6 +7,7 @@ namespace App\Domain\Flows\Actions;
 use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
+use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
@@ -62,6 +63,7 @@ final class ChangeFlowStatus
                 // Una plantilla de WhatsApp que Meta no aprobó (o pausó después de publicar): cada envío fallaba (E4).
                 throw new InvalidFlow($templates);
             }
+            FlowPhrases::mustFit($flow, (array) $flow->trigger, (array) $flow->currentVersion()?->graph); // las diez ideas del negocio (0.93.0)
             if ($flow->status === Flow::PAUSED && $waiting !== null) {
                 $this->finishRuns($flow, 'flow_paused', $waiting === self::STALE ? now()->subDays(self::STALE_DAYS) : null);
             }

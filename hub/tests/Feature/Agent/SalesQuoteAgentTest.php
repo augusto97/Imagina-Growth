@@ -6,7 +6,6 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
-use App\Domain\Messaging\Models\TrackedLink;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Models\SalesQuoteItem;
 use App\Domain\SalesQuotes\QuoteAcceptance;
@@ -14,7 +13,9 @@ use App\Domain\SalesQuotes\QuoteDesk;
 use App\Domain\SalesQuotes\Support\QuoteInput;
 use App\Domain\SalesQuotes\Support\QuoteLink;
 use App\Domain\SalesQuotes\Support\QuoteSettings;
+use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use Illuminate\Support\Str;
 use Tests\Feature\Agent\Support\TeamApprovalFixtures;
 
 /*
@@ -50,7 +51,7 @@ beforeEach(function () {
     $this->opens = function (): ?string {
         $code = preg_match('#/c/(\w+)#', (string) last($this->received()), $m) === 1 ? $m[1] : '';
 
-        return ($this->in)(fn () => TrackedLink::query()->find($code)?->url);
+        return ($this->in)(fn () => QuoteLink::follow($code)); // el corto lleva su propia clave: no se guarda ni se cuenta el clic
     };
     /** Lo que la herramienta le contestó a la IA en el último turno. */
     $this->out = fn (): array => (array) json_decode((string) (collect($this->lastTurn()->tool_calls)->last()['output'] ?? ''), true);
@@ -150,6 +151,19 @@ it('la manda sola hasta el valor que se puso, con su enlace en la respuesta', fu
         ->and(last($this->received()))->toContain('$454.500')->and(($this->opens)())->toBe(($this->link)($sent))->and(($this->pending)())->toBe(0)
         ->and($ai->requests[0]['request']->system)->not->toContain('la revisa una persona del equipo');
     $this->get((string) parse_url(($this->link)($sent), PHP_URL_PATH))->assertOk();
+});
+
+it('a quien le mandan una, queda en el embudo con ella; mientras la revisa el equipo, no', function () {
+    $lead = fn (): ?Lead => ($this->in)(fn () => Lead::query()->where('contact_id', $this->contact->id)->first());
+    ($this->permit)('team');
+    ($this->asks)();
+    expect($lead())->toBeNull();
+    FakeAiGateway::install()->reply('¡Listo! La abres aquí.');
+    $this->allow($this->question())->assertOk();
+    $quote = ($this->quotes)()[0];
+    expect($quote->status)->toBe('sent')->and($quote->lead_id)->toBe($lead()?->id)->not->toBeNull()
+        // El valor lo pone aceptarla.
+        ->and($lead()->value_ws)->toBeNull();
 });
 
 it('aunque la mande sola, la ve el equipo si pasa del valor, si no hay valor, si falta un precio, si no hay o si pidió algo especial', function (array $lines, ?string $note, ?string $limit, string $why) {
@@ -297,6 +311,24 @@ it('no cambia la que hizo una persona del equipo, ni la que alguien abrió y cam
     $this->allow($q)->assertStatus(409)->assertJsonPath('message', 'Alguien del equipo la abrió y la cambió. Mándala desde ahí, como quedó.');
     expect(($this->in)(fn () => SalesQuote::query()->where('status', 'draft')->sole()->title))->toBe('Rodillos');
 });
+
+it('si alguien del equipo la manda desde el editor o con su enlace, ya nadie la tiene que aprobar', function (string $by) {
+    ($this->permit)('team');
+    ($this->asks)();
+    $q = $this->question();
+    $path = "{$this->api}/sales-quotes/".($this->quotes)()[0]->publicId();
+    $this->actingAs($this->owner);
+    if ($by === 'chat') {
+        $way = $this->getJson("{$path}/route?for=send")->assertOk()->json('ways.0.key');
+        $this->postJson("{$path}/send", ['way' => $way, 'client_id' => (string) Str::uuid()])->assertCreated();
+    } else {
+        $this->postJson("{$path}/link")->assertOk();
+    }
+    expect(($this->quotes)()[0]->status)->toBe('sent')->and($this->fresh($q)->status)->toBe('taken')->and(($this->pending)())->toBe(0);
+    // Quien todavía tenía la tarjeta a la vista no la manda otra vez.
+    $this->allow($q)->assertStatus(409);
+    expect(($this->quotes)())->toHaveCount(1)->and(($this->quotes)()[0]->version)->toBe(1);
+})->with(['chat', 'link']);
 
 it('si el chat lo tomó otra persona mientras tanto, no se manda nada desde el aviso', function () {
     ($this->permit)('team');

@@ -2805,6 +2805,33 @@
       }
     },
     {
+      "key": "wa_quote_ready",
+      "name": "Tu cotización está lista",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Le lleva a la persona la cotización que te pidió, con un botón para verla y aceptarla. La usan tus cotizaciones cuando ya pasaron 24 horas desde su último mensaje.",
+      "verticals": [
+        "all"
+      ],
+      "whatsapp": {
+        "name": "igr_quote_ready",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver la cotización",
+            "tracked": true,
+            "value": "{{ cotizacion.enlace }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, la cotización que pediste en {{ tienda.nombre }} está lista: {{ cotizacion.servicio }}, por {{ cotizacion.valor | moneda: cotizacion.moneda }}. Vale hasta el {{ cotizacion.vence }}. Ábrela para ver cada detalle, aceptarla o hacernos una pregunta."
+        }
+      }
+    },
+    {
       "key": "wa_shipment_shipped",
       "name": "Envío · despachado",
       "flow": 37,

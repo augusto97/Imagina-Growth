@@ -5,6 +5,7 @@ import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { blockedByError } from '@/lib/staleQuery';
 import type { ListFilters } from '../api';
+import { IncidentsCard } from '../incidents/IncidentsCard';
 import { useStatusClock } from '../statusClock';
 import { ActionsCard, TransfersCard } from './ActionsCard';
 import { useInboxNow } from './api';
@@ -42,6 +43,7 @@ export function NowTab({ onShow }: { onShow: (filters: Partial<ListFilters>) => 
     return (
         <div className="igr:space-y-4">
             <StaleLine query={query} className="igr:mb-0" />
+            <IncidentsCard onShow={onShow} />
             <ActionsCard now={now} clock={clock} onShow={show} onHandOver={setHanding} />
             <TransfersCard transfers={now.transfers} clock={clock} />
             <div className={COLUMNS}>

@@ -7,9 +7,12 @@ namespace App\Domain\Flows\Graph;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Flows\Engine\Handlers\ChatReplyHandler;
 use App\Domain\Flows\Engine\Handlers\SendPushHandler;
+use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Support\FlowDates;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\TriggerData;
+use App\Domain\Inbox\Says\Phrase;
+use App\Domain\Inbox\Says\PhraseList;
 use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Messaging\Push\PushPayload;
 use App\Domain\Quotes\Models\QuoteCalculator;
@@ -50,6 +53,7 @@ final class GraphValidator
     public function __construct(
         private readonly SchemaRegistry $schemas,
         private readonly DefinitionValidator $definitions,
+        private readonly PhraseList $phrases,
     ) {}
 
     /**
@@ -230,7 +234,7 @@ final class GraphValidator
         match ($type) {
             NodeTypes::WAIT => $this->waitConfig($id, $c),
             NodeTypes::WAIT_EVENT => $this->waitEventConfig($id, $c),
-            NodeTypes::CONDITION => $this->conditionConfig($id, $c),
+            NodeTypes::CONDITION => $this->conditionConfig($id, $c, $workspaceId),
             NodeTypes::AB_SPLIT => $this->abConfig($id, $c),
             NodeTypes::CHANNEL_SPLIT => $this->channelSplitConfig($id, $c),
             NodeTypes::SEND_WHATSAPP, NodeTypes::SEND_EMAIL, NodeTypes::SEND_SMS => $this->sendConfig($id, (string) NodeTypes::channelOf($type), $c, $workspaceId),
@@ -512,8 +516,16 @@ final class GraphValidator
     }
 
     /** @param array<string, mixed> $c */
-    private function conditionConfig(string $id, array $c): void
+    private function conditionConfig(string $id, array $c, string $workspaceId): void
     {
+        if (($c['mode'] ?? 'segment') === FlowPhrases::TYPE) {
+            $problem = $this->phrases->problem($workspaceId, Phrase::clean($c['phrase'] ?? null));
+            if ($problem !== null) {
+                $this->add($id, $problem);
+            }
+
+            return;
+        }
         if (($c['mode'] ?? 'segment') === 'date') {
             $problem = FlowDates::invalid($c + ['direction' => 'before']);
             if ($problem !== null) {

@@ -47,6 +47,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
@@ -282,10 +283,12 @@ final class SalesAgent implements ConversationAgent
      * con los mismos topes de un chat. Con agentes, el turno que responde guarda en `validation` `agent` ({key, name,
      * avatar}), `routed` ({rule, topic} o null) y `transfers` ([{from, to, reason}]).
      *
+     * `$moments` (0.93.0): «Pruébalo» contesta con los avisos del momento, como un chat; un caso de prueba, sin ellos.
+     *
      * @param  list<array{role: 'user'|'assistant', content: string}>  $history
      * @param  array<string, mixed>|null  $situation
      */
-    public function sandbox(Workspace $workspace, array $history, ?AgentProcedure $procedure = null, ?array $situation = null, string $config = 'draft', ?string $agent = null): AgentTurn
+    public function sandbox(Workspace $workspace, array $history, ?AgentProcedure $procedure = null, ?array $situation = null, string $config = 'draft', ?string $agent = null, bool $moments = true): AgentTurn
     {
         $team = AgentConfig::for($workspace->id, $config);
         $history = self::normalize(array_map(fn (array $m) => $m['role'] === 'user' ? ['role' => 'user', 'content' => UntrustedText::clean($m['content'])] : $m, $history));
@@ -311,6 +314,7 @@ final class SalesAgent implements ConversationAgent
             $view = AgentConfig::forAgent($team, $current?->key);
             $run = new AgentRun($workspace, $view->settings, self::site($workspace->id), null, null, true);
             $run->situation = $situation;
+            $run->withoutMoments = ! $moments;
             $run->procedures = $view->procedures;
             if ($multi) {
                 self::joinTeam($run, $view, $previous);
@@ -566,6 +570,9 @@ final class SalesAgent implements ConversationAgent
         // Los pedidos de los que quedó de avisar (0.87.0): si ya hay novedad, la cuenta en esta respuesta.
         OrderChecks::prepare($run, $mode, $followUp);
         $run->seenUntil = $seenUntil;
+        // Los avisos del momento (0.93.0): los que valen ahora, los mismos hasta que termina esta respuesta. Un caso de prueba no los usa:
+        // comprueba lo que el agente sabe siempre.
+        $run->moments = $run->withoutMoments ? [] : AgentMoments::forReply($run->workspace);
         $customerTexts = [...$customerTexts, ...array_map(fn (TeamQuestion $q) => $q->question, $run->teamQuestions)];
         $tools = $this->toolbox->for($run);
         $alreadyTalking = $run->otherAssistant || collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
@@ -611,6 +618,8 @@ final class SalesAgent implements ConversationAgent
             // que se lee en los comprobantes (0.16.0) también son hechos.
             $facts = $run->settings->profileTexts() + ['lessons' => AgentLessons::facts($lessons), 'instructions' => $run->settings->instructionsText(),
                 'chat_instructions' => implode("\n", $run->chatInstructions), 'shared_media' => implode("\n", $run->mediaFacts),
+                // Los avisos del momento los escribió el negocio (0.93.0): sus cifras valen como las de la ficha.
+                'moments' => implode("\n", array_column($run->moments, 'text')),
                 // Lo que devolvieron las acciones propias de este chat en las últimas 24 h (0.22.0).
                 'actions' => RecentActions::facts($run),
                 // Los cobros que el negocio le dejó hacer (0.80.0): puede decir cuánto es antes de mandar el enlace.

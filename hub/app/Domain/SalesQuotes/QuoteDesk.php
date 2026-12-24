@@ -135,6 +135,11 @@ final class QuoteDesk
             $q->save();
             if ($other || $moved) {
                 $this->log($q, $other ? 'changed' : 'renewed', $userId, ['until' => $q->valid_until?->toDateString()], QuoteContent::of($q));
+                if ($other) {
+                    $this->audit->handle('sales_quote.changed', $q, self::facts($q), $q->workspace_id, null, $userId);
+                } else {
+                    $this->audit->handle('sales_quote.renewed', $q, self::facts($q), $q->workspace_id, null, $userId);
+                }
             }
         });
     }
@@ -161,6 +166,7 @@ final class QuoteDesk
             $q->number = $this->number();
             $q->forceFill(['status' => 'sent', 'sent_at' => now(), 'owner_id' => $q->owner_id ?? $userId ?? $q->created_by])->save();
             $this->log($q, 'sent', $userId, ['channel' => $channel], QuoteContent::of($q));
+            $this->audit->handle('sales_quote.sent', $q, self::facts($q), $q->workspace_id, null, $userId);
             QuoteEvents::sent($this->current->get(), $q);
         });
     }
@@ -239,7 +245,7 @@ final class QuoteDesk
             $this->log($q, 'accepted', $by->userId, array_filter(['by' => $by->by, 'signature' => $by->signatureKind, 'verified' => $by->verified]), $content);
             QuoteEvents::accepted($this->current->get(), $q);
             if ($by->by === 'staff') {
-                $this->audit->handle('sales_quote.accepted_by_team', $q, ['number' => $q->number, 'total' => $q->total, 'currency' => $q->currency], $q->workspace_id, null, $by->userId);
+                $this->audit->handle('sales_quote.accepted_by_team', $q, self::facts($q), $q->workspace_id, null, $by->userId);
             }
         });
     }
@@ -268,6 +274,9 @@ final class QuoteDesk
             }
             $q->forceFill(['status' => 'declined', 'declined_at' => now(), 'decline_reason' => $reason, 'decline_note' => $note])->save();
             $this->log($q, 'declined', $userId, array_filter(['by' => $by, 'reason' => $reason]));
+            if ($by === 'staff') {
+                $this->audit->handle('sales_quote.declined_by_team', $q, self::facts($q), $q->workspace_id, null, $userId);
+            }
             QuoteEvents::declined($this->current->get(), $q, $by);
         });
     }
@@ -290,6 +299,7 @@ final class QuoteDesk
             $q->revision++;
             $q->save();
             $this->log($q, 'renewed', $userId, ['until' => $until], QuoteContent::of($q));
+            $this->audit->handle('sales_quote.renewed', $q, self::facts($q), $q->workspace_id, null, $userId);
         });
     }
 
@@ -308,7 +318,7 @@ final class QuoteDesk
             }
             $q->forceFill(['status' => 'cancelled', 'revision' => $q->revision + 1])->save();
             $this->log($q, 'cancelled', $userId);
-            $this->audit->handle('sales_quote.cancelled', $q, ['number' => $q->number, 'total' => $q->total, 'currency' => $q->currency], $q->workspace_id, null, $userId);
+            $this->audit->handle('sales_quote.cancelled', $q, self::facts($q), $q->workspace_id, null, $userId);
         });
     }
 
@@ -468,6 +478,12 @@ final class QuoteDesk
         $last = SalesQuote::query()->whereNotNull('number')->orderByDesc('number')->lockForUpdate()->value('number');
 
         return max(QuoteSettings::for($this->current->get())['first_number'], (int) $last + 1);
+    }
+
+    /** @return array{number: int|null, total: string, currency: string} lo que dice la auditoría: cuál y de cuánto */
+    private static function facts(SalesQuote $q): array
+    {
+        return ['number' => $q->number, 'total' => $q->total, 'currency' => $q->currency];
     }
 
     /**

@@ -54,6 +54,7 @@ const POR_RELOJ = [
     'igr:segments:recompute' => 'entrar a un grupo dispara automatizaciones: los grupos se calculan sin avisar al terminar de traer, y mientras tanto quien acaba de llegar no avisa (`JustBrought`)',
     'igr:flows:date-triggers' => 'cumpleaños, renovación y puntaje: el archivo no llena ninguna de esas fechas y el puntaje entra en cero',
     'igr:flows:watch' => 'chats que nadie contesta y citas sin confirmar: la importación no crea ni unos ni otras',
+    'igr:inbox:incidents' => 'cuenta lo que la gente escribió en la última hora y le avisa al equipo: la importación no crea mensajes',
     'igr:flows:tick' => 'sigue a quien ya está dentro de una automatización: nadie entra por el archivo',
     'igr:leads:decay' => 'baja el puntaje de los abiertos: entran en cero y fríos',
     'igr:leads:morning-digest' => 'lo que toca hoy (`TodayList`): entran respondidos, y quietos solo desde que alguien los atiende aquí',

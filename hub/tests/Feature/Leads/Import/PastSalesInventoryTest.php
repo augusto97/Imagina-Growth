@@ -66,6 +66,7 @@ const LECTURAS = [
     'Domain/Mcp/Tools/GetContactSummaryTool.php' => [1, 'el lead de una persona'],
     'Domain/Flows/Support/TriggerQuote.php' => [3, '¿ya se decidió la venta de esa cotización?: uno solo, por su código'],
     'Domain/SalesQuotes/Support/QuoteLead.php' => [2, 'el lead de una cotización toma el valor que se aceptó'],
+    'Domain/SalesQuotes/Panel/QuotePresenter.php' => [1, '¿el lead de esa cotización es de quien la mira?: para enlazarlo o no'],
     'Domain/Payments/Queries/ChargeList.php' => [2, 'los cobros, con el nombre de su lead'],
     'Domain/Api/Http/V1/Presenters.php' => [4, 'un lead por la API, con sus fechas'],
     'Domain/Sheets/Exports/ExportEvents.php' => [4, 'avisa a la hoja que un lead cambió; si entra lo dice cada tema'],

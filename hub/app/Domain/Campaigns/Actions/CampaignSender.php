@@ -9,8 +9,10 @@ use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Jobs\StopCampaignMessages;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
+use App\Domain\Campaigns\Pace\CampaignPace;
 use App\Domain\Campaigns\Queries\VariantScores;
 use App\Domain\Campaigns\Support\CampaignCoupon;
+use App\Domain\Campaigns\Support\DailyRoom;
 use App\Domain\Campaigns\Support\SendSchedule;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
 use App\Domain\Consent\Policy\PolicyDecision;
@@ -65,6 +67,9 @@ use Throwable;
  *
  * Con «No enviar después de…» (0.78.0, `send_until`) lo que no alcanzó a salir se omite con ese motivo (`closeLate`), y con
  * `daily_cap` sale como mucho a esas personas cada 24 horas.
+ *
+ * Con ritmo (0.93.0, `Pace\CampaignPace`), antes de tomar a nadie se pregunta a cuántas personas más les puede llegar ahora: la tanda, el
+ * horario que se eligió, los chats que esperan y cómo cayó lo que ya salió. Sin él, nada de eso se mira.
  */
 final class CampaignSender
 {
@@ -108,6 +113,7 @@ final class CampaignSender
         private readonly SendPolicy $policy,
         private readonly IssueCampaignCoupon $coupons,
         private readonly HoldCampaign $hold,
+        private readonly CampaignPace $pace,
     ) {}
 
     /** Cuántos destinatarios toma un lote de esta campaña. */
@@ -274,7 +280,7 @@ final class CampaignSender
         if ($this->closeLate($campaign, $now)) {
             return 0;
         }
-        $limit = min(self::batchFor($campaign), self::roomToday($campaign, $now) ?? PHP_INT_MAX);
+        $limit = min(self::batchFor($campaign), DailyRoom::left($campaign, $now) ?? PHP_INT_MAX);
         if ($limit < 1) {
             return 0; // ya salió a las de hoy: sigue cuando se cumplan 24 horas
         }
@@ -288,17 +294,29 @@ final class CampaignSender
 
             return 0;
         }
+        $room = null;
+        if ($campaign->pace !== null) {
+            $room = min($limit, $this->pace->room($workspace, $campaign, $now));
+            if ($room < 1) {
+                return 0; // la tanda ya salió, no es la hora elegida o el equipo tiene muchos chats sin responder (0.93.0)
+            }
+            $limit = self::batchFor($campaign); // a quien no se le puede escribir no gasta el lugar de otra persona en la tanda
+        }
         $due = CampaignRecipient::query()->where('campaign_id', $campaign->id)
             ->whereIn('status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED])
             ->where('scheduled_for', '<=', $now)
+            ->when($room !== null, fn (Builder $q) => CampaignPace::firstToClose($q, $workspace, $now))
             ->orderBy('scheduled_for')->orderBy('id')->limit($limit)->get();
         $channel = Channel::from($campaign->channel);
         // El número elegido o, en automático, el del último chat de cada persona (0.77.0): el mismo para el cupón y el envío.
         $sender = $channel === Channel::WhatsApp && $campaign->channel_account_id === null ? new WhatsAppSender($workspace->id) : null;
         $sender?->preload(array_values(array_map(strval(...), $due->pluck('contact_id')->all())));
         $fixed = $campaign->channel_account_id !== null ? ChannelAccount::query()->find($campaign->channel_account_id) : ($sender === null && $coupon ? ChannelAccount::defaultFor($channel) : null);
-        $processed = $lowQuality = 0;
+        $processed = $lowQuality = $out = 0;
         foreach ($due as $recipient) {
+            if ($room !== null && $out >= $room) {
+                break; // la tanda está completa
+            }
             // Si la pausaron o la cancelaron a mitad del lote, no se preparan los que faltan.
             if ($processed > 0 && $processed % 25 === 0 && Campaign::query()->whereKey($campaign->id)->value('status') !== Campaign::SENDING) {
                 break;
@@ -369,6 +387,7 @@ final class CampaignSender
                 default => $recipient->forceFill(['status' => CampaignRecipient::DENIED, 'reason' => $result->reason]),
             };
             $recipient->save();
+            $out += $result->status === DispatchResult::QUEUED ? 1 : 0;
         }
 
         return $processed;
@@ -413,21 +432,17 @@ final class CampaignSender
         if (! $campaign->isLate(($now ?? CarbonImmutable::now())->utc())) {
             return false;
         }
-        CampaignRecipient::query()->where('campaign_id', $campaign->id)
+        $leftOut = CampaignRecipient::query()->where('campaign_id', $campaign->id)
             ->whereIn('status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED, CampaignRecipient::HELD])
             ->update(['status' => CampaignRecipient::SKIPPED, 'reason' => PolicyDecision::TOO_LATE, 'updated_at' => now()]);
+        if ($leftOut > 0 && $campaign->pace !== null) {
+            CampaignPace::tellLeftOut($campaign, $leftOut);
+        }
         if (Message::query()->where('campaign_id', $campaign->id)->whereIn('status', ['queued', 'deferred'])->exists()) {
             StopCampaignMessages::dispatch($campaign->workspace_id, $campaign->id);
         }
 
         return true;
-    }
-
-    /** Cuántas personas más puede recibir hoy una campaña repartida en días (`daily_cap`), o null si no tiene ese tope. */
-    private static function roomToday(Campaign $campaign, CarbonImmutable $now): ?int
-    {
-        return $campaign->daily_cap === null ? null
-            : max(0, $campaign->daily_cap - Message::query()->where('campaign_id', $campaign->id)->where('created_at', '>', $now->subDay())->count());
     }
 
     /** Hasta cuándo espera la campaña a la tienda después de una falla (null = no espera). */
@@ -593,20 +608,37 @@ final class CampaignSender
      */
     private function sampleMeasured(Campaign $campaign, int $wait, CarbonImmutable $now): bool
     {
+        $sample = self::sample($campaign, $wait);
+        if ($sample['deadline'] === null) {
+            return $sample['waiting'] === 0; // a nadie de la muestra se le pudo escribir: no hay nada que esperar
+        }
+
+        return ($sample['decides_at'] ?? $sample['deadline'])->lessThanOrEqualTo($now);
+    }
+
+    /**
+     * En qué va la muestra de la prueba A/B: a cuántas personas les llegó, cuántas faltan, cuántas hacen falta para medir y cuándo se elige la
+     * versión (`decides_at`, si ya se sabe) o, como tarde, `deadline`; los dos en null si todavía no le llega a nadie. Con ella se dice
+     * también cuándo termina una campaña por tandas (0.93.0, `Pace\PaceForecast`).
+     *
+     * @return array{sent: int, waiting: int, needed: int, decides_at: CarbonImmutable|null, deadline: CarbonImmutable|null}
+     */
+    public static function sample(Campaign $campaign, int $wait): array
+    {
         $sample = fn () => DB::table('campaign_recipients as r')->leftJoin('messages as m', 'm.id', '=', 'r.message_id')
             ->where('r.campaign_id', $campaign->id)->where('r.is_holdout', false)->whereNotNull('r.variant');
         $waiting = $sample()->where(fn ($q) => $q->whereIn('r.status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED])->orWhereIn('m.status', ['queued', 'deferred', 'sending']))->count();
         $out = fn () => $sample()->where('r.status', CampaignRecipient::SENT)->where(fn ($q) => $q->whereNull('m.id')->orWhereNotIn('m.status', ['queued', 'deferred', 'sending', 'failed', 'bounced']));
         $sent = $out()->count();
+        $needed = (int) ceil(($sent + $waiting) * self::AB_SAMPLE_OUT);
         if ($sent === 0) {
-            return $waiting === 0; // a nadie de la muestra se le pudo escribir: no hay nada que esperar
+            return ['sent' => 0, 'waiting' => $waiting, 'needed' => $needed, 'decides_at' => null, 'deadline' => null];
         }
         $at = fn (int $position): CarbonImmutable => CarbonImmutable::parse((string) $out()->selectRaw('COALESCE(m.sent_at, m.created_at, r.updated_at) AS at')
             ->orderBy('at')->offset($position - 1)->limit(1)->value('at'), 'UTC');
-        $needed = (int) ceil(($sent + $waiting) * self::AB_SAMPLE_OUT);
         $deadline = $at(1)->addHours(self::AB_MAX_HOURS + $wait);
 
-        return ($sent >= $needed ? $at($needed)->addHours($wait)->min($deadline) : $deadline)->lessThanOrEqualTo($now);
+        return ['sent' => $sent, 'waiting' => $waiting, 'needed' => $needed, 'decides_at' => $sent >= $needed ? $at($needed)->addHours($wait)->min($deadline) : null, 'deadline' => $deadline];
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Domain\Flows\Health\FlowSilence;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowHealthCheck;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Says\SaysHealth;
 use App\Domain\Flows\Suggestions\MeasureSuggestion;
 use App\Domain\Flows\Suggestions\SuggestionView;
 use App\Domain\Flows\Support\FlowAttention;
@@ -18,6 +19,7 @@ use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Home\Brief\BriefContext;
 use App\Domain\Home\Brief\BriefPoint;
 use App\Domain\Home\Brief\BriefSource;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -83,6 +85,10 @@ final class FlowBriefSource implements BriefSource
     {
         $path = (string) ($found['action']['path'] ?? '');
         $live = ['why' => $found['message'], 'action' => $found['action'], 'normal' => false];
+        if ($found['cause'] === SaysHealth::CAUSE) {
+            // «Si el cliente dice…» sin IA que lea (0.93.0): les pasa a todas, y si el agente está prendido el Inicio ya dice arriba qué tiene la IA.
+            return str_starts_with($path, 'flujos/') ? [$live + ['shown' => false], $flow->publicId()] : [$live + ['shown' => self::agentAlert($flow->workspace_id)], 'ai'];
+        }
         if (! in_array($found['cause'], [FlowAttention::CHANNEL, FlowAttention::TEMPLATE, FlowAttention::WEBHOOK], true)) {
             return $check === null ? [null, null] : [$this->silence($flow, $check, $context->now), $check->shared_key ?? $flow->publicId()];
         }
@@ -145,6 +151,14 @@ final class FlowBriefSource implements BriefSource
         }
 
         return $out;
+    }
+
+    /** ¿Dice el Inicio arriba que el agente no puede responder? (`HomeConversations::alerts`: con el agente prendido) */
+    private static function agentAlert(string $workspaceId): bool
+    {
+        $agent = AgentSettings::current($workspaceId);
+
+        return $agent->enabled && $agent->default_mode !== 'off';
     }
 
     /** ¿Ya lo dice arriba el Inicio («Meta rechazó 1 plantilla», `HomeConversations::alerts`)? */

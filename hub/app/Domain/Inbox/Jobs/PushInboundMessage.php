@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Jobs;
 
+use App\Domain\Inbox\Says\SaysRouting;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
@@ -59,7 +60,8 @@ final class PushInboundMessage implements ShouldQueue, WorkspaceAware
             return;
         }
         $last = ChatPreview::last($chat);
-        if ($last !== null && $this->waits < self::MAX_WAITS && self::transcribing($last)) {
+        // También mientras se decide a quién le toca por lo que dijo (0.93.0, `SaysRouting`): le suena a esa persona y no a todas.
+        if ($last !== null && $this->waits < self::MAX_WAITS && (self::transcribing($last) || SaysRouting::held($chat))) {
             self::dispatch($this->workspaceIdValue, $this->conversationId, $this->waits + 1)->delay(now()->addSeconds(self::WAIT_SECONDS));
 
             return;
