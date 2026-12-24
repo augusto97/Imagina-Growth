@@ -72,7 +72,7 @@ final class AppState
             return;
         }
         $actions = self::actions($app)->where('status', 'active');
-        ActionHealth::rest($actions, $status === 'login' ? 'auth' : self::fault($error->reason), $error->status, $status === 'login' ? now()->addYears(5) : now()->addHours(2));
+        self::rest($app, $actions, $error->status);
         if ($first) {
             Log::info('igr.agent.app_'.$status, ['app' => $app->id, 'reason' => $error->reason, 'http_status' => $error->status]);
             // Sin nada prendido no le importa a nadie todavía: se ve al abrir la pantalla.
@@ -80,6 +80,17 @@ final class AppState
                 AppNotices::stopped($app);
             }
         }
+    }
+
+    /**
+     * Esperan a que la app vuelva: el agente no las ofrece.
+     *
+     * @param  Collection<int, AgentAction>  $actions
+     */
+    public static function rest(AgentApp $app, Collection $actions, ?int $httpStatus = null): void
+    {
+        $login = $app->status === 'login';
+        ActionHealth::rest($actions, $login ? 'auth' : self::fault((string) $app->problem), $httpStatus ?? ($app->problem === 'forbidden' ? 403 : null), $login ? now()->addYears(5) : now()->addHours(2));
     }
 
     /** El motivo de una falla de la app como lo entiende `ActionHealth`. */

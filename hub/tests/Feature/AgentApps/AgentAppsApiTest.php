@@ -147,6 +147,62 @@ it('lo que no se puede: con su motivo y el campo donde se arregla', function (st
     'una opción que no está' => ['create_invoice', ['data' => ['type' => ['from' => 'fixed', 'value' => 'Z']]], 'data.type.value', '«Tipo» tiene que ser una de estas opciones: A, B.'],
 ]);
 
+it('una que cambió se revisa con el antes y el después, y se vuelve a usar o se deja apagada', function () {
+    $app = ($this->connect)()->json('app.id');
+    ($this->set)($app, 'create_invoice', ['name' => 'Facturar', 'permission' => 'team'])->assertOk();
+    $this->server->change('create_invoice', ['description' => 'Creates an invoice and emails it.']);
+    $checked = $this->postJson("{$this->api}/agent/apps/{$app}/check")->assertOk()->assertJsonPath('ok', true)->assertJsonPath('app.changed', 1)->assertJsonPath('app.on', 0);
+    $tool = collect($checked->json('app.tools'))->firstWhere('name', 'create_invoice');
+    expect($tool['action']['change']['rows'])->toBe([['what' => 'about', 'title' => 'Lo que la app dice de ella', 'before' => 'Creates an invoice for a customer.', 'after' => 'Creates an invoice and emails it.']]);
+    $id = $tool['action']['id'];
+    $review = '«Facturar» cambió en App de prueba. Ábrela y revísala para volver a usarla.';
+    $this->postJson("{$this->api}/agent/actions/{$id}/activate")->assertStatus(422)->assertJsonPath('errors.status.0', $review);
+
+    // La dejan apagada: ya no pide que la revisen, y tampoco vuelve sin que alguien la vea como es ahora.
+    $this->putJson("{$this->api}/agent/apps/{$app}/tools", ['tool' => 'create_invoice', 'on' => false])->assertOk()->assertJsonPath('app.changed', 0);
+    $this->postJson("{$this->api}/agent/apps/{$app}/check")->assertOk()->assertJsonPath('app.changed', 0);
+    $this->postJson("{$this->api}/agent/actions/{$id}/activate")->assertStatus(422)->assertJsonPath('errors.status.0', $review);
+
+    // La vio como es ahora y la prende: es la misma de antes.
+    ($this->set)($app, 'create_invoice', ['name' => 'Facturar'])->assertOk()->assertJsonPath('app.on', 1);
+    expect(($this->tools)($app)['create_invoice']['action'])->toMatchArray(['id' => $id, 'on' => true, 'change' => null]);
+    $this->postJson("{$this->api}/agent/actions/{$id}/pause")->assertOk();
+    $this->postJson("{$this->api}/agent/actions/{$id}/activate")->assertOk();
+});
+
+it('a una que le cambiaron el nombre se le sigue llamando igual: es la misma acción', function () {
+    $app = ($this->connect)()->json('app.id');
+    ($this->set)($app, 'search_orders', ['name' => 'Consultar mi pedido'])->assertOk();
+    $before = $this->inWs(fn () => AgentAction::query()->sole()->only(['id', 'key']));
+    // Con la de antes todavía ahí, la otra es otra.
+    ($this->set)($app, 'create_invoice', ['was' => 'search_orders'])->assertOk();
+    expect($this->inWs(fn () => AgentAction::query()->count()))->toBe(2);
+
+    $this->server->change('search_orders', ['name' => 'find_orders']);
+    $tools = array_column($this->postJson("{$this->api}/agent/apps/{$app}/check")->assertOk()->json('app.tools'), null, 'name');
+    expect($tools['search_orders'])->toMatchArray(['gone' => true])->and($tools['search_orders']['action']['change']['name'])->toBe('find_orders')->and($tools['find_orders']['action'])->toBeNull();
+
+    ($this->set)($app, 'find_orders', ['name' => 'Consultar mi pedido', 'was' => 'search_orders'])->assertOk()->assertJsonPath('app.changed', 0);
+    $tools = ($this->tools)($app);
+    expect($tools)->not->toHaveKey('search_orders')->and($tools['find_orders']['action'])->toMatchArray(['on' => true, 'change' => null])
+        ->and($this->inWs(fn () => AgentAction::query()->find($before['id'])->only(['id', 'key', 'status'])))->toBe($before + ['status' => 'active'])
+        ->and($this->inWs(fn () => AgentAction::query()->count()))->toBe(2);
+});
+
+it('una que se prende con la app caída espera con las demás', function () {
+    $app = ($this->connect)()->json('app.id');
+    $this->server->needsKey('zap-CLAVE-NUEVA');
+    $this->postJson("{$this->api}/agent/apps/{$app}/check")->assertOk()->assertJsonPath('app.status', 'login');
+    ($this->set)($app, 'search_orders')->assertOk();
+    expect(($this->tools)($app)['search_orders']['action'])->toMatchArray(['on' => true])->and(($this->tools)($app)['search_orders']['action']['down'])->not->toBeNull();
+    $ai = FakeAiGateway::install()->reply('Hola');
+    $this->customerSays('Hola');
+    expect(array_filter($ai->requests[0]['tools'], fn (string $t): bool => str_starts_with($t, 'action_')))->toBe([]);
+
+    $this->putJson("{$this->api}/agent/apps/{$app}", ['key' => 'zap-CLAVE-NUEVA'])->assertOk()->assertJsonPath('app.status', 'on');
+    expect(($this->tools)($app)['search_orders']['action']['down'])->toBeNull();
+});
+
 it('no pasa de 15 entre todas, se prenda desde donde se prenda', function () {
     config(['igr-ai.apps.max_tools_on' => 2]);
     $app = ($this->connect)()->json('app.id');

@@ -69,7 +69,7 @@ final class AppLimits
         if ($action->status !== 'active' || ! $action->isDirty('status')) {
             return;
         }
-        if (AppTool::of($action)->change !== null) {
+        if (self::changed($action)) {
             throw ValidationException::withMessages(['status' => __('«:name» cambió en :app. Ábrela y revísala para volver a usarla.', self::names($action))]);
         }
         if (self::left($action->workspace_id) <= 0) {
@@ -81,6 +81,19 @@ final class AppLimits
         if ($workspace !== null && $save->used($workspace) >= $save->max($workspace)) {
             throw ValidationException::withMessages(['status' => __('Llegaste al tope de :max acciones. Borra las que no uses.', ['max' => $save->max($workspace)])]);
         }
+    }
+
+    /** ¿Lo que hace ahora es lo que alguien aprobó? La apagada no se compara cada día: se compara al prenderla. */
+    private static function changed(AgentAction $action): bool
+    {
+        $own = AppTool::of($action);
+        if ($own->change !== null) {
+            return true;
+        }
+        $app = AgentApp::query()->where('workspace_id', $action->workspace_id)->find($action->agent_app_id, ['id', 'workspace_id', 'tools', 'tools_complete']);
+        $now = $app?->tool($own->name);
+
+        return $app !== null && $own->seen !== [] && ($now !== null || $app->tools_complete) && ToolChange::between($own->seen, $now, $action->kind === 'write') !== [];
     }
 
     /** Dos personas prendieron dos a la vez por caminos distintos: la que sobra se apaga y se dice. */

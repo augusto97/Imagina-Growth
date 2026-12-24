@@ -119,11 +119,6 @@ it('lee las listas largas completas, página por página', function () {
 
 it('una lista a medias no vale: falla entera', function () {
     $app = FakeMcpServer::install()->pagesOf(1)->tool('uno')->tool('dos');
-    $client = agcClient('2026-07-28');
-    Http::fake(); // sin efecto: el servidor ya contesta
-    $app->answers('x', fn () => 'x');
-    $client->tools();
-    $app->requests = [];
     $calls = 0;
     app('events')->listen(ResponseReceived::class, function () use (&$calls, $app) {
         if (++$calls === 1) {

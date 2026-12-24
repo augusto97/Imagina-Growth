@@ -157,7 +157,7 @@ final class ActionTools
         if ($run->isTest || $run->conversation === null) {
             $this->simulate($run, $runner, $call);
 
-            return ['ok' => true, 'simulated' => true, 'note' => 'Es una prueba: no se cambió nada en el sistema del negocio. Responde como si hubiera quedado hecho y di que es una prueba.'];
+            return ['ok' => true, 'simulated' => true, 'summary' => $runner->summary($call), 'note' => 'Es una prueba: no se cambió nada en el sistema del negocio. Responde como si hubiera quedado hecho y di que es una prueba.'];
         }
         if (($before = self::alreadyDone($run, $call)) !== null) {
             return $before->status === 'succeeded'

@@ -28,6 +28,8 @@ use Illuminate\Validation\ValidationException;
  * - Se prende la que se estaba mirando (`seen`): si la app la cambió mientras tanto, se dice y se vuelve a mostrar.
  * - De a una por negocio (`AppLimits::alone`): dos personas a la vez no pasan del tope.
  * - Apagarla no borra lo que se escribió de ella; esa ya no cuenta para el tope de acciones.
+ * - A una que la app le cambió el nombre (`was`) se le sigue llamando igual: es la misma acción, con su clave, su historial y los procedimientos
+ *   que la nombran.
  */
 final class SetAppTool
 {
@@ -41,11 +43,12 @@ final class SetAppTool
 
     public function __construct(private readonly SaveAgentAction $save, private readonly RecordAuditLog $audit) {}
 
-    /** @param  array<string, mixed>  $input  `{tool, seen, name, when, kind, permission, data?: {<dato>: {label?, from?, value?}}}` */
+    /** @param  array<string, mixed>  $input  `{tool, was?, seen, name, when, kind, permission, data?: {<dato>: {label?, from?, value?}}}` */
     public function on(Workspace $workspace, AgentApp $app, array $input, ?string $userId): AgentAction
     {
         $data = Validator::make($input, [
             'tool' => ['required', 'string', 'max:200'],
+            'was' => ['sometimes', 'nullable', 'string', 'max:200'],
             'seen' => ['required', 'string', 'max:40'],
             'name' => ['required', 'string', 'max:'.AgentAction::NAME_MAX],
             'when' => ['required', 'string', 'max:'.AgentAction::WHEN_MAX],
@@ -65,7 +68,7 @@ final class SetAppTool
         [$labels, $fill] = self::data($tool['fields'], (array) ($input['data'] ?? []));
 
         $action = AppLimits::alone($workspace->id, function () use ($workspace, $app, $tool, $data, $labels, $fill, $userId): AgentAction {
-            $action = self::actionOf($app, $tool['name']);
+            $action = self::actionOf($app, $tool['name']) ?? self::renamed($app, $data['was'] ?? null, $tool['name']);
             if ($action?->status !== 'active' && AppLimits::left($workspace->id) <= 0) {
                 throw ValidationException::withMessages(['status' => AppLimits::full()]);
             }
@@ -77,6 +80,9 @@ final class SetAppTool
                 'agent_app_id' => $app->id, 'fields' => [], 'request' => self::app($app) + ['tool' => $tool['name'], 'seen' => $tool, 'labels' => $labels, 'fill' => $fill],
             ], $hash, $userId);
             $this->turn($action, 'active', $before ?? 'draft', $userId);
+            if ($app->status !== 'on') {
+                AppState::rest($app, collect([$action]));
+            }
 
             return $action;
         });
@@ -89,6 +95,10 @@ final class SetAppTool
     {
         AppLimits::alone($workspace->id, function () use ($action, $userId): void {
             $action->refresh();
+            if (AppTool::of($action)->change !== null) {
+                // Decidió dejarla apagada: ya no espera que la revisen. Si algún día la prende, la ve como sea ese día.
+                $action->forceFill(['request' => array_diff_key((array) $action->request, ['change' => 1])])->save();
+            }
             $this->turn($action, 'paused', $action->status, $userId);
         });
         LooseTools::forget($workspace->id);
@@ -100,6 +110,14 @@ final class SetAppTool
     public static function actionOf(AgentApp $app, string $tool): ?AgentAction
     {
         return AppState::actions($app)->first(fn (AgentAction $a): bool => AppTool::of($a)->name === $tool);
+    }
+
+    /** La acción de la que se llamaba `$was`, si la app le cambió el nombre a `$tool` (`ToolChange::renamed`). */
+    private static function renamed(AgentApp $app, ?string $was, string $tool): ?AgentAction
+    {
+        $action = $was !== null ? self::actionOf($app, $was) : null;
+
+        return $action !== null && (AppTool::of($action)->change['name'] ?? null) === $tool ? $action : null;
     }
 
     /**

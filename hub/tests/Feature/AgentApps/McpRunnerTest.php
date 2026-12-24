@@ -265,7 +265,9 @@ it('en «Pruébalo» una que consulta, consulta; una que cambia algo dice qué s
     expect($this->zapier->calls)->toHaveCount(1);
 
     FakeAiGateway::install()->callTool('action_crear_factura', ['customer_email' => 'ana@ejemplo.com', 'amount' => 90000])->reply('Es una prueba.');
-    $try('Hazme la factura');
+    $tried = $try('Hazme la factura');
+    // Lo que lee la persona en la prueba: qué habría hecho y con qué datos, sin lo que siempre va igual.
+    expect(json_decode((string) $tried->json('tool_calls.0.output'), true))->toMatchArray(['simulated' => true, 'summary' => "Crear factura\nCorreo del cliente: ana@ejemplo.com\nValor: 90000"]);
     expect($this->zapier->calls)->toHaveCount(1)->and($this->lastRun()->status)->toBe('simulated')
         ->and($this->lastRun()->output['would_send'])->toBe(['app' => 'App de prueba', 'tool' => 'Crear factura', 'data' => ['Correo del cliente' => 'ana@ejemplo.com', 'Valor' => '90000', 'Serie' => 'POS']]);
 });
