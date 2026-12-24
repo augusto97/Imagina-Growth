@@ -45,3 +45,27 @@ it('los datos que pide una etapa son de su negocio, con sus propios campos', fun
     expect($mine->json('pipelines'))->toHaveCount(1)->and($mine->json('pipelines.0.id'))->toBe($b->pipeline->publicId())
         ->and(collect($mine->json('fields'))->where('custom', true)->pluck('key')->values()->all())->toBe(['custom.campo_b']);
 });
+
+it('los motivos, sus textos agrupados y el informe son de cada negocio', function () {
+    [$a, $b] = [$this->a, $this->b];
+    foreach ([$a, $b] as $w) {
+        Lead::query()->withoutGlobalScopes()->whereKey($w->lead->id)->update(['stage' => 'lost', 'lost_at' => now()->subDay(), 'lost_reason' => 'Muy caro', 'value_ws' => '1000']);
+        $this->actingAs($w->owner)->putJson("{$w->api}/leads/lost-reasons", ['on' => true])->assertOk();
+    }
+    foreach (['leads/lost-reasons', 'leads/lost-reasons/groups', 'leads/lost'] as $path) {
+        $this->actingAs($b->owner)->getJson("{$a->api}/{$path}")->assertNotFound();
+    }
+    $this->putJson("{$a->api}/leads/lost-reasons", ['on' => false])->assertNotFound();
+    $this->patchJson("{$b->api}/leads/{$a->lead->publicId()}/lost-reason", ['lost_reason_key' => 'price'])->assertNotFound();
+
+    // Lo que agrupa uno no toca lo del otro, y tampoco lo puede deshacer.
+    $this->getJson("{$b->api}/leads/lost-reasons/groups")->assertOk()->assertJsonPath('total', 1);
+    $this->postJson("{$b->api}/leads/lost-reasons/groups", ['groups' => [['key' => 'price', 'texts' => ['Muy caro']]]])->assertOk()->assertJsonPath('changed', 1);
+    $key = fn (object $w) => Lead::query()->withoutGlobalScopes()->findOrFail($w->lead->id)->lost_reason_key;
+    expect($key($b))->toBe('price')->and($key($a))->toBeNull();
+    $batch = Lead::query()->withoutGlobalScopes()->findOrFail($b->lead->id)->lost_reason_batch;
+    $this->actingAs($a->owner)->deleteJson("{$a->api}/leads/lost-reasons/groups/{$batch}")->assertOk()->assertJsonPath('changed', 0);
+    expect($key($b))->toBe('price')
+        ->and($this->getJson("{$a->api}/leads/lost")->assertOk()->json('total'))->toBe(['count' => 1, 'value' => '1000.00'])
+        ->and($this->getJson("{$a->api}/leads/lost-reasons")->json('reasons.0'))->toMatchArray(['key' => 'price', 'used' => 0]);
+});

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Actions;
 
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Close\StageFill;
 use App\Domain\Services\Leads\Close\StageGate;
 use App\Domain\Services\Leads\Jobs\SendLeadConversion;
@@ -55,6 +56,8 @@ use Illuminate\Validation\ValidationException;
  *
  * Los datos que pide cada etapa (0.92.0, `Close\StageGate`) solo frenan a las personas (`by: user`): si a la etapa le falta uno, sale
  * `StageNeedsData` con lo que falta. `$fill` trae lo que la persona confirmó o que la mueve sin eso. Los demás la mueven igual.
+ *
+ * Al perderlo (0.92.0, `Close\LostReasons`) quedan el motivo de la lista del negocio (`lost_reason_key`) y, aparte, lo que se escribió.
  */
 final class ChangeLeadStage
 {
@@ -62,7 +65,7 @@ final class ChangeLeadStage
     public const UNDO_SECONDS = 60;
 
     /** Lo que cambia en un lead al moverlo: con esto se deja como estaba. */
-    public const STATE = ['pipeline_id', 'stage', 'stage_changed_at', 'value_ws', 'won_at', 'won_order_id', 'won_by_payment', 'last_win', 'lost_at', 'lost_reason', 'first_response_at'];
+    public const STATE = ['pipeline_id', 'stage', 'stage_changed_at', 'value_ws', 'won_at', 'won_order_id', 'won_by_payment', 'last_win', 'lost_at', 'lost_reason', 'lost_reason_key', 'lost_reason_batch', 'first_response_at'];
 
     public function __construct(private readonly LeadEvents $events) {}
 
@@ -72,13 +75,14 @@ final class ChangeLeadStage
      * @param  string|null  $why  por qué lo movió la IA (en la actividad)
      * @param  bool|null  $sameOrder  si vuelve a ganado: ¿es la venta del pedido con el que ya se había ganado?
      * @param  StageFill|null  $fill  lo que contestó la persona sobre los datos que pide la etapa
+     * @param  string|null  $lostKey  el motivo de la lista del negocio, si se pierde
      */
-    public function handle(Workspace $workspace, Lead $lead, string $to, string $by = 'user', ?string $actor = null, ?string $value = null, ?string $lostReason = null, ?array $order = null, ?string $why = null, ?LeadPipeline $into = null, ?bool $sameOrder = null, ?StageFill $fill = null): Lead
+    public function handle(Workspace $workspace, Lead $lead, string $to, string $by = 'user', ?string $actor = null, ?string $value = null, ?string $lostReason = null, ?array $order = null, ?string $why = null, ?LeadPipeline $into = null, ?bool $sameOrder = null, ?StageFill $fill = null, ?string $lostKey = null): Lead
     {
-        return DB::transaction(function () use ($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder, $fill): Lead {
+        return DB::transaction(function () use ($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder, $fill, $lostKey): Lead {
             self::reread($lead);
 
-            return $this->move($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder, $fill);
+            return $this->move($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder, $fill, $lostKey);
         });
     }
 
@@ -98,7 +102,7 @@ final class ChangeLeadStage
      * @param  'user'|'system'|'ai'|'api'  $by
      * @param  array{id: string, number: string|null}|null  $order
      */
-    private function move(Workspace $workspace, Lead $lead, string $to, string $by, ?string $actor, ?string $value, ?string $lostReason, ?array $order, ?string $why, ?LeadPipeline $into, ?bool $sameOrder, ?StageFill $fill): Lead
+    private function move(Workspace $workspace, Lead $lead, string $to, string $by, ?string $actor, ?string $value, ?string $lostReason, ?array $order, ?string $why, ?LeadPipeline $into, ?bool $sameOrder, ?StageFill $fill, ?string $lostKey): Lead
     {
         $current = Pipelines::for($lead);
         $pipeline = $into ?? $current;
@@ -160,6 +164,7 @@ final class ChangeLeadStage
             $lead->value_ws = self::worth($lead);
             $lead->lost_at = null;
             $lead->lost_reason = null;
+            $lead->lost_reason_key = null;
         } else {
             if ($wonAt !== null) {
                 PastSale::remember($lead, $wonAt);
@@ -169,8 +174,9 @@ final class ChangeLeadStage
             $lead->won_order_id = null;
             $lead->won_by_payment = false;
             $lead->lost_at = $lost ? $now : null;
-            $lead->lost_reason = $lost && $lostReason !== null && trim($lostReason) !== '' ? mb_substr(trim($lostReason), 0, 120) : null;
+            [$lead->lost_reason_key, $lead->lost_reason] = $lost ? ($reasons = LostReasons::for($workspace->id))->read($lostKey, $lostReason) : [null, null];
         }
+        $lead->lost_reason_batch = null;
         if ($lead->first_response_at === null && $by === 'user' && ! $moved && $stage['kind'] !== 'lost' && $from === Pipelines::firstOpen($pipeline)) {
             $lead->first_response_at = $now;
         }
@@ -179,7 +185,7 @@ final class ChangeLeadStage
             LeadScorer::mirror($lead);
         }
         $seq = LeadActivity::query()->where('lead_id', $lead->id)->whereIn('kind', LeadActivity::MOVES)->count() + 1;
-        LeadActivity::log($lead, 'stage', $actor ?? $by, array_filter(['from' => $from, 'to' => $to, 'reason' => $lead->lost_reason, 'value' => $won ? $lead->value_ws : null,
+        LeadActivity::log($lead, 'stage', $actor ?? $by, array_filter(['from' => $from, 'to' => $to, 'reason' => $lead->lost_reason, 'reason_key' => $lead->lost_reason_key, 'reason_label' => isset($reasons) ? $reasons->label($lead->lost_reason_key) : null, 'value' => $won ? $lead->value_ws : null,
             'funnel' => $moved ? ['from' => $current->name, 'to' => $pipeline->name] : null,
             'filled' => ($asked['filled'] ?? []) ?: null, 'without' => ($asked['without'] ?? []) ?: null,
             'order' => $order !== null ? ($order['number'] ?? '') : null, 'why' => $why !== null && trim($why) !== '' ? mb_substr(trim($why), 0, 200) : null,

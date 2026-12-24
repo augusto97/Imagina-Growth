@@ -6,6 +6,7 @@ use App\Domain\Services\Leads\Http\LeadBulkController;
 use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Http\LeadFunnelController;
 use App\Domain\Services\Leads\Http\LeadKpiController;
+use App\Domain\Services\Leads\Http\LeadLostController;
 use App\Domain\Services\Leads\Http\LeadQualificationController;
 use App\Domain\Services\Leads\Http\LeadReviewController;
 use App\Domain\Services\Leads\Http\LeadSettingsController;
@@ -59,6 +60,14 @@ Route::put('leads/pipelines/{pipeline}/stages/{stage}', [LeadStageRulesControlle
 // Los datos que pide cada etapa a quien mueve un lead (0.92.0).
 Route::get('leads/asks', [LeadAsksController::class, 'index']);
 Route::put('leads/pipelines/{pipeline}/asks', [LeadAsksController::class, 'update'])->where('pipeline', 'lpl_[0-9A-Z]{26}');
+// Por qué se pierden (0.92.0): la lista de motivos, los textos viejos agrupados y el informe.
+Route::get('leads/lost', [LeadLostController::class, 'report']);
+Route::get('leads/lost-reasons', [LeadLostController::class, 'index']);
+Route::put('leads/lost-reasons', [LeadLostController::class, 'update']);
+Route::get('leads/lost-reasons/groups', [LeadLostController::class, 'groups']);
+Route::post('leads/lost-reasons/groups', [LeadLostController::class, 'group'])->middleware('throttle:30,1');
+Route::delete('leads/lost-reasons/groups/{batch}', [LeadLostController::class, 'ungroup'])->where('batch', '[0-9A-Z]{26}');
+Route::patch('leads/{lead}/lost-reason', [LeadLostController::class, 'change'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::get('leads/{lead}', [LeadController::class, 'show'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::patch('leads/{lead}', [LeadController::class, 'update'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/stage', [LeadController::class, 'stage'])->where('lead', 'ld_[0-9A-Z]{26}');

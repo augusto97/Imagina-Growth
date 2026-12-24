@@ -161,6 +161,8 @@ final class Fields
         'created_at' => ['type' => 'date', 'operators' => ['before', 'after', 'between', 'within_last_days', 'more_than_days_ago'], 'column' => 'created_at'],
         'won_at' => ['type' => 'date', 'operators' => ['before', 'after', 'between', 'within_last_days', 'more_than_days_ago'], 'column' => 'won_at'],
         'lost_at' => ['type' => 'date', 'operators' => ['before', 'after', 'between', 'within_last_days', 'more_than_days_ago'], 'column' => 'lost_at'],
+        // Por qué se perdió (0.92.0): las claves de la lista del negocio (`Close\LostReasons`). El constructor lo ofrece solo si la usa.
+        'lost_reason' => ['type' => 'string', 'operators' => ['in', 'not_in'], 'column' => 'lost_reason_key'],
     ];
 
     /**

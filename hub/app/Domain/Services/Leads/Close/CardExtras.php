@@ -12,7 +12,8 @@ use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Collection;
 
 /**
- * Lo que dice cada tarjeta sin abrirla (0.92.0, docs/diseno/venta-en-el-chat.md §3 a §6), para todas a la vez: los datos que le faltan a su etapa.
+ * Lo que dice cada tarjeta sin abrirla (0.92.0, docs/diseno/venta-en-el-chat.md §3 a §6), para todas a la vez: los datos que le faltan a su etapa y por
+ * qué se perdió (o el motivo que se leyó, para que venga marcado si se pierde).
  * Un tablero de 250 tarjetas hace las mismas consultas que uno de cinco.
  */
 final class CardExtras
@@ -31,11 +32,14 @@ final class CardExtras
         $main = $pipelines->firstWhere('is_default', true);
         $pending = LeadPending::for($leads);
         $data = AskedData::for($workspace, $leads, $contacts, $pending);
+        $reasons = LostReasons::for($workspace->id);
         $out = [];
         foreach ($leads as $lead) {
             $pipeline = $pipelines->get((string) $lead->pipeline_id) ?? $main ?? Pipelines::for($lead);
             $out[$lead->id] = [
                 'missing' => array_map(fn (array $f) => $f['label'], $data->missing($lead, $pipeline)),
+                'lost_label' => $reasons->label($lead->lost_reason_key),
+                'lost_hint' => LostHint::for($lead, $reasons, $pending),
             ];
         }
 

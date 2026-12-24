@@ -128,7 +128,7 @@ Convenciones para MariaDB:
 | Tabla | Columnas clave |
 |---|---|
 | `lead_pipelines` | id, workspace_id, stages (json), stage_rules (json, 0.46.0), intake (json, 0.78.0: `{services, origins}` de los leads nuevos que recibe) |
-| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0) |
+| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0); desde la 0.92.0, lost_reason_key?, lost_reason_batch?, status_line? y proposals? (abajo) |
 | `booking_services` | id, workspace_id, name, duration_min, buffer_min, price?, location (`onsite`, `online`), staff_ids (json) |
 | `booking_availability` | id, workspace_id, staff_id?, weekday, start_time, end_time, exceptions (json), dates_only (0.84.0) |
 | `appointments` | id, workspace_id, contact_id, service_id, staff_id?, starts_at, ends_at, status, external_calendar_event_id?, calendar_start_at? (la hora que el hub dejó en ese evento, 0.80.0), calendar_change? (json: la persona movió o borró el evento y falta decidir), reminders (json) |

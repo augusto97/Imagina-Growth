@@ -13,6 +13,7 @@ use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Actions\UndoLeadMove;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Close\StageFill;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
@@ -238,12 +239,14 @@ final class LeadController
             'stage' => ['required', 'string', 'max:32'],
             'value' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'lost_reason' => ['nullable', 'string', 'max:120'],
+            'lost_reason_key' => ['nullable', 'string', 'max:40'],
             'pipeline' => ['nullable', 'string', 'max:40'],
             'leave_won' => ['nullable', 'boolean'],
             'same_order' => ['nullable', 'boolean'],
         ] + StageFill::rules());
         $into = isset($data['pipeline']) ? $this->chosen((string) $data['pipeline']) : null;
-        $l = DB::transaction(function () use ($request, $change, $l, $data, $into): Lead {
+        $lostKey = LostReasons::for($this->current->id())->picked($data['lost_reason_key'] ?? null);
+        $l = DB::transaction(function () use ($request, $change, $l, $data, $into, $lostKey): Lead {
             ChangeLeadStage::reread($l);
             $stages = Pipelines::for($l);
             if ($l->won_at !== null && ! $request->boolean('leave_won') && ($into ?? $stages)->kindOf($data['stage']) !== 'won') {
@@ -252,7 +255,7 @@ final class LeadController
 
             return $change->handle(
                 $this->current->get(), $l, $data['stage'], 'user', (string) $request->user()?->getAuthIdentifier(),
-                isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null, into: $into, sameOrder: isset($data['same_order']) ? (bool) $data['same_order'] : null, fill: StageFill::from($request, $data),
+                isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null, into: $into, sameOrder: isset($data['same_order']) ? (bool) $data['same_order'] : null, fill: StageFill::from($request, $data), lostKey: $lostKey,
             );
         });
 
@@ -347,6 +350,7 @@ final class LeadController
             'closed' => ['nullable', Rule::in(self::CLOSED_PERIODS)],
             'contact' => ['nullable', 'string', 'max:40'],
             'q' => ['nullable', 'string', 'max:120'],
+            'reason' => ['nullable', 'string', 'max:40'],
         ]);
         $query = Lead::query()->where(fn (Builder $q) => $pipeline->is_default
             ? $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id')
@@ -381,6 +385,10 @@ final class LeadController
         }
         if (isset($f['service']) && trim($f['service']) !== '') {
             $query->where('service', 'like', '%'.addcslashes(trim($f['service']), '%_\\').'%');
+        }
+        // Por qué se perdió (0.92.0): la clave del motivo, o `none` para los que solo tienen texto o no tienen nada.
+        if (isset($f['reason']) && $f['reason'] !== '') {
+            $query->whereNotNull('lost_at')->when($f['reason'] === 'none', fn (Builder $q) => $q->whereNull('lost_reason_key'), fn (Builder $q) => $q->where('lost_reason_key', $f['reason']));
         }
         self::closedIn($query, (string) ($f['closed'] ?? 'all'));
         match ($f['status'] ?? 'all') {

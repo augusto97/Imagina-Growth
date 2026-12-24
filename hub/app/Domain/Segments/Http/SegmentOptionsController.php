@@ -15,6 +15,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Segments\Definition\Fields;
 use App\Domain\Segments\Library\SegmentLibrary;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Surveys\Support\HdyhauAnswers;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -35,6 +36,7 @@ final class SegmentOptionsController
     {
         Gate::authorize('ws.viewAllContacts');
         $ws = $this->current->id();
+        $lost = LostReasons::for($ws);
         $fieldsOf = fn (array $defs) => collect($defs)->map(fn (array $def, string $key) => [
             'key' => $key, 'type' => $def['type'], 'operators' => Fields::operatorsFor($def['type']), 'values' => $def['values'] ?? null,
         ])->values();
@@ -65,7 +67,9 @@ final class SegmentOptionsController
                 ->map(fn (Flow $f) => ['id' => $f->publicId(), 'name' => (string) $f->name])->values(),
             'campaigns' => Campaign::query()->orderByDesc('created_at')->limit(200)->get(['id', 'name'])
                 ->map(fn (Campaign $c) => ['id' => $c->publicId(), 'name' => (string) $c->name])->values(),
-            'lead_fields' => collect(Fields::LEAD_FIELDS)->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => $def['values'] ?? null])->values(),
+            // «Por qué se perdió» (0.92.0), solo si el negocio usa la lista de motivos, con sus nombres.
+            'lead_fields' => collect(Fields::LEAD_FIELDS)->except($lost->on || LostReasons::used() !== [] ? [] : ['lost_reason'])->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => $def['values'] ?? null])->values(),
+            'lost_reasons' => array_map(fn (array $r) => ['key' => $r['key'], 'name' => $r['label']], $lost->all()),
             // Las de paquetes de sesiones (0.83.0), solo si el negocio los usa.
             'service_fields' => collect(Fields::SERVICE_FIELDS)->except(PackageCatalog::used() ? [] : array_keys(Fields::PACKAGE_FIELDS))->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => $def['values'] ?? null])->values(),
             'loyalty_fields' => collect(Fields::LOYALTY_FIELDS)->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => null])->values(),

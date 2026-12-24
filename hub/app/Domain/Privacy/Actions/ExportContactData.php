@@ -31,6 +31,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\SalesQuotes\Support\QuotePrivacy;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Qualification\Qualification;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\Crypt;
@@ -228,11 +229,12 @@ final class ExportContactData
     private static function leads(Workspace $workspace, array $ids): array
     {
         $leads = DB::table('leads')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
-            ->get(['id', 'stage', 'service', 'value_ws', 'origin', 'source', 'score', 'temperature', 'brief', 'qualification', 'created_at', 'first_response_at', 'won_at', 'lost_at', 'lost_reason']);
+            ->get(['id', 'stage', 'service', 'value_ws', 'origin', 'source', 'score', 'temperature', 'brief', 'qualification', 'created_at', 'first_response_at', 'won_at', 'lost_at', 'lost_reason', 'lost_reason_key']);
+        $reasons = LostReasons::for($workspace->id);
         $activities = DB::table('lead_activities')->where('workspace_id', $workspace->id)->whereIn('lead_id', $leads->pluck('id')->all())->orderBy('created_at')
             ->get(['lead_id', 'kind', 'created_at'])->groupBy('lead_id');
 
-        return array_values($leads->map(function ($l) use ($activities): array {
+        return array_values($leads->map(function ($l) use ($activities, $reasons): array {
             $source = (array) (json_decode((string) $l->source, true) ?: []);
 
             return [
@@ -243,7 +245,7 @@ final class ExportContactData
                 'brief' => self::brief($l->brief),
                 // Sus respuestas a las preguntas de calificación del chat (pregunta → respuesta).
                 'qualification' => self::qualification($l->qualification),
-                'created_at' => $l->created_at, 'first_response_at' => $l->first_response_at, 'won_at' => $l->won_at, 'lost_at' => $l->lost_at, 'lost_reason' => $l->lost_reason,
+                'created_at' => $l->created_at, 'first_response_at' => $l->first_response_at, 'won_at' => $l->won_at, 'lost_at' => $l->lost_at, 'lost_reason' => $reasons->text($l->lost_reason_key, $l->lost_reason),
                 'history' => ($activities->get($l->id) ?? collect())->map(fn ($a) => ['kind' => $a->kind, 'at' => $a->created_at, 'detail' => $a->kind === 'note' ? '(nota interna del negocio)' : null])->values()->all(),
             ];
         })->all());

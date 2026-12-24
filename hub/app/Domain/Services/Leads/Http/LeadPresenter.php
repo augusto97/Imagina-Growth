@@ -11,6 +11,8 @@ use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Close\CardExtras;
+use App\Domain\Services\Leads\Close\LostHint;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Jobs\WinLeadFromOrder;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
@@ -105,6 +107,8 @@ final class LeadPresenter
             'last_activity_at' => $l->last_activity_at?->toIso8601String(),
             'won_at' => $l->won_at?->toIso8601String(),
             'lost_at' => $l->lost_at?->toIso8601String(),
+            // 0.92.0: el motivo de la lista del negocio (su nombre va en `lost_label`) y, aparte, lo que se escribió.
+            'lost_reason_key' => $l->lost_reason_key,
             'lost_reason' => $l->lost_reason,
             // 0.84.0: lo ganó un pedido de la tienda, que cuenta solo.
             'won_order' => $l->won_order_id !== null,
@@ -126,9 +130,10 @@ final class LeadPresenter
         $asks = CardExtras::asks(app(CurrentWorkspace::class)->get(), $l, null);
 
         return [
-            // 0.92.0: lo que le falta a su etapa, para completarlo desde el chat.
+            // 0.92.0: lo que le falta a su etapa, para completarlo desde el chat, y el motivo que se leyó por si se pierde.
             'asks' => $asks,
             'missing' => array_column($asks['fields'] ?? [], 'label'),
+            'lost_hint' => LostHint::for($l, LostReasons::for($l->workspace_id)),
             'id' => $l->publicId(),
             'stage' => $l->stage,
             'stage_label' => $stage['label'] ?? $l->stage,
@@ -160,11 +165,14 @@ final class LeadPresenter
         $actors = User::query()->whereIn('id', $activities->pluck('actor')->filter(fn ($a) => ! in_array($a, ['system', 'ai', 'user', 'api'], true))->unique()->values()->all())->get(['id', 'name'])->keyBy('id');
         $source = (array) ($l->source ?? []);
         $asks = CardExtras::asks($workspace, $l, $contact);
+        $reasons = LostReasons::for($workspace->id);
 
         return self::row($workspace, $l, $contact, $owner, PastSale::paidByLinks($l)) + [
-            // 0.92.0: lo que le falta a su etapa, para completarlo aquí.
+            // 0.92.0: lo que le falta a su etapa, para completarlo aquí; por qué se perdió, o el motivo que se leyó por si se pierde.
             'asks' => $asks,
             'missing' => array_column($asks['fields'] ?? [], 'label'),
+            'lost_label' => $reasons->label($l->lost_reason_key),
+            'lost_hint' => LostHint::for($l, $reasons),
             'previous_order' => self::previousOrders([$l])[$l->id] ?? null,
             // K2 (0.27.0): «Abrir chat» y los últimos mensajes en el panel del lead (null sin la bandeja).
             'chat' => app(ContactChats::class)->forViewer([(string) $l->contact_id])[(string) $l->contact_id] ?? null,

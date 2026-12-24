@@ -39,7 +39,7 @@ final class LeadPending
         $appointments = Appointment::query()->whereIn('contact_id', $contacts)->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>=', now())
             ->orderBy('starts_at')->orderBy('id')->get(['id', 'workspace_id', 'lead_id', 'contact_id', 'starts_at', 'status']);
         $quotes = SalesQuote::query()->whereIn('lead_id', $ids)->whereNotNull('sent_at')->where('is_template', false)->orderByDesc('sent_at')->orderByDesc('id')
-            ->get(['id', 'workspace_id', 'lead_id', 'number', 'status', 'currency', 'total', 'sent_at', 'first_viewed_at', 'last_viewed_at', 'views', 'expires_at', 'declined_at']);
+            ->get(['id', 'workspace_id', 'lead_id', 'number', 'status', 'currency', 'total', 'sent_at', 'first_viewed_at', 'last_viewed_at', 'views', 'expires_at', 'declined_at', 'decline_reason', 'decline_note']);
 
         return new self(self::first($open, $tasks), self::first($open, $appointments), self::first($open, $quotes));
     }

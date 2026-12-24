@@ -11,6 +11,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\NextStep;
@@ -35,7 +36,7 @@ final class LeadsController
     /**
      * Listar leads
      *
-     * Filtros: `stage`, `contact_id`, `temperature` y `updated_since`. `paid` es lo que ha pagado: si lo ganó un pago
+     * Filtros: `stage`, `contact_id`, `temperature`, `lost_reason_key` y `updated_since`. `paid` es lo que ha pagado: si lo ganó un pago
      * (`won_by_payment`), en las ventas cuenta eso y no `value`. Requiere `leads:read`.
      */
     public function index(Request $request): JsonResponse
@@ -44,11 +45,12 @@ final class LeadsController
             'stage' => ['sometimes', 'string', 'max:32'],
             'contact_id' => ['sometimes', 'string', 'max:40'],
             'temperature' => ['sometimes', 'in:cold,warm,hot'],
+            'lost_reason_key' => ['sometimes', 'string', 'max:40'],
             'updated_since' => ['sometimes', 'date'],
             'limit' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);
         $query = Lead::query();
-        foreach (['stage', 'temperature'] as $field) {
+        foreach (['stage', 'temperature', 'lost_reason_key'] as $field) {
             if (is_string($value = $request->query($field))) {
                 $query->where($field, $value);
             }
@@ -61,6 +63,19 @@ final class LeadsController
         }
 
         return $this->paginateMany($query, $request, fn (array $leads): array => Presenters::leads($this->current->get()->id, $leads));
+    }
+
+    /**
+     * Los motivos por los que se pierde un lead
+     *
+     * La lista del negocio (0.92.0): `on`, si la usa, y cada motivo con su `key`, que no cambia aunque le cambien el nombre, y `active`, si todavía se
+     * puede elegir. Requiere `leads:read`.
+     */
+    public function lostReasons(): JsonResponse
+    {
+        $list = LostReasons::for($this->current->id());
+
+        return new JsonResponse(['data' => array_map(fn (array $r) => ['key' => $r['key'], 'label' => $r['label'], 'active' => ! $r['off']], $list->all()), 'on' => $list->on]);
     }
 
     /**
@@ -151,7 +166,8 @@ final class LeadsController
     /**
      * Actualizar un lead
      *
-     * Cambia la etapa (`stage`, con `lost_reason` si se pierde), el valor (nunca menos de lo que ya pagó), el próximo paso o la
+     * Cambia la etapa (`stage`; si se pierde, con `lost_reason_key`, una de las claves de `GET leads/lost-reasons`, y en
+     * `lost_reason` lo que quieras anotar), el valor (nunca menos de lo que ya pagó), el próximo paso o la
      * referencia en tu CRM (`external_crm_id`). Requiere `leads:write`.
      */
     public function update(Request $request, string $lead, ChangeLeadStage $change): JsonResponse
@@ -159,6 +175,7 @@ final class LeadsController
         $data = $request->validate([
             'stage' => ['sometimes', 'string', 'max:32'],
             'lost_reason' => ['nullable', 'string', 'max:120'],
+            'lost_reason_key' => ['nullable', 'string', 'max:40'],
             'value' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'next_step' => ['sometimes', 'nullable', 'string', 'max:255'],
             'next_step_at' => ['sometimes', 'nullable', 'date'],
@@ -189,7 +206,7 @@ final class LeadsController
             // La misma acción del panel (M18): historia, eventos con `by = api` y, al ganar,
             // la conversión offline a Meta y Google.
             try {
-                $model = $change->handle($this->current->get(), $model, (string) $data['stage'], 'api', 'api', null, $data['lost_reason'] ?? null);
+                $model = $change->handle($this->current->get(), $model, (string) $data['stage'], 'api', 'api', null, $data['lost_reason'] ?? null, lostKey: $data['lost_reason_key'] ?? null);
             } catch (ValidationException $e) {
                 return ApiError::make(422, 'validation_failed', ApiError::defaultMessage(422), ['stage' => array_values(array_map('strval', (array) ($e->errors()['stage'] ?? [$e->getMessage()])))]);
             }
