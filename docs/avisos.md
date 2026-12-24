@@ -132,7 +132,10 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
   su cuenta y, si la plataforma cambia sus llaves, los de antes no sirven. El navegador recuerda dónde los tenía cada persona y al abrir
   la app los enciende solo, sin preguntar. Si hace falta el permiso, la bandeja lo dice en una línea: «Este celular ya no recibe avisos ·
   Activar» (la X, para quien ya no los quiere ahí). Con la app cerrada, un último aviso pide abrirla. Desactivarlos
-  es definitivo. En un iPhone sin instalar, los ajustes dicen cómo agregar la app a la pantalla de inicio, que es donde funcionan.
+  es definitivo.
+- **Dónde se activan (0.85.0):** en «App en el celular» (`/celular`), que también instala la app, manda una de prueba y dice cómo permitirlas si
+  están bloqueadas (modulos.md M11). En el iPhone solo llegan a la app instalada: por eso instalarla es el paso 1. Los ajustes de la bandeja y
+  «Mis avisos» enlazan ahí. Quien entra como otra persona no puede activar las de ella en su propio navegador.
 - **Una nota de voz** espera hasta 20 s a su transcripción para decir qué dijo; si no llega, sale «Nota de voz».
 - **Al tocarlo** se abre justo ese chat, cita o lead, en el negocio que es, sin recargar la app si ya está abierta. Al abrir un chat, sus
   avisos se quitan de la pantalla del celular.

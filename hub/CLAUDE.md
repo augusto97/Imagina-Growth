@@ -1263,6 +1263,48 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 - **Panel:** el diálogo es el compartido `features/payments/RecordPaymentDialog.tsx` (lo usan los leads con `LeadPaymentDialog`); al mover a «Ganado», `useStageMove().pay` lo ofrece en vez de solo pedir el valor. La API v1 y `LeadPresenter` traen `paid` y `won_by_payment`.
 - Pruebas: `LeadPaymentsMoneyTest`, `RecordLeadPaymentTest`, `SameSalesEverywhereTest` (la misma cifra en todas las pantallas) y `leadPayment.test.tsx`.
 
+### Devolver una parte de una cita
+
+- **Cuánto se le devuelve al cancelar (0.85.0, `docs/diseno/anticipos-citas.md` §5.4):** `POST …/bookings/appointments/{ap}/cancel` acepta
+  `refund_amount` (solo una parte de lo que queda; sin él, todo) y `expected` (`returnable.left` de cuando la persona la abrió; si ya no es eso,
+  422 en `status` y **no se cancela**). Con el mismo permiso de cancelar (`useLeads`). Migración `2027_11_16_850301`: `appointments.refund_agreed`,
+  lo acordado **en total**, contando lo ya devuelto; null = todo. La escribe solo `ChangeAppointment::cancel(part:, expected:)` y solo si cancela
+  el equipo (`staff`); de la página, el agente y el sistema se ignora. La API pública sigue igual (devuelve todo). No se borra al cerrarse.
+- **`RefundPolicy` hace todas las cuentas; nadie resta columnas:** `pending()` es lo que hay que devolver (lo acordado menos lo ya devuelto);
+  `left()`, lo que queda cobrado (lo que antes decía `pending()`); `figures()`, `[devuelto, queda, falta devolver]`; `due()`, de qué pagos sale y
+  cuánto de cada uno (**reemplaza a `payments()`, que ya no existe**); `agreedByPayment()`, lo mismo para una lista, sin consultas por fila
+  («Cobros»); `closed()`, en qué queda la cita. Quien quiera «lo que ha pagado» usa `left()`, no `pending()`.
+- **Se cierra sola** cuando lo devuelto llega a lo acordado, por el pago que sea (`BalanceBook::finishRefund`, `RefundPaidBooking`; la revisión de
+  cada minuto lo retoma si se perdió). Si la pasarela avisa más, vale lo que diga ella.
+- **«Ya la devolví» con cuánto (0.85.0):** `Bookings\Holds\RefundAppointment` es **lo único** que anota la devolución de una cita; solo anota,
+  nunca llama a la pasarela. `POST …/refunded {amount?, expected?, keep?}`: sin `amount`, lo acordado o todo lo que queda; el panel manda
+  siempre `amount` y `expected`; `keep`, no se devuelve más. Una cita activa no se puede marcar: primero se cancela.
+  - **La cuenta** sale de los cobros: `RefundPolicy::tally()` (`total`, `returned`, `left`, `due` y los pagos en el orden en que sale el dinero:
+    del último del saldo al que reservó). `appointments.refunded_amount` es solo lo devuelto a medias de pagos que siguen `paid`; el total
+    devuelto es `RefundPolicy::returned()`.
+  - **Estado:** queda algo y el pago que reservó sigue `paid` → `payment_status = paid` + `refunded_amount` (el mismo dato del parcial de la
+    pasarela, sin estado nuevo); si no, `refunded`. En el panel, `cancelled` + `paid` + algo devuelto = «Devuelto en parte».
+  - **Una sola vez:** si `left` ya bajó justo en lo que se anota, solo se cierra (200, sin auditar de nuevo si ya estaba cerrada); si cambió de
+    otra forma, 422 con en qué va; sin `expected`, una segunda parte se rechaza. El aviso posterior lo absorbe `ReversePaymentLink::partly`.
+  - **Candados, en este orden:** transacción → `AgendaLock::hold` (no es reentrante) → fila de la cita (`BalanceBook::update`) → cada cobro
+    (`ReversePaymentLink::locked`). Al final compara `tally()` con lo esperado y, si un aviso entró en la mitad, deshace todo.
+  - `RefundPolicy::told()` es **la** frase para el cliente (página, correo, chat y agente): «Te devolvemos X de Y; el equipo te confirma…»,
+    «Te devolvimos X de Y.». `BalanceAgentTool::refunds()` la entrega en `my_appointments.cancelled` (3 citas, 60 días; en el chat web, solo las suyas).
+  - Auditoría `appointment.refund_due` y `appointment.refunded` `{amount, currency, kept?}`. `audit.money_of` («acción.campo» → nombre) escribe el
+    dinero de una acción con su nombre y en la moneda del registro.
+  - `InboxQuery` pasa `left` (0.84.0) y `expected` (pago por menos) en `payment_link`: un campo nuevo en un evento del chat no llega al panel si
+    no se agrega ahí.
+  - **Detalle de la cita:** `refund.payments[]` trae `id` (`pyl_…`) y cuánto sale **de ese pago**; `returnable` viene también en una activa pagada
+    (`due = 0.00`), para el diálogo de cancelar. En el panel, lo que hable de una devolución usa `refundAccount()` (`features/agenda/model.ts`),
+    no `returnable` directo: si no, una cita en pie diría «Devuelto en parte». «Cobros» trae `refund_amount` por fila.
+  - SPA (`features/agenda`): `AppointmentCancel.tsx` (el diálogo de cancelar, `useAppointmentCancel`), `AppointmentRefund.tsx` (`RefundNote`, el
+    botón y su diálogo, `useAppointmentRefund`) y lo que comparten, `RefundPart.tsx` (`useRefundPart`: valor, tope y con cuánto se queda;
+    `RefundPartField`; `RefundOptions`). `refundPlan` (cuánto sale de cada pago) y `moneyDigits` (`lib/format`). En «Cobros» no se marca: la fila
+    lleva a la cita. `RefundedButton` queda solo para un pago sin hora, que siempre se devuelve completo.
+  - Pruebas: `tests/Feature/Bookings/RefundAgreedTest.php` y `RefundPartTest.php` (ayudas en `RefundFixtures.php`),
+    `tests/Feature/Agent/ChatRefundToldTest.php`, `tests/Tenancy/BookingBalanceTenancyTest.php`, `features/agenda/refund.test.tsx` y
+    `features/charges/charges.test.tsx`.
+
 ### El WhatsApp de las fechas comerciales
 
 - **El WhatsApp de cada fecha comercial (0.85.0, revisión de módulos M22):** la biblioteca trae 15 plantillas `wa_date_<fecha>`
@@ -1322,6 +1364,29 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
   `toTeam(…, $away)`: su dueño no está; lo toma otra persona del equipo o espera en la cola, y si en el equipo no hay nadie más que lo vea,
   sigue a su nombre. En `Routing.tsx`, `sticky` y `reopen_offline` se ven apagados, con el motivo, si el reparto está apagado (el valor
   guardado no cambia). Pruebas: `InboxTeamsTest` y `routing.test.tsx`.
+
+### «App en el celular»
+
+- **`/w/{ws}/celular` (`features/phone`), con dirección corta `/celular`** (`RootRedirect to="celular"`: la del QR y la que se manda al equipo),
+  es **el** lugar para instalar la app y activar las notificaciones. Una pantalla que hable de eso enlaza ahí (`nav.phoneLink`); no repite los
+  pasos. La ven todos los perfiles; quien no atiende la bandeja solo ve el paso de instalar.
+- **Instalar (`lib/installApp.ts`):** `watchInstall()` corre en `main.tsx` porque `beforeinstallprompt` llega una sola vez, al cargar la página.
+  `useInstallState()` dice `inside` (esta es la app instalada), `installed` (está en este dispositivo: lo recuerda `igr-app-installed`, y lo
+  borra otro `beforeinstallprompt`, porque el navegador no la ofrece si ya está), `ready` (botón) o `manual` (los pasos). Safari y Firefox no
+  avisan: ahí siempre es `manual`.
+- `lib/device.ts` solo elige qué pasos se muestran. **Lo que se puede hacer o no se le pregunta al navegador, nunca al `userAgent`.** Los nombres
+  de los menús salen de las páginas de ayuda de Apple y de Google: no los cambies de memoria. Las pruebas usan `fakeDevice` (`lib/testDevice.ts`).
+- **Notificaciones:** `PushStep` usa `usePush()`, la misma de la bandeja, y `usePushDenied()`, porque el permiso se cambia fuera de la app y se lee
+  al volver. «Enviar una de prueba» es `POST inbox/push/subscriptions/test {endpoint}` (10 por minuto) → `{sent, active}`:
+  `PushNotifier::notify(…, only: huella)` la manda solo a ese navegador; con `active: false` el hub ya no lo tiene y hay que activarlas otra vez.
+- **A la vista mientras falte:** `usePhoneMissing()` (`both`, `app`, `push` o null) decide `PhoneRow`, en el menú del celular, y `PhoneStrip`,
+  arriba del Inicio y de la bandeja (la X vale para siempre en ese navegador y esa persona). Van en el marco de la app: no hacen peticiones (se
+  guían por `pushRemembered`) y sus textos están en `nav.*`, que siempre están cargados.
+- `GET /marca/app-qr.svg` es pública (60 por minuto): el QR de `/celular` en el dominio desde el que se pide, también con marca blanca.
+- **Quien entró como otra persona no recibe sus notificaciones:** `Impersonations::blocked` cierra registrar un navegador, `usePush().block` es
+  `support` y `POST …/subscriptions/check` quita el que hubiera quedado de antes. Si no, seguían llegando a su navegador después de salir.
+- Pruebas: `features/phone/phone.test.tsx`, `lib/{installApp.test.tsx,device.test.ts}`, `PushPerWorkspaceTest`, `AppQrTest`, `ImpersonationTest` y
+  `tests/Tenancy/PushTryTenancyTest.php`.
 
 ### Un texto largo en varios mensajes
 
