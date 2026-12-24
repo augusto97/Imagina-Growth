@@ -88,7 +88,7 @@ Convenciones para MariaDB:
 | `tracked_links` | code, workspace_id, message_id, contact_id, url, created_at |
 | `conversations` | id, workspace_id, contact_id, channel_account_id, status (`open`, `pending`, `closed`), assignee_id?, labels (json), ai_mode (`off`, `assist`, `auto`), window_expires_at, last_inbound_at, last_outbound_at, first_response_seconds? (lo que esperó el cliente a una persona en el ciclo, 0.76.0; null si nadie la esperó), ad_entry_at? (llegó de un anuncio de clic a WhatsApp, 0.45.0), ad_free_until? (hasta cuándo Meta no cobra, 0.45.0), blocked_at?, blocked_by? y blocked_scope? (`provider`, `window`, `here`, `failed`: la persona está bloqueada y hasta dónde llega, 0.80.0; índice con workspace_id) |
 | `conversation_messages` | se reutiliza `messages` con `conversation_id`; los adjuntos van en `message_attachments` |
-| `quick_replies` | id, workspace_id, shortcut, title, body (puede llevar `{{ contacto.* }}` y `{{ tienda.* }}`), attachment (json: path en el disco privado, name, kind, mime, size; 0.32.0), location (json: lat, lng, name?, address?; 0.32.0) |
+| `quick_replies` | id, workspace_id, shortcut, title, body (puede llevar `{{ contacto.* }}` y `{{ tienda.* }}`), attachment (json: path en el disco privado, name, kind, mime, size; 0.32.0), location (json: lat, lng, name?, address?; 0.32.0), steps (json, null: lo que hace con el chat, en el orden en que corre —`{type: labels, add, remove}`, `{type: stage, pipeline, stage}`, `{type: assign, user \| team}`, `{type: snooze, preset}`, `{type: close}`—, con identificadores públicos; `Support\QuickReplySteps`, 0.88.0, migración `2027_11_19_880101`). Con `steps`, `body` puede ir vacío |
 | `calls` | id, workspace_id, channel_account_id, conversation_id?, contact_id?, provider_call_id (único con `channel_account_id`), direction (`in`, `out`), status (`ringing`, `answered`, `completed`, `missed`, `rejected`, `failed`), answered_by? (usuario), rejected_by? (usuario; null si la rechazó el hub por la regla), started_at, answered_at?, ended_at?, duration_seconds?, cost_minor? y currency? (solo las salientes: el costo real de Meta, si llega), placed_by? (usuario que llamó), purpose? (`service` | `sales`) y country? (país del número llamado; los tres solo en las salientes, 0.36.0), end_reason? (`no_one_available`, `out_of_hours`, `timeout`, `rejected`, `customer`, `agent`, `failed`), timestamps. Índices (`workspace_id`, `started_at`), (`workspace_id`, `status`), (`conversation_id`, `started_at`) y `contact_id`. Llamadas de WhatsApp por la API oficial (0.35.0, migración `2027_01_11_350100_create_calls_table`, `docs/diseno/llamadas-whatsapp.md` §4): **sin audio ni texto de la llamada**, y el SDP nunca se guarda aquí (la oferta va cifrada a la caché hasta 2 minutos). Exportar, borrar y unir contactos las incluyen; se purgan a los 730 días, como los mensajes. Lo que se activó en cada número va en `channel_accounts.config.calling` (`enabled`, `callback_permission`, `show_icon`, `synced_at`, `hours_fingerprint`, `last_error`) |
 | `call_permissions` | id, workspace_id, channel_account_id, contact_id, status (`granted`, `denied`, `none`), kind? (`temporary`, `permanent`), source? (`callback`: su llamada lo dio; `request`: aceptó «¿Te podemos llamar?»; `profile`: lo dio desde el perfil del negocio), granted_at?, expires_at? (null en el permanente), unanswered_streak (llamadas del negocio seguidas sin contestar; 4 lo quitan), ended_reason? (`customer`, `unanswered`, `meta`), timestamps. Único (`channel_account_id`, `contact_id`); índice (`workspace_id`, `contact_id`). El permiso para llamar por WhatsApp (0.36.0, migración `2027_01_18_360100_create_call_permissions_tables`, `docs/diseno/llamadas-whatsapp.md` §3.2 y §4): **sin datos personales en claro**, solo IDs, fechas y estados. Exportar, borrar y unir contactos lo incluyen |
 | `call_permission_requests` | id, workspace_id, channel_account_id, contact_id, conversation_id?, requested_by? (usuario; la IA nunca lo pide), via (`interactive`, `template`), message_id? (el ID público `msg_…`), sent_at, response? (`accepted`, `rejected`), responded_at?, timestamps. Índices (`channel_account_id`, `contact_id`, `sent_at`), (`workspace_id`, `sent_at`) y `contact_id`. Cada «¿Te podemos llamar?» (0.36.0), para los topes de Meta (1 cada 24 h y 2 cada 7 días por persona) y la historia del chat. Exportar, borrar, unir contactos y la purga a los 730 días lo incluyen |
@@ -350,7 +350,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 - El texto de los mensajes entrantes va cifrado en `messages.payload.text`. Lo que el cliente comparte sin ser texto también va en el `payload` cifrado (0.10.2): `location` (`lat`, `lng`, `name`, `address`), `contacts` (lista de `name`, `phones`, `email`, `company`) y, en el mensaje al que reaccionó, `reaction` (`emoji`, `at`).
 - Nuevas: `conversation_notes` (notas internas, cifradas; desde la 0.16.0 `for_ai` —instrucción para la IA en ese chat— y `ai_cleared_at` —cuándo dejó de regir: la quitaron o se cerró el chat—), `conversation_events` (asignaciones, estados, etiquetas, modo de IA, traspasos y ventas, para las métricas por agente; desde la 0.87.0, en `data.file` del tipo `message`, qué archivo de la biblioteca salió y en qué versión), `quick_replies`, `message_attachments` y `push_subscriptions` (notificaciones de la PWA, cifradas).
 
-- «Recuérdame» y «Enviar más tarde» (0.32.0, migración `2026_12_31_320100`, modulos.md M11): `inbox_reminders` (ID `irm_…`; `workspace_id`, `conversation_id`, `user_id` —solo lo ve quien lo pidió—, `remind_at`, `cancel_on_reply`, `note` cifrada de hasta 200, `status` `pending`|`done`|`cancelled`, `cancel_reason` `manual`|`replied`, `fired_at`, `cancelled_at`) e `inbox_scheduled_messages` (ID `ism_…`; `workspace_id`, `conversation_id`, `user_id`, `send_at`, `type` `text`|`media`|`template`, `payload` cifrado —el texto, el archivo subido o la plantilla con sus variables; `mediumText` desde la 0.85.0, migración `2027_11_16_850201`: cinco mensajes con muchas tildes o emojis, ya cifrados, no cabían en `text`—, `keep_ai`, `cancel_on_reply` —no sale si el cliente escribe antes, 0.84.0, migración `2027_11_09_840401`; queda `cancelled` con `reason` `replied`—, `status` `scheduled`|`sending`|`sent`|`failed`|`cancelled`, `locked_until` —el alquiler de quien lo está enviando—, `attempts`, `message_id`, `reason`, `sent_at`, `cancelled_at`). `conversation_events` suma `reminder`, `scheduled`, `scheduled_failed` y `scheduled_cancelled`. Las dos se borran con los datos del contacto; los programados pendientes y fallidos entran en su exportación.
+- «Recuérdame» y «Enviar más tarde» (0.32.0, migración `2026_12_31_320100`, modulos.md M11): `inbox_reminders` (ID `irm_…`; `workspace_id`, `conversation_id`, `user_id` —solo lo ve quien lo pidió—, `remind_at`, `cancel_on_reply`, `note` cifrada de hasta 200, `status` `pending`|`done`|`cancelled`, `cancel_reason` `manual`|`replied`|`replaced`, `fired_at`, `cancelled_at`; desde la 0.88.0 `snooze` —«Posponer»: tiene el chat en espera hasta esa hora, hay uno por chat y posponerlo otra vez deja el anterior con `replaced`; el aviso es de quien tenga el chat y no cuenta entre los 3 de cada persona; migración `2027_11_19_880103`—) e `inbox_scheduled_messages` (ID `ism_…`; `workspace_id`, `conversation_id`, `user_id`, `send_at`, `type` `text`|`media`|`template`, `payload` cifrado —el texto, el archivo subido o la plantilla con sus variables; `mediumText` desde la 0.85.0, migración `2027_11_16_850201`: cinco mensajes con muchas tildes o emojis, ya cifrados, no cabían en `text`—, `keep_ai`, `cancel_on_reply` —no sale si el cliente escribe antes, 0.84.0, migración `2027_11_09_840401`; queda `cancelled` con `reason` `replied`—, `status` `scheduled`|`sending`|`sent`|`failed`|`cancelled`, `locked_until` —el alquiler de quien lo está enviando—, `attempts`, `message_id`, `reason`, `sent_at`, `cancelled_at`). `conversation_events` suma `reminder`, `scheduled`, `scheduled_failed` y `scheduled_cancelled`. Las dos se borran con los datos del contacto; los programados pendientes y fallidos entran en su exportación.
 - Bienvenida y ausencia sin IA (0.32.0, sin migración, modulos.md M11): `workspaces.settings.inbox.auto_reply` = `{welcome: {enabled, text}, away: {enabled, text}, reply_minutes}` (texto null = el de fábrica; minutos de 5 a 1.440). Lo que sale es un `messages` de servicio con `source_type = inbox` e `idempotency_key` `auto:{conversación}:{mensaje}`, y su evento `message` en `conversation_events` lleva `actor = auto` y `data.auto` = `welcome`|`away`.
 
 **Agente de ventas**
@@ -366,7 +366,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 **Migraciones de los módulos**
 - `2026_11_22_100100` (predicciones): `prediction_runs.status` de 24 caracteres (`insufficient_data` no cabía) e índice por espacio de trabajo, modelo y fecha.
 - `2026_11_22_200100` (hallazgos): `insight_assumptions` (nueva), los supuestos editables del impacto por espacio de trabajo (los valores por defecto viven en `config/igr-insights.php`); `insights.valid_until` (vigencia de 7 días los nocturnos y 14 los semanales) e índice por huella.
-- `2026_11_22_500100` (bandeja): `conversations.opened_at` (inicio del ciclo actual, para la resolución) y `awaiting_since` (el primer entrante sin responder), e índice por persona asignada y estado.
+- `2026_11_22_500100` (bandeja): `conversations.opened_at` (inicio del ciclo actual, para la resolución) y `awaiting_since` (el primer entrante sin responder; en un chat que la IA pasó manda `person_since`, 0.88.0), e índice por persona asignada y estado.
 - `2026_11_22_600100` (agente): `ai_agent_turns.conversation_id` opcional (los turnos de «Probar el agente»), `is_test`, `handoff_reason` y `cart_id` (el carrito que armó el agente, para medir sus ventas).
 - `2026_12_05_100100` (biblioteca, 0.7.0): `knowledge_chunks.embedding` (BLOB, el vector del trozo en float32, 1.536 bytes con el modelo de fábrica) y `embedding_model` (con qué modelo se calculó; los de otro modelo se recalculan), con índice (`workspace_id`, `embedding_model`).
 - `2026_12_04_100100` (agente, 0.6.0): `ai_agent_settings.persona_name` (el nombre con el que se presenta, hasta 40 letras; vacío, «del equipo de …») y en `ai_agent_turns` `tokens_cached` (lo leído de la caché) y `cost_usd` (lo que costó la respuesta con su corrección).
@@ -853,10 +853,106 @@ Migración `2027_04_06_470100_add_attention_tracking` (`modulos.md` M11 «Atenci
 
 | Tabla | Columna | Para qué |
 |---|---|---|
-| `conversations` | `response_late_at` (timestamp, null) | La espera en curso pasó el tiempo máximo de respuesta (`WatchResponseTime`); la marca vale mientras `awaiting_since` sea anterior (`ServiceLevel::isLate`) |
+| `conversations` | `response_late_at` (timestamp, null) | La espera en curso pasó el tiempo máximo de respuesta (`WatchResponseTime`); la marca vale mientras la espera (`WaitingChats::clock`) sea anterior (`ServiceLevel::isLate`) |
+| `conversations` | `person_since` (timestamp, null; 0.88.0, `2027_11_19_880304`) | Con `ai_hold = handoff`: desde cuándo espera a una persona el chat que la IA pasó, aunque ella le siga contestando y quite `awaiting_since`. Fuera de un traspaso no dice nada: se lee con `WaitingChats::clock` (el reloj de la respuesta) o `WaitingChats::sinceSql` (el orden de la bandeja, «Ahora», el Inicio y la agencia) |
 | `conversations` | `idle_reminded_at` (timestamp, null) | Cuándo salió «¿Sigues ahí?» (`CloseIdleChats`); uno posterior al último mensaje del cliente cuenta como ya recordado. Índice `conversations_idle_scan` (`workspace_id`, `status`, `awaiting_since`, `last_outbound_at`) |
 
 Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled, minutes, hours_only, reassign}, rating: {enabled}, idle: {enabled, remind, remind_hours, close_hours, text}}` y `settings.frequency` suma `skip_complaints` y `pause_active_chat` (`ChatGuard`, los dos encendidos si faltan). `conversation_events` suma `response_late` (`{minutes, user?}`, actor `system`) y `rating_asked`; `visitor_rating` suma `user` (a quién se atribuye), `ai` y `via` (`web` en el chat de la web); el cierre por inactividad es `status` con `reason = idle`.
+
+### El equipo en orden (0.88.0)
+
+`inbox_statuses` (migración `2027_11_19_880301`): en qué anda cada persona que atiende (`Support\TeamStatus`). Una fila por persona y negocio que **se reemplaza** con cada cambio: no hay historial ni duración de las pausas (docs/cumplimiento.md §10.10). Sin fila, manda el latido de la app. Se borra cuando la persona sale del equipo (`ReleaseMember`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | — |
+| `workspace_id`, `user_id` | char 26 | Única `inbox_statuses_person` |
+| `status` | varchar 16 | `available`, `pause`, `lunch`, `meeting`, `off` o `absent` («Ausente», que solo pone la app) |
+| `back_at` | timestamp, null | A qué hora dijo que volvía (`pause`, `lunch` y `meeting`) |
+| `set_by` | char 26, null | Quién lo puso: ella, alguien que administra, o null si fue la app |
+| `since` | timestamp | Desde cuándo vale lo de ahora: con `status` y `back_at` da la versión que evita pisar un cambio que no se había visto |
+
+`inbox_transfers` (migración `2027_11_19_880302`): cada vez que en «Ahora» se pasan los chats de una persona o se reparte la cola (`Actions\TransferChats`). Guarda la lista para hacerlo por tandas y poder deshacerlo; solo identificadores. Se borra a los 30 días (`igr:retention:purge`): la historia de cada chat ya dice quién lo pasó.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Público `itr_…` |
+| `workspace_id` | char 26 | Índice `inbox_transfers_recent (workspace_id, created_at)` |
+| `from_user_id`, `team_id` | char 26, null | De quién eran, o de la cola de qué equipo; los dos vacíos: de los que esperaban sin asignar |
+| `to_user_id` | char 26, null | A quién se le pasan; vacío: se reparten |
+| `status` | varchar 12 | `running`, `done`, `failed` (se cortó: los que faltaban siguen como estaban), `undoing` o `undone` |
+| `conversation_ids`, `total`, `position` | json, int, int | Los chats, fijos desde que se pide, y por cuál va |
+| `moved`, `moved_count` | json, int | Con quién quedó cada uno y su línea en la historia: con eso se sabe si alguien lo tocó antes de deshacer |
+| `unplaced`, `undone` | int | Los que no cupieron con nadie y los que volvieron al deshacer |
+| `requested_by`, `finished_at` | char 26; timestamp, null | Quién lo pidió y cuándo terminó |
+
+`inbox_queue_watches` (migración `2027_11_19_880303`): quién pidió «Avísame» en «Ahora». Una fila por persona y negocio (`inbox_queue_watches_person`): `chats` (5), `minutes` (15) y `notified_at` (como mucho un aviso por hora). Sin fila no hay aviso. Se borra al apagarlo, cuando la persona deja de ver todos los chats o sale del equipo.
+
+`inbox_bulk_sends` (migración `2027_11_19_880102`): cada respuesta rápida que se manda a varios chats (`Actions\SendToChats`). Dice en qué va para seguir donde iba si el servidor se cae, y a quién no le llegó. **Sin datos de los clientes:** los identificadores de los chats y de los mensajes; el texto guardado es el de la respuesta, con sus variables sin llenar. Se borra a los 30 días (`igr:retention:purge`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Público `ibs_…` |
+| `workspace_id`, `user_id` | char 26 | Quién la mandó. Índice `inbox_bulk_sends_recent (workspace_id, user_id, created_at)` |
+| `quick_reply_id`, `reply` | char 26; json | Qué respuesta y cómo era al enviarla: `{title, body, attachment, location, steps}` |
+| `request_key` | char 36, null | La clave del panel: dos toques son un solo envío. Única `inbox_bulk_sends_once` con `workspace_id` |
+| `status` | varchar 12 | `running`, `done` o `stopped` («Parar») |
+| `items`, `total` | json, int | Por chat: `state` (`waiting`, `sending`, `sent` o `skipped`), `reason` y `detail` si no salió (`Support\BulkRecipients`), `message`, lo que faltó de los pasos (`missing`), a quién pasó (`to`, `queued`) y, mientras espera, `account`, `seen` y `attempts` |
+| `next_at` | timestamp, null | Hasta cuándo se le espera: si pasó, `igr:inbox:later` lo retoma. Índice `inbox_bulk_sends_due (status, next_at)` |
+| `finished_at` | timestamp, null | Cuándo terminó; parado, cuando acaba el que iba saliendo |
+
+Sin migración: en `conversation_events`, `status` suma `until` (hasta cuándo se pospuso el chat; si ya estaba en espera, `from` y `to` son `pending`) y `survey: false` (se cerró junto con otros: no se le pregunta cómo lo atendimos). Cómo estaba cada chat antes de cambiar varios a la vez no va en una tabla: queda 2 minutos en caché, para «Deshacer» (`Support\ChatSnapshot`).
+
+`conversation_mentions` (migración `2027_11_19_880201`, prefijo `cmt`): a quién nombraron con «@» en una nota interna. Mientras no venza, esa persona puede abrir **ese** chat (`Inbox\Support\ChatAccess`, la única que lee la tabla para eso). Se une y se borra con el chat (`ContactTables::CHATS`, `DeleteContactData`); no entra en la exportación de la persona, como las notas internas.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Público `cmt_…` |
+| `workspace_id`, `conversation_id`, `note_id` | char 26 | El chat y la nota. Índice `conversation_mentions_chat (conversation_id)` |
+| `user_id` | char 26 | A quién. Única `conversation_mentions_person (note_id, user_id)`: una vez por nota, aunque la nombren a ella y a su equipo |
+| `mentioned_by`, `team_id` | char 26, null | Quién la nombró, y el equipo si le llegó por él |
+| `seen_at` | timestamp, null | Cuándo tuvo el chat a la vista: el número de «Te nombraron» |
+| `expires_at` | timestamp, null | 30 días; se adelanta a hoy cuando sale del equipo o deja de atender. Índice `conversation_mentions_active (workspace_id, user_id, expires_at)` |
+
+`conversation_notes.mentions` (json, null): los nombres como quedaron escritos, `[{label, user}|{label, team}]`, para resaltarlos aunque la persona cambie de nombre o se vaya.
+
+`conversations` gana cómo terminó el chat (migración `2027_11_19_880202`): lo de su **último** cierre, que se conserva si se vuelve a abrir hasta que se cierra de nuevo. Solo lo escribe `UpdateConversation`.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `outcome` | varchar 24, null | La clave del resultado (`Inbox\Outcomes\CloseOutcomes`); null con `outcome_at` = se cerró sin decirlo. Índice `conversations_outcome (workspace_id, outcome, outcome_at)` |
+| `outcome_at` | timestamp, null | Cuándo se cerró; null = se cerró antes de la 0.88.0 y no sale en las cifras. Índice `conversations_closed (workspace_id, outcome_at)` |
+| `outcome_by` | varchar 32, null | Quién lo cerró: una persona, `ai` o `system` (la inactividad) |
+
+Sin migración: `workspaces.settings.inbox.close` guarda `{mode: ask|skip|required, outcomes?: [{key, name?, color, archived?}]}`; sin `outcomes` valen los seis de fábrica, y el nombre de fábrica no se guarda. `conversation_events` suma en `status` el resultado (`outcome`, y `outcome_name` con el nombre de ese día) y `outcome_before` (lo que decía antes, para «Deshacer»), y el tipo `outcome` (alguien lo corrigió en un chat ya cerrado).
+
+`ai_conversation_scores`, desde la 0.88.0 (migración `2027_11_19_880402`, `Inbox\Quality`): de quién es la nota de cada chat y lo que se conversó sobre ella. Va en la exportación (la nota y su motivo; del comentario, solo que existe) y se borra con los datos de la persona.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `user_id`, `people_at` | char 26, null; timestamp, null | A nombre de quién queda (`ScorePeople`) y cuándo se supo. Con `people_at` y sin `user_id`, no es de nadie; sin `people_at`, es de antes de la 0.88.0 y la completa `igr:quality:people` |
+| `evidence_message_id` | char 26, null | El mensaje que explica la nota. Nunca una copia de lo que dice |
+| `comment`, `commented_by`, `commented_at` | text cifrado; char 26; timestamp | Lo que le escribió quien administra. Se borra a los 180 días |
+| `reply`, `replied_at` | text cifrado; timestamp | Lo que contestó la persona. Se borra con el comentario |
+| `recheck`, `recheck_note`, `recheck_at`, `rechecked_by`, `rechecked_at` | varchar 8; text cifrado; timestamp; char 26; timestamp | Si pidió que la revisaran: `asked`, `kept` (se queda) o `removed` (ya no cuenta). La nota de texto se borra a los 180 días |
+| `excluded_by`, `excluded_at` | char 26; timestamp | «Esta nota no cuenta»: fuera de todo promedio (`ConversationScore::counted()`) |
+
+`inbox_held_sends` (migración `2027_11_19_880401`): lo que alguien mandó desde el editor y todavía puede deshacer (`Actions\HeldSends`). Va en la unión de contactos, la exportación y el borrado de los datos de la persona. Se borra al día siguiente de salir o deshacerse y a la semana si no pudo salir, con su archivo si ningún mensaje lo usa (`igr:inbox:held`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Interno `ihs_…`; la pantalla usa `client_id` |
+| `workspace_id`, `conversation_id`, `user_id` | char 26 | De quién y en qué chat. Índice `(workspace_id, conversation_id, status)` |
+| `client_id` | char 36 | El que le puso la pantalla. Único con `workspace_id`: el mismo pedido dos veces guarda uno solo |
+| `items` | mediumtext, cifrado, null | Las partes que faltan (texto, archivo o ubicación), con el `client_id` de cada una. Se vacía al salir |
+| `keep_ai` | bool | «Que siga la IA» |
+| `quick_reply_id` | char 26, null | La respuesta rápida que se usó (migración `2027_11_19_880403`): lo que hace además con el chat corre cuando salió todo |
+| `status` | varchar 12 | `held` (esperando), `releasing` (saliendo), `sent`, `undone` o `failed` |
+| `clicked_at`, `release_at` | timestamp(3) | La hora del clic, con la que queda en el chat, y cuándo sale. Índice `(status, release_at)` |
+| `locked_until` | timestamp(3), null | El proceso que lo está mandando lo tiene hasta esa hora; si se cae, otro termina |
+| `problem` | text, cifrado, null | Por qué no pudo salir |
+
+**Un archivo del cliente que se borró** (`Erase\EraseClientFile`, sin migración): su fila de `message_attachments` desaparece y `messages.payload` queda con `type`, lo que el cliente escribió si se conservó (`text`), la cita y `erased` (`what`: `image`, `document`, `audio`, `video`, `sticker` o `file`; `reason`: `id_document`, `card`, `private_photo`, `mistake` u `other`; `note`, hasta 80 letras con «Otro motivo»; `text`, si también se borró lo que escribió; `by` y `at`), todo cifrado. `conversation_events` suma `file_erased` (`{message, what, reason}`, sin la nota), que sirve para quitarlo también de los mensajes viejos que alguien ya tenía cargados. Un mensaje con `erased` no vuelve a bajar su archivo, ni a transcribirse, ni a mirarse.
 
 ### Imagina Base de ida y vuelta (0.64.0)
 

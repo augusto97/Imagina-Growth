@@ -350,7 +350,8 @@ al final del texto y el editor del widget avisa «Actualiza el plugin a la 0.1.1
 
 ### 7.4 Datos de contacto y calificación
 - La consulta trae también **`known`** (la conversación ya tiene a quién escribirle: el contacto tiene correo o
-  teléfono, o dejó sus datos en este chat) y **`rated`** (el chat está cerrado y ya se calificó desde el último cierre).
+  teléfono, o dejó sus datos en este chat) y **`rated`** (el chat está cerrado y ya se calificó desde el último cierre o,
+  desde la 0.88.0, se cerró junto con otros: a esos no se les pregunta nada, `ChatRating::unasked`).
 - **Dejar los datos** (§4.4) se ofrece como una tarjeta dentro de la conversación, una sola vez, según
   `content.contact`: `handoff` cuando una persona toma el chat o no hay nadie que responda; `early` después de la
   primera respuesta; `off` solo desde el menú. Nunca con `known`. Las casillas, como siempre, sin marcar.

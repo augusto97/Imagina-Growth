@@ -162,6 +162,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 **«Recordar» un cobro (0.81.0, `SendPolicy::reminder`):** lo toca una persona en «Cobros», una vez por enlace y por día. Nunca sale a quien se dio de baja, ni fuera del horario legal. Si el cliente escribió en las últimas 24 horas es de servicio; si no, cumple las reglas de un mensaje de marketing (consentimiento y frecuencia), y con la ventana de WhatsApp cerrada no sale **[validar]**.
 
+**Una respuesta rápida a varios chats (0.88.0, `SendToChats`, docs/modulos.md M11):** la manda una persona del equipo y es respuesta a una consulta (servicio), no una promoción, porque solo le llega a quien **está esperando respuesta y escribió en las últimas 24 horas**, y a nadie más. La misma regla vale en un WhatsApp no oficial, que no tiene ventana pero sí cierra los números que le escriben a quien no está conversando; en el chat de la web no hay límite de tiempo, porque el mensaje se lee al volver a la página. Cada mensaje pasa por `SendPolicy` como si se escribiera en ese chat (bajas, bloqueados, horario y límites del número), hasta 50 por vez y uno por segundo por número. Quien quiere mandar una promoción lee que eso va por Campañas, con consentimiento, horario legal y tope de frecuencia. Cerrar varios chats a la vez no le escribe a ningún cliente, tampoco la pregunta de cómo lo atendieron.
+
 ### 4.2 Reglas del motor (`SendPolicy`)
 1. **Ventana legal por país del contacto** (con su zona horaria; Colombia usa `America/Bogota`). Fuera de la ventana, el mensaje se **aplaza** al siguiente momento permitido, que el flujo recalcula; nunca se descarta en silencio.
 2. **Festivos de Colombia:** se calculan por año.
@@ -337,7 +339,10 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
 | Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
 | Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
+| Lo que se dijo sobre la nota de un chat: el comentario, la respuesta y por qué pidió revisarla (0.88.0, cifrado) | 180 días |
+| Lo que el equipo escribió y todavía podía deshacer (0.88.0, cifrado) | 1 día después de salir o deshacerse; 7 días si no pudo salir, con su archivo |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
+| Las respuestas rápidas que se mandaron a varios chats (0.88.0: qué chats, si salió y por qué no; sin nada escrito por los clientes) | 30 días |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
@@ -433,9 +438,55 @@ Los avisos del navegador (push web, modulos.md M07) son un canal de **marketing*
 Los avisos que recibe el equipo en la app instalada (docs/avisos.md §2) muestran quién escribió y el comienzo del mensaje:
 
 - **Cifrado de extremo a extremo:** el contenido se cifra en el hub con las llaves de cada navegador (Web Push, RFC 8291) y se descifra en el celular. Google, Apple y Mozilla lo entregan sin poder leerlo; ven la hora, el tamaño (igual en todos) y a qué navegador va.
-- **Solo a quien puede ver ese chat**, con las mismas reglas de la bandeja, y a quien sigue en el equipo. El teléfono completo solo lo ven dueños y administradores. Las notas internas nunca salen.
+- **Solo a quien puede ver ese chat**, con las mismas reglas de la bandeja, y a quien sigue en el equipo. El teléfono completo solo lo ven dueños y administradores. Una nota interna solo sale en el aviso de la persona a la que nombra con «@» (0.88.0); las demás, nunca.
 - **Qué se guarda:** ni el nombre ni el texto quedan en los registros (logs). El aviso de un mensaje nuevo no se guarda; los demás quedan cifrados en la campana, sin lo último que escribió el cliente, y se borran al borrar los datos de la persona.
 - **En la pantalla bloqueada:** cada persona puede apagar «Mostrar el mensaje en el aviso»; el sistema del celular también permite ocultar el contenido con la pantalla bloqueada. Si el negocio trata datos sensibles (salud, por ejemplo), conviene pedirle al equipo que lo apague.
+
+### 10.10 Estados del equipo (0.88.0)
+
+El estado de cada persona que atiende (Disponible, En pausa, Almuerzo, En reunión, No disponible, Ausente) sirve para no mandarle clientes a quien no está. **No es un control de horario:**
+
+- **No se guarda cuánto dura cada pausa.** El estado es una sola fila que se reemplaza; el anterior no queda en ninguna parte, ni en la actividad del negocio. Lo único que se mide es lo de siempre, las horas con la app abierta y «Disponible» (se borran a los 400 días), sin decir por qué dejó de estarlo.
+- **No hay informes ni tablas de posiciones** de pausas, almuerzos o ausencias, y la pantalla no muestra desde cuándo está en pausa alguien, solo a qué hora dijo que volvía.
+- **Lo ve el equipo que atiende** (al asignar un chat) y quien ve todos los chats (en «Ahora»). Un motivo que revele salud u otro dato sensible no se pide: «En pausa» basta, y no hay un campo para escribirlo.
+- **Si alguien se lo cambia a otra persona**, a ella se le avisa quién fue y eso sí queda en la actividad del negocio, porque es una decisión sobre otra persona.
+- Se borra cuando la persona sale del equipo.
+
+### 10.11 Nombrar a un compañero en un chat (0.88.0)
+
+Quien solo ve sus chats puede ver uno ajeno si alguien que lo puede abrir lo nombra en una nota. Es acceso a datos de un cliente y va medido:
+
+- **Solo ese chat y por 30 días.** Para leerlo, dejar notas y responder; al lado ve el nombre, el teléfono, la ciudad, los últimos pedidos y el carrito, no el perfil. No le abre otros chats de esa persona ni la búsqueda de contactos.
+- **Queda a la vista quién lo abrió a quién:** la nota dice quién nombró y a quién, y se conserva con el chat. A quien nombraron se le dice hasta cuándo puede abrirlo.
+- **Se acaba al instante** si la persona sale del equipo o deja de atender, y no vuelve si regresa.
+- Las notas internas y los nombres no se le entregan a la persona al exportar sus datos (son del trabajo del equipo) y se borran con ellos.
+
+### 10.12 Borrar un archivo que mandó el cliente (0.88.0)
+
+La gente manda por el chat lo que no se le pidió: su cédula, una tarjeta, una foto privada. No pedimos números de documento (CLAUDE.md §3.9) y guardar esa foto no le sirve al negocio, así que quien atiende la puede borrar en el momento, sin esperar a que la persona lo pida ni a que pase la retención.
+
+- **Se borra** el archivo del disco (es la única copia: no hay miniaturas), su transcripción, lo que «La IA ve» y lo leído de un comprobante, y lo que la IA copió de ahí: la memoria del cliente, los campos y la ficha de posible cliente que llenó sola, sus turnos, correcciones y pruebas, el resumen, las notas y los avisos automáticos. Donde el resto del texto sirve, solo se tacha con `•••` lo que venía del archivo.
+- **No se borra**, porque ya no es una copia del archivo: lo que ya se le mandó al cliente, las notas que escribió una persona del equipo y lo que el negocio guardó a propósito (un pedido, una cita, un formulario).
+- **Hasta dónde llega:** en el celular del cliente y en WhatsApp, Messenger o Instagram sigue; la ventana lo dice. En las copias de seguridad queda hasta que esas copias se borran, en los días que diga la plataforma. Lo que ya se le entregó a otro sistema del negocio con un webhook no llevaba el archivo ni lo leído.
+- **La constancia:** en el chat, qué era, por qué y quién lo borró; en Actividad, lo mismo con la fecha. Nunca el contenido, y la nota de «Otro motivo» (cifrada) solo se ve en el chat.
+- **Un pago por revisar:** su comprobante no se borra hasta confirmar o cancelar ese pago, para no quedarse sin la prueba.
+- **No reemplaza una solicitud del titular:** si la persona pide borrar todos sus datos, va por §9.
+
+### 10.13 Buscar en un chat (0.88.0)
+
+Los mensajes están cifrados, así que para buscar en un chat el hub lo lee, compara y olvida: **no hay un índice con lo que dijo la gente**. Lo que se busca puede ser un nombre, un teléfono o una cédula, y por eso viaja en el cuerpo de la petición (no en la dirección, que queda en los registros del servidor), no se
+guarda en ninguna parte y la respuesta trae solo cuáles mensajes son. Solo busca en un chat quien puede verlo, y no hay una búsqueda de texto en todos los chats a la vez.
+
+### 10.14 Calidad por persona (0.88.0)
+
+La nota de un chat habla de cómo atendió alguien del equipo: es un dato personal de esa persona, puesto por una IA que se puede equivocar. Sirve para ayudarle, no para vigilarla ni para compararla:
+
+- **Ninguna decisión sale sola de una nota.** No hay puestos, medallas ni avisos por nota baja. El promedio se muestra desde 5 chats, con lo que le sale bien al lado de en qué ayudarle, y la pantalla dice que la IA se puede equivocar.
+- **Quién la ve:** quien administra la bandeja. Los compañeros no la ven en ninguna parte (antes de la 0.88.0, cualquiera que abría el chat veía la nota). La persona ve la suya si el dueño lo prende; el comentario que le dejan lo ve siempre.
+- **Puede contestar y pedir que la revisen.** La decisión la toma una persona, queda con su nombre y a quien la pidió se le avisa.
+- **La frase no lleva datos del cliente:** el mensaje que explica la nota sale sin su nombre, correos ni teléfonos, y solo a quien puede abrir ese chat.
+- **Conviene avisarle al equipo** que sus chats de trabajo se califican con IA, como se le avisa que las conversaciones quedan guardadas. **[validar con el abogado]** el aviso y si en el país del negocio hace falta que lo firmen.
+- El comentario, la respuesta y el motivo de una revisión van cifrados y se borran a los 180 días. Si el cliente pide sus datos, la copia dice que hay una nota interna sin mostrarla.
 
 ## 11. Documentos legales a preparar (con abogado)
 
