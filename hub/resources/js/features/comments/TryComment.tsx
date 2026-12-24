@@ -13,6 +13,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { type CommentAiPageData, GROWS, type PageForm, tryBody, type TryInput, type TryResult, tryVerdict, useShown, useTryComment, withoutSignature } from './aiPage';
 import { useComments } from './api';
 import { COMMENT_NETWORKS, type CommentNetwork } from './logic';
@@ -157,7 +158,7 @@ function RealComments({ workspace, data, onPick }: { workspace: string; data: Co
                         <span className="igr:min-w-0 igr:truncate">{c.body}</span>
                     </DropdownMenuItem>
                 ))}
-                {rows.length === 0 ? <p className="igr:px-2 igr:py-1.5 igr:text-support igr:text-muted-foreground">{t(list.isPending ? 'common.loading' : list.isError ? 'comments.ai.try.realFailed' : 'comments.ai.try.realEmpty')}</p> : null}
+                {rows.length === 0 ? <p className="igr:px-2 igr:py-1.5 igr:text-support igr:text-muted-foreground">{t(list.isPending ? 'common.loading' : blockedByError(list) ? 'comments.ai.try.realFailed' : 'comments.ai.try.realEmpty')}</p> : null}
             </DropdownMenuContent>
         </DropdownMenu>
     );
