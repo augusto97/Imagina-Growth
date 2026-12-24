@@ -89,7 +89,7 @@ final class ProfilePart extends KitPart
     /**
      * El texto de esa parte de la ficha con el dato puesto.
      *
-     * @param  array{key: string, label: string, question: string, example: string, profile: string}  $blank
+     * @param  array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}  $blank
      */
     private function write(KitRun $run, array $blank, string $text): string
     {
@@ -147,7 +147,7 @@ final class ProfilePart extends KitPart
         return is_array($before) ? ['line' => (string) ($before['line'] ?? ''), 'was' => (string) ($before['was'] ?? '')] : null;
     }
 
-    /** @param  array{key: string, label: string, question: string, example: string, profile: string}  $blank */
+    /** @param  array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}  $blank */
     private function remember(KitRun $run, array $blank, string $line, string $was): void
     {
         if ($line === '') {

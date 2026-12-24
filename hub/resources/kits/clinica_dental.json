@@ -11,7 +11,8 @@
             "label": "Cómo es la primera cita",
             "question": "¿Cómo es la primera cita y cuánto cuesta?",
             "example": "Es una valoración: revisan la boca, resuelven las dudas y entregan el plan. Tiene un costo que se descuenta del tratamiento",
-            "profile": "offer"
+            "profile": "offer",
+            "chips": ["revisamos tu boca", "te entregamos el plan con el precio", "no tiene costo", "lo que pagas se descuenta del tratamiento"]
         },
         {
             "key": "precios",
@@ -25,7 +26,8 @@
             "label": "Formas de pago",
             "question": "¿Cómo se puede pagar? ¿Das facilidades en tratamientos largos?",
             "example": "Efectivo, tarjeta y transferencia. Los brackets se pagan por partes",
-            "profile": "payment_methods"
+            "profile": "payment_methods",
+            "chips": ["efectivo", "tarjeta débito", "tarjeta de crédito", "transferencia", "por partes en los tratamientos largos"]
         },
         {
             "key": "seguros",
@@ -33,15 +35,17 @@
             "question": "¿Atiendes con EPS, seguros o prepagada? ¿Con cuáles?",
             "example": "Atendemos particular y damos factura para que pida el reembolso en su seguro",
             "profile": "other",
-            "mx": {"label": "Seguros y convenios", "question": "¿Atiendes con seguros de gastos médicos? ¿Con cuáles?"},
-            "ve": {"label": "Seguros y convenios", "question": "¿Atiendes con seguros o pólizas? ¿Con cuáles?"}
+            "chips": ["atendemos particular", "damos factura para el reembolso", "no recibimos EPS"],
+            "mx": {"label": "Seguros y convenios", "question": "¿Atiendes con seguros de gastos médicos? ¿Con cuáles?", "chips": ["atendemos particular", "damos factura para el reembolso"]},
+            "ve": {"label": "Seguros y convenios", "question": "¿Atiendes con seguros o pólizas? ¿Con cuáles?", "chips": ["atendemos particular", "damos factura para el reembolso"]}
         },
         {
             "key": "cancelaciones",
             "label": "Cambios y cancelaciones de citas",
             "question": "¿Con cuánta anticipación se cambia o se cancela una cita?",
             "example": "Con un día de anticipación. Si no avisa, la siguiente cita se paga antes",
-            "profile": "returns"
+            "profile": "returns",
+            "chips": ["avísanos con un día de anticipación", "si no avisas, la siguiente cita se paga antes"]
         },
         {
             "key": "direccion",

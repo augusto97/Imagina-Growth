@@ -102,7 +102,7 @@ final class FaqsPart extends KitPart
      * ¿La IA ya le responde a alguien con lo que hay en la biblioteca? El agente prendido (aunque hoy solo atienda los chats que
      * elija una persona) o la IA de los comentarios.
      */
-    private static function live(): bool
+    public static function live(): bool
     {
         if (AgentSettings::query()->where('enabled', true)->exists()) {
             return true;

@@ -7,7 +7,7 @@
  */
 return [
     'agent' => [
-        'tone' => 'Cómo habla',
+        'tone' => 'Personalidad',
         'tone_text' => ':style, :address, :emojis y :length.',
         'style' => ['warm' => 'Cercano', 'professional' => 'Profesional', 'cheerful' => 'Alegre', 'direct' => 'Directo'],
         'address' => ['tu' => 'trata de tú', 'usted' => 'trata de usted'],

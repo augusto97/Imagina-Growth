@@ -66,6 +66,14 @@ it('al completar un dato después, entra lo que lo esperaba y la pregunta queda 
     });
 });
 
+it('lo que se responde con toques queda bien escrito en la ficha y en las respuestas', function () {
+    $this->applyKit(['pagos' => 'efectivo, tarjeta débito y transferencia']);
+    expect($this->agentDraft()->profileTexts()['payment_methods'])->toBe('Efectivo, tarjeta débito y transferencia')
+        ->and($this->inWs(fn () => QuickReply::query()->where('shortcut', 'pagos')->value('body')))->toStartWith('Puedes pagar así: efectivo, tarjeta débito y transferencia.')
+        // Al volver se ve como se dejó: los toques siguen marcados.
+        ->and(kitBlanks($this)['pagos'])->toMatchArray(['value' => 'efectivo, tarjeta débito y transferencia', 'source' => 'typed']);
+});
+
 it('lo que respondió en «Por revisar» también cuenta', function () {
     $this->applyKit();
     $this->inWs(function () {

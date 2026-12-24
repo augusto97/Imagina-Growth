@@ -81,15 +81,15 @@ final class KitAnswers
     }
 
     /**
-     * Cómo queda un dato en su parte de la ficha: tal cual si es el único, o en un renglón «Etiqueta: …».
+     * Cómo queda un dato en su parte de la ficha: tal cual (con mayúscula) si es el único, o en un renglón «Etiqueta: …».
      *
-     * @param  array{key: string, label: string, question: string, example: string, profile: string}  $blank
+     * @param  array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}  $blank
      */
     public static function line(Kit $kit, array $blank, string $value): string
     {
         return match (true) {
             $value === '' => '',
-            self::alone($kit, $blank['profile']) => $value,
+            self::alone($kit, $blank['profile']) => KitText::capital($value),
             default => $blank['label'].': '.str_replace("\n", '; ', $value),
         };
     }
@@ -109,7 +109,7 @@ final class KitAnswers
     /**
      * Lo que este oficio dejó en la ficha, si sigue ahí: en una parte que ya decía algo, lo suyo se distingue de lo demás.
      *
-     * @param  array{key: string, label: string, question: string, example: string, profile: string}  $blank
+     * @param  array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}  $blank
      */
     private static function written(KitLedger $ledger, Kit $kit, array $blank, string $text, string $saved): string
     {
@@ -125,7 +125,7 @@ final class KitAnswers
         return self::alone($kit, $blank['profile']) ? $line : (string) preg_replace('/^[^:]{1,60}:\s*/u', '', $line);
     }
 
-    /** @param  array{key: string, label: string, question: string, example: string, profile: string}  $blank */
+    /** @param  array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}  $blank */
     private static function fromProfile(Kit $kit, array $blank, string $text): string
     {
         if ($text === '' || AgentProcedure::placeholdersIn($text) !== [] || ($blank['profile'] === 'contact' && preg_match(self::PLACE, strtolower(Str::ascii($text))) !== 1)) {

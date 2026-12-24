@@ -7,6 +7,7 @@ namespace App\Domain\Onboarding\Kits;
 use App\Domain\Billing\Http\RequirePlanModule;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Onboarding\Kits\Parts\FaqsPart;
 use App\Domain\Onboarding\Models\BusinessKit;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -38,16 +39,17 @@ final class KitPreview
     }
 
     /**
-     * ¿Se puede probar el agente al terminar? Con el agente en el plan y la IA respondiendo; si no, por qué (`AiAvailability`).
+     * ¿Se puede probar el agente al terminar? Con el agente en el plan y la IA respondiendo; si no, por qué (`AiAvailability`). `live`:
+     * ya les responde a los clientes, así que lo del oficio espera a que lo publiquen.
      *
-     * @return array{included: bool, available: bool, reason: string|null}
+     * @return array{included: bool, available: bool, reason: string|null, live: bool}
      */
     private function try(KitRun $run): array
     {
         $included = $run->context->module('ai_agent');
         $available = $included && $this->ai->available($run->workspace->id);
 
-        return ['included' => $included, 'available' => $available, 'reason' => $included && ! $available ? $this->availability->reason($run->workspace->id) : null];
+        return ['included' => $included, 'available' => $available, 'reason' => $included && ! $available ? $this->availability->reason($run->workspace->id) : null, 'live' => $included && FaqsPart::live()];
     }
 
     /** @return array{key: string, name: string, icon: string, summary: string, vertical: string} lo que se ve al elegirlo */

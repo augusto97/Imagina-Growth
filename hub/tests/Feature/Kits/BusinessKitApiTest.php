@@ -3,6 +3,7 @@
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Onboarding\Kits\KitCatalog;
 use App\Domain\Sites\Models\Site;
@@ -47,16 +48,18 @@ it('ofrece los oficios de su tipo de negocio y sugiere el que más se parece', f
     expect(collect($this->actingAs($this->owner)->getJson($this->api)->json('kits'))->sum('score'))->toBe(0);
 });
 
-it('dice si al terminar se puede probar el agente, y si no, por qué', function (bool $ai, string $plan, array $expected) {
+it('dice si al terminar se puede probar el agente, y si no, por qué', function (bool $ai, string $plan, bool $on, array $expected) {
     if ($ai) {
         FakeAiGateway::install();
     }
     kitPlan($this, $plan);
+    $this->inWs(fn () => AgentSettings::current($this->ws->id)->fill(['workspace_id' => $this->ws->id, 'enabled' => $on])->save());
     expect($this->actingAs($this->owner)->getJson("{$this->api}/clinica_dental")->json('try'))->toBe($expected);
 })->with([
-    'con la IA conectada' => [true, 'conversaciones', ['included' => true, 'available' => true, 'reason' => null]],
-    'sin la IA' => [false, 'conversaciones', ['included' => true, 'available' => false, 'reason' => 'own_key']],
-    'sin el agente en el plan' => [true, 'diagnostico', ['included' => false, 'available' => false, 'reason' => null]],
+    'con la IA conectada' => [true, 'conversaciones', false, ['included' => true, 'available' => true, 'reason' => null, 'live' => false]],
+    'con el agente ya atendiendo' => [true, 'conversaciones', true, ['included' => true, 'available' => true, 'reason' => null, 'live' => true]],
+    'sin la IA' => [false, 'conversaciones', false, ['included' => true, 'available' => false, 'reason' => 'own_key', 'live' => false]],
+    'sin el agente en el plan' => [true, 'diagnostico', false, ['included' => false, 'available' => false, 'reason' => null, 'live' => false]],
 ]);
 
 it('muestra qué trae antes de aplicarlo, sin cambiar nada', function () {

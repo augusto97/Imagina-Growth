@@ -36,7 +36,7 @@ final class KitRules
     private const SHAPE = [
         '' => ['name', 'icon', 'vertical', 'position', 'match', 'summary', 'blanks', 'agent', 'procedures', 'faqs', 'pipeline', 'labels', 'fields', 'flows', 'templates',
             'services', 'quick_replies', 'tests'],
-        'blanks' => ['key', 'label', 'question', 'example', 'profile'],
+        'blanks' => ['key', 'label', 'question', 'example', 'profile', 'chips'],
         'agent' => ['personality', 'scope', 'sections'],
         'agent.personality' => ['style', 'address', 'emojis', 'length'],
         'agent.sections' => ['key', 'title', 'body'],
@@ -192,6 +192,34 @@ final class KitRules
             }
             if (! str_starts_with($b['question'], '¿')) {
                 $out[] = "{$at}.question: escríbela como pregunta (¿…?)";
+            }
+            $out = [...$out, ...self::chips("{$at}.chips", $b['chips'])];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Las respuestas de un toque: se juntan con comas y «y», y entran después de dos puntos.
+     *
+     * @param  list<string>  $chips
+     * @return list<string>
+     */
+    private static function chips(string $at, array $chips): array
+    {
+        if ($chips === []) {
+            return [];
+        }
+        $out = count($chips) < 2 || count($chips) > 6 ? ["{$at}: trae ".count($chips).' y van de 2 a 6 (o ninguna)'] : [];
+        foreach ($chips as $i => $chip) {
+            $out = [...$out, ...self::length("{$at}[{$i}]", $chip, 3, 60)];
+            if (mb_strtolower(mb_substr($chip, 0, 1)) !== mb_substr($chip, 0, 1) || preg_match('/[.,;]$/u', $chip) === 1) {
+                $out[] = "{$at}[{$i}]: empieza en minúscula y va sin punto final (entra en medio de una frase)";
+            }
+            foreach ($chips as $j => $other) {
+                if ($i !== $j && str_contains(mb_strtolower($other), mb_strtolower($chip))) {
+                    $out[] = "{$at}[{$i}]: «{$chip}» está dentro de «{$other}» y no se podrían elegir por separado";
+                }
             }
         }
 
@@ -538,6 +566,9 @@ final class KitRules
         }
         foreach ($kit->quickReplies as $i => $q) {
             $out["quick_replies[{$i}].body"] = $q['body'];
+        }
+        foreach ($kit->blanks as $i => $b) {
+            $out["blanks[{$i}].chips"] = implode("\n", $b['chips']);
         }
 
         return $out;

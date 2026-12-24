@@ -13,7 +13,7 @@ final readonly class Kit
 {
     /**
      * @param  list<string>  $match  palabras para sugerirlo por el nombre del negocio
-     * @param  list<array{key: string, label: string, question: string, example: string, profile: string}>  $blanks
+     * @param  list<array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}>  $blanks  `chips`: respuestas que se ponen con un toque
      * @param  array{personality: array<string, string>, scope: string|null, sections: list<array{key: string, title: string, body: string}>}  $agent
      * @param  list<array{key: string, name: string, trigger: string, steps: string, cautions: string|null, handoff: string|null, tools: list<string>, example: string|null}>  $procedures
      * @param  list<array{question: string, answer: string|null, hint: string|null}>  $faqs
@@ -54,7 +54,7 @@ final readonly class Kit
         return array_column($this->blanks, 'label', 'key');
     }
 
-    /** @return array{key: string, label: string, question: string, example: string, profile: string}|null */
+    /** @return array{key: string, label: string, question: string, example: string, profile: string, chips: list<string>}|null */
     public function blank(string $key): ?array
     {
         foreach ($this->blanks as $blank) {

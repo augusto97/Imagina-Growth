@@ -55,6 +55,15 @@ it('encuentra lo que está mal y dice dónde', function (Closure $break, string 
     'un espacio en mitad de la frase' => [function (array &$k) {
         $k['faqs'][5]['answer'] = 'Recibimos [pagos] todos los días.';
     }, 'el espacio [pagos] va después de dos puntos'],
+    'una respuesta de un toque con mayúscula' => [function (array &$k) {
+        $k['blanks'][2]['chips'] = ['Efectivo', 'tarjeta'];
+    }, 'blanks[2].chips[0]: empieza en minúscula'],
+    'una respuesta de un toque dentro de otra' => [function (array &$k) {
+        $k['blanks'][2]['chips'] = ['tarjeta', 'tarjeta de crédito'];
+    }, '«tarjeta» está dentro de «tarjeta de crédito»'],
+    'una respuesta de un toque con otro trato' => [function (array &$k) {
+        $k['blanks'][4]['chips'] = ['avísenos un día antes', 'sin costo'];
+    }, 'dice «avísenos» y este agente trata de «tú»'],
     'una automatización que no existe' => [function (array &$k) {
         $k['flows'][] = 'no_existe';
     }, 'flows[6]: «no_existe» no se puede crear'],
@@ -125,6 +134,8 @@ it('llena los espacios en una línea y deja con nombre los que faltan', function
     $values = ['pagos' => "Efectivo\nTarjeta.\n\nTransferencia."];
 
     expect(KitText::fill('Puedes pagar así: [pagos]. Y cuesta: [precios].', $values, $labels))->toBe('Puedes pagar así: Efectivo; Tarjeta; Transferencia. Y cuesta: [Precios desde].')
+        // Si el dato empieza la frase, va con mayúscula; después de dos puntos, como se escribió.
+        ->and(KitText::fill('[pagos]. Y así: [pagos]. [pagos]', ['pagos' => 'efectivo y tarjeta.'], $labels))->toBe('Efectivo y tarjeta. Y así: efectivo y tarjeta. Efectivo y tarjeta')
         ->and(KitText::missing($values, 'a [pagos]', null, 'b [precios] [precios]'))->toBe(['precios'])
         ->and(KitText::name('Cita para un Niño'))->toBe(KitText::name('citas para un NIÑO.'));
 });

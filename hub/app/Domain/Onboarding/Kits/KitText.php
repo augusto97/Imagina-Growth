@@ -37,18 +37,28 @@ final class KitText
     }
 
     /**
-     * El texto con sus datos. El dato entra en medio de una frase: en una línea y sin el punto final, que ya pone el texto.
+     * El texto con sus datos. El dato entra en medio de una frase: en una línea y sin el punto final, que ya pone el texto. Si la
+     * empieza, va con mayúscula. El panel hace lo mismo para mostrarlo mientras se escribe (`segments` en `logic.ts`).
      *
      * @param  array<string, string>  $values
      * @param  array<string, string>  $labels  cómo se llama cada dato (`Kit::labelsOfBlanks`)
      */
     public static function fill(string $text, array $values, array $labels): string
     {
-        return (string) preg_replace_callback(self::BLANK, function (array $m) use ($values, $labels): string {
-            $value = self::inline($values[$m[1]] ?? '');
+        return (string) preg_replace_callback(self::BLANK, function (array $m) use ($text, $values, $labels): string {
+            [[, $at], [$key]] = $m;
+            $value = self::inline($values[$key] ?? '');
+            if ($value === '') {
+                return '['.($labels[$key] ?? $key).']';
+            }
 
-            return $value !== '' ? $value : '['.($labels[$m[1]] ?? $m[1]).']';
-        }, $text);
+            return preg_match('/(^|[.!?])\s*$/D', substr($text, 0, $at)) === 1 ? self::capital($value) : $value;
+        }, $text, flags: PREG_OFFSET_CAPTURE);
+    }
+
+    public static function capital(string $text): string
+    {
+        return mb_strtoupper(mb_substr($text, 0, 1)).mb_substr($text, 1);
     }
 
     /** Los pasos de una situación como los lee una persona: sin el nombre de las herramientas («Busca horarios con …»). */

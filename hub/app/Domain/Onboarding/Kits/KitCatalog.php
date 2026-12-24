@@ -27,7 +27,7 @@ final class KitCatalog
 
     /** Donde hay texto para personas: lo demás (claves, tipos, herramientas) nunca cambia por país. */
     private const TEXT_KEYS = ['name', 'summary', 'label', 'question', 'example', 'scope', 'title', 'body', 'trigger', 'steps', 'cautions', 'handoff', 'answer', 'hint',
-        'when', 'options', 'ai_hint', 'description', 'offer_when', 'messages', 'text'];
+        'when', 'options', 'ai_hint', 'description', 'offer_when', 'messages', 'text', 'chips'];
 
     /** @var array<string, array<string, mixed>>|null el archivo tal cual, por clave y en su orden */
     private static ?array $files = null;
@@ -176,7 +176,7 @@ final class KitCatalog
             match: self::strings($raw['match'] ?? []),
             summary: (string) ($raw['summary'] ?? ''),
             blanks: array_map(fn (array $b): array => ['key' => (string) $b['key'], 'label' => (string) $b['label'], 'question' => (string) $b['question'],
-                'example' => (string) ($b['example'] ?? ''), 'profile' => (string) $b['profile']], self::rows($raw, 'blanks')),
+                'example' => (string) ($b['example'] ?? ''), 'profile' => (string) $b['profile'], 'chips' => self::strings($b['chips'] ?? [])], self::rows($raw, 'blanks')),
             agent: [
                 'personality' => array_map(strval(...), (array) ($agent['personality'] ?? [])),
                 'scope' => self::text($agent['scope'] ?? null),
