@@ -39,7 +39,7 @@ final class HelpPagePreview
         if (! is_array($draft) || ($draft['ws'] ?? null) !== $workspace->id || ! is_array($draft['settings'] ?? null)) {
             return false;
         }
-        HelpSettings::put($workspace, $draft['settings'] + ['on' => true]);
+        HelpSettings::put($workspace, ['on' => true] + $draft['settings']);
 
         return true;
     }

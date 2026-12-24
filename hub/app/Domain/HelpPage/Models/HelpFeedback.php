@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * Lo que pasa en la página de ayuda, sumado por día y sin nada de la persona (0.91.0, modelo-de-datos.md §14). Lo escribe `RecordHelpFeedback`.
+ * Lo que pasa en la página de ayuda, sumado por día y sin nada de la persona (0.91.0, modelo-de-datos.md «La página de ayuda»). Lo escribe `RecordHelpFeedback`.
  *
  * @property string $id
  * @property string $workspace_id

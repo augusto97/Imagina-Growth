@@ -151,7 +151,8 @@ it('ofrece el formulario de reclamos si el negocio lo tiene prendido', function 
 it('la vista previa pinta lo que todavía no se ha guardado, aunque esté apagada, y no anota nada', function () {
     HelpSettings::save($this->ws, ['on' => false, 'title' => null]);
     $this->actingAs($this->owner);
-    $url = $this->postJson("{$this->api}/preview", ['title' => 'Preguntas de siempre', 'topics' => [['key' => 'cambios', 'name' => 'Tallas y cambios']], 'index' => true])->assertOk()->json('url');
+    // Los ajustes llegan como están, apagada incluida.
+    $url = $this->postJson("{$this->api}/preview", ['on' => false, 'title' => 'Preguntas de siempre', 'topics' => [['key' => 'cambios', 'name' => 'Tallas y cambios']], 'index' => true])->assertOk()->json('url');
     $path = substr($url, strpos($url, '/p/'));
     app('auth')->forgetGuards();
     $ua = ['User-Agent' => 'Mozilla/5.0 (Linux; Android 14) Chrome/130'];
