@@ -28,7 +28,8 @@
             "question": "¿Recibes seguros o convenios? ¿Con cuáles trabajas?",
             "example": "La consulta es particular. Damos la factura con lo que pide el seguro para el reembolso",
             "profile": "other",
-            "chips": ["la consulta es particular", "le damos factura para el reembolso", "recibimos algunos seguros"]
+            "chips": ["la consulta es particular", "le damos factura para el reembolso", "recibimos algunos seguros"],
+            "co": {"label": "EPS, prepagada y seguros", "question": "¿Atiendes por EPS, prepagada o seguros? ¿Con cuáles?", "chips": ["la consulta es particular", "le damos factura para el reembolso", "no atendemos por EPS", "recibimos algunas prepagadas"]}
         },
         {
             "key": "videollamada",
@@ -234,7 +235,8 @@
             "cautions": "No digas cuánto le cubren ni que le van a devolver el dinero: eso lo define su seguro.",
             "handoff": "Si necesita una autorización, que le revisen la cobertura o que le corrijan una factura.",
             "tools": [],
-            "example": "¿Reciben mi seguro o tengo que pagar la consulta completa?"
+            "example": "¿Reciben mi seguro o tengo que pagar la consulta completa?",
+            "co": {"name": "EPS, prepagada o factura", "trigger": "Pregunta si lo atienden por su EPS o con su prepagada, cuánto le toca pagar o cómo pide la factura.", "example": "¿Atienden por EPS o toca pagar la consulta completa?"}
         },
         {
             "key": "visitador_o_proveedor",
@@ -272,7 +274,8 @@
         },
         {
             "question": "¿Atienden con mi seguro?",
-            "answer": "Con los seguros trabajamos así: [seguros]. Díganos cuál tiene y se lo confirmamos antes de la cita."
+            "answer": "Con los seguros trabajamos así: [seguros]. Díganos cuál tiene y se lo confirmamos antes de la cita.",
+            "co": {"question": "¿Atienden por EPS o con prepagada?", "answer": "Trabajamos así: [seguros]. Díganos cuál tiene y se lo confirmamos antes de la cita."}
         },
         {
             "question": "¿Tengo que pagar otra consulta para mostrar los exámenes?",
@@ -346,7 +349,8 @@
             "label": "Seguro o convenio",
             "type": "text",
             "ai_fill": true,
-            "ai_hint": "El seguro que dijo tener, tal como lo escribió. Si paga particular, escribe «Particular»."
+            "ai_hint": "El seguro que dijo tener, tal como lo escribió. Si paga particular, escribe «Particular».",
+            "co": {"label": "EPS o prepagada", "ai_hint": "La que dijo tener, tal como la escribió. Si paga particular, escribe «Particular»."}
         },
         {
             "label": "Motivo y antecedentes",
@@ -467,7 +471,10 @@
             "un examen": "un estudio",
             "fórmulas": "recetas",
             "fórmula": "receta",
-            "visitador": "representante"
+            "visitador": "representante",
+            "cuánto vale": "cuánto cuesta",
+            "vale igual": "cuesta igual",
+            "vale menos que la consulta": "cuesta menos que la consulta"
         }
     },
     "ve": {

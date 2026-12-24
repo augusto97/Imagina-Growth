@@ -109,6 +109,12 @@ it('encuentra lo que está mal y dice dónde', function (Closure $break, string 
     'una palabra nuestra' => [function (array &$k) {
         $k['summary'] = 'Convierte cada lead en un paciente y agenda la cita.';
     }, 'dice «lead»'],
+    'algo de un solo país en el texto común' => [function (array &$k) {
+        $k['labels'][0]['when'] = 'Pregunta si lo atienden por su EPS.';
+    }, 'clinica_dental · labels[0].when: nombra «EPS», que no existe en todos los países: va solo en «co»'],
+    'algo de otro país' => [function (array &$k) {
+        $k['labels'][0]['mx']['when'] = 'Pide la factura con su RIF.';
+    }, 'clinica_dental (MX) · labels[0].when: nombra «RIF», que no existe en todos los países: va solo en «ve»'],
     'solo falla en un país' => [function (array &$k) {
         $k['faqs'][4]['mx']['answer'] = 'Desde $800 pesos.';
     }, 'clinica_dental (MX) · faqs[4].answer: trae «$»'],
@@ -132,13 +138,15 @@ it('distingue una marca de una palabra que se escribe igual', function (string $
 
 it('cambia las palabras del país sin tocar los espacios ni las herramientas', function () {
     $raw = ['name' => 'Arriendos', 'vertical' => 'real_estate', 'blanks' => [], 'faqs' => [
-        ['question' => '¿Qué piden para el arriendo?', 'answer' => 'Para el arriendo: [arriendo]. Arriendo desde un año.', 've' => ['question' => '¿Qué piden para alquilar?']],
+        ['question' => '¿Qué piden para el arriendo?', 'answer' => 'Para el arriendo: [arriendo]. Arriendo desde un año.', 've' => ['question' => '¿Qué piden para alquilar?'],
+            'co' => ['question' => '¿Qué piden para arrendar?']],
     ], 'procedures' => [['key' => 'arriendo', 'name' => 'Arriendo', 'trigger' => 'x', 'steps' => ['Pide arriendo_tool y habla del arriendo.'], 'tools' => ['arriendo_tool']]],
         'mx' => ['words' => ['arriendo' => 'renta', 'el arriendo' => 'la renta', 'del arriendo' => 'de la renta']]];
 
     $mx = KitCatalog::fromArray('x', $raw, 'MX');
     $ve = KitCatalog::fromArray('x', $raw, 'VE');
     $co = KitCatalog::fromArray('x', $raw, 'CO');
+    $pe = KitCatalog::fromArray('x', $raw, 'PE');
 
     expect($mx->faqs[0]['answer'])->toBe('Para la renta: [arriendo]. Renta desde un año.')
         ->and($mx->procedures[0]['steps'])->toBe('1. Pide arriendo_tool y habla de la renta.')
@@ -146,7 +154,9 @@ it('cambia las palabras del país sin tocar los espacios ni las herramientas', f
         ->and($mx->procedures[0]['tools'])->toBe(['arriendo_tool'])
         ->and($ve->faqs[0]['question'])->toBe('¿Qué piden para alquilar?')
         ->and($ve->faqs[0]['answer'])->toBe('Para el arriendo: [arriendo]. Arriendo desde un año.')
-        ->and($co->faqs[0]['question'])->toBe('¿Qué piden para el arriendo?');
+        ->and($co->faqs[0]['question'])->toBe('¿Qué piden para arrendar?')
+        // Los demás países leen el texto común.
+        ->and($pe->faqs[0]['question'])->toBe('¿Qué piden para el arriendo?');
 });
 
 it('quien revisa los pasos los lee sin el nombre de las herramientas', function () {

@@ -438,7 +438,10 @@
         "words": {
             "piscina": "alberca",
             "parqueadero": "estacionamiento",
-            "los lentes en la mesa de noche": "los lentes en el buró"
+            "los lentes en la mesa de noche": "los lentes en el buró",
+            "el almuerzo": "la comida",
+            "del almuerzo": "de la comida",
+            "cuánto vale": "cuánto cuesta"
         }
     },
     "ve": {

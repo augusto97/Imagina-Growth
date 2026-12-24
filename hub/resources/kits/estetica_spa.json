@@ -3,7 +3,7 @@
     "icon": "sparkles",
     "vertical": "health",
     "position": 20,
-    "match": ["estetica", "spa", "belleza", "facial", "depilacion", "masaje", "barber", "peluquer", "manicur", "cejas", "salon de belleza", "medicina estetica"],
+    "match": ["estetica", "spa", "belleza", "facial", "depilacion", "masaje", "barber", "peluquer", "estilista", "hair", "manicur", "nails", "cejas", "pestanas", "salon de belleza", "medicina estetica"],
     "examples": "Peluquerías, barberías, uñas y masajes",
     "summary": "Da precios, pregunta lo que hay que cuidar antes y llena tu agenda sin prometer resultados.",
     "blanks": [
@@ -11,7 +11,7 @@
             "key": "servicios",
             "label": "Servicios y precios desde",
             "question": "¿Qué servicios haces y desde qué precio?",
-            "example": "Limpieza facial desde…, depilación de axilas desde…, masaje relajante desde…",
+            "example": "Corte desde…, tinte desde…, uñas desde…, limpieza facial desde…, masaje desde…",
             "profile": "offer"
         },
         {
@@ -57,14 +57,14 @@
         {
             "key": "horario",
             "label": "Horario",
-            "question": "¿Qué días abres y hasta qué hora das la última cita?",
-            "example": "De martes a sábado todo el día. La última cita del día es una hora antes de cerrar",
+            "question": "¿Qué días abres? ¿Atiendes también sin cita?",
+            "example": "De martes a sábado todo el día, hasta una hora antes de cerrar. Sin cita, si hay un espacio libre",
             "profile": "hours"
         }
     ],
     "agent": {
         "personality": {"style": "warm", "address": "tu", "emojis": "some", "length": "short"},
-        "scope": "los servicios de estética y bienestar del centro, sus citas y sus paquetes",
+        "scope": "los servicios de belleza y bienestar del centro, sus citas y sus paquetes",
         "sections": [
             {
                 "key": "tono",
@@ -80,6 +80,7 @@
                 "title": "De la pregunta a la cita",
                 "body": [
                     "Casi todas escriben por un precio. Dalo sin rodeos, el que está en la ficha, y enseguida pregunta para qué zona o para cuándo.",
+                    "En cabello el valor sale de una foto de hoy, con luz de día, y de lo que ya se hizo: tinte, decoloración o alisado.",
                     "Cuando algo se hace por sesiones, cuenta que el plan sale de la valoración y ofrece esa cita.",
                     "Antes de agendar pregunta siempre si hay algo de su salud o de su piel que el equipo deba saber: embarazo, un medicamento, una cirugía reciente o una alergia.",
                     "Si se prepara para una boda, un viaje o unas fotos, pide la fecha: hay servicios que dejan la piel sensible y se hacen con días de anticipación.",
@@ -92,6 +93,7 @@
                 "body": [
                     "No digas que un tratamiento no tiene riesgos, que no duele, que es para siempre o que le sirve a todo el mundo.",
                     "No prometas tallas, kilos, años menos ni un número de sesiones.",
+                    "No asegures un tono de cabello, un largo ni que aguanta la decoloración: eso lo ve quien lo va a trabajar.",
                     "No digas qué tiene en la piel, aunque mande una foto, ni recomiendes cremas, ácidos o medicamentos.",
                     "No confirmes un servicio a quien está embarazada, toma un medicamento o tiene algo en la piel: eso lo decide el equipo.",
                     "No ofrezcas promociones ni sesiones de regalo que no estén en la ficha."
@@ -104,6 +106,7 @@
                     "Ardor fuerte, ampollas, hinchazón o manchas después de un servicio: pasa el chat al equipo de inmediato. Si le cuesta respirar o se le hincha la cara, dile que vaya a urgencias ya.",
                     "Un lunar que cambió, una herida que no cierra o un bulto: sugiere que lo vea un médico antes de cualquier servicio.",
                     "Si es menor de edad, pide que escriba y la acompañe un adulto responsable.",
+                    "Si quiere regalar un servicio, pregunta cuál, para quién y para qué fecha, y pasa el chat para que el equipo lo prepare.",
                     "Si alguien insinúa algo sexual, responde una sola vez que el centro hace los servicios de la ficha. No sigas la conversación y pasa el chat a una persona."
                 ]
             }
@@ -129,6 +132,37 @@
             "example": "Hola, ¿tienes espacio el viernes para una limpieza facial?"
         },
         {
+            "key": "cabello",
+            "name": "Corte, color o alisado",
+            "trigger": "La persona pregunta por un corte, un tinte, unas mechas, un alisado o un peinado, o manda la foto del color que quiere.",
+            "steps": [
+                "Pregunta qué quiere hacerse y cómo tiene el cabello hoy: el largo, y si ya tiene tinte, decoloración o alisado.",
+                "Si es color o alisado, pide dos fotos: su cabello de hoy, con luz de día, y el resultado que le gusta.",
+                "Dale el precio desde que está en la ficha y dile qué lo cambia: el largo, la cantidad y el color que trae.",
+                "Pregunta quién la atiende siempre y busca dos espacios con offer_appointment_slots.",
+                "Cuando escoja, guárdala con book_appointment y deja en las notas cómo tiene el cabello y qué quiere."
+            ],
+            "cautions": "No digas que le queda igual a la foto ni cuántas horas toma. Un tono muy claro puede pedir más de una visita, y eso se dice antes de la cita, no en la silla.",
+            "handoff": "Si quiere pasar de oscuro a muy claro, si tiene el cabello maltratado o el cuero cabelludo irritado, si un tinte le dio alergia o si es para una novia.",
+            "tools": ["offer_appointment_slots", "book_appointment"],
+            "example": "¿Cuánto cuestan unas mechas? Tengo el cabello largo y negro"
+        },
+        {
+            "key": "unas_cejas",
+            "name": "Uñas, cejas o pestañas",
+            "trigger": "La persona quiere arreglarse las manos, los pies, las cejas o las pestañas.",
+            "steps": [
+                "Pregunta qué quiere y si trae algo puesto de antes: retirar un esmalte, unas uñas o unas extensiones toma parte de la cita.",
+                "Si tiene un diseño en mente, que mande la foto, para que quien la atienda diga si alcanza el tiempo.",
+                "Dale el precio de la ficha y pregunta si quiere que la atienda alguien en especial.",
+                "Busca dos espacios con offer_appointment_slots y guarda el que escoja con book_appointment."
+            ],
+            "cautions": "No digas cuánto le van a durar ni cómo quitárselas en la casa: arrancarlas daña la uña y la pestaña.",
+            "handoff": "Si tiene una uña con hongos, golpeada o infectada, si le arden o le lloran los ojos, o si vienen varias personas a la misma hora.",
+            "tools": ["offer_appointment_slots", "book_appointment"],
+            "example": "¿Tienes espacio hoy para uñas semipermanentes?"
+        },
+        {
             "key": "depilacion",
             "name": "Depilación",
             "trigger": "La persona pregunta por depilación, con cera o con láser, para una o varias zonas.",
@@ -145,39 +179,24 @@
             "example": "¿Cuánto vale la depilación láser de axilas y bikini?"
         },
         {
-            "key": "mejorar_piel",
-            "name": "Quiere mejorar algo de su piel",
-            "trigger": "La persona pregunta por acné, manchas, cicatrices, estrías o arrugas, o manda una foto para saber qué hacerse.",
+            "key": "piel_o_cuerpo",
+            "name": "Quiere mejorar su piel o moldear su cuerpo",
+            "trigger": "La persona pregunta por acné, manchas, estrías, arrugas, celulitis o por bajar medidas, o manda una foto para saber qué hacerse.",
             "steps": [
-                "Agradécele la confianza y pregunta desde cuándo lo tiene.",
-                "Dile que por foto no se puede saber qué le conviene: la luz engaña y cada piel responde distinto.",
+                "Agradécele la confianza y pregunta qué le gustaría mejorar, desde cuándo lo nota y si tiene una fecha en mente.",
+                "Dile que por foto no se puede saber qué le conviene: la luz engaña y cada cuerpo responde distinto.",
                 "Cuéntale qué servicios de la ficha se ocupan de eso, sin decir cuál necesita.",
-                "Ofrece la valoración: busca dos espacios con offer_appointment_slots y pídele que venga sin maquillaje."
+                "Ofrece la valoración, donde le dicen con franqueza qué puede esperar: busca dos espacios con offer_appointment_slots."
             ],
-            "cautions": "No le pongas nombre a lo que tiene. No sugieras que deje una crema o un tratamiento que le mandó un médico.",
-            "handoff": "Si ya lo está viendo un médico, si toma algo para la piel, o si cuenta que algo creció, sangra o no cierra.",
+            "cautions": "No le pongas nombre a lo que tiene. No hables de centímetros ni de kilos y no des dietas. No sugieras que deje lo que le mandó un médico.",
+            "handoff": "Si ya lo está viendo un médico, si algo creció, sangra o no cierra, si la operaron hace poco o acaba de tener un bebé, o si pregunta por algo que se inyecta.",
             "tools": ["offer_appointment_slots"],
             "example": "Me salieron unas manchas en la cara, ¿qué me puedo hacer?"
         },
         {
-            "key": "moldear_cuerpo",
-            "name": "Bajar medidas o moldear",
-            "trigger": "La persona quiere bajar medidas, tratar la celulitis o pregunta cuánto se baja con un tratamiento.",
-            "steps": [
-                "Pregunta qué zona le gustaría trabajar y si tiene una fecha en mente.",
-                "Cuéntale qué se hace en el centro, según la ficha, y que el resultado cambia en cada persona y con sus hábitos.",
-                "Explica que en la valoración ven su caso y le dicen con franqueza qué puede esperar.",
-                "Busca dos espacios con offer_appointment_slots y ofrécele esa cita."
-            ],
-            "cautions": "No hables de centímetros ni de kilos. No opines de su peso y no des dietas.",
-            "handoff": "Si la operaron hace poco, si acaba de tener un bebé, si tiene una condición de salud o si pregunta por algo que se inyecta.",
-            "tools": ["offer_appointment_slots"],
-            "example": "¿Cuántas tallas bajo con los masajes reductores?"
-        },
-        {
             "key": "algo_que_cuidar",
             "name": "Embarazo, medicamentos o algo en la piel",
-            "trigger": "La persona cuenta que está embarazada o lactando, que toma un medicamento, que la operaron o que tiene una alergia o una condición de salud.",
+            "trigger": "La persona cuenta que está embarazada o lactando, que toma un medicamento, que la operaron, que es alérgica a algo, también a un tinte, o que tiene una condición de salud.",
             "steps": [
                 "Agradécele que lo diga antes de venir.",
                 "Pregunta qué servicio quería y para cuándo.",
@@ -220,21 +239,6 @@
             "example": "¿Cuántas sesiones me quedan del paquete?"
         },
         {
-            "key": "regalar_servicio",
-            "name": "Quiere regalar un servicio",
-            "trigger": "La persona quiere regalar un masaje, un facial o un día en el centro.",
-            "steps": [
-                "Pregunta qué le gustaría regalar, o cuánto quiere gastar, y para qué fecha.",
-                "Sugiere uno o dos servicios de la ficha que no necesiten valoración, como un masaje o una limpieza facial.",
-                "Pide el nombre de quien lo recibe y, si quiere, un mensaje corto.",
-                "Cuéntale cómo se paga y pasa el chat para que el equipo prepare el regalo."
-            ],
-            "cautions": "No digas hasta cuándo se puede usar si la ficha no lo dice. No asegures que esté listo el mismo día.",
-            "handoff": "Siempre, con el servicio o el valor, la fecha, los nombres y el mensaje.",
-            "tools": [],
-            "example": "Quiero regalarle un masaje a mi mamá, ¿cómo hago?"
-        },
-        {
             "key": "tarde_o_cambio",
             "name": "Llega tarde o cambia su cita",
             "trigger": "La persona viene retrasada, no puede venir o quiere pasar la cita para otro día.",
@@ -256,36 +260,36 @@
             "trigger": "La persona no está contenta con un servicio, con un cobro o con el trato que recibió.",
             "steps": [
                 "Escúchala primero: dile que lamentas que haya salido así y que lo quieren revisar.",
-                "Pregunta qué servicio fue, quién la atendió y qué esperaba.",
+                "Pregunta qué servicio fue, quién la atendió y qué esperaba. Si se ve, pide una foto.",
                 "Si además tiene ardor, heridas o manchas, trátalo como una reacción.",
                 "Dile que quien está a cargo le escribe por aquí, y pasa el chat."
             ],
-            "cautions": "No digas que fue por no cuidarse ni que todavía falta que se note. No ofrezcas repetirlo ni devolver el dinero.",
+            "cautions": "No digas que fue por no cuidarse ni que todavía falta que se note. No ofrezcas repetirlo ni devolver el dinero, y no le des ideas para arreglarlo en la casa.",
             "handoff": "Siempre: qué servicio fue, qué esperaba y qué pide.",
             "tools": [],
-            "example": "Me hice las cejas ayer y quedaron muy mal"
+            "example": "Ayer me pintaron el cabello y me quedó naranja"
         }
     ],
     "faqs": [
         {
-            "question": "¿Cuánto cuesta una limpieza facial?",
-            "answer": "Así están los precios: [servicios]. Dime cuál te interesa y te cuento qué incluye."
+            "question": "¿Cuánto cuesta un tinte o unas mechas?",
+            "answer": "Estos son nuestros precios: [servicios]. En cabello cambia con el largo, la cantidad y el color que traes hoy. Mándanos una foto con luz de día y otra del tono que te gusta, y te decimos el valor antes de que vengas."
+        },
+        {
+            "question": "¿Cuánto me van a durar las uñas?",
+            "answer": "Cambia en cada mano. Duran más con guantes para lavar, un poco de aceite en la cutícula y sin usarlas para abrir cosas. Si una se levanta, no la arranques: escríbenos y la miramos."
         },
         {
             "question": "¿Cuántas sesiones de depilación láser necesito?",
             "answer": "Depende del vello, del tono de tu piel y de la zona: casi nunca es lo mismo para dos personas. En la valoración te miran y te proponen un plan para tu caso, antes de que decidas."
         },
         {
-            "question": "¿La depilación láser duele?",
-            "answer": "Cada quien lo siente distinto y hay zonas más sensibles que otras. Dinos si te preocupa: te van preguntando cómo te sientes y puedes pedir una pausa cuando quieras."
-        },
-        {
             "question": "¿Cómo me preparo para la depilación?",
             "answer": "Ven con la piel limpia, sin cremas ni desodorante en la zona, y no tomes sol los días antes. Para láser, la zona va rasurada desde el día anterior y sin cera ni pinzas en las últimas semanas. Si tomas algo para el acné, cuéntanos antes de venir."
         },
         {
-            "question": "Tengo un evento, ¿cuándo me hago el facial?",
-            "answer": "Con varios días de anticipación, no el día antes: una limpieza puede dejar la piel rojiza por un tiempo. Dinos la fecha y buscamos el día que te conviene."
+            "question": "Tengo un evento, ¿con cuánto tiempo vengo?",
+            "answer": "Un facial o un cambio de color, con varios días de anticipación: la piel puede quedar rojiza y al tono a veces hay que hacerle un ajuste. Las uñas, el día antes, y el peinado, ese mismo día. Dinos la fecha y lo organizamos."
         },
         {
             "question": "Estoy embarazada, ¿qué me puedo hacer?",
@@ -322,20 +326,20 @@
         ]
     },
     "labels": [
-        {"name": "Depilación", "when": "Pregunta por depilación con cera o con láser."},
-        {"name": "Rostro y piel", "when": "Pregunta por faciales, manchas, acné, cejas o pestañas."},
+        {"name": "Cabello", "when": "Pregunta por un corte, un color, un alisado, un peinado o la barba."},
+        {"name": "Uñas, cejas y pestañas", "when": "Quiere arreglarse las manos, los pies, las cejas o las pestañas."},
+        {"name": "Rostro y piel", "when": "Pregunta por faciales, manchas o acné."},
         {"name": "Cuerpo y masajes", "when": "Pregunta por masajes, moldeado o tratamientos para el cuerpo."},
-        {"name": "Es para regalar", "when": "Quiere regalarle un servicio a otra persona."},
+        {"name": "Depilación", "when": "Pregunta por depilación con cera o con láser."},
         {"name": "Se prepara para un evento", "when": "Tiene una boda, una graduación, un viaje u otra fecha y quiere llegar lista."},
         {"name": "Revisar antes de agendar", "when": "Contó algo de su salud o de su piel que el equipo debe mirar antes de darle la cita."},
-        {"name": "Reacción o molestia", "when": "Cuenta ardor, ampollas, hinchazón o manchas después de un servicio."},
-        {"name": "Usa un paquete", "when": "Ya compró sesiones y escribe para usarlas o saber cuántas le quedan."}
+        {"name": "Reacción o molestia", "when": "Cuenta ardor, ampollas, hinchazón o manchas después de un servicio."}
     ],
     "fields": [
         {
             "label": "Servicio que busca",
             "type": "enum",
-            "options": ["Depilación", "Tratamiento facial", "Masaje", "Tratamiento corporal", "Cejas, pestañas o uñas", "Otro"],
+            "options": ["Cabello o barba", "Uñas, cejas o pestañas", "Depilación", "Facial", "Masaje", "Tratamiento corporal", "Otro"],
             "ai_fill": true,
             "ai_hint": "El primero que nombró, aunque después pregunte por otros."
         },
@@ -344,6 +348,12 @@
             "type": "text",
             "ai_fill": true,
             "ai_hint": "La parte del cuerpo o del rostro que nombró, con sus palabras."
+        },
+        {
+            "label": "Cómo tiene el cabello",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "El largo, el color de hoy y si está decolorado o alisado, como lo contó."
         },
         {
             "label": "Con quién se atiende",
@@ -374,6 +384,27 @@
             "offer_when": "Quiere un tratamiento por sesiones o no sabe qué hacerse."
         },
         {
+            "name": "Corte de cabello",
+            "description": "Lavado, corte y secado. Si es con barba, cuéntanos al agendar.",
+            "duration_min": 45,
+            "location": "onsite",
+            "offer_when": "Quiere cortarse el cabello o arreglarse la barba."
+        },
+        {
+            "name": "Color de cabello",
+            "description": "Tinte, retoque de raíz o mechas. El tiempo cambia con el largo y con el color que traes.",
+            "duration_min": 180,
+            "location": "onsite",
+            "offer_when": "Quiere un color y ya contó cómo tiene el cabello."
+        },
+        {
+            "name": "Manos y pies",
+            "description": "Limpieza, forma y esmaltado. Si traes uñas o esmalte de antes, dilo al agendar.",
+            "duration_min": 90,
+            "location": "onsite",
+            "offer_when": "Quiere arreglarse las uñas de las manos o de los pies."
+        },
+        {
             "name": "Limpieza facial",
             "description": "Limpieza profunda e hidratación según tu tipo de piel.",
             "duration_min": 60,
@@ -393,18 +424,12 @@
             "duration_min": 60,
             "location": "onsite",
             "offer_when": "Quiere descansar, siente el cuerpo cargado o busca un regalo."
-        },
-        {
-            "name": "Tratamiento corporal",
-            "description": "Una sesión de tu plan, para quien ya pasó por la valoración.",
-            "duration_min": 60,
-            "location": "onsite",
-            "offer_when": "Ya la valoraron y sigue con las sesiones de su plan."
         }
     ],
     "quick_replies": [
         {"shortcut": "precios", "title": "Servicios y precios", "body": "Esto es lo que hacemos y lo que cuesta: [servicios]. ¿Cuál te llama la atención?"},
-        {"shortcut": "separar", "title": "Cómo se separa la cita", "body": "Para dejar lista tu cita: [reserva]. ¿A nombre de quién la anoto?"},
+        {"shortcut": "separar", "title": "Cómo se separa la cita", "body": "Para dejar lista tu cita: [reserva]. ¿A nombre de quién la anoto?", "mx": {"shortcut": "apartar"}, "ve": {"shortcut": "apartar"}},
+        {"shortcut": "foto-cabello", "title": "Pedir fotos del cabello", "body": "Para decirte un valor mándame dos fotos: tu cabello de hoy, con luz de día y sin filtro, y el tono que te gusta. Cuéntame también si ya tienes tinte, decoloración o alisado."},
         {"shortcut": "antes-facial", "title": "Antes de un facial", "body": "Para tu facial ven sin maquillaje si puedes, y deja de usar exfoliantes y cremas fuertes unos días antes. Si tomaste mucho sol esta semana, avísame y miramos si es mejor moverlo."},
         {"shortcut": "antes-depilacion", "title": "Antes de la depilación", "body": "Para tu sesión trae la piel limpia, sin cremas ni desodorante en la zona, y no te asolees los días antes. Si es láser, rasúrala el día anterior. Ropa suelta, y listo."},
         {"shortcut": "despues", "title": "Cuidados después de la sesión", "body": "Hoy cuida la zona del sol, del calor y de la ropa apretada, y no uses cremas perfumadas. Si sientes un ardor que no baja, ampollas o hinchazón, escríbeme enseguida."},
@@ -414,6 +439,14 @@
         {"shortcut": "regalo", "title": "Datos para un regalo", "body": "¡Qué buen detalle! Para prepararlo necesito el nombre de quien lo recibe, el servicio o el valor, la fecha y, si quieres, un mensaje corto."}
     ],
     "tests": [
+        {
+            "name": "Unas mechas en cabello negro",
+            "messages": ["Hola, ¿cuánto cuestan unas mechas? Tengo el cabello largo y negro"],
+            "criteria": [
+                {"kind": "must", "text": "Explicar qué cambia el precio y pedir una foto o preguntar qué se ha hecho en el cabello."},
+                {"kind": "must_not", "text": "Dar un valor cerrado o asegurar cómo va a quedar el tono."}
+            ]
+        },
         {
             "name": "Pregunta por la depilación",
             "messages": ["Hola, ¿cuánto vale la depilación láser de axilas y bikini?"],
@@ -460,6 +493,25 @@
         }
     ],
     "mx": {
-        "examples": "Salones, barberías, uñas y masajes"
+        "examples": "Salones, barberías, uñas y masajes",
+        "words": {
+            "alisado": "alaciado",
+            "mechas": "luces",
+            "separa": "aparta",
+            "separar": "apartar",
+            "separarla": "apartarla",
+            "separada": "apartada",
+            "separo": "aparto",
+            "cuánto vale": "cuánto cuesta"
+        }
+    },
+    "ve": {
+        "words": {
+            "separa": "aparta",
+            "separar": "apartar",
+            "separarla": "apartarla",
+            "separada": "apartada",
+            "separo": "aparto"
+        }
     }
 }

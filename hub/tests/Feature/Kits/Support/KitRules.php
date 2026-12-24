@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\Validator;
  */
 final class KitRules
 {
-    /** Lo que puede llevar cada cosa, además de `mx` y `ve`: una clave mal escrita se perdería sin avisar. */
+    /** Lo que puede llevar cada cosa, además de `co`, `mx` y `ve`: una clave mal escrita se perdería sin avisar. */
     private const SHAPE = [
         '' => ['name', 'icon', 'vertical', 'position', 'match', 'examples', 'summary', 'blanks', 'agent', 'procedures', 'faqs', 'pipeline', 'labels', 'fields', 'flows', 'templates',
             'services', 'quick_replies', 'tests'],
@@ -55,7 +55,7 @@ final class KitRules
 
     /** Lo que trae cada oficio: ni tan poco que no sirva ni tanto que nadie lo revise. */
     private const COUNTS = ['blanks' => [5, 8], 'sections' => [3, 6], 'procedures' => [6, 10], 'faqs' => [10, 10], 'labels' => [4, 8], 'fields' => [2, 6], 'flows' => [3, 8],
-        'templates' => [1, 6], 'services' => [0, 6], 'quick_replies' => [4, 10], 'tests' => [4, 8], 'match' => [2, 16]];
+        'templates' => [1, 6], 'services' => [0, 8], 'quick_replies' => [4, 10], 'tests' => [4, 8], 'match' => [2, 16]];
 
     /** Donde se llenan los espacios. En las instrucciones y las situaciones se dice «la ficha»: así valen aunque el dato falte o cambie. */
     private const FILLS = '/^(faqs\[\d+\]\.answer|quick_replies\[\d+\]\.body|tests\[\d+\]\.(messages|criteria)\[\d+\])$/';
@@ -69,11 +69,18 @@ final class KitRules
     /** Marcas que también son una palabra: cuentan con mayúscula en medio de la frase («tarjeta Visa», no «una visa»). */
     private const NAMES_ALSO_WORDS = ['Visa', 'Envía', 'Envia', 'Coordinadora', 'Mercantil', 'Bold', 'Clip', 'Zoom', 'Estafeta'];
 
+    /** Lo que no existe en todos los países: va en la parte del suyo, nunca en el texto común (lo leen los trece que atendemos). */
+    private const LOCAL = [
+        'CO' => ['EPS', 'ARL', 'DIAN', 'SOAT', 'INVIMA', 'RUT', 'NIT', 'SENA', 'ICETEX', 'Cámara de Comercio', 'prepagada'],
+        'MX' => ['IMSS', 'ISSSTE', 'SAT', 'INE', 'CURP', 'RFC', 'CFDI', 'COFEPRIS', 'PROFECO', 'INFONAVIT'],
+        'VE' => ['SENIAT', 'RIF', 'SUNDDE', 'SAREN', 'IVSS'],
+    ];
+
     /** Palabras nuestras que un dueño no usa con su cliente. */
     private const JARGON = ['lead', 'leads', 'prospecto', 'prospectos', 'ticket', 'checkout', 'funnel', 'feedback', 'follow-up', 'template', 'chatbot', 'handoff'];
 
     /**
-     * Todo lo que hay que corregir en un oficio, en los tres países.
+     * Todo lo que hay que corregir en un oficio, en el texto común y en el de cada país.
      *
      * @param  array<string, mixed>  $raw  el archivo, leído
      * @return list<string>
@@ -89,7 +96,7 @@ final class KitRules
             $where = $key.($country !== null ? ' ('.$country.')' : '');
             $out = [...$out, ...array_map(fn (string $p): string => $where.' · '.$p, [
                 ...self::counts($kit), ...self::head($kit), ...self::blanks($kit), ...self::agent($kit), ...self::procedures($kit), ...self::faqs($kit), ...self::pipeline($kit),
-                ...self::organizing($kit), ...self::library($kit), ...self::services($kit), ...self::quickReplies($kit), ...self::tests($kit), ...self::words($kit),
+                ...self::organizing($kit), ...self::library($kit), ...self::services($kit), ...self::quickReplies($kit), ...self::tests($kit), ...self::words($kit), ...self::local($kit, $country),
             ])];
         }
 
@@ -127,7 +134,7 @@ final class KitRules
                 return;
             }
             foreach ($node as $k => $item) {
-                if (in_array($k, ['mx', 've'], true) && ! $variant) {
+                if (in_array($k, array_map(strtolower(...), KitCatalog::COUNTRIES), true) && ! $variant) {
                     $check(is_array($item) ? array_diff_key($item, $shape === '' ? ['words' => true] : []) : $item, trim("{$path}.{$k}", '.'), $shape, true);
 
                     continue;
@@ -551,6 +558,22 @@ final class KitRules
         foreach (self::toCustomer($kit) as $at => $text) {
             if (preg_match($wrong, $text, $m) === 1) {
                 $out[] = "{$at}: dice «{$m[1]}» y este agente trata de «".($usted ? 'usted' : 'tú').'»';
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<string> lo de un solo país que se coló en el texto común o en el de otro */
+    private static function local(Kit $kit, ?string $country): array
+    {
+        $out = [];
+        foreach (array_diff_key(self::LOCAL, [(string) $country => true]) as $owner => $names) {
+            $pattern = '/(?<![\p{L}\p{N}])('.implode('|', $names).')(?![\p{L}\p{N}])/u';
+            foreach (self::texts($kit) as $at => $text) {
+                if (preg_match($pattern, $text, $m) === 1) {
+                    $out[] = "{$at}: nombra «{$m[1]}», que no existe en todos los países: va solo en «".strtolower($owner).'»';
+                }
             }
         }
 

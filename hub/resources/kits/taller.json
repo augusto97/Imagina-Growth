@@ -467,7 +467,9 @@
             "latonería": "hojalatería",
             "parqueadero": "estacionamiento",
             "se demora": "tarda",
-            "hágale a": "dele a"
+            "hágale a": "dele a",
+            "cuánto vale": "cuánto cuesta",
+            "cuánto me vale": "cuánto me cuesta"
         }
     },
     "ve": {

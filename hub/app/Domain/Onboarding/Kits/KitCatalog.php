@@ -16,14 +16,15 @@ use RuntimeException;
  * `resources/kits/<clave>.json`. Cómo se escribe uno está en `resources/kits/LEEME.md` y lo que tiene que cumplir lo revisa
  * `tests/Feature/Kits/KitFilesTest.php`; por eso aquí se confía en el archivo.
  *
- * - **Por país:** cualquier parte puede llevar `mx` o `ve` con lo que cambia ahí, y arriba `mx.words` / `ve.words` con las palabras
- *   que se dicen distinto (enteras, sin tocar las que van en un espacio ni los nombres de herramientas).
+ * - **Por país:** cualquier parte puede llevar `co`, `mx` o `ve` con lo que cambia ahí, y arriba `mx.words` / `ve.words` con las
+ *   palabras que se dicen distinto (enteras, sin tocar las que van en un espacio ni los nombres de herramientas). El texto común lo
+ *   leen también los demás países: lo que solo existe en uno («EPS») va en el suyo.
  * - **Los que se ofrecen** son los del tipo de negocio; a uno que vende y presta servicios, también los de tienda.
  */
 final class KitCatalog
 {
-    /** Los países con palabras propias (los demás leen el texto de base). */
-    public const COUNTRIES = ['MX', 'VE'];
+    /** Los países con palabras propias (los demás leen el texto común). */
+    public const COUNTRIES = ['CO', 'MX', 'VE'];
 
     /** Donde hay texto para personas: lo demás (claves, tipos, herramientas) nunca cambia por país. */
     private const TEXT_KEYS = ['name', 'examples', 'summary', 'label', 'question', 'example', 'scope', 'title', 'body', 'trigger', 'steps', 'cautions', 'handoff', 'answer', 'hint',
@@ -123,7 +124,7 @@ final class KitCatalog
     }
 
     /**
-     * Lo de base con lo que cambia en ese país encima.
+     * Lo común con lo que cambia en ese país encima.
      *
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
@@ -153,9 +154,8 @@ final class KitCatalog
         if ($code !== null && is_array($value[$code] ?? null)) {
             $value = array_replace($value, array_diff_key($value[$code], ['words' => true]));
         }
-        unset($value['mx'], $value['ve']);
         $out = [];
-        foreach ($value as $key => $item) {
+        foreach (array_diff_key($value, array_flip(array_map(strtolower(...), self::COUNTRIES))) as $key => $item) {
             $out[$key] = self::variant($item, $code, $words, is_string($key) ? in_array($key, self::TEXT_KEYS, true) : $isText);
         }
 

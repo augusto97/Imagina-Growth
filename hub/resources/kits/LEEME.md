@@ -19,7 +19,7 @@ Un oficio deja listo un negocio en un toque: quien empieza elige «Clínica dent
 | `vertical` | Su tipo de negocio (`config/igr-verticals.php`) | | |
 | `position` | Su lugar en la lista. En orden de §5.2, de diez en diez: clínica dental 10, estética y spa 20… servicios del hogar 150 | | |
 | `match` | Palabras que delatan ese oficio en el nombre, la web o la ficha del negocio, para sugerirlo (ver «Que se sugiera el que es»). También con ellas se busca en la lista | 2–16 | |
-| `examples` | Para quién es, como se lee en la lista: «Peluquerías, barberías, uñas y masajes». Lo que su nombre no dice, para que cada quien reconozca el suyo | | 15–42 |
+| `examples` | Para quién es, como se lee en la lista: «Peluquerías, barberías, uñas y masajes». Lo que su nombre no dice, para que cada quien reconozca el suyo. Solo lo que el oficio de verdad trae: si dice «uñas», hay una situación, una pregunta y un servicio de uñas | | 15–42 |
 | `blanks` | «Completa estos datos»: lo que solo sabe el dueño | 5–8 | pregunta 10–120, ejemplo 10–160 |
 | `agent` | Personalidad, de qué temas habla (`scope` completa «Atiendes solo temas de…») e instrucciones por secciones; `limites` y `casos` son obligatorias | 3–6 secciones | suman hasta 5.000 |
 | `procedures` | Las situaciones: cuándo, qué hace (pasos), cuidado con, cuándo pasa a una persona, un mensaje de ejemplo | 6–10 | pasos 80–1.800 |
@@ -27,7 +27,7 @@ Un oficio deja listo un negocio en un toque: quien empieza elige «Clínica dent
 | `pipeline` | Las etapas, o `null` si las de su tipo ya sirven. Primera `new`; últimas `won` y `lost` | 4–8 etapas | etiqueta 3–30 |
 | `labels` · `fields` | Con qué ordena los chats · qué guarda de cada persona | 4–8 · 2–6 | etiqueta hasta 32 |
 | `flows` · `templates` | Claves de la biblioteca de automatizaciones y de la galería de plantillas | 3–8 · 1–6 | |
-| `services` | Los de la agenda: nombre, duración y cuándo ofrecerlo. **Sin precio** | 0–6 | |
+| `services` | Los de la agenda: nombre, duración y cuándo ofrecerlo. **Sin precio** | 0–8 | |
 | `quick_replies` | Lo que el equipo escribe todos los días | 4–10 | 20–400 |
 | `tests` | Conversaciones para comprobar que responde bien; una, al menos, termina en una persona | 4–8 | |
 
@@ -74,8 +74,9 @@ Lo que cambia de un negocio a otro va como `[clave]`, declarado en `blanks`. Se 
 - El estudio trae plantillas de situaciones para cualquier negocio (`ProcedureTemplates`: `agendar`, `reprogramar`, `cotizar`, `precios`, `primera_vez`, `urgencias`; en tiendas, `devoluciones`, `cambio_talla`, `contraentrega`, `envios`, `transferencia`, `agotado`, `mayoristas`). Si la tuya sirve para lo mismo, dilo con `"same_as": ["agendar"]`: al que ya la usa se le deja la suya, porque dos para una misma situación harían dudar al agente.
 - Lee la descripción de cada automatización antes de elegirla: es la que verá el dueño.
 
-## México y Venezuela
+## Colombia, México y Venezuela
 
-- `mx` y `ve` van dentro de cualquier parte y reemplazan lo que cambia («¿Pides aval?»).
+- `co`, `mx` y `ve` van dentro de cualquier parte y reemplazan lo que cambia («¿Pides aval?»). El texto común lo leen también los demás países: lo que solo existe en uno («EPS», «IMSS», «SENIAT») va en el suyo, y la prueba no lo deja pasar en otra parte.
 - `"mx": {"words": {…}}`, en la raíz, cambia palabras en todos los textos. Acepta frases, y las largas van primero: úsalas para que el género quede bien («la torta» → «el pastel»). Una palabra que no aparece en ningún texto es un error.
 - Más útil que traducir: escribe desde el principio la palabra que vale en los tres («menú» y no «carta»).
+- Lee cada país completo, no solo lo que cambiaste: en México nadie pregunta «¿cuánto vale?» sino «¿cuánto cuesta?», ni busca «habitaciones» sino «recámaras».

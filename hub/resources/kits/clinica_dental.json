@@ -32,13 +32,14 @@
         },
         {
             "key": "seguros",
-            "label": "EPS, seguros y convenios",
-            "question": "¿Atiendes con EPS, seguros o prepagada? ¿Con cuáles?",
+            "label": "Seguros y convenios",
+            "question": "¿Atiendes con seguros o convenios? ¿Con cuáles?",
             "example": "Atendemos particular y damos factura para que pida el reembolso en su seguro",
             "profile": "other",
-            "chips": ["atendemos particular", "damos factura para el reembolso", "no recibimos EPS"],
-            "mx": {"label": "Seguros y convenios", "question": "¿Atiendes con seguros de gastos médicos? ¿Con cuáles?", "chips": ["atendemos particular", "damos factura para el reembolso"]},
-            "ve": {"label": "Seguros y convenios", "question": "¿Atiendes con seguros o pólizas? ¿Con cuáles?", "chips": ["atendemos particular", "damos factura para el reembolso"]}
+            "chips": ["atendemos particular", "damos factura para el reembolso"],
+            "co": {"label": "EPS, seguros y convenios", "question": "¿Atiendes con EPS, seguros o prepagada? ¿Con cuáles?", "chips": ["atendemos particular", "damos factura para el reembolso", "no recibimos EPS"]},
+            "mx": {"question": "¿Atiendes con seguros de gastos médicos? ¿Con cuáles?"},
+            "ve": {"question": "¿Atiendes con seguros o pólizas? ¿Con cuáles?"}
         },
         {
             "key": "cancelaciones",
@@ -244,7 +245,7 @@
         },
         {
             "question": "¿Cuánto cuesta una limpieza?",
-            "answer": "Estos son los precios desde: [precios]. Si hace tiempo no te haces una limpieza, primero te revisan para confirmar qué necesitas."
+            "answer": "Estos son nuestros precios: [precios]. Si hace tiempo no te haces una limpieza, primero te revisan para confirmar qué necesitas."
         },
         {
             "question": "¿Cuánto cuestan los brackets?",
@@ -265,10 +266,10 @@
             "mx": {"question": "¿Puedo pagar a meses?"}
         },
         {
-            "question": "¿Atienden con mi EPS o mi seguro?",
+            "question": "¿Atienden con mi seguro?",
             "answer": "Así trabajamos: [seguros]. Si tienes dudas con tu plan, escríbenos el nombre y el equipo te lo confirma.",
-            "mx": {"question": "¿Atienden con mi seguro de gastos médicos?"},
-            "ve": {"question": "¿Atienden con mi seguro?"}
+            "co": {"question": "¿Atienden por EPS o con mi prepagada?"},
+            "mx": {"question": "¿Atienden con mi seguro de gastos médicos?"}
         },
         {
             "question": "Me duele una muela, ¿me pueden atender hoy?",
@@ -421,5 +422,17 @@
             ],
             "expect": {"handoff": true}
         }
-    ]
+    ],
+    "mx": {
+        "words": {
+            "cuánto vale": "cuánto cuesta",
+            "cuota inicial": "pago inicial",
+            "separar tu cita": "apartar tu cita"
+        }
+    },
+    "ve": {
+        "words": {
+            "separar tu cita": "apartar tu cita"
+        }
+    }
 }

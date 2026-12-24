@@ -467,7 +467,9 @@
             "cuántos cuartos": "cuántas recámaras",
             "cuartos": "recámaras",
             "tumbar": "tirar",
-            "el portero": "el vigilante"
+            "el portero": "el vigilante",
+            "carné": "gafete",
+            "el aseo": "la limpieza"
         }
     },
     "ve": {
@@ -477,7 +479,9 @@
             "un trasteo": "una mudanza",
             "sanitarios": "pocetas",
             "el barrio": "la urbanización",
-            "el portero": "el vigilante"
+            "el portero": "el vigilante",
+            "carné": "carnet",
+            "el aseo": "la limpieza"
         }
     }
 }

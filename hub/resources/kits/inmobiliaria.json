@@ -372,7 +372,7 @@
         {"shortcut": "opciones", "title": "Dónde ver los inmuebles", "body": "Aquí puede ver lo que tenemos: [ver_inmuebles]. Si uno le gusta, envíeme el enlace y miramos la visita."},
         {"shortcut": "requisitos", "title": "Requisitos para arrendar", "body": "Estos son los requisitos: [requisitos]. ¿Tiene dudas con alguno?"},
         {"shortcut": "visita", "title": "Cómo son las visitas", "body": "Así son las visitas: [visitas]. ¿Qué día le queda bien?"},
-        {"shortcut": "separar", "title": "Cómo se separa un inmueble", "body": "Así se separa un inmueble: [separar]. Por su seguridad, no pague nada por fuera de la empresa."},
+        {"shortcut": "separar", "title": "Cómo se separa un inmueble", "body": "Así se separa un inmueble: [separar]. Por su seguridad, no pague nada por fuera de la empresa.", "mx": {"shortcut": "apartar"}, "ve": {"shortcut": "reservar"}},
         {"shortcut": "despues-visita", "title": "Después de la visita", "body": "Hola, ¿qué le pareció el inmueble que conoció? Cuénteme qué le gustó y qué no, y con eso le busco opciones más parecidas a lo que quiere."},
         {"shortcut": "oficina", "title": "Dirección y horario", "body": "Nuestra oficina queda aquí: [direccion]. Atendemos así: [horario]."}
     ],
@@ -443,7 +443,9 @@
             "separa": "aparta",
             "separo": "aparto",
             "aviso": "anuncio",
-            "el barrio": "la colonia"
+            "el barrio": "la colonia",
+            "habitaciones": "recámaras",
+            "la cuota": "la mensualidad"
         }
     },
     "ve": {

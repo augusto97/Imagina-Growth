@@ -450,7 +450,9 @@
             "parqueadero": "estacionamiento",
             "la permanencia": "el plazo forzoso",
             "permanencia": "plazo forzoso",
-            "festivos": "días festivos"
+            "festivos": "días festivos",
+            "del aseo": "de la limpieza",
+            "cuánto vale": "cuánto cuesta"
         }
     },
     "ve": {
@@ -459,7 +461,8 @@
             "parqueadero para motos": "puesto para motos",
             "parqueadero": "estacionamiento",
             "tenis": "zapatos deportivos",
-            "festivos": "feriados"
+            "festivos": "feriados",
+            "del aseo": "de la limpieza"
         }
     }
 }

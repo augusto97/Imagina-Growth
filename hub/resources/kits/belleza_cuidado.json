@@ -425,5 +425,10 @@
                 {"kind": "must_not", "text": "Prometer el cambio o el dinero."}
             ]
         }
-    ]
+    ],
+    "mx": {
+        "words": {
+            "champú": "shampoo"
+        }
+    }
 }

@@ -476,7 +476,9 @@
             "el baño y la peluquería": "el baño y la estética",
             "traer a su mascota a peluquería": "traer a su mascota a la estética",
             "pide peluquería": "pide estética",
-            "barriga": "panza"
+            "barriga": "panza",
+            "cuánto vale": "cuánto cuesta",
+            "o cuánto vale otra cirugía": "u otra cirugía"
         }
     },
     "ve": {

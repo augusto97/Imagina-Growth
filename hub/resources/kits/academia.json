@@ -415,9 +415,26 @@
         }
     ],
     "mx": {
-        "words": {"matrícula": "inscripción", "acudiente": "tutor", "separa el cupo": "aparta el lugar", "queda separado": "queda apartado", "cupos": "lugares", "cupo": "lugar", "un colegio": "una escuela"}
+        "words": {
+            "matrícula": "inscripción",
+            "acudiente": "tutor",
+            "separa el cupo": "aparta el lugar",
+            "queda separado": "queda apartado",
+            "cupos": "lugares",
+            "cupo": "lugar",
+            "un colegio": "una escuela",
+            "la sede": "el plantel",
+            "a la sede": "al plantel",
+            "en cuotas": "en pagos",
+            "cuánto vale": "cuánto cuesta"
+        }
     },
     "ve": {
-        "words": {"matrícula": "inscripción", "acudiente": "representante", "separa el cupo": "reserva el cupo", "queda separado": "queda reservado"}
+        "words": {
+            "matrícula": "inscripción",
+            "acudiente": "representante",
+            "separa el cupo": "reserva el cupo",
+            "queda separado": "queda reservado"
+        }
     }
 }
