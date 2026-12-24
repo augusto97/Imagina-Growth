@@ -333,5 +333,78 @@
             "help": "Si la persona te escribió en las últimas 24 horas, le llega el mismo texto con los mismos botones, pero no como plantilla: cuesta menos. Si el chat ya se cerró cuando va a salir, sale la plantilla.",
             "never": "Este mensaje siempre sale como plantilla: lleva algo que no existe en un mensaje del chat, como un botón para llamar o copiar un código, un formulario, un carrusel o más de tres respuestas."
         }
+    },
+    "savings": {
+        "title": "Cómo pagar menos",
+        "description": "Con lo que pasó en tus últimos {{days}} días. Nada cambia hasta que toques un botón.",
+        "about": "Cerca de {{amount}}",
+        "less": "menos al mes",
+        "source": "De dónde sale",
+        "spent_one": "Ese mensaje costó {{cost}} en los últimos {{days}} días.",
+        "spent_other": "Esos {{n}} mensajes costaron {{cost}} en los últimos {{days}} días.",
+        "meta": "En {{month}} Meta te cobró el {{pct}} % de lo que dan sus tarifas. La cifra ya lo tiene en cuenta.",
+        "rate": {
+            "change_one": "{{country}}: {{n}} mensaje. Una promoción cuesta {{from}} y un mensaje del chat, {{to}}.",
+            "change_other": "{{country}}: {{n}} mensajes. Una promoción cuesta {{from}} y un mensaje del chat, {{to}}.",
+            "promo_one": "{{country}}: {{n}} promoción a {{from}}.",
+            "promo_other": "{{country}}: {{n}} promociones a {{from}} cada una.",
+            "chat_one": "{{country}}: {{n}} mensaje del chat a {{from}}.",
+            "chat_other": "{{country}}: {{n}} mensajes del chat a {{from}} cada uno.",
+            "since": "Es la tarifa de Meta desde el {{date}}."
+        },
+        "ask": {
+            "marketing": "Pídeselo a quien maneja tus campañas.",
+            "inbox": "Pídeselo a quien administra las conversaciones."
+        },
+        "open_chat": {
+            "title": "Con el chat abierto, no mandes plantillas",
+            "body_one": "{{n}} promoción de tus automatizaciones le salió como plantilla a alguien que te había escrito en las 24 horas anteriores. El mismo texto puede salir como mensaje del chat: llega igual y cuesta menos.",
+            "body_other": "{{n}} promociones de tus automatizaciones les salieron como plantilla a personas que te habían escrito en las 24 horas anteriores. El mismo texto puede salir como mensaje del chat: llega igual y cuesta menos.",
+            "note": "Los primeros mensajes del chat de cada mes son gratis en cada número: si te sobran, pagas todavía menos.",
+            "do_one": "Prenderlo en {{count}} automatización",
+            "do_other": "Prenderlo en {{count}} automatizaciones",
+            "confirm_one": "¿Prenderlo en esta automatización?",
+            "confirm_other": "¿Prenderlo en estas {{count}} automatizaciones?",
+            "confirmHelp": "Si el chat está abierto, su WhatsApp sale como mensaje del chat; si no, como plantilla. A nadie le llega un mensaje de más y se respetan el permiso y el horario de cada persona. Quien ya va por la mitad termina como empezó.",
+            "confirmDo": "Prenderlo",
+            "messages_one": "{{n}} mensaje",
+            "messages_other": "{{n}} mensajes",
+            "done_one": "Prendido en {{count}} automatización.",
+            "done_other": "Prendido en {{count}} automatizaciones.",
+            "skipped": "«{{name}}» quedó como estaba. {{reason}}",
+            "drafts_one": "Esta tiene cambios sin publicar. Préndelo en su paso de WhatsApp y publica todo junto:",
+            "drafts_other": "Estas tienen cambios sin publicar. Préndelo en su paso de WhatsApp y publica todo junto:"
+        },
+        "never_read": {
+            "title": "Deja por fuera a quienes nunca leen",
+            "body": "En 90 días, {{people}} personas no leyeron, no tocaron ni respondieron ninguna de tus promociones por WhatsApp, y tampoco escribieron ni compraron. Seguir mandándoles costó {{cost}}.",
+            "note": "Alguien que apagó los vistos en su WhatsApp puede estar en este grupo aunque lea. No se borra a nadie ni cambia su permiso, y quien vuelva a leer, escribir o comprar sale solo del grupo."
+        },
+        "email_readers": {
+            "title": "No repitas por WhatsApp lo que ya leyeron por correo",
+            "body": "{{people}} personas leyeron una campaña tuya por correo y, en menos de 3 días, les llegó otra por WhatsApp, donde no tocan ni responden. Manda primero el correo y después el WhatsApp sin ellas.",
+            "note": "Cuentan las personas que en 90 días no tocaron ni respondieron ningún WhatsApp tuyo. El grupo se arma otra vez justo antes de cada envío, con quienes leyeron tu correo en los últimos 3 días."
+        },
+        "split_replies": {
+            "title": "Contesta en un solo mensaje",
+            "body_one": "{{n}} respuesta salió justo después de otra de la misma persona y cabían en un solo mensaje. Meta cobra cada una.",
+            "body_other": "{{n}} respuestas salieron justo después de otra de la misma persona y cabían en un solo mensaje. Meta cobra cada una.",
+            "agent_one": "{{n}} la mandó tu agente con IA.",
+            "agent_other": "{{n}} las mandó tu agente con IA.",
+            "note": "Solo cuentan los mensajes de texto que salieron con menos de 2 minutos entre uno y otro y que Meta sí cobró.",
+            "do": "Contárselo a tu equipo",
+            "done_one": "Listo: le llegó a {{count}} persona.",
+            "done_other": "Listo: les llegó a {{count}} personas.",
+            "told": "Se lo contaste a tu equipo el {{date}}.",
+            "agentDo": "Ver las instrucciones de tu agente"
+        },
+        "group": {
+            "do": "Dejarlas por fuera de la próxima",
+            "see": "Ver quiénes son"
+        },
+        "without": {
+            "label": "Sale sin",
+            "help": "Puedes cambiarlo en «¿A quién?»."
+        }
     }
 }

@@ -180,6 +180,8 @@ En **Consumo**, «Cómo pagar menos», con lo que pasó en el propio negocio, lo
 - **Gente que nunca lee las campañas:** cuántas son y cuánto cuestan, con el grupo listo para dejarla por fuera de la próxima. No borra a nadie ni cambia nada por su cuenta.
 - Las tarifas son las de Meta (`wa_rates`) y cada consejo muestra de dónde sale su cifra.
 
+**Cómo quedó** (`docs/modulos.md` M21 y M09): «Con el chat abierto…» viene apagado y se decide cuando el mensaje va a salir, después de todas las reglas; si Meta no lo acepta, sale la plantilla, una sola vez. Los consejos miran los últimos 30 días de los números oficiales, con lo que costó cada mensaje en Consumo y la tarifa del país de cada persona. **Nunca prometen de más:** el ahorro toma la tarifa que menos ahorra de las que rigen en el mes que viene, baja si Meta cobró menos de lo estimado y se redondea hacia abajo; cada mensaje cuenta en un solo consejo, no se da una suma y lo que es poca plata no sale. Los dos grupos son grupos como cualquiera, con sus condiciones a la vista y calculados otra vez antes de cada envío: quien lee, responde o compra sale solo, y a quien se dejó de escribirle vuelve a entrar en las campañas a los 90 días. El de quienes ya leyeron el correo sirve si el correo sale primero, y así lo dice. De las respuestas en varios mensajes cuentan solo las que Meta cobró, porque los primeros 1.000 del mes de cada número son gratis; el botón se lo cuenta a quienes contestan así, sin decirle a nadie quiénes son. Donde una automatización tiene cambios sin publicar, la opción no se prende desde Consumo: saldrían también esos cambios.
+
 ## 8. Lo que no entra
 
 - **Un motor de reglas aparte** o reglas con código. Todo es una automatización que se lee de arriba abajo.

@@ -9,6 +9,7 @@ use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Commerce\Coupons\BuyingHabit;
 use App\Domain\Commerce\Coupons\BuyingHabits;
 use App\Domain\Commerce\Coupons\NeedRule;
+use App\Support\Money\RoundDown;
 use Carbon\CarbonImmutable;
 
 /**
@@ -89,7 +90,7 @@ final class CouponSplit
         $counts = ReviewCampaign::scale($counts, $receives);
         $plain = $counts[NeedRule::FULL_PRICE];
         unset($counts[NeedRule::FULL_PRICE]);
-        $saving = $checked === 0 || $priced < self::MIN_PRICED ? 0.0 : self::rounded($saving * $receives / $checked);
+        $saving = $checked === 0 || $priced < self::MIN_PRICED ? 0.0 : RoundDown::twoFigures($saving * $receives / $checked);
 
         return [
             'rule' => $rule->toArray(),
@@ -99,17 +100,6 @@ final class CouponSplit
             'offer' => $plain >= self::MIN_OFFER && $plain * 100 >= $receives,
             'saving' => $saving > 0 ? $saving : null,
         ] + $split;
-    }
-
-    /** Hacia abajo y con dos cifras: «hasta $4.800.000», nunca más de lo que da la cuenta. */
-    public static function rounded(float $amount): float
-    {
-        if ($amount < 1) {
-            return round($amount, 2);
-        }
-        $unit = 10 ** max(0, (int) floor(log10($amount)) - 1);
-
-        return floor($amount / $unit) * $unit;
     }
 
     /** El tramo de una persona, con los mismos cortes que tienen las opciones de la regla. */

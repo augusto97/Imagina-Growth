@@ -280,7 +280,7 @@ describe('el mensaje sin cupón', () => {
 
 describe('quienes esperan a Meta', () => {
     const waiting = { people: 640, blocked: false, message: null, since: '2026-11-24T14:00:00Z', until: '2026-11-27T14:00:00Z' };
-    const sending = (over: Partial<typeof waiting & { message: string | null }> = {}): CampaignDetail => ({ ...campaign, ...shared, status: 'sending', editable: false, coupon_need: { ...rule, later: true, waiting: { ...waiting, ...over } } });
+    const sending = (over: Partial<Omit<typeof waiting, 'message'> & { message: string | null }> = {}): CampaignDetail => ({ ...campaign, ...shared, status: 'sending', editable: false, coupon_need: { ...rule, later: true, waiting: { ...waiting, ...over } } });
 
     it('dice cuántas son, hasta cuándo y deja decidir sin salir', async () => {
         const post = vi.spyOn(api, 'post').mockResolvedValue(campaign);

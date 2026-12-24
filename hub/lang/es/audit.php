@@ -69,6 +69,7 @@ return [
         'inbox.settings_updated' => 'Cambió cómo se reparten los chats',
         'inbox.team_saved' => 'Guardó un equipo de la bandeja',
         'inbox.team_deleted' => 'Borró un equipo de la bandeja',
+        'inbox.fewer_messages_told' => 'Le contó al equipo que contestar en un solo mensaje cuesta menos',
         'board.saved' => 'Guardó un tablero',
         'board.deleted' => 'Borró un tablero',
         'inbox.contact_blocked' => 'Bloqueó a una persona en un chat',
@@ -228,6 +229,7 @@ return [
         'campaign.coupon_need_off' => 'Volvió a dar el cupón de una campaña a todas las personas',
         'campaign.coupon_need_decided' => 'Decidió qué reciben quienes esperaban el mensaje sin cupón',
         'flow.published' => 'Publicó una automatización',
+        'flow.open_chat_on' => 'Prendió «Con el chat abierto, como mensaje del chat» en una automatización',
         'flow.activated' => 'Activó una automatización',
         'flow.activated_after_approval' => 'Activó una automatización cuando Meta aprobó sus textos',
         'flow.paused' => 'Pausó una automatización',
@@ -689,6 +691,7 @@ return [
 
     'fields' => [
         'name' => 'Nombre',
+        'people' => 'Personas',
         'preset' => 'Producto de Imagina',
         'via' => 'Cómo se conectó',
         'webhook' => 'Webhook',
