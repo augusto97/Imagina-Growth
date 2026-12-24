@@ -2,10 +2,12 @@
 
 use App\Domain\Services\Leads\Import\Choices;
 use App\Domain\Services\Leads\Import\Jobs\BringLeads;
+use App\Domain\Services\Leads\Import\Jobs\UndoImport;
 use App\Domain\Services\Leads\Import\Planner;
 use App\Domain\Services\Leads\Import\PrepareImport;
 use App\Domain\Services\Leads\Import\Proposal;
 use App\Domain\Services\Leads\Import\Step;
+use App\Domain\Services\Leads\Import\UndoLeads;
 use App\Domain\Services\Leads\Models\LeadImport;
 use Carbon\CarbonImmutable;
 
@@ -74,6 +76,15 @@ function importBring($test, LeadImport $import, int $budget = 1200): LeadImport
 {
     leadsRun($test, fn () => $import->forceFill(['status' => 'queued'])->save());
     BringLeads::dispatch($test->ws->id, $import->id, $budget);
+
+    return leadsRun($test, fn () => $import->fresh());
+}
+
+/** La deshace, como al tocar «Deshacer». */
+function importUndo($test, LeadImport $import, int $budget = 1200): LeadImport
+{
+    leadsRun($test, fn () => $import->forceFill(['status' => 'undoing', 'settled_at' => null, 'undo' => $import->undo ?? UndoLeads::START])->save());
+    UndoImport::dispatch($test->ws->id, $import->id, $test->owner->id, $budget);
 
     return leadsRun($test, fn () => $import->fresh());
 }

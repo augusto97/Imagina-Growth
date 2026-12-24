@@ -26,7 +26,10 @@ final class JustBrought
     public static function leaveOut(string $workspaceId, string ...$tables): void
     {
         $imports = self::unsettled($workspaceId);
-        foreach ($imports === [] ? [] : $tables as $table) {
+        if ($imports === []) {
+            return;
+        }
+        foreach ($tables as $table) {
             DB::table($table)->whereExists(self::rows($workspaceId, $imports)->selectRaw('1')->whereColumn('brought.contact_id', $table.'.contact_id'))->delete();
         }
     }

@@ -32,7 +32,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $preview
  * @property array<string, int>|null $totals
  * @property list<array{row: string, message: string, kind: string}>|null $errors
- * @property array{stages?: list<array{pipeline: string, key: string}>, pipelines?: list<string>}|null $created_stages
+ * @property array{stages?: list<array{pipeline: string, key: string, label: string}>, pipelines?: list<string>}|null $created_stages
  * @property array<string, mixed>|null $undo
  * @property int $cursor
  * @property int $issue_parts

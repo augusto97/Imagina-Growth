@@ -38,7 +38,7 @@ final class BringStages
                 $pipeline = $live->firstOrFail('id', $target['id']);
                 $pipeline->forceFill(['stages' => $target['stages'], 'stage_rules' => StageRules::keepFor($pipeline, $target['stages'])])->save();
                 foreach ($target['created'] as $stage) {
-                    $created['stages'][] = ['pipeline' => $pipeline->id, 'key' => $stage];
+                    $created['stages'][] = ['pipeline' => $pipeline->id, 'key' => $stage, 'label' => $pipeline->stage($stage)['label'] ?? ''];
                 }
             }
         }
@@ -46,50 +46,47 @@ final class BringStages
     }
 
     /**
-     * Quita las etapas y los embudos que creó, si están vacíos. Los que ya tienen algo se quedan.
+     * Quita las etapas y los embudos que creó, si están vacíos y nadie los ha cambiado. Los demás se quedan.
      *
      * @return array{removed: int, kept: list<string>} cuántos quitó y cómo se llaman los que dejó
      */
     public function undo(LeadImport $import): array
     {
         $created = $import->created_stages ?? [];
-
-        return DB::transaction(function () use ($created): array {
-            $removed = 0;
-            $kept = [];
-            $live = LeadPipeline::query()->lockForUpdate()->get()->keyBy('id');
-            $used = fn (string $pipeline, ?string $stage = null): bool => Lead::query()->where('pipeline_id', $pipeline)->when($stage !== null, fn ($q) => $q->where('stage', $stage))->exists();
-            foreach ($created['pipelines'] ?? [] as $id) {
-                $pipeline = $live[$id] ?? null;
-                if ($pipeline === null) {
-                    continue;
-                }
-                if ($pipeline->is_default || $used($id)) {
-                    $kept[] = $pipeline->name;
-
-                    continue;
-                }
-                $pipeline->delete();
-                $removed++;
+        $removed = 0;
+        $kept = [];
+        $live = LeadPipeline::query()->lockForUpdate()->get()->keyBy('id');
+        $used = fn (string $pipeline, ?string $stage = null): bool => Lead::query()->where('pipeline_id', $pipeline)->when($stage !== null, fn ($q) => $q->where('stage', $stage))->exists();
+        foreach ($created['pipelines'] ?? [] as $id) {
+            $pipeline = $live[$id] ?? null;
+            if ($pipeline === null) {
+                continue;
             }
-            foreach ($created['stages'] ?? [] as ['pipeline' => $id, 'key' => $key]) {
-                $pipeline = $live[$id] ?? null;
-                $stage = $pipeline?->stage($key);
-                if ($pipeline === null || $stage === null) {
-                    continue;
-                }
-                $left = array_values(array_filter($pipeline->stages, fn (array $s) => $s['key'] !== $key));
-                // Con ventas o con instrucciones para la IA ya es del negocio; y un embudo no puede quedarse sin una etapa abierta.
-                if ($used($id, $key) || StageRules::for($pipeline, $key) !== StageRules::blank() || array_filter($left, fn (array $s) => $s['kind'] === 'open') === []) {
-                    $kept[] = $stage['label'];
+            if ($pipeline->is_default || $pipeline->updated_at?->gt($pipeline->created_at ?? $pipeline->updated_at) === true || $used($id) || DB::table('lead_qualification_sets')->where('workspace_id', $pipeline->workspace_id)->where('pipeline_id', $id)->exists()) {
+                $kept[] = $pipeline->name;
 
-                    continue;
-                }
-                $pipeline->forceFill(['stages' => $left, 'stage_rules' => StageRules::keepFor($pipeline, $left)])->save();
-                $removed++;
+                continue;
             }
+            $pipeline->delete();
+            $removed++;
+        }
+        foreach ($created['stages'] ?? [] as ['pipeline' => $id, 'key' => $key, 'label' => $label]) {
+            $pipeline = $live[$id] ?? null;
+            $stage = $pipeline?->stage($key);
+            if ($pipeline === null || $stage === null) {
+                continue;
+            }
+            $left = array_values(array_filter($pipeline->stages, fn (array $s) => $s['key'] !== $key));
+            // Con ventas, con otro nombre o con instrucciones para la IA ya es del negocio; y un embudo no puede quedarse sin una etapa abierta.
+            if ($used($id, $key) || $stage['label'] !== $label || StageRules::for($pipeline, $key) !== StageRules::blank() || array_filter($left, fn (array $s) => $s['kind'] === 'open') === []) {
+                $kept[] = $stage['label'];
 
-            return ['removed' => $removed, 'kept' => $kept];
-        });
+                continue;
+            }
+            $pipeline->forceFill(['stages' => $left, 'stage_rules' => StageRules::keepFor($pipeline, $left)])->save();
+            $removed++;
+        }
+
+        return ['removed' => $removed, 'kept' => $kept];
     }
 }
