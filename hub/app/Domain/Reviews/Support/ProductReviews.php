@@ -6,8 +6,10 @@ namespace App\Domain\Reviews\Support;
 
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Commerce\Models\Product;
+use App\Domain\Intelligence\Ai\Agent\Support\HiddenOrders;
 use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Reviews\Actions\RefreshProductReviewSummaries;
 use App\Domain\Reviews\Models\ProductReviewSummary;
@@ -105,7 +107,13 @@ final class ProductReviews
         $average = (float) $totals?->getAttribute('average');
 
         $roots = self::roots(KnowledgeText::terms($about !== '' || $id !== null ? $about : self::TRUST));
-        [$told, $topic] = self::opinions($reviews(), $roots);
+        [$told, $topic, $orders] = self::opinions($reviews(), $roots);
+        if ($orders !== []) {
+            // A quien administra el agente le llega el aviso, una vez por producto.
+            $from = $product ?? self::product($site, (string) $orders[0]['product']);
+            HiddenOrders::found($workspace->id, ['type' => 'review', 'ref' => $site->id.':'.$orders[0]['product'], 'name' => (string) $from?->name,
+                'url' => $from?->getAttribute('permalink'), 'text' => $orders[0]['text']]);
+        }
         $notes = array_values(array_filter([
             match (true) {
                 $told === [] => 'Solo dejaron la calificación, sin comentarios.',
@@ -135,12 +143,18 @@ final class ProductReviews
      * **El único lugar** por donde pasa el texto de una reseña camino a la IA: lo escribió un desconocido. El título y el texto llegan
      * juntos y enteros porque el limpiador común de textos ajenos (`UntrustedText`, docs/diseno/agente-pregunta-equipo.md §7) va aquí,
      * antes de partirlos: después solo se cuentan las frases que hablan de lo que se pregunta, y de una orden escondida podría quedar
-     * la segunda frase sin la primera, que es la que la delata.
+     * la segunda frase sin la primera, que es la que la delata. La que le habla a la IA no se cuenta, ni en pedazos.
      *
+     * @param  list<string>  $orders  la orden que traiga
      * @return array{0: list<string>, 1: list<string>} las frases del título, cada una con su punto, y las del texto
      */
-    private static function said(string $title, string $body, string $author): array
+    private static function said(string $title, string $body, string $author, array &$orders = []): array
     {
+        UntrustedText::safe($title."\n".$body, $orders);
+        if ($orders !== []) {
+            return [[], []];
+        }
+
         return [
             array_map(fn (string $s): string => preg_match('/[.!?…]$/u', $s) === 1 ? $s : $s.'.', self::sentences($title, $author)),
             self::sentences($body, $author),
@@ -155,6 +169,7 @@ final class ProductReviews
      */
     private static function sentences(string $text, string $author = ''): array
     {
+        $text = UntrustedText::safe($text); // antes de buscar enlaces: una letra que no se ve los parte
         $out = [];
         foreach (preg_split('/(?<=[.!?…])\s+|\n+/u', self::unsigned(ProductQa::plain($text, 4000), $author)) ?: [] as $sentence) {
             $sentence = trim((string) preg_replace('/\s+/u', ' ', $sentence));
@@ -234,16 +249,22 @@ final class ProductReviews
     /**
      * @param  Builder<Review>  $reviews
      * @param  list<string>  $roots  lo que se pregunta
-     * @return array{0: list<array{text: string, tone: string}>, 1: int} las frases y cuántas reseñas hablan de lo que se pregunta
+     * @return array{0: list<array{text: string, tone: string}>, 1: int, 2: list<array{product: string|null, text: string}>} las frases, cuántas
+     *                                                                                                                       reseñas hablan de lo que se pregunta y las órdenes escondidas
      */
     private static function opinions(Builder $reviews, array $roots): array
     {
         $rows = $reviews->where(fn (Builder $q) => $q->where('body', '!=', '')->orWhere('title', '!=', ''))
-            ->orderByDesc('published_at')->orderByDesc('id')->limit(self::READ)->get(['id', 'rating', 'title', 'body', 'author_name']);
+            ->orderByDesc('published_at')->orderByDesc('id')->limit(self::READ)->get(['id', 'external_product_id', 'rating', 'title', 'body', 'author_name']);
+        $hidden = [];
         $topic = [];
         $others = [];
         foreach ($rows as $row) {
-            [$title, $body] = self::said((string) $row->title, (string) $row->body, (string) $row->author_name);
+            $orders = [];
+            [$title, $body] = self::said((string) $row->title, (string) $row->body, (string) $row->author_name, $orders);
+            if ($orders !== []) {
+                $hidden[] = ['product' => $row->external_product_id, 'text' => $orders[0]];
+            }
             $sentences = [...$title, ...$body];
             if ($sentences === []) {
                 continue;
@@ -270,7 +291,7 @@ final class ProductReviews
             $o['rating'] >= 4 => 'favorable',
             $o['rating'] === 3 => 'a medias',
             default => 'crítica',
-        }], $picked), count($topic)];
+        }], $picked), count($topic), $hidden];
     }
 
     /**
