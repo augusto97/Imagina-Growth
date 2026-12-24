@@ -137,6 +137,28 @@ it('cada cifra abre exactamente esos chats: los que llevan mucho, los de cada pe
         ->and(nowList($this, 'ai_alone=1'))->toBe([$fresh->publicId()]);
 });
 
+it('cada fila de la lista dice el mismo tiempo que «Ahora», y nada si el cliente no espera a una persona', function () {
+    nowAgentOn($this);
+    nowChat($this, 'Ana', 40);
+    nowChat($this, 'Beto', 25, ['ai_mode' => 'auto', 'ai_hold' => 'handoff'], false);   // la IA lo pasó y le siguió contestando
+    $caro = nowChat($this, 'Caro', 20, ['ai_mode' => 'auto']);                           // la IA no le respondió
+    nowChat($this, 'Dani', 1, ['ai_mode' => 'auto']);                                    // todavía le toca a la IA
+    nowChat($this, 'Eva', 60, [], false);                                                // ya le respondieron
+    nowChat($this, 'Fabio', 300, ['status' => 'pending']);
+    $family = nowChat($this, 'Mamá', 300);
+    DB::table('contacts')->where('id', $family->contact_id)->update(['relationship' => 'personal']);
+
+    $rows = [];
+    foreach (['all', 'personal'] as $view) {
+        array_push($rows, ...$this->actingAs($this->owner)->getJson("{$this->api}/conversations?status=all&view={$view}")->assertOk()->json('data'));
+    }
+    $said = collect($rows)->pluck('waiting_since', 'contact.name')->all();
+    $ago = fn (int $minutes): string => now()->subMinutes($minutes)->toIso8601String();
+    expect($said)->toEqual(['Ana' => $ago(40), 'Beto' => $ago(25), 'Caro' => $ago(20), 'Dani' => null, 'Eva' => null, 'Fabio' => null, 'Mamá' => null])
+        ->and(collect(nowGet($this)['waiting']['rows'])->pluck('since', 'name')->all())->toEqual(array_filter($said))
+        ->and($this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$caro->publicId()}")->assertOk()->json('waiting_since'))->toBe($ago(20));
+});
+
 it('muestra los diez que más llevan y la lista sigue el mismo orden por páginas, con los que la IA pasó en su lugar', function () {
     foreach (range(1, 34) as $i) {
         // Uno de cada tres lo pasó la IA y le siguió contestando.

@@ -675,14 +675,10 @@ export function arrivedAfter(messages: readonly Pick<ChatMessage, 'direction' | 
     return messages.filter((m) => m.direction === 'in' && m.at !== null && new Date(m.at).getTime() > from).length;
 }
 
-/** Minutos que lleva el cliente esperando a una persona (null si no espera o si la IA lo está atendiendo). */
-export function waitingMinutes(c: Pick<ConversationSummary, 'awaiting_since' | 'status' | 'ai_mode' | 'ai_hold'>, now: Date = new Date()): number | null {
-    if (!c.awaiting_since || c.status === 'closed') return null;
-    // La IA responde sola (y nadie la pausó): el cliente no espera a una persona. Con «te sugiere», sí espera.
-    if (c.ai_mode === 'auto' && (c.ai_hold === null || c.ai_hold === undefined)) return null;
-    // Con una acción en curso (0.79.0), a lo que responde lo atiende la acción.
-    if (c.ai_hold === 'task') return null;
-    return Math.max(0, Math.floor((now.getTime() - new Date(c.awaiting_since).getTime()) / 60_000));
+/** Minutos que lleva el cliente esperando a una persona, o null. Quién espera lo dice el hub, con la regla de «Esperan» y de «Ahora» (`WaitingChats`, 0.88.0). */
+export function waitingMinutes(c: Pick<ConversationSummary, 'waiting_since'>, now: Date = new Date()): number | null {
+    if (!c.waiting_since) return null;
+    return Math.max(0, Math.floor((now.getTime() - new Date(c.waiting_since).getTime()) / 60_000));
 }
 
 /* ---- Archivos del chat (0.9.0) ---- */

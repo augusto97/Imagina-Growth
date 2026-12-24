@@ -65,6 +65,8 @@ export interface ConversationSummary {
     blocked?: { at: string; scope: BlockScope } | null;
     last_message_at: string | null;
     awaiting_since: string | null;
+    /** Desde cuándo espera a una persona; null si no espera a ninguna (0.88.0, `WaitingChats::since`). */
+    waiting_since?: string | null;
     /** Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta. */
     late?: boolean;
     window_expires_at: string | null;

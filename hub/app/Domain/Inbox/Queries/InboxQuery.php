@@ -1162,6 +1162,8 @@ final class InboxQuery
             'blocked' => $c->isBlocked() ? ['at' => self::iso($c->blocked_at), 'scope' => (string) $c->blocked_scope] : null,
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'awaiting_since' => self::iso($c->getAttribute('awaiting_since')),
+            // Desde cuándo espera a una persona, o null (0.88.0): la misma regla de «Esperan» y de «Ahora».
+            'waiting_since' => self::iso(WaitingChats::since($c, $contact, $this->cutoffs[$c->workspace_id] ??= WaitingChats::inboxCutoff($c->workspace_id))),
             // Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta.
             'late' => ServiceLevel::isLate($c->getAttribute('awaiting_since'), $c->getAttribute('response_late_at')),
             'window_expires_at' => $noWindow ? null : $window?->toIso8601String(),
@@ -1454,6 +1456,9 @@ final class InboxQuery
 
     /** @var array<string, bool> */
     private array $unofficial = [];
+
+    /** @var array<string, CarbonImmutable> desde cuándo un mensaje sin respuesta ya espera a una persona, una vez por petición (0.88.0) */
+    private array $cutoffs = [];
 
     /** Canal de la cuenta de la conversación (WhatsApp, Messenger o Instagram), con caché por consulta. */
     private function accountChannel(string $accountId): Channel

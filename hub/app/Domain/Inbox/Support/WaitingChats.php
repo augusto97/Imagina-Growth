@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Support;
 
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Messaging\Models\Conversation;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -81,6 +83,18 @@ final class WaitingChats
     public static function sinceSql(): string
     {
         return 'COALESCE(conversations.awaiting_since, conversations.last_inbound_at)';
+    }
+
+    /**
+     * Las dos cosas para un chat ya leído (0.88.0): desde cuándo espera a una persona, o null si no espera a ninguna. Con ella la fila
+     * de la lista dice el mismo tiempo que «Ahora» (`InboxNowTest` las compara).
+     */
+    public static function since(Conversation $chat, ?Contact $contact, CarbonInterface $cutoff): ?CarbonInterface
+    {
+        $since = $chat->awaiting_since;
+        $unattended = in_array($chat->ai_hold, self::HOLDS, true) || ($since !== null && $since->lessThanOrEqualTo($cutoff));
+
+        return $chat->status === 'open' && $unattended && ContactRelationship::contactIsBusiness($contact) ? $since ?? $chat->last_inbound_at : null;
     }
 
     /**
