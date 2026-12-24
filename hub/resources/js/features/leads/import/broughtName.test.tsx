@@ -70,6 +70,7 @@ describe('el nombre que tenía la venta en el otro programa', () => {
         show(<LeadList filters={{ sort: 'recent', page: 1 }} onOpen={() => undefined} onChange={() => undefined} />);
         expect(await screen.findByText('Cocina integral · Cali')).toBeInTheDocument();
         expect(screen.getByText('Nuevo · Cocina integral')).toBeInTheDocument();
+        expect(screen.getAllByText('Otro programa')).toHaveLength(1); // de dónde vino, una sola vez
         cleanup();
         show(<LeadDrawer id="ld_1" onClose={() => undefined} />);
         expect(await screen.findByText('Cocina integral · Cali')).toBeInTheDocument();

@@ -158,7 +158,8 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                     </TD>
                                     <TD className="igr:text-support">
                                         <span className="igr:block igr:whitespace-nowrap">{t(`leads.originsShort.${l.origin}`, { defaultValue: t(`leads.origins.${l.origin}`) })}</span>
-                                        {l.channel ? (
+                                        {/* La que vino de otro programa (0.92.0) diría lo mismo dos veces. */}
+                                        {l.channel && l.channel !== 'import' ? (
                                             <span className="igr:block igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">
                                                 {t(`leads.channels.${l.channel}`, { defaultValue: l.channel_label ?? l.channel })}
                                             </span>
