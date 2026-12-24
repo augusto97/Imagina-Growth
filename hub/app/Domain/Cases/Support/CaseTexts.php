@@ -81,6 +81,23 @@ final class CaseTexts
         };
     }
 
+    /** Lo que se le contesta a quien escribe por WhatsApp desde la página de su caso (`Listeners\CaseClaimInbound`): en qué va y su enlace. */
+    public static function here(Workspace $ws, SupportCase $case): string
+    {
+        $number = ['number' => $case->number];
+        $day = ['day' => self::day($ws, $case->due_at)];
+
+        return match (true) {
+            $case->status === 'resolved' => __('Tu caso :number ya tiene respuesta. Aquí la ves:', $number),
+            $case->status === 'cancelled' => __('Anulamos tu caso :number. Aquí queda el registro:', $number),
+            default => __('Listo, por aquí te contamos en qué va tu caso :number.', $number).' '.match (true) {
+                $case->waiting_on === 'customer' => __('Para seguir nos falta algo tuyo. Aquí ves qué es y lo agregas:'),
+                $case->late() => __('Te íbamos a responder a más tardar el :day y todavía estamos en eso.', $day).' '.__('Aquí lo ves completo y puedes agregar algo:'),
+                default => __('Te respondemos a más tardar el :day.', $day).' '.__('Aquí lo ves completo y puedes agregar algo:'),
+            },
+        }.' '.CaseLink::url($ws, $case);
+    }
+
     /**
      * Lo mismo en dos o tres palabras, para la plantilla de WhatsApp: su texto lo aprobó Meta y no admite saltos de línea ni datos vacíos.
      *
