@@ -30,6 +30,7 @@
     "leads_import": "leads/importar",
     "agenda": "agenda",
     "inbox": "bandeja",
+    "inbox_settings": "bandeja?tab=ajustes",
     "boards": "tableros",
     "lost_sales": "ventas-sin-cerrar",
     "charges": "cobros",
