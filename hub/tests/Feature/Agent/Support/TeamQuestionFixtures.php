@@ -16,6 +16,7 @@ use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Sending\DefaultMessageDispatcher;
 use App\Domain\Services\Leads\Jobs\ExtractLeadBrief;
 use App\Domain\Services\Leads\Jobs\QualifyLeadWithAi;
@@ -90,6 +91,22 @@ trait TeamQuestionFixtures
                 'source_type' => 'inbox', 'status' => 'received', 'payload' => ['type' => 'text', 'text' => $text], 'created_at' => now(),
             ])->save();
             $chat->forceFill(['last_inbound_at' => now(), 'awaiting_since' => $chat->awaiting_since ?? now(), 'window_expires_at' => now()->addDay()])->save();
+
+            return $m;
+        });
+    }
+
+    /** Lo que le contestó otro asistente conectado al número, como lo guarda `RecordOtherAssistant`. No dice que siga teniendo el chat. */
+    public function otherAssistantSays(string $text): Message
+    {
+        return ($this->in)(function () use ($text) {
+            $chat = Conversation::query()->where('contact_id', $this->contact->id)->sole();
+            $m = new Message;
+            $m->forceFill([
+                'workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel_account_id' => $chat->channel_account_id, 'conversation_id' => $chat->id,
+                'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'provider_message_id' => 'wamid.'.uniqid(), 'direction' => 'out', 'kind' => 'service',
+                'source_type' => OtherAssistant::SOURCE, 'status' => 'sent', 'payload' => ['type' => 'text', 'text' => $text, 'via' => OtherAssistant::SOURCE], 'created_at' => now(),
+            ])->save();
 
             return $m;
         });

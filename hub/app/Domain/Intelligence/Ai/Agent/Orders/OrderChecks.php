@@ -20,6 +20,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
@@ -461,7 +462,7 @@ final class OrderChecks
 
     /**
      * ¿Ya se lo contaron desde que se prometió? Un flujo del envío de ese pedido, otra respuesta o una persona del equipo. No cuentan un
-     * correo ni un aviso del navegador: quedó de escribirle por aquí.
+     * correo ni un aviso del navegador: quedó de escribirle por aquí. Tampoco lo que dijo otro asistente: el negocio no se lo ha contado.
      *
      * @return bool|null null si algo que le escribimos después de saberse habla de ese pedido sin que quede claro: lo decide el agente, que lo lee
      */
@@ -471,7 +472,7 @@ final class OrderChecks
         if ($check === null) {
             return false;
         }
-        $messages = Undelivered::said(Message::query()->where('direction', 'out')->where('created_at', '>=', $check->created_at))
+        $messages = Undelivered::said(Message::query()->where('direction', 'out')->where('source_type', '!=', OtherAssistant::SOURCE)->where('created_at', '>=', $check->created_at))
             ->where(fn (Builder $q) => $q->where('conversation_id', $check->conversation_id)->when($check->contact_id !== null, fn (Builder $w) => $w->orWhere('contact_id', $check->contact_id)))
             ->whereNotIn('channel', [Channel::Email->value, Channel::Push->value])
             ->where(fn (Builder $q) => $q->whereNull('idempotency_key')->orWhere('idempotency_key', '!=', 'agent:'.$check->turn_id))

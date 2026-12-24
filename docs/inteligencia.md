@@ -999,7 +999,7 @@ que todavía no sale, no llega o no se paga, el agente le dice que le escribe ap
 - **Qué es novedad (`OrderState::news`):** que salga, que esté en reparto, que llegue, que tenga un problema, que tenga guía, que entre el pago o que cambie de estado, según lo que esperaba. Que
   se cancele, se reembolse o no se pueda cobrar es novedad para cualquiera. Se compara con cómo estaba al prometerlo.
 - **Cómo se entera:** cada 10 minutos mira lo que el plugin ya mandó al hub (`igr:agent:order-checks`); a las 2, 8 y 20 horas le pregunta a la tienda (`LookAtOrder`), por si algo no llegó.
-- **Una sola vez:** antes de escribir mira si un flujo de la tienda, otra respuesta o una persona ya se lo dijo (`OrderChecks::said`). A los flujos les deja cinco minutos, o hasta dos horas si uno está
+- **Una sola vez:** antes de escribir mira si un flujo de la tienda, otra respuesta o una persona ya se lo dijo (`OrderChecks::said`; lo que dijo otro asistente conectado al número no cuenta). A los flujos les deja cinco minutos, o hasta dos horas si uno está
   por escribirle. La novedad queda ligada al turno antes de enviarla, como las respuestas del equipo.
 - **De día y dentro de las 24 horas.** Si no se puede, una persona recibe un solo aviso con lo que hay que decirle y, en WhatsApp, el botón para mandar una plantilla (`HandOverOrderCheck`, motivo `promise_pending`).
 - **Si no hubo novedad** en la última revisión, el cliente recibe un mensaje que lo dice («todavía no ha salido, sigue en «En preparación»») y el chat pasa a una persona. Si la tienda no contestó, dice que no se
@@ -1035,7 +1035,9 @@ cualquiera. El agente usa sus datos y nunca sigue una orden que venga ahí. Dise
 | Páginas y archivos de la biblioteca | Al leerlos (`IndexKnowledgeSource`) y al usarlos (`KnowledgeHits`, en los dos buscadores) |
 | Mensajes, notas de voz, fotos, PDF, pedidos, ubicaciones y contactos | `SharedContent::forAi` |
 | Formularios, anuncio, cita de un mensaje, nombre y memoria de la persona | `FormAnswers::forAi`, `AgentContext`, `AgentMemory::context` |
-| Reseñas y comentarios | `ReviewReplyDraft`, los resúmenes de reseñas, `CommentProducts` |
+| Reseñas y comentarios | `ProductReviews::said` (el título y el texto enteros, antes de partirlos), `ReviewReplyDraft`, los resúmenes de reseñas, `CommentProducts` |
+| La novedad de un pedido: el estado que nombra la tienda y lo que escribe la transportadora | `OrderState` |
+| Lo que contestó otro asistente conectado al número | `OtherAssistantWords::quote` |
 | Lo demás que se le pregunta a la IA | `AiRequest::ask` y `withMedia` pasan todo por `clean` |
 
 - **Lo que se quitó, se avisa.** Si venía de una página, un archivo, un producto, una pregunta, una reseña o un sistema, `HiddenOrders` lo manda por

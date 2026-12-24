@@ -19,6 +19,7 @@ use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Notices\Models\Notice;
 use App\Domain\Services\Leads\Brief\LeadBrief;
@@ -669,13 +670,13 @@ final class TeamQuestions
     }
 
     /**
-     * Lo que le escribimos en el chat y le pudo llegar: lo último, o todo desde una hora.
+     * Lo que le escribimos en el chat y le pudo llegar: lo último, o todo desde una hora. Lo que contestó otro asistente no lo dijimos nosotros.
      *
      * @param  bool  $people  solo lo que escribió una persona del equipo
      */
     public static function saidByUs(string $conversationId, ?CarbonInterface $since, bool $people = false): string
     {
-        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversationId)->where('direction', 'out'))
+        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversationId)->where('direction', 'out')->where('source_type', '!=', OtherAssistant::SOURCE))
             ->when($since !== null, fn (Builder $q) => $q->where('created_at', '>=', $since))
             ->when($people, fn (Builder $q) => TeamStepsIn::byPeople($q))
             ->orderByDesc('id')->limit($since !== null ? 10 : 1)->get();

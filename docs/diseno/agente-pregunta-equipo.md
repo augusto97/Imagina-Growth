@@ -218,6 +218,8 @@ Lo que se decidió al construirlo (0.87.0):
   otro asistente.
 - **Cuando el chat vuelve,** nuestro agente lee lo que contestó el otro para seguir el hilo, pero no lo cuenta como dicho por el negocio: no repite sus precios, sus promesas ni sus enlaces
   sin comprobarlos y, si no coinciden, le dice al cliente lo correcto. Tampoco cuentan como del negocio en lo que la IA recuerda del cliente, en el resumen del chat ni en un mensaje de reactivación.
+- **Lo que la IA quedó de decir se cumple igual (§2 y §3).** Si el otro asistente ya habló del tema, no cuenta como «ya se lo contamos»: el cliente recibe la respuesta del equipo y la novedad de su pedido. Si el
+  otro tiene el chat en ese momento, la IA no intenta escribir encima: queda para una persona. Y lo que él escribió es texto ajeno: pasa por el limpiador (§7).
 - **La app de WhatsApp Business** (coexistencia) no es otro asistente: lo que el negocio contesta desde su celular sigue igual que antes.
 - **Límite de Meta:** nadie puede cambiar ese reparto desde afuera, tampoco nosotros. Por eso son pasos y no un botón que lo arregle.
 
