@@ -13,6 +13,7 @@ const SERVICES: Service[] = [
     'openrouter',
     'google_calendar',
     'google_drive',
+    'google_sheets',
     'microsoft',
     'hetzner',
     'wordpress',

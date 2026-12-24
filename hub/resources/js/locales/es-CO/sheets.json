@@ -13,6 +13,118 @@
             "title": "Conecta tu cuenta de Google",
             "body": "Solo vemos las hojas que tú elijas.",
             "action": "Ir a Conexiones"
+        },
+        "create": {
+            "open": "Crear una hoja nueva",
+            "name": "Nombre de la hoja",
+            "nameNeeded": "Ponle un nombre a la hoja.",
+            "titles": "Títulos de las columnas",
+            "titlesHint": "Separados por comas: Nombre, Teléfono, Fecha.",
+            "action": "Crear la hoja"
+        },
+        "picker": {
+            "open": "Elegir en tu Google",
+            "again": "Elegir otra",
+            "title": "Elige una hoja",
+            "failed": "No pudimos abrir tu Google",
+            "blocked": "Puede ser un bloqueador de anuncios o la red de tu empresa. Desactívalo para esta página y prueba otra vez."
+        },
+        "save": {
+            "open": "Guardar en una hoja",
+            "title": "Guardar en una hoja",
+            "description": "Lo nuevo llega solo a una hoja de Google y se corrige si cambia en la app.",
+            "steps": {
+                "what": "Qué guardar",
+                "where": "En qué hoja",
+                "how": "Cómo queda"
+            },
+            "what": {
+                "title": "¿Qué quieres guardar?",
+                "leads": "Nombre, etapa, valor y de dónde llegó.",
+                "sales": "Qué compró, cuánto y cómo pagó.",
+                "appointments": "Fecha, servicio, con quién y si asistió.",
+                "charges": "A quién, cuánto y si ya pagó.",
+                "contacts": "Cada persona nueva, con su teléfono y su correo.",
+                "form": "Cada respuesta, con sus preguntas.",
+                "taken": "Ya se guarda",
+                "pipeline": "Embudo",
+                "allPipelines": "Todos los embudos",
+                "whichForm": "Formulario",
+                "pickForm": "Elige un formulario",
+                "formNeeded": "Elige cuál formulario quieres guardar."
+            },
+            "forms": {
+                "site": "De tu sitio web",
+                "landing": "Páginas de captura",
+                "widget": "Ventanas de tu web",
+                "ad": "De tus anuncios"
+            },
+            "taken": "Ya guardas esto en «{{file}}». Si sigues, quedará también en otra hoja.",
+            "where": {
+                "title": "¿En qué hoja?",
+                "new": "Una hoja nueva",
+                "newHint": "La creamos en tu Google: «{{file}}».",
+                "suggested": "Sugerida",
+                "used": "Una que ya usas aquí",
+                "usedHint": "Todo junto en el mismo archivo.",
+                "mine": "Otra de tu Google",
+                "mineHint": "Búscala y elígela.",
+                "mineNeeded": "Elige la hoja en tu Google.",
+                "tabNote": "Agregamos una pestaña nueva con esto. Lo que ya tienes en ese archivo no se toca."
+            },
+            "how": {
+                "title": "Así va a quedar",
+                "inNew": "{{what}}, en la hoja nueva «{{file}}».",
+                "inFile": "{{what}}, en una pestaña nueva de «{{file}}».",
+                "caption": "Las últimas filas, como van a quedar en la hoja",
+                "code": "Código",
+                "codeHelp": "Con él encontramos cada fila aunque ordenes o filtres la hoja. No borres esta columna.",
+                "column": "Columna {{title}}: mover o quitar",
+                "columnRemove": "Quitar la columna {{title}}",
+                "left": "Mover a la izquierda",
+                "right": "Mover a la derecha",
+                "remove": "Quitar",
+                "add": "Agregar una columna",
+                "allIn": "Ya están todas las columnas.",
+                "none": "Deja al menos una columna.",
+                "empty": "Todavía no hay nada que mostrar. Aquí va a llegar lo primero que entre.",
+                "since": "Traer también lo anterior",
+                "days": {
+                    "0": "Nada",
+                    "30": "30 días",
+                    "90": "90 días",
+                    "365": "Un año"
+                },
+                "sinceSome_one": "De una vez llega {{count}} fila. Lo nuevo entra solo.",
+                "sinceSome_other": "De una vez llegan {{count}} filas. Lo nuevo entra solo.",
+                "sinceNone": "La hoja empieza vacía y lo nuevo entra solo.",
+                "care": "La hoja tendrá datos de tus clientes: cuida con quién la compartes.",
+                "copy": "Es una copia: cambiar la hoja no cambia nada en la app."
+            },
+            "connect": "Conectar con Google",
+            "reconnect": "Volver a conectar con Google",
+            "connectNote": "Google te pide permiso y vuelves aquí, con esto tal como lo dejaste. Solo vemos las hojas que tú elijas.",
+            "start": "Empezar a guardar",
+            "failed": "No pudimos empezar",
+            "done": {
+                "title": "Listo: ya se está guardando",
+                "description": "Las primeras filas aparecen en un minuto.",
+                "see": "La ves, la pausas o cambias sus columnas en",
+                "seeLink": "Conexiones → Google Sheets",
+                "back": "Volver a donde estaba"
+            }
+        },
+        "open": "Abrir la hoja",
+        "state": {
+            "rows_one": "{{count}} fila",
+            "rows_other": "{{count}} filas",
+            "written": "se escribió {{when}}",
+            "waitingFirst": "Esperando lo primero que entre",
+            "looking": "Buscando lo anterior…",
+            "filling": "Trayendo lo anterior: {{done}} de {{total}}",
+            "paused": "En pausa",
+            "closed": "Llena: lo nuevo va a la hoja que sigue",
+            "broken": "Necesita atención"
         }
     }
 }
