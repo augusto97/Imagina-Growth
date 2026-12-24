@@ -409,6 +409,7 @@
             "frequency_channel_week": "Esa semana ya se le escribió por otro canal",
             "frequency_preference": "Pidió recibir menos mensajes",
             "open_complaint": "Tiene una queja sin resolver en un chat",
+            "open_case": "Tiene un reclamo abierto: no recibe promociones hasta que se resuelva",
             "active_chat": "Está conversando ahora: le sale 12 horas después de su último mensaje",
             "meta_marketing_limit": "Meta frenó hace poco una promoción a esta persona: espera 24 horas",
             "channel_unavailable": "Sin cuenta activa del canal",

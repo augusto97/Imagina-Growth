@@ -226,6 +226,7 @@ return [
             'excluded_registry' => '{1} 1 pidió al Estado no recibir promociones|[2,*] :count pidieron al Estado no recibir promociones',
             'not_customer' => '{1} 1 no es cliente (es del equipo, proveedor o familia)|[2,*] :count no son clientes (son del equipo, proveedores o familia)',
             'open_complaint' => '{1} 1 tiene una queja sin resolver|[2,*] :count tienen una queja sin resolver',
+            'open_case' => '{1} 1 tiene un reclamo abierto|[2,*] :count tienen un reclamo abierto',
             'contact_blocked' => '{1} 1 está bloqueado|[2,*] :count están bloqueados',
             'channel_unavailable' => 'el canal no está conectado',
             'quality_low' => 'Meta frenó las campañas de tu número',

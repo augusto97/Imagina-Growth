@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Cases;
 
+use App\Domain\Cases\Console\CaseMarksCommand;
 use App\Domain\Cases\Console\CasesCommand;
 use App\Domain\Cases\Console\CaseUploadsCommand;
 use App\Domain\Cases\Listeners\CaseClaimInbound;
@@ -27,6 +28,7 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:cases:tick')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
         });
         $this->publicPages();
+        $this->restOfTheApp();
     }
 
     /** Lo que ve el cliente: el formulario, la página del caso y «recibirlo por WhatsApp». */
@@ -39,5 +41,16 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:cases:sweep-uploads')->hourlyAt(47)->withoutOverlapping()->onOneServer();
         });
         Event::listen(InboundMessageReceived::class, CaseClaimInbound::class);
+    }
+
+    /** Los casos en el resto de la app: sin promociones mientras alguien reclama. */
+    private function restOfTheApp(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([CaseMarksCommand::class]);
+        }
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('igr:cases:marks')->dailyAt('04:29')->withoutOverlapping()->onOneServer();
+        });
     }
 }

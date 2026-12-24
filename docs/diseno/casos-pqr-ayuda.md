@@ -64,6 +64,18 @@ tiempo y días que tardan. En el celular, tarjetas. Quién ve qué es igual que 
 Quien tiene abierta una queja, un reclamo, una devolución o una garantía **no recibe campañas ni automatizaciones de venta** hasta que se resuelva; los avisos de su pedido y de su cita siguen. Viene prendido y se apaga en los ajustes. La revisión de
 una campaña dice cuántas personas quedan por fuera por esto.
 
+**Cómo quedó.** La regla vive en un solo lugar, `SendPolicy` (paso 4c, motivo `open_case`: «Tiene un reclamo abierto: no recibe promociones hasta que se resuelva»), y por eso vale igual para una campaña, una automatización, «Escribirles uno a uno», los avisos del navegador
+de promoción, una llamada para vender y el seguimiento de venta del agente. El motivo se lee en la revisión y en el informe de la campaña, en el mensaje, en el chat, en las reseñas y en la ficha de la persona, junto a los canales por los que se le puede escribir.
+
+- **Se niega, no se aplaza.** Una promoción que esperara a que se resuelva el caso saldría semanas después, fuera de contexto. Lo que ya estaba en la fila por el horario o por el cupo se mira otra vez justo antes de salir: si el caso sigue abierto, se cierra con ese motivo y
+  devuelve el cupo; si ya se resolvió, sale normal. Una automatización que ya estaba esperando no manda ese mensaje, sigue su recorrido y el siguiente se decide solo.
+- **Sigue saliendo:** lo de su pedido y su cita, la novedad del caso, lo que se le contesta en el chat y el recordatorio de un cobro, que no es una promoción. También la automatización que empieza porque **se abrió o cambió un caso**: le habla de ese caso, y con la regla nunca
+  saldría. La que empieza porque se resolvió uno (pedir una reseña, por ejemplo) sí espera si todavía reclama por otro.
+- **Una reseña no se pide mientras reclama**, tampoco si el negocio la marcó como un aviso del pedido. El cupón de cumpleaños es una promoción: no sale.
+- **No cuesta una consulta por persona.** La ficha lleva anotado si tiene un caso abierto (`contacts.case_open`: 0 no, 1 una solicitud o una sugerencia, 2 un reclamo). Solo lo escribe `CaseMark`, contando otra vez sus casos en una sola sentencia cuando uno se abre, cambia de
+  estado o de tipo o pasa a otra persona, al unir o separar fichas y al borrar sus datos; cada noche `igr:cases:marks` corrige lo que haya quedado mal. Una campaña de 50.000 personas no pregunta por los casos, y un negocio sin casos no gasta nada.
+- **Una automatización que no le escribió a quien reclama no está fallando:** su salud no lo cuenta (`FlowDelivery`).
+
 ## 3. El agente y los casos
 
 - **«Abrir casos» es una habilidad más**, apagada al actualizar. Al prenderla se escribe cuándo («Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado, un servicio mal hecho») y a quién le llega.

@@ -34,6 +34,8 @@ const BLOCKED_REASONS = [
     'excluded_registry',
     'contact_blocked',
     'open_complaint',
+    // Tiene un caso abierto por un reclamo (0.91.0).
+    'open_case',
     'not_customer',
     // Lo contesta otro asistente conectado al mismo número (0.87.0).
     'other_assistant',
