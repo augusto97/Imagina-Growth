@@ -10,7 +10,7 @@ import { isApiError } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { detailQuery, useStartRollout } from './api';
-import { type GroupInUse, inUse, type Pick, publishableNow, tally } from './model';
+import { type Chosen, type GroupInUse, inUse, publishableNow, tally } from './model';
 import type { Rollout, RolloutClient, TemplateHead } from './types';
 import { tallyText } from './words';
 
@@ -21,7 +21,7 @@ const COUNTED = 8;
  * Lo último antes de llevarla (0.94.0): qué se hace en cuántos, si llega como borrador o sale de una vez donde nadie cambió nada, y qué se mueve
  * si es un grupo que ya se usa.
  */
-export function CarryDialog({ template, clients, picks, onClose, onDone }: { template: TemplateHead; clients: RolloutClient[]; picks: Pick[]; onClose: () => void; onDone: (rollout: Rollout) => void }) {
+export function CarryDialog({ template, clients, picks, onClose, onDone }: { template: TemplateHead; clients: RolloutClient[]; picks: Chosen[]; onClose: () => void; onDone: (rollout: Rollout) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const start = useStartRollout(workspace.id, template.id);

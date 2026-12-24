@@ -18,10 +18,12 @@ use App\Domain\Flows\Support\WaitingForMeta;
 use App\Domain\Flows\Triggers\TriggerIndex;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Una automatización (0.94.0). La mejora llega a su borrador: la que está prendida sigue con su versión y quien va a la mitad termina la que
@@ -151,6 +153,7 @@ final class FlowPiece extends Piece
     public function prepare(Workspace $workspace, Model $piece): void
     {
         assert($piece instanceof Flow);
+        $send = [];
         foreach ((array) ($piece->draftVersion()->graph['nodes'] ?? []) as $node) {
             if (($node['type'] ?? null) !== NodeTypes::SEND_WHATSAPP || ! is_string($node['config']['template_id'] ?? null)) {
                 continue;
@@ -158,8 +161,17 @@ final class FlowPiece extends Piece
             $template = Template::query()->find(TemplateRef::decode($node['config']['template_id']));
             if ($template !== null && $template->wa_template_id === null && trim((string) $template->body_text) !== '') {
                 $account = $node['config']['channel_account_id'] ?? null;
-                $this->submit->handle($workspace, $template, is_string($account) && $account !== '' ? $account : null);
+                $send[] = [$template, is_string($account) && $account !== '' ? $account : null];
             }
+        }
+        // Si a uno le falta algo, no se manda ninguno: Meta no deja corregirlo mientras lo revisa.
+        foreach ($send as [$template]) {
+            if (($missing = TemplateChecks::missing($template)) !== null) {
+                throw ValidationException::withMessages(['piece' => __('«:name»: :problem', ['name' => $template->name, 'problem' => $missing])]);
+            }
+        }
+        foreach ($send as [$template, $account]) {
+            $this->submit->handle($workspace, $template, $account);
         }
     }
 

@@ -79,6 +79,13 @@ abstract class Piece
         return false;
     }
 
+    /**
+     * Una que se está usando y no tiene borrador le sale a la gente apenas se cambia: a medias no se pone.
+     *
+     * @throws ValidationException con lo que le falta, en palabras
+     */
+    public function assertWhole(Workspace $workspace, Model $piece): void {}
+
     /** ¿Ya está andando en su cuenta? Antes de quitar una que la agencia agregó, se pregunta. */
     public function running(Workspace $workspace, Model $piece): bool
     {

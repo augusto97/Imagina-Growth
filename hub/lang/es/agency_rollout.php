@@ -235,6 +235,7 @@ return [
         'nothing_to_undo' => 'No hay nada que deshacer.',
         'not_ready' => 'Esa mejora no está por publicar.',
         'changed_before_publishing' => 'La cambiaron después de llevarla: revísala y publícala desde su cuenta.',
+        'held_missing' => 'Falta completar :what con lo de este negocio. Ya se está usando, así que sigue como estaba: haz el cambio desde su cuenta.',
         'merge_breaks' => 'Lo suyo y lo nuevo no se pueden sumar en esta automatización: el recorrido quedaría incompleto. Déjala como está o pon la nueva.',
         'group_in_use' => 'Ese grupo ya se usa en su cuenta: cámbialo allá antes de quitarlo.',
         'message_in_use' => 'Ese mensaje ya se usa en su cuenta: cámbialo allá antes de quitarlo.',

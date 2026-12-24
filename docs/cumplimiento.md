@@ -387,6 +387,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | El correo o el WhatsApp de quien aprueba una campaña sin tener cuenta (0.94.0, cifrado) | 90 días después de que vence el enlace; su nombre queda con la prueba |
 | La prueba de cada aprobación: quién, cuándo, desde qué aparato y qué vio (0.94.0) | 24 meses, como los mensajes de esa campaña |
 | Pasos de flujos | 6 meses |
+| Cómo estaba una pieza antes de que la agencia le llevara una mejora (0.94.0, cifrado, para deshacerla) | 7 días; si sigue por publicar, hasta que se publique o se descarte |
 | Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, ventas, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
@@ -616,6 +617,23 @@ Quien aprueba puede ser alguien sin cuenta: el dueño de un negocio al que una a
   página dice a quién se le pidió, la prueba guarda el nombre con el que respondieron y desde dónde y, si hace falta saber quién fue, se le puede pedir a alguien con cuenta. Quien la pidió, con su panel abierto en ese navegador, la ve y no la puede responder.
 - **Abrirlo no aprueba nada:** hace falta tocar «Aprobar». Los programas que lo visitan para mostrar una vista previa ven una portada con la marca, sin el mensaje ni las cifras.
 - **No reemplaza las reglas de envío:** con el sí del cliente, la campaña pasa igual por el consentimiento, el horario legal y la frecuencia (§2 y §3).
+
+### 10.20 Lo que la agencia lleva de un cliente a otro (0.94.0)
+
+Los clientes de una agencia son negocios distintos: cada uno es responsable de sus datos y ninguno sabe que hay otros. Al copiar una pieza, guardar un kit o «Llevar a mis clientes» (`docs/modulos.md` M22) viaja **la idea**, nunca lo de ese negocio.
+
+| | Viaja | No viaja nunca |
+|---|---|---|
+| **El agente** | Cómo habla, sus instrucciones, los procedimientos, los agentes por función, a quién va cada chat, y las preguntas y los textos que escribió el equipo | La ficha (precios, envíos, políticas), los cobros, los horarios, el equipo, las acciones propias, los archivos y las páginas, y lo que aprendió ahí: lo que salió de un chat, las reglas aprendidas, la memoria de cada persona, los casos de prueba y los ejemplos |
+| **Una automatización, un mensaje, una ventana o una campaña** | Los pasos, los textos y el diseño | A quién se le mandó, sus cifras, los números y canales, las páginas de su sitio y sus horarios |
+| **Un grupo** | La regla | Las personas: ni las que tiene ni una lista fija |
+
+- **Lo que se queda como lo tiene cada cliente**, porque cuesta dinero, le escribe a alguien o decide quién responde: si el agente está prendido, cuándo responde, el seguimiento, el descuento, si una persona aprueba antes, el grupo de control y los permisos.
+- **Lo propio que queda escrito en un texto** (el nombre del negocio, su sitio, un enlace, un teléfono, un correo, una dirección, un precio, un horario, una imagen, cuánto se descuenta) sale con una marca que se entiende: «Escríbenos al [teléfono]». Al llegar se llena con lo de quien recibe, y lo que ya tenía en ese lugar se conserva. Lo que no se sabe queda con su marca, y **no se puede publicar** hasta completarlo.
+- **Nada se prende ni cobra por llevar una mejora:** lo apagado sigue apagado, y un cupón, unos puntos o un saldo nuevos llegan sin valor y se piden.
+- **Un cliente nunca ve a otro.** En su registro de actividad queda qué cambió, cuándo y quién de la agencia lo hizo; nunca de dónde salió. La 0.94.0 quitó de los registros viejos el nombre del cliente de origen, que hasta la 0.93.0 quedaba escrito. Ni los avisos ni los errores nombran a otro negocio.
+- **Quién puede:** solo la gente de la agencia, en los negocios de su cuenta. Un cliente que sale de la agencia se lleva sus piezas, y desde ese día no se le puede llevar, publicar ni deshacer nada.
+- Dos pruebas lo cuidan: `tests/Feature/Agency/AgencyAgentTravelTest.php` falla si el agente gana un dato que no diga si viaja, y `AgencyOwnDataTest` revisa que lo de un negocio lleno no aparezca en lo que sale.
 
 ## 11. Documentos legales a preparar (con abogado)
 

@@ -423,7 +423,8 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
 **Agencia y marca blanca (M22)**
 - `account_branding` (nueva): nombre, logo, color, remitente y si oculta «Imagina Growth».
 - `custom_domains` (nueva): dominios propios del panel, de los enlaces, de la página de reservas o de seguimiento, con su verificación (los atiende Caddy con TLS bajo demanda).
-- `agency_templates` (nueva): las plantillas maestras de la agencia (flujos, segmentos, widgets, plantillas y campañas) en forma portable.
+- `agency_templates` (nueva): las plantillas maestras de la agencia (flujos, segmentos, widgets, plantillas y campañas) en forma portable. Desde la 0.94.0, `version` (la última «Guardar esta mejora») y `source_piece_id` (de qué pieza salió: ahí se mejora).
+- `agency_template_versions`, `agency_installs`, `agency_rollouts` y `agency_rollout_clients` (0.94.0): las versiones de cada plantilla, qué tiene cada cliente y cada vez que se les llevó una mejora (al final, «Mejorar una vez y llevarlo a todos»).
 - `monthly_reports` (nueva): el reporte mensual con marca (hechos, resumen, PDF y envío).
 - `monthly_report_reviews` (0.29.0): por cliente y mes (único por `workspace_id`, `period`), la nota de la agencia que va en el PDF (`note`, cifrada; `note_by`, `note_at`) y el estado de «Enviar a todos» (`send_status` `queued`|`failed`, `send_queued_at`, `send_queued_by`, `send_error`).
 - `agency_alerts` (0.87.0): lo que se le cayó a cada cliente de una agencia, mientras siga caído y 90 días después (más abajo, «Lo que se le cae a los clientes de una agencia»).
@@ -1398,3 +1399,23 @@ A los 7 días de terminar o deshacerse (`LeadImport::DAYS`, `igr:retention:purge
 - La regla «Toda campaña necesita aprobación» va en `workspaces.settings.campaign_approval` (JSON: `required`, `users`, `guest` **cifrado**, `since`, `changed_at` y `changed_by`); sin esa clave, apagada.
 
 Duplicar una campaña no copia sus aprobaciones. Al borrar una campaña o el negocio se van con ella. Retención, en `cumplimiento.md` §10.
+
+### Mejorar una vez y llevarlo a todos (0.94.0)
+
+`docs/diseno/para-la-agencia.md` §2 y §7. Las escribe solo `Agency\Rollout` (`TemplateVersions`, `Installs` y `RolloutWorker`). No guardan datos de clientes finales. Se consultan siempre por `account_id` y solo de negocios que siguen
+siendo de esa cuenta: un cliente que sale de la agencia deja de aparecer y se queda con sus piezas.
+
+- `2027_11_25_940101`: `agency_template_versions` (única por `template_id` y `number`): `payload`, el paquete o el kit ya sin lo propio de ningún negocio; `parts`, la huella de cada parte (`{pieza: {parte: huella}}`), con la que se compara sin volver a leer el paquete;
+  `hash`; `changes`, lo que cambió frente a la anterior, en palabras y con el antes y el después; `source_workspace_id`, de qué cliente se guardó (solo lo ve la agencia). Se conservan las 30 últimas y las que algún cliente todavía tiene. La 1 de las plantillas de antes se
+  escribe la primera vez que se usan. Y en `agency_templates`, `version` y `source_piece_id`.
+- `2027_11_25_940102`: `agency_installs` (prefijo `agi`, única por `template_id`, `workspace_id` y `unit`): esta pieza de este cliente vino de esta plantilla, en esta `version`. `unit` es la pieza dentro de un kit (`main` si no es un kit); `piece_id` queda nulo si la borraron.
+  `delta` guarda lo que quedó distinto de esa versión **al llegar**: la huella sale de volver a exportar lo que quedó, no de lo que se mandó, y así lo que ajusta el importador no parece un cambio del cliente. `aliases`, los pasos que ahí llevan otro número; `names` (**cifrado**), cómo
+  se llamaba el negocio ese día; `detached_at`, «Que siga por su lado»; `stamp`, `changed`, `uses` y `checked_at`, lo último que se comparó, para no repetirlo si nada se movió.
+- `2027_11_25_940103`: `agency_rollouts` (prefijo `aro`), una fila por envío: `version`, `publish` («Publicarla en los que están igual»), `summary` y `created_by`. Y `agency_rollout_clients`, una por cliente y pieza (única por `rollout_id`, `workspace_id` y `unit`):
+  - `action`: `update` (estaba igual), `merge` (se sumó a lo suyo), `replace` (se puso la nueva) o `add` (no la tenía). `status`: `pending`, `draft` (llegó y falta publicarla), `waiting` (espera a Meta), `live`, `failed`, `skipped` o `undone`.
+  - `doing` (`apply`, `publish` o `undo`): lo que está en la cola; con más de cinco minutos sin moverse, `igr:agency:rollouts` lo retoma (tres intentos). `asked_by`: quién lo pidió, que es quien sale en el registro del cliente.
+  - `kept` (lo que cambiaron los dos y quedó como lo tenía el cliente), `notes` y `error`, en palabras y sin nombrar a otro cliente; `ask`: qué hay que decidir antes de deshacer (`changed_since` o `turned_on`).
+  - `before` y `after` (**cifrados**): cómo estaba, para deshacer, y lo que falta por publicar. `before` se borra a los siete días de haber llegado; si sigue por publicar, cuando se publica o se descarta.
+- `2027_11_25_940104`: quita de `audit_logs` el nombre del cliente de origen y el del kit en lo que un cliente recibió de su agencia (`agency.strategy_received`, `agent.config_imported` y `agency.kit_applied`).
+
+Al borrar un negocio se van las suyas (las que llevan `workspace_id`); al borrar una plantilla, sus versiones y sus enlaces, y los envíos quedan con su nombre.

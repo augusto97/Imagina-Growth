@@ -58,7 +58,7 @@ final class MessagePiece extends Piece
             unset($values['variables']); // las pone Meta al aprobarlo
         }
         $piece->forceFill($values);
-        if ($piece->status === 'ready' && $piece->channel !== 'whatsapp' && TemplateChecks::hasErrors(TemplateChecks::run($piece, $arrival->workspace))) {
+        if ($piece->status === 'ready' && $piece->channel !== 'whatsapp' && self::wrong($piece, $arrival->workspace) !== null) {
             $piece->status = 'draft';
         }
         $piece->save();
@@ -69,10 +69,24 @@ final class MessagePiece extends Piece
         return $this->held($workspace, $piece);
     }
 
-    /** Uno de WhatsApp con la API oficial y un texto que Meta no tiene: falta mandarlo a revisión. */
+    public function assertWhole(Workspace $workspace, Model $piece): void
+    {
+        if ($piece instanceof Template && ($wrong = self::wrong($piece, $workspace)) !== null) {
+            throw ValidationException::withMessages(['piece' => $wrong]);
+        }
+    }
+
+    /** Le falta algo de ese negocio, o es de WhatsApp con la API oficial y Meta no tiene ese texto: hay que mandarlo a revisión. */
     public function unpublished(Workspace $workspace, Model $piece): bool
     {
-        return $piece instanceof Template && $piece->channel === 'whatsapp' && ! WhatsAppApproval::textOnly($workspace->id) && ! $this->submit->sent($piece);
+        return $piece instanceof Template && (TemplateChecks::missing($piece) !== null
+            || ($piece->channel === 'whatsapp' && ! WhatsAppApproval::textOnly($workspace->id) && ! $this->submit->sent($piece)));
+    }
+
+    /** Lo que le impide salir. Ni el enlace para darse de baja, que se agrega al enviar, ni la aprobación de Meta: publicarla es lo que la pide. */
+    private static function wrong(Template $piece, Workspace $workspace): ?string
+    {
+        return TemplateChecks::blockers($piece, $workspace)[0]['message'] ?? null;
     }
 
     public function publish(Workspace $workspace, Model $piece, User $user, array $later): Outcome
@@ -81,9 +95,8 @@ final class MessagePiece extends Piece
         if (($later['waiting'] ?? false) === true) {
             return self::next($piece); // ya está en Meta: aquí no se vuelve a mandar
         }
-        $errors = array_values(array_filter(TemplateChecks::run($piece, $workspace), fn (array $c): bool => $c['level'] === 'error'));
-        if ($errors !== []) {
-            return Outcome::draft($errors[0]['message']);
+        if (($wrong = self::wrong($piece, $workspace)) !== null) {
+            return Outcome::draft($wrong);
         }
         if ($piece->channel !== 'whatsapp') {
             if ($piece->status === 'draft') {
@@ -92,7 +105,7 @@ final class MessagePiece extends Piece
 
             return Outcome::live();
         }
-        if ($piece->wa_next_template_id !== null) {
+        if ($piece->wa_next_template_id !== null && $this->submit->sent($piece)) {
             return self::next($piece);
         }
         $sent = $this->submit->handle($workspace, $piece);
@@ -110,7 +123,7 @@ final class MessagePiece extends Piece
         $status = strtoupper((string) $wa?->status);
 
         return match (true) {
-            $piece->wa_next_template_id === null && $status === 'APPROVED' => Outcome::live(),
+            $status === 'APPROVED' => Outcome::live(), // si era un cambio, `SwitchWaTemplate` lo pone enseguida
             $status === 'REJECTED' => Outcome::draft((string) __('agency_rollout.errors.meta_rejected', ['why' => trim((string) $wa?->rejected_reason) ?: __('agency_rollout.errors.no_reason')])),
             default => Outcome::waiting(),
         };

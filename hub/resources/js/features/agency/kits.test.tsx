@@ -65,6 +65,9 @@ const kit = (over: Partial<AgencyKit>): AgencyKit => ({
     warnings: [],
     source_workspace: 'Moda Andina',
     created_at: null,
+    version: 1,
+    clients: 0,
+    behind: 0,
     ...over,
 });
 

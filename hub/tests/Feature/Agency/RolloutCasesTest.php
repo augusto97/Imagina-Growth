@@ -8,6 +8,7 @@ use App\Domain\Agency\Models\AgencyTemplate;
 use App\Domain\Agency\Rollout\RolloutEngine;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\EnrollContacts;
+use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
@@ -15,6 +16,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
@@ -22,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\Feature\Agency\RolloutEdits;
 use Tests\Feature\Agency\RolloutPieces;
 use Tests\Feature\Agency\RolloutWorld;
@@ -177,6 +180,130 @@ it('un mensaje de WhatsApp espera a Meta sin dejar de salir el de antes: si lo a
     RolloutPieces::meta($r->c['rechaza'], $draft('rechaza'), 'REJECTED');
     expect($r->piece($rollout['id'], 'aprueba')['status'])->toBe('live')->and($live('aprueba'))->toContain('diez minutos antes')
         ->and($r->piece($rollout['id'], 'rechaza')['status'])->toBe('draft')->and($r->piece($rollout['id'], 'rechaza')['error'])->not->toBeNull()->and($live('rechaza'))->toBe('Hola {{ contacto.nombre }}, te esperamos mañana.');
+});
+
+it('un mensaje de WhatsApp suelto se manda a Meta al publicarlo, y al mejorarlo sigue saliendo el de antes hasta que lo aprueben', function () {
+    $r = RolloutWorld::make($this, ['uno']);
+    $message = RolloutPieces::whatsapp($r->w->a, 'Tu cita', 'Hola {{ contacto.nombre }}, te esperamos mañana.', 'APPROVED');
+    $template = $r->save('template', $message->publicId());
+    $calls = $this->sent;
+    $first = $r->take($template, ['uno' => 'add']);
+    $r->clean();
+    $id = $r->piece($first['id'], 'uno')['piece'];
+    $theirs = fn (): Template => RolloutPieces::in($r->c['uno'], fn () => Template::findByPublicId($id));
+    // Llega sin mandarlo a nadie: publicarlo es lo que lo manda a revisión.
+    expect($r->piece($first['id'], 'uno')['status'])->toBe('draft')->and($this->sent)->toBe($calls);
+    $r->act($first['id'], 'publish', ['uno'])->assertStatus(202);
+    $r->clean();
+    expect($r->piece($first['id'], 'uno')['status'])->toBe('waiting')->and($this->sent)->toBe($calls + 1);
+    RolloutPieces::meta($r->c['uno'], $theirs(), 'APPROVED');
+    expect($r->piece($first['id'], 'uno')['status'])->toBe('live');
+
+    RolloutPieces::in($r->w->a, fn () => $message->update(['body_text' => 'Hola {{ contacto.nombre }}, te esperamos mañana. Llega diez minutos antes.']));
+    $r->improve($template);
+    $was = $theirs()->wa_template_id;
+    $second = $r->take($template, ['uno' => 'update'], publish: true);
+    $r->clean();
+    expect($r->piece($second['id'], 'uno')['status'])->toBe('waiting')->and($this->sent)->toBe($calls + 2)->and($theirs()->wa_template_id)->toBe($was);
+    RolloutPieces::meta($r->c['uno'], $theirs(), 'APPROVED');
+    expect($r->piece($second['id'], 'uno')['status'])->toBe('live')->and($theirs()->wa_template_id)->not->toBe($was);
+
+    // Otra mejora mientras Meta revisa la anterior: no se da por publicada con el texto de antes, y se manda cuando responda.
+    $improve = function (string $when) use ($r, $message, $template): array {
+        RolloutPieces::in($r->w->a, fn () => $message->update(['body_text' => "Hola {{ contacto.nombre }}, te esperamos mañana. Llega {$when} antes."]));
+        $r->improve($template);
+
+        return $r->take($template, ['uno' => 'update'], publish: true);
+    };
+    $third = $improve('quince minutos');
+    $fourth = $improve('media hora');
+    expect($r->piece($third['id'], 'uno'))->toMatchArray(['status' => 'skipped', 'notes' => [__('agency_rollout.notes.replaced')]])
+        ->and($r->piece($fourth['id'], 'uno'))->toMatchArray(['status' => 'draft', 'error' => 'Meta todavía está revisando la versión anterior: espera su respuesta para cambiarla.']);
+    RolloutPieces::meta($r->c['uno'], $theirs(), 'APPROVED');
+    $r->act($fourth['id'], 'publish', ['uno'])->assertStatus(202);
+    $r->clean();
+    expect($r->piece($fourth['id'], 'uno')['status'])->toBe('waiting');
+    RolloutPieces::meta($r->c['uno'], $theirs(), 'APPROVED');
+    expect($r->piece($fourth['id'], 'uno')['status'])->toBe('live');
+});
+
+it('lo que se está usando no queda a medias: si lo nuevo trae algo que ese negocio no tiene, sigue como estaba y se dice qué falta', function () {
+    $r = RolloutWorld::make($this, ['uno']);
+    [$a, $uno] = [$r->w->a, $r->c['uno']];
+    $mail = RolloutPieces::mail($a, 'Aviso', 'Tenemos noticias', '<p>Mira lo nuevo de la semana.</p>');
+    $popup = RolloutPieces::widget($a);
+    $saved = ['template' => $r->save('template', $mail->publicId()), 'widget' => $r->save('widget', $popup->publicId())];
+    $their = array_map(fn (string $template): string => $r->give($template, ['uno'])['uno'], $saved);
+    // Su equipo ya los usa: una automatización envía el mensaje y el popup está en su sitio.
+    RolloutPieces::in($uno, function () use ($r, $their): void {
+        $flow = app(SaveFlow::class)->handle(null, ['name' => 'Novedades', 'trigger' => ['type' => 'event', 'event' => 'order.paid'], 'reentry_policy' => ['mode' => 'always'],
+            'graph' => ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'm1', 'type' => 'send_email', 'config' => ['template_id' => $their['template']]]], 'edges' => [['from' => 'trigger', 'to' => 'm1']]]], $r->w->owner->id)['flow'];
+        app(PublishFlow::class)->handle($flow, $r->w->owner->id);
+        OnsiteWidget::findByPublicId($their['widget'])->forceFill(['status' => 'active'])->save();
+    });
+    $now = fn (): array => RolloutPieces::in($uno, fn (): array => ['mail' => Template::findByPublicId($their['template'])->only(['subject', 'body_html', 'status']), 'popup' => OnsiteWidget::findByPublicId($their['widget'])->only(['content', 'status'])]);
+    $was = $now();
+
+    RolloutPieces::in($a, function () use ($mail, $popup): void {
+        $mail->update(['subject' => 'Lo nuevo de la semana', 'body_html' => '<p>Mira lo nuevo de la semana en https://forms.gle/abc123</p>']);
+        $popup->update(['content' => ['body' => 'Cuéntanos qué buscas en https://forms.gle/abc123'] + $popup->content]);
+    });
+    foreach ($saved as $kind => $template) {
+        $r->improve($template);
+        // Se ve antes de llevarla: en este cliente no se puede, y por qué.
+        expect($r->detail($template, 'uno')['merge'])->toMatchArray(['ok' => false, 'why' => __('agency_rollout.errors.held_missing', ['what' => '1 enlace'])], $kind);
+        $rollout = $r->take($template, ['uno' => 'update'], publish: true);
+        expect($r->piece($rollout['id'], 'uno'))->toMatchArray(['status' => 'draft', 'error' => __('agency_rollout.errors.held_missing', ['what' => '1 enlace'])], $kind)
+            ->and($now())->toBe($was, $kind);
+        // Y quitarla de lo que espera no toca nada.
+        $r->act($rollout['id'], 'undo')->assertStatus(202);
+        expect($r->piece($rollout['id'], 'uno')['status'])->toBe('undone')->and($now())->toBe($was, $kind);
+    }
+
+    // Su equipo pone el enlace suyo desde su cuenta, y publicarla otra vez suma lo demás.
+    $rollout = $r->take($saved['template'], ['uno' => 'update'], publish: true);
+    RolloutPieces::in($uno, fn () => Template::findByPublicId($their['template'])->update(['body_html' => '<p>Mira lo nuevo de la semana en https://forms.gle/zapatos</p>']));
+    $r->act($rollout['id'], 'publish', ['uno'])->assertStatus(202);
+    $r->clean();
+    expect($r->piece($rollout['id'], 'uno'))->toMatchArray(['status' => 'live', 'notes' => [__('agency_rollout.notes.became_merge')]])
+        ->and($now()['mail'])->toBe(['subject' => 'Lo nuevo de la semana', 'body_html' => '<p>Mira lo nuevo de la semana en https://forms.gle/zapatos</p>', 'status' => 'ready']);
+});
+
+it('un WhatsApp al que le falta algo de ese negocio no se manda a Meta, y al completarlo en su cuenta deja de estar por publicar', function () {
+    $r = RolloutWorld::make($this, ['uno']);
+    $messages = [RolloutPieces::whatsapp($r->w->a, 'Bienvenida', 'Hola {{ contacto.nombre }}, gracias por escribirnos.'), RolloutPieces::whatsapp($r->w->a, 'Encuesta', 'Hola {{ contacto.nombre }}, cuéntanos cómo te fue.')];
+    $flow = RolloutPieces::in($r->w->a, fn (): Flow => app(SaveFlow::class)->handle(null, ['name' => 'Después de la compra', 'trigger' => ['type' => 'event', 'event' => 'order.paid'], 'reentry_policy' => ['mode' => 'always'],
+        'graph' => ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'w1', 'type' => 'send_whatsapp', 'config' => ['template_id' => $messages[0]->publicId()]], ['id' => 'w2', 'type' => 'send_whatsapp', 'config' => ['template_id' => $messages[1]->publicId()]]],
+            'edges' => [['from' => 'trigger', 'to' => 'w1'], ['from' => 'w1', 'to' => 'w2']]]], $r->w->owner->id)['flow']);
+    $template = $r->save('flow', $flow->publicId());
+    $p = $r->give($template, ['uno']);
+    foreach (['w1', 'w2'] as $step) {
+        $theirs = RolloutPieces::in($r->c['uno'], fn (): Template => RolloutEdits::step(Flow::findByPublicId($p['uno']), $step));
+        RolloutPieces::in($r->c['uno'], fn () => app(SubmitWhatsAppTemplate::class)->handle($r->c['uno'], $theirs));
+        RolloutPieces::meta($r->c['uno'], $theirs, 'APPROVED');
+    }
+    $r->turnOn('uno', 'flow', $p['uno']);
+    RolloutPieces::in($r->w->a, fn () => $messages[1]->update(['body_text' => 'Hola {{ contacto.nombre }}, cuéntanos cómo te fue en https://forms.gle/abc123 y gana un regalo.']));
+    $r->improve($template);
+    $calls = $this->sent;
+    $rollout = $r->take($template, ['uno' => 'update']);
+    $r->clean();
+    $r->act($rollout['id'], 'publish', ['uno'])->assertStatus(202);
+    $row = $r->piece($rollout['id'], 'uno');
+    expect($this->sent)->toBe($calls)->and($row['status'])->toBe('draft')->and($row['error'])->toBe('«Encuesta · actualizado»: Falta completar 1 enlace: busca «[enlace]» y escribe lo de tu negocio.')
+        ->and($row['notes'])->toContain(__('agency_rollout.notes.missing', ['what' => '1 enlace']));
+    // Tampoco desde el editor del mensaje.
+    $theirs = RolloutPieces::in($r->c['uno'], fn (): Template => RolloutEdits::step(Flow::findByPublicId($p['uno']), 'w2'));
+    expect(fn () => RolloutPieces::in($r->c['uno'], fn () => app(SubmitWhatsAppTemplate::class)->handle($r->c['uno'], $theirs)))->toThrow(ValidationException::class, 'Falta completar 1 enlace')
+        ->and($this->sent)->toBe($calls);
+
+    // Suelto, un mensaje incompleto queda por publicar hasta que su equipo lo complete.
+    $loose = RolloutPieces::mail($r->w->a, 'Aviso', 'Tenemos noticias', '<p>Míralas en https://forms.gle/abc123</p>');
+    $sent = $r->take($r->save('template', $loose->publicId()), ['uno' => 'add']);
+    $row = $r->piece($sent['id'], 'uno');
+    expect($row['status'])->toBe('draft')->and($row['notes'])->toHaveCount(1)->and($row['notes'][0])->toStartWith('Falta completar 1 enlace');
+    RolloutPieces::in($r->c['uno'], fn () => Template::findByPublicId($row['piece'])->update(['body_html' => '<p>Míralas en https://forms.gle/zapatos</p>', 'status' => 'ready']));
+    expect($r->piece($sent['id'], 'uno'))->toMatchArray(['status' => 'live', 'notes' => [__('agency_rollout.notes.published_there')], 'error' => null]);
 });
 
 it('dos mejoras seguidas: si la primera no se publicó, deshacer vuelve a lo de antes de las dos; si se publicó, a la primera', function () {
