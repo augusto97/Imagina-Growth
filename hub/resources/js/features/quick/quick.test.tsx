@@ -115,6 +115,7 @@ describe('⌘K crea', () => {
         ['nueva campaña', '/w/ws_1/campanas/nueva'],
         ['nueva cotización', '/w/ws_1/hoy?cotizar=nueva'],
         ['cotizar', '/w/ws_1/hoy?cotizar=nueva'],
+        ['cotizaciones', '/w/ws_1/leads?tab=cotizaciones'],
     ])('«%s» y Enter lleva a hacerlo', async (text, path) => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         mount();

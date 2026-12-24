@@ -12,6 +12,7 @@ use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Queries\ConnectedTime;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Inbox\Support\ServiceLevel;
@@ -154,6 +155,21 @@ it('pregunta «¿Cómo te atendimos?» al cerrar, guarda la respuesta con quien 
     $row = collect($m->json('agents'))->firstWhere('id', PrefixedId::encode(User::ID_PREFIX, $this->owner->id));
     expect($row['rating'])->toBe(['count' => 1, 'avg' => 1, 'good_pct' => 0])
         ->and($m->json('rating.count'))->toBe(1)->and($m->json('rating.ai.count'))->toBe(0);
+});
+
+it('lo que escribe una automatización no es atender: por eso no pregunta, y si además contestó la IA, la nota es de la IA (0.93.0)', function () {
+    attService($this, ['rating' => ['enabled' => true]]);
+    $says = fn (string $actor) => ($this->in)(fn () => ConversationEvent::record($this->ws->id, attChat($this)->id, 'message', $actor, ['type' => 'text']));
+    attSays($this, 'Hola');
+    $says(ChatActor::FLOW);
+    attClose($this, $this->owner);
+    expect(attSent($this, ChatRating::KEY_PREFIX))->toBe([]);
+
+    attSays($this, '¿Siguen ahí?');
+    $says('ai');
+    $says(ChatActor::FLOW);
+    attClose($this, $this->owner);
+    expect(attEvents($this, ChatRating::ASKED)->sole()->data)->toBe(['ai' => true]);
 });
 
 it('no pregunta si nadie respondió, ni dos veces en tres días, ni con la encuesta apagada', function () {
