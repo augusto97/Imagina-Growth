@@ -111,7 +111,7 @@ final class RecoverAiChats implements ShouldQueue, WorkspaceAware
         $conversations = $ids === [] ? [] : OtherAssistant::free(Conversation::query()->where('workspace_id', $workspaceId)->whereIn('id', $ids)->where('status', 'open')->where('ai_mode', 'auto'))
             ->orderBy('awaiting_since')->limit(self::MAX_CHATS)->get();
         foreach ($conversations as $conversation) {
-            $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+            $last = Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->first();
             if ($last?->created_at !== null && $last->created_at->greaterThanOrEqualTo($since) && ! RunConversationAgent::answered($conversation, $last)) {
                 $chats[] = [$conversation, $last];
             }

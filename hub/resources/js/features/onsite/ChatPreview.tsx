@@ -1,15 +1,16 @@
 import { MoreHorizontal, RotateCcw, SendHorizontal, ShoppingBag, X } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { chatPieces } from '@/features/agent/chatText';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { tightCurrency } from '@/lib/format';
 import { dateTimeFormat } from '@/lib/intlCache';
 import { type ChatTryMessage, useChatTry } from './api';
 import { useAudience } from './audience';
+import { CheckPreview, type CheckStep } from './ChatCheckPreview';
+import { Avatar, Bubble, Name } from './ChatPreviewParts';
 import { chatOfflineText, chatVars, LAUNCHER_ICONS, launcherSettings } from './launcher';
-import { type ChatSettings, chatInitial, chatProactive, chatSettings } from './model';
-import type { OnsiteOptions, WidgetContent, WidgetDesign } from './types';
+import { type ChatSettings, chatProactive, chatSettings } from './model';
+import type { CheckSetup, OnsiteOptions, WidgetContent, WidgetDesign } from './types';
 import { shortHour, waHours } from './waButton';
 
 /*
@@ -23,7 +24,7 @@ import { shortHour, waHours } from './waButton';
  * (`chatVars`), a escala del marco: el botón, la ventana y la separación se ven un poco más chicos que en el sitio.
  */
 
-export type ChatMoment = 'home' | 'conversation' | 'person' | 'rating' | 'closed';
+export type ChatMoment = 'home' | 'conversation' | 'person' | 'rating' | 'closed' | 'check';
 
 interface Props {
     content: WidgetContent;
@@ -37,6 +38,8 @@ interface Props {
     /** El inicio fuera de horario (0.59.0, «en línea» según el horario) con el horario del negocio. */
     away?: boolean;
     hours?: OnsiteOptions['wa_button'];
+    /** Comprobar quién es (0.90.0): por dónde puede salir el código, para que la tarjeta pida lo mismo que en el sitio. */
+    check?: CheckSetup;
 }
 
 type Line = { id: number; from: 'visitor' | 'agent'; text: string } | { id: number; from: 'note'; text: string };
@@ -80,6 +83,7 @@ const CSS = `
 .wcp .ck{display:flex;gap:7px;margin:7px 0 2px;font-size:11.5px}.wcp .ck span{flex:none;width:13px;height:13px;margin-top:2px;border:1.5px solid var(--ib);border-radius:3px}
 .wcp .bt{display:block;width:100%;margin-top:9px;padding:9px;border-radius:9px;background:var(--c);color:var(--f);font-weight:600;font-size:13px;text-align:center}.wcp .wg{background:#075e54;color:#fff}
 .wcp .ln{display:block;margin:7px auto 0;font-size:12px;color:var(--mt);text-decoration:underline}
+.wcp .vc{padding:6px 11px;font-size:19px;letter-spacing:.25em;text-align:center;color:var(--tx)}.wcp .kc .vo{margin:8px 0 0}.wcp .vr{display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px}.wcp .vr .ln{margin:7px 0 0}
 .wcp .rt{display:flex;justify-content:space-between;margin-top:6px}.wcp .rt span{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:11px;font-size:23px}
 .wcp .w{display:flex;align-items:flex-end;gap:8px;margin:6px 10px 6px;padding:4px 4px 4px 13px;border:1px solid var(--ib);border-radius:22px;background:var(--bg)}.wcp .w:focus-within{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}
 .wcp textarea{flex:1;min-height:32px;max-height:96px;padding:6px 0;border:0;outline:0;resize:none;background:none;color:var(--tx);font:inherit;line-height:20px}.wcp textarea::placeholder{color:var(--mt);opacity:1}
@@ -88,7 +92,8 @@ const CSS = `
 .wcp .t{position:absolute;bottom:calc(var(--ob) + var(--bs,56px) + 12px);right:var(--os);pointer-events:auto;display:flex;align-items:flex-start;gap:8px;width:260px;max-width:calc(100% - 24px);padding:11px 8px 11px 11px;border-radius:15px;background:var(--bg);color:var(--tx);box-shadow:0 12px 36px rgba(0,0,0,.2)}
 .wcp .t>div{flex:1;min-width:0}.wcp .t small{display:block;font-size:12px;color:var(--mt)}.wcp .t p{margin:0;font-size:13.5px}.wcp .t svg{flex:none;width:16px;height:16px;color:var(--mt)}
 .wcp .n{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 5px;border:2px solid #fff;border-radius:10px;background:#dc2626;color:#fff;font-size:10.5px;font-weight:700;line-height:16px;text-align:center}
-.wcp .rs{position:absolute;top:10px;left:10px;pointer-events:auto;display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;background:rgba(24,24,27,.82);color:#fff;font-size:12px;font-weight:500}.wcp .rs svg{width:13px;height:13px}
+.wcp .rs{position:absolute;z-index:1;bottom:calc(var(--ob) + 14px);left:10px;pointer-events:auto;display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;background:rgba(24,24,27,.82);color:#fff;font-size:12px;font-weight:500;white-space:nowrap}.wcp .rs svg{width:13px;height:13px}
+.wcp.l .rs{left:auto;right:10px}.wcp.mb .rs{inset:64px auto auto 50%;transform:translateX(-50%)}
 @media (prefers-reduced-motion:no-preference){.wcp .ty i{animation:wcpd 1.2s infinite}.wcp .ty i:nth-child(2){animation-delay:.15s}.wcp .ty i:nth-child(3){animation-delay:.3s}}
 @keyframes wcpd{0%,60%,100%{opacity:.35;transform:none}30%{opacity:.9;transform:translateY(-3px)}}
 `;
@@ -106,49 +111,6 @@ function BubbleIcon({ path }: { path: string }) {
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
             <path d={path} />
         </svg>
-    );
-}
-
-function Avatar({ name, photo, online, away = false }: { name: string; photo: string | null; online?: boolean; away?: boolean }) {
-    return (
-        <span className="av" aria-hidden>
-            {photo ? <img src={photo} alt="" referrerPolicy="no-referrer" /> : chatInitial(name)}
-            {online ? <span className={away ? 'dt dz' : 'dt'} /> : null}
-        </span>
-    );
-}
-
-/** El texto con el formato de WhatsApp (*negrita*, _cursiva_ y enlaces), sin HTML, como `rich()` del navegador. */
-function Rich({ text }: { text: string }) {
-    return (
-        <>
-            {chatPieces(text).map((p, i) =>
-                p.kind === 'bold' ? (
-                    <b key={i}>{p.text}</b>
-                ) : p.kind === 'italic' ? (
-                    <i key={i}>{p.text}</i>
-                ) : p.kind === 'strike' ? (
-                    <s key={i}>{p.text}</s>
-                ) : p.kind === 'mono' ? (
-                    <code key={i}>{p.text}</code>
-                ) : p.kind === 'link' ? (
-                    <a key={i} href={p.text} target="_blank" rel="noopener noreferrer nofollow">
-                        {p.text}
-                    </a>
-                ) : (
-                    <span key={i}>{p.text}</span>
-                ),
-            )}
-        </>
-    );
-}
-
-function Bubble({ from, text, time }: { from: 'visitor' | 'agent'; text: string; time?: string }) {
-    return (
-        <div className={from === 'visitor' ? 'm v' : 'm'}>
-            <Rich text={text} />
-            {time ? <time className="tm">{time}</time> : null}
-        </div>
     );
 }
 
@@ -171,16 +133,7 @@ function ContactCard({ content }: { content: WidgetContent }) {
     );
 }
 
-function Name({ name, photo }: { name: string; photo: string | null }) {
-    return (
-        <div className="nm">
-            <Avatar name={name} photo={photo} />
-            <span>{name}</span>
-        </div>
-    );
-}
-
-export function ChatPreview({ content, design, mobile, moment, agentName: fallbackName, live = false, away = false, hours }: Props) {
+export function ChatPreview({ content, design, mobile, moment, agentName: fallbackName, live = false, away = false, hours, check }: Props) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { store } = useAudience();
@@ -200,18 +153,21 @@ export function ChatPreview({ content, design, mobile, moment, agentName: fallba
     const list = useRef<HTMLDivElement>(null);
     const seq = useRef(0);
     const talking = lines.length > 0 && moment === 'home';
+    // En qué paso va la tarjeta para comprobar quién es: se recorre con sus propios botones.
+    const [checkStep, setCheckStep] = useState<CheckStep>('to');
 
     // Lo escrito vale solo en el inicio: al cambiar de momento la prueba empieza de nuevo (se ajusta al pintar, sin efecto).
     const [shownMoment, setShownMoment] = useState(moment);
     if (shownMoment !== moment) {
         setShownMoment(moment);
         setLines([]);
+        setCheckStep('to');
     }
     // Al final de la conversación de ejemplo o de lo escrito; el inicio se ve desde arriba (el saludo con su nombre).
     useEffect(() => {
         const el = list.current;
         if (el) el.scrollTop = moment === 'home' && lines.length === 0 ? 0 : el.scrollHeight;
-    }, [lines, sandbox.isPending, moment]);
+    }, [lines, sandbox.isPending, moment, checkStep]);
 
     const time = (h: number, m: number) =>
         dateTimeFormat(workspace.locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(2026, 0, 1, h, m));
@@ -420,6 +376,8 @@ export function ChatPreview({ content, design, mobile, moment, agentName: fallba
                 </div>
             </>
         );
+    } else if (moment === 'check') {
+        body = <CheckPreview agentName={agentName} avatar={s.avatar} store={store} check={check} step={checkStep} onStep={setCheckStep} time={time} />;
     } else if (moment === 'person') {
         body = (
             <>
@@ -468,8 +426,15 @@ export function ChatPreview({ content, design, mobile, moment, agentName: fallba
     return (
         <div className={root} style={style} data-chat-root>
             <style>{CSS}</style>
-            {talking ? (
-                <button type="button" className="rs" onClick={() => setLines([])}>
+            {talking || checkStep !== 'to' ? (
+                <button
+                    type="button"
+                    className="rs"
+                    onClick={() => {
+                        setLines([]);
+                        setCheckStep('to');
+                    }}
+                >
                     <RotateCcw aria-hidden />
                     {t('onsite.preview.chat.restart')}
                 </button>

@@ -212,7 +212,7 @@ describe('la lógica del chat con tu agente', () => {
     });
 });
 
-/** El editor ya cargó (la barra con las cinco partes) y abre la parte pedida. */
+/** El editor ya cargó (la barra con sus partes) y abre la parte pedida. */
 async function part(name?: 'Apariencia' | 'Botón' | 'Ventana' | 'Textos' | 'Comportamiento') {
     const bar = await screen.findByRole('radiogroup', { name: 'Parte que editas' });
     if (name) fireEvent.click(within(bar).getByRole('radio', { name }));
@@ -223,7 +223,7 @@ describe('el editor del chat con tu agente', () => {
     it('trae la bienvenida, WhatsApp dentro y la apertura cuando duda; sin consentimiento ni regalo', async () => {
         renderEditor();
         const bar = await part();
-        expect(within(bar).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Apariencia', 'Botón', 'Ventana', 'Textos', 'Comportamiento']);
+        expect(within(bar).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Apariencia', 'Botón', 'Ventana', 'Textos', 'Comportamiento', 'Comprobar quién es']);
         expect(screen.getByRole('radio', { name: 'Claro' }).getAttribute('aria-checked')).toBe('true');
 
         await part('Textos');
