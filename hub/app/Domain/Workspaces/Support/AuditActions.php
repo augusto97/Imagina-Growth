@@ -64,7 +64,7 @@ final class AuditActions
     private const PREFIXES = [
         'member' => 'team', 'user' => 'team',
         'support' => 'agency_support',
-        'workspace' => 'settings', 'onboarding' => 'settings', 'billing' => 'settings',
+        'workspace' => 'settings', 'onboarding' => 'settings', 'billing' => 'settings', 'kit' => 'settings',
         'agent' => 'agent', 'ai' => 'agent', 'ai_report' => 'agent', 'conversation' => 'agent', 'inbox' => 'agent',
         'chat_task' => 'agent', 'question_set' => 'agent', 'comments' => 'agent',
         'campaign' => 'marketing', 'flow' => 'marketing', 'template' => 'marketing', 'wa_template' => 'marketing',
