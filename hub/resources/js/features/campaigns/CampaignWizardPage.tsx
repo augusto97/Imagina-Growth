@@ -8,6 +8,7 @@ import { Callout } from '@/components/ui/callout';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ApprovalNotice } from '@/features/approvals/ApprovalNotice';
 import { useStepFocus } from '@/hooks/useStepFocus';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -143,6 +144,7 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
             <PageHeader title={campaign.name} description={t('campaigns.wizard.subtitle')} meta={<StatusBadge status={campaign.status} />} breadcrumb={false} />
             <WizardSteps campaign={campaign} step={step} moving={moving} onGo={shared.onLeave} />
             <MetaWaitNotice campaign={campaign} canManage={canManage} saving={actions.update.isPending} onStopWaiting={() => actions.update.mutate({})} onFix={() => shared.onLeave('message')} />
+            <ApprovalNotice campaign={campaign} canManage={canManage} step={step} className="igr:mb-4" />
             <div ref={stepBox}>
                 {step === 'audience' && <AudienceStep {...shared} guard={guard} />}
                 {step === 'content' && <ContentStep key={variant} {...shared} guard={guard} variant={variant} onGo={go} />}

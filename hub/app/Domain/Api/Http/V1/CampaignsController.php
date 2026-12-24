@@ -6,6 +6,7 @@ namespace App\Domain\Api\Http\V1;
 
 use App\Domain\Api\Support\ApiContext;
 use App\Domain\Api\Support\ApiError;
+use App\Domain\Approvals\Support\ApprovalRule;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CampaignMessages;
 use App\Domain\Segments\Models\Segment;
@@ -31,7 +32,8 @@ final class CampaignsController
      * Crear un borrador de campaña
      *
      * `name`, `channel` (email, whatsapp o sms) y, si quieres, `segment_ids` para la audiencia.
-     * Queda en borrador: alguien del equipo la revisa y la envía desde el panel (`panel_url`).
+     * Queda en borrador: alguien del equipo la revisa y la envía desde el panel (`panel_url`). Con `needs_approval` en `true`, en ese negocio
+     * toda campaña necesita aprobación: se le pide a quien aprueba desde su revisión y no sale antes.
      * Requiere `campaigns:write`. Acepta `Idempotency-Key`.
      */
     public function store(Request $request, RecordAuditLog $audit): JsonResponse
@@ -47,7 +49,9 @@ final class CampaignsController
             return ApiError::make(422, 'validation_failed', ApiError::defaultMessage(422), ['segment_ids' => [$campaign]]);
         }
 
-        return new JsonResponse(['data' => Presenters::campaign($campaign) + ['panel_url' => self::panelUrl($campaign)]], 201);
+        $workspace = Workspace::query()->findOrFail($campaign->workspace_id);
+
+        return new JsonResponse(['data' => Presenters::campaign($campaign, ApprovalRule::required($workspace)) + ['panel_url' => self::panelUrl($campaign)]], 201);
     }
 
     /**

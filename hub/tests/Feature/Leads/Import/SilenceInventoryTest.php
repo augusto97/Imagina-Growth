@@ -69,6 +69,7 @@ const POR_RELOJ = [
     'igr:agent:actions-expire' => 'acciones pedidas en un chat',
     'igr:audiences:sync' => 'sube personas a los anuncios solo con su permiso: nadie lo trae',
     'igr:campaigns:tick' => 'una campaña sale solo a quien dio permiso: nadie lo trae',
+    'igr:approvals:tick' => 'le recuerda a quien aprueba una campaña que se la pidieron: no mira contactos ni leads',
     'igr:base:sync' => 'copia personas y leads a Imagina Base si está conectada: es el espejo de los datos, no un aviso',
     'igr:sheets:write' => 'lo mismo, a la hoja de Google si el negocio tiene una; lo vendido antes de llegar no entra en la de ventas',
     'igr:billing:usage' => 'cobra a quien estuvo activo en el mes: entran sin «última vez vista»',

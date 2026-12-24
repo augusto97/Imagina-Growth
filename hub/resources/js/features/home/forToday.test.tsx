@@ -113,7 +113,7 @@ describe('«Para hoy» en el Inicio', () => {
         // Un solo botón lleno: por ahí se empieza. Y cada uno dice de qué punto es.
         expect(links.map((l) => l.classList.contains('igr:bg-primary'))).toEqual([true, false, false]);
         expect(links[1]).toHaveAccessibleDescription('49 clientes valiosos llevan más de lo normal sin comprar');
-        expect(within(rows[1] as HTMLElement).getByText('Marta Ruiz lo dejó para aprobación.')).toBeInTheDocument();
+        expect(within(rows[1] as HTMLElement).getByText('Marta Ruiz lo dejó para quien administra.')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^Ver los otros/ })).toBeNull();
     });
 

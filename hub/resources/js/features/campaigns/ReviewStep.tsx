@@ -10,6 +10,8 @@ import { FxNote } from '@/components/ui/fx-note';
 import { EmptyState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { AskApprovalButton } from '@/features/approvals/AskApprovalButton';
+import { reviewBar } from '@/features/approvals/status';
 import { errorMessage } from '@/features/contacts/errors';
 import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -77,6 +79,8 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
         void navigate(`/w/${workspace.id}/campanas/${campaign.id}`);
     };
     const failed = actions.schedule.error ?? actions.waitForMeta.error ?? (ran ? actions.review.error : null);
+    /** Si necesita la aprobación de alguien (0.94.0), se pide aquí en vez de programarla. */
+    const approval = reviewBar(campaign);
 
     return (
         <>
@@ -212,19 +216,27 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                 </div>
             </div>
             {ready ? (
-                <StepActions note={t('campaigns.review.checkedAt', { when: formatDateTime(compliance.checked_at, workspace.locale, workspace.timezone) })}>
+                <StepActions
+                    note={
+                        <>
+                            {t('campaigns.review.checkedAt', { when: formatDateTime(compliance.checked_at, workspace.locale, workspace.timezone) })}
+                            {approval.signs && canManage ? ` ${t('approvals.bar.signs')}` : null}
+                        </>
+                    }
+                >
                     {canManage ? (
                         <>
                             <Button type="button" variant="ghost" onClick={() => actions.review.mutate()}>
                                 {t('campaigns.review.rerun')}
                             </Button>
-                            {onlyMeta ? (
+                            <AskApprovalButton campaign={campaign} disabled={blocked} />
+                            {!approval.schedule ? null : onlyMeta ? (
                                 <Button type="button" loading={actions.waitForMeta.isPending} disabled={blocked} onClick={() => actions.waitForMeta.mutate(undefined, { onSuccess: done })}>
                                     {t('campaigns.waCompose.waitButton')}
                                 </Button>
                             ) : (
                                 <Button type="button" loading={actions.schedule.isPending} disabled={blocked} onClick={() => actions.schedule.mutate(undefined, { onSuccess: done })}>
-                                    {later ? t('campaigns.review.approve') : t('campaigns.review.approveNow')}
+                                    {approval.approved ? t(`approvals.bar.${later ? 'schedule' : 'send'}`) : later ? t('campaigns.review.approve') : t('campaigns.review.approveNow')}
                                 </Button>
                             )}
                         </>

@@ -1,5 +1,6 @@
 import type { FxMeta } from '@/components/ui/fx-note';
 import type { CostFields, CostMeta } from '@/features/analytics/cost';
+import type { ApprovalNeed, CampaignApproval } from '@/features/approvals/types';
 import type { WaNumber } from '@/features/templates/wa/api';
 import type { StatusGroup } from './list';
 import type { CampaignMoney, MonthMoney, ReplySalesResult } from './money';
@@ -213,6 +214,8 @@ export interface CampaignSummary {
     delivery?: ListDelivery | null;
     /** Solo en la lista y mientras se envía o está en pausa (0.75.0). */
     progress?: CampaignProgress | null;
+    /** Cómo va la aprobación de quien la aprueba (0.94.0); null o ausente: no se ha pedido. */
+    approval?: CampaignApproval | null;
     /** Solo en la lista (0.61.0): el mensaje, para la miniatura; null si aún no tiene. */
     message?: ListMessage | null;
 }
@@ -315,6 +318,9 @@ export interface CampaignDetail extends CampaignSummary {
     coupon_state?: CouponState | null;
     /** 0.77.0: en pausa porque el canal, la plantilla o el plan no la dejan salir; null si la pausó una persona. */
     hold?: CampaignHold | null;
+    /** Lo que falta para programarla (0.94.0), y por qué si nadie la ha pedido. */
+    approval_need?: ApprovalNeed | null;
+    approval_why?: string | null;
 }
 
 /** Lo que detiene la campaña. `auto`: sigue sola cuando se arregle; `ready`: ya se arregló y espera que alguien la reanude. */

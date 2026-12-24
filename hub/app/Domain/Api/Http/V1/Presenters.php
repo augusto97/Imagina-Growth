@@ -322,8 +322,11 @@ final class Presenters
         ];
     }
 
-    /** @return array<string, mixed> */
-    public static function campaign(Campaign $c): array
+    /**
+     * @param  bool  $needsApproval  en ese negocio toda campaña necesita aprobación antes de salir (0.94.0, `ApprovalRule`)
+     * @return array<string, mixed>
+     */
+    public static function campaign(Campaign $c, bool $needsApproval): array
     {
         return [
             'id' => $c->publicId(),
@@ -331,6 +334,7 @@ final class Presenters
             'channel' => $c->channel,
             'status' => $c->status,
             'audience' => $c->getAttribute('audience'),
+            'needs_approval' => $needsApproval,
             'created_at' => self::date($c->getAttribute('created_at')),
         ];
     }

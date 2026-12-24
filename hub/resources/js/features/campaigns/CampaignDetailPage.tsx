@@ -13,6 +13,7 @@ import { MoreMenu } from '@/components/ui/more-menu';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ApprovalNotice } from '@/features/approvals/ApprovalNotice';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -232,6 +233,7 @@ function Header({ campaign, progress }: { campaign: CampaignDetail; progress: Ca
             <div className="igr:mb-4 igr:space-y-2 igr:empty:hidden">
                 <CampaignHoldNotice campaign={campaign} workspaceId={workspace.id} />
                 <CouponPauseNotice campaign={campaign} workspaceId={workspace.id} locale={workspace.locale} timezone={workspace.timezone} />
+                <ApprovalNotice campaign={campaign} canManage={canManage} />
             </div>
             <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>
                 <DialogContent>

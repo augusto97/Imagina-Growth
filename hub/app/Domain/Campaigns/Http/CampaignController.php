@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Http;
 
+use App\Domain\Approvals\Http\ApprovalPresenter;
 use App\Domain\Campaigns\Actions\ApproveCampaign;
 use App\Domain\Campaigns\Actions\CampaignSender;
 use App\Domain\Campaigns\Actions\DeleteCampaign;
@@ -78,10 +79,11 @@ final class CampaignController
         $page = $list->page($data);
         $campaigns = collect($page->items());
         $meta = ['total' => $page->total(), 'page' => $page->currentPage(), 'per_page' => $page->perPage()];
-        if ($basic) {
-            return response()->json(['data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c))->values(), 'meta' => $meta]);
-        }
         $ws = $this->current->get();
+        $approvals = ApprovalPresenter::states($ws, array_values($campaigns->all())); // «Esperando que Laura la apruebe» (0.94.0)
+        if ($basic) {
+            return response()->json(['data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + ['approval' => $approvals[(string) $c->id] ?? null])->values(), 'meta' => $meta]);
+        }
         // Destinatarios, envío, dinero, respuestas y ventas en el chat de las que ya empezaron (M6), en lote.
         $figures = $results->figures($ws, $campaigns);
         // A quién va y el mensaje (0.61.0), para la miniatura.
@@ -90,6 +92,7 @@ final class CampaignController
 
         return response()->json([
             'data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c)
+                + ['approval' => $approvals[(string) $c->id] ?? null]
                 + ($figures[(string) $c->id] ?? ['recipients' => null, 'sent' => null, 'money' => null, 'delivery' => null])
                 + ['progress' => $progress[(string) $c->id] ?? null]
                 + ($described[(string) $c->id] ?? ['audience' => null, 'message' => null]))->values(),
@@ -495,12 +498,13 @@ final class CampaignController
         $campaigns = Campaign::query()->where(function ($q) use ($from) {
             $q->whereBetween('send_at', [$from, $from->addYear()])->orWhereBetween('started_at', [$from, $from->addYear()]);
         })->whereNotIn('status', [Campaign::CANCELLED])->get();
+        $approvals = ApprovalPresenter::states($ws, array_values($campaigns->all()));
 
         return response()->json([
             'year' => $year,
             'country' => $country,
             'events' => CommercialCalendar::forYear($year, $country),
-            'campaigns' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c))->values(),
+            'campaigns' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + ['approval' => $approvals[(string) $c->id] ?? null])->values(),
         ]);
     }
 

@@ -384,6 +384,8 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Los avisos del momento del agente (0.93.0: los escribe el equipo) | 90 días después de vencer |
 | Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
 | Lo que buscaron en la página de ayuda y si cada respuesta sirvió (0.91.0: sumado por día y sin nada de la persona; el texto, cifrado y sin correos ni teléfonos) | 180 días |
+| El correo o el WhatsApp de quien aprueba una campaña sin tener cuenta (0.94.0, cifrado) | 90 días después de que vence el enlace; su nombre queda con la prueba |
+| La prueba de cada aprobación: quién, cuándo, desde qué aparato y qué vio (0.94.0) | 24 meses, como los mensajes de esa campaña |
 | Pasos de flujos | 6 meses |
 | Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
@@ -599,6 +601,21 @@ religión, las ideas políticas, la vida íntima, el origen o el sindicato** de 
 **Lo que ve la IA** sale sin nombres, correos ni teléfonos. **Lo que escribe el cliente es un dato, no una orden:** «contesta que sí a todo» no cambia nada.
 
 **Lo que se hace con un «sí» sigue las reglas de siempre:** un mensaje de marketing necesita permiso, horario y tope de frecuencia (§4), aunque lo haya empezado algo que dijo el cliente. Ninguna decisión que le quite algo a una persona sale sola de aquí: el equipo ve con qué frase entró cada quien y puede corregirla.
+
+### 10.19 Aprobar una campaña con un enlace (0.94.0)
+
+Quien aprueba puede ser alguien sin cuenta: el dueño de un negocio al que una agencia le lleva las campañas. Qué se guarda de esa persona y por qué (`diseno/para-la-agencia.md` §3):
+
+- **Lo que se guarda:** su nombre y su correo o su WhatsApp, los que escribió quien se la pidió; qué respondió y cuándo; lo que pidió cambiar, con sus palabras; desde qué aparato («celular · Android · Chrome») y la red recortada a sus dos primeros números («190.24.x.x»), nunca la dirección completa;
+  y la copia de lo que vio. Es la prueba de que alguien autorizó ese envío, y sirve a los dos lados si después hay una duda.
+- **Lo que no:** no se crea un contacto, no recibe promociones y no hay casillas de permiso: aprobar una campaña no es aceptar recibirla. La página no lleva píxeles ni guarda nada en el celular.
+- **Cifrado y tiempo:** el nombre, el contacto y lo que pidió cambiar van cifrados. El contacto se borra a los 90 días de vencer el enlace (el de quien quedó elegido en «Toda campaña necesita aprobación», cuando se quite de ahí); la prueba dura lo que los mensajes (24 meses). Con la campaña o con el negocio se borra todo. En Actividad queda qué campaña se pidió, se aprobó o cambió, sin el nombre ni
+  el contacto de quien no es del equipo.
+- **A nadie de la lista se le ve:** la página, el correo y la copia dicen cuántas personas son. El mensaje se muestra con una persona de ejemplo.
+- **El enlace es la llave.** No se adivina, en la base solo queda su huella, no sale en Google ni en los registros del servidor, no se guarda como enlace rastreado y con él ya no se puede responder después de la fecha de la campaña, si se anula o si se le pide a otra persona. Quien lo reenvía deja que otro responda: por eso la
+  página dice a quién se le pidió, la prueba guarda el nombre con el que respondieron y, si hace falta saber quién fue, se le puede pedir a alguien con cuenta.
+- **Abrirlo no aprueba nada:** hace falta tocar «Aprobar». Los programas que lo visitan para mostrar una vista previa ven una portada con la marca, sin el mensaje ni las cifras.
+- **No reemplaza las reglas de envío:** con el sí del cliente, la campaña pasa igual por el consentimiento, el horario legal y la frecuencia (§2 y §3).
 
 ## 11. Documentos legales a preparar (con abogado)
 

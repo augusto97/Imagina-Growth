@@ -25,12 +25,12 @@ final readonly class FixSheet
      * @param  array{text: string, action?: array{label: string, to?: string, mode?: string}|null}|null  $blocked  por qué no se puede aprobar y cómo se arregla (a dónde ir o la acción)
      * @param  array{label: string}|null  $approve
      * @param  array{label: string, to?: string}|null  $edit  «Cambiar»: con `to` abre ese lugar; sin él, deja el borrador y lo abre
-     * @param  array{label: string}|null  $request  «Dejarla para aprobación», para quien no puede aprobar
+     * @param  array{label: string}|null  $request  «Dejársela a quien administra», para quien no puede aprobar
      * @param  array{label: string}|null  $decline
      * @param  array<string, string|int|float|null>  $watch  las cifras que, si cambian desde que se abrió, se vuelven a mostrar antes de aprobar
      * @param  float  $tolerance  cuánto puede moverse una de esas cifras sin avisar (0.05 = 5 %), si sale de una muestra
      * @param  array<string, mixed>  $data  lo que `act` necesita y ya se calculó; no sale del servidor
-     * @param  array<string, mixed>  $keep  lo que se guarda si la dejan para aprobación, para que quien la apruebe vea lo mismo (`HomeBriefFix::kept`)
+     * @param  array<string, mixed>  $keep  lo que se guarda si se la dejan a quien administra, para que quien la apruebe vea lo mismo (`HomeBriefFix::kept`)
      * @param  bool  $writing  el texto todavía no es el definitivo: el panel vuelve a pedir la hoja con `write` y la IA lo escribe una sola vez
      */
     public function __construct(

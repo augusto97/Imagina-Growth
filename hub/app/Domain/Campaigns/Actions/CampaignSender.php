@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Actions;
 
+use App\Domain\Approvals\ApprovalGate;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Jobs\StopCampaignMessages;
@@ -165,6 +166,10 @@ final class CampaignSender
         $mark = $this->claim($workspace, $campaign);
         // Los grupos al día, y si falta uno no sale (0.78.0).
         if ($mark === null || ! app(PrepareCampaignGroups::class)->handle($workspace, $campaign)) {
+            return 0;
+        }
+        // Si alguien la aprobó, sale lo que aprobó (0.94.0): si cambió, o son muchas más personas, vuelve a borrador con un aviso.
+        if (! app(ApprovalGate::class)->leaves($workspace, $campaign)) {
             return 0;
         }
         self::dropList($campaign); // lo que dejó una preparación que se cortó: vale la lista de ahora

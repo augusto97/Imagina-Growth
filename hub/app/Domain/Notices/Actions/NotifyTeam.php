@@ -105,8 +105,8 @@ final class NotifyTeam
         }
 
         return match ($notice->group) {
-            // De los chats y los casos (0.91.0) ya se decidió a quién le toca.
-            'conversations', 'cases' => false,
+            // De los chats y los casos (0.91.0) ya se decidió a quién le toca; lo de aprobar una campaña (0.94.0) es de quien aprueba y de quien la pidió.
+            'conversations', 'cases', 'campaigns' => false,
             'connections' => NoticePreferences::manager($role),
             default => (NoticePreferences::for($userId, $role, $saved)[$notice->group]['scope'] ?? 'mine') === 'all',
         };
@@ -136,7 +136,7 @@ final class NotifyTeam
             return false;
         }
         try {
-            Mail::to($to)->send(new TeamNoticeMail($workspace->name, $notice->title, $notice->body, $url, $this->branding->for($workspace)));
+            Mail::to($to)->send(new TeamNoticeMail($workspace->name, $notice->title, $notice->body, $notice->mailLink['url'] ?? $url, $this->branding->for($workspace), $notice->mailLink['label'] ?? null));
         } catch (Throwable $e) {
             report($e);
             $this->log($workspace, $notice, 'email', 'failed', 'platform_mail', null, $label, $userId);

@@ -393,8 +393,10 @@ final class ReviewCampaign
         $smsProvider = $emailProvider = null;
         if ($campaign->channel === 'whatsapp') {
             arsort($countries);
+            // La tarifa del día en que sale (0.94.0): Meta las cambia cada trimestre, y quien aprueba ve lo que va a costar.
+            $at = $campaign->send_mode !== 'now' && $campaign->send_at !== null ? CarbonImmutable::instance($campaign->send_at)->max($now) : $now;
             foreach ($countries as $country => $count) {
-                $rate = WaRateCard::rate((string) $country, 'marketing', $now);
+                $rate = WaRateCard::rate((string) $country, 'marketing', $at);
                 $missingRates = $missingRates || $rate === null;
                 $usd = $count * ($rate ?? 0.0);
                 $totalUsd += $usd;
