@@ -11,6 +11,7 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\Gateways;
 use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Payments\Support\PaymentUrls;
+use App\Domain\Sheets\Exports\ExportEvents;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Money\Decimal;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -117,6 +118,7 @@ final class PaymentAccountController
         $wasDefault = $model->is_default;
         DB::transaction(function () use ($model): void {
             CloseAccountLinks::for($model);
+            ExportEvents::many($model->workspace_id, 'charge', PaymentLink::query()->where('payment_account_id', $model->id)->where('status', 'pending')->pluck('id')->all());
             PaymentLink::query()->where('payment_account_id', $model->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
             $model->delete();
         });

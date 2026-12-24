@@ -28,7 +28,8 @@ use Illuminate\Support\Facades\DB;
  * Venga de donde venga el cambio, sale del mismo sitio. Sin ninguna hoja es una lectura de la caché; nunca hace esperar ni falla lo que la
  * persona estaba haciendo.
  *
- * Lo que cambia por fuera del modelo (una etiqueta puesta en masa) lo encuentra el repaso de la noche (`ExportSweep`).
+ * Quien cambia muchos a la vez por fuera del modelo avisa con `many()` o `sales()`; lo que no avise (el nombre de alguien del equipo) lo
+ * encuentra el repaso de la noche (`ExportSweep`).
  */
 final class ExportEvents
 {
@@ -85,15 +86,26 @@ final class ExportEvents
     }
 
     /**
+     * Cambiaron muchos a la vez y por fuera del modelo: una etiqueta puesta a quinientos clientes, los cobros de una cuenta que se quitó.
+     *
+     * @param  list<string>  $ids
+     */
+    public static function many(string $workspaceId, string $record, array $ids): void
+    {
+        self::later($workspaceId, fn () => ExportQueue::many($workspaceId, $record, $ids));
+    }
+
+    /**
      * Cambió cuáles pedidos cuentan o cuánto valen, muchos a la vez y por fuera del modelo: qué estados son una venta, una tienda que se quitó, una
-     * tasa que faltaba. Se vuelven a comparar los que están y se buscan los que ahora entran, desde donde empieza la hoja.
+     * tasa que faltaba. Se vuelven a comparar los que están y se buscan los que ahora entran, desde donde empieza la hoja. Un cliente interesado
+     * que compró vale lo de su pedido.
      */
     public static function sales(string $workspaceId): void
     {
         self::later($workspaceId, function () use ($workspaceId): void {
-            foreach (SheetLink::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('use', 'export')->where('subject', 'sales')->whereIn('status', ['on', 'broken'])->get() as $link) {
+            foreach (SheetLink::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('use', 'export')->whereIn('subject', ['sales', 'leads'])->whereIn('status', ['on', 'broken'])->get() as $link) {
                 ExportQueue::refresh($link);
-                $link->forceFill(['filled_at' => null])->save();
+                $link->subject === 'leads' ?: $link->forceFill(['filled_at' => null])->save();
             }
         });
     }

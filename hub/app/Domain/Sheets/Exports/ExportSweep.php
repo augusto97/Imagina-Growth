@@ -10,8 +10,8 @@ use App\Support\Tenancy\CurrentWorkspace;
 
 /**
  * El repaso de la noche de una hoja (0.90.0): compara lo que dice cada fila con lo que dice hoy la app y deja pendiente lo que no coincide.
- * Encuentra lo que cambió sin avisar: una etiqueta puesta en masa, el nombre de alguien del equipo, un cobro que venció, un registro que se
- * borró. Solo lee lo que está en la hoja, por partes, y no llama a Google si todo coincide.
+ * Encuentra lo que cambió sin avisar: el nombre de alguien del equipo, un cobro que venció, un registro que se borró. Solo lee lo que está en
+ * la hoja, por partes, y no llama a Google si todo coincide.
  */
 final class ExportSweep
 {

@@ -54,6 +54,19 @@ final class ExportQueue
     }
 
     /**
+     * Cambiaron muchos a la vez, por fuera del modelo: se corrigen los que ya están en alguna hoja. Por aquí no entra nadie nuevo.
+     *
+     * @param  list<string>  $ids
+     */
+    public static function many(string $workspaceId, string $record, array $ids): void
+    {
+        $links = array_column(ExportIndex::of($workspaceId, $record), 'id');
+        foreach ($links === [] ? [] : array_chunk($ids, self::CHUNK) as $some) {
+            self::again(DB::table('sheet_rows')->where('workspace_id', $workspaceId)->whereIn('link_id', $links)->whereIn('record_id', $some));
+        }
+    }
+
+    /**
      * Cambió el nombre, el teléfono o el correo de alguien: todas sus filas, en todas las hojas.
      *
      * @param  list<string>  $contactIds

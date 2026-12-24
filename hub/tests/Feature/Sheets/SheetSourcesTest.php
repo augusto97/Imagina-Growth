@@ -6,12 +6,15 @@ use App\Domain\Capture\Models\LandingSubmission;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Capture\Models\SiteForm;
+use App\Domain\Commerce\Actions\FillMissingRates;
 use App\Domain\Commerce\Actions\RecomputePaidOrders;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Models\Quiz;
 use App\Domain\Onsite\Models\WidgetCapture;
+use App\Domain\Payments\Jobs\CloseAccountLinks;
+use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Sheets\Actions\ChangeExport;
 use App\Domain\Sheets\Exports\ExportScope;
 use App\Domain\Sheets\Exports\ExportSubjects;
@@ -174,6 +177,37 @@ it('si cambia qué pedidos cuentan como venta, la hoja lo sigue sin esperar a la
     $this->in(fn () => (new RecountSiteSales($this->ws->id, $site->id))->handle());
     $this->write($link);
     expect(array_column($this->lines($link), 'Valor'))->toBe(['0', '0'])->and(array_unique(array_column($this->lines($link), 'Estado')))->toBe(['No cuenta en tus ventas']);
+});
+
+it('lo que cambia a muchos a la vez también llega sin esperar a la noche', function () {
+    [$ana, $luis] = [$this->person(), $this->person('Luis', null, 'luis@example.com')];
+    $order = sheetOrder($this, 25, ['currency' => 'USD', 'total_ws' => null], $luis->id);
+    $this->lead(['stage' => 'won', 'won_at' => now(), 'won_order_id' => $order->id, 'value_ws' => null], $luis);
+    $charge = $this->charge($ana);
+    [$people, $charges, $leads] = [$this->keep('contacts', ['name', 'tags'], 30), $this->keep('charges', ['name', 'status'], 30), $this->keep('leads', ['name', 'value'], 30)];
+    array_map($this->write(...), [$people, $charges, $leads]);
+    $pending = fn (SheetLink $link): int => DB::table('sheet_rows')->where('link_id', $link->id)->where('pending', 1)->count();
+    expect([$pending($people), $pending($charges), $pending($leads)])->toBe([0, 0, 0]);
+    Queue::fake([WriteSheet::class, CloseAccountLinks::class]);
+    $this->actingAs($this->owner);
+
+    // Una etiqueta a los que eligió en la lista: se corrigen esos, y nadie más.
+    $this->postJson("{$this->api}/contacts/tags", ['ids' => [$ana->publicId()], 'add' => ['Feria 2027']])->assertOk()->assertJsonPath('changed', 1);
+    expect($pending($people))->toBe(1);
+    $this->write($people);
+    expect(array_column($this->lines($people), 'Etiquetas', 'Nombre'))->toBe(['Ana María Gómez' => 'Feria 2027', 'Luis' => '']);
+
+    // Quitar la cuenta de cobros anula los que seguían pendientes.
+    $account = $this->in(fn () => PaymentAccount::query()->findOrFail($charge->payment_account_id)->publicId());
+    $this->deleteJson("{$this->api}/payments/accounts/{$account}")->assertOk();
+    $this->write($charges);
+    expect(array_column($this->lines($charges), 'Estado'))->toBe(['Anulado']);
+
+    // Llegó la tasa que faltaba: quien compró en dólares ya tiene un valor en pesos.
+    DB::table('fx_rate_overrides')->insert(['currency' => 'COP', 'rate' => 4000, 'effective_from' => '2026-09-01', 'created_at' => now(), 'updated_at' => now()]);
+    $this->in(fn () => app(FillMissingRates::class)->handle($this->ws));
+    $this->write($leads);
+    expect(array_column($this->lines($leads), 'Valor'))->toBe(['100000']);
 });
 
 it('en Ventas, cada peso cuenta una vez: el pedido, el cliente que ganó el equipo y el cobro por enlace', function () {
