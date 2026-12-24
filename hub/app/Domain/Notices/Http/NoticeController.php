@@ -18,6 +18,7 @@ use App\Domain\Notices\Support\NoticePreferences;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Support\TeamMembership;
 use App\Http\Controllers\Controller;
 use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
@@ -83,7 +84,10 @@ final class NoticeController extends Controller
         return response()->json($this->presentPreferences($userId, $saved, $this->agency($request)));
     }
 
-    /** PUT notices/preferences {settings: {grupo: {canal: bool, scope?, preview?, hour?, business_days?}}, phone?} */
+    /**
+     * PUT notices/preferences {settings: {grupo: {canal: bool, scope?, preview?, hour?, business_days?}}, phone?}. Quien entra por la agencia o
+     * como soporte de la plataforma no es del equipo: los avisos de este negocio no le llegan, así que lo que elija de ellos no se guarda (0.87.0).
+     */
     public function savePreferences(Request $request): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
@@ -101,8 +105,10 @@ final class NoticeController extends Controller
             'phone' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ()\-]{7,30}$/'],
         ], ['phone.regex' => __('Escribe el WhatsApp con el código de país, por ejemplo +57 300 123 4567.')]);
         $userId = $this->userId($request);
-        $row = NoticePreferences::save($this->current->get(), $userId, $this->current->role(), (array) ($data['settings'] ?? []),
-            isset($data['phone']) ? (string) $data['phone'] : null, array_key_exists('phone', $data));
+        $workspace = $this->current->get();
+        $row = TeamMembership::has($workspace->id, $userId)
+            ? NoticePreferences::save($workspace, $userId, $this->current->role(), (array) ($data['settings'] ?? []), isset($data['phone']) ? (string) $data['phone'] : null, array_key_exists('phone', $data))
+            : NoticePreference::query()->where('user_id', $userId)->first();
         // «Clientes de tu agencia» (0.87.0) es de la persona en su agencia: a quien no es de ella se le ignora.
         $agency = $this->agency($request);
         if ($agency !== null && is_array($data['settings'][AgencyNotices::GROUP] ?? null)) {

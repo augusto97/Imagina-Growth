@@ -15,9 +15,12 @@ use Illuminate\Validation\ValidationException;
 
 final class ChangeMemberRole
 {
-    public function __construct(private RecordAuditLog $audit, private ReleaseMember $release) {}
+    public function __construct(private RecordAuditLog $audit, private ReleaseMember $release, private ChangeAgencyTeam $agency) {}
 
-    /** $role null = quitar del espacio de trabajo. */
+    /**
+     * $role null = quitar del espacio de trabajo. Solo cambia el equipo de ese negocio: quien además entra a todos los clientes por la agencia
+     * sigue entrando, y eso se decide aparte (`ChangeAgencyTeam`, 0.87.0).
+     */
     public function handle(Workspace $workspace, User $member, ?WorkspaceRole $role, ?WorkspaceRole $actorRole): void
     {
         $current = $workspace->users()->whereKey($member->id)->first()?->pivot?->getAttribute('role');
@@ -61,7 +64,11 @@ final class ChangeMemberRole
         if ($current === null) {
             throw ValidationException::withMessages(['member' => __('Esa persona no es miembro.')]);
         }
-        DB::transaction(function () use ($workspace, $member, $role, $current, $actor): void {
+        $account = Account::query()->where('type', AccountType::Agency->value)->find($workspace->account_id);
+        DB::transaction(function () use ($workspace, $member, $role, $current, $actor, $account): void {
+            if ($account !== null) {
+                $this->agency->lock($account->id); // la cuenta y después el negocio, como en todas partes
+            }
             if ($role === null) {
                 $workspace->users()->detach($member->id);
                 $this->release->handle($workspace, $member);
@@ -70,35 +77,21 @@ final class ChangeMemberRole
                 $workspace->users()->updateExistingPivot($member->id, ['role' => $role->value]);
                 $this->audit->handle('member.role_changed', $member, ['from' => $current, 'to' => $role->value, 'by' => 'platform'], $workspace->id, $workspace->account_id, $actor->id);
             }
-            $this->syncAgencyRole($workspace, $member, $role, $actor);
+            if ($account !== null) {
+                $this->syncAgencyRole($account, $member, $role, $actor);
+            }
         });
     }
 
-    private function syncAgencyRole(Workspace $workspace, User $member, ?WorkspaceRole $role, User $actor): void
+    private function syncAgencyRole(Account $account, User $member, ?WorkspaceRole $role, User $actor): void
     {
-        $account = Account::query()->find($workspace->account_id);
-        if ($account === null || $account->type !== AccountType::Agency) {
-            return;
+        if ($role === null && $member->workspaces()->where('workspaces.account_id', $account->id)->exists()) {
+            return; // sigue en otro negocio de la agencia
         }
-        $accountRole = $member->accounts()->whereKey($account->id)->first()?->pivot?->getAttribute('role');
-        if (! is_string($accountRole)) {
-            return;
-        }
-        $elsewhere = $role === null && $member->workspaces()->where('workspaces.account_id', $account->id)->exists();
-        $next = match (true) {
-            $elsewhere => $accountRole,
-            $role === WorkspaceRole::Owner => AccountRole::AgencyOwner->value,
-            $role === WorkspaceRole::Admin => AccountRole::AgencyMember->value,
+        $this->agency->byPlatform($account, $member, match ($role) {
+            WorkspaceRole::Owner => AccountRole::AgencyOwner,
+            WorkspaceRole::Admin => AccountRole::AgencyMember,
             default => null,
-        };
-        if ($next === $accountRole) {
-            return;
-        }
-        if ($next === null) {
-            $member->accounts()->detach($account->id);
-        } else {
-            $member->accounts()->updateExistingPivot($account->id, ['role' => $next]);
-        }
-        $this->audit->handle('account.member_role_changed', $member, ['from' => $accountRole, 'to' => $next, 'by' => 'platform'], null, $account->id, $actor->id);
+        }, $actor);
     }
 }

@@ -11,10 +11,19 @@
         "error": "No pudimos cargar tus avisos. Vuelve a intentarlo en un momento.",
         "empty": {
             "title": "No tienes avisos",
-            "body": "Aquí llegan las citas nuevas, los leads y las conversaciones que te asignan."
+            "body": "Aquí llegan las citas nuevas, los leads y las conversaciones que te asignan.",
+            "agency": "Los avisos de {{name}} le llegan a su equipo. Los de los clientes de tu agencia te llegan a la campana de tu negocio.",
+            "platform": "Los avisos de {{name}} le llegan a su equipo."
         },
         "prefs": {
             "intro": "Elige qué avisos te llegan y por dónde. Solo cambia lo tuyo: cada persona del equipo elige los suyos.",
+            "visiting": {
+                "title": "Los avisos de {{name}} le llegan a su equipo",
+                "agency": "Entras por tu agencia, así que sus citas, leads y chats no te avisan a ti. Lo tuyo es «Clientes de tu agencia»: lo eliges aquí y vale para todos.",
+                "platform": "Entras como soporte de la plataforma, así que sus citas, leads y chats no te avisan a ti.",
+                "other": "Entras sin ser de ese equipo, así que sus citas, leads y chats no te avisan a ti.",
+                "addSelf": "¿También quieres los de este negocio? Agrégate en"
+            },
             "groups": {
                 "appointments": {
                     "title": "Citas",

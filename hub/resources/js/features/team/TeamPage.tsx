@@ -1,106 +1,34 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, Megaphone, MessageCircle, RotateCw, Settings2, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
+import { Building2, Megaphone, MessageCircle, Settings2, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { keys, useMembers, wsPath } from '@/api/queries';
-import type { IssuedInvitation, PendingInvitation, WorkspaceRole } from '@/api/types';
+import type { AgencyRole, Member, WorkspaceRole } from '@/api/types';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CARD_ROWS, CardHeading } from '@/components/ui/card';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { CopyField } from '@/components/ui/copy-field';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RolePicker } from '@/components/RolePicker';
 import { StaleLine } from '@/components/StaleLine';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TOUCH_LINE } from '@/components/ui/touch';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useStatusClock } from '@/features/inbox/statusClock';
 import { statusText } from '@/features/inbox/teamStatus';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatDate, formatRelative } from '@/lib/format';
+import { formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
+import { InvitationsCard } from './Invitations';
 import { firstError, InviteDialog, ROLES } from './InviteDialog';
-import { busyInvitation, invitationStatus, seatsFull, seatsLabel, steppedOut, type TeamSummary, teamSummary } from './logic';
-
-/** El enlace nuevo de «Copiar enlace» (el anterior ya no sirve). */
-function LinkDialog({ issued, onClose }: { issued: IssuedInvitation | null; onClose: () => void }) {
-    const { t } = useTranslation();
-    return (
-        <Dialog open={issued !== null} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{t('teamPage.invite.linkNewTitle', { email: issued?.email ?? '' })}</DialogTitle>
-                    <DialogDescription>{t('teamPage.invite.linkNewHelp', { email: issued?.email ?? '' })}</DialogDescription>
-                </DialogHeader>
-                {issued !== null ? <CopyField label={t('teamPage.invite.linkLabel')} value={issued.invite_url} /> : null}
-                <DialogFooter>
-                    <Button type="button" onClick={onClose}>
-                        {t('teamPage.invite.done')}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-/** Una invitación pendiente o vencida: «Copiar enlace», «Reenviar» y «Revocar». */
-function InvitationRow({
-    inv,
-    copying,
-    resending,
-    onCopy,
-    onResend,
-    onRevoke,
-}: {
-    inv: PendingInvitation;
-    copying: boolean;
-    resending: boolean;
-    onCopy: () => void;
-    onResend: () => void;
-    onRevoke: () => void;
-}) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const status = invitationStatus(inv);
-    const date = formatDate(inv.expires_at, workspace.locale, workspace.timezone);
-    return (
-        <li className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-4 igr:gap-y-2 igr:px-4 igr:py-3 igr:text-support igr:sm:px-5">
-            <div className="igr:min-w-0 igr:flex-1 igr:basis-56">
-                <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-2 igr:font-medium">
-                    <span className="igr:truncate">{inv.email}</span>
-                    {status === 'soon' ? <Badge variant="secondary">{t('teamPage.invite.soon')}</Badge> : null}
-                </p>
-                <p className={status === 'expired' ? 'igr:text-warning' : 'igr:text-muted-foreground'}>
-                    {t(`roles.${inv.role}`)} · {status === 'expired' ? t('teamPage.invite.expiredOn', { date }) : t('invitation.expires', { date })}
-                </p>
-            </div>
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1">
-                <Tooltip content={t('teamPage.invite.copyHelp')}>
-                    <Button variant="ghost" size="sm" loading={copying} onClick={onCopy}>
-                        <Link2 />
-                        {t('teamPage.invite.copyLink')}
-                    </Button>
-                </Tooltip>
-                <Tooltip content={t('teamPage.invite.resendHelp')}>
-                    <Button variant="ghost" size="sm" loading={resending} onClick={onResend}>
-                        <RotateCw />
-                        {t('teamPage.invite.resend')}
-                    </Button>
-                </Tooltip>
-                <Button variant="ghost" size="sm" onClick={onRevoke}>
-                    {t('team.revoke')}
-                </Button>
-            </div>
-        </li>
-    );
-}
+import { anyOf, listOf, seatsFull, seatsLabel, steppedOut, type TeamSummary, teamSummary } from './logic';
+import { RemoveMemberDialog } from './RemoveMemberDialog';
 
 /** Qué puede hacer cada rol, para consultarlo: al invitar y al cambiar un rol ya sale debajo de cada opción (0.84.0). */
 function RolesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -206,6 +134,24 @@ function TeamLine({ summary }: { summary: TeamSummary }) {
     );
 }
 
+/** Entra además a los negocios de todos los clientes por la agencia (0.87.0). Quien ve la agencia va desde aquí a donde se decide. */
+function AgencyLine({ to }: { to: string | null }) {
+    const { t } = useTranslation();
+    const text = t('teamPage.agency.line');
+    return (
+        <p className="igr:mt-0.5 igr:flex igr:items-start igr:gap-1 igr:text-caption igr:text-muted-foreground">
+            <Building2 className="igr:mt-0.5 igr:size-3 igr:shrink-0" aria-hidden />
+            {to !== null ? (
+                <Link to={to} className={cn('igr:rounded-sm igr:hover:text-foreground igr:hover:underline', TOUCH_LINE)}>
+                    {text}
+                </Link>
+            ) : (
+                text
+            )}
+        </p>
+    );
+}
+
 export function TeamPage() {
     const { t } = useTranslation();
     const { workspace, me } = useWorkspace();
@@ -214,6 +160,7 @@ export function TeamPage() {
     const members = useMembers(workspace.id);
     const canManage = useCan('manageMembers');
     const canBill = useCan('manageBilling');
+    const seesAgency = useCan('viewAgency');
     const [params, setParams] = useSearchParams();
     const seats = members.data?.seats;
     const full = seatsFull(seats);
@@ -242,40 +189,34 @@ export function TeamPage() {
             refresh();
         },
     });
+    // Quitar a alguien del equipo. Si además entra por la agencia (0.87.0), `also` dice si se le quita también ese acceso.
+    const [removing, setRemoving] = useState<Member | null>(null);
+    const [also, setAlso] = useState(true);
+    const agency = members.data?.agency ?? null;
     const remove = useMutation({
-        mutationFn: (id: string) => api.delete(`${base}/members/${id}`),
-        onSuccess: () => {
-            toast.info(t('team.removed'));
-            refresh();
+        mutationFn: (v: { member: Member; also: boolean | null }) => {
+            const url = `${base}/members/${v.member.id}`;
+            return v.also === null ? api.delete<{ agency: AgencyRole | null }>(url) : api.delete<{ agency: AgencyRole | null }>(url, { agency: v.also });
+        },
+        onSuccess: (r, { member }) => {
+            const who = { name: member.name, business: workspace.name };
+            const places = member.also_in ?? [];
+            if (r.agency != null) {
+                const owners = agency?.owners ?? [];
+                const next = agency?.can_remove ? t('teamPage.agency.takeLater') : owners.length > 0 ? t('teamPage.agency.askOwners', { owners: anyOf(owners, workspace.locale) }) : undefined;
+                toast.info(t('teamPage.agency.stillEnters', who), next);
+            } else if (member.agency != null) {
+                toast.info(t('teamPage.agency.removedBoth', who), places.length > 0 ? t('teamPage.agency.staysIn', { places: listOf(places, workspace.locale) }) : undefined);
+            } else {
+                toast.info(t('team.removed'));
+            }
+            void qc.invalidateQueries({ queryKey: ['ws', workspace.id, 'agency'] });
+            // Termina con la lista nueva: la confirmación se cierra cuando la fila ya no está y el foco no se pierde con ella.
+            return qc.invalidateQueries({ queryKey: keys.members(workspace.id) });
         },
         onError: (e) => toast.error(t('team.cannotChange'), firstError(e, t('errors.generic'))),
     });
-    const revoke = useMutation({
-        mutationFn: (id: string) => api.delete(`${base}/invitations/${id}`),
-        onSuccess: refresh,
-        onError: (e) => toast.error(t('team.cannotChange'), firstError(e, t('errors.generic'))),
-    });
-    // A9: «Copiar enlace» emite un enlace nuevo sin correo; «Reenviar» también manda el correo.
-    const [issued, setIssued] = useState<IssuedInvitation | null>(null);
-    const copyLink = useMutation({
-        mutationFn: (v: { id: string }) => api.post<IssuedInvitation>(`${base}/invitations/${v.id}/resend`, { send_email: false }),
-        onSuccess: (r) => {
-            setIssued(r);
-            refresh();
-        },
-        onError: (e) => toast.error(t('teamPage.invite.cannot'), firstError(e, t('errors.generic'))),
-    });
-    const resend = useMutation({
-        mutationFn: (v: { id: string }) => api.post<IssuedInvitation>(`${base}/invitations/${v.id}/resend`, { send_email: true }),
-        onSuccess: (r) => {
-            toast.success(t('teamPage.invite.resent', { email: r.email }));
-            refresh();
-        },
-        onError: (e) => toast.error(t('teamPage.invite.cannot'), firstError(e, t('errors.generic'))),
-    });
-    const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
     const [rolesOpen, setRolesOpen] = useState(false);
-    const [revoking, setRevoking] = useState<PendingInvitation | null>(null);
     // «Invitar» no propone un rol: lo elige quien invita (las sugerencias de cuando el dueño está solo sí traen el suyo).
     const [inviteRole, setInviteRole] = useState<WorkspaceRole | ''>('');
     const summary = teamSummary(members.data?.members ?? []);
@@ -315,6 +256,20 @@ export function TeamPage() {
                     }
                 >
                     {t('teamPage.seatsFull', { count: seats.limit })} {canBill ? null : t('teamPage.seatsAskOwner')}
+                </Callout>
+            ) : null}
+            {agency !== null && agency.review > 0 ? (
+                <Callout
+                    tone="warning"
+                    className="igr:mb-4"
+                    title={t('teamPage.agency.review', { count: agency.review })}
+                    action={
+                        <Button asChild size="sm" variant="outline">
+                            <Link to={`/w/${workspace.id}/agencia?tab=equipo`}>{t('teamPage.agency.reviewAction')}</Link>
+                        </Button>
+                    }
+                >
+                    {t('teamPage.agency.reviewHelp', { count: agency.review })}
                 </Callout>
             ) : null}
             <StaleLine query={members} />
@@ -375,6 +330,7 @@ export function TeamPage() {
                                                     <p className="igr:truncate igr:text-caption igr:text-muted-foreground" title={m.email}>
                                                         {m.email}
                                                     </p>
+                                                    {m.agency != null ? <AgencyLine to={seesAgency ? `/w/${workspace.id}/agencia?tab=equipo` : null} /> : null}
                                                     {(m.teams ?? []).length > 0 ? (
                                                         <p className="igr:mt-1 igr:flex igr:flex-wrap igr:gap-1">
                                                             {(m.teams ?? []).map((name) => (
@@ -424,7 +380,10 @@ export function TeamPage() {
                                                                 size="icon"
                                                                 className="igr:size-8 igr:text-muted-foreground igr:hover:text-destructive"
                                                                 aria-label={t('team.remove')}
-                                                                onClick={() => setRemoving({ id: m.id, name: m.name })}
+                                                                onClick={() => {
+                                                                    setAlso(true);
+                                                                    setRemoving(m);
+                                                                }}
                                                             >
                                                                 <Trash2 />
                                                             </Button>
@@ -438,23 +397,12 @@ export function TeamPage() {
                             </ul>
                         </Card>
 
-                        {canManage && members.data.invitations.length > 0 ? (
-                            <Card className="igr:overflow-hidden">
-                                <CardHeading title={t('team.pending')} />
-                                <ul className={CARD_ROWS}>
-                                    {members.data.invitations.map((inv) => (
-                                        <InvitationRow
-                                            key={inv.id}
-                                            inv={inv}
-                                            copying={busyInvitation(copyLink.isPending, copyLink.variables, inv.id)}
-                                            resending={busyInvitation(resend.isPending, resend.variables, inv.id)}
-                                            onCopy={() => copyLink.mutate({ id: inv.id })}
-                                            onResend={() => resend.mutate({ id: inv.id })}
-                                            onRevoke={() => setRevoking(inv)}
-                                        />
-                                    ))}
-                                </ul>
-                            </Card>
+                        {canManage ? (
+                            <InvitationsCard
+                                items={members.data.invitations.map((inv) => ({ ...inv, role: t(`roles.${inv.role}`), note: inv.agency != null ? t('teamPage.agency.invite') : undefined }))}
+                                path={`${base}/invitations`}
+                                onChanged={refresh}
+                            />
                         ) : null}
                         {canManage && !full && members.data.members.length === 1 && members.data.invitations.length === 0 ? (
                             <InviteSuggestions
@@ -470,28 +418,16 @@ export function TeamPage() {
                     </aside>
                 </div>
             )}
-            <ConfirmDialog
-                open={removing !== null}
-                onOpenChange={(o) => !o && setRemoving(null)}
-                tone="danger"
-                title={t('team.removeConfirm', { name: removing?.name })}
-                description={t('teamPage.removeHelp')}
-                confirmLabel={t('team.remove')}
+            <RemoveMemberDialog
+                member={removing}
+                agency={agency}
+                also={also}
+                onAlso={setAlso}
                 loading={remove.isPending}
-                onConfirm={() => removing && remove.mutate(removing.id, { onSettled: () => setRemoving(null) })}
-            />
-            <ConfirmDialog
-                open={revoking !== null}
-                onOpenChange={(o) => !o && setRevoking(null)}
-                tone="danger"
-                title={t('team.revokeTitle', { email: revoking?.email })}
-                description={t('team.revokeHelp')}
-                confirmLabel={t('team.revokeAction')}
-                loading={revoke.isPending}
-                onConfirm={() => revoking && revoke.mutate(revoking.id, { onSettled: () => setRevoking(null) })}
+                onClose={() => setRemoving(null)}
+                onConfirm={() => removing && remove.mutate({ member: removing, also: removing.agency != null && agency?.can_remove ? also : null }, { onSettled: () => setRemoving(null) })}
             />
             {canManage ? <InviteDialog key={inviteRole} open={inviteOpen} onOpenChange={setInviteOpen} defaultRole={inviteRole} /> : null}
-            <LinkDialog issued={issued} onClose={() => setIssued(null)} />
             <RolesDialog open={rolesOpen} onOpenChange={setRolesOpen} />
         </>
     );

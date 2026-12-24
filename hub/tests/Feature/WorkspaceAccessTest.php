@@ -83,7 +83,7 @@ it('invita, acepta, cambia de rol y protege al último dueño', function () {
         return $mail->hasTo('ana@agencia.co');
     });
 
-    $this->getJson("/api/invitations/{$token}")->assertOk()->assertJsonPath('role', 'marketing')->assertJsonPath('workspace', 'Pinturas La 14');
+    $this->getJson("/api/invitations/{$token}")->assertOk()->assertJsonPath('role', 'marketing')->assertJsonPath('agency', false)->assertJsonPath('workspace', 'Pinturas La 14');
 
     $ana = User::factory()->create(['email' => 'ana@agencia.co']);
     $other = User::factory()->create();
@@ -102,6 +102,23 @@ it('invita, acepta, cambia de rol y protege al último dueño', function () {
     $this->actingAs($ana->fresh())->postJson("/api/w/{$wsId}/invitations", ['email' => 'jefe@y.co', 'role' => 'owner'])->assertUnprocessable();
 
     expect(DB::table('audit_logs')->whereIn('action', ['member.invited', 'member.joined', 'member.role_changed'])->count())->toBe(3);
+});
+
+it('dos dueños que se bajan el rol a la vez no dejan al negocio sin dueño', function () {
+    $ana = $this->userWith2fa();
+    $ws = $this->workspaceFor($ana);
+    $beto = $this->addMember($ws, WorkspaceRole::Owner, true);
+    // La otra petición termina justo antes de que esta consiga el bloqueo del negocio.
+    $first = true;
+    DB::connection()->beforeExecuting(function (string $sql) use (&$first, $ws, $beto): void {
+        if ($first && str_contains($sql, '`workspaces`') && str_contains($sql, 'for update')) {
+            $first = false;
+            DB::table('workspace_user')->where('workspace_id', $ws->id)->where('user_id', $beto->id)->update(['role' => 'admin']);
+        }
+    });
+    $this->actingAs($beto)->patchJson("/api/w/{$ws->publicId()}/members/{$ana->publicId()}", ['role' => 'admin'])
+        ->assertUnprocessable()->assertJsonPath('errors.role.0', 'El espacio de trabajo debe tener al menos un dueño.');
+    expect($first)->toBeFalse()->and(DB::table('workspace_user')->where('workspace_id', $ws->id)->where('user_id', $ana->id)->value('role'))->toBe('owner');
 });
 
 it('responde los errores de validación en español', function () {

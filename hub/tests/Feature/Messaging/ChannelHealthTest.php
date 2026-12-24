@@ -10,6 +10,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\ChannelFault;
+use App\Domain\Messaging\Support\ChannelHealth;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -111,6 +112,73 @@ it('la clave rechazada deja el canal con problemas, avisa una vez, guarda los me
     expect($this->sends)->toBe(5)->and(healthMails('problem_ok'))->toBe(1)->and(healthMails('problem'))->toBe(1);
     expect($this->actingAs($this->owner)->getJson("{$this->api}/connections/alerts")->json('data'))->toBe([]);
 });
+
+/** Meta empieza a aceptar (o a rechazar) los envíos y sale uno. */
+function healthTurn($test, bool $works, string $key): void
+{
+    $test->error = $works ? null : [190, 401];
+    healthSend($test, $key);
+}
+
+it('el mismo problema que vuelve antes de una hora y se queda se avisa cuando pasa la hora, una sola vez (0.87.0)', function () {
+    healthTurn($this, false, 'uno');
+    $this->travel(16)->minutes();
+    healthTurn($this, true, 'dos');
+    $this->travel(4)->minutes();
+    healthTurn($this, false, 'tres');
+    expect($this->wa->refresh()->problem)->toBe(ChannelFault::AUTH)->and(healthMails('problem'))->toBe(1)->and(healthMails('problem_ok'))->toBe(1);
+
+    // Dentro de la hora no llena el correo; al pasar sale, y no se repite aunque siga así.
+    $this->artisan('igr:connections:pending-alerts')->assertSuccessful();
+    expect(healthMails('problem'))->toBe(1);
+    $this->travel(41)->minutes();
+    $this->artisan('igr:connections:pending-alerts')->assertSuccessful();
+    expect(healthMails('problem'))->toBe(2)->and(DB::table('notices')->where('workspace_id', $this->ws->id)->where('kind', 'connection.alert')->count())->toBe(3);
+    foreach ([5, 61, 60 * 24] as $minutes) {
+        $this->travel($minutes)->minutes();
+        $this->artisan('igr:connections:pending-alerts')->assertSuccessful();
+    }
+    expect(healthMails('problem'))->toBe(2);
+
+    // Y como sí se avisó, también se dice que ya funciona.
+    healthTurn($this, true, 'cuatro');
+    expect(healthMails('problem_ok'))->toBe(2);
+});
+
+it('si volvió a funcionar antes de la hora, no queda nada por avisar', function () {
+    healthTurn($this, false, 'uno');
+    $this->travel(16)->minutes();
+    healthTurn($this, true, 'dos');
+    healthTurn($this, false, 'tres');
+    $this->travel(16)->minutes();
+    healthTurn($this, true, 'cuatro');
+    $this->travel(60)->minutes();
+    $this->artisan('igr:connections:pending-alerts')->assertSuccessful();
+    expect(healthMails('problem'))->toBe(1)->and(healthMails('problem_ok'))->toBe(1);
+});
+
+it('quien dijo que ya lo arregló se entera si sigue fallando', function () {
+    healthTurn($this, false, 'uno');
+    $this->travel(10)->minutes();
+    ($this->in)(fn () => app(ChannelHealth::class)->retry($this->wa->refresh()));
+    healthTurn($this, false, 'dos');
+    expect($this->wa->refresh()->problem)->toBe(ChannelFault::AUTH)->and(healthMails('problem'))->toBe(1);
+    $this->travel(51)->minutes();
+    $this->artisan('igr:connections:pending-alerts')->assertSuccessful();
+    $this->artisan('igr:connections:pending-alerts')->assertSuccessful();
+    expect(healthMails('problem'))->toBe(2);
+});
+
+it('lo que ya se avisó, lo que Meta está reconectando y lo desconectado no vuelven a avisar', function (array $row) {
+    $this->wa->forceFill($row + ['problem' => ChannelFault::AUTH, 'problem_since' => now()->subHours(3)])->save();
+    $this->artisan('igr:connections:pending-alerts')->assertSuccessful();
+    expect(healthMails('problem'))->toBe(0);
+})->with([
+    'ya se avisó' => fn () => ['alert_state' => 'problem', 'alert_sent_at' => now()->subHours(3)],
+    'volvió de una reconexión de Meta con el mismo problema' => fn () => ['alert_state' => null, 'alert_sent_at' => now()->subHours(3)],
+    'Meta lo está reconectando' => fn () => ['status' => 'reconnecting', 'alert_state' => null, 'alert_sent_at' => null],
+    'desconectado' => fn () => ['status' => 'disconnected', 'alert_state' => null, 'alert_sent_at' => null],
+]);
 
 it('las fallas de la persona, de la plantilla y los tropiezos de Meta no son de la cuenta', function (int $code, int $status) {
     $this->error = [$code, $status];

@@ -251,7 +251,9 @@ Lo que se decidió al construirlo (0.87.0):
 - **Más que canales:** también la clave de IA, un acceso vencido, los leads de anuncios y otro asistente en el número (§8), porque dejan al cliente igual de detenido. No lo que está por vencer ni lo que no
   detiene nada.
 - **Que volvió se comprueba en la conexión, no en los avisos:** varias se arreglan sin que nadie avise (reconectar una cuenta, que se cumpla una restricción). Quitar algo a propósito no es «volvió».
-- **Quien salió no recibe nada,** aunque la caída sea de antes: se mira al entregar. A quien se quita en «Equipo» hoy le queda la cuenta de la agencia, así que también se mira el registro de actividad.
+- **Quien salió no recibe nada,** aunque la caída sea de antes: se mira al entregar. A quien quitaron en «Equipo» antes de la 0.87.0 le quedó el acceso a los clientes, así que también se mira el registro
+  de actividad. Al construirlo se vio que era una falla de fondo y se arregló en la misma versión: quitar a alguien ahora decide las dos cosas, y Agencia → Equipo muestra a quién se quitó y todavía entra
+  (modulos.md M01 y M22).
 - **Se elige una vez para todos los clientes** («Mis avisos» → «Clientes de tu agencia»): pedirlo negocio por negocio sería apagarlo veinte veces.
 - **La lista de clientes de la agencia dice lo mismo que el aviso,** porque ahí lleva cuando son varios: antes un número sin forma de pago en Meta salía ahí como «Todo en orden».
 
