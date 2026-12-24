@@ -3,6 +3,7 @@
  * qué negocio está activa lo dice el hub (`usePush`).
  */
 
+import { isApplePhone } from './device';
 import { runningInstalled } from './systemBars';
 
 /** La suscripción de este navegador, o null si no hay o no se puede. */
@@ -14,12 +15,10 @@ export async function currentPush(): Promise<PushSubscription | null> {
 
 /**
  * Por qué este navegador no puede recibir avisos con la app cerrada: `install`, un iPhone o iPad donde la app no está en la pantalla
- * de inicio (Safari solo los da ahí); `update`, instalada con un iOS de antes del 16.4; `browser`, los demás.
+ * de inicio (Safari solo los da ahí); `update`, instalada con un iOS de antes del 16.4; `browser`, los demás. `usePush` agrega `hub`
+ * (la plataforma no los ha encendido) y `support` (soporte dentro de la cuenta de otra persona).
  */
 export type PushBlock = 'install' | 'update' | 'browser';
-
-/** iPhone o iPad (que se presenta como un Mac; lo delata la pantalla táctil). */
-const isApplePhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
 
 /** Lo que impide activarlos aquí, o null si se puede. */
 export function pushBlock(): PushBlock | null {

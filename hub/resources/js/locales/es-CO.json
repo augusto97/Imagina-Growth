@@ -377,6 +377,20 @@
         "integrations": "API e integraciones",
         "billing": "Plan y facturación",
         "consumption": "Consumo",
+        "phone": "App en el celular",
+        "phoneLink": "Instalar la app y probar las notificaciones",
+        "phoneMissing": {
+            "both": "Instálala y activa las notificaciones",
+            "app": "Instálala en la pantalla de inicio",
+            "push": "Activa las notificaciones"
+        },
+        "phoneStrip": {
+            "app": "Instala la app en tu celular",
+            "install": "Instalar",
+            "push": "Las notificaciones están apagadas",
+            "activate": "Activar",
+            "close": "No mostrar más"
+        },
         "aiSettings": "IA",
         "audit": "Registro de actividad",
         "agency": "Agencia",
@@ -475,7 +489,8 @@
             "boards": "tableros kanban columnas seguimiento etapas mover personas",
             "lostSales": "ventas perdidas sin cerrar chats intención de compra recuperar carritos pedidos sin pagar",
             "charges": "cobros enlaces de pago pendientes pagados vencidos devueltos recordar pago mercado pago wompi anticipo",
-            "comments": "comentarios instagram facebook publicaciones responder ocultar mensaje privado"
+            "comments": "comentarios instagram facebook publicaciones responder ocultar mensaje privado",
+            "phone": "instalar descargar aplicación móvil teléfono android iphone activar encender notificaciones avisos push qr pantalla de inicio"
         },
         "connectionsAccounts": "WhatsApp y anuncios",
         "capturePages": "Páginas de captura",
@@ -808,9 +823,13 @@
                     "title": "Tu tienda no nos deja crear cupones",
                     "action": "Los cupones pendientes se vuelven a intentar solos.",
                     "action_slow": "Las últimas {{count}} veces no respondió a tiempo. Revisa que el sitio abra bien o pregúntale a tu hosting. Los cupones pendientes se vuelven a intentar solos.",
-                    "action_blocked": "Un cortafuegos o un plugin de seguridad bloqueó nuestras peticiones. Permite la ruta /wp-json/imagina-growth/ y los cupones pendientes salen solos.",
+                    "action_blocked": "Un firewall o un plugin de seguridad bloqueó nuestras peticiones. Permite en él nuestra IP o la ruta /wp-json/imagina-growth/ y los cupones pendientes salen solos.",
                     "action_rejected": "La tienda rechazó el cupón. Revisa que WooCommerce esté activo y que en sus ajustes acepte cupones.",
                     "action_error": "La tienda respondió con un error. Pídele a quien administra tu WordPress que lo revise. Los cupones pendientes se vuelven a intentar solos."
+                },
+                "requests_blocked": {
+                    "title": "Un firewall de tu sitio no nos deja entrar",
+                    "action": "Lo que pasa en tu sitio nos sigue llegando, pero no podemos pedirle nada: crear un cupón, consultar el stock o traer otra vez sus datos. Permite en ese firewall nuestra IP o la ruta /wp-json/imagina-growth/."
                 },
                 "consent_unreadable": {
                     "title": "No medimos las visitas: no podemos leer {{banner}}, tu aviso de cookies",

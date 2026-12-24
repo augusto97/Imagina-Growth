@@ -10,9 +10,10 @@ use Illuminate\Support\Facades\Log;
 /** Registra que hubo una notificación (nunca qué decía ni de quién) y marca las suscripciones usadas. */
 final class LogPushNotifier implements PushNotifier
 {
-    public function notify(string $workspaceId, string $userId, PushMessage $message): int
+    public function notify(string $workspaceId, string $userId, PushMessage $message, ?string $only = null): int
     {
-        $subs = PushSubscription::query()->where('workspace_id', $workspaceId)->where('user_id', $userId)->get();
+        $subs = PushSubscription::query()->where('workspace_id', $workspaceId)->where('user_id', $userId)
+            ->when($only !== null, fn ($q) => $q->where('endpoint_hash', $only))->get();
         if ($subs->isEmpty()) {
             return 0;
         }

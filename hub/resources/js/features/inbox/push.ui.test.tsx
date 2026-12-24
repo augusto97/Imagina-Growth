@@ -264,7 +264,8 @@ describe('por qué no se pueden activar', () => {
         installed(false);
         expect(pushBlock()).toBe('install');
         mount('ws_a', <PrefsDialog open onOpenChange={() => undefined} />);
-        expect(await screen.findByText(/toca Compartir.*Agregar a inicio.*abre la app desde ahí/)).toBeInTheDocument();
+        expect(await screen.findByText(/llegan a la app instalada, no al navegador/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Instalar la app y probar las notificaciones' })).toHaveAttribute('href', '/w/ws_a/celular');
         expect(screen.queryByRole('button', { name: 'Activar notificaciones' })).toBeNull();
         installed(true);
         expect(pushBlock()).toBe('update');
@@ -279,7 +280,7 @@ describe('por qué no se pueden activar', () => {
     it('si a la plataforma le faltan las llaves, lo dice y no muestra un botón que no hace nada', async () => {
         vi.mocked(api.get).mockResolvedValue({ push_public_key: null });
         mount('ws_a', <PrefsDialog open onOpenChange={() => undefined} />);
-        expect(await screen.findByText(/quien administra la plataforma/)).toBeInTheDocument();
+        expect(await screen.findByText(/lo pone quien la administra/)).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Activar notificaciones' })).toBeNull();
     });
 });

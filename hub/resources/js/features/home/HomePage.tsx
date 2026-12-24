@@ -12,6 +12,7 @@ import { StatCardSkeleton } from '@/components/ui/stat-card';
 import { preloadAssistant } from '@/features/assistant/AssistantHost';
 import { useAssistant } from '@/features/assistant/model';
 import { useConnectionAlerts } from '@/features/connections/api';
+import { PhoneStrip } from '@/features/phone/PhoneStrip';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
@@ -176,6 +177,7 @@ function HomeContent() {
     return (
         <>
             <StaleLine query={home} />
+            <PhoneStrip className="igr:mb-4 igr:rounded-xl igr:border" />
             {conv ? (
                 <DetailOpenerProvider value={opener}>
                     <MobileStrip conversations={conv} currency={data.workspace.currency} base={base} canOpen={data.can.open_chats} title={greeting} />

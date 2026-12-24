@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAgentSettings } from '@/features/agent/api';
 import { agentChipState } from '@/features/agent/aiUnavailable';
+import { PhoneStrip } from '@/features/phone/PhoneStrip';
 import { PANEL_QUERY, PHONE_QUERY, useMedia, XL_QUERY } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -176,6 +177,7 @@ export function InboxPage() {
             )}
             {attention.length > 0 ? <AccountsNotice accounts={attention} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
             <PushLostNotice className={cn(chatOnly && 'igr:max-md:hidden')} />
+            <PhoneStrip className={cn(chatOnly && 'igr:max-md:hidden')} />
             {/* Un canal caído va primero: con él abajo no entra nada que repartir. */}
             {attention.length === 0 ? <NobodyAvailable count={list.data?.counts.nobody ?? 0} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
             {phone && tab !== 'conversaciones' ? (

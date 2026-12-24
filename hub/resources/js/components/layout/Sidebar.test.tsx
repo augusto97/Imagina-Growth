@@ -208,6 +208,12 @@ describe('barra lateral contraíble (U9)', () => {
         expect(await screen.findByRole('tooltip')).toHaveTextContent('Café del Eje');
     });
 
+    it('«App en el celular» está en el menú de la cuenta, para cualquier perfil (0.85.0)', async () => {
+        renderSidebar('fixed', { ...workspace, role: 'viewer', abilities: ['viewWorkspace'] });
+        await userEvent.click(screen.getByRole('button', { name: /Laura Gómez/ }));
+        expect(await screen.findByRole('menuitem', { name: 'App en el celular' })).toBeInTheDocument();
+    });
+
     it('en el panel del celular siempre va expandida y sin el botón de contraer', () => {
         useUi.setState({ sidebarCollapsed: true });
         renderSidebar('drawer');
@@ -236,6 +242,12 @@ describe('⌘K con las secciones', () => {
         await user.type(screen.getByRole('combobox'), 'flujos');
         expect(screen.getByRole('option', { name: /Automatizaciones/ })).toBeInTheDocument();
         expect(screen.queryByRole('option', { name: /Personas/ })).not.toBeInTheDocument();
+        // «Instalar la app» y «activar notificaciones» llevan a «App en el celular» (0.85.0).
+        for (const words of ['instalar app', 'activar notificaciones', 'celular']) {
+            await user.clear(screen.getByRole('combobox'));
+            await user.type(screen.getByRole('combobox'), words);
+            expect(screen.getByRole('option', { name: /App en el celular/ })).toBeInTheDocument();
+        }
         useUi.setState({ commandOpen: false });
     });
 

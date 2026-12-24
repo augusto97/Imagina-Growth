@@ -1,7 +1,7 @@
 import { Bell, BotMessageSquare, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -171,6 +171,7 @@ export function NoticePreferencesForm() {
 function PreferencesFields({ data }: { data: NoticePreferencesData }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const setOpen = useNoticeCenter((s) => s.setOpen);
     const save = useSaveNoticePreferences(workspace.id);
     const [draft, setDraft] = useState<NoticePreferencesData['settings']>(data.settings);
     const [phone, setPhone] = useState(data.phone ?? '');
@@ -253,7 +254,12 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                     {phoneError ? <p className="igr:text-caption igr:text-destructive">{phoneError}</p> : null}
                 </div>
             ) : null}
-            <p className="igr:text-caption igr:text-muted-foreground">{t('notices.prefs.pushHelp')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">
+                {t('notices.prefs.pushHelp')}{' '}
+                <Link to={`/w/${workspace.id}/celular`} onClick={() => setOpen(false)} className="igr:font-medium igr:text-primary igr:hover:underline">
+                    {t('nav.phoneLink')}
+                </Link>
+            </p>
             <Button type="submit" disabled={save.isPending}>
                 {t('notices.prefs.save')}
             </Button>

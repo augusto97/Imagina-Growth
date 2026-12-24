@@ -5,6 +5,7 @@ import { wsPath } from '@/api/queries';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api, apiRequest } from '@/lib/api';
 import { currentPush, pushBlock, pushRemembered, rememberPush } from '@/lib/browserPush';
+import { blockedByError } from '@/lib/staleQuery';
 import { runningInstalled } from '@/lib/systemBars';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
@@ -12,7 +13,7 @@ import { useInboxSettings } from './api';
 import { base64UrlToBytes } from './lib';
 import { signedWith, subscribePush } from './pwa';
 
-const pushUrl = (ws: string) => `${wsPath(ws)}/inbox/push/subscriptions`;
+export const pushUrl = (ws: string) => `${wsPath(ws)}/inbox/push/subscriptions`;
 
 /** ¿El hub avisa a este navegador en este negocio?, y con qué llave avisa ahora. */
 async function askHub(ws: string, sub: PushSubscription | null): Promise<{ active: boolean; key: string | null }> {
@@ -43,7 +44,7 @@ async function register(ws: string, key: string): Promise<boolean> {
  */
 type PushKept = 'on' | 'off' | 'lost';
 
-const keptQuery = (ws: string, user: string) => ({
+export const keptQuery = (ws: string, user: string) => ({
     queryKey: ['ws', ws, 'inbox', 'push', 'kept', user] as const,
     queryFn: async (): Promise<PushKept> => {
         const remembered = pushRemembered(user, ws);
@@ -101,7 +102,8 @@ export function usePush() {
     const qc = useQueryClient();
     const settings = useInboxSettings(workspace.id);
     const key = settings.data?.push_public_key ?? null;
-    const block = pushBlock() ?? (settings.data !== undefined && key === null ? ('hub' as const) : null);
+    const own = pushBlock() ?? (settings.data !== undefined && key === null ? ('hub' as const) : null);
+    const block = me.impersonation ? ('support' as const) : own;
     const available = block === null && key !== null;
     const state = useQuery({ ...pushStateQuery(workspace.id), enabled: available });
 
@@ -143,7 +145,8 @@ export function usePush() {
     return {
         block,
         available,
-        active: state.data ?? null,
+        /** Null mientras se pregunta. Si no se pudo saber, se ofrece activarlas: hacerlo dos veces no cambia nada. */
+        active: state.data ?? (blockedByError(state) ? false : null),
         enable: () => {
             if (key !== null) enable.mutate(key);
         },

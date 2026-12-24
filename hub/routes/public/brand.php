@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Route;
  * manifiestos y /favicon.ico ya no son archivos de public/ (FrankenPHP serviría el archivo antes que la ruta).
  */
 Route::get('marca/auto.svg', [BrandAssetController::class, 'auto'])->middleware('throttle:240,1');
+// El QR de «App en el celular» (0.85.0): abre `/celular` en este mismo dominio.
+Route::get('marca/app-qr.svg', [BrandAssetController::class, 'appQr'])->middleware('throttle:60,1');
 // Los PNG de la app instalada (AppIcons, 0.36.2): con uno «maskable», Android no le pone fondo blanco al ícono.
 Route::get('marca/auto.png', [BrandAssetController::class, 'autoPng'])->middleware('throttle:240,1');
 Route::get('marca/adaptable/{file}', [BrandAssetController::class, 'maskable'])->where('file', AppIcons::MASKABLE_FILE_PATTERN)->middleware('throttle:240,1');

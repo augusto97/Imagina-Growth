@@ -32,6 +32,8 @@ export const router = createBrowserRouter([
                 children: [
                     { path: '/', element: <RootRedirect /> },
                     { path: '/bandeja', element: <RootRedirect to="bandeja" /> },
+                    // La dirección corta de «App en el celular», para abrirla en el teléfono o mandarla al equipo (0.85.0).
+                    { path: '/celular', element: <RootRedirect to="celular" /> },
                     ...withFeatureTexts('connect', [
                         { path: '/connect', lazy: async () => ({ Component: (await import('@/features/connect/ConnectPage')).ConnectPage }) },
                         // Un producto de Imagina pide conectarse sin copiar el token (0.34.0, A14; docs/api-publica.md §8.1).

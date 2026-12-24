@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, Lock, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sparkles, Sun, SunMoon, UserRound, Wand2 } from 'lucide-react';
+import { Check, ChevronsUpDown, Lock, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Smartphone, Sparkles, Sun, SunMoon, UserRound, Wand2 } from 'lucide-react';
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -25,6 +25,7 @@ import { BrandMark, Logo } from './Logo';
 import { inboxBadgeView, type InboxBadgeView, useInboxBadgeCounts } from './inboxBadge';
 import { locatePage, navContext, sectionLink, sectionLock, sectionName, visibleSections, type NavLock, type NavSection } from './nav';
 import { NavCount } from './NavCount';
+import { PhoneRow } from './PhoneRow';
 import { lockLabelKey, SectionNavIcons, SectionNavTree, useSectionFresh } from './SectionNav';
 
 export function workspaceInitials(name: string): string {
@@ -331,6 +332,10 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
                     <span className="igr:flex-1">{t('nav.security')}</span>
                     {me.user.two_factor_enabled ? <Badge variant="success">{t('security.on')}</Badge> : <Badge variant="warning">{t('security.off')}</Badge>}
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void navigate(`/w/${workspace.id}/celular`)}>
+                    <Smartphone />
+                    {t('nav.phone')}
+                </DropdownMenuItem>
                 {/* Primera vez (rediseño v2 §4): volver a ver la bienvenida y retomar el asistente. */}
                 <DropdownMenuItem onSelect={() => void navigate(`/w/${workspace.id}/bienvenida`)}>
                     <Sparkles />
@@ -501,6 +506,7 @@ export function Sidebar({
                 <NavSections base={base} iconsOnly={collapsed} subnavIcons={subnavIcons} />
             </nav>
             <div className="igr:p-2">
+                {mode === 'drawer' ? <PhoneRow base={base} /> : null}
                 <UserMenu collapsed={collapsed} />
             </div>
         </aside>

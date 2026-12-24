@@ -41,12 +41,13 @@ final class WebPushNotifier implements PushNotifier
 
     public function __construct(private readonly ?WebPush $client = null) {}
 
-    public function notify(string $workspaceId, string $userId, PushMessage $message): int
+    public function notify(string $workspaceId, string $userId, PushMessage $message, ?string $only = null): int
     {
         if (! TeamMembership::has($workspaceId, $userId)) {
             return 0; // salió del equipo (0.75.0)
         }
-        $subs = PushSubscription::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('user_id', $userId)->get();
+        $subs = PushSubscription::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('user_id', $userId)
+            ->when($only !== null, fn ($q) => $q->where('endpoint_hash', $only))->get();
         if ($subs->isEmpty()) {
             return 0;
         }
