@@ -722,7 +722,7 @@ return [
         'outcomes' => 'Resultados',
         'permission' => 'Permiso',
         'limit' => 'Hasta cuánto', // lo que el agente puede cotizar sin que el equipo lo vea (0.92.0)
-        'case_when' => 'Cuándo abre un caso', // el agente, con las palabras del negocio (0.92.0)
+        'case_when' => 'Cuándo abre un caso', // el agente, con las palabras del negocio (0.93.0)
         // Qué quería hacer la IA, o qué se permitió, cuando no es una acción que creó el negocio (0.90.0).
         'what' => 'Qué',
         'changed' => 'Cambió',

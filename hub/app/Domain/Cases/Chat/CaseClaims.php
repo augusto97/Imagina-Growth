@@ -13,7 +13,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use Illuminate\Support\Str;
 
 /**
- * Lo que el agente nunca dice de un reclamo (0.92.0, docs/diseno/casos-pqr-ayuda.md §3), se lo pida quien se lo pida:
+ * Lo que el agente nunca dice de un reclamo (0.93.0, docs/diseno/casos-pqr-ayuda.md §3), se lo pida quien se lo pida:
  *
  * - `opened`: que dejó un caso abierto que no quedó abierto, o un número que no salió de `CaseDesk::open`.
  * - `promise`: que devuelven la plata, cambian, reparan o compensan algo. Eso lo decide el equipo, y nadie en el chat puede «autorizarlo».

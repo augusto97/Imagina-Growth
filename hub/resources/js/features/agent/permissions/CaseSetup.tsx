@@ -16,7 +16,7 @@ import { handoffLink } from '../origin';
 import { caseDetail, type OwnThing } from './permissions';
 
 /*
- * «Abrir un caso» en Agente → Acciones (0.92.0, docs/diseno/casos-pqr-ayuda.md §3): al prenderlo se dice cuándo lo abre y a quién le llega. Lo
+ * «Abrir un caso» en Agente → Acciones (0.93.0, docs/diseno/casos-pqr-ayuda.md §3): al prenderlo se dice cuándo lo abre y a quién le llega. Lo
  * primero va con el permiso del agente; lo segundo es el mismo ajuste de Casos → Ajustes, y vale también para los que llegan por la página.
  */
 
@@ -36,7 +36,7 @@ export interface CaseDetail {
     complaints_pass: boolean;
 }
 
-/** Lo que se eligió en la ventana. `who`: `usr_…`, `itm_…` o vacío. */
+/** Con qué abre la ventana. */
 export interface CaseSetup {
     detail: CaseDetail;
     /** Quien la prende ya leyó qué significa que algo se haga solo. */
@@ -97,7 +97,7 @@ function SetupForm({ mode, setup, on, loading, onClose, onSave }: { mode: OpenMo
     const { detail } = setup;
     const [when, setWhen] = useState(detail.when);
     const had = detail.to?.id ?? '';
-    const [who, setWho] = useState(had);
+    const [who, setWho] = useState(had); // `usr_…`, `itm_…` o vacío
     const save = useSaveCaseSettings(workspace.id);
     const people = useCasePeople(workspace.id).data?.data ?? [];
     const teams = useCaseTeams(workspace.id).data?.data ?? [];
@@ -119,7 +119,7 @@ function SetupForm({ mode, setup, on, loading, onClose, onSave }: { mode: OpenMo
     return (
         <form className="igr:space-y-4" onSubmit={submit} noValidate>
             <Field label={t('casesAgent.whenLabel')} hint={t('casesAgent.whenHint')}>
-                {(field) => <Textarea {...field} rows={3} maxLength={WHEN_MAX} readOnly={busy} placeholder={detail.default} value={when} onChange={(e) => setWhen(e.target.value)} />}
+                {(field) => <Textarea {...field} rows={4} maxLength={WHEN_MAX} readOnly={busy} placeholder={detail.default} value={when} onChange={(e) => setWhen(e.target.value)} />}
             </Field>
             {when.trim() !== detail.default ? (
                 <Button type="button" variant="link" size="sm" className="igr:-mt-2 igr:h-auto igr:px-0" disabled={busy} onClick={() => setWhen(detail.default)}>

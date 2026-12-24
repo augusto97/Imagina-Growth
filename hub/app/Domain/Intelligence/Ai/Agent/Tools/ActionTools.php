@@ -261,7 +261,7 @@ final class ActionTools
     }
 
     /**
-     * Lo mismo que ya espera el sí de la persona, otra vez a la vista (0.92.0): la misma espera, así que sirven los botones de los dos mensajes.
+     * Lo mismo que ya espera el sí de la persona, otra vez a la vista (0.93.0): la misma espera, así que sirven los botones de los dos mensajes.
      *
      * @return array<string, mixed>
      */

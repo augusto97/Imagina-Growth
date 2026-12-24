@@ -15,7 +15,7 @@ use App\Domain\Messaging\Models\Message;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Las fotos y los documentos que la persona mandó en el chat y sirven de prueba para su caso (0.92.0, docs/diseno/casos-pqr-ayuda.md §3): los de
+ * Las fotos y los documentos que la persona mandó en el chat y sirven de prueba para su caso (0.93.0, docs/diseno/casos-pqr-ayuda.md §3): los de
  * esta vez, lo mismo que «Abrir un caso» deja marcado en el panel (`CaseNew`). Uno que no se puede copiar (venció, pesa demasiado, no alcanzó a
  * bajar) no está: por una foto nadie se queda sin su caso.
  */

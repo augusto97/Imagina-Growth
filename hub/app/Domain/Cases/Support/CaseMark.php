@@ -64,7 +64,7 @@ final class CaseMark
     }
 
     /**
-     * El visitante del chat de la web comprobó quién es (0.92.0, `HandOver`): lo que abrió ahí ya va a su nombre, y ahora sí sabemos que es esa persona.
+     * El visitante del chat de la web comprobó quién es (0.93.0, `HandOver`): lo que abrió ahí ya va a su nombre, y ahora sí sabemos que es esa persona.
      */
     public static function handedOver(string $workspaceId, string $chatId, string $visitorId, string $personId): void
     {

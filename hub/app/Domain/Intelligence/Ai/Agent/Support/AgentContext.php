@@ -91,7 +91,7 @@ final class AgentContext
             if ($who !== null) {
                 $lines[] = $who;
             }
-            // Un caso abierto (0.92.0), solo si el agente los atiende: en su ficha, sin una consulta más.
+            // Un caso abierto (0.93.0), solo si el agente los atiende: en su ficha, sin una consulta más.
             if ($run->openedCase !== null) {
                 $lines[] = 'Ya quedó abierto su caso y todavía no lo sabe: cuéntaselo en esta respuesta. Es el '.$run->openedCase->number.' y el equipo le responde a más tardar el '.$run->openedCase->day.'.';
             } elseif (! $hidden && $run->contact !== null && OwnThings::mode($run->settings, OwnThings::OPEN_CASE) !== OwnThings::OFF && CaseMark::of($run->contact) !== CaseMark::NONE) {

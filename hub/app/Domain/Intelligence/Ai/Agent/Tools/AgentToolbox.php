@@ -74,7 +74,7 @@ use RuntimeException;
  * - Cobros (`ChargeTools`, 0.80.0): `send_charge` con la lista de conceptos y valores que cargó el negocio.
  * - Cotizar (`SalesQuoteTools`, 0.92.0): `prepare_quote` arma una cotización con los precios del catálogo y la agenda, y `my_quotes` dice
  *   en qué van las de esa persona. No es el cotizador (`QuoteAgentTools`), que calcula un estimado con preguntas.
- * - Casos (`CaseAgentTools`, 0.92.0): `open_case` deja un reclamo o una solicitud con número y fecha, `my_cases` dice en qué va el suyo y
+ * - Casos (`CaseAgentTools`, 0.93.0): `open_case` deja un reclamo o una solicitud con número y fecha, `my_cases` dice en qué va el suyo y
  *   `add_to_case` le suma lo que mande o lo vuelve a abrir. Apagado hasta que el negocio lo prende.
  * - Archivos (`SendFileTools`, 0.87.0): `send_file` con los de la biblioteca que el negocio marcó; salen después de la respuesta.
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
@@ -161,7 +161,7 @@ final class AgentToolbox
             ...$this->charges->for($run),
             // Cotizar varias cosas y contestar por las que ya tiene (0.92.0): apagado hasta que alguien elige quién las aprueba.
             ...$this->salesQuotes->for($run),
-            // Abrir un caso, contestar en qué va y sumarle lo que mande (0.92.0): apagado de fábrica.
+            // Abrir un caso, contestar en qué va y sumarle lo que mande (0.93.0): apagado de fábrica.
             ...$this->cases->for($run),
             ...$this->searchKnowledge($run),
             // Archivos de la biblioteca (0.87.0): solo los que el negocio marcó.

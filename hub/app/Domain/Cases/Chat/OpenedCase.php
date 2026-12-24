@@ -14,7 +14,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
 
 /**
- * El caso que abrió el agente y que la persona todavía no sabe que tiene (0.92.0, docs/diseno/casos-pqr-ayuda.md §3). El mensaje que se lo cuenta
+ * El caso que abrió el agente y que la persona todavía no sabe que tiene (0.93.0, docs/diseno/casos-pqr-ayuda.md §3). El mensaje que se lo cuenta
  * lleva siempre el número, para cuándo le responden y su enlace, aunque la IA no los escriba, y queda anotado como el aviso de ese caso.
  *
  * Mientras nadie se lo diga, su primer paso sigue pendiente: si el proceso se cae o la respuesta no sale, se lo manda el reloj (`igr:cases:tick`).

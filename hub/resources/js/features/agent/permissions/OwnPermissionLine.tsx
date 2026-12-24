@@ -9,7 +9,8 @@ import { usePermissions } from './permissionsApi';
 
 /**
  * En Habilidades y en Cobros, donde se prende y se escribe con qué (0.90.0): si antes le pregunta a alguien y dónde se cambia. Es el
- * mismo permiso de la fila de Acciones; aquí no hay otro control. Cotizar y abrir casos (0.92.0) se prenden allá: aquí se dice si están apagadas.
+ * mismo permiso de la fila de Acciones; aquí no hay otro control. Cotizar (0.92.0) y abrir casos (0.93.0) se
+ * prenden allá: aquí se dice si están apagadas.
  */
 export function OwnPermissionLine({ what }: { what: 'coupon' | 'charge' | 'quote' | 'open_case' }) {
     const { t } = useTranslation();

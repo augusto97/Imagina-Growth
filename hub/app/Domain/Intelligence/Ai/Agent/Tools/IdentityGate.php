@@ -137,7 +137,7 @@ final class IdentityGate
 
             return ($out['quotes'] ?? []) === [] && ! isset($out['being_reviewed']) ? null : $out + $only;
         }
-        // Sin comprobar quién es, estas dos solo ven los casos que nacieron en este chat (0.92.0, `PersonCases`).
+        // Sin comprobar quién es, estas dos solo ven los casos que nacieron en este chat (0.93.0, `PersonCases`).
         if ($tool->name === CaseAgentTools::MINE) {
             $out = ($tool->handler)($in);
 

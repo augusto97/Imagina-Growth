@@ -16,7 +16,7 @@ use App\Domain\Messaging\WebChat\Verify\ChatChecks;
 require_once __DIR__.'/../Messaging/Support/WebChatCheckFixtures.php';
 
 /*
- * Los casos en el chat de la web (0.92.0, con «Comprobar quién es» de la 0.90.0): los de otra parte, solo si comprobó quién es; el que abrió en ese
+ * Los casos en el chat de la web (0.93.0, con «Comprobar quién es» de la 0.90.0): los de otra parte, solo si comprobó quién es; el que abrió en ese
  * mismo chat, siempre. Sin esa opción, el enlace va al correo o al WhatsApp con el que se abrió, y nadie sabe por el chat si ese caso existe.
  */
 

@@ -28,7 +28,7 @@ final class ModuleServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([CaseBriefSource::class], BriefSource::TAG);
-        // «Abrir un caso», del agente (0.92.0).
+        // «Abrir un caso», del agente (0.93.0).
         $this->app->tag([CaseRunner::class], ActionRunner::TAG);
     }
 

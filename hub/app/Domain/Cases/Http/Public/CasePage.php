@@ -199,7 +199,7 @@ final class CasePage
     }
 
     /**
-     * ¿Lo que cuenta el caso son sus palabras? Lo escribió en la página pública o lo leyó en el resumen del agente y dijo que sí (0.92.0). Si el
+     * ¿Lo que cuenta el caso son sus palabras? Lo escribió en la página pública o lo leyó en el resumen del agente y dijo que sí (0.93.0). Si el
      * agente lo abrió por su cuenta o lo aprobó el equipo, no lo ha leído.
      */
     public static function theirs(SupportCase $case, ?SupportCaseEvent $opened): bool

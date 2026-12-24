@@ -36,7 +36,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * El agente y los casos (0.92.0, docs/diseno/casos-pqr-ayuda.md §3), si el negocio prendió «Abrir un caso» (`OwnThings::OPEN_CASE`):
+ * El agente y los casos (0.93.0, docs/diseno/casos-pqr-ayuda.md §3), si el negocio prendió «Abrir un caso» (`OwnThings::OPEN_CASE`):
  *
  * - `open_case`: abre uno con lo que contó la persona. Lleva su permiso: de fábrica, ella lee el resumen y dice que sí. Uno por lo mismo no se abre
  *   dos veces (`PersonCases`), y al tercero del día sigue una persona.

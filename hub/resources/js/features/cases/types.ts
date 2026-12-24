@@ -144,7 +144,7 @@ export interface CaseDetail extends CaseRow {
     what: string;
     /** Lo escribió la persona en el formulario: eso no se cambia. */
     theirs: boolean;
-    /** Lo lee en la página de su caso: lo escribió, o se lo confirmó al agente (0.92.0). */
+    /** Lo lee en la página de su caso: lo escribió, o se lo confirmó al agente (0.93.0). */
     reads: boolean;
     by: string | null;
     /** false: nadie comprobó que quien lo escribió sea esa persona. */

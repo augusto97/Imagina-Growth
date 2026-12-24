@@ -35,7 +35,7 @@ use Illuminate\Support\Facades\DB;
  * Al pasar a «Le pregunta a tu equipo» o «Apagada», lo que esperaba el «Sí» de un cliente vence: ya no basta con él.
  *
  * Cotizar (0.92.0) sin que nadie del equipo la vea pide además hasta cuánto (`OwnThings::QUOTE_LIMIT`), en la moneda del negocio. Abrir un caso
- * lleva cuándo (`OwnThings::CASE_WHEN`): volver al texto de siempre lo borra, para que siga al idioma y a las mejoras de la app.
+ * (0.93.0) lleva cuándo (`OwnThings::CASE_WHEN`): volver al texto de siempre lo borra, para que siga al idioma y a las mejoras de la app.
  */
 final class SetAgentPermission
 {

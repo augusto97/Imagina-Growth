@@ -12,8 +12,8 @@ use App\Support\Money\Decimal;
 
 /**
  * Lo que el agente ya sabía hacer y compromete al negocio (0.90.0, docs/diseno/conexiones-abiertas.md §5): dar un cupón, mandar un
- * cobro, cancelar una cita y moverla. Desde la 0.92.0, también cotizar (docs/diseno/venta-en-el-chat.md §2.5) y abrir un caso
- * (docs/diseno/casos-pqr-ayuda.md §3). No son acciones que cree el negocio, pero llevan el mismo permiso; para preguntarle al cliente o al equipo siguen el mismo camino (`ActionTools::own`) con una `AgentAction` sin guardar que sabe hacer su `ActionRunner` (`own_…`).
+ * cobro, cancelar una cita y moverla. Desde la 0.92.0, también cotizar (docs/diseno/venta-en-el-chat.md §2.5) y, desde la 0.93.0,
+ * abrir un caso (docs/diseno/casos-pqr-ayuda.md §3). No son acciones que cree el negocio, pero llevan el mismo permiso; para preguntarle al cliente o al equipo siguen el mismo camino (`ActionTools::own`) con una `AgentAction` sin guardar que sabe hacer su `ActionRunner` (`own_…`).
  *
  * **No hay un segundo interruptor.** Un cupón está apagado si lo está el descuento (`discount_rules`) y un cobro, si lo están los
  * cobros de la IA (`charges`): quien los apaga aquí, los apaga allá. Las citas no tenían uno, y su «Apagada» vive en
@@ -37,7 +37,7 @@ final class OwnThings
     /** Armar una cotización y mandarla (0.92.0, `SalesQuotes\Chat`). */
     public const QUOTE = 'quote';
 
-    /** Registrar un reclamo, una devolución o una garantía con número, responsable y fecha límite (0.92.0, `Cases\Chat`). */
+    /** Registrar un reclamo, una devolución o una garantía con número, responsable y fecha límite (0.93.0, `Cases\Chat`). */
     public const OPEN_CASE = 'open_case';
 
     public const CANCEL = 'cancel_appointment';
@@ -115,7 +115,7 @@ final class OwnThings
         return is_numeric($amount) && (float) $amount > 0 && ($limit['currency'] ?? null) === strtoupper($currency) ? Decimal::of((string) $amount) : null;
     }
 
-    /** Cuándo abre un caso (0.92.0): lo que escribió el negocio o, si no ha escrito nada, lo que casi todos esperan. */
+    /** Cuándo abre un caso (0.93.0): lo que escribió el negocio o, si no ha escrito nada, lo que casi todos esperan. */
     public static function caseWhen(AgentSettings $settings): string
     {
         $when = ((array) ($settings->permissions ?? []))[self::CASE_WHEN] ?? null;

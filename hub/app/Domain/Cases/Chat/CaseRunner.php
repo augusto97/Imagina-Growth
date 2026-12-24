@@ -29,7 +29,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Str;
 
 /**
- * Abrir el caso que preparó el agente (0.92.0, docs/diseno/casos-pqr-ayuda.md §3), cuando la persona dice que sí, cuando lo autoriza el equipo o en
+ * Abrir el caso que preparó el agente (0.93.0, docs/diseno/casos-pqr-ayuda.md §3), cuando la persona dice que sí, cuando lo autoriza el equipo o en
  * el momento, según su permiso. Lo que se guarda al pedirlo se basta solo (`data`): se abre **eso**, con las fotos que haya en el chat en ese momento.
  *
  * - `key` es el `client_id` del caso: tocar «Sí» dos veces, o autorizarlo dos veces, es el mismo caso.

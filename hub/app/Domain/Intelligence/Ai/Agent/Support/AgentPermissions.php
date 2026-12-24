@@ -193,7 +193,7 @@ final class AgentPermissions
     }
 
     /**
-     * Abrir un caso (0.92.0): cuándo, qué recibe el negocio y a quién le llega (sin nadie, a quien tenga el chat). `complaints_pass`: hoy el chat de
+     * Abrir un caso (0.93.0): cuándo, qué recibe el negocio y a quién le llega (sin nadie, a quien tenga el chat). `complaints_pass`: hoy el chat de
      * quien se queja pasa a una persona antes de que el agente alcance a preguntarle, así que ahí no abre ninguno.
      *
      * @return array<string, mixed>

@@ -7,7 +7,7 @@
         "change": "Cambiar cuándo y a quién",
         "passes": "Las quejas pasan hoy a una persona antes de que el agente responda, así que en esos chats no abre casos.",
         "passesGo": "Cambiarlo",
-        "title": "¿Cuándo abre casos tu agente?",
+        "title": "Que tu agente abra casos",
         "how": {
             "customer": "Le muestra a la persona lo que va a quedar registrado y lo abre cuando dice que sí.",
             "team": "Te manda lo que quiere registrar y alguien de tu equipo decide. Mientras tanto, la persona lee que lo están revisando.",

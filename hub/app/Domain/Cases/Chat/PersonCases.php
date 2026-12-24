@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Los casos de quien escribe (0.92.0, docs/diseno/casos-pqr-ayuda.md §3), y si alguno ya es por lo mismo. Si no sabemos quién es (el chat de la web
+ * Los casos de quien escribe (0.93.0, docs/diseno/casos-pqr-ayuda.md §3), y si alguno ya es por lo mismo. Si no sabemos quién es (el chat de la web
  * sin comprobarlo), solo los que nacieron en ese chat.
  *
  * **Lo mismo** es, si los dos dicen de qué pedido, cita o factura son, que sea la misma, sea del tipo que sea: abrió un reclamo y ahora pide la

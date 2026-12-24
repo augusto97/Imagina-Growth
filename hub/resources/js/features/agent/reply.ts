@@ -70,7 +70,7 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
             return named ? 'balance' : 'balanceAny';
         case 'photos':
             return named ? 'photos' : null;
-        // Los casos (0.92.0): el que abrió y al que le sumó algo, con su número si lo dijo; «cases» es mirarlos.
+        // Los casos (0.93.0): el que abrió y al que le sumó algo, con su número si lo dijo; «cases» es mirarlos.
         case 'case':
         case 'case_added':
             return named ? kind : `${kind}Any`;

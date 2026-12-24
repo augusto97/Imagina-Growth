@@ -210,7 +210,7 @@ final class ActionConfirmationReply implements ShouldQueue
             PaymentLink::query()->whereKey($outcome->left['charge'])->update(['message_id' => $messageId]);
         }
         if (isset($outcome->left['case'])) {
-            OpenedCase::find($this->current->get(), $outcome->left['case'])?->sent($messageId); // ya sabe su número (0.92.0)
+            OpenedCase::find($this->current->get(), $outcome->left['case'])?->sent($messageId); // ya sabe su número (0.93.0)
         }
     }
 

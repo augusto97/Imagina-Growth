@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Agent\Support\TeamApprovalFixtures;
 
 /*
- * El agente abre casos (0.92.0, docs/diseno/casos-pqr-ayuda.md §3): pregunta lo que falta, resume, pide el sí (o le pregunta al equipo, o lo hace
+ * El agente abre casos (0.93.0, docs/diseno/casos-pqr-ayuda.md §3): pregunta lo que falta, resume, pide el sí (o le pregunta al equipo, o lo hace
  * solo) y dice el número de verdad; contesta en qué va uno, le suma lo que mandan y lo vuelve a abrir. Nunca dice que abrió uno que no quedó abierto.
  */
 uses(TeamApprovalFixtures::class);

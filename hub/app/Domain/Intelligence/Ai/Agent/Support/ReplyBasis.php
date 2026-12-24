@@ -237,7 +237,7 @@ final class ReplyBasis
             // Cotizar (0.92.0): la que armó, y las que ya tiene la persona.
             'prepare_quote' => [$done ? self::item(($out['already_sent'] ?? false) === true ? 'sales_quotes' : 'sales_quote') : null],
             'my_quotes' => [self::item('sales_quotes')],
-            // Los casos (0.92.0): el que abrió, los que ya tiene la persona y lo que le sumó a uno.
+            // Los casos (0.93.0): el que abrió, los que ya tiene la persona y lo que le sumó a uno.
             'open_case' => [CaseAgentTools::gaveOne($tool, (array) $out) ? self::maybeNamed($done ? 'case' : 'cases', $out['number'] ?? null) : null],
             'my_cases' => [self::item('cases')],
             'add_to_case' => [$done ? self::maybeNamed('case_added', $out['number'] ?? null) : null],

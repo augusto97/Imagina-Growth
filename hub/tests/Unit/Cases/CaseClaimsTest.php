@@ -3,7 +3,7 @@
 use App\Domain\Cases\Chat\CaseClaims;
 
 /*
- * Lo que el agente nunca dice de un reclamo (0.92.0, docs/diseno/casos-pqr-ayuda.md §3): cada frase con su prueba. Las de «sí se puede decir» importan
+ * Lo que el agente nunca dice de un reclamo (0.93.0, docs/diseno/casos-pqr-ayuda.md §3): cada frase con su prueba. Las de «sí se puede decir» importan
  * tanto como las otras: una guardia que corrige de más deja al agente hablando raro.
  */
 

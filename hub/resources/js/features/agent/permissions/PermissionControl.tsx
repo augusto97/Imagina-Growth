@@ -39,7 +39,7 @@ export function PermissionControl({
     note?: string;
     /** Hasta cuánto puede hacerla sin que el equipo la vea: solo cotizar (0.92.0). */
     limit?: QuoteLimit;
-    /** Cuándo abre un caso y a quién le llega: solo abrir casos (0.92.0). */
+    /** Cuándo abre un caso y a quién le llega: solo abrir casos (0.93.0). */
     cases?: CaseSetup;
     disabled?: boolean;
     /** Se eligió usarla y no hay una prueba correcta de como está ahora. */

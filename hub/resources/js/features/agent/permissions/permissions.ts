@@ -105,7 +105,7 @@ export function whatItDoes(t: TFunction, row: OwnThing, locale: string, currency
     return t(`actionPermission.own.${row.key}.what`);
 }
 
-/** Lo de «Abrir un caso» (0.92.0); null en las demás. */
+/** Lo de «Abrir un caso» (0.93.0); null en las demás. */
 export function caseDetail({ key, detail }: Pick<OwnThing, 'key' | 'detail'>): CaseDetail | null {
     const { when, default: usual, custom = false, kinds = [], to = null, complaints_pass = false } = detail;
     return key === 'open_case' && when !== undefined && usual !== undefined ? { when, default: usual, custom, kinds, to, complaints_pass } : null;

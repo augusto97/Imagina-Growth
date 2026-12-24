@@ -570,7 +570,7 @@ final class SalesAgent implements ConversationAgent
         TeamQuestions::prepare($run, $mode, $followUp);
         // Los pedidos de los que quedó de avisar (0.87.0): si ya hay novedad, la cuenta en esta respuesta.
         OrderChecks::prepare($run, $mode, $followUp);
-        // El caso que abrió en este chat y nadie le ha contado a la persona (0.92.0): lo cuenta en esta respuesta.
+        // El caso que abrió en este chat y nadie le ha contado a la persona (0.93.0): lo cuenta en esta respuesta.
         $cases = OwnThings::mode($run->settings, OwnThings::OPEN_CASE) !== OwnThings::OFF;
         if ($cases && $mode === 'auto' && ! $followUp && $run->conversation !== null) {
             $run->openedCase = OpenedCase::untold($run->workspace, $run->conversation, $run->contact);
@@ -629,7 +629,7 @@ final class SalesAgent implements ConversationAgent
                 'files' => SendFileTools::facts($run),
                 // Los enlaces de la página de ayuda que lee en la ficha (0.91.0): las cifras de una dirección no son un dato inventado.
                 'help_links' => implode("\n", AnswerLinks::all($run->workspace)),
-                // El número y la fecha del caso que todavía le tiene que contar (0.92.0).
+                // El número y la fecha del caso que todavía le tiene que contar (0.93.0).
                 'case' => (string) $run->openedCase?->text,
                 // El único horario de Tu negocio (0.34.0, A11), que va en la ficha del system.
                 'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
@@ -640,7 +640,7 @@ final class SalesAgent implements ConversationAgent
             // Ningún pago dado por bueno, haya o no comprobante (0.42.0): un «ya te pagué» escrito no lo vuelve cierto.
             // Salvo que una persona del equipo le haya dicho que ese pago llegó, o que la tienda tenga el pedido pagado (0.87.0).
             $claims = PaymentClaims::confirms($reply) && ! TeamQuestions::confirmsPayment($run) && ! OrderChecks::confirmsPayment($run);
-            // Ni un caso que no quedó abierto, ni una devolución o una fecha que nadie decidió (0.92.0). Solo si el negocio le deja abrir casos.
+            // Ni un caso que no quedó abierto, ni una devolución o una fecha que nadie decidió (0.93.0). Solo si el negocio le deja abrir casos.
             $caseClaims = $cases ? CaseClaims::in($reply, CaseClaims::given($run, $calls, $reply)) : [];
             // Se cortó o solo promete revisar (0.78.0): nadie va a volver a escribirle, así que eso no es una respuesta.
             $unfinished = self::unfinished($run, $result, $reply);
@@ -699,7 +699,7 @@ final class SalesAgent implements ConversationAgent
                 $attempts[] = ['payment_claim' => 'replaced'];
                 TeamQuestions::askPayment($run, $last); // ese texto dice que el equipo lo verifica: que alguien lo sepa (0.87.0)
             }
-            // Y lo mismo con los casos (0.92.0): lo que sale en su lugar es cierto, así que sus cifras no se vuelven a revisar.
+            // Y lo mismo con los casos (0.93.0): lo que sale en su lugar es cierto, así que sus cifras no se vuelven a revisar.
             if ($cases && $reply !== '' && ! $result->refused() && CaseClaims::in($reply, CaseClaims::given($run, $calls, $reply)) !== []) {
                 [$reply, $unfinished, $style] = [CaseClaims::safe($run), false, []];
                 $attempts[] = ['case_claim' => 'replaced'];
@@ -714,7 +714,7 @@ final class SalesAgent implements ConversationAgent
             if (! $result->refused()) {
                 $reply = TeamQuestions::withLinks($run, $reply);
             }
-            // El caso (0.92.0): el resumen que se confirma, o su número, su fecha y su enlace, van siempre, aunque el modelo no los escriba.
+            // El caso (0.93.0): el resumen que se confirma, o su número, su fecha y su enlace, van siempre, aunque el modelo no los escriba.
             if (! $result->refused() && ! $followUp) {
                 if ($run->caseToConfirm !== null && $run->openedCase === null) {
                     [$reply, $unfinished] = [CaseRunner::withSummary($reply, $run->caseToConfirm), $reply !== '' && $unfinished];
@@ -1352,7 +1352,7 @@ final class SalesAgent implements ConversationAgent
             return false;
         }
         app(SendTextParts::class)->handle($conversation, (string) $result->messageId, $more, 'ai');
-        // Ya sabe el número de su caso (0.92.0): el reloj no se lo manda otra vez.
+        // Ya sabe el número de su caso (0.93.0): el reloj no se lo manda otra vez.
         if ($run->openedCase?->isIn($text) === true) {
             $run->openedCase->sent((string) $result->messageId);
         }
@@ -1750,7 +1750,7 @@ final class SalesAgent implements ConversationAgent
     {
         return array_map(function (array $c): array {
             // Lo que le preguntó al equipo y lo que contestaron (0.87.0) va cifrado en `ai_team_questions`, no aquí.
-            // Lo que pasó en un caso y lo que contestó el equipo (0.92.0), en `support_cases`, también cifrado.
+            // Lo que pasó en un caso y lo que contestó el equipo (0.93.0), en `support_cases`, también cifrado.
             [$in, $out] = match (true) {
                 $c['name'] === TeamQuestionTools::NAME => [array_intersect_key($c['input'], ['reusable' => true]), array_diff_key($c['output'] ?? [], ['answer' => true, 'next' => true])],
                 in_array($c['name'], CaseAgentTools::NAMES, true) => CaseAgentTools::withoutWords($c['input'], $c['output']),

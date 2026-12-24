@@ -598,7 +598,7 @@ final class CaseDesk
 
     /**
      * Un paso de la historia. Con `$tell` le llega al cliente cuando ya quedó guardado; si el proceso se cae ahí, el reloj lo manda. Con `$later`
-     * (0.92.0) se lo dice quien lo hizo en su propia respuesta (`Chat\OpenedCase`): el reloj solo lo manda si esa respuesta no salió.
+     * (0.93.0) se lo dice quien lo hizo en su propia respuesta (`Chat\OpenedCase`): el reloj solo lo manda si esa respuesta no salió.
      *
      * @param  array<string, mixed>|null  $data  sin datos personales
      */

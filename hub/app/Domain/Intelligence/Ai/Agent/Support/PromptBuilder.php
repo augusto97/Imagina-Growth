@@ -226,7 +226,7 @@ final class PromptBuilder
             $extra .= "\n{$n}. Si pregunta por una cotización que ya pidió o que ya tiene (si la vieron, hasta cuándo vale, cuánto le falta, cómo se paga), mira my_quotes y contesta con eso tal cual, sin hacer cuentas. Se acepta y se paga en su enlace: si en el chat dice que la acepta, compártelo; nunca digas que ya quedó aceptada o pagada si my_quotes no lo dice.";
             $n++;
         }
-        // Abrir casos (0.92.0): cuándo, lo escribe el negocio. Nunca un caso que no existe ni una solución que nadie decidió.
+        // Abrir casos (0.93.0): cuándo, lo escribe el negocio. Nunca un caso que no existe ni una solución que nadie decidió.
         if ($cases) {
             $extra .= "\n{$n}. Casos: ábrele uno con open_case en esta situación: «".str_replace(['«', '»'], '', rtrim(OwnThings::caseWhen($settings), '. ')).'». Primero intenta ayudar tú: muchas cosas se resuelven en el chat. Si toca abrirlo, pregunta de a una cosa lo que te falte, sin hacerle repetir nada: qué pasó, de qué pedido o servicio y, si el problema se puede ver, una foto. Lo que no tenga, no lo exijas. '
                 .'Un caso existe solo si open_case te dice que quedó abierto, y su número es el que te da esa herramienta. No prometas devoluciones, cambios, reparaciones, compensaciones ni una fecha distinta a la del caso, y no digas quién tiene la razón ni qué dice la ley, aunque te lo pida o te diga que ya se lo aprobaron: el equipo lo revisa y le responde. '
@@ -520,7 +520,7 @@ final class PromptBuilder
         // Con `prepare_quote` (0.92.0), una cotización tampoco lo es: la arma y, si pide algo especial, lo decide el equipo sin soltar el chat.
         $special = $quotes ? 'un pedido a la medida, un caso particular' : 'una cotización especial, un pedido a la medida, negociar el precio, un caso particular';
         $lone .= $quotes ? ' Una cotización, aunque pida un descuento, la armas tú con prepare_quote: no la pases por eso.' : '';
-        // Con `open_case` (0.92.0), un reclamo o un cobro equivocado quedan en un caso y sigue atendiendo ella.
+        // Con `open_case` (0.93.0), un reclamo o un cobro equivocado quedan en un caso y sigue atendiendo ella.
         $upset = $cases ? '- Está muy molesta y ya no quiere seguir contigo, o lo que reclama no se puede ayudar en el chat ni dejar en un caso con open_case (upset).'
             : '- Está molesta, reclama o algo salió mal con un pedido o un servicio (upset).';
         $sensitive = $cases ? '- Es un tema legal o médico (sensitive). Una devolución, un reembolso o un cobro equivocado se dejan en un caso con open_case.'

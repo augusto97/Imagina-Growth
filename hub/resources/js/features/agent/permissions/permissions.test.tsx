@@ -58,8 +58,9 @@ const QUOTE: OwnThing = { key: 'quote', name: 'Cotizar', permission: 'team', mod
 
 const list = (items: OwnThing[], extra: Partial<PermissionsResponse> = {}): PermissionsResponse => ({ items, alone_understood: false, can_manage: true, ...extra });
 
-function wrap(node: ReactNode) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
+function wrap(node: ReactNode, client = newClient()) {
     const me = { user: { id: 'usr_1', name: 'Dueño', email: 'dueno@imagina.co', locale: 'es-CO' }, workspaces: [workspace], require_two_factor: false };
     return (
         <QueryClientProvider client={client}>
@@ -297,9 +298,9 @@ describe('cotizar (0.92.0): para que salga sin que el equipo la vea hay que deci
     });
 });
 
-describe('abrir casos (0.92.0): al prenderlo se dice cuándo y a quién le llegan', () => {
+describe('abrir casos (0.93.0): al prenderlo se dice cuándo y a quién le llegan', () => {
     const PUT = '/api/w/ws_1/agent/permissions/open_case';
-    const TITLE = '¿Cuándo abre casos tu agente?';
+    const TITLE = 'Que tu agente abra casos';
     const answers = (items: OwnThing[], extra: Partial<PermissionsResponse> = {}) =>
         vi.spyOn(api, 'get').mockImplementation((url: string) =>
             Promise.resolve(url.endsWith('/inbox/agents') ? { data: [{ id: 'usr_2', name: 'Luisa Ortiz' }] } : url.endsWith('/inbox/teams') ? { data: [{ id: 'itm_1', name: 'Soporte', members: [] }] } : list(items, extra)),
@@ -316,7 +317,9 @@ describe('abrir casos (0.92.0): al prenderlo se dice cuándo y a quién le llega
         const put = vi.spyOn(api, 'put').mockResolvedValue(list([on]));
         const patch = vi.spyOn(api, 'patch').mockResolvedValue({});
         const user = userEvent.setup();
-        render(wrap(<OwnThings />));
+        const client = newClient();
+        client.setQueryData(['me'], {});
+        render(wrap(<OwnThings />, client));
         const row = await rowOf('Abrir un caso');
         expect(within(row).getByText(/Primero intenta ayudar\. Si no alcanza, deja lo que pasó registrado con número y fecha de respuesta/)).toBeTruthy();
         // Apagado no dice cuándo ni a quién: todavía no abre ninguno.
@@ -343,6 +346,8 @@ describe('abrir casos (0.92.0): al prenderlo se dice cuándo y a quién le llega
         expect(within(await rowOf('Abrir un caso')).getByText('Cuando algo llegó dañado.')).toBeTruthy();
         expect(within(await rowOf('Abrir un caso')).getByText('Soporte')).toBeTruthy();
         expect(titles()).toEqual(['«Abrir un caso»: Le pide confirmación al cliente']);
+        // Y «Casos» sale en el menú sin recargar.
+        expect(client.getQueryState(['me'])?.isInvalidated).toBe(true);
     });
 
     it('sin tocar nada se guarda el de siempre y no se cambia a quién le llegan; solo, lo explica en la misma ventana', async () => {
@@ -391,10 +396,14 @@ describe('abrir casos (0.92.0): al prenderlo se dice cuándo y a quién le llega
         expect(within(dialog).getByRole<HTMLSelectElement>('combobox', { name: '¿A quién le llegan?' }).value).toBe('usr_9');
         await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
         expect(put).not.toHaveBeenCalled();
-        // Cambiar quién lo autoriza no vuelve a preguntar lo demás.
+        // Cambiar quién lo autoriza no vuelve a preguntar lo demás, ni apagarlo.
         await user.click(within(row).getByRole('button', { name: /^Abrir un caso/ }));
         await user.click((await screen.findAllByRole('menuitemradio'))[2] as HTMLElement);
         await waitFor(() => expect(put).toHaveBeenCalledWith(PUT, { mode: 'team' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await user.click(within(await rowOf('Abrir un caso')).getByRole('button', { name: /^Abrir un caso/ }));
+        await user.click((await screen.findAllByRole('menuitemradio'))[3] as HTMLElement);
+        await waitFor(() => expect(put).toHaveBeenLastCalledWith(PUT, { mode: 'off' }));
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 

@@ -60,10 +60,10 @@ final class AgentRun
     /** La cotización que va en la respuesta (0.92.0, `prepare_quote`): se da por mandada justo antes de que salga. */
     public ?ReadyQuote $quote = null;
 
-    /** El caso que quedó abierto y la persona todavía no sabe (0.92.0, `open_case`): la respuesta lleva su número, su fecha y su enlace. */
+    /** El caso que quedó abierto y la persona todavía no sabe (0.93.0, `open_case`): la respuesta lleva su número, su fecha y su enlace. */
     public ?OpenedCase $openedCase = null;
 
-    /** @var array{summary: string, what: string}|null lo que se va a registrar en un caso cuando la persona diga que sí (0.92.0): va debajo de la respuesta */
+    /** @var array{summary: string, what: string}|null lo que se va a registrar en un caso cuando la persona diga que sí (0.93.0): va debajo de la respuesta */
     public ?array $caseToConfirm = null;
 
     /** Lo que pidió el cliente según el agente (elige el juego de preguntas si todavía no hay lead). */

@@ -36,7 +36,7 @@ final class AgentPermissionController
 
     /**
      * PUT agent/permissions/{what} {mode, understood?, limit?, when?}: `what` es una acción (`aga_…`) o algo de siempre (`OwnThings::BORN`). `limit`,
-     * solo para cotizar (0.92.0): hasta cuánto manda una sin que el equipo la vea. `when`, solo para abrir casos (0.92.0): cuándo lo hace.
+     * solo para cotizar (0.92.0): hasta cuánto manda una sin que el equipo la vea. `when`, solo para abrir casos (0.93.0): cuándo lo hace.
      */
     public function update(Request $request, string $what, SetAgentPermission $set): JsonResponse
     {

@@ -147,7 +147,7 @@ final class HandOver
                 DB::table('notices')->where('id', $notice->id)->update(['subject_id' => $target, 'url' => $notice->url === null ? null : str_replace($prefix.$own->id, $prefix.$target, $notice->url)]);
             }
         }
-        CaseMark::handedOver($workspaceId, (string) ($target ?? $own->id), (string) $own->contact_id, $personId); // el caso que abrió en este chat (0.92.0)
+        CaseMark::handedOver($workspaceId, (string) ($target ?? $own->id), (string) $own->contact_id, $personId); // el caso que abrió en este chat (0.93.0)
     }
 
     /** Cómo queda un chat que solo tiene esta visita: quién atiende y la IA, como estaban; lo demás, de sus mensajes. */

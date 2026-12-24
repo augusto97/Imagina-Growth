@@ -305,7 +305,7 @@ final class DecideApproval
     }
 
     /**
-     * Lo que se guarda del resultado: sus valores y, si dejó un enlace, cuál y a qué cobro o carrito corresponde; o el caso que quedó abierto (0.92.0).
+     * Lo que se guarda del resultado: sus valores y, si dejó un enlace, cuál y a qué cobro o carrito corresponde; o el caso que quedó abierto (0.93.0).
      *
      * @return array<string, mixed>
      */

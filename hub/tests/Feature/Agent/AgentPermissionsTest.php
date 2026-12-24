@@ -189,7 +189,7 @@ it('cotizar viene apagado (0.92.0), y para mandarlas sin que el equipo las vea h
     ($this->change)('quote', 'off')->assertOk();
 });
 
-it('abrir casos viene apagado (0.92.0); al prenderlo se dice cuándo, con las palabras del negocio, y se ve a quién le llegan', function () {
+it('abrir casos viene apagado (0.93.0); al prenderlo se dice cuándo, con las palabras del negocio, y se ve a quién le llegan', function () {
     $set = fn (array $body): TestResponse => $this->actingAs($this->owner)->putJson("{$this->api}/agent/permissions/open_case", $body);
     $normal = 'Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado o un servicio mal hecho.';
     expect(($this->row)('open_case'))->toMatchArray(['mode' => 'off', 'needs' => null, 'next' => null])

@@ -813,7 +813,7 @@ export function SkillsCard({ s, set, store, services, bookings }: { s: AgentSett
                         </li>
                     );
                 })}
-                {/* Abrir casos (0.92.0) se prende en Acciones, con cuándo y a quién le llegan: aquí se dice cómo está. */}
+                {/* Abrir casos (0.93.0) se prende en Acciones, con cuándo y a quién le llegan: aquí se dice cómo está. */}
                 <li className="igr:flex igr:items-start igr:gap-3 igr:py-3">
                     <LifeBuoy className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                     <div className="igr:min-w-0 igr:flex-1">
