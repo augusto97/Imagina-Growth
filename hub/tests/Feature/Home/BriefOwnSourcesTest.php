@@ -193,7 +193,7 @@ it('con el único canal desconectado hay una sola cosa por arreglar: conectar y 
     $about = function (): array {
         $brief = $this->brief($this->ws, $this->owner);
 
-        return array_values(array_intersect($this->keys([...$brief->all(), ...$brief->noticeOnly]), ['connect_channel', 'strategy_attention:channel_down', 'strategy_attention:no_channel']));
+        return array_values(preg_grep('/^(?:connect_channel$|strategy_attention:|flow_stopped:)/', $this->keys([...$brief->all(), ...$brief->noticeOnly])));
     };
     expect($about())->toHaveCount(1);
 
