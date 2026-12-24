@@ -2011,7 +2011,7 @@ Especificación completa en `docs/inteligencia.md`.
   - **Los mismos nombres y cifras de la app.** Con ventas en otra moneda, el valor va en la del negocio y al lado lo que se cobró en la suya. Una venta devuelta queda en cero, con lo devuelto en su columna; un pedido borrado en la tienda, también, y su estado lo dice. Si el negocio cambia qué pedidos cuentan como venta, la hoja lo sigue.
   - **Al día en un minuto:** lo de cada minuto va junto en una sola escritura por hoja, por turnos entre los negocios; lo anterior se trae después de lo nuevo. Cada noche se corrige lo que cambió sin avisar.
   - **Si algo falla,** se detiene solo esa hoja, lo pendiente espera y la tarjeta dice qué pasó con el botón que lo arregla. El aviso le llega a quien administra el negocio, uno por problema; a la agencia no se le cuenta, porque nada deja de atenderse. Si falta algo del lado de la plataforma, el aviso es para quien la administra.
-  - **Límites:** 20 cosas guardadas por negocio y 50.000 filas en cada hoja; al llenarse, «Seguir en una hoja nueva».
+  - **Límites:** 20 cosas guardadas por negocio y 50.000 filas en cada hoja; al llenarse, «Seguir en una hoja nueva». De lo anterior llegan como mucho las 40.000 más recientes, y se dice antes de empezar.
   - **Privacidad:** antes de empezar dice que la hoja tendrá datos de clientes. Al borrar a una persona, su fila se vacía también en la hoja (`cumplimiento.md` §10.11).
   - **Es una copia:** cambiar la hoja no cambia nada en la app. Un paso de «escribir en una hoja» dentro de las automatizaciones queda para después, si lo piden.
 

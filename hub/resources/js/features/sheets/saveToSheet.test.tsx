@@ -45,6 +45,7 @@ const preview = {
         ['23/12/2026 18:02', 'Juan Pérez', '', 'Cali'],
     ],
     counts: { 0: 0, 30: 42, 90: 120, 365: 800 },
+    past_max: 40000,
 };
 const made: SheetExport = {
     id: 'shl_9',
@@ -223,6 +224,14 @@ describe('Guardar en una hoja', () => {
         expect(await screen.findByText(t('sheets.save.how.empty'))).toBeTruthy();
         expect(titles()).toEqual(['Código', 'Llegó el', 'Nombre', 'Valor']);
         expect(screen.getByRole('radio', { name: 'Nada' }).getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('si hay más de lo que se trae de una vez, no promete todo', async () => {
+        answers({ preview: { counts: { 0: 0, 30: 40000, 90: 61250, 365: 61250 } } });
+        show({ target: { subject: 'leads' } });
+        expect(await screen.findByText('De una vez llegan 40.000 filas. Lo nuevo entra solo.')).toBeTruthy();
+        await userEvent.click(screen.getByRole('radio', { name: 'Un año' }));
+        expect(screen.getByText('De una vez llegan las 40.000 más recientes. Lo nuevo entra solo.')).toBeTruthy();
     });
 
     it('si Google no deja, dice por qué y lo elegido sigue ahí', async () => {

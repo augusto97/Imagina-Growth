@@ -81,7 +81,7 @@ it('muestra las últimas cinco filas de verdad, como se van a ver, y cuántas tr
     expect(array_column($rows, 'name'))->toBe(['Persona 5', 'Persona 4', 'Persona 3', 'Persona 2', 'Persona 1'])
         ->and($rows[0])->toMatchArray(['created_at' => '05/02/2027 10:00', 'stage' => 'Nuevo', 'value' => '1.000.005', 'origin' => 'WhatsApp'])
         ->and($titles)->toMatchArray(['stage' => 'Etapa', 'value' => 'Valor'])->and($titles)->not->toHaveKey('code')
-        ->and($res->json('counts'))->toBe(['0' => 0, '30' => 3, '90' => 4, '365' => 5])
+        ->and($res->json('counts'))->toBe(['0' => 0, '30' => 3, '90' => 4, '365' => 5])->and($res->json('past_max'))->toBe(ExportQueue::PAST_MAX)
         ->and($res->json('file'))->toBe('Pinturas La 14 · Clientes interesados')
         ->and($res->json('codes'))->toHaveCount(5)->and($res->json('codes.0'))->toBe($lead->publicId())
         ->and($this->sheets->calls)->toBe([]);   // sin llamar a Google

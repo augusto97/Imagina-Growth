@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useStepFocus } from '@/hooks/useStepFocus';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { formatNumber } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { sheetMessage, type SheetsOverview, useConnectSheets, useSheets } from './api';
 import {
@@ -145,6 +146,7 @@ function Steps({ target: given, draft, onDirty, onClose, overview, choices, save
     const known = preview.data;
     const columns = picked ?? known?.columns.filter((c) => c.chosen).map((c) => c.key) ?? [];
     const days = since ?? (known ? defaultDays(known.counts) : 0);
+    const past = known?.counts[days] ?? 0;
     const already = target ? savedAs(saved, target) : undefined;
 
     const change = (next: SaveTarget) => {
@@ -228,7 +230,11 @@ function Steps({ target: given, draft, onDirty, onClose, overview, choices, save
                                     options={DAYS.map((d) => ({ value: String(d), label: t(`sheets.save.how.days.${d}`) }))}
                                 />
                                 <p className="igr:w-full igr:text-support igr:text-muted-foreground" aria-live="polite">
-                                    {(known.counts[days] ?? 0) > 0 ? t('sheets.save.how.sinceSome', { count: known.counts[days] }) : t('sheets.save.how.sinceNone')}
+                                    {past === 0
+                                        ? t('sheets.save.how.sinceNone')
+                                        : past > known.past_max
+                                          ? t('sheets.save.how.sinceMost', { most: formatNumber(known.past_max, workspace.locale) })
+                                          : t('sheets.save.how.sinceSome', { count: past })}
                                 </p>
                             </div>
                         </>

@@ -53,6 +53,8 @@ export interface ExportPreview {
     rows: string[][];
     /** Cuántas filas entran con cada plazo. */
     counts: Record<string, number>;
+    /** Lo más que se trae de lo anterior: si hay más, las más recientes. */
+    past_max: number;
 }
 
 /** Con qué se arregla una hoja (`FixExport` del hub); `connect` es volver a conectar la cuenta. */

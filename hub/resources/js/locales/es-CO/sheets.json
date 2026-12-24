@@ -98,6 +98,7 @@
                 },
                 "sinceSome_one": "De una vez llega {{count}} fila. Lo nuevo entra solo.",
                 "sinceSome_other": "De una vez llegan {{count}} filas. Lo nuevo entra solo.",
+                "sinceMost": "De una vez llegan las {{most}} más recientes. Lo nuevo entra solo.",
                 "sinceNone": "La hoja empieza vacía y lo nuevo entra solo.",
                 "care": "La hoja tendrá datos de tus clientes: cuida con quién la compartes.",
                 "copy": "Es una copia: cambiarla no cambia nada en la app."

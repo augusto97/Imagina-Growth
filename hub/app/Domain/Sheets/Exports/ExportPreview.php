@@ -17,7 +17,7 @@ final class ExportPreview
     /** Lo que se ve de una celda larga. */
     private const CELL = 120;
 
-    /** @return array{what: string, file: string, columns: list<array{key: string, title: string, kind: string, chosen: bool}>, codes: list<string>, rows: list<list<string>>, counts: array<int, int>} */
+    /** @return array{what: string, file: string, columns: list<array{key: string, title: string, kind: string, chosen: bool}>, codes: list<string>, rows: list<list<string>>, counts: array<int, int>, past_max: int} */
     public function of(ExportScope $scope): array
     {
         $source = ExportSubjects::source($scope->subject);
@@ -47,6 +47,8 @@ final class ExportPreview
             'rows' => $rows,
             // Cuántas filas entran con cada plazo.
             'counts' => array_combine(self::DAYS, array_map(fn (int $days): int => $source->count($scope->from(now()->toImmutable()->subDays($days))), self::DAYS)),
+            // De las que haya, las más recientes que caben en «Traer también lo anterior».
+            'past_max' => ExportQueue::PAST_MAX,
         ];
     }
 }
