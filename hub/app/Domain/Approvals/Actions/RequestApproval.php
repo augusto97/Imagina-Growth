@@ -114,7 +114,7 @@ final class RequestApproval
                 throw ValidationException::withMessages(['template_id' => $issue['message']]);
             }
         }
-        foreach (Template::query()->whereIn('id', array_values(array_filter(array_column($campaign->variantList(), 'template_id'))))->get() as $template) {
+        foreach (Template::query()->whereIn('id', array_values(array_filter(array_column(CampaignFacts::versions($campaign), 'template_id'))))->get() as $template) {
             if (MessageFacts::unsent($campaign, $template)) {
                 throw ValidationException::withMessages(['template_id' => $template->wa_next_template_id !== null
                     ? __('Meta todavía está revisando el cambio que le hiciste al mensaje, y mientras tanto saldría el de antes. Pídela cuando Meta responda.')

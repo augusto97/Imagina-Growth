@@ -198,6 +198,11 @@ it('la revisión sabe qué le toca a cada quien: pedirla, aprobarla al programar
     $this->apqRule();
     expect($need($marta, $other))->toBe('ask')
         ->and($need($this->owner, $other))->toBe('sign');
+
+    // A quien le toca pedirla le dice por qué y a quién; a quien la aprueba no le hace falta.
+    $why = fn ($user): ?string => $this->actingAs($user)->getJson($this->api('/'.$other->publicId()))->assertOk()->json('approval_why');
+    expect($why($marta))->toBe('En este negocio toda campaña necesita aprobación antes de salir. Pídesela a Camila Rojas.')
+        ->and($why($this->owner))->toBeNull();
 });
 
 it('la lista que usa el calendario también dice cómo va cada aprobación', function () {

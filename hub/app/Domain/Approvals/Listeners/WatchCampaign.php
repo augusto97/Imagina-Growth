@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class WatchCampaign
 {
-    private const CAMPAIGN = ['channel', 'channel_account_id', 'audience', 'template_id', 'variants', 'ab_config', 'holdout_pct', 'coupon', 'send_at', 'send_mode', 'send_until', 'daily_cap', 'pace'];
+    private const CAMPAIGN = ['channel', 'channel_account_id', 'audience', 'template_id', 'variants', 'ab_config', 'holdout_pct', 'coupon', 'coupon_need', 'send_at', 'send_mode', 'send_until', 'daily_cap', 'pace'];
 
     private const MESSAGE = ['subject', 'preheader', 'body_html', 'body_text', 'variables', 'wa_template_id', 'wa_compose'];
 

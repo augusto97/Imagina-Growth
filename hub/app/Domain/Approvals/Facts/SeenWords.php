@@ -90,10 +90,10 @@ final class SeenWords
 
         return match (true) {
             count($keys) < 2 => null,
-            $key === CampaignFacts::PLAIN => __('Sin cupón'),
-            $plain && count($keys) === 2 => __('Con cupón'),
-            $plain => __('Versión :key, con cupón', ['key' => $key]),
-            default => __('Versión :key', ['key' => $key]),
+            $key === CampaignFacts::PLAIN => (string) __('Sin cupón'),
+            $plain && count($keys) === 2 => (string) __('Con cupón'),
+            $plain => (string) __('Versión :key, con cupón', ['key' => $key]),
+            default => (string) __('Versión :key', ['key' => $key]),
         };
     }
 

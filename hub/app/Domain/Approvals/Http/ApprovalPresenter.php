@@ -36,18 +36,21 @@ final class ApprovalPresenter
 
     /**
      * Para la ficha y el asistente: cómo va, y qué le toca a quien la mira antes de programarla. `ask`: hay que pedirla. `sign`: al programarla
-     * queda aprobada por esa persona. null: nada. Es lo mismo que diría `ApprovalGate::check`.
+     * queda aprobada por esa persona. null: nada. Es lo mismo que diría `ApprovalGate::check`. `approval_why`: la regla del negocio en
+     * palabras y a quién pedírsela, cuando nadie la ha pedido.
      *
-     * @return array{approval: array<string, mixed>|null, approval_need: string|null}
+     * @return array{approval: array<string, mixed>|null, approval_need: string|null, approval_why: string|null}
      */
     public static function detail(Workspace $workspace, Campaign $campaign, ?string $userId): array
     {
         $item = CurrentApproval::many([(string) $campaign->id])[(string) $campaign->id] ?? null;
         $free = $campaign->status !== Campaign::DRAFT || ($item === null ? ! ApprovalRule::required($workspace) : $item->status === ApprovalItem::APPROVED);
+        $need = $free ? null : ($userId !== null && ApprovalRule::answers($workspace, $item?->request, $userId) ? 'sign' : 'ask');
 
         return [
             'approval' => $item === null ? null : self::state($workspace, $item),
-            'approval_need' => $free ? null : ($userId !== null && ApprovalRule::answers($workspace, $item?->request, $userId) ? 'sign' : 'ask'),
+            'approval_need' => $need,
+            'approval_why' => $item === null && $need === 'ask' ? ApprovalGate::reason($workspace, null) : null,
         ];
     }
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Approvals\Actions\RequestApproval;
 use App\Domain\Approvals\Facts\CampaignFacts;
 use App\Domain\Approvals\Facts\SeenCopy;
 use App\Domain\Approvals\Facts\SeenWords;
@@ -69,6 +70,21 @@ it('con el cupón solo para quien lo necesita, quien aprueba ve también el mens
         DB::table('templates')->where('id', $plain)->update(['body_html' => '<p>Otra cosa</p>']);
         expect(CampaignFacts::of($split)->changedFrom($facts->parts))->toBe(['message']);
     });
+});
+
+it('el mensaje sin cupón también se manda a Meta antes de pedir la aprobación', function () {
+    $this->connectedSite($this->ws);
+    $campaign = $this->apqCampaign(patch: ['coupon' => ['kind' => 'percent', 'amount' => '15', 'expires_in_days' => 7]], channel: 'whatsapp');
+    $this->apqMeta($campaign, 'Hola {{1}}, tu código es {{2}}');
+    DB::table('templates')->where('campaign_id', $campaign->id)->update(['variables' => json_encode(['body' => ['1' => '{{ contacto.nombre }}', '2' => '{{ cupon.codigo }}']]), 'body_text' => 'Hola {{ contacto.nombre }}, tu código es {{ cupon.codigo }}']);
+    $plain = substr($this->template('whatsapp', 'Sin cupón'), 4);
+    $meta = DB::table('templates')->where('campaign_id', $campaign->id)->first();
+    DB::table('templates')->where('id', $plain)->update(['campaign_id' => $campaign->id, 'wa_template_id' => $meta->wa_template_id, 'variables' => $meta->variables, 'wa_compose' => $meta->wa_compose, 'body_text' => $meta->body_text]);
+    $problem = fn (): ?string => $this->inWs(fn () => RequestApproval::problem($this->ws, apqWith($campaign, ['coupon_need' => ['share' => 50, 'min_orders' => 2, 'days' => 180, 'template_id' => $plain]])));
+
+    expect($problem())->toBeNull();
+    DB::table('templates')->where('id', $plain)->update(['body_text' => 'Otra cosa que Meta no ha visto']);
+    expect($problem())->toContain('todavía no lo mandas a Meta');
 });
 
 it('una prueba con dos versiones las nombra por su letra, y una sola no lleva nombre', function () {
