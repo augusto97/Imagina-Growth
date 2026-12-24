@@ -27,6 +27,7 @@ use App\Domain\Privacy\Jobs\EraseActivity;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
 use App\Domain\SalesQuotes\Support\QuotePrivacy;
+use App\Domain\Services\Leads\Close\LeadFiles;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -283,6 +284,8 @@ final class DeleteContactData
                 $ws('lead_tasks')->whereIn('lead_id', $chunk)->delete();
             }
             $counts['lead_tasks'] = $ws('lead_tasks')->whereIn('contact_id', $ids)->delete();
+            // Los archivos de sus ventas (0.92.0), con lo que hay en el disco.
+            $counts['lead_files'] = LeadFiles::purge($workspace->id, 'contact_id', $ids);
             // Imagina Base (0.64.0): se olvida qué registro de Base era la persona y cada lead suyo (las huellas de lo que se
             // mandó). El registro en la lista de Base es del negocio y se queda allá; sus pedidos, ya sin la persona,
             // vuelven a pasar sin su nombre ni sus datos.

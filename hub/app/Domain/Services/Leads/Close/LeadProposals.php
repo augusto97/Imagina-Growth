@@ -61,4 +61,24 @@ final class LeadProposals
         unset($all['custom']);
         $lead->proposals = ($all + ($custom !== [] ? ['custom' => $custom] : [])) ?: null;
     }
+
+    /**
+     * Lo que se leyó de lo que la persona escribió, para cuando pide sus datos (`ExportContactData`): cada cosa con la frase de donde salió.
+     *
+     * @param  array<string, mixed>|null  $line
+     * @param  array<string, mixed>|null  $proposals
+     * @return list<array{about: string, value: string|null, quote: string|null}>
+     */
+    public static function export(?array $line, ?array $proposals, LostReasons $reasons): array
+    {
+        $text = fn (mixed $v): ?string => is_scalar($v) && (string) $v !== '' ? (string) $v : null;
+        $lost = (array) ($proposals['lost'] ?? []);
+        $rows = [['about' => 'status', 'value' => $text($line['what'] ?? null), 'quote' => $text($line['quote'] ?? null)],
+            ['about' => 'lost_reason', 'value' => $reasons->label($text($lost['key'] ?? null)), 'quote' => $text($lost['quote'] ?? null)]];
+        foreach ((array) ($proposals['custom'] ?? []) as $key => $item) {
+            $rows[] = ['about' => (string) $key, 'value' => $text(((array) $item)['value'] ?? null), 'quote' => $text(((array) $item)['quote'] ?? null)];
+        }
+
+        return array_values(array_filter($rows, fn (array $r): bool => $r['quote'] !== null));
+    }
 }
