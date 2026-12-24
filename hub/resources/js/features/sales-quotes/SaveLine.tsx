@@ -19,7 +19,7 @@ export function SaveLine({ state, dirty, explicit, touched }: { state: SaveState
     const bad = key === 'offline' || key === 'failed' || key === 'blocked';
     const Icon = key === 'offline' ? CloudOff : bad ? CircleAlert : key === 'saving' ? LoaderCircle : key === 'saved' ? CircleCheck : null;
     return (
-        <span role="status" className={cn('igr:inline-flex igr:min-h-5 igr:items-center igr:gap-1.5', bad && 'igr:font-medium igr:text-warning')}>
+        <span role="status" className={cn('igr:flex igr:min-h-5 igr:items-center igr:gap-1.5', bad && 'igr:font-medium igr:text-warning')}>
             {Icon === null ? null : <Icon className={cn('igr:size-3.5 igr:shrink-0', key === 'saving' && 'igr:animate-spin igr:motion-reduce:animate-none')} aria-hidden />}
             {key === null ? null : state.kind === 'failed' ? state.message : t(`salesQuotes.save.${key}`)}
         </span>

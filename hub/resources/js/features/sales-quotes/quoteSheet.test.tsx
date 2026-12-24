@@ -119,7 +119,7 @@ describe('hacerla', () => {
         const user = userEvent.setup();
         show(<QuoteHost />, { at: `${CHAT}?cotizar=cnv_1` });
         expect(await screen.findByText('A 1 le falta el precio: escríbelo o elige cuál es.')).toBeInTheDocument();
-        expect(screen.getByText('Total sin 1 precio que falta')).toBeInTheDocument();
+        expect(screen.getByText('Total · falta 1 precio')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Revisar y enviar' }));
         await waitFor(() => expect(lineAt(2, 'Precio')).toHaveFocus());
         expect(hub.of('POST sales-quotes')).toHaveLength(0);

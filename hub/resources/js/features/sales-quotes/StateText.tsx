@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
+import { useNow } from '@/hooks/useNow';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatRelative } from '@/lib/format';
 import { dayName } from './dates';
@@ -9,6 +10,8 @@ import type { QuoteRow } from './types';
 function useStateText(quote: QuoteRow, group: 'now' | 'beside'): string {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    // «hace 10 minutos» se pone al día aunque nada más cambie.
+    useNow();
     const { key, ago, day, count } = stateLine(quote);
     return t(`quoteStrip.${group}.${key}`, { ago: ago !== undefined ? formatRelative(ago, workspace.locale) : '', day: day !== undefined ? dayName(day, workspace.locale) : '', count });
 }

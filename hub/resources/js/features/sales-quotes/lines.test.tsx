@@ -6,6 +6,7 @@ import { useToasts } from '@/stores/toast';
 import { blankLine, emptyForm, formReducer, type LineDraft, problems, type QuoteForm, totalsOf } from './form';
 import { fakeHub, onPhone, show } from './harness';
 import { LinesEditor } from './LinesEditor';
+import { TaxFold } from './TermsFields';
 import type { FoundItem } from './types';
 
 /* Los renglones de una cotización (0.92.0): con el teclado, pegando de una hoja de cálculo y con el dedo. */
@@ -58,6 +59,22 @@ describe('con el teclado', () => {
         expect(rows()).toHaveLength(2);
     });
 
+    it('quien escribe rápido no pierde el foco cuando el renglón nuevo termina de salir', async () => {
+        hub();
+        const user = userEvent.setup({ delay: null });
+        show(<Editor start={of([{ name: 'Uno', price: '1000' }, { name: 'Dos', price: '2000' }])} />);
+        await user.click(cell('Precio', 1));
+        // De un renglón a otro que ya está, lo que se escribe enseguida cae en el siguiente.
+        await user.keyboard('{Enter} más');
+        expect(form.lines[1]?.name).toBe('Dos más');
+        await user.click(cell('Precio', 2));
+        await user.keyboard('{Enter}Tres');
+        await user.tab();
+        expect(cell('Cantidad', 3)).toHaveFocus();
+        await new Promise((r) => setTimeout(r, 60));
+        expect(cell('Cantidad', 3)).toHaveFocus();
+    });
+
     it('las flechas suben y bajan por la misma columna y con Alt mueven el renglón', async () => {
         hub();
         const user = userEvent.setup();
@@ -101,6 +118,17 @@ describe('pegar de una hoja de cálculo', () => {
         await user.paste('Camisa\t2\t$ 45.000\nPantalón\t1,5\t80.000,50\n');
         expect(form.lines.map((l) => [l.name, l.quantity, l.price])).toEqual([['Camisa', '2', '45000'], ['Pantalón', '1.5', '80000.5']]);
         expect(useToasts.getState().toasts.at(-1)?.title).toBe('2 renglones agregados');
+    });
+
+    it('lo pegado se quita de una vez con «Deshacer»', async () => {
+        hub();
+        const user = userEvent.setup();
+        show(<Editor start={of([{ name: 'Uno', price: '1000' }, {}])} />);
+        await user.click(cell('Qué es', 2));
+        await user.paste('Camisa\t2\t45.000\nPantalón\t1\t80.000\nCorrea\t1\t30.000');
+        expect(form.lines.map((l) => l.name)).toEqual(['Uno', 'Camisa', 'Pantalón', 'Correa']);
+        useToasts.getState().toasts.at(-1)?.action?.onClick();
+        await waitFor(() => expect(form.lines.map((l) => l.name)).toEqual(['Uno']));
     });
 
     it('cincuenta de una vez, y desde el cien avisa que no caben', async () => {
@@ -192,6 +220,26 @@ describe('lo que hay que mirar', () => {
     });
 });
 
+describe('los impuestos', () => {
+    function Taxes({ start }: { start: QuoteForm }) {
+        const [now, edit] = useReducer(formReducer, start);
+        form = now;
+        return <TaxFold form={now} edit={edit} wrong={problems(now)} server={{ fields: {}, lines: {} }} />;
+    }
+
+    it('se abren si falta el porcentaje y no se cierran solos al escribirlo', async () => {
+        const user = userEvent.setup();
+        show(<Taxes start={of([{ name: 'Uno', price: '1000' }], { taxes: 'none', tax_rate: '' })} />);
+        const fold = screen.getByText('Impuestos').closest('details');
+        expect(fold).not.toHaveAttribute('open');
+        fireEvent.click(within(fold as HTMLElement).getByLabelText(/Se suman aparte/));
+        expect(fold).toHaveAttribute('open');
+        await user.type(screen.getByLabelText('Porcentaje'), '19');
+        expect(form.tax_rate).toBe('19');
+        expect(fold).toHaveAttribute('open');
+    });
+});
+
 describe('del catálogo', () => {
     it('se busca al escribir y se elige con las flechas; lo que sigue es la cantidad', async () => {
         const api = hub([item(), item({ id: 'svc_1', kind: 'service', name: 'Camino guiado', price: '80000.00' })]);
@@ -205,7 +253,7 @@ describe('del catálogo', () => {
         expect(screen.getAllByRole('option')).toHaveLength(2);
         await user.keyboard('{ArrowDown}{Enter}');
         await waitFor(() => expect(cell('Cantidad', 1)).toHaveFocus());
-        expect(form.lines[0]).toMatchObject({ name: 'Camiseta básica', price: '45000', source: 'catalog', product_id: 'prd_1' });
+        expect(form.lines[0]).toMatchObject({ name: 'Camino guiado', price: '80000', source: 'service', service_id: 'svc_1', product_id: null });
         expect(rows()).toHaveLength(1);
     });
 
@@ -219,6 +267,37 @@ describe('del catálogo', () => {
         await user.keyboard('{Enter}');
         expect(form.lines[0]).toMatchObject({ name: 'Cambio de aceite', source: 'hand', product_id: null });
         await waitFor(() => expect(cell('Qué es', 2)).toHaveFocus());
+    });
+
+    it('lo que empieza como lo escrito llega resaltado: Enter lo elige y con Tab se queda lo escrito', async () => {
+        hub([item({ name: 'Cámara de seguridad' }), item({ id: 'prd_9', name: 'Soporte para cámara' })]);
+        const user = userEvent.setup();
+        show(<Editor start={of([{}, {}])} />);
+        await user.click(cell('Qué es', 1));
+        await user.keyboard('camara de');
+        expect(await screen.findByRole('option', { selected: true })).toHaveTextContent('Cámara de seguridad');
+        await user.tab();
+        expect(form.lines[0]).toMatchObject({ name: 'camara de', product_id: null });
+        await user.click(cell('Qué es', 2));
+        await user.keyboard('camara de');
+        await screen.findByRole('option', { selected: true });
+        await user.keyboard('{Enter}');
+        expect(form.lines[1]).toMatchObject({ name: 'Cámara de seguridad', product_id: 'prd_1' });
+        await waitFor(() => expect(cell('Cantidad', 2)).toHaveFocus());
+    });
+
+    it('la cantidad y el precio llegan elegidos: escribir enseguida los reemplaza, no los alarga', async () => {
+        hub([item()]);
+        const user = userEvent.setup({ delay: null });
+        show(<Editor start={of([{}, { name: 'Dos', price: '20000' }])} />);
+        await user.click(cell('Qué es', 1));
+        await user.keyboard('camiseta');
+        await screen.findByRole('option', { selected: true });
+        await user.keyboard('{Enter}12');
+        expect(form.lines[0]).toMatchObject({ name: 'Camiseta básica', quantity: '12' });
+        await user.click(cell('Precio', 1));
+        await user.keyboard('{ArrowDown}35000');
+        expect(form.lines[1]?.price).toBe('35000');
     });
 
     it('con variaciones pregunta cuál en la misma lista', async () => {
@@ -236,6 +315,8 @@ describe('del catálogo', () => {
         expect(await screen.findByRole('listbox', { name: '¿Cuál Camiseta básica?' })).toBeInTheDocument();
         const blue = await screen.findByRole('option', { name: /Azul, L/ });
         expect(text(blue)).toContain('Sin existencias');
+        // Ya se preguntó cuál: la primera llega resaltada.
+        expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Roja, M');
         await user.click(blue);
         expect(form.lines[0]).toMatchObject({ name: 'Camiseta básica - Azul, L', price: '49000', product_id: 'prd_3' });
         expect(api.of('GET sales-quotes/items/prd_1/options')).toHaveLength(1);

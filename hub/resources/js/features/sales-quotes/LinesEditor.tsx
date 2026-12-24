@@ -69,9 +69,11 @@ export function LinesEditor({
     });
     const goTo = useCallback(
         (key: string, col: string) => {
-            // Un menú que se cierra devuelve el foco a su botón: se espera a que termine.
-            waiting.current = { key, col };
+            waiting.current = reach(key, col) ? null : { key, col };
+            // Un menú que se cierra devuelve el foco a su botón: se vuelve a poner, salvo que ya se esté escribiendo en otro campo.
             requestAnimationFrame(() => {
+                const now = document.activeElement;
+                if (waiting.current === null && (now instanceof HTMLInputElement || now instanceof HTMLTextAreaElement)) return;
                 if (reach(key, col)) waiting.current = null;
             });
         },
@@ -149,9 +151,13 @@ export function LinesEditor({
                 if (isBlank(line)) act({ type: 'remove', key });
                 const last = lines.at(-1);
                 if (last !== undefined && latest.current.wide) goTo(last.key, 'name');
-                const message = t('salesQuotes.line.pasted', { count: lines.length });
-                if (lines.length < rows.length) toast.info(message, t('salesQuotes.line.max', { count: MAX_LINES }));
-                else toast.success(message);
+                // Quitar cincuenta uno por uno no es una salida.
+                toast.undo(
+                    t('salesQuotes.line.pasted', { count: lines.length }),
+                    t('common.undo'),
+                    () => latest.current.edit({ type: 'drop', keys: lines.map((l) => l.key) }),
+                    lines.length < rows.length ? t('salesQuotes.line.max', { count: MAX_LINES }) : undefined,
+                );
                 return true;
             },
             goTo,

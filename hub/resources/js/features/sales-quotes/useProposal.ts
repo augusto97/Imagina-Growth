@@ -8,8 +8,8 @@ export type ProposalState =
     | { kind: 'none' }
     /** Está leyendo el chat. El editor ya se puede usar. */
     | { kind: 'reading' }
-    /** Entraron solos porque todavía no se había escrito nada. `missing`: a cuántos les falta el precio. */
-    | { kind: 'added'; from: NonNullable<QuoteProposal['from']>; count: number; missing: number }
+    /** Entraron solos porque todavía no se había escrito nada. `priced`: todos llegaron con su precio de hoy. */
+    | { kind: 'added'; from: NonNullable<QuoteProposal['from']>; count: number; priced: boolean }
     /** Llegaron cuando ya se estaba escribiendo: se ofrecen y no se meten. */
     | { kind: 'offered'; from: NonNullable<QuoteProposal['from']>; count: number };
 
@@ -29,7 +29,7 @@ export function useProposal(ws: string, target: QuoteFor | null, currency: strin
         }
         if (draft.form.title === '' && proposal.title !== null) draft.offer({ type: 'set', patch: { title: proposal.title.slice(0, MAX_TITLE) } });
         draft.offer({ type: 'add', lines });
-        setState({ kind: 'added', from: proposal.from, count: lines.length, missing: lines.filter((l) => l.price === '').length });
+        setState({ kind: 'added', from: proposal.from, count: lines.length, priced: lines.every((l) => l.price !== '') });
     });
     useEffect(() => {
         if (target === null) return undefined;

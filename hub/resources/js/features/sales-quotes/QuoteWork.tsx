@@ -108,8 +108,12 @@ export function QuoteWork({ target, start, quote: opened, memo, guard, onRisk, o
             return false;
         }
         if (wrong.count === 0) return true;
-        // El anticipo o los impuestos: su parte se abre sola y el campo recibe el foco.
-        requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+        // El anticipo o los impuestos: su parte se abre y el campo recibe el foco.
+        requestAnimationFrame(() => {
+            const field = body.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+            field?.closest('details')?.setAttribute('open', '');
+            field?.focus();
+        });
         return false;
     };
 
@@ -197,7 +201,7 @@ export function QuoteWork({ target, start, quote: opened, memo, guard, onRisk, o
                                     }
                                 />
                             ) : null}
-                            <ProposalNote state={proposal.state} onTake={proposal.take} onDismiss={proposal.dismiss} />
+                            <ProposalNote state={proposal.state} missing={totals.missing} onTake={proposal.take} onDismiss={proposal.dismiss} />
                             {empty && filled(form).length === 0 ? <Callout tone="warning">{t('salesQuotes.edit.empty')}</Callout> : null}
                         </>
                     }
@@ -312,7 +316,7 @@ function DraftMenu({ quote, clean, template, onTemplate, onDelete }: { quote: Qu
 }
 
 /** De dónde salieron los renglones que ya están, o que hay unos por agregar. */
-function ProposalNote({ state, onTake, onDismiss }: { state: ProposalState; onTake: () => void; onDismiss: () => void }): ReactNode {
+function ProposalNote({ state, missing, onTake, onDismiss }: { state: ProposalState; missing: number; onTake: () => void; onDismiss: () => void }): ReactNode {
     const { t } = useTranslation();
     if (state.kind === 'none') return null;
     if (state.kind === 'reading') {
@@ -340,7 +344,7 @@ function ProposalNote({ state, onTake, onDismiss }: { state: ProposalState; onTa
     }
     return (
         <Callout tone="brand" icon={Sparkles} title={t(`salesQuotes.proposal.added.${state.from}`, { count: state.count })} onDismiss={onDismiss}>
-            {state.missing > 0 ? t('salesQuotes.proposal.missing', { count: state.missing }) : t('salesQuotes.proposal.check')}
+            {missing > 0 ? t('salesQuotes.proposal.missing', { count: missing }) : t(state.priced ? 'salesQuotes.proposal.check' : 'salesQuotes.proposal.review')}
         </Callout>
     );
 }

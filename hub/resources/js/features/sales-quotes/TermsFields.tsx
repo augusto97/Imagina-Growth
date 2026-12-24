@@ -71,7 +71,7 @@ export function TermsFields({ form, edit, totals, wrong, server, currency, sent 
                 )}
             </Field>
             <div className="igr:min-w-0 igr:space-y-1.5">
-                <p id={`${depositId}-label`} className="igr:text-support igr:font-medium">
+                <p id={`${depositId}-label`} className="igr:text-support igr:leading-4.5 igr:font-medium">
                     {t('salesQuotes.terms.deposit')}
                 </p>
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
@@ -129,6 +129,13 @@ export function TermsFields({ form, edit, totals, wrong, server, currency, sent 
     );
 }
 
+/** Una parte que se abrió porque algo faltaba no se cierra sola al arreglarlo: la persona todavía está escribiendo ahí. */
+function useOnce(now: boolean): boolean {
+    const [once, setOnce] = useState(now);
+    if (now && !once) setOnce(true);
+    return once || now;
+}
+
 /** En el celular, lo mismo plegado detrás de lo que dice hoy: los renglones quedan arriba. */
 export function TermsFold(props: Props) {
     const { t } = useTranslation();
@@ -136,10 +143,10 @@ export function TermsFold(props: Props) {
     const { form, wrong, server, totals, currency, sent } = props;
     const until = form.valid_until ?? addDays(today(workspace.timezone), form.valid_days ?? VALID_DAYS);
     const failed = wrong.deposit !== null || Object.keys(server.fields).length > 0;
-    const [open] = useState(failed);
+    const open = useOnce(failed);
     return (
         <BoxFold
-            defaultOpen={open || failed}
+            defaultOpen={open}
             label={form.valid_until === null && !sent ? t('salesQuotes.terms.summaryDays', { count: form.valid_days ?? VALID_DAYS }) : t('salesQuotes.terms.summaryUntil', { day: dayName(until, workspace.locale) })}
             hint={
                 <span className={cn(failed && 'igr:text-destructive')}>
@@ -159,11 +166,11 @@ export function TermsFold(props: Props) {
 export function TaxFold({ form, edit, wrong, server }: Pick<Props, 'form' | 'edit' | 'wrong' | 'server'>) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const [failed] = useState(wrong.tax_rate !== null);
+    const open = useOnce(wrong.tax_rate !== null);
     const percent = isNumber(form.tax_rate) ? shown(form.tax_rate, workspace.locale, 2) : form.tax_rate;
     return (
         <BoxFold
-            defaultOpen={failed || wrong.tax_rate !== null}
+            defaultOpen={open}
             label={t('salesQuotes.taxes.title')}
             hint={form.taxes === 'none' ? t('salesQuotes.taxes.noneShort') : form.taxes === 'included' ? (form.tax_rate === '' ? t('salesQuotes.taxes.includedShort') : t('salesQuotes.taxes.includedRate', { rate: percent })) : t('salesQuotes.taxes.addedRate', { rate: percent === '' ? '—' : percent })}
         >

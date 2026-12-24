@@ -16,7 +16,7 @@ const page = (data: QuoteRow[], more: Partial<QuoteListPage> & { sums?: Partial<
     return { data, next_page: null, totals: { ...(Object.fromEntries(LIST_STATES.map((s) => [s, sum()])) as QuoteListPage['totals']), ...sums }, month: sum(), any: true, people: [{ id: 'usr_1', name: 'Laura Díaz' }], currency: 'COP', ...rest };
 };
 const waiting = (more: Partial<QuoteRow> = {}): QuoteRow =>
-    row({ id: 'sqt_1', number: 1042, name: 'Pintura de la casa', title: 'Pintura de la casa', state: 'viewed', total: '3400000.00', viewed_at: '2027-01-04T12:50:00Z', sent_at: '2027-01-04T12:00:00Z', valid_until: '2027-01-05', can: cans({ remind: true }), ...more });
+    row({ id: 'sqt_1', number: 1042, name: 'Pintura de la casa', title: 'Pintura de la casa', state: 'viewed', total: '3400000.00', viewed_at: '2027-01-04T11:00:00Z', sent_at: '2027-01-04T10:00:00Z', valid_until: '2027-01-05', can: cans({ remind: true }), ...more });
 const list = (answer: (call: Call) => QuoteListPage, more: Record<string, (call: Call) => unknown> = {}) => fakeHub({ 'GET sales-quotes': answer, ...more });
 const at = '/w/ws_1/leads?tab=cotizaciones';
 

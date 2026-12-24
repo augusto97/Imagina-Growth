@@ -11,7 +11,7 @@ import type { QuoteMoneyNow, QuoteRow } from './types';
 
 const due = (more: Partial<QuoteMoneyNow> = {}): QuoteMoneyNow => ({ paid: '0.00', left: '3400000.00', kind: 'deposit', next: '1700000.00', processing: false, paid_at: null, link: null, blocked: null, ...more });
 const viewed = (more: Partial<QuoteRow> = {}): QuoteRow =>
-    row({ id: 'sqt_1', number: 1042, name: 'Pintura de la casa', title: 'Pintura de la casa', state: 'viewed', total: '3400000.00', viewed_at: '2027-01-04T12:50:00Z', sent_at: '2027-01-04T12:00:00Z', money: due(), can: cans({ remind: true, charge: true, pay: true }), ...more });
+    row({ id: 'sqt_1', number: 1042, name: 'Pintura de la casa', title: 'Pintura de la casa', state: 'viewed', total: '3400000.00', viewed_at: '2027-01-04T11:00:00Z', sent_at: '2027-01-04T10:00:00Z', money: due(), can: cans({ remind: true, charge: true, pay: true }), ...more });
 
 beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2027-01-04T13:00:00Z'), toFake: ['Date'] });
@@ -28,12 +28,19 @@ describe('la franja del chat', () => {
         const { router } = show(<QuoteStrip quotes={[viewed()]} />, { at: '/w/ws_1/bandeja/cnv_1?filtro=mias' });
         const strip = within(screen.getByRole('region', { name: 'Cotizaciones' }));
         const link = strip.getByRole('link');
-        expect(link.textContent).toBe('Ver Pintura de la casa· $3.400.000· La abrió hace 10 minutos');
+        expect(link.textContent).toBe('Ver Pintura de la casa· $3.400.000· La abrió hace 2 horas');
         expect(link).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1?filtro=mias&cotizacion=sqt_1');
         await user.click(strip.getByRole('button', { name: 'Recordársela' }));
         expect(router.state.location.search).toBe('?filtro=mias&cotizacion=sqt_1&hacer=recordar');
         await user.click(strip.getByRole('button', { name: 'Cobrar el anticipo' }));
         expect(router.state.location.search).toBe('?filtro=mias&cotizacion=sqt_1&hacer=cobrar');
+    });
+
+    it('recién abierta dice hace cuánto y no propone insistirle', () => {
+        show(<QuoteStrip quotes={[viewed({ viewed_at: '2027-01-04T12:50:00Z' })]} />);
+        expect(screen.getByRole('link').textContent).toContain('La abrió hace 10 minutos');
+        expect(screen.queryByRole('button', { name: 'Recordársela' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Cobrar el anticipo' })).toBeInTheDocument();
     });
 
     it('con tres muestra la que más importa y despliega las demás', async () => {

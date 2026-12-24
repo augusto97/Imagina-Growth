@@ -13,7 +13,8 @@ import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
  * campo, y no encima de lo demás: sigue a la vista al salir de él («Listo» cierra el teclado del celular). `ready`: si hay algo que
  * mostrar (sin nada, Escape no tiene qué cerrar). Si el campo necesita su propio `onKeyDown`, que llame a `list.field.onKeyDown(e)`.
  * `free` (0.92.0): también vale lo que se escriba aunque no esté en la lista. No se abre con solo llegar al campo, ninguna opción queda
- * resaltada hasta usar las flechas y Enter sin elegir es del campo (`close` la cierra).
+ * resaltada hasta usar las flechas y Enter sin elegir es del campo (`close` la cierra). `first`: la que llega resaltada mientras no se usan
+ * las flechas (-1, ninguna); la flecha de arriba vuelve a lo escrito.
  */
 export function useSuggestions({
     count,
@@ -22,6 +23,7 @@ export function useSuggestions({
     inline = false,
     ready = true,
     free = false,
+    first,
 }: {
     count: number;
     onPick: (index: number) => void;
@@ -29,20 +31,22 @@ export function useSuggestions({
     inline?: boolean;
     ready?: boolean;
     free?: boolean;
+    first?: number;
 }) {
     const id = useId();
-    const first = free ? -1 : 0;
+    const least = free ? -1 : 0;
     const [wanted, setOpen] = useState(false);
-    const [at, setAt] = useState(first);
+    // Null: nadie ha usado las flechas; resalta la que llega resaltada.
+    const [at, setAt] = useState<number | null>(null);
     const open = wanted && ready;
-    const active = open && count > 0 ? Math.min(at, count - 1) : -1;
+    const active = open && count > 0 ? Math.min(at ?? first ?? least, count - 1) : -1;
 
     const show = () => {
         setOpen(true);
-        setAt(first);
+        setAt(null);
     };
     const pick = (index: number) => {
-        setAt(first);
+        setAt(null);
         if (!stay) setOpen(false);
         onPick(index);
     };
@@ -54,7 +58,8 @@ export function useSuggestions({
                 setAt(0);
                 return;
             }
-            const next = Math.max(first, Math.min(count - 1, active + (e.key === 'ArrowDown' ? 1 : -1)));
+            if (count === 0) return;
+            const next = Math.max(least, Math.min(count - 1, active + (e.key === 'ArrowDown' ? 1 : -1)));
             setAt(next);
             const row = document.getElementById(`${id}-${next}`);
             if (typeof row?.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });

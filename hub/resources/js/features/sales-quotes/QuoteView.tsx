@@ -1,4 +1,4 @@
-import { BadgeCheck, Ban, CalendarClock, Copy, Eye, FileDown, FileText, Link2, Pencil, Send, ThumbsDown, ThumbsUp, Wallet } from 'lucide-react';
+import { BadgeCheck, Ban, BellRing, CalendarClock, Copy, Eye, FileDown, FileText, Link2, Pencil, Send, ThumbsDown, ThumbsUp, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -11,6 +11,7 @@ import { BoxFold } from '@/components/ui/fold';
 import { MoreMenu } from '@/components/ui/more-menu';
 import { SheetBody, SheetFooter } from '@/components/ui/sheet';
 import { SIDE_LINK } from '@/components/ui/side-section';
+import { useNow } from '@/hooks/useNow';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatMoney, formatRelative } from '@/lib/format';
@@ -21,7 +22,7 @@ import { fromData, totalsOf } from './form';
 import { isNumber, shown } from './numbers';
 import type { QuoteDialog } from './QuoteActions';
 import { QuotePreview } from './SendStep';
-import { chargeKey } from './state';
+import { chargeKey, timeToRemind } from './state';
 import { StateBadge } from './StateText';
 import { TotalsBlock } from './TotalsBlock';
 import type { QuoteDetail, QuoteEvent } from './types';
@@ -37,6 +38,7 @@ export function QuoteView({ quote, onDialog, onEdit, onSend, onCopy }: { quote: 
     const { can, money: due } = quote;
     const waiting = quote.state === 'sent' || quote.state === 'viewed';
     const charge = chargeKey(quote);
+    const now = useNow();
 
     return (
         <>
@@ -78,8 +80,8 @@ export function QuoteView({ quote, onDialog, onEdit, onSend, onCopy }: { quote: 
                             </Button>
                         ) : null}
                         {can.remind ? (
-                            <Button onClick={() => onDialog('remind')}>
-                                <Send aria-hidden />
+                            <Button variant={timeToRemind(quote, now) ? 'default' : 'outline'} onClick={() => onDialog('remind')}>
+                                <BellRing aria-hidden />
                                 {t('quoteStrip.do.remind')}
                             </Button>
                         ) : null}

@@ -45,7 +45,11 @@ const isOver = (line: LineDraft): boolean =>
 
 /** ¿Hay algo que mirar en él? */
 export const hasNotes = ({ line, wrong, server, told }: Pick<LineProps, 'line' | 'wrong' | 'server' | 'told'>): boolean =>
-    !isBlank(line) && (wrong !== undefined || server !== undefined || (line.price === '' && told) || line.hint !== null || (line.moved && line.now !== line.price) || line.gone || isOver(line));
+    !isBlank(line) &&
+    (wrong !== undefined || server !== undefined || (line.price === '' && (told || line.hint === 'missing' || line.hint === 'options')) || line.hint === 'similar' || isMoved(line) || line.gone || isOver(line));
+
+/** El producto cambió de precio desde que se guardó y todavía lleva el de antes. */
+export const isMoved = (line: LineDraft): line is LineDraft & { now: string } => line.moved && !line.gone && line.now !== null && line.now !== line.price;
 
 /** Los campos de un renglón, los mismos en la fila del computador y en la hoja del celular. */
 export function useLineFields({ line, currency, acts }: Pick<LineProps, 'line' | 'currency' | 'acts'>) {
@@ -99,7 +103,7 @@ export function LineNotes({ line, currency, wrong, server, told, acts, id }: Pic
     for (const [field, problem] of Object.entries(wrong ?? {})) notes.push({ key: field, bad: true, text: t(`salesQuotes.errors.${problem}`) });
     for (const [field, message] of Object.entries(server ?? {})) if (wrong?.[field as keyof LineProblem] === undefined) notes.push({ key: `hub-${field}`, bad: true, text: message });
     const missing = line.price === '' && !isBlank(line);
-    if (line.hint === 'options') {
+    if (missing && line.hint === 'options') {
         notes.push({ key: 'options', icon: Tags, text: t('salesQuotes.line.manyOptions'), action: <ChooseMenu line={line} currency={currency} onPatch={patch} label={t('salesQuotes.line.choose')} /> });
     } else if (missing && (told || line.hint === 'missing')) {
         notes.push({ key: 'missing', icon: CircleAlert, text: t(line.hint === 'missing' ? 'salesQuotes.line.notInCatalog' : 'salesQuotes.line.missingPrice') });
@@ -109,7 +113,7 @@ export function LineNotes({ line, currency, wrong, server, told, acts, id }: Pic
     }
     if (line.gone) {
         notes.push({ key: 'gone', icon: PackageX, text: t('salesQuotes.line.gone') });
-    } else if (line.moved && line.now !== null && line.now !== line.price) {
+    } else if (isMoved(line)) {
         const now = line.now;
         notes.push({
             key: 'moved',

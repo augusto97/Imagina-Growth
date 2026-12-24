@@ -164,8 +164,8 @@
             "save": "Guardar cambios",
             "done": "Listo",
             "empty": "Escribe al menos un producto o servicio con su precio.",
-            "missing_one": "Total sin {{count}} precio que falta",
-            "missing_other": "Total sin {{count}} precios que faltan",
+            "missing_one": "Total · falta {{count}} precio",
+            "missing_other": "Total · faltan {{count}} precios",
             "oldPrices_one": "{{count}} producto cambió de precio",
             "oldPrices_other": "{{count}} productos cambiaron de precio",
             "oldPricesHelp": "Tienen el precio con el que los guardaste.",
@@ -202,6 +202,7 @@
                 "lead_other": "Encontré {{count}} cosas que pidió en el formulario"
             },
             "check": "Los precios son los de hoy. Revisa las cantidades.",
+            "review": "Revisa las cantidades.",
             "missing_one": "A {{count}} le falta el precio: escríbelo o elige cuál es.",
             "missing_other": "A {{count}} les falta el precio: escríbelo o elige cuál es.",
             "take": "Agregar"

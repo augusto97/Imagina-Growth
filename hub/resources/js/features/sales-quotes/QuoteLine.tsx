@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { useNow } from '@/hooks/useNow';
 import { cn } from '@/lib/cn';
 import { FROM_HERE, quoteLink, useQuoteSheet } from './open';
 import { type QuickAction, quickActions } from './state';
@@ -29,7 +30,7 @@ export function QuoteLink({ quote, className, label, children }: { quote: Pick<Q
 export function QuickActions({ quote, second, className }: { quote: QuoteRow; second?: string; className?: string }) {
     const { t } = useTranslation();
     const sheet = useQuoteSheet();
-    return quickActions(quote).map(({ key, task }, i) => {
+    return quickActions(quote, useNow()).map(({ key, task }, i) => {
         const Icon = ICONS[key];
         return (
             <Button key={key} type="button" size="sm" variant="outline" className={cn('igr:shrink-0 igr:pointer-coarse:h-10', className, i > 0 && second)} onClick={() => sheet.open(quote.id, task)}>

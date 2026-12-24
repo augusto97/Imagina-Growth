@@ -10,7 +10,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { useFoundItems, useItemOptions } from './api';
-import { type LineDraft, MAX_NAME, pick, rename } from './form';
+import { type LineDraft, MAX_NAME, pick, rename, startsLike } from './form';
 import type { FoundItem } from './types';
 
 /** Lo que tarda en buscar al escribir. */
@@ -24,8 +24,9 @@ export interface FieldMarks {
 }
 
 /**
- * Qué es el renglón (0.92.0): se escribe a mano o se elige del catálogo y de los servicios de la agenda, con el precio de hoy. Enter sin elegir
- * nada se queda con lo escrito. Un producto con variaciones pregunta cuál en la misma lista.
+ * Qué es el renglón (0.92.0): se escribe a mano o se elige del catálogo y de los servicios de la agenda, con el precio de hoy. Como en una hoja
+ * de cálculo, lo que empieza como lo escrito llega resaltado y Enter lo elige; Tab, Escape o la flecha de arriba se quedan con lo escrito, y lo
+ * que solo se parece hay que elegirlo. Un producto con variaciones pregunta cuál en la misma lista.
  */
 export function ItemField({
     line,
@@ -64,6 +65,7 @@ export function ItemField({
     };
     const list = useSuggestions({
         free: true,
+        first: parent !== null ? 0 : items.findIndex((item) => startsLike(item.name, line.name)),
         // Elegir un producto con variaciones no la cierra: muestra cuáles hay.
         stay: true,
         count: stale ? 0 : items.length,

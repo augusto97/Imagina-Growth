@@ -1,4 +1,4 @@
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useLayoutEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 import { isNumber } from './numbers';
@@ -20,9 +20,16 @@ type Props = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type'> & {
  */
 export function NumberCell({ value, onText, show, edit = show, className, onFocus, onBlur, ...props }: Props) {
     const [text, setText] = useState<string | null>(null);
+    const field = useRef<HTMLInputElement>(null);
+    // Llegar con el teclado lo deja elegido en el mismo instante: lo que se escribe enseguida reemplaza el «1», no lo vuelve «112».
+    const here = text !== null;
+    useLayoutEffect(() => {
+        if (here) field.current?.select();
+    }, [here]);
     return (
         <Input
             {...props}
+            ref={field}
             type="text"
             inputMode="decimal"
             autoComplete="off"
@@ -30,11 +37,10 @@ export function NumberCell({ value, onText, show, edit = show, className, onFocu
             className={cn('igr:text-right igr:tabular-nums', className)}
             value={text ?? (isNumber(value) ? show(value) : value)}
             onFocus={(e) => {
-                const field = e.currentTarget;
                 const now = isNumber(value) ? edit(value) : value;
                 setText(now);
-                // Si ya se alcanzó a escribir algo, no se elige: la tecla que sigue lo borraría.
-                requestAnimationFrame(() => (document.activeElement === field && field.value === now ? field.select() : undefined));
+                // Con el mouse o el dedo, el toque pone el cursor después. Si ya se alcanzó a escribir algo no se elige: la tecla que sigue lo borraría.
+                requestAnimationFrame(() => (document.activeElement === field.current && field.current?.value === now ? field.current.select() : undefined));
                 onFocus?.(e);
             }}
             onChange={(e) => {

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
+import { isMoved } from './lineParts';
 import { LinesEditor } from './LinesEditor';
 import { TaxFold, TermsFields, TermsFold, TitleField, VerifyField } from './TermsFields';
 import { TotalsBlock } from './TotalsBlock';
@@ -61,14 +62,14 @@ export function QuoteEditor({
 /** Varios productos cambiaron de precio desde que se guardó la plantilla o el borrador: se ponen los de hoy de una vez. */
 function OldPrices({ draft }: { draft: QuoteDraft }) {
     const { t } = useTranslation();
-    const old = draft.form.lines.filter((l) => l.moved && !l.gone && l.now !== null && l.now !== l.price);
+    const old = draft.form.lines.filter(isMoved);
     if (old.length < 2) return null;
     return (
         <Callout
             tone="warning"
             title={t('salesQuotes.edit.oldPrices', { count: old.length })}
             action={
-                <Button type="button" size="sm" variant="outline" onClick={() => old.forEach((l) => draft.edit({ type: 'line', key: l.key, patch: { price: l.now ?? l.price } }))}>
+                <Button type="button" size="sm" variant="outline" onClick={() => old.forEach((l) => draft.edit({ type: 'line', key: l.key, patch: { price: l.now } }))}>
                     {t('salesQuotes.edit.useToday')}
                 </Button>
             }

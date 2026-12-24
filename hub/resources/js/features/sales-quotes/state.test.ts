@@ -5,25 +5,35 @@ import type { QuoteMoneyNow, QuoteRow } from './types';
 
 /* En qué va una cotización y qué sigue (0.92.0): una sola regla para la franja del chat, el lead, el perfil, la lista y la cotización abierta. */
 
+const NOW = new Date('2027-01-04T14:00:00Z');
 const money = (more: Partial<QuoteMoneyNow> = {}): QuoteMoneyNow => ({ paid: '0.00', left: '2000000.00', kind: 'deposit', next: '600000.00', processing: false, paid_at: null, link: null, blocked: null, ...more });
 const waiting = (more: Partial<QuoteRow> = {}) => row({ state: 'viewed', viewed_at: '2027-01-04T12:50:00Z', can: cans({ remind: true, charge: true, pay: true }), money: money(), ...more });
 const accepted = (more: Partial<QuoteRow> = {}) => row({ state: 'accepted', accepted_at: '2027-01-04T12:00:00Z', can: cans({ pay: true, charge: true, edit: false }), money: money(), ...more });
 
 describe('qué sigue', () => {
     it('un borrador se sigue escribiendo', () => {
-        expect(quickActions(row())).toEqual([{ key: 'continue' }]);
+        expect(quickActions(row(), NOW)).toEqual([{ key: 'continue' }]);
         expect(isDraft(row())).toBe(true);
     });
 
     it('la que espera respuesta se recuerda primero y después se cobra', () => {
-        expect(quickActions(waiting())).toEqual([{ key: 'remind', task: 'recordar' }, { key: 'chargeDeposit', task: 'cobrar' }]);
+        expect(quickActions(waiting(), NOW)).toEqual([{ key: 'remind', task: 'recordar' }, { key: 'chargeDeposit', task: 'cobrar' }]);
         expect(isWaiting(waiting())).toBe(true);
         // Sin una pasarela no se le puede mandar un enlace para pagar: pagar por fuera es aceptarla, y eso se anota dentro.
-        expect(quickActions(waiting({ can: cans({ remind: true, charge: false, pay: true }) })).map((a) => a.key)).toEqual(['remind']);
+        expect(quickActions(waiting({ can: cans({ remind: true, charge: false, pay: true }) }), NOW).map((a) => a.key)).toEqual(['remind']);
+    });
+
+    it('a quien se la acaban de mandar, la acaba de abrir o ya se la recordaron no se le insiste', () => {
+        const keys = (q: QuoteRow) => quickActions(q, NOW).map((a) => a.key);
+        const none = { charge: false, pay: false };
+        expect(keys(row({ state: 'sent', sent_at: '2027-01-04T13:30:00Z', can: cans({ remind: true, ...none }) }))).toEqual([]);
+        expect(keys(row({ state: 'sent', sent_at: '2027-01-04T13:00:00Z', can: cans({ remind: true, ...none }) }))).toEqual(['remind']);
+        expect(keys(waiting({ sent_at: '2027-01-02T13:00:00Z', viewed_at: '2027-01-04T13:55:00Z' }))).toEqual(['chargeDeposit']);
+        expect(keys(waiting({ sent_at: '2027-01-02T13:00:00Z', viewed_at: '2027-01-02T14:00:00Z', reminded_at: '2027-01-04T13:55:00Z' }))).toEqual(['chargeDeposit']);
     });
 
     it('la aceptada se cobra: el anticipo, lo que falta o todo', () => {
-        expect(quickActions(accepted()).map((a) => a.key)).toEqual(['chargeDeposit']);
+        expect(quickActions(accepted(), NOW).map((a) => a.key)).toEqual(['chargeDeposit']);
         expect(chargeKey(accepted({ money: money({ kind: 'payment', paid: '600000.00', left: '1400000.00', next: '1400000.00' }) }))).toBe('chargeLeft');
         expect(chargeKey(accepted({ money: money({ kind: 'payment', next: '2000000.00' }) }))).toBe('charge');
         // También sin pasarela: se anota lo que pagó por fuera.
@@ -31,17 +41,17 @@ describe('qué sigue', () => {
     });
 
     it('con un pago en camino, pagada o sin permiso no se le vuelve a cobrar', () => {
-        expect(quickActions(accepted({ money: money({ processing: true }) }))).toEqual([]);
-        expect(quickActions(accepted({ money: money({ kind: null, paid: '2000000.00', left: '0.00', next: '0.00' }) }))).toEqual([]);
-        expect(quickActions(accepted({ can: cans() }))).toEqual([]);
-        expect(quickActions(accepted({ money: null }))).toEqual([]);
+        expect(quickActions(accepted({ money: money({ processing: true }) }), NOW)).toEqual([]);
+        expect(quickActions(accepted({ money: money({ kind: null, paid: '2000000.00', left: '0.00', next: '0.00' }) }), NOW)).toEqual([]);
+        expect(quickActions(accepted({ can: cans() }), NOW)).toEqual([]);
+        expect(quickActions(accepted({ money: null }), NOW)).toEqual([]);
     });
 
     it('la vencida se renueva; la que no aceptó o se retiró solo se mira', () => {
-        expect(quickActions(row({ state: 'expired', can: cans({ renew: true, remind: true }) }))).toEqual([{ key: 'renew', task: 'renovar' }]);
-        expect(quickActions(row({ state: 'expired' }))).toEqual([]);
-        expect(quickActions(row({ state: 'declined' }))).toEqual([]);
-        expect(quickActions(row({ state: 'cancelled' }))).toEqual([]);
+        expect(quickActions(row({ state: 'expired', can: cans({ renew: true, remind: true }) }), NOW)).toEqual([{ key: 'renew', task: 'renovar' }]);
+        expect(quickActions(row({ state: 'expired' }), NOW)).toEqual([]);
+        expect(quickActions(row({ state: 'declined' }), NOW)).toEqual([]);
+        expect(quickActions(row({ state: 'cancelled' }), NOW)).toEqual([]);
     });
 });
 

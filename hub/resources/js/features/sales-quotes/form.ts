@@ -138,6 +138,9 @@ export function pick(found: FoundItem, parent: FoundItem | null = null): Partial
 
 const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
+/** Lo encontrado empieza como lo que se escribió, sin contar tildes ni mayúsculas: es lo que se está terminando de escribir. */
+export const startsLike = (found: string, typed: string): boolean => plain(typed) !== '' && plain(found).startsWith(plain(typed));
+
 /** Escribir el nombre: si ya no se parece en nada a lo que se había elegido, deja de ser ese producto. */
 export function rename(line: LineDraft, name: string): Partial<LineDraft> {
     if (line.linked === '') return { name };
@@ -252,6 +255,8 @@ export type FormAction =
     /** Después de `after`; sin él, al final. Los renglones en blanco del final se reemplazan. */
     | { type: 'add'; lines: LineDraft[]; after?: string }
     | { type: 'remove'; key: string }
+    /** Quitar de una vez lo que se pegó. */
+    | { type: 'drop'; keys: string[] }
     | { type: 'restore'; line: LineDraft; at: number }
     | { type: 'move'; key: string; to: number }
     | { type: 'replace'; form: QuoteForm }
@@ -281,6 +286,8 @@ function reduce(form: QuoteForm, action: FormAction): QuoteForm {
         }
         case 'remove':
             return { ...form, lines: form.lines.filter((l) => l.key !== action.key) };
+        case 'drop':
+            return { ...form, lines: form.lines.filter((l) => !action.keys.includes(l.key)) };
         case 'restore': {
             // El que quedó en blanco para no dejar la lista vacía se quita al volver el otro.
             const lines = form.lines.length === 1 && isBlank(form.lines[0] ?? blankLine()) ? [] : form.lines;

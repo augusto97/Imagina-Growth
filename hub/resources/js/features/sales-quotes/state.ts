@@ -26,12 +26,21 @@ export interface QuickAction {
     task?: QuoteTask;
 }
 
+/** Lo que se espera antes de proponer un recordatorio: a quien se la acaban de mandar o la está mirando no se le insiste. */
+const REMIND_AFTER_MS = 60 * 60_000;
+
+/** Ya es hora de recordársela. Antes también se puede, pero no se propone. */
+export function timeToRemind(q: Pick<QuoteRow, 'sent_at' | 'viewed_at' | 'reminded_at' | 'can'>, now: Date): boolean {
+    const last = Math.max(...[q.sent_at, q.viewed_at, q.reminded_at].map((at) => (at === null ? 0 : Date.parse(at))));
+    return q.can.remind && now.getTime() - last >= REMIND_AFTER_MS;
+}
+
 /** Lo que sigue con ella, lo más importante primero. Vacío: no hay nada por hacer y solo se mira. */
-export function quickActions(q: QuoteRow): QuickAction[] {
+export function quickActions(q: QuoteRow, now: Date): QuickAction[] {
     if (q.state === 'draft') return [{ key: 'continue' }];
     if (q.state === 'expired') return q.can.renew ? [{ key: 'renew', task: 'renovar' }] : [];
     const charge = chargeKey(q);
-    return [...(q.can.remind ? [{ key: 'remind', task: 'recordar' } as const] : []), ...(charge !== null ? [{ key: charge, task: 'cobrar' } as const] : [])];
+    return [...(timeToRemind(q, now) ? [{ key: 'remind', task: 'recordar' } as const] : []), ...(charge !== null ? [{ key: charge, task: 'cobrar' } as const] : [])];
 }
 
 export interface StateLine {

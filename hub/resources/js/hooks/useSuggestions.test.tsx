@@ -18,14 +18,14 @@ import { useSuggestions } from './useSuggestions';
 
 const cities = ['Bogotá', 'Bucaramanga', 'Buga'];
 
-function City({ onPick, ready, free, onEnter }: { onPick: (city: string) => void; ready?: boolean; free?: boolean; onEnter?: () => void }) {
+function City({ onPick, ready, free, first, onEnter }: { onPick: (city: string) => void; ready?: boolean; free?: boolean; first?: number; onEnter?: () => void }) {
     const [q, setQ] = useState('');
     const found = cities.filter((c) => c.toLowerCase().startsWith(q.toLowerCase()));
     const pick = (i: number) => {
         const city = found[i];
         if (city !== undefined) onPick(city);
     };
-    const list = useSuggestions({ count: found.length, onPick: pick, ready, free });
+    const list = useSuggestions({ count: found.length, onPick: pick, ready, free, first });
     return (
         <>
             <input
@@ -166,6 +166,25 @@ describe('un campo donde también vale lo que se escriba (`free`)', () => {
         expect(pick).toHaveBeenCalledWith('Buga');
         expect(enter).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    });
+
+    it('con `first` llega con esa resaltada: Enter la elige, y subiendo se vuelve a lo escrito', async () => {
+        const user = userEvent.setup();
+        const pick = vi.fn();
+        const enter = vi.fn();
+        render(<City free first={0} onPick={pick} onEnter={enter} />);
+        await user.tab();
+        expect(field()).toHaveAttribute('aria-expanded', 'false');
+        await user.keyboard('bu');
+        expect(spoken()).toBe('Bucaramanga');
+        await user.keyboard('{ArrowUp}');
+        expect(spoken()).toBeNull();
+        await user.keyboard('{Enter}');
+        expect(enter).toHaveBeenCalledTimes(1);
+        expect(pick).not.toHaveBeenCalled();
+        // Al seguir escribiendo se vuelve a resaltar la primera.
+        await user.keyboard('g{Enter}');
+        expect(pick).toHaveBeenCalledWith('Buga');
     });
 });
 
