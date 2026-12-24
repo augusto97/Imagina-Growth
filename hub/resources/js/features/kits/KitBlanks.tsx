@@ -7,7 +7,6 @@ import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Field } from '@/components/ui/field';
 import { BoxFold } from '@/components/ui/fold';
 import { Textarea } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { Filled, type KitWords } from './Filled';
 import { capital, chipsOn, freeText, replyWith, tapChip } from './logic';
@@ -105,7 +104,7 @@ export function KitBlanks({ blanks, asked, typed, onType, parts, words, base }: 
     );
     const hours = (blank: KitBlank) => (
         <div key={blank.key}>
-            <Label>{blank.question}</Label>
+            <p className="igr:text-support igr:leading-4.5 igr:font-medium">{blank.question}</p>
             <p className="igr:mt-1 igr:text-body igr:whitespace-pre-line igr:text-foreground">{blank.value}</p>
             <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">
                 {t('kits.blanks.source.hours')}{' '}
