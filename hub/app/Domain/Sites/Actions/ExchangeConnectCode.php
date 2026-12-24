@@ -14,6 +14,7 @@ use App\Domain\Sites\Models\SiteAddress;
 use App\Domain\Sites\Models\SiteConnectCode;
 use App\Domain\Sites\Queries\ConnectOptions;
 use App\Domain\Sites\Sales\SiteSales;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteKeys;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -84,6 +85,8 @@ final class ExchangeConnectCode
                 $site = $this->existing($code, $address, $host);
                 $attributes = [
                     'platform' => $input['platform'] ?? $code->platform ?? 'woocommerce',
+                    // Una web que estaba con la línea de código y ahora tiene el plugin (0.95.0) sigue con su historial.
+                    'install' => SiteCapabilities::PLUGIN,
                     'name' => $input['name'] ?? $code->name ?? $host,
                     'url' => rtrim((string) $input['site_url'], '/'),
                     'host' => $host,

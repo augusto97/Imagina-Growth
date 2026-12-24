@@ -24,6 +24,8 @@ const site = (extra: Partial<SiteDetail> = {}): SiteDetail => ({
     host: 'clinica.co',
     url: 'https://clinica.co',
     platform: 'wordpress',
+    install: 'plugin',
+    can: ['widgets', 'visits', 'product_feed', 'own_forms', 'commands'],
     status: 'connected',
     plugin_version: '0.1.30',
     wp_version: '6.8',

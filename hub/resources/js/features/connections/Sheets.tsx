@@ -10,7 +10,6 @@ import { copyText } from '@/components/ui/copy-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
-import { ServiceMark } from '@/components/ui/service-mark';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { qrDownloadUrl, useLandingMutations, useLandingPages } from '@/features/capture/api';
@@ -32,6 +31,7 @@ import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { RemovedSites } from '@/features/sites/RemovedSites';
 import { RemoveSiteButton } from '@/features/sites/RemoveSite';
 import { causeAction, causeTitle, ReconnectSteps, SiteHealthBadge } from '@/features/sites/SiteHealth';
+import { SiteMark } from '@/features/sites/SiteMark';
 import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -98,7 +98,7 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                             return (
                                 <li key={site.id} className="igr:space-y-2 igr:rounded-lg igr:border igr:p-3">
                                     <div className="igr:flex igr:items-start igr:gap-2.5">
-                                        <ServiceMark service={site.platform} />
+                                        <SiteMark site={site} />
                                         <div className="igr:min-w-0 igr:flex-1">
                                             <p className="igr:truncate igr:text-support igr:font-medium">{site.name ?? site.host}</p>
                                             <p className="igr:truncate igr:text-caption igr:text-muted-foreground">

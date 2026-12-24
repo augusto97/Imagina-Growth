@@ -245,12 +245,33 @@ export interface SiteHealthStatus {
     checked_at: string;
 }
 
+/** Con qué está hecha una web (0.95.0). `other`: a la medida, o una que no reconocimos. */
+export type SitePlatform = 'woocommerce' | 'wordpress' | 'shopify' | 'tiendanube' | 'wix' | 'webflow' | 'squarespace' | 'other';
+
+/** Qué puede una web (App\\Domain\\Sites\\Support\\SiteCapabilities): el panel pregunta por esto, nunca por la plataforma. */
+export type SiteCan =
+    | 'widgets'
+    | 'visits'
+    | 'product_feed'
+    | 'orders'
+    | 'coupons'
+    | 'loyalty'
+    | 'product_page'
+    | 'push'
+    | 'restock'
+    | 'live_stock'
+    | 'own_forms'
+    | 'commands';
+
 export interface Site {
     id: string;
     name: string | null;
     url: string;
     host: string;
-    platform: 'woocommerce' | 'wordpress';
+    platform: SitePlatform;
+    /** Con el plugin de WordPress o con la línea de código (0.95.0). */
+    install: 'plugin' | 'script';
+    can: SiteCan[];
     status: SiteStatus;
     plugin_version: string | null;
     wp_version: string | null;

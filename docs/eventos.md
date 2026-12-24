@@ -46,7 +46,7 @@ Para orientar bien las estrategias, cada espacio de trabajo debe responder estas
   "occurred_at": "2026-11-17T18:05:00.123-05:00",       // ISO 8601 con zona
   "source": {
     "type": "browser | server | hub | import",          // import = backfill, NO dispara flujos
-    "platform": "woocommerce | wordpress | hub",
+    "platform": "woocommerce | wordpress | web | hub",
     "site_id": "st_01J...",
     "sdk": "connector/1.0.0 | tracker/1.0.0"
   },
@@ -381,6 +381,7 @@ LinkedIn (0.66.0) recibe además la empresa (`companyName`) y el cargo cuando se
 | 25 | 2026-12-24 | Casos y reclamos (hub 0.91.0): `case.opened`, `case.updated` y `case.resolved` (§4.6). Solo cambian eventos del hub: ningún sitio envía nada nuevo, el connector sigue en la 22 y el tracker en la 16, y un evento v24 o anterior sigue siendo válido. |
 | 26 | 2026-12-24 | Cotizaciones con renglones (hub 0.92.0): `quote.viewed`, `quote.accepted` y `quote.declined` (§4.6), `quote.sent.source` acepta `document` y `payment_link.paid` y `payment_link.expired` aceptan `source: quote` (el pago de una cotización: en línea desde su página, o el que el equipo anotó en ella). Solo cambian eventos del hub: ningún sitio envía nada nuevo, el connector sigue en la 22 y el tracker en la 16, y un evento v25 o anterior sigue siendo válido. |
 | 27 | 2026-12-24 | Cuando algo no pasa (hub 0.93.0): `flow.exited.reason` acepta `not_needed`: la automatización empezó porque algo no pasaba (nadie contestaba un chat, una cita seguía sin confirmar) y entretanto pasó. Solo cambia un evento del hub: ningún sitio envía nada nuevo, el connector sigue en la 22 y el tracker en la 16, y un evento v26 o anterior sigue siendo válido. |
+| 28 | 2026-12-24 | Una web sin el plugin (hub 0.95.0): `source.platform` acepta `web`, la que se conectó con la línea de código (Shopify, Wix, una hecha a la medida…). Solo la usa el navegador, por `/v1/b`: con la línea nada va firmado, así que por `/v1/s` no llega nada de esas webs y ningún evento suyo se cree como un pedido ni como la identidad de alguien. Una web con el plugin sigue diciendo `woocommerce` o `wordpress`, el connector sigue en la 22, y un evento v27 o anterior sigue siendo válido. |
 
 **Regla de identidad para el navegador (v2):** en eventos con `source.type = browser`, el hub **ignora** `identity.customer_ref` salvo en un `identify` con `token` válido. Así nadie puede atribuirse la identidad de otro cliente desde el navegador.
 

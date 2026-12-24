@@ -11,7 +11,6 @@ import { Card, CardHeading } from '@/components/ui/card';
 import { CopyField } from '@/components/ui/copy-field';
 import { DescriptionList, EmptyState, ErrorState } from '@/components/ui/misc';
 import { PageHeader } from '@/components/ui/page-header';
-import { ServiceMark } from '@/components/ui/service-mark';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TOUCH_LINE } from '@/components/ui/touch';
@@ -27,6 +26,7 @@ import { SiteActions } from './SiteActions';
 import { SiteAddressQuestion, SiteMovedCard } from './SiteAddresses';
 import { BackfillBadge, BackfillProgress } from './SiteBits';
 import { SiteHealthBadge, SiteHealthPanel } from './SiteHealth';
+import { SiteMark } from './SiteMark';
 import { SiteOverview } from './SiteOverview';
 
 export function SiteDetailPage() {
@@ -91,7 +91,7 @@ export function SiteDetailPage() {
             <PageHeader
                 title={
                     <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2.5">
-                        <ServiceMark service={site.platform} />
+                        <SiteMark site={site} />
                         <span className="igr:min-w-0">{site.name ?? site.host}</span>
                     </span>
                 }
