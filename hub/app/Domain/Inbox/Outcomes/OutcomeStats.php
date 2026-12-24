@@ -49,7 +49,8 @@ final class OutcomeStats
     /** El día en que se cerró el primero que cuenta: los de antes no dicen cómo terminaron, y la pantalla lo aclara. */
     private function since(Workspace $workspace): ?string
     {
-        $first = Conversation::query()->whereNotNull('outcome_at')->min('outcome_at');
+        // `MIN` no mira los nulos: sin pedirlo aparte sale directo del índice, y no recorre todos los cierres del negocio.
+        $first = Conversation::query()->min('outcome_at');
 
         return $first !== null ? CarbonImmutable::parse((string) $first, 'UTC')->setTimezone(ClosedChats::timezone($workspace))->toDateString() : null;
     }
