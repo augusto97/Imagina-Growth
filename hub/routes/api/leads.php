@@ -6,6 +6,7 @@ use App\Domain\Services\Leads\Http\LeadBulkController;
 use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Http\LeadFileController;
 use App\Domain\Services\Leads\Http\LeadFunnelController;
+use App\Domain\Services\Leads\Http\LeadImportController;
 use App\Domain\Services\Leads\Http\LeadKpiController;
 use App\Domain\Services\Leads\Http\LeadLostController;
 use App\Domain\Services\Leads\Http\LeadOutcomeController;
@@ -79,6 +80,22 @@ Route::get('leads/lost-reasons/groups', [LeadLostController::class, 'groups']);
 Route::post('leads/lost-reasons/groups', [LeadLostController::class, 'group'])->middleware('throttle:30,1');
 Route::delete('leads/lost-reasons/groups/{batch}', [LeadLostController::class, 'ungroup'])->where('batch', '[0-9A-Z]{26}');
 Route::patch('leads/{lead}/lost-reason', [LeadLostController::class, 'change'])->where('lead', 'ld_[0-9A-Z]{26}');
+// «Traer mi embudo» desde otro programa (0.92.0, docs/diseno/venta-en-el-chat.md §8).
+Route::prefix('leads/imports')->group(function (): void {
+    $import = ['import' => 'lim_[0-9A-Z]{26}'];
+    Route::get('/', [LeadImportController::class, 'index']);
+    Route::get('{import}', [LeadImportController::class, 'show'])->where($import);
+    Route::get('{import}/issues', [LeadImportController::class, 'issues'])->where($import)->middleware('throttle:20,1');
+    Route::post('{import}/undo', [LeadImportController::class, 'undo'])->where($import)->middleware('throttle:20,1');
+    Route::delete('{import}', [LeadImportController::class, 'destroy'])->where($import);
+    Route::middleware(RequirePlanModule::class.':services')->group(function () use ($import): void {
+        Route::post('/', [LeadImportController::class, 'store'])->middleware('throttle:20,1');
+        Route::post('{import}/people', [LeadImportController::class, 'people'])->where($import)->middleware('throttle:20,1');
+        Route::patch('{import}', [LeadImportController::class, 'update'])->where($import)->middleware('throttle:120,1');
+        Route::post('{import}/check', [LeadImportController::class, 'check'])->where($import)->middleware('throttle:30,1');
+        Route::post('{import}/start', [LeadImportController::class, 'start'])->where($import)->middleware('throttle:20,1');
+    });
+});
 Route::get('leads/{lead}', [LeadController::class, 'show'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::patch('leads/{lead}', [LeadController::class, 'update'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/stage', [LeadController::class, 'stage'])->where('lead', 'ld_[0-9A-Z]{26}');

@@ -157,7 +157,7 @@ describe('estudio del agente', () => {
     });
 
     it('las habilidades que aplican al negocio', () => {
-        expect(visibleSkills({ store: true, services: false, bookings: false })).toEqual(['products', 'cart', 'orders', 'loyalty', 'knowledge', 'files', 'reviews']);
+        expect(visibleSkills({ store: true, services: false, bookings: false })).toEqual(['products', 'cart', 'orders', 'loyalty', 'quotes', 'knowledge', 'files', 'reviews']);
         expect(visibleSkills({ store: false, services: true, bookings: true })).toEqual(['booking', 'qualification', 'quotes', 'knowledge', 'files', 'reviews']);
     });
 

@@ -38,6 +38,7 @@ final class LeadFacts
             'referral' => 'otro sitio',
             'direct' => 'visita directa',
             'manual' => 'alta manual',
+            'import' => 'otro programa',
             'web_chat' => 'el chat de la web',
             // Lo que trae la página de reservas cuando no hay UTM (lote 0.4.0: antes el aviso decía «Vino de booking_page»).
             'booking_page' => 'la página de reservas',

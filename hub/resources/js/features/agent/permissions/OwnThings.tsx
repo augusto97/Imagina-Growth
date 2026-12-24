@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarX, HandCoins, type LucideIcon, TicketPercent } from 'lucide-react';
+import { CalendarClock, CalendarX, FileText, HandCoins, type LucideIcon, TicketPercent } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -17,12 +17,13 @@ import { usePermissions } from './permissionsApi';
 const LOOK: Record<OwnKey, { icon: LucideIcon; tone: IconTone }> = {
     coupon: { icon: TicketPercent, tone: 'amber' },
     charge: { icon: HandCoins, tone: 'emerald' },
+    quote: { icon: FileText, tone: 'violet' },
     cancel_appointment: { icon: CalendarX, tone: 'rose' },
     reschedule_appointment: { icon: CalendarClock, tone: 'sky' },
 };
 
 /**
- * Lo que el agente ya sabía hacer y compromete al negocio (0.90.0): dar un cupón, cobrar, cancelar o mover una cita. Cada una dice con
+ * Lo que el agente ya sabía hacer y compromete al negocio (0.90.0): dar un cupón, cobrar, cotizar, cancelar o mover una cita. Cada una dice con
  * qué la hace y qué pasa hoy, y se cambia ahí mismo: es el mismo ajuste de Habilidades y de Cobros, no otro.
  */
 export function OwnThings({ assist = false }: { assist?: boolean }) {
@@ -43,7 +44,7 @@ export function OwnThings({ assist = false }: { assist?: boolean }) {
             ) : (
                 <ul className="igr:divide-y">
                     {list.data.items.map((row) => (
-                        <OwnRow key={row.key} row={row} canManage={list.data.can_manage} />
+                        <OwnRow key={row.key} row={row} canManage={list.data.can_manage} understood={list.data.alone_understood} />
                     ))}
                 </ul>
             )}
@@ -51,7 +52,7 @@ export function OwnThings({ assist = false }: { assist?: boolean }) {
     );
 }
 
-function OwnRow({ row, canManage }: { row: OwnThing; canManage: boolean }) {
+function OwnRow({ row, canManage, understood }: { row: OwnThing; canManage: boolean; understood: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const id = useId();
@@ -84,7 +85,7 @@ function OwnRow({ row, canManage }: { row: OwnThing; canManage: boolean }) {
                         <Link to={link.to}>{t(link.label)}</Link>
                     </Button>
                 ) : (
-                    <PermissionControl what={row.key} name={row.name} labelledBy={id} about="own" mode={shownMode(row)} disabled={!canManage} />
+                    <PermissionControl what={row.key} name={row.name} labelledBy={id} about="own" mode={shownMode(row)} disabled={!canManage} {...(row.key === 'quote' ? { limit: { value: row.detail.limit ?? null, currency: row.detail.currency ?? workspace.currency, understood } } : {})} />
                 )}
             </div>
         </li>
@@ -95,12 +96,13 @@ function OwnRow({ row, canManage }: { row: OwnThing; canManage: boolean }) {
 function needText(row: OwnThing): string | null {
     switch (row.needs) {
         case 'skill':
-            return row.key === 'coupon' ? 'actionPermission.needs.skillCart' : 'actionPermission.needs.skillAgenda';
+            return row.key === 'coupon' ? 'actionPermission.needs.skillCart' : row.key === 'quote' ? 'actionPermission.needs.skillQuote' : 'actionPermission.needs.skillAgenda';
         case 'setup':
             return row.key === 'charge' ? 'actionPermission.needs.setupCharge' : 'actionPermission.needs.setupCoupon';
         case 'publish':
         case 'account':
         case 'currency':
+        case 'limit':
             return `actionPermission.needs.${row.needs}`;
         default:
             return null;

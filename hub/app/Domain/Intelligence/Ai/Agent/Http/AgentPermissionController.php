@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentPermissions;
 use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Agent\Support\PermissionProblem;
+use App\Domain\SalesQuotes\Totals\QuoteLine;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -33,15 +34,19 @@ final class AgentPermissionController
         return response()->json($this->own($request));
     }
 
-    /** PUT agent/permissions/{what} {mode, understood?}: `what` es una acción (`aga_…`) o algo de siempre (`OwnThings::BORN`). */
+    /**
+     * PUT agent/permissions/{what} {mode, understood?, limit?}: `what` es una acción (`aga_…`) o algo de siempre (`OwnThings::BORN`). `limit`,
+     * solo para cotizar (0.92.0): hasta cuánto manda una sin que el equipo la vea.
+     */
     public function update(Request $request, string $what, SetAgentPermission $set): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
-        $data = $request->validate(['mode' => ['required', Rule::in([...AgentAction::PERMISSIONS, OwnThings::OFF])], 'understood' => ['sometimes', 'boolean']]);
+        $data = $request->validate(['mode' => ['required', Rule::in([...AgentAction::PERMISSIONS, OwnThings::OFF])], 'understood' => ['sometimes', 'boolean'],
+            'limit' => ['sometimes', 'nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:'.QuoteLine::MAX_PRICE]], ['limit' => __('Escribe un valor mayor que cero.')]);
         [$mode, $understood, $action] = [(string) $data['mode'], (bool) ($data['understood'] ?? false), null];
         try {
             if (isset(OwnThings::BORN[$what])) {
-                $set->own($this->current->get(), $what, $mode, self::user($request)->id, $understood);
+                $set->own($this->current->get(), $what, $mode, self::user($request)->id, $understood, isset($data['limit']) ? (string) $data['limit'] : null);
             } else {
                 $action = $set->action(AgentAction::findByPublicId($what) ?? abort(404), $mode, self::user($request)->id, $understood);
             }

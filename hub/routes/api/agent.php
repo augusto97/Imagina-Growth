@@ -173,7 +173,7 @@ Route::put('agent/app-actions/{action}', [AppActionController::class, 'update'])
 
 // Un permiso por cada cosa que hace el agente (0.90.0, docs/diseno/conexiones-abiertas.md §5): sus acciones y lo que ya sabía hacer.
 Route::get('agent/permissions', [AgentPermissionController::class, 'index']);
-Route::put('agent/permissions/{what}', [AgentPermissionController::class, 'update'])->where('what', 'aga_[0-9A-Z]{26}|coupon|charge|cancel_appointment|reschedule_appointment')->middleware('throttle:60,1');
+Route::put('agent/permissions/{what}', [AgentPermissionController::class, 'update'])->where('what', 'aga_[0-9A-Z]{26}|coupon|charge|quote|cancel_appointment|reschedule_appointment')->middleware('throttle:60,1');
 // El revisor en el chat: aprobar, descartar o preparar otra respuesta (permisos del chat, InboxAccess).
 $cnv = 'cnv_[0-9A-Z]{26}';
 Route::post('inbox/conversations/{conversation}/ai-review/approve', [AgentApprovalController::class, 'approve'])->where('conversation', $cnv)->middleware('throttle:60,1');

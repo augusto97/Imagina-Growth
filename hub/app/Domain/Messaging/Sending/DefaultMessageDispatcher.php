@@ -140,7 +140,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             return DispatchResult::denied('template_error');
         }
 
-        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->sourceType, $account, $now, $message->isTest, $message->to !== null, $message->humanAgent, $to);
+        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->sourceType, $account, $now, $message->isTest, $message->to !== null, $message->humanAgent, $to, $message->flowId);
         $decision = $this->policy->checkAndReserve($request);
         if ($decision->deferred()) {
             if (! $message->isTest) {

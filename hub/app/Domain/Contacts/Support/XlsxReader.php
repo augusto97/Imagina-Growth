@@ -17,6 +17,9 @@ use ZipArchive;
  * Un .xlsx de pocos KB puede inflarse a gigas (un texto compartido largo repetido en millones de celdas): lo que se va
  * guardando en memoria se cuenta (el texto más `CELL_COST` por celda) y, pasado `MAX_OUTPUT_BYTES`, el archivo es
  * «demasiado grande» (`too_large`), igual que un libro que declara partes enormes.
+ *
+ * `sheets` y `each` (0.92.0, «Traer mi embudo») leen cualquier hoja fila por fila, sin guardarla en memoria, con el número que
+ * cada fila tiene en Excel, la hora de las fechas y las celdas largas (una nota).
  */
 final class XlsxReader
 {
@@ -40,8 +43,11 @@ final class XlsxReader
     /** Lo que PHP gasta por cada texto guardado además de sus letras (cadena y posición en el arreglo), redondeado. */
     private const CELL_COST = 48;
 
-    /** Lo más que se junta de una celda o un texto compartido antes de recortarlo a `MAX_CELL` caracteres. */
-    private const MAX_RAW_CELL = self::MAX_CELL * 4;
+    /** Lo más que se junta de una celda o un texto compartido antes de recortarlo: bytes por cada carácter que se guarda. */
+    private const RAW_BYTES = 4;
+
+    /** Más hojas que estas en un libro no se miran. */
+    private const MAX_SHEETS = 40;
 
     private const NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
@@ -68,25 +74,44 @@ final class XlsxReader
      */
     public static function rows(string $path, int $maxBytes = self::MAX_OUTPUT_BYTES): array
     {
-        $zip = new ZipArchive;
-        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
-            throw new UnreadableContactFile('zip');
-        }
-        try {
-            [$sheet, $date1904] = self::workbook($zip, $path);
-            foreach ([$sheet, 'xl/sharedStrings.xml', 'xl/styles.xml'] as $part) {
-                $stat = $zip->statName($part);
-                if ($stat !== false && $stat['size'] > self::MAX_PART_BYTES) {
-                    throw new UnreadableContactFile('too_large');
-                }
+        [$sheets, $date1904] = self::book($path);
+        $rows = [];
+        foreach (self::walk($path, $sheets[0]['part'], $date1904, $maxBytes, self::MAX_COLUMNS, self::MAX_CELL, false) as $row) {
+            $rows[] = $row;
+            // El encabezado, MAX_ROWS filas y una más para saber que el archivo sigue.
+            if (count($rows) > self::MAX_ROWS + 1) {
+                break;
             }
-            $strings = self::sharedStrings($zip, $path, min($maxBytes, self::MAX_STRINGS_BYTES));
-            $dateStyles = self::dateStyles($zip, $path);
-        } finally {
-            $zip->close();
         }
 
-        return self::sheet($path, $sheet, $strings, $dateStyles, $date1904, $maxBytes);
+        return $rows;
+    }
+
+    /**
+     * Las hojas a la vista del libro, en su orden (si todas están ocultas, todas).
+     *
+     * @return list<array{name: string, part: string, hidden: bool}>
+     *
+     * @throws UnreadableContactFile
+     */
+    public static function sheets(string $path): array
+    {
+        [$sheets] = self::book($path);
+
+        return array_values(array_filter($sheets, fn (array $sheet) => ! $sheet['hidden'])) ?: $sheets;
+    }
+
+    /**
+     * Las filas de una hoja, una por una: número de la fila en Excel → celdas con dato (0 = A). Las fechas con hora la conservan y
+     * los números con decimales salen con dos.
+     *
+     * @return \Generator<int, array<int, string>>
+     *
+     * @throws UnreadableContactFile
+     */
+    public static function each(string $path, string $part, int $maxColumns = self::MAX_COLUMNS, int $maxCell = self::MAX_CELL, int $maxBytes = self::MAX_OUTPUT_BYTES): \Generator
+    {
+        yield from self::walk($path, $part, self::book($path)[1], $maxBytes, $maxColumns, $maxCell, true);
     }
 
     /** Índice de columna (0 = A) de una referencia como «AB12»; null si no trae letras. */
@@ -136,48 +161,72 @@ final class XlsxReader
         return (new \DateTimeImmutable($base))->modify('+'.(int) floor($serial).' days')->format('Y-m-d');
     }
 
-    /** @return array{string, bool} la primera hoja y si el libro usa el sistema de fechas de 1904 */
-    private static function workbook(ZipArchive $zip, string $path): array
+    /**
+     * Las hojas del libro y si usa el sistema de fechas de 1904. Un libro sin hojas a la mano o que apunta fuera del archivo no se lee.
+     *
+     * @return array{non-empty-list<array{name: string, part: string, hidden: bool}>, bool}
+     *
+     * @throws UnreadableContactFile
+     */
+    private static function book(string $path): array
     {
-        $reader = self::open($path, 'xl/workbook.xml');
-        $rid = null;
-        $date1904 = false;
-        while ($reader->read()) {
-            if ($reader->nodeType !== XMLReader::ELEMENT) {
-                continue;
-            }
-            if ($reader->localName === 'workbookPr') {
-                $date1904 = in_array(strtolower((string) $reader->getAttribute('date1904')), ['1', 'true'], true);
-            } elseif ($reader->localName === 'sheet') {
-                $rid = $reader->getAttributeNs('id', self::NS_REL);
-                break;
-            }
+        $zip = new ZipArchive;
+        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
+            throw new UnreadableContactFile('zip');
         }
-        $reader->close();
-
-        $sheet = 'xl/worksheets/sheet1.xml';
-        if ($rid !== null && $zip->locateName('xl/_rels/workbook.xml.rels') !== false) {
-            $rels = self::open($path, 'xl/_rels/workbook.xml.rels');
-            while ($rels->read()) {
-                if ($rels->nodeType === XMLReader::ELEMENT && $rels->localName === 'Relationship' && $rels->getAttribute('Id') === $rid) {
-                    $target = (string) $rels->getAttribute('Target');
-                    $sheet = str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/'.$target;
-                    break;
+        try {
+            $reader = self::open($path, 'xl/workbook.xml');
+            $found = [];
+            $date1904 = false;
+            while ($reader->read()) {
+                if ($reader->nodeType !== XMLReader::ELEMENT) {
+                    continue;
+                }
+                if ($reader->localName === 'workbookPr') {
+                    $date1904 = in_array(strtolower((string) $reader->getAttribute('date1904')), ['1', 'true'], true);
+                } elseif ($reader->localName === 'sheet' && count($found) < self::MAX_SHEETS) {
+                    $found[] = ['name' => (string) $reader->getAttribute('name'), 'id' => $reader->getAttributeNs('id', self::NS_REL), 'hidden' => in_array($reader->getAttribute('state'), ['hidden', 'veryHidden'], true)];
                 }
             }
-            $rels->close();
-        }
-        if (str_contains($sheet, '..') || $zip->locateName($sheet) === false) {
-            throw new UnreadableContactFile('no_sheet');
+            $reader->close();
+
+            $targets = [];
+            if ($zip->locateName('xl/_rels/workbook.xml.rels') !== false) {
+                $rels = self::open($path, 'xl/_rels/workbook.xml.rels');
+                while ($rels->read()) {
+                    if ($rels->nodeType === XMLReader::ELEMENT && $rels->localName === 'Relationship') {
+                        $target = (string) $rels->getAttribute('Target');
+                        $targets[(string) $rels->getAttribute('Id')] = str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/'.$target;
+                    }
+                }
+                $rels->close();
+            }
+            $sheets = [];
+            foreach ($found === [] ? [['name' => '', 'id' => null, 'hidden' => false]] : $found as $i => $sheet) {
+                $part = $targets[(string) $sheet['id']] ?? 'xl/worksheets/sheet1.xml';
+                if (str_contains($part, '..') || $zip->locateName($part) === false) {
+                    if ($i === 0) {
+                        throw new UnreadableContactFile('no_sheet');
+                    }
+
+                    continue;
+                }
+                $sheets[] = ['name' => $sheet['name'], 'part' => $part, 'hidden' => $sheet['hidden']];
+            }
+            if ($sheets === []) {
+                throw new UnreadableContactFile('no_sheet');
+            }
+        } finally {
+            $zip->close();
         }
 
-        return [$sheet, $date1904];
+        return [$sheets, $date1904];
     }
 
     /** @return list<string> */
-    private static function sharedStrings(ZipArchive $zip, string $path, int $maxBytes): array
+    private static function sharedStrings(string $path, int $maxBytes, int $maxCell): array
     {
-        if ($zip->locateName('xl/sharedStrings.xml') === false) {
+        if (self::size($path, 'xl/sharedStrings.xml') === null) {
             return [];
         }
         $reader = self::open($path, 'xl/sharedStrings.xml');
@@ -195,7 +244,7 @@ final class XlsxReader
                     }
                 } elseif ($reader->localName === 'rPh' && ! $reader->isEmptyElement) {
                     $phonetic++;
-                } elseif ($reader->localName === 't' && $current !== null && $phonetic === 0 && strlen($current) < self::MAX_RAW_CELL) {
+                } elseif ($reader->localName === 't' && $current !== null && $phonetic === 0 && strlen($current) < $maxCell * self::RAW_BYTES) {
                     $current .= $reader->readString();
                 }
             } elseif ($reader->nodeType === XMLReader::END_ELEMENT) {
@@ -205,7 +254,7 @@ final class XlsxReader
                         $reader->close();
                         throw new UnreadableContactFile('too_large');
                     }
-                    $strings[] = mb_substr($current, 0, self::MAX_CELL);
+                    $strings[] = mb_substr($current, 0, $maxCell);
                     $current = null;
                 } elseif ($reader->localName === 'rPh') {
                     $phonetic = max(0, $phonetic - 1);
@@ -218,9 +267,9 @@ final class XlsxReader
     }
 
     /** @return array<int, true> los estilos de celda (posición en `cellXfs`) con formato de fecha */
-    private static function dateStyles(ZipArchive $zip, string $path): array
+    private static function dateStyles(string $path): array
     {
-        if ($zip->locateName('xl/styles.xml') === false) {
+        if (self::size($path, 'xl/styles.xml') === null) {
             return [];
         }
         $reader = self::open($path, 'xl/styles.xml');
@@ -261,16 +310,22 @@ final class XlsxReader
     }
 
     /**
-     * @param  list<string>  $strings
-     * @param  array<int, true>  $dateStyles
-     * @return list<array<int, string>>
+     * @param  bool  $fine  con la hora de las fechas y los decimales con dos cifras
+     * @return \Generator<int, array<int, string>> las filas con algo escrito
      */
-    private static function sheet(string $path, string $sheet, array $strings, array $dateStyles, bool $date1904, int $maxBytes): array
+    private static function walk(string $path, string $sheet, bool $date1904, int $maxBytes, int $maxColumns, int $maxCell, bool $fine): \Generator
     {
+        foreach ([$sheet, 'xl/sharedStrings.xml', 'xl/styles.xml'] as $part) {
+            if ((self::size($path, $part) ?? 0) > self::MAX_PART_BYTES) {
+                throw new UnreadableContactFile('too_large');
+            }
+        }
+        $strings = self::sharedStrings($path, min($maxBytes, self::MAX_STRINGS_BYTES), $maxCell);
+        $dateStyles = self::dateStyles($path);
         $reader = self::open($path, $sheet);
-        $rows = [];
         $used = 0;
         $row = [];
+        $number = 0;
         $col = -1;
         $type = 'n';
         $style = 0;
@@ -282,6 +337,7 @@ final class XlsxReader
                     case 'row':
                         $row = [];
                         $col = -1;
+                        $number = max($number + 1, (int) $reader->getAttribute('r'));
                         break;
                     case 'c':
                         $ref = $reader->getAttribute('r');
@@ -297,7 +353,7 @@ final class XlsxReader
                         }
                         break;
                     case 't':
-                        if ($inCell && $type === 'inlineStr' && strlen($value) < self::MAX_RAW_CELL) {
+                        if ($inCell && $type === 'inlineStr' && strlen($value) < $maxCell * self::RAW_BYTES) {
                             $value .= $reader->readString();
                         }
                         break;
@@ -305,8 +361,8 @@ final class XlsxReader
             } elseif ($reader->nodeType === XMLReader::END_ELEMENT) {
                 if ($reader->localName === 'c' && $inCell) {
                     $inCell = false;
-                    if ($col >= 0 && $col < self::MAX_COLUMNS) {
-                        $text = self::cell($value, $type, isset($dateStyles[$style]), $strings, $date1904);
+                    if ($col >= 0 && $col < $maxColumns) {
+                        $text = self::cell($value, $type, isset($dateStyles[$style]), $strings, $date1904, $maxCell, $fine);
                         if ($text !== '') {
                             $used += strlen($text) + self::CELL_COST;
                             if ($used > $maxBytes) {
@@ -318,11 +374,7 @@ final class XlsxReader
                     }
                 } elseif ($reader->localName === 'row') {
                     if ($row !== []) {
-                        $rows[] = $row;
-                        // El encabezado, MAX_ROWS filas y una más para saber que el archivo sigue.
-                        if (count($rows) > self::MAX_ROWS + 1) {
-                            break;
-                        }
+                        yield $number => $row;
                     }
                 } elseif ($reader->localName === 'sheetData') {
                     break;
@@ -330,23 +382,50 @@ final class XlsxReader
             }
         }
         $reader->close();
-
-        return $rows;
     }
 
     /** @param  list<string>  $strings */
-    private static function cell(string $value, string $type, bool $isDate, array $strings, bool $date1904): string
+    private static function cell(string $value, string $type, bool $isDate, array $strings, bool $date1904, int $maxCell, bool $fine): string
     {
         $text = match ($type) {
             's' => $strings[(int) $value] ?? '',
             'inlineStr', 'str' => $value,
             'b' => $value === '1' ? 'TRUE' : 'FALSE',
             'e' => '',
-            'd' => substr($value, 0, 10),
-            default => $isDate && is_numeric($value) ? self::date((float) $value, $date1904) : self::number($value),
+            'd' => $fine ? str_replace('T', ' ', substr($value, 0, 19)) : substr($value, 0, 10),
+            default => $isDate && is_numeric($value) ? self::date((float) $value, $date1904).($fine ? self::clock((float) $value) : '') : ($fine ? self::plain($value) : self::number($value)),
         };
 
-        return mb_substr(trim($text), 0, self::MAX_CELL);
+        return mb_substr(trim($text), 0, $maxCell);
+    }
+
+    /** La hora de una fecha de Excel (la parte decimal), o nada si es solo el día. */
+    private static function clock(float $serial): string
+    {
+        $seconds = (int) round(($serial - floor($serial)) * 86400);
+
+        return $seconds > 0 && $seconds < 86400 ? ' '.gmdate('H:i:s', $seconds) : '';
+    }
+
+    /** Un número como texto sin dudas: los decimales, con punto y dos cifras (1250.125 no se confunde con un separador de miles). */
+    private static function plain(string $raw): string
+    {
+        $text = self::number($raw);
+
+        return is_numeric($text) && preg_match('/^-?\d+$/', $text) !== 1 ? number_format((float) $text, 2, '.', '') : $text;
+    }
+
+    /** Lo que dice el zip que pesa una parte ya abierta; null si no la trae. */
+    private static function size(string $path, string $part): ?int
+    {
+        $zip = new ZipArchive;
+        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
+            return null;
+        }
+        $stat = $zip->statName($part);
+        $zip->close();
+
+        return $stat === false ? null : (int) $stat['size'];
     }
 
     private static function open(string $path, string $part): XMLReader

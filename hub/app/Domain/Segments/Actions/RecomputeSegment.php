@@ -7,6 +7,7 @@ namespace App\Domain\Segments\Actions;
 use App\Domain\Segments\Compiler\CompileContext;
 use App\Domain\Segments\Compiler\SegmentCompiler;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Services\Leads\Support\JustBrought;
 use App\Ingest\HubEvents;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +69,7 @@ final class RecomputeSegment
             $this->refreshStats($segment);
 
             if ($emit && ! $firstTime) {
+                JustBrought::leaveOut($workspace->id, $entered, $exited);
                 $this->emit($segment, $entered, 'segment.entered');
                 $this->emit($segment, $exited, 'segment.exited');
             }

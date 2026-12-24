@@ -233,6 +233,9 @@ final class ReplyBasis
             'list_packages' => [self::item('packages_for_sale')],
             'send_package_link' => [$done ? self::named('package_link', $out['name'] ?? null) : null],
             'calculate_quote' => [$done ? self::named('quote', $out['calculator'] ?? null) : null],
+            // Cotizar (0.92.0): la que armó, y las que ya tiene la persona.
+            'prepare_quote' => [$done ? self::item(($out['already_sent'] ?? false) === true ? 'sales_quotes' : 'sales_quote') : null],
+            'my_quotes' => [self::item('sales_quotes')],
             'send_charge' => [$done ? self::named('charge', $out['concept'] ?? null) : null],
             'get_qualification', 'save_qualification_answer' => [self::item('qualification')],
             // Las de la misma versión: qué opinan los compradores, el archivo que mandó, lo que le preguntó al equipo y de qué quedó de avisar.

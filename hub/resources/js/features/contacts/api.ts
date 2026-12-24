@@ -117,6 +117,8 @@ export interface ContactProfile {
     pii_visible: boolean;
     /** Qué es para el negocio (lote 0.4.2); null = sin marcar. */
     relationship?: Relationship | null;
+    /** Por qué ahora no le llegan promociones aunque tenga permiso (0.91.0): `open_case`, está reclamando. */
+    promos_paused?: 'open_case' | null;
     city: string | null;
     region_code: string | null;
     country: string | null;
@@ -443,6 +445,8 @@ export interface ContactServiceLead {
     /** El motivo de la lista (0.92.0) y, aparte, lo que se escribió. */
     lost_label?: string | null;
     lost_reason: string | null;
+    /** Vino de otro programa sin el servicio (0.92.0): cómo se llamaba allá. */
+    need?: string | null;
 }
 
 export type ContactAppointmentStatus = 'booked' | 'confirmed' | 'rescheduled' | 'cancelled' | 'completed' | 'no_show';

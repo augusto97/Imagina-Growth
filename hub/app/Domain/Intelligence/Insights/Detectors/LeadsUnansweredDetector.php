@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Support\Impact;
 use App\Domain\Intelligence\Insights\Support\Term;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -31,8 +32,8 @@ final class LeadsUnansweredDetector implements Detector
     public function detect(Workspace $workspace, CarbonImmutable $now): array
     {
         $since = $now->subDays(7);
-        $row = DB::table('leads')->where('workspace_id', $workspace->id)
-            ->where('created_at', '>=', $since->utc())->where('created_at', '<=', $now->subMinutes(15)->utc())
+        $row = BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspace->id)
+            ->where('created_at', '>=', $since->utc())->where('created_at', '<=', $now->subMinutes(15)->utc()))
             ->selectRaw('COUNT(*) AS total,
                 SUM(first_response_at IS NULL OR first_response_at > DATE_ADD(created_at, INTERVAL 15 MINUTE)) AS slow,
                 SUM(first_response_at IS NULL AND won_at IS NULL AND lost_at IS NULL) AS waiting')

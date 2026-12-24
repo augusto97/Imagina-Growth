@@ -34,7 +34,7 @@ final class ChannelSplitHandler implements NodeHandler
             if ($channel === null) {
                 continue;
             }
-            $decision = $this->policy->check(new PolicyRequest($state->workspace, $state->contact, $channel, $kind, 'flow', at: $state->now));
+            $decision = $this->policy->check(new PolicyRequest($state->workspace, $state->contact, $channel, $kind, 'flow', at: $state->now, flowId: $state->flow->id));
             if (! $decision->denied()) {
                 return Outcome::next($name, details: ['channel' => $name]);
             }

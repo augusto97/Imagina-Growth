@@ -62,7 +62,11 @@ final class AskTeam
             if ($targets !== []) {
                 $name = ChatPreview::name($conversation);
                 DeliverTeamNotice::for($workspace, new TeamNotice(
-                    kind: 'agent.question', group: 'conversations', title: $wants !== null ? __('La IA pide permiso en el chat de :name', ['name' => $name]) : __(':name pregunta algo que la IA no sabe', ['name' => $name]),
+                    kind: 'agent.question', group: 'conversations', title: match (true) {
+                        // Lo que pide, si la acción lo sabe decir (0.92.0): «Ana pide 3 cosas: $2.400.000».
+                        isset($wants['title']) => strtr((string) $wants['title'], [':name' => $name]),
+                        $wants !== null => __('La IA pide permiso en el chat de :name', ['name' => $name]), default => __(':name pregunta algo que la IA no sabe', ['name' => $name]),
+                    },
                     body: $ask['question'], path: 'bandeja/'.$conversation->publicId().'?accion=contestar', dedupe: 'conversation:'.$conversation->id.':question:'.$question->id,
                     subjectType: 'conversation', subjectId: $conversation->id, userIds: $targets, contactId: $conversation->contact_id,
                     pushActions: [['action' => 'answer', 'title' => $wants !== null ? __('Revisar') : __('Responder')]], privateBody: true,

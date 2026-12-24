@@ -1,5 +1,80 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-24 — Versión 0.91.0: casos, reclamos y página de ayuda
+
+Lo que no se resuelve en el momento ya no se pierde en un chat: cada queja, devolución o garantía queda con un número, alguien que la
+responde y una fecha. Tus clientes las dejan en una página con tu logo, ven en qué van sin crear una cuenta, y encuentran solos las
+respuestas que ya le enseñaste a tu agente. Se instala con el botón de actualizar. El plugin 0.1.32 solo hace falta para poner el formulario
+y la ayuda dentro de tu tienda. **Nada se enciende ni se publica solo.**
+
+**Lo que vas a notar al actualizar**
+- **Si no usas casos, nada cambia.** «Casos» sale en el menú de Conversaciones con el primero que abras. Para verlo antes, préndelo en
+  Conversaciones → Ajustes → «Casos».
+- **En «Acciones» del chat hay una más:** «Abrir un caso» (también escribiendo `/caso`).
+- **En «Mis avisos» sale «Casos»** cuando tu negocio los usa. Llegan en la app, al celular y al correo, y eliges por dónde.
+- **A quien tenga un reclamo abierto no le llegan promociones** hasta que se resuelva. Viene prendido y se apaga en los ajustes de los
+  casos.
+- Para poner la ayuda o el formulario en tu tienda, actualiza el plugin a la 0.1.32.
+
+**Un reclamo queda con número, responsable y fecha**
+- **Cierras el chat tranquilo:** el caso sigue abierto hasta que alguien lo responda.
+- **Se abre sin salir del chat.** La IA ya leyó lo que hablaron: trae de qué es, qué pasó, el pedido y las fotos. Tú revisas y listo. Si la
+  persona llamó o fue a tu local, lo abres desde su ficha o desde «Casos».
+- **Ves el mensaje antes de que salga:** «Abrimos tu caso 1042 el 24 de diciembre a las 3:15 p. m. Te respondemos a más tardar el 19 de
+  enero», con el enlace para que vea en qué va. También puedes no mandarlo.
+- **La fecha se cuenta sola,** en días hábiles y con los festivos de tu país: 15 en Colombia y 10 en los demás, y la cambias por tipo. Te
+  avisa tres días antes, el día antes y cuando se vence.
+- **Las devoluciones y las garantías traen sus pasos** (recibir el producto, revisarlo, devolver el dinero…). Los marcas con un toque y tu
+  cliente ve en cuál va.
+- **Quien está reclamando no recibe tus campañas ni tus mensajes automáticos de venta.** Lo de su pedido, su cita y su caso sí le llega. La
+  revisión de una campaña dice a cuántas personas no les va a llegar por esto.
+
+**Responderlo sin equivocarse**
+- **«Escribirle a Ana» y «Nota para el equipo» son dos cosas distintas,** con su color y su botón, y arriba dice por dónde le llega: el
+  chat, WhatsApp, el correo o la página de su caso.
+- **Si tu cliente agrega algo mientras escribes, te lo muestra antes de mandar.** Y si otra persona del equipo está en el mismo caso,
+  ninguna pisa a la otra.
+- **Resolverlo es responderlo:** la IA propone la respuesta con lo que ya decidió tu equipo. No ofrece devolver dinero, cambios ni
+  descuentos que nadie escribió.
+- **«Casos» pone primero lo que se vence,** con buscador, filtros y cuatro cifras: abiertos, resueltos, a tiempo y lo que tardan. Los
+  vencidos y los de hoy salen también en «Para hoy».
+- **La prueba de que respondiste:** baja un caso en PDF con tu marca (para entregar, sin las notas del equipo, o completo) o el registro de
+  todos en una hoja de Excel.
+
+**Una página para que tus clientes los dejen**
+- **Se llena en un minuto desde el celular:** de qué se trata, qué pasó, hasta cinco fotos o PDF, y un correo o un teléfono. Al enviarla ven
+  de una vez su número, para cuándo les respondes y un enlace para seguirla.
+- **No se pierde nada con mala señal.** Lo escrito queda guardado, las fotos se reintentan solas y tocar dos veces no abre dos casos.
+- **Cada caso tiene su página:** en qué va, lo que le has escrito y tu respuesta. Desde ahí agregan una foto, dicen «No quedó resuelto»
+  (hasta siete días después), te califican o la imprimen. No muestra su teléfono, su correo ni nada de tu equipo.
+- **«Recibirlo por WhatsApp»:** la persona te escribe con un toque, su chat queda unido al caso y ahí mismo se le contesta en qué va.
+- **¿Perdió el enlace?** Lo pide con el número del caso y le llega por donde ya le avisas, nunca a un correo que escriba otra persona.
+- **Se llama como en tu país:** «Peticiones, quejas y reclamos» en Colombia, «Quejas y aclaraciones» en México y «Solicitudes y reclamos» en
+  Venezuela.
+- **La prendes en una sola pantalla,** con la vista previa al lado, el enlace y su código QR. Te dice cómo se entera tu cliente de cada
+  novedad y qué falta; el mensaje de WhatsApp «Novedad de tu caso» ya viene escrito y pides la aprobación de Meta con un botón.
+
+**Una página de ayuda hecha con lo que ya sabe tu agente**
+- **Tú eliges qué se ve.** En «Lo que sabe» → «Página de ayuda» marcas tus preguntas, tus textos y lo que escribiste de envíos, cambios,
+  pagos y horario. Lo corriges en un lugar y cambia para tu agente y para tus clientes.
+- **Lo que parece de tu equipo queda aparte** (un costo, una clave, «no se lo digas al cliente»), con el motivo, hasta que alguien lo lea.
+  También lo que tu agente aprendió en un chat.
+- **Tus clientes encuentran la respuesta con sus palabras:** el buscador entiende sin tildes, en plural, con otra forma de decirlo y con un
+  error al escribir. Si no les sirvió, ahí están tu WhatsApp, el chat de tu web o el formulario.
+- **«Lo que buscaron y no encontraron»** te muestra qué falta y cuántas veces lo buscaron. Lo respondes ahí mismo y queda para tu agente y
+  para la página.
+- **Tu agente manda el enlace** cuando la respuesta es larga: dice lo principal y «Aquí lo ves completo».
+
+**Dentro de tu tienda (plugin 0.1.32)**
+- **«Ayuda del negocio» y «Peticiones, quejas y reclamos»** se ponen con un bloque de WordPress, con un widget de Elementor (sirve la
+  versión gratis) o pegando un código. No hacen más lenta tu tienda y funcionan con la caché.
+- **«Tengo un problema con este pedido»** en «Mi cuenta → Pedidos»: el formulario abre con el pedido ya puesto, y el caso queda unido a ese
+  pedido y a ese cliente. Cambiar el número en la dirección no sirve para reclamar por el pedido de otra persona.
+
+Ayuda a registrar, a contestar a tiempo y a mostrarlo; lo legal lo revisa tu abogado (`docs/cumplimiento.md` §10.16). El agente que abre
+casos y contesta «¿en qué va mi caso?» llega en la 0.92.0. La lista completa: `docs/modulos.md` M11. Diseño:
+`docs/diseno/casos-pqr-ayuda.md`. Contrato de eventos: versión 25.
+
 ## 2026-12-24 — Versión 0.90.0: se conecta con lo que ya usas
 
 Tu negocio guarda solo lo que pasa en una hoja de Google, tu agente contesta con lo que dicen tus hojas y las otras apps que ya usas, y tú
