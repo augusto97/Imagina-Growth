@@ -28,9 +28,9 @@ final class Moment
         return $at->isoFormat('dddd D [de] MMMM');
     }
 
-    /** «3:20 p. m.» */
+    /** «3:20 p. m.», con espacios que no se parten: en un renglón corto baja completa. */
     public static function time(CarbonImmutable $at): string
     {
-        return $at->format('g:i').' '.($at->hour < 12 ? __('a. m.') : __('p. m.'));
+        return str_replace(' ', "\u{00A0}", $at->format('g:i').' '.($at->hour < 12 ? __('a. m.') : __('p. m.')));
     }
 }

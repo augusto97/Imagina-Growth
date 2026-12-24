@@ -135,7 +135,7 @@ it('«Aprobar» la deja programada para la próxima hora permitida, cierra la re
     $seen = fixPost($this, $key, 'prepare')->json('sheet.seen');
 
     $result = fixPost($this, $key, 'apply', ['mode' => 'approve', 'seen' => $seen])->assertOk()->json('result');
-    expect($result)->toMatchArray(['status' => 'done', 'message' => 'Lista: sale hoy a las 10:15 a. m. para 2 personas.', 'undo' => true, 'go' => false]);
+    expect($result)->toMatchArray(['status' => 'done', 'message' => "Lista: sale hoy a las 10:15\u{00A0}a.\u{00A0}m. para 2 personas.", 'undo' => true, 'go' => false]);
     $campaign = $this->inWs(fn () => Campaign::query()->sole());
     expect($campaign->status)->toBe(Campaign::SCHEDULED)->and($result['to'])->toBe('campanas/'.$campaign->publicId())
         ->and($campaign->send_at->setTimezone('America/Bogota')->format('Y-m-d H:i'))->toBe('2026-11-20 10:15')->and($campaign->name)->toBe('Recuperación de clientes en riesgo')
@@ -190,9 +190,9 @@ it('fuera del horario legal sale a la próxima hora permitida, y lo dice', funct
     // Sábado por la noche en Colombia: el domingo no se envía.
     $this->travelTo(CarbonImmutable::parse('2026-11-21 20:00', 'America/Bogota'));
     $sheet = fixPost($this, 'insight:'.$insight->publicId(), 'prepare')->json('sheet');
-    expect(fixFigures($sheet)['when'])->toMatchArray(['value' => 'El lunes 23 de noviembre a las 7:00 a. m.', 'hint' => 'A esta hora no se pueden enviar promociones.']);
+    expect(fixFigures($sheet)['when'])->toMatchArray(['value' => "El lunes 23 de noviembre a las 7:00\u{00A0}a.\u{00A0}m.", 'hint' => 'A esta hora no se pueden enviar promociones.']);
     fixPost($this, 'insight:'.$insight->publicId(), 'apply', ['mode' => 'approve', 'seen' => $sheet['seen']])->assertOk()
-        ->assertJsonPath('result.message', 'Lista: sale el lunes 23 de noviembre a las 7:00 a. m. para 1 persona.');
+        ->assertJsonPath('result.message', "Lista: sale el lunes 23 de noviembre a las 7:00\u{00A0}a.\u{00A0}m. para 1 persona.");
     expect($this->inWs(fn () => Campaign::query()->sole()->send_at->setTimezone('America/Bogota')->format('Y-m-d H:i')))->toBe('2026-11-23 07:00');
 });
 
