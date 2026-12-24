@@ -560,6 +560,15 @@ La app ayuda a recibirlos con número, fecha y hora, a contestarlos a tiempo y a
 - **Contra los abusos** hay topes por red, por persona y por negocio (`config/igr-public.php`); de la red solo se usa una huella, nunca la dirección completa.
 - **Conocer, corregir o borrar los datos** es otro trámite, con su propio plazo (§9): la página lo dice y lleva allá.
 
+### 10.17 Los casos por dentro: quién los ve, qué se descarga y qué lee la IA (0.91.0)
+
+- **Quién los ve:** lo mismo que en los chats. Quien solo atiende ve los suyos, los que abrió, los de su equipo que nadie ha tomado y los del chat que lleva. De uno que tiene otra persona, solo el número, en qué va y quién lo tiene.
+- **El teléfono y el correo** salen completos, también en el PDF, solo para quien puede exportar contactos; a los demás, tapados.
+- **Las notas del equipo** no salen en la página del cliente ni en el PDF «Para entregar». El PDF «Completo» las lleva y dice arriba que es de uso interno.
+- **El registro en hoja** lleva nombres, correos, teléfonos y lo que se escribió: lo baja solo quien puede exportar contactos. En Actividad queda quién bajó un PDF o el registro, de qué periodo y cuántos casos eran, sin ningún dato de las personas.
+- **La IA** lee el chat o la historia del caso solo cuando alguien abre esa ventana, sin correos, teléfonos ni el nombre del cliente. Las notas del equipo le llegan para que entienda qué se decidió, con la orden de no contarlas, y una persona revisa el texto antes de enviarlo.
+- **Nadie borra un caso desde el panel:** se anula con un motivo y queda en el registro. Se borra lo que dice cuando la persona lo pide (§9) o cuando pasa su tiempo de guardado (§10).
+
 ## 11. Documentos legales a preparar (con abogado)
 
 1. Términos y condiciones de Imagina Growth.

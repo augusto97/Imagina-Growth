@@ -68,6 +68,12 @@ final class CaseDeadline
         return $sign * $count;
     }
 
+    /** Lo que se vence antes de este momento, y todavía no se ha vencido, es lo que `tone` pinta `today` o `soon`: para buscarlo sin leer cada caso. */
+    public static function soonBefore(Workspace $ws, ?CarbonInterface $now = null): CarbonImmutable
+    {
+        return BusinessDays::add(self::local($ws, $now ?? now()), self::SOON_DAYS + 1, self::country($ws))->startOfDay()->utc();
+    }
+
     /**
      * Cómo se pinta en la lista: `late` (rojo), `today` y `soon` (ámbar) u `ok`; null si ya no espera respuesta.
      *
@@ -146,7 +152,7 @@ final class CaseDeadline
         return $day->endOfDay()->startOfSecond()->utc();
     }
 
-    private static function zone(Workspace $ws): string
+    public static function zone(Workspace $ws): string
     {
         return $ws->timezone ?: 'America/Bogota';
     }

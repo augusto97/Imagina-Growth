@@ -15,9 +15,9 @@ on:
 permissions:
   contents: read
 
-# Con el nombre de quien la llama: revisar la rama a mano no cancela la revisión de una versión que se está publicando.
+# Con el nombre de quien la llama y si es solo una revisión: revisar la rama a mano no cancela la de una versión que se está publicando.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.inputs.solo_revisar == 'true' && 'revisar-' || '' }}${{ github.ref }}
   cancel-in-progress: true
 
 # Las imágenes de los servicios (MariaDB, ClickHouse, Redis) salen del espejo público de Google de Docker Hub
