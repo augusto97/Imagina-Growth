@@ -126,6 +126,42 @@ it('lee columnas sueltas aunque Google las devuelva en otro orden y con el cero 
         ->and($this->sent[1]->body['dataFilters'])->toHaveCount(2)->and($this->sent[1]->body['majorDimension'])->toBe('COLUMNS');
 });
 
+it('ve los títulos y la columna del código en una sola lectura, venga como venga cada rango', function () {
+    $this->answers = ['POST /'.SHEET.'/values:batchGetByDataFilter' => fn () => Http::response(['valueRanges' => [
+        ['valueRange' => ['majorDimension' => 'ROWS', 'values' => [['ld_10'], [], ['ld_12']]], 'dataFilters' => [['gridRange' => ['sheetId' => 7, 'startRowIndex' => 3, 'startColumnIndex' => 1, 'endColumnIndex' => 2]]]],
+        ['valueRange' => ['majorDimension' => 'ROWS', 'values' => [['Mis clientes'], ['Nota', 'Código', 'Nombre'], ['llamar', 'ld_1', 'Ana']]], 'dataFilters' => [['gridRange' => ['sheetId' => 7, 'endRowIndex' => 3]]]],
+    ]])];
+    $seen = $this->api->glance($this->ws->id, SHEET, 7, 3, 1);
+    expect($seen->head)->toBe([['Mis clientes'], ['Nota', 'Código', 'Nombre'], ['llamar', 'ld_1', 'Ana']])
+        ->and($seen->column)->toBe([1 => 'Código', 2 => 'ld_1', 3 => 'ld_10', 5 => 'ld_12'])
+        ->and($this->sent)->toHaveCount(1)
+        ->and($this->sent[0]->body['dataFilters'])->toBe([['gridRange' => ['sheetId' => 7, 'startRowIndex' => 0, 'endRowIndex' => 3]], ['gridRange' => ['sheetId' => 7, 'startRowIndex' => 3, 'startColumnIndex' => 1, 'endColumnIndex' => 2]]]);
+    // Para agregar filas basta con los títulos.
+    $this->api->glance($this->ws->id, SHEET, 7, 10);
+    expect($this->sent[1]->body['dataFilters'])->toHaveCount(1);
+});
+
+it('una pestaña más corta que lo que se pidió se vuelve a pedir recortada, y una que ya no está lo dice', function () {
+    $this->answers = [
+        'POST /'.SHEET.'/values:batchGetByDataFilter' => fn (Request $r) => (json_decode($r->body(), true)['dataFilters'][0]['gridRange']['endRowIndex'] ?? 0) > 4 ? ($this->google)(400, 'INVALID_ARGUMENT')
+            : Http::response(['valueRanges' => [['valueRange' => ['values' => [['Código'], ['ld_1']]], 'dataFilters' => [['gridRange' => ['endRowIndex' => 4]]]]]]),
+        'GET /'.SHEET => fn () => ($this->book)([[0, 'Lista', 4, 3]]),
+    ];
+    expect($this->api->glance($this->ws->id, SHEET, 0, 10, 0)->column)->toBe([0 => 'Código', 1 => 'ld_1']);
+    expect(($this->fails)(fn () => $this->api->glance($this->ws->id, SHEET, 55, 10, 0))->reason)->toBe('tab');
+});
+
+it('con el formato de cada columna, hasta la celda que hoy queda vacía sabe cómo se va a ver', function () {
+    $this->answers = ['POST /'.SHEET.':batchUpdate' => fn () => Http::response(['spreadsheetId' => SHEET])];
+    $this->api->change($this->ws->id, SHEET, 0, new SheetChanges([], [['ld_1', 45.5, null, null]], true, [0 => new SheetColumn('Código'), 1 => new SheetColumn('Valor', 'money', 2), 3 => new SheetColumn('Ganado el', 'date')]));
+    expect($this->sent[0]->body['requests'][0]['appendCells'])->toBe(['sheetId' => 0, 'rows' => [['values' => [
+        ['userEnteredValue' => ['stringValue' => 'ld_1']],
+        ['userEnteredValue' => ['numberValue' => 45.5], 'userEnteredFormat' => ['numberFormat' => ['type' => 'NUMBER', 'pattern' => '#,##0.00']]],
+        [],
+        ['userEnteredFormat' => ['numberFormat' => ['type' => 'DATE', 'pattern' => 'dd/mm/yyyy']]],
+    ]]], 'fields' => 'userEnteredValue,userEnteredFormat.numberFormat']);
+});
+
 it('corrige celdas y agrega filas en una sola llamada, sin volver fórmula un texto', function () {
     $this->answers = ['POST /'.SHEET.':batchUpdate' => fn () => Http::response(['spreadsheetId' => SHEET])];
     $at = CarbonImmutable::parse('2026-12-24 15:30', 'America/Bogota');

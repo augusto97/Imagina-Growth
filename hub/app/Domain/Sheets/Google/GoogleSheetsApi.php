@@ -13,6 +13,7 @@ use App\Domain\Sheets\Data\SheetChanges;
 use App\Domain\Sheets\Data\SheetColumn;
 use App\Domain\Sheets\Data\SheetDate;
 use App\Domain\Sheets\Data\SheetFile;
+use App\Domain\Sheets\Data\SheetGlance;
 use App\Domain\Sheets\Data\SheetTab;
 use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Sheets\Support\SheetsError;
@@ -29,7 +30,8 @@ use Illuminate\Support\Facades\RateLimiter;
  * - Una pestaña se lee y se escribe por su número (`gridRange`, `sheetId`), nunca por su nombre: la persona la puede renombrar.
  * - Lo que se escribe va en `stringValue`, `numberValue` o `boolValue`: un texto que empieza por «=» se ve como texto y nunca es una fórmula.
  * - Google deja 300 lecturas y 300 escrituras por minuto en **toda** la plataforma, y 60 por cuenta. Se cuentan aquí antes de llamar
- *   (`take`), y lo que corre solo por debajo (`columns`, y `change` si nadie espera) deja sitio para lo que alguien está esperando.
+ *   (`take`), y lo que corre solo por debajo (`columns`, `glance`, y `change` si nadie espera) deja sitio para lo que alguien está
+ *   esperando.
  */
 final class GoogleSheetsApi implements SheetsApi
 {
@@ -136,6 +138,37 @@ final class GoogleSheetsApi implements SheetsApi
         return array_map(fn (array $cells): array => array_pad($cells, $height, ''), $out);
     }
 
+    public function glance(string $workspaceId, string $fileId, int $tabId, int $headRows, ?int $column = null): SheetGlance
+    {
+        $headRows = max(1, $headRows);
+        $ranges = [['sheetId' => $tabId, 'startRowIndex' => 0, 'endRowIndex' => $headRows]];
+        if ($column !== null) {
+            $ranges[] = ['sheetId' => $tabId, 'startRowIndex' => $headRows, 'startColumnIndex' => $column, 'endColumnIndex' => $column + 1];
+        }
+        try {
+            $read = $this->values($workspaceId, $fileId, $ranges, 'ROWS', true, 'startRowIndex');
+        } catch (SheetsError $e) {
+            if ($e->reason !== 'rejected') {
+                throw $e;
+            }
+            // O quitaron la pestaña, o la dejaron más corta que lo que se pidió: se mira y se pide solo lo que hay.
+            $tab = $this->tab($workspaceId, $fileId, $tabId, true);
+            $ranges[0]['endRowIndex'] = min($headRows, max(1, $tab->rows));
+            $read = $this->values($workspaceId, $fileId, $tab->rows > $headRows && $column !== null && $column < $tab->columns ? $ranges : [$ranges[0]], 'ROWS', true, 'startRowIndex');
+        }
+        $head = $read[0] ?? [];
+        $codes = [];
+        foreach ($column === null ? [] : [0 => array_map(fn (array $row): array => [$row[$column] ?? ''], $head), $headRows => $read[$headRows] ?? []] as $from => $rows) {
+            foreach ($rows as $i => $row) {
+                if (($row[0] ?? '') !== '') {
+                    $codes[$from + $i] = $row[0];
+                }
+            }
+        }
+
+        return new SheetGlance($head, $codes);
+    }
+
     public function change(string $workspaceId, string $fileId, int $tabId, SheetChanges $changes, bool $waiting = false): void
     {
         $requests = [];
@@ -145,7 +178,7 @@ final class GoogleSheetsApi implements SheetsApi
         }
         if ($changes->rows !== []) {
             $requests[] = ['appendCells' => ['sheetId' => $tabId,
-                'rows' => array_map(fn (array $row): array => ['values' => array_map(fn ($v): object => (object) self::cell($v, $changes->styled), $row)], $changes->rows),
+                'rows' => array_map(fn (array $row): array => ['values' => array_map(fn ($v, int $c): object => (object) self::cell($v, $changes->styled, $changes->looks[$c] ?? null), $row, array_keys($row))], $changes->rows),
                 'fields' => $changes->styled ? 'userEnteredValue,userEnteredFormat.numberFormat' : 'userEnteredValue']];
         }
         if ($requests === []) {
@@ -169,17 +202,18 @@ final class GoogleSheetsApi implements SheetsApi
 
     /**
      * @param  list<array<string, int>>  $ranges
-     * @return array<int, list<list<string>>> por la primera columna de cada rango
+     * @param  'startColumnIndex'|'startRowIndex'  $by  lo que distingue un rango de otro
+     * @return array<int, list<list<string>>> por la primera columna (o fila) de cada rango
      */
-    private function values(string $workspaceId, string $fileId, array $ranges, string $dimension, bool $background): array
+    private function values(string $workspaceId, string $fileId, array $ranges, string $dimension, bool $background, string $by = 'startColumnIndex'): array
     {
         $answer = $this->send($workspaceId, 'read', 'POST', '/'.self::id($fileId).'/values:batchGetByDataFilter',
             ['dataFilters' => array_map(fn (array $r): array => ['gridRange' => $r], $ranges), 'majorDimension' => $dimension, 'valueRenderOption' => 'FORMATTED_VALUE'], [], $background);
         $out = [];
         foreach ((array) ($answer['valueRanges'] ?? []) as $i => $matched) {
             // Google no promete el orden: cada respuesta dice a cuál rango corresponde. Un cero puede no venir escrito.
-            $column = $matched['dataFilters'][0]['gridRange'] ?? null;
-            $at = is_array($column) ? (int) ($column['startColumnIndex'] ?? 0) : ($ranges[$i]['startColumnIndex'] ?? 0);
+            $range = $matched['dataFilters'][0]['gridRange'] ?? null;
+            $at = is_array($range) ? (int) ($range[$by] ?? 0) : ($ranges[$i][$by] ?? 0);
             $out[$at] = array_map(fn ($line): array => array_map(fn ($v): string => is_scalar($v) ? (string) $v : '', array_values((array) $line)), array_values((array) ($matched['valueRange']['values'] ?? [])));
         }
 
@@ -319,10 +353,7 @@ final class GoogleSheetsApi implements SheetsApi
     {
         $out = [];
         foreach ($columns as $i => $column) {
-            $format = match ($column->kind) {
-                'date' => self::format('DATE'), 'datetime' => self::format('DATE_TIME'),
-                'money' => self::format('NUMBER', $column->decimals), default => null,
-            };
+            $format = self::look($column);
             if ($format !== null) {
                 $out[] = ['repeatCell' => ['range' => ['sheetId' => $tabId, 'startRowIndex' => 1, 'startColumnIndex' => $i, 'endColumnIndex' => $i + 1],
                     'cell' => ['userEnteredFormat' => ['numberFormat' => $format]], 'fields' => 'userEnteredFormat.numberFormat']];
@@ -330,6 +361,15 @@ final class GoogleSheetsApi implements SheetsApi
         }
 
         return $out;
+    }
+
+    /** @return array{type: string, pattern: string}|null */
+    private static function look(SheetColumn $column): ?array
+    {
+        return match ($column->kind) {
+            'date' => self::format('DATE'), 'datetime' => self::format('DATE_TIME'),
+            'money' => self::format('NUMBER', $column->decimals), default => null,
+        };
     }
 
     /** @return array{type: string, pattern: string} */
@@ -341,8 +381,14 @@ final class GoogleSheetsApi implements SheetsApi
     }
 
     /** @return array<string, mixed> */
-    private static function cell(string|int|float|bool|SheetDate|null $value, bool $styled): array
+    private static function cell(string|int|float|bool|SheetDate|null $value, bool $styled, ?SheetColumn $column = null): array
     {
+        if ($styled && $column !== null) {
+            $look = self::look($column);
+
+            return self::cell($value, false) + ($look === null ? [] : ['userEnteredFormat' => ['numberFormat' => $look]]);
+        }
+
         return match (true) {
             $value === null => [],
             $value instanceof SheetDate => ['userEnteredValue' => ['numberValue' => $value->serial()]] + ($styled ? ['userEnteredFormat' => ['numberFormat' => self::format($value->withTime ? 'DATE_TIME' : 'DATE')]] : []),

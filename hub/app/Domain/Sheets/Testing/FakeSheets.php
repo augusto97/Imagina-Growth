@@ -9,6 +9,7 @@ use App\Domain\Sheets\Data\SheetChanges;
 use App\Domain\Sheets\Data\SheetColumn;
 use App\Domain\Sheets\Data\SheetDate;
 use App\Domain\Sheets\Data\SheetFile;
+use App\Domain\Sheets\Data\SheetGlance;
 use App\Domain\Sheets\Data\SheetTab;
 use App\Domain\Sheets\Support\SheetsError;
 
@@ -20,6 +21,8 @@ use App\Domain\Sheets\Support\SheetsError;
  *     $file = $sheets->file('Precios', ['Lista' => [['Producto', 'Precio'], ['Cemento gris', '$ 32.000']]]);
  *     $sheets->fail('gone');                    // la siguiente llamada falla; fail('busy', 3), las tres siguientes
  *     $sheets->read($file, 'Lista');            // lo que quedó escrito
+ *     $sheets->before('change', fn () => …);    // justo antes de la próxima llamada a `change`: la persona ordena la hoja
+ *     $sheets->after('change', fn () => throw new SheetsError('connection'));   // quedó escrito, pero la respuesta se perdió
  */
 final class FakeSheets implements SheetsApi
 {
@@ -37,6 +40,12 @@ final class FakeSheets implements SheetsApi
 
     /** @var list<array{file: string, tab: int, changes: SheetChanges}> */
     public array $written = [];
+
+    /** @var array<string, list<callable(): mixed>> */
+    private array $before = [];
+
+    /** @var array<string, list<callable(): mixed>> */
+    private array $after = [];
 
     private int $next = 0;
 
@@ -82,6 +91,30 @@ final class FakeSheets implements SheetsApi
     public function fail(string $reason, int $times = 1): self
     {
         $this->failure = ['reason' => $reason, 'times' => $times];
+
+        return $this;
+    }
+
+    /**
+     * Algo que pasa una vez, justo antes de la próxima llamada a ese método (o de la que sigue, si se pide dos veces).
+     *
+     * @param  callable(): mixed  $do
+     */
+    public function before(string $method, callable $do): self
+    {
+        $this->before[$method][] = $do;
+
+        return $this;
+    }
+
+    /**
+     * Algo que pasa una vez, cuando ese método ya hizo lo suyo y antes de que conteste.
+     *
+     * @param  callable(): mixed  $do
+     */
+    public function after(string $method, callable $do): self
+    {
+        $this->after[$method][] = $do;
 
         return $this;
     }
@@ -183,6 +216,14 @@ final class FakeSheets implements SheetsApi
         return $out;
     }
 
+    public function glance(string $workspaceId, string $fileId, int $tabId, int $headRows, ?int $column = null): SheetGlance
+    {
+        $rows = $this->tab($workspaceId, 'glance', $fileId, $tabId);
+        $codes = $column === null ? [] : array_filter(array_map(fn (array $row): string => $row[$column] ?? '', $rows), fn (string $v): bool => $v !== '');
+
+        return $this->done('glance', new SheetGlance(array_slice($rows, 0, $headRows), $codes));
+    }
+
     public function change(string $workspaceId, string $fileId, int $tabId, SheetChanges $changes, bool $waiting = false): void
     {
         if ($changes->isEmpty()) {
@@ -195,11 +236,31 @@ final class FakeSheets implements SheetsApi
             }
             $rows[$cell->row] = array_replace(array_fill(0, max(count($rows[$cell->row]), $cell->column + 1), ''), $rows[$cell->row], [$cell->column => self::seen($cell->value)]);
         }
+        while ($changes->rows !== [] && $rows !== [] && implode('', $rows[array_key_last($rows)]) === '') {
+            array_pop($rows);   // Google agrega después de la última fila que tiene algo
+        }
         foreach ($changes->rows as $row) {
             $rows[] = array_map(self::seen(...), $row);
         }
         $this->files[$fileId]['tabs'][$tabId]['rows'] = array_values(array_map(array_values(...), $rows));
         $this->written[] = ['file' => $fileId, 'tab' => $tabId, 'changes' => $changes];
+        $this->done('change', null);
+    }
+
+    /**
+     * @template T
+     *
+     * @param  T  $answer
+     * @return T
+     */
+    private function done(string $method, mixed $answer): mixed
+    {
+        $do = isset($this->after[$method]) ? array_shift($this->after[$method]) : null;
+        if ($do !== null) {
+            $do();
+        }
+
+        return $answer;
     }
 
     /** @return list<list<string>> */
@@ -214,6 +275,10 @@ final class FakeSheets implements SheetsApi
     {
         if (! $this->connected($workspaceId)) {
             throw new SheetsError('auth');
+        }
+        $do = isset($this->before[$method]) ? array_shift($this->before[$method]) : null;
+        if ($do !== null) {
+            $do();
         }
         $this->calls[] = [$method, $fileId];
         if ($this->failure !== null) {

@@ -7,6 +7,7 @@ namespace App\Domain\Sheets\Contracts;
 use App\Domain\Sheets\Data\SheetChanges;
 use App\Domain\Sheets\Data\SheetColumn;
 use App\Domain\Sheets\Data\SheetFile;
+use App\Domain\Sheets\Data\SheetGlance;
 use App\Domain\Sheets\Data\SheetTab;
 use App\Domain\Sheets\Support\SheetsError;
 
@@ -66,6 +67,16 @@ interface SheetsApi
      * @throws SheetsError
      */
     public function columns(string $workspaceId, string $fileId, int $tabId, array $columns, int $maxRows): array;
+
+    /**
+     * Las primeras filas completas y, si se pide, una columna hasta el final, en **una** sola lectura. Para lo que corre solo: `columns` y
+     * `rows` cuestan dos.
+     *
+     * @param  int|null  $column  la columna que se lee entera (la del código)
+     *
+     * @throws SheetsError
+     */
+    public function glance(string $workspaceId, string $fileId, int $tabId, int $headRows, ?int $column = null): SheetGlance;
 
     /**
      * Corrige celdas y agrega filas en **una** sola llamada: o queda todo o no queda nada. Un texto nunca se vuelve una fórmula.
