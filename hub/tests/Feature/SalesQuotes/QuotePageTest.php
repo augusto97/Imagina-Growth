@@ -149,3 +149,11 @@ it('dice el nombre de la persona como lo tiene el negocio, escapado', function (
     expect($html)->not->toContain('<script>alert')->not->toContain('<img src=x')->not->toContain('<b>Ana')
         ->and(QuoteContent::of(sqtNow($this, $quote))['title'])->toBe('<script>alert(1)</script>');
 });
+
+it('una de una sola cosa no repite el total ni el nombre', function () {
+    $quote = sqtSent($this, ['title' => null, 'lines' => [['name' => 'Asesoría de color', 'quantity' => '1', 'price' => '120000']], 'deposit_type' => 'none', 'deposit' => null, 'terms' => null]);
+    $text = sqpText(sqpOpen($this, $quote));
+    expect($text)->toContain('Cotización para Ana Ruiz')->not->toContain('Para Ana Ruiz Total')->and(substr_count($text, 'Total'))->toBe(2) // arriba y en la barra de aceptar
+        ->and((string) sqpOpen($this, $quote)->getContent())->not->toContain('id="cuenta"');
+    expect((string) sqpOpen($this, sqtSent($this))->getContent())->toContain('id="cuenta"');
+});

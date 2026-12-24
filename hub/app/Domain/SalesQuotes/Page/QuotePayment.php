@@ -24,6 +24,7 @@ use App\Support\Tenancy\RedisKey;
 use Brick\Math\BigDecimal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 /**
  * El dinero en la página de una cotización (0.92.0, docs/diseno/venta-en-el-chat.md §2.3): cuánto ha pagado, qué sigue y cómo. Las cuentas son
@@ -114,12 +115,14 @@ final class QuotePayment
         return $account !== null && strtoupper($account->currency) === strtoupper($q->currency) ? $account : null;
     }
 
-    /** @return list<string> «$600.000 el lunes 4 de enero, con PSE» */
+    /** @return list<string> «$600.000 · lunes 4 de enero · PSE» */
     private static function payments(SalesQuote $q, string $tz): array
     {
         return array_values(PaymentLink::query()->where('sales_quote_id', $q->id)->where('status', 'paid')->whereNotNull('counts_in')->orderBy('paid_at')->orderBy('id')->get()
-            ->map(fn (PaymentLink $l): string => (string) ($l->payment_method !== null
-                ? __(':amount el :day, con :method', ['amount' => QuoteTexts::money((string) $l->paid_amount, $l->currency), 'day' => QuoteTexts::day($l->paid_at ?? now(), $tz), 'method' => PaymentTexts::method($l->payment_method)])
-                : __(':amount el :day', ['amount' => QuoteTexts::money((string) $l->paid_amount, $l->currency), 'day' => QuoteTexts::day($l->paid_at ?? now(), $tz)])))->all());
+            ->map(fn (PaymentLink $l): string => implode(' · ', array_filter([
+                QuoteTexts::money((string) $l->paid_amount, $l->currency),
+                QuoteTexts::day($l->paid_at ?? now(), $tz),
+                $l->payment_method !== null ? Str::ucfirst(PaymentTexts::method($l->payment_method)) : null,
+            ])))->all());
     }
 }

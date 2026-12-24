@@ -2,7 +2,9 @@
 
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\SalesQuotes\QuoteCharge;
 use App\Domain\SalesQuotes\QuoteDesk;
+use Illuminate\Support\Str;
 
 require_once __DIR__.'/QuotePageFixtures.php';
 
@@ -47,7 +49,7 @@ it('después de aceptar paga el anticipo ahí mismo, y al volver la página dice
     paidPayment($this, $link);
     $this->travel(21)->seconds();
     $text = sqpText(sqpOpen($this, $quote, '?payment_id=9001&status=approved'));
-    expect($text)->toContain('Te falta $600.000')->toContain('Pagar lo que falta')->toContain('Tus pagos')->toContain('$600.000 el lunes 4 de enero, con PSE')->not->toContain('Todavía no nos llega');
+    expect($text)->toContain('Te falta $600.000')->toContain('Pagar lo que falta')->toContain('Tus pagos')->toContain('$600.000 · lunes 4 de enero · PSE')->not->toContain('Todavía no nos llega');
 });
 
 it('al pagar todo ya no hay nada por cobrar, aunque toque el botón de una página vieja', function () {
@@ -62,6 +64,13 @@ it('al pagar todo ya no hay nada por cobrar, aunque toque el botón de una pági
     expect(sqpText(sqpOpen($this, $quote)))->toContain('Pagado $1.200.000')->not->toContain('Pagar ');
     sqpPost($this, $quote, 'pagar')->assertRedirect(sqpPath($this, $quote));
     expect($this->mp->created())->toBe(2);
+});
+
+it('lo que pagó en el negocio también sale en sus pagos', function () {
+    $quote = sqpAccepted($this);
+    bookingIn($this->ws, fn () => app(QuoteCharge::class)->record($quote, '600000', 'cash', 'Recibo 14', $this->owner->id, (string) Str::uuid()));
+
+    expect(sqpText(sqpOpen($this, $quote)))->toContain('$600.000 · lunes 4 de enero · Efectivo')->toContain('Te falta $600.000')->not->toContain('Recibo 14'); // la nota es del equipo
 });
 
 it('con el 100 % de anticipo o sin anticipo cobra todo, sin hablar de lo que falta', function (array $deposit) {

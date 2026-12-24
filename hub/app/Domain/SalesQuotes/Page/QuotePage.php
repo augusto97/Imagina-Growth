@@ -174,7 +174,7 @@ final class QuotePage
             'version' => $q->version,
             'number' => QuoteTexts::numbered($q),
             'title' => $q->title !== null && $q->title !== '' ? $q->title : ($person !== null ? __('Cotización para :name', ['name' => $person]) : __('Tu cotización')),
-            'person' => $person,
+            'person' => $q->title !== null && $q->title !== '' ? $person : null, // sin título, el título ya dice para quién es
             'sentOn' => $q->sent_at !== null ? QuoteTexts::day($q->sent_at, $tz) : null,
             'until' => $q->expires_at !== null ? QuoteTexts::day($q->expires_at, $tz) : null,
             'left' => $q->expires_at !== null && $state === 'open' ? QuoteTexts::left($q->expires_at, $tz) : null,
@@ -336,6 +336,8 @@ final class QuotePage
             'at' => $q->accepted_at !== null ? QuoteTexts::moment($q->accepted_at, $tz) : null,
             'drawn' => $q->signature_kind === 'drawn' && $q->signature !== null ? $q->signature : null,
             'typed' => $q->signature_kind === 'typed',
+            // Por dónde comprobó el código, si se le pidió: `whatsapp` o `email`.
+            'verified' => $q->verify && $q->accepted_by === 'contact' ? (SalesQuoteEvent::query()->where('quote_id', $q->id)->where('kind', 'accepted')->orderByDesc('id')->first()?->data['verified'] ?? null) : null,
             'mark' => $q->accepted_hash !== null ? strtoupper(implode(' ', str_split(substr($q->accepted_hash, 0, 16), 4))) : null,
         ];
     }

@@ -5,6 +5,8 @@
     $can = in_array($state, ['open', 'declined'], true) && ! $preview;
     $pick = $can && $code === null; // ya firmó: lo que marcó no cambia mientras escribe el código
     $go = $code !== null ? __('Escribir el código') : __('Aceptar la cotización');
+    // Una sola cosa, sin impuestos ni anticipo: el total ya está arriba y en su renglón.
+    $simple = $account && count($lines) === 1 && $options === [] && $account['rows'] === [] && ! $account['saved'] && ! $account['deposit'] && ! $account['note'];
 @endphp
 @section('content')
     @if ($preview)
@@ -60,7 +62,7 @@
             </section>
         @endif
 
-        @if ($account)
+        @if ($account && ! $simple)
             <section class="card" id="cuenta" aria-label="{{ __('La cuenta') }}">
                 <div data-q="account">@include('sales-quotes._account')</div>
             </section>

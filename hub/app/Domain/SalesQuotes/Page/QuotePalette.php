@@ -14,27 +14,38 @@ final class QuotePalette
 {
     private const DARK_CARD = '#161c27';
 
+    /** El fondo de la página, fuera de las tarjetas (`layout.blade.php`): ahí también van enlaces. */
+    private const PAGE = '#f4f5f7';
+
+    private const DARK_PAGE = '#0d1117';
+
     /** @return array{accent: string, on: string, ink: string, soft: string, line: string, dark_ink: string, dark_soft: string, dark_line: string} */
     public static function for(string $accent): array
     {
+        [$soft, $darkSoft] = [self::mix($accent, '#ffffff', .08), self::mix($accent, self::DARK_CARD, .18)];
+
         return [
             'accent' => $accent,
             'on' => PublicCapture::readableOn($accent),
-            'ink' => self::readable($accent, '#ffffff', '#0f172a'),
-            'soft' => self::mix($accent, '#ffffff', .08),
+            'ink' => self::readable($accent, ['#ffffff', self::PAGE, $soft], '#0f172a'),
+            'soft' => $soft,
             'line' => self::mix($accent, '#ffffff', .3),
-            'dark_ink' => self::readable($accent, self::DARK_CARD, '#ffffff'),
-            'dark_soft' => self::mix($accent, self::DARK_CARD, .18),
+            'dark_ink' => self::readable($accent, [self::DARK_CARD, self::DARK_PAGE, $darkSoft], '#ffffff'),
+            'dark_soft' => $darkSoft,
             'dark_line' => self::mix($accent, self::DARK_CARD, .45),
         ];
     }
 
-    /** El mismo color, acercado de a poco a `$towards` hasta que contrasta 4,5 a 1 con el fondo. */
-    private static function readable(string $color, string $background, string $towards): string
+    /**
+     * El mismo color, acercado de a poco a `$towards` hasta que contrasta 4,5 a 1 con todos los fondos donde va.
+     *
+     * @param  non-empty-list<string>  $backgrounds
+     */
+    private static function readable(string $color, array $backgrounds, string $towards): string
     {
-        for ($share = 1.0; $share > 0; $share -= .1) {
+        for ($share = 1.0; $share > 0; $share -= .05) {
             $try = self::mix($color, $towards, $share);
-            if (self::contrast($try, $background) >= 4.5) {
+            if (min(array_map(fn (string $under): float => self::contrast($try, $under), $backgrounds)) >= 4.5) {
                 return $try;
             }
         }
