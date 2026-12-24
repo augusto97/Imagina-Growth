@@ -951,7 +951,7 @@
         "lastLogin": "Último ingreso",
         "you": "tú",
         "remove": "Quitar del equipo",
-        "removeConfirm": "¿Quitar a {{name}} del espacio de trabajo?",
+        "removeConfirm": "¿Quitar a {{name}} del equipo?",
         "removed": "Persona quitada del equipo",
         "roleChanged": "Rol actualizado",
         "cannotChange": "No se pudo cambiar",

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, MailCheck } from 'lucide-react';
+import { Building2, LogOut, MailCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -97,6 +97,12 @@ export function InvitationPage() {
                         {t('invitation.forEmail', { email: inv.email })} · {t('invitation.expires', { date: formatDate(inv.expires_at) })}
                     </span>
                 </div>
+                {inv.agency ? (
+                    <p className="igr:flex igr:items-start igr:gap-2 igr:px-3">
+                        <Building2 className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                        {t('teamPage.agency.accept')}
+                    </p>
+                ) : null}
                 {me ? (
                     me.user.email.toLowerCase() === inv.email.toLowerCase() ? (
                         <Button className="igr:w-full" onClick={() => void accept()} loading={busy}>

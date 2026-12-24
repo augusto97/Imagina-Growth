@@ -356,6 +356,24 @@ it('cada quien lo apaga en «Mis avisos», desde cualquier negocio de su agencia
     expect(DB::table('account_user')->where('user_id', $w->clientOwnerA->id)->exists())->toBeFalse();
 });
 
+it('en un cliente, «Mis avisos» de quien entra por la agencia guarda lo de la agencia y nada de ese negocio', function () {
+    $w = $this->w;
+    $url = $w->api($w->a, 'notices/preferences');
+    $this->actingAs($w->owner)->putJson($url, ['settings' => ['agency' => ['email' => false], 'appointments' => ['email' => false], 'conversations' => ['push' => false]], 'phone' => '+57 300 111 2233'])->assertOk()
+        ->assertJsonPath('settings.agency.email', false)->assertJsonPath('settings.appointments.email', true)->assertJsonPath('settings.conversations.push', true)->assertJsonPath('phone', null);
+    // Sin una fila que no le sirve a nadie, ni su teléfono entre los datos de ese negocio.
+    expect(DB::table('notice_preferences')->count())->toBe(0);
+    // Lo mismo si entra como soporte de la plataforma.
+    $this->actingAs($this->userWith2fa(['is_platform_admin' => true]))->postJson('/api/platform/workspaces/'.$w->a->publicId().'/support', ['reason' => 'No le llegan los avisos'])->assertCreated();
+    $this->putJson($url, ['settings' => ['appointments' => ['email' => false]]])->assertOk()->assertJsonMissingPath('settings.agency');
+    expect(DB::table('notice_preferences')->count())->toBe(0);
+
+    // Si además es de su equipo, todo sirve.
+    $w->a->users()->attach($w->owner->id, ['role' => 'admin']);
+    $this->actingAs($w->owner->fresh())->putJson($url, ['settings' => ['appointments' => ['email' => false]]])->assertOk()->assertJsonPath('settings.appointments.email', false);
+    expect(DB::table('notice_preferences')->where('user_id', $w->owner->id)->count())->toBe(1);
+});
+
 it('sin agencia no cambia nada', function () {
     $owner = $this->userWith2fa();
     $ws = $this->workspaceFor($owner, 'Ferretería Sola');
