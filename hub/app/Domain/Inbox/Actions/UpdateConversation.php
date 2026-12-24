@@ -395,9 +395,12 @@ final class UpdateConversation
 
     /**
      * Nota interna del chat. Con `forAi` (0.16.0) es una instrucción para la IA en este chat (`ChatInstructions`): hasta
-     * 500 caracteres, vale hasta que la quiten o se cierre el chat.
+     * 500 caracteres, vale hasta que la quiten o se cierre el chat. `$mentions` (0.88.0): a quiénes nombra con «@», tal como lo
+     * leyó `NoteMentions`; para que además les avise, `MentionInNote`.
+     *
+     * @param  list<array{label: string, user?: string, team?: string}>  $mentions
      */
-    public function note(Conversation $c, string $body, string $userId, bool $forAi = false): ConversationNote
+    public function note(Conversation $c, string $body, string $userId, bool $forAi = false, array $mentions = []): ConversationNote
     {
         $body = trim($body);
         if ($forAi && ($body === '' || mb_strlen($body) > ChatInstructions::MAX_CHARS)) {
@@ -406,7 +409,8 @@ final class UpdateConversation
         if ($body === '' || mb_strlen($body) > 4000) {
             throw new InvalidArgumentException(__('La nota debe tener entre 1 y 4.000 caracteres.'));
         }
-        $note = ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $userId, 'body' => $body, 'for_ai' => $forAi]);
+        $note = ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $userId, 'body' => $body, 'for_ai' => $forAi,
+            'mentions' => $mentions !== [] ? $mentions : null]);
         ConversationEvent::record($c->workspace_id, $c->id, $forAi ? 'ai_instruction' : 'note', $userId);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'note', $c->assignee_id));
 

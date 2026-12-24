@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Inbox\Http\ChatMentionController;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Http\InboxMediaController;
 use App\Domain\Inbox\Http\InboxNowController;
@@ -100,3 +101,6 @@ Route::post('inbox/now/people/{user}/hand-over', [InboxNowController::class, 'ha
 Route::post('inbox/now/share', [InboxNowController::class, 'share'])->middleware('throttle:30,1');
 Route::post('inbox/now/transfers/{transfer}/undo', [InboxNowController::class, 'undo'])->where('transfer', 'itr_[0-9A-Z]{26}')->middleware('throttle:30,1');
 Route::put('inbox/now/watch', [InboxNowController::class, 'watch'])->middleware('throttle:30,1');
+
+// Nombrar a un compañero con «@» en una nota (0.88.0, docs/diseno/equipo-en-orden.md §3): ya vio el chat donde lo nombraron.
+Route::post('inbox/conversations/{conversation}/mentions/seen', [ChatMentionController::class, 'seen'])->where('conversation', 'cnv_[0-9A-Z]{26}');

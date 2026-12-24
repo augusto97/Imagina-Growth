@@ -15,19 +15,24 @@ use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\BlockChat;
 use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Actions\MentionInNote;
 use App\Domain\Inbox\Actions\RetryInboxMessage;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\StartConversation;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Inbox\Support\MetricsCsv;
+use App\Domain\Inbox\Support\NamedPanel;
+use App\Domain\Inbox\Support\NoteMentions;
 use App\Domain\Inbox\Support\NotYet;
 use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
@@ -90,7 +95,7 @@ final class InboxController
     {
         Gate::authorize('ws.useInbox');
         $f = $request->validate([
-            'view' => ['nullable', Rule::in(['all', 'mine', 'unassigned', 'ai', 'needs_person', 'personal'])],
+            'view' => ['nullable', Rule::in(['all', 'mine', 'unassigned', 'ai', 'needs_person', 'personal', 'mentioned'])],
             'status' => ['nullable', Rule::in(['open', 'pending', 'closed', 'all'])],
             'label' => ['nullable', 'string', 'max:32'],
             'intent' => ['nullable', 'string', 'max:16'],
@@ -141,7 +146,7 @@ final class InboxController
     /** GET inbox/conversations/{id}/peek: nombre y comienzo del último mensaje, para el aviso con la app abierta */
     public function peek(Request $request, string $conversation): JsonResponse
     {
-        return response()->json($this->query->peek($this->find($request, $conversation)));
+        return response()->json($this->query->peek($this->open($request, $conversation)));
     }
 
     /**
@@ -204,7 +209,7 @@ final class InboxController
 
     public function show(Request $request, string $conversation): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         // Imagina Whats (0.8.1): al abrir el chat se trae lo que el equipo respondió desde la app de WhatsApp y no
         // llegó por webhook (como mucho una vez cada 90 s por chat; llega a la bandeja en tiempo real).
         if (ChannelAccount::query()->whereKey($c->channel_account_id)->value('provider') === ChannelAccount::IMAGINA_WHATS
@@ -221,7 +226,7 @@ final class InboxController
      */
     public function history(Request $request, string $conversation): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate(['before' => ['required', 'string', 'max:'.InboxCursor::MAX_LENGTH]]);
 
         return response()->json($this->query->history($c, (string) $data['before']));
@@ -230,8 +235,12 @@ final class InboxController
     /** GET inbox/conversations/{id}/panel */
     public function panel(Request $request, string $conversation): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $this->query->panel($this->current->get(), $c);
+        // A quien solo nombraron en el chat (0.88.0), lo que hace falta para responderle, sin el resto de su perfil.
+        if (! ChatAccess::carries($c, $this->userId($request), $this->seesAll())) {
+            return response()->json(NamedPanel::from($data));
+        }
         // La ficha del lead que la IA llena con esta conversación (M18).
         if ($data !== [] && Gate::allows('ws.useLeads')) {
             $lead = UpdateLeadBrief::openLead($c->contact_id);
@@ -294,7 +303,7 @@ final class InboxController
     /** POST inbox/conversations/{id}/messages */
     public function send(Request $request, string $conversation, SendInboxMessage $send): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate([
             'type' => ['required', Rule::in(['text', 'template', 'product', 'products', 'cart_link', 'payment_link', 'pending_payment', 'coupon', 'media', 'location'])],
             'client_id' => ['required', 'uuid'],
@@ -345,7 +354,7 @@ final class InboxController
     /** POST inbox/conversations/{id}/messages/{message}/retry: «Volver a enviar» uno que no salió (0.84.0, `RetryInboxMessage`). */
     public function retry(Request $request, string $conversation, string $message, RetryInboxMessage $retry): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $id = PrefixedId::decode(Message::ID_PREFIX, $message);
         $row = $id !== null ? Message::query()->where('conversation_id', $c->id)->where('direction', 'out')->find($id) : null;
         abort_if($row === null, 404);
@@ -540,7 +549,7 @@ final class InboxController
     /** POST inbox/conversations/{id}/read: `read` dice si quedó leído (no, si lo atiende otra persona). */
     public function read(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
-        $c = $update->markRead($this->find($request, $conversation), $this->userId($request));
+        $c = $update->markRead($this->open($request, $conversation), $this->userId($request));
 
         return response()->json(['ok' => true, 'read' => (int) $c->unread_count === 0]);
     }
@@ -579,18 +588,27 @@ final class InboxController
         return response()->json(['data' => $this->query->blocked($this->userId($request), $this->seesAll())]);
     }
 
-    /** POST inbox/conversations/{id}/notes {body} */
-    public function note(Request $request, string $conversation, UpdateConversation $update): JsonResponse
+    /**
+     * POST inbox/conversations/{id}/notes {body, for_ai?, mentions?}. En una nota interna (0.88.0), los «@Nombre» les avisan a esos
+     * compañeros (`MentionInNote`): `mentions` es lo que se eligió en la lista, para no confundir a dos que se llamen igual. Las
+     * instrucciones para la IA son de quien lleva el chat y no nombran a nadie.
+     */
+    public function note(Request $request, string $conversation, UpdateConversation $update, MentionInNote $mention): JsonResponse
     {
-        $c = $this->find($request, $conversation);
-        $data = $request->validate(['body' => ['required', 'string', 'max:4000'], 'for_ai' => ['sometimes', 'boolean']]);
+        $forAi = $request->boolean('for_ai');
+        $c = $forAi ? $this->find($request, $conversation) : $this->open($request, $conversation);
+        $data = $request->validate(['body' => ['required', 'string', 'max:4000'], 'for_ai' => ['sometimes', 'boolean'],
+            'mentions' => ['sometimes', 'array', 'max:'.NoteMentions::MAX], 'mentions.*' => ['string', 'max:40']]);
         try {
-            $note = $update->note($c, (string) $data['body'], $this->userId($request), (bool) ($data['for_ai'] ?? false));
+            $done = $forAi ? ['note' => $update->note($c, (string) $data['body'], $this->userId($request), true), 'told' => [], 'which' => []]
+                : $mention->handle($c, (string) $data['body'], $this->userId($request), array_values($data['mentions'] ?? []));
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+        $note = $done['note'];
 
-        return response()->json(['id' => $note->publicId(), 'body' => $note->body, 'for_ai' => (bool) $note->for_ai, 'at' => $note->created_at?->toIso8601String()], 201);
+        return response()->json(['id' => $note->publicId(), 'body' => $note->body, 'for_ai' => (bool) $note->for_ai, 'at' => $note->created_at?->toIso8601String(),
+            'told' => $done['told'], 'which' => $done['which']], 201);
     }
 
     /** DELETE inbox/conversations/{id}/ai-instructions/{note}: «Quitar» la instrucción para la IA de este chat (0.16.0) */
@@ -609,7 +627,7 @@ final class InboxController
      */
     public function suggest(Request $request, string $conversation, ConversationAgent $agent): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate(['message_id' => ['sometimes', 'nullable', 'string', 'max:40']]);
         $messageId = is_string($data['message_id'] ?? null) ? PrefixedId::decode(Message::ID_PREFIX, $data['message_id']) : null;
         $message = $messageId !== null ? Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->find($messageId) : null;
@@ -645,7 +663,7 @@ final class InboxController
     /** GET inbox/conversations/{id}/products/{product}/options: las opciones de un producto variable, en vivo (0.24.2). */
     public function productOptions(Request $request, string $conversation, string $product, SendInboxMessage $send): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         try {
             return response()->json(['data' => $send->options($c, $product)]);
         } catch (InvalidArgumentException $e) {
@@ -659,7 +677,7 @@ final class InboxController
      */
     public function directPayment(Request $request, string $conversation, SendInboxMessage $send): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate(['items' => ['required', 'string', 'max:900', 'regex:/^\d{1,20}(:\d{1,20})?(,\d{1,20}(:\d{1,20})?){0,19}$/']]);
         $items = array_map(function (string $line): array {
             [$product, $variation] = array_pad(explode(':', $line, 2), 2, null);
@@ -682,7 +700,7 @@ final class InboxController
      */
     public function shippingQuote(Request $request, string $conversation, SendInboxMessage $send): JsonResponse
     {
-        $c = $this->find($request, $conversation);
+        $c = $this->open($request, $conversation);
         $data = $request->validate(['items' => ['required', 'array', 'min:1', 'max:20'], ...self::addressRules('address', 'sometimes')]);
         try {
             return response()->json($send->shippingQuote($c, $data['items'], $data['address'] ?? null));
@@ -710,7 +728,7 @@ final class InboxController
     {
         Gate::authorize('ws.useInbox');
         $data = $request->validate(['conversation' => ['sometimes', 'string', 'max:40']]);
-        $account = isset($data['conversation']) ? ChannelAccount::query()->find($this->find($request, (string) $data['conversation'])->channel_account_id) : null;
+        $account = isset($data['conversation']) ? ChannelAccount::query()->find($this->open($request, (string) $data['conversation'])->channel_account_id) : null;
         $sender = new WhatsAppSender($this->current->id());
         // La misma regla de las automatizaciones (0.59.0): lista, o enlazada con la que Meta aprobó. Las de la biblioteca
         // quedan en borrador con su aprobada y no salían en la bandeja («Todavía no tienes plantillas aprobadas»).
@@ -781,12 +799,13 @@ final class InboxController
 
     private function find(Request $request, string $publicId): Conversation
     {
-        Gate::authorize('ws.useInbox');
-        $id = PrefixedId::decode(Conversation::ID_PREFIX, $publicId);
-        $c = $id !== null ? $this->query->visible(Conversation::query(), $this->userId($request), $this->seesAll())->find($id) : null;
-        abort_if($c === null, 404);
+        return app(InboxAccess::class)->find($request, $publicId);
+    }
 
-        return $c;
+    /** Leer el chat, dejar notas y responder: también quien nombraron en él (0.88.0, `InboxAccess`). */
+    private function open(Request $request, string $publicId): Conversation
+    {
+        return app(InboxAccess::class)->open($request, $publicId);
     }
 
     private function userId(Request $request): string

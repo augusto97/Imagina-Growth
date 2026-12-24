@@ -188,6 +188,7 @@ final class DeleteContactData
             $counts['conversation_notes'] = 0;
             foreach (array_chunk($conversationIds, 500) as $chunk) {
                 $counts['conversation_notes'] += $ws('conversation_notes')->whereIn('conversation_id', $chunk)->delete();
+                $ws('conversation_mentions')->whereIn('conversation_id', $chunk)->delete(); // a quién nombraban esas notas (0.88.0)
                 // «Recuérdame» y «Enviar más tarde» (0.32.0): lo pendiente de sus chats se va (el texto programado es suyo).
                 $ws('inbox_reminders')->whereIn('conversation_id', $chunk)->delete();
                 ScheduledMessages::purge($workspace->id, $chunk);

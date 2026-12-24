@@ -72,6 +72,23 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - Tabla **`conversation_mentions`** (`cmt_`: chat, nota, a quién, quién, `seen_at`). `InboxQuery::visible`, `InboxAlerts::canSee`, `CallRinging` y la búsqueda usan **la misma** regla
   (`Support\ChatAccess`), sin consulta por fila. Quien sale del equipo pierde el acceso.
 
+**Cómo quedó** (lo que el diseño no decía):
+
+- **Una regla con dos preguntas.** `ChatAccess::own`: los chats que la persona **lleva** (todos, los suyos o los de la cola de su equipo). `ChatAccess::scope`: los que puede **abrir**, que son esos y donde la
+  nombraron. `InboxQuery::visible` y `InboxAccess::find` siguen siendo «los que lleva»: así un endpoint o un tablero nuevo queda cerrado a quien solo nombraron mientras nadie decida lo contrario, y
+  cambiar el chat (asignar, tomar, cerrar, etiquetar, renombrar, bloquear, cobrar, llamar, la IA) responde 403 con lo que sí puede hacer. Leer, dejar notas y responder (también programar un
+  mensaje, adjuntar, usar una respuesta rápida, aprobar o contestarle a la IA) pasan por `InboxAccess::open`. No puede tomar el chat ni si no tiene dueño: le abriría el perfil entero; se lo asignan.
+- **Al lado del chat ve lo justo para responder** (`NamedPanel`): nombre, teléfono, ciudad, sus últimos pedidos y el carrito. Ni el perfil, ni grupos, ni lead, ni lo que la IA recuerda, ni cobros. El
+  asistente de la app tampoco le cuenta de esa persona.
+- **Lo que está por atender es de quien lleva el chat.** Un chat donde solo lo nombraron sale en «Todas», al buscar y en «Te nombraron», pero no suma en sus «No leídos» ni en «Esperan respuesta», y un
+  mensaje nuevo del cliente no le suena. Una llamada del cliente sí le puede sonar si está disponible, después de quien lo atiende.
+- **El nombre es texto, no un código.** La nota guarda «@Laura Gómez» tal cual; el hub lee a quién nombra (`NoteMentions`: nombre completo o primer nombre, con o sin tildes) y guarda aparte lo escrito, para
+  resaltarlo aunque después cambie de nombre o se vaya. Si hay dos iguales vale la que se eligió en la lista; escrita a mano no se adivina y se le dice a quien la escribió.
+- **Escribiste un nombre en un mensaje para el cliente:** al pasar una nota a «Responder» los nombres del equipo se quitan y se dice; si aun así queda uno al enviar, la app pregunta si era para tu equipo, con
+  «Dejarlo como nota» a un toque.
+- **«Te nombraron» sale si hay alguno vigente**, también para quien ve todos los chats, con los abiertos y los cerrados. «Lo vio» es tener el chat a la vista, no que la app lo haya traído por adelantado.
+- Quien sale del equipo o deja de atender pierde sus nombramientos en ese momento (se vencen, no se borran) y no los recupera si vuelve. Al borrar los datos del cliente se van con sus notas.
+
 ## 4. Cerrar con un resultado
 
 - **Al cerrar** se pregunta «¿Cómo terminó?», con los resultados a un toque y uno marcado: el que la app propone. Con el teclado, `E` y `Enter`. «Cerrar sin resultado» siempre está,

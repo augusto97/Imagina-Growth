@@ -887,6 +887,19 @@ Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled,
 
 `inbox_queue_watches` (migración `2027_11_19_880303`): quién pidió «Avísame» en «Ahora». Una fila por persona y negocio (`inbox_queue_watches_person`): `chats` (5), `minutes` (15) y `notified_at` (como mucho un aviso por hora). Sin fila no hay aviso. Se borra al apagarlo, cuando la persona deja de ver todos los chats o sale del equipo.
 
+`conversation_mentions` (migración `2027_11_19_880201`, prefijo `cmt`): a quién nombraron con «@» en una nota interna. Mientras no venza, esa persona puede abrir **ese** chat (`Inbox\Support\ChatAccess`, la única que lee la tabla para eso). Se une y se borra con el chat (`ContactTables::CHATS`, `DeleteContactData`); no entra en la exportación de la persona, como las notas internas.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Público `cmt_…` |
+| `workspace_id`, `conversation_id`, `note_id` | char 26 | El chat y la nota. Índice `conversation_mentions_chat (conversation_id)` |
+| `user_id` | char 26 | A quién. Única `conversation_mentions_person (note_id, user_id)`: una vez por nota, aunque la nombren a ella y a su equipo |
+| `mentioned_by`, `team_id` | char 26, null | Quién la nombró, y el equipo si le llegó por él |
+| `seen_at` | timestamp, null | Cuándo tuvo el chat a la vista: el número de «Te nombraron» |
+| `expires_at` | timestamp, null | 30 días; se adelanta a hoy cuando sale del equipo o deja de atender. Índice `conversation_mentions_active (workspace_id, user_id, expires_at)` |
+
+`conversation_notes.mentions` (json, null): los nombres como quedaron escritos, `[{label, user}|{label, team}]`, para resaltarlos aunque la persona cambie de nombre o se vaya.
+
 ### Imagina Base de ida y vuelta (0.64.0)
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.

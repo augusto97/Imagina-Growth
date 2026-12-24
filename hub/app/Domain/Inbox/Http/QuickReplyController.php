@@ -109,7 +109,7 @@ final class QuickReplyController
     /** POST inbox/conversations/{id}/quick-replies/{qr}/use: lo que llega al editor de ese chat. */
     public function use(Request $request, string $conversation, string $reply, InboxAccess $access, UseQuickReply $use): JsonResponse
     {
-        $chat = $access->find($request, $conversation);
+        $chat = $access->open($request, $conversation);
         try {
             $data = $use->handle($this->workspace(), $chat, $this->find($reply));
         } catch (\InvalidArgumentException $e) {

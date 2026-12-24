@@ -98,6 +98,9 @@
   - `conversation.queue_waiting` («Avísame» de la pestaña «Ahora», apagado de fábrica): «5 clientes llevan más de 15 minutos esperando», con
     cuánto lleva el que más y si nadie está disponible. A quien lo pidió, en el horario de atención y como mucho uno por hora
     (`igr:inbox:queue-watch`); lleva a «Ahora».
+  - `conversation.mentioned`: «Ana te nombró en el chat de Carlos», con el comienzo de la nota, o «Ana nombró a Ventas en el chat de Carlos» a cada miembro del
+    equipo. Uno por nota y persona aunque la nombren dos veces, nunca a quien la escribe; abre el chat en esa nota. El texto de la nota no sale en el celular de quien apagó
+    «Mostrar el mensaje en el aviso».
 
 - No se pudo cambiar un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»): el cliente confirmó en el chat cancelar,
   cambiar la dirección o pagar ya y la tienda dijo que no (se despachó mientras tanto, ya estaba pagado, el sitio no

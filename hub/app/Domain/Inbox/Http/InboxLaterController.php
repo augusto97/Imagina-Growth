@@ -9,6 +9,7 @@ use App\Domain\Inbox\Actions\ScheduledMessages;
 use App\Domain\Inbox\Models\InboxReminder;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Inbox\Premium\InboxAccess;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\LaterRefused;
 use App\Domain\Inbox\Support\LaterTimes;
 use App\Domain\Inbox\Support\NotYet;
@@ -38,7 +39,7 @@ final class InboxLaterController
     /** GET inbox/conversations/{id}/later */
     public function show(Request $request, string $conversation): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $workspace = $this->workspace();
         $userId = InboxAccess::userId($request);
         $account = ChannelAccount::query()->find($c->channel_account_id);
@@ -125,7 +126,7 @@ final class InboxLaterController
     /** POST inbox/conversations/{id}/scheduled {preset|at, type, text?, upload_id?, template_id?, variables?, keep_ai?, cancel_on_reply?} */
     public function schedule(Request $request, string $conversation, ScheduledMessages $messages): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $data = $request->validate([
             'preset' => ['nullable', Rule::in(LaterTimes::PRESETS)],
             'at' => ['nullable', 'string', 'max:20'],
@@ -165,7 +166,7 @@ final class InboxLaterController
         try {
             $at = isset($data['preset']) || isset($data['at']) ? LaterTimes::resolve($workspace, $data['preset'] ?? null, $data['at'] ?? null) : null;
             $text = array_key_exists('text', $data) ? (string) $data['text'] : null;
-            $row = $messages->edit($workspace, $this->access->find($request, $conversation), $row, InboxAccess::userId($request), $at, $text, isset($data['cancel_on_reply']) ? (bool) $data['cancel_on_reply'] : null);
+            $row = $messages->edit($workspace, $this->access->open($request, $conversation), $row, InboxAccess::userId($request), $at, $text, isset($data['cancel_on_reply']) ? (bool) $data['cancel_on_reply'] : null);
         } catch (LaterRefused $e) {
             return $this->refused($e);
         }
@@ -210,12 +211,15 @@ final class InboxLaterController
         return response()->json(['data' => ['status' => $result['status'], 'message' => $message]]);
     }
 
+    /** Quien solo fue nombrado en el chat (0.88.0) cambia los que programó; los de los demás, no. */
     private function scheduled(Request $request, string $conversation, string $scheduled): ScheduledInboxMessage
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $id = PrefixedId::decode(ScheduledInboxMessage::ID_PREFIX, $scheduled);
         $row = $id !== null ? ScheduledInboxMessage::query()->where('conversation_id', $c->id)->find($id) : null;
         abort_if($row === null, 404);
+        $userId = InboxAccess::userId($request);
+        abort_unless($row->user_id === $userId || ChatAccess::carries($c, $userId, InboxAccess::seesAll()), 403, InboxAccess::onlyNamed());
 
         return $row;
     }
