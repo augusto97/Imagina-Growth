@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Sheets\Exports;
 
+use App\Domain\Capture\Models\LandingPage;
+use App\Domain\Capture\Models\LeadAdSource;
+use App\Domain\Capture\Models\SiteForm;
+use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Sheets\Exports\Sources\AppointmentsSource;
 use App\Domain\Sheets\Exports\Sources\ChargesSource;
 use App\Domain\Sheets\Exports\Sources\ContactsSource;
@@ -27,6 +31,9 @@ final class ExportSubjects
 
     /** Clase de formulario => el registro de cada respuesta. */
     public const FORMS = ['site' => 'submission', 'landing' => 'landing', 'widget' => 'widget', 'ad' => 'ad'];
+
+    /** Clase de formulario => el prefijo de su id público (en los anuncios, el de la cuenta de donde llegan). */
+    public const FORM_IDS = ['site' => SiteForm::ID_PREFIX, 'landing' => LandingPage::ID_PREFIX, 'widget' => OnsiteWidget::ID_PREFIX, 'ad' => LeadAdSource::ID_PREFIX];
 
     public static function source(string $subject): ExportSource
     {

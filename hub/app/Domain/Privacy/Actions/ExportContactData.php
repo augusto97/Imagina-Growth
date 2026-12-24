@@ -207,6 +207,10 @@ final class ExportContactData
                 })->orderBy('q.created_at')
                 ->get(['c.name as calculator', 'q.answers', 'q.estimate_min', 'q.estimate_max', 'q.currency', 'q.created_at'])
                 ->map(fn ($r) => ['answers' => json_decode((string) $r->answers, true)] + array_diff_key((array) $r, ['answers' => true]))->all(),
+            // De qué hojas de cálculo del negocio hay una copia con sus datos (0.90.0): qué se guarda y desde cuándo.
+            'spreadsheets' => DB::table('sheet_rows as r')->join('sheet_links as l', 'l.id', '=', 'r.link_id')->where('r.workspace_id', $workspace->id)->whereIn('r.contact_id', $ids)
+                ->where('r.state', 'written')->whereNull('r.erase')->groupBy('l.id', 'l.subject')->orderBy('l.id')->get(['l.subject', DB::raw('COUNT(*) as n'), DB::raw('MIN(r.written_at) as since')])
+                ->map(fn ($r) => ['what' => (string) __('sheets.subjects.'.$r->subject), 'rows' => (int) $r->n, 'since' => $r->since])->all(),
             'events' => array_map(function (array $e): array {
                 $e['properties'] = json_decode((string) $e['properties'], true);
 

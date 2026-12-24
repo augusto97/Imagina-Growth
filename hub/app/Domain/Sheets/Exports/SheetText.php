@@ -24,6 +24,23 @@ final class SheetText
         };
     }
 
+    /** Lo mismo para un valor y para lo que se ve en su celda, con el formato que le haya puesto la persona: las cifras de un número, el día de una fecha. */
+    public static function core(string|int|float|bool|SheetDate|null $value, string $kind): string
+    {
+        $text = match (true) {
+            $value instanceof SheetDate => $value->at->format('dmY'),
+            is_int($value), is_float($value) => number_format((float) $value, 2, '', ''),
+            default => (string) $value,
+        };
+        $digits = (string) preg_replace('/\D+/', '', $text);
+
+        return match ($kind) {
+            'number', 'money' => $digits === '' ? '' : (rtrim($digits, '0') ?: '0'),
+            'date', 'datetime' => substr($digits, 0, 8),
+            default => SheetLayout::plain($text),
+        };
+    }
+
     /** ¿Ese texto de la hoja es este valor? Los números y las fechas se comparan por sus cifras: la persona les pudo cambiar el formato. */
     public static function same(string|int|float|bool|SheetDate|null $value, string $shown): bool
     {

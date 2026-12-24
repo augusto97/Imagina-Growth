@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
  * de Google o una caída no la rompen: solo lo que no se arregla solo (`SheetsError::NEEDS_SOMEONE`).
  *
  * En `export`, `layout`, `next_at`, `tries`, `swept_at` y `filled_at` son del proceso que guarda (`Exports\SheetWriter`) y `columns` y
- * `options`, de la persona.
+ * `options`, de la persona (y dos marcas: `account`, con qué cuenta de Google se hizo, y `paused_by`, si la detuvo desconectarla).
  *
  * @property string $id
  * @property string $workspace_id
@@ -30,7 +30,7 @@ use Illuminate\Support\Carbon;
  * @property string $tab_name
  * @property array<array-key, mixed> $columns
  * @property array<string, mixed>|null $options
- * @property array{row?: int, at?: array<string, int>, renamed?: array<string, string>}|null $layout la fila de los títulos, en qué columna estaba cada cosa y cómo le puso la persona
+ * @property array{row?: int, at?: array<string, int>, renamed?: array<string, string>, marks?: array<string, array<string, string>>}|null $layout la fila de los títulos, en qué columna estaba cada cosa, cómo le puso la persona y la huella de unas filas
  * @property Carbon|null $since desde qué fecha entra un registro
  * @property Carbon|null $filled_at null: falta poner en la cola lo que ya existía
  * @property Carbon|null $next_at no intentar antes
@@ -66,9 +66,33 @@ final class SheetLink extends Model
             'since' => 'datetime', 'filled_at' => 'datetime', 'next_at' => 'datetime', 'tries' => 'integer', 'swept_at' => 'datetime'];
     }
 
+    /** La pestaña acaba de nacer con estos títulos: dónde quedó cada uno. */
+    public function startsWith(): void
+    {
+        $this->forceFill(['layout' => ['row' => 0, 'at' => array_flip(array_column((array) $this->columns, 'key'))]]);
+    }
+
     public function isOn(): bool
     {
         return $this->status === 'on';
+    }
+
+    /** Llegó al tope de filas y lo nuevo va a otra hoja: esta solo corrige lo que ya tiene. */
+    public function closed(): bool
+    {
+        return ($this->options['closed'] ?? false) === true;
+    }
+
+    /** La dirección que abre la pestaña. */
+    public function url(): string
+    {
+        return 'https://docs.google.com/spreadsheets/d/'.$this->file_id.'/edit#gid='.$this->tab_id;
+    }
+
+    /** Otra vez en marcha, sin esperar. Si algo sigue mal, la próxima vuelta lo dice. */
+    public function resume(): void
+    {
+        $this->forceFill(['status' => 'on', 'problem' => null, 'problem_detail' => null, 'problem_at' => null, 'next_at' => null, 'tries' => 0])->save();
     }
 
     /** Dejó de servir. Devuelve si es la primera vez: solo entonces se avisa. */

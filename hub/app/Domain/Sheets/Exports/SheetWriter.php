@@ -96,6 +96,7 @@ final class SheetWriter
             return;
         }
         $this->page->look(array_filter($todo, fn (SheetLine $l): bool => $l->state() !== 'new') !== []);
+        $this->restyle();
         for ($round = 1; ($todo !== [] || $this->blank !== []) && $round <= self::ROUNDS && microtime(true) < $this->until; $round++) {
             try {
                 $todo = $this->round($todo);
@@ -117,6 +118,26 @@ final class SheetWriter
         if ($this->full) {
             throw new SheetProblem('full');
         }
+    }
+
+    /** El negocio cambió de moneda: el título y los centavos de cada columna de dinero, antes que sus cifras. El título que puso la persona se queda. */
+    private function restyle(): void
+    {
+        if ($this->link->status === 'off' || ! isset($this->link->options['restyle'])) {
+            return;
+        }
+        $now = array_column(array_map(fn (ExportColumn $c): array => $c->toArray(), ExportSubjects::source($this->scope->subject)->columns($this->scope)), null, 'key');
+        $columns = (array) $this->link->columns;
+        foreach ($columns as $i => $column) {
+            $new = $column['kind'] === 'money' ? ($now[$column['key']] ?? $column) : $column;
+            if ($new !== $column) {
+                $title = $this->link->layout['renamed'][$column['key']] ?? $new['title'];
+                $this->sheets->addColumns($this->link->workspace_id, $this->link->file_id, $this->link->tab_id, $this->page->row, $this->page->at[$column['key']], [ExportColumn::sheet(['title' => $title] + $new)]);
+                $columns[$i] = $new;
+                $this->link->forceFill(['columns' => $columns])->save();
+            }
+        }
+        $this->link->forceFill(['options' => array_diff_key((array) $this->link->options, ['restyle' => true])])->save();
     }
 
     /**
@@ -350,6 +371,7 @@ final class SheetWriter
     /** @param list<SheetLine> $lines ya están en la hoja; lo que cambió mientras tanto sigue pendiente */
     private function finish(array $lines): void
     {
+        $this->page->wrote($lines);
         DB::transaction(function () use ($lines): void {
             foreach ($lines as $line) {
                 if ($line->row === null) {
@@ -372,6 +394,7 @@ final class SheetWriter
         $erased = array_values(array_filter($lines, fn (SheetLine $l): bool => $l->row?->erase === 'deleted'));
         SheetRow::query()->whereIn('id', self::ids($erased))->delete();
         SheetRow::query()->whereIn('id', self::ids($lines))->update(['state' => 'gone', 'pending' => false, 'hash' => null]);
+        $this->page->wrote([], $lines);
     }
 
     /**

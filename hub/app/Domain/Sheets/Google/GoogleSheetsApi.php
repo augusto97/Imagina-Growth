@@ -17,6 +17,7 @@ use App\Domain\Sheets\Data\SheetGlance;
 use App\Domain\Sheets\Data\SheetTab;
 use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Sheets\Support\SheetsError;
+use App\Domain\Sheets\Support\SheetsSetup;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -48,6 +49,11 @@ final class GoogleSheetsApi implements SheetsApi
 
     private const TITLE_MAX = 100;
 
+    /** Con las que nace una pestaña. Se deja sitio a la derecha para las que agregue la persona y las que se pidan después. */
+    private const TAB_COLUMNS = 26;
+
+    private const SPARE_COLUMNS = 10;
+
     public function __construct(private readonly ConnectionTokens $tokens) {}
 
     public function connected(string $workspaceId): bool
@@ -60,7 +66,7 @@ final class GoogleSheetsApi implements SheetsApi
         $workspace = Workspace::query()->find($workspaceId);
         $body = [
             'properties' => ['title' => self::title($name, 200), 'locale' => 'es_'.strtoupper($workspace->country ?? 'CO'), 'timeZone' => $workspace->timezone ?? 'America/Bogota'],
-            'sheets' => [['properties' => ['title' => self::title($tab), 'gridProperties' => ['frozenRowCount' => 1]],
+            'sheets' => [['properties' => ['title' => self::title($tab), 'gridProperties' => ['rowCount' => 1000, 'columnCount' => self::width($columns), 'frozenRowCount' => 1]],
                 'data' => [['startRow' => 0, 'startColumn' => 0, 'rowData' => [self::titleRow($columns)]]]]],
         ];
         $file = null;
@@ -104,12 +110,23 @@ final class GoogleSheetsApi implements SheetsApi
         // El número lo elegimos nosotros: así la pestaña, sus títulos y sus formatos quedan en una sola llamada, o no queda nada.
         $id = random_int(1_000, 2_000_000_000);
         $this->batch($workspaceId, $fileId, [
-            ['addSheet' => ['properties' => ['sheetId' => $id, 'title' => $title, 'gridProperties' => ['rowCount' => 1000, 'columnCount' => max(26, count($columns)), 'frozenRowCount' => 1]]]],
+            ['addSheet' => ['properties' => ['sheetId' => $id, 'title' => $title, 'gridProperties' => ['rowCount' => 1000, 'columnCount' => self::width($columns), 'frozenRowCount' => 1]]]],
             ['updateCells' => ['start' => ['sheetId' => $id, 'rowIndex' => 0, 'columnIndex' => 0], 'rows' => [self::titleRow($columns)], 'fields' => 'userEnteredValue,userEnteredFormat.textFormat.bold']],
             ...self::formats($id, $columns),
         ]);
 
-        return new SheetTab($id, $title, 1000, max(26, count($columns)));
+        return new SheetTab($id, $title, 1000, self::width($columns));
+    }
+
+    public function addColumns(string $workspaceId, string $fileId, int $tabId, int $row, int $column, array $columns): void
+    {
+        if ($columns === []) {
+            return;
+        }
+        $this->writing($workspaceId, $fileId, $tabId, [
+            ['updateCells' => ['start' => ['sheetId' => $tabId, 'rowIndex' => $row, 'columnIndex' => $column], 'rows' => [self::titleRow($columns)], 'fields' => 'userEnteredValue,userEnteredFormat.textFormat.bold']],
+            ...self::formats($tabId, $columns, $row + 1, $column),
+        ], false);
     }
 
     public function rows(string $workspaceId, string $fileId, int $tabId, int $maxRows, int $maxColumns): array
@@ -181,18 +198,29 @@ final class GoogleSheetsApi implements SheetsApi
                 'rows' => array_map(fn (array $row): array => ['values' => array_map(fn ($v, int $c): object => (object) self::cell($v, $changes->styled, $changes->looks[$c] ?? null), $row, array_keys($row))], $changes->rows),
                 'fields' => $changes->styled ? 'userEnteredValue,userEnteredFormat.numberFormat' : 'userEnteredValue']];
         }
-        if ($requests === []) {
-            return;
+        if ($requests !== []) {
+            $this->writing($workspaceId, $fileId, $tabId, $requests, ! $waiting);
         }
+    }
+
+    /** @param list<array<string, mixed>> $requests */
+    private function writing(string $workspaceId, string $fileId, int $tabId, array $requests, bool $background): void
+    {
         try {
-            $this->batch($workspaceId, $fileId, $requests, ! $waiting);
+            $this->batch($workspaceId, $fileId, $requests, $background);
         } catch (SheetsError $e) {
             if ($e->reason === 'rejected') {
                 // ¿Quitaron la pestaña? Google contesta lo mismo que a una fila que ya no está.
-                $this->tab($workspaceId, $fileId, $tabId, ! $waiting);
+                $this->tab($workspaceId, $fileId, $tabId, $background);
             }
             throw $e;
         }
+    }
+
+    /** @param list<SheetColumn> $columns */
+    private static function width(array $columns): int
+    {
+        return max(self::TAB_COLUMNS, count($columns) + self::SPARE_COLUMNS);
     }
 
     private function tab(string $workspaceId, string $fileId, int $tabId, bool $background): SheetTab
@@ -244,10 +272,16 @@ final class GoogleSheetsApi implements SheetsApi
             $response = $this->request($method, $url, $body, $this->token($connection, true));
         }
         if ($response->successful()) {
+            SheetsSetup::works();
+
             return (array) $response->json();
         }
+        $error = self::error($response);
+        if ($error->reason === 'setup') {
+            SheetsSetup::missing();
+        }
 
-        throw self::error($response);
+        throw $error;
     }
 
     /** @param array<string, mixed>|null $body */
@@ -344,18 +378,18 @@ final class GoogleSheetsApi implements SheetsApi
     }
 
     /**
-     * Cómo se ve cada columna, de la fila 1 para abajo.
+     * Cómo se ve cada columna, debajo de los títulos.
      *
      * @param  list<SheetColumn>  $columns
      * @return list<array<string, mixed>>
      */
-    private static function formats(int $tabId, array $columns): array
+    private static function formats(int $tabId, array $columns, int $row = 1, int $from = 0): array
     {
         $out = [];
         foreach ($columns as $i => $column) {
             $format = self::look($column);
             if ($format !== null) {
-                $out[] = ['repeatCell' => ['range' => ['sheetId' => $tabId, 'startRowIndex' => 1, 'startColumnIndex' => $i, 'endColumnIndex' => $i + 1],
+                $out[] = ['repeatCell' => ['range' => ['sheetId' => $tabId, 'startRowIndex' => $row, 'startColumnIndex' => $from + $i, 'endColumnIndex' => $from + $i + 1],
                     'cell' => ['userEnteredFormat' => ['numberFormat' => $format]], 'fields' => 'userEnteredFormat.numberFormat']];
             }
         }

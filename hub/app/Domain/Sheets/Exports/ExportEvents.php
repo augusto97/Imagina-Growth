@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  * Venga de donde venga el cambio, sale del mismo sitio. Sin ninguna hoja es una lectura de la caché; nunca hace esperar ni falla lo que la
  * persona estaba haciendo.
  *
- * Lo que cambia por fuera del modelo (un arreglo en masa, la moneda del negocio) lo encuentra el repaso de la noche (`ExportSweep`).
+ * Lo que cambia por fuera del modelo (una etiqueta puesta en masa) lo encuentra el repaso de la noche (`ExportSweep`).
  */
 final class ExportEvents
 {
@@ -79,6 +79,20 @@ final class ExportEvents
             if ($subject === null || $entry['subject'] === $subject) {
                 $link = SheetLink::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->find($entry['id']);
                 $link === null ?: ExportQueue::refresh($link);
+            }
+        }
+    }
+
+    /**
+     * El negocio cambió de moneda (`ChangeCurrency`): las cifras de las columnas de dinero son otras, y también su título («Valor en COP») y sus
+     * centavos, que se ponen al escribir (`SheetWriter::restyle`).
+     */
+    public static function currency(string $workspaceId): void
+    {
+        foreach (SheetLink::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('use', 'export')->get() as $link) {
+            if (in_array('money', array_column((array) $link->columns, 'kind'), true)) {
+                $link->forceFill(['options' => ['restyle' => true] + (array) $link->options])->save();
+                ExportQueue::refresh($link, true);
             }
         }
     }

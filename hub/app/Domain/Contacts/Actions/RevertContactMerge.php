@@ -12,6 +12,7 @@ use App\Domain\Contacts\Models\ContactMerge;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Referrals\Models\Referral;
 use App\Domain\Segments\Support\SegmentSignals;
+use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -66,6 +67,7 @@ final class RevertContactMerge
                     ->update(['status' => $referral['status'], 'qualifies_at' => $referral['qualifies_at'], 'rejected_reason' => null, 'updated_at' => now()]);
             }
             $loser->forceFill(['merged_into_id' => null] + array_filter((array) ($snapshot['loser_bidx'] ?? []), fn ($v) => $v !== null))->save();
+            ExportQueue::split($merge->workspace_id, $winner->id, $loser->id);   // cada uno vuelve a su fila en las hojas de Google (0.90.0)
             $merge->forceFill(['reverted_at' => now()])->save();
 
             return ContactIdentity::query()->whereIn('id', [...(array) ($snapshot['identities'] ?? []), ...(array) ($snapshot['moved']['contact_identities'] ?? [])])->where('type', 'anonymous_id')->pluck('value')->map(fn ($v) => (string) $v)->all();

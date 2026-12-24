@@ -227,6 +227,40 @@ it('un título que la persona cambió se reconoce por lo que tiene escrito', fun
     expect($this->sheet($link)[2])->toBe(['Cotizado', '990000', 'Ana María Gómez', '10/02/2027 10:00', $lead->publicId()]);
 });
 
+it('un título cambiado se reconoce aunque la hoja esté recién hecha o el dato de esa columna acabe de cambiar', function () {
+    $link = $this->write($this->keep(columns: ['name', 'stage', 'value']));
+    $title = fn (int $column, string $to) => $this->sheets->edit($link->file_id, $link->tab_id, function (array $rows) use ($column, $to): array {
+        $rows[0][$column] = $to;
+
+        return $rows;
+    });
+    // Sin ninguna fila todavía, le pone sus palabras.
+    $title(0, 'Ref');
+    $title(2, 'Va en');
+    $lead = $this->lead();
+    $link = $this->write($link);
+    expect($link->status)->toBe('on')->and($this->lines($link))->toBe([['Ref' => $lead->publicId(), 'Nombre' => 'Ana María Gómez', 'Va en' => 'Nuevo', 'Valor' => '250000']]);
+
+    // Con una sola fila, y justo cuando cambia ese dato.
+    $title(3, 'Presupuesto');
+    $this->changed($lead, ['value_ws' => 900000]);
+    $link = $this->write($link);
+    expect($link->status)->toBe('on')->and($this->lines($link)[0]['Presupuesto'])->toBe('900000');
+
+    // Las huellas no dicen qué tenía cada celda, y las de alguien que se borró se van con su fila.
+    expect(json_encode($link->layout))->toContain($lead->publicId())->not->toContain('Ana')->not->toContain('900000');
+    $this->in(fn () => $lead->delete());
+    expect(json_encode($this->write($link)->layout))->not->toContain($lead->publicId());
+});
+
+it('si en una hoja sin filas quitó la última columna y puso ahí una suya, pregunta en vez de llenarla', function () {
+    $link = $this->write($this->keep(columns: ['name', 'stage', 'value']));
+    $this->sheets->edit($link->file_id, $link->tab_id, fn (array $rows): array => [['Código', 'Nombre', 'Etapa', 'Mis notas']]);
+    $this->lead();
+    $link = $this->write($link);
+    expect($link)->toMatchArray(['status' => 'broken', 'problem' => 'column_missing', 'problem_detail' => 'Valor'])->and($this->sheet($link))->toHaveCount(1);
+});
+
 it('con un título borrado, ajeno o repetido se detiene sin escribir donde no va', function (Closure $edit, string $problem, string $detail) {
     $lead = $this->lead();
     $link = $this->write($this->keep(columns: ['name', 'stage', 'value'], days: 30));
@@ -261,7 +295,7 @@ it('la pestaña con otro nombre sigue; sin la pestaña, sin el archivo o sin per
     $this->changed($lead, ['stage' => 'new']);
     expect($this->write($link))->toMatchArray(['status' => 'broken', 'problem' => 'tab'])->and($this->write($other)->status)->toBe('on');
     $this->sheets->removeFile($link->file_id);
-    $this->in(fn () => ExportQueue::refresh($other));
+    $this->in(fn () => ExportQueue::refresh($other, true));
     expect($this->write($other))->toMatchArray(['status' => 'broken', 'problem' => 'gone']);
     $this->sheets->disconnect($this->ws->id);
     $link = $this->write($link);

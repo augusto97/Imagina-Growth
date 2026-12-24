@@ -70,7 +70,7 @@ it('crea una hoja con su pestaña, los títulos en negrita, la fila fija y el fo
         ->and($this->sent)->toHaveCount(2)->and($this->sent[0]->token)->toBe('Bearer ya29.uno');
     $body = $this->sent[0]->body;
     expect($body['properties'])->toBe(['title' => 'Tienda · Interesados', 'locale' => 'es_CO', 'timeZone' => 'America/Bogota'])
-        ->and($body['sheets'][0]['properties'])->toBe(['title' => 'Interesados', 'gridProperties' => ['frozenRowCount' => 1]])
+        ->and($body['sheets'][0]['properties'])->toBe(['title' => 'Interesados', 'gridProperties' => ['rowCount' => 1000, 'columnCount' => 26, 'frozenRowCount' => 1]])
         ->and($body['sheets'][0]['data'][0]['rowData'][0]['values'][1])->toBe(['userEnteredValue' => ['stringValue' => 'Nombre'], 'userEnteredFormat' => ['textFormat' => ['bold' => true]]]);
     $formats = array_map(fn (array $r): array => [$r['repeatCell']['range']['startColumnIndex'], $r['repeatCell']['range']['startRowIndex'], $r['repeatCell']['cell']['userEnteredFormat']['numberFormat']], $this->sent[1]->body['requests']);
     expect($formats)->toBe([[0, 1, ['type' => 'DATE_TIME', 'pattern' => 'dd/mm/yyyy hh:mm']], [2, 1, ['type' => 'NUMBER', 'pattern' => '#,##0']], [3, 1, ['type' => 'DATE', 'pattern' => 'dd/mm/yyyy']]]);
@@ -102,6 +102,27 @@ it('agrega una pestaña con otro nombre si ya hay una igual, en una sola llamada
         ->and($requests[0]['addSheet']['properties']['sheetId'])->toBe($tab->id)->and($requests[0]['addSheet']['properties']['gridProperties']['frozenRowCount'])->toBe(1)
         ->and($requests[1]['updateCells']['start'])->toBe(['sheetId' => $tab->id, 'rowIndex' => 0, 'columnIndex' => 0])
         ->and($requests[2]['repeatCell']['cell']['userEnteredFormat']['numberFormat']['pattern'])->toBe('#,##0.00');
+});
+
+it('una pestaña con muchas columnas nace con sitio de sobra, y una que ya se usa recibe las nuevas con su título y su formato', function () {
+    $this->answers = ['GET /'.SHEET => fn () => ($this->book)(), 'POST /'.SHEET.':batchUpdate' => fn () => Http::response(['spreadsheetId' => SHEET])];
+    $many = array_map(fn (int $n) => new SheetColumn('Pregunta '.$n), range(1, 30));
+    $this->api->addTab($this->ws->id, SHEET, 'Respuestas', $many);
+    expect($this->sent[1]->body['requests'][0]['addSheet']['properties']['gridProperties']['columnCount'])->toBe(40);
+
+    $this->sent = [];
+    $this->api->addColumns($this->ws->id, SHEET, 0, 2, 7, [new SheetColumn('Ciudad'), new SheetColumn('Ganado el', 'date')]);
+    expect($this->sent)->toHaveCount(1);
+    [$titles, $format] = $this->sent[0]->body['requests'];
+    expect($titles['updateCells']['start'])->toBe(['sheetId' => 0, 'rowIndex' => 2, 'columnIndex' => 7])
+        ->and(array_column(array_column($titles['updateCells']['rows'][0]['values'], 'userEnteredValue'), 'stringValue'))->toBe(['Ciudad', 'Ganado el'])
+        ->and($format['repeatCell']['range'])->toBe(['sheetId' => 0, 'startRowIndex' => 3, 'startColumnIndex' => 8, 'endColumnIndex' => 9]);
+    $this->api->addColumns($this->ws->id, SHEET, 0, 0, 7, []);
+    expect($this->sent)->toHaveCount(1);
+
+    // La pestaña ya no está: se dice eso y no «Google no aceptó los datos».
+    $this->answers['POST /'.SHEET.':batchUpdate'] = fn () => ($this->google)(400, 'INVALID_ARGUMENT');
+    expect(($this->fails)(fn () => $this->api->addColumns($this->ws->id, SHEET, 77, 0, 7, [new SheetColumn('Ciudad')]))->reason)->toBe('tab');
 });
 
 it('lee las filas como se ven, todas del mismo ancho, sin pedir más de lo que tiene la pestaña', function () {

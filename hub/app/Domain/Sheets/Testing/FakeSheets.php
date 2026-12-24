@@ -194,6 +194,16 @@ final class FakeSheets implements SheetsApi
         return new SheetTab($id, $title, 1000, 26);
     }
 
+    public function addColumns(string $workspaceId, string $fileId, int $tabId, int $row, int $column, array $columns): void
+    {
+        $rows = $this->tab($workspaceId, 'addColumns', $fileId, $tabId);
+        foreach ($columns as $i => $c) {
+            $line = $rows[$row] ?? [];
+            $rows[$row] = array_replace(array_fill(0, max(count($line), $column + $i + 1), ''), $line, [$column + $i => $c->title]);
+        }
+        $this->files[$fileId]['tabs'][$tabId]['rows'] = array_values(array_map(array_values(...), $rows));
+    }
+
     public function rows(string $workspaceId, string $fileId, int $tabId, int $maxRows, int $maxColumns): array
     {
         $rows = array_map(fn (array $row): array => array_slice($row, 0, $maxColumns), array_slice($this->tab($workspaceId, 'rows', $fileId, $tabId), 0, $maxRows));

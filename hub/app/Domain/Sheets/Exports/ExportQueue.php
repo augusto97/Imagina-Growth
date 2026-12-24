@@ -39,17 +39,17 @@ final class ExportQueue
                 continue;
             }
             $at = $dates[$link['subject']] ?? null;
-            if ($at !== null && $at->greaterThanOrEqualTo(CarbonImmutable::parse($link['since']))) {
+            if ($at !== null && ! $link['closed'] && $at->greaterThanOrEqualTo(CarbonImmutable::parse($link['since']))) {
                 $new[] = ['workspace_id' => $workspaceId, 'link_id' => $link['id'], 'record' => $record, 'record_id' => $id, 'contact_id' => $contactId, 'created_at' => now()];
             } else {
                 $known[] = $link['id'];
             }
         }
         if ($new !== []) {
-            DB::table('sheet_rows')->upsert($new, ['link_id', 'record_id'], ['pending' => DB::raw("IF(state = 'gone', 0, 1)"), 'old' => 0, 'rev' => DB::raw('rev + 1')]);
+            DB::table('sheet_rows')->upsert($new, ['link_id', 'record_id'], ['pending' => DB::raw("IF(state = 'gone', 0, 1)"), 'old' => 0, 'rev' => DB::raw('rev + 1')] + ($contactId === null ? [] : ['contact_id' => $contactId]));
         }
         if ($known !== []) {
-            self::again(DB::table('sheet_rows')->where('workspace_id', $workspaceId)->whereIn('link_id', $known)->where('record_id', $id));
+            self::again(DB::table('sheet_rows')->where('workspace_id', $workspaceId)->whereIn('link_id', $known)->where('record_id', $id), $contactId === null ? [] : ['contact_id' => $contactId]);
         }
     }
 
@@ -99,11 +99,14 @@ final class ExportQueue
         self::person($workspaceId, [$winnerId, $loserId]);
     }
 
-    /** Todo lo que ya está en la hoja se vuelve a escribir: cambiaron las columnas, el nombre de una etapa o la moneda del negocio. */
-    public static function refresh(SheetLink $link): void
+    /**
+     * Todo lo que ya está en la hoja se vuelve a comparar, detrás de lo nuevo: cambió el nombre de una etapa, o estuvo en pausa. Con
+     * `$rewrite` se escribe aunque diga lo mismo: hubo que volver a poner una columna, o cambió la moneda del negocio.
+     */
+    public static function refresh(SheetLink $link, bool $rewrite = false): void
     {
         DB::table('sheet_rows')->where('workspace_id', $link->workspace_id)->where('link_id', $link->id)->where('state', '<>', 'gone')
-            ->update(['old' => DB::raw('IF(pending = 1, old, 1)'), 'pending' => 1, 'hash' => null, 'rev' => DB::raw('rev + 1')]);
+            ->update(['old' => DB::raw('IF(pending = 1, old, 1)'), 'pending' => 1, 'rev' => DB::raw('rev + 1')] + ($rewrite ? ['hash' => null] : []));
     }
 
     /** La hoja es otra (se borró, o se eligió una nueva): todo entra de nuevo, menos lo que la persona había quitado. */
@@ -114,12 +117,23 @@ final class ExportQueue
         $rows()->where('state', '<>', 'gone')->update(['state' => 'new', 'pending' => 1, 'old' => 1, 'hash' => null, 'claim' => null, 'sent_at' => null, 'written_at' => null, 'rev' => DB::raw('rev + 1')]);
     }
 
+    /** Se deja de escribir (se desconectó Google): lo pendiente se olvida, menos vaciar las filas de quien pidió que borraran sus datos. */
+    public static function drop(SheetLink $link): void
+    {
+        $rows = fn (): Builder => DB::table('sheet_rows')->where('workspace_id', $link->workspace_id)->where('link_id', $link->id)->where('pending', 1)->whereNull('erase');
+        $rows()->where('state', 'new')->delete();
+        $rows()->update(['pending' => 0, 'hash' => null, 'rev' => DB::raw('rev + 1')]);
+    }
+
     /**
      * Pone en la cola lo que existe desde esa fecha y todavía no está. Repetirlo no duplica nada: si el proceso se corta a la mitad, el
      * siguiente termina.
      */
     public static function fill(SheetLink $link, ExportScope $scope): int
     {
+        if ($link->closed()) {
+            return 0;
+        }
         $found = ExportSubjects::source($scope->subject)->find($scope, self::PAST_MAX);
         $added = 0;
         foreach (array_chunk(array_reverse($found), self::CHUNK) as $some) {
@@ -136,8 +150,9 @@ final class ExportQueue
         return DB::table('sheet_rows')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds);
     }
 
-    private static function again(Builder $rows): void
+    /** @param array<string, string> $more */
+    private static function again(Builder $rows, array $more = []): void
     {
-        $rows->where('state', '<>', 'gone')->update(['pending' => 1, 'old' => 0, 'rev' => DB::raw('rev + 1')]);
+        $rows->where('state', '<>', 'gone')->update(['pending' => 1, 'old' => 0, 'rev' => DB::raw('rev + 1')] + $more);
     }
 }

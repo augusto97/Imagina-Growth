@@ -49,6 +49,16 @@ interface SheetsApi
     public function addTab(string $workspaceId, string $fileId, string $name, array $columns): SheetTab;
 
     /**
+     * Columnas nuevas en una pestaña que ya se usa, una al lado de la otra desde `$column`: su título en la fila `$row` y, de ahí para abajo,
+     * cómo se ve cada una. Escribe encima de lo que haya: el sitio lo busca quien llama.
+     *
+     * @param  list<SheetColumn>  $columns
+     *
+     * @throws SheetsError `rejected` si no caben
+     */
+    public function addColumns(string $workspaceId, string $fileId, int $tabId, int $row, int $column, array $columns): void;
+
+    /**
      * Las filas como se ven en la hoja («$ 45.000», «24/12/2026»), con los títulos primero. Todas traen el mismo ancho; las vacías del
      * final no vienen.
      *
