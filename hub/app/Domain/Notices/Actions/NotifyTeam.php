@@ -105,7 +105,8 @@ final class NotifyTeam
         }
 
         return match ($notice->group) {
-            'conversations' => false,
+            // De los chats y los casos (0.91.0) ya se decidió a quién le toca.
+            'conversations', 'cases' => false,
             'connections' => NoticePreferences::manager($role),
             default => (NoticePreferences::for($userId, $role, $saved)[$notice->group]['scope'] ?? 'mine') === 'all',
         };

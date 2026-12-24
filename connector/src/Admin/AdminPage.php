@@ -199,6 +199,10 @@ final class AdminPage {
 		foreach ( array( 'bis', 'price_drop', 'points', 'rewards', 'wallet', 'top_banner', 'reco_product', 'reco_cart', 'points_checkout', 'affiliate_codes', 'product_qa', 'push' ) as $key ) {
 			$changes[ $key ] = ! empty( $_POST[ 'igr_' . $key ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verificado en guard().
 		}
+		// 0.1.32: sin WooCommerce esta casilla no se muestra, así que guardar no la apaga.
+		if ( Woo::active() ) {
+			$changes['order_help'] = ! empty( $_POST['igr_order_help'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verificado en guard().
+		}
 		Settings::save( $changes );
 		wp_safe_redirect(
 			add_query_arg(
@@ -634,6 +638,13 @@ JS;
 				$inner .= '<p class="description" style="margin:-4px 0 8px 24px">' . esc_html( self::push_status( BrowserPush::public_key() ) ) . '</p>';
 			}
 		}
+		// 0.1.32 (hub 0.91.0): apagado de fábrica; necesita el formulario de casos encendido en el panel.
+		if ( Woo::active() ) {
+			$inner .= '<label style="display:block;margin-bottom:6px"><input type="checkbox" name="igr_order_help" value="1"' . $checked( (bool) $s['order_help'] ) . '> ' . esc_html__( 'Botón «Tengo un problema con este pedido» en Mi cuenta → Pedidos: abre tu formulario con el número ya puesto', 'imagina-growth' ) . '</label>';
+			if ( (bool) $s['order_help'] && empty( $active['oh'] ) ) {
+				$inner .= '<p class="description" style="margin:-4px 0 8px 24px">' . esc_html__( 'Se verá cuando enciendas el formulario de peticiones, quejas y reclamos en el panel de Imagina Growth, en Casos.', 'imagina-growth' ) . '</p>';
+			}
+		}
 		// 0.1.27: una ficha de Elementor u otro constructor no usa los ganchos de WooCommerce y estos tres no aparecían solos.
 		$inner .= '<p class="description">' . esc_html__( '¿No ves «Avísame», «Gana N puntos» o «Se compran juntos» en la ficha? Pasa cuando está hecha con Elementor u otro constructor. Pon ahí su widget de Elementor o su shortcode, que están más abajo. Si tu tema ya lo muestra solo, no sale dos veces.', 'imagina-growth' ) . '</p>';
 		$inner .= '</td></tr></tbody></table><p><button class="button button-primary">' . esc_html__( 'Guardar', 'imagina-growth' ) . '</button></p>';
@@ -651,11 +662,24 @@ JS;
 				'[igr_reviews layout="carousel"]'   => __( 'Reseñas: list, carousel, gallery o badge', 'imagina-growth' ),
 				'[igr_loyalty]'                     => __( 'Mis recompensas (solo en páginas con sesión)', 'imagina-growth' ),
 				'[igr_preguntas]'                   => __( 'Preguntas frecuentes del producto (en la ficha toma el producto actual; en otra página, id="88")', 'imagina-growth' ),
+				'[igr_ayuda]'                       => self::help_note( ! empty( $active['hp'] ), __( 'El buscador de tu página de ayuda con sus temas (o style="button" y style="link")', 'imagina-growth' ), __( 'Se verá cuando la publiques en el panel: Agente con IA → Lo que sabe → Página de ayuda.', 'imagina-growth' ) ),
+				'[igr_pqr]'                         => self::help_note( ! empty( $active['cf'] ), __( 'Botón a tu formulario de peticiones, quejas y reclamos', 'imagina-growth' ), __( 'Se verá cuando lo enciendas en el panel, en Casos.', 'imagina-growth' ) ),
 			) as $code => $what
 		) {
 			echo '<tr><td><code>' . esc_html( $code ) . '</code></td><td>' . esc_html( $what ) . '</td></tr>';
 		}
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * Lo que hace un código y, si todavía no pinta nada, qué falta (0.1.32).
+	 *
+	 * @param bool   $on   ¿Encendido en el panel?
+	 * @param string $what Qué pinta.
+	 * @param string $lack Qué falta.
+	 */
+	private static function help_note( bool $on, string $what, string $lack ): string {
+		return $on ? $what : $what . '. ' . $lack;
 	}
 
 	/**

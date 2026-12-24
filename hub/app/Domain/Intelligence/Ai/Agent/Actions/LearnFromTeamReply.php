@@ -75,7 +75,7 @@ final class LearnFromTeamReply
 
             return null;
         }
-        $customer = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '<=', $inbound->id)
+        $customer = Message::query()->where('conversation_id', $conversation->id)->asked()->where('id', '<=', $inbound->id)
             ->orderByDesc('id')->limit(3)->get()->reverse()
             ->map(fn (Message $m) => trim(SharedContent::forAi((array) $m->payload)))->filter()->values()->all();
         $customerText = implode("\n", $customer);

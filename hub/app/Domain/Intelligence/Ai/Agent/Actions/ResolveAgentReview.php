@@ -96,7 +96,7 @@ final class ResolveAgentReview
             return false;
         }
 
-        return Message::query()->where('conversation_id', $turn->conversation_id)->where('direction', 'in')->where('id', '>', $turn->inbound_message_id)->exists();
+        return Message::query()->where('conversation_id', $turn->conversation_id)->asked()->where('id', '>', $turn->inbound_message_id)->exists();
     }
 
     /**

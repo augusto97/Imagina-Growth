@@ -64,6 +64,47 @@ tiempo y días que tardan. En el celular, tarjetas. Quién ve qué es igual que 
 Quien tiene abierta una queja, un reclamo, una devolución o una garantía **no recibe campañas ni automatizaciones de venta** hasta que se resuelva; los avisos de su pedido y de su cita siguen. Viene prendido y se apaga en los ajustes. La revisión de
 una campaña dice cuántas personas quedan por fuera por esto.
 
+### 2.7 Como quedó hecho en el panel (0.91.0)
+
+**Dónde está**
+- «Casos» entra al menú con el primero, o antes si se prende en sus ajustes. Mientras tanto, «Casos» y «Ajustes de los casos» se encuentran con el buscador (⌘K, también escribiendo «reclamo», «queja» o «garantía») y hay una tarjeta en Bandeja → Ajustes.
+- «Abrir un caso» es la última de «Acciones» del chat (y `/caso`, que ninguna respuesta rápida puede usar), y está en el «…» de la ficha de la persona y en la lista. En el buscador sale solo si el negocio ya los usa.
+- En el chat y en la ficha, el apartado «Casos» solo sale si esa persona tiene alguno. Si ya se le respondió y volvió a escribir, la franja pregunta si es por lo mismo.
+- El caso abierto va en la dirección (`casos?caso=…` o `bandeja/{chat}?caso=…`): se le puede mandar a alguien del equipo, y «Atrás» lo cierra.
+
+**Abrirlo**
+- Lo que se llena va a un lado y **el mensaje que le va a llegar, al otro, siempre a la vista** con su fecha y por dónde le llega (en el celular, al final). Si la fecha depende de qué es, lo dice hasta que se elija.
+- **«Qué pasó» es para el equipo:** no sale en la página del cliente, salvo que lo haya escrito la persona o se lo haya confirmado al agente (§4). Los archivos sí los ve. La ventana dice las dos cosas.
+- **Sin IA** no trae solo el último mensaje: trae los seguidos, sin el saludo, y el pedido que nombró ya viene elegido.
+- Si ya tiene uno abierto, o uno que se respondió hace poco, lo dice arriba antes de abrir otro.
+- Se puede escribir cuándo lo dijo de verdad (llamó ayer): el plazo cuenta desde ahí.
+
+**Atenderlo**
+- **Dos puertas para escribir,** «Escribirle a Ana» y «Nota para el equipo», y nunca las dos abiertas: cada una con su color, su borrador, su botón («Enviarle a Ana», «Guardar la nota») y lo que le va a pasar a lo escrito.
+- **Si el cliente agrega algo mientras se escribe, no se manda:** se muestra lo nuevo y lo escrito queda. Lo mismo al resolver, dar más tiempo o pasarlo.
+- **Resolver no deja mandar la sola frase de arranque.** Los pasos sin marcar se dicen, y se puede responder de todas formas.
+- **Uno sin nadie a cargo se toma de un toque.** Si quien lo tenía ya no atiende, se dice al lado de su nombre y en la lista.
+- **Volver a abrirlo** empieza un plazo nuevo con los mismos días. Lo que escribe el equipo ahí le llega al cliente.
+- **La hoja y la lista se ponen al día solas** (`case.updated`) cuando otra persona, el cliente o el agente lo mueven.
+
+**La lista y las cifras**
+- El título sale de lo que se escribió o, si no, de «Qué pasó» sin el saludo («Hola, buenos días»). «Nuevo» es el que llegó solo (por la página, por el agente o desde otro sistema) y nadie ha abierto; «Agregó algo», el que tiene algo sin leer, lo haya escrito en su página o se lo haya dicho al agente: al abrir el caso sale de primero.
+- Un número que escribió la persona y no se encontró se llama «ref.», no «pedido».
+- Los días que tardan son hábiles y se guardan al resolver (`took`): si después cambia el país o un festivo, la cifra no se mueve. Si todos se resolvieron el día en que llegaron, dice «El mismo día».
+
+**Los avisos** (`docs/avisos.md`): a quien lo tiene; si no, a su equipo; si no, a quien administra. Cada persona elige en «Mis avisos → Casos» por dónde y si quiere los de todo el negocio o solo los suyos. El grupo sale cuando el negocio usa casos.
+
+**Los ajustes** son dos pestañas con su propia dirección y su propio «Guardar»: «Cómo los atiendes» (`casos/ajustes`) y «Tu página para recibirlos» (`casos/formulario`, §5).
+- Los casos nuevos le quedan **a una persona o a un equipo**, no a los dos; sin elegir, a quien abre cada uno, y los que llegan solos esperan a que alguien los tome. «Devolución» viene apagada si no hay una tienda conectada.
+- Un paso vacío no se guarda. Los casos que ya están abiertos conservan sus pasos y su fecha.
+- En Colombia, más de 15 días avisa lo que dice la ley y deja guardar: la última palabra es del negocio.
+- Si no hay por dónde avisarle a un cliente que no escribió hace poco, lo dice y lleva a arreglarlo.
+
+**La evidencia**
+- El PDF sale de dos formas: **«Para entregar»**, sin las notas ni los nombres del equipo, y **«Completo»**, que dice arriba que es de uso interno. Los dos dicen si «Qué pasó» lo escribió el cliente, el agente con IA o el equipo.
+- El registro en hoja lleva todos los que entraron en el periodo, también los anulados, y ningún texto se lee como fórmula. Bajar cualquiera de los dos queda en el registro de actividad.
+- El teléfono y el correo salen completos solo para quien puede exportar contactos, igual que en el resto de la app.
+
 ## 3. El agente y los casos
 
 - **«Abrir casos» es una habilidad más**, apagada al actualizar. Al prenderla se escribe cuándo («Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado, un servicio mal hecho») y a quién le llega.
@@ -99,12 +140,18 @@ una campaña dice cuántas personas quedan por fuera por esto.
   envió demasiado rápido o si se pasó un tope, vuelve el formulario con lo escrito y dice que no se guardó; si fue por un tope, también por dónde más escribir. Un reclamo que alguien cree haber puesto y nadie recibió es peor que un robot que se entera de que lo pararon.
 - **Dónde se pone:** en el chat de la web (un enlace al pie: «Peticiones, quejas y reclamos»), en la tienda con un bloque, un shortcode o un widget de Elementor, y con un botón **«Tengo un problema con este pedido»** en «Mi cuenta → Pedidos» de WooCommerce, que ya trae el
   número. Todo eso va en la versión nueva del plugin, apagado hasta que se elija.
+  - **Lo de la tienda (plugin 0.1.32, `docs/api-connector.md` §7.3) es un enlace a esa página:** el bloque «Peticiones, quejas y reclamos», `[igr_pqr]` o el widget pintan un botón. Es HTML igual para todos, sin JavaScript ni nada que cargar, así que
+    sirve con la caché y en cualquier tema. Si el formulario está cerrado, no se pinta nada: nunca un botón que no abre.
+  - **«Tengo un problema con este pedido»** sale en los pedidos de la cuenta que tiene la sesión abierta: en la lista («Tengo un problema», que el completo no cabe) y dentro de cada pedido. En uno de invitado no sale, porque ahí la tienda no sabe quién es: esa
+    persona escribe el número en el formulario.
+  - **El número va con una firma de un día** que solo pueden hacer la tienda y el hub. El hub comprueba que ese pedido es de esa cuenta (`Cases\Support\OrderProof`): cambiar el número en la dirección no abre un caso con el pedido de otra persona. Con la firma, el caso
+    queda unido al pedido y a su cliente. Sin ella, vencida o alterada, el formulario se abre igual y el número queda como un dato escrito a mano. La página nunca muestra el nombre, el correo ni el teléfono de la cuenta.
 - **Los datos personales van por su camino de siempre:** quien pide conocer o borrar sus datos usa `CreateDataRequest` (su plazo es otro). El formulario lo dice y lleva allá.
 - En Colombia la página lleva el enlace a la Superintendencia de Industria y Comercio, y los ajustes recuerdan que la tienda también debe tenerlo.
 
 **Como quedó hecho (0.91.0):**
 
-- **Nace apagado** y lo prenden el dueño o un administrador en una sola pantalla: el enlace con su QR, el título y la bienvenida, cómo se entera el cliente y qué falta, el enlace al pie del chat de la web (plugin 0.1.31) y si sale en Google. La vista previa muestra lo que
+- **Nace apagado** y lo prenden el dueño o un administrador en una sola pantalla: el enlace con su QR, el título y la bienvenida, cómo se entera el cliente y qué falta, el enlace al pie del chat de la web (plugin 0.1.32) y si sale en Google. La vista previa muestra lo que
   está sin guardar, y un caso de ejemplo. Los tipos y los días son los de los ajustes de los casos.
 - **Dos toques, «Atrás» o una red que se cae son el mismo caso.** Y lo mismo que ya está abierto, enviado otra vez en 24 horas, también: si trae fotos nuevas, se suman.
 - **Con mala señal no se pierde nada:** lo escrito queda en el navegador, cada foto sube sola y se reintenta al volver la red. Sin JavaScript se envía todo junto, hasta 20 MB entre todos los archivos, y si falta un dato los que ya subieron no se vuelven a escoger.
@@ -123,6 +170,57 @@ una campaña dice cuántas personas quedan por fuera por esto.
 - **El agente manda el enlace** de una respuesta publicada cuando es larga: dice lo principal y «aquí lo ves completo».
 - Puede aparecer en Google (se elige), con los datos que Google pide para preguntas frecuentes. En la tienda: bloque, shortcode y widget de Elementor.
 
+### 6.1 Qué se muestra (`App\Domain\HelpPage`)
+
+- **Qué se puede mostrar:** las preguntas y respuestas, los textos y cuatro políticas de la ficha, que salen como preguntas: «¿Cómo son los envíos?», «¿Cómo son los cambios y las devoluciones?», «¿Cómo puedo pagar?» y «¿En qué horario atienden?». En un negocio de
+  servicios, las dos primeras son «¿Dónde atienden?» y «¿Cómo son las cancelaciones y los cambios?», que es lo que ahí se escribe. **Ni los archivos ni las páginas web:** los archivos van enteros o no van, y las páginas ya son públicas.
+- **Está a la vista si alguien la eligió y no trae nada que leer** (`HelpItem::visible`). Se calcula cada vez y no se guarda, así que una respuesta publicada que después dice «nuestro costo es…» **deja de verse sola** hasta que alguien la lea, y el panel lo avisa arriba. Lo
+  demás que se corrija sigue publicado con el cambio.
+- **Lo que parece interno** (`InternalContent`) se busca con frases, sin IA: «nuestro costo» se aparta y «el costo del envío» no. Son: claves y usuarios, costos y márgenes, «no se lo digas al cliente», «solo para el equipo», proveedores, correos y teléfonos que no son los de
+  contacto del negocio, cuentas para pagar, instrucciones para el agente y datos por llenar. No decide nada: dice por qué, con la frase, y una persona la corrige o la muestra así. **Se acepta lo que se leyó, no la respuesta:** si mañana aparece otra cosa, se vuelve a preguntar.
+- **Lo que se aprendió de un chat** puede llevar un dato de esa persona (`knowledge_sources.from_chat`): no se muestra sin leerlo, tampoco cuando corrige a una que ya se mostraba.
+- **Reemplazar una respuesta publicada es corregirla:** la nueva toma su lugar, su tema y su dirección (`HelpHeir`).
+- **Los temas:** seis de fábrica en una tienda y cuatro en un negocio de servicios, que se cambian, se ordenan y se agregan (hasta 20). Al mostrar una respuesta sin decir el tema se le pone el que parece por lo que dice (`HelpTopics::guess`). Uno que se quita no quita
+  sus respuestas: pasan a «Otras preguntas», al final. Un tema sin respuestas no sale.
+
+### 6.2 La página
+
+- **La dirección de una respuesta no cambia:** se pone la primera vez que se muestra, sale del título de ese momento y se conserva si le cambian el título, si la quitan y la vuelven a poner, o si otra la reemplaza. La de una política cambia si el negocio pasa de tienda a
+  servicios, y la de antes lleva a la nueva.
+- **Sirve con la clave del sitio o la del negocio**, y el enlace sigue abriendo aunque el sitio se desconecte. Apagada, sin el agente en el plan (nadie podría corregirla) o con el negocio cerrado no dice nada (404); publicada y sin respuestas dice que se está preparando y cómo escribir; una respuesta que ya no se muestra, lo
+  mismo con el buscador. **El panel, el agente y la tienda nunca dan un enlace que no abre.**
+- **El buscador** (`HelpSearch`) ignora tildes, mayúsculas y plurales, y si una palabra no está en ninguna respuesta prueba con otra terminación («cambiar» y «cambio»), con otra forma de decirlo («domicilio» y «envío») y con un error al escribir.
+- **El texto pasa por el Markdown seguro de la app** (`HelpMarkdown`), hecho para quien no sabe qué es Markdown: cada renglón es un renglón, las viñetas pegadas de otro programa son una lista y `*algo*` es negrilla, como en WhatsApp. El HTML se ve como texto, un enlace solo va a la
+  web, a un correo o a un teléfono, y una imagen de otro lado es un enlace, para no cargar nada de afuera. Una tabla ancha se desplaza ella sola en un celular.
+- **El color del negocio, siempre legible** (`HelpTheme`): el del botón queda como es y su texto cambia; el de los enlaces se oscurece o se aclara hasta que se lea, de día y de noche.
+- **Se guarda en caché y se renueva al publicar, corregir o cambiar algo** (`HelpCache`). Con mil respuestas, la página sale en cerca de una décima de segundo.
+- **En Google, solo si se elige.** Si no, `noindex` en la página y en la cabecera. Las preguntas frecuentes van en datos estructurados solo entonces. Una búsqueda y la vista previa nunca salen.
+- **La vista previa del panel es la página de verdad**, con lo que se está cambiando y un permiso de media hora (`HelpPagePreview`): se puede tocar y buscar, y nada de lo que se haga ahí se cuenta.
+
+### 6.3 Lo que se aprende de ella
+
+- **Se suma por día y sin nada de la persona** (`help_feedback`): ni quién fue ni desde dónde, y el texto sin correos ni teléfonos. Los robots y las vistas previas de un enlace no cuentan, y recargar no suma.
+- **«Lo que buscaron y no encontraron»** dice cuántas veces y si el agente ya lo sabe: entonces basta con mostrarlo. Si no, se responde ahí mismo, y esa respuesta es para el agente y, si se quiere, para la página. Sale de la lista cuando ya encuentra algo o cuando alguien la descarta.
+- **Llega a «Lo que le falta saber» sin llenarla de ruido:** ni lo que el agente ya sabe, ni una palabra suelta que buscó una sola persona, y hasta veinte al día.
+- **Cada respuesta dice a cuántas personas les sirvió** y qué les faltó a las que dijeron que no.
+
+### 6.4 El agente y la página
+
+Con la página publicada y alguna respuesta larga a la vista (desde 120 palabras), el agente recibe su enlace junto con lo que busca, dice lo principal y lo cierra con «Aquí lo ves completo:». Antes de que salga, `ReplyGuard` comprueba que el enlace abra: uno inventado, de otro
+negocio o de algo que ya no se muestra se corrige y, si insiste, se quita (`AnswerLinks`).
+
+### 6.5 El panel
+
+- **Agente con IA → Lo que sabe → Página de ayuda** (`features/help-page`). La primera vez es una sola acción, «Elegir qué mostrar», sin nada elegido. Después: publicarla y copiar el enlace, lo que se muestra por tema, lo que buscaron, cómo ponerla en la web y, al lado, cómo se ve.
+- **Se corrige donde siempre:** «Corregir» abre la misma ventana de la biblioteca, o el campo de la ficha. La biblioteca y la ficha dicen qué está en la página. Una política corregida cambia en la página al publicar los cambios del agente, y el campo lo dice al escribir.
+- **Un solo «Guardar»** para lo que sabe el agente y para la página. Si trae algo que parece interno no se guarda nada: se dice qué y se corrige o se acepta ahí mismo.
+- **Quien no administra el agente** no ve esta parte.
+
+### 6.6 En la tienda (plugin 0.1.32)
+
+El bloque **«Ayuda del negocio»**, `[igr_ayuda]` o el widget de Elementor (no hace falta la versión Pro) ponen el buscador con los temas, un botón o un enlace. Es un formulario que lleva a la página: sin iframe, sin JavaScript y sin llamar al hub al pintar, así que sirve con caché, sin
+WooCommerce y en temas clásicos y de bloques. Si la página está apagada o vacía no se pinta nada, y al publicarla o apagarla el plugin limpia la caché de las páginas donde está. «Abrir el chat» lleva a la tienda con el chat abierto (`#igr-chat`), solo si el plugin sabe hacerlo.
+
 ## 7. Lo que no entra
 
 - **Estados propios, prioridades, varios plazos por caso, unir o dividir casos.** Es lo que vuelve pesados a los programas de tickets.
@@ -138,9 +236,10 @@ una campaña dice cuántas personas quedan por fuera por esto.
 | `support_cases` (`case_`) | Un caso: número (único por negocio), tipo, estado, a quién espera, asunto y «qué pasó» cifrados, contacto, chat, pedido o cita, por dónde entró, quién lo abrió, responsable y equipo, plazo y si se amplió, fechas de cada estado, respuesta cifrada, calificación, de cuál viene y, cifrado, lo que escribió en el formulario quien lo abrió ahí (`sender`) |
 | `support_case_events` (`cev_`) | La historia: qué pasó, quién (persona, cliente, agente o la app), si el cliente lo ve, texto cifrado, por dónde salió y si llegó. Solo se agrega |
 | `support_case_files` (`cfi_`) | Un archivo del caso: privado, de quién es y si el cliente lo ve |
-| `help_feedback` | «¿Te sirvió?» y las búsquedas sin resultado, sin datos de la persona |
+| `help_feedback` | «¿Te sirvió?» y las búsquedas sin resultado, sumadas por día y sin datos de la persona. Se borran a los 180 días |
 
-- `knowledge_sources` suma `public_at`, `public_topic` y `public_slug`; la ficha del agente, qué políticas se muestran. Los ajustes de casos van en `settings.cases` y los de la página en `settings.help_page` del espacio de trabajo.
+- `knowledge_sources` suma `public_at`, `public_topic`, `public_slug`, `public_checked` (lo que parecía interno y alguien ya leyó) y `from_chat`; la ficha del agente, qué políticas se muestran (`ai_agent_settings.public_profile`). Los ajustes de casos van en
+  `settings.cases` y los de la página en `settings.help_page` del espacio de trabajo.
 - **Entran en la exportación, el borrado y la unión de contactos.** Borrar los datos de una persona deja el número, el tipo y las fechas, sin su nombre ni los textos. Un caso resuelto se guarda lo mismo que los chats, y nunca menos de un año.
 - Los archivos se guardan aparte de los públicos y se bajan como descarga.
 
@@ -195,4 +294,5 @@ el responsable y el equipo son suyos. **El reloj** (`igr:cases:tick`, cada 15 mi
 - **C:** quien reclama es `SupportCase::UPSET` con el caso abierto; una solicitud o una sugerencia no apagan las promociones. La IA dice el número solo si `open` lo devolvió, y lo que muestra de un caso es lo que tiene `visible`. Los disparadores, sus filtros y
   las variables ya salen en el editor de automatizaciones: falta lo del agente, los grupos, la API y «Para hoy».
 - **D:** las tablas y columnas de la página de ayuda son suyas (`9104xx`). Nada de lo que hay hoy en el agente queda publicado al actualizar. El botón del plugin manda el número de pedido con la cuenta de la tienda ya abierta: el hub comprueba que el pedido es
-  de ese cliente.
+  de ese cliente. **Cómo se une con B:** el formulario recibe `?tipo=claim&pedido={número}&firma={token}` y llama a `OrderProof::read($site, $firma)`; con respuesta, el pedido, su número y su contacto salen de ahí y el caso va con `known: true`; con null, `pedido` es un dato
+  escrito a mano. `HelpLinks::caseForm` es el único sitio donde la página de ayuda y la tienda preguntan si el formulario está abierto y cómo se llama.

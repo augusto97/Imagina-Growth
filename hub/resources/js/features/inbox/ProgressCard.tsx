@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { useChatBoards } from '@/features/boards/api';
 import { ChatBoards } from '@/features/boards/ChatBoards';
 import { errorMessage } from '@/features/contacts/errors';
+import { LeadNow } from '@/features/leads/close/LeadNow';
 import { useStageMove } from '@/features/leads/useStageMove';
 import { toast } from '@/stores/toast';
 import { canChangeStage, stageOptions, useAddToFunnel } from './funnel';
@@ -19,7 +20,7 @@ import type { PanelLead } from './types';
  * «En qué va» (0.80.0): la etapa del embudo y los tableros juntos, arriba del perfil del chat. Queda a la vista aunque se
  * baje por el perfil, porque es lo que más se cambia mientras se atiende. Sin embudo ni tableros no ocupa lugar.
  */
-export function ProgressCard({ conversationId, lead, offer }: { conversationId: string; lead: PanelLead | null; offer: boolean }) {
+export function ProgressCard({ conversationId, lead, offer, name = null }: { conversationId: string; lead: PanelLead | null; offer: boolean; name?: string | null }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const boards = useChatBoards(workspace.id, conversationId);
@@ -40,7 +41,7 @@ export function ProgressCard({ conversationId, lead, offer }: { conversationId: 
             className="igr:sticky igr:top-0 igr:z-10 igr:max-h-[60vh] igr:overflow-y-auto igr:bg-card"
         >
             <div className="igr:space-y-2">
-                {lead !== null ? <StageRow lead={lead} /> : offer ? <AddToFunnel conversationId={conversationId} /> : null}
+                {lead !== null ? <StageRow lead={lead} name={name} /> : offer ? <AddToFunnel conversationId={conversationId} /> : null}
                 <ChatBoards conversationId={conversationId} />
             </div>
         </SideSection>
@@ -50,20 +51,24 @@ export function ProgressCard({ conversationId, lead, offer }: { conversationId: 
 /**
  * La etapa del lead desde el chat (0.41.0). Desde la 0.84.0 se mueve igual que en Leads (`useStageMove`): un menú que no cambia nada
  * hasta elegir, la pregunta que haga falta (el valor, el motivo, sacarlo de ganado) y «Deshacer». Quien no puede abrir el lead la ve
- * sin cambiarla.
+ * sin cambiarla. Debajo, en qué quedó y qué le falta de lo que pide su etapa (0.92.0).
  */
-function StageRow({ lead }: { lead: PanelLead }) {
+function StageRow({ lead, name }: { lead: PanelLead; name: string | null }) {
     const { t } = useTranslation();
     const stages = stageOptions(lead);
     const move = useStageMove(stages);
+    const movable = { ...lead, value: lead.value ?? null, won_at: lead.won_at ?? null, contact: { id: '', name, city: null } };
     if (!canChangeStage(lead)) {
         return (
-            <div className="igr:grid igr:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] igr:items-center igr:gap-2">
-                <span className="igr:text-muted-foreground">{t('inbox.panel.funnel.stage')}</span>
-                <Badge variant="secondary" className="igr:justify-self-start">
-                    {lead.stage_label}
-                </Badge>
-            </div>
+            <>
+                <div className="igr:grid igr:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] igr:items-center igr:gap-2">
+                    <span className="igr:text-muted-foreground">{t('inbox.panel.funnel.stage')}</span>
+                    <Badge variant="secondary" className="igr:justify-self-start">
+                        {lead.stage_label}
+                    </Badge>
+                </div>
+                <LeadNow lead={lead} name={name} inChat />
+            </>
         );
     }
     return (
@@ -76,9 +81,10 @@ function StageRow({ lead }: { lead: PanelLead }) {
                 options={stages.map((s) => ({ value: s.key, label: s.label }))}
                 onPick={(key) => {
                     const stage = stages.find((s) => s.key === key);
-                    if (stage) move.request({ ...lead, value: lead.value ?? null, won_at: lead.won_at ?? null }, stage);
+                    if (stage) move.request(movable, stage);
                 }}
             />
+            <LeadNow lead={lead} name={name} inChat onComplete={(asks) => move.complete(movable, asks)} />
             {move.dialog}
         </>
     );

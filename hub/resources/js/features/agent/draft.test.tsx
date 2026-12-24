@@ -56,11 +56,11 @@ const INSTANT = ['enabled', 'default_mode', 'learning'];
 
 /** Un hub de mentira con lo publicado y su borrador: `?view=draft` es la única forma de ver el borrador. */
 function fakeHub() {
-    const hub = { published: structuredClone(PUBLISHED), draft: structuredClone(PUBLISHED), puts: [] as Rec[], conflictOn: null as string | null };
+    const hub = { published: structuredClone(PUBLISHED), draft: structuredClone(PUBLISHED), puts: [] as Rec[], conflictOn: null as string | null, canManage: true };
     const pending = () => Object.keys(hub.draft).filter((k) => !same((hub.draft as unknown as Rec)[k], (hub.published as unknown as Rec)[k])).length;
     const summary = () => ({ pending: pending(), updated_at: null, published_at: null, version: 3 });
     const response = (view: 'draft' | 'published'): AgentSettingsResponse =>
-        ({ settings: structuredClone(hub[view]), live: { attention: hub.published.attention }, can_manage: true, ai_available: true, whatsapp: { connected: true, name: 'Tienda' }, channels: ['whatsapp'], services: { qualification: { sets: 1, active: 1 }, booking: { module: true, services: 2 } }, draft: summary() }) as unknown as AgentSettingsResponse;
+        ({ settings: structuredClone(hub[view]), live: { attention: hub.published.attention }, can_manage: hub.canManage, ai_available: true, mcp: { url: 'https://hub.test/api/mcp', in_plan: true }, whatsapp: { connected: true, name: 'Tienda' }, channels: ['whatsapp'], services: { qualification: { sets: 1, active: 1 }, booking: { module: true, services: 2 } }, draft: summary() }) as unknown as AgentSettingsResponse;
     vi.spyOn(api, 'get').mockImplementation((path: string) => {
         if (path.includes('/agent/settings')) return Promise.resolve(response(path.includes('view=draft') ? 'draft' : 'published'));
         if (path.includes('/agent/config')) return Promise.resolve({ changes: [], draft: summary(), versions: [] });
@@ -119,6 +119,23 @@ beforeEach(async () => {
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+});
+
+describe('«Claude y ChatGPT» en el estudio', () => {
+    it('trae la dirección del conector y sus pasos', async () => {
+        fakeHub();
+        open('seccion=conectar');
+        expect(await screen.findByLabelText('Dirección para conectarlo')).toHaveValue('https://hub.test/api/mcp');
+        expect(screen.getByRole('button', { name: 'Claude y ChatGPT' })).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('un asesor también la ve: conecta el suyo', async () => {
+        const { hub } = fakeHub();
+        hub.canManage = false;
+        open('seccion=conectar');
+        expect(await screen.findByLabelText('Dirección para conectarlo')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Cómo atiende' })).toBeNull();
+    });
 });
 
 describe('la pantalla del agente con cambios sin publicar', () => {

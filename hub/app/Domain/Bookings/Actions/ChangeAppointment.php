@@ -193,7 +193,8 @@ final class ChangeAppointment
      * transacción (0.83.0).
      *
      * @param  'contact'|'staff'|'system'  $by
-     * @param  bool|null  $refund  lo que respondió el equipo a «¿Le devuelves el pago?»; null: lo que corresponda
+     * @param  bool|null  $refund  lo que respondió el equipo a «¿Le devuelves el pago?»; null: lo que corresponda. Si cancela el cliente, lo que
+     *                             correspondía cuando lo pidió (0.90.0): lo que tarde el equipo en autorizarlo no lo paga él
      * @param  string|null  $part  «Sí, una parte»: cuánto le devuelve el equipo de lo que queda; null: todo. De los demás no se tiene en cuenta
      * @param  string|null  $expected  lo que quedaba cuando la persona decidió esa parte; null: no lo dijo
      *
@@ -212,9 +213,9 @@ final class ChangeAppointment
             if (! $appointment->isActive()) {
                 throw new InvalidArgumentException(__('Esta cita ya no se puede cancelar.'));
             }
-            $due = RefundPolicy::paid($appointment) && ($by === 'contact' ? RefundPolicy::onCancel($appointment, $service) : ($refund ?? true));
+            $due = RefundPolicy::paid($appointment) && ($refund ?? ($by !== 'contact' || RefundPolicy::onCancel($appointment, $service)));
             $agreed = $by === 'staff' && $part !== null ? self::agreed($appointment, $due, $part, $expected) : null;
-            if ($by !== 'contact' || PackageReturn::onCancel($appointment, PackageReturn::purchase($appointment))) {
+            if ($by !== 'contact' || ($refund ?? PackageReturn::onCancel($appointment, PackageReturn::purchase($appointment)))) {
                 $this->packages->giveBack($appointment, byBusiness: $by !== 'contact', reason: $by !== 'contact' ? $reason : null);
             }
             $appointment->forceFill(['status' => 'cancelled'] + ($due ? ['payment_status' => 'refund_due', 'refund_agreed' => $agreed] : []));

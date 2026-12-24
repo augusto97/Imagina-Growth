@@ -106,8 +106,8 @@ final class AgentConditions
         $channelKey = in_array($override['channel'] ?? null, self::CHANNELS, true) ? (string) $override['channel'] : $channel->value;
         if (in_array($override['customer'] ?? null, ['new', 'returning'], true)) {
             $customer = (string) $override['customer'];
-        } elseif ($run->isTest) {
-            $customer = 'new';
+        } elseif ($run->isTest || $run->hidesProfile()) {
+            $customer = 'new'; // sin comprobar quién es (0.90.0), lo que compró esa persona no se dice
         } elseif ($run->conversation !== null) {
             $customer = AgentAttention::isNewContact($run->contact, $run->conversation) ? 'new' : 'returning';
         } else {

@@ -19,7 +19,10 @@ const me = { user: { id: 'usr_1' }, workspaces: [workspace], require_two_factor:
 const account = (currency: string) => ({ id: 'pya_1', provider: 'wompi', provider_label: 'Wompi', name: 'X', mode: 'production', currency, is_default: true, status: 'active', last_error: null, last_event_at: null, webhook_url: null });
 
 function open(charges: unknown, accounts: unknown[] = [account('COP')], packages?: string[]) {
-    vi.spyOn(api, 'get').mockResolvedValue({ data: { accounts, currency: 'COP', stats: null } });
+    const charge = { key: 'charge', name: 'Mandar un cobro', permission: 'team', mode: 'team', next: null, needs: null, given_by: [], detail: {} };
+    vi.spyOn(api, 'get').mockImplementation((path: string) =>
+        Promise.resolve(path.endsWith('/agent/permissions') ? { items: [charge], alone_understood: true, can_manage: true } : { data: { accounts, currency: 'COP', stats: null } }),
+    );
     const last = { charges };
     function Harness() {
         const [s, setS] = useState({ default_mode: 'auto', charges } as unknown as AgentSettings);
@@ -80,6 +83,9 @@ describe('los cobros del agente', () => {
         fireEvent.change(screen.getByLabelText('Qué cobra'), { target: { value: 'Consulta inicial' } });
         fireEvent.change(await screen.findByLabelText('Valor (COP)'), { target: { value: '80.000' } });
         expect(last.charges).toMatchObject({ enabled: true, currency: 'COP', items: [{ concept: 'Consulta inicial', amount: '80000', kind: 'payment' }] });
+        // Si antes le pregunta a alguien (0.90.0) se elige en Acciones: aquí se lee y hay por dónde ir.
+        expect(await screen.findByText('Le pregunta a tu equipo')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Cambiar en Acciones' }).getAttribute('href')).toBe('/w/ws_1/bandeja/agente?seccion=atiende&parte=acciones');
     });
 
     it('con paquetes en venta no obliga a escribir una lista, y dice cuáles puede vender', () => {

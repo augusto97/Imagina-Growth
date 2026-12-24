@@ -100,6 +100,14 @@ describe('SandboxInspector', () => {
         expect(screen.getByText(/En la prueba no se le pregunta a nadie\./)).toBeTruthy();
     });
 
+    it('lo que pediría permiso para hacer va aparte de lo que preguntaría, y dice que no se hace nada (0.90.0)', () => {
+        const team = [{ question: '¿Reciben mascotas?' }, { question: 'Reservar mesa: Ana, 4 personas', kind: 'approval' as const }];
+        render(wrap(<SandboxInspector last={result({ validation: { ok: true, ask_team: team } })} handoffReason="" />));
+        expect(screen.getByText('Aquí le preguntaría a tu equipo: ¿Reciben mascotas?')).toBeTruthy();
+        expect(screen.getByText('Aquí le pediría permiso a tu equipo: Reservar mesa: Ana, 4 personas')).toBeTruthy();
+        expect(screen.getByText(/En la prueba no se hace nada\./)).toBeTruthy();
+    });
+
     it('después de responder dice el estado, si las cifras tienen respaldo, qué consultó y cuánto tardó', () => {
         render(
             wrap(

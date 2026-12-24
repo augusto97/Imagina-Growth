@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, BadgeCheck, CircleCheck, CircleX, Hourglass, ListOrdered, MoreHorizontal, Plus, Settings2, Sparkles, Workflow } from 'lucide-react';
+import { ArrowRight, BadgeCheck, CircleCheck, CircleX, Hourglass, ListChecks, ListOrdered, MoreHorizontal, Plus, Settings2, Sparkles, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useFollowFocus } from '@/hooks/useFollowFocus';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -18,6 +19,8 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { blockedByError } from '@/lib/staleQuery';
 import { leadKeys, useBoard, useCreateStageFlow } from './api';
+import { cardButton } from './cardFocus';
+import { StageAsksDialog } from './close/StageAsksDialog';
 import { LeadCard } from './LeadCard';
 import { ClosedPeriodSelect } from './LeadList';
 import { BOARD_PAGE, boardSummary, closingZones, firstBusyStage, moveCard } from './logic';
@@ -54,12 +57,17 @@ export function Board({
     const phone = useMedia(PHONE_QUERY);
     const board = useBoard(workspace.id, filters);
     const stages: Stage[] = (board.data?.columns ?? []).map(({ key: k, label, kind }) => ({ key: k, label, kind }));
+    const follow = useFollowFocus(board.data?.columns);
     const moving = useStageMove(stages, (lead, stage) => {
         const key = leadKeys.board(workspace.id, filters);
         const before = qc.getQueryData<BoardResponse>(key);
         if (!before) return undefined;
+        follow(() => cardButton(lead.id));
         qc.setQueryData<BoardResponse>(key, { ...before, columns: moveCard(before.columns, lead.id, stage.key) });
-        return () => qc.setQueryData(key, before);
+        return () => {
+            follow(() => cardButton(lead.id));
+            qc.setQueryData(key, before);
+        };
     });
     const [dragId, setDragId] = useState<string | null>(null);
     const [over, setOver] = useState<string | null>(null);
@@ -69,6 +77,7 @@ export function Board({
     const navigate = useNavigate();
     const createFlow = useCreateStageFlow(workspace.id);
     const [configuring, setConfiguring] = useState<BoardColumn | null>(null);
+    const [asking, setAsking] = useState<BoardColumn | null>(null);
     const seesAll = useCan('viewAllContacts');
     const usesInbox = useCan('useInbox');
     const can = { manageServices: useCan('manageServices'), manageMarketing: useCan('manageMarketing'), oneByOne: seesAll && usesInbox };
@@ -138,6 +147,12 @@ export function Board({
                         <DropdownMenuItem onSelect={() => setConfiguring(col)}>
                             <Settings2 aria-hidden />
                             {t('leads.stageMenu.configure')}
+                        </DropdownMenuItem>
+                    ) : null}
+                    {actions.includes('asks') ? (
+                        <DropdownMenuItem onSelect={() => setAsking(col)}>
+                            <ListChecks aria-hidden />
+                            {t('leadClose.stages.menu')}
                         </DropdownMenuItem>
                     ) : null}
                     {actions.includes('oneByOne') ? (
@@ -213,6 +228,8 @@ export function Board({
             limits={data.limits}
             onClose={() => setConfiguring(null)}
         />
+    ) : asking ? (
+        <StageAsksDialog key={asking.key} pipeline={data.pipeline.id} stage={asking} onClose={() => setAsking(null)} />
     ) : null;
 
     const searched = (filters.q ?? '') !== '';

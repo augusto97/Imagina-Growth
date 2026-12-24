@@ -196,6 +196,7 @@ const REASONS = [
     'manipulation',
     'no_team_answer',
     'answer_not_sent',
+    'identity_answer',
     'promise_pending',
 ];
 /** Los que llegan con más detalle: «intent:complaint», «unreadable_audio», «agent:cobranza» (0.84.0: antes se leía el código). */
@@ -264,14 +265,14 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
  * seguimiento), los agentes por función (0.23.0, solo quien administra el agente), cómo aprende y la prueba en vivo (con
  * los casos de prueba y el historial de versiones).
  */
-export const STUDIO_SECTIONS = ['resumen', 'revisar', 'entrenar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar'] as const;
+export const STUDIO_SECTIONS = ['resumen', 'revisar', 'entrenar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar', 'conectar'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 
 /**
- * Lo que ve quien no administra la bandeja: el resumen (con el desempeño de sus chats), la revisión de las respuestas y
- * «Entrenar» (0.38.0), donde sus correcciones van a «Por revisar».
+ * Lo que ve quien no administra la bandeja: el resumen (con el desempeño de sus chats), la revisión de las respuestas,
+ * «Entrenar» (0.38.0), donde sus correcciones van a «Por revisar», y cómo conectar su Claude o su ChatGPT (0.90.0).
  */
-export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revisar', 'entrenar'];
+export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revisar', 'entrenar', 'conectar'];
 
 /* Las partes de cada sección (`?parte=`). La primera es la que abre. */
 
@@ -283,7 +284,8 @@ export const REVIEW_PARTS = ['todo', 'preguntas', 'orden', 'reglas', 'procedimie
 export type ReviewPart = (typeof REVIEW_PARTS)[number];
 /** Lo que ve en «Por revisar» quien no administra la bandeja: solo la revisión de las respuestas. */
 export const VIEWER_REVIEW_PARTS: readonly ReviewPart[] = ['respuestas'];
-export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos'] as const;
+/** «Página de ayuda» (0.91.0) va al final: es lo que se muestra de todo lo anterior. */
+export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos', 'ayuda'] as const;
 export type KnowPart = (typeof KNOW_PARTS)[number];
 /**
  * «Cómo atiende»: desde la 0.22.0, también las acciones propias (las llamadas a los sistemas del negocio); desde la 0.86.0, al lado de

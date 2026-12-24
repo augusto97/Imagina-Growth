@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Onsite\Support;
 
+use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Sites\Models\Site;
@@ -545,6 +546,10 @@ final class WidgetValidator
         $out['contact'] = in_array($c['contact'] ?? null, WidgetSchema::WEB_CHAT_CONTACT, true) ? $c['contact'] : 'handoff';
         $out['rating'] = (bool) ($c['rating'] ?? true);
         $out['sound'] = (bool) ($c['sound'] ?? true);
+        // 0.90.0 (chat-web.md §10): antes de dar datos de una persona, el chat le pide un código.
+        $out['verify'] = (bool) ($c['verify'] ?? false);
+        // Las acciones propias que también esperan ese código, además de las que lo esperan siempre (`PersonalActions`).
+        $out['verify_actions'] = array_slice(array_values(array_unique(array_filter((array) ($c['verify_actions'] ?? []), fn ($k): bool => is_string($k) && preg_match(AgentAction::KEY, $k) === 1))), 0, 50);
         // 0.59.0 (chat-web.md §8): el estado según el horario del negocio y los textos que se pueden cambiar (vacío: el
         // de fábrica, que no se guarda).
         $out['status_hours'] = (bool) ($c['status_hours'] ?? false);

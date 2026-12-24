@@ -59,6 +59,15 @@ describe('que un aviso no tape lo que se toca', () => {
         expect(liftToClear(box)).toBe(98);
     });
 
+    it('una ventana alta tampoco tapa la barra del celular, aunque la cubra por poco', () => {
+        const { page } = screen();
+        // La barra de abajo, de 788 a 844, y una ventana de 440 px que le pisa los 40 de arriba.
+        const nav = put(page, 'nav', [0, 788, 390, 56]);
+        put(nav, 'button', [8, 792, 366, 48]);
+        const tall = put(document.body, 'section', [16, 388, 358, 440]);
+        expect(liftToClear(tall)).toBe(828 - 792 + 8);
+    });
+
     it('lo que se puede desplazar no lo mueve', () => {
         const { page, box } = screen();
         const list = put(page, 'div', [240, 100, 1190, 790], 'overflow-y: auto');

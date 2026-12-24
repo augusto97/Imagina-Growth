@@ -12,7 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
 /**
  * Lo común de las acciones que piden datos sueltos (`AgentAction::fieldList()`): la llamada propia y las hojas (0.90.0).
  */
-abstract class FieldsRunner implements ActionRunner
+abstract class FieldsRunner implements ActionRunner, TakesFromProfile
 {
     /** Todos los campos en `required` (modo estricto) y los opcionales admiten null. */
     public function schema(AgentAction $action): array
@@ -43,6 +43,14 @@ abstract class FieldsRunner implements ActionRunner
     public function refuses(ActionCall $call): ?string
     {
         return null;
+    }
+
+    /** Lo que nombran su llamada y sus textos con `{{contacto.…}}` (0.90.0). */
+    public function takesFromProfile(AgentAction $action): array
+    {
+        $text = (string) json_encode([$action->request, $action->confirm_template, $action->done_template]);
+
+        return array_keys(array_filter(['phone' => 'contacto.telefono', 'email' => 'contacto.correo', 'name' => 'contacto.nombre'], fn (string $v): bool => str_contains($text, $v)));
     }
 
     /** El resumen que escribió el negocio; sin él, el nombre de la acción y los datos que lleva. */

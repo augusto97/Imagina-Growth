@@ -178,13 +178,35 @@ final class SellPackage
             if ($purchase->typed()) {
                 continue; // la empezó alguien que escribió sus datos en la página: ese enlace es solo de quien la empezó
             }
-            if (self::unchanged($package, $purchase) && ($link->expires_at === null || $link->expires_at->gt(now()->addMinutes(self::REUSE_MINUTES)))) {
+            if (self::fits($package, $purchase, $link)) {
                 return new PackageSale($purchase, $link, false);
             }
             CancelLinkAtGateway::for($link->workspace_id, $link->id);
         }
 
         return null;
+    }
+
+    /**
+     * El enlace que ya tiene por ese mismo paquete y se le puede mandar otra vez, o que está pagando (`processing_at`), sin tocar nada
+     * (0.90.0): si la IA tiene que pedir permiso para venderlo, repetirlo no lo pide de nuevo.
+     */
+    public static function reusable(BookingPackage $package, Contact $contact): ?PaymentLink
+    {
+        foreach (PackagePurchase::query()->where('contact_id', $contact->id)->where('package_id', $package->id)->where('status', 'pending')->orderByDesc('id')->get() as $purchase) {
+            $link = $purchase->payment_link_id !== null ? PaymentLink::query()->find($purchase->payment_link_id) : null;
+            if ($link !== null && $link->isPending() && $link->url !== null && ($link->processing_at !== null || (! $purchase->typed() && self::fits($package, $purchase, $link)))) {
+                return $link;
+            }
+        }
+
+        return null;
+    }
+
+    /** ¿Sigue siendo ese paquete y le queda tiempo para pagarlo? */
+    private static function fits(BookingPackage $package, PackagePurchase $purchase, PaymentLink $link): bool
+    {
+        return self::unchanged($package, $purchase) && ($link->expires_at === null || $link->expires_at->gt(now()->addMinutes(self::REUSE_MINUTES)));
     }
 
     private static function unchanged(BookingPackage $package, PackagePurchase $p): bool

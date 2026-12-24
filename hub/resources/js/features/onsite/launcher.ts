@@ -260,12 +260,13 @@ export function devicesFor(choice: DeviceChoice): string[] {
 }
 
 /** Las partes del editor del chat y el momento de la vista previa que muestra cada una. */
-export type ChatSection = 'look' | 'button' | 'window' | 'texts' | 'behavior';
-export const CHAT_SECTIONS: ChatSection[] = ['look', 'button', 'window', 'texts', 'behavior'];
-export const SECTION_STATE: Record<ChatSection, 'chat_home' | 'chat_closed' | 'chat_conversation'> = {
+export type ChatSection = 'look' | 'button' | 'window' | 'texts' | 'behavior' | 'who';
+export const CHAT_SECTIONS: ChatSection[] = ['look', 'button', 'window', 'texts', 'behavior', 'who'];
+export const SECTION_STATE: Record<ChatSection, 'chat_home' | 'chat_closed' | 'chat_conversation' | 'chat_check'> = {
     look: 'chat_home',
     button: 'chat_closed',
     window: 'chat_conversation',
     texts: 'chat_home',
     behavior: 'chat_closed',
+    who: 'chat_check',
 };

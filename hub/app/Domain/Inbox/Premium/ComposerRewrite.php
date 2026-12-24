@@ -127,7 +127,7 @@ final class ComposerRewrite
 
     private static function lastCustomerMessage(Conversation $conversation): ?string
     {
-        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('created_at')->orderByDesc('id')->first();
+        $last = Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('created_at')->orderByDesc('id')->first();
         $text = $last !== null ? trim(SharedContent::forAi((array) $last->payload)) : '';
 
         return $text !== '' ? (string) PiiScrubber::scrub(mb_substr($text, 0, 600)) : null;
