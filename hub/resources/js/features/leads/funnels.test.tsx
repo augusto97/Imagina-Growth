@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { settingsState } from '@/features/sales-quotes/fixtures';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -96,13 +97,15 @@ describe('más de un embudo (0.78.0)', () => {
                       ? { can_manage: true, max: 8, fields: [], pipelines: [] }
                       : url.includes('/leads/lost-reasons')
                         ? { on: false, can_manage: true, max: 15, to_group: 0, reasons: [] }
-                        : { data: [] },
+                        : url.includes('/sales-quotes/settings')
+                          ? settingsState()
+                          : { data: [] },
             ),
         );
         const put = vi.spyOn(api, 'put').mockResolvedValue({});
         const user = userEvent.setup();
         render(wrap(<SettingsTab />));
-        expect(await screen.findByText('Recibe: Empresarial, Cotizador.')).toBeInTheDocument();
+        expect(await screen.findByText('Recibe: Empresarial, Cotización.')).toBeInTheDocument();
         expect(screen.getByText('Recibe los leads que ningún otro embudo pide.')).toBeInTheDocument();
         const edit = screen.getAllByRole('button', { name: 'Editar' });
         await user.click(edit[edit.length - 1] as HTMLElement);

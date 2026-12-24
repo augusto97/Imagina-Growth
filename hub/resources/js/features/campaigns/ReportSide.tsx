@@ -10,6 +10,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatNumber, formatPercent } from '@/lib/format';
 import { useCampaignOptions } from './api';
+import { paceSummary } from './pace/pace';
 import { reportTemplate } from './report';
 import { SaveAsTemplateDialog } from './SaveAsTemplateDialog';
 import type { CampaignDetail } from './types';
@@ -74,6 +75,7 @@ export function ReportSide({ campaign }: { campaign: CampaignDetail }) {
                     {campaign.finished_at ? <Row label={t('campaigns.report.side.finished')}>{at(campaign.finished_at)}</Row> : null}
                     {campaign.send_until ? <Row label={t('campaigns.limits.untilShort')}>{at(campaign.send_until)}</Row> : null}
                     {campaign.daily_cap ? <Row label={t('campaigns.limits.perDay')}>{t('campaigns.limits.perDayValue', { n: formatNumber(campaign.daily_cap, workspace.locale) })}</Row> : null}
+                    {campaign.pace ? <Row label={t('campaignPace.page.row')}>{paceSummary(t, campaign.pace, workspace.locale)}</Row> : null}
                     <Row label={t('campaigns.report.side.holdout')} help={<HelpTip content={t('campaigns.report.side.holdoutHelp')} label={t('campaigns.report.side.holdout')} />}>
                         {campaign.holdout_pct > 0 ? formatPercent(campaign.holdout_pct / 100, workspace.locale) : t('campaigns.report.side.none')}
                     </Row>

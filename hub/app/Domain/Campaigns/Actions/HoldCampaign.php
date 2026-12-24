@@ -142,8 +142,12 @@ final class HoldCampaign
         return true;
     }
 
-    /** @param array{reason: string, account_id: string|null, message: string, manual?: bool} $cause */
-    public function pause(Workspace $workspace, Campaign $campaign, array $cause): void
+    /**
+     * `$title` y `$body`: el aviso cuando la causa no es el canal (0.93.0: la primera tanda salió mal, `Pace\FirstBatch`).
+     *
+     * @param  array{reason: string, account_id: string|null, message: string, manual?: bool}  $cause
+     */
+    public function pause(Workspace $workspace, Campaign $campaign, array $cause, ?string $title = null, ?string $body = null): void
     {
         $now = CarbonImmutable::now()->utc();
         $stats = ['hold' => $cause + ['at' => $now->toIso8601String()]] + ($campaign->stats ?? []);
@@ -155,7 +159,7 @@ final class HoldCampaign
         $campaign->refresh();
         Cache::put(self::probeKey($campaign), 1, $now->addHour());
         $this->audit->handle('campaign.held', $campaign, ['reason' => $cause['reason']], $workspace->id);
-        $this->notify($workspace, $campaign, 'campaign.held', __('Tu campaña quedó en pausa'), __('«:name» no puede salir. :why', ['name' => $campaign->name, 'why' => $cause['message']]));
+        $this->notify($workspace, $campaign, 'campaign.held', $title ?? __('Tu campaña quedó en pausa'), $body ?? __('«:name» no puede salir. :why', ['name' => $campaign->name, 'why' => $cause['message']]));
     }
 
     /** Sigue sola si la causa ya se arregló. Devuelve si volvió a enviarse. */

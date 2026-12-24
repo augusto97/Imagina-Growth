@@ -23,6 +23,7 @@ use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Erase\EraseClientFile;
 use App\Domain\Inbox\Erase\ErasedFile;
+use App\Domain\Inbox\Incidents\IncidentChats;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -146,7 +147,7 @@ final class InboxQuery
      * (`ChatAccess`) salen también en «Todas» y al buscar, pero lo que está por atender es de quien lleva el chat: no cuentan en sus
      * números ni salen con esos filtros (`WORK_FILTERS`).
      *
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_question?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null, assignee?: string|null, waited?: int|string|null, ai_alone?: bool|string|null, outcome?: string|null, closed_by?: string|null, closed_from?: string|null, closed_to?: string|null}  $f
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_question?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null, assignee?: string|null, waited?: int|string|null, ai_alone?: bool|string|null, outcome?: string|null, closed_by?: string|null, closed_from?: string|null, closed_to?: string|null, incident?: string|null}  $f
      * @return array{data: list<array<string, mixed>>, next_before: string|null, counts?: array<string, int>, next_waiting?: string|null, accounts?: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents?: list<array{key: string, name: string, avatar: string|null}>, teams?: list<array{id: string, name: string, mine: bool}>, available?: array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool, outcomes: list<string>, mentioned: bool}}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
@@ -160,7 +161,7 @@ final class InboxQuery
         $named = ConversationMention::chatsOf($userId);
         // Cómo terminaron (0.88.0): solo los que lleva, los mismos de la cifra que abre la lista (`Outcomes\OutcomeStats`).
         $ended = ClosedChats::asked($f);
-        $browsing = $named !== [] && $view === 'all' && ! $ended && array_filter(array_intersect_key($f, array_flip(self::WORK_FILTERS)), fn ($v): bool => filter_var($v, FILTER_VALIDATE_BOOLEAN) || (int) $v > 0) === [];
+        $browsing = $named !== [] && $view === 'all' && ! $ended && ($f['incident'] ?? null) === null && array_filter(array_intersect_key($f, array_flip(self::WORK_FILTERS)), fn ($v): bool => filter_var($v, FILTER_VALIDATE_BOOLEAN) || (int) $v > 0) === [];
         $query = match (true) {
             $view === 'personal' => $personal(),
             $view === 'mentioned' => ChatAccess::named(Conversation::query(), $userId),
@@ -219,6 +220,7 @@ final class InboxQuery
             $query->where('team_id', $team);
         }
         $this->nowFilters($workspace, $query, $f);
+        IncidentChats::filter($query, $f['incident'] ?? null);
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
             $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
@@ -1058,6 +1060,8 @@ final class InboxQuery
                     'role' => $e->kind === OtherAssistant::EVENT && is_string($data['role'] ?? null) ? $data['role'] : null,
                     'permission' => $e->kind === 'call_permission' && is_string($data['kind'] ?? null) ? $data['kind'] : null,
                     // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy | late (nadie respondió a tiempo, 0.81.0).
+                    // «Si el cliente dice…» (0.93.0): la idea del negocio que lo mandó ahí.
+                    'says' => is_string($data['says'] ?? null) ? $data['says'] : null,
                     'via' => match (true) {
                         $e->kind === 'call_permission' && is_string($data['via'] ?? null) => $data['via'],
                         $e->kind === 'assigned' && in_array($data['via'] ?? null, ['rule', 'team', 'sticky', 'turns', 'least_busy', 'late', 'shared'], true) => (string) $data['via'],

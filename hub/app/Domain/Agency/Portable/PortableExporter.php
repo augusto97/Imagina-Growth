@@ -195,6 +195,7 @@ final class PortableExporter
             'ab_config' => $this->walk((array) $campaign->ab_config, 'ab_config'),
             'holdout_pct' => (int) $campaign->holdout_pct,
             'send_mode' => $campaign->send_mode === 'scheduled' ? 'now' : $campaign->send_mode,
+            'pace' => $campaign->pace, // el ritmo (0.93.0) no nombra nada del negocio: va tal cual
         ]];
     }
 

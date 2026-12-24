@@ -11,12 +11,14 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Runners\Own\OwnRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\ShowsRequest;
 use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\SalesQuotes\Exceptions\QuoteRefused;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Page\QuoteTexts;
 use App\Domain\SalesQuotes\QuoteDesk;
+use App\Domain\SalesQuotes\Support\QuoteFunnel;
 use App\Domain\SalesQuotes\Support\QuoteInput;
 use App\Domain\SalesQuotes\Support\QuoteLink;
 use App\Domain\SalesQuotes\Support\QuotePath;
@@ -199,6 +201,7 @@ final class QuoteRunner extends OwnRunner implements ShowsRequest
         } catch (QuoteRefused|ValidationException $e) {
             return $refused($e instanceof ValidationException ? (string) collect($e->errors())->flatten()->first() : $e->getMessage());
         }
+        rescue(fn () => QuoteFunnel::sent(self::workspace(), $quote)); // entra al embudo como la que manda una persona
         $until = $quote->expires_at !== null ? QuoteTexts::day($quote->expires_at, self::timezone()) : '';
         $total = QuoteTexts::money($quote->total, $quote->currency);
 
@@ -225,6 +228,14 @@ final class QuoteRunner extends OwnRunner implements ShowsRequest
             'was' => $was !== null ? ['number' => $was->number, 'total' => $was->total] : null,
             'path' => $open !== null ? QuotePath::panel($open) : null,
         ];
+    }
+
+    /** Una persona mandó el borrador que dejó la IA, por donde sea: ya nadie lo tiene que aprobar en el chat. */
+    public static function handled(SalesQuote $quote): void
+    {
+        if ($quote->created_via === 'ai' && $quote->client_id !== null && $quote->contact_id !== null) {
+            TeamApproval::handled($quote->contact_id, OwnThings::QUOTE, ['key' => $quote->client_id]);
+        }
     }
 
     /** Por qué canal sale: el del chat. */

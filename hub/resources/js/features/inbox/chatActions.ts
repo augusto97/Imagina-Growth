@@ -9,13 +9,14 @@ import type { ChatAction, ChatActionBlock, ChatActionKey, ChatActions, ChatQuest
  * la hora apartada y de los juegos de preguntas. Si se puede o no, y qué paga cada persona, lo decide el hub.
  */
 
-export const CHAT_ACTIONS: readonly ChatActionKey[] = ['booking', 'questions', 'charge', 'package', 'access_link', 'form', 'identity', 'case'];
+export const CHAT_ACTIONS: readonly ChatActionKey[] = ['booking', 'questions', 'charge', 'quote', 'package', 'access_link', 'form', 'identity', 'case'];
 
 /** El comando de cada acción (sin `/`). */
 export const ACTION_COMMAND: Record<ChatActionKey, string> = {
     booking: 'agendar',
     questions: 'pedir-datos',
     charge: 'cobrar',
+    quote: 'cotizar',
     package: 'paquete',
     access_link: 'enlace-agenda',
     form: 'formulario',
@@ -40,11 +41,13 @@ export interface ActionItem {
  * `/agendar` y Enter funcionan enseguida, y el diálogo dice si no se puede. Con una acción en curso, las dos que conversan
  * salen en gris aunque la respuesta guardada sea de antes.
  */
-export function actionItems(data: ChatActions | undefined, local: { charges: boolean; forms: boolean; task: ChatTask | null | undefined }): ActionItem[] {
-    const known: ChatAction[] =
+export function actionItems(data: ChatActions | undefined, local: { charges: boolean; forms: boolean; quotes?: boolean; task: ChatTask | null | undefined }): ActionItem[] {
+    const known: ChatAction[] = (
         data?.actions ??
         // Si vende paquetes (0.83.0) o si le puede pedir que compruebe quién es (0.90.0) solo lo sabe el hub: esas salen cuando responde.
-        CHAT_ACTIONS.filter((key) => (key === 'charge' ? local.charges : key === 'form' ? local.forms : key !== 'package' && key !== 'identity')).map((key) => ({ key, available: true, reason: null }));
+        CHAT_ACTIONS.filter((key) => (key === 'charge' ? local.charges : key === 'form' ? local.forms : key !== 'package' && key !== 'identity')).map((key) => ({ key, available: true, reason: null }))
+        // «Cotizar» (0.92.0): solo si se sabe con quién se habla y quien mira usa el embudo.
+    ).filter((a) => a.key !== 'quote' || local.quotes === true);
     const running = local.task?.status === 'running' ? local.task : null;
     return CHAT_ACTIONS.flatMap((key) => {
         const action = known.find((a) => a.key === key);
@@ -117,7 +120,8 @@ export function nextPick(entries: readonly SlashEntry[], from: number, delta: 1 
 }
 
 /** El texto de por qué no se puede (y quién inició la que está en curso). */
-export function blockKey(item: Pick<ActionItem, 'reason' | 'by'>): string {
+export function blockKey(item: Pick<ActionItem, 'reason' | 'by'> & { key?: ChatActionKey }): string {
+    if (item.key === 'quote' && item.reason === 'plan') return 'chatActions.reasons.planQuotes';
     return item.reason === 'running' && item.by ? 'chatActions.reasons.runningBy' : `chatActions.reasons.${item.reason ?? 'unsupported'}`;
 }
 

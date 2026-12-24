@@ -64,6 +64,13 @@ describe('quién va por la automatización', () => {
         expect(screen.queryByText(/n2|n7/)).toBeNull();
     });
 
+    it('si empezó por lo que dijo el cliente, se ve la frase (0.93.0)', async () => {
+        dialog(() => [run('1', { said: 'quiero que me devuelvan la plata' }), run('2', { said: null })]);
+        const rows = await screen.findAllByRole('listitem');
+        expect(rows[0]).toHaveTextContent('Dijo: «quiero que me devuelvan la plata»');
+        expect(rows[1]).not.toHaveTextContent('Dijo');
+    });
+
     it('un estado sin nadie deja volver a verlos todos', async () => {
         const user = userEvent.setup();
         dialog((status) => (status === '' ? [run('1', {})] : []));

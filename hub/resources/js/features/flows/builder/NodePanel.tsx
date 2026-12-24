@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, CircleAlert, Plus, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -11,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { marketingBlocked } from '@/features/channels/capabilities';
 import { TemplateAsTextNote } from '@/features/channels/CapabilityNotes';
+import { SaysField } from '@/features/says/SaysField';
 import { useSegmentOptions } from '@/features/segments/api';
 import { defaultCondition } from '@/features/segments/ast';
 import { BuilderContext } from '@/features/segments/builder/context';
@@ -654,6 +656,7 @@ export function EventSelect({ id, value, events, onChange, disabled, empty }: { 
 function ConditionConfig({ nodeId, config, readOnly, onChange }: { nodeId: string; config: Config; readOnly: boolean; onChange: (c: Config) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const { flowId = '' } = useParams();
     const segmentOptions = useSegmentOptions(workspace.id);
     const mode = str(config.mode, 'segment');
     const definition = completeGroup((config.definition ?? { op: 'and', conditions: [] }) as Group);
@@ -664,7 +667,9 @@ function ConditionConfig({ nodeId, config, readOnly, onChange }: { nodeId: strin
                 ? { mode: 'context', path: 'last_event.props.button_payload', operator: 'eq', value: '', exit_if_no: exitIfNo }
                 : next === 'date'
                   ? { mode: 'date', anchor: 'appointment', offset: { value: 48, unit: 'hours' }, exit_if_no: exitIfNo }
-                  : { mode: 'segment', definition: { op: 'and', conditions: [] }, exit_if_no: exitIfNo },
+                  : next === 'says'
+                    ? { mode: 'says', phrase: '', exit_if_no: exitIfNo }
+                    : { mode: 'segment', definition: { op: 'and', conditions: [] }, exit_if_no: exitIfNo },
         );
 
     if (mode === 'date') {
@@ -687,7 +692,9 @@ function ConditionConfig({ nodeId, config, readOnly, onChange }: { nodeId: strin
             <Field label={t('flows.config.conditionMode')} htmlFor="cond-mode">
                 <ConditionModeSelect value={mode} disabled={readOnly} onChange={switchMode} />
             </Field>
-            {mode === 'context' ? (
+            {mode === 'says' ? (
+                <SaysField id={`cond-says-${nodeId}`} value={str(config.phrase)} path={`flujos/${flowId}`} readOnly={readOnly} hint={`${t('says.hint')} ${t('flows.config.saysHelp')}`} onChange={(phrase) => onChange({ ...config, phrase })} />
+            ) : mode === 'context' ? (
                 <>
                     <Field label={t('flows.config.contextPath')} htmlFor="cond-path" help={t('flows.config.contextHelp')}>
                         <Input id="cond-path" value={str(config.path)} disabled={readOnly} onChange={(e) => onChange({ ...config, path: e.target.value.trim() })} />
@@ -729,6 +736,7 @@ function ConditionModeSelect({ value, disabled, onChange }: { value: string; dis
     return (
         <Select id="cond-mode" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
             <option value="segment">{t('flows.config.segmentMode')}</option>
+            <option value="says">{t('flows.config.saysMode')}</option>
             <option value="context">{t('flows.config.contextMode')}</option>
             <option value="date">{t('flows.config.dateMode')}</option>
         </Select>

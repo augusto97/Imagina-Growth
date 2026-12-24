@@ -40,7 +40,7 @@ final class RunAgentTestCase
         foreach (array_values($case->messages) as $text) {
             $history[] = ['role' => 'user', 'content' => (string) $text];
             $transcript[] = ['role' => 'user', 'content' => (string) $text];
-            $turn = $this->agent->sandbox($workspace, $history, null, $situation !== [] ? $situation : null, $target, $agent);
+            $turn = $this->agent->sandbox($workspace, $history, null, $situation !== [] ? $situation : null, $target, $agent, moments: false);
             $cost += (float) ($turn->cost_usd ?? 0);
             $validation = (array) ($turn->validation ?? []);
             foreach ((array) ($validation['procedures'] ?? []) as $p) {

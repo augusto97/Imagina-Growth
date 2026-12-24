@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Messaging\Enums\Channel;
@@ -61,6 +62,8 @@ final class AgentContext
                 default => 'WhatsApp',
             }.'.',
         ];
+        // Los avisos del momento (0.93.0): «Hoy cerramos a las 3» manda sobre el horario de siempre.
+        array_push($lines, ...AgentMoments::lines($run->moments));
         if ($channel === Channel::Web && ! $run->isTest && $run->conversation !== null) {
             $page = self::webPage($run->workspace->id, $run->conversation->id);
             if ($page !== null) {

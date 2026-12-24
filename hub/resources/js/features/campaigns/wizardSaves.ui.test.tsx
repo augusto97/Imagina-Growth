@@ -85,11 +85,21 @@ const options: CampaignOptions = {
 
 const pending = () => new Promise<never>(() => undefined);
 
+/** Lo que propone el hub para una campaña sin ritmo (0.93.0). */
+const paceView = {
+    pace: null,
+    status: null,
+    proposal: { pace: { size: 50, every: 10, hours: 'legal', pause_at: 30, resume_at: 20 }, basis: { campaigns: 0, sent: 0, replied: 0, reply_rate: null, per_hour: null, hours: 0, to_people: null, chats_per_hour: null }, forecast: null },
+    chats: 2,
+    team_hours: null,
+};
+
 /** El asistente en un paso, con un hub que guarda lo que se le manda. */
 function wizard(step: string, over: Partial<CampaignDetail> = {}) {
     let saved: CampaignDetail = { ...campaign, ...over };
     vi.spyOn(api, 'get').mockImplementation((path: string) => {
         if (path.endsWith('/campaigns/cmp_1')) return Promise.resolve(saved);
+        if (path.endsWith('/campaigns/cmp_1/pace')) return Promise.resolve(paceView);
         if (path.endsWith('/campaigns/options')) return Promise.resolve(options);
         return pending();
     });
@@ -128,7 +138,7 @@ function wizard(step: string, over: Partial<CampaignDetail> = {}) {
 const bar = async () => within(await screen.findByRole('navigation', { name: 'Pasos de la campaña' }));
 
 beforeAll(async () => {
-    await loadTexts(['campaigns', 'templates']);
+    await loadTexts(['campaigns', 'campaigns-pace', 'templates']);
 });
 
 afterEach(() => {
@@ -138,6 +148,22 @@ afterEach(() => {
 });
 
 describe('cambiar de paso guarda lo elegido', () => {
+    it('al ritmo del equipo (0.93.0): guarda lo propuesto, y elegir otra hora lo quita', async () => {
+        const { patch, router } = wizard('schedule');
+        fireEvent.click(await screen.findByLabelText(/Por tandas/));
+        expect(await screen.findByRole('slider', { name: 'Personas por tanda' })).toHaveAttribute('aria-valuetext', '50 personas por tanda');
+        fireEvent.click((await bar()).getByRole('button', { name: /Revisar y aprobar/ }));
+        expect(await screen.findByText(/Se detiene sola con más de 30 chats sin responder/)).toBeTruthy();
+        expect(router.state.location.search).toBe('?paso=review');
+        expect(patch).toHaveBeenLastCalledWith('/api/w/ws_1/campaigns/cmp_1', { send_mode: 'now', send_at: null, send_until: null, pace: paceView.proposal.pace });
+
+        fireEvent.click((await bar()).getByRole('button', { name: /Cuándo/ }));
+        expect(await screen.findByLabelText(/Por tandas/)).toBeChecked();
+        fireEvent.click(screen.getAllByRole('radio', { name: /^Al aprobar/ })[0]!);
+        fireEvent.click((await bar()).getByRole('button', { name: /Revisar y aprobar/ }));
+        await waitFor(() => expect(patch).toHaveBeenLastCalledWith('/api/w/ws_1/campaigns/cmp_1', { send_mode: 'now', send_at: null, send_until: null, pace: null }));
+    });
+
     it('la fecha elegida no se pierde al tocar «Revisar» en la barra', async () => {
         const { patch, router } = wizard('schedule');
         fireEvent.click(await screen.findByLabelText(/En una fecha y hora/));
